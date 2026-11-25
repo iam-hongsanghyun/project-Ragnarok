@@ -7,7 +7,7 @@ pyarrow>=17  # columnar Parquet engine for the server-side session store (time-s
 numpy>=2.1
 scipy>=1.14
 linopy>=0.9,<1  # PyPSA 1.4 needs >=0.9; 0.10.1 verified; 1.x not verified (semantics may change)
-highspy>=1.8
+highspy[extras]>=1.15  # [extras] pulls highspy-extras (same version, Apache-2.0/BSD-3): the OpenBLAS/METIS library HiPO needs (solverType "hipo"); without it HiPO falls back to ipm
 scikit-learn>=1.4  # k-means / HAC bus clustering (pypsa.clustering.spatial) — Forge "Reduce network"
 statsmodels>=0.14  # ARIMA multi-year demand forecast (T1 "Forecast to future year")
 prophet>=1.1       # Prophet multi-year demand forecast (T1); bundles a prebuilt Stan backend
