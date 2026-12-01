@@ -11,6 +11,7 @@
 import React, { useMemo, useState } from 'react';
 import { BackendRunMeta } from 'lib/types';
 import { formatRelTime } from 'lib/utils/formatRelTime';
+import { RunTiming } from 'shared/components/RunTiming';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 
 /** localStorage key for the user's manual drag-and-drop ordering of runs (by name). */
@@ -469,9 +470,10 @@ function BackendHistoryRow({
         </span>
       )}
 
-      <span className="history-row-time" title={new Date(meta.savedAt).toLocaleString()}>
+      <span className="history-row-time" title={`Saved ${new Date(meta.savedAt).toLocaleString()}`}>
         {formatRelTime(meta.savedAt)}
       </span>
+      <RunTiming startedAt={meta.startedAt} finishedAt={meta.finishedAt} durationSeconds={meta.durationSeconds} />
       {meta.origin !== undefined && meta.origin !== 'solve' && (
         <span
           className="history-row-chip history-row-chip--imported"

@@ -214,6 +214,44 @@ def test_solve_worker_always_stores(_runs_dir: Path, monkeypatch: pytest.MonkeyP
     assert len(runs) == 1
     assert runs[0]["scenarioLabel"] == "Worker scenario"
     assert runs[0]["summary"] == result["summary"]
+    # The worker times the solve, and History shows start, end and duration.
+    assert runs[0]["startedAt"] and runs[0]["finishedAt"]
+    assert runs[0]["startedAt"] <= runs[0]["finishedAt"]
+    assert runs[0]["durationSeconds"] is not None and runs[0]["durationSeconds"] >= 0
+
+
+def test_store_run_records_solve_timing(_runs_dir: Path) -> None:
+    """Start/end times given to store_run land in the meta with their duration."""
+    meta = run_store.store_run(
+        {"buses": [{"name": "n1"}]}, {"label": "Timed"}, {}, _sample_result(),
+        started_at="2026-12-01T09:00:00+00:00", finished_at="2026-12-01T09:07:12.5+00:00",
+    )
+    assert meta is not None
+    assert meta["startedAt"] == "2026-12-01T09:00:00+00:00"
+    assert meta["finishedAt"] == "2026-12-01T09:07:12.5+00:00"
+    assert meta["durationSeconds"] == 432.5
+    listed = run_store.list_runs()[0]
+    assert listed["durationSeconds"] == 432.5
+
+
+def test_store_run_without_timing_has_no_duration(_runs_dir: Path) -> None:
+    """Imports (and runs stored before timing existed) carry no start/end/duration."""
+    meta = run_store.store_run({"buses": [{"name": "n1"}]}, {"label": "Imported"}, {}, _sample_result(), origin="xlsx_import")
+    assert meta is not None
+    assert meta["startedAt"] is None and meta["finishedAt"] is None and meta["durationSeconds"] is None
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "expected"),
+    [
+        ("2026-12-01T09:00:00+00:00", "2026-12-01T10:30:00+00:00", 5400.0),
+        ("2026-12-01T09:00:00+00:00", "2026-12-01T08:59:00+00:00", None),  # clock set back
+        (None, "2026-12-01T09:00:00+00:00", None),
+        ("not a date", "2026-12-01T09:00:00+00:00", None),
+    ],
+)
+def test_duration_seconds(start: str | None, end: str | None, expected: float | None) -> None:
+    assert run_store._duration_seconds(start, end) == expected
 
 
 def test_filename_label_stem_strips_extension_and_drops_defaults() -> None:

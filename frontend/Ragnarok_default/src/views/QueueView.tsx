@@ -11,6 +11,7 @@
 import React from 'react';
 import { QueueJob } from 'lib/types';
 import { formatRelTime } from 'lib/utils/formatRelTime';
+import { RunTiming } from 'shared/components/RunTiming';
 
 interface QueueViewProps {
   jobs: QueueJob[];
@@ -123,7 +124,6 @@ function QueueRow({
   const staged = job.status === 'staged';
   // "active" = can be cancelled (it will run, or is parked waiting to run).
   const active = running || job.status === 'queued' || staged;
-  const when = job.startedAt ?? job.submittedAt;
   const hasPayload = job.payloadAvailable !== false;
   const statusLabel =
     running ? 'Running'
@@ -145,9 +145,14 @@ function QueueRow({
         {job.label}
       </span>
 
-      {when && (
-        <span className="history-row-time" title={new Date(when).toLocaleString()}>
-          {formatRelTime(when)}
+      {/* Queued/staged rows have no start yet: show when they were submitted.
+          Once a run starts: its start → end times and how long it took (ticking
+          while it runs). */}
+      {job.startedAt ? (
+        <RunTiming startedAt={job.startedAt} finishedAt={job.finishedAt} live={running} />
+      ) : job.submittedAt && (
+        <span className="history-row-time" title={`Submitted ${new Date(job.submittedAt).toLocaleString()}`}>
+          submitted {formatRelTime(job.submittedAt)}
         </span>
       )}
       {/* Cores assigned to this solve — actual once running, projected while it

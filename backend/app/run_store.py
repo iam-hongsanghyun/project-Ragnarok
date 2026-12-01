@@ -225,6 +225,23 @@ def pathway_flags(pathway_meta: dict[str, Any] | None) -> dict[str, Any]:
     return {"isPathway": enabled, "pathwayPeriods": clean}
 
 
+def _duration_seconds(started_at: Any, finished_at: Any) -> float | None:
+    """Wall-clock seconds between two ISO-8601 timestamps, or ``None``.
+
+    ``None`` when either is missing or unparseable, or when the end is before the
+    start (a clock that was set back), so History never shows a negative time.
+    """
+    if not started_at or not finished_at:
+        return None
+    try:
+        seconds = (
+            datetime.fromisoformat(str(finished_at)) - datetime.fromisoformat(str(started_at))
+        ).total_seconds()
+    except (TypeError, ValueError):
+        return None
+    return round(seconds, 1) if seconds >= 0 else None
+
+
 def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> dict[str, Any]:
     """Compute the lightweight meta sidecar from a run bundle.
 
@@ -284,6 +301,11 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         # this key — readers default to "solve".
         "origin": bundle.get("origin") or "solve",
         **({"contentHash": bundle["contentHash"]} if bundle.get("contentHash") else {}),
+        # Solve timing (History shows start, end and duration). Absent on imports
+        # and on runs stored before timing was recorded.
+        "startedAt": bundle.get("startedAt"),
+        "finishedAt": bundle.get("finishedAt"),
+        "durationSeconds": _duration_seconds(bundle.get("startedAt"), bundle.get("finishedAt")),
         "snapshotStart": options.get("snapshotStart"),
         "snapshotEnd": options.get("snapshotEnd"),
         "snapshotWeight": options.get("snapshotWeight"),
@@ -786,6 +808,8 @@ def store_run(
     *,
     origin: str = "solve",
     content_hash: str | None = None,
+    started_at: str | None = None,
+    finished_at: str | None = None,
 ) -> dict[str, Any] | None:
     """Persist a finished run as a JSON bundle plus a lightweight meta sidecar.
 
@@ -804,6 +828,9 @@ def store_run(
         content_hash: SHA-256 of the uploaded file an import came from, recorded in the
             meta so importing the same file again returns this run
             (:func:`find_run_by_content_hash`) instead of creating a second one.
+        started_at: ISO-8601 UTC time the solve started (``None`` for imports).
+        finished_at: ISO-8601 UTC time the solve finished (``None`` for imports).
+            With ``started_at`` it gives the meta's ``durationSeconds``.
 
     Returns:
         The meta dict that was written to disk, or ``None`` if storage failed
@@ -832,6 +859,8 @@ def store_run(
             "filename": filename,
             "origin": origin,
             **({"contentHash": content_hash} if content_hash else {}),
+            **({"startedAt": started_at} if started_at else {}),
+            **({"finishedAt": finished_at} if finished_at else {}),
             "snapshotStart": options.get("snapshotStart"),
             "snapshotEnd": options.get("snapshotEnd"),
             "snapshotWeight": options.get("snapshotWeight"),

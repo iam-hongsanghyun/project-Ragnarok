@@ -3149,6 +3149,7 @@ path.leaflet-interactive:focus {
   text-align: left;
 }
 .history-row-time { color: var(--muted); white-space: nowrap; }
+.history-row-timing { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .history-row-file {
   color: var(--muted);
   max-width: 200px;

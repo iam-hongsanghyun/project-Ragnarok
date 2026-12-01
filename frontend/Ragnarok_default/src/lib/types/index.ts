@@ -2187,6 +2187,11 @@ export interface RunHistoryEntry {
 export interface BackendRunMeta {
   name: string;
   savedAt: string;
+  /** When the solve started / finished (ISO UTC), and its wall-clock seconds.
+   *  Null on imports and on runs stored before timing was recorded. */
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  durationSeconds?: number | null;
   label: string;
   filename: string;
   snapshotStart: number | null;

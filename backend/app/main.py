@@ -137,7 +137,10 @@ def _solve_worker(
         if thread_override is not None and int(thread_override) > 0:
             options = {**options, "solverThreads": int(thread_override)}
         backend = get_backend(options.get("backend"))
+        started_at = datetime.now(timezone.utc).isoformat()
         result = backend.run(payload.model, payload.scenario, options)
+        finished_at = datetime.now(timezone.utc).isoformat()
+        timing = {"started_at": started_at, "finished_at": finished_at}
         if outcome_path is not None:
             # Queue run: the frontend reads the result from run HISTORY, never
             # from this mp.Queue — so persist first, then signal with a tiny
@@ -146,7 +149,7 @@ def _solve_worker(
             # queue's feeder thread and the process never exits).
             meta = None
             try:
-                meta = run_store.store_run(payload.model, payload.scenario or {}, options, result)
+                meta = run_store.store_run(payload.model, payload.scenario or {}, options, result, **timing)
             except Exception:  # noqa: BLE001
                 logging.getLogger("pypsa_gui.run_store").exception(
                     "store_run raised after a successful solve"
@@ -159,7 +162,7 @@ def _solve_worker(
             # Deliver it FIRST so the frontend isn't blocked while we persist.
             result_queue.put(("ok", result))
             try:
-                run_store.store_run(payload.model, payload.scenario or {}, options, result)
+                run_store.store_run(payload.model, payload.scenario or {}, options, result, **timing)
             except Exception:  # noqa: BLE001
                 logging.getLogger("pypsa_gui.run_store").exception(
                     "store_run raised after a successful solve"
