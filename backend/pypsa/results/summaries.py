@@ -49,6 +49,28 @@ def _rolling_window_summaries(
     return windows
 
 
+def _month_window_summaries(
+    snapshots: pd.Index,
+    windows: list[tuple[int, int, int]],
+) -> list[dict[str, Any]]:
+    """The calendar-month windows (rolling ``window = "month"``) in the shape of :func:`_rolling_window_summaries`."""
+    out: list[dict[str, Any]] = []
+    for index, (start, commit_end, solve_end) in enumerate(windows):
+        solved = snapshots[start:solve_end]
+        accepted = snapshots[start:commit_end]
+        out.append({
+            "index": index + 1,
+            "solvedStart": _snapshot_label(solved[0]),
+            "solvedEnd": _snapshot_label(solved[-1]),
+            "acceptedStart": _snapshot_label(accepted[0]),
+            "acceptedEnd": _snapshot_label(accepted[-1]),
+            "solvedCount": int(len(solved)),
+            "acceptedCount": int(len(accepted)),
+            "periods": [],
+        })
+    return out
+
+
 def _pathway_period_summaries(
     network: pypsa.Network,
     dispatch_frame: pd.DataFrame,

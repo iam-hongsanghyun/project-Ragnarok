@@ -17,6 +17,8 @@ from ..network.piecewise import build_piecewise_results
 from ..pathway import parse_pathway_config
 from ..rolling import (
     auto_terminal_penalty,
+    month_windows,
+    optimize_month_windows,
     parse_rolling_config,
     resolve_rolling,
     rolling_cyclic_problem,
@@ -78,7 +80,7 @@ from .market import (
     build_merit_order,
     installed_capacity_series,
 )
-from .summaries import _rolling_window_summaries, _pathway_period_summaries
+from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries
 from .power_flow import run_power_flow
 from .contingency import run_contingency
 
@@ -516,10 +518,18 @@ def run_pypsa(
     _t_solve = time.perf_counter()
     try:
         if rolling.enabled:
-            rolling_windows = _rolling_window_summaries(
-                network.snapshots,
-                rolling.horizon_snapshots,
-                rolling.overlap_snapshots,
+            _month_windows = (
+                month_windows(network.snapshots, rolling.lookahead_snapshots)
+                if rolling.window_mode == "month" else None
+            )
+            rolling_windows = (
+                _month_window_summaries(network.snapshots, _month_windows)
+                if _month_windows is not None
+                else _rolling_window_summaries(
+                    network.snapshots,
+                    rolling.horizon_snapshots,
+                    rolling.overlap_snapshots,
+                )
             )
             # RE7: without a terminal condition the last window drains storage to zero.
             # Soft target = horizon-start energy (penalised shortfall, never infeasible).
@@ -542,9 +552,7 @@ def run_pypsa(
                         _base(n, snapshots)
                         _hook(n, snapshots)
 
-            network.optimize.optimize_with_rolling_horizon(
-                horizon=rolling.horizon_snapshots,
-                overlap=rolling.overlap_snapshots,
+            _rolling_kwargs = dict(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
                 solver_options=solver_options if solver_options else {},
@@ -554,6 +562,14 @@ def run_pypsa(
                 assign_all_duals=True,  # populate storage / link duals (mu_energy_balance …)
                 **oo.optimize_kwargs(),
             )
+            if _month_windows is not None:
+                optimize_month_windows(network, _month_windows, **_rolling_kwargs)
+            else:
+                network.optimize.optimize_with_rolling_horizon(
+                    horizon=rolling.horizon_snapshots,
+                    overlap=rolling.overlap_snapshots,
+                    **_rolling_kwargs,
+                )
             # PyPSA's rolling-horizon helper does not return a status; it only
             # logs a warning on a failed window and leaves that window's
             # results zero/stale. Detect such stretches (positive load, zero
@@ -1451,6 +1467,9 @@ def _build_solved_payload(
                 "overlapSnapshots": rolling.overlap_snapshots,
                 "stepSnapshots": rolling.step_snapshots,
                 "windowCount": len(rolling_windows),
+                "window": rolling.window_mode,
+                "lookaheadHours": rolling.lookahead_hours,
+                "windows": rolling_windows,
             } if rolling.enabled else None,
             "sampling": sampling_meta,
             # Echo of the carbon-price schedule the solve received, so stored

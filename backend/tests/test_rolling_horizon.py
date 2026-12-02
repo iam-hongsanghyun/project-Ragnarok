@@ -172,3 +172,29 @@ def test_terminal_soc_options_registered() -> None:
             "options.rollingConfig.horizonHours", "options.rollingConfig.overlapHours"} <= paths
     terminal = next(e for e in ref.all_entries() if e.path == "options.rollingConfig.terminalSoc")
     assert "default OFF" in terminal.meaning
+
+
+# ── Calendar-month windows ───────────────────────────────────────────────────
+
+
+def test_month_windows_tile_the_year_and_look_ahead() -> None:
+    import pandas as pd
+
+    from backend.pypsa.rolling import month_windows
+
+    hours = pd.date_range("2025-01-01", periods=8760, freq="h")
+    windows = month_windows(hours, 72)
+    assert len(windows) == 12
+    assert windows[0] == (0, 744, 816)
+    assert windows[1] == (744, 1416, 1488)
+    assert windows[-1] == (8016, 8760, 8760)
+    assert sum(c - s for s, c, _ in windows) == 8760  # committed rows tile the run exactly once
+
+
+def test_month_window_config_parses_and_resolves() -> None:
+    cfg = resolve_rolling(parse_rolling_config({"enabled": True, "window": "month", "lookaheadDays": 3}), 1.0)
+    assert (cfg.window_mode, cfg.lookahead_hours, cfg.lookahead_snapshots) == ("month", 72.0, 72)
+    with pytest.raises(HTTPException):
+        parse_rolling_config({"enabled": True, "window": "week"})
+    with pytest.raises(HTTPException):
+        parse_rolling_config({"enabled": True, "window": "month", "lookaheadDays": -1})

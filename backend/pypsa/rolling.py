@@ -24,6 +24,13 @@ class RollingHorizonConfig:
     #: with the weights the run uses; ``None`` = the snapshot counts above are authoritative (old presets).
     horizon_hours: float | None = None
     overlap_hours: float | None = None
+    #: ``"hours"`` (fixed-length windows, PyPSA's own rolling horizon) or ``"month"``: one window per calendar month of
+    #: the snapshots, solved with ``lookahead_hours`` of the next month and committing the month only
+    #: (:func:`month_windows`, :func:`optimize_month_windows`).
+    window_mode: str = "hours"
+    lookahead_hours: float = 0.0
+    #: Snapshots the month windows look ahead, at the run's step (:func:`resolve_rolling`).
+    lookahead_snapshots: int = 0
 
 
 def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
@@ -42,6 +49,12 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
         horizon = max(1, math.ceil(h_hours - 1e-9))
         overlap = max(0, math.ceil((o_hours or 0.0) - 1e-9))
     step = max(1, horizon - overlap)
+    mode = str(raw.get("window") or "hours").strip().lower()
+    if mode not in ("hours", "month"):
+        raise HTTPException(status_code=400, detail="rollingConfig.window must be 'hours' or 'month'.")
+    look_days = 0.0 if raw.get("lookaheadDays") in (None, "") else float(number(raw.get("lookaheadDays"), 0.0))
+    if look_days < 0:
+        raise HTTPException(status_code=400, detail="rollingConfig.lookaheadDays must be >= 0.")
     terminal = raw.get("terminalSoc")
     penalty_raw = raw.get("terminalSocPenalty")
     penalty = None if penalty_raw in (None, "") else max(0.0, float(number(penalty_raw, 0.0)))
@@ -54,6 +67,8 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
         terminal_soc_penalty=penalty,
         horizon_hours=h_hours,
         overlap_hours=o_hours,
+        window_mode=mode,
+        lookahead_hours=look_days * 24.0,
     )
 
 
@@ -65,9 +80,17 @@ def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[st
     ASCII: horizon_snapshots = ceil(horizon_hours / w); overlap_snapshots = ceil(overlap_hours / w), kept below the
     horizon. ``w`` is the run's smallest ``stores`` weighting. A config given as snapshot counts is returned as is.
     """
+    w = step_hours if step_hours > 0 else 1.0
+    if cfg.window_mode == "month":
+        look = max(0, math.ceil(cfg.lookahead_hours / w - 1e-9))
+        if notes is not None:
+            notes.append(
+                f"Rolling horizon: one window per calendar month, each solved with {cfg.lookahead_hours:g} h "
+                f"({look} snapshots) of the next month and committing its own month only."
+            )
+        return replace(cfg, lookahead_snapshots=look)
     if cfg.horizon_hours is None:
         return cfg
-    w = step_hours if step_hours > 0 else 1.0
     horizon = max(1, math.ceil(cfg.horizon_hours / w - 1e-9))
     overlap = max(0, math.ceil((cfg.overlap_hours or 0.0) / w - 1e-9))
     if overlap >= horizon:
@@ -79,6 +102,72 @@ def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[st
             f"at a {w:g} h step (ceil(hours / step))."
         )
     return out
+
+
+def month_windows(snapshots: Any, lookahead: int) -> list[tuple[int, int, int]]:
+    r"""Calendar-month windows of a snapshot index: ``(start, commit_end, solve_end)`` positions.
+
+    Algorithm:
+        $$ W_m = [s_m,\ \min(e_m + L,\ T)), \qquad C_m = [s_m,\ e_m) $$
+        ASCII: window m solves rows s_m .. min(e_m + L, T) - 1 and commits rows s_m .. e_m - 1
+        where s_m, e_m are the first row of month m and of the next month (positions), L the look-ahead in rows and
+        T the number of rows. The committed ranges tile the run exactly once.
+
+    Args:
+        snapshots: the run's snapshots (datetime-like; a MultiIndex uses its last level).
+        lookahead: rows of the next month each window also solves (not committed).
+
+    Returns:
+        One ``(start, commit_end, solve_end)`` per month present, in order.
+
+    Raises:
+        HTTPException: If a snapshot is not a date (calendar months cannot be found).
+    """
+    import pandas as pd
+
+    idx = snapshots.get_level_values(-1) if isinstance(snapshots, pd.MultiIndex) else snapshots
+    try:
+        times = pd.DatetimeIndex(pd.to_datetime(idx))
+    except Exception as exc:  # pragma: no cover - guarded by the HTTP error below
+        raise HTTPException(status_code=400, detail="rollingConfig.window = 'month' needs dated snapshots.") from exc
+    keys = [(t.year, t.month) for t in times]
+    total = len(keys)
+    starts = [i for i in range(total) if i == 0 or keys[i] != keys[i - 1]]
+    out = []
+    for j, s in enumerate(starts):
+        e = starts[j + 1] if j + 1 < len(starts) else total
+        out.append((s, e, min(total, e + max(0, int(lookahead)))))
+    return out
+
+
+def optimize_month_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs: Any) -> Any:
+    """Solve the calendar-month windows in order, as PyPSA's rolling horizon does for fixed windows.
+
+    Each window starts from the state the previous window committed (stores ``e_initial`` and storage units'
+    ``state_of_charge_initial`` from the last committed row) and tells the budget rules how many rows it commits
+    (``n.meta["ragnarok_rolling_step"]``, read by the DSL and annual-budget shares). The look-ahead rows are
+    re-solved by the next window, whose results overwrite them.
+    """
+    import logging
+
+    log = logging.getLogger(__name__)
+    sns_all = n.snapshots
+    for i, (start, commit_end, solve_end) in enumerate(windows):
+        sns = sns_all[start:solve_end]
+        if i:
+            if not n.c.stores.static.empty:
+                n.c.stores.static.e_initial = n.c.stores.dynamic.e.loc[sns_all[start - 1]].values
+            if not n.c.storage_units.static.empty:
+                n.c.storage_units.static.state_of_charge_initial = (
+                    n.c.storage_units.dynamic.state_of_charge.loc[sns_all[start - 1]].values
+                )
+        if isinstance(n.meta, dict):
+            n.meta["ragnarok_rolling_step"] = int(commit_end - start)
+        log.info("Month window %s/%s: solving rows %s..%s, committing %s..%s", i + 1, len(windows), start, solve_end - 1, start, commit_end - 1)
+        status, condition = n.optimize(sns, **kwargs)
+        if status != "ok":
+            log.warning("Month window %s failed: status %s, condition %s", i + 1, status, condition)
+    return n
 
 
 #: Auto penalty = this x the dearest marginal cost, so refilling storage in the last window

@@ -143,3 +143,17 @@ def test_a_misread_row_stops_the_run(row: dict[str, Any], fragment: str) -> None
     with pytest.raises(HTTPException) as ei:
         _run(_model([row]))
     assert ei.value.status_code == 400 and fragment in str(ei.value.detail)
+
+
+@pytest.mark.parametrize("lookahead_days", [0, 3])
+def test_calendar_month_windows_keep_every_month_at_its_budget(lookahead_days: int) -> None:
+    """Calendar-month windows (rollingConfig.window = 'month'): one window per month, each looking ahead
+    ``lookahead_days`` into the next month without committing it, give the single-solve answer."""
+    res = _run(_model(MONTHLY), {"window": "month", "lookaheadDays": lookahead_days})
+    energy = _monthly_energy(res, "hydro")
+    assert energy["2030-01"] == pytest.approx(JAN, rel=1e-6)
+    assert energy["2030-02"] == pytest.approx(FEB, rel=1e-6)
+    assert _objective(res) == pytest.approx(OBJECTIVE, rel=1e-6)
+    windows = res["runMeta"]["rolling"]["windows"]
+    assert [w["acceptedCount"] for w in windows] == [124, 112]
+    assert [w["solvedCount"] for w in windows] == [124 + lookahead_days * 4, 112]
