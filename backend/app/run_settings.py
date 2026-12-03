@@ -51,6 +51,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("rollingWindowHours", "number", "h", 168.0, "Length of one rolling window."),
     Spec("rollingOverlapHours", "number", "h", 24.0, "Hours each window overlaps the next (re-solved by the next)."),
     Spec("rollingTerminalSoc", "bool", "true/false", False, "Ask the last window to end with the starting storage level."),
+    Spec("rollingWindowMode", "choice", "", "hours", "Rolling windows: fixed hours (window / overlap) or one per calendar month starting on the 1st.", ("hours", "month")),
+    Spec("rollingLookaheadDays", "number", "days", 0.0, "Calendar-month windows: days of the next month each window also solves (re-solved by the next)."),
     Spec("solverType", "choice", "", "auto", "HiGHS method.", ("auto", "simplex", "ipm", "pdlp", "hipo")),
     Spec("solverThreads", "number", "threads", 0, "Solver threads; 0 = let HiGHS decide."),
     Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
@@ -166,6 +168,10 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
             out[k] = rolling.get("overlapHours")
         elif k == "rollingTerminalSoc":
             out[k] = rolling.get("terminalSoc")
+        elif k == "rollingWindowMode":
+            out[k] = rolling.get("window") or "hours"
+        elif k == "rollingLookaheadDays":
+            out[k] = rolling.get("lookaheadDays")
         else:
             out[k] = controls.get(k)
     return out
@@ -203,7 +209,7 @@ def apply(
             touched_controls = True
         elif k.startswith("rolling"):
             field = {"rolling": "enabled", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours",
-                     "rollingTerminalSoc": "terminalSoc"}[k]
+                     "rollingTerminalSoc": "terminalSoc", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays"}[k]
             rolling[field] = v
             touched_controls = True
         else:

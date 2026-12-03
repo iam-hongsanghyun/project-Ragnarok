@@ -126,6 +126,11 @@ export interface RollingHorizonConfig {
   terminalSocPenalty?: number;
   /** Derived (horizon - overlap); echoed for display, the backend recomputes it. */
   stepSnapshots: number;
+  /** 'hours' (fixed length, horizon / overlap) or 'month' (one window per calendar month, starting on the 1st; each also
+   *  solves `lookaheadDays` of the next month and commits its own month only). Absent = 'hours'. */
+  window?: 'hours' | 'month';
+  /** Calendar-month windows: days of the next month each window also solves (re-solved by the next window). */
+  lookaheadDays?: number;
 }
 
 /** Sampled snapshot blocks ("test run"): solve a reduced snapshot set,

@@ -94,6 +94,19 @@ export function RollingSection({
   const step = Math.max(1, horizon - overlap);
   const windows = computeWindows(windowSnapshots, horizon, overlap);
 
+  const monthMode = rollingConfig.window === 'month';
+  const [lookText, setLookText] = useState<string>(String(rollingConfig.lookaheadDays ?? 0));
+  useEffect(() => { setLookText(String(rollingConfig.lookaheadDays ?? 0)); }, [rollingConfig.lookaheadDays]);
+  const commitLook = (raw: string) => {
+    const days = Math.max(0, parseFloat(raw) || 0);
+    setLookText(String(days));
+    onRollingConfigChange(normalizeRollingConfig({ ...rollingConfig, lookaheadDays: days }));
+  };
+  const setWindowMode = (mode: 'hours' | 'month') => {
+    const { window: _w, ...rest } = normalizeRollingConfig(rollingConfig);
+    onRollingConfigChange(mode === 'month' ? { ...rest, window: 'month' } : rest);
+  };
+
   const [chunksText, setChunksText] = useState<string>(String(derivedChunks));
   const [overlapText, setOverlapText] = useState<string>(String(overlap * stepHours));
 
@@ -173,6 +186,44 @@ export function RollingSection({
       {rollingConfig.enabled && (
         <>
           <div className="sg-setting-divider" />
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Windows</label>
+            <div className="sg-btn-row">
+              <button
+                className={`tb-btn sg-solver-btn${!monthMode ? '' : ' tb-btn--muted'}`}
+                onClick={() => setWindowMode('hours')}
+              >
+                Fixed hours
+              </button>
+              <button
+                className={`tb-btn sg-solver-btn${monthMode ? '' : ' tb-btn--muted'}`}
+                onClick={() => setWindowMode('month')}
+              >
+                Calendar month
+              </button>
+            </div>
+            <p className="sg-setting-hint">
+              Calendar month: one window per month, starting on the 1st, that also solves the look-ahead days of the next month
+              and keeps its own month only; a month&apos;s period budgets apply in full inside its window.
+            </p>
+          </div>
+          {monthMode && (
+            <div className="sg-setting-row">
+              <label className="sg-setting-label" htmlFor="rs-rolling-lookahead">Look-ahead (days)</label>
+              <input
+                id="rs-rolling-lookahead"
+                type="number"
+                min={0}
+                step={1}
+                className="sg-num-input"
+                value={lookText}
+                onChange={(e) => setLookText(e.target.value)}
+                onBlur={(e) => commitLook(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              />
+            </div>
+          )}
+          {!monthMode && (<>
           <div className="rolling-input-row">
             <div className="rolling-input">
               <label className="sg-setting-label" htmlFor="rs-rolling-chunks">Chunks</label>
@@ -210,6 +261,7 @@ export function RollingSection({
               {windows.length} window{windows.length === 1 ? '' : 's'} · horizon {horizon * stepHours}h ({horizon} snapshots) · step {step * stepHours}h · over {windowSnapshots} snapshots of {stepHours}h
             </div>
           </div>
+          </>)}
           <div className="sg-setting-row">
             <label className="sg-setting-label">Terminal SOC target</label>
             <div className="sg-btn-row">
@@ -263,14 +315,14 @@ export function RollingSection({
               Make non-cyclic for rolling
             </button>
           </div>
-          <RollingTimeline
+          {!monthMode && <RollingTimeline
             windows={windows}
             total={windowSnapshots}
             model={model}
             snapshotStart={snapshotStart}
             snapshotWeight={weight}
             pathwayEnabled={pathwayConfig.enabled}
-          />
+          />}
         </>
       )}
     </section>

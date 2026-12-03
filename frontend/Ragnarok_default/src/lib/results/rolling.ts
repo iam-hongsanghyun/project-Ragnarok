@@ -73,6 +73,7 @@ export function readRollingConfigFromModel(model: WorkbookModel): RollingHorizon
   const overlapHours = primitiveNumber(configRow.overlapHours as Primitive, null);
   // A blank cell is "automatic", not 0 (Number('') is 0).
   const penalty = configRow.terminalSocPenalty === '' ? null : primitiveNumber(configRow.terminalSocPenalty as Primitive, null);
+  const lookahead = configRow.lookaheadDays === '' ? null : primitiveNumber(configRow.lookaheadDays as Primitive, null);
   const next = normalizeRollingConfig({
     enabled: primitiveBoolean(configRow.enabled as Primitive, false),
     horizonSnapshots: clampPositiveInt(primitiveNumber(configRow.horizonSnapshots as Primitive, 168), 168),
@@ -82,6 +83,8 @@ export function readRollingConfigFromModel(model: WorkbookModel): RollingHorizon
     ...(overlapHours !== null ? { overlapHours } : {}),
     terminalSoc: primitiveBoolean(configRow.terminalSoc as Primitive, false),
     ...(penalty !== null && penalty >= 0 ? { terminalSocPenalty: penalty } : {}),
+    ...(String(configRow.window ?? '').toLowerCase() === 'month' ? { window: 'month' as const } : {}),
+    ...(lookahead !== null && lookahead >= 0 ? { lookaheadDays: lookahead } : {}),
   });
   return next;
 }
@@ -100,6 +103,8 @@ export function writeRollingConfigToModel(
     ...(normalized.overlapHours !== undefined ? { overlapHours: normalized.overlapHours } : {}),
     terminalSoc: Boolean(normalized.terminalSoc),
     ...(normalized.terminalSocPenalty !== undefined ? { terminalSocPenalty: normalized.terminalSocPenalty } : {}),
+    ...(normalized.window === 'month' ? { window: 'month' } : {}),
+    ...(normalized.lookaheadDays !== undefined ? { lookaheadDays: normalized.lookaheadDays } : {}),
   }];
   return {
     ...model,
