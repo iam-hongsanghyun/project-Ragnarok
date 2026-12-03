@@ -60,6 +60,24 @@ def own_port(argv: list[str] | None = None) -> int:
 
 
 def _pid_alive(pid: int) -> bool:
+    """Whether ``pid`` runs, without signalling it.
+
+    On Windows ``os.kill(pid, 0)`` is no probe: 0 is ``signal.CTRL_C_EVENT``, so it sent Ctrl+C to the process's
+    console group — every ``/api/backends`` call shut this backend down (it is in its own registry) and interrupted
+    its solves. Windows asks the system instead (OpenProcess / GetExitCodeProcess), as ``main._pid_alive`` does.
+    """
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -114,15 +132,39 @@ def _from_registry() -> list[dict[str, Any]]:
     return out
 
 
-def _run(cmd: list[str]) -> str:
+def _run(cmd: list[str], timeout: float = 3) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=3, check=False).stdout
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
 
 
+def _from_scan_windows() -> list[dict[str, Any]]:
+    """Windows: listening ports by pid from ``netstat -ano``, kept where the pid's command line runs the app."""
+    ports: dict[int, int] = {}
+    for line in _run(["netstat", "-ano", "-p", "TCP"]).splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[0].upper() == "TCP" and parts[3].upper() == "LISTENING" and parts[4].isdigit():
+            match = re.search(r":(\d+)$", parts[1])
+            if match and int(parts[4]) not in ports:
+                ports[int(parts[4])] = int(match.group(1))
+    if not ports:
+        return []
+    listing = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                    "Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
+                    "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }"], timeout=15)
+    out: list[dict[str, Any]] = []
+    for line in listing.splitlines():
+        pid_s, _, command = line.partition("\t")
+        if pid_s.strip().isdigit() and int(pid_s) in ports and _APP_MARKER in command:
+            out.append({"pid": int(pid_s), "port": ports[int(pid_s)], "host": "127.0.0.1", "dataDir": ""})
+    return out
+
+
 def _from_scan() -> list[dict[str, Any]]:
     """Listening Ragnarok backends found from the process table (no registry entry needed)."""
+    if os.name == "nt":
+        return _from_scan_windows()
     if not shutil.which("lsof") or not shutil.which("ps"):
         return []
     out: list[dict[str, Any]] = []
