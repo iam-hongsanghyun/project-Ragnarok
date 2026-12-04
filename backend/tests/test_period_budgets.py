@@ -157,3 +157,58 @@ def test_calendar_month_windows_keep_every_month_at_its_budget(lookahead_days: i
     windows = res["runMeta"]["rolling"]["windows"]
     assert [w["acceptedCount"] for w in windows] == [124, 112]
     assert [w["solvedCount"] for w in windows] == [124 + lookahead_days * 4, 112]
+
+
+# ── storage dispatch (measure dispatch) ──────────────────────────────────────────
+
+
+def _storage_model(budgets: list[dict[str, Any]]) -> dict[str, Any]:
+    """The base model plus a pumped-hydro unit (50 MW, 6 h, 0.75 round trip, cyclic, free) on the same bus. With a
+    flat load and flat costs it has no reason to move energy, so it rests unless a dispatch budget makes it."""
+    m = _model(None)
+    m["generators"][0]["p_nom"] = 0  # gas alone serves the load (and the pumping)
+    m["carriers"].append({"name": "phs", "co2_emissions": 0.0})
+    m["storage_units"] = [{"name": "phs1", "bus": "b", "carrier": "phs", "p_nom": 50, "max_hours": 6,
+                           "efficiency_store": 0.75 ** 0.5, "efficiency_dispatch": 0.75 ** 0.5,
+                           "cyclic_state_of_charge": True, "marginal_cost": 0}]
+    m["RAGNAROK_PeriodBudgets"] = budgets
+    return m
+
+
+def _dispatch_by_month(res: dict[str, Any], unit: str) -> dict[str, float]:
+    series = res["outputs"]["series"]
+    key = next(k for k in series if k.lower().startswith("storage_units") and k.endswith("p_dispatch"))
+    frame = pd.DataFrame(series[key])
+    frame["month"] = pd.to_datetime(frame["snapshot"]).dt.strftime("%Y-%m")
+    return {m: float(g[unit].sum() * STEP_H) for m, g in frame.groupby("month")}
+
+
+@pytest.mark.parametrize("rolling", [None, {"horizonSnapshots": 59, "overlapSnapshots": 0}])
+def test_dispatch_floor_on_a_storage_unit(rolling: dict[str, Any] | None) -> None:
+    """A January dispatch floor of 2000 MWh: discharging costs gas for the pumping (0.75 round trip), so the unit
+    discharges exactly the floor in January and nothing more; February has no budget and stays near 0."""
+    m = _storage_model([{"name": "phs-jan", "measure": "dispatch", "storage_unit": "phs1", "period": "2030-01",
+                         "sense": ">=", "value": 2000.0}])
+    if rolling:  # rolling needs non-cyclic storage; it starts empty
+        m["storage_units"][0]["cyclic_state_of_charge"] = False
+    res = _run(m, rolling)
+    d = _dispatch_by_month(res, "phs1")
+    assert d["2030-01"] == pytest.approx(2000.0, rel=1e-5)
+    assert d.get("2030-02", 0.0) == pytest.approx(0.0, abs=1e-3)
+
+
+def test_dispatch_cap_by_carrier() -> None:
+    """A floor of 2000 MWh on January and a cap of 1000 MWh over the whole run (carrier phs) cannot both hold: the
+    run is refused or reported infeasible, never solved past the cap."""
+    budgets = [{"name": "phs-jan", "measure": "dispatch", "storage_unit": "phs1", "period": "2030-01", "sense": ">=", "value": 2000.0},
+               {"name": "phs-cap", "measure": "dispatch", "carrier": "phs", "sense": "<=", "value": 1000.0}]
+    try:
+        res = _run(_storage_model(budgets))
+    except Exception:
+        return
+    assert str(res.get("status", "")).lower() != "ok" or sum(_dispatch_by_month(res, "phs1").values()) <= 1000.0 + 1e-3
+
+
+def test_dispatch_budget_unknown_unit_is_refused() -> None:
+    with pytest.raises(HTTPException):
+        _run(_storage_model([{"name": "x", "measure": "dispatch", "storage_unit": "nope", "period": "2030-01", "sense": ">=", "value": 1.0}]))

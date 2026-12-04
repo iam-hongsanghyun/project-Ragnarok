@@ -12,9 +12,13 @@ Sheet columns (one row per budget):
 
 =============  ===================================================================================
 ``name``       label used in the constraint name and the notes (optional)
-``measure``    ``energy`` (MWh of generator output, default) or ``emissions`` (tCO2)
-``carrier``    generator carrier(s), comma separated; blank = every generator (``emissions`` only)
+``measure``    ``energy`` (MWh of generator output, default), ``emissions`` (tCO2) or ``dispatch`` (MWh a storage
+               unit discharges, ``StorageUnit-p_dispatch``; pumping not counted)
+``carrier``    generator carrier(s) — storage-unit carrier(s) for ``dispatch`` — comma separated; blank = every
+               generator (``emissions`` only)
 ``generator``  generator name(s), comma separated; when given it replaces ``carrier``
+``storage_unit`` storage-unit name(s) for ``dispatch``, comma separated (``generator`` is read the same way when
+               this column is blank); when given it replaces ``carrier``
 ``period``     ``YYYY-MM`` (a month), ``YYYY`` (a year) or blank with ``start`` / ``end``
 ``start``      first instant of the period (inclusive); blank = start of the run
 ``end``        end of the period (exclusive); blank = end of the run
@@ -82,6 +86,7 @@ class Budget:
     end: pd.Timestamp | None = None
     source: str = SHEET
     label: str = field(default="")
+    component: str = "Generator"  # "StorageUnit" for measure dispatch: ``generators`` then holds storage-unit names
 
 
 def _blank(value: Any) -> bool:
@@ -121,8 +126,10 @@ def _period_bounds(row: dict[str, Any], where: str) -> tuple[pd.Timestamp | None
     return bounds[0], bounds[1]
 
 
-def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = None) -> list[Budget]:
-    """The sheet's rows as budgets. With ``generators`` (the built network's table) carriers are resolved to names.
+def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = None,
+               storage_units: pd.DataFrame | None = None) -> list[Budget]:
+    """The sheet's rows as budgets. With ``generators`` (the built network's table) carriers are resolved to names;
+    ``storage_units`` likewise for ``dispatch`` rows.
 
     Raises ``HTTPException(400)`` on a row that cannot be read: a limit that is mis-read must stop the run, not
     loosen it.
@@ -134,8 +141,8 @@ def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = N
             continue
         where = f"{SHEET} row {i + 1}"
         measure = str(r.get("measure") or "energy").strip().lower()
-        if measure not in ("energy", "emissions"):
-            raise HTTPException(status_code=400, detail=f"{where}: measure must be energy or emissions, got {r.get('measure')!r}.")
+        if measure not in ("energy", "emissions", "dispatch"):
+            raise HTTPException(status_code=400, detail=f"{where}: measure must be energy, emissions or dispatch, got {r.get('measure')!r}.")
         sense = _SENSES.get(str(r.get("sense") or "<=").strip().lower())
         if sense is None:
             raise HTTPException(status_code=400, detail=f"{where}: sense must be <=, >= or ==, got {r.get('sense')!r}.")
@@ -147,6 +154,25 @@ def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = N
             raise HTTPException(status_code=400, detail=f"{where}: value must be finite.")
         start, end = _period_bounds(r, where)
         carriers, gens = _names(r.get("carrier")), _names(r.get("generator"))
+        if measure == "dispatch":
+            units = _names(r.get("storage_unit")) or gens
+            if not carriers and not units:
+                raise HTTPException(status_code=400, detail=f"{where}: a dispatch budget needs a carrier or a storage_unit.")
+            names = units
+            if storage_units is not None:
+                if units:
+                    missing = [u for u in units if u not in storage_units.index]
+                    if missing:
+                        raise HTTPException(status_code=400, detail=f"{where}: no storage unit named {', '.join(missing)}.")
+                else:
+                    names = storage_units.index[storage_units["carrier"].astype(str).isin(carriers)].tolist()
+            label = str(r.get("name") or "").strip() or f"row{i + 1}"
+            out.append(Budget(
+                name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end,
+                component="StorageUnit",
+                label=f"{label} (storage dispatch {sense} {value:g} MWh over {_describe(start, end)}; {', '.join(units or carriers)})",
+            ))
+            continue
         if measure == "energy" and not carriers and not gens:
             raise HTTPException(status_code=400, detail=f"{where}: an energy budget needs a carrier or a generator.")
         names: list[str] = gens
@@ -209,7 +235,7 @@ def to_meta(b: Budget) -> dict[str, Any]:
     return {
         "name": b.name, "measure": b.measure, "generators": list(b.generators), "sense": b.sense, "value": b.value,
         "start": None if b.start is None else b.start.isoformat(), "end": None if b.end is None else b.end.isoformat(),
-        "source": b.source, "label": b.label,
+        "source": b.source, "label": b.label, "component": b.component,
     }
 
 
@@ -218,7 +244,7 @@ def from_meta(d: dict[str, Any]) -> Budget:
         name=str(d["name"]), measure=str(d["measure"]), generators=list(d["generators"]), sense=str(d["sense"]),
         value=float(d["value"]), start=None if d.get("start") is None else pd.Timestamp(d["start"]),
         end=None if d.get("end") is None else pd.Timestamp(d["end"]), source=str(d.get("source", SHEET)),
-        label=str(d.get("label", "")),
+        label=str(d.get("label", "")), component=str(d.get("component", "Generator")),
     )
 
 
@@ -318,6 +344,8 @@ def carry_whole_run_limits(n: Any, notes: list[str]) -> list[Budget]:
 
 
 def _factors(n: Any, budget: Budget) -> pd.Series:
+    if budget.component == "StorageUnit":  # dispatch: MWh discharged, one per unit
+        return pd.Series(1.0, index=[u for u in budget.generators if u in n.storage_units.index], dtype=float)
     names = [g for g in budget.generators if g in n.generators.index]
     if budget.measure == "energy":
         return pd.Series(1.0, index=names, dtype=float)
@@ -354,7 +382,8 @@ def window_rhs(n: Any, budget: Budget, window: pd.Index, factors: pd.Series) -> 
     from_start[:first] = False
     used = 0.0
     if before.any() and len(factors):
-        p = n.generators_t.p.reindex(columns=factors.index).fillna(0.0)
+        src = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
+        p = src.reindex(columns=factors.index).fillna(0.0)
         rows = p.loc[n.snapshots[before]]
         used = float((rows.mul(w[before], axis=0) * factors).to_numpy().sum())
     h_left = float(w[from_start].sum())
@@ -372,10 +401,10 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     if has_rows(ctx.model):
         if refused_modes(ctx):
             guard(ctx)
-        sheet = read_sheet(ctx.model, n.generators)
+        sheet = read_sheet(ctx.model, n.generators, n.storage_units)
         for b in sheet:
             if not b.generators:
-                ctx.notes.append(f"{SHEET}: {b.label} - no generator matches, not applied.")
+                ctx.notes.append(f"{SHEET}: {b.label} - no {'storage unit' if b.component == 'StorageUnit' else 'generator'} matches, not applied.")
                 continue
             if not _in_period(n.snapshots, b).any():
                 ctx.notes.append(f"{SHEET}: {b.label} - the period holds none of the modelled snapshots, not applied.")
@@ -390,13 +419,19 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     def contribute(net: Any, snapshots: Any) -> None:
         import xarray as xr
 
-        p = net.model["Generator-p"]
-        if "scenario" in p.dims or isinstance(p.coords["snapshot"].to_index(), pd.MultiIndex):
+        gen_p = net.model["Generator-p"]
+        if "scenario" in gen_p.dims or isinstance(gen_p.coords["snapshot"].to_index(), pd.MultiIndex):
             raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a multi-period or stochastic model.")
-        dim = next(d for d in p.dims if d != "snapshot")
-        index = p.coords["snapshot"].to_index()
+        index = gen_p.coords["snapshot"].to_index()
         w = net.snapshot_weightings["generators"].reindex(index).astype(float)
         for i, b in enumerate(budgets):
+            if b.component == "StorageUnit":
+                if "StorageUnit-p_dispatch" not in net.model.variables:
+                    continue
+                p = net.model["StorageUnit-p_dispatch"]
+            else:
+                p = gen_p
+            dim = next(d for d in p.dims if d != "snapshot")
             factors = _factors(net, b)
             factors = factors[factors.index.isin(p.coords[dim].to_index())]
             if not len(factors):
