@@ -23,7 +23,7 @@ Sheet columns (one row per budget):
 ``start``      first instant of the period (inclusive); blank = start of the run
 ``end``        end of the period (exclusive); blank = end of the run
 ``sense``      ``<=`` (default), ``>=`` or ``==``
-``value``      the period TOTAL: MWh for ``energy``, tCO2 for ``emissions``
+``value``      the period TOTAL: MWh for ``energy`` and ``dispatch``, tCO2 for ``emissions``
 =============  ===================================================================================
 
 Algorithm:
@@ -78,7 +78,7 @@ class Budget:
     """One limit, resolved to generator names and a time range (``start`` inclusive, ``end`` exclusive)."""
 
     name: str
-    measure: str  # "energy" | "emissions"
+    measure: str  # "energy" | "emissions" | "dispatch"
     generators: list[str]
     sense: str  # "<=" | ">=" | "=="
     value: float
@@ -419,18 +419,17 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     def contribute(net: Any, snapshots: Any) -> None:
         import xarray as xr
 
-        gen_p = net.model["Generator-p"]
-        if "scenario" in gen_p.dims or isinstance(gen_p.coords["snapshot"].to_index(), pd.MultiIndex):
-            raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a multi-period or stochastic model.")
-        index = gen_p.coords["snapshot"].to_index()
-        w = net.snapshot_weightings["generators"].reindex(index).astype(float)
+        variables = net.model.variables
         for i, b in enumerate(budgets):
-            if b.component == "StorageUnit":
-                if "StorageUnit-p_dispatch" not in net.model.variables:
-                    continue
-                p = net.model["StorageUnit-p_dispatch"]
-            else:
-                p = gen_p
+            # The budget's own variable: a model without generators still has storage dispatch to limit.
+            var = "StorageUnit-p_dispatch" if b.component == "StorageUnit" else "Generator-p"
+            if var not in variables:
+                continue
+            p = net.model[var]
+            index = p.coords["snapshot"].to_index()
+            if "scenario" in p.dims or isinstance(index, pd.MultiIndex):
+                raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a multi-period or stochastic model.")
+            w = net.snapshot_weightings["generators"].reindex(index).astype(float)
             dim = next(d for d in p.dims if d != "snapshot")
             factors = _factors(net, b)
             factors = factors[factors.index.isin(p.coords[dim].to_index())]

@@ -812,8 +812,13 @@ def run_pypsa(
         if rolling.enabled:
             notes.append(
                 "PyPSA rolling horizon solved with "
-                f"{solver_note}: horizon {rolling.horizon_snapshots}, overlap {rolling.overlap_snapshots}, "
-                f"{len(rolling_windows)} window(s)."
+                f"{solver_note}: "
+                + (
+                    f"calendar-month windows, look-ahead {rolling.lookahead_snapshots} snapshots, "
+                    if rolling.window_mode == "month"
+                    else f"horizon {rolling.horizon_snapshots}, overlap {rolling.overlap_snapshots}, "
+                )
+                + f"{len(rolling_windows)} window(s)."
             )
         elif sclopf_enabled:
             n_passive = (

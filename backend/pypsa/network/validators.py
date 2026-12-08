@@ -353,15 +353,21 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
     if rolling.enabled:
         if effective_snapshot_count <= 0:
             errors.append("Rolling horizon requires at least one snapshot.")
-        if rolling.horizon_snapshots <= 0:
-            errors.append("Rolling horizon size must be a positive integer.")
-        if rolling.overlap_snapshots < 0:
-            errors.append("Rolling overlap must be zero or greater.")
-        if rolling.overlap_snapshots >= rolling.horizon_snapshots:
-            errors.append("Rolling overlap must be smaller than the horizon size.")
-        notes.append(
-            f"Rolling effective horizon: {effective_snapshot_count} snapshots, horizon {rolling.horizon_snapshots}, overlap {rolling.overlap_snapshots}, step {rolling.step_snapshots}."
-        )
+        if rolling.window_mode == "month":  # the fixed-window sizes are not used: one window per calendar month
+            notes.append(
+                f"Rolling effective horizon: {effective_snapshot_count} snapshots, one window per calendar month, "
+                f"look-ahead {rolling.lookahead_hours:g} h."
+            )
+        else:
+            if rolling.horizon_snapshots <= 0:
+                errors.append("Rolling horizon size must be a positive integer.")
+            if rolling.overlap_snapshots < 0:
+                errors.append("Rolling overlap must be zero or greater.")
+            if rolling.overlap_snapshots >= rolling.horizon_snapshots:
+                errors.append("Rolling overlap must be smaller than the horizon size.")
+            notes.append(
+                f"Rolling effective horizon: {effective_snapshot_count} snapshots, horizon {rolling.horizon_snapshots}, overlap {rolling.overlap_snapshots}, step {rolling.step_snapshots}."
+            )
 
     buses = workbook_rows(model, "buses")
     if not buses:

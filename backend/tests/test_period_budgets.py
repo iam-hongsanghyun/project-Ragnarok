@@ -197,18 +197,42 @@ def test_dispatch_floor_on_a_storage_unit(rolling: dict[str, Any] | None) -> Non
     assert d.get("2030-02", 0.0) == pytest.approx(0.0, abs=1e-3)
 
 
-def test_dispatch_cap_by_carrier() -> None:
-    """A floor of 2000 MWh on January and a cap of 1000 MWh over the whole run (carrier phs) cannot both hold: the
-    run is refused or reported infeasible, never solved past the cap."""
-    budgets = [{"name": "phs-jan", "measure": "dispatch", "storage_unit": "phs1", "period": "2030-01", "sense": ">=", "value": 2000.0},
-               {"name": "phs-cap", "measure": "dispatch", "carrier": "phs", "sense": "<=", "value": 1000.0}]
-    try:
-        res = _run(_storage_model(budgets))
-    except Exception:
-        return
-    assert str(res.get("status", "")).lower() != "ok" or sum(_dispatch_by_month(res, "phs1").values()) <= 1000.0 + 1e-3
+@pytest.mark.parametrize("rolling", [None, {"horizonSnapshots": 59, "overlapSnapshots": 0}, {"horizonSnapshots": 40, "overlapSnapshots": 8}])
+def test_dispatch_cap_by_carrier(rolling: dict[str, Any] | None) -> None:
+    """A January cap of 1000 MWh on carrier phs. The unit is paid 100/MWh to discharge and pumping costs
+    50 / 0.75 = 66.7 per MWh discharged, so it discharges all it may: January ends exactly at the cap, in a single
+    solve and in rolling runs alike, and February (no budget) goes well past it."""
+    m = _storage_model([{"name": "phs-cap", "measure": "dispatch", "carrier": "phs", "period": "2030-01", "sense": "<=", "value": 1000.0}])
+    m["storage_units"][0]["cyclic_state_of_charge"] = False
+    m["storage_units"][0]["marginal_cost"] = -100
+    d = _dispatch_by_month(_run(m, rolling), "phs1")
+    assert d["2030-01"] == pytest.approx(1000.0, rel=1e-6)
+    assert d["2030-02"] > 5000.0
 
 
 def test_dispatch_budget_unknown_unit_is_refused() -> None:
     with pytest.raises(HTTPException):
         _run(_storage_model([{"name": "x", "measure": "dispatch", "storage_unit": "nope", "period": "2030-01", "sense": ">=", "value": 1.0}]))
+
+
+def test_dispatch_budget_on_a_model_without_generators() -> None:
+    """A dispatch budget limits ``StorageUnit-p_dispatch`` and needs no generator: here a full tank (1/MWh) serves
+    the load and the pumped unit (free, non-cyclic, starts empty) rests, until a January floor of 2000 MWh makes it
+    discharge exactly that. The run used to fail with ``'Generator-p'``."""
+    m = _storage_model([{"name": "phs-jan", "measure": "dispatch", "storage_unit": "phs1", "period": "2030-01",
+                         "sense": ">=", "value": 2000.0}])
+    m["generators"] = []
+    m["storage_units"][0]["cyclic_state_of_charge"] = False
+    m["storage_units"].append({"name": "tank", "bus": "b", "carrier": "phs", "p_nom": 1000, "max_hours": 1000,
+                               "state_of_charge_initial": 500_000, "marginal_cost": 1})
+    d = _dispatch_by_month(_run(m), "phs1")
+    assert d["2030-01"] == pytest.approx(2000.0, rel=1e-5)
+    assert d.get("2030-02", 0.0) == pytest.approx(0.0, abs=1e-3)
+
+
+def test_calendar_month_windows_ignore_the_fixed_window_sizes() -> None:
+    """Calendar-month windows do not use horizon / overlap, so stale fixed-window sizes (overlap >= horizon) must not
+    refuse the run, and the notes describe the month windows."""
+    res = _run(_model(MONTHLY), {"window": "month", "horizonSnapshots": 10, "overlapSnapshots": 24})
+    assert _monthly_energy(res, "hydro")["2030-01"] == pytest.approx(JAN, rel=1e-6)
+    assert any("calendar-month windows" in n for n in res.get("narrative", []))
