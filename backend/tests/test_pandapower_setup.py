@@ -42,8 +42,10 @@ class FakeTools:
         self.calls.append(list(argv))
         if "venv" in argv[:3]:  # python -m venv <dir>  |  uv venv --python X <dir>
             target = Path(argv[-1])
-            (target / "bin").mkdir(parents=True, exist_ok=True)
-            (target / "bin" / "python").write_text("#!fake interpreter\n", encoding="utf-8")
+            # the layout env_python_path() expects: Scripts/python.exe on Windows, bin/python elsewhere
+            python = target / "Scripts" / "python.exe" if os.name == "nt" else target / "bin" / "python"
+            python.parent.mkdir(parents=True, exist_ok=True)
+            python.write_text("#!fake interpreter\n", encoding="utf-8")
             return subprocess.CompletedProcess(argv, 0, "created venv\n")
         if "install" in argv:
             self.reached_install.set()

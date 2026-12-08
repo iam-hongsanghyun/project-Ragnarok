@@ -10,6 +10,7 @@ worker env exists.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -163,14 +164,28 @@ def _install_fake_worker(
     The engine spawns ``<python> -m physical_risk_worker.run_job <job_dir>``; the
     shim ignores the ``-m module`` pair and hands the job dir (``$3``) to the fake
     script. Returns ``tmp_path`` (where ``captured_request.json`` appears).
+
+    Windows cannot execute a ``#!/bin/sh`` shim, so there the interpreter is this
+    one and the ``-m`` module is a fake ``physical_risk_worker.run_job`` that runs
+    the fake script (same argv, same ``__file__``).
     """
     env_dir = tmp_path / "climada-env"
     (env_dir / "bin").mkdir(parents=True)
     fake_script = tmp_path / "fake_worker.py"
     fake_script.write_text(script_body, encoding="utf-8")
-    shim = env_dir / "bin" / "python"
-    shim.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{fake_script}' \"$3\"\n")
-    shim.chmod(0o755)
+    if os.name == "nt":
+        package = tmp_path / "worker-root" / "physical_risk_worker"
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("", encoding="utf-8")
+        (package / "run_job.py").write_text(
+            f"import runpy\nrunpy.run_path({str(fake_script)!r}, run_name='__main__')\n", encoding="utf-8"
+        )
+        monkeypatch.setattr(pr_worker, "worker_python", lambda: Path(sys.executable))
+        monkeypatch.setattr(pr_worker, "_WORKER_IMPORT_ROOT", package.parent)
+    else:
+        shim = env_dir / "bin" / "python"
+        shim.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{fake_script}' \"$3\"\n")
+        shim.chmod(0o755)
     monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER_ENV", str(env_dir))
     monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "1")
     monkeypatch.delenv("RAGNAROK_CLIMADA_TIMEOUT", raising=False)

@@ -61,7 +61,7 @@ def _imported_modules(path: Path) -> set[str]:
     """Absolute dotted names every import in ``path`` refers to (relative imports resolved)."""
     pkg = _package_of(path)
     out: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom):
             if node.level:
                 base = pkg[: len(pkg) - (node.level - 1)]
@@ -76,13 +76,13 @@ def _imported_modules(path: Path) -> set[str]:
 
 
 def _production_files() -> list[Path]:
-    return [p for p in (ROOT / "backend").rglob("*.py") if "/tests/" not in str(p) and "__pycache__" not in str(p)]
+    return [p for p in (ROOT / "backend").rglob("*.py") if "/tests/" not in p.as_posix() and "__pycache__" not in str(p)]
 
 
 def _shim_modules() -> set[str]:
     shims = set()
     for p in _production_files():
-        if "Compatibility shim" in p.read_text()[:300]:
+        if "Compatibility shim" in p.read_text(encoding="utf-8")[:300]:
             shims.add(".".join(_package_of(p) + ([] if p.name == "__init__.py" else [p.stem])))
     return shims
 
@@ -214,7 +214,7 @@ def test_core_imports_only_allowlisted_modules_and_no_row_is_stale(core_file: st
 def test_the_core_pipeline_names_no_module_result_key() -> None:
     declared = set(mh.declared_payload_keys())
     for core_file in CORE_FILES:
-        text = (ROOT / core_file).read_text()
+        text = (ROOT / core_file).read_text(encoding="utf-8")
         named = sorted(k for k in declared if f'"{k}"' in text)
         assert not named, f"{core_file} hardcodes module-owned result keys {named}; they belong to the module's hook"
 
@@ -224,7 +224,7 @@ def test_no_production_code_imports_a_compatibility_shim() -> None:
     assert shims, "the S7 moves leave documented shims"
     offenders = []
     for p in _production_files():
-        if "Compatibility shim" in p.read_text()[:300]:
+        if "Compatibility shim" in p.read_text(encoding="utf-8")[:300]:
             continue
         hit = _imported_modules(p) & shims
         if hit:
@@ -241,7 +241,7 @@ def test_no_module_imports_the_core_pipeline_root() -> None:
                     offenders.append((str(p.relative_to(ROOT)), m))
     # `from backend.pypsa.results import dispatch` style imports resolve to the submodule, which is fine.
     offenders = [o for o in offenders if o[1] == "backend.pypsa.results"
-                 and "import run_pypsa" in (ROOT / o[0]).read_text()]
+                 and "import run_pypsa" in (ROOT / o[0]).read_text(encoding="utf-8")]
     assert not offenders, f"a module reaches into the core run loop: {offenders}"
 
 
