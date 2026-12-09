@@ -741,6 +741,53 @@ export interface DemandResponseResult {
   totalShiftedMWh: number;
 }
 
+/** One EV fleet of the EV fleets module (`ui:ev-fleet:config`); blank optional fields take the server's defaults. */
+export interface EvFleetSpec {
+  name: string;
+  bus: string;
+  vehicles?: number;
+  batteryKWh?: number;
+  chargerKW?: number;
+  dailyKWh?: number;
+  chargeEfficiency?: number;
+  dischargeEfficiency?: number;
+  v2gShare?: number;
+  initialSoc?: number;
+  degradationCost?: number;
+  cyclic?: boolean;
+  availability?: number[];
+  driving?: number[];
+}
+
+export interface EvFleetConfig {
+  fleets: EvFleetSpec[];
+}
+
+/** One fleet's outcome in a run (energies in MWh at the grid bus, driving at the battery; money in the model's currency). */
+export interface EvFleetOutcome {
+  name: string;
+  bus: string;
+  batteryMWh: number;
+  chargedMWh: number;
+  v2gMWh: number;
+  drivingMWh: number;
+  peakChargeMW: number;
+  peakV2gMW: number;
+  chargingCost: number;
+  v2gRevenue: number;
+  degradationCost: number;
+  v2gCycles: number;
+  avgChargePrice: number | null;
+  avgV2gPrice: number | null;
+}
+
+export interface EvFleetsResult {
+  fleets: EvFleetOutcome[];
+  totalChargedMWh: number;
+  totalV2gMWh: number;
+  totalDrivingMWh: number;
+}
+
 /** Price-elastic demand outcome (M2) — demand reduced where price beat its WTP. */
 export interface PriceElasticLoad {
   name: string;
@@ -2049,6 +2096,7 @@ export interface RunResults {
   energyBalance?: EnergyBalanceResult;
   demandResponse?: DemandResponseResult;
   priceElastic?: PriceElasticResult;
+  evFleets?: EvFleetsResult | null;
   narrative: string[];
   /** Unit + one-line definition of every field whose meaning follows PyPSA, keyed by field path. */
   metricDefinitions?: Record<string, MetricDefinition>;

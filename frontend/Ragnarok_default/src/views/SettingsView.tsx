@@ -72,6 +72,7 @@ import { AssetSwapSection } from './SettingsView.sections/AssetSwap';
 import { EssSection } from './SettingsView.sections/Ess';
 import { PpaSection } from './SettingsView.sections/Ppa';
 import { DemandResponseSection } from './SettingsView.sections/DemandResponse';
+import { EvFleetsSection } from './SettingsView.sections/EvFleets';
 import { DecisionsSection } from './SettingsView.sections/Decisions';
 import { ProcurementSection } from './SettingsView.sections/Procurement';
 import { CompanySection } from './SettingsView.sections/Company';
@@ -95,6 +96,7 @@ type SectionId =
   | 'planning'
   | 'rolling'
   | 'demandResponse'
+  | 'evFleets'
   | 'stochastic'
   | 'sclopf'
   | 'riskTwoStage'
@@ -151,6 +153,7 @@ const SECTIONS: Section[] = [
   { id: 'planning',   label: 'Multi-year planning', group: 'Setup' },
   { id: 'rolling',    label: 'Rolling horizon',     group: 'Setup' },
   { id: 'demandResponse', label: 'Demand response',  group: 'Setup' },
+  { id: 'evFleets',   label: 'EV fleets',           group: 'Setup' },
   // Policy — economic / regulatory assumptions imposed on the model
   { id: 'carbon',             label: 'Carbon price',          group: 'Policy' },
   { id: 'annualBudgets',      label: 'Annual budgets',        group: 'Policy' },
@@ -439,6 +442,7 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'ess'            && <EssSection {...props} />}
         {section === 'ppa'            && <PpaSection {...props} />}
         {section === 'demandResponse' && <DemandResponseSection {...props} />}
+        {section === 'evFleets'       && <EvFleetsSection model={props.model} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />}
         {section === 'decisions'      && <DecisionsSection {...props} onNavigate={(s) => navigate(s as SectionId)} />}
         {section === 'procurement'    && <ProcurementSection priceSeries={props.priceSeries ?? null} loadShape={props.loadShape ?? null} currency={props.currencySymbol} />}
         {section === 'constraints'    && <StandardConstraintsSection {...props} />}

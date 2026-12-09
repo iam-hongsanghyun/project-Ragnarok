@@ -1056,6 +1056,8 @@ from .routers import fuel_costs as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
 from .routers import operations_modules as _operations_modules_router  # noqa: E402
 app.include_router(_operations_modules_router.router)
+from .routers import ev_fleet as _ev_fleet_router  # noqa: E402  (EV fleets: smart charging and V2G rows)
+app.include_router(_ev_fleet_router.router)
 from .routers import control_panel as _control_panel_router  # noqa: E402
 app.include_router(_control_panel_router.router)
 app.include_router(_plants_router.router)

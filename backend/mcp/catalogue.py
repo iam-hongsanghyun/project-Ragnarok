@@ -406,17 +406,17 @@ AREAS: dict[str, Area] = {
         ),
         Area(
             "policy",
-            "Policy (carbon, budgets, constraints, demand response)",
+            "Policy (carbon, budgets, constraints, demand response, EV fleets)",
             "Carbon price (flat or schedule), annual energy/emission budgets, custom constraint DSL, carrier growth limits, "
-            "demand response; RFNBO is under p2x, fuel prices under fuel_costs.",
+            "demand response, EV fleets with smart charging and V2G; RFNBO is under p2x, fuel prices under fuel_costs.",
             (
                 "set_carbon_price",
                 "set_annual_budget",
                 "set_custom_dsl",
                 "apply_demand_response",
             ),
-            "carbon price co2 emission cap budget constraint dsl demand response shiftable load growth limit "
-            "탄소 가격 배출 상한 예산 제약 수요반응",
+            "carbon price co2 emission cap budget constraint dsl demand response shiftable load growth limit electric vehicle ev v2g smart charging "
+            "탄소 가격 배출 상한 예산 제약 수요반응 전기차 충전",
             (
                 (
                     "price carbon and compare",
@@ -444,6 +444,10 @@ AREAS: dict[str, Area] = {
                 (
                     "let demand shift in time",
                     ("get_demand_response", "apply_demand_response", "apply_demand_response(confirm=true)", "get_study_result"),
+                ),
+                (
+                    "add an EV fleet with smart charging and V2G",
+                    ("get_ev_fleets", "apply_ev_fleets", "apply_ev_fleets(confirm=true)", "submit_solve(confirm=true)", "get_study_result"),
                 ),
             ),
         ),

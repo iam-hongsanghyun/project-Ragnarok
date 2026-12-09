@@ -55,6 +55,7 @@ import { PpaCard } from '../../../features/analytics/cards/PpaCard';
 import { PpaExplorerCard } from '../../../features/analytics/cards/PpaExplorerCard';
 import { EnergyBalanceCard } from '../../../features/analytics/cards/EnergyBalanceCard';
 import { DemandResponseCard } from '../../../features/analytics/cards/DemandResponseCard';
+import { EvFleetsCard } from '../../../features/analytics/cards/EvFleetsCard';
 import { PriceElasticCard } from '../../../features/analytics/cards/PriceElasticCard';
 import { PowerFlowCard } from '../../../features/analytics/cards/PowerFlowCard';
 import { MarketSimulationCard } from '../../../features/analytics/cards/MarketSimulationCard';
@@ -582,6 +583,10 @@ export function AnalyticsDashboard({
           return results.priceElastic
             ? <PriceElasticCard data={results.priceElastic} />
             : <p className="dashboard-cell-missing">This run did not include price-elastic demand.</p>;
+        case 'ev-fleets':
+          return results.evFleets
+            ? <EvFleetsCard data={results.evFleets} />
+            : <p className="dashboard-cell-missing">This run did not include an EV fleet.</p>;
         case 'power-flow':
           return results.powerFlow
             ? <PowerFlowCard data={results.powerFlow} />
@@ -723,6 +728,7 @@ export function AnalyticsDashboard({
       case 'energy-balance': return 'Energy balance (by carrier)';
       case 'demand-response': return 'Demand response (shiftable load)';
       case 'price-elastic': return 'Price-elastic demand';
+      case 'ev-fleets': return 'EV fleets (charging and vehicle-to-grid)';
       case 'power-flow': return 'Power flow (convergence & voltages)';
       case 'market-simulation': return 'Market simulation (prices & unit economics)';
       case 'market-participants': return 'Auction participants (per-owner profit)';

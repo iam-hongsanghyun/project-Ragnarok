@@ -156,6 +156,7 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
   const hasEnergyBalance = !!(results.energyBalance && results.energyBalance.carriers.length > 0);
   const hasDemandResponse = !!(results.demandResponse && results.demandResponse.loads.length > 0);
   const hasPriceElastic = !!(results.priceElastic && results.priceElastic.loads.length > 0);
+  const hasEvFleets = !!(results.evFleets && results.evFleets.fleets.length > 0);
   const hasReserve = !!results.reserve?.enabled;
   const hasOutageMc = !!results.outageMc?.enabled;
   const hasCorrelatedSampling = !!results.correlatedSampling?.enabled;
@@ -419,6 +420,12 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
   if (hasPriceElastic) {
     const pe: Card = { id: id('price-elastic'), kind: 'price-elastic' };
     rows.push(row({ cards: [{ card: pe }] }));
+  }
+
+  // 9e10. EV fleets: charging, vehicle-to-grid and driving energy (conditional)
+  if (hasEvFleets) {
+    const evf: Card = { id: id('ev-fleets'), kind: 'ev-fleets' };
+    rows.push(row({ cards: [{ card: evf }] }));
   }
 
   // 9f. Company / owner dimension — per-company KPIs (F1, conditional)

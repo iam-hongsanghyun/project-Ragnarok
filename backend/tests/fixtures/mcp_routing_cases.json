@@ -227,6 +227,13 @@
   ]
  },
  {
+  "request": "add an electric vehicle fleet with v2g smart charging",
+  "expect": [
+   "apply_ev_fleets",
+   "get_ev_fleets"
+  ]
+ },
+ {
   "request": "set up a shiftable load with demand response",
   "expect": [
    "apply_demand_response",

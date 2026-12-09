@@ -57,6 +57,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "Owner-tagged assets on an LP run; options.financeConfig adds debt terms."},
     {"id": "demand-response", "title": "Demand response and price-elastic demand outcome", "optionKey": "demandResponseConfig", "resultKeys": ("demandResponse", "priceElastic"), "hook": "demand-response",
      "enable": "options.demandResponseConfig plus dr_* rows (apply_demand_response writes them)."},
+    {"id": "ev-fleet", "title": "EV fleets: charging, vehicle-to-grid and driving energy, cost and V2G revenue", "optionKey": None, "resultKeys": ("evFleets",), "hook": "ev-fleet",
+     "enable": "ev_* rows in the workbook (apply_ev_fleets writes them)."},
     {"id": "emissions-breakdown", "title": "Emissions by carrier, storage and PyPSA-basis total", "optionKey": None, "resultKeys": ("emissionsBreakdown",), "hook": "emissions-breakdown",
      "enable": "Computed on every solve."},
     {"id": "fuel-costs", "title": "Fuel / VOM / carbon split of each unit's marginal cost, ex-post LCOE", "optionKey": "fuelCosts", "resultKeys": ("fuelCosts",), "hook": "fuel-costs",

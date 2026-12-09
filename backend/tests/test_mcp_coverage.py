@@ -76,6 +76,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "constraints": {"inputs": ("set_custom_dsl", "save_scenario", "edit_sheet"), "reads": ("list_scenarios", "describe_scenario")},
     "demand_response": {"inputs": ("apply_demand_response",), "reads": ("get_demand_response", "get_study_result")},
     "emissions": {"inputs": ("submit_solve",), "reads": ("get_study_result", "get_kpis")},
+    "ev_fleet": {"inputs": ("apply_ev_fleets",), "reads": ("get_ev_fleets", "get_study_result")},
     "fuel_costs": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_study_result")},
     "market_studies": {"inputs": ("submit_solve",), "reads": ("get_study_result", "describe_studies", "optimize_procurement")},
     "model_check": {"inputs": ("fill_discount_rate", "clean_placeholder_bounds"), "reads": ("check_model", "validate_model")},
