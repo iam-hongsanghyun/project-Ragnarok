@@ -545,7 +545,7 @@ Recipes:
 |---|---|---|
 | `apply_annual_budgets` | W+confirm | Write the module's horizon values (annual x sum(w)/8760) into the e_sum / constant cells of the working model, so the workbook shows what P… |
 | `apply_demand_response` | W+confirm | Write the demand-response module's rows into the working model (buses / links / stores / loads / generators / carriers), replacing its prev… |
-| `apply_ev_fleets` | W+confirm | Add electric-vehicle fleets with smart charging and vehicle-to-grid (EV, V2G) to the working model: writes the module's rows (buses / carri… |
+| `apply_ev_fleets` | W+confirm | Add electric-vehicle fleets with smart charging and vehicle-to-grid (EV, V2G) to the working model as storage units: writes one storage_uni… |
 | `get_annual_budgets` | R | The annual-budgets sheet (RAGNAROK_AnnualBudgets) and the horizon values the module writes for the model's own horizon: annual x sum(w)/876… |
 | `get_carbon_price` | R | What the carbon-pricing module sends PyPSA for a price: per emitting generator the carbon cost per MWh (price x co2_emissions / efficiency)… |
 | `get_demand_response` | R | Demand response as workbook rows: what the module would write for a config (shiftable load: bus dr_<load>, link drlink_<load> from the pare… |
