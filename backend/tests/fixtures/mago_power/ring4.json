@@ -1,0 +1,236 @@
+{
+ "about": "A hand-made four-bus network (no country). 'tables' is the power pack's input; 'dispatch' a balanced generator dispatch (MW); 'flows' the active power at bus0 of every branch (MW) from PyPSA's linear power flow n.lpf() for that dispatch and the tables' loads.",
+ "pypsa": "1.4.0",
+ "tables": {
+  "parameters": [
+   {
+    "name": "price_floor",
+    "value": 0.0
+   },
+   {
+    "name": "price_cap",
+    "value": 3000.0
+   },
+   {
+    "name": "carbon_price",
+    "value": 30.0
+   }
+  ],
+  "snapshots": [
+   {
+    "snapshot": "2030-01-01T00:00:00",
+    "weight": 1.0
+   },
+   {
+    "snapshot": "2030-01-01T01:00:00",
+    "weight": 1.0
+   },
+   {
+    "snapshot": "2030-01-01T02:00:00",
+    "weight": 1.0
+   },
+   {
+    "snapshot": "2030-01-01T03:00:00",
+    "weight": 1.0
+   }
+  ],
+  "buses": [
+   {
+    "name": "west"
+   },
+   {
+    "name": "east"
+   },
+   {
+    "name": "south"
+   },
+   {
+    "name": "town"
+   }
+  ],
+  "lines": [
+   {
+    "name": "WE",
+    "bus0": "west",
+    "bus1": "east",
+    "s_nom": 1500.0,
+    "reactance": 8.310249307479225e-05
+   },
+   {
+    "name": "ES",
+    "bus0": "east",
+    "bus1": "south",
+    "s_nom": 1500.0,
+    "reactance": 5.5401662049861494e-05
+   },
+   {
+    "name": "WS",
+    "bus0": "west",
+    "bus1": "south",
+    "s_nom": 1500.0,
+    "reactance": 0.00013850415512465375
+   }
+  ],
+  "transformers": [
+   {
+    "name": "T1",
+    "bus0": "south",
+    "bus1": "town",
+    "s_nom": 500.0,
+    "reactance": 0.0002
+   }
+  ],
+  "generators": [
+   {
+    "name": "wind",
+    "bus": "west",
+    "owner": "A",
+    "carrier": "wind",
+    "p_nom": 600.0,
+    "marginal_cost": 0.0,
+    "emission": 0.0
+   },
+   {
+    "name": "gas",
+    "bus": "east",
+    "owner": "B",
+    "carrier": "gas",
+    "p_nom": 800.0,
+    "marginal_cost": 50.0,
+    "emission": 0.4
+   }
+  ],
+  "loads": [
+   {
+    "name": "Ls",
+    "bus": "south",
+    "p_set": null
+   },
+   {
+    "name": "Lt",
+    "bus": "town",
+    "p_set": null
+   }
+  ],
+  "generators_t.p_max_pu": [
+   {
+    "snapshot": "2030-01-01T00:00:00",
+    "wind": 0.9
+   },
+   {
+    "snapshot": "2030-01-01T01:00:00",
+    "wind": 0.5
+   },
+   {
+    "snapshot": "2030-01-01T02:00:00",
+    "wind": 0.2
+   },
+   {
+    "snapshot": "2030-01-01T03:00:00",
+    "wind": 0.0
+   }
+  ],
+  "loads_t.p_set": [
+   {
+    "snapshot": "2030-01-01T00:00:00",
+    "Ls": 400.0,
+    "Lt": 150.0
+   },
+   {
+    "snapshot": "2030-01-01T01:00:00",
+    "Ls": 440.0,
+    "Lt": 130.0
+   },
+   {
+    "snapshot": "2030-01-01T02:00:00",
+    "Ls": 480.0,
+    "Lt": 110.0
+   },
+   {
+    "snapshot": "2030-01-01T03:00:00",
+    "Ls": 520.0,
+    "Lt": 90.0
+   }
+  ],
+  "market_rules": [
+   {
+    "rule": "offer_at_cost",
+    "values": null,
+    "source": "assumed"
+   },
+   {
+    "rule": "clear_merit_order",
+    "values": null,
+    "source": "assumed"
+   }
+  ]
+ },
+ "dispatch": [
+  {
+   "snapshot": "2030-01-01T00:00:00",
+   "wind": 540.0,
+   "gas": 10.0
+  },
+  {
+   "snapshot": "2030-01-01T01:00:00",
+   "wind": 300.0,
+   "gas": 270.0
+  },
+  {
+   "snapshot": "2030-01-01T02:00:00",
+   "wind": 120.0,
+   "gas": 470.0
+  },
+  {
+   "snapshot": "2030-01-01T03:00:00",
+   "wind": 0.0,
+   "gas": 610.0
+  }
+ ],
+ "flows": {
+  "lines": [
+   {
+    "snapshot": "2030-01-01T00:00:00",
+    "WE": 267.99999999999994,
+    "ES": 278.0000000000001,
+    "WS": 272.0
+   },
+   {
+    "snapshot": "2030-01-01T01:00:00",
+    "WE": 95.99999999999997,
+    "ES": 366.0,
+    "WS": 203.99999999999997
+   },
+   {
+    "snapshot": "2030-01-01T02:00:00",
+    "WE": -33.999999999999986,
+    "ES": 436.00000000000006,
+    "WS": 154.0
+   },
+   {
+    "snapshot": "2030-01-01T03:00:00",
+    "WE": -121.99999999999999,
+    "ES": 488.0,
+    "WS": 121.99999999999999
+   }
+  ],
+  "transformers": [
+   {
+    "snapshot": "2030-01-01T00:00:00",
+    "T1": 150.0
+   },
+   {
+    "snapshot": "2030-01-01T01:00:00",
+    "T1": 130.00000000000003
+   },
+   {
+    "snapshot": "2030-01-01T02:00:00",
+    "T1": 109.99999999999999
+   },
+   {
+    "snapshot": "2030-01-01T03:00:00",
+    "T1": 90.00000000000003
+   }
+  ]
+ }
+}

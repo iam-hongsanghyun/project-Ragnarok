@@ -120,6 +120,11 @@ backend/
     backends/
       base.py            Backend Protocol + BackendError
       registry.py        register_backend / get_backend / available_backends
+  mago/
+    adapter.py           MagoBackend - options.backend = "mago": the model as an agent-based market on mago
+    world.py             built network -> mago power-pack world tables (ids, owners, costs, profiles)
+    run.py               run on mago, map dispatch / price / flows / decisions back into the payload
+    defaults.json        magoConfig defaults (price cap and floor, markup, ...), each flagged an assumption
   pypsa/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
@@ -278,8 +283,18 @@ adapter instances.
 | `get_backend(name=None)` | Returns the backend for `name`, defaulting to `"pypsa"`. Raises `BackendError` if `name` is given but not registered. |
 | `available_backends()` | Returns `[b.capabilities() for b in _BACKENDS.values()]`. |
 
-`PypsaBackend` (in `backend/pypsa/adapter.py`) is the only registered adapter.
-It satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
+`PypsaBackend` (in `backend/pypsa/adapter.py`) is the reference adapter.
+`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is
+registered when the `mago` library is installed: it builds the network as for
+PyPSA, writes it as mago power-pack world tables (`backend/mago/world.py`),
+runs it as an agent-based market (offers at cost x (1 + markup), one exchange
+clearing in merit order at a uniform price, DC line flows reported, not
+enforced) and returns the market-simulation payload shape with `studyMode`
+`mago` and a `mago` block (units, companies, lines, decisions)
+(`backend/mago/run.py`). It refuses storage, stores, links and the LP run modes.
+Its settings (`options.magoConfig`: priceCap, priceFloor, markup,
+unassignedUnit, exchange) default from `backend/mago/defaults.json`.
+Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
 
 `PypsaBackend.capabilities()` returns:

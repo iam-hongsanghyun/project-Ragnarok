@@ -33,3 +33,8 @@ shapely>=2.0         # point-in-polygon clipping + region geometry
 # to mcp 2.x, where `mcp.server.fastmcp` was renamed to `mcp.server.mcpserver` —
 # the server then failed at import.
 mcp>=1.2,<2
+
+# mago, the ABSD core: the "mago" backend (backend/mago) runs a model as an agent-based market on it.
+# Pinned to a commit of a private repository, so installing needs GitHub access to it. PyPI's
+# "mago" is an unrelated package; the distribution is MAGOHalmi, the import name mago.
+MAGOHalmi @ git+https://github.com/iam-hongsanghyun/mago@1d9959ebc0840480b1f82226454986abbf9fb333

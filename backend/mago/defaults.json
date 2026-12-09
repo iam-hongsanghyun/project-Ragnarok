@@ -1,0 +1,35 @@
+{
+  "about": "Settings the mago backend uses when a run does not give them (options.magoConfig). Every value is an assumption, not a measurement.",
+  "parameters": {
+    "priceCap": {
+      "value": 3000,
+      "unit": "currency/MWh",
+      "about": "the highest price the exchange clears at; the price in every snapshot whose offers fall short of demand",
+      "verified": "assumption"
+    },
+    "priceFloor": {
+      "value": 0,
+      "unit": "currency/MWh",
+      "about": "the lowest price the exchange clears at (lowered to the cheapest offer when an offer is below it)",
+      "verified": "assumption"
+    },
+    "markup": {
+      "value": 0,
+      "unit": "fraction",
+      "about": "the markup on cost a generator offers at when its row has no markup column: offer = cost x (1 + markup)",
+      "verified": "assumption"
+    },
+    "unassignedUnit": {
+      "value": "(unassigned)",
+      "unit": "",
+      "about": "the deciding unit (company) of a generator whose owner cell is empty",
+      "verified": "assumption"
+    },
+    "exchange": {
+      "value": "market",
+      "unit": "",
+      "about": "the one exchange every generator and load trades on",
+      "verified": "assumption"
+    }
+  }
+}

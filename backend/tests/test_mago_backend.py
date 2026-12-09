@@ -1,0 +1,207 @@
+"""The mago backend (agent-based market on mago), checked against hand-worked clearings and against PyPSA.
+
+The case: one bus, four hourly snapshots. A 100 MW generator at 10 and a 1 000 MW peaker at 100 serve a load of
+50, 50, 150, 150 MW. Merit order clears at 10, 10, 100, 100; the cheap unit runs 50, 50, 100, 100 and the peaker
+0, 0, 50, 50, which is also PyPSA's optimum (cost 13 000).
+"""
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi import HTTPException
+
+from backend.app.backends.registry import available_backends, get_backend
+from backend.mago.world import world_from_network
+from backend.pypsa.network import build_network
+from backend.pypsa.results import run_pypsa
+
+SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
+SNAPS = [f"2030-01-01T0{h}:00:00" for h in range(4)]
+OPTIONS: dict[str, Any] = {"snapshotStart": 0, "snapshotCount": len(SNAPS), "snapshotWeight": 1.0}
+LOAD = [50.0, 50.0, 150.0, 150.0]
+
+
+def _model(load: list[float] = LOAD) -> dict[str, list[dict[str, Any]]]:
+    return {
+        "buses": [{"name": "b", "carrier": "AC"}],
+        "carriers": [{"name": "cheap"}, {"name": "peaker"}, {"name": "AC"}],
+        "snapshots": [{"snapshot": s} for s in SNAPS],
+        "loads": [{"name": "L", "bus": "b"}],
+        "loads-p_set": [{"snapshot": s, "L": load[i]} for i, s in enumerate(SNAPS)],
+        "generators": [
+            {"name": "G_cheap", "bus": "b", "carrier": "cheap", "p_nom": 100.0, "marginal_cost": 10.0, "owner": "A"},
+            {"name": "G_peak", "bus": "b", "carrier": "peaker", "p_nom": 1000.0, "marginal_cost": 100.0, "owner": "B"},
+        ],
+    }
+
+
+def _ring() -> dict[str, list[dict[str, Any]]]:
+    """Three buses in a ring with unequal reactances, cheap supply in the north, load in the south and centre."""
+    return {
+        "buses": [{"name": n, "carrier": "AC", "v_nom": 380.0} for n in ("north", "centre", "south")],
+        "carriers": [{"name": "coal"}, {"name": "gas"}, {"name": "AC"}],
+        "snapshots": [{"snapshot": s} for s in SNAPS],
+        "lines": [
+            {"name": "L1", "bus0": "north", "bus1": "centre", "x": 10.0, "r": 0.0, "s_nom": 2000.0},
+            {"name": "L2", "bus0": "centre", "bus1": "south", "x": 10.0, "r": 0.0, "s_nom": 2000.0},
+            {"name": "L3", "bus0": "north", "bus1": "south", "x": 20.0, "r": 0.0, "s_nom": 2000.0},
+        ],
+        "loads": [{"name": "Lc", "bus": "centre"}, {"name": "Ls", "bus": "south"}],
+        "loads-p_set": [{"snapshot": s, "Lc": 200.0 + 50 * i, "Ls": 300.0 - 40 * i} for i, s in enumerate(SNAPS)],
+        "generators": [
+            {"name": "coal", "bus": "north", "carrier": "coal", "p_nom": 400.0, "marginal_cost": 20.0},
+            {"name": "gas", "bus": "south", "carrier": "gas", "p_nom": 400.0, "marginal_cost": 60.0},
+        ],
+    }
+
+
+def _mago(model: dict[str, Any], options: dict[str, Any] | None = None, scenario: dict[str, Any] = SCENARIO):
+    return get_backend("mago").run(model, scenario, {**OPTIONS, **(options or {})})
+
+
+def _price(res: dict[str, Any]) -> list[float]:
+    return [r["value"] for r in res["systemPriceSeries"]]
+
+
+def _unit(res: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(u for u in res["mago"]["units"] if u["name"] == name)
+
+
+def test_registered_next_to_pypsa() -> None:
+    names = [b["name"] for b in available_backends()]
+    assert "pypsa" in names and "mago" in names
+    caps = get_backend("mago").capabilities()
+    assert caps["features"]["storage"] is False and caps["features"]["agents"] is True
+
+
+def test_merit_order_by_hand() -> None:
+    res = _mago(_model())
+    assert _price(res) == pytest.approx([10.0, 10.0, 100.0, 100.0])
+    assert _unit(res, "G_cheap")["energyMWh"] == pytest.approx(300.0)
+    assert _unit(res, "G_peak")["energyMWh"] == pytest.approx(100.0)
+    assert res["runMeta"]["studyMode"] == "mago" and res["runMeta"]["backend"] == "mago"
+    assert res["mago"]["summary"]["unservedMWh"] == 0.0
+    assert res["dispatchSeries"][2]["values"] == {"cheap": 100.0, "peaker": 50.0}
+
+
+def test_companies_profit_by_hand() -> None:
+    """A: revenue 2 x 50 x 10 + 2 x 100 x 100 = 21 000, cost 300 x 10 = 3 000; B sells 100 MWh at its own cost."""
+    parts = {p["owner"]: p for p in _mago(_model())["mago"]["participants"]}
+    assert parts["A"]["revenue"] == pytest.approx(21000.0) and parts["A"]["profit"] == pytest.approx(18000.0)
+    assert parts["B"]["profit"] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_markup_lifts_the_price_the_peaker_sets() -> None:
+    model = _model()
+    model["generators"][1]["markup"] = 0.2
+    res = _mago(model)
+    assert _price(res) == pytest.approx([10.0, 10.0, 120.0, 120.0])
+    assert _unit(res, "G_peak")["profit"] == pytest.approx(100.0 * 20.0)
+    assert _unit(res, "G_peak")["priceSettingHours"] == 2
+
+
+def test_markup_default_comes_from_the_run_settings() -> None:
+    res = _mago(_model(), {"magoConfig": {"markup": 0.5}})
+    assert _price(res) == pytest.approx([15.0, 15.0, 150.0, 150.0])
+
+
+def test_shortage_clears_at_the_cap_and_reports_unserved() -> None:
+    res = _mago(_model([50.0, 50.0, 1200.0, 150.0]), {"magoConfig": {"priceCap": 500}})
+    assert _price(res)[2] == pytest.approx(500.0)
+    assert res["mago"]["summary"]["unservedMWh"] == pytest.approx(100.0)
+    assert res["dispatchSeries"][2]["values"]["unserved"] == pytest.approx(100.0)
+
+
+def test_snapshot_weightings_scale_energy_and_money() -> None:
+    model = _model()
+    model["snapshots"] = [{"snapshot": s, "objective": 2.0, "generators": 2.0, "stores": 2.0} for s in SNAPS]
+    res = _mago(model)
+    assert _unit(res, "G_cheap")["energyMWh"] == pytest.approx(600.0)
+    assert res["runMeta"]["modeledHours"] == pytest.approx(8.0)
+
+
+def test_carbon_price_is_in_the_offer() -> None:
+    """The peaker emits 0.5 t/MWh: at 40/t it offers at 100 + 20 = 120."""
+    model = _model()
+    model["carriers"][1]["co2_emissions"] = 0.5
+    res = _mago(model, scenario={**SCENARIO, "carbonPrice": 40.0})
+    assert _price(res) == pytest.approx([10.0, 10.0, 120.0, 120.0])
+    assert _unit(res, "G_peak")["emissionsT"] == pytest.approx(50.0)
+
+
+def test_varying_availability_becomes_a_profile() -> None:
+    model = _model()
+    model["generators-p_max_pu"] = [{"snapshot": s, "G_cheap": v} for s, v in zip(SNAPS, [1.0, 0.2, 1.0, 0.5])]
+    res = _mago(model)
+    assert _price(res) == pytest.approx([10.0, 100.0, 100.0, 100.0])
+    assert _unit(res, "G_cheap")["energyMWh"] == pytest.approx(50 + 20 + 100 + 50)
+
+
+def test_same_dispatch_and_price_as_pypsa_without_congestion() -> None:
+    for model in (_model(), _ring()):
+        mago_res = _mago(model)
+        lp = run_pypsa(copy.deepcopy(model), SCENARIO, dict(OPTIONS))
+        np.testing.assert_allclose(_price(mago_res), [r["value"] for r in lp["systemPriceSeries"]], rtol=1e-9)
+        for row_m, row_p in zip(mago_res["dispatchSeries"], lp["dispatchSeries"]):
+            assert set(row_m["values"]) == {k for k, v in row_p["values"].items() if abs(v) > 1e-9}
+            for k, v in row_m["values"].items():
+                assert v == pytest.approx(row_p["values"][k], abs=1e-6)
+
+
+def test_line_flows_match_a_dc_load_flow_of_the_same_dispatch() -> None:
+    model = _ring()
+    res = _mago(model)
+    n, _ = build_network(copy.deepcopy(model), SCENARIO, dict(OPTIONS))
+    p = {g: [r["values"].get(c, 0.0) for r in res["dispatchSeries"]] for g, c in (("coal", "coal"), ("gas", "gas"))}
+    n.generators_t.p_set = pd.DataFrame(p, index=n.snapshots)
+    n.lpf()
+    flows = {r["name"]: r["peakFlowMW"] for r in res["mago"]["lines"]}
+    for line in ("L1", "L2", "L3"):
+        assert flows[line] == pytest.approx(float(n.lines_t.p0[line].abs().max()), rel=1e-9)
+
+
+def test_overloaded_lines_are_reported_not_enforced() -> None:
+    model = _ring()
+    model["lines"][2]["s_nom"] = 50.0
+    res = _mago(model)
+    worst = res["mago"]["lines"][0]
+    assert worst["name"] == "L3" and worst["overloadedHours"] > 0 and worst["peakLoading"] > 1.0
+    assert any("exceed s_nom" in note for note in res["narrative"])
+
+
+def test_names_outside_ascii_map_back() -> None:
+    model = _model()
+    model["generators"][0]["name"] = "발전기 1"
+    model["generators"][1]["name"] = "발전기 2"
+    model["generators"][0]["owner"] = "한국 발전"
+    res = _mago(model)
+    assert {u["name"] for u in res["mago"]["units"]} == {"발전기 1", "발전기 2"}
+    assert "한국 발전" in {p["owner"] for p in res["mago"]["participants"]}
+
+
+def test_ids_are_short_and_owners_without_a_name_share_one_unit() -> None:
+    model = _model()
+    for g in model["generators"]:
+        g.pop("owner")
+    n, _ = build_network(copy.deepcopy(model), SCENARIO, dict(OPTIONS))
+    world = world_from_network(n, model=model)
+    assert [g["id"] for g in world.world_tables["generators"]] == ["g0", "g1"]
+    assert list(world.names["units"].values()) == ["(unassigned)"]
+
+
+def test_storage_is_refused_with_its_name() -> None:
+    model = _model()
+    model["storage_units"] = [{"name": "bess", "bus": "b", "p_nom": 10.0, "max_hours": 2.0}]
+    with pytest.raises(HTTPException) as exc:
+        _mago(model)
+    assert exc.value.status_code == 400 and "storage unit" in exc.value.detail and "bess" in exc.value.detail
+
+
+def test_lp_run_modes_are_refused() -> None:
+    with pytest.raises(HTTPException) as exc:
+        _mago(_model(), {"rollingConfig": {"enabled": True}})
+    assert exc.value.status_code == 400 and "rolling horizon" in exc.value.detail

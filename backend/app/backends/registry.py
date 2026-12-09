@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .base import Backend, BackendError
 from ...pypsa.adapter import PypsaBackend
+from .base import Backend, BackendError
 
 DEFAULT_BACKEND = "pypsa"
 
@@ -24,6 +24,16 @@ def register_backend(backend: Backend) -> None:
 
 # Reference adapter is always available.
 register_backend(PypsaBackend())
+
+# mago (agent-based market) when the library is installed (backend/requirements.txt pins it).
+try:
+    import mago as _mago
+except ImportError:  # pragma: no cover - only when mago is not installed
+    _mago = None
+if _mago is not None:
+    from ...mago.adapter import MagoBackend
+
+    register_backend(MagoBackend())
 
 
 def get_backend(name: str | None = None) -> Backend:
