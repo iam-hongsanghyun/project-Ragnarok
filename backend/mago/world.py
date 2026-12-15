@@ -96,6 +96,41 @@ def refuse_unsupported(network: pypsa.Network) -> None:
             "The mago backend has no storage or links yet: the model holds " + "; ".join(held)
             + ". Remove or deactivate them, or run it on PyPSA."
         )
+    # The pack clears every bus on one exchange, so power would cross where nothing connects.
+    parts = separate_parts(network)
+    if len(parts) > 1:
+        shown = "; ".join(", ".join(p[:3]) + (" ..." if len(p) > 3 else "") for p in parts[1:4]) + (" ..." if len(parts) > 4 else "")
+        raise MagoUnsupported(
+            f"The mago backend runs one connected network: no line or transformer joins {len(parts) - 1} part(s) of this "
+            f"model to the rest (buses {shown}). Connect them, deactivate their generators and loads, or run it on PyPSA."
+        )
+
+
+def separate_parts(network: pypsa.Network) -> list[list[str]]:
+    """The buses of each part of the network that no active line or transformer joins to the others.
+
+    Only parts with an active generator or load count; the largest comes first.
+    """
+    buses = [str(b) for b in _active(network.buses).index]
+    part = {b: b for b in buses}
+
+    def root(b: str) -> str:
+        while part[b] != b:
+            part[b] = part[part[b]]
+            b = part[b]
+        return b
+
+    for frame in (network.lines, network.transformers):
+        rows = _active(frame)
+        for a, b in zip(rows["bus0"].astype(str), rows["bus1"].astype(str), strict=True):
+            if a in part and b in part:
+                part[root(a)] = root(b)
+    used = {root(b) for frame in (network.generators, network.loads) for b in _active(frame)["bus"].astype(str) if b in part}
+    groups: dict[str, list[str]] = {}
+    for b in buses:
+        if root(b) in used:
+            groups.setdefault(root(b), []).append(b)
+    return sorted(groups.values(), key=len, reverse=True)
 
 
 def approximation_notes(network: pypsa.Network) -> list[str]:

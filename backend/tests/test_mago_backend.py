@@ -389,3 +389,18 @@ def test_a_market_that_cannot_run_is_refused_by_name(config: dict[str, Any], sai
     with pytest.raises(HTTPException) as exc:
         _mago(_split(), {"magoConfig": config})
     assert exc.value.status_code == 400 and said in exc.value.detail
+
+
+@pytest.mark.parametrize("mode", ["cost", "profit"])
+def test_a_network_in_parts_is_refused_and_an_unused_bus_is_not(mode: str) -> None:
+    """The pack would serve the island's load from the mainland, over no line."""
+    config = {"magoConfig": {"bidMode": mode}}
+    model = _split()
+    model["buses"].append({"name": "island", "carrier": "AC", "v_nom": 380.0})
+    assert _price(_mago(model, config)) == pytest.approx([30.0, 30.0, 30.0, 20.0])
+    model["loads"].append({"name": "Di", "bus": "island", "p_set": 30.0})
+    with pytest.raises(HTTPException) as exc:
+        _mago(model, config)
+    assert exc.value.status_code == 400 and "island" in exc.value.detail
+    model["lines"].append({"name": "L2", "bus0": "E", "bus1": "island", "x": 10.0, "r": 0.0, "s_nom": 50.0})
+    assert _mago(model, config)["mago"]["summary"]["unservedMWh"] == 0.0

@@ -297,7 +297,8 @@ at its own cost with the carbon charge, snapshot by snapshot
 where each offers at its mean cost x (1 + markup) (`backend/mago/world.py`).
 Markups are applied in `profit` only. The backend returns the market-simulation payload shape with `studyMode`
 `mago` and a `mago` block (units, companies, lines, decisions)
-(`backend/mago/run.py`). It refuses storage, stores, links and the LP run modes.
+(`backend/mago/run.py`). It refuses storage, stores, links, a network in parts that no line or
+transformer joins, and the LP run modes.
 In `cost` mode `magoConfig.marketRules` (rows of `rule`, `values`, `source`) names
 the market's rules in the pack's words, and `magoConfig.marketTables` holds the
 tables they take their values from; without them generators offer at cost and the
