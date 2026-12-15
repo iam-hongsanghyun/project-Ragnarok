@@ -1,6 +1,18 @@
 {
   "about": "Settings the mago backend uses when a run does not give them (options.magoConfig). Every value is an assumption, not a measurement.",
   "parameters": {
+    "bidMode": {
+      "value": "cost",
+      "unit": "",
+      "about": "how generators bid: cost (a cost-based pool: each offers what it has at its marginal cost plus its carbon toll) or profit (each offers at cost x (1 + markup))",
+      "verified": "assumption"
+    },
+    "decisionRows": {
+      "value": 5000,
+      "unit": "rows",
+      "about": "the most rows of agents' decisions a run's result keeps (the first ones, in time order)",
+      "verified": "assumption"
+    },
     "priceCap": {
       "value": 3000,
       "unit": "currency/MWh",
@@ -10,13 +22,13 @@
     "priceFloor": {
       "value": 0,
       "unit": "currency/MWh",
-      "about": "the lowest price the exchange clears at (lowered to the cheapest offer when an offer is below it)",
+      "about": "the lowest price the exchange clears at (in profit mode lowered to the cheapest offer when an offer is below it; in cost mode kept, and the generators below it are named)",
       "verified": "assumption"
     },
     "markup": {
       "value": 0,
       "unit": "fraction",
-      "about": "the markup on cost a generator offers at when its row has no markup column: offer = cost x (1 + markup)",
+      "about": "profit mode only: the markup on cost a generator offers at when its row has no markup column: offer = cost x (1 + markup)",
       "verified": "assumption"
     },
     "unassignedUnit": {

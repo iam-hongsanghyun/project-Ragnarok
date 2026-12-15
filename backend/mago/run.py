@@ -1,24 +1,27 @@
 """Run a built network on mago (agent-based market) and return Ragnarok's result payload.
 
-A step of mago's ``power_market`` model: each generator offers its available capacity at its cost
-times (1 + markup) (rule ``offer_with_markup``), each load bids its demand (``bid_with_threshold``),
-the exchange clears in merit order at one uniform price (``clear_merit_order``), and the dispatch
-flows over the lines by DC load-flow distribution factors (part ``line_flow``). Line limits are
-reported (loading, overload), not enforced in the price.
+``magoConfig.bidMode`` says how generators bid, and with it which model of the power pack runs:
+
+    cost    (the default) a cost-based pool, the pack's ``cost_pool``: each generator offers what it has
+            at its own cost, the carbon charge in it, snapshot by snapshot (:mod:`.pool`)
+    profit  the pack's ``power_market``: each offers at its cost times (1 + markup) (:mod:`.world`)
+
+Both clear in merit order at one uniform price, and the dispatch flows over the lines by DC load-flow
+distribution factors. Line limits are reported (loading, overload), not enforced in the price.
 
 The payload has the shape of the rule-based market simulation's (``studyMode`` ``mago``): the
 optimise-only fields empty, the dispatch and price series filled, and the network's ``*_t`` tables
 written with mago's dispatch, prices and flows so ``outputs`` carries them.
 
 Algorithm:
-    Uniform-price clearing each snapshot t over offers (q_g, c_g (1 + m_g)) and bids d_l:
+    Uniform-price clearing each snapshot t over offers (q_g, c_g (1 + m_g)) and demand d_l:
 
-    $$\\pi_t = \\min\\{P \\in [\\underline{P}, \\overline{P}] : \\sum_l d_{l,t} \\le \\sum_g q_{g,t}\\,[P \\ge c_g(1+m_g)]\\}$$
+    $$\\pi_t = \\min\\{P \\in [\\underline{P}, \\overline{P}] : \\sum_l d_{l,t} \\le \\sum_g q_{g,t}\\,[P \\ge c_{g,t}(1+m_g)]\\}$$
 
-    pi_t = lowest P in [floor, cap] at which the offers priced at or below P cover the bids.
-    Symbols: q_{g,t} = p_nom_g * p_max_pu_{g,t} (MW), c_g (currency/MWh), m_g markup (-),
-    d_{l,t} demand (MW), pi_t price (currency/MWh). Energy and money are weighted by the
-    snapshot weighting w_t (h): E_g = sum_t w_t p_{g,t}.
+    pi_t = lowest P in [floor, cap] at which the offers priced at or below P cover the demand.
+    Symbols: q_{g,t} = p_nom_g * p_max_pu_{g,t} (MW), c_{g,t} cost with the carbon charge (currency/MWh),
+    m_g markup (-, 0 in cost mode), d_{l,t} demand (MW), pi_t price (currency/MWh). Energy and money are
+    weighted by the snapshot weighting w_t (h): E_g = sum_t w_t p_{g,t}.
 """
 from __future__ import annotations
 
@@ -34,10 +37,12 @@ from backend.pypsa.results.dispatch import _snapshot_label
 from backend.pypsa.results.full_outputs import build_full_outputs
 from backend.pypsa.results.power_flow import EMPTY_OPTIMISE_FIELDS
 
-from .world import MODEL, PACK, World, settings, world_from_network
+from .pool import Outcome, run_pool
+from .world import MODEL, PACK, MagoUnsupported, World, settings, world_from_network
 
 _log = logging.getLogger(__name__)
 _EPS = 1e-9
+BID_MODES = ("cost", "profit")
 
 
 def _series(res: Any, name: str, T: int) -> np.ndarray:
@@ -48,7 +53,7 @@ def _series(res: Any, name: str, T: int) -> np.ndarray:
 
 
 def run_world(world: World) -> Any:
-    """Run the world on mago's power pack; the engine's result (``time``, ``series``, ``decisions``)."""
+    """Run the world on the pack's ``power_market``; the engine's result (``time``, ``series``, ``decisions``)."""
     from mago import packs
     from mago import structure as st
 
@@ -58,8 +63,55 @@ def run_world(world: World) -> Any:
     return st.run(structure, tables, None, "vector", True)
 
 
-def _frame(network: pypsa.Network, ids: dict[str, str], values: dict[str, np.ndarray]) -> pd.DataFrame:
-    return pd.DataFrame({ids[k]: v for k, v in values.items()}, index=network.snapshots)
+def run_market(
+    network: pypsa.Network,
+    *,
+    model: dict[str, list[dict[str, Any]]] | None,
+    owner_column: str,
+    cfg: dict[str, Any],
+    weights: np.ndarray,
+) -> Outcome:
+    """Run ``network`` with markups on cost (bid mode ``profit``)."""
+    world = world_from_network(network, model=model, owner_column=owner_column, config=cfg)
+    T = len(network.snapshots)
+    try:
+        res = run_world(world)
+    except ValueError as exc:  # mago's NoData is one
+        raise MagoUnsupported(f"mago's power pack cannot run this model: {exc}") from exc
+    names = world.names
+    price = _series(res, "price[x0]", T)
+    flow = {ln: _series(res, f"flow[{ln}]", T) for ln in names["lines"]}
+    # world_from_network numbers the active lines first, then the active transformers
+    n_lines = len(network.lines if "active" not in network.lines.columns
+                  else network.lines[network.lines["active"].astype(bool)])
+    ordered = list(names["lines"].items())
+    rows = {names["generators"][g["id"]]: g for g in world.world_tables["generators"]}
+    dispatch = {name: _series(res, f"dispatch[{g}]", T) for g, name in names["generators"].items()}
+    sums = {}
+    for name, g in rows.items():
+        energy = dispatch[name] * weights
+        sums[name] = {"energy_mwh": float(energy.sum()), "revenue": float((energy * price).sum()),
+                      "cost_paid": float(energy.sum()) * g["running_cost"],
+                      "emission_t": float(energy.sum()) * g["emission"]}
+    decided = [{"time": float(d["time"]), "agent": d["agent"], "values": d.get("values") or {},
+                "reasons": d.get("reasons") or {}} for d in res.decisions if d.get("reasons")]
+    keep = int(cfg["decisionRows"])
+    return Outcome(
+        model=MODEL,
+        price=price,
+        dispatch=dispatch,
+        served={name: _series(res, f"served[{c}]", T) for c, name in names["consumers"].items()},
+        lines={name: flow[i] for i, name in ordered[:n_lines]},
+        transformers={name: flow[i] for i, name in ordered[n_lines:]},
+        cost={n: np.full(T, g["running_cost"]) for n, g in rows.items()},
+        offer={n: np.full(T, g["running_cost"] * (1.0 + g["markup"])) for n, g in rows.items()},
+        markup={n: g["markup"] for n, g in rows.items()},
+        owner={n: names["units"][g["unit"]] for n, g in rows.items()},
+        sums=sums,
+        decisions=decided[:keep],
+        decisions_dropped=max(len(decided) - keep, 0),
+        notes=world.notes,
+    )
 
 
 def run_mago(
@@ -74,45 +126,42 @@ def run_mago(
     """Run ``network`` (built from the workbook ``model``) on mago and return the run payload.
 
     Raises:
-        MagoUnsupported: For what the power library cannot run yet (see :mod:`.world`).
+        MagoUnsupported: For what the power pack cannot run yet, or a bid mode there is none of.
     """
-    world = world_from_network(network, model=model, owner_column=owner_column, config=config)
     cfg = settings(config)
+    mode = str(cfg["bidMode"])
+    if mode not in BID_MODES:
+        raise MagoUnsupported(f"magoConfig.bidMode is {mode!r}; the mago backend bids by {' or '.join(BID_MODES)}.")
     snapshots = network.snapshots
     T = len(snapshots)
     weights = network.snapshot_weightings["objective"].reindex(snapshots).fillna(1.0).to_numpy(dtype=float)
     hours = float(weights.sum())
 
     t0 = time.perf_counter()
-    res = run_world(world)
-    _log.info("mago run: %d snapshots, %d generators, %d loads in %.2fs", T, len(world.ids("generators")),
-              len(world.ids("consumers")), time.perf_counter() - t0)
+    if mode == "cost":
+        out = run_pool(network, model=model, owner_column=owner_column, cfg=cfg)
+    else:
+        out = run_market(network, model=model, owner_column=owner_column, cfg=cfg, weights=weights)
+    _log.info("mago run (%s): %d snapshots, %d generators, %d loads in %.2fs", out.model, T, len(out.dispatch),
+              len(out.served), time.perf_counter() - t0)
 
-    gen_names, load_names, line_names = world.names["generators"], world.names["consumers"], world.names["lines"]
-    price = _series(res, "price[x0]", T)
-    dispatch = {g: _series(res, f"dispatch[{g}]", T) for g in gen_names}
-    served = {c: _series(res, f"served[{c}]", T) for c in load_names}
-    flow = {ln: _series(res, f"flow[{ln}]", T) for ln in line_names}
-    demand = {c: np.asarray(network.get_switchable_as_dense("Load", "p_set")[load_names[c]], dtype=float)
-              for c in load_names}
+    price, dispatch, served = out.price, out.dispatch, out.served
+    p_set = network.get_switchable_as_dense("Load", "p_set")
+    demand = {name: p_set[name].to_numpy(dtype=float) for name in served}
 
     # The solution tables PyPSA would write, so ``outputs`` and every reader of them see this run.
-    network.generators_t.p = _frame(network, gen_names, dispatch)
-    network.loads_t.p = _frame(network, load_names, served)
-    network.buses_t.marginal_price = pd.DataFrame(
-        {b: price for b in world.names["buses"].values()}, index=snapshots)
-    line_frame = {k: v for k, v in flow.items() if line_names[k] in network.lines.index}
-    trafo_frame = {k: v for k, v in flow.items() if line_names[k] not in network.lines.index}
-    if line_frame:
-        network.lines_t.p0 = _frame(network, line_names, line_frame)
+    buses = network.buses[network.buses["active"].astype(bool)] if "active" in network.buses.columns else network.buses
+    network.generators_t.p = pd.DataFrame(dispatch, index=snapshots)
+    network.loads_t.p = pd.DataFrame(served, index=snapshots)
+    network.buses_t.marginal_price = pd.DataFrame({b: price for b in buses.index}, index=snapshots)
+    if out.lines:
+        network.lines_t.p0 = pd.DataFrame(out.lines, index=snapshots)
         network.lines_t.p1 = -network.lines_t.p0
-    if trafo_frame:
-        network.transformers_t.p0 = _frame(network, line_names, trafo_frame)
+    if out.transformers:
+        network.transformers_t.p0 = pd.DataFrame(out.transformers, index=snapshots)
         network.transformers_t.p1 = -network.transformers_t.p0
 
     gens = network.generators
-    by_id = {g["id"]: g for g in world.world_tables["generators"]}
-    unit_names = world.names["units"]
     parts = [_snapshot_label(s) for s in snapshots]
     price_series = [{"label": p[0], "timestamp": p[1], "period": p[2], "value": round(float(price[t]), 4)}
                     for t, p in enumerate(parts)]
@@ -122,10 +171,10 @@ def run_mago(
     dispatch_series = []
     for t, p in enumerate(parts):
         values: dict[str, float] = {}
-        for g, name in gen_names.items():
-            if dispatch[g][t] > _EPS:
+        for name, p_mw in dispatch.items():
+            if p_mw[t] > _EPS:
                 carrier = str(gens.at[name, "carrier"])
-                values[carrier] = values.get(carrier, 0.0) + float(dispatch[g][t])
+                values[carrier] = values.get(carrier, 0.0) + float(p_mw[t])
         if unserved[t] > _EPS:
             values["unserved"] = float(unserved[t])
         dispatch_series.append({"label": p[0], "timestamp": p[1], "period": p[2],
@@ -133,20 +182,20 @@ def run_mago(
                                 "total": round(float(total_demand[t]), 4)})
 
     units = []
-    for g, name in gen_names.items():
-        row = by_id[g]
-        offer = row["running_cost"] * (1.0 + row["markup"])
-        energy = float((dispatch[g] * weights).sum())
-        revenue = float((dispatch[g] * price * weights).sum())
-        cost = energy * row["running_cost"]
+    for name, p_mw in dispatch.items():
+        got = out.sums[name]
+        offer = out.offer[name]
+        setting = (p_mw > _EPS) & (np.abs(offer - price) <= 1e-6 * np.maximum(1.0, np.abs(price)))
         units.append({
-            "name": name, "carrier": str(gens.at[name, "carrier"]), "owner": unit_names[row["unit"]],
-            "bus": world.names["buses"][row["bus"]], "marginalCost": round(row["running_cost"], 4),
-            "markup": row["markup"], "offerPrice": round(offer, 4), "energyMWh": round(energy, 3),
-            "revenue": round(revenue, 2), "cost": round(cost, 2), "profit": round(revenue - cost, 2),
-            "emissionsT": round(energy * row["emission"], 3),
-            "priceSettingHours": int(sum(1 for t in range(T) if dispatch[g][t] > _EPS
-                                         and abs(offer - price[t]) <= 1e-6 * max(1.0, abs(price[t])))),
+            "name": name, "carrier": str(gens.at[name, "carrier"]), "owner": out.owner[name],
+            "bus": str(gens.at[name, "bus"]), "marginalCost": round(float(out.cost[name].mean()), 4) if T else 0.0,
+            "markup": out.markup[name], "offerPrice": round(float(offer.mean()), 4) if T else 0.0,
+            "energyMWh": round(got["energy_mwh"], 3), "revenue": round(got["revenue"], 2),
+            "cost": round(got["cost_paid"], 2),
+            # the carbon charge inside the cost, where the pack reports it apart (None: it does not)
+            "carbonCost": round(got["toll_paid"], 2) if "toll_paid" in got else None,
+            "profit": round(got["revenue"] - got["cost_paid"], 2), "emissionsT": round(got["emission_t"], 3),
+            "priceSettingHours": int(setting.sum()),
         })
     units.sort(key=lambda u: -u["energyMWh"])
     companies: dict[str, dict[str, float]] = {}
@@ -158,19 +207,16 @@ def run_mago(
     participants = sorted(({"owner": o, **{k: round(v, 3) for k, v in acc.items()}} for o, acc in companies.items()),
                           key=lambda r: -r["profit"])
 
-    s_nom = {r["id"]: r["s_nom"] for r in world.world_tables["lines"]}
     lines = []
-    for ln, name in line_names.items():
-        peak = float(np.abs(flow[ln]).max()) if T else 0.0
-        cap = s_nom[ln]
+    branches = [(n, f, float(network.lines.at[n, "s_nom"])) for n, f in out.lines.items()]
+    branches += [(n, f, float(network.transformers.at[n, "s_nom"])) for n, f in out.transformers.items()]
+    for name, flow, cap in branches:
+        peak = float(np.abs(flow).max()) if T else 0.0
         lines.append({"name": name, "peakFlowMW": round(peak, 3), "sNom": cap,
                       "peakLoading": round(peak / cap, 4) if cap > _EPS else None,
-                      "overloadedHours": int((np.abs(flow[ln]) > cap + 1e-6).sum()) if cap > _EPS else 0})
+                      "overloadedHours": int((np.abs(flow) > cap + 1e-6).sum()) if cap > _EPS else 0})
     lines.sort(key=lambda r: -(r["peakLoading"] or 0.0))
     overloaded = [r for r in lines if r["overloadedHours"]]
-
-    decisions = [{"time": float(d["time"]), "agent": d["agent"], "values": d.get("values") or {},
-                  "reasons": d.get("reasons") or {}} for d in res.decisions if d.get("reasons")]
 
     served_mwh = float((total_served * weights).sum())
     unserved_mwh = float((unserved * weights).sum())
@@ -198,11 +244,15 @@ def run_mago(
                         "detail": f"worst {overloaded[0]['name']} at {overloaded[0]['peakLoading']:.0%}"})
 
     narrative = [
-        *notes, *world.notes,
-        (f"Agent-based market on mago ({PACK}/{MODEL}, not optimised): {len(units)} generator(s) of "
-         f"{len(companies)} company(ies) offer at cost x (1 + markup); one exchange clears at a uniform "
+        *notes, *out.notes,
+        (f"Agent-based market on mago ({PACK}/{out.model}, not optimised): {len(units)} generator(s) of "
+         f"{len(companies)} company(ies) offer at "
+         f"{'their cost' if mode == 'cost' else 'cost x (1 + markup)'}; one exchange clears at a uniform "
          "price each snapshot. Line flows follow DC distribution factors; line limits are reported, not enforced."),
     ]
+    if out.decisions_dropped:
+        narrative.append(f"The first {len(out.decisions)} rows of the agents' decisions are kept; "
+                         f"{out.decisions_dropped} more are not (magoConfig.decisionRows).")
     if overloaded:
         narrative.append(f"{len(overloaded)} line(s) exceed s_nom in at least one snapshot "
                          f"(worst: {overloaded[0]['name']}, {overloaded[0]['peakLoading']:.0%}).")
@@ -213,8 +263,8 @@ def run_mago(
         "systemPriceSeries": price_series,
         "summary": summary,
         "mago": {
-            "pack": PACK, "model": MODEL, "currency": currency, "summary": summary_stats,
-            "units": units, "participants": participants, "lines": lines, "decisions": decisions,
+            "pack": PACK, "model": out.model, "bidMode": mode, "currency": currency, "summary": summary_stats,
+            "units": units, "participants": participants, "lines": lines, "decisions": out.decisions,
             "settings": cfg,
         },
         "narrative": narrative,

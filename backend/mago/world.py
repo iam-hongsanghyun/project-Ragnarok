@@ -1,4 +1,6 @@
-"""A built PyPSA network as the world tables of mago's power pack.
+"""A built PyPSA network as the world tables of the power pack's ``power_market`` model (bid mode ``profit``).
+
+Bid mode ``cost``, the default, goes another way: :mod:`.tables` and :mod:`.pool`.
 
 Ragnarok builds the network from the workbook as for a PyPSA solve (so every build step, the carbon
 price and the time-unit handling apply), then this module writes it in the words of mago's ``power``
@@ -96,6 +98,23 @@ def refuse_unsupported(network: pypsa.Network) -> None:
         )
 
 
+def approximation_notes(network: pypsa.Network) -> list[str]:
+    """What of the network mago runs differently from PyPSA, whatever the bid mode."""
+    notes: list[str] = []
+    for frame in (network.lines, network.transformers):
+        if "s_nom_extendable" in frame.columns and _active(frame)["s_nom_extendable"].astype(bool).any():
+            notes.append("mago backend: extendable branches run at their built s_nom (mago does not invest).")
+            break
+    gens = _active(network.generators)
+    if len(gens) and "p_min_pu" in gens.columns:
+        pmin = network.get_switchable_as_dense("Generator", "p_min_pu").reindex(columns=gens.index)
+        if float(pmin.max().max()) > _EPS:
+            notes.append("mago backend: p_min_pu (must-run) is not modelled; generators offer from 0.")
+    if "p_nom_extendable" in gens.columns and gens["p_nom_extendable"].astype(bool).any():
+        notes.append("mago backend: extendable generators run at their built p_nom (mago does not invest).")
+    return notes
+
+
 def _profile_rows(element: str, shares: np.ndarray) -> list[dict[str, Any]]:
     return [{"element": element, "from": t, "to": t + 1, "share": float(s)} for t, s in enumerate(shares)]
 
@@ -127,7 +146,7 @@ def world_from_network(
     """
     refuse_unsupported(network)
     cfg = settings(config)
-    notes: list[str] = []
+    notes = approximation_notes(network)
     network.calculate_dependent_values()
     snapshots = network.snapshots
     T = len(snapshots)
@@ -147,9 +166,6 @@ def world_from_network(
             line_names[lid] = str(name)
             lines.append({"id": lid, "bus0": bus_id[str(row["bus0"])], "bus1": bus_id[str(row["bus1"])],
                           "s_nom": float(row["s_nom"]), "reactance": x, "source": source})
-    if any(bool(v) for f in (network.lines, network.transformers) if "s_nom_extendable" in f.columns
-           for v in _active(f)["s_nom_extendable"]):
-        notes.append("mago backend: extendable branches run at their built s_nom (mago does not invest).")
 
     gens = _active(network.generators)
     gen_id = {str(g): f"g{i}" for i, g in enumerate(gens.index)}
@@ -170,12 +186,6 @@ def world_from_network(
     eta = (pd.to_numeric(gens["efficiency"], errors="coerce").fillna(1.0) if "efficiency" in gens.columns
            else pd.Series(1.0, index=gens.index))
     pmax = network.get_switchable_as_dense("Generator", "p_max_pu").reindex(columns=gens.index).clip(lower=0.0)
-    if "p_min_pu" in gens.columns and len(gens):
-        pmin = network.get_switchable_as_dense("Generator", "p_min_pu").reindex(columns=gens.index)
-        if float(pmin.max().max()) > _EPS:
-            notes.append("mago backend: p_min_pu (must-run) is not modelled; generators offer from 0.")
-    if "p_nom_extendable" in gens.columns and gens["p_nom_extendable"].astype(bool).any():
-        notes.append("mago backend: extendable generators run at their built p_nom (mago does not invest).")
     generators: list[dict[str, Any]] = []
     profiles: list[dict[str, Any]] = []
     for name, row in gens.iterrows():

@@ -98,14 +98,14 @@ def test_companies_profit_by_hand() -> None:
 def test_markup_lifts_the_price_the_peaker_sets() -> None:
     model = _model()
     model["generators"][1]["markup"] = 0.2
-    res = _mago(model)
+    res = _mago(model, {"magoConfig": {"bidMode": "profit"}})
     assert _price(res) == pytest.approx([10.0, 10.0, 120.0, 120.0])
     assert _unit(res, "G_peak")["profit"] == pytest.approx(100.0 * 20.0)
     assert _unit(res, "G_peak")["priceSettingHours"] == 2
 
 
 def test_markup_default_comes_from_the_run_settings() -> None:
-    res = _mago(_model(), {"magoConfig": {"markup": 0.5}})
+    res = _mago(_model(), {"magoConfig": {"bidMode": "profit", "markup": 0.5}})
     assert _price(res) == pytest.approx([15.0, 15.0, 150.0, 150.0])
 
 
@@ -199,6 +199,75 @@ def test_storage_is_refused_with_its_name() -> None:
     with pytest.raises(HTTPException) as exc:
         _mago(model)
     assert exc.value.status_code == 400 and "storage unit" in exc.value.detail and "bess" in exc.value.detail
+
+
+def test_cost_is_the_default_bid_mode_and_says_a_markup_is_not_applied() -> None:
+    model = _model()
+    model["generators"][1]["markup"] = 0.2
+    res = _mago(model)
+    assert res["mago"]["model"] == "cost_pool" and res["mago"]["bidMode"] == "cost"
+    assert _price(res) == pytest.approx([10.0, 10.0, 100.0, 100.0])
+    assert any("markups are not applied" in note for note in res["narrative"])
+
+
+def test_unknown_bid_mode_is_refused() -> None:
+    with pytest.raises(HTTPException) as exc:
+        _mago(_model(), {"magoConfig": {"bidMode": "capacity"}})
+    assert exc.value.status_code == 400 and "bidMode" in exc.value.detail
+
+
+def test_a_cost_series_prices_each_snapshot_as_pypsa_does() -> None:
+    model = _model()
+    model["generators-marginal_cost"] = [{"snapshot": s, "G_peak": v} for s, v in zip(SNAPS, [90, 100, 110, 140])]
+    res = _mago(model)
+    assert _price(res) == pytest.approx([10.0, 10.0, 110.0, 140.0])
+    assert _unit(res, "G_peak")["cost"] == pytest.approx(50 * 110 + 50 * 140)
+    lp = run_pypsa(copy.deepcopy(model), SCENARIO, dict(OPTIONS))
+    np.testing.assert_allclose(_price(res), [r["value"] for r in lp["systemPriceSeries"]], rtol=1e-9)
+
+
+def test_the_carbon_charge_is_in_the_cost_once_and_shown_apart() -> None:
+    """The peaker makes 100 MWh at 100 + 40 x 0.5 = 120: cost 12 000, of which carbon 2 000."""
+    model = _model()
+    model["carriers"][1]["co2_emissions"] = 0.5
+    peak = _unit(_mago(model, scenario={**SCENARIO, "carbonPrice": 40.0}), "G_peak")
+    assert peak["cost"] == pytest.approx(12000.0) and peak["carbonCost"] == pytest.approx(2000.0)
+    assert peak["profit"] == pytest.approx(0.0, abs=0.01)
+
+
+def test_a_cost_below_the_floor_is_named_not_lowered() -> None:
+    res = _mago(_model(), {"magoConfig": {"priceFloor": 30}})
+    assert _price(res) == pytest.approx([30.0, 30.0, 100.0, 100.0])
+    assert any("G_cheap" in n and "below the price floor" in n for n in res["narrative"])
+
+
+def test_both_bid_modes_agree_without_markups() -> None:
+    model = _ring()
+    model["transformers"] = [{"name": "T", "bus0": "south", "bus1": "town", "x": 0.1, "r": 0.0, "s_nom": 300.0}]
+    model["buses"].append({"name": "town", "carrier": "AC", "v_nom": 110.0})
+    model["loads"][1]["bus"] = "town"
+    cost, profit = _mago(model), _mago(model, {"magoConfig": {"bidMode": "profit"}})
+    np.testing.assert_allclose(_price(cost), _price(profit), rtol=1e-9)
+    flows = [{r["name"]: r["peakFlowMW"] for r in res["mago"]["lines"]} for res in (cost, profit)]
+    assert set(flows[0]) == {"L1", "L2", "L3", "T"} and flows[0] == pytest.approx(flows[1], abs=1e-6)
+    for key in ("energyMWh", "revenue", "cost", "profit"):
+        for name in ("coal", "gas"):
+            assert _unit(cost, name)[key] == pytest.approx(_unit(profit, name)[key], abs=0.01)
+
+
+@pytest.mark.parametrize("mode", ["cost", "profit"])
+def test_a_model_without_generators_is_refused(mode: str) -> None:
+    model = _model()
+    model["generators"] = []
+    with pytest.raises(HTTPException) as exc:
+        _mago(model, {"magoConfig": {"bidMode": mode}})
+    assert exc.value.status_code == 400
+
+
+def test_kept_decisions_are_capped_and_said() -> None:
+    res = _mago(_model(), {"magoConfig": {"decisionRows": 3}})
+    assert len(res["mago"]["decisions"]) == 3
+    assert any("decisionRows" in note for note in res["narrative"])
 
 
 def test_lp_run_modes_are_refused() -> None:

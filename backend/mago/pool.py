@@ -1,0 +1,133 @@
+"""Run a network as a cost-based pool on the power pack's ``cost_pool`` model (bid mode ``cost``).
+
+Ragnarok hands the pack the network's input tables (:mod:`.tables`) and reads the results back as
+tables in its own names. Every conversion in between (ids, distribution factors, the carbon price as a
+toll) is the pack's:
+
+    model_world_build({pack, model, data_tables})     input tables -> the pack's world
+    model_read({pack, model, world_tables, scenario}, reading)   one result table
+
+Algorithm:
+    Each snapshot t clears offers (q_g, o_g) against demand at one price:
+
+    $$ o_{g,t} = c_{g,t} + \\tau_t e_g, \\qquad
+       \\pi_t = \\min\\{P \\in [\\underline{P}, \\overline{P}] : \\sum_l d_{l,t} \\le \\sum_g q_{g,t}\\,[P \\ge o_{g,t}]\\} $$
+
+    o[g,t] = c[g,t] + tau[t] * e[g]; pi[t] = lowest P in [floor, cap] at which the offers at or below P
+    cover the demand. Symbols: q_{g,t} = p_nom_g * p_max_pu_{g,t} (MW), c_{g,t} marginal cost without
+    carbon (currency/MWh), tau_t carbon price (currency/tCO2), e_g emission (tCO2/MWh), d_{l,t} demand (MW).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pypsa
+
+from backend.app.carbon_pricing.term import effective_marginal_cost
+
+from .tables import input_tables
+from .world import (
+    PACK,
+    MagoUnsupported,
+    _active,
+    approximation_notes,
+    refuse_unsupported,
+)
+
+MODEL = "cost_pool"
+_EPS = 1e-9
+
+
+@dataclass
+class Outcome:
+    """What a run on mago gives back, in Ragnarok's names; every array is per snapshot and unweighted."""
+
+    model: str
+    price: np.ndarray
+    dispatch: dict[str, np.ndarray]
+    served: dict[str, np.ndarray]
+    lines: dict[str, np.ndarray]
+    transformers: dict[str, np.ndarray]
+    cost: dict[str, np.ndarray]  # one MWh of each generator, the carbon charge in it
+    offer: dict[str, np.ndarray]  # the price each generator offers at
+    markup: dict[str, float]
+    owner: dict[str, str]
+    sums: dict[str, dict[str, float]]  # generator -> energy_mwh, revenue, cost_paid, toll_paid, emission_t (weighted)
+    decisions: list[dict[str, Any]]
+    decisions_dropped: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+def _records(table: dict[str, Any]) -> list[dict[str, Any]]:
+    return [dict(zip(table["columns"], row, strict=True)) for row in table["rows"]]
+
+
+def _wide(table: dict[str, Any]) -> dict[str, np.ndarray]:
+    frame = pd.DataFrame(table["rows"], columns=table["columns"])
+    return {str(c): frame[c].to_numpy(dtype=float) for c in table["columns"] if c != "snapshot"}
+
+
+def run_pool(
+    network: pypsa.Network,
+    *,
+    model: dict[str, list[dict[str, Any]]] | None,
+    owner_column: str,
+    cfg: dict[str, Any],
+) -> Outcome:
+    """Run ``network`` as a cost-based pool and read the results.
+
+    Raises:
+        MagoUnsupported: For what the pack cannot run yet, naming it.
+    """
+    from mago import ops
+
+    refuse_unsupported(network)
+    tables = input_tables(network, model=model, owner_column=owner_column, config=cfg)
+    p_set = network.get_switchable_as_dense("Load", "p_set")
+    for name in _active(network.loads).index:
+        if len(p_set) and float(p_set[name].min()) < -_EPS:
+            raise MagoUnsupported(f"load {name} has a negative p_set; the mago backend takes demand only.")
+
+    notes = approximation_notes(network)
+    if any(g.pop("markup", None) for g in tables["generators"]):
+        notes.append("mago backend: the generators' markups are not applied in cost mode (bidMode = profit applies them).")
+
+    def call(fn: Any, *args: Any) -> dict[str, Any]:
+        try:
+            return fn(*args)
+        except ValueError as exc:  # NoData is one: the pack names the table, row or rule at fault
+            raise MagoUnsupported(f"mago's power pack cannot run this model: {exc}") from exc
+
+    built = call(ops.model_world_build, {"pack": PACK, "model": MODEL, "data_tables": tables})
+    world = {t["name"].removeprefix("world_"): _records(t) for t in built["tables"]}
+    notes += [f"mago backend: {r['note']}" for r in world.get("provenance", []) if "below the price floor" in str(r["note"])]
+    run = {"pack": PACK, "model": MODEL, "world_tables": world,
+           "scenario": {"name": "ragnarok", "length": len(network.snapshots), "seed": 0}}
+
+    def read(reading: str) -> dict[str, Any]:
+        return call(ops.model_read, run, reading)["tables"][0]
+
+    generators = {g["name"]: g for g in tables["generators"]}
+    cost = {str(g): v.to_numpy(dtype=float) for g, v in effective_marginal_cost(network)[list(generators)].items()}
+    prices = _wide(read("buses_t.marginal_price"))
+    decided = _records(read("decisions"))
+    keep = int(cfg["decisionRows"])
+    return Outcome(
+        model=MODEL,
+        price=next(iter(prices.values())),
+        dispatch=_wide(read("generators_t.p")),
+        served=_wide(read("loads_t.p")) if tables["loads"] else {},
+        lines=_wide(read("lines_t.p0")) if tables["lines"] else {},
+        transformers=_wide(read("transformers_t.p0")) if tables.get("transformers") else {},
+        cost=cost,
+        offer=cost,
+        markup=dict.fromkeys(generators, 0.0),
+        owner={n: g["owner"] or str(cfg["unassignedUnit"]) for n, g in generators.items()},
+        sums={r["name"]: r for r in _records(read("totals")) if r["kind"] == "generator"},
+        decisions=decided[:keep],
+        decisions_dropped=max(len(decided) - keep, 0),
+        notes=notes,
+    )

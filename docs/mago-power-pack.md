@@ -49,8 +49,8 @@ snapshots)"이라고 적는다. 4절은 그것을 열까지 내려 쓴 것이다
 
 옮기는 일은 끝났다(2026-12-15). 부르는 법은 코어의 두 함수다. `model_world_build`에
 `{"pack": "power", "model": "cost_pool", "data_tables": 표}`를 주면 세계 표가 나오고,
-`model_read`가 그 세계를 돌려 결과 표를 하나씩 준다. 라그나로크의 실행 경로는 아직 이 둘을
-부르지 않고, 새 팩이 이어 주는 예전 경로(`power_market` 모델)로 돈다.
+`model_read`가 그 세계를 돌려 결과 표를 하나씩 준다. 라그나로크는 기본 입찰 방식(`bidMode` cost)에서 이 둘을
+부른다. markup을 쓰는 profit 방식은 팩의 `power_market` 모델로 돈다.
 
 4절과 5절은 처음 쓴 판이다. 지금 합의된 입력 표는 `backend/mago/tables.py`에 있다.
 
