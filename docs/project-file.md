@@ -229,6 +229,10 @@ settings; an exported workbook writes it back, so an edited workbook round-trips
 | `loadShedding`, `loadSheddingCost` | true/false, currency/MWh | Unserved load and its value |
 | `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving |
 | `rolling`, `rollingWindowHours`, `rollingOverlapHours`, `rollingTerminalSoc` | true/false, h, h, true/false | Rolling horizon |
+| `solverName` | highs, tz-highs or another installed solver | Solver |
+| `transmissionLosses`, `linearizedUnitCommitment`, `committableBigM`, `cycleBasisMethod`, `computeInfeasibilities`, `twoStage` | true/false; MW; bfs-refined/paton | Settings → Solver → Advanced |
+| `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
+| `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
 | `currencyCode`, `currencySymbol`, `enabledModules`, `dateFormat` | text | Currency, module tabs shown, how dates are read |
 
@@ -236,7 +240,8 @@ The time resolution is the model's: the `snapshots` sheet's `objective` / `gener
 hours each snapshot stands for (6 for 6-hourly); rolling hours are converted with it.
 
 A run submitted without options (an agent's `submit_solve`, a script) takes the project's own settings key by key;
-what the submitter states wins.
+what the submitter states wins. A saved scenario run by an agent (`submit_scenario`, `submit_scenarios`) takes its solver settings from
+there too, as the screen's scenario batch does.
 
 **`RAGNAROK_PeriodBudgets`**: one row per limit.
 

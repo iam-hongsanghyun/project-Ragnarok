@@ -12,6 +12,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.run_options_reference import RunOption, register_options
+
 from .world import MagoUnsupported, defaults
 
 _MODES = {
@@ -25,6 +27,18 @@ _MODES = {
     "mgaConfig": "MGA near-optimal exploration",
     "marketSimConfig": "the rule-based market simulation",
 }
+
+_TYPES = {str: "string", int: "number", float: "number", bool: "boolean", list: "array", dict: "object"}
+
+# options.magoConfig in the run-options reference (describe_run_options), from defaults.json: one source of truth.
+register_options([
+    RunOption("options.magoConfig", "object", "Settings of the mago backend (options.backend = 'mago'); a missing field takes its default.",
+              {k: v["value"] for k, v in defaults()["parameters"].items()}, reader="backend/mago/world.py (settings)",
+              source="api", group="magoConfig"),
+    *(RunOption(f"options.magoConfig.{k}", _TYPES.get(type(v["value"]), "any"), f"{v['about']} (default: an assumption)", v["value"], v["unit"] or None,
+                reader="backend/mago/world.py (settings)", source="api", group="magoConfig")
+      for k, v in defaults()["parameters"].items()),
+])
 
 
 def refuse_modes(options: dict[str, Any]) -> None:

@@ -97,7 +97,7 @@ async def _resolve(
 
 @mcp.tool(
     annotations=_SUBMIT,
-    description="Solve ONE saved scenario exactly as the web UI's scenario run would (preset + the model's DSL sheet + solver defaults) - no hand-built options. Submits to the queue (minutes of compute). carbon_schedule_id: use a carbon-library profile instead of the preset's schedule. options_patch: top-level options keys to replace (validated against describe_run_options). solver_options: filename/solverType/solverThreads/solveAcceptance/objectiveAutoScale/currencySymbol/dateFormat. wait/timeout_s/confirm behave like submit_solve.",
+    description="Solve ONE saved scenario exactly as the web UI's scenario run would (preset + the model's DSL sheet + the project's solver settings, see get_run_settings) - no hand-built options. Submits to the queue (minutes of compute). carbon_schedule_id: use a carbon-library profile instead of the preset's schedule. options_patch: top-level options keys to replace (validated against describe_run_options). solver_options: override the project's filename/solverName/solverType/solverThreads/solveAcceptance/objectiveAutoScale/currencySymbol/dateFormat for this run. wait/timeout_s/confirm behave like submit_solve.",
 )
 async def submit_scenario(
     scenario_id: str,

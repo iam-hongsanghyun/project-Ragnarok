@@ -1,0 +1,119 @@
+"""An agent's run uses the project's settings as the screen's run does, and can read and set every one of them."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+
+from backend.app import run_options_reference as ref
+from backend.app import run_settings as rs
+from backend.app import scenario_presets as sp
+from backend.mcp import tools_studies
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
+needs_frontend = pytest.mark.skipif(not SRC.is_dir(), reason="frontend sources not in this checkout")
+
+VALUES = {
+    "solverName": "highs", "transmissionLosses": True, "linearizedUnitCommitment": True, "committableBigM": 5000,
+    "cycleBasisMethod": "paton", "computeInfeasibilities": True, "twoStage": True,
+    "riskPreference": {"alpha": 0.9, "omega": 0.25},
+    "iterativeExpansion": {"maxIterations": 4, "links": [{"link": "dc", "unitSize": 500, "threshold": 0.3}]},
+    "cofiringConfig": {"maxShare": 0.3},
+    "piecewiseOptions": [{"component": "Generator", "attribute": "marginal_cost", "method": "lp"}],
+}
+
+
+def _interface(rel: str, name: str) -> set[str]:
+    body = re.search(rf"export interface {name}\b[^{{]*\{{(.*?)\n\}}", (SRC / rel).read_text(encoding="utf-8"), re.DOTALL)
+    assert body, name
+    return set(re.findall(r"^  (\w+)\??:", body.group(1), re.MULTILINE))
+
+
+@needs_frontend
+def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
+    screen = _interface("lib/settings/types.ts", "AppSettings") - {"advancedSolve", "seenModules"}  # seenModules: the app's own bookkeeping
+    assert screen <= set(rs._SETTINGS_FIELDS.values())
+    assert _interface("lib/settings/advancedSolve.ts", "AdvancedSolveOptions") == set(rs._ADVANCED_FIELDS)
+    assert set(rs._ADVANCED_FIELDS) == set(sp.ADVANCED_OPTION_KEYS)
+    assert set(rs._ADVANCED_FIELDS) | set(rs._SETTINGS_FIELDS) <= set(rs.BY_KEY)
+
+
+def test_settings_tool_text_names_every_setting() -> None:
+    text = next(line for line in (ROOT / "backend/mcp/server.py").read_text(encoding="utf-8").splitlines()
+                if "run settings as one table" in line)
+    missing = [k for k in rs.BY_KEY if not re.search(rf"\b{k}\b", text.replace("windowStart/windowEnd", "windowStart windowEnd"))]
+    assert not missing
+
+
+def test_advanced_settings_round_trip_and_reach_a_run() -> None:
+    state = rs.apply({}, VALUES)
+    read = rs.read(state)
+    assert all(read[k] == v for k, v in VALUES.items() if not isinstance(v, dict))
+    options = rs.payload_defaults(state)[1]
+    assert "solverName" not in options and "advancedSolve" not in options  # highs is the default, as the screen sends it
+    assert options["twoStage"] == {"enabled": True}
+    assert options["riskPreference"] == {"alpha": 0.9, "omega": 0.25}
+    assert options["iterativeExpansion"]["maxIterations"] == 4 and options["iterativeExpansion"]["msqThreshold"] == 0.05
+    assert options["iterativeExpansion"]["linkUnitSize"] == {"dc": 500} and options["iterativeExpansion"]["linkThreshold"] == {"dc": 0.3}
+    assert options["cofiringConfig"]["maxShare"] == 0.3
+    assert set(options) >= set(rs._ADVANCED_FIELDS) - {"solverName"}
+    # the workbook sheet carries them too
+    again = rs.read(rs.apply({}, rs.from_rows(rs.sheet_rows(state))))
+    assert {k: again[k] for k in VALUES} == {k: read[k] for k in VALUES}
+
+
+def test_an_empty_object_switches_a_setting_off_and_bad_ones_are_refused() -> None:
+    state = rs.apply(rs.apply({}, VALUES), {"riskPreference": {}, "piecewiseOptions": [], "twoStage": False, "committableBigM": 0})
+    options = rs.payload_defaults(state)[1]
+    assert not {"riskPreference", "piecewiseOptions", "twoStage", "committableBigM"} & set(options)
+    for bad in ({"riskPreference": {"beta": 1}}, {"riskPreference": {"alpha": 7}}, {"riskPreference": "{"},
+                {"solverName": "nonsense"}, {"piecewiseOptions": {"component": "Generator"}}):
+        with pytest.raises(HTTPException) as err:
+            rs.apply({}, bad)
+        assert err.value.status_code == 400, bad
+
+
+def test_a_saved_scenario_resolves_with_the_projects_solver_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.routers import scenarios
+
+    state = rs.apply({}, {"solverType": "hipo", "solverThreads": 8, "transmissionLosses": True})
+    model = {"snapshots": [{"name": "2030-01-01 00:00"}], "RAGNAROK_Scenarios": sp.upsert_scenario({}, "s", {"label": "S"}, activate=True)[0]}
+    monkeypatch.setattr(scenarios.model_store, "load_full_model", lambda sid: model)
+    monkeypatch.setattr(scenarios.model_store, "get_app_state", lambda sid: state)
+    options = scenarios.resolve(scenarios.ResolveBody(scenarioId="s"))["options"]
+    assert (options["solverType"], options["solverThreads"], options["transmissionLosses"]) == ("hipo", 8, True)
+    stated = scenarios.resolve(scenarios.ResolveBody(scenarioId="s", uiOptions={"solverType": "ipm"}))["options"]
+    assert stated["solverType"] == "ipm" and stated["solverThreads"] == 8
+    monkeypatch.setattr(scenarios.model_store, "get_app_state", lambda sid: None)
+    assert scenarios.resolve(scenarios.ResolveBody(scenarioId="s"))["options"]["solverType"] == "auto"
+
+
+def test_every_registered_backend_and_its_settings_are_documented() -> None:
+    from backend.app.backends import available_backends
+
+    names = [b["name"] for b in available_backends()]
+    allowed = next(e for e in ref.all_entries() if e.path == "options.backend").allowed
+    assert set(names) <= set(allowed)
+    if "mago" in names:
+        keys = set(json.loads((ROOT / "backend/mago/defaults.json").read_text(encoding="utf-8"))["parameters"])
+        assert {f"options.magoConfig.{k}" for k in keys} <= ref.documented_paths()
+
+
+#: Result keys read with another tool than get_study_result.
+_OTHER_TOOLS = {
+    "summary", "narrative", "runMeta", "outputs", "rawSheets", "assetDetails", "metricDefinitions", "statistics", "pluginAnalytics",
+    "dispatchSeries", "curtailmentSeries", "storageSocSeries", "generatorDispatchSeries", "systemPriceSeries", "systemEmissionsSeries",
+    "storageSeries", "nodalPriceSeries", "carrierMix", "generatorEnergy", "costBreakdown", "nodalBalance", "lineLoading", "meritOrder",
+    "co2Shadow", "generatorEconomics", "appliedConstraints", "energyBalance",
+}
+
+
+@needs_frontend
+def test_every_result_the_screen_shows_is_readable_by_an_agent() -> None:
+    shown = _interface("lib/types/index.ts", "RunResults")
+    listed = {k for s in tools_studies.STUDIES for k in s["resultKeys"]}
+    assert not shown - listed - _OTHER_TOOLS

@@ -89,7 +89,7 @@ _SCENARIO: list[RunOption] = [
 # ── options.* scalars ────────────────────────────────────────────────────────
 
 _SCALARS: list[RunOption] = [
-    RunOption("options.backend", "string", "Optimisation backend id. Only 'pypsa' exists; anything else is a 400.", "pypsa", allowed=["pypsa"], reader="backend/app/backends (get_backend)"),
+    RunOption("options.backend", "string", "Backend that runs the model: pypsa (optimisation) or mago (agent-based market, when the mago library is installed; the capability flags of describe_run_options list what each backend runs). mago needs a single plain period and refuses storage units, stores, links and the LP run modes; line limits are reported, not enforced. Its settings: options.magoConfig.", "pypsa", allowed=["pypsa", "mago"], reader="backend/app/backends (get_backend)"),
     RunOption("options.snapshotStart", "integer", "First snapshot row (0-based index into the snapshots sheet) of the modelled window.", 0, "snapshot rows", reader=_NETWORK + " (windowing)"),
     RunOption("options.snapshotEnd", "integer", "End of the window, exclusive. Used as end - start when snapshotCount is absent. end <= start refuses the run.", None, "snapshot rows", reader=_NETWORK),
     RunOption("options.snapshotCount", "integer", "Number of snapshots modelled from snapshotStart. Wins over snapshotEnd. <= 0 refuses the run. Absent (with snapshotEnd) = every snapshot.", None, "snapshot rows", reader=_NETWORK),
