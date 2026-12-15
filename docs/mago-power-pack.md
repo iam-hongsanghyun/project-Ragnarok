@@ -27,28 +27,32 @@
 
 ## 3. 위치
 
-mago 저장소 안 `packs/power`. 따로 설치되는 배포 단위(`MAGOHalmi-power`, import 이름
-`mago_power`)이고, 코어는 entry point 무리 `mago.packs`로 찾는다. 지금 `mago.library.power`에
-있는 코드(world, build, scenario, readings)와 부품 `line_flow`가 여기로 옮겨 온다.
-`clear_merit_order`는 코어에 남는다.
+mago와 따로 있는 비공개 저장소 `mago-ragnarok`. 배포 단위 이름도 `mago-ragnarok`, import 이름은
+`mago_ragnarok`이고, 코어는 entry point 무리 `mago.packs`로 찾는다. 자료에서 부르는 팩 이름은
+그대로 `power`다. `mago.library.power`에 있던 코드와 부품 `line_flow`가 여기로 옮겨 왔다.
+`clear_merit_order`는 코어에 남는다. 두 저장소 모두 비공개라서, 라그나로크를 설치하는 쪽은
+둘 다 읽을 수 있어야 한다.
 
 ```
-packs/power/
+mago-ragnarok/
   pyproject.toml
-  src/mago_power/__init__.py   명세(이름, about, models)
-  src/mago_power/              일마다 모듈 하나: world, build, scenario, readings, network(새로)
-  words/  model/  readings/  tests/
+  src/mago_ragnarok/
+    pack.json  interface.py       명세와 진입점
+    network/                      라그나로크의 입력 표를 세계로 바꾸는 변환기
+    words/  model/  structures/  rules/  relations/  parts/  readings/  world/
+  tests/
 ```
 
 근거: "Mago 설계 문서"(Claude Docs, 2026-12-10 판)의 "모듈 구조"와 "현재 계획" 절. 그 문서는
 팩의 입력 계약을 "라그나로크가 주는 모델 그대로, PyPSA 모양(buses, lines, generators, loads,
 snapshots)"이라고 적는다. 4절은 그것을 열까지 내려 쓴 것이다.
 
-옮기는 일은 코어 세션이 한다(진행 중). 이 설계의 새 코드는 이동이 origin/main에 올라온 뒤에
-넣는다.
+옮기는 일은 끝났다(2026-12-15). 부르는 법은 코어의 두 함수다. `model_world_build`에
+`{"pack": "power", "model": "cost_pool", "data_tables": 표}`를 주면 세계 표가 나오고,
+`model_read`가 그 세계를 돌려 결과 표를 하나씩 준다. 라그나로크의 실행 경로는 아직 이 둘을
+부르지 않고, 새 팩이 이어 주는 예전 경로(`power_market` 모델)로 돈다.
 
-진입 함수(제안): `mago_power.build_world(words, data_tables)`. 코어의 `model_world_build`가 이미
-부르는 고리이고, 바다 팩의 balances와 같은 자리다. 받는 것은 4절의 표, 돌려주는 것은 5절의 표다.
+4절과 5절은 처음 쓴 판이다. 지금 합의된 입력 표는 `backend/mago/tables.py`에 있다.
 
 ## 4. 팩이 받는 것 (입력 계약)
 

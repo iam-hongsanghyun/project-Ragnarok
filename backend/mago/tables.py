@@ -1,6 +1,6 @@
 """A built PyPSA network as the input tables of mago's power pack.
 
-The power pack (``mago_power``, in the mago repository) is the converter from a PyPSA-shaped model to
+The power pack (``mago_ragnarok``, its own repository) is the converter from a PyPSA-shaped model to
 what mago runs. This module is Ragnarok's side of that hand-over: it writes the network in PyPSA's own
 words and leaves every conversion (ids, profiles, tolls, market rules) to the pack. Nothing here knows
 one market or one country.

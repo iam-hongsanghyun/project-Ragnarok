@@ -35,6 +35,10 @@ shapely>=2.0         # point-in-polygon clipping + region geometry
 mcp>=1.2,<2
 
 # mago, the ABSD core: the "mago" backend (backend/mago) runs a model as an agent-based market on it.
-# Pinned to a commit of a private repository, so installing needs GitHub access to it. PyPI's
-# "mago" is an unrelated package; the distribution is MAGOHalmi, the import name mago.
-MAGOHalmi @ git+https://github.com/iam-hongsanghyun/mago@1d9959ebc0840480b1f82226454986abbf9fb333
+# Its power pack is a distribution of its own, mago-ragnarok (import name mago_ragnarok); mago finds it
+# through the entry point group mago.packs, under the name "power". Both are pinned to a commit of a
+# private repository, so installing needs GitHub access to both. PyPI's "mago" is an unrelated package;
+# the core's distribution is MAGOHalmi, its import name mago. An environment that has the pack's former
+# distribution, MAGOHalmi-power, must uninstall it first: both bring a pack named "power".
+MAGOHalmi @ git+https://github.com/iam-hongsanghyun/mago@b84c34413c5c9bfdbe711b93469bbb22b255101a
+mago-ragnarok @ git+https://github.com/iam-hongsanghyun/mago-ragnarok@e64d9ebe179481a9df28cd13fda0332ddf7a9b8a

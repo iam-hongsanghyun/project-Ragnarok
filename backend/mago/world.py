@@ -2,7 +2,7 @@
 
 Ragnarok builds the network from the workbook as for a PyPSA solve (so every build step, the carbon
 price and the time-unit handling apply), then this module writes it in the words of mago's ``power``
-pack (``packs/power/words.json``: ``bus0``, ``bus1``, ``s_nom``, ``p_nom``, ``p_set``, ``snapshots``):
+pack (``mago_ragnarok``: ``bus0``, ``bus1``, ``s_nom``, ``p_nom``, ``p_set``, ``snapshots``):
 
     buses        one row per active bus
     lines        every active line and transformer, with its per-unit reactance (``x_pu_eff``)
