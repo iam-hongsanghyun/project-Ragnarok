@@ -354,7 +354,7 @@ called unconditionally; their results gate the branching in stages 2 and 3.
 **Stage 3 — Solve.**
 One of three paths:
 
-- Rolling horizon: `network.optimize.optimize_with_rolling_horizon(horizon, overlap, ...)`.
+- Rolling horizon: `rolling.optimize_windows(network, windows, ...)`, one `network.optimize` per window (§7.2).
 - SCLOPF: `network.optimize.optimize_security_constrained(...)`.
 - All other cases (single-period, pathway, stochastic):
   `network.optimize(multi_investment_periods=pathway.enabled, ...)`.
@@ -906,6 +906,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 
 | Module package | Contents | Note |
 |---|---|---|
+| `chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
 | `reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill (`includeStorageUnits`); the `reserve` block | `options.reserveConfig` |
 | `constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
 | `stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
@@ -1214,20 +1215,25 @@ When pathway is enabled:
 
 **Module:** `backend/pypsa/rolling.py`
 
-**`RollingHorizonConfig`** — `enabled`, `horizon_snapshots` (default 168,
-clamped >= 1), `overlap_snapshots` (default 24, clamped >= 0), `step_snapshots`
-(derived as `max(1, horizon - overlap)`; not read from payload). Storage is
-always non-cyclic across windows (carried state); there is no terminal-state option.
+**`RollingHorizonConfig`** — windows of a fixed length (`window: "hours"`, `horizonHours` / `overlapHours`, or the
+older snapshot counts) or one per calendar month (`window: "month"`, `lookaheadDays`). `resolve_rolling` converts hours
+to snapshots with the run's weights.
 
-**`parse_rolling_config(raw) -> RollingHorizonConfig`**
+**`optimize_windows(n, windows)`** solves both kinds in one loop: each window starts from the storage level the previous
+one committed. It does what PyPSA's `optimize_with_rolling_horizon` does, with one difference: **it stops at the first
+window that has no solution.** Earlier windows are kept, the run note names the window, `runMeta.rolling.windows[].status`
+is `solved`, `failed` or `notSolved`, and the solve condition is `warning` (Strict acceptance rejects it). When the first
+window fails the run is an error.
 
-`step_snapshots` is always derived, never read from the payload.
+Refused with a 400 (nothing is switched off silently): capacity expansion, cyclic storage (step *Make non-cyclic for
+rolling*), and `maintainable` units, which PyPSA would put into maintenance once per window (step *Relax maintenance*).
+CO2 caps, `e_sum` limits and period budgets are tracked over the windows (`constraints/period_budgets.py`).
 
-When rolling is enabled, `run_pypsa` calls
-`network.optimize.optimize_with_rolling_horizon(horizon, overlap, ...)`.
-PyPSA's rolling-horizon helper does not return a status tuple; the run is
-treated as optimal unless an exception is raised. Rolling cannot be combined
-with stochastic or SCLOPF.
+**End of the run.** `terminalSoc` (default off) asks the last window to end with the starting storage level, at a
+penalty for every MWh short. The automatic penalty is `min(2 x dearest real cost, 0.9 x discharge efficiency x VOLL)`:
+above the cost of refilling, below the value of lost load (`auto_terminal_penalty`).
+
+Rolling cannot be combined with stochastic or SCLOPF.
 
 ### 7.3 Stochastic
 
@@ -1478,6 +1484,11 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   no storage / store / link carries an emitting carrier), an `operational_limit` on a generator-only carrier and a generator's finite
   `e_sum_max` / `e_sum_min` become whole-run budgets under the same rule and are removed from the PyPSA tables (said in the run notes). Other
   global constraints and capacity expansion are still refused under rolling.
+* **Custom constraints under rolling**: `carrier_max_gen`, `carrier_min_gen` and `max_load_shed` become whole-run budgets too
+  (`constraints/hooks.py`). DSL lines keep a flat share per window.
+* **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
+  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/pypsa/chain/paths.py`). Storage plans are added by
+  `backend/app/chain/hooks.py`.
 * **Refused** (400): pathway, stochastic, power-flow, contingency; a row that cannot be read.
 * **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
   linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a

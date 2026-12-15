@@ -46,6 +46,9 @@ Algorithm:
     inside one window (monthly windows, monthly budgets) is constrained exactly as in a single solve. A ``<=`` share
     is never below 0. Overlapping rows are re-solved by the next window and counted only once they are committed.
 
+    A limit that has a plan in ``RAGNAROK_ChainPaths`` follows it instead of the hour share, with the same running total
+    ``U`` (:mod:`backend.pypsa.chain.paths`).
+
 Pathway (multi-period) and stochastic runs are refused (the dispatch carries a period / scenario index), as are
 power-flow and contingency modes, which solve no LP.
 """
@@ -66,6 +69,7 @@ from backend.app.emissions.accounting import (
     carrier_emission_factors,
     thermal_basis_factor,
 )
+from backend.pypsa.chain import paths as chain_paths
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 
 SHEET = "RAGNAROK_PeriodBudgets"
@@ -396,6 +400,17 @@ class _Window:
         )
 
 
+def used_before(n: Any, budget: Budget, window: _Window, factors: pd.Series, in_period: np.ndarray) -> float:
+    """What the snapshots before the window used of the budget (MWh or tCO2), from the dispatch committed there."""
+    before = in_period.copy()
+    before[window.first:] = False
+    if not before.any() or not len(factors):
+        return 0.0
+    src = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
+    rows = src.reindex(columns=factors.index).fillna(0.0).loc[n.snapshots[before]]
+    return float((rows.mul(window.weights[before], axis=0) * factors).to_numpy().sum())
+
+
 def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> tuple[float, float] | None:
     """``(right-hand side for this window, weighted hours of the period inside it)``; ``None`` when the window holds
     none of the period. See the module docstring for the rule."""
@@ -404,16 +419,9 @@ def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> t
     h_window = float(w[window.inside & full_mask].sum())
     if h_window <= 0:
         return None
-    before = full_mask.copy()
-    before[window.first:] = False
     from_start = full_mask.copy()
     from_start[:window.first] = False
-    used = 0.0
-    if before.any() and len(factors):
-        src = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
-        p = src.reindex(columns=factors.index).fillna(0.0)
-        rows = p.loc[n.snapshots[before]]
-        used = float((rows.mul(w[before], axis=0) * factors).to_numpy().sum())
+    used = used_before(n, budget, window, factors, full_mask)
     h_left = float(w[from_start].sum())
     rhs = (budget.value - used) * (h_window / h_left if h_left > 0 else 1.0)
     if budget.sense == "<=":
@@ -455,6 +463,64 @@ def _budget_row(
     return linopy.Constraint(row, model)
 
 
+def _plan_note(net: Any, rows: int, *, plan: chain_paths.Path, budget: Budget, unit: str, ends: pd.DatetimeIndex) -> str:
+    """The run note of one limit's plan: its cumulative use over the solved rows against the plan."""
+    factors = _factors(net, budget)
+    src = net.storage_units_t.p_dispatch if budget.component == "StorageUnit" else net.generators_t.p
+    p = src.reindex(index=net.snapshots, columns=factors.index).fillna(0.0).to_numpy(dtype=float)
+    use = p @ factors.to_numpy(dtype=float) * net.snapshot_weightings["generators"].to_numpy(dtype=float)
+    used = (use * _in_period(_times(net.snapshots), budget)).cumsum()
+    return chain_paths.deviation_note(plan, pd.Series(used[:rows], index=ends[:rows]), unit)
+
+
+def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_paths.Path]:
+    """The plan of each budget that has one, by position in ``budgets``. A plan that fits no single budget is a 400.
+
+    Only for a rolling run: one solve over the whole period keeps the limit exactly (the chain module says so).
+    """
+    if not getattr(ctx.rolling, "enabled", False):
+        return {}
+    found: dict[int, chain_paths.Path] = {}
+    for plan in chain_paths.read_paths(ctx.model, chain_paths.LIMIT):
+        hits = [i for i, b in enumerate(budgets) if b.name == plan.name]
+        if len(hits) != 1:
+            names = ", ".join(sorted({b.name for b in budgets})) or "none"
+            raise HTTPException(
+                status_code=400,
+                detail=f"{chain_paths.SHEET}: {len(hits)} limits are named '{plan.name}', need exactly one. Limits of this run: {names}.",
+            )
+        b, sns = budgets[hits[0]], ctx.network.snapshots
+        ends = chain_paths.end_instants(sns)
+        unit = "tCO2" if b.measure == "emissions" else "MWh"
+        plan = chain_paths.check_limit(
+            plan, sense=b.sense, total=b.value, unit=unit,
+            start=sns[0] if b.start is None else max(b.start, sns[0]), end=ends[-1] if b.end is None else min(b.end, ends[-1]),
+        )
+        found[hits[0]] = plan
+        ctx.state.setdefault("chain_path_notes", []).append(functools.partial(_plan_note, plan=plan, budget=b, unit=unit, ends=ends))
+    return found
+
+
+def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, var: str, rows: np.ndarray, factors: pd.Series,
+                 weights: np.ndarray, window: _Window, name: str) -> None:
+    """The rule of a budget that has a plan, in the window being built. ``rows``: the window's snapshots in the period."""
+    import xarray as xr
+
+    p = net.model[var]
+    dim = next(d for d in p.dims if d != "snapshot")
+    p = p.sel({dim: factors.index.tolist()}).isel(snapshot=rows)
+    a = xr.DataArray(factors.to_numpy(), coords={dim: factors.index}, dims=dim)
+    w = xr.DataArray(weights[rows], coords={"snapshot": p.coords["snapshot"].to_index()}, dims="snapshot")
+    last = int(np.flatnonzero(window.inside)[-1])
+    end = chain_paths.end_instants(window.times)[last]
+    chain_paths.apply_limit_path(
+        net, plan, (p * a * w).sum(), sense=budget.sense, total=budget.value, end=end, name=name,
+        used=used_before(net, budget, window, factors, _in_period(window.times, budget)),
+        closes=last == len(window.times) - 1 or (budget.end is not None and end >= budget.end),
+        cap=chain_paths.price_cap(net, float(factors.max())),
+    )
+
+
 def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     n = ctx.network
     if n is None:
@@ -476,6 +542,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         if sheet:
             ctx.notes.append(f"{SHEET}: {len(budgets)} period budget(s) applied" + (
                 " per rolling window from what is left of each" if getattr(ctx.rolling, "enabled", False) else "") + ".")
+    plans = limit_plans(ctx, budgets)
     if not budgets:
         return None
 
@@ -511,9 +578,13 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
                 continue
             rhs, _hours = share
             rows = np.flatnonzero(_in_period(times, b))
-            row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs)
             safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in b.name)
+            name = f"{CONSTRAINT_PREFIX}{i}_{safe}"
+            if i in plans:
+                _follow_plan(net, b, plans[i], var, rows, factors, w, window, name)
+                continue
+            row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs)
             # freeze: kept as a sparse row, so linopy's clean-up before the solve does not walk it through xarray.
-            net.model.add_constraints(row, name=f"{CONSTRAINT_PREFIX}{i}_{safe}", freeze=True)
+            net.model.add_constraints(row, name=name, freeze=True)
 
     return contribute

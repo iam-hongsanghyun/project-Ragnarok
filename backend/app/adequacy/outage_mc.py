@@ -101,6 +101,7 @@ from backend.app.adequacy.adequacy import (
     generate_renewable_ensemble,
     storage_dispatch,
 )
+from backend.app.adequacy.outage_rates import unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -316,6 +317,7 @@ def _by_carrier_lost_load(
 def build_outage_mc(
     network: pypsa.Network,
     options: dict[str, Any] | None,
+    model: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Thermal forced-outage Monte Carlo, post-process, over a solved network.
 
@@ -327,6 +329,7 @@ def build_outage_mc(
     Args:
         network: solved ``pypsa.Network``.
         options: run options; reads the ``outageMcConfig`` block.
+        model: the run's workbook rows, for the per-unit outage columns (:mod:`.outage_rates`).
 
     Returns:
         The ``"outageMc"`` payload dict (see module docstring for the
@@ -361,8 +364,6 @@ def build_outage_mc(
 
     thermal_names: list[str] = []
     thermal_cap_list: list[float] = []
-    thermal_for_list: list[float] = []
-    thermal_mttr_list: list[float] = []
     thermal_carrier_list: list[str] = []
 
     renewable_deterministic = np.zeros(T)  # renewables at solved (deterministic) availability
@@ -389,25 +390,14 @@ def build_outage_mc(
         thermal_names.append(name)
         thermal_cap_list.append(cap)
         thermal_carrier_list.append(carrier)
-        for_rate = for_fallback
-        if "forced_outage_rate" in gens.columns:
-            raw = gens.at[g, "forced_outage_rate"]
-            if pd.notna(raw) and float(raw) > 0:
-                for_rate = float(raw)
-        mttr = mttr_fallback
-        if "mean_time_to_repair" in gens.columns:
-            raw = gens.at[g, "mean_time_to_repair"]
-            if pd.notna(raw) and float(raw) > 0:
-                mttr = float(raw)
-        thermal_for_list.append(for_rate)
-        thermal_mttr_list.append(mttr)
 
     if not thermal_names:
         return None
 
     thermal_cap = np.asarray(thermal_cap_list, dtype=float)
-    for_rates = np.asarray(thermal_for_list, dtype=float)
-    mttr_hours = np.asarray(thermal_mttr_list, dtype=float)
+    for_rates, mttr_hours = unit_outage_rates(
+        network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
+    )
 
     # Opt-in physical-risk uplift — see module docstring's "Opt-in physical-risk
     # uplift" section. Only generators present in the uplift map (matched by

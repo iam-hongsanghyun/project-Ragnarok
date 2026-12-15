@@ -50,8 +50,8 @@ def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: lis
 register_options([
     RunOption(
         "options.rollingConfig.terminalSocPenalty", "number | null",
-        "Price of one MWh of terminal-SOC shortfall. null = auto: 2 x the highest generator marginal_cost "
-        "(above the replacement cost of the energy, so the last window refills when it can), floor 1.0. The penalty is a solver-side term only; reported costs are "
+        "Price of one MWh of terminal-SOC shortfall. null = auto: 2 x the highest generator cost (marginal_cost + carbon price, "
+        "load shedding left out), so the last window refills when it can, and at most 0.9 x discharge efficiency x the load-shedding cost, so it never sheds load to fill storage. The penalty is a solver-side term only; reported costs are "
         "recomputed from solved values and exclude it.",
         None, unit="currency/MWh", reader="backend/pypsa/rolling.py (auto_terminal_penalty)", source="api", group="rolling",
     ),
