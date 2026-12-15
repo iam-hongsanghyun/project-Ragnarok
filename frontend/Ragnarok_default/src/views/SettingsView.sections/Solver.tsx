@@ -153,6 +153,34 @@ export function SolverSection(props: SolverSectionProps) {
         </p>
       </div>
       <div className="sg-setting-row">
+        <label className="sg-setting-label">Fixed limits as bounds</label>
+        <div className="sg-btn-row" role="group" aria-label="Fixed limits as bounds">
+          {[
+            { value: false, label: 'Off' },
+            { value: true, label: 'On' },
+          ].map(({ value, label }) => (
+            <button
+              key={label}
+              aria-pressed={!!props.advancedSolve?.fixedLimitsAsBounds === value}
+              className={`tb-btn sg-solver-btn${!!props.advancedSolve?.fixedLimitsAsBounds === value ? '' : ' tb-btn--muted'}`}
+              onClick={() => props.onAdvancedSolveChange({ ...props.advancedSolve, fixedLimitsAsBounds: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="sg-setting-hint">
+          Saves solver memory on large models. The minimum and maximum output of
+          units with a fixed capacity go to HiGHS as simple bounds instead of
+          separate constraints. On one full-year model peak memory fell from
+          19.2 to 10.7 GB with the same results; the solve is not faster. Where
+          several solutions cost the same, the solver may return a different
+          one. It applies to a single LP solve: rolling, pathway, stochastic,
+          N-1, two-stage, iterative expansion and unit-commitment (integer) runs
+          ignore it.
+        </p>
+      </div>
+      <div className="sg-setting-row">
         <label className="sg-setting-label">Queue poll interval</label>
         <div className="sg-btn-row">
           <NumberDraftInput
