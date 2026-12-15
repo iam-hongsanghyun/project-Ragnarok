@@ -354,7 +354,7 @@ called unconditionally; their results gate the branching in stages 2 and 3.
 **Stage 3 — Solve.**
 One of three paths:
 
-- Rolling horizon: `network.optimize.optimize_with_rolling_horizon(horizon, overlap, ...)`.
+- Rolling horizon: `rolling.optimize_windows(network, windows, ...)`, one `network.optimize` per window (§7.2).
 - SCLOPF: `network.optimize.optimize_security_constrained(...)`.
 - All other cases (single-period, pathway, stochastic):
   `network.optimize(multi_investment_periods=pathway.enabled, ...)`.
@@ -1214,20 +1214,25 @@ When pathway is enabled:
 
 **Module:** `backend/pypsa/rolling.py`
 
-**`RollingHorizonConfig`** — `enabled`, `horizon_snapshots` (default 168,
-clamped >= 1), `overlap_snapshots` (default 24, clamped >= 0), `step_snapshots`
-(derived as `max(1, horizon - overlap)`; not read from payload). Storage is
-always non-cyclic across windows (carried state); there is no terminal-state option.
+**`RollingHorizonConfig`** — windows of a fixed length (`window: "hours"`, `horizonHours` / `overlapHours`, or the
+older snapshot counts) or one per calendar month (`window: "month"`, `lookaheadDays`). `resolve_rolling` converts hours
+to snapshots with the run's weights.
 
-**`parse_rolling_config(raw) -> RollingHorizonConfig`**
+**`optimize_windows(n, windows)`** solves both kinds in one loop: each window starts from the storage level the previous
+one committed. It does what PyPSA's `optimize_with_rolling_horizon` does, with one difference: **it stops at the first
+window that has no solution.** Earlier windows are kept, the run note names the window, `runMeta.rolling.windows[].status`
+is `solved`, `failed` or `notSolved`, and the solve condition is `warning` (Strict acceptance rejects it). When the first
+window fails the run is an error.
 
-`step_snapshots` is always derived, never read from the payload.
+Refused with a 400 (nothing is switched off silently): capacity expansion, cyclic storage (step *Make non-cyclic for
+rolling*), and `maintainable` units, which PyPSA would put into maintenance once per window (step *Relax maintenance*).
+CO2 caps, `e_sum` limits and period budgets are tracked over the windows (`constraints/period_budgets.py`).
 
-When rolling is enabled, `run_pypsa` calls
-`network.optimize.optimize_with_rolling_horizon(horizon, overlap, ...)`.
-PyPSA's rolling-horizon helper does not return a status tuple; the run is
-treated as optimal unless an exception is raised. Rolling cannot be combined
-with stochastic or SCLOPF.
+**End of the run.** `terminalSoc` (default off) asks the last window to end with the starting storage level, at a
+penalty for every MWh short. The automatic penalty is `min(2 x dearest real cost, 0.9 x discharge efficiency x VOLL)`:
+above the cost of refilling, below the value of lost load (`auto_terminal_penalty`).
+
+Rolling cannot be combined with stochastic or SCLOPF.
 
 ### 7.3 Stochastic
 

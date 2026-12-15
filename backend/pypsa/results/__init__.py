@@ -17,13 +17,16 @@ from ..network.piecewise import build_piecewise_results
 from ..pathway import parse_pathway_config
 from ..rolling import (
     auto_terminal_penalty,
+    fixed_windows,
     month_windows,
-    optimize_month_windows,
+    optimize_windows,
     parse_rolling_config,
     resolve_rolling,
     rolling_cyclic_problem,
+    rolling_maintenance_problem,
     terminal_soc_hook,
     terminal_soc_targets,
+    WindowFailure,
 )
 from ..sampling import parse_sampling_config, sample_block_indices
 from ...app.stochastic import parse_stochastic_config
@@ -244,10 +247,10 @@ def _rolling_unsupported(network: Any) -> str | None:
 
 
 def _rolling_suspect_note(network: Any) -> str | None:
-    """Describe snapshots a rolling-horizon window likely failed on, or None.
+    """Describe snapshots an ACCEPTED rolling window left without supply, or None.
 
-    ``optimize_with_rolling_horizon`` returns no status: when a window's LP
-    fails it only logs a warning and leaves that window's results zero/stale.
+    A window the solver rejects stops the run (``optimize_windows``). This covers
+    the other case: an interior-point window accepted with an all-zero point.
     A supply gap (see ``_supply_gap``) marks those windows. Unlike the
     single-shot modes this only downgrades the run — the windows that DID solve
     are still usable — so it is reported rather than raised.
@@ -259,10 +262,26 @@ def _rolling_suspect_note(network: Any) -> str | None:
     return (
         f"Rolling horizon: {count} snapshot(s) between {first} and {last} "
         f"cover as little as {served:.1%} of their load with recorded supply — "
-        "at least one rolling window likely failed to solve (PyPSA only logs a "
-        "warning and leaves a failed window's results empty). Treat results in "
+        "at least one rolling window likely returned an unusable point although the "
+        "solver accepted it. Treat results in "
         "that range as unreliable; try a longer horizon/overlap or check that "
         "every window is individually feasible."
+    )
+
+
+def _window_failure_note(failure: WindowFailure, windows: list[dict[str, Any]]) -> str:
+    """Say which rolling window has no solution and what of the run is usable."""
+    w = windows[failure.index]
+    return (
+        f"Rolling horizon stopped at window {failure.index + 1} of {len(windows)} "
+        f"({w['solvedStart']} to {w['solvedEnd']}): no solution "
+        f"(status {failure.status}, condition {failure.condition}). "
+        + (
+            f"Results are valid up to {windows[failure.index - 1]['acceptedEnd']}. Nothing from {w['acceptedStart']} on "
+            "was solved, so totals of this run do not cover the whole period."
+            if failure.index else "It is the first window, so the run has no results."
+        )
+        + " Check the limits and the available capacity in this window, or turn on load shedding to see where supply is short."
     )
 
 
@@ -460,7 +479,7 @@ def run_pypsa(
 
     if rolling.enabled:
         rolling = resolve_rolling(rolling, step_hours(network)[0])  # hours -> snapshot counts (noted in build_network)
-        rolling_problem = _rolling_unsupported(network) or rolling_cyclic_problem(network)
+        rolling_problem = _rolling_unsupported(network) or rolling_cyclic_problem(network) or rolling_maintenance_problem(network)
         if rolling_problem:
             raise HTTPException(status_code=400, detail=rolling_problem)
     ctx.network, ctx.notes, ctx.rolling = network, notes, rolling
@@ -517,6 +536,7 @@ def run_pypsa(
 
     rolling_windows: list[dict[str, Any]] = []
     rolling_suspect: str | None = None
+    first_window_failed = False
     solve_status: str = "unknown"
     solve_condition: str = "unknown"
     # PyPSA 1.4's create_model() rewrites a Store's blank carrier to its bus's carrier
@@ -526,13 +546,14 @@ def run_pypsa(
     _t_solve = time.perf_counter()
     try:
         if rolling.enabled:
-            _month_windows = (
+            _windows = (
                 month_windows(network.snapshots, rolling.lookahead_snapshots)
-                if rolling.window_mode == "month" else None
+                if rolling.window_mode == "month"
+                else fixed_windows(len(network.snapshots), rolling.horizon_snapshots, rolling.overlap_snapshots)
             )
             rolling_windows = (
-                _month_window_summaries(network.snapshots, _month_windows)
-                if _month_windows is not None
+                _month_window_summaries(network.snapshots, _windows)
+                if rolling.window_mode == "month"
                 else _rolling_window_summaries(
                     network.snapshots,
                     rolling.horizon_snapshots,
@@ -571,23 +592,21 @@ def run_pypsa(
                 assign_all_duals=True,  # populate storage / link duals (mu_energy_balance …)
                 **oo.optimize_kwargs(),
             )
-            if _month_windows is not None:
-                optimize_month_windows(network, _month_windows, **_rolling_kwargs)
+            # Stops at the first window without a solution: a later window would start from a storage level that was
+            # never solved. With earlier windows solved the run is kept with condition "warning" (Strict acceptance
+            # rejects it, Lenient keeps it with the note); a failed first window leaves nothing to keep.
+            _failure = optimize_windows(network, _windows, **_rolling_kwargs)
+            for _i, _w in enumerate(rolling_windows):  # kept in runMeta.rolling.windows
+                _w["status"] = "solved" if _failure is None or _i < _failure.index else "failed" if _i == _failure.index else "notSolved"
+            if _failure is not None:
+                first_window_failed = _failure.index == 0
+                rolling_suspect = _window_failure_note(_failure, rolling_windows)
             else:
-                network.optimize.optimize_with_rolling_horizon(
-                    horizon=rolling.horizon_snapshots,
-                    overlap=rolling.overlap_snapshots,
-                    **_rolling_kwargs,
-                )
-            # PyPSA's rolling-horizon helper does not return a status; it only
-            # logs a warning on a failed window and leaves that window's
-            # results zero/stale. Detect such stretches (positive load, zero
-            # recorded supply) and report the run honestly: status stays "ok"
-            # (linopy accepted every window it did solve) but the condition
-            # drops to "warning" so Strict acceptance rejects the truncated
-            # run while Lenient keeps it with an explicit note.
-            rolling_suspect = _rolling_suspect_note(network)
-            if rolling_suspect:
+                # Every window was accepted; an interior-point window may still hold an all-zero point.
+                rolling_suspect = _rolling_suspect_note(network)
+            if _failure is not None and first_window_failed:
+                solve_status, solve_condition = _failure.status, _failure.condition
+            elif rolling_suspect:
                 notes.append(rolling_suspect)
                 solve_status, solve_condition = "ok", "warning"
             else:
@@ -733,7 +752,7 @@ def run_pypsa(
         # (default) also accepts linopy-validated solves whose condition is
         # merely 'unknown' (typical for interior-point runs without crossover).
         strict = str(options.get("solveAcceptance", "lenient")).lower() == "strict"
-        if _solve_rejected(solve_status, solve_condition, strict=strict):
+        if first_window_failed or _solve_rejected(solve_status, solve_condition, strict=strict):
             strict_hint = (
                 " Solution acceptance is set to Strict; this solve was accepted "
                 "by the solver toolchain and Lenient mode would keep it — "
@@ -749,7 +768,9 @@ def run_pypsa(
             # Q2 — explain WHY (capacity shortfall, extreme coefficients, binding
             # constraints) with concrete fixes, instead of a raw solver string.
             if rolling_suspect:
-                detail = f"{base_msg} {rolling_suspect}{strict_hint}"
+                base_msg = f"{base_msg} {rolling_suspect}"
+            if rolling_suspect and solve_condition == "warning":
+                detail = base_msg + strict_hint
             elif solve_condition in ("infeasible", "unbounded", "infeasible_or_unbounded"):
                 try:
                     diag = module_hooks.run_diagnose(ctx)  # the model-check module's diagnose hook
@@ -830,7 +851,11 @@ def run_pypsa(
                     if rolling.window_mode == "month"
                     else f"horizon {rolling.horizon_snapshots}, overlap {rolling.overlap_snapshots}, "
                 )
-                + f"{len(rolling_windows)} window(s)."
+                + (
+                    f"{len(rolling_windows)} window(s)."
+                    if all(w["status"] == "solved" for w in rolling_windows)
+                    else f"{sum(w['status'] == 'solved' for w in rolling_windows)} of {len(rolling_windows)} windows solved."
+                )
             )
         elif sclopf_enabled:
             n_passive = (
