@@ -58,6 +58,10 @@ SPECS: tuple[Spec, ...] = (
     Spec("solverType", "choice", "", "auto", "HiGHS method.", ("auto", "simplex", "ipm", "pdlp", "hipo")),
     Spec("solverName", "text", "", "highs",
          "Solver: highs, tz-highs (HiGHS with a faster HiPO) or another installed one (describe_optimise_options lists them)."),
+    Spec("crossover", "choice", "", "on",
+         "HiGHS / TZ-HiGHS crossover after an interior-point solve (solverType ipm or hipo; no effect on simplex). on = always, "
+         "ends on a vertex solution; off = skipped, faster on large models, dispatch and prices can be a mix between equally "
+         "cheap optima; auto = only when interior point ends without proving optimality.", ("on", "off", "auto")),
     Spec("solverThreads", "number", "threads", 0, "Solver threads; 0 = let HiGHS decide."),
     Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
          ("lenient", "strict")),
@@ -96,7 +100,7 @@ _SETTINGS_FIELDS = {
 }
 # Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
 ADVANCED_FIELDS = (
-    "solverName", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
+    "solverName", "crossover", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions",
 )
 _OBJECT_KEYS: dict[str, frozenset[str]] = {
@@ -429,6 +433,8 @@ def advanced_options(adv: Any) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if adv.get("solverName") and adv["solverName"] != "highs":
         out["solverName"] = adv["solverName"]
+    if adv.get("crossover") and adv["crossover"] != "on":
+        out["crossover"] = adv["crossover"]
     for k in ("transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
         if adv.get(k):
             out[k] = True

@@ -232,6 +232,7 @@ settings; an exported workbook writes it back, so an edited workbook round-trips
 | `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving |
 | `rolling`, `rollingWindowHours`, `rollingOverlapHours`, `rollingTerminalSoc` | true/false, h, h, true/false | Rolling horizon |
 | `solverName` | highs, tz-highs or another installed solver | Solver |
+| `crossover` | on/off/auto | Crossover after an interior-point solve (Settings → Solver) |
 | `transmissionLosses`, `linearizedUnitCommitment`, `committableBigM`, `cycleBasisMethod`, `computeInfeasibilities`, `twoStage` | true/false; MW; bfs-refined/paton | Settings → Solver → Advanced |
 | `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
 | `queuePollSeconds` | s | Queue screen refresh |

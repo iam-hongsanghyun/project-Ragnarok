@@ -52,7 +52,7 @@ UI_RUN_DEFAULTS: dict[str, Any] = {
 
 #: Run options of Settings -> Solver -> Advanced; sent only when set.
 ADVANCED_OPTION_KEYS = (
-    "solverName", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
+    "solverName", "crossover", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "piecewiseOptions", "riskPreference", "twoStage", "iterativeExpansion", "cofiringConfig",
 )
 
