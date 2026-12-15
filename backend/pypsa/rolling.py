@@ -201,6 +201,8 @@ def optimize_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs: Any)
         if status != "ok":
             log.warning("Rolling window %s/%s failed: status %s, condition %s; stopping", i + 1, len(windows), status, condition)
             return WindowFailure(index=i, status=str(status), condition=str(condition))
+        if isinstance(n.meta, dict):
+            n.meta["ragnarok_rolling_committed"] = int(commit_end)  # rows with a result, also when a later window fails
     return None
 
 
@@ -248,6 +250,33 @@ def _discharge_efficiency(network: Any) -> float:
     return min([v for v in values if 0.0 < v <= 1.0], default=1.0)
 
 
+def operating_cost_range(network: Any) -> tuple[float, float | None]:
+    """``(dearest operating cost, value of lost load)`` in currency/MWh.
+
+    The first is the highest marginal cost plus carbon cost over the real generators (0.0 without any), the second the
+    lowest cost of the load-shedding generators, ``None`` without load shedding. Price-elastic demand blocks are not
+    lost load.
+    """
+    gens = getattr(network, "generators", None)
+    if gens is None or not len(gens) or "marginal_cost" not in gens.columns:
+        return 0.0, None
+    cost = gens["marginal_cost"].astype(float)
+    try:  # the cost actually charged: a series (or the fuel-costs module's fuel / efficiency + VOM) replaces the static column
+        from ..app.carbon_pricing import adder_frame
+
+        dense = network.get_switchable_as_dense("Generator", "marginal_cost")
+        if dense.shape[1]:
+            carbon = adder_frame(network)  # the objective term, not part of marginal_cost
+            cost = dense.add(carbon.reindex(index=dense.index, columns=dense.columns).fillna(0.0)).max()
+    except Exception:  # noqa: BLE001 - a bare network stand-in: the static column stands
+        pass
+    shed = shedding_mask(gens)
+    real = cost[~shed.reindex(cost.index, fill_value=False)]
+    voll = [float(gens.at[g, "marginal_cost"]) for g in gens.index[shed] if not str(g).startswith("load_shedding_elastic_")]
+    voll = [v for v in voll if v > 0]
+    return (float(real.max()) if len(real) else 0.0), (min(voll) if voll else None)
+
+
 def auto_terminal_penalty(network: Any) -> float:
     r"""Value of one stored MWh at the horizon end, between replacing it and shedding load for it.
 
@@ -264,27 +293,10 @@ def auto_terminal_penalty(network: Any) -> float:
         (currency/MWh; price-elastic demand blocks are not lost load). Without load shedding the second term is
         dropped. Floor 1.0 when no generator has a cost.
     """
-    gens = getattr(network, "generators", None)
-    if gens is None or not len(gens) or "marginal_cost" not in gens.columns:
-        return 1.0
-    cost = gens["marginal_cost"].astype(float)
-    try:  # the cost actually charged: a series (or the fuel-costs module's fuel / efficiency + VOM) replaces the static column
-        from ..app.carbon_pricing import adder_frame
-
-        dense = network.get_switchable_as_dense("Generator", "marginal_cost")
-        if dense.shape[1]:
-            carbon = adder_frame(network)  # the objective term, not part of marginal_cost
-            cost = dense.add(carbon.reindex(index=dense.index, columns=dense.columns).fillna(0.0)).max()
-    except Exception:  # noqa: BLE001 - a bare network stand-in: the static column stands
-        pass
-    shed = shedding_mask(gens)
-    real = cost[~shed.reindex(cost.index, fill_value=False)]
-    dearest = float(real.max()) if len(real) else 0.0
+    dearest, voll = operating_cost_range(network)
     penalty = AUTO_PENALTY_FACTOR * dearest if dearest > 0 else 1.0
-    voll = [float(gens.at[g, "marginal_cost"]) for g in gens.index[shed] if not str(g).startswith("load_shedding_elastic_")]
-    voll = [v for v in voll if v > 0]
-    if voll:
-        penalty = min(penalty, AUTO_PENALTY_SHED_SHARE * _discharge_efficiency(network) * min(voll))
+    if voll is not None:
+        penalty = min(penalty, AUTO_PENALTY_SHED_SHARE * _discharge_efficiency(network) * voll)
     return penalty
 
 
@@ -292,15 +304,18 @@ def terminal_soc_targets(network: Any) -> dict[str, dict[str, float]]:
     """Initial energy per storage unit / store (> 0 only), captured BEFORE any window runs.
 
     Rolling horizon overwrites ``state_of_charge_initial`` / ``e_initial`` with the previous
-    window's end state, so the horizon-start values must be read up front.
+    window's end state, so the horizon-start values must be read up front. A storage that follows a
+    plan (``RAGNAROK_ChainPaths``) is left out: the plan also says how it ends.
     """
+    meta = getattr(network, "meta", None)
+    planned = set(meta.get("ragnarok_storage_paths") or []) if isinstance(meta, dict) else set()
     out: dict[str, dict[str, float]] = {"StorageUnit": {}, "Store": {}}
     su = getattr(network, "storage_units", None)
     if su is not None and len(su) and "state_of_charge_initial" in su.columns:
-        out["StorageUnit"] = {str(k): float(v) for k, v in su["state_of_charge_initial"].items() if v and v > 0}
+        out["StorageUnit"] = {str(k): float(v) for k, v in su["state_of_charge_initial"].items() if v and v > 0 and k not in planned}
     st = getattr(network, "stores", None)
     if st is not None and len(st) and "e_initial" in st.columns:
-        out["Store"] = {str(k): float(v) for k, v in st["e_initial"].items() if v and v > 0}
+        out["Store"] = {str(k): float(v) for k, v in st["e_initial"].items() if v and v > 0 and k not in planned}
     return out
 
 

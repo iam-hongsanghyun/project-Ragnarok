@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.app import module_hooks as mh
+from backend.pypsa.utils.shedding import shedding_names
 
 from . import carrier_output_cap, period_budgets
 from .constraint_dsl import apply_constraint_specs, apply_dsl_constraints
@@ -29,12 +30,13 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
     emissions_factors = ctx.emissions_factors
     notes = ctx.notes
     _route_native(ctx)
+    tracked = _track_energy_totals(ctx, custom_constraints)
 
     def contribute(n: Any, snapshots: Any) -> None:
         # `snapshots` is the window being optimised (a rolling-horizon window, or the whole run): budgets and
         # weights are scoped to it. Constraints the build step wrote as native GlobalConstraint rows are skipped.
         apply_custom_constraints(
-            n, custom_constraints, emissions_factors, notes, snapshots, skip=routed_keys(n, "cc")
+            n, custom_constraints, emissions_factors, notes, snapshots, skip=frozenset(routed_keys(n, "cc")) | tracked
         )
         if constraint_specs:
             apply_constraint_specs(
@@ -46,6 +48,39 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
             )
 
     return contribute
+
+
+def _track_energy_totals(ctx: mh.RunContext, constraints: list[dict]) -> frozenset[int]:
+    """Rolling horizon: the custom constraints that are plain energy totals (``carrier_max_gen``, ``carrier_min_gen``,
+    ``max_load_shed``) become period budgets, so what a window leaves unused carries over, as it does for the same limit
+    typed as a budget. Returns their list positions, which :func:`apply_custom_constraints` then skips."""
+    n = ctx.network
+    if n is None or not getattr(ctx.rolling, "enabled", False) or period_budgets.refused_modes(ctx):
+        return frozenset()
+    tracked: dict[int, period_budgets.Budget] = {}
+    for i, c in enumerate(constraints):
+        metric = c.get("metric")
+        if not c.get("enabled", False) or metric not in ("carrier_max_gen", "carrier_min_gen", "max_load_shed"):
+            continue
+        gens = n.generators
+        names = shedding_names(gens) if metric == "max_load_shed" else gens.index[gens["carrier"] == c.get("carrier", "")].tolist()
+        try:
+            value = float(c.get("value", 0))
+        except (TypeError, ValueError):
+            continue  # apply_custom_constraints reports it
+        if not names:
+            continue  # likewise
+        label, sense = str(c.get("label") or metric), ">=" if metric == "carrier_min_gen" else "<="
+        tracked[i] = period_budgets.Budget(
+            name=label, measure="energy", generators=names, sense=sense, value=value, source="constraints",
+            label=f"{label} ({sense} {value:g} MWh over the whole run)",
+        )
+    if tracked:
+        key = period_budgets.META_KEY
+        n.meta[key] = [*(n.meta.get(key) or []), *(period_budgets.to_meta(b) for b in tracked.values())]
+        ctx.notes.append("Rolling horizon: constraint " + "; ".join(b.label for b in tracked.values())
+                         + " tracked over the windows; what a window leaves unused carries over.")
+    return frozenset(tracked)
 
 
 def _route_native(ctx: mh.RunContext) -> None:

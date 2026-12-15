@@ -906,6 +906,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 
 | Module package | Contents | Note |
 |---|---|---|
+| `chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
 | `reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill (`includeStorageUnits`); the `reserve` block | `options.reserveConfig` |
 | `constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
 | `stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
@@ -1481,6 +1482,11 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   no storage / store / link carries an emitting carrier), an `operational_limit` on a generator-only carrier and a generator's finite
   `e_sum_max` / `e_sum_min` become whole-run budgets under the same rule and are removed from the PyPSA tables (said in the run notes). Other
   global constraints and capacity expansion are still refused under rolling.
+* **Custom constraints under rolling**: `carrier_max_gen`, `carrier_min_gen` and `max_load_shed` become whole-run budgets too
+  (`constraints/hooks.py`). DSL lines keep a flat share per window.
+* **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
+  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/pypsa/chain/paths.py`). Storage plans are added by
+  `backend/app/chain/hooks.py`.
 * **Refused** (400): pathway, stochastic, power-flow, contingency; a row that cannot be read.
 
 Tests: `backend/tests/test_period_budgets.py` (hand-worked objective 5,264,000; aligned, misaligned and overlapping windows equal the single solve;

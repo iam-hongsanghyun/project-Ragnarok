@@ -893,6 +893,7 @@ def run_pypsa(
         # they must receive HiGHS options even when the main solve used another solver.
         solver_options=solver_options if oo.solver_name == "highs" else _build_solver_options(options),
         oo=oo,
+        hook_state=ctx.state,
     )
     payload["acFeasibility"] = _sanitize_nonfinite(ac_feasibility)  # P25 (None unless requested)
     payload["optimiseOptions"] = {  # what actually ran (P19/P20), echoed for reports and MCP
@@ -927,6 +928,7 @@ def _build_solved_payload(
     sclopf_enabled: bool,
     solver_options: dict[str, Any],
     oo: Any = None,
+    hook_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Assemble the full results payload from a SOLVED network.
 
@@ -956,6 +958,7 @@ def _build_solved_payload(
         snapshot_weight=snapshot_weight, solver_options=solver_options, oo=oo, io_api=_SOLVER_IO_API,
         pathway=pathway, rolling=rolling, stochastic=stochastic, sampling=sampling,
         sclopf_enabled=sclopf_enabled, mga_enabled=mga_enabled,
+        state=hook_state if hook_state is not None else {},  # what a module's constraints hook left for its later hooks
     )
     module_payload = module_hooks.run_post_solve(ctx)
 

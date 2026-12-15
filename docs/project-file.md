@@ -94,6 +94,7 @@ PyPSA's default.
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |
+| `RAGNAROK_ChainPaths` | A plan that a rolling run follows: use of a limit, or level of a storage, over time (§8) |
 | `RAGNAROK_RunSettings` | How the run is solved, as `setting` / `value` rows (§8). Read on open and folded into `_app_state`; never stored as a sheet |
 
 The column contract of each module sheet lives with its module: see
@@ -259,6 +260,22 @@ hours it sees, so the run never overspends and monthly windows reproduce the sin
 model's own whole-run limits (a CO2 `GlobalConstraint`, a carrier `operational_limit`, a generator's
 `e_sum_max` / `e_sum_min`) are tracked the same way instead of being applied in full to every window
 ([backend.md](./backend.md), *Period budgets*).
+
+**`RAGNAROK_ChainPaths`**: a plan for a rolling run, one row per point in time. A rolling window cannot see the rest of
+the year; the plan tells it how much of a limit to use, or how much energy to keep. A single solve does not use it.
+
+| Column | Meaning |
+|---|---|
+| `kind` | `yearly_limits` or `storage_level` |
+| `name` | The limit (a `RAGNAROK_PeriodBudgets` name, a global constraint, `<generator>-e_sum_max`, a custom energy constraint's label) or the storage unit / store |
+| `time` | Date-time. The plan is linear between rows and must reach the end of the run |
+| `value` | Use since the start of the limit's period (MWh or tCO2), or the stored energy (MWh) |
+| `unit` | Optional check: `MWh` or `tCO2` |
+| `price` | What one unit is worth (currency per MWh or tCO2), >= 0. Not needed for `hard` |
+| `method` | `target` (default): leaving the plan has a price. `hard`: never use more, or store less, than planned. `price`: only the price counts. One per name |
+| `band` | For `target`: share around the price, 0 to 1, default 0.25. A unit off the plan costs price x (1 + band) |
+
+The limit's own total stays hard with every method. The run notes say how far the run left each plan.
 
 ## 9. The template
 
