@@ -33,6 +33,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
+from scipy.signal import lfilter
 
 from backend.pypsa.results.dispatch import _snapshot_label
 from backend.pypsa.utils.shedding import is_shedding
@@ -89,6 +90,17 @@ def generate_renewable_ensemble(
     Returns:
         Array (M, T), each row a member; clipped to [0, cap]. Multiplicative, so
         base-zero snapshots (e.g. solar at night) stay exactly zero.
+
+    Algorithm:
+        AR(1) noise with unit stationary variance, members drawn one after the
+        other from a single random stream:
+            $$ e_{m,0}=z_{m,0},\\quad e_{m,t}=\\rho\\,e_{m,t-1}+\\sqrt{1-\\rho^2}\\,z_{m,t} $$
+            $$ c_{m,t}=\\operatorname{clip}\\big(b_t\\,(1+v\\,e_{m,t}),\\ 0,\\ c^{max}\\big) $$
+        ASCII: e[m,0] = z[m,0]; e[m,t] = rho*e[m,t-1] + sqrt(1-rho^2)*z[m,t];
+        cf[m,t] = clip(base[t]*(1 + v*e[m,t]), 0, cap).
+        Symbols (all dimensionless): z = independent N(0,1) draws, rho =
+        ``autocorr``, b = ``base``, v = ``variability``, c^max = ``cap``. The
+        recursion runs as a first-order linear filter (``scipy.signal.lfilter``).
     """
     base = np.asarray(base, dtype=float)
     T = base.shape[0]
@@ -97,14 +109,15 @@ def generate_renewable_ensemble(
     rng = np.random.default_rng(seed)
     rho = float(min(0.999, max(0.0, autocorr)))
     innov_std = np.sqrt(max(1e-12, 1.0 - rho * rho))  # unit stationary variance
-    out = np.empty((n_members, T))
-    for m in range(n_members):
-        e = np.empty(T)
-        e[0] = rng.standard_normal()
-        for t in range(1, T):
-            e[t] = rho * e[t - 1] + innov_std * rng.standard_normal()
-        out[m] = np.clip(base * (1.0 + variability * e), 0.0, cap)
-    return out
+    # Filling (M, T) row by row consumes the stream exactly as M*T scalar draws would.
+    e = rng.standard_normal((n_members, T))
+    e[:, 1:] *= innov_std
+    e = lfilter([1.0], [1.0, -rho], e, axis=1)
+    # In place: the array is large (M*T) and this runs once per renewable.
+    e *= variability
+    e += 1.0
+    e *= base
+    return np.clip(e, 0.0, cap, out=e)
 
 
 def ensemble_stats(base: np.ndarray, ensemble: np.ndarray) -> dict[str, Any]:
