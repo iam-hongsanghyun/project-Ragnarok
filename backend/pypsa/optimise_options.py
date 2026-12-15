@@ -137,6 +137,8 @@ def optimise_option_catalogue() -> dict[str, Any]:
             "mgaConfig.directions": "list of {name?, weights: {carrier: weight}} for MGA in a direction",
             "mgaConfig.maxParallel": "int - parallel directions",
             "powerFlowConfig": "{enabled, linear, xTol, useSeed, distributeSlack, slackWeights, skipPre}",
+            "fixedLimitsAsBounds": "bool - hand the dispatch limits of fixed capacity to HiGHS as variable bounds: about half the "
+            "memory on a large model, same speed; single LP solve only (default off)",
             "twoStage": "{enabled} - solve, fix_optimal_capacities, re-solve dispatch",
             "piecewiseOptions": "list of {component, attribute, method: auto|lp|incremental|sos2, "
             "name?: [..], sign?} - formulation override per piecewise curve (default auto)",
@@ -166,6 +168,7 @@ class OptimiseOptions:
     nonlinear_pf: dict[str, Any] | None = None
     two_stage: bool = False
     piecewise_options: tuple[dict[str, Any], ...] = ()  # P10: per-curve formulation overrides
+    fixed_limits_as_bounds: bool = False  # backend/pypsa/fixed_limits.py
 
     def io_api(self, highs_default: str = "direct") -> str | None:
         """linopy ``io_api``: in-memory ``direct`` only where it is known to work (HiGHS).
@@ -341,6 +344,7 @@ def parse_optimise_options(options: dict[str, Any] | None, *, require_installed:
         branch_outages=parse_branch_outages(sclopf.get("branchOutages")),
         nonlinear_pf=dict(nlpf) if _as_bool(nlpf.get("enabled")) else None,
         piecewise_options=parse_piecewise_options(options.get("piecewiseOptions")),
+        fixed_limits_as_bounds=_as_bool(options.get("fixedLimitsAsBounds")),
         two_stage=_as_bool(two_stage.get("enabled")) if isinstance(two_stage, dict) else _as_bool(two_stage),
     )
 
