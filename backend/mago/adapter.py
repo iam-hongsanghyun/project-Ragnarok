@@ -61,6 +61,7 @@ class MagoBackend:
                 "storage": False,
                 "links": False,
                 "lineLimitsInPrice": False,
+                "redispatch": True,
             },
             "settings": defaults()["parameters"],
         }

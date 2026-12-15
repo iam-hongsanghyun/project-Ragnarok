@@ -174,7 +174,11 @@ def test_market_rules_default_and_preset() -> None:
         {"rule": "clear_merit_order", "values": None, "source": "assumed"},
     ]
     preset = [{"rule": "pay_capacity", "values": "capacity_price", "source": "preset"}, {"rule": "redispatch"}]
-    assert input_tables(n, model=model, market_rules=preset)["market_rules"] == [
+    values = [{"carrier": "gas", "value": 1.0, "unit": "$/MW/h"}]
+    tables = input_tables(n, model=model, market_rules=preset, config={"marketTables": {"capacity_price": values}})
+    assert tables["capacity_price"] == values
+    assert {"name": "redispatch_tolerance", "value": 0.001} in tables["parameters"]
+    assert tables["market_rules"] == [
         {"rule": "pay_capacity", "values": "capacity_price", "source": "preset"},
         {"rule": "redispatch", "values": None, "source": None},
     ]

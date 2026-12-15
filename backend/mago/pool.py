@@ -14,7 +14,9 @@ Algorithm:
        \\pi_t = \\min\\{P \\in [\\underline{P}, \\overline{P}] : \\sum_l d_{l,t} \\le \\sum_g q_{g,t}\\,[P \\ge o_{g,t}]\\} $$
 
     o[g,t] = c[g,t] + tau[t] * e[g]; pi[t] = lowest P in [floor, cap] at which the offers at or below P
-    cover the demand. Symbols: q_{g,t} = p_nom_g * p_max_pu_{g,t} (MW), c_{g,t} marginal cost without
+    cover the demand. The market's rules come from ``magoConfig.marketRules``: with ``offer_declared`` q is
+    what each generator declares; ``redispatch`` moves generators after the clearing so that lines keep
+    their limits and leaves pi as it is; settlement rules change what a generator is paid, not pi. Symbols: q_{g,t} = p_nom_g * p_max_pu_{g,t} (MW), c_{g,t} marginal cost without
     carbon (currency/MWh), tau_t carbon price (currency/tCO2), e_g emission (tCO2/MWh), d_{l,t} demand (MW).
 """
 from __future__ import annotations
@@ -55,10 +57,19 @@ class Outcome:
     offer: dict[str, np.ndarray]  # the price each generator offers at
     markup: dict[str, float]
     owner: dict[str, str]
-    sums: dict[str, dict[str, float]]  # generator -> energy_mwh, revenue, cost_paid, toll_paid, emission_t (weighted)
+    sums: dict[str, dict[str, float]]  # generator -> energy_mwh, revenue, cost_paid, toll_paid, emission_t, settled (weighted)
     decisions: list[dict[str, Any]]
     decisions_dropped: int = 0
     notes: list[str] = field(default_factory=list)
+    rules: list[str] = field(default_factory=list)
+    moved: dict[str, np.ndarray] = field(default_factory=dict)  # generator -> MW redispatch raised it by
+    shed: dict[str, np.ndarray] = field(default_factory=dict)  # load -> MW redispatch shed
+    paid: dict[str, dict[str, np.ndarray]] = field(default_factory=dict)  # settlement rule -> generator -> currency/h
+
+
+# what the pack says in provenance that the user should read
+_TELLING = ("below the price floor", "not used", " acts on ")
+SETTLEMENT_RULES = ("settle_constrained", "pay_capacity", "adjust_settlement")
 
 
 def _records(table: dict[str, Any]) -> list[dict[str, Any]]:
@@ -103,7 +114,7 @@ def run_pool(
 
     built = call(ops.model_world_build, {"pack": PACK, "model": MODEL, "data_tables": tables})
     world = {t["name"].removeprefix("world_"): _records(t) for t in built["tables"]}
-    notes += [f"mago backend: {r['note']}" for r in world.get("provenance", []) if "below the price floor" in str(r["note"])]
+    notes += [f"mago backend: {r['note']}" for r in world.get("provenance", []) if any(s in str(r["note"]) for s in _TELLING)]
     run = {"pack": PACK, "model": MODEL, "world_tables": world,
            "scenario": {"name": "ragnarok", "length": len(network.snapshots), "seed": 0}}
 
@@ -114,6 +125,8 @@ def run_pool(
     cost = {str(g): v.to_numpy(dtype=float) for g, v in effective_marginal_cost(network)[list(generators)].items()}
     prices = _wide(read("buses_t.marginal_price"))
     decided = _records(read("decisions"))
+    rules = [r["rule"] for r in tables["market_rules"]]
+    moves = "redispatch" in rules
     keep = int(cfg["decisionRows"])
     return Outcome(
         model=MODEL,
@@ -130,4 +143,8 @@ def run_pool(
         decisions=decided[:keep],
         decisions_dropped=max(len(decided) - keep, 0),
         notes=notes,
+        rules=rules,
+        moved=_wide(read("generators_t.redispatch")) if moves else {},
+        shed=_wide(read("loads_t.shed")) if moves else {},
+        paid={r: _wide(read(f"generators_t.{r}")) for r in SETTLEMENT_RULES if r in rules},
     )

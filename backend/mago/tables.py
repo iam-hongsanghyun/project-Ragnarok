@@ -6,20 +6,25 @@ words and leaves every conversion (ids, profiles, tolls, market rules) to the pa
 one market or one country.
 
     parameters                  name, value: price_floor, price_cap (currency/MWh); carbon_price
-                                (currency/tCO2) when the price is the same in every snapshot
+                                (currency/tCO2) when the price is the same in every snapshot;
+                                redispatch_tolerance (MW) when the market has redispatch
     snapshots                   snapshot, weight (h)
     buses                       name
     lines, transformers         name, bus0, bus1, s_nom (MVA), reactance (per unit, PyPSA's x_pu_eff)
     generators                  name, bus, owner, carrier, p_nom (MW), marginal_cost (currency/MWh,
                                 WITHOUT a carbon adder; null for a generator that has a cost series), emission (tCO2 per MWh of electricity);
                                 markup only when the workbook gives one
-    loads                       name, bus, p_set (MW; null for a load that has a series)
+    loads                       name, bus, p_set (MW; null for a load that has a series); shed_price
+                                (currency/MWh) only when the workbook gives one
     generators_t.p_max_pu       wide: snapshot, then one column per generator whose value varies
     generators_t.marginal_cost  wide, the same
     loads_t.p_set               wide, the same
     carbon_price                snapshot, value: only when the price varies over the snapshots
     market_rules                rule, values (the name of the rule's value table, null without one),
                                 source: the rules the market applies, from the project's preset
+                                (magoConfig.marketRules)
+    a table market_rules names  from magoConfig.marketTables as given; one with a snapshot column is cut
+                                to the run's snapshots
 
 Algorithm:
     $$ e_g = \\frac{e_{c(g)}}{\\eta_g} $$
@@ -56,6 +61,11 @@ _EPS = 1e-9
 # no default, so these rows are Ragnarok's assumption and say so.
 DEFAULT_MARKET_RULES: tuple[str, ...] = ("offer_at_cost", "clear_merit_order")
 
+# The network's table names, whether this run writes them or not: a rule's value table may take none of them.
+NETWORK_TABLES = frozenset({
+    "parameters", "snapshots", "buses", "lines", "transformers", "generators", "loads", "storage_units", "stores",
+    "links", "generators_t.p_max_pu", "generators_t.marginal_cost", "loads_t.p_set", "carbon_price", "market_rules"})
+
 
 def _refuse(network: pypsa.Network) -> None:
     if isinstance(network.snapshots, pd.MultiIndex):
@@ -90,6 +100,42 @@ def _varying(network: pypsa.Network, component: str, attr: str, names: pd.Index)
     return frame.loc[:, [c for c in frame.columns if c in set(names)]]
 
 
+def rule_tables(market_rules: Table, given: dict[str, Table], snapshots: pd.Index) -> dict[str, Table]:
+    """The value tables ``market_rules`` names, ready for the pack.
+
+    A table with a ``snapshot`` column may cover more than the run: its times are read as the network's
+    are and only the run's snapshots are kept, in their order. A table by period goes as it is.
+
+    Raises:
+        MagoUnsupported: If a named table is not given, or has the name of one of the network's tables.
+    """
+    out: dict[str, Table] = {}
+    for rule in market_rules:
+        name = rule["values"]
+        if not name:
+            continue
+        if name in NETWORK_TABLES:
+            raise MagoUnsupported(f"magoConfig.marketTables: {name} is the name of one of the network's tables; give it another.")
+        if name not in given:
+            raise MagoUnsupported(f"magoConfig.marketRules: {rule['rule']} takes its values from {name}, "
+                                  "which magoConfig.marketTables does not have.")
+        rows = [dict(r) for r in given[name]]
+        if rows and "snapshot" in rows[0]:
+            at: dict[str, dict[str, Any]] = {}
+            for r in rows:
+                try:
+                    label = (pd.Timestamp(r["snapshot"]).isoformat() if isinstance(snapshots, pd.DatetimeIndex)
+                             else str(r["snapshot"]))
+                except (KeyError, ValueError) as exc:
+                    raise MagoUnsupported(f"magoConfig.marketTables: {name} has a row with no readable snapshot.") from exc
+                if label in at:
+                    raise MagoUnsupported(f"magoConfig.marketTables: {name} has two rows for {label}.")
+                at[label] = {**r, "snapshot": label}
+            rows = [at[label] for label in _labels(snapshots) if label in at]
+        out[name] = rows
+    return out
+
+
 def _branches(frame: pd.DataFrame) -> Table:
     rows: Table = []
     for name, row in _active(frame).iterrows():
@@ -113,8 +159,8 @@ def input_tables(
         model: The workbook the network was built from: its generator rows give each generator's owner
             and markup, which the network does not keep.
         owner_column: The generator column naming its owner (the deciding unit).
-        config: ``options.magoConfig`` (priceCap, priceFloor).
-        market_rules: The rows (rule, values, source) of the project's market preset. Without one,
+        config: ``options.magoConfig`` (priceCap, priceFloor, marketRules, marketTables, redispatchTolerance).
+        market_rules: The rows (rule, values, source) of the market, over ``config``'s. Without either,
             :data:`DEFAULT_MARKET_RULES` with source ``assumed``.
 
     Returns:
@@ -122,7 +168,7 @@ def input_tables(
         pack refuses, by name, what it cannot run yet.
 
     Raises:
-        MagoUnsupported: For several investment periods or scenarios.
+        MagoUnsupported: For several investment periods or scenarios, or a rule's table that is missing.
     """
     _refuse(network)
     cfg = settings(config)
@@ -176,6 +222,11 @@ def input_tables(
     with_series = set(_varying(network, "loads", "p_set", loads.index).columns)
     tables["loads"] = [{"name": str(n), "bus": str(r["bus"]), "p_set": None if n in with_series else float(r["p_set"])}
                        for n, r in loads.iterrows()]
+    shed_price_of = _workbook_column((model or {}).get("loads"), "shed_price")
+    for out in tables["loads"]:
+        shed_price = pd.to_numeric(pd.Series([shed_price_of.get(out["name"])]), errors="coerce").iloc[0]
+        if pd.notna(shed_price):
+            out["shed_price"] = float(shed_price)
 
     for key, component, attr, names in (
         ("generators_t.p_max_pu", "generators", "p_max_pu", gens.index),
@@ -200,9 +251,14 @@ def input_tables(
             tables[key] = [{"name": str(n), **{k: (None if pd.isna(v) else v.item() if hasattr(v, "item") else v)
                                               for k, v in r.items()}} for n, r in active.iterrows()]
 
-    if market_rules:
-        tables["market_rules"] = [{"rule": str(r["rule"]), "values": str(r["values"]) if r.get("values") else None,
-                                   "source": str(r["source"]) if r.get("source") else None} for r in market_rules]
+    market = market_rules or cfg["marketRules"]
+    if market:
+        rules = [{"rule": str(r["rule"]), "values": str(r["values"]) if r.get("values") else None,
+                  "source": str(r["source"]) if r.get("source") else None} for r in market]
     else:
-        tables["market_rules"] = [{"rule": r, "values": None, "source": "assumed"} for r in DEFAULT_MARKET_RULES]
+        rules = [{"rule": r, "values": None, "source": "assumed"} for r in DEFAULT_MARKET_RULES]
+    tables["market_rules"] = rules
+    if any(r["rule"] == "redispatch" for r in rules):
+        parameters.append({"name": "redispatch_tolerance", "value": float(cfg["redispatchTolerance"])})
+    tables.update(rule_tables(rules, cfg["marketTables"], network.snapshots))
     return tables

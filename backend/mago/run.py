@@ -7,7 +7,8 @@
     profit  the pack's ``power_market``: each offers at its cost times (1 + markup) (:mod:`.world`)
 
 Both clear in merit order at one uniform price, and the dispatch flows over the lines by DC load-flow
-distribution factors. Line limits are reported (loading, overload), not enforced in the price.
+distribution factors. Line limits are reported (loading, overload), not enforced in the price; a market
+whose ``magoConfig.marketRules`` name ``redispatch`` moves generators after the clearing to keep them.
 
 The payload has the shape of the rule-based market simulation's (``studyMode`` ``mago``): the
 optimise-only fields empty, the dispatch and price series filled, and the network's ``*_t`` tables
@@ -93,6 +94,7 @@ def run_market(
         sums[name] = {"energy_mwh": float(energy.sum()), "revenue": float((energy * price).sum()),
                       "cost_paid": float(energy.sum()) * g["running_cost"],
                       "emission_t": float(energy.sum()) * g["emission"]}
+        sums[name]["settled"] = sums[name]["revenue"]
     decided = [{"time": float(d["time"]), "agent": d["agent"], "values": d.get("values") or {},
                 "reasons": d.get("reasons") or {}} for d in res.decisions if d.get("reasons")]
     keep = int(cfg["decisionRows"])
@@ -132,6 +134,8 @@ def run_mago(
     mode = str(cfg["bidMode"])
     if mode not in BID_MODES:
         raise MagoUnsupported(f"magoConfig.bidMode is {mode!r}; the mago backend bids by {' or '.join(BID_MODES)}.")
+    if mode != "cost" and cfg["marketRules"]:
+        raise MagoUnsupported(f"magoConfig.marketRules apply in bidMode cost only; bidMode is {mode}.")
     snapshots = network.snapshots
     T = len(snapshots)
     weights = network.snapshot_weightings["objective"].reindex(snapshots).fillna(1.0).to_numpy(dtype=float)
@@ -185,7 +189,8 @@ def run_mago(
     for name, p_mw in dispatch.items():
         got = out.sums[name]
         offer = out.offer[name]
-        setting = (p_mw > _EPS) & (np.abs(offer - price) <= 1e-6 * np.maximum(1.0, np.abs(price)))
+        cleared = p_mw - out.moved.get(name, 0.0)  # the price is the clearing's, before redispatch
+        setting = (cleared > _EPS) & (np.abs(offer - price) <= 1e-6 * np.maximum(1.0, np.abs(price)))
         units.append({
             "name": name, "carrier": str(gens.at[name, "carrier"]), "owner": out.owner[name],
             "bus": str(gens.at[name, "bus"]), "marginalCost": round(float(out.cost[name].mean()), 4) if T else 0.0,
@@ -194,19 +199,26 @@ def run_mago(
             "cost": round(got["cost_paid"], 2),
             # the carbon charge inside the cost, where the pack reports it apart (None: it does not)
             "carbonCost": round(got["toll_paid"], 2) if "toll_paid" in got else None,
-            "profit": round(got["revenue"] - got["cost_paid"], 2), "emissionsT": round(got["emission_t"], 3),
+            # all it is paid: the price for its energy and every settlement rule's part
+            "settled": round(got["settled"], 2),
+            "settlement": {r: round(float((by[name] * weights).sum()), 2) for r, by in out.paid.items() if name in by},
+            "raisedMWh": round(float((np.clip(out.moved[name], 0.0, None) * weights).sum()), 3) if name in out.moved else 0.0,
+            "loweredMWh": round(float((np.clip(-out.moved[name], 0.0, None) * weights).sum()), 3) if name in out.moved else 0.0,
+            "profit": round(got["settled"] - got["cost_paid"], 2), "emissionsT": round(got["emission_t"], 3),
             "priceSettingHours": int(setting.sum()),
         })
     units.sort(key=lambda u: -u["energyMWh"])
     companies: dict[str, dict[str, float]] = {}
     for u in units:
-        acc = companies.setdefault(u["owner"], {"energyMWh": 0.0, "revenue": 0.0, "cost": 0.0, "profit": 0.0,
-                                                "emissionsT": 0.0})
+        acc = companies.setdefault(u["owner"], {"energyMWh": 0.0, "revenue": 0.0, "settled": 0.0, "cost": 0.0,
+                                                "profit": 0.0, "emissionsT": 0.0})
         for k in acc:
             acc[k] += u[k]
     participants = sorted(({"owner": o, **{k: round(v, 3) for k, v in acc.items()}} for o, acc in companies.items()),
                           key=lambda r: -r["profit"])
 
+    moves = "redispatch" in out.rules
+    over = float(cfg["redispatchTolerance"]) if moves else 1e-6  # MW past s_nom that counts as an overload
     lines = []
     branches = [(n, f, float(network.lines.at[n, "s_nom"])) for n, f in out.lines.items()]
     branches += [(n, f, float(network.transformers.at[n, "s_nom"])) for n, f in out.transformers.items()]
@@ -214,7 +226,7 @@ def run_mago(
         peak = float(np.abs(flow).max()) if T else 0.0
         lines.append({"name": name, "peakFlowMW": round(peak, 3), "sNom": cap,
                       "peakLoading": round(peak / cap, 4) if cap > _EPS else None,
-                      "overloadedHours": int((np.abs(flow) > cap + 1e-6).sum()) if cap > _EPS else 0})
+                      "overloadedHours": int((np.abs(flow) > cap + over).sum()) if cap > _EPS else 0})
     lines.sort(key=lambda r: -(r["peakLoading"] or 0.0))
     overloaded = [r for r in lines if r["overloadedHours"]]
 
@@ -227,6 +239,11 @@ def run_mago(
         "totalCost": round(float((total_served * price * weights).sum()), 2),
         "unservedMWh": round(unserved_mwh, 3),
         "unservedHours": int((unserved > _EPS).sum()),
+        # what generators are paid besides the price (0 without a settlement rule)
+        "settlementBesidesPrice": round(sum(u["settled"] - u["revenue"] for u in units), 2),
+        "raisedMWh": round(sum(u["raisedMWh"] for u in units), 3),
+        "loweredMWh": round(sum(u["loweredMWh"] for u in units), 3),
+        "shedMWh": round(float(sum((v * weights).sum() for v in out.shed.values())), 3),
     }
     summary = [
         {"label": "Average price", "value": f"{currency}{summary_stats['avgPrice']:,.2f}/MWh",
@@ -239,6 +256,12 @@ def run_mago(
     if unserved_mwh > _EPS:
         summary.append({"label": "Unserved energy", "value": f"{unserved_mwh:,.1f} MWh",
                         "detail": f"{summary_stats['unservedHours']} snapshot(s) short"})
+    if moves:
+        summary.append({"label": "Redispatch", "value": f"{summary_stats['raisedMWh']:,.1f} MWh raised",
+                        "detail": f"{summary_stats['loweredMWh']:,.1f} MWh lowered, {summary_stats['shedMWh']:,.1f} MWh shed"})
+    if out.paid:
+        summary.append({"label": "Paid besides the price", "value": f"{currency}{summary_stats['settlementBesidesPrice']:,.0f}",
+                        "detail": ", ".join(out.paid)})
     if overloaded:
         summary.append({"label": "Overloaded lines", "value": str(len(overloaded)),
                         "detail": f"worst {overloaded[0]['name']} at {overloaded[0]['peakLoading']:.0%}"})
@@ -248,8 +271,12 @@ def run_mago(
         (f"Agent-based market on mago ({PACK}/{out.model}, not optimised): {len(units)} generator(s) of "
          f"{len(companies)} company(ies) offer at "
          f"{'their cost' if mode == 'cost' else 'cost x (1 + markup)'}; one exchange clears at a uniform "
-         "price each snapshot. Line flows follow DC distribution factors; line limits are reported, not enforced."),
+         "price each snapshot. Line flows follow DC distribution factors; "
+         + ("redispatch then moves generators at the least cost to keep the line limits, and the price stays."
+            if moves else "line limits are reported, not enforced.")),
     ]
+    if out.rules:
+        narrative.append(f"Market rules applied: {', '.join(out.rules)}.")
     if out.decisions_dropped:
         narrative.append(f"The first {len(out.decisions)} rows of the agents' decisions are kept; "
                          f"{out.decisions_dropped} more are not (magoConfig.decisionRows).")
@@ -263,9 +290,10 @@ def run_mago(
         "systemPriceSeries": price_series,
         "summary": summary,
         "mago": {
-            "pack": PACK, "model": out.model, "bidMode": mode, "currency": currency, "summary": summary_stats,
+            "pack": PACK, "model": out.model, "bidMode": mode, "rules": out.rules, "currency": currency, "summary": summary_stats,
             "units": units, "participants": participants, "lines": lines, "decisions": out.decisions,
-            "settings": cfg,
+            # the rules' tables may be a year long: their size only
+            "settings": {**cfg, "marketTables": {k: len(v) for k, v in cfg["marketTables"].items()}},
         },
         "narrative": narrative,
         "runMeta": {

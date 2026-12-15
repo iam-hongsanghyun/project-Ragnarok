@@ -42,6 +42,24 @@
       "unit": "",
       "about": "the one exchange every generator and load trades on",
       "verified": "assumption"
+    },
+    "marketRules": {
+      "value": [],
+      "unit": "",
+      "about": "cost mode only: the rules the market applies, rows of rule, values (the name of the marketTables table with the rule's values) and source, in the power pack's words; empty: offer_at_cost and clear_merit_order",
+      "verified": "assumption"
+    },
+    "marketTables": {
+      "value": {},
+      "unit": "",
+      "about": "cost mode only: the tables marketRules names, by name, each a list of rows",
+      "verified": "assumption"
+    },
+    "redispatchTolerance": {
+      "value": 0.001,
+      "unit": "MW",
+      "about": "used when marketRules names redispatch: the overload of a line that counts as none",
+      "verified": "assumption"
     }
   }
 }
