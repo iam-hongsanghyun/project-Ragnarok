@@ -5,9 +5,15 @@ import React from 'react';
 import { SolveAcceptance, SolverType } from '../../features/settings/useSettings';
 import { SETTINGS_CONFIG } from 'lib/constants';
 import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
-import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
+import type { AdvancedSolveOptions, CrossoverMode } from 'lib/settings/advancedSolve';
 import { SolverAdvanced } from './SolverAdvanced';
 import { RelaxMaintenancePanel } from 'features/validation/RelaxMaintenancePanel';
+
+const CROSSOVER_MODES: Array<{ value: CrossoverMode; label: string }> = [
+  { value: 'on', label: 'On' },
+  { value: 'off', label: 'Off' },
+  { value: 'auto', label: 'Auto' },
+];
 
 export interface SolverSectionProps {
   solverThreads: number;
@@ -72,6 +78,29 @@ export function SolverSection(props: SolverSectionProps) {
           excellent on large energy LPs, but only in HiGHS builds compiled with
           it; where it's absent it falls back to IPM automatically, so it's safe
           to pick anywhere. (MIP / unit-commitment runs ignore this choice.)
+        </p>
+      </div>
+      <div className="sg-setting-row">
+        <label className="sg-setting-label">Crossover</label>
+        <div className="sg-btn-row" role="group" aria-label="Crossover">
+          {CROSSOVER_MODES.map(({ value, label }) => (
+            <button
+              key={value}
+              aria-pressed={(props.advancedSolve?.crossover ?? 'on') === value}
+              className={`tb-btn sg-solver-btn${(props.advancedSolve?.crossover ?? 'on') === value ? '' : ' tb-btn--muted'}`}
+              onClick={() => props.onAdvancedSolveChange({ ...props.advancedSolve, crossover: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="sg-setting-hint">
+          The step after an interior-point solve (IPM / HiPO, on HiGHS and
+          TZ-HiGHS) that moves the solution to a vertex. It does nothing for
+          simplex. <b>On</b> (default) always runs it. <b>Off</b> skips it, which
+          can save much of the solve time on large models, but dispatch and
+          prices can then be a mix between equally cheap optima. <b>Auto</b> runs
+          it only when interior point ends without proving optimality.
         </p>
       </div>
       <div className="sg-setting-row">

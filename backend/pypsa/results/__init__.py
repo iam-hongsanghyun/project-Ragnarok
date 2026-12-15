@@ -66,6 +66,8 @@ from ..fixed_limits import FixedLimits
 from ..optimise_options import (
     apply_risk_preference,
     build_branch_outages,
+    crossover_note,
+    highs_run_crossover,
     iis_text,
     merge_solver_options,
     parse_optimise_options,
@@ -311,6 +313,7 @@ def _build_solver_options(options: dict[str, Any]) -> dict[str, Any]:
     ``solverThreads`` > 0 pins the thread count (0 = all cores → unset).
     ``solverType`` pins a HiGHS LP method only when it's an explicit method;
     the default ``"auto"`` omits ``solver`` so HiGHS picks the fastest path.
+    ``crossover`` (on / off / auto) becomes ``run_crossover``; absent = HiGHS' default, on.
     """
     out: dict[str, Any] = {}
     threads = options.get("solverThreads", 0)
@@ -323,6 +326,9 @@ def _build_solver_options(options: dict[str, Any]) -> dict[str, Any]:
         out["solver"] = "hipo" if _highs_has_hipo() else "ipm"
     elif solver_type in _HIGHS_METHODS:
         out["solver"] = solver_type
+    crossover = highs_run_crossover(options)
+    if crossover:
+        out["run_crossover"] = crossover
     # Objective auto-scaling. Energy-system LPs often carry a wide cost range
     # (e.g. marginal costs spanning 1e2–1e6), which HiGHS itself flags
     # ("excessively large costs … consider setting user_objective_scale to -1")
@@ -802,6 +808,12 @@ def run_pypsa(
             solver_note += " (auto method)"
         if solver_options.get("threads"):
             solver_note += f" ({solver_options['threads']} threads)"
+        no_vertex = crossover_note(
+            oo.solver_name, solver_options,
+            has_integers=bool(len(network.model.binaries) or len(network.model.integers)),
+        )
+        if no_vertex:
+            notes.append(no_vertex)
         _oo_kw = {k: v for k, v in oo.optimize_kwargs().items() if k not in ("model_kwargs", "log_to_console")}
         if _oo_kw:
             notes.append("n.optimize options: " + ", ".join(f"{k}={v}" for k, v in _oo_kw.items()) + ".")
