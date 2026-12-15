@@ -35,6 +35,7 @@ import pandas as pd
 
 from . import timeseries
 from backend.app.data_root import data_root
+from ..pypsa.optimise_options import solver_label
 from ..pypsa.utils.shedding import is_shedding
 
 logger = logging.getLogger("pypsa_gui.run_store")
@@ -193,7 +194,7 @@ def _nonstandard_tags(scenario: dict[str, Any], options: dict[str, Any], result:
         tags.append("force-LP")
     if options.get("enableLoadShedding"):
         tags.append("load-shed")
-    solver = options.get("solverType")
+    solver = solver_label(options)
     if solver and solver != "auto":
         tags.append(f"solver:{solver}")
     pathway = result.get("pathway") if isinstance(result, dict) else None
@@ -326,6 +327,8 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         "windowCount": rolling_meta.get("windowCount") if rolling_meta else None,
         "totalDemandMwh": _total_demand_mwh(model),
         "tags": _nonstandard_tags(scenario, options, result),
+        # What the Queue's time estimate compares runs by (run_estimate.run_profile).
+        **({"solveProfile": bundle["solveProfile"]} if bundle.get("solveProfile") else {}),
     }
 
 
@@ -810,6 +813,7 @@ def store_run(
     content_hash: str | None = None,
     started_at: str | None = None,
     finished_at: str | None = None,
+    solve_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Persist a finished run as a JSON bundle plus a lightweight meta sidecar.
 
@@ -831,6 +835,8 @@ def store_run(
         started_at: ISO-8601 UTC time the solve started (``None`` for imports).
         finished_at: ISO-8601 UTC time the solve finished (``None`` for imports).
             With ``started_at`` it gives the meta's ``durationSeconds``.
+        solve_profile: Kind and size of the run (:func:`run_estimate.run_profile`), kept in the
+            meta so a later run like it can be given an approximate duration.
 
     Returns:
         The meta dict that was written to disk, or ``None`` if storage failed
@@ -861,6 +867,7 @@ def store_run(
             **({"contentHash": content_hash} if content_hash else {}),
             **({"startedAt": started_at} if started_at else {}),
             **({"finishedAt": finished_at} if finished_at else {}),
+            **({"solveProfile": solve_profile} if solve_profile else {}),
             "snapshotStart": options.get("snapshotStart"),
             "snapshotEnd": options.get("snapshotEnd"),
             "snapshotWeight": options.get("snapshotWeight"),

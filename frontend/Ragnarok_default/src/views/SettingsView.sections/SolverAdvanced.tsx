@@ -76,7 +76,7 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
             ))}
           </select>
         </div>
-        <p className="sg-setting-hint">Only installed solvers are listed; HiGHS is the default. The HiGHS method / auto-scale settings above apply to HiGHS only.</p>
+        <p className="sg-setting-hint">Only installed solvers are listed; HiGHS is the default. The HiGHS method / auto-scale settings above apply to HiGHS and TZ-HiGHS only. TZ-HiGHS is a research fork of HiGHS that speeds up HiPO on large models and can use more memory; choose HiPO as the method above to benefit.</p>
       </div>
       {toggle('Transmission losses', 'transmissionLosses', 'Secant-based line/link losses (adds constraints per branch).')}
       {toggle('Linearised unit commitment', 'linearizedUnitCommitment', 'Relax committable binaries to an LP.')}

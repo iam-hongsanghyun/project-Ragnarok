@@ -576,7 +576,7 @@ Recipes:
 | `describe_run_options` | R | Reference for EVERY key submit_solve's scenario/options accept: type, default, unit, allowed values, meaning and the backend reader, for ~7… |
 | `describe_scenario` | R | One saved scenario in full (every preset field) and the exact {scenario, options} run body submit_scenario would send |
 | `export_lp` | W | Write the working model's LP (or .mps) file WITHOUT solving, for inspection or an external solver |
-| `get_queue` | R | The solve queue: jobs with their status (queued/running/done/error) and concurrency settings |
+| `get_queue` | R | The solve queue: jobs with their status (queued/running/done/error), solver, start / finish times and concurrency settings |
 | `get_run_settings` | R | Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning |
 | `list_scenarios` | R | List the model's saved scenario presets (id, label, window, carbon price, enabled study modes, constraint count, model overrides), its carb… |
 | `load_queue_item` | W+confirm | Load a queue item's model snapshot back into the working model (to tweak and re-run as a new entry) |
@@ -587,7 +587,7 @@ Recipes:
 | `set_active_scenario` | W+confirm | Make a saved scenario the model's active one (the preset the web UI loads its run controls from) |
 | `set_queue_concurrency` | W+confirm | Set the maximum number of concurrent solves (1 = serial) |
 | `set_run_settings` | W+confirm | Set run settings of the working project: values = {setting: value} (names and units from get_run_settings |
-| `submit_scenario` | W+confirm | Solve ONE saved scenario exactly as the web UI's scenario run would (preset + the model's DSL sheet + solver defaults) - no hand-built opti… |
+| `submit_scenario` | W+confirm | Solve ONE saved scenario exactly as the web UI's scenario run would (preset + the model's DSL sheet + the project's solver settings, see ge… |
 | `submit_scenarios` | W+confirm | Queue SEVERAL saved scenarios as a batch (scenario_ids=None or [] runs ALL saved scenarios), one queue job each with a distinct run label,… |
 | `submit_solve` | W+confirm | Run / solve (optimise) the working model (submits to the queue  |
 

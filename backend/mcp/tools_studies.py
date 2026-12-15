@@ -73,6 +73,26 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "Maintenance set on units (set_maintenance)."},
     {"id": "ramp", "title": "Ramp-rate limits and which bind", "optionKey": "rampConfig", "resultKeys": ("ramp",), "hook": None,
      "enable": "options.rampConfig={enabled: true, ...} or per-unit ramp rows (set_time_units)."},
+    {"id": "mago", "title": "Agent-based market on mago: prices, units, companies, line flows and each agent's decisions", "optionKey": "backend", "resultKeys": ("mago",), "hook": None,
+     "enable": "options.backend='mago' (instead of the LP); settings in options.magoConfig. No storage, stores or links."},
+    {"id": "market-simulation", "title": "Rule-based market simulation and strategic bidding", "optionKey": "marketSimConfig", "resultKeys": ("marketSimulation", "strategicBidding"), "hook": None,
+     "enable": "options.marketSimConfig={enabled: true, ...} (replaces the LP)."},
+    {"id": "power-flow", "title": "Power flow and AC feasibility", "optionKey": "powerFlowConfig", "resultKeys": ("powerFlow", "acFeasibility"), "hook": None,
+     "enable": "options.powerFlowConfig={enabled: true, linear} (replaces the LP), or options.nonLinearPowerFlowAfterOptimise={enabled: true} after it."},
+    {"id": "contingency", "title": "N-1 contingency analysis", "optionKey": "contingencyConfig", "resultKeys": ("contingency",), "hook": None,
+     "enable": "options.contingencyConfig={enabled: true, ...} (replaces the LP)."},
+    {"id": "security-constrained", "title": "Security-constrained optimisation (SCLOPF)", "optionKey": "securityConstrainedConfig", "resultKeys": ("securityConstrained",), "hook": None,
+     "enable": "options.securityConstrainedConfig={enabled: true, branchOutages}."},
+    {"id": "pathway", "title": "Multi-year investment pathway", "optionKey": "pathwayConfig", "resultKeys": ("pathway", "expansionResults"), "hook": None,
+     "enable": "options.pathwayConfig={enabled: true, periods, ...}; one period's results with get_period_results."},
+    {"id": "rolling", "title": "Rolling horizon: windows solved", "optionKey": "rollingConfig", "resultKeys": ("rolling",), "hook": None,
+     "enable": "options.rollingConfig or set_run_settings({rolling: true, ...})."},
+    {"id": "piecewise", "title": "Piecewise-linear cost / efficiency curves as solved", "optionKey": "piecewiseOptions", "resultKeys": ("piecewise",), "hook": None,
+     "enable": "Curves on the model (set_piecewise_curve)."},
+    {"id": "phase-shifters", "title": "Phase-shifting transformers", "optionKey": None, "resultKeys": ("phaseShifters",), "hook": None,
+     "enable": "Transformers with an optimised phase shift in the model."},
+    {"id": "annual-budgets", "title": "Annual and period budgets: use against each limit", "optionKey": "annualBudgets", "resultKeys": ("annualBudgets",), "hook": None,
+     "enable": "Budgets on the model (set_annual_budget)."},
 )
 
 _BY_ID = {s["id"]: s for s in STUDIES}
@@ -95,7 +115,7 @@ def _cap(value: Any, max_rows: int, path: str, cut: list[str]) -> Any:
     annotations=_RO,
     description=(
         "Index of the studies a solve can carry (연구·분석 모듈: 공급 신뢰도 adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, "
-        "asset swap, ESS business case, company finance and P&L, demand response, emissions, fuel costs, stochastic, near-optimal, commitment, maintenance, ramp): per study its id, the options.* key that enables it, "
+        "asset swap, ESS business case, company finance and P&L, demand response, emissions, fuel costs, stochastic, near-optimal, commitment, maintenance, ramp, market simulation, agent-based market on mago, power flow, N-1 contingency, SCLOPF, pathway, rolling): per study its id, the options.* key that enables it, "
         "the result key(s) it writes into the run payload and how to turn it on. Studies are run options of submit_solve, not separate calls; describe_run_options(key='options.<key>') lists every field of an option, "
         "get_study_result(run, study) reads one study's result. optional 'study' narrows to one id."
     ),
@@ -109,7 +129,7 @@ async def describe_studies(study: str | None = None) -> Any:
         rows = list(STUDIES)
     return {
         "studies": [{k: v for k, v in s.items() if k != "hook"} for s in rows],
-        "howTo": "Enable with submit_solve(options={...}); then get_study_result(run_name, study). Core run modes (pathway, rolling, sampling, SCLOPF, contingency, power flow) are in describe_run_options.",
+        "howTo": "Enable with submit_solve(options={...}); then get_study_result(run_name, study). describe_run_options(key='options.<key>') has every field.",
     }
 
 

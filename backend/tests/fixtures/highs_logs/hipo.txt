@@ -1,0 +1,126 @@
+LP has 217508 rows; 96009 cols; 360008 nonzeros
+Coefficient ranges:
+  Matrix  [3e-05, 1e+04]
+  Cost    [1e+00, 9e+01]
+  Bound   [1e+05, 1e+05]
+  RHS     [3e+01, 2e+02]
+Presolving model
+37500 rows, 96008 cols, 180000 nonzeros 0s
+Dependent equations search running on 25500 equations with time limit of 1000.00s
+Dependent equations search removed 0 rows and 0 nonzeros in 0.00s (limit = 1000.00s)
+37500 rows, 96008 cols, 180000 nonzeros 0s
+Presolve reductions: rows 37500(-180008); columns 96008(-1); nonzeros 180000(-180008) 
+Solving the presolved LP
+
+Running HiPO
+Threads:                        4
+Rows:                           3.8e+04
+Cols:                           1.1e+05
+Nnz A:                          1.9e+05
+Range of A:                     [6.5e-05, 2.4e+00]
+Range of b:                     [6.0e+01, 1.5e+02]
+Range of c:                     [3.1e+01, 1.7e+02]
+Range of bound intervals:       [3.0e+01, 1.9e+03]
+Scaling coefficients:           [3.9e-03, 2.0e+00]
+Newton system:                  AS preferred (NE failed)
+Parallelism:                    Node preferred
+Analyse time:                   0.51
+
+Factorisation statistics
+Size:                           1.46e+05
+Nnz:                            1.30e+06
+Fill-in:                        3.85
+Serial memory:                  1.4e+01 MB
+Flops:                          2.6e+07
+
+ iter       primal obj         dual obj       pinf       dinf       gap    time
+    0   4.03121359e+07  -2.39735610e+09   1.32e+00   1.02e+00  2.07e+00     1.0
+    1   1.26347855e+07  -9.41368367e+08   1.66e-01   2.63e-01  2.05e+00     1.2
+    2   1.62097744e+07  -2.32382234e+08   1.57e-02   4.43e-02  2.30e+00     1.4
+    3   7.40437837e+06  -6.76746416e+07   1.57e-06   1.25e-02  2.49e+00     1.6
+    4   3.73460000e+06  -1.92148483e+07   6.63e-07   3.50e-03  2.96e+00     1.9
+    5   1.66945555e+06  -4.41084029e+06   2.47e-07   7.89e-04  4.44e+00     2.1
+    6   9.33342151e+05  -9.80543337e+05   1.11e-07   1.99e-04  8.11e+01     2.3
+    7   6.75610366e+05  -4.68121788e+05   6.47e-08   1.16e-04  1.10e+01     2.6
+    8   5.55379228e+05  -2.76982187e+05   4.31e-08   8.69e-05  5.98e+00     2.8
+    9   4.61366659e+05  -1.55554709e+05   2.57e-08   6.85e-05  4.03e+00     3.1
+   10   4.14867238e+05  -2.97142221e+04   1.77e-08   4.95e-05  2.31e+00     3.3
+   11   3.86543326e+05   5.56863614e+04   1.26e-08   3.70e-05  1.50e+00     3.6
+   12   3.65447329e+05   1.10917062e+05   8.66e-09   2.91e-05  1.07e+00     3.8
+   13   3.52365380e+05   1.52546977e+05   6.30e-09   2.31e-05  7.91e-01     4.1
+   14   3.44347134e+05   1.95732351e+05   4.88e-09   1.69e-05  5.50e-01     4.4
+   15   3.36621676e+05   2.29501570e+05   3.46e-09   1.21e-05  3.78e-01     4.6
+   16   3.29129035e+05   2.44354199e+05   2.09e-09   1.00e-05  2.96e-01     4.9
+   17   3.25770468e+05   2.59917171e+05   1.49e-09   7.87e-06  2.25e-01     5.1
+   18   3.23056942e+05   2.73736575e+05   9.82e-10   5.96e-06  1.65e-01     5.5
+   19   3.21148021e+05   2.86108960e+05   6.34e-10   4.26e-06  1.15e-01     5.8
+ iter       primal obj         dual obj       pinf       dinf       gap    time
+   20   3.20626780e+05   2.88962867e+05   5.42e-10   3.87e-06  1.04e-01     6.1
+   21   3.20092886e+05   2.91543425e+05   4.47e-10   3.51e-06  9.34e-02     6.4
+   22   3.18263958e+05   2.96736318e+05   9.63e-11   2.80e-06  7.00e-02     6.7
+   23   3.17973669e+05   3.03301755e+05   5.81e-11   1.90e-06  4.72e-02     7.0
+   24   3.17815684e+05   3.14275087e+05   3.92e-11   4.00e-07  1.12e-02     7.3
+   25   3.17587615e+05   3.17227775e+05   9.07e-12   3.12e-08  1.13e-03     7.6
+   26   3.17514707e+05   3.17494257e+05   2.57e-12   2.54e-09  6.44e-05     7.9
+   27   3.17511298e+05   3.17510735e+05   1.93e-12   1.72e-10  1.77e-06     8.2
+   28   3.17511258e+05   3.17511251e+05   2.73e-12   2.62e-11  2.04e-08     8.5
+   29   3.17511257e+05   3.17511257e+05   2.57e-12   4.63e-12  3.89e-10     8.8
+=== Primal-dual feasible point found
+=== Ready for crossover
+
+Running crossover with IPX
+Input
+    Number of variables:                                96008
+    Number of free variables:                           0
+    Number of constraints:                              37500
+    Number of equality constraints:                     25500
+    Number of matrix entries:                           180000
+    Matrix range:                                       [3e-05, 1e+04]
+    RHS range:                                          [6e+01, 1e+02]
+    Objective range:                                    [3e+01, 9e+01]
+    Bounds range:                                       [3e+01, 2e+02]
+Preprocessing
+    Dualized model:                                     no
+    Number of dense columns:                            8
+    Range of scaling factors:                           [1.56e-02, 1.00e+00]
+    Scaled cost norm:                                   87
+    Scaled bounds norm:                                 3840
+IPX version 1.0
+Interior point solve
+ Using starting point provided by user. Skipping initial iterations.
+ Constructing starting basis...
+ Iter       primal obj         dual obj       pinf       dinf       gap      time
+Running crossover as requested
+    Primal residual before push phase:                  2.26e-06
+    Dual residual before push phase:                    1.91e-07
+    Number of dual pushes required:                     94
+    Number of primal pushes required:                   33559
+Summary
+    Runtime:                                            9.37s
+    Status interior point solve:                        optimal
+    Status crossover:                                   optimal
+    objective value:                                    3.17511257e+05
+    interior solution primal residual (abs/rel):        4.66e-10 / 2.57e-12
+    interior solution dual residual (abs/rel):          5.07e-10 / 5.77e-12
+    interior solution objective gap (abs/rel):          1.24e-04 / 3.89e-10
+    basic solution primal infeasibility:                0.00e+00
+    basic solution dual infeasibility:                  8.67e-15
+IPX reports: ipm optimal, crossover optimal
+
+Summary
+HiPO runtime:                   9.01
+Status:                         crossover optimal
+HiPO iterations:                29
+IPX iterations:                 0
+Hipo: Solved
+Hipo: Crossover optimal
+
+Performed postsolve
+Solving the original LP from the solution after postsolve
+
+Model status        : Optimal
+IPM       iterations: 29
+Crossover iterations: 16069
+Objective value     :  3.1751125677e+05
+P-D objective error :  1.4665954169e-15
+HiGHS run time      :          9.51

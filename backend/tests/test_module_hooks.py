@@ -35,6 +35,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
         "carbon_pricing": "reads the carbon term back (cost breakdown) and refuses carbon price + CVaR",
         "emissions": "summary KPIs read the module's primary_energy totals and the carrier factor map",
         "stochastic": "parse_stochastic_config: stochastic is a native solve mode, its parser lives with the module",
+        "solve_progress": "run infrastructure, not a module: announces the phases of a queued solve and its solver log",
     },
     "backend/pypsa/network/__init__.py": {
         "module_hooks": "runs the build_step hooks",

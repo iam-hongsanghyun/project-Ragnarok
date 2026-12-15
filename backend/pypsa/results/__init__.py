@@ -27,7 +27,7 @@ from ..rolling import (
 )
 from ..sampling import parse_sampling_config, sample_block_indices
 from ...app.stochastic import parse_stochastic_config
-from ...app import carbon_pricing, module_hooks
+from ...app import carbon_pricing, module_hooks, solve_progress
 from ...app.emissions import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
@@ -61,6 +61,8 @@ from .pathway_periods import (
 from .energy_balance import build_energy_balance
 from .statistics import build_statistics
 from .mga import build_mga
+from .. import tz_highs
+from ..fixed_limits import FixedLimits
 from ..optimise_options import (
     apply_risk_preference,
     build_branch_outages,
@@ -341,6 +343,7 @@ def run_pypsa(
     options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the network from the JSON workbook model, optimise, return results."""
+    solve_progress.stage(solve_progress.STAGE_BUILDING)
     options = options or {}
     pathway = parse_pathway_config(options.get("pathwayConfig"))
     rolling = parse_rolling_config(options.get("rollingConfig"))
@@ -350,6 +353,8 @@ def run_pypsa(
     sclopf_enabled = bool(sclopf_cfg.get("enabled", False))
     # P19-P26: solver choice + the remaining n.optimize kwargs (backend/pypsa/optimise_options.py).
     oo = parse_optimise_options(options)
+    if oo.use_tz_highs:
+        tz_highs.activate()  # before anything in this process imports highspy
     powerflow_cfg = options.get("powerFlowConfig") or {}
     pf_enabled = bool(powerflow_cfg.get("enabled", False))
     pf_linear = bool(powerflow_cfg.get("linear", False))
@@ -505,6 +510,10 @@ def run_pypsa(
     # solver (solver_name="highs"); solverType picks the method within HiGHS and
     # the default "auto" leaves it to HiGHS (the fast path, == a bare optimize).
     solver_options = merge_solver_options(_build_solver_options(options), oo, options)
+    # Queue progress (backend/app/solve_progress.py): the main solve logs into the job folder and each problem is
+    # announced as it goes to the solver. Both are the plain values when no queue job is being reported.
+    solve_options = solve_progress.with_solver_log(solver_options, oo.solver_name)
+    extra_functionality = solve_progress.track_solves(extra_functionality)
     ac_feasibility: dict[str, Any] | None = None
 
     rolling_windows: list[dict[str, Any]] = []
@@ -531,6 +540,7 @@ def run_pypsa(
                     rolling.overlap_snapshots,
                 )
             )
+            solve_progress.set_solve_count(len(rolling_windows))
             # RE7: without a terminal condition the last window drains storage to zero.
             # Soft target = horizon-start energy (penalised shortfall, never infeasible).
             rolling_extra = extra_functionality
@@ -555,7 +565,7 @@ def run_pypsa(
             _rolling_kwargs = dict(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
-                solver_options=solver_options if solver_options else {},
+                solver_options=solve_options if solve_options else {},
                 extra_functionality=rolling_extra,
                 io_api=oo.io_api(_SOLVER_IO_API),
                 include_objective_constant=False,  # see note on the single-period call
@@ -593,7 +603,7 @@ def run_pypsa(
                 branch_outages=build_branch_outages(network, oo),  # P23: None = every passive branch
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
-                solver_options=solver_options if solver_options else {},
+                solver_options=solve_options if solve_options else {},
                 extra_functionality=extra_functionality,
                 io_api=oo.io_api(_SOLVER_IO_API),
                 assign_all_duals=True,
@@ -607,7 +617,7 @@ def run_pypsa(
             _plain_kwargs: dict[str, Any] = dict(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
-                solver_options=solver_options if solver_options else {},
+                solver_options=solve_options if solve_options else {},
                 extra_functionality=extra_functionality,
                 io_api=oo.io_api(_SOLVER_IO_API),
                 # Storage duals (mu_energy_balance …) stay empty otherwise. PyPSA cannot
@@ -638,8 +648,17 @@ def run_pypsa(
                 )
                 notes.append(_ts_note)
             else:
+                _bounds_ok = oo.solver_name == "highs" and not stochastic.enabled and not pathway.enabled
+                limits = FixedLimits() if oo.fixed_limits_as_bounds and _bounds_ok else None
+                if limits is not None:
+                    _plain_kwargs["extra_functionality"] = limits.wrap(extra_functionality)
                 result = network.optimize(**_plain_kwargs)
                 solve_status, solve_condition = _coerce_solve_status(result)
+                if limits is not None and limits.moved:
+                    if solve_status == "ok":
+                        limits.restore_duals(network)
+                    notes.append(f"Limits of fixed capacity handed to the solver as variable bounds ({limits.rows:,} rows fewer).")
+        solve_progress.stage(solve_progress.STAGE_RESULTS)
         if _stores_carrier is not None:
             network.stores["carrier"] = _stores_carrier.reindex(network.stores.index).fillna("")
         _log.info(
@@ -775,6 +794,8 @@ def run_pypsa(
                 "with -DHIPO=ON (and METIS + BLAS)."
             )
         solver_note = "HiGHS" if oo.solver_name == "highs" else oo.solver_name
+        if oo.use_tz_highs:
+            solver_note = f"TZ-HiGHS {tz_highs.version() or ''}".rstrip()
         if oo.solver_name == "highs" and solver_options.get("solver"):
             solver_note += f", {solver_options['solver'].upper()}"
         elif oo.solver_name == "highs":
@@ -859,7 +880,7 @@ def run_pypsa(
     )
     payload["acFeasibility"] = _sanitize_nonfinite(ac_feasibility)  # P25 (None unless requested)
     payload["optimiseOptions"] = {  # what actually ran (P19/P20), echoed for reports and MCP
-        "solver": oo.solver_name,
+        "solver": tz_highs.NAME if oo.use_tz_highs else oo.solver_name,
         **{k: v for k, v in oo.optimize_kwargs().items() if k != "log_to_console"},
         "riskPreference": (
             {"alpha": oo.risk_alpha, "omega": oo.risk_omega} if oo.risk_alpha is not None else None
@@ -905,7 +926,9 @@ def _build_solved_payload(
     mga_cfg = options.get("mgaConfig") or {}
     mga_enabled = bool(mga_cfg.get("enabled", False))
     ramp_cfg = options.get("rampConfig") or {}
-    oo = parse_optimise_options(options)  # Force-LP implies linearized unit commitment
+    # Force-LP implies linearized unit commitment. Reading a stored run needs no solver, so one solved with a
+    # solver this machine lacks still opens.
+    oo = parse_optimise_options(options, require_installed=False)
 
     # Modules read the solved network through one context (backend/app/module_hooks.py). ``post_solve`` hooks run
     # first - the stochastic module collapses the scenario-indexed solution to a representative scenario so the

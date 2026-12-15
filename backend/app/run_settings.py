@@ -27,7 +27,7 @@ CONTROLS_KEY = "ragnarok:session:controls"
 @dataclass(frozen=True)
 class Spec:
     key: str
-    kind: str  # "number" | "bool" | "text" | "choice" | "snapshot"
+    kind: str  # "number" | "bool" | "text" | "choice" | "snapshot" | "object" (a dict / list, or its JSON text)
     unit: str
     default: Any
     description: str
@@ -54,10 +54,28 @@ SPECS: tuple[Spec, ...] = (
     Spec("rollingWindowMode", "choice", "", "hours", "Rolling windows: fixed hours (window / overlap) or one per calendar month starting on the 1st.", ("hours", "month")),
     Spec("rollingLookaheadDays", "number", "days", 0.0, "Calendar-month windows: days of the next month each window also solves (re-solved by the next)."),
     Spec("solverType", "choice", "", "auto", "HiGHS method.", ("auto", "simplex", "ipm", "pdlp", "hipo")),
+    Spec("solverName", "text", "", "highs",
+         "Solver: highs, tz-highs (HiGHS with a faster HiPO) or another installed one (describe_optimise_options lists them)."),
     Spec("solverThreads", "number", "threads", 0, "Solver threads; 0 = let HiGHS decide."),
     Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
          ("lenient", "strict")),
     Spec("objectiveAutoScale", "bool", "true/false", False, "Let HiGHS auto-scale a wide-ranging objective."),
+    Spec("transmissionLosses", "bool", "true/false", False, "Approximate line / link losses (adds constraints per branch)."),
+    Spec("linearizedUnitCommitment", "bool", "true/false", False, "Relax committable binaries to an LP."),
+    Spec("committableBigM", "number", "MW", None, "Big-M for units both committable and extendable; 0 = PyPSA's default."),
+    Spec("cycleBasisMethod", "choice", "", "bfs-refined", "Cycle basis of Kirchhoff's voltage law.", ("bfs-refined", "paton")),
+    Spec("computeInfeasibilities", "bool", "true/false", False, "On an infeasible solve, report the conflicting constraints where the solver can."),
+    Spec("twoStage", "bool", "true/false", False, "Size capacities on the LP relaxation, fix them, re-solve the dispatch."),
+    Spec("riskPreference", "object", "fractions", None, "CVaR in stochastic mode: {alpha, omega}. {} = risk-neutral."),
+    Spec("iterativeExpansion", "object", "", None,
+         "Iterative transmission expansion: {enabled, msqThreshold, minIterations, maxIterations, lineUnitSize (MVA), lineThreshold, "
+         "fractionalLastUnitSize, links: [{link, unitSize (MW), threshold}]}. {} = off."),
+    Spec("cofiringConfig", "object", "shares as fractions", None,
+         "Gas + H2 co-firing limits: {enabled, plants, minShare, maxShare, unit: energy|vol, scope: hourly|period, perPlant}. "
+         "{} = the limits stored with each plant."),
+    Spec("piecewiseOptions", "object", "", None,
+         "Formulation per piecewise curve: [{component, attribute, method: auto|lp|incremental|sos2, name, sign}]. [] = PyPSA's choice."),
+    Spec("queuePollSeconds", "number", "s", None, "How often the Queue screen refreshes while a run is active."),
     Spec("currencyCode", "text", "ISO 4217", "USD", "Currency of every cost in the model."),
     Spec("currencySymbol", "text", "", "$", "Symbol shown with costs."),
     Spec("enabledModules", "text", "comma list", None,
@@ -71,7 +89,27 @@ _SETTINGS_FIELDS = {
     "discountRate": "discountRate", "loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost",
     "solverType": "solverType", "solverThreads": "solverThreads", "solveAcceptance": "solveAcceptance",
     "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
-    "enabledModules": "enabledModules", "dateFormat": "dateFormat",
+    "enabledModules": "enabledModules", "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
+}
+# Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
+_ADVANCED_FIELDS = (
+    "solverName", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
+    "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions",
+)
+_OBJECT_KEYS: dict[str, frozenset[str]] = {
+    "riskPreference": frozenset({"alpha", "omega"}),
+    "iterativeExpansion": frozenset({"enabled", "msqThreshold", "minIterations", "maxIterations", "lineUnitSize",
+                                     "lineThreshold", "fractionalLastUnitSize", "links"}),
+    "cofiringConfig": frozenset({"enabled", "plants", "minShare", "maxShare", "unit", "scope", "perPlant"}),
+    "piecewiseOptions": frozenset({"component", "attribute", "method", "name", "sign"}),
+}
+# What the screen fills in for a partly stated object (frontend lib/settings/advancedSolve.ts DEFAULT_*).
+_OBJECT_DEFAULTS: dict[str, dict[str, Any]] = {
+    "riskPreference": {"alpha": 0.95, "omega": 0.5},
+    "iterativeExpansion": {"enabled": True, "msqThreshold": 0.05, "minIterations": 1, "maxIterations": 10,
+                           "fractionalLastUnitSize": False, "links": []},
+    "cofiringConfig": {"enabled": True, "plants": [], "minShare": None, "maxShare": None, "unit": "energy",
+                       "scope": "hourly", "perPlant": {}},
 }
 # Fields the live scenario in the controls also carries (it is applied first on load, so it must agree).
 _SCENARIO_FIELDS = {
@@ -92,6 +130,31 @@ def _blank(v: Any) -> bool:
     return v is None or (isinstance(v, str) and not v.strip()) or (isinstance(v, float) and math.isnan(v))
 
 
+def _coerce_object(key: str, value: Any) -> Any:
+    """An object setting from a dict / list or its JSON text; every key must be one the setting has."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: not valid JSON.") from None
+    wanted = list if key == "piecewiseOptions" else dict
+    if not isinstance(value, wanted):
+        raise HTTPException(status_code=400, detail=f"Run setting {key}: give a {'list' if wanted is list else 'object'}. {BY_KEY[key].description}")
+    for item in value if wanted is list else [value]:
+        unknown = sorted(set(item) - _OBJECT_KEYS[key]) if isinstance(item, dict) else ["(not an object)"]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: unknown field(s) {', '.join(unknown)}; "
+                                f"valid: {', '.join(sorted(_OBJECT_KEYS[key]))}.")
+    if value and key in _OBJECT_DEFAULTS:
+        value = {**_OBJECT_DEFAULTS[key], **value}
+    options = advanced_options({key: value})
+    if options:
+        from backend.pypsa.optimise_options import parse_optimise_options
+
+        parse_optimise_options(options, require_installed=False)  # raises a 400 naming a value out of range
+    return value
+
+
 def coerce(key: str, value: Any) -> Any:
     """``value`` as the setting's type. Raises ``HTTPException(400)`` naming the valid input."""
     spec = BY_KEY.get(key)
@@ -99,6 +162,14 @@ def coerce(key: str, value: Any) -> Any:
         raise HTTPException(status_code=400, detail=f"Unknown run setting {key!r}. Known: {', '.join(BY_KEY)}.")
     if _blank(value):
         return None
+    if spec.kind == "object":
+        return _coerce_object(key, value)
+    if key == "solverName":
+        from backend.pypsa.optimise_options import parse_optimise_options
+
+        name = str(value).strip().lower()
+        parse_optimise_options({"solverName": name})  # raises a 400 for an unknown or not installed solver
+        return name
     if spec.kind == "bool":
         if isinstance(value, bool):
             return value
@@ -148,11 +219,14 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     state = state or {}
     settings, controls = _json(state, SETTINGS_KEY), _json(state, CONTROLS_KEY)
     rolling = controls.get("rollingConfig") if isinstance(controls.get("rollingConfig"), dict) else {}
+    advanced = settings.get("advancedSolve") if isinstance(settings.get("advancedSolve"), dict) else {}
     labels = labels or []
     out: dict[str, Any] = {}
     for spec in SPECS:
         k = spec.key
-        if k in _SETTINGS_FIELDS:
+        if k in _ADVANCED_FIELDS:
+            out[k] = advanced.get(k)
+        elif k in _SETTINGS_FIELDS:
             out[k] = settings.get(_SETTINGS_FIELDS[k])
         elif k == "windowStart":
             i = controls.get("snapshotStart")
@@ -196,7 +270,15 @@ def apply(
     for k, v in clean.items():
         if v is None:
             continue
-        if k in _SETTINGS_FIELDS:
+        if k in _ADVANCED_FIELDS:
+            advanced = dict(settings.get("advancedSolve") or {}) if isinstance(settings.get("advancedSolve"), dict) else {}
+            if v in ({}, [], 0):  # off: the screen keeps an unset option out of the settings
+                advanced.pop(k, None)
+            else:
+                advanced[k] = v
+            settings["advancedSolve"] = advanced
+            touched_settings = True
+        elif k in _SETTINGS_FIELDS:
             settings[_SETTINGS_FIELDS[k]] = v
             touched_settings = True
         elif k in ("windowStart", "windowEnd"):
@@ -262,7 +344,8 @@ def table(state: dict[str, str] | None, labels: list[str] | None = None) -> list
 def sheet_rows(state: dict[str, str] | None, labels: list[str] | None = None) -> list[dict[str, Any]]:
     """The ``RAGNAROK_RunSettings`` sheet: a row per setting, the value blank where the app default applies."""
     return [
-        {"setting": r["setting"], "value": "" if r["value"] is None else r["value"], "unit": r["unit"],
+        {"setting": r["setting"], "unit": r["unit"],
+         "value": "" if r["value"] is None else json.dumps(r["value"]) if isinstance(r["value"], (dict, list)) else r["value"],
          "description": r["description"] + (f" Choices: {', '.join(r['choices'])}." if r["choices"] else "")}
         for r in table(state, labels)
     ]
@@ -332,7 +415,58 @@ _SCENARIO_OPTION_KEYS = (
     "carbonPriceSchedule",
 )
 _SETTINGS_OPTION_KEYS = ("solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "currencySymbol",
-                         "dateFormat", "advancedSolve")
+                         "dateFormat")
+
+
+def advanced_options(adv: Any) -> dict[str, Any]:
+    """Run options of the Settings object's ``advancedSolve``: port of the screen's ``advancedSolveToOptions``
+    (frontend ``lib/settings/advancedSolve.ts``). An unset option adds nothing."""
+    if not isinstance(adv, dict):
+        return {}
+    out: dict[str, Any] = {}
+    if adv.get("solverName") and adv["solverName"] != "highs":
+        out["solverName"] = adv["solverName"]
+    for k in ("transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
+        if adv.get(k):
+            out[k] = True
+    if (adv.get("committableBigM") or 0) > 0:
+        out["committableBigM"] = adv["committableBigM"]
+    if adv.get("cycleBasisMethod") and adv["cycleBasisMethod"] != "bfs-refined":
+        out["cycleBasisMethod"] = adv["cycleBasisMethod"]
+    piecewise = [
+        {"component": p["component"], "attribute": p["attribute"], "method": p.get("method") or "auto",
+         **({"name": p["name"]} if p.get("name") else {}), **({"sign": p["sign"]} if p.get("sign") else {})}
+        for p in adv.get("piecewiseOptions") or [] if p.get("component") and p.get("attribute")
+    ]
+    if piecewise:
+        out["piecewiseOptions"] = piecewise
+    if adv.get("riskPreference"):
+        out["riskPreference"] = {k: adv["riskPreference"].get(k) for k in ("alpha", "omega")}
+    if adv.get("twoStage"):
+        out["twoStage"] = {"enabled": True}
+    it = adv.get("iterativeExpansion") or {}
+    if it.get("enabled"):
+        block = {k: it[k] for k in ("enabled", "msqThreshold", "minIterations", "maxIterations", "fractionalLastUnitSize",
+                                    "lineThreshold") if it.get(k) is not None}
+        if (it.get("lineUnitSize") or 0) > 0:
+            block["lineUnitSize"] = it["lineUnitSize"]
+        links = [x for x in it.get("links") or [] if x.get("link") and (x.get("unitSize") or 0) > 0]
+        if links:
+            block["linkUnitSize"] = {x["link"]: x["unitSize"] for x in links}
+        thresholds = {x["link"]: x["threshold"] for x in links if x.get("threshold") is not None}
+        if thresholds:
+            block["linkThreshold"] = thresholds
+        out["iterativeExpansion"] = block
+    if adv.get("cofiringConfig"):  # even disabled: it overrides the limits stored with each plant
+        out["cofiringConfig"] = adv["cofiringConfig"]
+    return out
+
+
+def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
+    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency)."""
+    settings = _json(state or {}, SETTINGS_KEY)
+    return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
+            **advanced_options(settings.get("advancedSolve"))}
 
 
 def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -353,7 +487,7 @@ def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict
         options["enableLoadShedding"] = settings["enableLoadShedding"]
     if "loadSheddingCost" in settings:
         options["loadSheddingCost"] = settings["loadSheddingCost"]
-    options.update({k: settings[k] for k in _SETTINGS_OPTION_KEYS if k in settings})
+    options.update(settings_options(state))
     if isinstance(options.get("snapshotStart"), int) and isinstance(options.get("snapshotEnd"), int):
         options["snapshotCount"] = options["snapshotEnd"] - options["snapshotStart"]
     scenario: dict[str, Any] = {}

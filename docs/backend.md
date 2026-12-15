@@ -203,7 +203,7 @@ The PyPSA 1.4 solve options are in [§7.6](#76-other-pypsa-14-solve-options).
 | `rollingConfig` | `dict` | disabled | Rolling-horizon config |
 | `stochasticConfig` | `dict` | disabled | Two-stage stochastic config |
 | `securityConstrainedConfig` | `dict` | disabled | SCLOPF config |
-| `solverName` | `str` | `"highs"` | linopy solver; other installed solvers are listed by `GET /api/optimise/options` |
+| `solverName` | `str` | `"highs"` | linopy solver; other installed solvers are listed by `GET /api/optimise/options`. `"tz-highs"` = HiGHS from the TZ-HiGHS build (see below) |
 | `piecewiseOptions` | `list[dict]` | `[]` | Formulation override per piecewise curve ([§5.7](#57-piecewisepy--piecewise-linear-curves)) |
 | `riskPreference` | `dict` | disabled | CVaR for stochastic mode ([§7.3](#73-stochastic)) |
 | `carbonPriceSchedule` | `list[dict]` | `None` | Year-price schedule overriding scalar |
@@ -389,7 +389,9 @@ One of three paths:
 
 All paths pass `solver_name` (from `options.solverName`, default `highs`),
 `extra_functionality`, and `solver_options`. For HiGHS, `solver_options` come from
-`solverThreads` and `solverType`. For another solver only its thread key is mapped, and
+`solverThreads` and `solverType`. `solverName = "tz-highs"` is HiGHS too, loaded from the TZ-HiGHS build in
+`<venv>/tz-highs` (`backend/pypsa/tz_highs.py`): both builds import as `highspy`, so the run's worker process puts that folder
+first on `sys.path` before the first solve. For another solver only its thread key is mapped, and
 `options.solverOptions` is merged last (`backend/pypsa/optimise_options.py`).
 
 **`extra_functionality(n, snapshots)`** is composed by `module_hooks.compose_constraints` from the modules' `constraints` hooks (§5.14). It is called by
@@ -1368,12 +1370,13 @@ readers are the functions that consume them.
 
 | Option | Effect | Reader |
 |---|---|---|
-| `solverName`, `solverOptions` | Installed linopy solver; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`) |
+| `solverName`, `solverOptions` | Installed linopy solver, or `tz-highs`; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`), `tz_highs.py` |
 | `transmissionLosses` | Line and link losses by secants or tangents | `optimise_options.py` |
 | `linearizedUnitCommitment` | Relaxes committable binaries to an LP | `optimise_options.py` |
 | `committableBigM` | Big-M for committable and extendable units | `optimise_options.py` |
 | `cycleBasisMethod` | Cycle basis for Kirchhoff voltage law (`bfs-refined`, `paton`) | `optimise_options.py` |
 | `computeInfeasibilities` | On an infeasible solve, appends the IIS for solvers that provide one | `optimise_options.py` |
+| `fixedLimitsAsBounds` | Off by default. Dispatch limits of fixed capacity go to HiGHS as variable bounds instead of two rows per unit and hour; `mu_lower` / `mu_upper` are read back from the reduced costs. Peak memory of a full-year solve 19.2 -> 10.7 GB, same speed. Single LP solve only (ignored with rolling, pathway, stochastic, SCLOPF, two-stage, iterative expansion, integer variables) | `fixed_limits.py` |
 | `riskPreference` | CVaR for stochastic mode ([§7.3](#73-stochastic)) | `optimise_options.py` |
 | `iterativeExpansion` | Iterative transmission expansion (`optimize_transmission_expansion_iteratively`) | `optimise_extras.py` (`run_iterative_expansion`) |
 | `twoStage` | Sizes capacities on the LP relaxation, fixes them, then re-solves the dispatch | `optimise_extras.py` (`run_two_stage`) |
@@ -1503,9 +1506,12 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   `e_sum_max` / `e_sum_min` become whole-run budgets under the same rule and are removed from the PyPSA tables (said in the run notes). Other
   global constraints and capacity expansion are still refused under rolling.
 * **Refused** (400): pathway, stochastic, power-flow, contingency; a row that cannot be read.
+* **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
+  linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a
+  270 s full-year build; now 17 s. The LP is the same, and every budget keeps its own name and dual in `appliedConstraints`.
 
 Tests: `backend/tests/test_period_budgets.py` (hand-worked objective 5,264,000; aligned, misaligned and overlapping windows equal the single solve;
-CO2 cap and `e_sum` tracked under rolling; emissions by month; malformed rows).
+CO2 cap and `e_sum` tracked under rolling; emissions by month; malformed rows; the sparse rows equal the documented equation, in the LP and in the solution).
 
 ### 8.2 `apply_constraint_specs` — JSON spec wire format
 

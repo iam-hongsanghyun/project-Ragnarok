@@ -390,3 +390,35 @@ def test_run_queue_item_finalizer_frees_slot_on_dispatch_failure(monkeypatch) ->
 
     assert item.status == "error"
     assert item.error is not None
+
+
+def test_running_job_shows_progress_and_every_active_job_an_estimate(monkeypatch) -> None:
+    from backend.app import run_estimate, solve_progress
+
+    monkeypatch.setattr(run_estimate, "_history", lambda: [(item.summary["solveProfile"], 720.0, "2026-01-01")])
+    r = asyncio.run(main.enqueue_run(_payload("A")))
+    item = main._find_queue_item(r["id"])
+    job = main.get_queue()["jobs"][0]
+    assert job["progress"] is None and job["estimate"]["seconds"] == 720.0
+
+    _mark_running(item)
+    solve_progress.ProgressReporter(main._queue_item_dir(item.id)).solve_started()
+    assert main.get_queue()["jobs"][0]["progress"]["phase"] == "solving"
+
+    item.status = "done"
+    job = main.get_queue()["jobs"][0]
+    assert job["progress"] is None and job["estimate"] is None
+
+
+def test_finalizer_removes_progress_files() -> None:
+    from backend.app import solve_progress
+
+    r = asyncio.run(main.enqueue_run(_payload("A")))
+    item = main._find_queue_item(r["id"])
+    folder = main._queue_item_dir(item.id)
+    solve_progress.ProgressReporter(folder).solve_started()
+    (folder / solve_progress.SOLVER_LOG_FILE).write_text("log", encoding="utf-8")
+    main._finalize_queue_item(item)
+    assert not (folder / solve_progress.PROGRESS_FILE).exists()
+    assert not (folder / solve_progress.SOLVER_LOG_FILE).exists()
+    assert main._queue_payload_path(item.id).exists()

@@ -7,7 +7,8 @@ thin caller and every knob is reachable from the GUI, the REST API and MCP alike
 
 Option keys (all optional, all top-level in ``options``):
 
-``solverName``              linopy solver (``highs`` default); must be installed
+``solverName``              linopy solver (``highs`` default); must be installed. ``tz-highs`` is HiGHS
+                            itself, loaded from the TZ-HiGHS build (``tz_highs.py``)
                             (see :func:`available_solvers`), else 400.
 ``solverOptions``           raw ``{name: value}`` dict handed to the solver verbatim
                             (merged over the HiGHS ``solverThreads``/``solverType``
@@ -40,12 +41,14 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from . import tz_highs
 from .network.piecewise import parse_piecewise_options
 
 # Solvers Ragnarok knows how to describe. Availability is always probed from
 # linopy, never assumed; the list only supplies labels + capability flags.
 _SOLVER_CATALOG: dict[str, dict[str, Any]] = {
     "highs": {"label": "HiGHS", "mip": True, "iis": True, "threads_key": "threads"},
+    tz_highs.NAME: {"label": tz_highs.LABEL, "mip": True, "iis": True, "threads_key": "threads"},
     "gurobi": {"label": "Gurobi", "mip": True, "iis": True, "threads_key": "Threads"},
     "cplex": {"label": "CPLEX", "mip": True, "iis": False, "threads_key": "threads"},
     "xpress": {"label": "FICO Xpress", "mip": True, "iis": True, "threads_key": "THREADS"},
@@ -63,13 +66,28 @@ CYCLE_BASIS_METHODS = ("bfs-refined", "paton")
 
 
 def available_solvers() -> list[str]:
-    """Solver names linopy can run in this environment (``linopy.available_solvers``)."""
+    """Solvers usable here: ``linopy.available_solvers``, plus ``tz-highs`` when that build is installed."""
     try:
         import linopy
 
-        return [str(s) for s in linopy.available_solvers]
+        names = [str(s) for s in linopy.available_solvers]
     except Exception:  # noqa: BLE001 - capability probing must never raise
-        return [DEFAULT_SOLVER]
+        names = [DEFAULT_SOLVER]
+    return names + ([tz_highs.NAME] if tz_highs.is_installed() else [])
+
+
+def solver_label(options: dict[str, Any] | None) -> str | None:
+    """Short name of a run's solver for a chip: the HiGHS method, led by the solver when it is not the default.
+
+    ``hipo`` for HiGHS with HiPO, ``tz-highs hipo`` for the same on TZ-HiGHS, ``gurobi`` for another
+    solver (the HiGHS method does not apply to it). ``None`` when the options name neither.
+    """
+    options = options or {}
+    solver = str(options.get("solverName") or DEFAULT_SOLVER).strip().lower()
+    method = options.get("solverType")
+    if solver == DEFAULT_SOLVER:
+        return str(method) if method else None
+    return f"{solver} {method}" if solver == tz_highs.NAME and method else solver
 
 
 def solver_capabilities() -> list[dict[str, Any]]:
@@ -101,7 +119,7 @@ def optimise_option_catalogue() -> dict[str, Any]:
         "cycleBasisMethods": list(CYCLE_BASIS_METHODS),
         "transmissionLossModes": ["secants", "tangents"],
         "keys": {
-            "solverName": "linopy solver name (installed solvers only; default highs)",
+            "solverName": "linopy solver name (installed solvers only; default highs), or tz-highs = HiGHS from the TZ-HiGHS build",
             "solverOptions": "raw solver options dict, passed verbatim",
             "transmissionLosses": "bool | {mode: secants|tangents, atol, rtol, max_segments, segments}",
             "linearizedUnitCommitment": "bool - relax committable binaries",
@@ -119,6 +137,8 @@ def optimise_option_catalogue() -> dict[str, Any]:
             "mgaConfig.directions": "list of {name?, weights: {carrier: weight}} for MGA in a direction",
             "mgaConfig.maxParallel": "int - parallel directions",
             "powerFlowConfig": "{enabled, linear, xTol, useSeed, distributeSlack, slackWeights, skipPre}",
+            "fixedLimitsAsBounds": "bool - hand the dispatch limits of fixed capacity to HiGHS as variable bounds: about half the "
+            "memory on a large model, same speed; single LP solve only (default off)",
             "twoStage": "{enabled} - solve, fix_optimal_capacities, re-solve dispatch",
             "piecewiseOptions": "list of {component, attribute, method: auto|lp|incremental|sos2, "
             "name?: [..], sign?} - formulation override per piecewise curve (default auto)",
@@ -130,7 +150,8 @@ def optimise_option_catalogue() -> dict[str, Any]:
 class OptimiseOptions:
     """Parsed ``n.optimize`` extras. ``kwargs()`` yields only non-default arguments."""
 
-    solver_name: str = DEFAULT_SOLVER
+    solver_name: str = DEFAULT_SOLVER  # the name linopy knows: "highs" for TZ-HiGHS too
+    use_tz_highs: bool = False
     extra_solver_options: dict[str, Any] = field(default_factory=dict)
     transmission_losses: bool | dict[str, Any] = False
     linearized_unit_commitment: bool = False
@@ -147,6 +168,7 @@ class OptimiseOptions:
     nonlinear_pf: dict[str, Any] | None = None
     two_stage: bool = False
     piecewise_options: tuple[dict[str, Any], ...] = ()  # P10: per-curve formulation overrides
+    fixed_limits_as_bounds: bool = False  # backend/pypsa/fixed_limits.py
 
     def io_api(self, highs_default: str = "direct") -> str | None:
         """linopy ``io_api``: in-memory ``direct`` only where it is known to work (HiGHS).
@@ -252,8 +274,13 @@ def parse_branch_outages(raw: Any) -> tuple[tuple[str, str], ...] | None:
     return tuple(dict.fromkeys(out)) or None
 
 
-def parse_optimise_options(options: dict[str, Any] | None) -> OptimiseOptions:
+def parse_optimise_options(options: dict[str, Any] | None, *, require_installed: bool = True) -> OptimiseOptions:
     """Parse and validate the P19-P26 run options (see module docstring).
+
+    Args:
+        options: the run options.
+        require_installed: refuse a solver this environment lacks. ``False`` to read the options of a
+            run that is already solved.
 
     Raises:
         HTTPException: 400 on an unknown / uninstalled solver, a bad cycle-basis
@@ -262,11 +289,15 @@ def parse_optimise_options(options: dict[str, Any] | None) -> OptimiseOptions:
     options = options or {}
     solver = str(options.get("solverName") or DEFAULT_SOLVER).strip().lower()
     installed = available_solvers()
-    if solver not in installed:
+    if require_installed and solver not in installed:
+        how = f" Install it with: {tz_highs.INSTALL_COMMAND}." if solver == tz_highs.NAME else ""
         raise HTTPException(
             status_code=400,
-            detail=f"Solver {solver!r} is not installed here. Installed: {', '.join(installed)}.",
+            detail=f"Solver {solver!r} is not installed here. Installed: {', '.join(installed)}.{how}",
         )
+    use_tz_highs = solver == tz_highs.NAME
+    if use_tz_highs:
+        solver = "highs"
     cycle = options.get("cycleBasisMethod")
     if cycle:
         cycle = str(cycle).strip().lower()
@@ -296,6 +327,7 @@ def parse_optimise_options(options: dict[str, Any] | None) -> OptimiseOptions:
     two_stage = options.get("twoStage") or {}
     return OptimiseOptions(
         solver_name=solver,
+        use_tz_highs=use_tz_highs,
         extra_solver_options=dict(options.get("solverOptions") or {}),
         transmission_losses=_parse_losses(options.get("transmissionLosses")),
         # Force-LP IS PyPSA's linearized unit commitment: nothing in the model is cleared for it.
@@ -312,6 +344,7 @@ def parse_optimise_options(options: dict[str, Any] | None) -> OptimiseOptions:
         branch_outages=parse_branch_outages(sclopf.get("branchOutages")),
         nonlinear_pf=dict(nlpf) if _as_bool(nlpf.get("enabled")) else None,
         piecewise_options=parse_piecewise_options(options.get("piecewiseOptions")),
+        fixed_limits_as_bounds=_as_bool(options.get("fixedLimitsAsBounds")),
         two_stage=_as_bool(two_stage.get("enabled")) if isinstance(two_stage, dict) else _as_bool(two_stage),
     )
 

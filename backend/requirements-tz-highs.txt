@@ -1,0 +1,51 @@
+# TZ-HiGHS, TransitionZero's fork of HiGHS (MIT) with a faster HiPO: the optional solver "tz-highs"
+# (options.solverName, Settings -> Solver -> Advanced). https://github.com/transition-zero/TZ-HiGHS
+#
+# Kept OUT of backend/requirements.txt: it installs as `import highspy`, like HiGHS itself, so the two
+# cannot share a site-packages. Install it with
+#     python -m backend.scripts.install_tz_highs
+# which puts it in <venv>/tz-highs; a run that asks for it loads it from there (backend/pypsa/tz_highs.py).
+# The wheels are on GitHub, not PyPI. Hashes are the release's own, one per platform wheel.
+--find-links https://github.com/transition-zero/TZ-HiGHS/releases/expanded_assets/v1.0.0
+tz-highspy==1.0.0+highs1.16.0 \
+    --hash=sha256:2fa9669a7691d2cff774cc04f2538d0759e5dc807deb447c3767c25faa414c2c \
+    --hash=sha256:fa1335fa8b1e9cf8965366a8363d3c325a934ebed5a3c3f0e467308912e224a4 \
+    --hash=sha256:20abed398db1b2d7d2111612dc4148732b3220ebcf0a8ff05a9d7f9ad8cce653 \
+    --hash=sha256:739358c2b854af3b2becaab1dcbc3f68b8b2195058b6870b788151b10489110b \
+    --hash=sha256:784e2e0e35f8b7772d6c0d43be19f91b8ff2009d8571e07faaa051a0b07cffb4 \
+    --hash=sha256:ef76d69efcc4a5f553a38932082d7f475a49b190ab461fa6a09de418a97cb46f \
+    --hash=sha256:660ad3a013ce8d7f762dd1251f27a1d36de0be5685d962b7c28fb5ce4f66ff88 \
+    --hash=sha256:c206a08f49abe00ea27c18c34ed146e0c561827b7078b371951a2a032a478d34 \
+    --hash=sha256:7048d4217accc2d100cddb5ba0d79b08f72a53192c5e534b734b6e307b5f7035 \
+    --hash=sha256:c8593bf10a694f0c539a21690c3a0048145044025a2e4c6293847cba092ec165 \
+    --hash=sha256:2fe3190743e3fa25b880198b7bffd06e5bb00be883a4800e6fa364fd50896d3c \
+    --hash=sha256:671a502f4c1ab184d7e0f07c07db4bcdfc7aaa5579325c486f6bbf871ba96ccc \
+    --hash=sha256:85b8320acdf79d1be790ebd0c7088eb57042466860f1602f37405f9b49d50456 \
+    --hash=sha256:b580f022d1ca7c5205fc3783f1e20778223c481a7631ce04ae4301d680b00c90 \
+    --hash=sha256:6dba4adc90843527f49d51a69b057b4ccbaada4835e02fb2f84f5610929fac92 \
+    --hash=sha256:db7aeb4c585b33cc06be88361346162cfed6a13e506ea42fd2dc4110fac455cf \
+    --hash=sha256:55932e43da18d5eeb29d6622e51bde7f3a61908c3c2d15a7fab75e6bca6333d3 \
+    --hash=sha256:f8fee1cdb5a74d434dd71a9371c11459d22fc2f0e297ddae91605f84463aafe7 \
+    --hash=sha256:a12ebb49c5144f107fc2189d334e3fc0d71fbe15ae25f8956103a9d92a1a7039 \
+    --hash=sha256:d267fd5227bd8623d26a9421e9af5624b505fb68c05de49c8b47969517dc9efe \
+    --hash=sha256:98504b3aa23c6722b3a401fd42705dccc522f203a82a295b4684004d0a5065d6 \
+    --hash=sha256:8431fc0893af6484bd649c9a57330fce7c98295b7d6c72755ddef90bd29542eb \
+    --hash=sha256:45c2771d29848e306e6757bc2dc2a543fa4b754f265900486f29cbcab4524106 \
+    --hash=sha256:38ae68de93dff6a07074748f9d4538a4b3859db31ae5186626d83bbdb619c552 \
+    --hash=sha256:3df5a7191a0319e31d32c78007b25bc3cf2ac99d1537275162c5b1903a099647 \
+    --hash=sha256:59c0fabbfa6d78278daa8ecd4fea762eac49c2a90492d491b246e8d67f7f7d9d \
+    --hash=sha256:4736499cd1af270c8c32ac56503debca1c466cd83592afe651d67c8d34cf9a3b \
+    --hash=sha256:e92cd21ed477998bf350739df35d9a0df7fd7889f3513d8ad4c973cf62836169 \
+    --hash=sha256:3957a776cbd8b646adf4148f8ff7be18b26b49a842f45cd7ef9d2a7aa644e1fa \
+    --hash=sha256:0438bde53a7ecf4dee1c5170ca4e1d784ca7c26bb43f963f82f7b0b3e5657da1 \
+    --hash=sha256:79973573cf9b05455021daf22a4d937a3ca94d6c2e84cc6acae043d54dd9c692 \
+    --hash=sha256:5979996e5304bd3b59af1c210e4a7b3a189530befe6bba32877a439fac86724b \
+    --hash=sha256:3ed93d6452bab189afd91ccef782971c782c69427e4eec969726db528a5d8295 \
+    --hash=sha256:4e2126283da696ebff9af4ceac88e8acd895f9ca041469afebc90aa3a7b382a8 \
+    --hash=sha256:64732d8bc403a26bc17ba392d7d95938243ec236b5d0a6223e8b8d01be6581a5
+tz-highspy-extras==1.0.0+highs1.16.0 \
+    --hash=sha256:5741198317bbb8e5df5286e36add9e62320ab20f63f061762bb9c8c0c03aa4b8 \
+    --hash=sha256:ffb30839ecd94f8b8b1befb7cc65baeb9189837813022061cfec5a3834b2ef2b \
+    --hash=sha256:4f4940a81136f45986f9a8472888b31c1d69d84719cdd02627ee102b3a77096d \
+    --hash=sha256:8638fb514987c048c8822128e7dbccc2f559db2655ce1f747314aa55624794d0 \
+    --hash=sha256:529e229b02fdf076c3a1c1ed61eabf516d47b429c05492d608fb3905b53c474b

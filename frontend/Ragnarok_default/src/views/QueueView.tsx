@@ -11,6 +11,8 @@
 import React from 'react';
 import { QueueJob } from 'lib/types';
 import { formatRelTime } from 'lib/utils/formatRelTime';
+import { estimateText } from 'lib/utils/runProgress';
+import { RunProgressStatus } from 'shared/components/RunProgressStatus';
 import { RunTiming } from 'shared/components/RunTiming';
 
 interface QueueViewProps {
@@ -124,6 +126,7 @@ function QueueRow({
   const staged = job.status === 'staged';
   // "active" = can be cancelled (it will run, or is parked waiting to run).
   const active = running || job.status === 'queued' || staged;
+  const estimate = active ? estimateText(job.estimate) : null;
   const hasPayload = job.payloadAvailable !== false;
   const statusLabel =
     running ? 'Running'
@@ -155,6 +158,8 @@ function QueueRow({
           submitted {formatRelTime(job.submittedAt)}
         </span>
       )}
+      {running && job.progress && <RunProgressStatus progress={job.progress} />}
+      {estimate && <span className="history-row-time" title={estimate.title}>{estimate.text}</span>}
       {/* Cores assigned to this solve — actual once running, projected while it
           waits. Shown for active rows; terminal rows drop it to reduce clutter. */}
       {active && job.cores != null && (
