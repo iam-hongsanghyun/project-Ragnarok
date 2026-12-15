@@ -1,6 +1,6 @@
 # Optimisation chain: LT, PASA, MT, ST
 
-Status: **approved. Step 0 (repairs) is built; the rest is not.** First written 2026-12-16 against PyPSA 1.4.0.
+Status: **approved. Steps 0 (repairs) and a1 (path rule) are built; the rest is not.** First written 2026-12-16 against PyPSA 1.4.0.
 Names marked *(new)* do not exist. Every other function, file and option named here exists today.
 
 The user confirmed the recommendations in §7, with one change of direction: **the chain is not one fixed pipeline. It is
@@ -120,6 +120,8 @@ $$ \bar a'_{g,t} = \bar a_{g,t}\,(1 - \mu_g\, m_{g,t})\; y_{g,t}, \qquad
 ASCII: `a'[g,t] = p_max_pu[g,t] * (1 - mu[g]*m[g,t]) * y[g,t]; y = 1 - f[g] in LT and MT; y = x_k[g,t] in ST`.
 
 - The two are never applied together. A sample already contains the outages that $f_g$ stands for.
+- $m_{g,t}$ holds only what is not in $\bar a_{g,t}$ yet: placed outages and typed dates. An outage that the user wrote into
+  `p_max_pu` is already in $\bar a_{g,t}$ and is not applied a second time (§1.8).
 - The receiving run sets `maintainable = false`, so PyPSA does not plan the same outage again.
 - `p_min_pu` is multiplied by the same factor. Otherwise a must-run unit in maintenance makes the window infeasible.
 - **Ramp limits need care.** If a unit trips at $t$, a ramp-down limit forces PyPSA to lower the unit *before* $t$, as
@@ -167,7 +169,22 @@ In words: using more than planned costs a bit more than MT's price, using less e
 | `target` (default, $\delta = 0.25$) | as written | ST follows the plan and leaves it when that is worth more |
 | `price` | $\delta = 0$ | Only MT's price guides ST. It can drift far from the plan |
 
-The yearly total $u_W \le B_b$ stays hard with every method. $\delta$ is checked in build step a1.
+The yearly total $u_W \le B_b$ stays hard with every method.
+
+**What step a1 measured** on model S (§5.1), with the plan taken from a full solve on 6 h means and with ST windows of
+6 days + 1 day and 7 days + 3 days of look-ahead. Six cases: three CO2 caps, two weather series. Gap against the full hourly solve:
+
+| Method | Five cases | Tightest cap, one weather series |
+|---|---|---|
+| `hard` | at most 0.05 % | 0.02 to 0.07 % |
+| `target`, $\delta = 0.5$ | at most 0.02 % | 0.02 % |
+| `target`, $\delta = 0.25$ | at most 0.01 % | **5.0 to 9.1 %**, 720 to 1,320 MWh shed |
+| `price` | 0 % with the loosest cap (up to 0.8 %), else 160 to 820 % | 730 to 810 % |
+
+Two lessons. A bare price is not a safe guide for a tight limit: many plants sit exactly at the shadow price, so nothing
+holds the path. And with a very tight cap the default band can let early windows use too much, and then the hard yearly
+total leaves load unserved at the end. $\delta = 0.25$ stays the default as decided. For a tight cap, `hard` or
+$\delta = 0.5$ is safer. Step a2 should warn when a chain ends with shed load that its plan did not have.
 
 **Why a path and not monthly caps.** The path can be read at any instant, so weekly windows, monthly windows and
 look-aheads all use one rule. Under-use carries over by itself. Monthly amounts are still shown to the user: they are
@@ -198,7 +215,34 @@ Ending a window short costs a bit more than the water value. Ending it with extr
 PASA does three things, in this order: place maintenance, sample forced outages, measure adequacy. It uses LT's
 capacities. With the default rule it solves no LP.
 
-**Step 1: place maintenance on a coarse problem.** The aim is to level the reserve: put outages where the system has
+**Which units get an outage placed.** Maintenance that the model already states is used as it is. PASA never adds to it.
+The **default for a model without any maintenance input is to place nothing.** Each unit falls in one class, and the first
+line that fits decides:
+
+| The model states for the unit | Class | What PASA does |
+|---|---|---|
+| Rows in `RAGNAROK_MaintenanceSchedule` | `schedule` | uses these dates |
+| An outage in its `p_max_pu` series | `series` | places nothing and hands the series down unchanged |
+| A need: `maintainable` with a duration, and no dates | `place` | places the outages |
+| Nothing | `none` | places nothing. The series goes down unchanged |
+
+**Maintenance or just a zero hour?** A thermal unit in maintenance and a solar plant at night are both 0 in `p_max_pu`,
+and the number alone cannot tell them apart. This matters less than it seems: without a stated need nothing is placed, so
+both series pass unchanged and the result is right either way. The question counts in two cases only: a unit that has a
+need **and** zeros, and the crew limits below, which must also count units that are already out. The rule:
+
+- Weather-driven carriers (the adequacy module's list of variable renewables) are never read as maintenance.
+- For any other unit, a run of zeros of **24 h or more without a break** is an outage. Shorter runs are not.
+- Partial maintenance (0.5 for three weeks) cannot be told from a normal limit, so it is never guessed.
+
+The user settles every other case in one optional column on `generators` and `links`, `maintenance_source` *(new)*:
+`series`, `place` or `none`. Blank means the rule above. It is needed for hydro that stands still in the dry season
+(`none`), partial maintenance in the series (`series`), or a unit that has zeros for another reason and still needs an
+outage (`place`, the only case where both apply). Preview lists every unit with its class, its zero hours and the reason,
+so a wrong guess is seen before the run. If a unit has a need and an outage in its series, the series wins, and a note
+says that the need was not used.
+
+**Step 1: place maintenance on a coarse problem.** This is for the units of class `place`. The aim is to level the reserve: put outages where the system has
 most room. Days are enough for this. $D$ is the number of days, $NL_d$ the highest net load of day $d$ (MW: load minus
 wind and solar), and $\sigma_{g,d}$ is 1 when an outage of unit $g$ starts on day $d$. $L_g$ is its length (days) and
 $n_g$ the number of outages in the year:
@@ -225,12 +269,67 @@ into the window with the lowest peak.
 | Reaches another run | **no** | **no** |
 
 So the chain needs: per-unit length, number and share in the rule, read from the columns that `set_maintenance` already
-writes; daily steps; a gap between two outages of one unit; links; a second pass that moves one unit at a time until
+writes; daily steps; the limits below; links; a second pass that moves one unit at a time until
 $Z$ stops falling; and the hand-off sheet. Rows that the user typed into the sheet are kept, and PASA plans around them.
 
 The same small problem can be solved exactly as a one-bus PyPSA network with daily steps, `maintainable` units and $Z$
 as an extra variable. That is the check for the rule, and an Advanced choice. The fixed schedule keeps MT an LP. ST is
 an LP too, unless the model has `committable` units.
+
+**Limits on the placement.** An outage runs its whole length without a break and must fit inside the horizon. On top of
+that the user can set four kinds of limit, in one sheet, `RAGNAROK_MaintenanceRules` *(new)*, one row per limit:
+
+| Column | Meaning |
+|---|---|
+| `rule` | `gap`, `group`, `crew`, `allowed` or `excluded` |
+| `column`, `values` | Which units: a column of the sheet (`name`, `carrier`, `owner`, `bus`, `plant` ...) and its values, comma separated. Blank = all units. As in the Control Panel |
+| `per` | For `group` and `crew`: one limit for each value of this column (`plant`, `owner`). Blank = one limit for all selected units together |
+| `max_units`, `max_mw` | For `group` and `crew`: most units, or most MW, out at the same time |
+| `min_days` | For `gap`: least days between two outages of one unit |
+| `start`, `end` | For `allowed` and `excluded`: first and last day. `MM-DD` repeats every year and may cross New Year (`12-01` to `02-28`) |
+
+It is ordinary model data: entered once, kept in the project, read and written through MCP with `get_sheet_page` and
+`edit_sheet`, and described in `describe_project_file`. The crew and group limits count **all** units that are out,
+also those of class `schedule` and `series`.
+
+New symbols: $d$ a day, $G_j$ the units of limit $j$, $k_j$ its most units, $Q_j$ its most MW, $\Gamma_g$ the least gap
+(days), $A_g$ the days on which unit $g$ may be out, $m^{fix}_{g,d}$ 1 when a unit of class `schedule` or `series` is
+out on day $d$.
+
+| Limit | Equation in the daily MILP | ASCII |
+|---|---|---|
+| Gap | $\sum_{d'=d-L_g-\Gamma_g+1}^{d} \sigma_{g,d'} \le 1$ | `starts of g in any L+gap days <= 1` |
+| Same plant, or any group | $\sum_{g\in G_j} m_{g,d} \le \max(0,\ k_j - \sum_{g\in G_j} m^{fix}_{g,d})$ | `units of group out on day d <= k - already out` |
+| Crew, units | the same equation, with $G_j$ the whole system, an owner or a region | as above |
+| Crew, MW | $\sum_{g\in G_j} \mu_g P_g m_{g,d} \le \max(0,\ Q_j - \sum_{g\in G_j} \mu_g P_g m^{fix}_{g,d})$ | `MW of group out on day d <= Q - MW already out` |
+| Periods | $\sigma_{g,d} = 0$ unless $\{d,\dots,d+L_g-1\} \subseteq A_g$ | `no start unless every day of the outage is allowed` |
+| Inside the horizon | $\sigma_{g,d} = 0$ for $d > D - L_g + 1$ | `no start that would end after the last day` |
+
+$A_g$ is all days, cut down to the `allowed` rows of the unit if it has any, minus its `excluded` rows. A unit counts as
+one in $k_j$ also when only a share $\mu_g$ is out. If the user's own dates already break a limit, they are kept, a
+warning names the days, and PASA adds nothing on those days.
+
+**Units of one plant.** A `plant` column *(new, optional)* on the component sheet says which units belong together. When
+it is filled, $k = 1$ per plant holds **by default**, without a row in the rules sheet. A `group` row with `per = plant`
+changes it. The plant registry `RAGNAROK_PLANTS` is not used for this. Its parts are a gas and a steam turbine of one
+block, and those normally go out together, which is the opposite of the rule.
+
+**How the placement rule honours the limits.** For each unit it looks only at starts that break none of them, and among
+those takes the one with the lowest peak, as before. Units with the fewest possible starts go first, then the largest.
+The second pass moves a unit only to another permitted start. A rule of this kind can paint itself into a corner, so
+when a unit has no start left, **the MILP is solved before anything is called impossible.**
+
+**When not everything can be met.** Nothing is placed silently, and no limit is bent. Two steps:
+
+1. The MILP is solved again with missing outages allowed: $\sum_d \sigma_{g,d} = n_g - q_g$ with $q_g \ge 0$ whole, and
+   $\min \sum_g L_g q_g$. ASCII: `starts = n - q; minimise total days of outages not placed`. The units with $q_g > 0$
+   are the ones that do not fit.
+2. For each of them, one limit at a time is lifted. A limit that makes room for the unit is named.
+
+The PASA stage then stops, and with it the chain: *"Maintenance cannot be placed for U3 (21 days) and U4 (21 days). It
+would fit without: crew limit 'South' (1 unit); excluded period 06-01 to 08-31."* If no single limit is enough, the
+message says so and lists all that bind. Preview already finds the simple cases without a solve: an outage longer than
+the longest allowed period, or more outage days than the crew limit has in the year.
 
 **Step 2: sample forced outages.** See §1.9.
 
@@ -450,8 +549,10 @@ structure that can be edited.
 |---|---|
 | Outage rate and repair time | generators columns `forced_outage_rate`, `mean_time_to_repair` |
 | Size of one unit inside a row | column `outage_unit_mw` *(new)*, optional |
-| Planned maintenance | `maintainable`, `maintenance_duration`, `maintenance_events`, `maintenance_pu` |
-| Fixed maintenance dates | rows in `RAGNAROK_MaintenanceSchedule`, optional |
+| Planned maintenance, dates open | `maintainable`, `maintenance_duration`, `maintenance_events`, `maintenance_pu` |
+| Planned maintenance, dates fixed | the `p_max_pu` series, or rows in `RAGNAROK_MaintenanceSchedule` |
+| How a unit's zeros are read | column `maintenance_source` *(new)*, optional |
+| Limits on placement | sheet `RAGNAROK_MaintenanceRules` *(new)*, and column `plant` *(new)*; both optional |
 | Yearly and period limits | `global_constraints`, `e_sum_max`, `RAGNAROK_PeriodBudgets` |
 | Solver, carbon price, load shedding | the project's run settings, used by every stage |
 
@@ -627,8 +728,8 @@ ships in the same step as each feature.
 | Need | Exists | Missing |
 |---|---|---|
 | Windows with look-ahead | `optimize_windows` (both kinds, stops at a failed window; step 0) | a replaceable solve per window (§6) |
-| Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits` | following a path instead of hours |
-| Storage target at a window's end | `terminal_soc_hook`, last window only | every window, from a path |
+| Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits`; following a path: `chain/paths.py` (step a1) | - |
+| Storage target at a window's end | `terminal_soc_hook`, last window only; every window from a path: `chain/paths.py` (step a1) | - |
 | Coarse time steps | `network_ops.temporal_cluster` | a call inside a run; today it rewrites the workbook |
 | Fixed capacities | `run_two_stage`, `apply_model_overrides` | from one run to another, with different time steps |
 | Maintenance | PyPSA `maintainable`; `place_maintenance` | per-unit data in the rule, and a schedule that reaches the dispatch (§1.8) |
@@ -663,8 +764,8 @@ Each has 100 MW, except diesel, which has enough. Load is 100 MW in window 1 and
 MT gives $\lambda \ge 20$: one more MWh of C replaces D and saves 20, one less brings in diesel and costs 190. In
 window 1, C saves 20, but leaving the path costs at least $20 \times 1.25 = 25$. So ST keeps C for window 2.
 
-**2. Limits written as custom constraints follow a weaker rule.** `carrier_max_gen`, `carrier_min_gen`,
-`max_load_shed` and DSL lines get a flat hour share with **no carry-over** (`custom_constraints.py:261` and `:275`,
+**2. Limits written as custom constraints follow a weaker rule. Fixed in step a1, except DSL lines.** `carrier_max_gen`,
+`carrier_min_gen` and `max_load_shed` are now budgets that carry over. DSL lines still get a flat hour share with **no carry-over** (`custom_constraints.py:261` and `:275`,
 `constraint_dsl.py:384`). The same limit gives different results depending on where it was typed.
 
 **3. Seasonal storage is lost under rolling.**
@@ -713,7 +814,7 @@ method to both.
 | Step | What the user gets | Needs |
 |---|---|---|
 | **0** Repairs **(done)** | Rolling and adequacy results that can be trusted | - |
-| **a1** Path rule | A rolling run that follows a plan for limits and storage, by `target`, `hard` or `price` | 0 |
+| **a1** Path rule **(done)** | A rolling run that follows a plan for limits and storage, by `target`, `hard` or `price` | 0 |
 | **a2** Definition and MT to ST | A chain as data (kinds `dispatch`, `rolling`), checked, run and read through MCP, with the gap | a1 |
 | **a3** The tab | Compose, check and run it on screen; templates | a2 |
 | **b** LT first | Kind `invest`: investment on coarse steps, checked hour by hour | a2 |
@@ -746,15 +847,14 @@ the captured baseline. A later change that makes it worse fails the test.
 | Work | Points 4, 5, 7 and 8 of §4.2 |
 | Tests | `test_rolling_horizon.py`, `test_outage_rates.py`. The window loop gives the same result as PyPSA's own on a model with ramps and storage |
 
-**Step a1: path rule**
+**Step a1: path rule (done)**
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/` *(new)*: `handoff.py`, `paths.py`, `stages.py`. `backend/app/chain/hooks.py` *(new)*. `constraints/period_budgets.py`: a path on `Budget`, used in `window_rhs`. `custom_constraints.py`: plain energy caps become budgets |
-| Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`. A row per day, linear in between. The rules of §1.6 and §1.7 as a `constraints` hook, which already runs once per window |
-| Tests | Models A and B, exact. All three methods on model A: `hard` and `target` give 700,000, and `price` is shown for a price where it drifts. A straight path gives today's result when no window departs from it |
-| MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` |
-| Check | S in windows, with the path taken from its own full solve. The gap should be close to the solver tolerance |
+| Files | `backend/pypsa/chain/paths.py` (the rule), `backend/pypsa/chain/handoff.py` (a plan from a solved network), `backend/app/chain/hooks.py` (storage plans, run notes), `constraints/period_budgets.py` (a budget with a plan follows it), `constraints/hooks.py` (plain energy caps become budgets) |
+| Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`, and optional `method` and `band`, which are one per name. Linear in between. `stages.py` moves to step a2, where the first stage is needed |
+| Tests | `test_chain_paths.py`: models A and B exact for all three methods, a price where `price` drifts and `target` holds, a straight path gives today's result, model S on its own full-solve plan |
+| MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` (`docs/project-file.md` §8) |
 
 **Step a2: the definition, and MT to ST**
 
@@ -789,7 +889,8 @@ the captured baseline. A later change that makes it worse fails the test.
 |---|---|
 | Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/pypsa/chain/pasa.py` *(new)*, `backend/app/adequacy/*` (import from there), `backend/app/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
 | Work | The rule with per-unit length, number and share on daily steps, and a second pass. The one-bus MILP as a choice. Sheet `RAGNAROK_MaintenanceSchedule` and its use in LT, MT and ST. Today the studies require `network.is_solved`; PASA must accept given capacities |
-| Tests | Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |
+| Classes and limits | The classes of §1.8 with the column `maintenance_source`, the sheet `RAGNAROK_MaintenanceRules`, the column `plant`, the MILP as a fallback, and the message that names units and limits |
+| Tests | A model without maintenance input: nothing placed, every series unchanged. A thermal unit with a stated need and two zero weeks: nothing added. Solar nights and a 23 h zero run: not maintenance. Each limit alone, against a case worked by hand. Two units of one plant never out together. A typed outage uses up the crew limit. A case the rule cannot solve and the MILP can. A case that cannot be met names the unit and the limit. Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |
 | Check | On S: rule against MILP ($Z$ and cost), and against PyPSA's `maintainable` in one full solve |
 
 **Step c2: forced outages in ST**
@@ -878,7 +979,8 @@ change**, not rules.
 | **D4** | Only PASA to LT repeats by itself, at most 4 rounds | `loops` |
 | **D5** | Outages: 1 sample in standard, 10 in detailed; MT gets the average | `outages` links |
 | **D6** | LOLE target 3 h/yr. A policy value: check it for the system studied | `adequacy` stage |
-| **D7** | Maintenance by rule; small MILP in detailed | `adequacy` stage |
+| **D7** | Maintenance by rule; small MILP in detailed. Only for units that state a need and no dates; nothing by default (§1.8) | `adequacy` stage, `maintenance_source` |
+| **D7a** | Limits on maintenance: one plant's units not together, crew limit, allowed and excluded periods, least gap (§1.8) | `RAGNAROK_MaintenanceRules` |
 | **D8** | One Queue item per chain, stage runs under it | - |
 | **D9** | Plain runs stay the default. A chain is switched on | *Solve as a chain* |
 | **D10** | `run_two_stage` stays. Review after step b | - |
@@ -905,6 +1007,7 @@ change**, not rules.
 | Wrong sign or weight on a dual | Storage behaves backwards | A hand-made test before anything uses the value (step a2) |
 | More files per study | Disk use | Base model stored once per chain. MT and LT files are small |
 | A free structure allows bad ideas (a hard path from a coarse stage, a chain without PASA) | Valid, but a poor answer | Errors only for what cannot run. Poor choices get a warning in Preview, and the gap shows the price |
+| Zeros in `p_max_pu` read wrongly | An outage placed twice, or a crew limit that counts too few units | Nothing is placed without a stated need; Preview lists every unit's class; `maintenance_source` decides |
 | Two rules for one limit | Same limit, different result | Step a1 moves plain energy caps to one rule. Complex DSL lines keep the hour share, and the run says so |
 
 Not supported in the first version, and refused with a clear message: stochastic scenarios, security-constrained runs,
