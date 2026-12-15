@@ -361,7 +361,7 @@ One of three paths:
 
 All paths pass `solver_name` (from `options.solverName`, default `highs`),
 `extra_functionality`, and `solver_options`. For HiGHS, `solver_options` come from
-`solverThreads` and `solverType`. `solverName = "tz-highs"` is HiGHS too, loaded from the TZ-HiGHS build in
+`solverThreads`, `solverType` and `crossover`. `solverName = "tz-highs"` is HiGHS too, loaded from the TZ-HiGHS build in
 `<venv>/tz-highs` (`backend/pypsa/tz_highs.py`): both builds import as `highspy`, so the run's worker process puts that folder
 first on `sys.path` before the first solve. For another solver only its thread key is mapped, and
 `options.solverOptions` is merged last (`backend/pypsa/optimise_options.py`).
@@ -1343,6 +1343,7 @@ readers are the functions that consume them.
 | Option | Effect | Reader |
 |---|---|---|
 | `solverName`, `solverOptions` | Installed linopy solver, or `tz-highs`; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`), `tz_highs.py` |
+| `crossover` | `on` (default), `off` or `auto` -> HiGHS `run_crossover` = `on` / `off` / `choose`, for interior point (`ipm`, `hipo`). `solverOptions.run_crossover` wins. `off` and `auto` add a run note | `optimise_options.py` (`highs_run_crossover`, `crossover_note`) |
 | `transmissionLosses` | Line and link losses by secants or tangents | `optimise_options.py` |
 | `linearizedUnitCommitment` | Relaxes committable binaries to an LP | `optimise_options.py` |
 | `committableBigM` | Big-M for committable and extendable units | `optimise_options.py` |

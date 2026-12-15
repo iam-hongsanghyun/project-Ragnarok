@@ -18,7 +18,7 @@ SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
 needs_frontend = pytest.mark.skipif(not SRC.is_dir(), reason="frontend sources not in this checkout")
 
 VALUES = {
-    "solverName": "highs", "transmissionLosses": True, "linearizedUnitCommitment": True, "committableBigM": 5000,
+    "solverName": "highs", "crossover": "off", "transmissionLosses": True, "linearizedUnitCommitment": True, "committableBigM": 5000,
     "cycleBasisMethod": "paton", "computeInfeasibilities": True, "twoStage": True,
     "riskPreference": {"alpha": 0.9, "omega": 0.25},
     "iterativeExpansion": {"maxIterations": 4, "links": [{"link": "dc", "unitSize": 500, "threshold": 0.3}]},
@@ -55,6 +55,7 @@ def test_advanced_settings_round_trip_and_reach_a_run() -> None:
     assert all(read[k] == v for k, v in VALUES.items() if not isinstance(v, dict))
     options = rs.payload_defaults(state)[1]
     assert "solverName" not in options and "advancedSolve" not in options  # highs is the default, as the screen sends it
+    assert options["crossover"] == "off"
     assert options["twoStage"] == {"enabled": True}
     assert options["riskPreference"] == {"alpha": 0.9, "omega": 0.25}
     assert options["iterativeExpansion"]["maxIterations"] == 4 and options["iterativeExpansion"]["msqThreshold"] == 0.05

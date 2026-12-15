@@ -13,6 +13,7 @@ Option keys (all optional, all top-level in ``options``):
 ``solverOptions``           raw ``{name: value}`` dict handed to the solver verbatim
                             (merged over the HiGHS ``solverThreads``/``solverType``
                             translation, which only applies to HiGHS).
+``crossover``               ``on`` (default) | ``off`` | ``auto``: HiGHS ``run_crossover`` after interior point.
 ``transmissionLosses``      ``true`` (secants) or ``{"mode": "secants", "atol", "rtol",
                             "max_segments"}`` / ``{"mode": "tangents", "segments"}``.
 ``linearizedUnitCommitment``  relax committable binaries (LP).
@@ -121,6 +122,7 @@ def optimise_option_catalogue() -> dict[str, Any]:
         "keys": {
             "solverName": "linopy solver name (installed solvers only; default highs), or tz-highs = HiGHS from the TZ-HiGHS build",
             "solverOptions": "raw solver options dict, passed verbatim",
+            "crossover": "on | off | auto - HiGHS run_crossover after an interior-point solve (ipm, hipo)",
             "transmissionLosses": "bool | {mode: secants|tangents, atol, rtol, max_segments, segments}",
             "linearizedUnitCommitment": "bool - relax committable binaries",
             "committableBigM": "float - big-M for committable+extendable units",
@@ -274,6 +276,52 @@ def parse_branch_outages(raw: Any) -> tuple[tuple[str, str], ...] | None:
     return tuple(dict.fromkeys(out)) or None
 
 
+#: ``options.crossover`` -> HiGHS ``run_crossover``.
+CROSSOVER_VALUES = {"on": "on", "off": "off", "auto": "choose"}
+
+
+def highs_run_crossover(options: dict[str, Any]) -> str | None:
+    """HiGHS ``run_crossover`` of ``options.crossover``; ``None`` when unset (HiGHS' own default, on).
+
+    Raises:
+        HTTPException: 400 on a value other than on / off / auto.
+    """
+    raw = options.get("crossover")
+    if raw is None or raw == "":
+        return None
+    value = CROSSOVER_VALUES.get(str(raw).strip().lower())
+    if value is None:
+        raise HTTPException(
+            status_code=400, detail=f"crossover must be one of {', '.join(CROSSOVER_VALUES)}, got {raw!r}."
+        )
+    return value
+
+
+def crossover_note(solver_name: str, solver_options: dict[str, Any], *, has_integers: bool = False) -> str | None:
+    """Run note for a HiGHS interior-point solve whose crossover was off or left to HiGHS.
+
+    Args:
+        solver_name: linopy's solver name (``highs`` for TZ-HiGHS too).
+        solver_options: the options the solver got, raw ``solverOptions`` included.
+        has_integers: the problem has integer variables; crossover then does not shape the solution.
+
+    Returns:
+        The note, or ``None`` where crossover ran or does not apply (simplex, PDLP, integers, another solver).
+    """
+    crossover = str(solver_options.get("run_crossover", "on")).lower()
+    method = str(solver_options.get("solver", "choose")).lower()
+    if solver_name != "highs" or has_integers or crossover not in ("off", "choose") or method in ("simplex", "pdlp", "hipdlp"):
+        return None
+    how = (
+        "Crossover was off" if crossover == "off"
+        else "Crossover was on auto (it runs only when interior point ends without proving optimality)"
+    )
+    when = " where HiGHS chose interior point" if method == "choose" else "" if crossover == "off" else " unless it ran"
+    return (
+        f"{how}: the solution is not a vertex solution{when}, so dispatch and prices can be a mix between equally cheap optima."
+    )
+
+
 def parse_optimise_options(options: dict[str, Any] | None, *, require_installed: bool = True) -> OptimiseOptions:
     """Parse and validate the P19-P26 run options (see module docstring).
 
@@ -298,6 +346,7 @@ def parse_optimise_options(options: dict[str, Any] | None, *, require_installed:
     use_tz_highs = solver == tz_highs.NAME
     if use_tz_highs:
         solver = "highs"
+    highs_run_crossover(options)  # refuses a bad value before the model is built
     cycle = options.get("cycleBasisMethod")
     if cycle:
         cycle = str(cycle).strip().lower()
@@ -354,7 +403,7 @@ def merge_solver_options(
 ) -> dict[str, Any]:
     """Solver options for ``opts.solver_name``.
 
-    The HiGHS translation (``threads``/``solver``/``user_objective_scale``) only
+    The HiGHS translation (``threads``/``solver``/``run_crossover``/``user_objective_scale``) only
     applies to HiGHS; for any other solver just the thread count is mapped to
     that solver's own key. ``solverOptions`` always wins.
     """
