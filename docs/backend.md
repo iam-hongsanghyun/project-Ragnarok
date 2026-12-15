@@ -297,8 +297,17 @@ at its own cost with the carbon charge, snapshot by snapshot
 where each offers at its mean cost x (1 + markup) (`backend/mago/world.py`).
 Markups are applied in `profit` only. The backend returns the market-simulation payload shape with `studyMode`
 `mago` and a `mago` block (units, companies, lines, decisions)
-(`backend/mago/run.py`). It refuses storage, stores, links, a network in parts that no line or
-transformer joins, and the LP run modes.
+(`backend/mago/run.py`). It refuses the LP run modes. Storage, stores and links run in `cost` mode only
+and need a rule that moves them: `storage_schedule` or `storage_by_price` (the
+latter with `clear_merit_order_bids_in_part`) for each storage, `link_schedule` or
+`redispatch` for each link; a link that redispatch moves needs a `marginal_cost` in
+its workbook row. Refused by name: cyclic storage (give a starting level), links
+with a third bus, between electricity and another carrier, or two-way with a loss.
+A network in parts that no line joins clears as one pool; `redispatch` then balances
+each part, and without it the run stops where a part does not balance
+(`magoConfig.balanceTolerance`, MW). What the model states and mago does not apply
+(ramp limits, unit commitment, energy limits, quadratic costs, `s_max_pu` over time,
+global constraints) is named in the run's narrative.
 In `cost` mode `magoConfig.marketRules` (rows of `rule`, `values`, `source`) names
 the market's rules in the pack's words, and `magoConfig.marketTables` holds the
 tables they take their values from; without them generators offer at cost and the
@@ -311,7 +320,7 @@ shed only if its workbook row has a `shed_price`), `settle_constrained`,
 unit's `settled` is all it is paid, `settlement` each rule's part, and `profit`
 is `settled` less `cost`. No rule or value is built in for any market.
 Its settings (`options.magoConfig`: bidMode, priceCap, priceFloor, markup,
-marketRules, marketTables, redispatchTolerance, decisionRows, unassignedUnit,
+marketRules, marketTables, redispatchTolerance, balanceTolerance, decisionRows, unassignedUnit,
 exchange) default from `backend/mago/defaults.json`.
 Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.

@@ -40,5 +40,5 @@ mcp>=1.2,<2
 # private repository, so installing needs GitHub access to both. PyPI's "mago" is an unrelated package;
 # the core's distribution is MAGOHalmi, its import name mago. An environment that has the pack's former
 # distribution, MAGOHalmi-power, must uninstall it first: both bring a pack named "power".
-MAGOHalmi @ git+https://github.com/iam-hongsanghyun/mago@face4580ed479018f409e0e03e5d384c38800f94
-mago-ragnarok @ git+https://github.com/iam-hongsanghyun/mago-ragnarok@dc3f296fb876546b9e05c4e2c6e5ac3cb38a2165
+MAGOHalmi @ git+https://github.com/iam-hongsanghyun/mago@bb1971c5f90c36e76e168a526e5bf53cd0dac1b5
+mago-ragnarok @ git+https://github.com/iam-hongsanghyun/mago-ragnarok@0ff2ad3a984d6e508ba5914045bd60d07104120c

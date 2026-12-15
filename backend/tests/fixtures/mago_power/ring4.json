@@ -14,6 +14,10 @@
    {
     "name": "carbon_price",
     "value": 30.0
+   },
+   {
+    "name": "balance_tolerance",
+    "value": 0.001
    }
   ],
   "snapshots": [
@@ -36,16 +40,20 @@
   ],
   "buses": [
    {
-    "name": "west"
+    "name": "west",
+    "carrier": "AC"
    },
    {
-    "name": "east"
+    "name": "east",
+    "carrier": "AC"
    },
    {
-    "name": "south"
+    "name": "south",
+    "carrier": "AC"
    },
    {
-    "name": "town"
+    "name": "town",
+    "carrier": "AC"
    }
   ],
   "lines": [

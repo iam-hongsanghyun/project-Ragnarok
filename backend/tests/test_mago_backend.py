@@ -75,7 +75,7 @@ def test_registered_next_to_pypsa() -> None:
     names = [b["name"] for b in available_backends()]
     assert "pypsa" in names and "mago" in names
     caps = get_backend("mago").capabilities()
-    assert caps["features"]["storage"] is False and caps["features"]["agents"] is True
+    assert caps["features"]["storage"] is True and caps["features"]["agents"] is True
 
 
 def test_merit_order_by_hand() -> None:
@@ -193,11 +193,11 @@ def test_ids_are_short_and_owners_without_a_name_share_one_unit() -> None:
     assert list(world.names["units"].values()) == ["(unassigned)"]
 
 
-def test_storage_is_refused_with_its_name() -> None:
+def test_storage_is_refused_with_its_name_in_profit_mode() -> None:
     model = _model()
     model["storage_units"] = [{"name": "bess", "bus": "b", "p_nom": 10.0, "max_hours": 2.0}]
     with pytest.raises(HTTPException) as exc:
-        _mago(model)
+        _mago(model, {"magoConfig": {"bidMode": "profit"}})
     assert exc.value.status_code == 400 and "storage unit" in exc.value.detail and "bess" in exc.value.detail
 
 
@@ -391,16 +391,164 @@ def test_a_market_that_cannot_run_is_refused_by_name(config: dict[str, Any], sai
     assert exc.value.status_code == 400 and said in exc.value.detail
 
 
-@pytest.mark.parametrize("mode", ["cost", "profit"])
-def test_a_network_in_parts_is_refused_and_an_unused_bus_is_not(mode: str) -> None:
-    """The pack would serve the island's load from the mainland, over no line."""
-    config = {"magoConfig": {"bidMode": mode}}
-    model = _split()
-    model["buses"].append({"name": "island", "carrier": "AC", "v_nom": 380.0})
-    assert _price(_mago(model, config)) == pytest.approx([30.0, 30.0, 30.0, 20.0])
-    model["loads"].append({"name": "Di", "bus": "island", "p_set": 30.0})
+def _refused(model: dict[str, Any], config: dict[str, Any]) -> str:
     with pytest.raises(HTTPException) as exc:
-        _mago(model, config)
-    assert exc.value.status_code == 400 and "island" in exc.value.detail
-    model["lines"].append({"name": "L2", "bus0": "E", "bus1": "island", "x": 10.0, "r": 0.0, "s_nom": 50.0})
-    assert _mago(model, config)["mago"]["summary"]["unservedMWh"] == 0.0
+        _mago(model, {"magoConfig": config})
+    assert exc.value.status_code == 400
+    return exc.value.detail
+
+
+def _with_island(supply: float = 100.0, cost: float = 40.0) -> dict[str, list[dict[str, Any]]]:
+    """The split network and an island of its own: a load of 30 and, with ``supply``, a generator."""
+    model = _split([40.0] * 4)
+    model["buses"].append({"name": "island", "carrier": "AC", "v_nom": 380.0})
+    model["loads"].append({"name": "Di", "bus": "island", "p_set": 30.0})
+    if supply:
+        model["generators"].append({"name": "diesel", "bus": "island", "carrier": "gas", "p_nom": supply, "marginal_cost": cost})
+    return model
+
+
+# A network in parts: the market clears as one pool, and each part must balance by itself.
+@pytest.mark.parametrize("mode", ["cost", "profit"])
+def test_a_part_that_does_not_balance_stops_the_run_by_name(mode: str) -> None:
+    said = _refused(_with_island(supply=0.0), {"bidMode": mode})
+    assert "island" in said and "short by 30" in said
+    joined = _with_island(supply=0.0)
+    joined["lines"].append({"name": "L2", "bus0": "E", "bus1": "island", "x": 10.0, "r": 0.0, "s_nom": 50.0})
+    assert _mago(joined, {"magoConfig": {"bidMode": mode}})["mago"]["summary"]["unservedMWh"] == 0.0
+
+
+def test_a_bus_nothing_uses_is_no_hindrance() -> None:
+    model = _split()
+    model["buses"].append({"name": "spare", "carrier": "AC", "v_nom": 380.0})
+    assert _price(_mago(model)) == pytest.approx([30.0, 30.0, 30.0, 20.0])
+
+
+def test_redispatch_balances_each_part_as_pypsa_does() -> None:
+    model = _with_island()
+    res = _ruled(model, "redispatch")
+    assert _unit(res, "diesel")["energyMWh"] == pytest.approx(120.0, abs=0.01)
+    lp = run_pypsa(copy.deepcopy(model), SCENARIO, dict(OPTIONS))
+    assert res["dispatchSeries"][0]["values"] == pytest.approx(lp["dispatchSeries"][0]["values"], abs=2e-3)
+
+
+# Storage. One bus; G_cheap makes 100 at 10, G_peak 1000 at 100; loads 50, 50, 150, 150.
+def _with_storage(**more: Any) -> dict[str, list[dict[str, Any]]]:
+    model = _model()
+    model["storage_units"] = [{"name": "bess", "bus": "b", "carrier": "cheap", "p_nom": 40.0, "max_hours": 2.0,
+                               "efficiency_store": 0.8, "efficiency_dispatch": 0.5, "owner": "B", **more}]
+    return model
+
+
+def _storage(res: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(r for r in res["mago"]["storage"] if r["name"] == name)
+
+
+def test_storage_on_a_plan_by_hand() -> None:
+    """Takes 40 twice (32 held each), gives 20 and then what is left: 64 - 20 / 0.5 = 24 held, so 12."""
+    plan = [{"snapshot": s, "bess": v} for s, v in zip(SNAPS, [-40.0, -40.0, 20.0, 20.0])]
+    res = _ruled(_with_storage(), {"rule": "storage_schedule", "values": "plan"}, plan=plan)
+    assert [r["bess"] for r in res["outputs"]["series"]["storage_units-p"]] == pytest.approx([-40.0, -40.0, 20.0, 12.0])
+    assert [r["bess"] for r in res["outputs"]["series"]["storage_units-state_of_charge"]] == pytest.approx([32.0, 64.0, 24.0, 0.0])
+    assert _price(res) == pytest.approx([10.0, 10.0, 100.0, 100.0])
+    bess = _storage(res, "bess")
+    assert (bess["chargedMWh"], bess["dischargedMWh"]) == pytest.approx((80.0, 32.0))
+    assert bess["profit"] == pytest.approx(32 * 100 - 80 * 10) and bess["owner"] == "B"
+    assert _unit(res, "G_cheap")["energyMWh"] == pytest.approx(90 + 90 + 100 + 100)
+    assert _unit(res, "G_peak")["energyMWh"] == pytest.approx(30 + 38)
+    parts = {p["owner"]: p for p in res["mago"]["participants"]}
+    assert parts["B"]["profit"] == pytest.approx(2400.0)  # the peaker sells at its own cost
+    assert len(res["storageSeries"]) == len(SNAPS) and len(res["storageSocSeries"]) == len(SNAPS)
+
+
+def test_a_snapshot_fills_a_storage_for_as_long_as_it_lasts_whatever_its_weight() -> None:
+    model = _with_storage()
+    model["snapshots"] = [{"snapshot": s, "objective": 10.0, "generators": 10.0, "stores": 0.5} for s in SNAPS]
+    plan = [{"snapshot": s, "bess": v} for s, v in zip(SNAPS, [-40.0, 0.0, 0.0, 0.0])]
+    res = _ruled(model, {"rule": "storage_schedule", "values": "plan"}, plan=plan)
+    assert res["outputs"]["series"]["storage_units-state_of_charge"][0]["bess"] == pytest.approx(40 * 0.8 * 0.5)
+    assert _storage(res, "bess")["chargedMWh"] == pytest.approx(400.0)
+
+
+def test_storage_at_its_own_prices_costs_what_pypsas_optimum_does() -> None:
+    model = _with_storage(efficiency_store=1.0, efficiency_dispatch=1.0)
+    base = [{"rule": "offer_at_cost"}, {"rule": "clear_merit_order_bids_in_part"}]
+    res = _ruled(model, {"rule": "storage_by_price", "values": "prices"}, base=base,
+                 prices=[{"storage_unit": "bess", "charge_price": 30.0, "discharge_price": 60.0}])
+    # 40 and 40 bought at 10, sold where the peaker sets 100: 80 MWh of the peaker's 100 are replaced
+    assert sum(u["cost"] for u in res["mago"]["units"]) == pytest.approx(380 * 10 + 20 * 100)
+    n, _ = build_network(copy.deepcopy(model), SCENARIO, dict(OPTIONS))
+    n.optimize(solver_name="highs")
+    assert sum(u["cost"] for u in res["mago"]["units"]) == pytest.approx(n.objective, rel=1e-6)
+
+
+def test_a_store_and_a_steady_inflow() -> None:
+    model = _with_storage(inflow=10.0, efficiency_store=1.0, efficiency_dispatch=1.0)
+    model["stores"] = [{"name": "tank", "bus": "b", "carrier": "cheap", "e_nom": 30.0, "e_initial": 30.0}]
+    plan = [{"snapshot": s, "bess": 0.0, "tank": v} for s, v in zip(SNAPS, [0.0, 0.0, 30.0, 0.0])]
+    res = _ruled(model, {"rule": "storage_schedule", "values": "plan"}, plan=plan)
+    assert [r["bess"] for r in res["outputs"]["series"]["storage_units-state_of_charge"]] == pytest.approx([10, 20, 30, 40])
+    assert [r["tank"] for r in res["outputs"]["series"]["stores-e"]] == pytest.approx([30.0, 30.0, 0.0, 0.0])
+    assert _storage(res, "tank")["kind"] == "store" and _storage(res, "tank")["profit"] == pytest.approx(3000.0)
+
+
+def test_what_storage_cannot_do_is_refused_by_name() -> None:
+    plan = [{"snapshot": s, "bess": 0.0} for s in SNAPS]
+    rules = {"marketRules": [*BASE_RULES, {"rule": "storage_schedule", "values": "plan"}], "marketTables": {"plan": plan}}
+    said = _refused(_with_storage(cyclic_state_of_charge=True), rules)
+    assert "bess" in said and "cyclic" in said
+    assert "bess" in _refused(_with_storage(), {})  # no rule says when it moves
+
+
+# Links. The island's load of 30 and no supply of its own; a cable from the east.
+def _cabled(**link: Any) -> dict[str, list[dict[str, Any]]]:
+    model = _with_island(supply=0.0)
+    model["links"] = [{"name": "cable", "bus0": "E", "bus1": "island", "carrier": "DC", "p_nom": 50.0, "efficiency": 0.75, **link}]
+    return model
+
+
+def test_a_link_moved_by_redispatch_is_pypsas_optimum() -> None:
+    """30 arrive of 40 taken in the east, where 40 more are used: 80 in all, 50 of them over the line."""
+    model = _cabled(marginal_cost=1.0)
+    res = _ruled(model, "redispatch")
+    cable = res["mago"]["links"][0]
+    assert cable["carriedMWh"] == pytest.approx(160.0, abs=0.01) and cable["lostMWh"] == pytest.approx(40.0, abs=0.01)
+    assert cable["cost"] == pytest.approx(160.0, abs=0.01)
+    assert res["outputs"]["series"]["links-p1"][0]["cable"] == pytest.approx(-30.0, abs=2e-3)
+    n, _ = build_network(copy.deepcopy(model), SCENARIO, dict(OPTIONS))
+    n.optimize(solver_name="highs")
+    assert sum(u["cost"] for u in res["mago"]["units"]) + cable["cost"] == pytest.approx(n.objective, rel=1e-4)
+
+
+def test_a_link_on_a_plan_needs_no_cost() -> None:
+    plan = [{"snapshot": s, "cable": 40.0} for s in SNAPS]
+    res = _ruled(_cabled(), {"rule": "link_schedule", "values": "plan"}, plan=plan)
+    assert res["mago"]["links"][0]["cost"] is None and res["mago"]["links"][0]["peakLoading"] == pytest.approx(0.8)
+    assert res["mago"]["summary"]["unservedMWh"] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_what_a_link_cannot_do_is_refused_by_name() -> None:
+    redispatch = {"marketRules": [*BASE_RULES, {"rule": "redispatch"}]}
+    assert "cable" in _refused(_cabled(), redispatch)  # redispatch moves it and it has no cost
+    assert "cable" in _refused(_cabled(marginal_cost=1.0, p_min_pu=-1.0), redispatch)  # both ways with a loss
+    hydrogen = _cabled(marginal_cost=1.0)
+    hydrogen["buses"][-1]["carrier"] = "H2"
+    assert "H2" in _refused(hydrogen, redispatch)
+
+
+def test_a_static_s_max_pu_is_the_lines_limit() -> None:
+    model = _split()
+    model["lines"][0].update(s_nom=100.0, s_max_pu=0.5)
+    line = _ruled(model, "redispatch")["mago"]["lines"][0]
+    assert line["peakFlowMW"] == pytest.approx(50.0, abs=1e-3) and line["overloadedHours"] == 0
+
+
+@pytest.mark.parametrize("mode", ["cost", "profit"])
+def test_what_is_in_the_model_and_not_applied_is_said(mode: str) -> None:
+    model = _model()
+    model["generators"][0].update(ramp_limit_up=0.1, marginal_cost_quadratic=0.5)
+    model["global_constraints"] = [{"name": "cap", "type": "primary_energy", "sense": "<=", "constant": 1.0}]
+    said = " ".join(_mago(model, {"magoConfig": {"bidMode": mode}})["narrative"])
+    assert "ramp limits" in said and "quadratic" in said and "cap" in said
+    plain = " ".join(_mago(_model(), {"magoConfig": {"bidMode": mode}})["narrative"])
+    assert "not applied:" not in plain

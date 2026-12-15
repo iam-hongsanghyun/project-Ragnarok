@@ -60,6 +60,12 @@
       "unit": "MW",
       "about": "used when marketRules names redispatch: the overload of a line that counts as none",
       "verified": "assumption"
+    },
+    "balanceTolerance": {
+      "value": 0.001,
+      "unit": "MW",
+      "about": "used when the market has no redispatch: how much a part of the network that no line joins to the rest may be short or over before the run stops",
+      "verified": "assumption"
     }
   }
 }

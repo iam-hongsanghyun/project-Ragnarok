@@ -20,12 +20,13 @@ Element ids are Ragnarok's own short ids (``g0``, ``b3`` ...): mago makes names 
 replacing every character outside ``[A-Za-z0-9_]``, so two Ragnarok names (or any two Korean names)
 could fall on one. :class:`World` keeps the map back.
 
-What mago's power library cannot model yet (storage, links, several periods or scenarios) is refused
+What this model cannot hold (storage, links, several periods or scenarios) is refused
 with the component named; what it models differently is written to ``notes``.
 """
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -85,6 +86,10 @@ def refuse_unsupported(network: pypsa.Network) -> None:
         raise MagoUnsupported("The mago backend runs one period: a multi-investment pathway cannot run on it yet.")
     if getattr(network, "has_scenarios", False):
         raise MagoUnsupported("The mago backend runs one scenario: a stochastic network cannot run on it yet.")
+
+
+def refuse_storage_and_links(network: pypsa.Network) -> None:
+    """Raise for storage and links, which the pack runs in bid mode ``cost`` only."""
     held = []
     for label, frame in (("storage unit", network.storage_units), ("store", network.stores), ("link", network.links)):
         names = list(_active(frame).index)
@@ -93,44 +98,63 @@ def refuse_unsupported(network: pypsa.Network) -> None:
             held.append(f"{len(names)} {label}(s) ({shown})")
     if held:
         raise MagoUnsupported(
-            "The mago backend has no storage or links yet: the model holds " + "; ".join(held)
-            + ". Remove or deactivate them, or run it on PyPSA."
-        )
-    # The pack clears every bus on one exchange, so power would cross where nothing connects.
-    parts = separate_parts(network)
-    if len(parts) > 1:
-        shown = "; ".join(", ".join(p[:3]) + (" ..." if len(p) > 3 else "") for p in parts[1:4]) + (" ..." if len(parts) > 4 else "")
-        raise MagoUnsupported(
-            f"The mago backend runs one connected network: no line or transformer joins {len(parts) - 1} part(s) of this "
-            f"model to the rest (buses {shown}). Connect them, deactivate their generators and loads, or run it on PyPSA."
+            "The mago backend has no storage or links in bidMode profit: the model holds " + "; ".join(held)
+            + ". Remove or deactivate them, run it in bidMode cost, or on PyPSA."
         )
 
 
-def separate_parts(network: pypsa.Network) -> list[list[str]]:
-    """The buses of each part of the network that no active line or transformer joins to the others.
+def branch_reactance(network: pypsa.Network, row: pd.Series) -> float:
+    """What a line's or transformer's share of the flow goes by, per unit (nan: not given).
 
-    Only parts with an active generator or load count; the largest comes first.
+    PyPSA's linear power flow takes the reactance between AC buses and the resistance between DC ones.
     """
-    buses = [str(b) for b in _active(network.buses).index]
-    part = {b: b for b in buses}
+    direct = str(network.buses.at[row["bus0"], "carrier"]) == "DC"
+    return float(row.get("r_pu_eff" if direct else "x_pu_eff", np.nan))
 
-    def root(b: str) -> str:
-        while part[b] != b:
-            part[b] = part[part[b]]
-            b = part[b]
-        return b
 
-    for frame in (network.lines, network.transformers):
-        rows = _active(frame)
-        for a, b in zip(rows["bus0"].astype(str), rows["bus1"].astype(str), strict=True):
-            if a in part and b in part:
-                part[root(a)] = root(b)
-    used = {root(b) for frame in (network.generators, network.loads) for b in _active(frame)["bus"].astype(str) if b in part}
-    groups: dict[str, list[str]] = {}
-    for b in buses:
-        if root(b) in used:
-            groups.setdefault(root(b), []).append(b)
-    return sorted(groups.values(), key=len, reverse=True)
+def branch_limit(row: pd.Series) -> float:
+    """The flow a line or transformer may carry, in MVA: ``s_nom * s_max_pu``."""
+    share = row.get("s_max_pu", 1.0)
+    return float(row["s_nom"]) * (1.0 if pd.isna(share) else float(share))
+
+
+def with_names(message: str, names: dict[str, str]) -> str:
+    """mago's message on the parts of a network, its bus ids put back into Ragnarok's names."""
+    if "the part of" not in message:
+        return message
+    return re.sub(r"\bb\d+\b", lambda m: names.get(m.group(), m.group()), message)
+
+
+def _not_modelled(network: pypsa.Network) -> list[str]:
+    """Limits and costs the network states that mago's power pack does not apply."""
+    said: list[str] = []
+    gens = _active(network.generators)
+
+    def given(frame: pd.DataFrame, column: str, neutral: float) -> bool:
+        if column not in frame.columns:
+            return False
+        values = pd.to_numeric(frame[column], errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
+        return bool((values - neutral).abs().gt(_EPS).any())
+
+    def varies(component: str, attr: str, names: pd.Index) -> bool:
+        table = getattr(network, f"{component}_t")
+        return attr in table and bool(len(table[attr].columns.intersection(names)))
+
+    if len(gens):
+        if given(gens, "ramp_limit_up", 1.0) or given(gens, "ramp_limit_down", 1.0):
+            said.append("generators' ramp limits")
+        if "committable" in gens.columns and gens["committable"].astype(bool).any():
+            said.append("generators' unit commitment (start-up and shut-down, minimum up and down times)")
+        if given(gens, "e_sum_max", np.inf) or given(gens, "e_sum_min", -np.inf):
+            said.append("generators' energy limits (e_sum_max, e_sum_min)")
+        if given(gens, "marginal_cost_quadratic", 0.0) or varies("generators", "marginal_cost_quadratic", gens.index):
+            said.append("generators' quadratic costs")
+    for label, component, frame in (("lines'", "lines", network.lines), ("transformers'", "transformers", network.transformers)):
+        if varies(component, "s_max_pu", _active(frame).index):
+            said.append(f"{label} s_max_pu over time (its one static value is used)")
+    if len(network.global_constraints):
+        said.append("global constraints (" + ", ".join(map(str, network.global_constraints.index[:5])) + ")")
+    return said
 
 
 def approximation_notes(network: pypsa.Network) -> list[str]:
@@ -147,6 +171,9 @@ def approximation_notes(network: pypsa.Network) -> list[str]:
             notes.append("mago backend: p_min_pu (must-run) is not modelled; generators offer from 0.")
     if "p_nom_extendable" in gens.columns and gens["p_nom_extendable"].astype(bool).any():
         notes.append("mago backend: extendable generators run at their built p_nom (mago does not invest).")
+    missing = _not_modelled(network)
+    if missing:
+        notes.append("mago backend: these are in the model and not applied: " + "; ".join(missing) + ".")
     return notes
 
 
@@ -180,6 +207,7 @@ def world_from_network(
             branch without a positive reactance.
     """
     refuse_unsupported(network)
+    refuse_storage_and_links(network)
     cfg = settings(config)
     notes = approximation_notes(network)
     network.calculate_dependent_values()
@@ -194,13 +222,13 @@ def world_from_network(
     line_names: dict[str, str] = {}
     for kind, frame in (("line", network.lines), ("transformer", network.transformers)):
         for name, row in _active(frame).iterrows():
-            x = float(row.get("x_pu_eff", 0.0) or 0.0)
+            x = branch_reactance(network, row)
             if not x > 0:
-                raise MagoUnsupported(f"{kind} {name} has no positive reactance (x); the DC load flow needs one.")
+                raise MagoUnsupported(f"{kind} {name} has no positive reactance (x; between DC buses r); the load flow needs one.")
             lid = f"l{len(lines)}"
             line_names[lid] = str(name)
             lines.append({"id": lid, "bus0": bus_id[str(row["bus0"])], "bus1": bus_id[str(row["bus1"])],
-                          "s_nom": float(row["s_nom"]), "reactance": x, "source": source})
+                          "s_nom": branch_limit(row), "reactance": x, "source": source})
 
     gens = _active(network.generators)
     gen_id = {str(g): f"g{i}" for i, g in enumerate(gens.index)}
@@ -261,6 +289,7 @@ def world_from_network(
             {"name": "period", "value": max(T, 1), "source": "snapshot count"},
             {"name": "price_floor", "value": floor, "source": "magoConfig.priceFloor"},
             {"name": "price_cap", "value": float(cfg["priceCap"]), "source": "magoConfig.priceCap"},
+            {"name": "balance_tolerance", "value": float(cfg["balanceTolerance"]), "source": "magoConfig.balanceTolerance"},
             {"name": "time_step", "value": 1, "source": "one step a snapshot"},
             {"name": "saveper", "value": 1, "source": "one step a snapshot"},
         ],

@@ -184,6 +184,28 @@ def test_market_rules_default_and_preset() -> None:
     ]
 
 
+def test_lines_between_dc_buses_go_by_their_resistance_as_in_pypsa() -> None:
+    """A ring of DC buses: the flows PyPSA gives for it follow from the tables' reactance column."""
+    n = pypsa.Network(snapshots=[0])
+    for b in "ABC":
+        n.add("Bus", b, carrier="DC", v_nom=100.0)
+    for name, ends, r in (("AB", "AB", 1.0), ("BC", "BC", 2.0), ("AC", "AC", 5.0)):
+        n.add("Line", name, bus0=ends[0], bus1=ends[1], r=r, x=7.0, s_nom=100.0)
+    n.add("Generator", "g", bus="A", p_nom=100.0, p_set=80.0)
+    n.add("Load", "d", bus="C", p_set=80.0)
+    react = {k: v["reactance"] for k, v in _by_name(input_tables(n)["lines"]).items()}
+    n.lpf()
+    straight = (react["AB"] + react["BC"]) / sum(react.values()) * 80.0
+    assert float(n.lines_t.p0["AC"].iloc[0]) == pytest.approx(straight)
+
+
+@pytest.mark.parametrize("name", ["links", "links.2", "links_t.p_max_pu", "storage_units_t.inflow.3", "carbon_price"])
+def test_a_rules_table_takes_no_name_of_the_networks(name: str) -> None:
+    n, model = _network()
+    with pytest.raises(mago_tables.MagoUnsupported, match="another"):
+        input_tables(n, model=model, market_rules=[{"rule": "pay_capacity", "values": name}], config={"marketTables": {name: []}})
+
+
 def test_fixture_file_is_what_the_code_gives() -> None:
     stored = json.loads(FIXTURE.read_text(encoding="utf-8"))
     fresh = json.loads(json.dumps(fixture()))

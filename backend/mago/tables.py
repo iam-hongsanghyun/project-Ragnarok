@@ -7,15 +7,21 @@ one market or one country.
 
     parameters                  name, value: price_floor, price_cap (currency/MWh); carbon_price
                                 (currency/tCO2) when the price is the same in every snapshot;
-                                redispatch_tolerance (MW) when the market has redispatch
-    snapshots                   snapshot, weight (h)
-    buses                       name
-    lines, transformers         name, bus0, bus1, s_nom (MVA), reactance (per unit, PyPSA's x_pu_eff)
+                                redispatch_tolerance (MW) when the market has redispatch, balance_tolerance
+                                (MW) when it has none
+    snapshots                   snapshot, weight (h); hours, how long it lasts (PyPSA's ``stores``
+                                weighting), only when the network has storage
+    buses                       name, carrier
+    lines, transformers         name, bus0, bus1, s_nom (MVA, times s_max_pu), reactance (per unit, PyPSA's
+                                x_pu_eff; between DC buses its r_pu_eff, which its load flow takes there)
     generators                  name, bus, owner, carrier, p_nom (MW), marginal_cost (currency/MWh,
                                 WITHOUT a carbon adder; null for a generator that has a cost series), emission (tCO2 per MWh of electricity);
                                 markup only when the workbook gives one
     loads                       name, bus, p_set (MW; null for a load that has a series); shed_price
                                 (currency/MWh) only when the workbook gives one
+    storage_units, stores,      every attribute PyPSA has of them, and owner; a link's marginal_cost only when the
+    links                       workbook gives one (redispatch asks for it, and PyPSA's 0 is a default, not data)
+    storage_units_t.*, ...      wide, every series of theirs (the pack refuses, by name, one it does not run)
     generators_t.p_max_pu       wide: snapshot, then one column per generator whose value varies
     generators_t.marginal_cost  wide, the same
     loads_t.p_set               wide, the same
@@ -50,7 +56,14 @@ import pypsa
 
 from backend.app.carbon_pricing.config import price_series
 from backend.app.carbon_pricing.term import emission_factors, plan_of
-from backend.mago.world import MagoUnsupported, _active, _workbook_column, settings
+from backend.mago.world import (
+    MagoUnsupported,
+    _active,
+    _workbook_column,
+    branch_limit,
+    branch_reactance,
+    settings,
+)
 
 Table = list[dict[str, Any]]
 
@@ -64,7 +77,12 @@ DEFAULT_MARKET_RULES: tuple[str, ...] = ("offer_at_cost", "clear_merit_order")
 # The network's table names, whether this run writes them or not: a rule's value table may take none of them.
 NETWORK_TABLES = frozenset({
     "parameters", "snapshots", "buses", "lines", "transformers", "generators", "loads", "storage_units", "stores",
-    "links", "generators_t.p_max_pu", "generators_t.marginal_cost", "loads_t.p_set", "carbon_price", "market_rules"})
+    "links", "carbon_price", "market_rules"})
+
+
+def _is_network_table(name: str) -> bool:
+    """Whether ``name`` is one of the network's own tables: a static one, a series, or a split part of one."""
+    return name.split(".")[0].removesuffix("_t") in NETWORK_TABLES
 
 
 def _refuse(network: pypsa.Network) -> None:
@@ -114,7 +132,7 @@ def rule_tables(market_rules: Table, given: dict[str, Table], snapshots: pd.Inde
         name = rule["values"]
         if not name:
             continue
-        if name in NETWORK_TABLES:
+        if _is_network_table(name):
             raise MagoUnsupported(f"magoConfig.marketTables: {name} is the name of one of the network's tables; give it another.")
         if name not in given:
             raise MagoUnsupported(f"magoConfig.marketRules: {rule['rule']} takes its values from {name}, "
@@ -136,11 +154,11 @@ def rule_tables(market_rules: Table, given: dict[str, Table], snapshots: pd.Inde
     return out
 
 
-def _branches(frame: pd.DataFrame) -> Table:
+def _branches(network: pypsa.Network, frame: pd.DataFrame) -> Table:
     rows: Table = []
     for name, row in _active(frame).iterrows():
         rows.append({"name": str(name), "bus0": str(row["bus0"]), "bus1": str(row["bus1"]),
-                     "s_nom": float(row["s_nom"]), "reactance": float(row.get("x_pu_eff", np.nan))})
+                     "s_nom": branch_limit(row), "reactance": branch_reactance(network, row)})
     return rows
 
 
@@ -183,10 +201,11 @@ def input_tables(
     tables: dict[str, Table] = {
         "parameters": parameters,
         "snapshots": [{"snapshot": s, "weight": float(w)} for s, w in zip(labels, weights, strict=True)],
-        "buses": [{"name": str(b)} for b in _active(network.buses).index],
-        "lines": _branches(network.lines),
+        "buses": [{"name": str(b), "carrier": str(r["carrier"]) if pd.notna(r["carrier"]) else None}
+                  for b, r in _active(network.buses).iterrows()],
+        "lines": _branches(network, network.lines),
     }
-    transformers = _branches(network.transformers)
+    transformers = _branches(network, network.transformers)
     if transformers:
         tables["transformers"] = transformers
 
@@ -250,6 +269,28 @@ def input_tables(
         if len(active):
             tables[key] = [{"name": str(n), **{k: (None if pd.isna(v) else v.item() if hasattr(v, "item") else v)
                                               for k, v in r.items()}} for n, r in active.iterrows()]
+            rows = (model or {}).get(key)
+            owners = _workbook_column(rows, owner_column)
+            for out in tables[key]:
+                owner = str(owners.get(out["name"]) or "").strip()
+                if owner:
+                    out["owner"] = owner
+            if key == "links":
+                costs = _workbook_column(rows, "marginal_cost")
+                for out in tables[key]:
+                    if pd.isna(pd.to_numeric(pd.Series([costs.get(out["name"])]), errors="coerce").iloc[0]):
+                        out.pop("marginal_cost", None)
+            for attr in getattr(network, f"{key}_t"):
+                series = _varying(network, key, attr, active.index)
+                if attr == "inflow":  # one value for every snapshot: the pack reads inflow as a series only
+                    steady = [n for n in active.index if n not in series.columns and float(active.at[n, "inflow"])]
+                    series = series.assign(**{str(n): float(active.at[n, "inflow"]) for n in steady}).reindex(network.snapshots)
+                if series.shape[1]:
+                    tables.update(_wide(f"{key}_t.{attr}", labels, series))
+    if "storage_units" in tables or "stores" in tables:
+        lasting = network.snapshot_weightings["stores"].to_numpy(dtype=float)
+        for out, hours in zip(tables["snapshots"], lasting, strict=True):
+            out["hours"] = float(hours)
 
     market = market_rules or cfg["marketRules"]
     if market:
@@ -260,5 +301,7 @@ def input_tables(
     tables["market_rules"] = rules
     if any(r["rule"] == "redispatch" for r in rules):
         parameters.append({"name": "redispatch_tolerance", "value": float(cfg["redispatchTolerance"])})
+    else:
+        parameters.append({"name": "balance_tolerance", "value": float(cfg["balanceTolerance"])})
     tables.update(rule_tables(rules, cfg["marketTables"], network.snapshots))
     return tables

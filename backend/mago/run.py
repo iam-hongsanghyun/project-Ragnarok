@@ -34,12 +34,25 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.pypsa.results.dispatch import _snapshot_label
+from backend.pypsa.results.dispatch import (
+    _snapshot_label,
+    build_storage_series,
+    build_storage_soc_series,
+)
 from backend.pypsa.results.full_outputs import build_full_outputs
 from backend.pypsa.results.power_flow import EMPTY_OPTIMISE_FIELDS
 
 from .pool import Outcome, run_pool
-from .world import MODEL, PACK, MagoUnsupported, World, settings, world_from_network
+from .world import (
+    MODEL,
+    PACK,
+    MagoUnsupported,
+    World,
+    branch_limit,
+    settings,
+    with_names,
+    world_from_network,
+)
 
 _log = logging.getLogger(__name__)
 _EPS = 1e-9
@@ -78,7 +91,7 @@ def run_market(
     try:
         res = run_world(world)
     except ValueError as exc:  # mago's NoData is one
-        raise MagoUnsupported(f"mago's power pack cannot run this model: {exc}") from exc
+        raise MagoUnsupported(f"mago's power pack cannot run this model: {with_names(str(exc), world.names['buses'])}") from exc
     names = world.names
     price = _series(res, "price[x0]", T)
     flow = {ln: _series(res, f"flow[{ln}]", T) for ln in names["lines"]}
@@ -114,6 +127,13 @@ def run_market(
         decisions_dropped=max(len(decided) - keep, 0),
         notes=world.notes,
     )
+
+
+def _owner(model: dict[str, list[dict[str, Any]]] | None, sheet: str, name: str, column: str, cfg: dict[str, Any]) -> str:
+    """The company of a storage, from the workbook's row (the network drops columns PyPSA lacks)."""
+    rows = (model or {}).get(sheet) or []
+    return next((str(r[column]).strip() for r in rows if str(r.get("name")) == name and str(r.get(column) or "").strip()),
+                str(cfg["unassignedUnit"]))
 
 
 def run_mago(
@@ -164,6 +184,18 @@ def run_mago(
     if out.transformers:
         network.transformers_t.p0 = pd.DataFrame(out.transformers, index=snapshots)
         network.transformers_t.p1 = -network.transformers_t.p0
+    for table, level in (("storage_units", "state_of_charge"), ("stores", "e")):
+        did = {n: s for n, s in out.storages.items() if s.table == table}
+        if did:
+            series = getattr(network, f"{table}_t")
+            series["p"] = pd.DataFrame({n: s.power for n, s in did.items()}, index=snapshots)
+            series[level] = pd.DataFrame({n: s.level for n, s in did.items()}, index=snapshots)
+            if table == "storage_units":
+                series["spill"] = pd.DataFrame({n: s.spill for n, s in did.items()}, index=snapshots)
+                series["p_dispatch"], series["p_store"] = series["p"].clip(lower=0.0), (-series["p"]).clip(lower=0.0)
+    if out.links:
+        network.links_t.p0 = pd.DataFrame({n: k.p0 for n, k in out.links.items()}, index=snapshots)
+        network.links_t.p1 = pd.DataFrame({n: k.p1 for n, k in out.links.items()}, index=snapshots)
 
     gens = network.generators
     parts = [_snapshot_label(s) for s in snapshots]
@@ -208,20 +240,46 @@ def run_mago(
             "priceSettingHours": int(setting.sum()),
         })
     units.sort(key=lambda u: -u["energyMWh"])
+    storage_rows = []
+    for name, st in out.storages.items():
+        row = getattr(network, st.table).loc[name]
+        storage_rows.append({
+            "name": name, "kind": "storage unit" if st.table == "storage_units" else "store", "bus": str(row["bus"]),
+            "carrier": str(row["carrier"]), "owner": _owner(model, st.table, name, owner_column, cfg),
+            "dischargedMWh": round(st.sums["discharged_mwh"], 3), "chargedMWh": round(st.sums["charged_mwh"], 3),
+            "levelChangeMWh": round(st.sums["level_change_mwh"], 3), "spillMWh": round(float((st.spill * weights).sum()), 3),
+            # what it is paid for what it gives less what it pays for what it takes
+            "profit": round(st.sums["settled"], 2),
+        })
+    link_rows = []
+    for name, k in out.links.items():
+        cap = float(network.links.at[name, "p_nom"])
+        peak = float(np.abs(k.p0).max()) if T else 0.0
+        link_rows.append({
+            "name": name, "bus0": str(network.links.at[name, "bus0"]), "bus1": str(network.links.at[name, "bus1"]),
+            "carriedMWh": round(k.sums["carried_mwh"], 3), "lostMWh": round(k.sums["lost_mwh"], 3),
+            "cost": round(k.sums["cost_paid"], 2) if "cost_paid" in k.sums else None,
+            "peakFlowMW": round(peak, 3), "pNom": cap, "peakLoading": round(peak / cap, 4) if cap > _EPS else None,
+        })
     companies: dict[str, dict[str, float]] = {}
     for u in units:
         acc = companies.setdefault(u["owner"], {"energyMWh": 0.0, "revenue": 0.0, "settled": 0.0, "cost": 0.0,
                                                 "profit": 0.0, "emissionsT": 0.0})
         for k in acc:
             acc[k] += u[k]
+    for r in storage_rows:  # a storage's energy is what it gave less what it took
+        acc = companies.setdefault(r["owner"], dict.fromkeys(("energyMWh", "revenue", "settled", "cost", "profit", "emissionsT"), 0.0))
+        acc["energyMWh"] += r["dischargedMWh"] - r["chargedMWh"]
+        for k in ("revenue", "settled", "profit"):
+            acc[k] += r["profit"]
     participants = sorted(({"owner": o, **{k: round(v, 3) for k, v in acc.items()}} for o, acc in companies.items()),
                           key=lambda r: -r["profit"])
 
     moves = "redispatch" in out.rules
     over = float(cfg["redispatchTolerance"]) if moves else 1e-6  # MW past s_nom that counts as an overload
     lines = []
-    branches = [(n, f, float(network.lines.at[n, "s_nom"])) for n, f in out.lines.items()]
-    branches += [(n, f, float(network.transformers.at[n, "s_nom"])) for n, f in out.transformers.items()]
+    branches = [(n, f, branch_limit(network.lines.loc[n])) for n, f in out.lines.items()]
+    branches += [(n, f, branch_limit(network.transformers.loc[n])) for n, f in out.transformers.items()]
     for name, flow, cap in branches:
         peak = float(np.abs(flow).max()) if T else 0.0
         lines.append({"name": name, "peakFlowMW": round(peak, 3), "sNom": cap,
@@ -244,6 +302,9 @@ def run_mago(
         "raisedMWh": round(sum(u["raisedMWh"] for u in units), 3),
         "loweredMWh": round(sum(u["loweredMWh"] for u in units), 3),
         "shedMWh": round(float(sum((v * weights).sum() for v in out.shed.values())), 3),
+        "storageDischargedMWh": round(sum(r["dischargedMWh"] for r in storage_rows), 3),
+        "storageChargedMWh": round(sum(r["chargedMWh"] for r in storage_rows), 3),
+        "linkLossMWh": round(sum(r["lostMWh"] for r in link_rows), 3),
     }
     summary = [
         {"label": "Average price", "value": f"{currency}{summary_stats['avgPrice']:,.2f}/MWh",
@@ -262,6 +323,9 @@ def run_mago(
     if out.paid:
         summary.append({"label": "Paid besides the price", "value": f"{currency}{summary_stats['settlementBesidesPrice']:,.0f}",
                         "detail": ", ".join(out.paid)})
+    if storage_rows:
+        summary.append({"label": "Storage", "value": f"{summary_stats['storageDischargedMWh']:,.1f} MWh given",
+                        "detail": f"{summary_stats['storageChargedMWh']:,.1f} MWh taken by {len(storage_rows)} storage(s)"})
     if overloaded:
         summary.append({"label": "Overloaded lines", "value": str(len(overloaded)),
                         "detail": f"worst {overloaded[0]['name']} at {overloaded[0]['peakLoading']:.0%}"})
@@ -288,10 +352,13 @@ def run_mago(
         **EMPTY_OPTIMISE_FIELDS,
         "dispatchSeries": dispatch_series,
         "systemPriceSeries": price_series,
+        "storageSeries": build_storage_series(network) if storage_rows else [],
+        "storageSocSeries": build_storage_soc_series(network) if storage_rows else [],
         "summary": summary,
         "mago": {
             "pack": PACK, "model": out.model, "bidMode": mode, "rules": out.rules, "currency": currency, "summary": summary_stats,
-            "units": units, "participants": participants, "lines": lines, "decisions": out.decisions,
+            "units": units, "participants": participants, "lines": lines,
+            "storage": storage_rows, "links": link_rows, "decisions": out.decisions,
             # the rules' tables may be a year long: their size only
             "settings": {**cfg, "marketTables": {k: len(v) for k, v in cfg["marketTables"].items()}},
         },
