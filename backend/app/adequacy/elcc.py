@@ -84,12 +84,12 @@ from collections.abc import Callable
 from typing import Any
 
 import numpy as np
-import pandas as pd
 import pypsa
 
 from backend.pypsa.constants import carrier_color
 from backend.app.adequacy.adequacy import maintenance_available_pmax, compute_adequacy, extract_storage_fleet, storage_dispatch
 from backend.app.adequacy.outage_mc import _is_variable_renewable, sample_outage_masks
+from backend.app.adequacy.outage_rates import unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -232,6 +232,7 @@ def _elcc_for_carrier(
 def build_elcc(
     network: pypsa.Network,
     options: dict[str, Any] | None,
+    model: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Effective Load-Carrying Capability per carrier, post-process.
 
@@ -243,6 +244,7 @@ def build_elcc(
     Args:
         network: solved ``pypsa.Network``.
         options: run options; reads the ``elccConfig`` block.
+        model: the run's workbook rows, for the per-unit outage columns (:mod:`.outage_rates`).
 
     Returns:
         The ``"elcc"`` payload dict (see the algorithm docs for the contract),
@@ -285,8 +287,6 @@ def build_elcc(
     # their solved availability rather than perturbed. ──────────────────────
     thermal_names: list[str] = []
     thermal_cap_list: list[float] = []
-    thermal_for_list: list[float] = []
-    thermal_mttr_list: list[float] = []
     thermal_carrier_list: list[str] = []
 
     renewable_names: list[str] = []
@@ -311,18 +311,6 @@ def build_elcc(
         thermal_names.append(name)
         thermal_cap_list.append(cap)
         thermal_carrier_list.append(carrier)
-        for_rate = for_fallback
-        if "forced_outage_rate" in gens.columns:
-            raw = gens.at[g, "forced_outage_rate"]
-            if pd.notna(raw) and float(raw) > 0:
-                for_rate = float(raw)
-        mttr = mttr_fallback
-        if "mean_time_to_repair" in gens.columns:
-            raw = gens.at[g, "mean_time_to_repair"]
-            if pd.notna(raw) and float(raw) > 0:
-                mttr = float(raw)
-        thermal_for_list.append(for_rate)
-        thermal_mttr_list.append(mttr)
 
     # Storage (StorageUnit, and Store + Link charger/discharger) is dispatched by
     # the shared SOC-limited kernel against each member's shortfall — a unit is
@@ -358,8 +346,9 @@ def build_elcc(
     # construction to outage_mc.build_outage_mc: thermal units under a shared
     # Markov outage mask, renewables at solved (deterministic) availability. ──
     thermal_cap = np.asarray(thermal_cap_list, dtype=float)
-    for_rates = np.asarray(thermal_for_list, dtype=float)
-    mttr_hours = np.asarray(thermal_mttr_list, dtype=float)
+    for_rates, mttr_hours = unit_outage_rates(
+        network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
+    )
     thermal_pmax = pmax.reindex(columns=thermal_names).to_numpy() if thermal_names else np.zeros((T, 0))
 
     if thermal_names:

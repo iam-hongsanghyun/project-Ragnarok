@@ -198,3 +198,147 @@ def test_month_window_config_parses_and_resolves() -> None:
         parse_rolling_config({"enabled": True, "window": "week"})
     with pytest.raises(HTTPException):
         parse_rolling_config({"enabled": True, "window": "month", "lookaheadDays": -1})
+
+
+# ── Windows: one loop, stops at a failure ────────────────────────────────────
+
+
+def _hourly(load: list[float], generators: list[dict[str, Any]], storage: dict[str, Any] | None = None) -> dict[str, Any]:
+    snaps = [f"2030-01-01T{h:02d}:00:00" for h in range(len(load))]
+    model: dict[str, Any] = {
+        "buses": [{"name": "b"}],
+        "carriers": [{"name": "gas", "co2_emissions": 0.5}, {"name": "store"}],
+        "snapshots": [{"snapshot": s} for s in snaps],
+        "loads": [{"name": "L", "bus": "b", "p_set": 0.0}],
+        "loads-p_set": [{"snapshot": s, "L": v} for s, v in zip(snaps, load)],
+        "generators": [{"bus": "b", "carrier": "gas", **g} for g in generators],
+    }
+    if storage is not None:
+        model["storage_units"] = [{"bus": "b", "carrier": "store", "cyclic_state_of_charge": False, **storage}]
+    return model
+
+
+def _solve(model: dict[str, Any], hours: int, options: dict[str, Any] | None = None, *, carbon: float = 0.0, **rolling: Any) -> dict[str, Any]:
+    return run_pypsa(model, {"discountRate": 0.0, "carbonPrice": carbon}, {
+        "snapshotStart": 0, "snapshotCount": len(model["snapshots"]), "snapshotWeight": 1.0,
+        "rollingConfig": {"enabled": True, "horizonHours": hours, "overlapHours": 0, **rolling}, **(options or {}),
+    })
+
+
+@pytest.mark.parametrize("total,horizon,overlap", [(12, 6, 0), (10, 4, 2), (10, 4, 1), (5, 8, 3)])
+def test_fixed_windows_are_pypsas_and_commit_every_row_once(total: int, horizon: int, overlap: int) -> None:
+    from backend.pypsa.rolling import fixed_windows
+
+    windows = fixed_windows(total, horizon, overlap)
+    assert [(s, e) for s, _, e in windows] == [(s, min(total, s + horizon)) for s in range(0, total, horizon - overlap)]
+    assert [r for s, c, _ in windows for r in range(s, c)] == list(range(total))
+    with pytest.raises(ValueError):
+        fixed_windows(total, horizon, horizon)
+
+
+def test_the_window_loop_gives_pypsas_rolling_horizon_result() -> None:
+    import numpy as np
+
+    from backend.pypsa.network import build_network
+    from backend.pypsa.rolling import fixed_windows, optimize_windows
+
+    load = [60, 90, 120, 70, 130, 140, 50, 80, 150, 110]
+    model = _hourly(load, [{"name": "G", "p_nom": 100.0, "marginal_cost": 10.0, "ramp_limit_up": 0.4},
+                           {"name": "P", "p_nom": 100.0, "marginal_cost": 90.0}],
+                    {"name": "S", "p_nom": 30.0, "max_hours": 4.0, "efficiency_store": 0.9, "efficiency_dispatch": 0.9})
+    nets = [build_network(model, {"discountRate": 0.0}, {"snapshotStart": 0, "snapshotCount": 10, "snapshotWeight": 1.0,
+                                                         "enableLoadShedding": False})[0] for _ in range(2)]
+    kw = dict(solver_name="highs", include_objective_constant=False, log_to_console=False)
+    nets[0].optimize.optimize_with_rolling_horizon(horizon=4, overlap=2, **kw)
+    assert optimize_windows(nets[1], fixed_windows(10, 4, 2), **kw) is None
+    np.testing.assert_allclose(nets[1].generators_t.p, nets[0].generators_t.p, rtol=1e-9, atol=1e-7)
+    np.testing.assert_allclose(nets[1].storage_units_t.state_of_charge, nets[0].storage_units_t.state_of_charge, rtol=1e-9, atol=1e-7)
+
+
+_NO_SHED = {"enableLoadShedding": False}
+
+
+def test_a_failed_window_stops_the_run_and_is_named() -> None:
+    """Load 150 MW in the second of three 4 h windows, capacity 100 MW: no solution there, and the third window, which
+    could be solved alone, is not solved from a state that never existed."""
+    model = _hourly([80.0] * 4 + [150.0] * 4 + [80.0] * 4, [{"name": "G", "p_nom": 100.0, "marginal_cost": 10.0}])
+    res = _solve(model, 4, _NO_SHED)
+    out = [float(r.get("G", 0.0)) for r in res["outputs"]["series"]["generators-p"]]
+    assert out == pytest.approx([80.0] * 4 + [0.0] * 8)
+    assert [w["status"] for w in res["runMeta"]["rolling"]["windows"]] == ["solved", "failed", "notSolved"]
+    note = next(n for n in res["narrative"] if "stopped at window" in n)
+    assert "window 2 of 3 (2030-01-01T04:00:00 to 2030-01-01T07:00:00)" in note and "infeasible" in note
+    assert "valid up to 2030-01-01T03:00:00" in note
+    with pytest.raises(HTTPException) as err:
+        _solve(model, 4, {**_NO_SHED, "solveAcceptance": "strict"})
+    assert "stopped at window 2 of 3" in str(err.value.detail)
+
+
+def test_a_failed_first_window_is_an_error_not_an_empty_run() -> None:
+    model = _hourly([150.0] * 4 + [80.0] * 4, [{"name": "G", "p_nom": 100.0, "marginal_cost": 10.0}])
+    with pytest.raises(HTTPException) as err:
+        _solve(model, 4, _NO_SHED)
+    assert "stopped at window 1 of 2" in str(err.value.detail)
+
+
+def test_a_failed_month_window_stops_the_run() -> None:
+    import pandas as pd
+
+    stamps = pd.date_range("2030-01-30", "2030-03-02 23:00", freq="D")
+    model = _hourly([80.0], [{"name": "G", "p_nom": 100.0, "marginal_cost": 10.0}])
+    labels = [t.isoformat() for t in stamps]
+    model["snapshots"] = [{"snapshot": s} for s in labels]
+    model["loads-p_set"] = [{"snapshot": s, "L": 150.0 if t.month == 2 else 80.0} for s, t in zip(labels, stamps)]
+    res = _solve(model, 4, _NO_SHED, window="month")
+    assert [w["status"] for w in res["runMeta"]["rolling"]["windows"]] == ["solved", "failed", "notSolved"]
+
+
+# ── Maintenance ──────────────────────────────────────────────────────────────
+
+
+def test_maintainable_units_are_refused_under_rolling() -> None:
+    """One 3 h outage a run became one per window: 9 h over three windows."""
+    gens = [{"name": "G", "p_nom": 100.0, "marginal_cost": 10.0, "maintainable": True, "maintenance_duration": 3, "maintenance_events": 1},
+            {"name": "H", "p_nom": 100.0, "marginal_cost": 50.0}]
+    model = _hourly([80.0] * 12, gens)
+    with pytest.raises(HTTPException) as err:
+        _solve(model, 4, _NO_SHED)
+    assert err.value.status_code == 400
+    assert "generators G" in str(err.value.detail) and "Relax maintenance" in str(err.value.detail)
+    single = _solve(model, 4, _NO_SHED, enabled=False)
+    assert single["maintenance"]["units"][0]["hoursInMaintenance"] == pytest.approx(3.0)
+
+
+# ── Automatic end-of-run penalty ─────────────────────────────────────────────
+
+
+def _short_of_capacity() -> dict[str, Any]:
+    """Load 100 MW, generator 90 MW, 200 MWh stored. The first 6 h window empties the storage (it looks free), so the
+    second lacks 6 h x 10 MW = 60 MWh whatever it does."""
+    return _hourly([100.0] * 12, [{"name": "G", "p_nom": 90.0, "marginal_cost": 10.0}],
+                   {"name": "S", "p_nom": 50.0, "max_hours": 10.0, "efficiency_store": 1.0, "efficiency_dispatch": 1.0,
+                    "state_of_charge_initial": 200.0, "marginal_cost": 0.1})
+
+
+def test_the_auto_penalty_never_sheds_load_to_fill_storage() -> None:
+    res = _solve(_short_of_capacity(), 6, {"enableLoadShedding": True, "loadSheddingCost": 10_000.0}, terminalSoc=True)
+    shed = sum(float(v) for r in res["outputs"]["series"]["generators-p"] for k, v in r.items() if "load shedding" in k)
+    assert shed == pytest.approx(60.0, abs=1e-4)  # it was 260: 200 MWh more, to refill the storage
+    assert any("penalty 20/MWh" in n for n in res["narrative"])
+
+
+@pytest.mark.parametrize("cost,voll,carbon,efficiency,expected", [
+    (10.0, 10_000.0, 0.0, 1.0, 20.0),         # 2 x the dearest real cost, shedding left out
+    (10.0, 10_000.0, 100.0, 1.0, 120.0),      # 2 x (10 + 100/t x 0.5 t/MWh): the carbon price is part of the cost
+    (80.0, 100.0, 0.0, 0.5, 45.0),            # capped at 0.9 x 0.5 x 100: one stored MWh serves half a MWh of load
+])
+def test_auto_penalty_lies_between_the_dearest_cost_and_lost_load(cost: float, voll: float, carbon: float, efficiency: float, expected: float) -> None:
+    from backend.pypsa.network import build_network
+    from backend.pypsa.rolling import auto_terminal_penalty
+
+    model = _short_of_capacity()
+    model["generators"][0]["marginal_cost"] = cost
+    model["storage_units"][0]["efficiency_dispatch"] = efficiency
+    n, _ = build_network(model, {"discountRate": 0.0, "carbonPrice": carbon}, {
+        "snapshotStart": 0, "snapshotCount": 12, "snapshotWeight": 1.0, "enableLoadShedding": True, "loadSheddingCost": voll})
+    assert auto_terminal_penalty(n) == pytest.approx(expected, rel=1e-9)
