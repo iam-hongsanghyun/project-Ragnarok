@@ -1477,9 +1477,12 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   `e_sum_max` / `e_sum_min` become whole-run budgets under the same rule and are removed from the PyPSA tables (said in the run notes). Other
   global constraints and capacity expansion are still refused under rolling.
 * **Refused** (400): pathway, stochastic, power-flow, contingency; a row that cannot be read.
+* **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
+  linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a
+  270 s full-year build; now 17 s. The LP is the same, and every budget keeps its own name and dual in `appliedConstraints`.
 
 Tests: `backend/tests/test_period_budgets.py` (hand-worked objective 5,264,000; aligned, misaligned and overlapping windows equal the single solve;
-CO2 cap and `e_sum` tracked under rolling; emissions by month; malformed rows).
+CO2 cap and `e_sum` tracked under rolling; emissions by month; malformed rows; the sparse rows equal the documented equation, in the LP and in the solution).
 
 ### 8.2 `apply_constraint_specs` — JSON spec wire format
 
