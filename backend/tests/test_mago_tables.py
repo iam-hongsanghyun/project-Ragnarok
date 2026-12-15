@@ -148,6 +148,17 @@ def test_wide_tables_hold_only_the_varying_elements() -> None:
     assert [r["weight"] for r in t["snapshots"]] == [1.0] * 4
 
 
+def test_a_cost_series_goes_wide_without_carbon_and_blanks_the_static_cost() -> None:
+    model = _ring4()
+    model["generators-marginal_cost"] = [{"snapshot": s, "gas": 50.0 + 5 * i} for i, s in enumerate(SNAPS)]
+    n, _ = build_network(copy.deepcopy(model), {"discountRate": 0.0, "carbonPrice": CARBON_PRICE}, dict(OPTIONS))
+    t = input_tables(n, model=model)
+    assert [r["gas"] for r in t["generators_t.marginal_cost"]] == [50.0, 55.0, 60.0, 65.0]
+    assert set(t["generators_t.marginal_cost"][0]) == {"snapshot", "gas"}
+    gens = _by_name(t["generators"])
+    assert gens["gas"]["marginal_cost"] is None and gens["wind"]["marginal_cost"] == 0.0
+
+
 def test_wide_tables_split_past_the_column_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mago_tables, "MAX_COLUMNS", 1)
     n, model = _network()

@@ -11,7 +11,7 @@ one market or one country.
     buses                       name
     lines, transformers         name, bus0, bus1, s_nom (MVA), reactance (per unit, PyPSA's x_pu_eff)
     generators                  name, bus, owner, carrier, p_nom (MW), marginal_cost (currency/MWh,
-                                WITHOUT a carbon adder), emission (tCO2 per MWh of electricity);
+                                WITHOUT a carbon adder; null for a generator that has a cost series), emission (tCO2 per MWh of electricity);
                                 markup only when the workbook gives one
     loads                       name, bus, p_set (MW; null for a load that has a series)
     generators_t.p_max_pu       wide: snapshot, then one column per generator whose value varies
@@ -151,6 +151,8 @@ def input_tables(
     ef = emission_factors(network) if len(gens) else pd.Series(dtype=float)
     eta = (pd.to_numeric(gens["efficiency"], errors="coerce") if "efficiency" in gens.columns
            else pd.Series(1.0, index=gens.index))
+    # A generator with a cost series has no static cost of its own (PyPSA's 0 there is a default, not data).
+    cost_series = set(_varying(network, "generators", "marginal_cost", gens.index).columns)
     generators: Table = []
     for name, row in gens.iterrows():
         e = float(eta.get(name, 1.0))
@@ -159,7 +161,8 @@ def input_tables(
             "name": str(name), "bus": str(row["bus"]),
             "owner": str(owner_of.get(str(name)) or "").strip() or None,
             "carrier": str(row["carrier"]) if pd.notna(row.get("carrier")) and str(row["carrier"]) else None,
-            "p_nom": float(row["p_nom"]), "marginal_cost": float(row["marginal_cost"]),
+            "p_nom": float(row["p_nom"]),
+            "marginal_cost": None if name in cost_series else float(row["marginal_cost"]),
             "emission": float(ef.get(name, 0.0)) / e,
         }
         markup = pd.to_numeric(pd.Series([markup_of.get(str(name))]), errors="coerce").iloc[0]
