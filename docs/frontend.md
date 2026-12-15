@@ -828,7 +828,8 @@ The primary button label switches to `'Validate'` when `dryRun` is true.
 
 The run queue (`views/QueueView.tsx`), fed by `queueJobs`. One row per `QueueJob` with its
 status (`staged`, `queued`, `running`, `done`, `error`, `cancelled`), position, cores and
-elapsed time. Per-row actions are Cancel (`POST /api/queue/{id}/cancel`), Rerun
+elapsed time. A running row shows the phase and solver progress (`RunProgressStatus`), and active
+rows how long similar stored runs took (`lib/utils/runProgress.ts`). Per-row actions are Cancel (`POST /api/queue/{id}/cancel`), Rerun
 (`POST /api/queue/{id}/rerun`), Import (`POST /api/queue/{id}/import`, loads the item's
 model into the session) and Delete (`DELETE /api/queue/{id}`). A concurrency control posts
 `POST /api/queue/concurrency`.

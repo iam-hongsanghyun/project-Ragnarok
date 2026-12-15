@@ -3150,6 +3150,8 @@ path.leaflet-interactive:focus {
 }
 .history-row-time { color: var(--muted); white-space: nowrap; }
 .history-row-timing { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.run-progress-bar { display: inline-block; width: 90px; height: 6px; background: var(--bg-hover); border: 1px solid var(--border); overflow: hidden; }
+.run-progress-fill { display: block; height: 100%; background: var(--brand); transition: width 0.3s ease; }
 .history-row-file {
   color: var(--muted);
   max-width: 200px;

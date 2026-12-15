@@ -32,7 +32,7 @@ from .log_capture import (
     install as _install_log_capture,
 )
 from .models import ExportProjectPayload, RunPayload
-from . import model_store, module_hooks, run_store
+from . import model_store, module_hooks, run_estimate, run_store, solve_progress
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
 from ..pypsa.optimise_options import solver_label
@@ -138,10 +138,16 @@ def _solve_worker(
         if thread_override is not None and int(thread_override) > 0:
             options = {**options, "solverThreads": int(thread_override)}
         backend = get_backend(options.get("backend"))
+        # Queue runs report their phase into the job folder; a backend that announces nothing shows no progress.
+        solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
         started_at = datetime.now(timezone.utc).isoformat()
         result = backend.run(payload.model, payload.scenario, options)
         finished_at = datetime.now(timezone.utc).isoformat()
-        timing = {"started_at": started_at, "finished_at": finished_at}
+        timing = {
+            "started_at": started_at,
+            "finished_at": finished_at,
+            "solve_profile": run_estimate.run_profile(payload.model or {}, options),
+        }
         if outcome_path is not None:
             # Queue run: the frontend reads the result from run HISTORY, never
             # from this mp.Queue — so persist first, then signal with a tiny
@@ -171,6 +177,8 @@ def _solve_worker(
     except Exception as exc:  # noqa: BLE001
         _write_outcome("error", error=str(exc))
         result_queue.put(("err", str(exc)))
+    finally:
+        solve_progress.activate(None)
 
 
 # ── Run queue (serial, disk-backed payloads) ──────────────────────────────────
@@ -311,6 +319,12 @@ class _QueueItem:
             "cores": cores,
             "runName": self.run_name,
             **self.summary,
+            # Live phase / solver progress while running, and about how long runs like this one took.
+            "progress": solve_progress.read_progress(self.payload_path.parent) if self.status == "running" else None,
+            "estimate": (
+                run_estimate.estimate(self.summary.get("solveProfile"), before=self.started_at)
+                if self.status in ("queued", "staged", "running") else None
+            ),
         }
 
 
@@ -572,6 +586,7 @@ def _queue_summary(payload: RunPayload) -> dict[str, Any]:
         "pathway": bool((opts.get("pathwayConfig") or {}).get("enabled")),
         "backend": opts.get("backend"),
         "filename": opts.get("filename"),
+        "solveProfile": run_estimate.run_profile(payload.model or {}, opts),
     }
 
 
@@ -608,6 +623,7 @@ def _finalize_queue_item(item: _QueueItem, attempt: int | None = None) -> None:
     """
     if attempt is not None and item.attempt != attempt:
         return  # a newer dispatch owns the item now
+    solve_progress.clear(_queue_item_dir(item.id))
     if item.status == "running":
         item.status = "error"
         item.error = item.error or "Solve dispatch failed before completion."
@@ -636,6 +652,7 @@ async def _run_queue_item(item: _QueueItem) -> None:
         # A rerun reuses this item's dir — drop any outcome from a previous
         # attempt so restart-recovery can never adopt a stale result.
         _queue_outcome_path(item.id).unlink(missing_ok=True)
+        solve_progress.clear(_queue_item_dir(item.id))
         proc.start()
         item.pid = proc.pid  # persisted so a restarted backend can find the orphan
         _persist_queue_meta(item)
@@ -710,6 +727,7 @@ async def _watch_orphan(item: _QueueItem) -> None:
         outcome = _read_queue_outcome(item.id)
         if outcome is not None:
             _adopt_outcome(item, outcome)
+            solve_progress.clear(_queue_item_dir(item.id))
             _persist_queue_meta(item)
             _queue_logger.info("Orphan run %s finished: %s", item.id, item.status)
             return

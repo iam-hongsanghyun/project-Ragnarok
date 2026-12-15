@@ -27,7 +27,7 @@ from ..rolling import (
 )
 from ..sampling import parse_sampling_config, sample_block_indices
 from ...app.stochastic import parse_stochastic_config
-from ...app import carbon_pricing, module_hooks
+from ...app import carbon_pricing, module_hooks, solve_progress
 from ...app.emissions import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
@@ -342,6 +342,7 @@ def run_pypsa(
     options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the network from the JSON workbook model, optimise, return results."""
+    solve_progress.stage(solve_progress.STAGE_BUILDING)
     options = options or {}
     pathway = parse_pathway_config(options.get("pathwayConfig"))
     rolling = parse_rolling_config(options.get("rollingConfig"))
@@ -508,6 +509,10 @@ def run_pypsa(
     # solver (solver_name="highs"); solverType picks the method within HiGHS and
     # the default "auto" leaves it to HiGHS (the fast path, == a bare optimize).
     solver_options = merge_solver_options(_build_solver_options(options), oo, options)
+    # Queue progress (backend/app/solve_progress.py): the main solve logs into the job folder and each problem is
+    # announced as it goes to the solver. Both are the plain values when no queue job is being reported.
+    solve_options = solve_progress.with_solver_log(solver_options, oo.solver_name)
+    extra_functionality = solve_progress.track_solves(extra_functionality)
     ac_feasibility: dict[str, Any] | None = None
 
     rolling_windows: list[dict[str, Any]] = []
@@ -534,6 +539,7 @@ def run_pypsa(
                     rolling.overlap_snapshots,
                 )
             )
+            solve_progress.set_solve_count(len(rolling_windows))
             # RE7: without a terminal condition the last window drains storage to zero.
             # Soft target = horizon-start energy (penalised shortfall, never infeasible).
             rolling_extra = extra_functionality
@@ -558,7 +564,7 @@ def run_pypsa(
             _rolling_kwargs = dict(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
-                solver_options=solver_options if solver_options else {},
+                solver_options=solve_options if solve_options else {},
                 extra_functionality=rolling_extra,
                 io_api=oo.io_api(_SOLVER_IO_API),
                 include_objective_constant=False,  # see note on the single-period call
@@ -596,7 +602,7 @@ def run_pypsa(
                 branch_outages=build_branch_outages(network, oo),  # P23: None = every passive branch
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
-                solver_options=solver_options if solver_options else {},
+                solver_options=solve_options if solve_options else {},
                 extra_functionality=extra_functionality,
                 io_api=oo.io_api(_SOLVER_IO_API),
                 assign_all_duals=True,
@@ -610,7 +616,7 @@ def run_pypsa(
             _plain_kwargs: dict[str, Any] = dict(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
-                solver_options=solver_options if solver_options else {},
+                solver_options=solve_options if solve_options else {},
                 extra_functionality=extra_functionality,
                 io_api=oo.io_api(_SOLVER_IO_API),
                 # Storage duals (mu_energy_balance …) stay empty otherwise. PyPSA cannot
@@ -643,6 +649,7 @@ def run_pypsa(
             else:
                 result = network.optimize(**_plain_kwargs)
                 solve_status, solve_condition = _coerce_solve_status(result)
+        solve_progress.stage(solve_progress.STAGE_RESULTS)
         if _stores_carrier is not None:
             network.stores["carrier"] = _stores_carrier.reindex(network.stores.index).fillna("")
         _log.info(

@@ -2319,6 +2319,38 @@ export interface QueueJob {
   pathway?: boolean;
   backend?: string | null;
   filename?: string | null;
+  /** Live progress while running; null when the job reports none. */
+  progress?: RunProgress | null;
+  /** How long comparable stored runs took; null when there are none. */
+  estimate?: RunEstimate | null;
+}
+
+/** Where a running solve is (backend/app/solve_progress.py). */
+export interface RunProgress {
+  phase: 'building' | 'solving' | 'crossover' | 'results';
+  /** What HiGHS is doing; null when its log does not say. */
+  method?: 'presolve' | 'ipm' | 'simplex' | 'mip' | null;
+  iteration?: number;
+  /** Largest relative error of the last interior-point iteration. */
+  error?: number;
+  /** MILP optimality gap as a fraction; null until an integer solution is found. */
+  gap?: number | null;
+  /** 0..1, only for interior point (accuracy reached) and rolling horizon (windows solved). */
+  fraction?: number;
+  /** Problem number within the run, and how many there are when known (rolling windows). */
+  solveIndex?: number | null;
+  solveCount?: number | null;
+  /** Rolling horizon only, from the windows already solved. */
+  remainingSeconds?: number | null;
+}
+
+/** Duration of the stored runs most like a queued one (backend/app/run_estimate.py). */
+export interface RunEstimate {
+  /** Median. */
+  seconds: number;
+  lowSeconds: number;
+  highSeconds: number;
+  runs: number;
 }
 
 /** Response of GET /api/queue: the jobs plus the server's concurrency budget. */
