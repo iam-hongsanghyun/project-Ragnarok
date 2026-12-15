@@ -47,15 +47,15 @@ mago-ragnarok/
 팩의 입력 계약을 "라그나로크가 주는 모델 그대로, PyPSA 모양(buses, lines, generators, loads,
 snapshots)"이라고 적는다. 4절은 그것을 열까지 내려 쓴 것이다.
 
-옮기는 일은 끝났다(2026-12-15). 부르는 법은 코어의 두 함수다. `model_world_build`에
-`{"pack": "power", "model": "cost_pool", "data_tables": 표}`를 주면 세계 표가 나오고,
-`model_read`가 그 세계를 돌려 결과 표를 하나씩 준다. 라그나로크는 기본 입찰 방식(`bidMode` cost)에서 이 둘을
-부른다. markup을 쓰는 profit 방식은 팩의 `power_market` 모델로 돈다.
+옮기는 일은 끝났다(2026-12-15). 라그나로크는 프로젝트를 `project.db` 파일로 써서 팩의 `power_project_run`에
+넘기고, 돌아온 실행 파일을 저장한다(2026-12-16). 프로젝트를 전력시장으로 읽는 일과 결과를 더하는 일은 모두
+팩이 한다. 주고받는 표는 팩 저장소의 `docs/ragnarok-db.md`에 있다.
 
-4절과 5절은 처음 쓴 판이다. 지금 합의된 입력 표는 `backend/mago/tables.py`에 있다.
+4절과 5절은 처음 쓴 판이다.
 
-저장장치와 링크도 팩에 있다(계획대로, 정한 가격대로, 또는 재급전으로 움직인다). 8절의 규칙도 팩에 있다: 신고 공급량, 재급전, 제약 정산, 용량요금, 정산조정. 라그나로크는 규칙 이름과
-값 표를 `magoConfig.marketRules`와 `magoConfig.marketTables`로 그대로 넘긴다. 한국 규칙의 실제 수치를
+저장장치와 링크도 팩에 있다(계획대로, 정한 가격대로, 또는 재급전으로 움직인다). 8절의 규칙도 팩에 있다: 신고 공급량,
+재급전, 제약 정산, 용량요금, 정산조정. 규칙 이름과 값은 프로젝트의 시트 `RAGNAROK_MarketRules`와
+`RAGNAROK_MarketParameters`에 있다. 한국 규칙의 실제 수치를
 담은 프리셋은 아직 없다.
 
 ## 4. 팩이 받는 것 (입력 계약)

@@ -121,12 +121,10 @@ backend/
       base.py            Backend Protocol + BackendError
       registry.py        register_backend / get_backend / available_backends
   mago/
-    adapter.py           MagoBackend - options.backend = "mago": the model as an agent-based market on mago
-    tables.py            built network -> the power pack's input tables (PyPSA words, wide time series)
-    pool.py              bidMode cost (default): run the pack's cost_pool on those tables, read the results
-    world.py             bidMode profit: built network -> the pack's power_market world tables (markups)
-    run.py               run on mago, map dispatch / price / flows / decisions back into the payload
-    defaults.json        magoConfig defaults (price cap and floor, markup, ...), each flagged an assumption
+    adapter.py           MagoBackend - options.backend = "mago": the project handed to mago's power pack, its run stored
+    project_run.py       the run's model and settings written as a project.db; the pack's run .db read back
+    market_sheets.py     RAGNAROK_MarketRules / RAGNAROK_MarketParameters written into a project that has none
+    market_defaults.json the rows it writes, each marked assumed
   pypsa/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
@@ -286,42 +284,26 @@ adapter instances.
 | `available_backends()` | Returns `[b.capabilities() for b in _BACKENDS.values()]`. |
 
 `PypsaBackend` (in `backend/pypsa/adapter.py`) is the reference adapter.
-`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is
-registered when the `mago` library is installed: it builds the network as for
-PyPSA and runs it on mago's power pack (`mago-ragnarok`) as an agent-based
-market: one exchange clears in merit order at a uniform price, DC line flows
-are reported, not enforced in the price. `magoConfig.bidMode` picks how generators bid:
-`cost` (default) is a cost-based pool, the pack's `cost_pool`, where each offers
-at its own cost with the carbon charge, snapshot by snapshot
-(`backend/mago/tables.py`, `pool.py`); `profit` is the pack's `power_market`,
-where each offers at its mean cost x (1 + markup) (`backend/mago/world.py`).
-Markups are applied in `profit` only. The backend returns the market-simulation payload shape with `studyMode`
-`mago` and a `mago` block (units, companies, lines, decisions)
-(`backend/mago/run.py`). It refuses the LP run modes. Storage, stores and links run in `cost` mode only
-and need a rule that moves them: `storage_schedule` or `storage_by_price` (the
-latter with `clear_merit_order_bids_in_part`) for each storage, `link_schedule` or
-`redispatch` for each link; a link that redispatch moves needs a `marginal_cost` in
-its workbook row. Refused by name: cyclic storage (give a starting level), links
-with a third bus, between electricity and another carrier, or two-way with a loss.
-A network in parts that no line joins clears as one pool; `redispatch` then balances
-each part, and without it the run stops where a part does not balance
-(`magoConfig.balanceTolerance`, MW). What the model states and mago does not apply
-(ramp limits, unit commitment, energy limits, quadratic costs, `s_max_pu` over time,
-global constraints) is named in the run's narrative.
-In `cost` mode `magoConfig.marketRules` (rows of `rule`, `values`, `source`) names
-the market's rules in the pack's words, and `magoConfig.marketTables` holds the
-tables they take their values from; without them generators offer at cost and the
-market clears in merit order. The rules are `offer_at_cost` or `offer_declared`
-(MW each generator declares, a column a generator), `clear_merit_order`,
-`redispatch` (moves generators after the clearing at the least cost to keep the
-line limits; the price stays; `magoConfig.redispatchTolerance` in MW; a load is
-shed only if its workbook row has a `shed_price`), `settle_constrained`,
-`pay_capacity` and `adjust_settlement` (by generator or carrier and period). A
-unit's `settled` is all it is paid, `settlement` each rule's part, and `profit`
-is `settled` less `cost`. No rule or value is built in for any market.
-Its settings (`options.magoConfig`: bidMode, priceCap, priceFloor, markup,
-marketRules, marketTables, redispatchTolerance, balanceTolerance, decisionRows, unassignedUnit,
-exchange) default from `backend/mago/defaults.json`.
+`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is a
+connector, registered when the `mago` library is installed. It writes the run's
+model and settings as a project file (`docs/project-file.md`), calls
+`power_project_run` of mago's power pack (`mago-ragnarok`), and returns the run
+file that comes back, which is stored like any run. It converts nothing: how a
+project is read as a power market, what is refused and how results are summed are
+the pack's (its `docs/ragnarok-db.md`). A project with something the pack does not
+run (pathways, unit commitment, custom constraints, ...) stops with every reason
+named; what it leaves out is in the run's notes.
+
+The market is in the project, in two sheets. `RAGNAROK_MarketRules` has a row a rule
+(`rule`, `values`: the sheet of the rule's values, `source`) and
+`RAGNAROK_MarketParameters` a row a value (`name`, `value`, `unit`, `source`:
+`price_floor`, `price_cap`, and `redispatch_tolerance` or `balance_tolerance`). The
+rules' names are the pack's. A project without them gets the rows of
+`market_defaults.json` (offer at cost, clear in merit order, 0 to 3000), each with a
+`source` that starts with `assumed`: when mago is chosen in Settings > Solver
+(`POST /api/session/market`), set with `set_run_settings({backend: "mago"})`, or run.
+The engine is the setting `backend` of the project.
+
 Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
 

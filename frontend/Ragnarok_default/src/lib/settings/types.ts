@@ -23,6 +23,8 @@ export type SolverType = 'auto' | 'simplex' | 'ipm' | 'pdlp' | 'hipo';
 export type SolveAcceptance = 'lenient' | 'strict';
 
 export interface AppSettings {
+  /** What runs the project: 'pypsa' (optimisation) or 'mago' (agent-based power market). */
+  backend: string;
   /** Advanced n.optimize options (solver, losses, piecewise ...); see advancedSolve.ts. */
   advancedSolve?: AdvancedSolveOptions;
   dateFormat: DateFormat;
