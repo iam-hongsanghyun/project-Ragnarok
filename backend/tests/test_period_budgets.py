@@ -11,10 +11,14 @@ budget, so the months' totals come out exactly at the budget, never above.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 import pandas as pd
+import pypsa
 import pytest
+import xarray as xr
 from fastapi import HTTPException
 
 from backend.pypsa.results import run_pypsa
@@ -236,3 +240,123 @@ def test_calendar_month_windows_ignore_the_fixed_window_sizes() -> None:
     res = _run(_model(MONTHLY), {"window": "month", "horizonSnapshots": 10, "overlapSnapshots": 24})
     assert _monthly_energy(res, "hydro")["2030-01"] == pytest.approx(JAN, rel=1e-6)
     assert any("calendar-month windows" in n for n in res.get("narrative", []))
+
+
+# ── the rows handed to the solver ────────────────────────────────────────────────
+
+ROWS = [
+    {"name": "hydro jan", "carrier": "hydro", "period": "2030-01", "sense": "<=", "value": JAN},
+    {"name": "both-day", "generator": "gas,hydro", "start": "2030-02-03", "end": "2030-02-04", "sense": ">=", "value": 400.0},
+    {"name": "co2-feb", "measure": "emissions", "period": "2030-02", "sense": "<=", "value": 60_000.0},
+    {"name": "exact", "generator": "gas", "start": "2030-02-10 06:00", "end": "2030-02-11", "sense": "==", "value": 900.0},
+    {"name": "listed twice", "generator": "hydro,hydro", "period": "2030-02", "sense": "<=", "value": 2 * FEB},
+    {"name": "whole run", "carrier": "gas", "sense": "<=", "value": 110_000.0},
+]
+
+
+def _budget_network() -> pypsa.Network:
+    from backend.pypsa.network import build_network
+
+    n, _notes = build_network(_model(ROWS), {"carbonPrice": 0.0, "discountRate": 0.0}, {"enableLoadShedding": False})
+    n.generators.loc["gas", "efficiency"] = 0.4
+    # A season-dependent weight: the period mask and the weighting must both be right.
+    n.snapshot_weightings["generators"] = np.where(n.snapshots.month == 1, 6.0, 5.0)
+    return n
+
+
+def _contribution(n: pypsa.Network) -> Callable[[Any, Any], None]:
+    from backend.app import module_hooks as mh
+    from backend.app.constraints import period_budgets
+
+    contribute = period_budgets.prepare(mh.RunContext(model=_model(ROWS), scenario={}, notes=[], network=n))
+    assert contribute is not None
+    return contribute
+
+
+def _add_reference_rows(n: pypsa.Network, window: pd.DatetimeIndex) -> None:
+    """The documented equation written out in linopy arithmetic over the whole window, with ``B_W`` by hand."""
+    p = n.model["Generator-p"]
+    w = n.snapshot_weightings["generators"]
+    hours = pd.Timedelta(hours=STEP_H)
+    periods = {
+        "hydro jan": ("2030-01-01", "2030-02-01"), "both-day": ("2030-02-03", "2030-02-04"), "co2-feb": ("2030-02-01", "2030-03-01"),
+        "exact": ("2030-02-10 06:00", "2030-02-11"), "listed twice": ("2030-02-01", "2030-03-01"), "whole run": ("2030-01-01", "2030-03-01"),
+    }
+    factor = {"hydro jan": {"hydro": 1}, "both-day": {"gas": 1, "hydro": 1}, "co2-feb": {"gas": 0.5 / 0.4, "hydro": 0},
+              "exact": {"gas": 1}, "listed twice": {"hydro": 2}, "whole run": {"gas": 1}}
+    for i, r in enumerate(ROWS):
+        start, end = (pd.Timestamp(x) for x in periods[r["name"]])
+        inside = pd.Series((n.snapshots >= start) & (n.snapshots <= end - hours / 2), index=n.snapshots)
+        here = inside & n.snapshots.isin(window)
+        if not here.any():
+            continue
+        a = pd.Series(factor[r["name"]], dtype=float).reindex(n.generators.index, fill_value=0.0)
+        before = inside & (n.snapshots < window[0])
+        used = float((n.generators_t.p.reindex(index=n.snapshots, columns=a.index).fillna(0.0)[before].mul(w[before], axis=0) * a).sum().sum())
+        left = float(w[inside & (n.snapshots >= window[0])].sum())
+        rhs = (r["value"] - used) * float(w[here].sum()) / left
+        terms = p * xr.DataArray(a.rename_axis("name")) * xr.DataArray((w * here).loc[window].rename_axis("snapshot"))
+        name = f"period_budget_{i}_{r['name'].replace(' ', '_')}"
+        n.model.add_constraints(terms.sum(), r["sense"].replace("==", "="), rhs, name=name)
+
+
+@pytest.mark.parametrize("window", [slice(None), slice(100, 160), slice(124, 236)])
+def test_budget_rows_equal_the_documented_equation(window: slice) -> None:
+    """The rows are written sparsely (only the period's snapshots). The LP must be the one the plain arithmetic gives -
+    same rows, names, senses and right-hand sides - for a single solve and for rolling windows with dispatch behind
+    them, and so must the solution: objective, dispatch, prices and each budget's dual."""
+    nets = []
+    for reference in (False, True):
+        n = _budget_network()
+        sns = n.snapshots[window]
+        rng = np.random.default_rng(7)  # what earlier windows committed
+        n.generators_t.p = pd.DataFrame(rng.uniform(0, 5, (len(n.snapshots), 2)), index=n.snapshots, columns=n.generators.index)
+        contribute = _contribution(n)
+        n.optimize.create_model(sns, include_objective_constant=False)
+        _add_reference_rows(n, sns) if reference else contribute(n, sns)
+        nets.append(n)
+    new, ref = nets
+    budget_names = [c for c in ref.model.constraints if c.startswith("period_budget_")]
+    assert list(new.model.constraints) == list(ref.model.constraints) and budget_names
+    for part in ("b", "c", "lb", "ub"):
+        np.testing.assert_allclose(getattr(new.model.matrices, part), getattr(ref.model.matrices, part), rtol=1e-12, atol=1e-9)
+    assert (new.model.matrices.sense == ref.model.matrices.sense).all()
+    np.testing.assert_allclose((new.model.matrices.A - ref.model.matrices.A).toarray(), 0.0, atol=1e-12)
+    day = [c for c in budget_names if "both-day" in c]
+    if day:  # four 6-hourly snapshots, two units - not the whole window
+        assert new.model.constraints[day[0]].nterm == 8
+
+    for n in nets:
+        assert n.optimize.solve_model(solver_name="highs", io_api="direct")[1] == "optimal"
+    np.testing.assert_allclose(new.objective, ref.objective, rtol=1e-9)
+    sns = new.snapshots[window]
+    np.testing.assert_allclose(new.generators_t.p.loc[sns], ref.generators_t.p.loc[sns], rtol=1e-9, atol=1e-6)
+    np.testing.assert_allclose(new.buses_t.marginal_price.loc[sns], ref.buses_t.marginal_price.loc[sns], rtol=1e-9, atol=1e-6)
+    duals = [[float(n.model.constraints[c].dual) for c in budget_names] for n in nets]
+    np.testing.assert_allclose(duals[0], duals[1], rtol=1e-9, atol=1e-6)
+
+
+def test_every_budget_is_still_reported_by_name_with_its_dual() -> None:
+    """appliedConstraints lists one entry per budget; an hour of free hydro replaces gas at 50/MWh, so each binding
+    monthly cap has a dual of -50."""
+    rows = {r["name"]: r["shadowPrice"] for r in _run(_model(MONTHLY))["appliedConstraints"]}
+    np.testing.assert_allclose(
+        [rows["period_budget_0_hydro-jan"], rows["period_budget_1_hydro-feb"]], [-50.0, -50.0], rtol=1e-6
+    )
+
+
+def test_budget_rows_reach_a_solver_that_reads_an_lp_file() -> None:
+    """Solvers other than HiGHS, and the LP export, get the problem as a file: the sparse rows must be in it."""
+    objectives = []
+    for io_api in ("direct", "lp"):
+        n = _budget_network()
+        status, condition = n.optimize(
+            solver_name="highs", io_api=io_api, include_objective_constant=False,
+            extra_functionality=_contribution(n),
+        )
+        assert (status, condition) == ("ok", "optimal")
+        objectives.append(n.objective)
+    np.testing.assert_allclose(objectives[1], objectives[0], rtol=1e-9)
+    unbounded = _budget_network()
+    unbounded.optimize(solver_name="highs", io_api="direct", include_objective_constant=False)
+    assert unbounded.objective < objectives[0] * 0.9  # the budgets bind, so a lost row would show

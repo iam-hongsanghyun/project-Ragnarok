@@ -102,6 +102,12 @@ def _names(value: Any) -> list[str]:
     return [] if _blank(value) else [s.strip() for s in str(value).split(",") if s.strip()]
 
 
+@functools.lru_cache(maxsize=4096)
+def _instant(text: str) -> pd.Timestamp:
+    """One ``start`` / ``end`` cell. Cached: daily budgets repeat the same few hundred instants thousands of times."""
+    return pd.Timestamp(parse_snapshot_labels([text])[0])
+
+
 def _period_bounds(row: dict[str, Any], where: str) -> tuple[pd.Timestamp | None, pd.Timestamp | None]:
     period = row.get("period")
     if not _blank(period):
@@ -123,7 +129,7 @@ def _period_bounds(row: dict[str, Any], where: str) -> tuple[pd.Timestamp | None
             bounds.append(None)
             continue
         try:
-            bounds.append(pd.Timestamp(parse_snapshot_labels([str(raw)])[0]))
+            bounds.append(_instant(str(raw)))
         except (ValueError, TypeError):
             raise HTTPException(status_code=400, detail=f"{where}: {key} {raw!r} is not a date/time.") from None
     if bounds[0] is not None and bounds[1] is not None and bounds[1] <= bounds[0]:
@@ -360,8 +366,11 @@ def _factors(n: Any, budget: Budget) -> pd.Series:
     return thermal_basis_factor(co2, eta).astype(float)
 
 
-def _in_period(index: pd.Index, budget: Budget) -> np.ndarray:
-    times = index if isinstance(index, pd.DatetimeIndex) else pd.DatetimeIndex(parse_snapshot_labels(list(map(str, index))))
+def _times(index: pd.Index) -> pd.DatetimeIndex:
+    return index if isinstance(index, pd.DatetimeIndex) else pd.DatetimeIndex(parse_snapshot_labels(list(map(str, index))))
+
+
+def _in_period(times: pd.DatetimeIndex, budget: Budget) -> np.ndarray:
     mask = np.ones(len(times), dtype=bool)
     if budget.start is not None:
         mask &= np.asarray(times >= budget.start)
@@ -370,20 +379,49 @@ def _in_period(index: pd.Index, budget: Budget) -> np.ndarray:
     return mask
 
 
-def window_rhs(n: Any, budget: Budget, window: pd.Index, factors: pd.Series) -> tuple[float, float] | None:
+@dataclass
+class _Window:
+    """The snapshots being optimised, seen from the whole run. Read once per solve: a year of daily budgets is
+    thousands of rows, and re-reading the index for each of them used to take most of the model build."""
+
+    times: pd.DatetimeIndex  # every snapshot of the run
+    weights: np.ndarray  # generator weighting of every snapshot of the run, h
+    inside: np.ndarray  # bool, which snapshots of the run are in this window
+    first: int  # position of the window's first snapshot in the run
+
+    @classmethod
+    def of(cls, n: Any, window: pd.Index) -> _Window:
+        inside = np.asarray(n.snapshots.isin(window))
+        return cls(
+            times=_times(n.snapshots),
+            weights=n.snapshot_weightings["generators"].to_numpy(dtype=float),
+            inside=inside,
+            first=int(np.argmax(inside)),
+        )
+
+
+def used_before(n: Any, budget: Budget, window: _Window, factors: pd.Series, in_period: np.ndarray) -> float:
+    """What the snapshots before the window used of the budget (MWh or tCO2), from the dispatch committed there."""
+    before = in_period.copy()
+    before[window.first:] = False
+    if not before.any() or not len(factors):
+        return 0.0
+    src = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
+    rows = src.reindex(columns=factors.index).fillna(0.0).loc[n.snapshots[before]]
+    return float((rows.mul(window.weights[before], axis=0) * factors).to_numpy().sum())
+
+
+def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> tuple[float, float] | None:
     """``(right-hand side for this window, weighted hours of the period inside it)``; ``None`` when the window holds
     none of the period. See the module docstring for the rule."""
-    w = n.snapshot_weightings["generators"].astype(float)
-    full_mask = _in_period(n.snapshots, budget)
-    win_set = set(window)
-    in_window = np.array([s in win_set for s in n.snapshots]) & full_mask
-    h_window = float(w[in_window].sum())
+    w = window.weights
+    full_mask = _in_period(window.times, budget)
+    h_window = float(w[window.inside & full_mask].sum())
     if h_window <= 0:
         return None
-    first = int(np.flatnonzero(np.array([s in win_set for s in n.snapshots]))[0])
     from_start = full_mask.copy()
-    from_start[:first] = False
-    used = float(use_series(n, budget, factors).iloc[:first].sum())
+    from_start[:window.first] = False
+    used = used_before(n, budget, window, factors, full_mask)
     h_left = float(w[from_start].sum())
     rhs = (budget.value - used) * (h_window / h_left if h_left > 0 else 1.0)
     if budget.sense == "<=":
@@ -391,16 +429,47 @@ def window_rhs(n: Any, budget: Budget, window: pd.Index, factors: pd.Series) -> 
     return rhs, h_window
 
 
-def use_series(n: Any, budget: Budget, factors: pd.Series) -> pd.Series:
-    """What the solved dispatch uses of the budget in each snapshot (MWh or tCO2; 0 outside the period)."""
-    src = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
-    p = src.reindex(index=n.snapshots, columns=factors.index).fillna(0.0).to_numpy(dtype=float)
-    w = n.snapshot_weightings["generators"].to_numpy(dtype=float)
-    return pd.Series(p @ factors.to_numpy(dtype=float) * w * _in_period(n.snapshots, budget), index=n.snapshots)
+def _budget_row(
+    model: Any, labels: np.ndarray, factors: np.ndarray, weights: np.ndarray, sense: str, rhs: float
+) -> Any:
+    r"""One budget as a linopy constraint whose terms are only the snapshots of its period.
+
+    Algorithm:
+        $$ \sum_{t \in T_b} \sum_{g \in G_b} w_t \, a_g \, p_{g,t} \;\{\le, \ge, =\}\; B $$
+        ASCII: sum over t in the period, g in the budget of w[t] * a[g] * p[g,t]  (<=, >=, ==)  B
+
+        p: dispatch (MW); w: snapshot weighting (h); a: 1 for MWh, or tCO2 per MWh of output; B: ``rhs`` (MWh or tCO2).
+
+    The row is given to linopy directly: the same row written as ``(p * a * w).sum() <= rhs`` holds a zero term for
+    every snapshot outside the period, and its xarray arithmetic costs more than the solver hand-over of the model.
+
+    Args:
+        model: The linopy model that owns the variables.
+        labels: Variable labels of ``p``, shape (snapshots in the period, units); -1 where a unit is inactive.
+        factors: ``a``, one per unit.
+        weights: ``w``, one per snapshot in the period.
+        sense: ``<=``, ``>=`` or ``==``.
+        rhs: ``B``.
+    """
+    import linopy
+    import xarray as xr
+
+    row = xr.Dataset({
+        "coeffs": ("_term", np.outer(weights, factors).ravel()),
+        "vars": ("_term", labels.ravel()),
+        "sign": ((), "=" if sense == "==" else sense),
+        "rhs": ((), rhs),
+    })
+    return linopy.Constraint(row, model)
 
 
 def _plan_note(net: Any, rows: int, *, plan: chain_paths.Path, budget: Budget, unit: str, ends: pd.DatetimeIndex) -> str:
-    used = use_series(net, budget, _factors(net, budget)).cumsum().to_numpy()
+    """The run note of one limit's plan: its cumulative use over the solved rows against the plan."""
+    factors = _factors(net, budget)
+    src = net.storage_units_t.p_dispatch if budget.component == "StorageUnit" else net.generators_t.p
+    p = src.reindex(index=net.snapshots, columns=factors.index).fillna(0.0).to_numpy(dtype=float)
+    use = p @ factors.to_numpy(dtype=float) * net.snapshot_weightings["generators"].to_numpy(dtype=float)
+    used = (use * _in_period(_times(net.snapshots), budget)).cumsum()
     return chain_paths.deviation_note(plan, pd.Series(used[:rows], index=ends[:rows]), unit)
 
 
@@ -432,6 +501,26 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
     return found
 
 
+def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, var: str, rows: np.ndarray, factors: pd.Series,
+                 weights: np.ndarray, window: _Window, name: str) -> None:
+    """The rule of a budget that has a plan, in the window being built. ``rows``: the window's snapshots in the period."""
+    import xarray as xr
+
+    p = net.model[var]
+    dim = next(d for d in p.dims if d != "snapshot")
+    p = p.sel({dim: factors.index.tolist()}).isel(snapshot=rows)
+    a = xr.DataArray(factors.to_numpy(), coords={dim: factors.index}, dims=dim)
+    w = xr.DataArray(weights[rows], coords={"snapshot": p.coords["snapshot"].to_index()}, dims="snapshot")
+    last = int(np.flatnonzero(window.inside)[-1])
+    end = chain_paths.end_instants(window.times)[last]
+    chain_paths.apply_limit_path(
+        net, plan, (p * a * w).sum(), sense=budget.sense, total=budget.value, end=end, name=name,
+        used=used_before(net, budget, window, factors, _in_period(window.times, budget)),
+        closes=last == len(window.times) - 1 or (budget.end is not None and end >= budget.end),
+        cap=chain_paths.price_cap(net, float(factors.max())),
+    )
+
+
 def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     n = ctx.network
     if n is None:
@@ -441,11 +530,12 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         if refused_modes(ctx):
             guard(ctx)
         sheet = read_sheet(ctx.model, n.generators, n.storage_units)
+        run_times = _times(n.snapshots) if sheet else None
         for b in sheet:
             if not b.generators:
                 ctx.notes.append(f"{SHEET}: {b.label} - no {'storage unit' if b.component == 'StorageUnit' else 'generator'} matches, not applied.")
                 continue
-            if not _in_period(n.snapshots, b).any():
+            if not _in_period(run_times, b).any():
                 ctx.notes.append(f"{SHEET}: {b.label} - the period holds none of the modelled snapshots, not applied.")
                 continue
             budgets.append(b)
@@ -457,48 +547,44 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         return None
 
     def contribute(net: Any, snapshots: Any) -> None:
-        import xarray as xr
-
         variables = net.model.variables
+        blocks: dict[str, tuple[Any, ...]] = {}  # per variable, what every budget on it reads
         for i, b in enumerate(budgets):
             # The budget's own variable: a model without generators still has storage dispatch to limit.
             var = "StorageUnit-p_dispatch" if b.component == "StorageUnit" else "Generator-p"
             if var not in variables:
                 continue
-            p = net.model[var]
-            index = p.coords["snapshot"].to_index()
-            if "scenario" in p.dims or isinstance(index, pd.MultiIndex):
-                raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a multi-period or stochastic model.")
-            w = net.snapshot_weightings["generators"].reindex(index).astype(float)
-            dim = next(d for d in p.dims if d != "snapshot")
+            if var not in blocks:
+                p = net.model[var]
+                index = p.coords["snapshot"].to_index()
+                if "scenario" in p.dims or isinstance(index, pd.MultiIndex):
+                    raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a multi-period or stochastic model.")
+                dim = next(d for d in p.dims if d != "snapshot")
+                blocks[var] = (
+                    p.labels.transpose("snapshot", dim).to_numpy(),
+                    p.coords[dim].to_index(),
+                    _times(index),
+                    net.snapshot_weightings["generators"].reindex(index).to_numpy(dtype=float),
+                    _Window.of(net, index),
+                )
+            labels, units, times, w, window = blocks[var]
             factors = _factors(net, b)
-            factors = factors[factors.index.isin(p.coords[dim].to_index())]
+            columns = units.get_indexer(factors.index)
+            factors, columns = factors[columns >= 0], columns[columns >= 0]
             if not len(factors):
                 continue
-            share = window_rhs(net, b, index, factors)
+            share = window_rhs(net, b, window, factors)
             if share is None:
                 continue
             rhs, _hours = share
-            mask = _in_period(index, b)
-            weights = xr.DataArray(np.where(mask, w.to_numpy(), 0.0), coords={"snapshot": index}, dims="snapshot")
-            a = xr.DataArray(factors.to_numpy(), coords={dim: factors.index}, dims=dim)
-            lhs = (p.sel({dim: factors.index.tolist()}) * a * weights).sum()
+            rows = np.flatnonzero(_in_period(times, b))
             safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in b.name)
-            cname = f"{CONSTRAINT_PREFIX}{i}_{safe}"
+            name = f"{CONSTRAINT_PREFIX}{i}_{safe}"
             if i in plans:
-                end = chain_paths.window_end(net, index)
-                chain_paths.apply_limit_path(
-                    net, plans[i], lhs, sense=b.sense, total=b.value, end=end, name=cname,
-                    used=float(use_series(net, b, factors).iloc[: net.snapshots.get_loc(index[0])].sum()),
-                    closes=index[-1] == net.snapshots[-1] or (b.end is not None and end >= b.end),
-                    cap=chain_paths.price_cap(net, float(factors.max())),
-                )
+                _follow_plan(net, b, plans[i], var, rows, factors, w, window, name)
                 continue
-            if b.sense == "<=":
-                net.model.add_constraints(lhs <= rhs, name=cname)
-            elif b.sense == ">=":
-                net.model.add_constraints(lhs >= rhs, name=cname)
-            else:
-                net.model.add_constraints(lhs == rhs, name=cname)
+            row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs)
+            # freeze: kept as a sparse row, so linopy's clean-up before the solve does not walk it through xarray.
+            net.model.add_constraints(row, name=name, freeze=True)
 
     return contribute

@@ -65,6 +65,7 @@ from .energy_balance import build_energy_balance
 from .statistics import build_statistics
 from .mga import build_mga
 from .. import tz_highs
+from ..fixed_limits import FixedLimits
 from ..optimise_options import (
     apply_risk_preference,
     build_branch_outages,
@@ -666,8 +667,16 @@ def run_pypsa(
                 )
                 notes.append(_ts_note)
             else:
+                _bounds_ok = oo.solver_name == "highs" and not stochastic.enabled and not pathway.enabled
+                limits = FixedLimits() if oo.fixed_limits_as_bounds and _bounds_ok else None
+                if limits is not None:
+                    _plain_kwargs["extra_functionality"] = limits.wrap(extra_functionality)
                 result = network.optimize(**_plain_kwargs)
                 solve_status, solve_condition = _coerce_solve_status(result)
+                if limits is not None and limits.moved:
+                    if solve_status == "ok":
+                        limits.restore_duals(network)
+                    notes.append(f"Limits of fixed capacity handed to the solver as variable bounds ({limits.rows:,} rows fewer).")
         solve_progress.stage(solve_progress.STAGE_RESULTS)
         if _stores_carrier is not None:
             network.stores["carrier"] = _stores_carrier.reindex(network.stores.index).fillna("")
