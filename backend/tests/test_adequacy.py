@@ -51,6 +51,54 @@ def test_ensemble_is_reproducible_with_seed() -> None:
     np.testing.assert_allclose(a, b)
 
 
+def _scalar_ensemble(base: np.ndarray, *, n_members: int, variability: float, autocorr: float,
+                     seed: int, cap: float) -> np.ndarray:
+    """Reference: the original AR(1) loop, one scalar draw per member and snapshot."""
+    rng = np.random.default_rng(seed)
+    rho = float(min(0.999, max(0.0, autocorr)))
+    innov_std = np.sqrt(max(1e-12, 1.0 - rho * rho))
+    out = np.empty((n_members, base.size))
+    for m in range(n_members):
+        e = np.empty(base.size)
+        e[0] = rng.standard_normal()
+        for t in range(1, base.size):
+            e[t] = rho * e[t - 1] + innov_std * rng.standard_normal()
+        out[m] = np.clip(base * (1.0 + variability * e), 0.0, cap)
+    return out
+
+
+@pytest.mark.parametrize("n_members, T", [(1, 1), (5, 1), (1, 50), (7, 400)])
+@pytest.mark.parametrize("autocorr", [-0.2, 0.0, 0.8, 1.0])  # the ends exercise the [0, 0.999] clamp
+@pytest.mark.parametrize("variability, cap", [(0.0, 1.0), (0.15, 1.0), (0.6, 0.7)])
+def test_ensemble_matches_the_scalar_recursion(
+    n_members: int, T: int, autocorr: float, variability: float, cap: float,
+) -> None:
+    # Same seed, same random stream, same recursion: the filter must give the loop's numbers.
+    base = np.clip(np.sin(np.arange(T) / 24 * 2 * np.pi + 0.5), 0.0, 1.0)
+    kwargs = {"n_members": n_members, "variability": variability, "autocorr": autocorr, "seed": 11, "cap": cap}
+    np.testing.assert_allclose(
+        generate_renewable_ensemble(base, **kwargs), _scalar_ensemble(base, **kwargs), rtol=1e-12, atol=1e-14,
+    )
+
+
+def test_ensemble_leaves_the_base_series_unchanged() -> None:
+    base = np.linspace(0.1, 0.9, 24)
+    before = base.copy()
+    generate_renewable_ensemble(base, n_members=3, variability=0.2, seed=7)
+    np.testing.assert_array_equal(base, before)
+
+
+def test_ensemble_noise_has_the_requested_autocorrelation_and_spread() -> None:
+    # Analytical: e is stationary AR(1), so std(e) = 1 and corr(e_t, e_{t+k}) = rho^k. With base 0.5 and
+    # v = 0.1 clipping would need a 10-sigma draw, so e = (cf / base - 1) / v exactly.
+    cf = generate_renewable_ensemble(np.full(2000, 0.5), n_members=200, variability=0.1, autocorr=0.8, seed=5)
+    e = (cf / 0.5 - 1.0) / 0.1
+    np.testing.assert_allclose(e.std(), 1.0, rtol=0.02, atol=0.0)
+    np.testing.assert_allclose(e[:, 0].std(), 1.0, rtol=0.15, atol=0.0)  # warm start: no build-up from zero
+    for lag in (1, 3):
+        np.testing.assert_allclose((e[:, :-lag] * e[:, lag:]).mean(), 0.8**lag, rtol=0.0, atol=0.02)
+
+
 def test_adequacy_no_shortfall_when_supply_always_covers() -> None:
     load = np.full(24, 80.0)
     available = np.full((50, 24), 100.0)  # always ≥ load
