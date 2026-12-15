@@ -217,7 +217,7 @@ async def get_derived(
 
 @mcp.tool(
     annotations=_RO,
-    description="The solve queue: jobs with their status (queued/running/done/error) and concurrency settings. Use to watch a submitted solve.",
+    description="The solve queue: jobs with their status (queued/running/done/error), solver, start / finish times and concurrency settings. A running job carries progress (phase: building | solving | crossover | results; method, iteration, error, MILP gap, fraction 0-1 = accuracy reached or rolling windows done, remainingSeconds for rolling); a waiting or running one carries estimate (median seconds of similar stored runs, null without any). Use to watch a submitted solve.",
 )
 async def get_queue() -> Any:
     return await get_client().get_queue()
@@ -1936,7 +1936,7 @@ async def get_project_template(dest: str | None = None, format: str = "xlsx") ->
 
 @mcp.tool(
     annotations=_RO,
-    description="Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning. Settings: windowStart/windowEnd (snapshot labels), carbonPrice, discountRate, loadShedding, loadSheddingCost, forceLp, dryRun, rolling, rollingWindowHours, rollingOverlapHours, rollingTerminalSoc, solverType, solverThreads, solveAcceptance, objectiveAutoScale, currencyCode, currencySymbol, enabledModules, dateFormat. These are what a run uses when submit_solve states no options.",
+    description="Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning. Settings: windowStart/windowEnd (snapshot labels), carbonPrice, discountRate, loadShedding, loadSheddingCost, forceLp, dryRun, rolling, rollingWindowHours, rollingOverlapHours, rollingTerminalSoc, rollingWindowMode, rollingLookaheadDays, solverName (highs, tz-highs, ...), solverType, solverThreads, solveAcceptance, objectiveAutoScale, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, twoStage, riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions, queuePollSeconds, currencyCode, currencySymbol, enabledModules, dateFormat. These are what submit_solve, submit_scenario and submit_scenarios use where a run states nothing else.",
 )
 async def get_run_settings() -> Any:
     return await get_client().get_run_settings()
@@ -1944,7 +1944,7 @@ async def get_run_settings() -> Any:
 
 @mcp.tool(
     annotations=_MUT,
-    description="Set run settings of the working project: values = {setting: value} (names and units from get_run_settings; null leaves one as it is). Validated (a bad value is refused naming the valid input), saved in the project and applied in open GUIs. Example: {rolling: true, rollingWindowHours: 744, rollingOverlapHours: 24, carbonPrice: 30}. Re-call with confirm=true to apply.",
+    description="Set run settings of the working project: values = {setting: value} (names and units from get_run_settings; null leaves one as it is). Validated (a bad value is refused naming the valid input), saved in the project and applied in open GUIs. Object settings (riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions) take an object or list; an empty one switches it off. Example: {solverName: 'tz-highs', solverType: 'hipo', rolling: true, rollingWindowHours: 744, rollingOverlapHours: 24, carbonPrice: 30}. Re-call with confirm=true to apply.",
 )
 async def set_run_settings(values: dict[str, Any], confirm: bool = False) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
@@ -1954,7 +1954,7 @@ async def set_run_settings(values: dict[str, Any], confirm: bool = False) -> Any
 
 @mcp.tool(
     annotations=_RO,
-    description="Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings). Keys include 'ragnarok:settings' (Settings, incl. enabledModules), 'ragnarok:session:controls' (run controls: window, carbon price, constraints, the live scenario), 'ragnarok:fe-plugins:configs' and 'ui:be-plugin-cfg:<plugin>' (plugin settings) and each module's own keys. null when no project is loaded.",
+    description="Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings). Keys include 'project_ragnarok_settings' (Settings, incl. enabledModules), 'ragnarok:session:controls' (run controls: window, carbon price, constraints, the live scenario), 'ragnarok:fe-plugins:configs' and 'ui:be-plugin-cfg:<plugin>' (plugin settings) and each module's own keys. null when no project is loaded.",
 )
 async def get_app_state() -> Any:
     return await get_client().get_app_state()
