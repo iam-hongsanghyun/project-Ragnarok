@@ -1,10 +1,12 @@
 # Optimisation chain: LT, PASA, MT, ST
 
-Status: **design, for approval. Nothing here is built yet.** Written 2026-12-16 against commit `78f2bd2`, PyPSA 1.4.0.
+Status: **approved. Step 0 (repairs) is built; the rest is not.** First written 2026-12-16 against PyPSA 1.4.0.
 Names marked *(new)* do not exist. Every other function, file and option named here exists today.
 
-Revised 2026-12-16 after two choices by the user: forced outages go into the dispatch (§1.9), and the chain extends
-the PyPSA layer (§3.1). §3.3 has a proposal for the inputs that the user has not confirmed yet.
+The user confirmed the recommendations in §7, with one change of direction: **the chain is not one fixed pipeline. It is
+a structure that the user composes** in its own tab: which stages, in what order, what each one does, and for every
+link what passes and how. LT, PASA, MT and ST are the stages of the standard templates. Every rule in §1 and §2 is
+therefore a *default*, and §3.3 says what can be chosen instead.
 
 The goal is one structure that links four kinds of run, as PLEXOS chains its phases:
 
@@ -17,14 +19,15 @@ The goal is one structure that links four kinds of run, as PLEXOS chains its pha
 
 PyPSA has no such chain. Ragnarok has most of the parts, but nothing passes results from one run to the next.
 
-**The design in six lines**
+**The design in seven lines**
 
-1. Each stage is a solve of a PyPSA network, stored as an ordinary Ragnarok run. The Queue shows one item per chain.
-2. A stage hands over a small table of numbers (the *hand-off*). The next stage gets them as visible workbook rows.
-3. Capacities, maintenance and sampled forced outages pass as fixed values.
-4. Yearly limits and storage pass as a **path over the year plus a price**, not as separate monthly caps.
-5. A later stage never silently breaks a limit. It reports a deviation, and only PASA can send LT back to work.
-6. Every chain reports its cost gap against a lower bound that the chain has already computed.
+1. A chain is data: a list of stages, links and loops. Templates give a start, the *Chain* tab edits them.
+2. Each stage is a solve of a PyPSA network, stored as an ordinary Ragnarok run. The Queue shows one item per chain.
+3. A stage hands over a small table of numbers (the *hand-off*). The next stage gets them as visible workbook rows.
+4. Capacities, maintenance and sampled forced outages pass as fixed values.
+5. Yearly limits and storage pass as a **path over the year plus a price**. How strictly it is followed is a choice.
+6. A later stage never silently breaks a limit. By default only PASA can send LT back to work.
+7. Every chain reports its cost gap against a lower bound that the chain has already computed.
 
 ---
 
@@ -45,7 +48,8 @@ PyPSA has no such chain. Ragnarok has most of the parts, but nothing passes resu
 | Unit commitment | off | off | off | on if the model has it |
 | Built from | `temporal_cluster` + `run_pypsa` | `place_maintenance`, `sample_outage_masks`, `compute_adequacy` | `temporal_cluster` + `run_pypsa` | the window loop in `rolling.py` |
 
-Order: LT, PASA, MT, ST. Any stage can be left out. With no extendable assets there is no LT. A chain of MT and ST
+Order in the templates: LT, PASA, MT, ST. Any stage can be left out, repeated or moved (§3.3).
+With no extendable assets there is no LT. A chain of MT and ST
 alone is the first useful product.
 
 The coarse stages must use **block means in time order** (`temporal_cluster`, method `resample`). Sampled blocks
@@ -155,14 +159,23 @@ In words: using more than planned costs a bit more than MT's price, using less e
 - For a floor (`>=`, for example take-or-pay gas) the roles of $o$ and $r$ swap, and $u \ge B_b$ is hard in the last
   window only. If it cannot be met there, that window fails and the chain says so.
 
-**One rule covers the three classic choices.** $\delta = 0$ is a pure price. $\delta \to \infty$ is a hard bound. A
-value in between is a target with a penalty. Default $\delta = 0.25$, to be checked in build step (a).
+**One rule covers the three methods**, and the user picks one per link (§3.3):
+
+| Method | In the rule above | Effect |
+|---|---|---|
+| `hard` | $o = 0$, $r$ earns nothing | ST never goes above the plan. MT's coarse errors can become shed load |
+| `target` (default, $\delta = 0.25$) | as written | ST follows the plan and leaves it when that is worth more |
+| `price` | $\delta = 0$ | Only MT's price guides ST. It can drift far from the plan |
+
+The yearly total $u_W \le B_b$ stays hard with every method. $\delta$ is checked in build step a1.
 
 **Why a path and not monthly caps.** The path can be read at any instant, so weekly windows, monthly windows and
 look-aheads all use one rule. Under-use carries over by itself. Monthly amounts are still shown to the user: they are
 differences of $\hat A_b$. A user's own rows in `RAGNAROK_PeriodBudgets` stay hard limits, as today.
 
 ### 1.7 Storage and hydro: the same rule
+
+The three methods of §1.6 apply here too. `hard` means $r = 0$: no window may end below the path.
 
 $$ E_{s,e_W} - o + r = \hat E_s(e_W), \qquad \min\ \ldots + v_s(1+\delta)\, r - v_s(1-\delta)\, o $$
 
@@ -282,11 +295,11 @@ runs. The grouping makes the true error smaller than this, as a rule.
   ten dispatches is not a dispatch that can happen.
 - **LOLE and EUE** always come from PASA's 200 samples, never from the 1 or 10 in ST.
 
-**MT gets the average, not a sample. Here I depart from the request**, which was to hand samples to MT and ST.
+**By default MT gets the average, not a sample.** The link from PASA to MT can be set to `samples` instead.
 
 - MT solves the whole year at once. Given a sample, it would know in January which unit fails in August, and would save
   water and gas for it. That is knowledge no operator has.
-- With the average, one MT serves all samples. Otherwise each sample needs its own MT.
+- With the average, one MT serves all samples. With `samples`, each sample has its own MT and ST, $K$ of each.
 
 ST still knows the outages inside its own window, so a month window sees a trip up to a month ahead. Weekly or daily
 windows reduce this. It is stated in the report.
@@ -321,8 +334,9 @@ ASCII: `T_chain = T_LT + T_PASA + T_MT + ceil(K/c) * T_ST(c)`.
 | ST | a window has no solution | **Stop at that window.** Keep the windows before it and name the first failed one | no |
 | ST | yearly limit used up early | Later windows shed or use dear units. Flag it and offer "solve MT again" | no, at first |
 
-Only the PASA to LT loop is automatic in the first version. It has a clear measure and a clear end. ST to MT and ST to
-LT stay a user's choice until we have seen real cases. An automatic loop there can swing back and forth.
+In the templates only the PASA to LT loop runs by itself. It has a clear measure and a clear end. A loop is part of the
+structure (§3.3), so the user can switch it off or change its rounds. ST to MT and ST to LT are not offered as loops until
+we have seen real cases: they can swing back and forth.
 
 ### 2.2 The LT and PASA loop
 
@@ -386,9 +400,9 @@ The chain is built in `backend/pypsa/`, on PyPSA's own objects. It is not a seco
 
 | Layer | What is there | Knows about |
 |---|---|---|
-| `backend/pypsa/chain/` *(new)* | one function per stage, the hand-offs, the path rule, and `optimize_chain(n, stages, config)` | `pypsa.Network` only |
+| `backend/pypsa/chain/` *(new)* | one function per stage, the hand-offs, the path rule, and `optimize_chain(n, definition)` | `pypsa.Network` only |
 | `backend/pypsa/reliability.py` *(new)* | the number work that PASA needs, moved from `backend/app/adequacy/`: `sample_outage_masks`, `place_maintenance`, `storage_dispatch`, `compute_adequacy`. The study modules import it from there | arrays and `pypsa.Network` |
-| `backend/app/chain/` *(new)* | settings, queue, stored runs, report, HTTP | the app |
+| `backend/app/chain/` *(new)* | the definition and its check, templates, queue, stored runs, report, HTTP | the app |
 
 - Every solve is PyPSA's own call: `n.optimize(...)`, with the path rule in `extra_functionality`, `n.cluster.temporal`
   for blocks, `p_max_pu` for outages. There is no new solver interface and no changed PyPSA source.
@@ -425,79 +439,128 @@ child's model is built in the solve worker, not in the server's event loop. The 
 a chain survives a restart like a single run does. Cancelling the item cancels the stages that have not finished.
 The $K$ ST runs are ready at the same time, so they use the Queue's normal side-by-side limit.
 
-### 3.3 Inputs: data once, then two choices
+### 3.3 The chain definition
 
-**Data is entered once, in the model sheets.** The chain asks for no number that the model already holds.
+**Start simple.** The user picks a template and presses Run. Opening the *Chain* tab shows the same template as a
+structure that can be edited.
+
+**Data is entered once, in the model sheets.** The structure never repeats a number that the model holds.
 
 | Data | Where |
 |---|---|
-| Outage rate and repair time | columns `forced_outage_rate`, `mean_time_to_repair` (read today, but lost on the way: §4.2 point 7) |
+| Outage rate and repair time | generators columns `forced_outage_rate`, `mean_time_to_repair` |
 | Size of one unit inside a row | column `outage_unit_mw` *(new)*, optional |
 | Planned maintenance | `maintainable`, `maintenance_duration`, `maintenance_events`, `maintenance_pu` |
 | Fixed maintenance dates | rows in `RAGNAROK_MaintenanceSchedule`, optional |
 | Yearly and period limits | `global_constraints`, `e_sum_max`, `RAGNAROK_PeriodBudgets` |
+| Solver, carbon price, load shedding | the project's run settings, used by every stage |
 
-**By default the user makes two choices:** which stages to run, and a level.
+#### The schema
+
+```json
+{"version": 1, "enabled": true, "active": "c1",
+ "chains": [{
+   "id": "c1", "name": "Standard MT-ST with outages", "template": "standard",
+   "stages": [
+     {"id": "pasa", "kind": "adequacy", "label": "PASA", "settings": {"samples": 200, "seed": 42, "maintenance": "rule"}},
+     {"id": "mt",   "kind": "dispatch", "label": "MT",   "settings": {"stepHours": 3}},
+     {"id": "st",   "kind": "rolling",  "label": "ST",   "settings": {"window": "month", "lookaheadHours": 72}}],
+   "links": [
+     {"from": "pasa", "to": "mt", "quantity": "maintenance",   "method": "fixed"},
+     {"from": "pasa", "to": "st", "quantity": "maintenance",   "method": "fixed"},
+     {"from": "pasa", "to": "mt", "quantity": "outages",       "method": "average"},
+     {"from": "pasa", "to": "st", "quantity": "outages",       "method": "samples", "settings": {"count": 1}},
+     {"from": "mt",   "to": "st", "quantity": "yearly_limits", "method": "target",  "settings": {"band": 0.25}},
+     {"from": "mt",   "to": "st", "quantity": "storage_level", "method": "target",  "settings": {"band": 0.25, "minStorageHours": 48}},
+     {"from": "mt",   "to": "st", "quantity": "storage_start", "method": "fixed"}],
+   "loops": []}]}
+```
+
+**The order comes from the links.** A stage runs when all stages that feed it are done. The order in `stages` is only
+the order on screen. So two stages without a link between them can run side by side. One optional field sits on the chain
+itself: `gapWarnPct` (2), the gap above which the report warns.
+
+#### Stage kinds
+
+| `kind` | What it does | Settings (default) | Produces |
+|---|---|---|---|
+| `invest` (LT) | One LP, capacities free | `stepHours` (4), `multiYear` (false) | `capacities`, `yearly_limits`, `storage_level`, `storage_start`, all with prices |
+| `adequacy` (PASA) | Maintenance, outage samples, LOLE (§1.8, §1.9) | `samples` (200), `seed` (42), `maintenance` (`rule`, `milp`, `none`), `loleTarget` (3 h/yr), `defaultOutageRate` (0.05), `defaultRepairHours` (48) | `maintenance`, `outages`, `firm_capacity` |
+| `dispatch` (MT) | The whole year in one solve, capacities fixed | `stepHours` (3), `commitment` (`off`, `relaxed`, `full`) | `yearly_limits`, `storage_level`, `storage_start`; with prices unless `commitment` is `full` |
+| `rolling` (ST) | The year in windows | `stepHours` (1), `window` (`month`, `hours`), `windowHours` (168), `lookaheadHours` (72), `commitment` (`full`) | `yearly_limits`, `storage_level`, **without prices** |
+
+A kind can be used more than once. Example: a weekly `rolling` stage with 3 h steps, then a daily one with 1 h steps.
+PASA always works on hours.
+
+#### What can pass, and how
+
+The first method is the default.
+
+| `quantity` | Methods | May go to |
+|---|---|---|
+| `capacities` | `fixed`; `at_least` (a lower bound on each asset) | `fixed`: every kind. `at_least`: `invest` only |
+| `maintenance` | `fixed` | `invest`, `dispatch`, `rolling` |
+| `outages` | `average`, `samples` (`count`) | `average`: `invest`, `dispatch`, `rolling`. `samples`: `dispatch`, `rolling`. In the standard templates ST gets `samples` |
+| `yearly_limits` | `target` (`band`), `hard`, `price` | `dispatch`, `rolling` |
+| `storage_level` | `target` (`band`, `minStorageHours`), `hard`, `price` | `dispatch`, `rolling` |
+| `storage_start` | `fixed` | `dispatch`, `rolling` |
+| `firm_capacity` | `at_least` | `invest`, inside a loop |
+
+No link means nothing passes. A stage without a `yearly_limits` link treats limits as a plain run does today.
+
+#### Loops
+
+`{"link": {"from": "pasa", "to": "lt", "quantity": "firm_capacity"}, "maxRounds": 4, "toleranceMw": 1}`. A loop names
+the one link that goes backwards. It stops by the rules of §2.2. In the first version that link must be
+`firm_capacity`; a `maintenance` link from the same PASA to the same LT may go with it.
+
+#### What is checked
+
+The check runs on save, on preview and on submit, in one function. A structure that cannot run is **not saved**, and the
+message names the stage or link:
+
+| Problem | Message (example) |
+|---|---|
+| The source does not produce the quantity | "Link MT -> ST: a dispatch stage does not produce maintenance. It produces yearly_limits, storage_level, storage_start." |
+| `target` or `price` from a source without prices | "Link Week -> Day: target needs a price, and a rolling stage gives none. Use hard." |
+| Method or target kind not in the table above | "Link LT -> ST: at_least is only for invest stages." |
+| A circle without a loop | "LT -> PASA -> LT is a circle with no stop rule. Add a loop to the firm_capacity link." |
+| Two links bring the same quantity to one stage | "ST gets yearly_limits from LT and from MT. Keep one." |
+| Unknown or repeated stage id, unknown setting, value outside its range | names the field and the allowed values |
+| `invest` followed by a stage without its `capacities` | "ST runs after LT but has no capacities link, so it would use the old capacities." |
+| No stage that solves | "Add a dispatch, rolling or invest stage." |
+
+Checks that need the model run on preview and submit only: something to invest in, an outage rate when outages pass,
+load shedding on, and no refused mode (§8).
+
+#### Templates
+
+A template is a chain definition shipped with the app. The user picks **which stages** and **a level**, and gets a copy.
+After that it is an ordinary chain. Saving one's own chain under a name is the same as making a template for the project.
 
 | | Fast | **Standard** | Detailed |
 |---|---|---|---|
 | LT step | 6 h | 4 h | 3 h |
 | MT step | 6 h | 3 h | 2 h |
-| Outages in ST | average loss ($K=0$) | 1 sample | 10 samples |
+| Outages in ST | `average` | `samples`, 1 | `samples`, 10 |
 | Maintenance | rule | rule | small MILP, daily steps |
 | ST window | month + 3 days | month + 3 days | month + 7 days |
 | Unit commitment in ST | relaxed (LP) | as in the model | as in the model |
 | PASA to LT rounds | 1 | 4 | 4 |
 
-The numbers are first guesses. Steps a2 to c2 measure them on the test models, and then they are set.
+The numbers are first guesses. Steps a2 to c2 measure them, and then they are set. A template may change with an app
+update. A chain in a project does not: it is a copy. Each run also stores the whole definition it used.
 
-**Advanced** shows every setting per stage, filled in by the level. The block is `chainConfig` *(new)*, next to
-`rollingConfig`. It is saved with the project's run controls in `_app_state` and in scenario presets, so it needs no new
-storage.
+#### Where it is stored
 
-| Stage | Key | Unit | Standard | Meaning |
-|---|---|---|---|---|
-| all | `enabled` | - | false | Solve as a chain |
-| all | `stages` | - | `["mt","st"]` | Any of `lt`, `pasa`, `mt`, `st` |
-| all | `level` | - | `standard` | `fast`, `standard`, `detailed` |
-| LT | `lt.stepHours` | h | 4 | Block length |
-| LT | `lt.multiYear` | - | false | One year, or the model's investment periods (from step d) |
-| PASA | `pasa.loleTarget` | h/yr | 3 | $LOLE^{*}$ |
-| PASA | `pasa.defaultOutageRate`, `pasa.defaultRepairHours` | per unit, h | 0.05, 48 | Only for units with a blank cell |
-| PASA | `pasa.samples`, `pasa.seed` | - | 200, 42 | $N$ and the seed |
-| PASA | `pasa.dispatchSamples` | - | 1 | $K$; 0 = average loss |
-| PASA | `pasa.maintenance` | - | `rule` | `rule`, `milp` or `none` |
-| MT | `mt.stepHours`, `mt.periodUnit` | h, - | 3, `month` | Block length; unit in which plan and actual use are shown |
-| ST | `st.window` | - | `month` | `month` or `hours`, as in `rollingConfig` |
-| ST | `st.windowHours`, `st.lookaheadHours` | h | 168, 72 | Window length (`hours` only) and look-ahead |
-| ST | `st.relaxCommitment` | - | false | Solve unit commitment as an LP in ST |
-| Feedback | `feedback.maxRounds`, `feedback.toleranceMw` | -, MW | 4, 1 | Stop rules of §2.2 |
-| Feedback | `path.band`, `path.minStorageHours`, `gapWarnPct` | -, h, % | 0.25, 48, 2 | $\delta$; which storage gets a target; when to warn |
+| Place | Content |
+|---|---|
+| Project (`_app_state`) | key `ragnarok:chain:definition` *(new)*: the JSON above. Any `ragnarok:` key travels with the project, so this needs no new storage |
+| One run only | `options.chainConfig` *(new)* replaces the project's chain for that submit, as `options.controlSwitches` does |
+| `RAGNAROK_RunSettings` | two rows, `chain` (true/false) and `chainName`. The structure itself travels in `RAGNAROK_AppState` |
 
-I follow the proposal, with three small changes and one point to watch:
-
-- **The solver, its threads, the carbon price and load shedding are not repeated in the chain.** They stay in the
-  project's run settings. The same setting in two places would sooner or later differ. Advanced links to them.
-- **Outage rates are data, not a setting.** Only the fallback for blank cells is a setting.
-- **`mt.periodUnit` changes only the display.** The path can be read at any time, so MT needs no month or week (§1.6).
-- **A level may mean something else after an update.** So the project stores the level and only those values the user
-  changed, and each *run* stores every resolved value. An old run can always be repeated as it was.
-
-Outage samples need the PASA stage. Without it, ST uses the average loss if the columns are filled, and says so. So from
-step c2 the default stages become PASA, MT and ST, and a new chain sees outages without any extra choice. Plain runs do
-not change.
-
-A chain
-needs load shedding on, or it cannot tell a shortfall from a failed solve. The submit check refuses it otherwise.
-
-The sheet `RAGNAROK_RunSettings` gets one row per setting: `chain`, `chainStages` and `chainLevel` first, then the
-Advanced ones (`chainMtStepHours` and so on), blank where the level decides. Screen, sheet and MCP then offer the same
-list.
-
-The block must be added in each place that lists run options: `CONFIG_BLOCKS` (`backend/app/scenario_presets.py`),
-`_SCENARIO_OPTION_KEYS` and `SPECS` (`backend/app/run_settings.py`), `backend/app/run_options_reference.py`,
-`lib/results/scenarios.ts`, `features/scenario/buildRunPayload.ts`, and `docs/project-file.md`. The parity tests fail
-if one is missed.
+This is how the Control Panel module works today (`ragnarok:control-panel:rules`, `backend/app/control_panel/`), and the
+chain module copies that pattern.
 
 ### 3.4 Running one stage again
 
@@ -511,28 +574,46 @@ if one is missed.
 
 A re-run stage marks the stages after it as **out of date** until they are solved again.
 
-### 3.5 On screen
+### 3.5 The *Chain* tab
 
-- **Run settings:** a *Chain* section next to *Rolling*: the stages as a row of switches, the level, and *Advanced* closed.
-- **Queue:** one item per chain with its stage runs under it: waiting, running, done, flagged. ST samples fold into
-  one line ("ST 4 of 10"). Each stage has *Run again*.
-- **History:** runs of one chain folded under one line, with total cost, gap and LOLE.
-- **Analytics:** one *Chain* card: planned against actual path per limit and per long storage, the gap, the range over
-  outage samples, and the flags.
+A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/modules/chain/manifest.tsx` and
+`ChainView.tsx`, an entry in `modules/registry.ts`, `modules/types.ts`, `config/app_config.json` and `App.tsx`, and the
+id in `modules/registry.test.ts` and `backend/app/tab_modules.py`.
+
+| Area | What it shows |
+|---|---|
+| Top | Chain name, *New from template* (stages and level), *Solve as a chain* on/off, *Preview*, *Run* |
+| Middle, left to right | One card per stage in running order, with kind, step and the two or three main settings. *Add stage*, drag to move. Arrows are drawn from the links |
+| Below | The links as a table: from, to, quantity, method. The method is a menu that offers only what is valid for that pair |
+| Side | Every setting of the selected stage, link or loop, with unit and default |
+| Bottom | The check, live: errors by stage or link, and what Preview says (number of solves, rows per solve) |
+| *Last run* | Planned against actual path, gap, LOLE, range over outage samples, flags |
+
+The tab needs no graph library: the frontend has none, and cards in a row with drawn arrows are enough.
+
+Elsewhere: the Queue shows **one item per chain** with its stage runs under it (waiting, running, done, flagged), ST
+samples folded into one line ("ST 4 of 10"), and *Run again* per stage. History folds the runs of one chain under one
+line. The Settings tab only says that a chain is on and links to it. Hiding the tab does not switch the chain off, and
+the run notes say that a chain was used.
 
 ### 3.6 HTTP and MCP
 
 | Endpoint *(new)* | MCP tool *(new)* | Kind |
 |---|---|---|
-| `POST /api/chains/preview` | `preview_chain` | read: stages, resolved settings, number of solves, what would be refused |
-| `POST /api/chains` | `submit_chain` | write, `confirm=true` |
-| `GET /api/chains`, `GET /api/chains/{id}` | `list_chains`, `get_chain` | read: state, hand-offs, gap, flags |
-| `POST /api/chains/{id}/rerun` | `rerun_chain_stage` (`stage`, `sample`, `andAfter`) | write, `confirm=true` |
-| `POST /api/chains/{id}/cancel` | `cancel_chain` | write |
+| `GET /api/chain` | `get_chain_definition` | read: the project's chains, templates, and the tables of §3.3 as data |
+| `POST /api/chain/preview` | `preview_chain` | read: checks a definition; running order, number of solves, errors |
+| `POST /api/chain/set` | `set_chain_definition` | write, `confirm=true`; same check; open browsers update |
+| `POST /api/chain/submit` | `submit_chain` | write, `confirm=true` |
+| `GET /api/chain/runs`, `GET /api/chain/runs/{id}` | `list_chain_runs`, `get_chain_run` | read: state, hand-offs, gap, flags |
+| `POST /api/chain/runs/{id}/rerun` | `rerun_chain_stage` (`stage`, `sample`, `andAfter`) | write, `confirm=true` |
+| `POST /api/chain/runs/{id}/cancel` | `cancel_chain` | write |
+
+The definition is plain data, so an agent can build any structure the tab can. Browser and server use one check: the tab
+calls `preview`, and holds no second copy of the rules.
 
 Existing tools carry the rest: `describe_run_options(key="options.chainConfig")`, `set_run_settings`,
-`get_study_result(study="chain")`, `compare_runs`. Recipe for the tool catalogue: `preview_chain -> submit_chain ->
-submit_chain(confirm=true) -> get_chain -> get_study_result`.
+`get_study_result(study="chain")`, `compare_runs`. Recipe for the tool catalogue: `get_chain_definition ->
+preview_chain -> set_chain_definition(confirm=true) -> submit_chain(confirm=true) -> get_chain_run`.
 
 `backend/tests/test_mcp_coverage.py` already fails when an endpoint, run option or study has no tool. So MCP support
 ships in the same step as each feature.
@@ -545,7 +626,7 @@ ships in the same step as each feature.
 
 | Need | Exists | Missing |
 |---|---|---|
-| Windows with look-ahead | `optimize_month_windows`, `optimize_with_rolling_horizon` | one loop for both kinds that stops on a failed window |
+| Windows with look-ahead | `optimize_windows` (both kinds, stops at a failed window; step 0) | a replaceable solve per window (§6) |
 | Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits` | following a path instead of hours |
 | Storage target at a window's end | `terminal_soc_hook`, last window only | every window, from a path |
 | Coarse time steps | `network_ops.temporal_cluster` | a call inside a run; today it rewrites the workbook |
@@ -562,7 +643,8 @@ which refuses extendable assets.
 
 ### 4.2 What today's runs get wrong
 
-All of these were read in the code, not measured in a run.
+Points 4, 5, 7 and 8 are **fixed in step 0**. They were reproduced first, and the numbers are from those runs. The others
+were read in the code and stay open.
 
 **1. A yearly limit under rolling is kept, but badly spread.** The limit itself is safe:
 `carry_whole_run_limits` (`backend/app/constraints/period_budgets.py:268`) tracks CO2 caps and energy sums over the
@@ -597,27 +679,26 @@ inflow. Rolling without look-ahead empties it in window 1, because water looks f
 diesel: 2,300,000. The best plan holds the water for window 2: **600,000**. An end target in the last window cannot
 help, because the water is already gone.
 
-**4. The automatic end-of-run penalty can shed load.** `auto_terminal_penalty` (`rolling.py:178`) is twice the dearest
-generator cost. With load shedding on, the shedding generators are in that table (`network/__init__.py:566`). The
-penalty becomes $2 \times VOLL$, so the last window prefers to cut load over ending with low storage. The function's
-own text promises the opposite. It also does not see the carbon price, which is an objective term, not a marginal
-cost.
+**4. The automatic end-of-run penalty could shed load. Fixed.** `auto_terminal_penalty` was twice the dearest generator
+cost, and the load-shedding generators counted as generators. So the penalty was $2 \times VOLL$. In a 12 h example that
+lacks 60 MWh, the run shed 260 MWh to refill the storage. Now it is
+$\min(2 \times \text{dearest real cost},\ 0.9\,\eta\,VOLL)$, with the carbon price in the cost, and the run sheds 60 MWh.
 
-**5. Maintenance under rolling repeats in every window.** PyPSA sets "number of starts = `maintenance_events`" for each
-solve, and rolling solves each window. A unit with one outage a year gets one per window. A window shorter than the
-outage is infeasible. Neither `_rolling_unsupported` nor the model check refuses this.
+**5. Maintenance under rolling repeated in every window. Refused now.** PyPSA sets "number of starts =
+`maintenance_events`" for each solve. One 3 h outage became 9 h over three windows. The run now stops with a message that
+points to *Relax maintenance*. Step c1 gives the real answer, a fixed schedule.
 
 **6. PASA-style maintenance goes nowhere.** `build_convergence` places the outages and uses them in its own sampling.
 The result holds only unit, start and weeks, for display (`convergence.py:578`). No dispatch run ever sees it.
 
-**7. Outage rates per unit are dropped.** The adequacy studies read `forced_outage_rate` and `mean_time_to_repair`
-from `network.generators` (`outage_mc.py:393`, `elcc.py:315`, `convergence.py:500`). The network build keeps PyPSA's
-own columns only (`network/__init__.py:193`), so these never arrive and every unit gets the global rate. The reserves
-module met the same problem and reads the sheet itself (`reserves.py:258`).
+**7. Outage rates per unit were dropped. Fixed.** The network build keeps PyPSA's own columns only, so
+`forced_outage_rate` and `mean_time_to_repair` never reached the adequacy studies, and every unit got the global rate.
+`unit_outage_rates` (`backend/app/adequacy/outage_rates.py`) now reads them from the sheet for all three studies. A stated
+0 means "never fails". A value that cannot be a rate is named in the run notes.
 
-**8. A failed window does not stop a rolling run.** Both loops log a warning and go on (`rolling.py:169`, and PyPSA's
-own). The next window starts from a storage level that was never solved. The run ends as "warning" only if load is
-visibly unserved.
+**8. A failed window did not stop a rolling run. Fixed.** Both loops logged a warning and went on from a storage level
+that was never solved. `optimize_windows` (`backend/pypsa/rolling.py`) now stops there, keeps the earlier windows, and
+names the failed one. If the first window fails, the run is an error.
 
 **9. Nothing links runs.** Sizing with one run and dispatching with another means copying capacities by hand.
 
@@ -625,21 +706,20 @@ visibly unserved.
 
 ## 5. Build order
 
-I confirm the proposed order: bottom-up, single year first. Two changes:
-
-- **A step 0 first.** Points 4, 5, 7 and 8 above are wrong today and would also spoil the chain's results.
-- **Step (a) is split.** First the path rule in a single run, then the linked runs. The rule can be proven without any
-  queue work.
+Bottom-up, single year first, after a step 0 with repairs. The composable structure changes the order little: the
+definition comes with the first linked run (a2), the tab right after it (a3), and each later step adds a stage kind or a
+method to both.
 
 | Step | What the user gets | Needs |
 |---|---|---|
-| **0** Repairs | Rolling and adequacy results that can be trusted | - |
-| **a1** Path rule | A rolling run that follows a plan for limits and storage | 0 |
-| **a2** MT to ST | One click: yearly plan, then hourly run, with the gap | a1 |
-| **b** LT first | Investment on coarse steps, checked hour by hour | a2 |
-| **c1** PASA maintenance | Maintenance that the dispatch obeys | a2 |
+| **0** Repairs **(done)** | Rolling and adequacy results that can be trusted | - |
+| **a1** Path rule | A rolling run that follows a plan for limits and storage, by `target`, `hard` or `price` | 0 |
+| **a2** Definition and MT to ST | A chain as data (kinds `dispatch`, `rolling`), checked, run and read through MCP, with the gap | a1 |
+| **a3** The tab | Compose, check and run it on screen; templates | a2 |
+| **b** LT first | Kind `invest`: investment on coarse steps, checked hour by hour | a2 |
+| **c1** PASA maintenance | Kind `adequacy`: maintenance that the dispatch obeys | a2 |
 | **c2** Outages in ST | Dispatch and prices that see units fail, with a range | c1 |
-| **c3** LT and PASA loop | A build that meets a reliability target | b, c1 |
+| **c3** Loops | `loops` with stop rules: a build that meets a reliability target | b, c1 |
 | **d** Multi-year | A pathway with each year run hourly | b |
 | **e** Faster ST | Same answers, less time (§6) | a2 |
 
@@ -658,14 +738,13 @@ the captured baseline. A later change that makes it worse fails the test.
 
 ### 5.2 Steps in detail
 
-**Step 0: repairs**
+**Step 0: repairs (done)**
 
 | | |
 |---|---|
-| Files | `backend/pypsa/rolling.py`, `backend/pypsa/results/__init__.py`, `backend/app/adequacy/{outage_mc,elcc,convergence}.py` |
-| Work | Leave shedding out of the automatic penalty and cap it below VOLL. Refuse `maintainable` under rolling. Read outage columns from the sheet. One window loop for months and hours, which stops at a failed window |
-| Tests | Last window keeps load before storage. `maintainable` + rolling gives a 400. Two units with different outage rates give different results. A window made infeasible on purpose is named, and no later window is solved |
-| Check | Existing rolling results unchanged, except in the four cases above |
+| Files | `backend/pypsa/rolling.py`, `backend/pypsa/results/__init__.py`, `backend/app/adequacy/{outage_rates,outage_mc,elcc,convergence,hooks}.py` |
+| Work | Points 4, 5, 7 and 8 of §4.2 |
+| Tests | `test_rolling_horizon.py`, `test_outage_rates.py`. The window loop gives the same result as PyPSA's own on a model with ramps and storage |
 
 **Step a1: path rule**
 
@@ -673,18 +752,27 @@ the captured baseline. A later change that makes it worse fails the test.
 |---|---|
 | Files | `backend/pypsa/chain/` *(new)*: `handoff.py`, `paths.py`, `stages.py`. `backend/app/chain/hooks.py` *(new)*. `constraints/period_budgets.py`: a path on `Budget`, used in `window_rhs`. `custom_constraints.py`: plain energy caps become budgets |
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`. A row per day, linear in between. The rules of §1.6 and §1.7 as a `constraints` hook, which already runs once per window |
-| Tests | Models A and B, exact. $\delta = 0$ and a very large $\delta$ behave as price and bound. A straight path gives today's result when no window departs from it |
+| Tests | Models A and B, exact. All three methods on model A: `hard` and `target` give 700,000, and `price` is shown for a price where it drifts. A straight path gives today's result when no window departs from it |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` |
 | Check | S in windows, with the path taken from its own full solve. The gap should be close to the solver tolerance |
 
-**Step a2: MT to ST**
+**Step a2: the definition, and MT to ST**
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/chain/coordinator.py`, `backend/app/chain/report.py`, `routers/chains.py`, `backend/mcp/tools_chain.py` *(all new)*. `main.py` (chain item with child entries, status `waiting`), `run_store.py` (tag), the settings places of §3.3, the four views of §3.5 |
+| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/app/chain/templates.py`, `backend/app/chain/coordinator.py`, `backend/app/chain/report.py`, `routers/chain.py`, `backend/mcp/tools_chain.py` *(all new)*. `main.py` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run_options_reference.py`, Queue and History (one item per chain) |
 | Work | Read paths and prices from the solved MT network in a `study` hook. Build the ST model in the worker. Report the gap |
-| Tests | Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps `chainConfig` after save and open |
+| Tests | One test per row of the check table in §3.3. Every template passes the check. A kind that is not built yet is refused as such. Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps its chains after save and open |
 | Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h |
+
+**Step a3: the tab**
+
+| | |
+|---|---|
+| Files | `src/modules/chain/` *(new)*, `modules/registry.ts`, `modules/types.ts`, `config/app_config.json`, `App.tsx`, `lib/api/chain.ts` *(new)*, `docs/module.md` |
+| Work | §3.5. The kinds and methods come from `GET /api/chain`, so later steps appear in the tab without new screens |
+| Tests | Template to structure and back without change. Errors shown at the right card. A change through MCP shows up in an open tab |
+| Check | In the browser: build MT to ST from a template, change `target` to `hard`, run, read the gap |
 
 **Step b: LT to MT and ST**
 
@@ -740,7 +828,7 @@ step d, because one LT then serves several PASA runs.
 
 ## 6. How a later heuristic step plugs into ST
 
-Step 0 leaves one window loop, with one call that solves one window. That call becomes a replaceable function:
+Step 0 left one window loop (`optimize_windows`), with one call that solves one window. That call becomes a replaceable function:
 
 ```
 solve_window(network, snapshots, kwargs) -> status      # default: network.optimize
@@ -773,30 +861,29 @@ For an LP this is **exact**: the final answer is optimal for a looser problem an
 a zero price, so nodal prices stay right. The list of active lines carries to the next window.
 
 The chain helps both ideas. MT shows which units and lines matter, and small windows keep each repeat cheap. Both need
-a switch in `chainConfig.st`, off by default, and a test against the full window problem.
+a setting on the `rolling` stage, off by default, and a test against the full window problem.
 
 ---
 
-## 7. Decisions for the user
+## 7. Decisions
 
-**Already decided by the user:** forced outages are part of the dispatch, and the chain extends the PyPSA layer.
+All recommendations were confirmed by the user on 2026-12-16. Most of them are now **defaults that the structure can
+change**, not rules.
 
-| | Question | Recommendation | Why |
-|---|---|---|---|
-| **D1** | Build order: step 0 first, then a, b, c, d? | **Yes** | Step 0 is small and repairs results that are wrong now |
-| **D2** | How does ST take MT's plan: hard, target, or price? | **Target with two prices**, $\delta = 0.25$ | Hard caps turn MT's coarse errors into shed load. A pure price can drift far from the plan |
-| **D3** | Default ST window | **One month + 3 days look-ahead** | Fits monthly limits. A week is faster with unit commitment, and is one setting away |
-| **D4** | Which loops run by themselves? | **Only PASA to LT**, at most 4 rounds | The others have no clear end yet. They are flagged and offered |
-| **D5** | Forced outages: how many samples in ST, and what does MT get? | **1 in standard, 10 in detailed. MT gets the average loss, not the sample** | Each sample is a full ST run. With a sample, MT would know August's failures in January (§1.9) |
-| **D6** | Reliability target | **3 h/yr, editable** | A common value, but the right one is a policy choice for the system studied. Please confirm for yours |
-| **D7** | Maintenance: rule or small MILP? | **Rule, with the MILP in detailed** | Both work on daily steps with one bus. Step c1 measures the difference |
-| **D8** | How does a chain look in the Queue? | **One item, with its stage runs under it** | As proposed. Each stage can still be opened, repeated and compared |
-| **D9** | Should a chain replace plain runs as the default? | **No** | Small models are better solved at once. Suggest the chain when a model is large |
-| **D10** | Keep `run_two_stage`? | **Yes, for now** | It is exact in time. Review after step b |
-| **D11** | "Upgrade PyPSA": which meaning? | **Extend our layer in `backend/pypsa/`, leave the PyPSA package as it is** | 1.4.0 is already the newest release. Changing PyPSA's own source (a fork) would mean redoing our changes at every release. If you meant a fork, or offering the chain to the PyPSA project, please say so: §3.1 changes |
-| **D12** | Inputs: two choices (stages, level) with the rest under Advanced? | **Yes**, with the changes in §3.3 | Few questions at the start, nothing hidden |
-
-D1, D2, D4, D6, D11 and D12 are needed before the work starts, D5 before step c2. The others can follow the recommendation and be changed later.
+| | Decided | Can be changed at |
+|---|---|---|
+| **D1** | Step 0 first, then a, b, c, d | - |
+| **D2** | ST takes MT's plan as a target with two prices, $\delta = 0.25$ | method and `band` of each link |
+| **D3** | ST window: one month + 3 days look-ahead | `rolling` stage |
+| **D4** | Only PASA to LT repeats by itself, at most 4 rounds | `loops` |
+| **D5** | Outages: 1 sample in standard, 10 in detailed; MT gets the average | `outages` links |
+| **D6** | LOLE target 3 h/yr. A policy value: check it for the system studied | `adequacy` stage |
+| **D7** | Maintenance by rule; small MILP in detailed | `adequacy` stage |
+| **D8** | One Queue item per chain, stage runs under it | - |
+| **D9** | Plain runs stay the default. A chain is switched on | *Solve as a chain* |
+| **D10** | `run_two_stage` stays. Review after step b | - |
+| **D11** | Extend `backend/pypsa/`, leave the PyPSA package as it is | - |
+| **D12** | Two choices to start (stages, level), the rest in the tab | - |
 
 ---
 
@@ -817,6 +904,7 @@ D1, D2, D4, D6, D11 and D12 are needed before the work starts, D5 before step c2
 | One weather year | LT and PASA trust one year | Not solved by the chain. Said in the report |
 | Wrong sign or weight on a dual | Storage behaves backwards | A hand-made test before anything uses the value (step a2) |
 | More files per study | Disk use | Base model stored once per chain. MT and LT files are small |
+| A free structure allows bad ideas (a hard path from a coarse stage, a chain without PASA) | Valid, but a poor answer | Errors only for what cannot run. Poor choices get a warning in Preview, and the gap shows the price |
 | Two rules for one limit | Same limit, different result | Step a1 moves plain energy caps to one rule. Complex DSL lines keep the hour share, and the run says so |
 
 Not supported in the first version, and refused with a clear message: stochastic scenarios, security-constrained runs,
@@ -829,4 +917,4 @@ power-flow mode and sampled blocks inside a chain.
 - `CLAUDE.md` points to `docs/ALGORITHM.md` and `docs/HANDBOOK.md`. Neither exists in the repository. The equations here
   stay in this file until there is a place for them.
 - `docs/backend.md` §7.2 says rolling has no end-of-run storage option and does not mention monthly windows. Both
-  exist. It should be corrected in step 0.
+  exist. Corrected in step 0.
