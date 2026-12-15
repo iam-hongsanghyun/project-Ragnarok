@@ -3,12 +3,15 @@
 Status: **design, for approval. Nothing here is built yet.** Written 2026-12-16 against commit `78f2bd2`, PyPSA 1.4.0.
 Names marked *(new)* do not exist. Every other function, file and option named here exists today.
 
+Revised 2026-12-16 after two choices by the user: forced outages go into the dispatch (§1.9), and the chain extends
+the PyPSA layer (§3.1). §3.3 has a proposal for the inputs that the user has not confirmed yet.
+
 The goal is one structure that links four kinds of run, as PLEXOS chains its phases:
 
 | Stage | Question it answers |
 |---|---|
 | **LT** (long term) | What to build? |
-| **PASA** (adequacy) | Is that enough, and when do units go out for maintenance? |
+| **PASA** (adequacy) | Is that enough, when do units go out for maintenance, and which random outages may hit? |
 | **MT** (medium term) | How to spread yearly fuel, CO2 and stored water over the year? |
 | **ST** (short term) | How does the system run, hour by hour? |
 
@@ -16,9 +19,9 @@ PyPSA has no such chain. Ragnarok has most of the parts, but nothing passes resu
 
 **The design in six lines**
 
-1. Each stage is an ordinary Ragnarok run: one queue item, one stored run.
+1. Each stage is a solve of a PyPSA network, stored as an ordinary Ragnarok run. The Queue shows one item per chain.
 2. A stage hands over a small table of numbers (the *hand-off*). The next stage gets them as visible workbook rows.
-3. Capacities and maintenance pass as fixed values.
+3. Capacities, maintenance and sampled forced outages pass as fixed values.
 4. Yearly limits and storage pass as a **path over the year plus a price**, not as separate monthly caps.
 5. A later stage never silently breaks a limit. It reports a deviation, and only PASA can send LT back to work.
 6. Every chain reports its cost gap against a lower bound that the chain has already computed.
@@ -32,10 +35,11 @@ PyPSA has no such chain. Ragnarok has most of the parts, but nothing passes resu
 | | LT | PASA | MT | ST |
 |---|---|---|---|---|
 | Horizon | 1 year, later many | 1 year | 1 year | 1 year |
-| Time step | 3 to 6 h block means | 1 h, no optimisation | 2 to 6 h block means, in time order | 1 h |
+| Time step | 3 to 6 h block means | 1 h; days for maintenance | 2 to 6 h block means, in time order | 1 h |
 | Solved as | one LP | Monte Carlo + placement rule | one LP | windows (month or week + look-ahead), LP or MILP |
 | Capacities | **decided** | fixed | fixed | fixed |
 | Maintenance | none, then PASA's | **decided** | fixed | fixed |
+| Forced outages | average loss | **sampled** (200 years) | average loss | sampled: 1 or more of PASA's years |
 | Yearly limits | exact | not used | **exact, priced** | follow MT's path |
 | Long storage | cyclic year | simple dispatch | **cyclic year, priced** | follow MT's path |
 | Unit commitment | off | off | off | on if the model has it |
@@ -59,7 +63,9 @@ The coarse stages must use **block means in time order** (`temporal_cluster`, me
 | $p_{g,t}$ | output of generator $g$ | MW |
 | $\bar a_{g,t}$ | availability `p_max_pu` | per unit |
 | $m_{g,t}$, $\mu_g$ | 1 during maintenance; share of capacity lost | 0/1, per unit |
-| $f_g$ | forced outage rate | per unit |
+| $f_g$, $\tau_g$ | forced outage rate; mean time to repair | per unit, h |
+| $n$, $N$; $k$, $K$ | an outage sample of PASA, and their number; the same for samples dispatched in ST | - |
+| $x^{n}_{g,t}$ | share of unit $g$ that is up in sample $n$ | 0 to 1 |
 | $b$, $B_b$ | a yearly limit, and its total | -, MWh or tCO2 |
 | $a_{g,b}$ | what 1 MWh of $g$ uses of limit $b$ (1, or $e_{c(g)}/\eta_g$) | MWh/MWh or tCO2/MWh |
 | $\hat A_b(t)$ | planned cumulative use of $b$ up to $t$ | MWh or tCO2 |
@@ -77,6 +83,8 @@ The coarse stages must use **block means in time order** (`temporal_cluster`, me
 |---|---|---|---|---|---|
 | Capacities $\hat P_i$ | MW, MWh | LT | PASA, MT, ST | **fixed value**, not extendable | cells `p_nom` / `s_nom` / `e_nom` and `*_extendable = false` |
 | Maintenance $m_{g,t}$ | start, end, per unit | PASA | LT (repeat), MT, ST | **fixed derating** of `p_max_pu` | sheet `RAGNAROK_MaintenanceSchedule` *(new)* |
+| Forced outages $x^k_{g,t}$, $K$ samples | start, end, share out | PASA | ST | **fixed derating** of `p_max_pu`, one ST run per sample | sheet `RAGNAROK_OutageSamples` *(new)* |
+| Average outage loss $f_g$ | per unit | outage columns | LT, MT | **fixed derating** by $1-f_g$ | same columns |
 | Firm-capacity need $R$ | MW accredited | PASA | LT (repeat) | **lower bound** | a constraint from the chain module |
 | Use of yearly limits $\hat A_b(t)$, $\lambda_b$ | MWh or tCO2, currency per unit | MT | ST | **target with two prices**; the yearly total stays a hard bound | sheet `RAGNAROK_ChainPaths` *(new)* |
 | Storage level $\hat E_s(t)$, $v_s(t)$ | MWh, currency/MWh | MT | ST | **target with two prices** | same sheet |
@@ -102,14 +110,18 @@ ASCII: `P[i] = P_hat[i]` for every extendable asset i.
 
 ### 1.5 Maintenance and outages: a fixed derating
 
-$$ \bar a'_{g,t} = \bar a_{g,t}\,(1 - \mu_g\, m_{g,t})\,(1 - f_g) $$
+$$ \bar a'_{g,t} = \bar a_{g,t}\,(1 - \mu_g\, m_{g,t})\; y_{g,t}, \qquad
+   y_{g,t} = \begin{cases} 1 - f_g & \text{LT, MT (average loss)} \\ x^{k}_{g,t} & \text{ST, sample } k \end{cases} $$
 
-ASCII: `a'[g,t] = p_max_pu[g,t] * (1 - mu[g]*m[g,t]) * (1 - f[g])`.
+ASCII: `a'[g,t] = p_max_pu[g,t] * (1 - mu[g]*m[g,t]) * y[g,t]; y = 1 - f[g] in LT and MT; y = x_k[g,t] in ST`.
 
-- The factor $(1-f_g)$ is optional (decision D5). It is the expected loss from random outages. PASA never uses it,
-  because PASA samples the outages themselves.
+- The two are never applied together. A sample already contains the outages that $f_g$ stands for.
 - The receiving run sets `maintainable = false`, so PyPSA does not plan the same outage again.
-- `p_min_pu` is capped at the new `p_max_pu`. Otherwise a must-run unit in maintenance makes the window infeasible.
+- `p_min_pu` is multiplied by the same factor. Otherwise a must-run unit in maintenance makes the window infeasible.
+- **Ramp limits need care.** If a unit trips at $t$, a ramp-down limit forces PyPSA to lower the unit *before* $t$, as
+  if the trip were known. In a small test (100 MW unit, 20 %/h) this raised the cost from 72,600 to 110,600. So the
+  chain leaves `ramp_limit_down` blank in the first hour of each outage. PyPSA accepts that attribute as a series, and
+  ignores blanks. The ramp-up limit stays: after a repair the unit climbs at its normal rate.
 - On block means, $m_{g,t}$ is the share of the block that is out, between 0 and 1.
 
 ### 1.6 Yearly limits: a path and two prices
@@ -168,14 +180,49 @@ Ending a window short costs a bit more than the water value. Ending it with extr
 - Only long storage gets a target: at least 48 h of energy at full power, or any natural inflow. Batteries follow the
   look-ahead. A coarse MT would give them a wrong path.
 
-### 1.8 PASA
+### 1.8 PASA: maintenance first, then outages
 
-PASA runs on hourly data and solves no LP. It uses LT's capacities and does two things.
+PASA does three things, in this order: place maintenance, sample forced outages, measure adequacy. It uses LT's
+capacities. With the default rule it solves no LP.
 
-**Maintenance.** `place_maintenance` (`backend/app/adequacy/convergence.py:337`) takes units largest first. It puts
-each into the window where the peak of net load, plus units already out, is lowest.
+**Step 1: place maintenance on a coarse problem.** The aim is to level the reserve: put outages where the system has
+most room. Days are enough for this. $D$ is the number of days, $NL_d$ the highest net load of day $d$ (MW: load minus
+wind and solar), and $\sigma_{g,d}$ is 1 when an outage of unit $g$ starts on day $d$. $L_g$ is its length (days) and
+$n_g$ the number of outages in the year:
 
-**Adequacy.** With $N$ outage samples and available power $G_{n,t}$ (MW, storage included), and load $L_t$ (MW):
+$$ \min Z \quad \text{s.t.} \quad NL_d + \sum_g \mu_g P_g\, m_{g,d} \le Z, \qquad
+   m_{g,d} = \sum_{d'=d-L_g+1}^{d} \sigma_{g,d'}, \qquad \sum_d \sigma_{g,d} = n_g, \qquad m_{g,d} \le 1 $$
+
+ASCII: `min Z; NL[d] + sum_g mu[g]*P[g]*m[g,d] <= Z; m[g,d] = starts in the last L[g] days; sum_d start[g,d] = n[g]`.
+
+$Z$ (MW) is the highest stress of the year. A start is allowed only if the whole outage fits in the year.
+`place_maintenance` (`backend/app/adequacy/convergence.py:337`) already solves this by a rule: largest unit first, each
+into the window with the lowest peak.
+
+*Can today's maintenance feature do it?* Only in part. There are two features, and neither is enough:
+
+| | PyPSA's `maintainable` in a solve | `place_maintenance` in the convergence study |
+|---|---|---|
+| Decides by | total cost | lowest peak of net load |
+| Unit data | length, number and share, per unit | **one length for all units**, one outage each, always the full unit |
+| Which units | the ones marked `maintainable` | all thermal units, or chosen carriers |
+| Links and processes | yes | no |
+| Problem | a binary per unit and snapshot: a MILP, refused with Force-LP | a loop, about 2 s for 100 units at hourly steps |
+| Schedule is kept | yes: `generators_t.maintenance`, and `segments` from `build_maintenance` | start and weeks, for display only |
+| Reaches another run | **no** | **no** |
+
+So the chain needs: per-unit length, number and share in the rule, read from the columns that `set_maintenance` already
+writes; daily steps; a gap between two outages of one unit; links; a second pass that moves one unit at a time until
+$Z$ stops falling; and the hand-off sheet. Rows that the user typed into the sheet are kept, and PASA plans around them.
+
+The same small problem can be solved exactly as a one-bus PyPSA network with daily steps, `maintainable` units and $Z$
+as an extra variable. That is the check for the rule, and an Advanced choice. The fixed schedule keeps MT an LP. ST is
+an LP too, unless the model has `committable` units.
+
+**Step 2: sample forced outages.** See §1.9.
+
+**Step 3: measure adequacy.** With $N$ outage samples and available power $G_{n,t}$ (MW, storage included), and load
+$L_t$ (MW):
 
 $$ LOLE = \frac{8760}{H(T)}\sum_t w_t\,\frac{1}{N}\sum_{n=1}^{N} \mathbb 1[G_{n,t} < L_t] \quad [\text{h/yr}], \qquad
    \Delta R = \min\{x \ge 0 : LOLE(G + x) \le LOLE^{*}\} \quad [\text{MW}] $$
@@ -185,6 +232,78 @@ ASCII: `LOLE = 8760/H * sum_t w[t] * share of samples with G < L; dR = smallest 
 `compute_adequacy` gives LOLE. `_elcc_for_carrier` already searches for a firm MW amount by bisection, and the same
 search gives $\Delta R$. Storage goes through `storage_dispatch`. PASA sees the system as **one bus**, as the adequacy
 module does today, so it cannot see a shortfall behind a line. ST can.
+
+### 1.9 Forced outages in the dispatch
+
+Today forced outages only feed LOLE and EUE after a solve. Dispatch and prices never see a unit fail. In the chain,
+PASA hands whole outage years to ST.
+
+**Drawing.** The two-state model of `sample_outage_masks` stays. With step $w_t$:
+
+$$ p^{rep}_g = \min(1, w_t/\tau_g), \qquad p^{fail}_g = p^{rep}_g\,\frac{f_g}{1-f_g} $$
+
+ASCII: `p_rep = min(1, dt/MTTR); p_fail = p_rep * f/(1-f)` (chance per step of being repaired, and of failing).
+If `p_fail` goes above 1, the code scales both down, which keeps the long-run rate at $f_g$.
+
+It always runs on hours, also when LT and MT use blocks. Three things are added:
+
+- **Own random stream per unit and sample**, from the seed, the sample number and the unit's name. Then one sample can
+  be drawn again alone, and adding a unit does not change the outages of the others. LT rounds can be compared fairly.
+  Today one stream serves the whole draw.
+- **Unit size.** A row of 5,000 MW that stands for ten units must not fail as one. A new optional column
+  `outage_unit_mw` gives the size. The row then has $\max(1, \text{round}(P_g/\text{size}))$ units that fail
+  independently, and $x_{g,t}$ is the share that is up. Blank means one unit. PASA warns if one unit is above 10 % of
+  peak load.
+- **Links**, when their outage rate is filled in. The app's general rate still applies only to dispatchable generators.
+
+**How many samples are dispatched.** PASA draws $N = 200$, because that costs seconds. ST dispatches only $K$ of them,
+because each one is a full ST run.
+
+| $K$ | Choice of samples | What it is good for |
+|---|---|---|
+| 0 | none: ST uses $1-f_g$ as well | Fast runs. No outage ever happens, so no price spikes |
+| **1** (standard) | the sample in the middle of the ranking | One realistic year for dispatch and prices. **An example, not an average** |
+| **10** (detailed) | the ranking cut into 10 equal groups, one drawn at random from each | Averages and a range |
+
+Samples are ranked by unserved energy in PASA's one-bus test, and then by the smallest reserve margin. Because the
+groups are equal, the plain mean over the $K$ runs is a fair estimate of the mean over all years:
+
+$$ \bar X = \frac1K \sum_{k=1}^{K} X_k, \qquad SE \approx \frac{s_X}{\sqrt K} $$
+
+ASCII: `mean = sum(X_k)/K; SE ~ s/sqrt(K)`. $X$ is any result (cost, CO2, price), $s_X$ its standard deviation over the
+runs. The grouping makes the true error smaller than this, as a rule.
+
+**How results are shown.**
+
+- **Yearly figures** (cost, CO2, generation, shed load, average price): mean, SE, lowest and highest. With 10 runs we
+  do not show P5 or P95: there is too little data for them.
+- **Prices:** mean per hour, and the band of the price duration curve over the runs.
+- **Hourly views** (dispatch, flows, storage) always show **one** run: the one with cost nearest the mean. An average of
+  ten dispatches is not a dispatch that can happen.
+- **LOLE and EUE** always come from PASA's 200 samples, never from the 1 or 10 in ST.
+
+**MT gets the average, not a sample. Here I depart from the request**, which was to hand samples to MT and ST.
+
+- MT solves the whole year at once. Given a sample, it would know in January which unit fails in August, and would save
+  water and gas for it. That is knowledge no operator has.
+- With the average, one MT serves all samples. Otherwise each sample needs its own MT.
+
+ST still knows the outages inside its own window, so a month window sees a trip up to a month ahead. Weekly or daily
+windows reduce this. It is stated in the report.
+
+**Run time.** $T$ is a stage's solve time and $c$ how many solves the Queue runs side by side:
+
+$$ T_{chain} = T_{LT} + T_{PASA} + T_{MT} + \lceil K/c \rceil\; T_{ST}(c) $$
+
+ASCII: `T_chain = T_LT + T_PASA + T_MT + ceil(K/c) * T_ST(c)`.
+
+- Drawing is cheap. Measured here with today's sampler: 200 years, hourly, take 1.7 s for 100 units and 5.5 s for 300.
+  Memory is the limit (526 MB for 300 units), so PASA draws in batches and keeps only the ranking.
+- $K = 10$ costs ten ST runs. $T_{ST}(c)$ grows with $c$, as the solves share the cores. So the gain from running side
+  by side must be measured (step c2).
+- LT and MT stay single runs, whatever $K$ is.
+- Disk: only the run shown in the hourly views is kept in full. The others leave their yearly figures and hourly prices.
+  They can be made again exactly, because the sheet and the seed are stored.
 
 ---
 
@@ -245,9 +364,14 @@ The bound holds only if all of this is true. The report checks each point and ot
 
 - the coarse stage uses means, not samples or every n-th hour;
 - it has no unit commitment and no maintenance (round 0, which is why $R^{(0)} = 0$);
+- no unit has a must-run level. An outage also lifts that level, which can make a year cheaper;
 - costs and efficiencies are constant inside each block, since a mean of products is not a product of means;
 - standing losses are negligible inside a block;
 - both stages were solved to optimality, up to the solver tolerance.
+
+**With outages** the bound still holds. The average of $N$ feasible outage years is feasible for the average
+availability, so the derated LT cost is not above the *expected* full-solve cost. $C_{chain}$ is then the mean over the
+$K$ ST runs and carries its SE. With $K = 1$ the gap is only an example, and the report says so.
 
 The gap is an **upper limit** on what the chain loses. Part of it is only coarse time steps, which no chain can avoid.
 When a maintenance or adequacy rule is active, the gap also contains the cost of that rule, and the report says so.
@@ -256,16 +380,36 @@ When a maintenance or adequacy rule is active, the gap also contains the cost of
 
 ## 3. Storage, settings, screen and MCP
 
-### 3.1 One chain, linked runs
+### 3.1 Where it lives: an extension of the PyPSA layer
+
+The chain is built in `backend/pypsa/`, on PyPSA's own objects. It is not a second engine beside it.
+
+| Layer | What is there | Knows about |
+|---|---|---|
+| `backend/pypsa/chain/` *(new)* | one function per stage, the hand-offs, the path rule, and `optimize_chain(n, stages, config)` | `pypsa.Network` only |
+| `backend/pypsa/reliability.py` *(new)* | the number work that PASA needs, moved from `backend/app/adequacy/`: `sample_outage_masks`, `place_maintenance`, `storage_dispatch`, `compute_adequacy`. The study modules import it from there | arrays and `pypsa.Network` |
+| `backend/app/chain/` *(new)* | settings, queue, stored runs, report, HTTP | the app |
+
+- Every solve is PyPSA's own call: `n.optimize(...)`, with the path rule in `extra_functionality`, `n.cluster.temporal`
+  for blocks, `p_max_pu` for outages. There is no new solver interface and no changed PyPSA source.
+- A hand-off is written back as normal PyPSA attributes where one exists (`p_nom`, `p_max_pu`, `ramp_limit_down`,
+  `state_of_charge_initial`). Only the paths need their own table.
+- `optimize_chain` runs all stages in one process, the way PyPSA's `optimize_with_rolling_horizon` does. Tests and
+  notebooks use it. The app calls the same stage functions, one run at a time, so a stage can be stopped, stored and
+  repeated. A test checks that both ways give the same cost.
+- The core run code must not import feature modules (`test_module_hooks.py` guards this). That is why the sampling code
+  moves down and not the other way.
+
+### 3.2 One chain, linked runs
 
 A chain is a set of normal runs with a shared tag. There is no new result store.
 
 | Where | What is added |
 |---|---|
-| Run options | `options.chainStage` *(new)*: `{chainId, stage, round, period, history}`, set by the app, never by the user |
+| Run options | `options.chainStage` *(new)*: `{chainId, stage, round, sample, period, history}`, set by the app, never by the user |
 | Run file `_kv.meta` (`build_run_meta`) | `chain`: the same tag, so History can group runs |
-| Run result | `chainHandoff`: the table this stage gives on. `chainReport`: gap, deviations, flags (last stage) |
-| Queue item `meta.json` | the tag, and a new status `waiting`: its parent has not finished |
+| Run result | `chainHandoff`: the table this stage gives on. `chainReport`: gap, deviations, flags, sample results (last stage) |
+| Queue | **one item per chain**. Its stage runs are listed under it, with their own state, log and progress |
 
 - Link by `chainId` + `stage` + `round`. **Not by run name**: `rename_run` changes the name, which is the run's only
   identity today.
@@ -273,66 +417,117 @@ A chain is a set of normal runs with a shared tag. There is no new result store.
   was deleted.
 - The hand-off is copied into the child's workbook. Deleting a parent never breaks a child.
 
-**Flow.** Submitting stores the base model once and queues the first stage. `_queue_pump` skips `waiting` items. When
-a stage finishes, a small coordinator *(new)* reads its hand-off and releases, repeats or stops the next stage. The
+**Flow.** Submitting stores the base model once and makes one chain item. Its stages are child entries, and those whose
+parent has not finished have the new status `waiting`. `_queue_pump` starts only entries that are ready. When a stage
+finishes, a small coordinator *(new)* reads its hand-off and releases, repeats or stops the next stage. The
 child's model is built in the solve worker, not in the server's event loop. The base model is frozen at submit, as
 `_resolve_payload_model` does today, so later edits cannot change a running chain. Queue state is on disk already, so
-a chain survives a restart like a single run does.
+a chain survives a restart like a single run does. Cancelling the item cancels the stages that have not finished.
+The $K$ ST runs are ready at the same time, so they use the Queue's normal side-by-side limit.
 
-### 3.2 Settings live in the project
+### 3.3 Inputs: data once, then two choices
 
-One block, `chainConfig` *(new)*, next to `rollingConfig`. It is saved with the project's run controls in `_app_state`
-and in scenario presets, so it needs no new storage.
+**Data is entered once, in the model sheets.** The chain asks for no number that the model already holds.
 
-| Key | Unit | Default | Meaning |
+| Data | Where |
+|---|---|
+| Outage rate and repair time | columns `forced_outage_rate`, `mean_time_to_repair` (read today, but lost on the way: §4.2 point 7) |
+| Size of one unit inside a row | column `outage_unit_mw` *(new)*, optional |
+| Planned maintenance | `maintainable`, `maintenance_duration`, `maintenance_events`, `maintenance_pu` |
+| Fixed maintenance dates | rows in `RAGNAROK_MaintenanceSchedule`, optional |
+| Yearly and period limits | `global_constraints`, `e_sum_max`, `RAGNAROK_PeriodBudgets` |
+
+**By default the user makes two choices:** which stages to run, and a level.
+
+| | Fast | **Standard** | Detailed |
 |---|---|---|---|
-| `enabled` | - | false | Solve as a chain |
-| `stages` | - | `["mt","st"]` | Any of `lt`, `pasa`, `mt`, `st` |
-| `lt.stepHours`, `mt.stepHours` | h | 4, 3 | Block length of the coarse stages |
-| `st.window` | - | `month` | `month` or `hours`, as in `rollingConfig` |
-| `st.windowHours`, `st.lookaheadHours` | h | 168, 72 | Window length (`hours` only) and look-ahead |
-| `path.band` | - | 0.25 | $\delta$ in §1.6 and §1.7 |
-| `path.minStorageHours` | h | 48 | Storage with more energy than this gets a target |
-| `pasa.loleTarget` | h/yr | 3 | $LOLE^{*}$ |
-| `pasa.maxRounds` | - | 4 | Limit of the LT and PASA loop |
-| `outages` | - | `none` | `none` or `derate` in LT, MT and ST |
-| `gapWarnPct` | % | 2 | Flag the chain above this gap |
+| LT step | 6 h | 4 h | 3 h |
+| MT step | 6 h | 3 h | 2 h |
+| Outages in ST | average loss ($K=0$) | 1 sample | 10 samples |
+| Maintenance | rule | rule | small MILP, daily steps |
+| ST window | month + 3 days | month + 3 days | month + 7 days |
+| Unit commitment in ST | relaxed (LP) | as in the model | as in the model |
+| PASA to LT rounds | 1 | 4 | 4 |
 
-PASA reads the rest (samples, seed, outage rates, maintenance weeks and carriers) from `outageMcConfig` and
-`convergenceConfig`. Solver, carbon price and load shedding come from the project's run settings. A chain needs load
-shedding on, or it cannot tell a shortfall from a failed solve. The submit check refuses it otherwise.
+The numbers are first guesses. Steps a2 to c2 measure them on the test models, and then they are set.
+
+**Advanced** shows every setting per stage, filled in by the level. The block is `chainConfig` *(new)*, next to
+`rollingConfig`. It is saved with the project's run controls in `_app_state` and in scenario presets, so it needs no new
+storage.
+
+| Stage | Key | Unit | Standard | Meaning |
+|---|---|---|---|---|
+| all | `enabled` | - | false | Solve as a chain |
+| all | `stages` | - | `["mt","st"]` | Any of `lt`, `pasa`, `mt`, `st` |
+| all | `level` | - | `standard` | `fast`, `standard`, `detailed` |
+| LT | `lt.stepHours` | h | 4 | Block length |
+| LT | `lt.multiYear` | - | false | One year, or the model's investment periods (from step d) |
+| PASA | `pasa.loleTarget` | h/yr | 3 | $LOLE^{*}$ |
+| PASA | `pasa.defaultOutageRate`, `pasa.defaultRepairHours` | per unit, h | 0.05, 48 | Only for units with a blank cell |
+| PASA | `pasa.samples`, `pasa.seed` | - | 200, 42 | $N$ and the seed |
+| PASA | `pasa.dispatchSamples` | - | 1 | $K$; 0 = average loss |
+| PASA | `pasa.maintenance` | - | `rule` | `rule`, `milp` or `none` |
+| MT | `mt.stepHours`, `mt.periodUnit` | h, - | 3, `month` | Block length; unit in which plan and actual use are shown |
+| ST | `st.window` | - | `month` | `month` or `hours`, as in `rollingConfig` |
+| ST | `st.windowHours`, `st.lookaheadHours` | h | 168, 72 | Window length (`hours` only) and look-ahead |
+| ST | `st.relaxCommitment` | - | false | Solve unit commitment as an LP in ST |
+| Feedback | `feedback.maxRounds`, `feedback.toleranceMw` | -, MW | 4, 1 | Stop rules of §2.2 |
+| Feedback | `path.band`, `path.minStorageHours`, `gapWarnPct` | -, h, % | 0.25, 48, 2 | $\delta$; which storage gets a target; when to warn |
+
+I follow the proposal, with three small changes and one point to watch:
+
+- **The solver, its threads, the carbon price and load shedding are not repeated in the chain.** They stay in the
+  project's run settings. The same setting in two places would sooner or later differ. Advanced links to them.
+- **Outage rates are data, not a setting.** Only the fallback for blank cells is a setting.
+- **`mt.periodUnit` changes only the display.** The path can be read at any time, so MT needs no month or week (§1.6).
+- **A level may mean something else after an update.** So the project stores the level and only those values the user
+  changed, and each *run* stores every resolved value. An old run can always be repeated as it was.
+
+Outage samples need the PASA stage. Without it, ST uses the average loss if the columns are filled, and says so. So from
+step c2 the default stages become PASA, MT and ST, and a new chain sees outages without any extra choice. Plain runs do
+not change.
+
+A chain
+needs load shedding on, or it cannot tell a shortfall from a failed solve. The submit check refuses it otherwise.
+
+The sheet `RAGNAROK_RunSettings` gets one row per setting: `chain`, `chainStages` and `chainLevel` first, then the
+Advanced ones (`chainMtStepHours` and so on), blank where the level decides. Screen, sheet and MCP then offer the same
+list.
 
 The block must be added in each place that lists run options: `CONFIG_BLOCKS` (`backend/app/scenario_presets.py`),
 `_SCENARIO_OPTION_KEYS` and `SPECS` (`backend/app/run_settings.py`), `backend/app/run_options_reference.py`,
 `lib/results/scenarios.ts`, `features/scenario/buildRunPayload.ts`, and `docs/project-file.md`. The parity tests fail
 if one is missed.
 
-### 3.3 Running one stage again
+### 3.4 Running one stage again
 
 | Wish | How it works |
 |---|---|
 | Same stage, same inputs | The child's workbook holds its hand-off. Re-run the queue item as today |
 | Same stage, other settings (for example a longer look-ahead) | New run from the stored child model, same `chainId`, `round` + 1 |
+| One outage sample only | Draw it again from seed and number, run ST for it alone |
 | This stage and all after it | The coordinator starts at that stage with the stored parent hand-off |
 | My own numbers | Edit `RAGNAROK_ChainPaths` or `RAGNAROK_MaintenanceSchedule` in the workbook, then run ST alone |
 
 A re-run stage marks the stages after it as **out of date** until they are solved again.
 
-### 3.4 On screen
+### 3.5 On screen
 
-- **Run settings:** a *Chain* section next to *Rolling*, with the stages as a row of switches.
-- **Queue:** one card per chain with its stages inside: waiting, running, done, flagged.
+- **Run settings:** a *Chain* section next to *Rolling*: the stages as a row of switches, the level, and *Advanced* closed.
+- **Queue:** one item per chain with its stage runs under it: waiting, running, done, flagged. ST samples fold into
+  one line ("ST 4 of 10"). Each stage has *Run again*.
 - **History:** runs of one chain folded under one line, with total cost, gap and LOLE.
-- **Analytics:** one *Chain* card: planned against actual path per limit and per long storage, the gap, and the flags.
+- **Analytics:** one *Chain* card: planned against actual path per limit and per long storage, the gap, the range over
+  outage samples, and the flags.
 
-### 3.5 HTTP and MCP
+### 3.6 HTTP and MCP
 
 | Endpoint *(new)* | MCP tool *(new)* | Kind |
 |---|---|---|
-| `POST /api/chains/preview` | `preview_chain` | read: stages, steps, rows per stage, what would be refused |
+| `POST /api/chains/preview` | `preview_chain` | read: stages, resolved settings, number of solves, what would be refused |
 | `POST /api/chains` | `submit_chain` | write, `confirm=true` |
 | `GET /api/chains`, `GET /api/chains/{id}` | `list_chains`, `get_chain` | read: state, hand-offs, gap, flags |
-| `POST /api/chains/{id}/rerun` | `rerun_chain_stage` (`stage`, `andAfter`) | write, `confirm=true` |
+| `POST /api/chains/{id}/rerun` | `rerun_chain_stage` (`stage`, `sample`, `andAfter`) | write, `confirm=true` |
 | `POST /api/chains/{id}/cancel` | `cancel_chain` | write |
 
 Existing tools carry the rest: `describe_run_options(key="options.chainConfig")`, `set_run_settings`,
@@ -355,7 +550,8 @@ ships in the same step as each feature.
 | Storage target at a window's end | `terminal_soc_hook`, last window only | every window, from a path |
 | Coarse time steps | `network_ops.temporal_cluster` | a call inside a run; today it rewrites the workbook |
 | Fixed capacities | `run_two_stage`, `apply_model_overrides` | from one run to another, with different time steps |
-| Maintenance | PyPSA `maintainable`; `place_maintenance` | a schedule that reaches the dispatch |
+| Maintenance | PyPSA `maintainable`; `place_maintenance` | per-unit data in the rule, and a schedule that reaches the dispatch (§1.8) |
+| Forced outages | `sample_outage_masks`, for LOLE only | samples in the dispatch, unit sizes, links, ramp handling (§1.9) |
 | Adequacy | outage sampling, ELCC, convergence | running without an LP, feedback to LT |
 | Multi-year | `pathway.py` | one year taken out as a single-year model |
 | Linked runs | queue, run store, scenarios | a chain tag, waiting items, coordinator |
@@ -442,11 +638,12 @@ I confirm the proposed order: bottom-up, single year first. Two changes:
 | **a2** MT to ST | One click: yearly plan, then hourly run, with the gap | a1 |
 | **b** LT first | Investment on coarse steps, checked hour by hour | a2 |
 | **c1** PASA maintenance | Maintenance that the dispatch obeys | a2 |
-| **c2** LT and PASA loop | A build that meets a reliability target | b, c1 |
+| **c2** Outages in ST | Dispatch and prices that see units fail, with a range | c1 |
+| **c3** LT and PASA loop | A build that meets a reliability target | b, c1 |
 | **d** Multi-year | A pathway with each year run hourly | b |
 | **e** Faster ST | Same answers, less time (§6) | a2 |
 
-c1 does not need b, so the two can be swapped or run side by side.
+c1 and c2 do not need b. If outages in the dispatch matter more to you than investment, do them first.
 
 ### 5.1 Shared test models
 
@@ -474,7 +671,7 @@ the captured baseline. A later change that makes it worse fails the test.
 
 | | |
 |---|---|
-| Files | `backend/app/chain/` *(new)*: `contract.py`, `paths.py`, `hooks.py`. `constraints/period_budgets.py`: a path on `Budget`, used in `window_rhs`. `custom_constraints.py`: plain energy caps become budgets |
+| Files | `backend/pypsa/chain/` *(new)*: `handoff.py`, `paths.py`, `stages.py`. `backend/app/chain/hooks.py` *(new)*. `constraints/period_budgets.py`: a path on `Budget`, used in `window_rhs`. `custom_constraints.py`: plain energy caps become budgets |
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`. A row per day, linear in between. The rules of §1.6 and §1.7 as a `constraints` hook, which already runs once per window |
 | Tests | Models A and B, exact. $\delta = 0$ and a very large $\delta$ behave as price and bound. A straight path gives today's result when no window departs from it |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` |
@@ -484,34 +681,52 @@ the captured baseline. A later change that makes it worse fails the test.
 
 | | |
 |---|---|
-| Files | `chain/handoff.py`, `chain/coordinator.py`, `chain/report.py`, `routers/chains.py`, `backend/mcp/tools_chain.py` *(all new)*. `main.py` (status `waiting`, release on finish), `run_store.py` (tag), the settings places of §3.2, the four views of §3.4 |
+| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/chain/coordinator.py`, `backend/app/chain/report.py`, `routers/chains.py`, `backend/mcp/tools_chain.py` *(all new)*. `main.py` (chain item with child entries, status `waiting`), `run_store.py` (tag), the settings places of §3.3, the four views of §3.5 |
 | Work | Read paths and prices from the solved MT network in a `study` hook. Build the ST model in the worker. Report the gap |
-| Tests | Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. A project keeps `chainConfig` after save and open |
+| Tests | Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps `chainConfig` after save and open |
 | Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h |
 
 **Step b: LT to MT and ST**
 
 | | |
 |---|---|
-| Files | `chain/handoff.py` (capacities), `chain/coordinator.py`, `network_ops.py` (block means on a copy of the model) |
+| Files | `backend/pypsa/chain/handoff.py` (capacities), `backend/pypsa/chain/stages.py`, `network_ops.py` (block means on a copy of the model) |
 | Work | Fix capacities, drop investment-only constraints, stop on an unknown name. Keep rules with ramps and unit times right on the new step (`time_units.apply_to_network` does this already) |
 | Tests | One-bus screening-curve model with a known optimal mix of base and peak units. LT at 1 h gives the same capacities as `run_two_stage` without unit commitment. Lower bound: $C_{LT} \le C^{*}$ at 2, 3, 4 and 6 h |
 | Check | S with extendable wind, gas and battery: capacities and cost against the full solve |
 
-**Step c1 and c2: PASA**
+**Step c1: PASA maintenance**
 
 | | |
 |---|---|
-| Files | `adequacy/convergence.py` (return the schedule with its end and share), `chain/pasa.py` *(new)*, `chain/hooks.py` (a `replace_solve` hook, as the market simulation uses; the derating as a `build_step`), later the firm-capacity row for LT |
-| Work | c1: sheet `RAGNAROK_MaintenanceSchedule` and its use in MT and ST. c2: the loop of §2.2. Today the studies require `network.is_solved`; PASA must accept given capacities |
-| Tests | Two equal units and two low-load weeks: one outage in each. LOLE of a two-unit system against the hand formula. $\Delta R = 0$ for an adequate system. The loop ends, and $R$ never falls |
-| Check | On S: PASA's schedule against PyPSA's own `maintainable` MILP in one solve, and both costs |
+| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/pypsa/chain/pasa.py` *(new)*, `backend/app/adequacy/*` (import from there), `backend/app/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
+| Work | The rule with per-unit length, number and share on daily steps, and a second pass. The one-bus MILP as a choice. Sheet `RAGNAROK_MaintenanceSchedule` and its use in LT, MT and ST. Today the studies require `network.is_solved`; PASA must accept given capacities |
+| Tests | Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |
+| Check | On S: rule against MILP ($Z$ and cost), and against PyPSA's `maintainable` in one full solve |
+
+**Step c2: forced outages in ST**
+
+| | |
+|---|---|
+| Files | `backend/pypsa/reliability.py` (own random stream, unit size), `backend/pypsa/chain/outages.py` *(new)*: ranking, choice, event rows, derating. `backend/app/chain/report.py` (mean, SE, range). Schema for `outage_unit_mw` |
+| Work | Sheet `RAGNAROK_OutageSamples`: `sample`, `component`, `name`, `start`, `end`, `share_out`. One row per event, so a unit with 5 % and 48 h has about nine rows a year. ST runs per sample in the Queue |
+| Tests | Same seed, same events. Adding a unit leaves the others' events alone. Share of hours out tends to $f_g$. A trip under a ramp limit does not change output before the trip (the 72,600 case of §1.5), also at a window's first hour. $f_g = 0$ gives the run without outages. On a small case, the mean over all samples equals the mean the grouping estimates, within its error |
+| Check | On S with $K$ = 1, 10 and 50: mean, SE and run time, side by side and in a row. This sets the default $K$ |
+
+**Step c3: LT and PASA loop**
+
+| | |
+|---|---|
+| Files | `backend/pypsa/chain/stages.py` (the firm-capacity row for LT), `backend/app/chain/coordinator.py` |
+| Work | The loop of §2.2 |
+| Tests | LOLE of a two-unit system against the hand formula. $\Delta R = 0$ for an adequate system. The loop ends, and $R$ never falls |
+| Check | On S: LOLE after the loop, from a new seed, is at the target within its error |
 
 **Step d: multi-year**
 
 | | |
 |---|---|
-| Files | `chain/periods.py` *(new)*, using `active_assets` from `results/pathway_periods.py` |
+| Files | `backend/pypsa/chain/periods.py` *(new)*, using `active_assets` from `results/pathway_periods.py` |
 | Work | LT is one pathway run on coarse steps. Each period then becomes a single-year model with the assets active in it, and goes through PASA, MT and ST. Periods do not depend on each other after LT, so the queue may run them side by side |
 | Tests | A pathway with one period equals step b. A two-period cap: the parts add up to the total |
 | Check | Two-period version of S against one full pathway solve |
@@ -564,20 +779,24 @@ a switch in `chainConfig.st`, off by default, and a test against the full window
 
 ## 7. Decisions for the user
 
+**Already decided by the user:** forced outages are part of the dispatch, and the chain extends the PyPSA layer.
+
 | | Question | Recommendation | Why |
 |---|---|---|---|
 | **D1** | Build order: step 0 first, then a, b, c, d? | **Yes** | Step 0 is small and repairs results that are wrong now |
 | **D2** | How does ST take MT's plan: hard, target, or price? | **Target with two prices**, $\delta = 0.25$ | Hard caps turn MT's coarse errors into shed load. A pure price can drift far from the plan |
 | **D3** | Default ST window | **One month + 3 days look-ahead** | Fits monthly limits. A week is faster with unit commitment, and is one setting away |
 | **D4** | Which loops run by themselves? | **Only PASA to LT**, at most 4 rounds | The others have no clear end yet. They are flagged and offered |
-| **D5** | Random outages in MT and ST | **None until step c, then derate by default in a chain** | Ragnarok runs ignore them today. A silent change would break comparison with older runs |
+| **D5** | Forced outages: how many samples in ST, and what does MT get? | **1 in standard, 10 in detailed. MT gets the average loss, not the sample** | Each sample is a full ST run. With a sample, MT would know August's failures in January (§1.9) |
 | **D6** | Reliability target | **3 h/yr, editable** | A common value, but the right one is a policy choice for the system studied. Please confirm for yours |
-| **D7** | Maintenance: placement rule or PyPSA's MILP? | **Rule first** | Fast and already there. The MILP sees costs but is slow on a full year. Step c1 measures the difference |
-| **D8** | One queue item per stage, or one for the chain? | **One per stage**, shown as one card | Each stage can be opened, re-run and compared. The cost is more disk space |
+| **D7** | Maintenance: rule or small MILP? | **Rule, with the MILP in detailed** | Both work on daily steps with one bus. Step c1 measures the difference |
+| **D8** | How does a chain look in the Queue? | **One item, with its stage runs under it** | As proposed. Each stage can still be opened, repeated and compared |
 | **D9** | Should a chain replace plain runs as the default? | **No** | Small models are better solved at once. Suggest the chain when a model is large |
 | **D10** | Keep `run_two_stage`? | **Yes, for now** | It is exact in time. Review after step b |
+| **D11** | "Upgrade PyPSA": which meaning? | **Extend our layer in `backend/pypsa/`, leave the PyPSA package as it is** | 1.4.0 is already the newest release. Changing PyPSA's own source (a fork) would mean redoing our changes at every release. If you meant a fork, or offering the chain to the PyPSA project, please say so: §3.1 changes |
+| **D12** | Inputs: two choices (stages, level) with the rest under Advanced? | **Yes**, with the changes in §3.3 | Few questions at the start, nothing hidden |
 
-D1, D2, D4 and D6 are needed before the work starts. The others can follow the recommendation and be changed later.
+D1, D2, D4, D6, D11 and D12 are needed before the work starts, D5 before step c2. The others can follow the recommendation and be changed later.
 
 ---
 
@@ -586,11 +805,15 @@ D1, D2, D4 and D6 are needed before the work starts. The others can follow the r
 | Risk | What it does | Answer |
 |---|---|---|
 | Chain is worse than one full solve | Higher cost, hidden | Gap in every report, warning above 2 %, true gap tested on S |
-| Coarse steps hide peaks | LT builds too little, ST sheds load | PASA is hourly and catches it. Until step c2: flag, and advise a shorter step |
+| Coarse steps hide peaks | LT builds too little, ST sheds load | PASA is hourly and catches it. Until step c3: flag, and advise a shorter step |
 | MT runs too cleanly: no starts, no minimum load | ST uses more fuel and CO2 than planned | The band allows it at a price, the yearly limit stays hard. The report shows by how much |
 | Budget used up before December | Shed load at the end of the year | Flag the first window off the path, offer to solve MT again |
 | MT prices jump or are not unique | ST follows a poor price | The path still holds it. This is why D2 is not a pure price |
 | PASA sees one bus | Local shortages missed | ST shows them. A zonal PASA is a later topic |
+| One outage sample taken for the truth | One lucky or bad year drives a decision | The report calls it an example. Averages only with more samples |
+| Ten samples miss the rare bad year | Cost of extreme events too low | LOLE and EUE come from 200 samples. Highest value shown, no P95 claimed |
+| ST knows the outages in its window | Costs slightly too low | Said in the report. Shorter windows reduce it |
+| Large rows fail as one unit | Far too much shed load | `outage_unit_mw`, and a warning above 10 % of peak |
 | One weather year | LT and PASA trust one year | Not solved by the chain. Said in the report |
 | Wrong sign or weight on a dual | Storage behaves backwards | A hand-made test before anything uses the value (step a2) |
 | More files per study | Disk use | Base model stored once per chain. MT and LT files are small |
