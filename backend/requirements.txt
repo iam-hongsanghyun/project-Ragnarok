@@ -28,6 +28,7 @@ tables>=3.10  # PyPSA-native binary export (.h5)
 # keys (BYOK) are all handled in Python.
 httpx>=0.27          # upstream fetches (Overpass, GitHub, World Bank, …)
 shapely>=2.0         # point-in-polygon clipping + region geometry
+pint>=0.24  # units of the hydro cascade builder (backend/app/plants/hydro.py)
 
 # MCP server (backend/mcp/server.py). Was undeclared, so a fresh install resolved
 # to mcp 2.x, where `mcp.server.fastmcp` was renamed to `mcp.server.mcpserver` —
