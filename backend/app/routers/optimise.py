@@ -55,7 +55,7 @@ register_options([
         "recomputed from solved values and exclude it.",
         None, unit="currency/MWh", reader="backend/pypsa/rolling.py (auto_terminal_penalty)", source="api", group="rolling",
     ),
-    _o("options.solverName", "string", "linopy solver (installed only; GET /api/optimise/options lists them). Follow-on studies (merchant, bid, asset swap, ESS) always re-solve on HiGHS.", "highs", source="ui"),
+    _o("options.solverName", "string", "linopy solver (installed only; GET /api/optimise/options lists them). tz-highs is HiGHS loaded from the TZ-HiGHS build (faster HiPO; more memory); solverType and the other HiGHS settings apply to it. Follow-on studies (merchant, bid, asset swap, ESS) always re-solve on HiGHS.", "highs", source="ui"),
     _o("options.solverOptions", "object", "Raw solver options passed verbatim, merged over the HiGHS solverThreads/solverType translation.", {}),
     _o("options.transmissionLosses", "boolean | object", "Line/link losses: true = secants, or {mode: secants, atol, rtol, max_segments} / {mode: tangents, segments}. An int is read as tangents segments.", False, source="ui"),
     _o("options.linearizedUnitCommitment", "boolean", "Relax committable binaries (LP).", False, source="ui"),

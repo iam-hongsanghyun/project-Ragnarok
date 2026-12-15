@@ -35,6 +35,7 @@ import pandas as pd
 
 from . import timeseries
 from backend.app.data_root import data_root
+from ..pypsa.optimise_options import solver_label
 from ..pypsa.utils.shedding import is_shedding
 
 logger = logging.getLogger("pypsa_gui.run_store")
@@ -193,7 +194,7 @@ def _nonstandard_tags(scenario: dict[str, Any], options: dict[str, Any], result:
         tags.append("force-LP")
     if options.get("enableLoadShedding"):
         tags.append("load-shed")
-    solver = options.get("solverType")
+    solver = solver_label(options)
     if solver and solver != "auto":
         tags.append(f"solver:{solver}")
     pathway = result.get("pathway") if isinstance(result, dict) else None

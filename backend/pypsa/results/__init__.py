@@ -61,6 +61,7 @@ from .pathway_periods import (
 from .energy_balance import build_energy_balance
 from .statistics import build_statistics
 from .mga import build_mga
+from .. import tz_highs
 from ..optimise_options import (
     apply_risk_preference,
     build_branch_outages,
@@ -350,6 +351,8 @@ def run_pypsa(
     sclopf_enabled = bool(sclopf_cfg.get("enabled", False))
     # P19-P26: solver choice + the remaining n.optimize kwargs (backend/pypsa/optimise_options.py).
     oo = parse_optimise_options(options)
+    if oo.use_tz_highs:
+        tz_highs.activate()  # before anything in this process imports highspy
     powerflow_cfg = options.get("powerFlowConfig") or {}
     pf_enabled = bool(powerflow_cfg.get("enabled", False))
     pf_linear = bool(powerflow_cfg.get("linear", False))
@@ -775,6 +778,8 @@ def run_pypsa(
                 "with -DHIPO=ON (and METIS + BLAS)."
             )
         solver_note = "HiGHS" if oo.solver_name == "highs" else oo.solver_name
+        if oo.use_tz_highs:
+            solver_note = f"TZ-HiGHS {tz_highs.version() or ''}".rstrip()
         if oo.solver_name == "highs" and solver_options.get("solver"):
             solver_note += f", {solver_options['solver'].upper()}"
         elif oo.solver_name == "highs":
@@ -859,7 +864,7 @@ def run_pypsa(
     )
     payload["acFeasibility"] = _sanitize_nonfinite(ac_feasibility)  # P25 (None unless requested)
     payload["optimiseOptions"] = {  # what actually ran (P19/P20), echoed for reports and MCP
-        "solver": oo.solver_name,
+        "solver": tz_highs.NAME if oo.use_tz_highs else oo.solver_name,
         **{k: v for k, v in oo.optimize_kwargs().items() if k != "log_to_console"},
         "riskPreference": (
             {"alpha": oo.risk_alpha, "omega": oo.risk_omega} if oo.risk_alpha is not None else None
@@ -905,7 +910,9 @@ def _build_solved_payload(
     mga_cfg = options.get("mgaConfig") or {}
     mga_enabled = bool(mga_cfg.get("enabled", False))
     ramp_cfg = options.get("rampConfig") or {}
-    oo = parse_optimise_options(options)  # Force-LP implies linearized unit commitment
+    # Force-LP implies linearized unit commitment. Reading a stored run needs no solver, so one solved with a
+    # solver this machine lacks still opens.
+    oo = parse_optimise_options(options, require_installed=False)
 
     # Modules read the solved network through one context (backend/app/module_hooks.py). ``post_solve`` hooks run
     # first - the stochastic module collapses the scenario-indexed solution to a representative scenario so the

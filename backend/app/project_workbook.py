@@ -44,6 +44,7 @@ from openpyxl.utils import get_column_letter
 
 from ..pypsa import pypsa_schema as ps
 from ..pypsa.network.cost_basis import SCHEMA_SHEET
+from ..pypsa.optimise_options import solver_label
 
 logger = logging.getLogger("pypsa_gui.project_workbook")
 
@@ -268,7 +269,7 @@ def _summary_rows(bundle: dict[str, Any]) -> list[dict[str, Any]]:
     add("Run", label)
     add("Source file", options.get("filename"))
     add("Backend", options.get("backend"))
-    add("Solver", options.get("solverType"))
+    add("Solver", solver_label(options))
 
     section("Window")
     snaps = run_meta.get("snapshotCount")

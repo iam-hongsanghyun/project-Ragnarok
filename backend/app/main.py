@@ -35,6 +35,7 @@ from .models import ExportProjectPayload, RunPayload
 from . import model_store, module_hooks, run_store
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
+from ..pypsa.optimise_options import solver_label
 from backend.app.data_root import data_root
 
 # xlsx MIME used by the run export endpoint below.
@@ -562,7 +563,7 @@ def _queue_summary(payload: RunPayload) -> dict[str, Any]:
         "snapshots": snaps,
         "snapshotWeight": opts.get("snapshotWeight"),
         "scenarioLabel": opts.get("scenarioLabel") or scen.get("label"),
-        "solver": opts.get("solverType"),
+        "solver": solver_label(opts),
         # Raw solver-thread setting (0 = Auto). Drives the projected core count
         # in the Queue UI before this job is dispatched.
         "solverThreads": opts.get("solverThreads", 0),

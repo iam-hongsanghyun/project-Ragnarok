@@ -354,6 +354,9 @@ def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict
     if "loadSheddingCost" in settings:
         options["loadSheddingCost"] = settings["loadSheddingCost"]
     options.update({k: settings[k] for k in _SETTINGS_OPTION_KEYS if k in settings})
+    advanced = settings.get("advancedSolve")
+    if isinstance(advanced, dict) and advanced.get("solverName"):
+        options["solverName"] = advanced["solverName"]  # the GUI sends it as a run option of its own
     if isinstance(options.get("snapshotStart"), int) and isinstance(options.get("snapshotEnd"), int):
         options["snapshotCount"] = options["snapshotEnd"] - options["snapshotStart"]
     scenario: dict[str, Any] = {}

@@ -744,6 +744,10 @@ Settings for the optimisation step.
 **Advanced (n.optimize)** is collapsed by default. It holds:
 
 - **Solver**: the solvers installed in the backend environment. HiGHS is the default.
+  **TZ-HiGHS (faster HiPO)** is TransitionZero's fork of HiGHS for large energy-system models. It is listed once it is
+  installed: `python -m backend.scripts.install_tz_highs` from the repository folder, with the backend's Python. Choose
+  **HiPO** as the method to benefit. It is a research prototype and can need more memory than HiGHS; results should match
+  HiGHS within solver tolerances. The run's notes and its History chip say which build solved it.
 - **Committable big-M (MW)** and **Cycle basis method** (`bfs-refined` or `paton`).
 - **Piecewise formulation**: how PyPSA formulates each piecewise curve (see above).
 - **Transmission losses**: secant-based line and link losses. This adds constraints per branch.

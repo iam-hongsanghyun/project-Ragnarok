@@ -201,7 +201,7 @@ The PyPSA 1.4 solve options are in [§7.6](#76-other-pypsa-14-solve-options).
 | `rollingConfig` | `dict` | disabled | Rolling-horizon config |
 | `stochasticConfig` | `dict` | disabled | Two-stage stochastic config |
 | `securityConstrainedConfig` | `dict` | disabled | SCLOPF config |
-| `solverName` | `str` | `"highs"` | linopy solver; other installed solvers are listed by `GET /api/optimise/options` |
+| `solverName` | `str` | `"highs"` | linopy solver; other installed solvers are listed by `GET /api/optimise/options`. `"tz-highs"` = HiGHS from the TZ-HiGHS build (see below) |
 | `piecewiseOptions` | `list[dict]` | `[]` | Formulation override per piecewise curve ([§5.7](#57-piecewisepy--piecewise-linear-curves)) |
 | `riskPreference` | `dict` | disabled | CVaR for stochastic mode ([§7.3](#73-stochastic)) |
 | `carbonPriceSchedule` | `list[dict]` | `None` | Year-price schedule overriding scalar |
@@ -361,7 +361,9 @@ One of three paths:
 
 All paths pass `solver_name` (from `options.solverName`, default `highs`),
 `extra_functionality`, and `solver_options`. For HiGHS, `solver_options` come from
-`solverThreads` and `solverType`. For another solver only its thread key is mapped, and
+`solverThreads` and `solverType`. `solverName = "tz-highs"` is HiGHS too, loaded from the TZ-HiGHS build in
+`<venv>/tz-highs` (`backend/pypsa/tz_highs.py`): both builds import as `highspy`, so the run's worker process puts that folder
+first on `sys.path` before the first solve. For another solver only its thread key is mapped, and
 `options.solverOptions` is merged last (`backend/pypsa/optimise_options.py`).
 
 **`extra_functionality(n, snapshots)`** is composed by `module_hooks.compose_constraints` from the modules' `constraints` hooks (§5.14). It is called by
@@ -1340,7 +1342,7 @@ readers are the functions that consume them.
 
 | Option | Effect | Reader |
 |---|---|---|
-| `solverName`, `solverOptions` | Installed linopy solver; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`) |
+| `solverName`, `solverOptions` | Installed linopy solver, or `tz-highs`; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`), `tz_highs.py` |
 | `transmissionLosses` | Line and link losses by secants or tangents | `optimise_options.py` |
 | `linearizedUnitCommitment` | Relaxes committable binaries to an LP | `optimise_options.py` |
 | `committableBigM` | Big-M for committable and extendable units | `optimise_options.py` |
