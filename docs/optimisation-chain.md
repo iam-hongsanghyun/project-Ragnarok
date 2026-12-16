@@ -1200,7 +1200,11 @@ What the text below left open:
 - An asset that does not exist in a period keeps its row, with no capacity and not active, so that limits and plans that name it still work.
 - LT is needed, also when nothing is extendable: it divides the limits.
 - Refused with a message: the reliability target, `RAGNAROK_PeriodBudgets`, the carrier output cap and floor, and custom constraints of the scenario,
-  because they cannot be divided or LT cannot apply them. The project's own plans (`RAGNAROK_ChainPaths`) are not used.
+  because they cannot be divided or LT cannot apply them.
+- The project's own plans (`RAGNAROK_ChainPaths`): the optional column `period` names the investment period of a plan, and that period's single year gets
+  it, as in a chain of one year (MT's points go over a plan of the same name). `time` holds the dates of the period's own snapshots, `value` the use in
+  one year. Plans without a period, or of a period not in the pathway, are left out; a run note names them. Applying the plans of one period's MT run
+  writes its period.
 - A pathway solves all its snapshots, so the run window does not apply.
 - *Run ST again* solves one period. The total takes the chosen run for its own period and the newest ST run for each other one.
 - Not done: the check on model S, and periods side by side in the Queue.

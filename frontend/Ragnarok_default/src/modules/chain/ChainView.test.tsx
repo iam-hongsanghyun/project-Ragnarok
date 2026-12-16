@@ -159,6 +159,14 @@ describe('plans', () => {
     });
   });
 
+  it('names the investment period of a plan when it writes it', async () => {
+    mocked.getChainPaths.mockResolvedValue(info({ paths: [plan, { ...plan, period: 2040 }] }));
+    const root = await show();
+    expect(root.textContent).toContain('period 2040');
+    await enter(field(root, 'Band of co2 2040'), '0.4');
+    expect(mocked.setChainPath).toHaveBeenLastCalledWith({ kind: 'yearly_limits', name: 'co2', period: 2040, band: 0.4 });
+  });
+
   it('deletes a plan, and shows a server error and a sheet that cannot be read', async () => {
     mocked.getChainPaths.mockResolvedValue(info({ problem: 'kind must be', rolling: false }));
     const root = await show();
@@ -166,7 +174,7 @@ describe('plans', () => {
     expect(root.textContent).toContain('Rolling horizon is off');
     mocked.deleteChainPath.mockRejectedValueOnce(new Error('no plan'));
     await click(button(root, 'Delete'));
-    expect(mocked.deleteChainPath).toHaveBeenCalledWith('yearly_limits', 'co2');
+    expect(mocked.deleteChainPath).toHaveBeenCalledWith({ kind: 'yearly_limits', name: 'co2' });
     expect(root.textContent).toContain('no plan');
   });
 });

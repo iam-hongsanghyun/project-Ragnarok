@@ -69,6 +69,7 @@ class _Body(BaseModel):
 class PathRef(_Body):
     kind: str
     name: str
+    period: int | None = None
 
 
 class PathBody(PathRef):
@@ -167,13 +168,13 @@ def chain_paths(session_id: str = "default", kind: str | None = None, name: str 
 def chain_path_set(body: PathBody) -> dict[str, Any]:
     model, settings = _model(body.sessionId), chain_settings.to_settings(_settings(body.sessionId))
     sheet = plans.edit(model, settings, kind=body.kind, name=body.name, rows=body.rows, method=body.method, band=body.band,
-                       unit=body.unit, price=body.price)
+                       unit=body.unit, price=body.price, period=body.period)
     kind, name = body.kind.strip().lower(), body.name.strip()
     known = any(c["name"] == name for c in plans.candidates(model)[kind])
     if body.apply:
         model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
     return {
-        "path": plans.summary({paths.SHEET: sheet}, settings, kind=kind, name=name)[0], "applied": body.apply,
+        "path": next(p for p in plans.summary({paths.SHEET: sheet}, settings, kind=kind, name=name) if p["period"] == body.period), "applied": body.apply,
         "warning": None if known else f"No limit or storage of the workbook is named '{name}'. A rolling run stops on it, unless it is the label of a "
         "custom constraint of the scenario.",
     }
@@ -181,9 +182,9 @@ def chain_path_set(body: PathBody) -> dict[str, Any]:
 
 @router.post("/api/chain/paths/delete")
 def chain_path_delete(body: PathRef) -> dict[str, Any]:
-    sheet = plans.remove(_model(body.sessionId), kind=body.kind, name=body.name)
+    sheet = plans.remove(_model(body.sessionId), kind=body.kind, name=body.name, period=body.period)
     model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
-    return {"deleted": {"kind": body.kind, "name": body.name}, "rowsLeft": len(sheet)}
+    return {"deleted": {"kind": body.kind, "name": body.name, "period": body.period}, "rowsLeft": len(sheet)}
 
 
 def _made(run: str) -> dict[str, Any]:
@@ -221,11 +222,12 @@ def chain_plan(session_id: str = "default", run: str | None = None, rows: bool =
 @router.post("/api/chain/plan/apply")
 def chain_plan_apply(body: PlanBody) -> dict[str, Any]:
     plan, model, settings = _made(body.run), _model(body.sessionId), chain_settings.to_settings(_settings(body.sessionId))
-    sheet, written = plans.apply_rows(model, settings, plan["rows"], body.names)
+    period = next(((m.get("chain") or {}).get("period") for m in run_store.list_runs() if m["name"] == body.run), None)  # of a pathway
+    sheet, written = plans.apply_rows(model, settings, plan["rows"], body.names, period)
     if body.apply:
         model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
     return {
-        "paths": [p for p in plans.summary({paths.SHEET: sheet}, settings) if (p["kind"], p["name"]) in written],
+        "paths": [p for p in plans.summary({paths.SHEET: sheet}, settings) if (p["kind"], p["name"]) in written and p["period"] == period],
         "applied": body.apply, "warning": _not_found(model, written),
     }
 

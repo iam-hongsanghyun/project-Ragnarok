@@ -372,6 +372,8 @@ export interface PathPoint {
 export interface ChainPath {
   kind: PathKind;
   name: string;
+  /** Investment period the plan belongs to; null = a plan for a run of one year. */
+  period?: number | null;
   method: string;
   band: number | null;
   /** null = the module setting applies. */
@@ -408,6 +410,7 @@ export interface ChainPathsInfo {
 export interface PathEdit {
   kind: PathKind;
   name: string;
+  period?: number;
   rows?: PathPoint[];
   method?: string;
   band?: number | 'default';
@@ -450,7 +453,7 @@ export function getChainPaths(only?: { kind: PathKind; name: string }): Promise<
 
 export const setChainPath = (edit: PathEdit) => post<{ path: ChainPath; warning: string | null }>('/api/chain/paths/set', edit);
 
-export const deleteChainPath = (kind: PathKind, name: string) => post<{ rowsLeft: number }>('/api/chain/paths/delete', { kind, name });
+export const deleteChainPath = (plan: Pick<PathEdit, 'kind' | 'name' | 'period'>) => post<{ rowsLeft: number }>('/api/chain/paths/delete', plan);
 
 /** Queue one coarse solve of the run window that makes the plans (an ordinary run with `options.chainStage`). */
 export const buildChainPaths = (body: RunBody, settings: ChainSettings) => post<{ id: string; position: number }>(

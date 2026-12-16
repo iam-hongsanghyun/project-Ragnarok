@@ -295,6 +295,7 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `price` | What one unit is worth (currency per MWh or tCO2), >= 0. Not needed for `hard` |
 | `method` | `target` (default): leaving the plan has a price. `hard`: never use more, or store less, than planned. `price`: only the price counts. One per name |
 | `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
+| `period` | Optional: the investment period (year) the plan belongs to; a name may have one plan per period. *Run chain* over a pathway gives each period its own plans. Blank: for a run of one year only |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
 (`method`, `band`, `priceFloor`, `priceCapShare`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outagePick`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for building to a reliability target `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`, `creditSteps`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it

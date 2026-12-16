@@ -21,8 +21,8 @@ def _rows(model: dict[str, Any]) -> list[dict[str, Any]]:
     return [r for r in model.get(paths.SHEET) or [] if isinstance(r, dict)]
 
 
-def _is(row: dict[str, Any], kind: str, name: str) -> bool:
-    return key(row) == (kind, name)
+def _is(row: dict[str, Any], kind: str, name: str, period: int | None) -> bool:
+    return key(row) == (kind, name) and paths.period_of(row) == period
 
 
 def key(row: dict[str, Any]) -> tuple[str, str]:
@@ -37,17 +37,17 @@ def _stated(rows: list[dict[str, Any]], column: str) -> Any:
 def summary(
     model: dict[str, Any], settings: paths.Settings, *, kind: str | None = None, name: str | None = None, rows: bool = False,
 ) -> list[dict[str, Any]]:
-    """One entry per plan. ``ownMethod`` / ``ownBand`` are ``None`` where the module setting applies."""
+    """One entry per plan; ``period`` is ``None`` for a run of one year. ``ownMethod`` / ``ownBand`` are ``None`` where the module setting applies."""
     out = []
-    for p in paths.read_paths(model, kind, settings):
+    for period, p in [(y, p) for y in paths.periods_in(model) for p in paths.read_paths(model, kind, settings, y)]:
         if name is not None and p.name != name:
             continue
-        own = [r for r in _rows(model) if _is(r, p.kind, p.name)]
+        own = [r for r in _rows(model) if _is(r, p.kind, p.name, period)]
         times = parse_snapshot_labels([str(r["time"]) for r in own])
         own = [own[i] for i in times.argsort()]
         band = _stated(own, "band")
         entry = {
-            "kind": p.kind, "name": p.name, "method": p.method, "band": p.band if p.method == "target" else None,
+            "kind": p.kind, "name": p.name, "period": period, "method": p.method, "band": p.band if p.method == "target" else None,
             "ownMethod": None if _stated(own, "method") is None else p.method, "ownBand": None if band is None else float(band),
             "unit": _stated(own, "unit") or "", "points": len(own), "firstTime": own[0]["time"], "lastTime": own[-1]["time"],
             "lastValue": float(p.values[-1]), "minPrice": float(p.prices.min()), "maxPrice": float(p.prices.max()),
@@ -81,12 +81,18 @@ def candidates(model: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     return {paths.LIMIT: limits, paths.STORAGE: storages}
 
 
+def _year(period: int | None) -> str:
+    return "" if period is None else f", period {period}"
+
+
 def edit(
     model: dict[str, Any], settings: paths.Settings, *, kind: str, name: str, rows: list[dict[str, Any]] | None = None,
     method: str | None = None, band: float | str | None = None, unit: str | None = None, price: float | None = None,
+    period: int | None = None,
 ) -> list[dict[str, Any]]:
     """The sheet with one plan written. ``None`` leaves a part as it is; ``"default"`` clears the plan's own method or band.
 
+    ``period`` says which plan of this name: that of an investment period, or ``None`` for the one of a run of one year.
     ``rows`` (``{time, value, price}``) replace the plan's points; ``price`` writes one price into every point.
     The result is read back, so an edit that a run would refuse as unreadable is a 400 here.
     """
@@ -94,29 +100,29 @@ def edit(
     if kind not in KINDS or not name:
         raise HTTPException(status_code=400, detail=f"A plan needs kind ({' or '.join(KINDS)}) and name.")
     old = _rows(model)
-    own = [r for r in old if _is(r, kind, name)]
+    own = [r for r in old if _is(r, kind, name, period)]
     if rows is not None and not rows:
         raise HTTPException(status_code=400, detail="rows is empty. Delete the plan instead.")
     if not own and not rows:
-        raise HTTPException(status_code=400, detail=f"There is no plan '{name}' ({kind}) yet. Give its rows: [{{time, value, price}}].")
+        raise HTTPException(status_code=400, detail=f"There is no plan '{name}' ({kind}{_year(period)}) yet. Give its rows: [{{time, value, price}}].")
     shared = {c: _stated(own, c) for c in ("unit", "method", "band")}
     for column, value in (("method", method), ("band", band), ("unit", unit)):
         if value is not None:
             shared[column] = None if str(value).strip().lower() in (DEFAULT, "") else value
     new = [
         {"kind": kind, "name": name, "time": r.get("time"), "value": r.get("value"), "price": r.get("price") if price is None else price,
-         **{k: v for k, v in shared.items() if v is not None}}
+         **{k: v for k, v in shared.items() if v is not None}, **({} if period is None else {"period": period})}
         for r in (own if rows is None else rows)
     ]
-    paths.read_paths({paths.SHEET: new}, settings=settings)
-    return [r for r in old if not _is(r, kind, name)] + new
+    paths.read_paths({paths.SHEET: new}, settings=settings, period=period)
+    return [r for r in old if not _is(r, kind, name, period)] + new
 
 
 def apply_rows(
-    model: dict[str, Any], settings: paths.Settings, rows: list[dict[str, Any]], names: list[str] | None = None,
+    model: dict[str, Any], settings: paths.Settings, rows: list[dict[str, Any]], names: list[str] | None = None, period: int | None = None,
 ) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
     """``(sheet, plans written)``: the plans in ``rows`` (made by an MT run), all or those in ``names``. A plan already in the
-    sheet gets the new points and keeps its own method and band; other plans stay."""
+    sheet gets the new points and keeps its own method and band; other plans stay. ``period``: the investment period of that run."""
     made: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in rows:
         made.setdefault((r["kind"], r["name"]), []).append(r)
@@ -127,14 +133,14 @@ def apply_rows(
     sheet = _rows(model)
     for kind, name in written:
         points = made[kind, name]
-        sheet = edit({paths.SHEET: sheet}, settings, kind=kind, name=name, rows=points, unit=points[0]["unit"])
+        sheet = edit({paths.SHEET: sheet}, settings, kind=kind, name=name, rows=points, unit=points[0]["unit"], period=period)
     return sheet, written
 
 
-def remove(model: dict[str, Any], *, kind: str, name: str) -> list[dict[str, Any]]:
+def remove(model: dict[str, Any], *, kind: str, name: str, period: int | None = None) -> list[dict[str, Any]]:
     """The sheet without one plan (404 when there is none)."""
     old = _rows(model)
-    out = [r for r in old if not _is(r, kind.strip().lower(), name.strip())]
+    out = [r for r in old if not _is(r, kind.strip().lower(), name.strip(), period)]
     if len(out) == len(old):
-        raise HTTPException(status_code=404, detail=f"There is no plan '{name}' ({kind}).")
+        raise HTTPException(status_code=404, detail=f"There is no plan '{name}' ({kind}{_year(period)}).")
     return out

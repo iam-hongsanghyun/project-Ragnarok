@@ -13,10 +13,12 @@ from fastapi import HTTPException
 from backend.app import annual_budgets, carbon_pricing
 from backend.app.constraints import carrier_output_cap, period_budgets
 from backend.app.timeseries import is_series_sheet_name
-from backend.pypsa.chain import periods
-from backend.pypsa.chain.paths import SHEET
+from backend.pypsa.chain import paths, periods
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.utils.coerce import number
+
+from . import plans
+from . import settings as chain_settings
 
 #: Global constraints on what is used over the time they cover. PyPSA multiplies the use by the period's years.
 _USE = ("primary_energy", "operational_limit")
@@ -50,6 +52,7 @@ def check(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, An
             raise _bad(f"period {p.period} needs at least two snapshots.")
         if p.years <= 0:
             raise _bad(f"period {p.period} needs years above 0.")
+        paths.read_paths(model, settings=chain_settings.to_settings(chain_settings.for_run(model, options)), period=p.period)  # unreadable: a 400 before LT
 
 
 def step_hours(model: dict[str, Any], options: dict[str, Any]) -> float:
@@ -125,17 +128,25 @@ def _energy(n: Any, years: dict[int, float], absent: dict[int, set[tuple[str, st
     return out
 
 
+def plans_left_out(model: dict[str, Any], found: list[int]) -> list[str]:
+    """The project's own plans that no period of the pathway follows, as text. ``found``: its periods."""
+    names = dict.fromkeys((paths.period_of(r), plans.key(r)[1]) for r in model.get(paths.SHEET) or [] if any(plans.key(r)))
+    return [f"{name} ({'no period' if year is None else f'period {year}'})" for year, name in names if year not in found]
+
+
 def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(model, options)`` of one period as a run of one year. ``given``: its part of :func:`hand_off`.
 
-    The limits are already those of the year, so the sheet that would compute them again is left out, and so are the project's own plans, which cannot
-    fit every period. A carbon price that changes by year is the one LT used for the period.
+    The limits are already those of the year, so the sheet that would compute them again is left out. Of the project's own plans it gets those
+    that state the period (:func:`plans_left_out` names the rest). A carbon price that changes by year is the one LT used for the period.
     """
     year = int(given["period"])
     one = periods.single_year(
-        {k: v for k, v in model.items() if k not in (SHEET, annual_budgets.SHEET)}, year, gone=given["gone"], limits=given["limits"], energy=given["energy"],
+        {k: v for k, v in model.items() if k not in (paths.SHEET, annual_budgets.SHEET)}, year, gone=given["gone"], limits=given["limits"], energy=given["energy"],
         is_series=is_series_sheet_name,
     )
+    if own := paths.rows_of_period(model, year):
+        one[paths.SHEET] = own
     count = len(one["snapshots"])
     out = {**options, "pathwayConfig": {"enabled": False}, "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count}
     price = carbon_pricing.config_from_run({}, options)
