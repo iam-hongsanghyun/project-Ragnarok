@@ -202,11 +202,16 @@ def freeze(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def table(values: dict[str, Any]) -> list[dict[str, Any]]:
-    """Every setting as the screen and MCP show it."""
-    start, full = with_starting_values({}), with_starting_values(values)
-    return [{
-        "key": s.key, "label": s.label, "value": full[s.key], "startingValue": start[s.key], "isSet": s.key in values,
+def row(s: Spec, values: dict[str, Any]) -> dict[str, Any]:
+    """One setting as the screen and MCP show it. ``startingValue`` is null for a setting that is not a chain setting (the windows of ST)."""
+    start = getattr(Settings(), s.field, None) if s.key in BY_KEY else None
+    return {
+        "key": s.key, "label": s.label, "value": values.get(s.key, start), "startingValue": start, "isSet": s.key in values,
         "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices), "group": s.group, "whole": s.whole,
         "min": None if s.choices else s.low, "below": None if s.choices or math.isinf(s.high) else s.high,
-    } for s in SPECS]
+    }
+
+
+def table(values: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every setting as the screen and MCP show it."""
+    return [row(s, values) for s in SPECS]

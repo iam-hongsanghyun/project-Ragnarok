@@ -134,7 +134,14 @@ def test_progress_names_the_stage_and_starts_again(tmp_path: Path) -> None:
     (lambda d: d["links"][0].update(method="samples"), "method fixed"),
     (lambda d: (d["stages"].pop(1), d.update(links=[k for k in d["links"] if k["quantity"] != "capacities"])), "must go from the adequacy stage"),
     (lambda d: d["stages"][2].update(kind="market"), "kind must be"),
-    (lambda d: d["stages"][2].update(settings={"stepHours": 3}), "chain settings"),
+    (lambda d: d["stages"][2].update(settings={"ltStepHours": 3}), "stage mt: unknown setting ltStepHours. Known: stepHours"),
+    (lambda d: d["stages"][2].update(settings={"stepHours": 0}), "stage mt: Chain setting stepHours"),
+    (lambda d: d["stages"].insert(0, d["stages"].pop(2)), "stage lt: LT cannot run after MT"),
+    (lambda d: d["stages"].reverse(), "stage mt: MT cannot run after ST"),
+    (lambda d: d["stages"].append({"id": "st2", "kind": "rolling"}), "stage st2: a second ST stage is not built"),
+    (lambda d: (d["stages"].pop(0), d["stages"][0].update(settings={"adequacyLoop": "on"})), "stage pasa: building to a reliability target"),
+    (lambda d: d.update(loops=[{"maxRounds": 4}]), "loops are not built"),
+    (lambda d: d["stages"][3].update(settings={"windowHours": 24, "overlapHours": 24}), "shorter than the window"),
     (lambda d: d["stages"][3].update(settings={"windw": 1}), "unknown setting windw"),
     (lambda d: d["stages"][3].update(settings={"window": "week"}), "window must be"),
     (lambda d: d["stages"][3].update(settings={"windowHours": 0}), "above 0"),
@@ -151,6 +158,40 @@ def test_a_definition_that_cannot_run_is_refused_by_name(change: Any, says: str)
     with pytest.raises(HTTPException) as err:
         definition.check(raw)
     assert says in err.value.detail
+
+
+def test_every_problem_names_its_card() -> None:
+    raw = definition.standard()
+    raw["stages"][2]["settings"] = {"stepHours": -1, "windw": 2}
+    raw["links"][-1]["band"] = 2
+    found, problems = definition.examine(raw)
+    assert found is None
+    assert [(p["stage"], (p["link"] or {}).get("quantity")) for p in problems] == [("mt", None), ("mt", None), (None, "storage_level")]
+
+
+def test_a_setting_of_a_stage_goes_over_the_projects_and_one_left_out_does_not() -> None:
+    chain = definition.standard()
+    chain["stages"][2]["settings"] = {"stepHours": 2}
+    chain["stages"][3]["settings"] = {"outages": "average", "windowHours": 50}
+    data = {"model": _model(limit=True), "scenario": dict(SCENARIO), "options": {**BASE, "chainSettings": {**STEP4, "band": 0.5}}}
+    plain = module_hooks.run_submit({**data, "options": {**data["options"], "chainRun": True}})["options"]
+    own = module_hooks.run_submit({**data, "options": {**data["options"], "chainRun": chain}})["options"]
+    assert own["chainSettings"] == {**plain["chainSettings"], "stepHours": 2.0, "outages": "average"}
+    assert own["rollingConfig"] == {**plain["rollingConfig"], "horizonHours": 50.0}  # a chain setting is no rolling setting
+
+
+def test_st_again_takes_the_outages_of_a_new_definition_and_keeps_what_mt_ran_with() -> None:
+    from backend.app.chain import runner
+
+    old, new = definition.standard(), definition.standard()
+    old["stages"][3]["settings"] = {"outages": "samples", "outageSamples": 2.0}
+    new["stages"][2]["settings"], new["stages"][3]["settings"] = {"stepHours": 2}, {"outages": "samples", "outageSamples": 3}
+    options = {"chainSettings": {**STEP4, "outages": "samples", "outageSamples": 2}, "rollingConfig": ROLLING["rollingConfig"], "chainRun": {"definition": old}}
+    _, again = runner.st_only({}, options, "mt", [], new, {"outageSamples": 5})
+    assert (again["chainSettings"]["outageSamples"], again["chainSettings"]["stepHours"]) == (3, 4)
+    assert [s.get("settings") for s in again["chainRun"]["definition"]["stages"][2:]] == [{"stepHours": 4}, {"outages": "samples", "outageSamples": 3}]
+    _, again = runner.st_only({}, options, "mt", [], None, {"outageSamples": 5})
+    assert again["chainRun"]["definition"]["stages"][3]["settings"]["outageSamples"] == 5
 
 
 def test_window_settings_of_the_stage_go_over_the_projects() -> None:
