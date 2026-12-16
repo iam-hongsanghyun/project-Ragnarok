@@ -71,6 +71,10 @@ def test_write_read_change_and_delete_a_plan() -> None:
     assert [r["value"] for r in full["rows"]] == [0.0, 0.0, 10_000.0] and {r["price"] for r in full["rows"]} == {35}
     cleared = _post("/api/chain/paths/set", {**LIMIT, "band": "default", "method": "default"})["path"]
     assert cleared["ownBand"] is None and cleared["band"] == 0.25
+    _post("/api/chain/paths/set", {**LIMIT, "rows": POINTS, "period": 2040, "band": 0.1})
+    both = _get()["paths"]
+    assert [(p["period"], p["ownBand"]) for p in both] == [(None, None), (2040, 0.1)]
+    _post("/api/chain/paths/delete", {**LIMIT, "period": 2040})
     _post("/api/chain/paths/delete", LIMIT)
     assert _get()["paths"] == []
     assert client.post("/api/chain/paths/delete", json=LIMIT).status_code == 404

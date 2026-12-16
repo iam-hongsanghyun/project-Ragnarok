@@ -94,6 +94,10 @@ function SettingsTable({ specs, stated, onChange }: {
   );
 }
 
+/** What names a plan: a limit or storage may have one plan per investment period. */
+const planRef = (p: ChainPath) => ({ kind: p.kind, name: p.name, ...(p.period == null ? {} : { period: p.period }) });
+const planLabel = (p: ChainPath) => (p.period == null ? p.name : `${p.name} ${p.period}`);
+
 function PathEditor({ path, info, busy, onSave, onCancel }: {
   /** null = a new plan. */
   path: ChainPath | null;
@@ -104,6 +108,7 @@ function PathEditor({ path, info, busy, onSave, onCancel }: {
 }) {
   const [kind, setKind] = React.useState<PathKind>(path?.kind ?? 'yearly_limits');
   const [name, setName] = React.useState(path?.name ?? '');
+  const [period, setPeriod] = React.useState('');
   const [text, setText] = React.useState(() => pointsToText(path?.rows ?? []));
   const [error, setError] = React.useState<string | null>(null);
   const targets = info.canFollow[kind];
@@ -113,8 +118,9 @@ function PathEditor({ path, info, busy, onSave, onCancel }: {
     try {
       const rows = textToPoints(text);
       if (!rows.length) throw new Error('Write at least one line.');
+      if (period.trim() && !/^\d+$/.test(period.trim())) throw new Error('Investment period must be a year.');
       setError(null);
-      onSave({ kind, name: name.trim(), rows, ...(path ? {} : { unit: target?.unit }) });
+      onSave({ ...(path ? planRef(path) : { kind, name: name.trim(), ...(period.trim() ? { period: Number(period) } : {}) }), rows, ...(path ? {} : { unit: target?.unit }) });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -134,6 +140,10 @@ function PathEditor({ path, info, busy, onSave, onCancel }: {
             <span>Name</span>
             <input value={name} list="chain-targets" aria-label="Name of the limit or storage" onChange={(e) => setName(e.target.value)} />
             <datalist id="chain-targets">{targets.map((t) => <option key={t.name} value={t.name} />)}</datalist>
+          </label>
+          <label className="chain-field">
+            <span>Investment period (blank = a run of one year)</span>
+            <input value={period} inputMode="numeric" aria-label="Investment period of the plan" placeholder="none" onChange={(e) => setPeriod(e.target.value)} />
           </label>
           {target?.total !== undefined && target.total !== null && <span className="chain-muted">Total {target.total} {target.unit}</span>}
           {!targets.length && <span className="chain-muted">The workbook has no {KIND_LABELS[kind].toLowerCase()} to plan.</span>}
@@ -750,7 +760,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
   const write = (edit: PathEdit) => void change(() => setChainPath(edit));
   const openEditor = (p: ChainPath) => void run(async () => {
     const full = await getChainPaths({ kind: p.kind, name: p.name });
-    setEditing(full.paths[0] ?? null);
+    setEditing(full.paths.find((x) => (x.period ?? null) === (p.period ?? null)) ?? null);
   });
   const build = async (): Promise<string | null> => {
     let id: string | null = null;
@@ -852,12 +862,12 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
                     {info.paths.map((p) => {
                       const method = p.ownMethod ?? String(setting('method'));
                       return (
-                        <React.Fragment key={`${p.kind}/${p.name}`}>
+                        <React.Fragment key={`${p.kind}/${planLabel(p)}`}>
                           <tr>
-                            <td><strong>{p.name}</strong><br /><span className="chain-muted">{KIND_LABELS[p.kind]}</span></td>
+                            <td><strong>{p.name}</strong><br /><span className="chain-muted">{KIND_LABELS[p.kind]}{p.period == null ? '' : `, period ${p.period}`}</span></td>
                             <td>
-                              <select aria-label={`Method of ${p.name}`} value={p.ownMethod ?? 'default'} disabled={busy}
-                                onChange={(e) => write({ kind: p.kind, name: p.name, method: e.target.value })}>
+                              <select aria-label={`Method of ${planLabel(p)}`} value={p.ownMethod ?? 'default'} disabled={busy}
+                                onChange={(e) => write({ ...planRef(p), method: e.target.value })}>
                                 <option value="default">As the setting ({String(setting('method'))})</option>
                                 {info.methods.map((m) => <option key={m} value={m}>{m}</option>)}
                               </select>
@@ -865,8 +875,8 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
                             <td>
                               {method === 'target'
                                 ? (
-                                  <NumberField label={`Band of ${p.name}`} value={p.ownBand} bounds={bandSpec} placeholder={`${setting('band')} (setting)`}
-                                    onCommit={(v) => write({ kind: p.kind, name: p.name, band: v ?? 'default' })} />
+                                  <NumberField label={`Band of ${planLabel(p)}`} value={p.ownBand} bounds={bandSpec} placeholder={`${setting('band')} (setting)`}
+                                    onCommit={(v) => write({ ...planRef(p), band: v ?? 'default' })} />
                                 )
                                 : <span className="chain-muted">not used</span>}
                             </td>
@@ -875,10 +885,10 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
                             <td>{shortNumber(p.lastValue)} {p.unit}</td>
                             <td className="chain-row-actions">
                               <button type="button" className="ghost-button sm" disabled={busy || !!editing} onClick={() => openEditor(p)}>Edit points</button>
-                              <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void change(() => deleteChainPath(p.kind, p.name).then(() => ({})))}>Delete</button>
+                              <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void change(() => deleteChainPath(planRef(p)).then(() => ({})))}>Delete</button>
                             </td>
                           </tr>
-                          {editing && editing !== 'new' && editing.kind === p.kind && editing.name === p.name && (
+                          {editing && editing !== 'new' && editing.kind === p.kind && planLabel(editing) === planLabel(p) && (
                             <tr><td colSpan={7}><PathEditor path={editing} info={info} busy={busy} onSave={write} onCancel={() => setEditing(null)} /></td></tr>
                           )}
                         </React.Fragment>

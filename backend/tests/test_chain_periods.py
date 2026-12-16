@@ -18,9 +18,9 @@ from fastapi.testclient import TestClient
 from backend.app import model_store, parallel_parts, run_store
 from backend.app.chain import pathway, report, settings
 from backend.app.main import app
-from backend.pypsa.chain import periods
+from backend.pypsa.chain import paths, periods
 from backend.tests.test_chain_invest import _sized
-from backend.tests.test_chain_paths import SCENARIO, STAMPS, _model
+from backend.tests.test_chain_paths import SCENARIO, STAMPS, _limit_plan, _model
 from backend.tests.test_chain_run import BASE, _chain, _work, store  # noqa: F401
 
 START = settings.to_settings({})
@@ -235,6 +235,39 @@ def test_the_carbon_price_of_a_period_does_not_follow_the_dates() -> None:
     given = {"period": 2040, "gone": [], "limits": {}, "energy": {}}
     _, options = pathway.single_year(_years(_model(), {2030: 1.0, 2040: 1.0}), {"carbonPriceSchedule": [{"year": 2030, "price": 5}, {"year": 2035, "price": 50}]}, given)
     assert options["carbonPriceSchedule"] == [{"year": 2040, "price": 50.0}] and options["snapshotCount"] == 200
+
+
+def test_a_plan_reaches_only_the_model_of_its_period() -> None:
+    plan = [*_limit_plan(5.0), *_limit_plan(7.0, period=2030), *_limit_plan(9.0, period=2040.0), *_limit_plan(1.0, period=2050)]
+    model = {**_years(_model(limit=True), {2030: 1.0, 2040: 1.0}), paths.SHEET: plan}
+    for year, price in ((2030, 7.0), (2040, 9.0)):
+        one, _ = pathway.single_year(model, {}, {"period": year, "gone": [], "limits": {}, "energy": {}})
+        assert one[paths.SHEET] == _limit_plan(price)
+    assert pathway.plans_left_out(model, [2030, 2040]) == ["C-e_sum_max (no period)", "C-e_sum_max (period 2050)"]
+    assert [p.prices[0] for p in paths.read_paths(model)] == [5.0]  # a run of one year
+
+
+def test_a_run_follows_the_plan_of_the_period_and_names_the_others(store: Path) -> None:  # noqa: F811
+    """MT passes no yearly limit here, so ST follows the project's own plan: nothing of C in the first 100 h of 2040."""
+    chain = _chain()
+    chain["links"] = [x for x in chain["links"] if x["quantity"] != "yearly_limits"]
+    plan = [{**r, "value": r["value"] * 0.5} for r in _limit_plan(None, method="hard", period=2040)]
+    model = {**_years(_model(limit=True), {2030: 1.0, 2040: 1.0}), paths.SHEET: [*plan, *_limit_plan(20.0)]}
+    model["generators"][-1] |= {"p_max_pu": 0.25}
+    _, outcome = _work(store, model, chain, pathwayConfig=TWO)
+    runs = {r["period"]: run_store.get_run(r["run"]) for r in report.compare(outcome["runName"], START)["periods"]["rows"]}
+    assert paths.SHEET not in runs[2030]["model"] or not runs[2030]["model"][paths.SHEET]
+    assert len(runs[2040]["model"][paths.SHEET]) == 3
+    early = {p: sum(float(r.get("C", 0.0)) for r in b["result"]["outputs"]["series"]["generators-p"][:100]) for p, b in runs.items()}
+    assert early[2040] == pytest.approx(0, abs=1e-3) and early[2030] > 100
+    for bundle in runs.values():
+        assert any("C-e_sum_max (no period)" in n for n in bundle["result"]["narrative"])
+
+
+def test_a_plan_that_cannot_be_read_stops_before_lt() -> None:
+    model = {**_built(), paths.SHEET: _limit_plan(None, period=2040)}
+    with pytest.raises(HTTPException, match="needs a price"):
+        pathway.check(model, {}, {"pathwayConfig": TWO}, sizes=True, loop=False)
 
 
 def test_maintenance_is_placed_in_each_year_where_the_unit_exists(store: Path) -> None:  # noqa: F811

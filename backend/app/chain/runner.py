@@ -143,7 +143,7 @@ def st_only(
         "rollingConfig": chain_definition.rolling_config(definition, rolling),
         OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows,
                      "capacities": old.get("capacities"), "maintenance": old.get("maintenance"), "adequacy": old.get("adequacy"),
-                     **{k: old[k] for k in ("period", "periods") if k in old}},
+                     **{k: old[k] for k in ("period", "periods", "plansLeftOut") if k in old}},
     }
 
 
@@ -299,6 +299,8 @@ def _each_period(
         chosen = {"rows": [], "periods": _stage("Limits of each period", functools.partial(pathway.by_years, model, options))}
     fixed = capacities.drop_investment_limits(capacities.fix(model, chosen["rows"]))
     chain["periods"] = [{k: v for k, v in g.items() if k in ("period", "weight", "years", "investment", "fixedCost")} for g in chosen["periods"]]
+    if left := pathway.plans_left_out(fixed, [g["period"] for g in chosen["periods"]]):
+        chain["plansLeftOut"] = left
     last = len(chosen["periods"]) - 1
 
     def request(i: int) -> dict[str, Any]:
@@ -383,6 +385,11 @@ def _st(
             f"Chain: this is the year {chain['period']['period']} of a pathway, one of {len(chain['periods'])} investment period(s). Its limits are those of one year, "
             "and only the assets active in it have a capacity. All years together are in Results of Run chain."
             + ("" if chain.get("capacities") else f" {pathway.BY_YEARS}")
+        )
+    if chain.get("plansLeftOut"):
+        notes.append(
+            f"Chain: {SHEET} also holds {len(chain['plansLeftOut'])} plan(s) that no period of this pathway uses: {', '.join(chain['plansLeftOut'])}. "
+            "A plan is used in the investment period it states."
         )
     if chain.get("capacities"):
         notes.append(

@@ -13,6 +13,8 @@ much of it the plan has used by each instant; for a storage, the level the plan 
                  means that using more has worth)
 ``method``       ``target``, ``hard`` or ``price``; one per name. Blank = the module setting
 ``band``         the price band of ``target`` (per unit); one per name. Blank = the module setting
+``period``       the investment period the plan belongs to (a year). Blank = a plan for a run of one year. The same name may
+                 have one plan per period
 ================ =====================================================================================================
 
 Algorithm:
@@ -156,8 +158,35 @@ def _number(raw: Any, where: str) -> float:
     return out
 
 
-def read_paths(model: dict[str, Any] | None, kind: str | None = None, settings: Settings | None = None) -> list[Path]:
-    """The sheet's plans, optionally of one ``kind``. A row that cannot be read is a 400: a plan must not be half applied."""
+def period_of(row: dict[str, Any], where: str = "period") -> int | None:
+    """The investment period a row belongs to; ``None`` = none stated."""
+    if _blank(row.get("period")):
+        return None
+    year = _number(row["period"], where)
+    if year != int(year):
+        raise _bad(f"{where} {row['period']!r} is not a whole number.")
+    return int(year)
+
+
+def _filled(model: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [r for r in (model or {}).get(SHEET) or [] if isinstance(r, dict) and not all(_blank(v) for v in r.values())]
+
+
+def periods_in(model: dict[str, Any] | None) -> list[int | None]:
+    """The investment periods that have a plan, in order; ``None`` first, for plans that state none."""
+    return sorted({period_of(r) for r in _filled(model)}, key=lambda p: (p is not None, p or 0))
+
+
+def rows_of_period(model: dict[str, Any] | None, period: int) -> list[dict[str, Any]]:
+    """The rows of one investment period as plans of a run of one year: without the column."""
+    return [{k: v for k, v in r.items() if k != "period"} for r in _filled(model) if period_of(r) == period]
+
+
+def read_paths(
+    model: dict[str, Any] | None, kind: str | None = None, settings: Settings | None = None, period: int | None = None,
+) -> list[Path]:
+    """The plans of one investment period, by default those that state none, optionally of one ``kind``. A row that cannot be read is a 400:
+    a plan must not be half applied."""
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for i, row in enumerate((model or {}).get(SHEET) or []):
         if not isinstance(row, dict) or all(_blank(v) for v in row.values()):
@@ -167,6 +196,8 @@ def read_paths(model: dict[str, Any] | None, kind: str | None = None, settings: 
             raise _bad(f"row {i + 1}: kind must be {LIMIT} or {STORAGE}, got {row.get('kind')!r}.")
         if _blank(row.get("name")) or _blank(row.get("time")):
             raise _bad(f"row {i + 1}: name and time are required.")
+        if period_of(row, f"row {i + 1}: period") != period:
+            continue
         groups.setdefault((row_kind, str(row["name"]).strip()), []).append(row)
     return [_path(k, name, rows, settings or Settings()) for (k, name), rows in groups.items() if kind in (None, k)]
 

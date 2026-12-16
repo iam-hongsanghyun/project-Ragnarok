@@ -28,11 +28,11 @@ MODULE = "chain"
 
 def _guard(ctx: mh.RunContext) -> None:
     plans = paths.read_paths(ctx.model, settings=chain_settings.of_run(ctx.options))  # a malformed row is a 400 before anything is built
-    if plans and getattr(ctx.rolling, "enabled", False) and getattr(ctx.pathway, "enabled", False):
+    if (plans or paths.periods_in(ctx.model)) and getattr(ctx.rolling, "enabled", False) and getattr(ctx.pathway, "enabled", False):
         raise HTTPException(
             status_code=400,
-            detail=f"{paths.SHEET} holds plans, which cannot be followed in a multi-investment-period run. Clear the sheet or "
-            "run a single period.",
+            detail=f"{paths.SHEET} holds plans, which cannot be followed in a multi-investment-period run. Clear the sheet, "
+            "run a single period, or use Run chain, where each period follows the plans that state it.",
         )
 
 
@@ -49,6 +49,8 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     settings = chain_settings.of_run(ctx.options)
     plans = paths.read_paths(ctx.model, settings=settings)
     n = ctx.network
+    if others := [p for p in paths.periods_in(ctx.model) if p is not None]:
+        ctx.notes.append(f"{paths.SHEET}: the plans of investment period(s) {', '.join(map(str, others))} are not used. They are for Run chain with the pathway on.")
     if not plans or n is None:
         return None
     if not getattr(ctx.rolling, "enabled", False):

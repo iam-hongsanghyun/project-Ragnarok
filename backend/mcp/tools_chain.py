@@ -50,7 +50,7 @@ async def _post(path: str, body: dict[str, Any]) -> Any:
 @mcp.tool(annotations=_RO, description=(
     "Chain paths of the project: every plan with its follow method (target | hard | price), band, prices and dates, the module "
     "settings with their measured effect, and the limits and storages a plan can name (canFollow). Give kind and name to also get "
-    "that plan's points. " + _WHAT))
+    "that plan's points. period = the investment period a plan belongs to (null = a plan for a run of one year). " + _WHAT))
 async def get_chain_paths(kind: str | None = None, name: str | None = None) -> Any:
     client = get_client()
     params = {"session_id": client.session_id, "kind": kind, "name": name, "rows": "true" if name else None}
@@ -62,12 +62,14 @@ async def get_chain_paths(kind: str | None = None, name: str | None = None) -> A
     "as they are. kind: yearly_limits | storage_level. name: the limit or storage (get_chain_paths canFollow). rows: [{time, value, "
     "price}], value = cumulative use since the start of the limit's period (MWh or tCO2) or the stored energy (MWh), linear in "
     "between; they replace all points. method: target | hard | price, or 'default' for the module setting. band: 0 to below 1, or "
-    "'default'. price: one price for every point, currency per MWh or tCO2. " + _WHAT))
+    "'default'. price: one price for every point, currency per MWh or tCO2. period: the investment period "
+    "(year) the plan belongs to; a name may have one plan per period, and submit_chain with the pathway on gives each period its own. Left out = the plan "
+    "for a run of one year, which a pathway run does not use. " + _WHAT))
 async def set_chain_path(
     kind: str, name: str, rows: list[dict[str, Any]] | None = None, method: str | None = None, band: float | str | None = None,
-    price: float | None = None, unit: str | None = None, confirm: bool = False,
+    price: float | None = None, unit: str | None = None, period: int | None = None, confirm: bool = False,
 ) -> Any:
-    body = {"kind": kind, "name": name, "rows": rows, "method": method, "band": band, "price": price, "unit": unit}
+    body = {"kind": kind, "name": name, "rows": rows, "method": method, "band": band, "price": price, "unit": unit, "period": period}
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(f"Write the chain path '{name}' ({kind}).", await _post("/api/chain/paths/set", {**body, "apply": False}))
     return await _post("/api/chain/paths/set", body)
@@ -75,11 +77,11 @@ async def set_chain_path(
 
 @mcp.tool(annotations=_EDIT, description=(
     "Delete one chain path (the plan of a yearly limit or a storage level that a rolling run follows), by kind (yearly_limits | "
-    "storage_level) and name."))
-async def delete_chain_path(kind: str, name: str, confirm: bool = False) -> Any:
+    "storage_level) and name, and period when the plan states one."))
+async def delete_chain_path(kind: str, name: str, period: int | None = None, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Delete the chain path '{name}' ({kind}).", {"kind": kind, "name": name})
-    return await _post("/api/chain/paths/delete", {"kind": kind, "name": name})
+        return _preview(f"Delete the chain path '{name}' ({kind}).", {"kind": kind, "name": name, "period": period})
+    return await _post("/api/chain/paths/delete", {"kind": kind, "name": name, "period": period})
 
 
 @mcp.tool(annotations=_EDIT, description=(
@@ -124,7 +126,7 @@ async def get_built_chain_paths(run: str | None = None, rows: bool = False) -> A
 
 @mcp.tool(annotations=_EDIT, description=(
     "Write the chain paths an MT run made (build_chain_paths) into the project, all of them or only names. A plan of the same name gets the "
-    "new points and keeps its own follow method and band; other plans stay. The next rolling run follows them."))
+    "new points and keeps its own follow method and band; other plans stay. The plans of one period of a pathway chain are written with that period. The next rolling run follows them."))
 async def apply_chain_paths(run: str, names: list[str] | None = None, confirm: bool = False) -> Any:
     body = {"run": run, "names": names}
     if _needs_confirm(cheap=False) and not confirm:
