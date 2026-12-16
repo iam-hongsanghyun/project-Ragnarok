@@ -27,6 +27,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.app.plants import cofiring
+
 from .. import model_store, run_store
 from ..plants import catalog, hydro, registry, technologies
 from ..plants import results as plant_results

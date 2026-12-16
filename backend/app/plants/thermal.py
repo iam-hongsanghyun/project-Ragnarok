@@ -32,8 +32,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
-
 from backend.app.plants import cofiring as cf
+
 from ...pypsa.network.cost_basis import horizon_years
 from . import partload as pl
 from . import startcosts as sc
