@@ -117,6 +117,9 @@ SPECS: tuple[Spec, ...] = (
          "The loop also ends when less than this is missing. The larger of this and the next setting counts.", group="loop"),
     Spec("tolerancePct", "tolerance_pct", "% of peak load", "The same, as a share of peak load",
          "The loop also ends when less than this share of the peak load is missing.", high=100.0, group="loop"),
+    Spec("creditSteps", "credit_steps", "halvings", "Search steps for one capacity credit",
+         "The credit of wind, solar and storage units is searched by halving a range. Each step halves the error and measures LOLE once more: 10 steps "
+         "find the credit to a thousandth.", low=1.0, group="loop", whole=True),
 )
 BY_KEY = {s.key: s for s in SPECS}
 

@@ -24,7 +24,8 @@ Algorithm:
     the capacities themselves, never the credits.
 
 **Credits.** A unit that can be switched on: ``(1 - f) * a``, with ``f`` its forced outage rate and ``a`` its mean ``p_max_pu`` in the hours
-at risk. Wind, solar and storage units: the firm MW that a block of :math:`\Delta R` MW of it replaces, by the search of the ELCC study.
+at risk. Wind, solar and storage units: the firm MW that a block of :math:`\Delta R` MW of it replaces, by the search of the ELCC study,
+which halves its range ``credit_steps`` times.
 Stores with links, lines and transformers: 0. They still count in what is measured.
 
 **Size of one unit.** A row fails as one block unless ``outage_unit_mw`` says how large one unit is. More MW of such a row do not help in the hours
@@ -67,8 +68,6 @@ from . import maintenance, outages
 from .capacities import NOMINAL
 
 ROW = "chain-firm-capacity"
-#: Halvings of the search for one credit: to a thousandth of the block.
-_CREDIT_STEPS = 10
 _log = logging.getLogger("pypsa_gui.chain")
 
 
@@ -83,7 +82,7 @@ class System:
     Args:
         model: the workbook, with capacities fixed and maintenance dated.
         options: the run's options (its window).
-        settings: the chain settings (samples, seed, outage rates).
+        settings: the chain settings (samples, seed, outage rates, steps of the credit search).
     """
 
     def __init__(self, model: dict[str, Any], options: dict[str, Any], settings: Settings) -> None:
@@ -187,7 +186,7 @@ class System:
             assets: ``(sheet, name)`` of what LT can size.
             block: MW of the asset that is tried, above 0.
         """
-        n = self.network
+        n, steps = self.network, int(self.settings.credit_steps)
         risk = (self.available < self.load[None, :] - 1e-9).mean(axis=0) * self.weights
         out = []
         for sheet, name in assets:
@@ -196,7 +195,7 @@ class System:
                 power = self.per_mw[sheet, name]
                 if sheet == "generators" and _is_variable_renewable(str(n.generators.at[name, "carrier"])):
                     with_block = self._with_storage(self.generation + block * power, self.fleet)
-                    credit = self._firm(block, self._lole(with_block), max_iters=_CREDIT_STEPS) / block
+                    credit = self._firm(block, self._lole(with_block), max_iters=steps) / block
                 else:
                     unit = self.failing.get((sheet, name))
                     credit = (1.0 - (unit.rate if unit else 0.0)) * float(np.average(power, weights=risk if risk.any() else None))
@@ -205,7 +204,7 @@ class System:
                 n.storage_units.at[name, "p_nom_opt"] = before + block
                 larger = extract_storage_fleet(n)
                 n.storage_units.at[name, "p_nom_opt"] = before
-                credit = self._firm(block, self._lole(self._with_storage(self.generation, larger)), max_iters=_CREDIT_STEPS) / block
+                credit = self._firm(block, self._lole(self._with_storage(self.generation, larger)), max_iters=steps) / block
             out.append({"component": sheet, "name": name, "credit": max(0.0, credit)})
         return out
 

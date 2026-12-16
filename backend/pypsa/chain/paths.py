@@ -78,7 +78,7 @@ class Settings:
 
     For the LT and PASA loop: ``adequacy_loop`` (``off`` or ``on``), ``lole_target`` (h per year), ``lole_samples`` and ``lole_seed`` of the
     outages PASA draws, ``max_rounds``, how often LT may be solved again, and ``tolerance_mw`` (MW) and ``tolerance_pct`` (% of peak
-    load), the missing firm capacity below which the loop ends.
+    load), the missing firm capacity below which the loop ends. ``credit_steps``: halvings of the search for one capacity credit.
     """
 
     method: str = "target"
@@ -108,6 +108,7 @@ class Settings:
     max_rounds: float = 4.0
     tolerance_mw: float = 1.0
     tolerance_pct: float = 0.1
+    credit_steps: float = 10.0
 
 
 @dataclass(frozen=True)

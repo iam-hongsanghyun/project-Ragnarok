@@ -688,6 +688,7 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `loleTarget` ($LOLE^{*}$) | Adequacy that PASA asks for | module | h per year | 3 | built (module) |
 | `maxRounds` | Most times LT is solved again; 0 = only measure | module | number | 4 | built (module) |
 | `toleranceMw`, `tolerancePct` | $\Delta R$ below which the loop is done; the larger one counts | module | MW, % of peak load | 1, 0.1 | built (module) |
+| `creditSteps` | Halvings of the search for one capacity credit (wind, solar, storage units); $n$ steps find it to $2^{-n}$ | module | number | 10 | built (module) |
 
 What is known about the effect of a number is shown beside it, from measurements only. For the band: with the tightest
 CO2 cap tested, 0.25 cost 5 to 9 % more and shed load; 0.5 stayed under 0.1 % (§1.6).
@@ -1035,7 +1036,8 @@ error, range), `runner.py` (one ST solve per sample), the *Forced outages* switc
 
 Built as: `backend/app/chain/adequacy_loop.py` (measure, credits, loop, the firm-capacity row of LT as a `constraints` hook), `runner.py` (one
 `build` per pass: LT, then PASA's dates on its capacities, then the samples), the *Build to a reliability target* switch of the Chain tab, and the
-settings `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`. Tests: `test_chain_adequacy.py`.
+settings `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`,
+`creditSteps`. Tests: `test_chain_adequacy.py`.
 What differs from §2.2 and the table below, or was left open there:
 
 - The loop is a chain setting, starting value `off`, not a `loops` entry of the definition, as `outages` is. It needs the LT and PASA stages.

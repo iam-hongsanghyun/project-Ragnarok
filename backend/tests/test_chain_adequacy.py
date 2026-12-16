@@ -90,6 +90,24 @@ def test_credits() -> None:
     assert found == pytest.approx({"gas": 0.81, "sun": 0.4, "bat": 0.0, "x": 0.0}, abs=1e-2)
 
 
+def test_fewer_search_steps_give_a_coarser_credit() -> None:
+    """Short by 40 MW: sun is worth 0.4 of a 100 MW block. A search of ``n`` halvings is off by at most ``2**-n``."""
+    model = _two(loads=[{"name": "L", "bus": "b", "p_set": 160.0}])
+    model["generators"] = [
+        {"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 120.0, "forced_outage_rate": 0.0},
+        {"name": "sun", "bus": "b", "carrier": "solar", "p_nom": 0.0, "p_max_pu": 0.5},
+    ]
+
+    def error(**values: Any) -> float:
+        system = adequacy_loop.System(model, WINDOW, _settings(loleSamples=2, **values))
+        return abs(system.credits([("generators", "sun")], 100.0)[0]["credit"] - 0.4)
+
+    assert 0.01 < error(creditSteps=2) <= 2**-2
+    assert error() == error(creditSteps=10) <= 2**-10
+    with pytest.raises(HTTPException):
+        _settings(creditSteps=0)
+
+
 # ── when it ends ─────────────────────────────────────────────────────────────
 
 
