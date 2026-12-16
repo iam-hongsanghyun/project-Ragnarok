@@ -562,3 +562,98 @@ def test_periods_that_miss_the_target_are_named(store: Path) -> None:  # noqa: F
     assert a["status"] == "rounds" and not a["met"]
     (text,) = [w for w in seen["warnings"] if "reliability target" in w]
     assert all((f"{y['period']}: LOLE" in text) != y["met"] for y in a["periods"]) and "maxRounds" in text
+
+
+# ── what one period hands to the next ─────────────────────────────────────────
+
+def test_carry() -> None:
+    """2030 stands for 10 years and leaves 20 a year: 200 over the later 5 + 15 years is 10 a year in each."""
+    years = {2030: 10.0, 2040: 5.0, 2050: 15.0}
+    rest, later = periods.carry(2030, 80.0, {2030: 100.0, 2040: 50.0, 2050: 70.0}, years)
+    assert rest == pytest.approx(200) and later == pytest.approx({2040: 60, 2050: 80})
+    rest, later = periods.carry(2030, 110.0, {2030: 100.0, 2040: 50.0, 2050: 70.0}, years)  # used too much: the later years get less
+    assert rest == pytest.approx(-100) and later == pytest.approx({2040: 45, 2050: 65})
+    assert periods.carry(2030, 100.0 + 1e-8, {2030: 100.0, 2040: 0.0}, years) == (0.0, {2040: 0.0})  # noise
+    assert periods.carry(2050, 1.0, {2050: 70.0}, years) == (0.0, {})
+
+
+def _stored(run: str) -> dict[int, dict[str, Any]]:
+    return {r["period"]: run_store.get_run(r["run"]) for r in report.compare(run, START)["periods"]["rows"]}
+
+
+def _used(run: dict[str, Any], *names: str) -> float:
+    return sum(float(g.get(x) or 0.0) for g in run["result"]["outputs"]["series"]["generators-p"] for x in names)
+
+
+def _set(**values: str) -> dict[str, Any]:
+    return {**BASE["chainSettings"], **values}
+
+
+THREE = _pathway((2030, 1.0, 10.0), (2040, 0.5, 5.0), (2050, 0.5, 15.0))
+
+
+def test_unused_limits_go_to_the_later_periods(store: Path) -> None:  # noqa: F811
+    """Without LT, 300,000 MWh over 30 years: 10,000 a year. 2030 has a fifth of the load and cannot use that much, so its rest over 10 years is
+    spread over the 20 later years. C has its own limit of 30,000 over one year of each period, 10,000 each; a limit stated for 2030 stays there."""
+    _side_by_side(store)  # the queue would allow two at a time
+    model = _capped(constant=300_000.0)
+    factors = {2030: 0.2, 2040: 1.0, 2050: 1.0}
+    model = _years({k: [{kk: v for kk, v in r.items() if kk != "period"} for r in rows[:200]] if k in ("snapshots", "loads-p_set") else rows
+                    for k, rows in model.items()}, factors)
+    model["generators"][-1]["e_sum_max"] = 30_000.0
+    model["global_constraints"].append({**model["global_constraints"][0], "name": "only2030", "investment_period": 2030, "constant": 100_000.0})
+    signal, outcome = _work(store, model, _without_lt(), pathwayConfig=THREE, chainSettings=_set(carryLimits="on"))
+    assert signal == "ok", outcome
+    runs = _stored(outcome["runName"])
+    caps = {p: {r["name"]: r["constant"] for r in run["model"]["global_constraints"]} for p, run in runs.items()}
+    units = {p: next(g["e_sum_max"] for g in run["model"]["generators"] if g["name"] == "C") for p, run in runs.items()}
+    used = {p: _used(run, "C") for p, run in runs.items()}
+    assert used[2030] < 9_000
+    rest = 10 * (10_000 - used[2030])
+    assert caps[2030] == pytest.approx({"cap": 10_000, "only2030": 10_000}) and "only2030" not in caps[2040]
+    assert caps[2040]["cap"] == pytest.approx(10_000 + rest / 20, rel=1e-5)
+    assert caps[2050]["cap"] == pytest.approx(caps[2040]["cap"] + 5 * (caps[2040]["cap"] - used[2040]) / 15, rel=1e-5)
+    assert units[2040] == pytest.approx(10_000 + (10_000 - used[2030]) / 2, rel=1e-5)  # no years in PyPSA's e_sum_max
+    assert sum(y * used[p] for p, y in ((2030, 10), (2040, 5), (2050, 15))) <= 300_000 * (1 + 1e-5) and used[2040] > 10_100
+    notes = {p: " ".join(run["result"]["narrative"]) for p, run in runs.items()}
+    assert "one after the other" in notes[2030] and "first one" in notes[2030]
+    assert f"Left by 2030 for all later years together: cap {rest:+.6g} MWh" in notes[2040] and "C-e_sum_max +" in notes[2040] and "only2030" not in notes[2040].split("Left by")[1]
+
+
+def test_the_end_level_is_the_next_start_level(store: Path) -> None:  # noqa: F811
+    """The reservoir starts 2030 with 10,000 MWh and has no inflow: 2040 gets what is left. LT carries the level too, so it stays a lower bound."""
+    model = _years(_model(reservoir=True), {2030: 1.0, 2040: 1.0})
+    signal, outcome = _work(store, model, pathwayConfig=TWO, chainSettings=_set(carryStorage="on"))
+    assert signal == "ok", outcome
+    runs = _stored(outcome["runName"])
+    left = {s["name"]: s["level"] for s in runs[2030]["result"][pathway.HAND_OVER]["storage"]}
+    row = next(r for sheet in ("storage_units", "stores") for r in runs[2040]["model"].get(sheet) or [])
+    key = "state_of_charge_initial" if "state_of_charge_initial" in row else "e_initial"
+    assert row[key] == left[row["name"]] and row[key] < 10_000
+    note = next(x for x in runs[2040]["result"]["narrative"] if "Storage levels at the end of 2030" in x)
+    assert f"{row['name']} {row[key]:.6g} MWh" in note and "Left by" not in note
+    years = report.compare(outcome["runName"], START)["periods"]
+    assert years["total"] >= years["ltCost"] * (1 - 1e-6) and years["ltCost"] > 900_000 * 1.01
+
+
+def test_a_storage_that_ends_before_the_next_period_hands_nothing_over() -> None:
+    given = [{"period": 2030, "years": 1.0, "limits": {}, "energy": {}, "gone": []}, {"period": 2031, "years": 1.0, "limits": {}, "energy": {}, "gone": [["stores", "old"]]}]
+    left = {"limits": [], "storage": [{"sheet": "stores", "name": x, "level": 5.0, "unit": "MWh"} for x in ("old", "both")]}
+    pathway.pass_on({}, given, 0, {pathway.HAND_OVER: left}, settings.to_settings({"carryStorage": "on"}))
+    assert given[1]["start"] == {"stores": {"both": 5.0}} and given[1]["received"]["limits"] is None
+
+
+def test_a_failing_period_stops_those_that_need_its_hand_over(store: Path) -> None:  # noqa: F811
+    model = _built()
+    model["loads-p_set"][1]["L"] *= 10
+    signal, outcome = _work(store, model, pathwayConfig=TWO, chainSettings=_set(carryLimits="on"))
+    assert signal == "err" and outcome["error"].startswith("Period 2030: ST 2030: ")
+    assert "later period(s) 2040 were not solved" in outcome["error"] and report.listed() == []
+
+
+def test_without_a_hand_over_nothing_is_passed(store: Path) -> None:  # noqa: F811
+    run = _work(store, _capped(constant=300_000.0), _without_lt(), pathwayConfig=TWO)[1]["runName"]
+    assert _constants(run) == pytest.approx({2030: 20_000, 2040: 20_000})
+    for stored in _stored(run).values():
+        assert stored["result"][pathway.HAND_OVER] is None and "received" not in stored["options"]["chainRun"]
+        assert not any("one after the other, whatever" in x for x in stored["result"]["narrative"])

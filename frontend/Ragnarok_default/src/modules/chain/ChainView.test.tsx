@@ -377,6 +377,17 @@ describe('forced outages', () => {
   });
 });
 
+describe('from one investment period to the next', () => {
+  it('shows the settings of the hand-over and stores the choice', async () => {
+    const carry = { ...method, key: 'carryLimits', label: 'Pass unused limits', startingValue: 'off', choices: ['off', 'on'], group: 'periods' as const };
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, carry] }));
+    const root = await show();
+    expect(root.textContent).toContain('What an investment period hands to the next');
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Pass unused limits"]'), 'on');
+    expect(stored()).toEqual({ carryLimits: 'on' });
+  });
+});
+
 describe('a reliability target', () => {
   const number = (key: string, startingValue: number, label: string, group: 'loop' | 'outages' = 'loop'): api.ChainSetting => ({ ...band, key, label, value: startingValue, startingValue, effect: '', min: 0, below: null, group });
   const specs = [{ ...method, key: 'outages', label: 'Forced outages in Run chain', startingValue: 'off', choices: ['off', 'average', 'samples'], group: 'outages' as const },

@@ -17,8 +17,9 @@ is stored; ``chainRun.adequacy`` has the figures of every pass. In a pathway the
 
 In a multi-year pathway, LT is one pathway run over every investment period. Each period is then a year of its own (:mod:`.pathway`): PASA, MT and ST,
 each in a process of its own as far as the Queue's parallel-runs setting allows (:mod:`backend.app.parallel_parts`), else one after the other. A period
-that fails does not stop the others. Every period has its own MT and ST run in History, under the same ``id``; ``chainRun.period`` says which one it is and
-what it counts for, ``chainRun.periods`` has the figures of LT for all of them. The last period is the run the queue item names.
+that fails does not stop the others. With ``carryLimits`` or ``carryStorage`` a period hands something to the next: they are then solved in order, and
+one that fails ends the chain. Every period has its own MT and ST run in History, under the same ``id``; ``chainRun.period`` says which one it is and
+what it counts for (``chainRun.received``: what it got from the period before), ``chainRun.periods`` has the figures of LT for all of them. The last period is the run the queue item names.
 """
 from __future__ import annotations
 
@@ -125,7 +126,7 @@ def st_only(
             stated["loleSamples"] = own["loleSamples"]
     after = {**before, **stated}
     ranks = {"loleSamples"} if after["outagePick"] != ranking.FIRST else set()  # PASA ranks for ST again; nothing before ST depends on it
-    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt", "loop") and k not in ranks]
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt", "loop", "periods") and k not in ranks]
     if wrong:
         raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
     changed = [k for k in ("defaultOutageRate", "defaultRepairHours") if after["outages"] != "off" and after[k] != before[k]]
@@ -143,7 +144,7 @@ def st_only(
         "rollingConfig": chain_definition.rolling_config(definition, rolling),
         OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows,
                      "capacities": old.get("capacities"), "maintenance": old.get("maintenance"), "adequacy": old.get("adequacy"),
-                     **{k: old[k] for k in ("period", "periods", "plansLeftOut") if k in old}},
+                     **{k: old[k] for k in ("period", "periods", "plansLeftOut", "received") if k in old}},
     }
 
 
@@ -286,7 +287,8 @@ def _each_period(
     Without an LT stage the capacities are those of the model, and the years divide the limits.
 
     The periods do not depend on each other, so they run side by side when the queue allows it. One that fails does not stop the others; the chain then
-    fails at the end and names it, with the solved ones in History.
+    fails at the end and names it, with the solved ones in History. With ``carryLimits`` or ``carryStorage`` they do: they are then solved in order, and the
+    chain stops at the first that fails.
     """
     sizes, settings = chain_definition.has(chain["definition"], "invest"), chain_settings.of_run(options)
     dates: dict[int, dict[str, Any]] = {}  # PASA's maintenance, where the reliability target needed it already
@@ -306,12 +308,14 @@ def _each_period(
     if left := pathway.plans_left_out(fixed, [g["period"] for g in chosen["periods"]]):
         chain["plansLeftOut"] = left
     last = len(chosen["periods"]) - 1
+    settings = chain_settings.of_run(options)
+    in_order = pathway.carries(settings)
 
     def request(i: int) -> dict[str, Any]:
         """The run of one year, for :func:`solve`."""
         given = chosen["periods"][i]
         one, own = pathway.single_year(fixed, options, given)
-        part = {**chain, "period": chain["periods"][i]}
+        part = {**chain, "period": chain["periods"][i], **({"received": given["received"]} if given.get("received") else {})}
         if sizes:
             part["capacities"] = {"run": lt_run, "rows": chosen["rows"], "investment": given["investment"]}
         if placed := dates.get(given["period"]):
@@ -320,7 +324,7 @@ def _each_period(
         return {"model": one, "scenario": scenario, "options": {**own, OPTION_KEY: part}, "hand_back": i == last, "runs": str(run_store.RUNS_DIR)}
 
     names = [str(g["period"]) for g in chosen["periods"]]
-    job = parallel_parts.folder() if last else None
+    job = parallel_parts.folder() if last and not in_order else None
     if job is not None:
         seen = parallel_parts.run(job, {name: functools.partial(request, i) for i, name in enumerate(names)}, "backend.app.chain.one_period")
     else:
@@ -330,10 +334,25 @@ def _each_period(
                 year = request(i)
                 st = solve(run, year["model"], scenario, year["options"])
                 seen[name] = st if i == last else keep_st(scenario, st)
-            except Exception as exc:  # noqa: BLE001 - the other periods do not depend on this one
+                if in_order and i < last:
+                    if stopped := figures.failed_window(st[2]):
+                        raise RuntimeError(f"ST {name}: window {stopped[0]} of {stopped[1]} has no solution")
+                    pathway.pass_on(fixed, chosen["periods"], i, st[2], settings)
+                del st
+            except Exception as exc:  # noqa: BLE001 - the other periods do not depend on this one, or the loop ends here
                 _log.exception("Period %s failed", name)
                 seen[name] = exc
-    failed = {name: seen[name] for name in names if isinstance(seen[name], Exception)}
+                if in_order:
+                    break
+    failed = {name: seen[name] for name in names if isinstance(seen.get(name), Exception)}
+    if failed and in_order:
+        name, exc = next(iter(failed.items()))
+        at = names.index(name)
+        raise RuntimeError(
+            f"Period {name}: {str(exc).rstrip('.')}."
+            + (f" The later period(s) {', '.join(names[at + 1:])} were not solved, because they need what {name} hands over." if at < last else "")
+            + (f" The {at} period(s) before it are solved and in History." if at else "")
+        )
     if failed:
         if names[-1] not in failed:
             keep_st(scenario, seen[names[-1]])
@@ -434,6 +453,8 @@ def _st(
             "and only the assets active in it have a capacity. All years together are in Results of Run chain."
             + ("" if chain.get("capacities") else f" {pathway.BY_YEARS}")
         )
+        if pathway.carries(settings):
+            notes.append(pathway.hand_over_note(settings, chain.get("received")))
     if chain.get("plansLeftOut"):
         notes.append(
             f"Chain: {SHEET} also holds {len(chain['plansLeftOut'])} plan(s) that no period of this pathway uses: {', '.join(chain['plansLeftOut'])}. "
