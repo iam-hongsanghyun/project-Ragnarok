@@ -47,6 +47,9 @@
 |---|---|---|---|---|---|
 | 기동정지, 최소 운전·정지 시간, 램프 | 있음 [확인] | 있음 | 있음 | 됨 | |
 | 열소비율 곡선 | 단계별로 상세도 선택 [확인] | 구간별 선형 곡선 | 두 점 부분부하 효율 | 일부 | 단계(LT·MT·ST)별로 곡선 상세도를 따로 고르는 것은 없음 |
+| 연료 가격, 효율, 배출계수로 변동비 결정 | 연료와 배출을 따로 두고 계산 [일반] | `marginal_cost`를 사람이 계산해 넣음. 배출계수는 CO2 한도에만 쓰임. 연료 버스와 링크로 조립하면 가능 | 연료비 모듈(연료 가격 시계열 / 효율 + 변동 운영비)과 탄소가격(배출계수 / 효율 × 가격)을 목적함수에 넣음. 연료비와 탄소비가 결과에서 나뉨 | 됨 | 연료비 모듈은 `RAGNAROK_FuelPrices`나 `RAGNAROK_VariableOM` 시트가 있을 때만 켜짐. 배출계수는 carrier 단위라 같은 석탄이라도 탄종이 다르면 carrier를 나눠야 함 |
+| 한 발전기가 여러 연료 중 싼 것을 골라 씀 | 있음 [일반] | 연료 버스와 링크로 조립 | 가스-수소 혼소만 전용 모듈, 나머지는 조립 | 일부 | 탄종 혼합, 유류 대체 연료는 전용 입력이 없음 |
+| 연료 운송비, 물량에 따라 달라지는 가격 | 운송비 [확인], 물량별 가격 [일반] | 조립 | 가격 시계열에 합쳐 넣어야 함 | 없음 | 아래 연료 계약과 함께 볼 것 |
 | 고온·온·냉 기동 비용 | 있음 [일반] | 기동비 하나 | 있음 | 됨 | 한 풀이 구간 안에서의 이야기. 창 경계는 확인하지 않음 |
 | 복합화력 운전 구성 전환 (1GT, 2GT+ST) | 있음 [일반] | 없음 | 플랜트 하나를 한 대로 봄 | 없음 | |
 | 연료 계약과 의무 인수(take-or-pay) | 있음 [확인] | 없음 | 연료 가격과 carrier별 기간 한도만 | 없음 | LNG 장기계약을 쓰는 한국 계통에서 의미가 큼 |
@@ -101,6 +104,7 @@
 - [Unit Commitment](https://portal.energyexemplar.com/help/plexos/Article.UnitCommitment.html), [6.202 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.6202.html) (단계별 열소비율 상세도)
 - [6.300 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.6300.html) (가스, 여러 단계 확률 최적화, 열 저장), [8.300 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.8300.html) (시나리오 나무)
 - [Output List](https://portal.energyexemplar.com/unified-help/plexos-cloud/assets/docs/PLEXOS%20Output%20List%20for%20In%20AppReporting.pdf) (예비력 상품, 의무 인수, 배출, Cournot)
+- [Power Core Certification Course Catalog](http://portal.energyexemplar.com/help/walkme//xPert/xPert/PLEXOS%20Power%20Core%20Certification%20Course%20Catalog%20(2).pdf) (연료 가격과 운송비)
 - [Stochastic Hydro Optimization](https://portal.energyexemplar.com/unified-help/plexos-desktop/assets/docs/PLEXOS_Stochastic_Hydro_Optimization_V01.pdf) (SDDP, Storage와 Waterway)
 - [PyPSA 논문, arXiv 1707.09913](https://arxiv.org/pdf/1707.09913) (비선형 조류 비교)
 
