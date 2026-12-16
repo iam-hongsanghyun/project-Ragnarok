@@ -133,6 +133,16 @@ def out_share(outages: list[Outage], times: pd.DatetimeIndex) -> np.ndarray:
     return np.clip(share, 0.0, 1.0)
 
 
+def derate(network: pypsa.Network, component: str, name: str, share: np.ndarray) -> None:
+    """Multiply ``p_max_pu`` and ``p_min_pu`` of one unit by ``1 - share``, snapshot by snapshot."""
+    static, dynamic = network.components[component].static, network.components[component].dynamic
+    for attr in ("p_max_pu", "p_min_pu"):
+        series = dynamic[attr]
+        base = series[name].to_numpy(dtype=float) if name in series.columns else np.full(len(share), float(static.at[name, attr]))
+        if base.any():
+            series[name] = pd.Series(base * (1.0 - share), index=network.snapshots)
+
+
 def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[str]) -> None:
     """Reduce ``p_max_pu`` / ``p_min_pu`` during the outages and switch ``maintainable`` off for the units of the sheet."""
     rows = read(model)
@@ -158,12 +168,7 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
         if not share.any():
             continue
         out += 1
-        dynamic = network.components[component].dynamic
-        for attr in ("p_max_pu", "p_min_pu"):
-            series = dynamic[attr]
-            base = series[name].to_numpy(dtype=float) if name in series.columns else np.full(len(index), float(static.at[name, attr]))
-            if base.any():
-                series[name] = pd.Series(base * (1.0 - share), index=index)
+        derate(network, component, name, share)
     notes.append(f"Maintenance schedule: {out} unit(s) are out on fixed dates in this run ({SHEET}).")
     if missing:
         notes.append(f"Warning: {SHEET} names units that are not in this run, and they are ignored: {', '.join(missing[:6])}{' ...' if len(missing) > 6 else ''}.")

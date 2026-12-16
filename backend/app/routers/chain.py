@@ -23,9 +23,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa import maintenance_schedule
+from ...pypsa.chain import outages as outage_samples
 from ...pypsa.chain import paths
 from .. import events_bus, model_store, run_settings, run_store
-from ..chain import capacities, maintenance, plans, report, runner, stages
+from ..chain import capacities, maintenance, outages, plans, report, runner, stages
 from ..chain import definition as chain_definition
 from ..chain import settings as chain_settings
 from ..run_options_reference import RunOption, register_options
@@ -45,6 +46,9 @@ register_options([
     RunOption(f"options.{runner.OPTION_KEY}", "boolean|object", "Run LT, PASA, MT and ST as one: LT chooses extendable capacities, PASA dates maintenance, an MT run makes the plans, then a rolling run follows them, without "
               "changing the project. true = the chain definition of the project; or a definition {version, stages, links} (GET "
               "/api/chain/definition).", None, None, None, "backend/app/chain/runner.py", "api", "chain"),
+    RunOption(f"options.{outage_samples.OPTION_KEY}", "number", f"The run obeys the forced outages of this sample in the sheet {outage_samples.SHEET} (0 = the rows with "
+              "the average loss). Run chain sets it when the chain setting outages is not off. Without it the sheet does nothing.", None, None, None,
+              "backend/pypsa/chain/outages.py", "api", "chain"),
 ])
 
 
@@ -250,11 +254,13 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         return {**out, "problem": exc.detail}
     made = payload.options or {}
     used = chain_settings.with_starting_values(_settings(body.sessionId) | chain_settings.clean(made.get(chain_settings.OPTION_KEY) or {}))
+    failing = [] if used["outages"] == "off" else outages.table(outages.units(payload.model or model, chain_settings.to_settings(used)))
     return {
         **out, "canRun": True, "definition": made[runner.OPTION_KEY]["definition"],
         "lt": {k: used[k] for k in ("ltStepHours", "ltCommitment")},
         "mt": {k: used[k] for k in ("stepHours", "commitment", "minStorageHours")},
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
+        "outages": {"mode": used["outages"], "samples": used["outageSamples"], "seed": used["outageSeed"], "units": failing},
     }
 
 

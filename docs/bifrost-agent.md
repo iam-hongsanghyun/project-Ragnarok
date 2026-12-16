@@ -496,7 +496,7 @@ Recipes:
 | `list_chain_runs` | R | The ST runs that submit_chain or Run chain made, newest first: how each was set (about), its MT run, and chain, the id that ST runs on the… |
 | `make_noncyclic_for_rolling` | W+confirm | Rolling horizon refuses cyclic storage (each window starts from the previous window's end state) |
 | `place_maintenance` | W+confirm | Place planned outages on the days with most room and write them into the project (sheet RAGNAROK_MaintenanceSchedule) |
-| `preview_chain` | R | Check the chain against the loaded model without running it: canRun, the problem if it cannot, and the settings MT and ST would use |
+| `preview_chain` | R | Check the chain against the loaded model without running it: canRun, the problem if it cannot, the settings MT and ST would use, and the un… |
 | `preview_control_switches` | R | Preview a control-panel rule list without saving it: per rule the matched names and the cells, time-series columns and time-unit rows switc… |
 | `preview_time_units` | R | What a run with these options would write for PyPSA from the time-units rows: per row the stated value, the step in hours (smallest stores… |
 | `relax_maintenance` | W+confirm | Force-LP is PyPSA's linearized unit commitment and cannot relax scheduled maintenance (no native switch), so a Force-LP run with maintainab… |

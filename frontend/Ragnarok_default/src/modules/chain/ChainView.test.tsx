@@ -231,6 +231,31 @@ describe('MT and ST in one run', () => {
   });
 });
 
+describe('forced outages', () => {
+  const setting = (key: string, startingValue: number, label: string): api.ChainSetting => ({ ...band, key, label, value: startingValue, startingValue, effect: '', min: 1, below: null, group: 'outages', whole: true });
+  const outages = [{ ...method, key: 'outages', label: 'Forced outages in Run chain', startingValue: 'off', choices: ['off', 'average', 'samples'], group: 'outages' as const },
+    setting('outageSamples', 10, 'Number of outage samples'), setting('defaultOutageRate', 1, 'Default rate')];
+  const choose = (root: HTMLElement, value: string) => setValue(root.querySelector<HTMLSelectElement>('[aria-label="Forced outages"]'), value);
+
+  it('is a switch that shows its settings, keeps them in the project and runs with them', async () => {
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, ...outages] }));
+    mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
+    const root = await show();
+    expect(field(root, 'Number of outage samples')).toBeNull();
+    await choose(root, 'average');
+    expect([field(root, 'Number of outage samples'), !!field(root, 'Default rate')]).toEqual([null, true]);
+    await choose(root, 'samples');
+    await setValue(field(root, 'Number of outage samples'), '2.5');
+    expect(root.textContent).toContain('Enter a whole number.');
+    await enter(field(root, 'Number of outage samples'), '4');
+    expect(root.textContent).toContain('4 ST run(s), one after the other');
+    await click(button(root, 'Run chain'));
+    expect(mocked.runChain).toHaveBeenLastCalledWith(body, api.STANDARD_CHAIN, { outages: 'samples', outageSamples: 4 });
+    await choose(root, 'off');
+    expect(stored()).toEqual({ outageSamples: 4 });
+  });
+});
+
 describe('results of a chain', () => {
   const gap: api.ChainSetting = { ...band, key: 'gapWarnPct', label: 'Warn at a cost difference', value: 2, startingValue: 2, unit: '%', effect: '', below: null, group: 'report' };
   const row = (run: string, about: string): api.ChainRunRow => ({ run, label: run, savedAt: null, chain: 'c', mtRun: 'mt-1', about });
@@ -288,6 +313,23 @@ describe('results of a chain', () => {
     await click(button(root, 'Apply capacities'));
     expect(mocked.applyCapacities).toHaveBeenCalledWith('st-2');
     expect(calls).toEqual(['sync', 'refresh']);
+  });
+
+  it('shows mean, error and range over the outage samples, and none when a sample has no solution', async () => {
+    const one = { mean: 800123, standardError: 1234, lowest: 750000, highest: 850000 };
+    const sample = (n: number, failedWindow: number | null = null): api.OutageSample => ({ ...figures, sample: n, outages: 7, failedWindow });
+    const outages: api.ChainOutages = {
+      mode: 'samples', seed: 42, shown: 2, units: [], failed: [], samples: [sample(1), sample(2)],
+      spread: { cost: one, sheddingCost: one, shedMwh: one, emissionsTco2: null, averagePrice: { ...one, standardError: null } },
+    };
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { outages }));
+    const root = await show();
+    for (const text of ['ST (outage sample 2)', 'ST over 2 outage sample(s)', '800,123', '1,234', '750,000', '850,000', 'mean of the samples']) expect(root.textContent).toContain(text);
+    await mounted?.unmount();
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { outages: { ...outages, spread: null, failed: [1], samples: [sample(1, 3), sample(2)] } }));
+    const again = await show();
+    expect(again.textContent).toContain('1: no solution in window 3');
+    expect(again.textContent).not.toContain('Standard error');
   });
 
   it('cannot solve ST again when the MT run is gone', async () => {

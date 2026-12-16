@@ -7,13 +7,20 @@ queue. Both results go to History. The plans live in the ST run's copy of the mo
 ``chainRun`` of a stored ST run: ``definition``, ``rolling`` (the run's rolling settings before the definition), ``id`` (shared with
 the LT and MT runs), ``mtRun``, ``about``, ``capacities`` (what LT chose, with its run ``ltRun``; they are fixed in the run's model), ``maintenance`` (what PASA placed; the dates are in the run's copy of the schedule) and ``replaced`` (rows of the project's own plans that gave way to MT's). :func:`st_only` uses them
 to solve ST again; that run is submitted with the MT ``plan`` in ``chainRun``, and :func:`solve` then leaves MT out.
+
+With the setting ``outages`` = ``samples``, ST is solved once for each outage sample, in this one process, one after the other. The stored
+ST run is the sample with cost nearest the mean; ``chainRun.outages`` has the figures of all of them.
 """
 from __future__ import annotations
 
+import functools
 import logging
+import pickle
+import tempfile
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
@@ -21,10 +28,11 @@ from fastapi import HTTPException
 from backend.app import app_state, run_estimate, run_store, solve_progress
 from backend.app import module_hooks as mh
 from backend.pypsa import maintenance_schedule
-from backend.pypsa.chain.paths import SHEET
+from backend.pypsa.chain import outages as samples
+from backend.pypsa.chain.paths import SHEET, Settings
 from backend.pypsa.rolling import make_noncyclic
 
-from . import capacities, maintenance, plans, stages
+from . import capacities, figures, maintenance, outages, plans, stages
 from . import definition as chain_definition
 from . import settings as chain_settings
 
@@ -53,6 +61,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     stages.check(model, options, places_maintenance=pasa, sizes=chain_definition.has(definition, "invest"))
     if pasa and maintenance.needs(model):
         maintenance.rule_rows(model)  # a limit that cannot be read stops here, not in the queue
+    if settings["outages"] != "off":
+        outages.units(model, chain_settings.to_settings(settings))  # nor a rate
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
         names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic[:4])
@@ -76,6 +86,12 @@ def st_only(
     wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt")]
     if wrong:
         raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
+    before = chain_settings.with_starting_values(options.get(chain_settings.OPTION_KEY) or {})
+    after = {**before, **stated}
+    changed = [k for k in ("defaultOutageRate", "defaultRepairHours") if after["outages"] != "off" and after[k] != before[k]]
+    if changed or (after["outages"] == "off") != (before["outages"] == "off"):
+        raise HTTPException(status_code=400, detail=f"{', '.join(changed) or 'outages'}: the MT run of this chain was made with other outages "
+                                                    f"({before['outages']}), and it is not solved again. Run the chain instead.")
     definition = old["definition"] if definition is None else chain_definition.check(definition)
     passed = {link["quantity"] for link in chain_definition.plan_links(old["definition"])}
     followed = {(r["kind"], r["name"]) for r in rows if r["kind"] in passed}
@@ -122,12 +138,17 @@ def solve(
     """
     chain = dict(options[OPTION_KEY])
     plan = chain.pop("plan", None)
+    options = {k: v for k, v in options.items() if k != samples.OPTION_KEY}
+    settings = chain_settings.of_run(options)
 
     def coarse(kind: str) -> tuple[str | None, dict[str, Any]]:
         """Solve and store one coarse stage: ``(run name, result)``."""
         # Only this stage is prepared here: the other submit hooks have already changed this model once.
         rest = {k: v for k, v in options.items() if k != OPTION_KEY}
-        data = stages.prepare({"model": model, "scenario": scenario, "options": {**rest, stages.OPTION_KEY: {"kind": kind}}})
+        data = {"model": model, "options": rest}
+        if settings.outages != "off":
+            data = _with_outages(data, samples.average_rows(outages.units(model, settings)), samples.AVERAGE)
+        data = stages.prepare({"model": data["model"], "scenario": scenario, "options": {**data["options"], stages.OPTION_KEY: {"kind": kind}}})
         data["options"][stages.OPTION_KEY]["chain"] = chain["id"]
         started = _now()
         result = run(data["model"], scenario, data["options"])
@@ -150,7 +171,7 @@ def solve(
             chain["capacities"] = {"run": lt_run, **chosen}
 
         if chain_definition.has(chain["definition"], "adequacy") and maintenance.needs(model):
-            placed = _stage("PASA", lambda: maintenance.make(model, chain_settings.of_run(options), keep_placed=True))
+            placed = _stage("PASA", lambda: maintenance.make(model, settings, keep_placed=True))
             model = {**model, maintenance_schedule.SHEET: placed.pop("rows")}
             chain["maintenance"] = placed
 
@@ -160,37 +181,105 @@ def solve(
     else:
         mt_run, made = chain.get("mtRun"), {"rows": plan}
 
-    def st() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
+    def follow() -> tuple[dict[str, Any], list[tuple[str, str]]]:
+        """The ST run with the plans in its copy of the model, and which plans they are."""
         links = {link["quantity"]: link for link in chain_definition.plan_links(chain["definition"])}
         rows = [r for r in made["rows"] if r["kind"] in links]
-        settings = chain_settings.of_run(options)
         sheet, written = plans.apply_rows(model, settings, rows)
         replaced = [r for r in model.get(SHEET) or [] if isinstance(r, dict) and plans.key(r) in written]
-        about = chain_definition.about(chain["definition"], options["rollingConfig"], settings.band, settings.method)
         for kind, name in written:
             link = links[kind]
             if "method" in link or "band" in link:
                 sheet = plans.edit({SHEET: sheet}, settings, kind=kind, name=name, method=link.get("method"), band=link.get("band"))
+        about = chain_definition.about(chain["definition"], options["rollingConfig"], settings.band, settings.method)
+        if settings.outages != "off":
+            about += "; outages: average loss" if settings.outages == "average" else f"; outages: {settings.outage_samples:g} sample(s), seed {settings.outage_seed:g}"
         kept = {**chain, "mtRun": mt_run, "about": about, "replaced": replaced}
         data = chain_settings.freeze({"model": {**model, SHEET: sheet}, "options": {**options, OPTION_KEY: kept}})
-        started = _now()
-        result = run(data["model"], scenario, data["options"])
-        result.setdefault("narrative", []).append(
-            f"Chain: this rolling run follows {len(written)} plan(s) made by the MT run {mt_run or '(not stored)'}"
-            + (": " + ", ".join(name for _, name in written) if written else "") + ". The project's own plans were not changed."
-        )
-        if chain.get("capacities"):
-            result["narrative"].append(
-                f"Chain: LT chose the capacities of {len(chain['capacities']['rows'])} asset(s) (run {chain['capacities']['run'] or 'not stored'}). They are fixed "
-                "here, so their investment cost is in the LT run and not in this one. The project was not changed."
-            )
-        if chain.get("maintenance"):
-            result["narrative"].append(
-                f"Chain: PASA gave dates to {chain['maintenance']['placed']} outage(s). MT and ST both keep them. The project's own schedule was not changed."
-            )
-        return data["model"], data["options"], result, started
+        return data, written
 
-    return _stage("ST", st, sized=bool(chain.get("capacities")))
+    data, written = _stage("ST", follow)
+    sized = bool(chain.get("capacities"))
+    started = _now()
+
+    if settings.outages == "samples":
+        data, result = _outage_samples(run, data, scenario, settings, sized)
+    else:
+        if settings.outages == "average":
+            found = outages.units(model, settings)
+            data = _with_outages(data, samples.average_rows(found), samples.AVERAGE)
+            data["options"][OPTION_KEY] = {**data["options"][OPTION_KEY], "outages": {"mode": "average", "units": outages.table(found)}}
+        result = _stage("ST", lambda: run(data["model"], scenario, data["options"]), sized=sized)
+
+    notes = result.setdefault("narrative", [])
+    notes.append(
+        f"Chain: this rolling run follows {len(written)} plan(s) made by the MT run {mt_run or '(not stored)'}"
+        + (": " + ", ".join(name for _, name in written) if written else "") + ". The project's own plans were not changed."
+    )
+    if chain.get("capacities"):
+        notes.append(
+            f"Chain: LT chose the capacities of {len(chain['capacities']['rows'])} asset(s) (run {chain['capacities']['run'] or 'not stored'}). They are fixed "
+            "here, so their investment cost is in the LT run and not in this one. The project was not changed."
+        )
+    if chain.get("maintenance"):
+        notes.append(
+            f"Chain: PASA gave dates to {chain['maintenance']['placed']} outage(s). MT and ST both keep them. The project's own schedule was not changed."
+        )
+    drawn = data["options"][OPTION_KEY].get("outages") or {}
+    if drawn.get("samples"):
+        notes.append(
+            f"Chain: ST was solved for {len(drawn['samples'])} outage sample(s). This result is sample {drawn['shown']}, the one with cost nearest the mean. "
+            "Mean and range over all samples are in Results of Run chain."
+        )
+    return data["model"], data["options"], result, started
+
+
+def _with_outages(data: dict[str, Any], rows: list[dict[str, Any]], sample: int) -> dict[str, Any]:
+    """The run with these rows of the outage sheet, obeying ``sample``."""
+    return {**data, "model": {**data["model"], samples.SHEET: rows}, "options": {**data["options"], samples.OPTION_KEY: sample}}
+
+
+def _outage_samples(
+    run: Callable[..., dict[str, Any]], data: dict[str, Any], scenario: dict[str, Any], settings: Settings, sized: bool,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Solve ST once for each outage sample, one after the other: ``(run to store, its result)``.
+
+    Only the sample with cost nearest the mean is kept in full, because a mean of dispatches is not a dispatch that can happen. The
+    mean is known at the end, so the results wait on disk. The stored run holds the events of every sample and their figures. A sample
+    without a solution does not stop the others; the report names it. When none has one, the chain fails.
+    """
+    found, number, seed = outages.units(data["model"], settings), int(settings.outage_samples), int(settings.outage_seed)
+    times = outages.run_times(data["model"], data["options"])
+    drawn = [samples.draw(found, times, seed=seed, sample=k) for k in range(1, number + 1)]
+    seen: list[dict[str, Any]] = []
+    last: RuntimeError | None = None
+    with tempfile.TemporaryDirectory(prefix="ragnarok-chain-") as folder:
+        for k, rows in enumerate(drawn, start=1):
+            one = _with_outages(data, rows, k)
+            try:
+                result = _stage(f"ST, outage sample {k} of {number}", functools.partial(run, one["model"], scenario, one["options"]), sized=sized)
+            except RuntimeError as exc:  # a run that stops in a later window has a result, one that stops in the first has none
+                if "infeasible" not in str(exc).lower():
+                    raise
+                seen.append({"sample": k, "outages": len(rows), "failedWindow": 1, **dict.fromkeys(figures.KEYS)})
+                last = exc
+                continue
+            failed = figures.failed_window(result)
+            seen.append({"sample": k, "outages": len(rows), "failedWindow": failed[0] if failed else None, **figures.of_result(result)})
+            (Path(folder) / str(k)).write_bytes(pickle.dumps(result))
+            del result
+        solved = [s for s in seen if not s["failedWindow"]] or [s for s in seen if s["cost"] is not None]
+        if not solved:
+            raise last or RuntimeError("ST: no outage sample was solved.")
+        mean = sum(s["cost"] for s in solved) / len(solved)
+        shown = min(solved, key=lambda s: abs(s["cost"] - mean))["sample"]
+        result = pickle.loads((Path(folder) / str(shown)).read_bytes())  # written above by this process
+    data = _with_outages(data, [r for rows in drawn for r in rows], shown)
+    data["options"][OPTION_KEY] = {**data["options"][OPTION_KEY], "outages": {
+        "mode": "samples", "seed": seed, "shown": shown, "samples": seen, "units": outages.table(found),
+        "large": outages.too_large(data["model"], data["options"], found, settings),
+    }}
+    return data, result
 
 
 # After the MT stage's own hook (95): the last word on the run's options.

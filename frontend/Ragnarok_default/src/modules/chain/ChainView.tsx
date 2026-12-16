@@ -9,6 +9,8 @@
  * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared below it, and ST alone can be
  * solved again with the definition and settings now on the screen.
  *
+ * With forced outages on, ST is solved once per outage sample in that job, and the results show mean and range.
+ *
  * Plans are rows of the workbook sheet `RAGNAROK_ChainPaths`, edited through the backend so that the screen and the MCP
  * tools share one check. Settings are a project setting (`CHAIN_SETTINGS_KEY` in localStorage, saved in `_app_state`);
  * their labels, units, bounds and measured effects come from the backend.
@@ -19,7 +21,7 @@ import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
   placeMaintenance, planLinks, setMaintenance, withStage, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type ChainFigures, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  type ChainFigures, type ChainOutages, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -49,9 +51,10 @@ export interface ChainViewProps {
 }
 
 /** Why `text` is not a valid value of `s`, or null. */
-export function settingProblem(s: Pick<ChainSetting, 'min' | 'below'>, text: string): string | null {
+export function settingProblem(s: Pick<ChainSetting, 'min' | 'below' | 'whole'>, text: string): string | null {
   const n = Number(text);
   if (!text.trim() || !Number.isFinite(n)) return 'Enter a number.';
+  if (s.whole && !Number.isInteger(n)) return 'Enter a whole number.';
   if (s.min !== null && n < s.min) return `Must be at least ${s.min}.`;
   if (s.below !== null && n >= s.below) return `Must be below ${s.below}.`;
   return null;
@@ -60,7 +63,7 @@ export function settingProblem(s: Pick<ChainSetting, 'min' | 'below'>, text: str
 function NumberField({ label, value, bounds, placeholder, onCommit }: {
   label: string;
   value: SettingValue | null;
-  bounds: Pick<ChainSetting, 'min' | 'below'>;
+  bounds: Pick<ChainSetting, 'min' | 'below' | 'whole'>;
   placeholder?: string;
   /** null = cleared (only when there is a placeholder to fall back to). */
   onCommit: (value: number | null) => void;
@@ -279,9 +282,13 @@ const OPTIONAL_STAGES: { kind: OptionalStage; name: string; text: string }[] = [
   { kind: 'adequacy', name: 'PASA places maintenance', text: 'PASA: place maintenance, for units that need it and have no dates' },
 ];
 
-function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy, onCheck, onRun }: {
+function ChainRun({ definition, onDefinition, outageSpecs, stated, onSetting, methods, band, method, jobs, busy, onCheck, onRun }: {
   definition: ChainDefinition;
   onDefinition: (definition: ChainDefinition) => void;
+  /** Forced outages: whether units fail, and how. */
+  outageSpecs: ChainSetting[];
+  stated: ChainSettings;
+  onSetting: (key: string, value: SettingValue | null) => void;
   methods: string[];
   /** The module settings a link without its own method or band uses. */
   band: string;
@@ -310,6 +317,9 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
     ...definition, links: [...definition.links.filter((l) => l.quantity !== quantity), ...(link ? [link] : [])],
   });
   const [mtId, stId] = ['dispatch', 'rolling'].map((kind) => definition.stages.find((s) => s.kind === kind)?.id ?? '');
+  const valueOf = (key: string) => stated[key] ?? outageSpecs.find((s) => s.key === key)?.startingValue;
+  const outages = valueOf('outages') ?? 'off';
+  const usedSpecs = outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || ['defaultOutageRate', 'defaultRepairHours'].includes(s.key)));
   const status = !job ? 'Queued.' : job.progress ? `${progressLabel(job.progress)}.` : `The run is ${job.status}.`;
 
   return (
@@ -396,6 +406,32 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
           </label>
         ))}
       </div>
+      {outageSpecs.length > 0 && (
+        <>
+          <div className="chain-row">
+            <label className="chain-field">
+              <span>Forced outages</span>
+              <select aria-label="Forced outages" value={String(outages)}
+                onChange={(e) => { setPreview(null); onSetting('outages', e.target.value === 'off' ? null : e.target.value); }}>
+                <option value="off">Off: no unit fails</option>
+                <option value="average">Average: every unit smaller by its outage rate</option>
+                <option value="samples">Samples: units fail, ST solved once per sample</option>
+              </select>
+            </label>
+            {outages === 'samples' && <span className="chain-muted">{String(valueOf('outageSamples'))} ST run(s), one after the other</span>}
+          </div>
+          {outages !== 'off' && (
+            <>
+              <p className="chain-note">
+                Dispatchable generators fail, and links that state a rate. The columns <code>forced_outage_rate</code> (share of time),{' '}
+                <code>mean_time_to_repair</code> (h) and <code>outage_unit_mw</code> (size of one unit, for a row that stands for several) set
+                one unit. LT and MT always use the average, since they must not know when a unit fails.
+              </p>
+              <SettingsTable specs={usedSpecs} stated={stated} onChange={(key, value) => { setPreview(null); onSetting(key, value); }} />
+            </>
+          )}
+        </>
+      )}
       {preview && !preview.canRun && <p className="chain-error" role="alert">It cannot run: {preview.problem}</p>}
       {preview?.canRun && preview.mt && preview.st && (
         <p className="chain-note" role="status">
@@ -405,18 +441,19 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
           {!!preview.free?.length && preview.lt && ` LT chooses the capacity of ${preview.free.length} asset(s) on ${preview.lt.ltStepHours} h steps.`}
           {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
+          {preview.outages && preview.outages.mode !== 'off' && ` ${preview.outages.units.length} unit(s) can fail.`}
         </p>
       )}
     </section>
   );
 }
 
-const FIGURES: { label: string; value: (f: ChainFigures) => number | null; unit: (currency: string) => string }[] = [
-  { label: 'Cost, load shedding included', value: (f) => f.cost, unit: (c) => c },
-  { label: 'Cost of load shedding', value: (f) => f.sheddingCost, unit: (c) => c },
-  { label: 'Load shed', value: (f) => f.shedMwh, unit: () => 'MWh' },
-  { label: 'Emissions', value: (f) => f.emissionsTco2, unit: () => 'tCO2' },
-  { label: 'Average price', value: (f) => f.averagePrice, unit: (c) => `${c}/MWh` },
+const FIGURES: { key: keyof ChainFigures; label: string; unit: (currency: string) => string }[] = [
+  { key: 'cost', label: 'Cost, load shedding included', unit: (c) => c },
+  { key: 'sheddingCost', label: 'Cost of load shedding', unit: (c) => c },
+  { key: 'shedMwh', label: 'Load shed', unit: () => 'MWh' },
+  { key: 'emissionsTco2', label: 'Emissions', unit: () => 'tCO2' },
+  { key: 'averagePrice', label: 'Average price', unit: (c) => `${c}/MWh` },
 ];
 const grouped = (n: number | null | undefined) => (n == null ? 'not known' : Number(n.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
@@ -444,6 +481,55 @@ function Capacities({ lt, currency, busy, onApply }: { lt: ChosenCapacities; cur
           ))}
         </tbody>
       </table>
+    </>
+  );
+}
+
+/** Mean, standard error and range over the outage samples, then each sample. */
+function Outages({ outages, currency }: { outages: ChainOutages; currency: string }) {
+  if (outages.mode === 'average') {
+    return <p className="chain-note">Forced outages: {outages.units.length} unit(s) were smaller by their outage rate in the whole run. No unit failed at a certain time.</p>;
+  }
+  const { spread, samples } = outages;
+  const cell = (n: number | null | undefined) => (n == null ? '-' : grouped(n));
+  return (
+    <>
+      <h4>ST over {samples.length} outage sample(s)</h4>
+      {spread && (
+        <table className="chain-table">
+          <thead><tr><th /><th>Mean</th><th>Standard error</th><th>Lowest</th><th>Highest</th><th>Unit</th></tr></thead>
+          <tbody>
+            {FIGURES.map((f) => {
+              const s = spread[f.key];
+              return (
+                <tr key={f.label}>
+                  <td>{f.label}</td><td>{cell(s?.mean)}</td><td>{cell(s?.standardError)}</td><td>{cell(s?.lowest)}</td><td>{cell(s?.highest)}</td>
+                  <td className="chain-muted">{f.unit(currency)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="chain-note">
+        The ST run above is sample {outages.shown}, the one with cost nearest the mean: hourly results show one year that can happen.
+        {samples.length === 1 && ' One sample is an example, not an average.'}
+        {' '}ST knows the outages inside its own window, so a long window prepares for them.
+      </p>
+      <details className="chain-note">
+        <summary>Every sample (seed {outages.seed})</summary>
+        <table className="chain-table">
+          <thead><tr><th>Sample</th><th>Outages</th>{FIGURES.map((f) => <th key={f.label}>{f.label} ({f.unit(currency)})</th>)}</tr></thead>
+          <tbody>
+            {samples.map((s) => (
+              <tr key={s.sample}>
+                <td>{s.sample}{s.failedWindow ? `: no solution in window ${s.failedWindow}` : ''}</td><td>{s.outages}</td>
+                {FIGURES.map((f) => <td key={f.label}>{s.failedWindow ? '-' : cell(s[f.key])}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </>
   );
 }
@@ -509,23 +595,24 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
         <>
           {seen.warnings.map((w) => <p key={w} className="chain-warning" role="status">{w}</p>)}
           <table className="chain-table">
-            <thead><tr><th /><th>MT{seen.mt?.stepHours ? ` (${seen.mt.stepHours} h steps)` : ''}</th><th>ST</th><th>Unit</th></tr></thead>
+            <thead><tr><th /><th>MT{seen.mt?.stepHours ? ` (${seen.mt.stepHours} h steps)` : ''}</th><th>ST{seen.outages?.shown ? ` (outage sample ${seen.outages.shown})` : ''}</th><th>Unit</th></tr></thead>
             <tbody>
               {FIGURES.map((f) => (
                 <tr key={f.label}>
                   <td>{f.label}</td>
-                  <td>{seen.mt ? grouped(f.value(seen.mt)) : 'no MT run'}</td>
-                  <td>{grouped(f.value(seen.st))}</td>
+                  <td>{seen.mt ? grouped(seen.mt[f.key]) : 'no MT run'}</td>
+                  <td>{grouped(seen.st[f.key])}</td>
                   <td className="chain-muted">{f.unit(seen.currency)}</td>
                 </tr>
               ))}
-              {seen.gapPercent != null && <tr><td>Cost of ST against MT</td><td /><td>{seen.gapPercent >= 0 ? '+' : ''}{seen.gapPercent.toFixed(2)}</td><td className="chain-muted">%</td></tr>}
+              {seen.gapPercent != null && <tr><td>Cost of ST{seen.outages?.spread ? ', mean of the samples,' : ''} against MT</td><td /><td>{seen.gapPercent >= 0 ? '+' : ''}{seen.gapPercent.toFixed(2)}</td><td className="chain-muted">%</td></tr>}
             </tbody>
           </table>
           <p className="chain-note">
             MT has longer time steps and may leave out unit commitment, so it is usually cheaper. The difference holds that and the loss
             from solving in windows. It is not the distance of ST to the best possible result.
           </p>
+          {seen.outages && <Outages outages={seen.outages} currency={seen.currency} />}
           {seen.plans.length > 0 && (
             <table className="chain-table">
               <thead><tr><th>Plan</th><th>Followed by</th><th>Planned at the end</th><th>ST at the end</th><th>Most above the plan</th><th>Most below</th></tr></thead>
@@ -556,7 +643,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
             {running && <span className="chain-muted" role="status">{job?.progress ? `${progressLabel(job.progress)}.` : `The run is ${job?.status ?? 'queued'}.`}</span>}
           </div>
           <p className="chain-note">
-            Solves only ST, on the same MT plans, with the methods, bands and windows now on this tab. The model and all other settings
+            Solves only ST, on the same MT plans, with the methods, bands, windows and outage samples now on this tab. The model and all other settings
             are those stored with the chosen run. For a changed model or MT step, use Run chain.
           </p>
           {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
@@ -629,7 +716,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
   const solveStAgain = async (name: string): Promise<string | null> => {
     let id: string | null = null;
     await run(async () => {
-      const follow = (info?.settings ?? []).filter((s) => s.group === 'follow').map((s) => [s.key, stated[s.key] ?? s.startingValue]);
+      const follow = (info?.settings ?? []).filter((s) => s.group === 'follow' || s.group === 'outages').map((s) => [s.key, stated[s.key] ?? s.startingValue]);
       id = (await rerunChainSt(name, definition, Object.fromEntries(follow))).id;
       onQueued();
     });
@@ -687,7 +774,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
         {info && (
           <>
-            <ChainRun definition={definition} onDefinition={setDefinition} methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
+            <ChainRun definition={definition} onDefinition={setDefinition} outageSpecs={info.settings.filter((s) => s.group === 'outages')} stated={stated} onSetting={setSetting} methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
               onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />

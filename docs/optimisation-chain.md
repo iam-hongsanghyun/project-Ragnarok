@@ -674,11 +674,12 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `commitment` | Unit commitment in MT: `off` or `relaxed` | module; each stage | - | `off` | built for MT (module) |
 | `window`, `windowHours`, `lookaheadHours` | ST windows | `rolling` stage | -, h, h | month, 168, 72 | a2 |
 | `gapWarnPct` | Gap above which the report warns | chain | % | 2 | a2 |
-| `samples` ($N$) | Outage samples drawn by PASA | `adequacy` stage | number | 200 | c |
-| `count` ($K$) | Samples dispatched in ST | `outages` link | number | by template: 0 (`average`), 1, 10 | c |
-| `seed` | Random seed of the samples | `adequacy` stage | - | 42 | c |
-| `defaultOutageRate`, `defaultRepairHours` | Used for a unit that states none | `adequacy` stage | share, h | 0.05, 48 | c |
-| `largeUnitWarnPct` | Single unit that triggers a warning | `adequacy` stage | % of peak load | 10 | c |
+| `outages` | Forced outages in the chain: `off`, `average`, `samples` | module | - | `off` | built (module) |
+| `samples` ($N$) | Outage samples drawn by PASA | `adequacy` stage | number | 200 | c3 |
+| `outageSamples` ($K$) | Samples dispatched in ST | module | number | 10 | built (module) |
+| `outageSeed` | Random seed of the samples | module | - | 42 | built (module) |
+| `defaultOutageRate`, `defaultRepairHours` | Used for a unit that states none | module | share, h | 0.05, 48 | built (module) |
+| `largeUnitWarnPct` | Single unit that triggers a warning | module | % of peak load | 10 | built (module) |
 | `zeroRunHours` | Run of zeros in `p_max_pu` that is read as maintenance | `adequacy` stage; each unit with `maintenance_source` | h | 24 | c |
 | `minGapDays` | Least time between two outages of one unit | `adequacy` stage; `gap` rows of `RAGNAROK_MaintenanceRules` | days | 0 (no limit) | c |
 | `unitsOutPerPlant` | Units of one `plant` out together | `adequacy` stage; `group` rows | number | 1 | c |
@@ -866,10 +867,10 @@ method to both.
 | **a3** The tab | Compose, check and run it on screen; templates | a2 |
 | **b** LT first **(done)** | Kind `invest`: investment on coarse steps, checked hour by hour | a2 |
 | **c1** PASA maintenance **(done)** | Kind `adequacy`: maintenance that the dispatch obeys | a2 |
-| **c2** Outages in ST | Dispatch and prices that see units fail, with a range | c1 |
+| **c2** Outages in ST **(done)** | Dispatch and prices that see units fail, with a range | c1 |
 | **c3** Loops | `loops` with stop rules: a build that meets a reliability target | b, c1 |
 | **d** Multi-year | A pathway with each year run hourly | b |
-| **e** Faster ST | Same answers, less time (§6) | a2 |
+| **e** Faster ST **(set aside by the user, 2026-12-16)** | Same answers, less time (§6) | a2 |
 
 c1 and c2 do not need b. If outages in the dispatch matter more to you than investment, do them first.
 
@@ -971,7 +972,7 @@ investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rve
 - LT ignores maintenance that has no dates: PASA places it on LT's capacities. LT can then be short of capacity. The results say so.
 - A rolling run that stops at an infeasible window is no longer compared with MT or LT: its figures cover only part of the period.
 - `iterativeExpansion` is refused: it changes line impedances, which do not pass on.
-- Left to c2: the average outage loss in LT, and outage samples. Left to c3: the firm-capacity row, the way back from PASA to LT. Left to d:
+- The average outage loss in LT came with c2. Left to c3: the firm-capacity row, the way back from PASA to LT. Left to d:
   several investment years.
 - Not built: limits and storage levels from LT straight to ST (MT makes them), capacities as a lower bound (`at_least`).
 - Not done: the check on model S with wind, gas and a battery against the full solve.
@@ -991,7 +992,7 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 
 - No automatic limit per `plant`. That tag also joins the parts of one block, which go out together. Use a `group` row with `per`.
 - MILP through scipy's HiGHS, not linopy. The same second pass follows it; it never raises $Z$.
-- No adequacy code was moved and there is no `replace_solve` hook: placing needs no solved network. Step c2 decides on both.
+- No adequacy code was moved and there is no `replace_solve` hook: placing needs no solved network. Step c2 needed neither.
 - An outage is whole days, at the daily highest net load of one electric bus. A link counts with what it adds to the electric buses (0 for
   an interconnector or an electrolyser).
 - Not done: the check on model S against PyPSA's own placement.
@@ -1004,7 +1005,23 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 | Tests | A model without maintenance input: nothing placed, every series unchanged. A thermal unit with a stated need and two zero weeks: nothing added. Solar nights and a 23 h zero run: not maintenance. Each limit alone, against a case worked by hand. Two units of one plant never out together. A typed outage uses up the crew limit. A case the rule cannot solve and the MILP can. A case that cannot be met names the unit and the limit. Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |
 | Check | On S: rule against MILP ($Z$ and cost), and against PyPSA's `maintainable` in one full solve |
 
-**Step c2: forced outages in ST**
+**Step c2: forced outages in ST (done)**
+
+Built as: `backend/pypsa/chain/outages.py` (draw, sheet, derating), `backend/app/chain/outages.py` (which units fail), `figures.py` (mean, standard
+error, range), `runner.py` (one ST solve per sample), the *Forced outages* switch of the Chain tab, and the settings `outages`, `outageSamples`,
+`outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`. What differs from the method in §1.9 and the table below:
+
+- **One queue item, samples one after the other.** Separate items are only needed to solve side by side. They would need the status `waiting`, a
+  shared parent and a step that gathers the results. Run time is therefore $K\,T_{ST}$.
+- **No ranking yet.** ST gets the first $K$ samples as they are drawn, not one per group of $N$ ranked ones. The mean is fair and the standard error
+  is exact, but wider than with groups. Ranking needs the one-bus test of c3, which draws the $N$ samples. Until then `outageSamples` is $K$.
+- The switch is a chain setting, not a link of the definition: it works without a PASA stage. Starting value `off`; $K$ starts at 10.
+- The stored ST run is the sample with cost nearest the mean. `chainRun.outages` has the figures of all samples. Hourly prices of the other samples
+  and the band of the price duration curve are not kept.
+- If a sample has no solution, the rest are still solved, but there is no mean: it would leave out the worst years.
+- *Run ST again* takes another number of samples or seed. It refuses another outage rate, or outages on or off, because MT was made with the average loss.
+- A committable unit without `ramp_limit_start_up` may shut down and start again at full load after a repair, as PyPSA allows.
+- Not done: the check on model S (default $K$, run time side by side), MT with samples.
 
 | | |
 |---|---|

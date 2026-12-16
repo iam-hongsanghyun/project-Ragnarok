@@ -71,6 +71,10 @@ class Settings:
 
     For placing maintenance: ``zero_run_hours``, the shortest run of zeros in ``p_max_pu`` that is an outage (h); ``place_method``
     (``rule`` or ``exact``) and ``place_seconds``, the longest time one exact solve may take (s).
+
+    For forced outages: ``outages`` (``off``, ``average`` or ``samples``), ``outage_samples`` ST runs with outages drawn from
+    ``outage_seed``, ``default_outage_rate`` (share of time) and ``default_repair_hours`` (h) of a unit that states none, and
+    ``large_unit_warn_pct``, the size of one unit that gets a warning (% of peak load).
     """
 
     method: str = "target"
@@ -87,6 +91,12 @@ class Settings:
     zero_run_hours: float = 24.0
     place_method: str = "rule"
     place_seconds: float = 60.0
+    outages: str = "off"
+    outage_samples: float = 10.0
+    outage_seed: float = 42.0
+    default_outage_rate: float = 0.05
+    default_repair_hours: float = 48.0
+    large_unit_warn_pct: float = 10.0
 
 
 @dataclass(frozen=True)
