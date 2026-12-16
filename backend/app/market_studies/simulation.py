@@ -1,8 +1,8 @@
 """Market simulation adapter (B2) — time-stepped, non-optimization.
 
 Steps the system through the horizon under explicit dispatch rules instead of
-solving an optimization: generators bid a price (their ``marginal_cost`` unless
-overridden), each snapshot clears a single-market merit order against demand,
+solving an optimization: generators bid a price (their cost of that snapshot
+unless overridden), each snapshot clears a single-market merit order against demand,
 and storage follows a price-threshold arbitrage rule. Reports dispatch, clearing
 prices, per-unit revenues/profits, price-setting hours, unserved energy and
 storage behaviour.
@@ -14,7 +14,17 @@ bidding strategy under uniform vs pay-as-bid settlement — and is the clearing
 engine B4's strategic best-response sweeps drive.
 
 Algorithm (per snapshot t):
-    $$ P_t = \\text{bid of the marginal unit at } L_t \\quad (\\text{VOLL if } L_t > \\textstyle\\sum \\bar{p}_{i,t}) $$
+    True cost and default bid of unit i (currency/MWh):
+    $$ c_{i,t} = mc_{i,t} + a_{i,t}, \\qquad b_{i,t} = c_{i,t} $$
+    ASCII: c[i,t] = mc[i,t] + a[i,t];  b[i,t] = c[i,t]
+    mc[i,t] is the ``generators_t.marginal_cost`` series where there is one (a
+    workbook series, or what the fuel-costs module writes: fuel price /
+    efficiency + VOM), else the static ``marginal_cost``; a[i,t] is the carbon
+    adder of that snapshot. The merit order is therefore re-sorted every
+    snapshot. A bid override (``bids``) is one number for all snapshots and
+    changes b, never c.
+
+    $$ P_t = b_{m,t},\\ m = \\text{marginal unit at } L_t \\quad (\\text{VOLL if } L_t > \\textstyle\\sum \\bar{p}_{i,t}) $$
     ASCII: sort units by bid; dispatch up the stack until load is met; the last
     (marginal) unit's bid sets the uniform price; unmet load prices at VOLL.
 
@@ -27,7 +37,9 @@ supply.
 Settlement:
     uniform      — every dispatched unit is paid the clearing price.
     payAsBid     — every dispatched unit is paid its own bid.
-Profit is always revenue − true marginal cost × energy (bids may differ).
+Profit is always revenue − true cost of the same snapshot × energy (bids may
+differ). The single ``bid`` / ``marginalCost`` number reported per unit is the
+time-weighted mean over the snapshots.
 """
 from __future__ import annotations
 
@@ -70,22 +82,23 @@ def _load_profile(network: pypsa.Network) -> pd.Series:
 def _clear_market(
     load: np.ndarray,
     avail: np.ndarray,  # (T, G) available MW per unit
-    bids: np.ndarray,  # (G,) bid €/MWh per unit
+    bids: np.ndarray,  # (T, G) bid €/MWh per unit
     voll: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Merit-order clearing. Returns (dispatch (T,G), price (T,), unserved (T,),
     marginal-unit index (T,), −1 when VOLL sets the price)."""
     T, G = avail.shape
-    order = np.argsort(bids, kind="stable")
+    orders = np.argsort(bids, axis=1, kind="stable")
     dispatch = np.zeros((T, G))
     price = np.zeros(T)
     unserved = np.zeros(T)
     marginal = np.full(T, -1)
     for t in range(T):
+        order, bid = orders[t], bids[t]
         remaining = float(load[t])
         if remaining <= _EPS:
             # No load: price at the cheapest bid (nothing dispatched).
-            price[t] = float(bids[order[0]]) if G else 0.0
+            price[t] = float(bid[order[0]]) if G else 0.0
             continue
         for g in order:
             cap = float(avail[t, g])
@@ -95,7 +108,7 @@ def _clear_market(
             dispatch[t, g] = take
             remaining -= take
             if remaining <= _EPS:
-                price[t] = float(bids[g])
+                price[t] = float(bid[g])
                 marginal[t] = g
                 break
         else:
@@ -108,7 +121,7 @@ def _clear_two_sided(
     firm: np.ndarray,      # (T,) must-serve demand (MW)
     segments: list[tuple[np.ndarray, float]],  # elastic demand steps: (mw (T,), wtp)
     avail: np.ndarray,     # (T, G) available MW per unit
-    bids: np.ndarray,      # (G,) supply offer €/MWh per unit
+    bids: np.ndarray,      # (T, G) supply offer €/MWh per unit
     voll: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Two-sided merit-order clearing: supply offers cross a **stepped** demand
@@ -122,7 +135,7 @@ def _clear_two_sided(
     (priced at VOLL); ``curtailed`` is *elastic* demand priced out (a voluntary
     reduction valued below the clearing price)."""
     T, G = avail.shape
-    order = np.argsort(bids, kind="stable")
+    orders = np.argsort(bids, axis=1, kind="stable")
     # Serve elastic steps highest willingness-to-pay first.
     seg_order = sorted(range(len(segments)), key=lambda k: -segments[k][1])
     dispatch = np.zeros((T, G))
@@ -131,6 +144,7 @@ def _clear_two_sided(
     curtailed = np.zeros(T)
     marginal = np.full(T, -1)
     for t in range(T):
+        order, bid = orders[t], bids[t]
         firm_rem = float(firm[t])
         seg_rem = [[float(segments[k][0][t]), float(segments[k][1])] for k in seg_order]
         last_bid: float | None = None
@@ -143,22 +157,22 @@ def _clear_two_sided(
                 dispatch[t, g] += take
                 firm_rem -= take
                 cap -= take
-                last_bid = float(bids[g])
+                last_bid = float(bid[g])
                 marginal[t] = g
             for seg in seg_rem:  # then elastic steps, only while this bid ≤ their WTP
                 if cap <= _EPS:
                     break
-                if seg[0] <= _EPS or bids[g] > seg[1] + _EPS:
+                if seg[0] <= _EPS or bid[g] > seg[1] + _EPS:
                     continue
                 take = min(cap, seg[0])
                 dispatch[t, g] += take
                 seg[0] -= take
                 cap -= take
-                last_bid = float(bids[g])
+                last_bid = float(bid[g])
                 marginal[t] = g
             # Nothing further can clear once firm is met and every remaining step
             # is either served or priced out (offers only get more expensive).
-            if firm_rem <= _EPS and all(s[0] <= _EPS or bids[g] > s[1] + _EPS for s in seg_rem):
+            if firm_rem <= _EPS and all(s[0] <= _EPS or bid[g] > s[1] + _EPS for s in seg_rem):
                 break
         if firm_rem > _EPS:
             unserved[t] = firm_rem
@@ -166,8 +180,17 @@ def _clear_two_sided(
             marginal[t] = -1
         else:
             curtailed[t] = sum(max(0.0, s[0]) for s in seg_rem)
-            price[t] = last_bid if last_bid is not None else (float(bids[order[0]]) if G else 0.0)
+            price[t] = last_bid if last_bid is not None else (float(bid[order[0]]) if G else 0.0)
     return dispatch, price, unserved, curtailed, marginal
+
+
+def _time_mean(values: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """Weighted mean over time (axis 0) of a (T, G) array; a constant column returns its value exactly."""
+    if not len(values):
+        return np.zeros(values.shape[1])
+    total = float(weights.sum())
+    mean = (values * weights[:, None]).sum(axis=0) / total if total > _EPS else values.mean(axis=0)
+    return np.where((values == values[0]).all(axis=0), values[0], mean)
 
 
 def _storage_schedule(
@@ -221,7 +244,10 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     ``config`` keys (all optional):
         pricing        — "uniform" (default) | "payAsBid"
         voll           — €/MWh for unserved energy (default 3000)
-        bids           — {generator_name: bid €/MWh} overriding marginal_cost
+        bids           — {generator_name: bid €/MWh} overriding the
+                         unit's cost, the same number in every snapshot
+        markups        — {generator_name: adder €/MWh} bid the unit's cost of each
+                         snapshot plus the adder; wins over ``bids`` (B4)
         withheldMw     — {generator_name: MW withheld from every hour} (B4)
         chargeQuantile / dischargeQuantile — storage thresholds (0.25 / 0.75)
 
@@ -235,6 +261,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     pricing = str(cfg.get("pricing") or "uniform")
     voll = float(cfg.get("voll") or DEFAULT_VOLL)
     bid_overrides = {str(k): float(v) for k, v in (cfg.get("bids") or {}).items()}
+    markups = {str(k): float(v) for k, v in (cfg.get("markups") or {}).items()}
     withheld = {str(k): float(v) for k, v in (cfg.get("withheldMw") or {}).items()}
     q_charge = float(cfg.get("chargeQuantile") or 0.25)
     q_discharge = float(cfg.get("dischargeQuantile") or 0.75)
@@ -272,13 +299,16 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     names = [str(g) for g in gens.index]
     G = len(names)
 
-    mc = np.array([float(gens.at[g, "marginal_cost"]) for g in gens.index]) if G else np.zeros(0)
-    # The carbon-pricing module's adder (time-mean, as this study clears on one cost per unit): a unit's
-    # bid is its marginal cost including the carbon it pays for.
-    _adder = carbon_pricing.adder_frame(network)
-    if G and not _adder.empty:
-        mc = mc + np.array([float(_adder[g].mean()) if g in _adder.columns else 0.0 for g in gens.index])
-    bids = np.array([bid_overrides.get(n, mc[i]) for i, n in enumerate(names)])
+    # True cost per snapshot (T, G): the marginal_cost series over the static value, plus the
+    # carbon-pricing module's adder of that snapshot. It is also the default bid.
+    cost = _as_series(network, network.generators_t, "marginal_cost", names, gens["marginal_cost"])
+    mc = carbon_pricing.add_adder(network, cost).to_numpy(dtype=float)
+    bids = mc.copy()
+    for i, n in enumerate(names):
+        if n in markups:
+            bids[:, i] = mc[:, i] + markups[n]
+        elif n in bid_overrides:
+            bids[:, i] = bid_overrides[n]
     p_nom = np.array([float(gens.at[g, "p_nom"]) for g in gens.index]) if G else np.zeros(0)
     pmax = _as_series(network, network.generators_t, "p_max_pu", names,
                       gens.get("p_max_pu", pd.Series(1.0, index=gens.index))).to_numpy()
@@ -335,10 +365,10 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
 
     # Settlement + per-unit economics.
     if pricing == "payAsBid":
-        revenue_per_unit = dispatch * bids[None, :]
+        revenue_per_unit = dispatch * bids
     else:
         revenue_per_unit = dispatch * price[:, None]
-    cost_per_unit = dispatch * mc[None, :]
+    cost_per_unit = dispatch * mc
 
     # (period, timestep) snapshots of a pathway run labelled like dispatch.py.
     parts = [_snapshot_label(s) for s in snapshots]
@@ -366,6 +396,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
                                 "values": {k: round(v, 4) for k, v in values.items()},
                                 "total": round(float(load[t]), 4)})
 
+    mean_bid, mean_mc = _time_mean(bids, weights), _time_mean(mc, weights)
     units = []
     for i, n in enumerate(names):
         energy = float((dispatch[:, i] * weights).sum())
@@ -373,7 +404,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
         cost = float((cost_per_unit[:, i] * weights).sum())
         units.append({
             "name": n, "carrier": carriers[i],
-            "bid": round(float(bids[i]), 4), "marginalCost": round(float(mc[i]), 4),
+            "bid": round(float(mean_bid[i]), 4), "marginalCost": round(float(mean_mc[i]), 4),
             "energyMWh": round(energy, 3),
             "revenue": round(revenue, 2),
             "cost": round(cost, 2),
@@ -386,19 +417,18 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
 
     # Auction book — the sorted supply offers at the representative (highest-price)
     # hour, with the clearing point, so the frontend can draw the bid stack.
-    order = np.argsort(bids, kind="stable")
     auction_book: dict[str, Any] = {}
     if T and G:
         t_star = int(np.argmax(price))
         offers = []
         cum = 0.0
-        for g in order:
+        for g in np.argsort(bids[t_star], kind="stable"):
             cap = float(avail[t_star, g])
             if cap <= _EPS:
                 continue
             offers.append({
                 "name": names[g], "carrier": carriers[g],
-                "bid": round(float(bids[g]), 4),
+                "bid": round(float(bids[t_star, g]), 4),
                 "capacityMW": round(cap, 3),
                 "cumulativeMW": round(cum + cap, 3),
                 "dispatchedMW": round(float(dispatch[t_star, g]), 3),

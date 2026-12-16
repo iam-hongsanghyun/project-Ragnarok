@@ -9,7 +9,8 @@ simulator and take the profit-maximising level. With a rival owner, alternating
 best responses (best-response dynamics) approximate a Nash equilibrium.
 
 Strategies:
-    markup    — bid = true marginal cost + adder (€/MWh; an adder rather than a
+    markup    — bid = true cost of each snapshot + adder (€/MWh; the cost
+                follows an hourly marginal cost and carbon price; an adder rather than a
                 multiplier so zero-cost units can act strategically too).
     withhold  — remove a fraction of every owned unit's capacity from the market
                 (economic withholding).
@@ -19,7 +20,7 @@ Algorithm:
     ASCII: for each candidate level x, simulate the market with the owner's
     strategy applied, sum the owner's unit profits, keep the argmax.
 
-Profits are always measured at TRUE marginal cost (a marked-up bid changes the
+Profits are always measured at the TRUE marginal cost of the same snapshot (a marked-up bid changes the
 price, not the cost). Consumer cost = total payment by load, so the price
 impact of exercising market power is reported explicitly.
 """
@@ -71,25 +72,24 @@ def _strategy_config(
     strategy: str,
     level: float,
     units: list[str],
-    mc: dict[str, float],
     p_nom: dict[str, float],
     other: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Simulation config with ``units`` playing ``strategy`` at ``level``.
 
     Overrides are layered: the user's base config (which may carry its own
-    ``bids`` / ``withheldMw``), then ``other`` — the rival's current strategy
+    ``bids`` / ``withheldMw``; a markup wins over a bid of the same unit), then ``other`` — the rival's current strategy
     in equilibrium rounds — then the owner's units at ``level``.
     """
     cfg = dict(base)
-    bids = {**(base.get("bids") or {}), **((other or {}).get("bids") or {})}
+    markups = {**(base.get("markups") or {}), **((other or {}).get("markups") or {})}
     withheld = {**(base.get("withheldMw") or {}), **((other or {}).get("withheldMw") or {})}
     if strategy == "withhold":
         withheld.update({u: p_nom[u] * level for u in units})
     else:
-        bids.update({u: mc[u] + level for u in units})
-    if bids:
-        cfg["bids"] = bids
+        markups.update({u: level for u in units})
+    if markups:
+        cfg["markups"] = markups
     if withheld:
         cfg["withheldMw"] = withheld
     return cfg
@@ -105,13 +105,12 @@ def _sweep(
     strategy: str,
     levels: np.ndarray,
     units: list[str],
-    mc: dict[str, float],
     p_nom: dict[str, float],
     other: dict[str, Any] | None,
 ) -> list[dict[str, Any]]:
     curve = []
     for level in levels:
-        cfg = _strategy_config(base, strategy, float(level), units, mc, p_nom, other)
+        cfg = _strategy_config(base, strategy, float(level), units, p_nom, other)
         sim = run_market_simulation(network, cfg)
         curve.append({
             "level": round(float(level), 4),
@@ -154,7 +153,6 @@ def build_strategic_bidding(
     base = {k: sim_config[k] for k in _SIM_KEYS if sim_config.get(k) is not None}
     base["pricing"] = "uniform"
     gens = network.generators
-    mc = {str(g): float(gens.at[g, "marginal_cost"]) for g in gens.index}
     p_nom = {str(g): float(gens.at[g, "p_nom"]) for g in gens.index}
 
     baseline_sim = run_market_simulation(network, base)
@@ -178,11 +176,11 @@ def build_strategic_bidding(
         converged = False
         for rnd in range(1, rounds + 1):
             prev = (owner_level, rival_level)
-            rival_now = _strategy_config({}, strategy, rival_level, rival_units, mc, p_nom)
-            crv = _sweep(network, base, strategy, levels, units, mc, p_nom, rival_now)
+            rival_now = _strategy_config({}, strategy, rival_level, rival_units, p_nom)
+            crv = _sweep(network, base, strategy, levels, units, p_nom, rival_now)
             owner_level = max(crv, key=lambda r: r["ownerProfit"])["level"]
-            owner_now = _strategy_config({}, strategy, owner_level, units, mc, p_nom)
-            crv_r = _sweep(network, base, strategy, levels, rival_units, mc, p_nom, owner_now)
+            owner_now = _strategy_config({}, strategy, owner_level, units, p_nom)
+            crv_r = _sweep(network, base, strategy, levels, rival_units, p_nom, owner_now)
             rival_level = max(crv_r, key=lambda r: r["ownerProfit"])["level"]
             history.append({"round": rnd, "ownerLevel": owner_level, "rivalLevel": rival_level})
             if (owner_level, rival_level) == prev:
@@ -192,11 +190,11 @@ def build_strategic_bidding(
             "rivalOwner": rival, "rounds": history, "converged": converged,
             "ownerLevel": owner_level, "rivalLevel": rival_level,
         }
-        other_cfg = _strategy_config({}, strategy, rival_level, rival_units, mc, p_nom)
+        other_cfg = _strategy_config({}, strategy, rival_level, rival_units, p_nom)
 
     # The reported curve: the owner's final sweep (against the rival's
     # equilibrium strategy when there is one).
-    curve = _sweep(network, base, strategy, levels, units, mc, p_nom, other_cfg)
+    curve = _sweep(network, base, strategy, levels, units, p_nom, other_cfg)
     best = max(curve, key=lambda r: r["ownerProfit"])
 
     notes = [
