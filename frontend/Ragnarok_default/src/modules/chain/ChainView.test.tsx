@@ -516,6 +516,18 @@ describe('results of a chain', () => {
     for (const text of ['LOLE 5.5 h per year, target 3, after 2 pass(es)', 'The target is not met: the most LT runs were used', '2 (used)', '812', '1,221', '321', '0.950']) expect(root.textContent).toContain(text);
   });
 
+  it('shows every period of a pass and which one misses the target', async () => {
+    const year = (period: number, lole: number, shortfallMw: number, requiredMw: number | null = null) => ({ period, lole, shortfallMw, requiredMw, firmMw: requiredMw, standardError: 1 });
+    const adequacy: api.ChainAdequacy = {
+      status: 'rounds', met: false, target: 3, lole: 6.5, used: 2, samples: 200, seed: 42, peakLoadMw: 1000, credits: [{ component: 'generators', name: 'peaker', credit: 0.95, period: 2040 }],
+      passes: [{ pass: 1, investment: 7, periods: [year(2030, 1, 0), year(2040, 812, 321)] }, { pass: 2, investment: 8, periods: [year(2030, 1, 0), year(2040, 6.5, 12, 1221)] }],
+      periods: [{ ...year(2030, 1, 0), met: true, peakLoadMw: 900 }, { ...year(2040, 6.5, 12, 1221), met: false, peakLoadMw: 1000 }],
+    };
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { adequacy }));
+    const root = await show();
+    for (const text of ['LOLE 1 in 2030, 6.5 in 2040 h per year, target 3 in every period, after 2 pass(es)', 'Missing: 12 MW of firm capacity in 2040.', '2 (used)', '812', '1,221']) expect(root.textContent).toContain(text);
+  });
+
   it('cannot solve ST again when the MT run is gone', async () => {
     mocked.compareChainRun.mockImplementation(async (run) => seen(run, { mt: null, gapPercent: null, canRerun: false, warnings: ['no longer in History'] }));
     const root = await show();

@@ -25,7 +25,7 @@ import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
   placeMaintenance, planLinks, setMaintenance, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  type AdequacyFigures, type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -330,7 +330,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
         One run in steps. LT chooses the capacities that are extendable. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
         windows and follows them. Capacities, dates and plans stay in the run: the project does not change. MT uses the settings
         under "Make plans with an MT run", unless its card states its own; everything else comes from the run settings of the Run button.
-        When those have a multi-year pathway, LT solves all investment periods together, and PASA, MT and ST then run for each period as a year of its own. Without LT, limits over all periods are divided by years.
+        When those have a multi-year pathway, LT solves all investment periods together, and PASA, MT and ST then run for each period as a year of its own. Without LT, limits over all periods are divided by years. A reliability target holds in every period.
       </p>
       {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
@@ -482,40 +482,50 @@ const ENDED: Record<ChainAdequacy['status'], string> = {
   fixed: 'The target is not met: no asset is extendable, so nothing could be built.',
 };
 
+/** What differs when there are several investment periods. */
+const ENDED_YEARS: Partial<Record<ChainAdequacy['status'], string>> = {
+  rounds: 'The target is not met in every period: the most LT runs were used. The chain went on with the pass whose worst period has the lowest LOLE.',
+  fixed: 'The target is not met in every period: no asset that exists where capacity is missing is extendable.',
+};
+
 /** Every pass of LT and PASA, and whether the target is met. */
 function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: string }) {
-  const cell = (n: number | null) => (n == null ? '-' : grouped(n));
+  const cell = (n: number | null | undefined) => (n == null ? '-' : grouped(n));
+  const years = adequacy.periods;
+  const missed = years?.filter((y) => !y.met) ?? [];
   return (
     <>
       <h4>Reliability target</h4>
       <p className="chain-note">
-        LOLE {grouped(adequacy.lole)} h per year, target {grouped(adequacy.target)}, after {adequacy.passes.length} pass(es) of LT and PASA. {ENDED[adequacy.status]}
+        LOLE {years ? years.map((y) => `${grouped(y.lole)} in ${y.period}`).join(', ') : grouped(adequacy.lole)} h per year, target {grouped(adequacy.target)}{years && ' in every period'}, after {adequacy.passes.length} pass(es) of LT and PASA. {(years && ENDED_YEARS[adequacy.status]) ?? ENDED[adequacy.status]}
+        {missed.length > 0 && ` Missing: ${missed.map((y) => `${grouped(y.shortfallMw)} MW of firm capacity in ${y.period}`).join(', ')}.`}
         {' '}It is measured on the capacities below, with {adequacy.samples} outage sample(s), seed {adequacy.seed}.
       </p>
       <table className="chain-table">
         <thead>
           <tr>
-            <th>Pass</th><th>Firm capacity asked of LT (MW)</th><th>Firm capacity built (MW)</th><th>LOLE (h per year)</th><th>Standard error</th>
+            <th>Pass</th>{years && <th>Period</th>}<th>Firm capacity asked of LT (MW)</th><th>Firm capacity built (MW)</th><th>LOLE (h per year)</th><th>Standard error</th>
             <th>Still missing (MW)</th><th>Investment ({currency})</th>
           </tr>
         </thead>
         <tbody>
-          {adequacy.passes.map((p) => (
-            <tr key={p.pass}>
-              <td>{p.pass}{p.pass === adequacy.used ? ' (used)' : ''}</td><td>{cell(p.requiredMw)}</td><td>{cell(p.firmMw)}</td><td>{cell(p.lole)}</td>
-              <td>{cell(p.standardError)}</td><td>{cell(p.shortfallMw)}</td><td>{cell(p.investment)}</td>
+          {adequacy.passes.flatMap((p) => (p.periods ?? [p]).map((y: Partial<AdequacyFigures> & { period?: number }, i) => (
+            <tr key={`${p.pass}/${y.period ?? ''}`}>
+              <td>{i === 0 && <>{p.pass}{p.pass === adequacy.used ? ' (used)' : ''}</>}</td>{years && <td>{y.period}</td>}
+              <td>{cell(y.requiredMw)}</td><td>{cell(y.firmMw)}</td><td>{cell(y.lole)}</td>
+              <td>{cell(y.standardError)}</td><td>{cell(y.shortfallMw)}</td><td>{i === 0 && cell(p.investment)}</td>
             </tr>
-          ))}
+          )))}
         </tbody>
       </table>
       {adequacy.credits.length > 0 && (
         <details className="chain-note">
           <summary>Firm capacity per MW of each asset LT can size</summary>
           <table className="chain-table">
-            <thead><tr><th>Asset</th><th>Credit (MW per MW)</th></tr></thead>
+            <thead><tr><th>Asset</th>{years && <th>Period</th>}<th>Credit (MW per MW)</th></tr></thead>
             <tbody>
               {adequacy.credits.map((c) => (
-                <tr key={`${c.component}/${c.name}`}><td><strong>{c.name}</strong> <span className="chain-muted">{c.component}</span></td><td>{c.credit.toFixed(3)}</td></tr>
+                <tr key={`${c.component}/${c.name}/${c.period ?? ''}`}><td><strong>{c.name}</strong> <span className="chain-muted">{c.component}</span></td>{years && <td>{c.period}</td>}<td>{c.credit.toFixed(3)}</td></tr>
               ))}
             </tbody>
           </table>

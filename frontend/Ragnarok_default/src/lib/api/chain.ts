@@ -236,9 +236,8 @@ export interface ChainOutages {
   spread: Record<keyof ChainFigures, Spread | null> | null;
 }
 
-/** One pass of LT and PASA. MW of firm capacity; LOLE in hours per year. */
-export interface AdequacyPass {
-  pass: number;
+/** What PASA measured in one pass, for the run or for one investment period. MW of firm capacity; LOLE in hours per year. */
+export interface AdequacyFigures {
   /** What LT had to build; null in the first pass, which has no requirement. */
   requiredMw: number | null;
   /** What it built, by the capacity credits; null when no credits were needed. */
@@ -246,7 +245,13 @@ export interface AdequacyPass {
   lole: number;
   standardError: number | null;
   shortfallMw: number;
+}
+
+/** One pass of LT and PASA. In a pathway the figures are in `periods`, one entry for each. */
+export interface AdequacyPass extends Partial<AdequacyFigures> {
+  pass: number;
   investment: number | null;
+  periods?: (AdequacyFigures & { period: number })[];
 }
 
 export interface ChainAdequacy {
@@ -254,18 +259,20 @@ export interface ChainAdequacy {
   status: 'met' | 'tolerance' | 'rounds' | 'fixed';
   met: boolean;
   target: number;
-  /** Measured on the capacities the chain went on with. */
+  /** Measured on the capacities the chain went on with; in a pathway the highest of the periods. */
   lole: number;
   /** The pass the chain went on with. */
   used: number;
   passes: AdequacyPass[];
+  /** In a pathway: each investment period in the pass the chain went on with. */
+  periods?: (AdequacyFigures & { period: number; met: boolean; peakLoadMw: number })[];
   /** MW of firm capacity per MW of each asset LT can size. */
-  credits: { component: string; name: string; credit: number }[];
+  credits: { component: string; name: string; credit: number; period?: number }[];
   samples: number;
   seed: number;
   peakLoadMw: number;
   /** Rows whose single unit is large against the peak load: they fail as one block. */
-  large?: { name: string; mw: number; percent: number }[];
+  large?: { name: string; mw: number; percent: number; period?: number }[];
 }
 
 export interface ChosenCapacity {

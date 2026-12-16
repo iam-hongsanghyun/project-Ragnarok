@@ -13,7 +13,7 @@ ST run is the sample with cost nearest the mean; ``chainRun.outages`` has the fi
 (:mod:`.ranking`).
 
 With ``adequacyLoop`` = ``on``, LT and PASA take turns until the LOLE target is met (:mod:`.adequacy_loop`). Only the LT run the chain goes on with
-is stored; ``chainRun.adequacy`` has the figures of every pass.
+is stored; ``chainRun.adequacy`` has the figures of every pass. In a pathway the loop runs before the periods are taken apart (:func:`_to_target`).
 
 In a multi-year pathway, LT is one pathway run over every investment period. Each period is then a year of its own (:mod:`.pathway`): PASA, MT and ST,
 each in a process of its own as far as the Queue's parallel-runs setting allows (:mod:`backend.app.parallel_parts`), else one after the other. A period
@@ -86,7 +86,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     pasa = chain_definition.has(definition, "adequacy")
     sizes = chain_definition.has(definition, "invest")
     if periods.config(options).enabled:
-        pathway.check(model, data.get("scenario") or {}, options, loop=settings["adequacyLoop"] == "on")
+        pathway.check(model, data.get("scenario") or {}, options)
     single = {**options, "pathwayConfig": {"enabled": False}}  # LT, or the division by years, takes the periods apart
     stages.check(model, single, places_maintenance=pasa, sizes=sizes)
     if pasa and maintenance.needs(model):
@@ -226,7 +226,7 @@ def solve(
     if plan is None and periods.of(options):
         return _each_period(run, model, scenario, options, chain, coarse, keep)
     if plan is None:
-        start, loop = model, settings.adequacy_loop == "on"
+        start, loop = model, settings.adequacy_loop == "on" and not chain.get("adequacy")  # a year of a pathway comes with what was measured
         sizes = chain_definition.has(chain["definition"], "invest") and not chain.get("period") and bool(capacities.free(start))
         pasa = chain_definition.has(chain["definition"], "adequacy")
         dated: dict[str, Any] = {}  # PASA's schedule of the pass before: LT sees it from the second pass on
@@ -288,9 +288,13 @@ def _each_period(
     The periods do not depend on each other, so they run side by side when the queue allows it. One that fails does not stop the others; the chain then
     fails at the end and names it, with the solved ones in History.
     """
-    sizes = chain_definition.has(chain["definition"], "invest")
+    sizes, settings = chain_definition.has(chain["definition"], "invest"), chain_settings.of_run(options)
+    dates: dict[int, dict[str, Any]] = {}  # PASA's maintenance, where the reliability target needed it already
     if sizes:
-        solved = _stage("LT", lambda: coarse(stages.INVEST, model))
+        if settings.adequacy_loop == "on":
+            chain["adequacy"], solved, dates = _to_target(model, options, settings, coarse)
+        else:
+            solved = _stage("LT", lambda: coarse(stages.INVEST, model))
         chosen = solved[1][capacities.PAYLOAD_KEY]
         lt_run = keep(*solved)
         del solved
@@ -310,6 +314,9 @@ def _each_period(
         part = {**chain, "period": chain["periods"][i]}
         if sizes:
             part["capacities"] = {"run": lt_run, "rows": chosen["rows"], "investment": given["investment"]}
+        if placed := dates.get(given["period"]):
+            one = {**one, maintenance_schedule.SHEET: placed["rows"]}
+            part["maintenance"] = {k: v for k, v in placed.items() if k != "rows"}
         return {"model": one, "scenario": scenario, "options": {**own, OPTION_KEY: part}, "hand_back": i == last, "runs": str(run_store.RUNS_DIR)}
 
     names = [str(g["period"]) for g in chosen["periods"]]
@@ -334,6 +341,47 @@ def _each_period(
         text = " ".join(f"Period {name}: {str(exc).rstrip('.')}." for name, exc in failed.items())
         raise RuntimeError(text + (f" The other {rest} period(s) are solved and in History." if rest else ""))
     return seen[names[-1]]
+
+
+def _to_target(
+    model: dict[str, Any], options: dict[str, Any], settings: Settings, coarse: Callable[..., Any],
+) -> tuple[dict[str, Any], tuple[Any, ...], dict[int, dict[str, Any]]]:
+    """LT over all periods and PASA in each of them, in turns, until every period meets the reliability target (:func:`.adequacy_loop.search`).
+
+    Returns:
+        ``(report, LT run to go on with, {period: maintenance PASA placed})``. From the second pass on, LT sees the dates of every period.
+    """
+    every, own = periods.with_period_column(model, options)
+    sheet = maintenance_schedule.SHEET
+    dated: dict[str, Any] = {}
+
+    def years(chosen: dict[str, Any]) -> list[tuple[int, dict[str, Any], dict[str, Any]]]:
+        fixed = capacities.drop_investment_limits(capacities.fix(every, chosen["rows"]))
+        return [(g["period"], *pathway.single_year(fixed, own, g)) for g in chosen["periods"]]
+
+    def build(k: int, firm: dict[str, Any] | None) -> adequacy_loop.Pass:
+        of = f", pass {k + 1}"
+        solved = _stage(f"LT{of}", lambda: coarse(stages.INVEST, {**model, **dated}, firm))
+        chosen = solved[1][capacities.PAYLOAD_KEY]
+        systems, dates, rows = {}, {}, list(model.get(sheet) or [])
+        for p, one, year in years(chosen):
+            if maintenance.needs(one):
+                dates[p] = _stage(f"PASA {p}{of}", functools.partial(maintenance.make, one, settings, keep_placed=True))
+                rows += [{**r, "period": p} for r in dates[p]["rows"] if not maintenance_schedule.covers(model, r["component"], r["name"])]
+                one = {**one, sheet: dates[p]["rows"]}
+            systems[p] = _stage(f"PASA {p}{of}, outage samples", functools.partial(adequacy_loop.System, one, year, settings))
+        if dates:
+            dated[sheet] = rows
+        return adequacy_loop.Pass(systems, chosen["rows"], chosen["investment"], (solved, dates))
+
+    seen, used = adequacy_loop.search(build, settings)
+    solved, dates = used.kept
+    large: dict[str, dict[str, Any]] = {}
+    for p, one, year in years(solved[1][capacities.PAYLOAD_KEY]):
+        for u in outages.too_large(one, year, outages.units(one, settings), settings):
+            if u["percent"] > large.get(u["name"], {"percent": 0.0})["percent"]:
+                large[u["name"]] = {**u, "period": p}
+    return {**seen, "large": list(large.values())}, solved, dates
 
 
 def _st(
@@ -402,9 +450,10 @@ def _st(
         )
     if chain.get("adequacy"):
         a = chain["adequacy"]
+        here = next((p for p in a.get("periods") or [] if p["period"] == (chain.get("period") or {}).get("period")), a)
         notes.append(
-            f"Chain: PASA measured a LOLE of {a['lole']:g} h/yr on these capacities ({a['samples']} outage samples), target {a['target']:g} h/yr, after "
-            f"{len(a['passes'])} pass(es) of LT and PASA. The target is {'met' if a['met'] else 'not met'}."
+            f"Chain: PASA measured a LOLE of {here['lole']:g} h/yr on these capacities ({a['samples']} outage samples), target {a['target']:g} h/yr, after "
+            f"{len(a['passes'])} pass(es) of LT and PASA. The target is {'met' if here['met'] else 'not met'}."
         )
     drawn = data["options"][OPTION_KEY].get("outages") or {}
     if drawn.get("samples"):

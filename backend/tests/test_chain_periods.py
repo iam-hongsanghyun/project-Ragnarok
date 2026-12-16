@@ -10,18 +10,20 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app import model_store, parallel_parts, run_store
-from backend.app.chain import pathway, report, settings
+from backend.app.chain import adequacy_loop, pathway, report, settings
 from backend.app.main import app
+from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import paths, periods
 from backend.tests.test_chain_invest import _sized
 from backend.tests.test_chain_paths import SCENARIO, STAMPS, _limit_plan, _model
-from backend.tests.test_chain_run import BASE, _chain, _work, store  # noqa: F401
+from backend.tests.test_chain_run import BASE, STEP4, _chain, _work, store  # noqa: F401
 
 START = settings.to_settings({})
 
@@ -267,7 +269,7 @@ def test_a_run_follows_the_plan_of_the_period_and_names_the_others(store: Path) 
 def test_a_plan_that_cannot_be_read_stops_before_lt() -> None:
     model = {**_built(), paths.SHEET: _limit_plan(None, period=2040)}
     with pytest.raises(HTTPException, match="needs a price"):
-        pathway.check(model, {}, {"pathwayConfig": TWO}, loop=False)
+        pathway.check(model, {}, {"pathwayConfig": TWO})
 
 
 def test_maintenance_is_placed_in_each_year_where_the_unit_exists(store: Path) -> None:  # noqa: F811
@@ -279,7 +281,7 @@ def test_maintenance_is_placed_in_each_year_where_the_unit_exists(store: Path) -
 
 
 @pytest.mark.parametrize("change,message", [
-    ({"chainSettings": {"adequacyLoop": "on"}}, "adequacyLoop.*one year only"),
+    ({"chainSettings": {"adequacyLoop": "on"}, "lt": False, "fixed": True}, "adequacyLoop.*needs the LT and PASA stages"),
     ({"pathwayConfig": {"enabled": True, "periods": []}}, "states no period"),
     ({"sheets": {"RAGNAROK_PeriodBudgets": [{"carrier": "coal", "value": 1.0}]}}, "RAGNAROK_PeriodBudgets over several periods"),
     ({"scenario": {"customDsl": "x"}}, "count all periods together"),
@@ -290,8 +292,11 @@ def test_what_cannot_be_taken_apart_is_refused(change: dict[str, Any], message: 
 
     chain = _without_lt() if change.get("lt") is False else _chain()
     options = {**BASE, "pathwayConfig": TWO, "chainRun": chain, **{k: v for k, v in change.items() if k in ("chainSettings", "pathwayConfig")}}
+    model = _built()
+    if change.get("fixed"):
+        model["generators"] = [{**g, "p_nom_extendable": False} for g in model["generators"]]
     with pytest.raises(HTTPException, match=message):
-        runner.prepare({"model": {**_built(), **change.get("sheets", {})}, "scenario": {**SCENARIO, **change.get("scenario", {})}, "options": options})
+        runner.prepare({"model": {**model, **change.get("sheets", {})}, "scenario": {**SCENARIO, **change.get("scenario", {})}, "options": options})
 
 
 def test_preview_names_the_periods(store: Path) -> None:  # noqa: F811
@@ -306,3 +311,111 @@ def test_a_single_year_run_does_not_change(store: Path) -> None:  # noqa: F811
     run = _work(store, _sized())[1]["runName"]
     assert not {"period", "periods"} & run_store.get_run(run)["options"]["chainRun"].keys()
     assert all("period" not in m["chain"] for m in run_store.list_runs()) and pd.Timestamp(STAMPS[0]).year == 2030
+
+
+# ── the reliability target ───────────────────────────────────────────────────
+
+LOOP = {**STEP4, "adequacyLoop": "on", "loleTarget": 100, "loleSamples": 50, "defaultOutageRate": 0.1, "defaultRepairHours": 10}
+
+
+def _units(loads: dict[int, float], *more: dict[str, Any]) -> dict[str, Any]:
+    """The model of test_chain_invest in rows of 20 MW units, with the load of each period. ``more``: changed copies of the peak unit."""
+    model = _sized()
+    model["generators"] += [{**model["generators"][1], **row} for row in more]
+    for g in model["generators"]:
+        g["outage_unit_mw"] = 20.0
+    return _years(model, loads)
+
+
+def _measured_again(run: str) -> float:
+    """LOLE of the model a stored ST run was solved on."""
+    stored = run_store.get_run(run)
+    return adequacy_loop.System(stored["model"], stored["options"], settings.of_run(stored["options"])).lole()[0]
+
+
+def test_lt_builds_for_the_period_that_misses_the_target(store: Path) -> None:  # noqa: F811
+    """2030 has half the load, so what LT builds for 2040 is plenty there. LT builds 200 MW for the 200 MW peak of 2040: any outage is a shortfall."""
+    signal, outcome = _work(store, _units({2030: 0.5, 2040: 1.0}), pathwayConfig=TWO, chainSettings=LOOP)
+    assert signal == "ok", outcome
+    seen = report.compare(outcome["runName"], START)
+    a = seen["adequacy"]
+    lole = [{y["period"]: round(y["lole"], 2) for y in p["periods"]} for p in a["passes"]]
+    print("LOLE per pass (h/yr):", lole)
+    assert a["met"] and a["status"] == "met" and len(a["passes"]) > 1
+    assert lole[0][2030] <= 100 < lole[0][2040] and all(y["met"] and y["lole"] <= 100 for y in a["periods"])
+    for p in a["passes"][1:]:
+        first, second = p["periods"]
+        assert first["requiredMw"] is None and second["firmMw"] >= second["requiredMw"] - 1e-3
+    assert {c["period"] for c in a["credits"]} == {2040}
+    for y in seen["periods"]["rows"]:  # what was measured is what ST ran on
+        assert _measured_again(y["run"]) == next(x["lole"] for x in a["periods"] if x["period"] == y["period"])
+    assert [m["chain"]["stage"] for m in run_store.list_runs()].count("lt") == 1
+    assert not any("reliability" in w for w in seen["warnings"])
+    assert seen["periods"]["atMostPercent"] is not None and seen["periods"]["total"] >= seen["periods"]["ltCost"] - 1e-3
+
+
+def test_one_period_to_a_target_equals_the_loop_of_one_year(store: Path) -> None:  # noqa: F811
+    alone = report.compare(_work(store, _units({2030: 1.0}) | {k: v for k, v in _sized().items() if k in ("snapshots", "loads-p_set")},
+                                 chainSettings=LOOP)[1]["runName"], START)
+    seen = report.compare(_work(store, _units({2030: 1.0}), pathwayConfig=_pathway((2030, 1.0, 1.0)), chainSettings=LOOP)[1]["runName"], START)
+    one, many = alone["adequacy"], seen["adequacy"]
+    assert "periods" not in one and len(one["passes"]) > 1
+    for key in ("status", "met", "used", "lole", "target", "samples", "seed", "peakLoadMw"):
+        assert many[key] == pytest.approx(one[key], rel=1e-6) if isinstance(one[key], float) else many[key] == one[key]
+    for a, b in zip(one["passes"], many["passes"], strict=True):
+        (year,) = b["periods"]
+        for key in ("requiredMw", "firmMw", "lole", "shortfallMw"):
+            assert year[key] == (None if a[key] is None else pytest.approx(a[key], rel=1e-5, abs=1e-3))
+    assert [r["value"] for r in seen["lt"]["capacities"]] == pytest.approx([r["value"] for r in alone["lt"]["capacities"]], abs=1e-2)
+    assert seen["periods"]["total"] == pytest.approx(alone["lt"]["chainCost"], rel=1e-5)
+
+
+def test_an_asset_gives_credit_only_where_it_exists(store: Path) -> None:  # noqa: F811
+    """``early`` is gone in 2040 and ``late`` is not there in 2030, both at half the price of the peak unit. With the same load, both years miss."""
+    model = _units({2030: 1.0, 2040: 1.0}, {"name": "early", "build_year": 2030, "lifetime": 5.0, "capital_cost": 250.0}, {"name": "late", "build_year": 2040, "capital_cost": 250.0})
+    signal, outcome = _work(store, model, pathwayConfig=TWO, chainSettings=LOOP)
+    assert signal == "ok", outcome
+    seen = report.compare(outcome["runName"], START)
+    a, built = seen["adequacy"], {r["name"]: r["value"] for r in seen["lt"]["capacities"]}
+    credit = {p: {c["name"]: c["credit"] for c in a["credits"] if c["period"] == p} for p in (2030, 2040)}
+    assert "late" not in credit[2030] and "early" in credit[2030] and "early" not in credit[2040] and "late" in credit[2040]
+    assert a["met"] and built["early"] > 0 and built["late"] > 0
+    for y in a["passes"][-1]["periods"]:
+        assert y["firmMw"] == pytest.approx(sum(k * built[name] for name, k in credit[y["period"]].items()))
+        assert y["firmMw"] >= y["requiredMw"] - 1e-3
+
+
+@pytest.mark.parametrize("together", [False, True])
+def test_maintenance_of_the_loop_is_that_of_each_year(store: Path, together: bool) -> None:  # noqa: F811
+    """Both periods use the same dates, so LT's schedule states the period; the single years keep the dates LOLE was measured with."""
+    if together:
+        _side_by_side(store)
+    model = {**_units({2030: 1.0}), **{k: v for k, v in _sized().items() if k in ("snapshots", "loads-p_set")}}
+    model["generators"][0] |= {"maintainable": True, "maintenance_duration": 24.0}
+    signal, outcome = _work(store, model, pathwayConfig=_pathway((2030, 1.0, 10.0), (2040, 0.5, 5.0), snapshotMappingMode="shared"), chainSettings={**LOOP, "loleTarget": 400})
+    assert signal == "ok", outcome
+    seen = report.compare(outcome["runName"], START)
+    assert len(seen["adequacy"]["passes"]) > 1 and seen["adequacy"]["met"]
+    lt = next(m["name"] for m in run_store.list_runs() if m["chain"]["stage"] == "lt")
+    assert [r["period"] for r in run_store.get_run(lt)["model"][ms.SHEET]] == [2030, 2040]
+    for y in seen["periods"]["rows"]:
+        assert report.compare(y["run"], START)["maintenance"]["placed"] == 1
+        assert _measured_again(y["run"]) == next(x["lole"] for x in seen["adequacy"]["periods"] if x["period"] == y["period"])
+
+
+def test_an_outage_of_one_period_leaves_the_others_alone() -> None:
+    times = pd.DatetimeIndex(STAMPS[:48]).append(pd.DatetimeIndex(STAMPS[:48]))
+    day = pd.Timestamp(STAMPS[0]).date().isoformat()
+    (row,) = ms.read({ms.SHEET: [{"component": "generators", "name": "a", "start": day, "end": day, "period": 2040}]})
+    share = ms.out_share([row], times, np.repeat([2030, 2040], 48))
+    assert share[:48].sum() == 0 and share[48:72].sum() == 24 == share.sum()
+
+
+def test_periods_that_miss_the_target_are_named(store: Path) -> None:  # noqa: F811
+    """One round is not enough when the peak row fails as one block."""
+    model = _years(_sized(), {2030: 0.5, 2040: 1.0})
+    seen = report.compare(_work(store, model, pathwayConfig=TWO, chainSettings={**LOOP, "maxRounds": 1})[1]["runName"], START)
+    a = seen["adequacy"]
+    assert a["status"] == "rounds" and not a["met"]
+    (text,) = [w for w in seen["warnings"] if "reliability target" in w]
+    assert all((f"{y['period']}: LOLE" in text) != y["met"] for y in a["periods"]) and "maxRounds" in text

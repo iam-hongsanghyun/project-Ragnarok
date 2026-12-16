@@ -257,3 +257,38 @@ def test_a_target_that_cannot_be_reached_is_said(store: Path) -> None:  # noqa: 
     without["links"] = definition.plan_links(without)
     with pytest.raises(HTTPException, match="needs the LT and PASA stages"):
         _work(store, _sized(), without, chainSettings=LOOP)
+
+
+# ── over investment periods ──────────────────────────────────────────────────
+
+
+def _over_years(gaps: list[dict[int, float]], exists: tuple[int, ...] = (1, 2), **values: Any) -> tuple[dict[str, Any], list[dict[int, float]], int]:
+    asked: list[dict[int, float]] = []
+
+    def build(k: int, firm: dict[str, Any] | None) -> adequacy_loop.Pass:
+        asked.append({p["period"]: p["need"] for p in (firm or {"periods": []})["periods"]})
+        rows = [{"component": "generators", "name": "g", "value": 2.0 * max(asked[-1].values(), default=0.0), "periods": list(exists)}]
+        return adequacy_loop.Pass({p: _Fake(gap) for p, gap in gaps[k].items()}, rows, 1.0, k)
+
+    out, used = adequacy_loop.search(build, _settings(**values))
+    return out, asked, used.kept
+
+
+def test_a_period_gets_its_requirement_at_its_first_miss_and_keeps_it() -> None:
+    out, asked, _ = _over_years([{1: 2, 2: 50}, {1: 20, 2: 2}, {1: 3, 2: 3}])
+    assert asked == [{}, {2: 47.0}, {1: 47.0 + 17.0, 2: 47.0}]
+    assert (out["status"], out["met"], out["lole"]) == ("met", True, 3)
+
+
+def test_the_best_pass_is_the_one_with_the_smallest_worst_period() -> None:
+    out, _, used = _over_years([{1: 9, 2: 90}, {1: 40, 2: 40}, {1: 2, 2: 41}], maxRounds=2)
+    assert (used, out["used"], out["status"], out["lole"]) == (1, 2, "rounds", 40)
+    assert [p["met"] for p in out["periods"]] == [False, False]
+    _, _, used = _over_years([{1: 50, 2: 40}, {1: 50, 2: 20}], maxRounds=1)  # the same worst period: the next one decides
+    assert used == 1
+
+
+def test_a_period_with_nothing_to_size_does_not_stop_the_others() -> None:
+    out, asked, _ = _over_years([{1: 50, 2: 50}, {1: 50, 2: 2}], exists=(2,))
+    assert asked[1] == {2: 47.0} and (out["status"], out["met"]) == ("fixed", False)
+    assert [p["met"] for p in out["periods"]] == [False, True]

@@ -473,6 +473,12 @@ Stop at the first of these:
 
 The final LOLE is always the one PASA measured on the final capacities. It is never inferred from the credits.
 
+Over investment periods (step d, U4) the target holds in every period $p$, each with its own credits and need, over the assets $A_p$ that exist in it:
+
+$$ \sum_{i \in A_p} \kappa_{i,p} P_i \ge R_p^{(k)} \quad \text{for every } p \text{ that has missed the target} $$
+
+ASCII: `sum_(i in A_p) kappa[i,p]*P[i] >= R_k[p] for every period p that has missed the target`.
+
 ### 2.3 The gap against one full solve
 
 Block means give us a **lower bound at no cost**. Take any feasible hourly plan and average it over each block. The
@@ -1166,7 +1172,7 @@ What differs from §2.2 and the table below, or was left open there:
 - Measured on S with free gas, wind and battery and 100 MW of oil (with 600 MW LOLE is 0 and the loop has nothing to do). Target 3 h/yr, 1,000
   samples: LOLE 97.9 h/yr in the first pass, 2.85 in the second, and the loop ends. From a new seed the final build has 3.33 h/yr with a standard
   error of 0.36, so it is at the target within its error.
-- The loop with several investment years is still refused (step d). Not done: run time with many extendable wind, solar or storage
+- The loop with several investment years came with U4; see the notes of step d. Not done: run time with many extendable wind, solar or storage
   assets (one search each, after the first pass).
 
 | | |
@@ -1201,7 +1207,7 @@ What the text below left open:
 - **Without an LT stage** (U8): nothing is extendable (else refused), the capacities are those of the model, and a limit over all periods is divided
   by years alone, $B_p = B\,y_p / \sum_q y_q$ (ASCII: `B[p] = B * y[p] / sum(y)`), so $L_p$ is the same in every year. `e_sum_max` / `e_sum_min` are divided equally over the periods in
   which the generator exists. A `>=` limit also asks its part of a period in which nothing can meet it. The result says how limits were divided; there is no LT cost to compare with.
-- Refused with a message: the reliability target, `RAGNAROK_PeriodBudgets`, the carrier output cap and floor, and custom constraints of the scenario,
+- Refused with a message: `RAGNAROK_PeriodBudgets`, the carrier output cap and floor, and custom constraints of the scenario,
   because they cannot be divided or LT cannot apply them.
 - The project's own plans (`RAGNAROK_ChainPaths`): the optional column `period` names the investment period of a plan, and that period's single year gets
   it, as in a chain of one year (MT's points go over a plan of the same name). `time` holds the dates of the period's own snapshots, `value` the use in
@@ -1209,6 +1215,21 @@ What the text below left open:
   writes its period.
 - A pathway solves all its snapshots, so the run window does not apply.
 - *Run ST again* solves one period. The total takes the chosen run for its own period and the newest ST run for each other one.
+- **Reliability target (U4)**: after each LT pass PASA places maintenance and measures LOLE in every period, on the assets that exist in it. A period gets its
+  row of firm capacity and its credits at its first miss and keeps them; a period that never misses has no row. LT then sees the maintenance dates of every
+  period (the schedule's optional column `period` keeps them apart when periods share dates). The single years keep the dates LOLE was measured with.
+  `loleTarget` is the same for every period. At the round limit the pass goes on whose worst period has the lowest LOLE (then the next worst), without
+  weights or years. A period in which nothing extendable exists does not stop the others. Without an LT stage the target is refused. LT and these
+  measurements run one after the other; only MT and ST run side by side.
+  Measured on S over two periods with 100 MW of oil, target 3 h/yr, 1,000 samples, LT at 4 h (LOLE in h/yr, standard error of the last pass 0.44 / 0.40):
+
+  | Pass | LOLE 2030 | LOLE 2040 | Firm capacity asked 2030 / 2040 (MW) |
+  |---|---|---|---|
+  | 1 | 162.8 | 81.0 | - |
+  | 2 | 3.15 | 3.24 | 538.8 / 740.7 |
+  | 3 | 2.71 | 2.83 | 545.8 / 743.0 |
+
+  From a new seed: 2.41 (standard error 0.39) and 3.32 (0.44), so both are at the target within the error.
 - **Periods side by side (U5)**: the run stays one item of the Queue. After LT its worker starts one process per period (`backend/app/parallel_parts.py`,
   `chain/one_period.py`). The Queue's parallel-runs setting is the limit for everything: the queue gives a running chain the slots that are free, before
   it starts waiting runs, and takes them back as periods finish. With the setting at 1 the periods run one after the other in the one process. Each period
@@ -1244,8 +1265,8 @@ What the text below left open:
 
 In step d, a cap with an `investment_period` covers all the years of that period, because PyPSA multiplies by `years`.
 The single-year model gets the cap divided by `years`. A cap over all periods is split by LT's use per period. Total
-cost is the sum of yearly costs times the period's objective weight. The PASA loop stays off in the first version of
-step d, because one LT then serves several PASA runs.
+cost is the sum of yearly costs times the period's objective weight. The PASA loop was off in the first version of
+step d; since U4 one LT serves the PASA runs of all periods.
 
 ---
 
