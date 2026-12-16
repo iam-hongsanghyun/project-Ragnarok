@@ -828,6 +828,9 @@ class RagnarokClient:
     async def set_run_settings(self, values: dict[str, Any]) -> Any:
         return await self._put("/api/session/run-settings", {"values": values, "sessionId": self.session_id})
 
+    async def ensure_market(self) -> Any:
+        return await self._post("/api/session/market", {"sessionId": self.session_id})
+
     async def get_app_state(self) -> Any:
         return await self._get("/api/session/app-state", {"session_id": self.session_id})
 

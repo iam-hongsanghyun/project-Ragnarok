@@ -8,9 +8,11 @@ The case: one bus, four hourly snapshots. A 100 MW generator at 10 and a 1 000 M
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -20,6 +22,8 @@ from backend.app import app_state, model_store, run_settings, run_store, session
 from backend.app.backends.registry import available_backends, get_backend  # noqa: E402
 from backend.app.main import app  # noqa: E402
 from backend.mago import market_sheets  # noqa: E402
+from backend.mcp import server  # noqa: E402
+from backend.mcp.client import Config, RagnarokClient  # noqa: E402
 from backend.pypsa.results import run_pypsa  # noqa: E402
 
 SNAPS = [f"2030-01-01T0{h}:00:00" for h in range(4)]
@@ -171,3 +175,26 @@ def test_settings_that_are_no_run_option_stay_as_the_project_has_them() -> None:
     state = settings_in_force(model, {"carbonPrice": 5.0}, OPTIONS)
     controls = json.loads(state[run_settings.CONTROLS_KEY])
     assert state["ui:x"] == "1" and controls["carbonPrice"] == 5.0 and controls["snapshotEnd"] == 4
+
+
+def test_an_agent_writes_reads_and_edits_the_market(session: str, monkeypatch) -> None:
+    client = RagnarokClient(Config("http://test", session, 30.0), transport=httpx.ASGITransport(app=app))
+    monkeypatch.setattr(server, "get_client", lambda: client)
+    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
+    run = asyncio.run
+    assert run(server.ensure_market())["status"] == "preview"
+    assert not _sheet(session, "RAGNAROK_MarketRules")  # a preview writes nothing
+    sheets = run(server.ensure_market(confirm=True))["sheets"]
+    assert tuple(sheets) == market_sheets.SHEETS
+
+    name = "RAGNAROK_MarketParameters"
+    page = run(server.get_sheet_page(name))
+    assert "price_cap" in json.dumps(page)
+    row = next(i for i, r in enumerate(sheets[name]) if r["name"] == "price_cap")
+    run(server.edit_sheet(name, [{"op": "set", "row": row, "column": "value", "value": 60}], confirm=True))
+    after = run(server.ensure_market(confirm=True))["sheets"][name]
+    assert next(r["value"] for r in after if r["name"] == "price_cap") == 60  # ours stays
+
+    # the peaker offers at 100, above the cap of 60: the edited value is the one the run clears with
+    result = _run(model_store.load_full_model(session))
+    assert max(p["value"] for p in result["systemPriceSeries"]) <= 60
