@@ -7,6 +7,7 @@ the unlimited-energy treatment gave all three the same 75 %.
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 
 import numpy as np
@@ -18,6 +19,7 @@ from backend.pypsa.results.adequacy import (
     build_adequacy,
     electricity_buses,
     extract_storage_fleet,
+    reservoir_inflow,
     storage_dispatch,
 )
 from backend.pypsa.results.elcc import build_elcc
@@ -134,3 +136,80 @@ def test_store_with_links_is_part_of_the_fleet() -> None:
     # And the kernel serves a shortfall with it.
     out = storage_dispatch(np.full(6, 100.0), np.array([50, 50, 130, 130, 50, 50.0]), np.ones(6), fleet)
     assert out.max() == pytest.approx(20.0)
+
+
+# ── natural inflow ───────────────────────────────────────────────────────────
+
+
+def _reservoir(inflow: list[float], *, power: float, energy: float, eta_d: float, soc0: float = 0.0) -> StorageFleet:
+    """A dam that cannot pump."""
+    fleet = _fleet(power, energy, 1.0, eta_d, len(inflow), soc0=soc0)
+    return dataclasses.replace(fleet, charge_mw=np.zeros(1), inflow_mw=np.array([inflow]))
+
+
+def test_reservoir_with_inflow_matches_hand_worked_case() -> None:
+    # P = 30 MW, E = 50 MWh, eta_d = 0.8, start 10 MWh, inflow 30 MW in the first four hours, load 100.
+    # t0 balanced:   10 + 30 = 40.
+    # t1 surplus 20: 40 + 30 = 70, no pump -> spill 20, e = 50.
+    # t2 deficit 30: 50 + 30 = 80, d = min(30, 30, 64) = 30 -> 80 - 37.5 = 42.5 (the inflow was usable although full).
+    # t3 deficit 30, 2 h: 42.5 + 60 = 102.5, d = min(30, 30, 102.5*0.8/2 = 41) = 30 -> 102.5 - 75 = 27.5.
+    # t4 deficit 40: no inflow, d = min(40, 30, 27.5*0.8 = 22) = 22 -> 0.
+    # t5 deficit 40: empty.
+    fleet = _reservoir([30, 30, 30, 30, 0, 0], power=30.0, energy=50.0, eta_d=0.8, soc0=10.0)
+    out = storage_dispatch(
+        np.array([100.0, 120.0, 70.0, 70.0, 60.0, 60.0]), np.full(6, 100.0), np.array([1.0, 1.0, 1.0, 2.0, 1.0, 1.0]), fleet,
+    )
+    np.testing.assert_allclose(out[0], [0.0, 0.0, 30.0, 30.0, 22.0, 0.0], rtol=1e-12, atol=1e-12)
+
+
+def test_a_drain_empties_the_store_but_not_below_zero() -> None:
+    # 20 - 15 = 5, 5 - 15 -> 0, then 8 MW of inflow is all there is.
+    fleet = _reservoir([-15, -15, 8], power=30.0, energy=50.0, eta_d=1.0, soc0=20.0)
+    out = storage_dispatch(np.array([100.0, 100.0, 60.0]), np.full(3, 100.0), np.ones(3), fleet)
+    np.testing.assert_allclose(out[0], [0.0, 0.0, 8.0], rtol=1e-12, atol=1e-12)
+
+
+def test_zero_inflow_changes_nothing(systems: dict[float, pypsa.Network]) -> None:
+    rng = np.random.default_rng(1)
+    fleet = _fleet(30.0, 60.0, 0.9, 0.9, 50, loss=0.01, soc0=70.0)  # starts above its size, as today's kernel allows
+    gen = rng.uniform(50.0, 150.0, (20, 50))
+    args = (gen, np.full(50, 100.0), np.ones(50))
+    np.testing.assert_array_equal(storage_dispatch(*args, fleet), storage_dispatch(*args, dataclasses.replace(fleet, inflow_mw=np.zeros((1, 50)))))
+    assert extract_storage_fleet(systems[1.0]).inflow_mw is None
+    assert reservoir_inflow(systems[1.0]) == ({}, set())
+
+
+def _hydro(inflow: float, *, as_store: bool) -> pypsa.Network:
+    """Two 60 MW units (the second fails), a 60 MW dam and 120 MW of load; the dam starts empty."""
+    n = pypsa.Network()
+    n.set_snapshots(range(48))
+    n.add("Carrier", ["AC", "gas", "water", "hydro"])
+    n.add("Bus", "b", carrier="AC")
+    n.add("Load", "L", bus="b", p_set=120.0)
+    n.add("Generator", ["a", "c"], bus="b", carrier="gas", p_nom=60.0, marginal_cost=50.0)
+    if as_store:  # 0.5 MWh per unit of water, as the hydro cascade writes it
+        n.add("Bus", ["water", "tail"], carrier="water")
+        n.add("Store", "dam", bus="water", carrier="water", e_nom=1200.0)
+        n.add("Link", "turbine", bus0="water", bus1="b", bus2="tail", carrier="hydro", p_nom=120.0, efficiency=0.5, efficiency2=1.0)
+        n.add("Link", "spill", bus0="water", bus1="tail", carrier="water", p_nom=1e4)
+        n.add("Generator", "outflow", bus="tail", carrier="water", sign=-1.0, p_nom=1e4)
+        if inflow:
+            n.add("Generator", "river", bus="water", carrier="water", p_nom=2 * inflow, p_set=2 * inflow)
+    else:
+        n.add("StorageUnit", "dam", bus="b", carrier="hydro", p_nom=60.0, max_hours=10.0, p_min_pu=0.0, inflow=inflow)
+    n.optimize(solver_name="highs", include_objective_constant=False)
+    return n
+
+
+def test_inflow_lowers_lole_and_a_store_equals_a_storage_unit() -> None:
+    cfg = {"outageMcConfig": {"enabled": True, "nMembers": 50, "seed": 3}}
+    lole = {(i, s): build_outage_mc(_hydro(i, as_store=s), cfg)["loleDistribution"]["mean"] for i, s in ((0.0, False), (20.0, False), (20.0, True))}
+    assert 0 < lole[20.0, False] < lole[0.0, False]
+    # The river and its outflow are water, not MW on the grid: they do not count as generation.
+    assert lole[20.0, True] == pytest.approx(lole[20.0, False], rel=1e-9)
+    n = _hydro(20.0, as_store=True)
+    flow, not_power = reservoir_inflow(n)
+    np.testing.assert_allclose(flow["dam"], 40.0, rtol=1e-12)
+    assert not_power == {"river", "outflow"}
+    n.add("Generator", "supply", bus="water", p_nom=10.0)  # bought when needed: a fuel tank
+    assert reservoir_inflow(n) == ({}, set())

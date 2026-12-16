@@ -62,6 +62,25 @@ def test_the_outages_of_a_unit_do_not_depend_on_the_rest() -> None:
     assert (adequacy_loop.System(model, WINDOW, _settings()).generation == adequacy_loop.System(more, WINDOW, _settings()).generation).all()
 
 
+def test_reservoir_inflow_counts() -> None:
+    """A dam of a hydro cascade gives only the water it gets, not the full power of its turbine."""
+    def lole(inflow: float) -> float:
+        model = _two(
+            buses=[{"name": "b", "carrier": "AC"}, {"name": "w", "carrier": "water"}],
+            stores=[{"name": "dam", "bus": "w", "carrier": "water", "e_nom": 400.0}],
+            links=[{"name": "turbine", "bus0": "w", "bus1": "b", "carrier": "hydro", "p_nom": 100.0, "efficiency": 1.0}],
+        )
+        if inflow:
+            model["generators"].append({"name": "river", "bus": "w", "carrier": "water", "p_nom": inflow, "p_set": inflow})
+        system = adequacy_loop.System(model, WINDOW, _settings())
+        assert system.fleet.names == ("dam",) and ("links", "turbine") not in system.per_mw
+        return system.lole()[0]
+
+    assert lole(0.0) == adequacy_loop.System(_two(), WINDOW, _settings()).lole()[0]
+    assert 0 < lole(10.0) < lole(5.0) < lole(0.0)
+    assert lole(100.0) == 0.0  # the river alone carries the load
+
+
 def test_a_planned_outage_counts_and_only_the_run_window_is_read() -> None:
     model = _two()
     for g in model["generators"]:

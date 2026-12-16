@@ -21,7 +21,7 @@ and the load, compute the reliability metrics regulators use:
 Symbols: available (MW) = firm capacity + Σ renewable capacity · CF + storage
 discharge; w_t = snapshot weight (h). Storage discharge comes from the shared
 SOC-limited kernel ``storage_dispatch`` (power, energy, efficiency, recharge only
-from surplus), used identically by adequacy, the outage Monte Carlo, ELCC and
+from surplus and from natural inflow), used identically by adequacy, the outage Monte Carlo, ELCC and
 the convergence sampler. The "1 day in 10 years" yardstick is LOLE ≈ 2.4 h/yr.
 """
 from __future__ import annotations
@@ -166,6 +166,13 @@ class StorageFleet:
         eta_discharge: (S,) discharge efficiency (stored -> grid energy), 0-1.
         standing_loss: (S,) fraction of stored energy lost per hour.
         initial_soc_mwh: (S,) stored energy at the start of the window (MWh).
+        inflow_mw: (S, T) natural inflow into the stored energy (MW, before the
+            discharge efficiency; negative = a drain). ``None`` = no inflow.
+
+    A reservoir that counts water keeps its own unit (thousand m3) in
+    ``energy_mwh``, ``initial_soc_mwh`` and ``inflow_mw``; ``eta_discharge`` is
+    then the energy per unit of water (MWh per thousand m3). Grid-side power is
+    always MW.
     """
 
     names: tuple[str, ...]
@@ -177,6 +184,7 @@ class StorageFleet:
     eta_discharge: np.ndarray
     standing_loss: np.ndarray
     initial_soc_mwh: np.ndarray
+    inflow_mw: np.ndarray | None = None
 
     def __len__(self) -> int:
         return len(self.names)
@@ -190,6 +198,7 @@ class StorageFleet:
             self.discharge_mw[keep], self.charge_mw[keep], self.energy_mwh[keep],
             self.eta_charge[keep], self.eta_discharge[keep], self.standing_loss[keep],
             self.initial_soc_mwh[keep],
+            None if self.inflow_mw is None else self.inflow_mw[keep],
         )
 
     def nameplate_by_carrier(self) -> dict[str, float]:
@@ -275,6 +284,55 @@ def store_link_pairs(network: pypsa.Network) -> dict[str, StoreLinks]:
     return out
 
 
+def reservoir_inflow(network: pypsa.Network) -> tuple[dict[str, np.ndarray], set[str]]:
+    """Natural inflow of the reservoirs modelled as ``Store`` + ``Link``.
+
+    An inflow is a generator with a given output (``p_set``) on the store's bus,
+    outside the electricity system: all of it enters, as the hydro cascade
+    writes it. A supply without ``p_set`` (fuel bought when needed) is not one,
+    and a bus that has such a supply is a fuel tank, not a reservoir.
+
+    Returns:
+        ``(inflow, not_power)``. ``inflow``: store name -> (T,) inflow in the
+        energy unit of the store per hour (MW, or thousand m3/h for water),
+        split pro rata to store size on a shared bus. ``not_power``: generators
+        on the buses that links join to those reservoirs, up to the electricity
+        system (inflows, river outflow). Their output is not electric power, so
+        a study must not add it to the available generation.
+    """
+    gens = network.generators
+    if len(gens) == 0 or not (gens["p_set"].notna().any() or len(network.generators_t.p_set.columns)):
+        return {}, set()
+    pairs = store_link_pairs(network)
+    if not pairs:
+        return {}, set()
+    elec = electricity_buses(network)
+    bus_of = gens["bus"].astype(str)
+    given = network.get_switchable_as_dense("Generator", "p_set").fillna(0.0)
+    fixed = set(gens.index[gens["p_set"].notna()]) | set(network.generators_t.p_set.columns)
+    inflow: dict[str, np.ndarray] = {}
+    reached: set[str] = set()
+    for store, pair in pairs.items():
+        bus = str(network.stores.at[store, "bus"])
+        here = gens.index[(bus_of == bus) & gens["active"].astype(bool)]
+        if any(gens.at[g, "sign"] > 0 and g not in fixed for g in here):
+            continue
+        total = given[here].mul(gens.loc[here, "sign"], axis=1).clip(lower=0.0).sum(axis=1).to_numpy(dtype=float)
+        if bus not in elec and total.any():
+            inflow[store] = pair.share * total
+            reached.add(bus)
+    if not inflow:
+        return {}, set()
+    links = network.links
+    bus_cols = [c for c in links.columns if c.startswith("bus") and c[3:].isdigit()]
+    joined = [{str(b) for b in row if b and str(b) in network.buses.index} - elec for row in links[bus_cols].to_numpy()]
+    while any((buses & reached) and not buses <= reached for buses in joined):
+        for buses in joined:
+            if buses & reached:
+                reached |= buses
+    return inflow, {str(g) for g in gens.index[bus_of.isin(reached)]}
+
+
 def _link_power(
     network: pypsa.Network, links: pd.DataFrame, share: float, *, discharge: bool, T: int,
 ) -> tuple[np.ndarray, float]:
@@ -310,6 +368,9 @@ def extract_storage_fleet(network: pypsa.Network) -> StorageFleet:
       several stores on one bus are split pro rata to store energy. A store
       with no discharger cannot serve load and is left out.
 
+    Natural inflow: the ``inflow`` column or series of a ``StorageUnit`` (MW of
+    stored energy), and ``reservoir_inflow`` for a ``Store``.
+
     The initial state of charge is the solved end-of-window value for a cyclic
     unit (the cycle makes it the start value), else the unit's own initial value.
     """
@@ -323,12 +384,14 @@ def extract_storage_fleet(network: pypsa.Network) -> StorageFleet:
     eta_d: list[float] = []
     loss: list[float] = []
     soc0: list[float] = []
+    inflow: list[np.ndarray] = []
 
     su = network.storage_units
     if len(su):
         cap_col = "p_nom_opt" if "p_nom_opt" in su.columns else "p_nom"
         pmax = network.get_switchable_as_dense("StorageUnit", "p_max_pu")
         soc_t = getattr(network.storage_units_t, "state_of_charge", pd.DataFrame())
+        natural = network.get_switchable_as_dense("StorageUnit", "inflow").fillna(0.0)
         for s in su.index:
             cap = float(su.at[s, cap_col])
             if cap <= 0:
@@ -348,12 +411,14 @@ def extract_storage_fleet(network: pypsa.Network) -> StorageFleet:
             eta_d.append(float(su.at[s, "efficiency_dispatch"]) if "efficiency_dispatch" in su.columns else 1.0)
             loss.append(float(su.at[s, "standing_loss"]) if "standing_loss" in su.columns else 0.0)
             soc0.append(max(0.0, start))
+            inflow.append(natural[s].to_numpy(dtype=float))
 
     stores = network.stores
     if len(stores) and len(network.links):
         e_col = "e_nom_opt" if "e_nom_opt" in stores.columns else "e_nom"
         links = network.links
         e_t = getattr(network.stores_t, "e", pd.DataFrame())
+        into_stores, _ = reservoir_inflow(network)
         for s, pair in store_link_pairs(network).items():
             e_nom = float(stores.at[s, e_col])
             if e_nom <= 0:
@@ -379,6 +444,7 @@ def extract_storage_fleet(network: pypsa.Network) -> StorageFleet:
             eta_d.append(eta_dis)
             loss.append(float(stores.at[s, "standing_loss"]) if "standing_loss" in stores.columns else 0.0)
             soc0.append(max(0.0, start))
+            inflow.append(into_stores.get(s, np.zeros(T)))
 
     return StorageFleet(
         tuple(names), tuple(carriers),
@@ -386,6 +452,7 @@ def extract_storage_fleet(network: pypsa.Network) -> StorageFleet:
         np.array(charge, dtype=float), np.array(energy, dtype=float),
         np.array(eta_c, dtype=float), np.array(eta_d, dtype=float),
         np.array(loss, dtype=float), np.array(soc0, dtype=float),
+        np.array(inflow, dtype=float).reshape(len(names), T) if any(i.any() for i in inflow) else None,
     )
 
 
@@ -413,17 +480,29 @@ def storage_dispatch(
         Per member, snapshots in order, units in order. With deficit
         $D_t=\\max(L_t-G_t,0)$ and surplus $S_t=\\max(G_t-L_t,0)$ (MW), stored
         energy $e$ (MWh), power limits $\\bar p^{d}_t,\\bar p^{c}$ (MW), capacity
-        $E$ (MWh), efficiencies $\\eta_c,\\eta_d$, standing loss $\\lambda$ (1/h),
-        snapshot weight $w_t$ (h):
-            $$ e \\leftarrow e\\,(1-\\lambda)^{w_t} $$
+        $E$ (MWh), efficiencies $\\eta_c,\\eta_d$ (per unit), standing loss
+        $\\lambda$ (1/h), natural inflow $i_t$ (MW of stored energy), snapshot
+        weight $w_t$ (h):
+            $$ e \\leftarrow \\max\\big(e\\,(1-\\lambda)^{w_t}+i_t w_t,\\ 0\\big) $$
             $$ d=\\min\\big(D_t,\\ \\bar p^{d}_t,\\ e\\,\\eta_d/w_t\\big),\\quad e \\leftarrow e-d\\,w_t/\\eta_d $$
             $$ c=\\min\\big(S_t,\\ \\bar p^{c},\\ (E-e)/(\\eta_c w_t)\\big),\\quad e \\leftarrow e+c\\,\\eta_c w_t $$
-        Storage recharges only from surplus generation, never from a deficit
-        snapshot, and discharges only to cover a deficit. The rule is myopic
+            $$ s=\\max(e-E,\\ 0)/w_t,\\quad e \\leftarrow e-s\\,w_t $$
+        With the charge room $E-e$ taken as 0 when negative. Over a snapshot of a
+        unit with inflow this is PyPSA's balance, with spill $s$ (MW):
+            $$ e_t=e_{t-1}(1-\\lambda)^{w_t}+\\big(\\eta_c c_t-d_t/\\eta_d+i_t-s_t\\big)\\,w_t,\\quad 0\\le e_t\\le E $$
+        Inflow can be used in the snapshot it arrives in, also by a full
+        reservoir: only what is left above $E$ at the end is spilled. Neither
+        efficiency applies on the way in. A drain (negative inflow, the driving
+        of an EV fleet) takes what is stored, down to 0.
+        Storage recharges from the grid only from surplus generation, never from
+        a deficit snapshot, and discharges only to cover a deficit. The rule is myopic
         (no look-ahead to a later, deeper peak), so it is a conservative
         reliability value for a duration-limited unit.
-        ASCII: e *= (1-loss)^w; d = min(deficit, pmax_d, e*eta_d/w); e -= d*w/eta_d;
-        c = min(surplus, pmax_c, (E-e)/(eta_c*w)); e += c*eta_c*w.
+        Each reservoir is on its own: water released by one dam is not passed on
+        to the next dam downstream.
+        ASCII: e = max(e*(1-loss)^w + i*w, 0); d = min(deficit, pmax_d, e*eta_d/w);
+        e -= d*w/eta_d; c = min(surplus, pmax_c, max(E-e,0)/(eta_c*w)); e += c*eta_c*w;
+        s = max(e-E,0)/w; e -= s*w (the first i*w and the last line only for units with inflow).
     """
     gen = np.atleast_2d(np.asarray(generation, dtype=float))
     M, T = gen.shape
@@ -440,13 +519,19 @@ def storage_dispatch(
     eta_c = np.clip(fleet.eta_charge, 1e-9, None)
     eta_d = np.clip(fleet.eta_discharge, 1e-9, None)
     lossy = bool(np.any(fleet.standing_loss > 0))
+    inflow = fleet.inflow_mw
+    fed = np.flatnonzero(inflow.any(axis=1)) if inflow is not None else np.array([], dtype=int)
     for t in range(T):
         w = float(weights[t])
         if w <= 0:
             continue
         if lossy:
             soc *= ((1.0 - fleet.standing_loss) ** w)[:, None]
+        if inflow is not None and len(fed):
+            soc[fed] = np.clip(soc[fed] + (inflow[fed, t] * w)[:, None], 0.0, None)
         if not has_deficit[t] and not has_surplus[t]:
+            if len(fed):
+                soc[fed] = np.minimum(soc[fed], fleet.energy_mwh[fed, None])  # spill
             continue
         need = deficit[:, t].copy()
         spare = surplus[:, t].copy()
@@ -461,6 +546,8 @@ def storage_dispatch(
                 c = np.minimum(spare, np.minimum(fleet.charge_mw[s], room / (eta_c[s] * w)))
                 soc[s] += c * eta_c[s] * w
                 spare -= c
+        if len(fed):
+            soc[fed] = np.minimum(soc[fed], fleet.energy_mwh[fed, None])  # spill
     return out
 
 
@@ -545,6 +632,7 @@ def build_adequacy(
     pmax = maintenance_available_pmax(network)
     tv_cols = set(getattr(network.generators_t, "p_max_pu", pd.DataFrame()).columns)
 
+    _, not_power = reservoir_inflow(network)
     firm = np.zeros(T)
     renewables: list[tuple[str, float, np.ndarray]] = []  # (name, capacity, base CF)
     for g in gens.index:
@@ -554,6 +642,8 @@ def build_adequacy(
             # stochastic renewable (it carries a time-varying p_max_pu column)
             # adds ~peak-load fake capacity per bus and zeroes LOLE/EENS.
             continue
+        if name in not_power:
+            continue  # water of a reservoir: counted by the storage kernel
         cap = float(gens.at[g, "p_nom_opt"]) if "p_nom_opt" in gens.columns else float(gens.at[g, "p_nom"])
         if cap <= 0:
             continue
