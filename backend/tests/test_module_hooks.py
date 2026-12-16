@@ -46,7 +46,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "5245abcfbe52ea60b820d7ee015b03058d5028805ade7ba60e4119266fbc5f9e"
+REGISTERED_SURFACE_ANCHOR = "80781eeb2e6f59eb01e1b9d00829898295efcc71f476e7834466099fe4d0ba40"
 
 
 def _anchor() -> str:
