@@ -10,6 +10,9 @@ to solve ST again; that run is submitted with the MT ``plan`` in ``chainRun``, a
 
 With the setting ``outages`` = ``samples``, ST is solved once for each outage sample, in this one process, one after the other. The stored
 ST run is the sample with cost nearest the mean; ``chainRun.outages`` has the figures of all of them.
+
+With ``adequacyLoop`` = ``on``, LT and PASA take turns until the LOLE target is met (:mod:`.adequacy_loop`). Only the LT run the chain goes on with
+is stored; ``chainRun.adequacy`` has the figures of every pass.
 """
 from __future__ import annotations
 
@@ -32,7 +35,15 @@ from backend.pypsa.chain import outages as samples
 from backend.pypsa.chain.paths import SHEET, Settings
 from backend.pypsa.rolling import make_noncyclic
 
-from . import capacities, figures, maintenance, outages, plans, stages
+from . import (
+    adequacy_loop,
+    capacities,
+    figures,
+    maintenance,
+    outages,
+    plans,
+    stages,
+)
 from . import definition as chain_definition
 from . import settings as chain_settings
 
@@ -61,7 +72,9 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     stages.check(model, options, places_maintenance=pasa, sizes=chain_definition.has(definition, "invest"))
     if pasa and maintenance.needs(model):
         maintenance.rule_rows(model)  # a limit that cannot be read stops here, not in the queue
-    if settings["outages"] != "off":
+    if settings["adequacyLoop"] == "on" and not (pasa and chain_definition.has(definition, "invest")):
+        raise HTTPException(status_code=400, detail="Chain: building to a reliability target (adequacyLoop) needs the LT and PASA stages. Switch both on, or the target off.")
+    if settings["outages"] != "off" or settings["adequacyLoop"] == "on":
         outages.units(model, chain_settings.to_settings(settings))  # nor a rate
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
@@ -83,7 +96,7 @@ def st_only(
     ``rows``: the plans of its MT run; ``definition`` / ``settings``: what changes."""
     old = options[OPTION_KEY]
     stated = chain_settings.clean(settings)
-    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt")]
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt", "loop")]
     if wrong:
         raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
     before = chain_settings.with_starting_values(options.get(chain_settings.OPTION_KEY) or {})
@@ -101,7 +114,7 @@ def st_only(
         **options, chain_settings.OPTION_KEY: {**(options.get(chain_settings.OPTION_KEY) or {}), **stated},
         "rollingConfig": chain_definition.rolling_config(definition, rolling),
         OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows,
-                     "capacities": old.get("capacities"), "maintenance": old.get("maintenance")},
+                     "capacities": old.get("capacities"), "maintenance": old.get("maintenance"), "adequacy": old.get("adequacy")},
     }
 
 
@@ -141,43 +154,68 @@ def solve(
     options = {k: v for k, v in options.items() if k != samples.OPTION_KEY}
     settings = chain_settings.of_run(options)
 
-    def coarse(kind: str) -> tuple[str | None, dict[str, Any]]:
-        """Solve and store one coarse stage: ``(run name, result)``."""
+    def coarse(kind: str, model: dict[str, Any], firm: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, Any], str, str]:
+        """Solve one coarse stage: ``(run, result, start time, end time)``. ``firm``: the firm capacity LT must build."""
         # Only this stage is prepared here: the other submit hooks have already changed this model once.
         rest = {k: v for k, v in options.items() if k != OPTION_KEY}
         data = {"model": model, "options": rest}
         if settings.outages != "off":
             data = _with_outages(data, samples.average_rows(outages.units(model, settings)), samples.AVERAGE)
-        data = stages.prepare({"model": data["model"], "scenario": scenario, "options": {**data["options"], stages.OPTION_KEY: {"kind": kind}}})
+        data = stages.prepare({"model": data["model"], "scenario": scenario, "options": {**data["options"], stages.OPTION_KEY: {"kind": kind, "firm": firm}}})
         data["options"][stages.OPTION_KEY]["chain"] = chain["id"]
         started = _now()
         result = run(data["model"], scenario, data["options"])
+        return data, result, started, _now()
+
+    def keep(data: dict[str, Any], result: dict[str, Any], started: str, finished: str) -> str | None:
+        """Store a coarse run; its name."""
         name = None
         try:
-            meta = run_store.store_run(data["model"], scenario, data["options"], result, started_at=started, finished_at=_now(),
+            meta = run_store.store_run(data["model"], scenario, data["options"], result, started_at=started, finished_at=finished,
                                        solve_profile=run_estimate.run_profile(data["model"], data["options"]))
             name = (meta or {}).get("name")
         except Exception:  # noqa: BLE001 - what the next stage needs is in memory: go on
-            _log.exception("The %s run could not be stored", kind)
-        return name, result
+            _log.exception("The %s run could not be stored", data["options"][stages.OPTION_KEY]["kind"])
+        return name
 
     if plan is None:
         chain["id"] = uuid.uuid4().hex
 
-        if chain_definition.has(chain["definition"], "invest") and capacities.free(model):
-            lt_run, result = _stage("LT", lambda: coarse(stages.INVEST))
-            chosen = result[capacities.PAYLOAD_KEY]
-            model = capacities.drop_investment_limits(capacities.fix(model, chosen["rows"]))
-            chain["capacities"] = {"run": lt_run, **chosen}
+        start, loop = model, settings.adequacy_loop == "on"
+        sizes = chain_definition.has(chain["definition"], "invest") and bool(capacities.free(start))
+        pasa = chain_definition.has(chain["definition"], "adequacy")
+        dated: dict[str, Any] = {}  # PASA's schedule of the pass before: LT sees it from the second pass on
 
-        if chain_definition.has(chain["definition"], "adequacy") and maintenance.needs(model):
-            placed = _stage("PASA", lambda: maintenance.make(model, settings, keep_placed=True))
-            model = {**model, maintenance_schedule.SHEET: placed.pop("rows")}
+        def build(k: int, firm: dict[str, Any] | None) -> adequacy_loop.Pass:
+            """LT, then PASA's dates on what it chose; with the loop on, also the outage samples."""
+            of = f", pass {k + 1}" if loop else ""
+            solved, chosen, placed, fixed = None, {"rows": [], "investment": None}, None, start
+            if sizes:
+                solved = _stage(f"LT{of}", lambda: coarse(stages.INVEST, {**start, **dated}, firm))
+                chosen = solved[1][capacities.PAYLOAD_KEY]
+                fixed = capacities.drop_investment_limits(capacities.fix(start, chosen["rows"]))
+            if pasa and maintenance.needs(fixed):
+                placed = _stage(f"PASA{of}", lambda: maintenance.make(fixed, settings, keep_placed=True))
+                dated[maintenance_schedule.SHEET] = placed.pop("rows")
+                fixed = {**fixed, **dated}
+            seen = _stage(f"PASA{of}, outage samples", lambda: adequacy_loop.System(fixed, options, settings)) if loop else None
+            return adequacy_loop.Pass(seen, chosen["rows"], chosen["investment"], (solved, chosen, placed, fixed))
+
+        if loop:
+            chain["adequacy"], used = adequacy_loop.search(build, settings)
+        else:
+            used = build(0, None)
+        lt, chosen, placed, model = used.kept
+        if loop:  # a row that fails as one block: building more of it does not make the system more reliable
+            chain["adequacy"]["large"] = outages.too_large(model, options, outages.units(model, settings), settings)
+        if lt:
+            chain["capacities"] = {"run": keep(*lt), **chosen}
+        if placed:
             chain["maintenance"] = placed
 
     if plan is None:
-        mt_run, result = _stage("MT", lambda: coarse(stages.KIND), sized=bool(chain.get("capacities")))
-        made = result[stages.PAYLOAD_KEY]
+        mt = _stage("MT", lambda: coarse(stages.KIND, model), sized=bool(chain.get("capacities")))
+        mt_run, made = keep(*mt), mt[1][stages.PAYLOAD_KEY]
     else:
         mt_run, made = chain.get("mtRun"), {"rows": plan}
 
@@ -224,6 +262,12 @@ def solve(
     if chain.get("maintenance"):
         notes.append(
             f"Chain: PASA gave dates to {chain['maintenance']['placed']} outage(s). MT and ST both keep them. The project's own schedule was not changed."
+        )
+    if chain.get("adequacy"):
+        a = chain["adequacy"]
+        notes.append(
+            f"Chain: PASA measured a LOLE of {a['lole']:g} h/yr on these capacities ({a['samples']} outage samples), target {a['target']:g} h/yr, after "
+            f"{len(a['passes'])} pass(es) of LT and PASA. The target is {'met' if a['met'] else 'not met'}."
         )
     drawn = data["options"][OPTION_KEY].get("outages") or {}
     if drawn.get("samples"):

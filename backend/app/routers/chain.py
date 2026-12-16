@@ -261,6 +261,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         "mt": {k: used[k] for k in ("stepHours", "commitment", "minStorageHours")},
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
         "outages": {"mode": used["outages"], "samples": used["outageSamples"], "seed": used["outageSeed"], "units": failing},
+        "adequacy": {k: used[k] for k in ("adequacyLoop", "loleTarget", "loleSamples", "maxRounds")},
     }
 
 

@@ -85,7 +85,7 @@ async def delete_chain_path(kind: str, name: str, confirm: bool = False) -> Any:
 @mcp.tool(annotations=_EDIT, description=(
     "Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target | hard | "
     "price), band (share of the price, 0 to below 1), priceFloor (currency per MWh or tCO2: price of leaving a plan whose price is "
-    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). gapWarnPct and planWarnPct (%: when get_chain_run warns). For placing maintenance: placeMethod (rule | exact), placeSeconds (longest time for one exact solve), zeroRunHours (zeros in p_max_pu this long are an outage). For choosing capacities: ltStepHours (time step of the LT run, h), ltCommitment (off | relaxed). For forced outages in submit_chain: outages (off | average = every unit smaller by its outage rate | samples = units fail at drawn times, ST solved once per sample), outageSamples (number of ST runs), outageSeed, defaultOutageRate (share of time) and defaultRepairHours (h) for units without forced_outage_rate / mean_time_to_repair, largeUnitWarnPct (% of peak load). For build_chain_paths: stepHours (time step of the MT "
+    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). gapWarnPct and planWarnPct (%: when get_chain_run warns). For placing maintenance: placeMethod (rule | exact), placeSeconds (longest time for one exact solve), zeroRunHours (zeros in p_max_pu this long are an outage). For choosing capacities: ltStepHours (time step of the LT run, h), ltCommitment (off | relaxed). For forced outages in submit_chain: outages (off | average = every unit smaller by its outage rate | samples = units fail at drawn times, ST solved once per sample), outageSamples (number of ST runs), outageSeed, defaultOutageRate (share of time) and defaultRepairHours (h) for units without forced_outage_rate / mean_time_to_repair, largeUnitWarnPct (% of peak load). For building to a reliability target in submit_chain: adequacyLoop (off | on = PASA measures LOLE on the capacities LT chose, and LT is solved again with more firm capacity until the target is met), loleTarget (h per year), loleSamples, loleSeed, maxRounds (most times LT is solved again; 0 = only measure), toleranceMw and tolerancePct (% of peak load): the loop also ends when less than the larger of the two is missing. It uses defaultOutageRate, defaultRepairHours and largeUnitWarnPct too; an extendable row that stands for several units needs outage_unit_mw. For build_chain_paths: stepHours (time step of the MT "
     "run, h), commitment (off | relaxed), minStorageHours (smallest storage that gets a level plan, h at full power). null returns one to its starting "
     "value. On a 60-day test system a band of 0.25 cost 5 to 9 % more and shed load at the tightest CO2 limit; 0.5 stayed under "
     "0.1 %. For one run only: submit_solve options.chainSettings."))
@@ -153,7 +153,7 @@ async def set_chain_definition(definition: dict[str, Any] | None, confirm: bool 
 
 @mcp.tool(annotations=_RO, description=(
     "Check the chain against the loaded model without running it: canRun, the problem if it cannot, the settings MT and ST would use, and the units that can fail with "
-    "rate, repair time and number of units (outages). "
+    "rate, repair time and number of units (outages), and the reliability target (adequacy). "
     "definition: try one that is not stored."))
 async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> Any:
     return await _post("/api/chain/preview", {"definition": definition, "scenario": scenario or {}, "options": options or {}})
@@ -162,7 +162,7 @@ async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict
 @mcp.tool(annotations=_SUBMIT, description=(
     "Run LT, PASA, MT and ST as one queue item: LT chooses the capacities that are extendable (coarse steps; they are then fixed), PASA gives dates to units that need maintenance and have none, MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. LT, MT and ST "
     "are stored runs; the project does not change. Returns the ST run. definition: use one that is not stored. Stop it with "
-    "cancel_solve. With the chain setting outages = samples (set_chain_settings), ST is solved once per outage sample, so allow that many times the time. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
+    "cancel_solve. With the chain setting outages = samples (set_chain_settings), ST is solved once per outage sample, so allow that many times the time. With adequacyLoop = on, LT and PASA repeat until the LOLE target is met, at most maxRounds more times. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
 async def submit_chain(
     definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
     wait: bool = True, timeout_s: int = 600, confirm: bool = False,
@@ -182,7 +182,7 @@ async def list_chain_runs() -> Any:
 @mcp.tool(annotations=_RO, description=(
     "MT against ST of one chain: cost (load shedding included), shed load, emissions, average price, the cost gap in %, how far ST left each "
     "plan, and warnings (shed load MT did not have; gap or distance above gapWarnPct / planWarnPct of set_chain_settings). MT is coarser and "
-    "usually cheaper, so the gap is not the distance of ST to the optimum. lt (when LT chose capacities): capacities before and after, investment, chainCost (investment + ST) and atMostPercent, how far the chain can be above the best possible cost. outages (when units fail): spread = mean, standardError, lowest and highest of cost, shed load, emissions and average price over the samples; samples = each one; shown = the sample st is, with cost nearest the mean; its events are in the run's sheet RAGNAROK_OutageSamples (get_run_model_sheet). run: an ST run from list_chain_runs; without it, the newest."))
+    "usually cheaper, so the gap is not the distance of ST to the optimum. lt (when LT chose capacities): capacities before and after, investment, chainCost (investment + ST) and atMostPercent, how far the chain can be above the best possible cost. adequacy (with adequacyLoop = on): met, status (met | tolerance | rounds = limit reached | fixed = nothing extendable), target and lole (h per year, measured on the final capacities), used (the pass the chain went on with), passes = per pass requiredMw (firm capacity asked of LT), firmMw, lole, standardError, shortfallMw (firm capacity still missing) and investment; credits = firm MW per MW of each asset; large = rows that fail as one block (give outage_unit_mw, or LOLE cannot fall below their own outages). outages (when units fail): spread = mean, standardError, lowest and highest of cost, shed load, emissions and average price over the samples; samples = each one; shown = the sample st is, with cost nearest the mean; its events are in the run's sheet RAGNAROK_OutageSamples (get_run_model_sheet). run: an ST run from list_chain_runs; without it, the newest."))
 async def get_chain_run(run: str | None = None) -> Any:
     client = get_client()
     params = {"session_id": client.session_id, "run": run}
@@ -192,7 +192,7 @@ async def get_chain_run(run: str | None = None) -> Any:
 @mcp.tool(annotations=_SUBMIT, description=(
     "Solve only ST of a chain again, on the plans of the same MT run, with other windows, methods or bands. Model and run settings are the stored "
     "run's, not the project's of now. run: an ST run from list_chain_runs. definition: as in set_chain_definition; without it, the run's own. "
-    "chain_settings: over the run's own (method, band, priceFloor, priceCapShare, outageSamples, outageSeed); LT, PASA and MT settings are refused, and so are outage rates. Returns the new run's comparison. "
+    "chain_settings: over the run's own (method, band, priceFloor, priceCapShare, outageSamples, outageSeed); LT, PASA, MT and reliability-target settings are refused, and so are outage rates. Returns the new run's comparison. "
     "For a changed model or MT step use submit_chain."))
 async def rerun_chain_st(
     run: str, definition: dict[str, Any] | None = None, chain_settings: dict[str, Any] | None = None, wait: bool = True, timeout_s: int = 600,

@@ -33,8 +33,8 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. `outages`: units that fail. */
-  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt' | 'outages';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. */
+  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt' | 'outages' | 'loop';
   /** Only whole numbers. */
   whole?: boolean;
 }
@@ -149,6 +149,8 @@ export interface ChainPreview {
   st?: Record<keyof StSettings, number | string | null>;
   /** The units that can fail; empty when outages are off. */
   outages?: { mode: OutageMode; samples: number; seed: number; units: FailingUnit[] };
+  /** Building to a reliability target. */
+  adequacy?: { adequacyLoop: 'off' | 'on'; loleTarget: number; loleSamples: number; maxRounds: number };
 }
 
 export type OutageMode = 'off' | 'average' | 'samples';
@@ -207,6 +209,38 @@ export interface ChainOutages {
   spread: Record<keyof ChainFigures, Spread | null> | null;
 }
 
+/** One pass of LT and PASA. MW of firm capacity; LOLE in hours per year. */
+export interface AdequacyPass {
+  pass: number;
+  /** What LT had to build; null in the first pass, which has no requirement. */
+  requiredMw: number | null;
+  /** What it built, by the capacity credits; null when no credits were needed. */
+  firmMw: number | null;
+  lole: number;
+  standardError: number | null;
+  shortfallMw: number;
+  investment: number | null;
+}
+
+export interface ChainAdequacy {
+  /** `tolerance`: what is missing is close enough. `rounds`: the limit of LT runs was reached. `fixed`: nothing is extendable. */
+  status: 'met' | 'tolerance' | 'rounds' | 'fixed';
+  met: boolean;
+  target: number;
+  /** Measured on the capacities the chain went on with. */
+  lole: number;
+  /** The pass the chain went on with. */
+  used: number;
+  passes: AdequacyPass[];
+  /** MW of firm capacity per MW of each asset LT can size. */
+  credits: { component: string; name: string; credit: number }[];
+  samples: number;
+  seed: number;
+  peakLoadMw: number;
+  /** Rows whose single unit is large against the peak load: they fail as one block. */
+  large?: { name: string; mw: number; percent: number }[];
+}
+
 export interface ChosenCapacity {
   component: string;
   name: string;
@@ -260,6 +294,8 @@ export interface ChainComparison {
   lt?: ChosenCapacities | null;
   /** What PASA placed in this run; null = nothing. */
   maintenance?: PlacedMaintenance | null;
+  /** The passes of LT and PASA; null = the chain was not built to a target. */
+  adequacy?: ChainAdequacy | null;
   /** Forced outages of this run; null = no unit failed. */
   outages?: ChainOutages | null;
   warnings: string[];

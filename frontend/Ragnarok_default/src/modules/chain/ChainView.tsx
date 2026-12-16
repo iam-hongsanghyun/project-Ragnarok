@@ -9,6 +9,8 @@
  * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared below it, and ST alone can be
  * solved again with the definition and settings now on the screen.
  *
+ * With a reliability target on, LT and PASA take turns in that job until PASA measures the target, and the results show every pass.
+ *
  * With forced outages on, ST is solved once per outage sample in that job, and the results show mean and range.
  *
  * Plans are rows of the workbook sheet `RAGNAROK_ChainPaths`, edited through the backend so that the screen and the MCP
@@ -21,7 +23,7 @@ import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
   placeMaintenance, planLinks, setMaintenance, withStage, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type ChainFigures, type ChainOutages, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  type ChainAdequacy, type ChainFigures, type ChainOutages, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -282,11 +284,16 @@ const OPTIONAL_STAGES: { kind: OptionalStage; name: string; text: string }[] = [
   { kind: 'adequacy', name: 'PASA places maintenance', text: 'PASA: place maintenance, for units that need it and have no dates' },
 ];
 
-function ChainRun({ definition, onDefinition, outageSpecs, stated, onSetting, methods, band, method, jobs, busy, onCheck, onRun }: {
+/** Outage rate and repair time of a unit that states none. */
+const RATE_KEYS = ['defaultOutageRate', 'defaultRepairHours'];
+
+function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, onSetting, methods, band, method, jobs, busy, onCheck, onRun }: {
   definition: ChainDefinition;
   onDefinition: (definition: ChainDefinition) => void;
   /** Forced outages: whether units fail, and how. */
   outageSpecs: ChainSetting[];
+  /** Building to a reliability target. */
+  loopSpecs: ChainSetting[];
   stated: ChainSettings;
   onSetting: (key: string, value: SettingValue | null) => void;
   methods: string[];
@@ -317,9 +324,13 @@ function ChainRun({ definition, onDefinition, outageSpecs, stated, onSetting, me
     ...definition, links: [...definition.links.filter((l) => l.quantity !== quantity), ...(link ? [link] : [])],
   });
   const [mtId, stId] = ['dispatch', 'rolling'].map((kind) => definition.stages.find((s) => s.kind === kind)?.id ?? '');
-  const valueOf = (key: string) => stated[key] ?? outageSpecs.find((s) => s.key === key)?.startingValue;
+  const valueOf = (key: string) => stated[key] ?? [...outageSpecs, ...loopSpecs].find((s) => s.key === key)?.startingValue;
   const outages = valueOf('outages') ?? 'off';
-  const usedSpecs = outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || ['defaultOutageRate', 'defaultRepairHours'].includes(s.key)));
+  const usedSpecs = outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || RATE_KEYS.includes(s.key)));
+  const loop = valueOf('adequacyLoop') === 'on';
+  const hasStages = (['invest', 'adequacy'] as const).every((kind) => definition.stages.some((s) => s.kind === kind));
+  // PASA needs these settings of the outages too; those that forced outages already show are in the table above.
+  const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop'), ...outageSpecs.filter((s) => [...RATE_KEYS, 'largeUnitWarnPct'].includes(s.key) && (outages === 'off' || !usedSpecs.includes(s)))];
   const status = !job ? 'Queued.' : job.progress ? `${progressLabel(job.progress)}.` : `The run is ${job.status}.`;
 
   return (
@@ -432,6 +443,27 @@ function ChainRun({ definition, onDefinition, outageSpecs, stated, onSetting, me
           )}
         </>
       )}
+      {loopSpecs.length > 0 && (
+        <>
+          <label className="chain-row">
+            <input type="checkbox" aria-label="Build to a reliability target" checked={loop}
+              onChange={(e) => { setPreview(null); onSetting('adequacyLoop', e.target.checked ? 'on' : null); }} />
+            <span>Build to a reliability target: LT builds more until PASA measures it</span>
+          </label>
+          {loop && !hasStages && <p className="chain-warning" role="status">This needs the LT and PASA stages. Switch both on.</p>}
+          {loop && (
+            <>
+              <p className="chain-note">
+                PASA draws outages on the capacities LT chose and counts the hours per year without enough power (LOLE). Above the target, LT is
+                solved again and must build more firm capacity. Units fail by the same columns and settings as under <em>Forced outages</em>, also
+                when that is off. An extendable row that stands for several units needs <code>outage_unit_mw</code>: without it the row fails as one
+                block, and building more of it does not lower LOLE. PASA sees the electric system as one bus, so it does not see a shortfall behind a line.
+              </p>
+              <SettingsTable specs={usedLoopSpecs} stated={stated} onChange={(key, value) => { setPreview(null); onSetting(key, value); }} />
+            </>
+          )}
+        </>
+      )}
       {preview && !preview.canRun && <p className="chain-error" role="alert">It cannot run: {preview.problem}</p>}
       {preview?.canRun && preview.mt && preview.st && (
         <p className="chain-note" role="status">
@@ -442,6 +474,7 @@ function ChainRun({ definition, onDefinition, outageSpecs, stated, onSetting, me
           {!!preview.free?.length && preview.lt && ` LT chooses the capacity of ${preview.free.length} asset(s) on ${preview.lt.ltStepHours} h steps.`}
           {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
           {preview.outages && preview.outages.mode !== 'off' && ` ${preview.outages.units.length} unit(s) can fail.`}
+          {preview.adequacy?.adequacyLoop === 'on' && ` LT is solved at most ${preview.adequacy.maxRounds} more time(s) to reach a LOLE of ${preview.adequacy.loleTarget} h per year.`}
         </p>
       )}
     </section>
@@ -457,7 +490,7 @@ const FIGURES: { key: keyof ChainFigures; label: string; unit: (currency: string
 ];
 const grouped = (n: number | null | undefined) => (n == null ? 'not known' : Number(n.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
-function Capacities({ lt, currency, busy, onApply }: { lt: ChosenCapacities; currency: string; busy: boolean; onApply: () => void }) {
+function Capacities({ lt, toTarget, currency, busy, onApply }: { lt: ChosenCapacities; toTarget: boolean; currency: string; busy: boolean; onApply: () => void }) {
   return (
     <>
       <div className="chain-row">
@@ -468,7 +501,7 @@ function Capacities({ lt, currency, busy, onApply }: { lt: ChosenCapacities; cur
       <p className="chain-note">
         Investment and fixed cost {grouped(lt.investment)} {currency}, for the run window. MT and ST do not hold it.
         {lt.chainCost != null && ` With it the chain costs ${grouped(lt.chainCost)} ${currency}.`}
-        {lt.atMostPercent != null && ` LT alone costs ${grouped(lt.cost)} ${currency}, which no full solve can beat, so the chain is at most ${Math.max(0, lt.atMostPercent).toFixed(2)} % above the best possible cost.`}
+        {lt.atMostPercent != null && ` LT alone costs ${grouped(lt.cost)} ${currency}, which no full solve can beat, so the chain is at most ${Math.max(0, lt.atMostPercent).toFixed(2)} % above the best possible cost${toTarget ? ' of a system with the same firm capacity and maintenance dates' : ''}.`}
       </p>
       <table className="chain-table">
         <thead><tr><th>Asset</th><th>Carrier</th><th>Before</th><th>Chosen</th><th>Unit</th></tr></thead>
@@ -481,6 +514,56 @@ function Capacities({ lt, currency, busy, onApply }: { lt: ChosenCapacities; cur
           ))}
         </tbody>
       </table>
+    </>
+  );
+}
+
+const ENDED: Record<ChainAdequacy['status'], string> = {
+  met: 'The target is met.',
+  tolerance: 'The target is not met, but less is missing than the tolerance.',
+  rounds: 'The target is not met: the most LT runs were used. The chain went on with the pass that has the lowest LOLE.',
+  fixed: 'The target is not met: no asset is extendable, so nothing could be built.',
+};
+
+/** Every pass of LT and PASA, and whether the target is met. */
+function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: string }) {
+  const cell = (n: number | null) => (n == null ? '-' : grouped(n));
+  return (
+    <>
+      <h4>Reliability target</h4>
+      <p className="chain-note">
+        LOLE {grouped(adequacy.lole)} h per year, target {grouped(adequacy.target)}, after {adequacy.passes.length} pass(es) of LT and PASA. {ENDED[adequacy.status]}
+        {' '}It is measured on the capacities below, with {adequacy.samples} outage sample(s), seed {adequacy.seed}.
+      </p>
+      <table className="chain-table">
+        <thead>
+          <tr>
+            <th>Pass</th><th>Firm capacity asked of LT (MW)</th><th>Firm capacity built (MW)</th><th>LOLE (h per year)</th><th>Standard error</th>
+            <th>Still missing (MW)</th><th>Investment ({currency})</th>
+          </tr>
+        </thead>
+        <tbody>
+          {adequacy.passes.map((p) => (
+            <tr key={p.pass}>
+              <td>{p.pass}{p.pass === adequacy.used ? ' (used)' : ''}</td><td>{cell(p.requiredMw)}</td><td>{cell(p.firmMw)}</td><td>{cell(p.lole)}</td>
+              <td>{cell(p.standardError)}</td><td>{cell(p.shortfallMw)}</td><td>{cell(p.investment)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {adequacy.credits.length > 0 && (
+        <details className="chain-note">
+          <summary>Firm capacity per MW of each asset LT can size</summary>
+          <table className="chain-table">
+            <thead><tr><th>Asset</th><th>Credit (MW per MW)</th></tr></thead>
+            <tbody>
+              {adequacy.credits.map((c) => (
+                <tr key={`${c.component}/${c.name}`}><td><strong>{c.name}</strong> <span className="chain-muted">{c.component}</span></td><td>{c.credit.toFixed(3)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </>
   );
 }
@@ -630,7 +713,8 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
               </tbody>
             </table>
           )}
-          {seen.lt && <Capacities lt={seen.lt} currency={seen.currency} busy={busy} onApply={() => onCapacities(seen.run)} />}
+          {seen.adequacy && <Adequacy adequacy={seen.adequacy} currency={seen.currency} />}
+          {seen.lt && <Capacities lt={seen.lt} toTarget={!!seen.adequacy} currency={seen.currency} busy={busy} onApply={() => onCapacities(seen.run)} />}
           {seen.maintenance && (
             <details className="chain-note">
               <summary>PASA placed {seen.maintenance.placed} outage(s) in this run</summary>
@@ -774,7 +858,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
         {info && (
           <>
-            <ChainRun definition={definition} onDefinition={setDefinition} outageSpecs={info.settings.filter((s) => s.group === 'outages')} stated={stated} onSetting={setSetting} methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
+            <ChainRun definition={definition} onDefinition={setDefinition} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop')} stated={stated} onSetting={setSetting} methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
               onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />

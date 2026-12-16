@@ -75,6 +75,10 @@ class Settings:
     For forced outages: ``outages`` (``off``, ``average`` or ``samples``), ``outage_samples`` ST runs with outages drawn from
     ``outage_seed``, ``default_outage_rate`` (share of time) and ``default_repair_hours`` (h) of a unit that states none, and
     ``large_unit_warn_pct``, the size of one unit that gets a warning (% of peak load).
+
+    For the LT and PASA loop: ``adequacy_loop`` (``off`` or ``on``), ``lole_target`` (h per year), ``lole_samples`` and ``lole_seed`` of the
+    outages PASA draws, ``max_rounds``, how often LT may be solved again, and ``tolerance_mw`` (MW) and ``tolerance_pct`` (% of peak
+    load), the missing firm capacity below which the loop ends.
     """
 
     method: str = "target"
@@ -97,6 +101,13 @@ class Settings:
     default_outage_rate: float = 0.05
     default_repair_hours: float = 48.0
     large_unit_warn_pct: float = 10.0
+    adequacy_loop: str = "off"
+    lole_target: float = 3.0
+    lole_samples: float = 200.0
+    lole_seed: float = 42.0
+    max_rounds: float = 4.0
+    tolerance_mw: float = 1.0
+    tolerance_pct: float = 0.1
 
 
 @dataclass(frozen=True)

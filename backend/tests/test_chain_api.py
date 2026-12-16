@@ -54,6 +54,7 @@ def test_a_new_project_shows_what_a_plan_can_name_and_the_starting_settings() ->
         "method": "target", "band": 0.25, "priceFloor": 0.01, "priceCapShare": 0.9, "stepHours": 3.0, "commitment": "off", "minStorageHours": 48.0,
         "gapWarnPct": 2.0, "planWarnPct": 2.0, "placeMethod": "rule", "placeSeconds": 60.0, "zeroRunHours": 24.0, "ltStepHours": 4.0, "ltCommitment": "off",
         "outages": "off", "outageSamples": 10.0, "outageSeed": 42.0, "defaultOutageRate": 0.05, "defaultRepairHours": 48.0, "largeUnitWarnPct": 10.0,
+        "adequacyLoop": "off", "loleTarget": 3.0, "loleSamples": 200.0, "loleSeed": 42.0, "maxRounds": 4.0, "toleranceMw": 1.0, "tolerancePct": 0.1,
     }
     assert not any(s["isSet"] for s in got["settings"])
     assert "5 to 9 %" in next(s["effect"] for s in got["settings"] if s["key"] == "band")

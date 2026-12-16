@@ -675,7 +675,7 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `window`, `windowHours`, `lookaheadHours` | ST windows | `rolling` stage | -, h, h | month, 168, 72 | a2 |
 | `gapWarnPct` | Gap above which the report warns | chain | % | 2 | a2 |
 | `outages` | Forced outages in the chain: `off`, `average`, `samples` | module | - | `off` | built (module) |
-| `samples` ($N$) | Outage samples drawn by PASA | `adequacy` stage | number | 200 | c3 |
+| `loleSamples` ($N$), `loleSeed` | Outage samples drawn by PASA, and their random seed | module | number, - | 200, 42 | built (module) |
 | `outageSamples` ($K$) | Samples dispatched in ST | module | number | 10 | built (module) |
 | `outageSeed` | Random seed of the samples | module | - | 42 | built (module) |
 | `defaultOutageRate`, `defaultRepairHours` | Used for a unit that states none | module | share, h | 0.05, 48 | built (module) |
@@ -684,9 +684,10 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `minGapDays` | Least time between two outages of one unit | `adequacy` stage; `gap` rows of `RAGNAROK_MaintenanceRules` | days | 0 (no limit) | c |
 | `unitsOutPerPlant` | Units of one `plant` out together | `adequacy` stage; `group` rows | number | 1 | c |
 | `crewMaxUnits`, `crewMaxMw` | Units or MW out at the same time | `crew` rows | number, MW | none | c |
-| `loleTarget` ($LOLE^{*}$) | Adequacy that PASA asks for | `adequacy` stage | h per year | 3 | c |
-| `maxRounds` | PASA to LT rounds | loop | number | by template: 1, 4, 4 | c |
-| `toleranceMw`, `tolerancePct` | $\Delta R$ below which the loop is done | loop | MW, % of peak load | 1, 0.1 | c |
+| `adequacyLoop` | Build to the reliability target: `off` or `on` | module | - | `off` | built (module) |
+| `loleTarget` ($LOLE^{*}$) | Adequacy that PASA asks for | module | h per year | 3 | built (module) |
+| `maxRounds` | Most times LT is solved again; 0 = only measure | module | number | 4 | built (module) |
+| `toleranceMw`, `tolerancePct` | $\Delta R$ below which the loop is done; the larger one counts | module | MW, % of peak load | 1, 0.1 | built (module) |
 
 What is known about the effect of a number is shown beside it, from measurements only. For the band: with the tightest
 CO2 cap tested, 0.25 cost 5 to 9 % more and shed load; 0.5 stayed under 0.1 % (§1.6).
@@ -868,7 +869,7 @@ method to both.
 | **b** LT first **(done)** | Kind `invest`: investment on coarse steps, checked hour by hour | a2 |
 | **c1** PASA maintenance **(done)** | Kind `adequacy`: maintenance that the dispatch obeys | a2 |
 | **c2** Outages in ST **(done)** | Dispatch and prices that see units fail, with a range | c1 |
-| **c3** Loops | `loops` with stop rules: a build that meets a reliability target | b, c1 |
+| **c3** Loops **(done)** | `loops` with stop rules: a build that meets a reliability target | b, c1 |
 | **d** Multi-year | A pathway with each year run hourly | b |
 | **e** Faster ST **(set aside by the user, 2026-12-16)** | Same answers, less time (§6) | a2 |
 
@@ -1030,7 +1031,29 @@ error, range), `runner.py` (one ST solve per sample), the *Forced outages* switc
 | Tests | Same seed, same events. Adding a unit leaves the others' events alone. Share of hours out tends to $f_g$. A trip under a ramp limit does not change output before the trip (the 72,600 case of §1.5), also at a window's first hour. $f_g = 0$ gives the run without outages. On a small case, the mean over all samples equals the mean the grouping estimates, within its error |
 | Check | On S with $K$ = 1, 10 and 50: mean, SE and run time, side by side and in a row. This sets the default $K$ |
 
-**Step c3: LT and PASA loop**
+**Step c3: LT and PASA loop (done)**
+
+Built as: `backend/app/chain/adequacy_loop.py` (measure, credits, loop, the firm-capacity row of LT as a `constraints` hook), `runner.py` (one
+`build` per pass: LT, then PASA's dates on its capacities, then the samples), the *Build to a reliability target* switch of the Chain tab, and the
+settings `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`. Tests: `test_chain_adequacy.py`.
+What differs from §2.2 and the table below, or was left open there:
+
+- The loop is a chain setting, starting value `off`, not a `loops` entry of the definition, as `outages` is. It needs the LT and PASA stages.
+- **The row holds only the assets LT can size.** A fixed asset adds the same number to both sides.
+- **Credits are per asset, not per carrier.** `build_elcc` gives none for an asset that LT did not build in the first pass. So a block of
+  $\Delta R$ MW of each asset is tried with the same search (`_elcc_for_carrier`). Units that can be switched on get $(1-f)$ times their mean
+  `p_max_pu` in the hours at risk.
+- A store with links gets no credit, because its power and energy are separate choices. It counts in the measured LOLE. Reservoir inflow does not
+  count there either: the storage model of the adequacy studies has none, so a hydro system looks less reliable than it is.
+- Each unit has its own random stream, so every pass is measured on the same outages. Maintenance is placed anew in every pass.
+- **A row without `outage_unit_mw` fails as one block**, so more MW of it cannot bring LOLE below its own outages. The results name such rows
+  (`largeUnitWarnPct`).
+- If LT has no solution with the requirement, the chain stops and reports LOLE and $\Delta R$ of the pass before. At the round limit it goes on with
+  the pass that has the lowest LOLE. Only the LT run it goes on with is stored.
+- With the loop, LT's cost is a lower bound for the system with the same firm capacity and maintenance dates, not for the one without a target.
+- ST still gets the first $K$ outage samples: ranking them with the one-bus test (§1.9) is not built.
+- Left to d: the loop with several investment years. Not done: the check on model S, and run time with many extendable wind, solar or storage
+  assets (one search each, after the first pass).
 
 | | |
 |---|---|
