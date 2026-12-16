@@ -305,3 +305,25 @@ def test_d_two_periods_against_the_full_pathway(
         for use, limit in ((rows[y.period]["emissionsTco2"], "co2"), (coal, "coal")):
             assert use <= parts[y.period][limit] * (1 + 1e-6)
         assert rows[y.period]["shedMwh"] == 0.0
+
+
+def test_d_every_period_meets_the_reliability_target(store: Path) -> None:  # noqa: F811
+    """S over two periods with 100 MW of oil, as in c3. From a new seed each period is at the target within the error of both draws."""
+    target = 3.0
+    short = dataclasses.replace(TWO, year=dataclasses.replace(
+        TWO.year, outages=True, plants={**TWO.year.plants, "oil": dataclasses.replace(TWO.year.plants["oil"], p_nom=100.0)}))
+    signal, outcome = _work(store, pathway_s(short), **short.options, **SHED, **WINDOWS, chainSettings={
+        "adequacyLoop": "on", "loleTarget": target, "loleSamples": 1_000})
+    assert signal == "ok", outcome
+    seen = report.compare(outcome["runName"], settings.to_settings({}))
+    loop = seen["adequacy"]
+    for p in loop["passes"]:
+        print(p["pass"], [(y["period"], y["requiredMw"], y["firmMw"], round(y["lole"], 2), y["standardError"], y["shortfallMw"]) for y in p["periods"]])
+    assert loop["met"] and all(y["lole"] <= target for y in loop["periods"])
+    for y in seen["periods"]["rows"]:
+        run = run_store.get_run(y["run"])
+        again = dataclasses.replace(settings.of_run(run["options"]), lole_seed=loop["seed"] + 1)
+        lole, error = adequacy_loop.System(run["model"], run["options"], again).lole()
+        print(f"{y['period']}: LOLE from a new seed {lole:.3f} +- {error:.3f} h/yr")
+        first = next(x["standardError"] for x in loop["periods"] if x["period"] == y["period"])
+        assert error is not None and lole <= target + 2 * (error**2 + first**2) ** 0.5

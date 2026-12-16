@@ -215,12 +215,16 @@ def _missed(adequacy: dict[str, Any] | None) -> list[str]:
     """Why the LOLE target is not met, when it is not."""
     if not adequacy or adequacy["met"]:
         return []
-    short = adequacy["passes"][adequacy["used"] - 1]["shortfallMw"]
+    years = adequacy.get("periods")
+    short = None if years else adequacy["passes"][adequacy["used"] - 1]["shortfallMw"]
     why = {
         "tolerance": "That is below the tolerance (toleranceMw, tolerancePct), so the loop ended.",
-        "fixed": "No asset is extendable, so LT could not build more.",
-        "rounds": f"LT was solved again {len(adequacy['passes']) - 1} time(s), the most that maxRounds allows; the pass with the lowest LOLE was used.",
+        "fixed": f"No asset{' that exists there' if years else ''} is extendable, so LT could not build more.",
+        "rounds": f"LT was solved again {len(adequacy['passes']) - 1} time(s), the most that maxRounds allows; the pass with the lowest LOLE {'in its worst period ' if years else ''}was used.",
     }[adequacy["status"]]
+    if years:
+        lacking = "; ".join(f"{y['period']}: LOLE {y['lole']:g} h/yr, {y['shortfallMw']:,.6g} MW of firm capacity missing" for y in years if not y["met"])
+        return [f"The reliability target of {adequacy['target']:g} h/yr is not met in every period. {lacking}. {why}"]
     return [f"The reliability target is not met: LOLE is {adequacy['lole']:g} h/yr, the target {adequacy['target']:g} h/yr, and {short:,.6g} MW of firm capacity are missing. {why}"]
 
 

@@ -270,7 +270,8 @@ model's own whole-run limits (a CO2 `GlobalConstraint`, a carrier `operational_l
 
 **`RAGNAROK_MaintenanceSchedule`**: one row per outage. `component` (`generators`, `links`, `processes`), `name`, `start` and `end`
 (days, `end` included; with a time of day, the instants), `share_out` (above 0 to 1, blank = 1), `source` (`placed`, `series` and
-`none` are written by the placement and made anew; blank or anything else is the user's and stays). A run multiplies `p_max_pu` and `p_min_pu`
+`none` are written by the placement and made anew; blank or anything else is the user's and stays), `period` (optional: the investment period
+of the outage in a pathway; blank = every one). A run multiplies `p_max_pu` and `p_min_pu`
 by the share that is left and switches `maintainable` off for every unit in the sheet. A row without dates only does the second.
 
 **`RAGNAROK_MaintenanceRules`**: one row per limit. `rule` (`group`, `crew`: `max_units` and / or `max_mw`; `gap`: `min_days`;

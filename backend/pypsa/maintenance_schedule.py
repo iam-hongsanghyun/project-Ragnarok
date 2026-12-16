@@ -8,6 +8,7 @@ r"""Maintenance with fixed dates: the sheet ``RAGNAROK_MaintenanceSchedule``, ob
 ``share_out``    share of the capacity that is out, above 0 to 1. Blank = 1
 ``source``       ``placed``, ``series`` or ``none``: written by the placement, which may replace it. Anything else, or
                  blank: the user's own row, which the placement keeps
+``period``       optional: the investment period the outage belongs to, where periods use the same dates. Blank = every one
 ================ =====================================================================================================
 
 A unit with rows here is never placed into maintenance by PyPSA as well: ``maintainable`` is off for it in the run. A row without
@@ -48,6 +49,7 @@ class Outage:
     end: pd.Timestamp | None
     share: float
     source: str
+    period: int | None = None
 
     @property
     def by_user(self) -> bool:
@@ -55,6 +57,8 @@ class Outage:
 
     def row(self) -> dict[str, Any]:
         out: dict[str, Any] = {"component": self.component, "name": self.name, "start": None, "end": None, "share_out": self.share, "source": self.source}
+        if self.period is not None:
+            out["period"] = self.period
         if self.start is not None and self.end is not None:
             whole = self.start == self.start.normalize() and self.end == self.end.normalize()
             out["start"] = self.start.date().isoformat() if whole else self.start.isoformat()
@@ -99,7 +103,11 @@ def read(model: dict[str, Any]) -> list[Outage]:
             if end <= start:
                 raise ValueError(f"{where}: the end is before the start.")
         source = "" if blank(r.get("source")) else str(r["source"]).strip().lower()
-        out.append(Outage(component, name, start, end, share, source))
+        try:
+            period = None if blank(r.get("period")) else int(float(r["period"]))
+        except (TypeError, ValueError):
+            raise ValueError(f"{where}: period {r['period']!r} is not a year.") from None
+        out.append(Outage(component, name, start, end, share, source, period))
     return out
 
 
@@ -121,15 +129,16 @@ def spans(times: pd.DatetimeIndex) -> tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
     return times, until.append(pd.DatetimeIndex([times[-1] + usual]))
 
 
-def out_share(outages: list[Outage], times: pd.DatetimeIndex) -> np.ndarray:
-    """Share of one unit that is out in each snapshot (0 to 1)."""
+def out_share(outages: list[Outage], times: pd.DatetimeIndex, years: np.ndarray | None = None) -> np.ndarray:
+    """Share of one unit that is out in each snapshot (0 to 1). ``years``: the investment period of each snapshot, if there are any."""
     start, end = spans(times)
     share = np.zeros(len(times))
     for o in outages:
         if o.start is None or o.end is None:
             continue
         inside = np.minimum(end.to_numpy(), o.end.to_datetime64()) - np.maximum(start.to_numpy(), o.start.to_datetime64())
-        share += o.share * np.clip(inside / (end - start).to_numpy(), 0.0, 1.0)
+        here = 1.0 if o.period is None or years is None else years == o.period
+        share += o.share * here * np.clip(inside / (end - start).to_numpy(), 0.0, 1.0)
     return np.clip(share, 0.0, 1.0)
 
 
@@ -150,6 +159,7 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
         return
     index = network.snapshots
     times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) else index
+    years = index.get_level_values(0).to_numpy() if isinstance(index, pd.MultiIndex) else None
     dated = any(o.start is not None for o in rows)
     if dated and not isinstance(times, pd.DatetimeIndex):
         raise ValueError(f"{SHEET}: the snapshots must be dates and times.")
@@ -164,7 +174,7 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
             continue
         if "maintainable" in static.columns:
             static.loc[name, "maintainable"] = False
-        share = out_share(outages, pd.DatetimeIndex(times)) if dated else np.zeros(len(times))
+        share = out_share(outages, pd.DatetimeIndex(times), years) if dated else np.zeros(len(times))
         if not share.any():
             continue
         out += 1

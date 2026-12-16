@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from backend.app import annual_budgets, carbon_pricing
 from backend.app.constraints import carrier_output_cap, period_budgets
 from backend.app.timeseries import is_series_sheet_name
+from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import paths, periods
 from backend.pypsa.network import build_components
 from backend.pypsa.network.snapshots import parse_snapshot_labels
@@ -32,14 +33,11 @@ def _bad(detail: str) -> HTTPException:
     return HTTPException(status_code=400, detail=f"Chain over investment periods: {detail}")
 
 
-def check(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], *, loop: bool) -> None:
-    """A 400 when the periods of this run cannot be taken apart. ``loop``: the chain builds to a reliability target."""
+def check(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any]) -> None:
+    """A 400 when the periods of this run cannot be taken apart."""
     found = periods.of(options)
     if not found:
         raise _bad("the pathway is on, but it states no period.")
-    if loop:
-        raise _bad("building to a reliability target (adequacyLoop) works on one year only, because one LT run serves every period. Switch the "
-                   "target off, or the pathway.")
     used = [s for s in (period_budgets.SHEET, *carrier_output_cap.SHEETS) if model.get(s)]
     if used:
         raise _bad(f"cannot apply {', '.join(used)} over several periods. Clear the sheet, or state the limit in global_constraints.")
@@ -173,6 +171,8 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
     )
     if own := paths.rows_of_period(model, year):
         one[paths.SHEET] = own
+    if any(r.get("period") is not None for r in one.get(ms.SHEET) or []):
+        one[ms.SHEET] = [{k: v for k, v in r.items() if k != "period"} for r in one[ms.SHEET] if number(r.get("period"), year) == year]
     count = len(one["snapshots"])
     out = {**options, "pathwayConfig": {"enabled": False}, "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count}
     price = carbon_pricing.config_from_run({}, options)

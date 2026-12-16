@@ -31,6 +31,9 @@ Stores with links, lines and transformers: 0. They still count in what is measur
 **Size of one unit.** A row fails as one block unless ``outage_unit_mw`` says how large one unit is. More MW of such a row do not help in the hours
 it is out, so a target below that may stay out of reach; the results name these rows (``largeUnitWarnPct``).
 
+**Investment periods.** One LT run serves every period, so each period that misses the target has its own :math:`R` and credits, and its sum runs over
+the assets of :math:`F` that exist in it (:func:`search`).
+
 **One bus.** PASA sees the electric system without its network, so it cannot see a shortfall behind a line. ST can.
 """
 from __future__ import annotations
@@ -232,9 +235,9 @@ class Pass:
     """One build and what PASA sees of it.
 
     Attributes:
-        system: a :class:`System`; ``None`` when nothing is measured.
-        rows: the capacities LT chose.
-        investment: their yearly cost (currency, run window).
+        system: a :class:`System`; over investment periods one for each, ``{period: System}``. ``None`` when nothing is measured.
+        rows: the capacities LT chose. ``periods`` of a row: those in which the asset exists.
+        investment: their yearly cost (currency, run window; over periods the weighted sum).
         kept: whatever the caller needs of the pass it goes on with.
     """
 
@@ -244,94 +247,154 @@ class Pass:
     kept: Any = None
 
 
+def _firm_mw(credits: list[dict[str, Any]], rows: list[dict[str, Any]]) -> float:
+    """Firm capacity of what was built (MW)."""
+    value = {(r["component"], r["name"]): float(r["value"]) for r in rows}
+    return sum(c["credit"] * value[c["component"], c["name"]] for c in credits)
+
+
+def _in(period: int | None) -> str:
+    return "" if period is None else f" in {period}"
+
+
 def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settings) -> tuple[dict[str, Any], Pass]:
-    """Build and measure until the target is met, what is missing is within the tolerance, or the rounds are used up.
+    r"""Build and measure until the target is met, what is missing is within the tolerance, or the rounds are used up.
+
+    Over investment periods the target holds in each of them, and each is measured on the assets that exist in it. A period that misses the target
+    gets a requirement and credits of its own, from its first miss on; a period that never misses has none. The loop ends when no period
+    misses the target by more than the tolerance.
+
+    Algorithm (the pass that goes on when the rounds are used up):
+        $$ k^{*} = \operatorname{arg\,lexmin}_k \; \operatorname{sort}_{\downarrow}\big(\max(0,\ LOLE_p^{(k)} - LOLE^{*})\big)_p $$
+        ASCII: the pass whose largest excess max(0, LOLE[p] - target) over the periods is smallest; a tie goes to the next largest excess, then to
+        the earlier pass
+
+        :math:`LOLE_p^{(k)}`: LOLE of period :math:`p` in pass :math:`k`, :math:`LOLE^{*}`: target (both h per year). With one year this is the
+        pass with the lowest LOLE. Weights and years of the periods do not count: a year below the target is not made good by another one.
 
     Args:
-        build: ``build(k, firm) -> Pass``: LT with the requirement ``firm`` (``None`` in the first pass), then PASA's maintenance.
+        build: ``build(k, firm) -> Pass``: LT with the requirement ``firm`` (``None`` in the first pass), then PASA's maintenance. ``firm``:
+            ``{need, credits}``; over periods ``{periods: [{period, need, credits}]}``, with the periods that have one.
         settings: ``lole_target`` (h per year), ``max_rounds``, ``tolerance_mw`` (MW), ``tolerance_pct`` (% of peak load).
 
     Returns:
         ``(report, pass to go on with)``. ``report["status"]``: ``met``; ``tolerance`` (what is missing is below the tolerance);
-        ``rounds`` (the rounds are used up, and the pass with the lowest LOLE goes on); ``fixed`` (nothing can be built).
+        ``rounds`` (the rounds are used up, and the best pass goes on); ``fixed`` (nothing can be built for what is missing). Over periods each
+        pass has its figures in ``periods``, the credits state their ``period``, ``lole`` is the highest one, and ``periods`` has the figures of
+        the pass that goes on.
 
     Raises:
         RuntimeError: LT has no solution with the requirement, or nothing that it can build is firm.
     """
     target, rounds = settings.lole_target, int(settings.max_rounds)
-    seen: list[dict[str, Any]] = []
-    credits: list[dict[str, Any]] = []
-    firm: dict[str, Any] | None = None
-    best: tuple[float, int, Pass] | None = None
+    passes: list[dict[int | None, dict[str, Any]]] = []
+    costs: list[float | None] = []
+    asked: dict[int | None, dict[str, Any]] = {}
+    best: tuple[list[float], int, Pass] | None = None
     status = "rounds"
 
-    def firm_mw(made: Pass) -> float:
-        value = {(r["component"], r["name"]): float(r["value"]) for r in made.rows}
-        return sum(c["credit"] * value[c["component"], c["name"]] for c in credits)
+    def firm() -> dict[str, Any] | None:
+        if None in asked:
+            return asked[None]
+        return {"periods": [{"period": p, **a} for p, a in sorted(asked.items(), key=lambda x: x[0] or 0)]} if asked else None
 
     for k in range(rounds + 1):
         try:
-            made = build(k, firm)
+            made = build(k, firm())
         except RuntimeError as exc:
-            if firm is None or "infeasible" not in str(exc).lower():
+            if not asked or "infeasible" not in str(exc).lower():
                 raise
-            last = seen[-1]
+            need = " and ".join(f"{a['need']:,.6g} MW of firm capacity{_in(p)}" for p, a in asked.items())
+            last = "; ".join(f"{f['lole']:g} h/yr{_in(p)} and lacks {f['shortfallMw']:,.6g} MW" for p, f in passes[-1].items() if p in asked)
             raise RuntimeError(
-                f"The LOLE target of {target:g} h/yr cannot be reached: LT has no solution with {firm['need']:,.6g} MW of firm capacity from the assets it "
-                f"can size. The build before it has a LOLE of {last['lole']:g} h/yr and lacks {last['shortfallMw']:,.6g} MW. Raise the upper limits of "
+                f"The LOLE target of {target:g} h/yr cannot be reached: LT has no solution with {need} from the assets it "
+                f"can size. The build before it has a LOLE of {last}. Raise the upper limits of "
                 f"the capacities, make more assets extendable, or raise loleTarget. ({exc})"
             ) from exc
-        lole, error = made.system.lole()
-        short = made.system.shortfall(target)
-        seen.append({
-            "pass": k + 1, "requiredMw": firm["need"] if firm else None, "firmMw": firm_mw(made) if firm else None, "lole": lole, "standardError": error,
-            "shortfallMw": short, "investment": made.investment,
-        })
-        _log.info("LT and PASA, pass %d: LOLE %.3f h/yr, %.1f MW short", k + 1, lole, short)
-        if best is None or lole < best[0]:
-            best = (lole, k, made)
-        if lole <= target or short < max(settings.tolerance_mw, settings.tolerance_pct / 100.0 * made.system.peak):
-            status, best = "met" if lole <= target else "tolerance", (lole, k, made)
+        systems: dict[int | None, Any] = made.system if isinstance(made.system, dict) else {None: made.system}
+        rows = {p: [r for r in made.rows if p is None or p in r["periods"]] for p in systems}
+        seen: dict[int | None, dict[str, Any]] = {}
+        for p, system in systems.items():
+            lole, error = system.lole()
+            seen[p] = {
+                "requiredMw": asked[p]["need"] if p in asked else None, "firmMw": _firm_mw(asked[p]["credits"], rows[p]) if p in asked else None,
+                "lole": lole, "standardError": error, "shortfallMw": system.shortfall(target),
+            }
+            _log.info("LT and PASA, pass %d%s: LOLE %.3f h/yr, %.1f MW short", k + 1, _in(p), lole, seen[p]["shortfallMw"])
+        passes.append(seen)
+        costs.append(made.investment)
+        rank = sorted((max(0.0, f["lole"] - target) for f in seen.values()), reverse=True)
+        if best is None or rank < best[0]:
+            best = (rank, k, made)
+        missing = [
+            p for p, f in seen.items()
+            if f["lole"] > target and f["shortfallMw"] >= max(settings.tolerance_mw, settings.tolerance_pct / 100.0 * systems[p].peak)
+        ]
+        if not missing:
+            status, best = "tolerance" if rank[0] > 0 else "met", (rank, k, made)
             break
-        if not made.rows:
+        if not any(rows[p] for p in missing):
             status = "fixed"
             break
         if k == rounds:
             break
-        if firm is None:
-            credits = made.system.credits([(r["component"], r["name"]) for r in made.rows], short)
-            if not any(c["credit"] > 0 for c in credits):
-                raise RuntimeError(
-                    f"The LOLE target of {target:g} h/yr cannot be reached: the build has a LOLE of {lole:g} h/yr and lacks {short:,.6g} MW, and no asset "
-                    "that LT can size gives power in the hours at risk. Make a dispatchable unit or a storage unit extendable, or raise loleTarget."
-                )
-            seen[-1]["firmMw"] = firm_mw(made)
-        firm = {"need": max(firm["need"] if firm else 0.0, firm_mw(made) + short), "credits": credits}
+        for p in missing:
+            if not rows[p]:  # nothing to size there; the other periods still can
+                continue
+            f = seen[p]
+            if p not in asked:
+                credits = systems[p].credits([(r["component"], r["name"]) for r in rows[p]], f["shortfallMw"])
+                if not any(c["credit"] > 0 for c in credits):
+                    raise RuntimeError(
+                        f"The LOLE target of {target:g} h/yr cannot be reached: the build has a LOLE of {f['lole']:g} h/yr{_in(p)} and lacks "
+                        f"{f['shortfallMw']:,.6g} MW, and no asset "
+                        "that LT can size gives power in the hours at risk. Make a dispatchable unit or a storage unit extendable, or raise loleTarget."
+                    )
+                asked[p] = {"need": 0.0, "credits": credits}
+                f["firmMw"] = _firm_mw(credits, rows[p])
+            asked[p] = {**asked[p], "need": max(asked[p]["need"], f["firmMw"] + f["shortfallMw"])}
     assert best is not None  # the first pass always sets it
-    return {
-        "status": status, "met": best[0] <= target, "target": target, "lole": best[0], "used": best[1] + 1, "passes": seen, "credits": credits,
-        "samples": int(settings.lole_samples), "seed": int(settings.lole_seed), "peakLoadMw": best[2].system.peak,
-    }, best[2]
+    _, used, made = best
+    final = passes[used]
+    systems = made.system if isinstance(made.system, dict) else {None: made.system}
+    report = {
+        "status": status, "met": all(f["lole"] <= target for f in final.values()), "target": target, "lole": max(f["lole"] for f in final.values()),
+        "used": used + 1, "samples": int(settings.lole_samples), "seed": int(settings.lole_seed), "peakLoadMw": max(s.peak for s in systems.values()),
+    }
+    if None in final:
+        report["passes"] = [{"pass": i, **seen[None], "investment": cost} for i, (seen, cost) in enumerate(zip(passes, costs), start=1)]
+        report["credits"] = asked[None]["credits"] if asked else []
+        return report, made
+    report["passes"] = [
+        {"pass": i, "investment": cost, "periods": [{"period": p, **f} for p, f in seen.items()]} for i, (seen, cost) in enumerate(zip(passes, costs), start=1)
+    ]
+    report["credits"] = [{"period": p, **c} for p, a in asked.items() for c in a["credits"]]
+    report["periods"] = [{"period": p, **f, "met": f["lole"] <= target, "peakLoadMw": systems[p].peak} for p, f in final.items()]
+    return report, made
 
 
 def _require(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
-    """Constraints hook: the firm-capacity row of an LT run, from ``options.chainStage.firm``."""
+    """Constraints hook: the firm-capacity row of an LT run, from ``options.chainStage.firm``. Over investment periods, one for each that has a requirement."""
     from .stages import OPTION_KEY, invests
 
     firm = ctx.options[OPTION_KEY].get("firm") if invests(ctx.options) else None
     if not firm:
         return None
 
-    def contribute(net: Any, _snapshots: Any) -> None:
-        terms = []
-        for sheet, attr in NOMINAL.items():
-            credit = {c["name"]: c["credit"] for c in firm["credits"] if c["component"] == sheet and c["credit"] > 0}
-            if credit:
-                size = net.model[f"{net.components[sheet].name}-{attr}"]
-                terms += [kappa * size.sel({size.dims[0]: name}, drop=True) for name, kappa in credit.items()]
-        net.model.add_constraints(sum(terms[1:], 1 * terms[0]) >= firm["need"], name=ROW)
+    parts = firm.get("periods") or [firm]
 
-    ctx.notes.append(f"LT: the assets it can size must give at least {firm['need']:,.6g} MW of firm capacity, which PASA asked for.")
+    def contribute(net: Any, _snapshots: Any) -> None:
+        for part in parts:
+            terms = []
+            for sheet, attr in NOMINAL.items():
+                credit = {c["name"]: c["credit"] for c in part["credits"] if c["component"] == sheet and c["credit"] > 0}
+                if credit:
+                    size = net.model[f"{net.components[sheet].name}-{attr}"]
+                    terms += [kappa * size.sel({size.dims[0]: name}, drop=True) for name, kappa in credit.items()]
+            net.model.add_constraints(sum(terms[1:], 1 * terms[0]) >= part["need"], name=f"{ROW}-{part['period']}" if "period" in part else ROW)
+
+    need = ", ".join(f"{part['need']:,.6g} MW of firm capacity{_in(part.get('period'))}" for part in parts)
+    ctx.notes.append(f"LT: the assets it can size must give at least {need}, which PASA asked for.")
     return contribute
 
 
