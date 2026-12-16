@@ -29,8 +29,12 @@ def _adequacy(ctx: mh.RunContext) -> dict[str, Any]:
         return {"adequacy": None}
 
 
-def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_name: str, failure_note: str):
-    """A Monte Carlo extra that runs only when ``options[config_key].enabled`` and never raises into the solve."""
+def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_name: str, failure_note: str,
+                 *, unit_rates: bool = True):
+    """A Monte Carlo extra that runs only when ``options[config_key].enabled`` and never raises into the solve.
+
+    ``unit_rates``: the builder takes the workbook rows, where the per-unit outage columns are.
+    """
 
     def run(ctx: mh.RunContext) -> dict[str, Any]:
         if not bool((ctx.options.get(config_key) or {}).get("enabled")):
@@ -39,7 +43,7 @@ def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_na
 
         builder = getattr(importlib.import_module(f"{__package__}.{module_name}"), builder_name)
         try:
-            return {payload_key: builder(ctx.network, ctx.options)}
+            return {payload_key: builder(ctx.network, ctx.options, **({"model": ctx.model} if unit_rates else {}))}
         except Exception as exc:  # noqa: BLE001 - never sink the run over an MC extra
             ctx.notes.append(f"{failure_note} could not be computed: {exc}")
             _log.warning("%s failed: %s", module_name, exc)
@@ -59,7 +63,7 @@ mh.register("study", "elcc", _optional_mc("elccConfig", "elcc", "build_elcc", "e
 # Correlated multi-driver Monte Carlo (one-factor stress on demand, renewable CF, hydro inflow).
 mh.register("study", "correlated-sampling",
             _optional_mc("correlatedSamplingConfig", "correlatedSampling", "build_correlated_sampling",
-                         "correlated_sampling", "Correlated multi-driver Monte Carlo"),
+                         "correlated_sampling", "Correlated multi-driver Monte Carlo", unit_rates=False),
             module=MODULE, order=183, payload_keys=("correlatedSampling",))
 # Convergence-controlled outage Monte Carlo (+ maintenance placement): batches until the relative SE stabilises.
 mh.register("study", "convergence",

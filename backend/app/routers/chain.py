@@ -1,0 +1,112 @@
+"""Chain module endpoints: the plans a rolling run follows (sheet ``RAGNAROK_ChainPaths``) and the module's settings.
+
+* ``GET  /api/chain/paths``        - every plan with its method, band and prices, the settings, and what a plan can name.
+* ``POST /api/chain/paths/set``    - write one plan: its points, method, band or prices (``apply: false`` previews).
+* ``POST /api/chain/paths/delete`` - remove one plan.
+* ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ...pypsa.chain import paths
+from .. import events_bus, model_store, run_settings
+from ..chain import plans
+from ..chain import settings as chain_settings
+from ..run_options_reference import RunOption, register_options
+
+router = APIRouter(tags=["chain"])
+
+register_options([
+    RunOption(f"options.{chain_settings.OPTION_KEY}", "object", f"Chain-module settings for this run only, over the project's ({chain_settings.STATE_KEY}): "
+              + "; ".join(f"{s.key} ({s.unit or ' | '.join(s.choices)}): {s.label}" for s in chain_settings.SPECS)
+              + ". Used when the model holds plans (RAGNAROK_ChainPaths). The values a run used are kept with it.", None, None, None,
+              "backend/app/chain/settings.py", "api", "chain"),
+])
+
+
+class _Body(BaseModel):
+    sessionId: str = "default"
+
+
+class PathRef(_Body):
+    kind: str
+    name: str
+
+
+class PathBody(PathRef):
+    rows: list[dict[str, Any]] | None = None
+    method: str | None = None
+    band: float | str | None = None
+    unit: str | None = None
+    price: float | None = None
+    apply: bool = True
+
+
+class SettingsBody(_Body):
+    values: dict[str, Any]
+
+
+def _model(session_id: str) -> dict[str, Any]:
+    model = model_store.load_full_model(session_id)
+    if not model:
+        raise HTTPException(status_code=400, detail=f"No model loaded in session {session_id!r}.")
+    return model
+
+
+def _settings(session_id: str) -> dict[str, Any]:
+    return chain_settings.stored(model_store.get_app_state(session_id))
+
+
+@router.get("/api/chain/paths")
+def chain_paths(session_id: str = "default", kind: str | None = None, name: str | None = None, rows: bool = False) -> dict[str, Any]:
+    model, values = _model(session_id), _settings(session_id)
+    found: list[dict[str, Any]] = []
+    problem = None
+    try:
+        found = plans.summary(model, chain_settings.to_settings(values), kind=kind, name=name, rows=rows)
+    except HTTPException as exc:
+        problem = exc.detail  # a sheet edited by hand that a run would refuse
+    return {
+        "sheet": paths.SHEET, "paths": found, "problem": problem, "settings": chain_settings.table(values),
+        "methods": list(paths.METHODS), "canFollow": plans.candidates(model),
+        "rolling": bool(run_settings.read(model_store.get_app_state(session_id)).get("rolling")),
+    }
+
+
+@router.post("/api/chain/paths/set")
+def chain_path_set(body: PathBody) -> dict[str, Any]:
+    model, settings = _model(body.sessionId), chain_settings.to_settings(_settings(body.sessionId))
+    sheet = plans.edit(model, settings, kind=body.kind, name=body.name, rows=body.rows, method=body.method, band=body.band,
+                       unit=body.unit, price=body.price)
+    kind, name = body.kind.strip().lower(), body.name.strip()
+    known = any(c["name"] == name for c in plans.candidates(model)[kind])
+    if body.apply:
+        model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
+    return {
+        "path": plans.summary({paths.SHEET: sheet}, settings, kind=kind, name=name)[0], "applied": body.apply,
+        "warning": None if known else f"No limit or storage of the workbook is named '{name}'. A rolling run stops on it, unless it is the label of a "
+        "custom constraint of the scenario.",
+    }
+
+
+@router.post("/api/chain/paths/delete")
+def chain_path_delete(body: PathRef) -> dict[str, Any]:
+    sheet = plans.remove(_model(body.sessionId), kind=body.kind, name=body.name)
+    model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
+    return {"deleted": {"kind": body.kind, "name": body.name}, "rowsLeft": len(sheet)}
+
+
+@router.post("/api/chain/settings")
+def chain_settings_set(body: SettingsBody) -> dict[str, Any]:
+    cleared = {k for k, v in body.values.items() if v is None or v == ""}
+    values = {k: v for k, v in _settings(body.sessionId).items() if k not in cleared} | chain_settings.clean(body.values)
+    state = model_store.set_app_state(body.sessionId, {chain_settings.STATE_KEY: json.dumps(values)}, replace=False)
+    if state is None:
+        raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
+    events_bus.publish(body.sessionId, "session.appState", {"keys": [chain_settings.STATE_KEY]})
+    return {"settings": chain_settings.table(values)}

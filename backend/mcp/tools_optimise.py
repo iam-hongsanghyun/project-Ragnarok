@@ -26,7 +26,7 @@ from .server import _EXPORT_ANN, _MUT, _RO, _needs_confirm, _preview, get_client
 
 @mcp.tool(
     annotations=_RO,
-    description="Installed solvers (capability flags) and every n.optimize / study option key accepted in submit_solve's options: transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, riskPreference (CVaR), iterativeExpansion, twoStage, nonLinearPowerFlowAfterOptimise, SCLOPF branchOutages, MGA directions, powerFlowConfig extras.",
+    description="Installed solvers (capability flags) and every n.optimize / study option key accepted in submit_solve's options: crossover, fixedLimitsAsBounds, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, riskPreference (CVaR), iterativeExpansion, twoStage, nonLinearPowerFlowAfterOptimise, SCLOPF branchOutages, MGA directions, powerFlowConfig extras.",
 )
 async def describe_optimise_options() -> Any:
     return await get_client().optimise_options()

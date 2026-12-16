@@ -1936,7 +1936,7 @@ async def get_project_template(dest: str | None = None, format: str = "xlsx") ->
 
 @mcp.tool(
     annotations=_RO,
-    description="Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning. Settings: windowStart/windowEnd (snapshot labels), carbonPrice, discountRate, loadShedding, loadSheddingCost, forceLp, dryRun, rolling, rollingWindowHours, rollingOverlapHours, rollingTerminalSoc, rollingWindowMode, rollingLookaheadDays, solverName (highs, tz-highs, ...), solverType, solverThreads, solveAcceptance, objectiveAutoScale, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, twoStage, riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions, queuePollSeconds, currencyCode, currencySymbol, enabledModules, dateFormat. These are what submit_solve, submit_scenario and submit_scenarios use where a run states nothing else.",
+    description="Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning. Settings: backend (pypsa or mago), windowStart/windowEnd (snapshot labels), carbonPrice, discountRate, loadShedding, loadSheddingCost, forceLp, dryRun, rolling, rollingWindowHours, rollingOverlapHours, rollingTerminalSoc, rollingWindowMode, rollingLookaheadDays, solverName (highs, tz-highs, ...), solverType, crossover (on, off, auto), solverThreads, solveAcceptance, objectiveAutoScale, fixedLimitsAsBounds, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, twoStage, riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions, queuePollSeconds, currencyCode, currencySymbol, enabledModules, dateFormat. These are what submit_solve, submit_scenario and submit_scenarios use where a run states nothing else.",
 )
 async def get_run_settings() -> Any:
     return await get_client().get_run_settings()
@@ -1950,6 +1950,16 @@ async def set_run_settings(values: dict[str, Any], confirm: bool = False) -> Any
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(f"Set {len(values)} run setting(s) of the working project.", {"values": values})
     return await get_client().set_run_settings(values)
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description="The working project's power market for the mago engine (backend = mago): returns its sheets RAGNAROK_MarketRules (rule, values, source) and RAGNAROK_MarketParameters (name, value, unit, source: price_floor, price_cap, ...). A sheet the project lacks or has empty is first written with assumed values (offer at cost, clear in merit order), their source starting with 'assumed'; rows already there are never changed. Read without writing: get_sheet_page. Change a rule or value: edit_sheet.",
+)
+async def ensure_market(confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Write the market sheets the working project lacks, with assumed values, and return the market.", {})
+    return await get_client().ensure_market()
 
 
 @mcp.tool(
@@ -2728,6 +2738,7 @@ declare_areas({
     "get_project_template": "files",
     "get_run_settings": "run",
     "set_run_settings": "run",
+    "ensure_market": "run",
     "export_workbook": "files",
     "import_result": "files",
     "get_server_info": "session",
@@ -2810,6 +2821,7 @@ from . import tools_policy_modules  # noqa: E402,F401
 from . import tools_operations_modules  # noqa: E402,F401
 from . import tools_ev_fleet  # noqa: E402,F401
 from . import tools_control_panel  # noqa: E402,F401
+from . import tools_chain  # noqa: E402,F401
 
 # Study index and reader (which reliability / market / company studies a solve carries; one study's result).
 from . import tools_studies  # noqa: E402,F401

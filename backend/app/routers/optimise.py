@@ -50,20 +50,21 @@ def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: lis
 register_options([
     RunOption(
         "options.rollingConfig.terminalSocPenalty", "number | null",
-        "Price of one MWh of terminal-SOC shortfall. null = auto: 2 x the highest generator marginal_cost "
-        "(above the replacement cost of the energy, so the last window refills when it can), floor 1.0. The penalty is a solver-side term only; reported costs are "
+        "Price of one MWh of terminal-SOC shortfall. null = auto: 2 x the highest generator cost (marginal_cost + carbon price, "
+        "load shedding left out), so the last window refills when it can, and at most 0.9 x discharge efficiency x the load-shedding cost, so it never sheds load to fill storage. The penalty is a solver-side term only; reported costs are "
         "recomputed from solved values and exclude it.",
         None, unit="currency/MWh", reader="backend/pypsa/rolling.py (auto_terminal_penalty)", source="api", group="rolling",
     ),
     _o("options.solverName", "string", "linopy solver (installed only; GET /api/optimise/options lists them). tz-highs is HiGHS loaded from the TZ-HiGHS build (faster HiPO; more memory); solverType and the other HiGHS settings apply to it. Follow-on studies (merchant, bid, asset swap, ESS) always re-solve on HiGHS.", "highs", source="ui"),
-    _o("options.solverOptions", "object", "Raw solver options passed verbatim, merged over the HiGHS solverThreads/solverType translation.", {}),
+    _o("options.solverOptions", "object", "Raw solver options passed verbatim, merged over the HiGHS solverThreads/solverType/crossover translation (a run_crossover here wins over options.crossover).", {}),
+    _o("options.crossover", "string", "HiGHS run_crossover after an interior-point solve (solverType ipm or hipo, solverName highs or tz-highs; no effect on simplex, PDLP or integer models). on: always, the solution is a vertex. off: skipped, faster on large models; dispatch and prices can be a mix between equally cheap optima, and a run note says so. auto (HiGHS 'choose'): only when interior point ends without proving optimality.", "on", allowed=["on", "off", "auto"], source="ui"),
     _o("options.transmissionLosses", "boolean | object", "Line/link losses: true = secants, or {mode: secants, atol, rtol, max_segments} / {mode: tangents, segments}. An int is read as tangents segments.", False, source="ui"),
     _o("options.linearizedUnitCommitment", "boolean", "Relax committable binaries (LP).", False, source="ui"),
     _o("options.committableBigM", "number", "Big-M for committable + extendable units.", None, unit="MW", source="ui"),
     _o("options.cycleBasisMethod", "string", "Cycle basis for Kirchhoff voltage law.", "bfs-refined", allowed=["bfs-refined", "paton"], source="ui"),
     _o("options.meshedThresholds", "number[]", "PyPSA meshed_thresholds.", None),
     _o("options.computeInfeasibilities", "boolean", "On an infeasible solve append the solver IIS to the error (Gurobi/Xpress/HiGHS); other solvers fall back to Ragnarok's diagnosis.", False, source="ui"),
-    _o("options.fixedLimitsAsBounds", "boolean", "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: about half the peak memory on a full-year model, same speed. mu_lower / mu_upper come from the reduced costs. Used by a single LP solve only; ignored with rolling, pathway, stochastic, SCLOPF, two-stage, iterative expansion and integer variables.", False, reader="backend/pypsa/fixed_limits.py"),
+    _o("options.fixedLimitsAsBounds", "boolean", "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: about half the peak memory on a full-year model, same speed. mu_lower / mu_upper come from the reduced costs. Used by a single LP solve only; ignored with rolling, pathway, stochastic, SCLOPF, two-stage, iterative expansion and integer variables.", False, reader="backend/pypsa/fixed_limits.py", source="ui"),
     _o("options.modelKwargs", "object", "linopy.Model kwargs (solver_dir, chunk).", {}),
     _o("options.logToConsole", "boolean", "Forward the solver log to the console.", None),
     _o("options.riskPreference", "object", "CVaR in stochastic mode: {alpha: 0<a<1, omega: 0..1} (n.set_risk_preference). 400 without stochasticConfig.", None, reader=_OO + ", " + _RES),
@@ -113,8 +114,10 @@ class _SessionBody(BaseModel):
 
 @router.get("/api/optimise/options")
 def optimise_options() -> dict[str, Any]:
-    """Installed solvers (with capability flags) and every ``n.optimize`` option key."""
-    return optimise_option_catalogue()
+    """Installed engines and solvers (with capability flags) and every ``n.optimize`` option key."""
+    from ..backends import available_backends
+
+    return {**optimise_option_catalogue(), "backends": available_backends()}
 
 
 class ExportLpRequest(_SessionBody):

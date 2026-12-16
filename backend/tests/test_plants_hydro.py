@@ -69,6 +69,7 @@ def _one_dam(**dam) -> dict:
     ({"reservoirM3": 1e5}, 44.0, 244.0),                               # only 100 of the first 144 can be kept
     ({"reservoirM3": 1e6, "endVolumeM3": 1e5}, 0.0, 188.0),            # 100 thousand m3 must still be there at the end
     ({"reservoirM3": 1e6, "startVolumeM3": 5e4, "endVolumeM3": 5e4}, 0.0, 288.0),
+    ({"reservoirM3": 1e6, "startVolumeM3": 5e4}, 50.0, 288.0),         # a blank end volume is free, in a rolling run too
     ({"reservoirM3": 1e6, "minReleaseM3s": 5.0}, 72.0, 216.0),         # 18 thousand m3/h in each cheap hour
     ({"reservoirM3": 1e6, "maxReleaseM3s": 15.0}, 72.0, 216.0),        # 54 at most in each dear hour, the rest earlier
 ])
@@ -138,6 +139,16 @@ def test_water_value_is_the_gas_price_times_the_energy_in_the_water() -> None:
     model["generators"][0]["p_nom"] = 3000.0
     plant = plant_results(bundle(model, run_pypsa(model, SCENARIO, {})))["plants"][0]
     assert_allclose(plant["dams"][0]["waterValuePerM3"], 50.0 * 1e-3, rtol=1e-6)        # 1 m3 = 1 kWh sold at 50 per MWh
+
+
+def test_a_turbine_is_not_read_as_a_battery_loss_in_a_rolling_run() -> None:
+    from backend.pypsa import rolling
+    from backend.pypsa.network import build_network
+
+    model = _one_dam(reservoirM3=1e6, startVolumeM3=1e5, energyPerWaterKwhM3=0.2)
+    network = build_network(model, SCENARIO, {})[0]
+    assert rolling._discharge_efficiency(network) == 1.0
+    assert rolling.terminal_soc_targets(network) == {"StorageUnit": {}, "Store": {}}
 
 
 def test_a_wrong_cascade_is_refused_with_the_dam_named() -> None:

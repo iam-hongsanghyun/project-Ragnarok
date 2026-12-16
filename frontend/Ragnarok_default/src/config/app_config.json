@@ -41,6 +41,7 @@
   "settings": {
     "storageKey": "project_ragnarok_settings",
     "defaults": {
+      "backend": "pypsa",
       "dateFormat": "auto",
       "solverThreads": 0,
       "solverType": "auto",

@@ -6,6 +6,15 @@ describe('advancedSolveToOptions', () => {
     expect(advancedSolveToOptions(undefined)).toEqual({});
     expect(advancedSolveToOptions({ solverName: 'highs', cycleBasisMethod: 'bfs-refined', transmissionLosses: false })).toEqual({});
   });
+  it('sends crossover only when it is not on', () => {
+    expect(advancedSolveToOptions({ crossover: 'on' })).toEqual({});
+    expect(advancedSolveToOptions({ crossover: 'off' })).toEqual({ crossover: 'off' });
+    expect(advancedSolveToOptions({ crossover: 'auto' })).toEqual({ crossover: 'auto' });
+  });
+  it('sends fixedLimitsAsBounds only when on', () => {
+    expect(advancedSolveToOptions({ fixedLimitsAsBounds: false })).toEqual({});
+    expect(advancedSolveToOptions({ fixedLimitsAsBounds: true })).toEqual({ fixedLimitsAsBounds: true });
+  });
   it('emits set keys and cleans piecewise entries', () => {
     expect(advancedSolveToOptions({
       solverName: 'gurobi', transmissionLosses: true, committableBigM: 5000,

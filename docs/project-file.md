@@ -93,7 +93,9 @@ PyPSA's default.
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
+| `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | The market the mago engine runs: its rules (`rule`, `values`, `source`) and its prices and tolerances (`name`, `value`, `unit`, `source`) |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |
+| `RAGNAROK_ChainPaths` | A plan that a rolling run follows: use of a limit, or level of a storage, over time (§8) |
 | `RAGNAROK_RunSettings` | How the run is solved, as `setting` / `value` rows (§8). Read on open and folded into `_app_state`; never stored as a sheet |
 
 The column contract of each module sheet lives with its module: see
@@ -223,6 +225,7 @@ settings; an exported workbook writes it back, so an edited workbook round-trips
 
 | Setting | Unit | Meaning |
 |---|---|---|
+| `backend` | pypsa/mago | The engine: cost optimisation, or a power market on mago |
 | `windowStart`, `windowEnd` | snapshot label | The snapshots the run solves (inclusive); blank = all |
 | `carbonPrice` | currency/tCO2 | Carbon price |
 | `discountRate` | fraction | Annualises overnight cost |
@@ -230,6 +233,8 @@ settings; an exported workbook writes it back, so an edited workbook round-trips
 | `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving |
 | `rolling`, `rollingWindowHours`, `rollingOverlapHours`, `rollingTerminalSoc` | true/false, h, h, true/false | Rolling horizon |
 | `solverName` | highs, tz-highs or another installed solver | Solver |
+| `crossover` | on/off/auto | Crossover after an interior-point solve (Settings → Solver) |
+| `fixedLimitsAsBounds` | true/false | Limits of fixed capacity as variable bounds, less solver memory (Settings → Solver) |
 | `transmissionLosses`, `linearizedUnitCommitment`, `committableBigM`, `cycleBasisMethod`, `computeInfeasibilities`, `twoStage` | true/false; MW; bfs-refined/paton | Settings → Solver → Advanced |
 | `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
 | `queuePollSeconds` | s | Queue screen refresh |
@@ -259,6 +264,26 @@ hours it sees, so the run never overspends and monthly windows reproduce the sin
 model's own whole-run limits (a CO2 `GlobalConstraint`, a carrier `operational_limit`, a generator's
 `e_sum_max` / `e_sum_min`) are tracked the same way instead of being applied in full to every window
 ([backend.md](./backend.md), *Period budgets*).
+
+**`RAGNAROK_ChainPaths`**: a plan for a rolling run, one row per point in time. A rolling window cannot see the rest of
+the year; the plan tells it how much of a limit to use, or how much energy to keep. A single solve does not use it.
+
+| Column | Meaning |
+|---|---|
+| `kind` | `yearly_limits` or `storage_level` |
+| `name` | The limit (a `RAGNAROK_PeriodBudgets` name, a global constraint, `<generator>-e_sum_max`, a custom energy constraint's label) or the storage unit / store |
+| `time` | Date-time. The plan is linear between rows and must reach the end of the run |
+| `value` | Use since the start of the limit's period (MWh or tCO2), or the stored energy (MWh) |
+| `unit` | Optional check: `MWh` or `tCO2` |
+| `price` | What one unit is worth (currency per MWh or tCO2), >= 0. Not needed for `hard` |
+| `method` | `target` (default): leaving the plan has a price. `hard`: never use more, or store less, than planned. `price`: only the price counts. One per name |
+| `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
+
+Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
+(`method`, `band`, `priceFloor`, `priceCapShare`). A run keeps the values it used in `options.chainSettings`. MCP:
+`get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
+
+The limit's own total stays hard with every method. The run notes say how far the run left each plan.
 
 ## 9. The template
 

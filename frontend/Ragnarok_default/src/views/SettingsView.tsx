@@ -335,6 +335,8 @@ export interface SettingsViewProps {
   solverType: SolverType;
   solveAcceptance: SolveAcceptance;
   objectiveAutoScale: boolean;
+  backend: string;
+  onBackendChange: (v: string) => void;
   advancedSolve?: AdvancedSolveOptions;
   onAdvancedSolveChange: (v: AdvancedSolveOptions) => void;
   queuePollSeconds: number;

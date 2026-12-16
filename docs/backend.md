@@ -121,10 +121,10 @@ backend/
       base.py            Backend Protocol + BackendError
       registry.py        register_backend / get_backend / available_backends
   mago/
-    adapter.py           MagoBackend - options.backend = "mago": the model as an agent-based market on mago
-    world.py             built network -> mago power-pack world tables (ids, owners, costs, profiles)
-    run.py               run on mago, map dispatch / price / flows / decisions back into the payload
-    defaults.json        magoConfig defaults (price cap and floor, markup, ...), each flagged an assumption
+    adapter.py           MagoBackend - options.backend = "mago": the project handed to mago's power pack, its run stored
+    project_run.py       the run's model and settings written as a project.db; the pack's run .db read back
+    market_sheets.py     RAGNAROK_MarketRules / RAGNAROK_MarketParameters written into a project that has none
+    market_defaults.json the rows it writes, each marked assumed
   pypsa/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
@@ -284,16 +284,26 @@ adapter instances.
 | `available_backends()` | Returns `[b.capabilities() for b in _BACKENDS.values()]`. |
 
 `PypsaBackend` (in `backend/pypsa/adapter.py`) is the reference adapter.
-`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is
-registered when the `mago` library is installed: it builds the network as for
-PyPSA, writes it as mago power-pack world tables (`backend/mago/world.py`),
-runs it as an agent-based market (offers at cost x (1 + markup), one exchange
-clearing in merit order at a uniform price, DC line flows reported, not
-enforced) and returns the market-simulation payload shape with `studyMode`
-`mago` and a `mago` block (units, companies, lines, decisions)
-(`backend/mago/run.py`). It refuses storage, stores, links and the LP run modes.
-Its settings (`options.magoConfig`: priceCap, priceFloor, markup,
-unassignedUnit, exchange) default from `backend/mago/defaults.json`.
+`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is a
+connector, registered when the `mago` library is installed. It writes the run's
+model and settings as a project file (`docs/project-file.md`), calls
+`power_project_run` of mago's power pack (`mago-ragnarok`), and returns the run
+file that comes back, which is stored like any run. It converts nothing: how a
+project is read as a power market, what is refused and how results are summed are
+the pack's (its `docs/ragnarok-db.md`). A project with something the pack does not
+run (pathways, unit commitment, custom constraints, ...) stops with every reason
+named; what it leaves out is in the run's notes.
+
+The market is in the project, in two sheets. `RAGNAROK_MarketRules` has a row a rule
+(`rule`, `values`: the sheet of the rule's values, `source`) and
+`RAGNAROK_MarketParameters` a row a value (`name`, `value`, `unit`, `source`:
+`price_floor`, `price_cap`, and `redispatch_tolerance` or `balance_tolerance`). The
+rules' names are the pack's. A project without them gets the rows of
+`market_defaults.json` (offer at cost, clear in merit order, 0 to 3000), each with a
+`source` that starts with `assumed`: when mago is chosen in Settings > Solver
+(`POST /api/session/market`; MCP `ensure_market`), set with `set_run_settings({backend: "mago"})`, or run.
+The engine is the setting `backend` of the project.
+
 Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
 
@@ -354,14 +364,14 @@ called unconditionally; their results gate the branching in stages 2 and 3.
 **Stage 3 — Solve.**
 One of three paths:
 
-- Rolling horizon: `network.optimize.optimize_with_rolling_horizon(horizon, overlap, ...)`.
+- Rolling horizon: `rolling.optimize_windows(network, windows, ...)`, one `network.optimize` per window (§7.2).
 - SCLOPF: `network.optimize.optimize_security_constrained(...)`.
 - All other cases (single-period, pathway, stochastic):
   `network.optimize(multi_investment_periods=pathway.enabled, ...)`.
 
 All paths pass `solver_name` (from `options.solverName`, default `highs`),
 `extra_functionality`, and `solver_options`. For HiGHS, `solver_options` come from
-`solverThreads` and `solverType`. `solverName = "tz-highs"` is HiGHS too, loaded from the TZ-HiGHS build in
+`solverThreads`, `solverType` and `crossover`. `solverName = "tz-highs"` is HiGHS too, loaded from the TZ-HiGHS build in
 `<venv>/tz-highs` (`backend/pypsa/tz_highs.py`): both builds import as `highspy`, so the run's worker process puts that folder
 first on `sys.path` before the first solve. For another solver only its thread key is mapped, and
 `options.solverOptions` is merged last (`backend/pypsa/optimise_options.py`).
@@ -918,6 +928,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 
 | Module package | Contents | Note |
 |---|---|---|
+| `chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
 | `reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill (`includeStorageUnits`); the `reserve` block | `options.reserveConfig` |
 | `constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
 | `stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
@@ -1226,20 +1237,25 @@ When pathway is enabled:
 
 **Module:** `backend/pypsa/rolling.py`
 
-**`RollingHorizonConfig`** — `enabled`, `horizon_snapshots` (default 168,
-clamped >= 1), `overlap_snapshots` (default 24, clamped >= 0), `step_snapshots`
-(derived as `max(1, horizon - overlap)`; not read from payload). Storage is
-always non-cyclic across windows (carried state); there is no terminal-state option.
+**`RollingHorizonConfig`** — windows of a fixed length (`window: "hours"`, `horizonHours` / `overlapHours`, or the
+older snapshot counts) or one per calendar month (`window: "month"`, `lookaheadDays`). `resolve_rolling` converts hours
+to snapshots with the run's weights.
 
-**`parse_rolling_config(raw) -> RollingHorizonConfig`**
+**`optimize_windows(n, windows)`** solves both kinds in one loop: each window starts from the storage level the previous
+one committed. It does what PyPSA's `optimize_with_rolling_horizon` does, with one difference: **it stops at the first
+window that has no solution.** Earlier windows are kept, the run note names the window, `runMeta.rolling.windows[].status`
+is `solved`, `failed` or `notSolved`, and the solve condition is `warning` (Strict acceptance rejects it). When the first
+window fails the run is an error.
 
-`step_snapshots` is always derived, never read from the payload.
+Refused with a 400 (nothing is switched off silently): capacity expansion, cyclic storage (step *Make non-cyclic for
+rolling*), and `maintainable` units, which PyPSA would put into maintenance once per window (step *Relax maintenance*).
+CO2 caps, `e_sum` limits and period budgets are tracked over the windows (`constraints/period_budgets.py`).
 
-When rolling is enabled, `run_pypsa` calls
-`network.optimize.optimize_with_rolling_horizon(horizon, overlap, ...)`.
-PyPSA's rolling-horizon helper does not return a status tuple; the run is
-treated as optimal unless an exception is raised. Rolling cannot be combined
-with stochastic or SCLOPF.
+**End of the run.** `terminalSoc` (default off) asks the last window to end with the starting storage level, at a
+penalty for every MWh short. The automatic penalty is `min(2 x dearest real cost, 0.9 x discharge efficiency x VOLL)`:
+above the cost of refilling, below the value of lost load (`auto_terminal_penalty`).
+
+Rolling cannot be combined with stochastic or SCLOPF.
 
 ### 7.3 Stochastic
 
@@ -1355,6 +1371,7 @@ readers are the functions that consume them.
 | Option | Effect | Reader |
 |---|---|---|
 | `solverName`, `solverOptions` | Installed linopy solver, or `tz-highs`; raw solver options merged last | `optimise_options.py` (`parse_optimise_options`), `tz_highs.py` |
+| `crossover` | `on` (default), `off` or `auto` -> HiGHS `run_crossover` = `on` / `off` / `choose`, for interior point (`ipm`, `hipo`). `solverOptions.run_crossover` wins. `off` and `auto` add a run note | `optimise_options.py` (`highs_run_crossover`, `crossover_note`) |
 | `transmissionLosses` | Line and link losses by secants or tangents | `optimise_options.py` |
 | `linearizedUnitCommitment` | Relaxes committable binaries to an LP | `optimise_options.py` |
 | `committableBigM` | Big-M for committable and extendable units | `optimise_options.py` |
@@ -1489,6 +1506,11 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   no storage / store / link carries an emitting carrier), an `operational_limit` on a generator-only carrier and a generator's finite
   `e_sum_max` / `e_sum_min` become whole-run budgets under the same rule and are removed from the PyPSA tables (said in the run notes). Other
   global constraints and capacity expansion are still refused under rolling.
+* **Custom constraints under rolling**: `carrier_max_gen`, `carrier_min_gen` and `max_load_shed` become whole-run budgets too
+  (`constraints/hooks.py`). DSL lines keep a flat share per window.
+* **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
+  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/pypsa/chain/paths.py`). Storage plans are added by
+  `backend/app/chain/hooks.py`.
 * **Refused** (400): pathway, stochastic, power-flow, contingency; a row that cannot be read.
 * **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
   linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a

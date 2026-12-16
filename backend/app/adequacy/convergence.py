@@ -105,11 +105,11 @@ import logging
 from typing import Any
 
 import numpy as np
-import pandas as pd
 import pypsa
 
 from backend.app.adequacy.adequacy import maintenance_available_pmax, StorageFleet, extract_storage_fleet, storage_dispatch
 from backend.app.adequacy.outage_mc import _is_variable_renewable, _per_member_metrics, _snapshot_label, sample_outage_masks
+from backend.app.adequacy.outage_rates import unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -414,6 +414,7 @@ def place_maintenance(
 def build_convergence(
     network: pypsa.Network,
     options: dict[str, Any] | None,
+    model: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Convergence-controlled outage MC + optional maintenance placement.
 
@@ -425,6 +426,7 @@ def build_convergence(
     Args:
         network: solved ``pypsa.Network``.
         options: run options; reads the ``convergenceConfig`` block.
+        model: the run's workbook rows, for the per-unit outage columns (:mod:`.outage_rates`).
 
     Returns:
         The ``"convergenceSampling"`` payload dict (see module docstring for
@@ -476,8 +478,6 @@ def build_convergence(
 
     thermal_names: list[str] = []
     thermal_cap_list: list[float] = []
-    thermal_for_list: list[float] = []
-    thermal_mttr_list: list[float] = []
     thermal_carrier_list: list[str] = []
 
     renewable_floor = np.zeros(T)
@@ -496,25 +496,14 @@ def build_convergence(
         thermal_names.append(name)
         thermal_cap_list.append(cap)
         thermal_carrier_list.append(carrier)
-        for_rate = for_fallback
-        if "forced_outage_rate" in gens.columns:
-            raw = gens.at[g, "forced_outage_rate"]
-            if pd.notna(raw) and float(raw) > 0:
-                for_rate = float(raw)
-        mttr = mttr_fallback
-        if "mean_time_to_repair" in gens.columns:
-            raw = gens.at[g, "mean_time_to_repair"]
-            if pd.notna(raw) and float(raw) > 0:
-                mttr = float(raw)
-        thermal_for_list.append(for_rate)
-        thermal_mttr_list.append(mttr)
 
     if not thermal_names:
         return None
 
     thermal_cap = np.asarray(thermal_cap_list, dtype=float)
-    for_rates = np.asarray(thermal_for_list, dtype=float)
-    mttr_hours = np.asarray(thermal_mttr_list, dtype=float)
+    for_rates, mttr_hours = unit_outage_rates(
+        network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
+    )
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
     load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()

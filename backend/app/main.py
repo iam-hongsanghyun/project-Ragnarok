@@ -1079,6 +1079,8 @@ from .routers import ev_fleet as _ev_fleet_router  # noqa: E402  (EV fleets: sma
 app.include_router(_ev_fleet_router.router)
 from .routers import control_panel as _control_panel_router  # noqa: E402
 app.include_router(_control_panel_router.router)
+from .routers import chain as _chain_router  # noqa: E402
+app.include_router(_chain_router.router)
 app.include_router(_plants_router.router)
 from .routers import screening as _screening_router  # noqa: E402  (statistical site pre-screen)
 app.include_router(_screening_router.router)
@@ -1279,6 +1281,10 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
     # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.
     data = module_hooks.run_submit(data)
+    if (data.get("options") or {}).get("backend") == "mago":
+        from backend.mago import market_sheets
+
+        data["model"] = {**data["model"], **market_sheets.missing(data["model"])}
     return RunPayload(**data)
 
 
@@ -1376,8 +1382,13 @@ async def enqueue_run(payload: RunPayload, staged: bool = False) -> dict[str, An
 
     # Snapshot the session model into the payload at submit time (see
     # _resolve_payload_model) so the queued run is immune to later edits.
+    from_session = bool(payload.sessionId) and payload.model is None
     payload = _resolve_payload_model(payload)
     _refuse_invalid_model(payload)
+    if from_session and (payload.options or {}).get("backend") == "mago":
+        from backend.mago import market_sheets
+
+        market_sheets.ensure(payload.sessionId)  # the project keeps the market this run uses
     item, position = _enqueue_payload(payload)
     if staged:
         item.status = "staged"

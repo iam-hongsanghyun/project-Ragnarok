@@ -1,0 +1,85 @@
+"""Chain module hooks (see :mod:`backend.app.module_hooks`): storage plans in a rolling run, and what became of every plan.
+
+Plans of limits are applied by the constraints module, which holds the limits (``constraints/period_budgets.py``).
+"""
+from __future__ import annotations
+
+import functools
+import math
+from collections.abc import Callable
+from typing import Any
+
+import pandas as pd
+from fastapi import HTTPException
+
+from backend.app import module_hooks as mh
+from backend.pypsa.chain import paths
+from backend.pypsa.rolling import operating_cost_range
+
+from . import settings as chain_settings
+
+MODULE = "chain"
+
+
+def _guard(ctx: mh.RunContext) -> None:
+    plans = paths.read_paths(ctx.model, settings=chain_settings.of_run(ctx.options))  # a malformed row is a 400 before anything is built
+    if plans and getattr(ctx.rolling, "enabled", False) and getattr(ctx.pathway, "enabled", False):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{paths.SHEET} holds plans, which cannot be followed in a multi-investment-period run. Clear the sheet or "
+            "run a single period.",
+        )
+
+
+def _storage_note(net: Any, rows: int, *, plan: paths.Path, component: str, ends: pd.DatetimeIndex) -> str:
+    level = net.storage_units_t.state_of_charge if component == "StorageUnit" else net.stores_t.e
+    return paths.deviation_note(plan, pd.Series(level[plan.name].to_numpy()[:rows], index=ends[:rows]), "MWh")
+
+
+def _how(plan: paths.Path) -> str:
+    return f"{plan.name} ({plan.method}{f', band {plan.band:g}' if plan.method == 'target' else ''})"
+
+
+def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
+    settings = chain_settings.of_run(ctx.options)
+    plans = paths.read_paths(ctx.model, settings=settings)
+    n = ctx.network
+    if not plans or n is None:
+        return None
+    if not getattr(ctx.rolling, "enabled", False):
+        ctx.notes.append(f"{paths.SHEET}: {len(plans)} plan(s) not used. They guide a rolling run; this run sees the whole period at once.")
+        return None
+    ends = paths.end_instants(n.snapshots)
+    _, voll = operating_cost_range(n)
+    storages: list[tuple[paths.Path, str, float]] = []
+    for plan in (p for p in plans if p.kind == paths.STORAGE):
+        component, eta = paths.storage_component(n, plan)
+        paths.check_covers(plan, ends[-1])
+        storages.append((plan, component, math.inf if voll is None else settings.price_cap_share * eta * voll))
+        ctx.state.setdefault("chain_path_notes", []).append(functools.partial(_storage_note, plan=plan, component=component, ends=ends))
+    ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(_how(p) for p in plans) + ".")
+    if not storages:
+        return None
+    n.meta[paths.META_STORAGE] = [p.name for p, _, _ in storages]
+
+    def contribute(net: Any, snapshots: Any) -> None:
+        for plan, component, cap in storages:
+            paths.apply_storage_path(net, plan, snapshots, component, cap)
+
+    return contribute
+
+
+def _report(ctx: mh.RunContext) -> dict[str, Any]:
+    """One run note per plan: where the run ended and how far it left the plan. Only rows that were solved count."""
+    makers = ctx.state.get("chain_path_notes")
+    rows = int((ctx.network.meta or {}).get("ragnarok_rolling_committed") or 0) if makers else 0
+    if rows:
+        ctx.notes.extend(make(ctx.network, rows) for make in makers)
+    return {}
+
+
+# The project's chain settings are written into the run's options, so a stored run shows the numbers it was solved with.
+mh.register("submit", "chain-settings", chain_settings.freeze, module=MODULE, order=55)
+mh.register("guard", "chain-paths-guard", _guard, module=MODULE, order=32)
+mh.register("constraints", "chain-paths", _prepare, module=MODULE, order=37)
+mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90)

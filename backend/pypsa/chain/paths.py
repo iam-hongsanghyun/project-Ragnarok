@@ -1,0 +1,336 @@
+r"""Follow a plan in a rolling run: yearly limits and storage levels as a path plus a price.
+
+A window of a rolling run cannot see the rest of the year. The sheet ``RAGNAROK_ChainPaths`` tells it: for a limit, how
+much of it the plan has used by each instant; for a storage, the level the plan holds; and what one unit is worth.
+
+================ =====================================================================================================
+``kind``         ``yearly_limits`` or ``storage_level``
+``name``         the limit (period-budget name, global constraint, ``<generator>-e_sum_max`` ...) or the storage unit / store
+``time``         an instant. The plan is linear between rows
+``value``        cumulative use since the start of the limit's period (MWh or tCO2), or the stored energy (MWh)
+``unit``         optional check: ``MWh`` or ``tCO2``
+``price``        what one unit is worth, >= 0 (currency per MWh or tCO2; an ``==`` limit may have a negative price, which
+                 means that using more has worth)
+``method``       ``target``, ``hard`` or ``price``; one per name. Blank = the module setting
+``band``         the price band of ``target`` (per unit); one per name. Blank = the module setting
+================ =====================================================================================================
+
+Algorithm:
+    For a ``<=`` limit with total :math:`B`, plan :math:`\hat A`, price :math:`\lambda` and band :math:`\delta`, in a
+    window that ends at :math:`e` with cumulative use :math:`u`:
+
+    $$ \min\ \dots + \lambda(1-\delta)\,(u - \hat A(e)) + 2\delta\lambda\,o, \qquad o \ge u - \hat A(e),\quad o \ge 0,\quad u \le B $$
+
+    ASCII: objective += lam*(1-d)*(u - A(e)) + 2*d*lam*o;  o >= u - A(e);  o >= 0;  u <= B
+
+    So a unit above the plan costs ``lam*(1+d)`` and a unit below it earns ``lam*(1-d)``. ``price`` is ``d = 0``;
+    ``hard`` is ``u <= A(e)`` with no price. ``u <= B`` always holds. A window that sees the end of the period has no
+    later use to save for, so only ``u <= B`` is left in it. A storage level and a ``>=`` limit are the mirror image: a
+    unit below the plan costs ``lam*(1+d)``, one above it earns ``lam*(1-d)``, and nothing at the end.
+
+    The prices guide the solve and are not costs: reported costs are computed from the dispatch.
+    They are capped so that following a plan is never worth shedding load (:func:`price_cap`).
+
+The method, the band, the price floor and the cap are the user's settings (:class:`Settings`), not constants.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, replace
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from fastapi import HTTPException
+
+from ..network.snapshots import parse_snapshot_labels
+from ..rolling import operating_cost_range
+
+SHEET = "RAGNAROK_ChainPaths"
+LIMIT = "yearly_limits"
+STORAGE = "storage_level"
+METHODS = ("target", "hard", "price")
+#: ``n.meta`` key: storages that follow a plan, left out of the rolling end-of-run target.
+META_STORAGE = "ragnarok_storage_paths"
+_RTOL = 1e-6
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The module's settings; a field's default is only the starting value a new project shows.
+
+    ``method`` / ``band`` apply to a path that does not state its own. ``price_floor``: cost of leaving a plan whose price
+    is 0 under ``target`` (currency per unit). ``price_cap_share``: highest price, as a share of what avoids load shedding.
+    """
+
+    method: str = "target"
+    band: float = 0.25
+    price_floor: float = 0.01
+    price_cap_share: float = 0.9
+
+
+@dataclass(frozen=True)
+class Path:
+    """One plan. ``times`` (ns since epoch, increasing), ``values`` and ``prices`` have one entry per row."""
+
+    kind: str
+    name: str
+    method: str
+    band: float
+    times: np.ndarray
+    values: np.ndarray
+    prices: np.ndarray
+    unit: str = ""
+    floor: float = Settings.price_floor
+
+    def value(self, at: pd.Timestamp) -> float:
+        return float(np.interp(_ns(at), self.times, self.values))
+
+    def price(self, at: pd.Timestamp) -> float:
+        return float(np.interp(_ns(at), self.times, self.prices))
+
+
+def _ns(at: Any) -> int:
+    return int(pd.Timestamp(at).as_unit("ns").value)
+
+
+def _blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, float) and math.isnan(value))
+
+
+def _bad(detail: str) -> HTTPException:
+    return HTTPException(status_code=400, detail=f"{SHEET}: {detail}")
+
+
+def _number(raw: Any, where: str) -> float:
+    try:
+        out = float(raw)
+    except (TypeError, ValueError):
+        out = math.nan
+    if not math.isfinite(out):
+        raise _bad(f"{where} {raw!r} is not a number.")
+    return out
+
+
+def read_paths(model: dict[str, Any] | None, kind: str | None = None, settings: Settings | None = None) -> list[Path]:
+    """The sheet's plans, optionally of one ``kind``. A row that cannot be read is a 400: a plan must not be half applied."""
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for i, row in enumerate((model or {}).get(SHEET) or []):
+        if not isinstance(row, dict) or all(_blank(v) for v in row.values()):
+            continue
+        row_kind = str(row.get("kind") or "").strip().lower()
+        if row_kind not in (LIMIT, STORAGE):
+            raise _bad(f"row {i + 1}: kind must be {LIMIT} or {STORAGE}, got {row.get('kind')!r}.")
+        if _blank(row.get("name")) or _blank(row.get("time")):
+            raise _bad(f"row {i + 1}: name and time are required.")
+        groups.setdefault((row_kind, str(row["name"]).strip()), []).append(row)
+    return [_path(k, name, rows, settings or Settings()) for (k, name), rows in groups.items() if kind in (None, k)]
+
+
+def _path(kind: str, name: str, rows: list[dict[str, Any]], settings: Settings) -> Path:
+    where = f"{kind} '{name}'"
+
+    def single(column: str, default: Any) -> Any:
+        stated = {str(r[column]).strip().lower() for r in rows if not _blank(r.get(column))}
+        if len(stated) > 1:
+            raise _bad(f"{where}: {column} must be the same in every row, got {', '.join(sorted(stated))}.")
+        return stated.pop() if stated else default
+
+    method = single("method", settings.method)
+    if method not in METHODS:
+        raise _bad(f"{where}: method must be one of {', '.join(METHODS)}, got {method!r}.")
+    band = _number(single("band", settings.band), f"{where}: band")
+    if not 0.0 <= band < 1.0:
+        raise _bad(f"{where}: band must satisfy 0 <= band < 1.")
+    try:
+        times = [_ns(t) for t in parse_snapshot_labels([str(r["time"]) for r in rows])]
+    except (ValueError, TypeError):
+        raise _bad(f"{where}: a time is not a date/time.") from None
+    if len(set(times)) != len(times):
+        raise _bad(f"{where}: a time appears twice.")
+    values = [_number(r.get("value"), f"{where}: value") for r in rows]
+    if method != "hard" and any(_blank(r.get("price")) for r in rows):
+        raise _bad(f"{where}: method {method} needs a price in every row. Use method hard for a plan without prices.")
+    prices = [0.0 if _blank(r.get("price")) else _number(r["price"], f"{where}: price") for r in rows]
+    order = np.argsort(times)
+    return Path(
+        kind=kind, name=name, method=method, floor=settings.price_floor, band=0.0 if method == "price" else band, unit=single("unit", ""),
+        times=np.asarray(times, dtype=np.int64)[order], values=np.asarray(values)[order], prices=np.asarray(prices)[order],
+    )
+
+
+# ── time ─────────────────────────────────────────────────────────────────────
+
+
+def end_instants(snapshots: pd.Index) -> pd.DatetimeIndex:
+    """The instant each snapshot ends: the next snapshot, and one more step after the last."""
+    times = pd.DatetimeIndex(snapshots)
+    step = times[-1] - times[-2] if len(times) > 1 else pd.Timedelta(hours=1)
+    return times[1:].append(pd.DatetimeIndex([times[-1] + step]))
+
+
+def window_end(n: Any, window: pd.Index) -> pd.Timestamp:
+    """The instant a window (with its look-ahead) ends."""
+    return end_instants(n.snapshots)[n.snapshots.get_loc(window[-1])]
+
+
+def check_covers(path: Path, end: pd.Timestamp) -> None:
+    """The plan must reach the end of what it plans; a shorter one would silently hold its last value."""
+    if path.times[-1] < _ns(end):
+        raise _bad(f"{path.kind} '{path.name}': the last row is {pd.Timestamp(int(path.times[-1]))}, before the end {end}.")
+
+
+def check_limit(path: Path, *, sense: str, total: float, start: pd.Timestamp, end: pd.Timestamp, unit: str) -> Path:
+    """``path`` fitted to its limit: use starts at 0 at ``start``, reaches ``end``, and stays within a ``<=`` total."""
+    where = f"{LIMIT} '{path.name}'"
+    if path.unit and path.unit != unit.lower():
+        raise _bad(f"{where}: unit {path.unit!r} does not fit this limit, which is in {unit}.")
+    if sense != "==" and (path.prices < 0).any():
+        raise _bad(f"{where}: price must be >= 0.")
+    check_covers(path, end)
+    tol = _RTOL * max(1.0, abs(total))
+    if sense == "<=" and path.values.max() > total + tol:
+        raise _bad(f"{where}: the plan uses {path.values.max():g} {unit}, above the limit of {total:g}.")
+    if path.times[0] > _ns(start):  # nothing is used before the period starts
+        return replace(
+            path, times=np.insert(path.times, 0, _ns(start)), values=np.insert(path.values, 0, 0.0),
+            prices=np.insert(path.prices, 0, path.prices[0]),
+        )
+    if abs(path.value(start)) > tol:
+        raise _bad(
+            f"{where}: the plan has already used {path.value(start):g} {unit} at {start}, where this run (or the limit's "
+            "period) starts. Give a plan that starts at 0 there."
+        )
+    return path
+
+
+# ── the rule ─────────────────────────────────────────────────────────────────
+
+
+def price_cap(n: Any, use_per_mwh: float = 1.0, share: float = Settings.price_cap_share) -> float:
+    r"""Highest price of a limit that is never worth shedding load.
+
+    $$ \bar\lambda = s\,\frac{VOLL - c_{max}}{a} $$
+    ASCII: cap = s * (VOLL - dearest operating cost) / a, with s the cap share (setting) and a the limit's use per MWh
+    (1 or tCO2/MWh). Infinite without load shedding.
+    """
+    dearest, voll = operating_cost_range(n)
+    if voll is None or use_per_mwh <= 0:
+        return math.inf
+    return share * max(0.0, voll - dearest) / use_per_mwh
+
+
+def _two_slopes(n: Any, amount: Any, target: float, below: float, above: float, name: str) -> None:
+    """Objective += ``below`` per unit of ``amount`` up to ``target`` and ``above`` past it (``above >= below``: convex)."""
+    m = n.model
+    if below:
+        m.objective.expression = m.objective.expression + below * amount
+    if above > below:
+        over = m.add_variables(lower=0.0, name=f"{name}-over")
+        m.add_constraints(amount - over <= target, name=name)
+        m.objective.expression = m.objective.expression + (above - below) * over
+
+
+def _prices(path: Path, price: float, cap: float) -> tuple[float, float]:
+    """``(price of leaving the plan on the bad side, reward on the good side)``."""
+    bad = price * (1.0 + path.band)
+    if path.band > 0:
+        bad = max(bad, path.floor)
+    return min(bad, cap), min(price * (1.0 - path.band), cap)
+
+
+def apply_limit_path(
+    n: Any, path: Path, use: Any, *, sense: str, total: float, used: float, end: pd.Timestamp, closes: bool, cap: float, name: str,
+) -> None:
+    """Add the rule of one limit to the window being built.
+
+    Args:
+        n: the network; ``n.model`` is the window's model.
+        path: the plan.
+        use: linopy expression of the window's use of the limit (MWh or tCO2).
+        sense: ``<=``, ``>=`` or ``==``.
+        total: the limit over its period.
+        used: use already committed before the window.
+        end: the instant the window ends.
+        closes: the window sees the end of the period (or of the run).
+        cap: highest price (:func:`price_cap`).
+        name: constraint name.
+    """
+    m, left, planned = n.model, total - used, path.value(end) - used
+    if closes:
+        if sense == "<=":
+            m.add_constraints(use <= max(min(left, planned) if path.method == "hard" else left, 0.0), name=name)
+        elif sense == ">=":
+            m.add_constraints(use >= left, name=name)
+        else:
+            m.add_constraints(use == left, name=name)
+        return
+    if path.method == "hard":
+        if sense == "<=":
+            m.add_constraints(use <= max(min(left, planned), 0.0), name=name)
+        elif sense == ">=":
+            m.add_constraints(use >= planned, name=name)
+        else:
+            m.add_constraints(use == planned, name=name)
+        return
+    if sense != ">=":
+        m.add_constraints(use <= max(left, 0.0), name=name)
+    price = path.price(end)
+    if sense == ">=" or price < 0:  # using more is what has worth
+        bad, good = _prices(path, abs(price), math.inf)
+        _two_slopes(n, use, planned, -bad, -good, f"{name}-path")
+    else:
+        bad, good = _prices(path, price, cap)
+        _two_slopes(n, use, planned, good, bad, f"{name}-path")
+
+
+def storage_component(n: Any, path: Path) -> tuple[str, float]:
+    """``(component, discharge efficiency)`` of a storage plan, or a 400 when it fits no storage."""
+    in_units, in_stores = path.name in n.storage_units.index, path.name in n.stores.index
+    where = f"{STORAGE} '{path.name}'"
+    if in_units and in_stores:
+        raise _bad(f"{where}: a storage unit and a store have this name. Rename one.")
+    if not in_units and not in_stores:
+        raise _bad(f"{where}: no storage unit or store has this name.")
+    if path.unit and path.unit != "mwh":
+        raise _bad(f"{where}: unit must be MWh.")
+    if (path.prices < 0).any():
+        raise _bad(f"{where}: price must be >= 0.")
+    if in_units:
+        row = n.storage_units.loc[path.name]
+        capacity, eta = float(row["p_nom"]) * float(row["max_hours"]), float(row["efficiency_dispatch"])
+    else:
+        capacity = float(n.stores.at[path.name, "e_nom"])
+        out = n.links.loc[n.links["bus0"] == n.stores.at[path.name, "bus"], "efficiency"].astype(float)
+        eta = float(out.max()) if len(out) else 1.0
+    if path.values.max() > capacity * (1 + _RTOL) + _RTOL:
+        raise _bad(f"{where}: the plan holds {path.values.max():g} MWh, above the capacity of {capacity:g} MWh.")
+    return ("StorageUnit" if in_units else "Store"), (eta if 0.0 < eta <= 1.0 else 1.0)
+
+
+def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap: float) -> None:
+    r"""Add the rule of one storage level at the end of the window (with its look-ahead).
+
+    ``cap``: highest price of a stored MWh, :math:`s\,\eta\,VOLL` with the cap share :math:`s` (what it saves when it avoids load shedding).
+    """
+    var = "StorageUnit-state_of_charge" if component == "StorageUnit" else "Store-e"
+    level = 1.0 * n.model[var].sel(snapshot=window[-1], name=path.name, drop=True)
+    end, name = window_end(n, window), f"chain_path-{component}-{path.name}"
+    if path.method == "hard":
+        n.model.add_constraints(level >= path.value(end), name=name)
+        return
+    bad, good = _prices(path, path.price(end), cap)
+    if window[-1] == n.snapshots[-1]:
+        good = 0.0  # energy left at the end of the run beyond the plan has no later use
+    _two_slopes(n, level, path.value(end), -bad, -good, name)
+
+
+def deviation_note(path: Path, actual: pd.Series, unit: str) -> str:
+    """How far a solved run left the plan. ``actual``: cumulative use or level, indexed by the instant it holds at."""
+    diff = actual - np.interp(pd.DatetimeIndex(actual.index).as_unit("ns").asi8, path.times, path.values)
+    what = "limit" if path.kind == LIMIT else "storage"
+    return (
+        f"Plan for {what} '{path.name}' ({path.method}): ends at {actual.iloc[-1]:,.6g} {unit}, planned "
+        f"{path.value(actual.index[-1]):,.6g}; most above the plan {max(0.0, float(diff.max())):,.6g} ({diff.idxmax()}), "
+        f"most below {max(0.0, -float(diff.min())):,.6g} ({diff.idxmin()})."
+    )

@@ -1,0 +1,52 @@
+/** The Crossover and Fixed limits as bounds controls. Crossover: on unless the project says otherwise, and an edit keeps the other advanced settings. */
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
+import { SolverSection } from './Solver';
+import { click, mount, type Mounted } from '../../shared/testing/dom';
+
+const noop = () => undefined;
+let mounted: Mounted | null = null;
+const realFetch = global.fetch;
+beforeEach(() => { global.fetch = jest.fn(async () => ({ ok: false })) as unknown as typeof fetch; });
+afterEach(async () => { await mounted?.unmount(); mounted = null; global.fetch = realFetch; });
+
+const section = (advancedSolve: AdvancedSolveOptions | undefined, onChange: (v: AdvancedSolveOptions) => void) => (
+  <SolverSection
+    backend="pypsa" onBackendChange={noop}
+    solverThreads={0} solverType="hipo" solveAcceptance="lenient" objectiveAutoScale queuePollSeconds={2}
+    advancedSolve={advancedSolve} onAdvancedSolveChange={onChange} onSolverThreadsChange={noop} onSolverTypeChange={noop}
+    onSolveAcceptanceChange={noop} onObjectiveAutoScaleChange={noop} onQueuePollSecondsChange={noop}
+  />
+);
+const buttons = (group = 'Crossover') => Array.from(mounted!.container.querySelectorAll<HTMLButtonElement>(`[aria-label="${group}"] button`));
+const pressed = (group?: string) => buttons(group).filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+
+describe('SolverSection crossover', () => {
+  it('shows On when unset and stores Off beside the other advanced settings', async () => {
+    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    mounted = await mount(section({ solverName: 'tz-highs' }, onChange));
+    expect(pressed()).toEqual(['On']);
+    await click(buttons()[1]);
+    expect(onChange).toHaveBeenLastCalledWith({ solverName: 'tz-highs', crossover: 'off' });
+  });
+  it('shows the stored value', async () => {
+    mounted = await mount(section({ crossover: 'auto' }, noop));
+    expect(pressed()).toEqual(['Auto']);
+  });
+});
+
+describe('SolverSection fixed limits as bounds', () => {
+  const GROUP = 'Fixed limits as bounds';
+  it('is off when unset and stores On beside the other advanced settings', async () => {
+    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    mounted = await mount(section({ crossover: 'off' }, onChange));
+    expect(pressed(GROUP)).toEqual(['Off']);
+    await click(buttons(GROUP)[1]);
+    expect(onChange).toHaveBeenLastCalledWith({ crossover: 'off', fixedLimitsAsBounds: true });
+  });
+  it('shows the stored value', async () => {
+    mounted = await mount(section({ fixedLimitsAsBounds: true }, noop));
+    expect(pressed(GROUP)).toEqual(['On']);
+  });
+});

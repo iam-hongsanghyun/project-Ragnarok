@@ -768,8 +768,10 @@ Settings for the optimisation step.
 |---|---|---|---|
 | Threads | auto, 1, 2, 4, 8 | auto | `auto` lets HiGHS use all available cores. Concurrent queued solves share the cores. |
 | Method | Auto, Simplex, IPM, PDLP, HiPO | Auto | HiGHS's LP method. `Auto` lets HiGHS choose. HiPO falls back to IPM where the HiGHS build lacks it. Method does not apply to MIP or unit-commitment runs. |
+| Crossover | On, Off, Auto | On | The step after an interior-point solve (IPM / HiPO, on HiGHS and TZ-HiGHS) that moves the solution to a vertex. It does nothing for simplex. Off skips it: faster on large models, but dispatch and prices can be a mix between equally cheap optima. Auto runs it only when interior point ends without proving optimality. With Off or Auto, the run's notes say the solution is not a vertex solution. |
 | Solution acceptance | Lenient, Strict | Lenient | What counts as a successful solve. Lenient accepts any solution the solver toolchain validated, including interior-point (IPM / HiPO) runs that finish without crossover. Strict requires an optimal vertex solution. |
 | Auto-scale objective | Off, On | On | Scales the objective before the solve. It can speed up simplex. |
+| Fixed limits as bounds | Off, On | Off | Saves solver memory on large models: the output limits of units with a fixed capacity go to HiGHS as simple bounds instead of separate constraints. On one full-year model peak memory fell from 19.2 to 10.7 GB with the same results; the solve is not faster. Where several solutions cost the same, the solver may return a different one. Applies to a single LP solve; rolling, pathway, stochastic, N-1, two-stage, iterative expansion and unit-commitment (integer) runs ignore it. |
 
 **Advanced (n.optimize)** is collapsed by default. It holds:
 

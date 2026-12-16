@@ -35,6 +35,8 @@ class Spec:
 
 
 SPECS: tuple[Spec, ...] = (
+    Spec("backend", "choice", "", "pypsa", "Engine: pypsa (cost optimisation) or mago (agent-based power market; its rules are the sheets "
+         "RAGNAROK_MarketRules and RAGNAROK_MarketParameters, written with assumed values when the project has none).", ("pypsa", "mago")),
     Spec("windowStart", "snapshot", "snapshot label", None,
          "First snapshot the run solves (a label from the snapshots sheet). Blank = the first snapshot."),
     Spec("windowEnd", "snapshot", "snapshot label", None,
@@ -56,10 +58,18 @@ SPECS: tuple[Spec, ...] = (
     Spec("solverType", "choice", "", "auto", "HiGHS method.", ("auto", "simplex", "ipm", "pdlp", "hipo")),
     Spec("solverName", "text", "", "highs",
          "Solver: highs, tz-highs (HiGHS with a faster HiPO) or another installed one (describe_optimise_options lists them)."),
+    Spec("crossover", "choice", "", "on",
+         "HiGHS / TZ-HiGHS crossover after an interior-point solve (solverType ipm or hipo; no effect on simplex). on = always, "
+         "ends on a vertex solution; off = skipped, faster on large models, dispatch and prices can be a mix between equally "
+         "cheap optima; auto = only when interior point ends without proving optimality.", ("on", "off", "auto")),
     Spec("solverThreads", "number", "threads", 0, "Solver threads; 0 = let HiGHS decide."),
     Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
          ("lenient", "strict")),
     Spec("objectiveAutoScale", "bool", "true/false", False, "Let HiGHS auto-scale a wide-ranging objective."),
+    Spec("fixedLimitsAsBounds", "bool", "true/false", False,
+         "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: less solver memory "
+         "on large models (19.2 -> 10.7 GB on one full-year model), no speed gain; where several optima cost the same it may "
+         "return another one. Single LP solve only; other runs ignore it."),
     Spec("transmissionLosses", "bool", "true/false", False, "Approximate line / link losses (adds constraints per branch)."),
     Spec("linearizedUnitCommitment", "bool", "true/false", False, "Relax committable binaries to an LP."),
     Spec("committableBigM", "number", "MW", None, "Big-M for units both committable and extendable; 0 = PyPSA's default."),
@@ -86,14 +96,15 @@ BY_KEY = {s.key: s for s in SPECS}
 
 # Settings-object fields (the rest are run controls).
 _SETTINGS_FIELDS = {
+    "backend": "backend",
     "discountRate": "discountRate", "loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost",
     "solverType": "solverType", "solverThreads": "solverThreads", "solveAcceptance": "solveAcceptance",
     "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
     "enabledModules": "enabledModules", "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
 }
 # Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
-_ADVANCED_FIELDS = (
-    "solverName", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
+ADVANCED_FIELDS = (
+    "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions",
 )
 _OBJECT_KEYS: dict[str, frozenset[str]] = {
@@ -224,7 +235,7 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     out: dict[str, Any] = {}
     for spec in SPECS:
         k = spec.key
-        if k in _ADVANCED_FIELDS:
+        if k in ADVANCED_FIELDS:
             out[k] = advanced.get(k)
         elif k in _SETTINGS_FIELDS:
             out[k] = settings.get(_SETTINGS_FIELDS[k])
@@ -270,7 +281,7 @@ def apply(
     for k, v in clean.items():
         if v is None:
             continue
-        if k in _ADVANCED_FIELDS:
+        if k in ADVANCED_FIELDS:
             advanced = dict(settings.get("advancedSolve") or {}) if isinstance(settings.get("advancedSolve"), dict) else {}
             if v in ({}, [], 0):  # off: the screen keeps an unset option out of the settings
                 advanced.pop(k, None)
@@ -414,7 +425,7 @@ _SCENARIO_OPTION_KEYS = (
     "assetSwapConfig", "essConfig", "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig",
     "carbonPriceSchedule",
 )
-_SETTINGS_OPTION_KEYS = ("solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "currencySymbol",
+_SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "currencySymbol",
                          "dateFormat")
 
 
@@ -426,7 +437,9 @@ def advanced_options(adv: Any) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if adv.get("solverName") and adv["solverName"] != "highs":
         out["solverName"] = adv["solverName"]
-    for k in ("transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
+    if adv.get("crossover") and adv["crossover"] != "on":
+        out["crossover"] = adv["crossover"]
+    for k in ("fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
         if adv.get(k):
             out[k] = True
     if (adv.get("committableBigM") or 0) > 0:

@@ -1646,6 +1646,7 @@ function AppInner() {
       solveAcceptance: settings.solveAcceptance,
       objectiveAutoScale: settings.objectiveAutoScale,
       advancedSolve: settings.advancedSolve,
+      backend: settings.backend,
       currencySymbol: settings.currencySymbol,
     },
     dslToSpecs(customDsl),
@@ -3790,6 +3791,7 @@ function AppInner() {
         solverThreads: settings.solverThreads, solverType: settings.solverType,
         solveAcceptance: settings.solveAcceptance, objectiveAutoScale: settings.objectiveAutoScale,
         advancedSolve: settings.advancedSolve,
+        backend: settings.backend,
         currencySymbol: settings.currencySymbol,
       };
       // Ensure every run in the batch gets a DISTINCT run name. The run name is
@@ -3825,7 +3827,7 @@ function AppInner() {
     } finally {
       setBatchBusy(false);
     }
-  }, [scenarioCatalog.scenarios, activeScenario, constraints, customDsl, model, prepareModelForBackend, handleSetQueueConcurrency, queueCpuCount, filename, settings.dateFormat, settings.solverThreads, settings.solverType, settings.solveAcceptance, settings.objectiveAutoScale, settings.advancedSolve, settings.currencySymbol, refreshQueue, showToast]);
+  }, [scenarioCatalog.scenarios, activeScenario, constraints, customDsl, model, prepareModelForBackend, handleSetQueueConcurrency, queueCpuCount, filename, settings.dateFormat, settings.solverThreads, settings.solverType, settings.solveAcceptance, settings.objectiveAutoScale, settings.advancedSolve, settings.currencySymbol, settings.backend, refreshQueue, showToast]);
 
   const handleRunModel = async (staged = false) => {
     const snapshotCount = snapshotEnd - snapshotStart;
@@ -3893,6 +3895,7 @@ function AppInner() {
         solveAcceptance: settings.solveAcceptance,
         objectiveAutoScale: settings.objectiveAutoScale,
         advancedSolve: settings.advancedSolve,
+        backend: settings.backend,
         currencySymbol: settings.currencySymbol,
       },
       constraintSpecs,
@@ -3988,7 +3991,7 @@ function AppInner() {
         {
           scenarioLabel: activeScenario?.label ?? null, filename, dateFormat: settings.dateFormat,
           solverThreads: settings.solverThreads, solverType: settings.solverType, solveAcceptance: settings.solveAcceptance,
-          objectiveAutoScale: settings.objectiveAutoScale, advancedSolve: settings.advancedSolve, currencySymbol: settings.currencySymbol,
+          objectiveAutoScale: settings.objectiveAutoScale, advancedSolve: settings.advancedSolve, currencySymbol: settings.currencySymbol, backend: settings.backend,
         },
         constraintSpecs,
       );
@@ -4351,6 +4354,8 @@ function AppInner() {
               solverType={settings.solverType}
               solveAcceptance={settings.solveAcceptance}
               objectiveAutoScale={settings.objectiveAutoScale}
+              backend={settings.backend}
+              onBackendChange={(v) => updateSettings({ backend: v })}
               advancedSolve={settings.advancedSolve}
               onAdvancedSolveChange={(v) => updateSettings({ advancedSolve: v })}
               queuePollSeconds={settings.queuePollSeconds}

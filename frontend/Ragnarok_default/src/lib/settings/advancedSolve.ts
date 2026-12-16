@@ -73,8 +73,15 @@ export const DEFAULT_COFIRING: CofiringOptions = {
   enabled: true, plants: [], minShare: null, maxShare: null, unit: 'energy', scope: 'hourly', perPlant: {},
 };
 
+/** HiGHS crossover after an interior-point solve (`run_crossover`: auto = `choose`). */
+export type CrossoverMode = 'on' | 'off' | 'auto';
+
 export interface AdvancedSolveOptions {
   solverName?: string;
+  /** Undefined = on. */
+  crossover?: CrossoverMode;
+  /** Limits of fixed capacity go to HiGHS as variable bounds (less solver memory); undefined = off. */
+  fixedLimitsAsBounds?: boolean;
   transmissionLosses?: boolean;
   linearizedUnitCommitment?: boolean;
   committableBigM?: number;
@@ -120,6 +127,8 @@ export function advancedSolveToOptions(adv?: AdvancedSolveOptions): Record<strin
   const out: Record<string, unknown> = {};
   if (!adv) return out;
   if (adv.solverName && adv.solverName !== 'highs') out.solverName = adv.solverName;
+  if (adv.crossover && adv.crossover !== 'on') out.crossover = adv.crossover;
+  if (adv.fixedLimitsAsBounds) out.fixedLimitsAsBounds = true;
   if (adv.transmissionLosses) out.transmissionLosses = true;
   if (adv.linearizedUnitCommitment) out.linearizedUnitCommitment = true;
   if (adv.committableBigM && adv.committableBigM > 0) out.committableBigM = adv.committableBigM;
