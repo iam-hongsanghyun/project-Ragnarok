@@ -237,6 +237,20 @@ AUTO_PENALTY_FACTOR = 2.0
 AUTO_PENALTY_SHED_SHARE = 0.9
 
 
+def _energy_stores(network: Any) -> Any:
+    """The stores that hold energy: a hydro cascade's reservoir counts water (thousand m3), so no price per MWh applies to it.
+
+    Its end is the user's own "volume at the end" (:mod:`backend.app.plants.hydro_solve`).
+    """
+    from .network.load_shedding import energy_buses
+
+    stores, buses = getattr(network, "stores", None), getattr(network, "buses", None)
+    if stores is None or not len(stores) or buses is None or "bus" not in stores.columns:
+        return stores
+    water = set(buses.index) - set(energy_buses(network))
+    return stores[~stores["bus"].isin(water)]
+
+
 def _discharge_efficiency(network: Any) -> float:
     """The lowest share of a stored MWh that reaches the load: storage units' ``efficiency_dispatch`` and the
     efficiency of links leaving a store's bus. 1.0 without storage; values outside (0, 1] are ignored."""
@@ -244,7 +258,7 @@ def _discharge_efficiency(network: Any) -> float:
     units = getattr(network, "storage_units", None)
     if units is not None and len(units) and "efficiency_dispatch" in units.columns:
         values += [float(v) for v in units["efficiency_dispatch"]]
-    stores, links = getattr(network, "stores", None), getattr(network, "links", None)
+    stores, links = _energy_stores(network), getattr(network, "links", None)
     if stores is not None and len(stores) and links is not None and len(links) and "efficiency" in links.columns:
         values += [float(v) for v in links.loc[links["bus0"].isin(set(stores["bus"])), "efficiency"]]
     return min([v for v in values if 0.0 < v <= 1.0], default=1.0)
@@ -305,7 +319,7 @@ def terminal_soc_targets(network: Any) -> dict[str, dict[str, float]]:
 
     Rolling horizon overwrites ``state_of_charge_initial`` / ``e_initial`` with the previous
     window's end state, so the horizon-start values must be read up front. A storage that follows a
-    plan (``RAGNAROK_ChainPaths``) is left out: the plan also says how it ends.
+    plan (``RAGNAROK_ChainPaths``) is left out: the plan also says how it ends. So is a water reservoir (:func:`_energy_stores`).
     """
     meta = getattr(network, "meta", None)
     planned = set(meta.get("ragnarok_storage_paths") or []) if isinstance(meta, dict) else set()
@@ -313,7 +327,7 @@ def terminal_soc_targets(network: Any) -> dict[str, dict[str, float]]:
     su = getattr(network, "storage_units", None)
     if su is not None and len(su) and "state_of_charge_initial" in su.columns:
         out["StorageUnit"] = {str(k): float(v) for k, v in su["state_of_charge_initial"].items() if v and v > 0 and k not in planned}
-    st = getattr(network, "stores", None)
+    st = _energy_stores(network)
     if st is not None and len(st) and "e_initial" in st.columns:
         out["Store"] = {str(k): float(v) for k, v in st["e_initial"].items() if v and v > 0 and k not in planned}
     return out

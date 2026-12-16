@@ -12,6 +12,7 @@ MCP call are the same object.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from pypsa.costs import annuity as _pypsa_annuity
@@ -481,7 +482,7 @@ def composite_row(registry: dict[str, Any]) -> dict[str, Any]:
 
 def _parse_cell(raw: Any, kind: str) -> Any:
     """A sheet cell as a spec value (None = blank): numbers parsed, bool from true/false/1/0, a list from a comma list."""
-    if raw is None or (isinstance(raw, float) and raw != raw) or str(raw).strip() == "":
+    if raw is None or (isinstance(raw, float) and math.isnan(raw)) or str(raw).strip() == "":
         return [] if kind == "list" else None
     if kind == "number":
         try:
@@ -548,9 +549,7 @@ def sync_composites(model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     Returns ``{plantIds, patches, added, change}``; ``change`` is None when no row differs. ``added`` = composites of an older workbook that
     had no sheet row yet: their row is written (the migration; nothing is re-derived for them).
     """
-    from .registry import apply_change
-
-    from .registry import registry_map
+    from .registry import apply_change, registry_map
 
     patches = sheet_patches(model)
     have = {str(r.get("name")) for r in model.get(COMPOSITES_SHEET) or []}
@@ -627,7 +626,8 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
 
 def detach_change(model: dict[str, list[dict[str, Any]]], plant_id: str) -> dict[str, Any]:
     """Turn composite ``plant_id`` into plain rows: its children keep every value but lose the owner tag; the registry and sheet rows go."""
-    from .registry import REGISTRY_SHEET as REG, plant_rows
+    from .registry import REGISTRY_SHEET as REG
+    from .registry import plant_rows
 
     rows = plant_rows(model, plant_id)
     if not rows:
