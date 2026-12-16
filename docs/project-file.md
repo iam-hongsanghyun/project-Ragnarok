@@ -297,7 +297,7 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
-(`method`, `band`, `priceFloor`, `priceCapShare`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for building to a reliability target `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`, `creditSteps`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
+(`method`, `band`, `priceFloor`, `priceCapShare`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outagePick`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for building to a reliability target `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`, `creditSteps`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
 used in `options.chainSettings`. MCP:
 `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
 

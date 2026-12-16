@@ -219,10 +219,10 @@ def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(tools_chain, "get_client", Direct)
 
     async def go() -> None:
-        assert (await tools_chain.preview_chain(options=dict(BASE)))["outages"] == {"mode": "off", "samples": 10.0, "seed": 42.0, "units": []}
+        assert (await tools_chain.preview_chain(options=dict(BASE)))["outages"] == {"mode": "off", "samples": 10.0, "pick": "first", "seed": 42.0, "units": []}
         await tools_chain.set_chain_settings({"outages": "samples", "outageSamples": 2, "defaultOutageRate": 0.1}, confirm=True)
         shown = {s["key"]: s["value"] for s in (await tools_chain.get_chain_paths())["settings"] if s["group"] == "outages"}
-        assert shown == {"outages": "samples", "outageSamples": 2, "outageSeed": 42, "defaultOutageRate": 0.1, "defaultRepairHours": 48, "largeUnitWarnPct": 10}
+        assert shown == {"outages": "samples", "outageSamples": 2, "outagePick": "first", "outageSeed": 42, "defaultOutageRate": 0.1, "defaultRepairHours": 48, "largeUnitWarnPct": 10}
         seen = (await tools_chain.preview_chain(options=dict(BASE)))["outages"]
         assert seen["samples"] == 2 and seen["units"][0] == {"component": "generators", "name": "D", "rate": 0.1, "repairHours": 48.0, "units": 1}
 

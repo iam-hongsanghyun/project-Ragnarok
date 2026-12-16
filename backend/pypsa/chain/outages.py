@@ -92,18 +92,11 @@ def _stream(seed: int, sample: int, component: str, name: str) -> np.random.Gene
     return np.random.default_rng([seed, sample, *(int(w) for w in words)])
 
 
-def draw(units: list[Unit], times: pd.DatetimeIndex, *, seed: int, sample: int) -> list[dict[str, Any]]:
-    """Outage events of one sample as rows of the sheet, one per event.
-
-    Args:
-        units: what can fail.
-        times: the snapshots of the run.
-        seed: the user's seed, 0 or above.
-        sample: number of the sample, from 1.
-    """
+def _states(units: list[Unit], times: pd.DatetimeIndex, seed: int, sample: int) -> tuple[list[Unit], np.ndarray]:
+    """``(owner, out)``: for each single unit its row of the model, and ``(units, steps)`` whether it is out."""
     failing = [u for u in units if u.rate > 0]
     if not failing or not len(times):
-        return []
+        return [], np.zeros((0, len(times)), dtype=bool)
     start, end = ms.spans(times)
     hours = np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
     owner = [u for u in failing for _ in range(u.count)]
@@ -114,6 +107,37 @@ def draw(units: list[Unit], times: pd.DatetimeIndex, *, seed: int, sample: int) 
     out[:, 0] = chance[:, 0] < rates  # in the long-run state from the start
     for t in range(1, len(times)):
         out[:, t] = np.where(out[:, t - 1], chance[:, t] >= repair[:, t], chance[:, t] < fail[:, t])
+    return owner, out
+
+
+def shares_out(units: list[Unit], times: pd.DatetimeIndex, *, seed: int, sample: int) -> dict[tuple[str, str], np.ndarray]:
+    """Share of each row that is out in one sample, ``(component, name) -> (T,)`` per unit: the events of :func:`draw` on the snapshots.
+
+    Args:
+        units: what can fail.
+        times: the snapshots of the run.
+        seed: the user's seed, 0 or above.
+        sample: number of the sample, from 1.
+    """
+    shares: dict[tuple[str, str], np.ndarray] = {}
+    for u, line in zip(*_states(units, times, seed, sample)):
+        shares[u.component, u.name] = shares.get((u.component, u.name), 0.0) + line / u.count
+    return shares
+
+
+def draw(units: list[Unit], times: pd.DatetimeIndex, *, seed: int, sample: int) -> list[dict[str, Any]]:
+    """Outage events of one sample as rows of the sheet, one per event.
+
+    Args:
+        units: what can fail.
+        times: the snapshots of the run.
+        seed: the user's seed, 0 or above.
+        sample: number of the sample, from 1.
+    """
+    owner, out = _states(units, times, seed, sample)
+    if not owner:
+        return []
+    start, end = ms.spans(times)
     rows = []
     for u, line in zip(owner, out):
         edge = np.diff(np.concatenate(([0], line.astype(int), [0])))

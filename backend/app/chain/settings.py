@@ -92,6 +92,11 @@ SPECS: tuple[Spec, ...] = (
     Spec("outageSamples", "outage_samples", "ST runs", "Number of outage samples",
          "Each sample is one more ST run, one after the other. More samples narrow the standard error, which falls with the square root of their number. "
          "One sample is an example, not an average.", low=1.0, group="outages", whole=True),
+    Spec("outagePick", "outage_pick", "", "Which outage samples ST solves",
+         "first: the first ones drawn. middle, groups: PASA draws more of them (loleSamples), ranks them by unserved energy and then by the smallest "
+         "reserve margin, with the system as one bus, and cuts the ranking into as many equal groups as ST has runs. middle: the sample in the middle "
+         "of each group; with one run, the middle of the ranking. groups: one at random from each group, which keeps the mean fair.",
+         choices=("first", "middle", "groups"), group="outages"),
     Spec("outageSeed", "outage_seed", "", "Random seed of the outages",
          "The same seed gives the same outages, sample by sample. Another seed gives other samples.", group="outages", whole=True),
     Spec("defaultOutageRate", "default_outage_rate", "share of time", "Outage rate of a generator that states none",
@@ -107,7 +112,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("loleTarget", "lole_target", "h per year", "Reliability target (LOLE)",
          "Hours per year in which load may exceed the available power, on average over the outage samples. Lower = more capacity.", high=8760.0, group="loop"),
     Spec("loleSamples", "lole_samples", "samples", "Outage samples of PASA",
-         "Samples on which LOLE is measured. No dispatch is solved for them. More samples narrow the standard error.", low=1.0, group="loop", whole=True),
+         "Samples on which LOLE is measured, and how many PASA ranks for ST (outagePick). No dispatch is solved for them. More samples narrow the standard error.", low=1.0, group="loop", whole=True),
     Spec("loleSeed", "lole_seed", "", "Random seed of these samples",
          "The same seed gives the same outages in every pass. Another seed shows how far the result depends on the draw.", group="loop", whole=True),
     Spec("maxRounds", "max_rounds", "LT runs", "Most times LT is solved again",

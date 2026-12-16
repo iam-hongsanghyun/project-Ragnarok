@@ -73,7 +73,8 @@ class Settings:
     (``rule`` or ``exact``) and ``place_seconds``, the longest time one exact solve may take (s).
 
     For forced outages: ``outages`` (``off``, ``average`` or ``samples``), ``outage_samples`` ST runs with outages drawn from
-    ``outage_seed``, ``default_outage_rate`` (share of time) and ``default_repair_hours`` (h) of a unit that states none, and
+    ``outage_seed``, ``outage_pick``, which samples those are (``first``, or chosen by PASA's ranking: ``middle`` or ``groups``),
+    ``default_outage_rate`` (share of time) and ``default_repair_hours`` (h) of a unit that states none, and
     ``large_unit_warn_pct``, the size of one unit that gets a warning (% of peak load).
 
     For the LT and PASA loop: ``adequacy_loop`` (``off`` or ``on``), ``lole_target`` (h per year), ``lole_samples`` and ``lole_seed`` of the
@@ -97,6 +98,7 @@ class Settings:
     place_seconds: float = 60.0
     outages: str = "off"
     outage_samples: float = 10.0
+    outage_pick: str = "first"
     outage_seed: float = 42.0
     default_outage_rate: float = 0.05
     default_repair_hours: float = 48.0
