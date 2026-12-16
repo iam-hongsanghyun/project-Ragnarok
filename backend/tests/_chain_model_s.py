@@ -2,10 +2,12 @@
 
 One full solve takes seconds. It gives the reference cost ``C*`` every step of the chain is compared with. Every size and number is a field
 of :class:`SizeS`; a test that needs another system states only what differs: ``model_s(SizeS(co2_cap=None))``.
+
+:func:`pathway_s` is S over two investment periods (step d), its numbers are those of :class:`PathwayS`.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -124,4 +126,75 @@ def model_s(size: SizeS = SizeS()) -> dict[str, Any]:
     }
     if size.co2_cap is not None:
         model["global_constraints"] = [{"name": "co2", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": size.co2_cap}]
+    return model
+
+
+# ── S over investment periods ────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class YearS:
+    """One investment period. ``weight``: its factor in the objective; ``years``: how many years it stands for; ``load``: factor on the mean loads;
+    ``coal_cap``: most energy from coal in all its years together (MWh)."""
+
+    period: int
+    weight: float
+    years: float
+    load: float = 1.0
+    coal_cap: float | None = None
+
+
+def _half_s() -> SizeS:
+    """S over 30 days instead of 60: what is stated for the whole run is halved."""
+    s = SizeS()
+    return replace(
+        s, days=30, season_shift_days=s.season_shift_days / 2, reservoir_start_mwh=s.reservoir_start_mwh / 2, battery_capital=s.battery_capital / 2,
+        plants={k: replace(p, capital=p.capital / 2) for k, p in s.plants.items()}, co2_cap=None, free=("gas", "wind", "bat"),
+    )
+
+
+@dataclass(frozen=True)
+class PathwayS:
+    """Every number of S over investment periods. ``year`` is the system of one period; each period has its own dates, load and wind series."""
+
+    year: SizeS = field(default_factory=_half_s)
+    periods: tuple[YearS, ...] = (YearS(2030, 1.0, 10.0, 1.0, 1_200_000.0), YearS(2040, 0.6, 5.0, 1.3, 400_000.0))
+    co2_cap: float = 1_800_000.0  # tCO2 over all years of all periods
+    later_capital: float = 0.8  # capital cost of what is built for a later period, share of the cost in the first one
+
+    @property
+    def names(self) -> list[str]:
+        """Every asset LT can size: ``gas`` is built in the first period and stays, ``gas2040`` is built for 2040."""
+        return [f"{k}{'' if i == 0 else y.period}" for i, y in enumerate(self.periods) for k in self.year.free]
+
+    @property
+    def options(self) -> dict[str, Any]:
+        rows = [{"period": y.period, "objectiveWeight": y.weight, "yearsWeight": y.years} for y in self.periods]
+        return {**self.year.options, "pathwayConfig": {"enabled": True, "periods": rows}}
+
+
+def pathway_s(size: PathwayS = PathwayS()) -> dict[str, Any]:
+    """The workbook of S over investment periods. Storage starts every period at its stated level, so the periods share capacities and limits only."""
+    years = [
+        model_s(replace(size.year, start=f"{y.period}-01-01", seed=size.year.seed + i, load_mw={b: mw * y.load for b, mw in size.year.load_mw.items()}))
+        for i, y in enumerate(size.periods)
+    ]
+    model = dict(years[0])
+    for sheet in ("snapshots", "loads-p_set", "generators-p_max_pu", "storage_units-inflow"):
+        model[sheet] = [{**r, "period": y.period} for y, one in zip(size.periods, years, strict=True) for r in one[sheet]]
+    for sheet in ("generators", "storage_units"):
+        rows = [{**r, "state_of_charge_initial_per_period": True} if sheet == "storage_units" else r for r in model[sheet]]
+        free = [r for r in rows if r["name"] in size.year.free]
+        model[sheet] = [{**r, "build_year": size.periods[0].period} if r in free else r for r in rows] + [
+            {**r, "name": f"{r['name']}{y.period}", "build_year": y.period, "capital_cost": r["capital_cost"] * size.later_capital}
+            for y in size.periods[1:] for r in free
+        ]
+    if "wind" in size.year.free:
+        later = [f"wind{y.period}" for y in size.periods[1:]]
+        model["generators-p_max_pu"] = [{**r, **dict.fromkeys(later, r["wind"])} for r in model["generators-p_max_pu"]]
+    model["global_constraints"] = [
+        {"name": "co2", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": size.co2_cap},
+        *({"name": f"coal{y.period}", "type": "operational_limit", "carrier_attribute": "coal", "sense": "<=", "constant": y.coal_cap,
+           "investment_period": y.period} for y in size.periods if y.coal_cap is not None),
+    ]
     return model

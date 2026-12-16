@@ -936,7 +936,7 @@ must always hold: the true gap is not above the reported gap, and every yearly l
 the captured baseline. A later change that makes it worse fails the test.
 
 S is built by `backend/tests/_chain_model_s.py`; every number is a field of `SizeS`. The checks are in `test_chain_model_s.py`, marker `model_s`
-(about six minutes; one step alone: `-k a2`, `b`, `c1`, `c2` or `c3`). Rolling windows are 240 h with 72 h of look-ahead. What a check does not
+(about seven minutes; one step alone: `-k a2`, `b`, `c1`, `c2`, `c3` or `test_d`). Rolling windows are 240 h with 72 h of look-ahead. What a check does not
 state is at its starting value.
 
 ### 5.2 Steps in detail
@@ -1203,7 +1203,27 @@ What the text below left open:
   because they cannot be divided or LT cannot apply them. The project's own plans (`RAGNAROK_ChainPaths`) are not used.
 - A pathway solves all its snapshots, so the run window does not apply.
 - *Run ST again* solves one period. The total takes the chosen run for its own period and the newest ST run for each other one.
-- Not done: the check on model S, and periods side by side in the Queue.
+- Not done: periods side by side in the Queue.
+- Measured on S over two periods (`pathway_s`): 30 days each, 2030 (weight 1, 10 years) and 2040 (weight 0.6, 5 years, load 1.3 times), gas, wind and
+  battery free in each period, 1.8 Mt CO2 over both, coal 120,000 MWh a year in 2030 and 80,000 in 2040. Every limit binds. Against one hourly solve of
+  both periods, $C^{*}$ = 33,335,961, with MT at 3 h and `target`:
+
+  | LT step | True gap | Reported gap | Year 2030 / 2040 against the same year of the full solve | CO2 part of one year, 2030 / 2040 (t) |
+  |---|---|---|---|---|
+  | 1 h | 0.019 % | 0.019 % | 0.013 % / 0.027 % | 123,287 / 113,427 |
+  | 4 h | 0.316 % | 0.967 % | 0.510 % / 0.074 % | 123,029 / 113,942 |
+  | 6 h | 0.501 % | 1.397 % | 0.817 % / 0.104 % | 123,528 / 112,944 |
+
+  The full solve uses 123,287 t and 113,427 t a year, so the division by LT's use is right to 0.5 %. Capacities (MW):
+
+  | | gas | wind | battery | gas 2040 | wind 2040 | battery 2040 |
+  |---|---|---|---|---|---|---|
+  | Full solve, and LT at 1 h | 341.7 | 1,599.0 | 128.0 | 25.6 | 563.5 | 0.0 |
+  | LT at 4 h | 330.8 | 1,608.5 | 87.7 | 41.7 | 515.9 | 0.0 |
+  | LT at 6 h | 357.1 | 1,590.9 | 55.2 | 7.5 | 569.3 | 9.2 |
+
+  As with one year (step b), coarse LT steps build too little battery. The parts add up to the CO2 limit, every year stays inside its parts, and no
+  load is shed. The cost is close although the capacities differ. Not measured: a limit over all periods that LT does not use up.
 
 | | |
 |---|---|
