@@ -1,6 +1,5 @@
-"""mago backend: runs a Ragnarok model as an agent-based market on mago (the ABSD core).
+"""The mago backend: a connector, and no more.
 
-mago is used as a library, as PyPSA is (``backend/requirements.txt`` pins it). ``world`` writes a
-built network as mago power-pack world tables, ``run`` runs it and maps the result back, ``adapter``
-is the :class:`~backend.app.backends.base.Backend`.
+Ragnarok hands its project file to mago's power pack (``mago-ragnarok``) and stores the run file that comes back.
+What the project means as a power market, and how it runs, is the pack's.
 """

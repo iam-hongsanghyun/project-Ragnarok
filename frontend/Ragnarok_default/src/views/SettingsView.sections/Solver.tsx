@@ -6,6 +6,7 @@ import { SolveAcceptance, SolverType } from '../../features/settings/useSettings
 import { SETTINGS_CONFIG } from 'lib/constants';
 import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
 import type { AdvancedSolveOptions, CrossoverMode } from 'lib/settings/advancedSolve';
+import { EngineSection } from './Engine';
 import { SolverAdvanced } from './SolverAdvanced';
 import { RelaxMaintenancePanel } from 'features/validation/RelaxMaintenancePanel';
 
@@ -16,6 +17,8 @@ const CROSSOVER_MODES: Array<{ value: CrossoverMode; label: string }> = [
 ];
 
 export interface SolverSectionProps {
+  backend: string;
+  onBackendChange: (v: string) => void;
   solverThreads: number;
   solverType: SolverType;
   solveAcceptance: SolveAcceptance;
@@ -31,6 +34,7 @@ export interface SolverSectionProps {
   /** Visible workbook steps read and write the session: push the working model first, pull it back after. */
   onSessionSync?: () => Promise<void>;
   onSessionReload?: () => Promise<void>;
+  onWorkbookChanged?: () => void;
 }
 
 export function SolverSection(props: SolverSectionProps) {
@@ -41,8 +45,14 @@ export function SolverSection(props: SolverSectionProps) {
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
         <h3>Solver settings</h3>
-        <p>HiGHS configuration for the optimisation step.</p>
+        <p>The engine that runs the project, and the HiGHS configuration of the optimisation.</p>
       </header>
+      <EngineSection
+        backend={props.backend}
+        onBackendChange={props.onBackendChange}
+        onSessionSync={props.onSessionSync}
+        onWorkbookChanged={props.onWorkbookChanged}
+      />
       <div className="sg-setting-row">
         <label className="sg-setting-label">Threads</label>
         <div className="sg-btn-row">

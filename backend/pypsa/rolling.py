@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass, replace
 from typing import Any
@@ -7,6 +8,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from .utils.coerce import number
+from .utils.shedding import shedding_mask
 
 
 @dataclass
@@ -26,7 +28,7 @@ class RollingHorizonConfig:
     overlap_hours: float | None = None
     #: ``"hours"`` (fixed-length windows, PyPSA's own rolling horizon) or ``"month"``: one window per calendar month of
     #: the snapshots, solved with ``lookahead_hours`` of the next month and committing the month only
-    #: (:func:`month_windows`, :func:`optimize_month_windows`).
+    #: (:func:`month_windows`, :func:`optimize_windows`).
     window_mode: str = "hours"
     lookahead_hours: float = 0.0
     #: Snapshots the month windows look ahead, at the run's step (:func:`resolve_rolling`).
@@ -140,16 +142,47 @@ def month_windows(snapshots: Any, lookahead: int) -> list[tuple[int, int, int]]:
     return out
 
 
-def optimize_month_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs: Any) -> Any:
-    """Solve the calendar-month windows in order, as PyPSA's rolling horizon does for fixed windows.
+def fixed_windows(total: int, horizon: int, overlap: int) -> list[tuple[int, int, int]]:
+    """Fixed-length windows over ``total`` rows: ``(start, commit_end, solve_end)`` positions.
 
-    Each window starts from the state the previous window committed (stores ``e_initial`` and storage units'
+    The same windows as PyPSA's ``optimize_with_rolling_horizon``: one starts every ``horizon - overlap`` rows and
+    solves ``horizon`` rows; the next window re-solves the overlap, so only the rows before it are committed.
+    """
+    step = horizon - overlap
+    if step < 1:
+        raise ValueError("overlap must be smaller than horizon")
+    return [(s, min(total, s + step), min(total, s + horizon)) for s in range(0, total, step)]
+
+
+@dataclass(frozen=True)
+class WindowFailure:
+    """The window a rolling run stopped at: its position in the window list and what the solver said."""
+
+    index: int
+    status: str
+    condition: str
+
+
+def optimize_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs: Any) -> WindowFailure | None:
+    """Solve rolling windows in order and stop at the first one that has no solution.
+
+    The loop of PyPSA's ``optimize_with_rolling_horizon``, for fixed and calendar-month windows alike. Each window
+    starts from the state the previous window committed (stores ``e_initial`` and storage units'
     ``state_of_charge_initial`` from the last committed row) and tells the budget rules how many rows it commits
     (``n.meta["ragnarok_rolling_step"]``, read by the DSL and annual-budget shares). The look-ahead rows are
     re-solved by the next window, whose results overwrite them.
-    """
-    import logging
 
+    PyPSA's own loop logs a failed window and goes on, so every later window starts from a storage level (and spends
+    a budget) that was never solved. Here nothing after the failed window is solved.
+
+    Args:
+        n: the network; results are written into it window by window.
+        windows: ``(start, commit_end, solve_end)`` positions (:func:`fixed_windows`, :func:`month_windows`).
+        **kwargs: passed to ``n.optimize``.
+
+    Returns:
+        ``None`` when every window was solved, else the failure.
+    """
     log = logging.getLogger(__name__)
     sns_all = n.snapshots
     for i, (start, commit_end, solve_end) in enumerate(windows):
@@ -163,52 +196,126 @@ def optimize_month_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs
                 )
         if isinstance(n.meta, dict):
             n.meta["ragnarok_rolling_step"] = int(commit_end - start)
-        log.info("Month window %s/%s: solving rows %s..%s, committing %s..%s", i + 1, len(windows), start, solve_end - 1, start, commit_end - 1)
+        log.info("Rolling window %s/%s: solving rows %s..%s, committing %s..%s", i + 1, len(windows), start, solve_end - 1, start, commit_end - 1)
         status, condition = n.optimize(sns, **kwargs)
         if status != "ok":
-            log.warning("Month window %s failed: status %s, condition %s", i + 1, status, condition)
-    return n
+            log.warning("Rolling window %s/%s failed: status %s, condition %s; stopping", i + 1, len(windows), status, condition)
+            return WindowFailure(index=i, status=str(status), condition=str(condition))
+        if isinstance(n.meta, dict):
+            n.meta["ragnarok_rolling_committed"] = int(commit_end)  # rows with a result, also when a later window fails
+    return None
 
 
-#: Auto penalty = this x the dearest marginal cost, so refilling storage in the last window
-#: (cost = marginal cost / charge efficiency) is always cheaper than paying the shortfall.
+def rolling_maintenance_problem(network: Any) -> str | None:
+    """Why a network with ``maintainable`` units cannot roll, or ``None``.
+
+    PyPSA requires ``maintenance_events`` outages in every solve, and rolling horizon solves each window on its own: a
+    unit with one outage a year would get one per window, and a window shorter than ``maintenance_duration`` has no
+    solution. The visible way out is the existing workbook step that writes ``maintainable = False``.
+    """
+    hits: list[str] = []
+    for sheet in ("generators", "links", "processes"):
+        frame = getattr(network, sheet, None)
+        if frame is None or not len(frame) or "maintainable" not in frame.columns:
+            continue
+        hits += [f"{sheet} {name}" for name in frame.index[frame["maintainable"].astype(bool)]]
+    if not hits:
+        return None
+    return (
+        "Rolling horizon cannot schedule maintenance (maintainable=true: " + ", ".join(hits[:4])
+        + (f" and {len(hits) - 4} more" if len(hits) > 4 else "") + "). Each window is solved on its own and would place "
+        "all maintenance_events of the run again. Run the visible step 'Relax maintenance' (Forge -> Operations; "
+        "POST /api/model/relax-maintenance) to write maintainable = False and enter the outages as p_max_pu, or run "
+        "without rolling horizon."
+    )
+
+
+#: Auto penalty = this x the dearest operating cost, so refilling storage in the last window
+#: (cost = operating cost / charge efficiency) is always cheaper than paying the shortfall.
 AUTO_PENALTY_FACTOR = 2.0
+#: Auto penalty stays below this share of what a stored MWh saves when it avoids load shedding.
+AUTO_PENALTY_SHED_SHARE = 0.9
+
+
+def _discharge_efficiency(network: Any) -> float:
+    """The lowest share of a stored MWh that reaches the load: storage units' ``efficiency_dispatch`` and the
+    efficiency of links leaving a store's bus. 1.0 without storage; values outside (0, 1] are ignored."""
+    values: list[float] = []
+    units = getattr(network, "storage_units", None)
+    if units is not None and len(units) and "efficiency_dispatch" in units.columns:
+        values += [float(v) for v in units["efficiency_dispatch"]]
+    stores, links = getattr(network, "stores", None), getattr(network, "links", None)
+    if stores is not None and len(stores) and links is not None and len(links) and "efficiency" in links.columns:
+        values += [float(v) for v in links.loc[links["bus0"].isin(set(stores["bus"])), "efficiency"]]
+    return min([v for v in values if 0.0 < v <= 1.0], default=1.0)
+
+
+def operating_cost_range(network: Any) -> tuple[float, float | None]:
+    """``(dearest operating cost, value of lost load)`` in currency/MWh.
+
+    The first is the highest marginal cost plus carbon cost over the real generators (0.0 without any), the second the
+    lowest cost of the load-shedding generators, ``None`` without load shedding. Price-elastic demand blocks are not
+    lost load.
+    """
+    gens = getattr(network, "generators", None)
+    if gens is None or not len(gens) or "marginal_cost" not in gens.columns:
+        return 0.0, None
+    cost = gens["marginal_cost"].astype(float)
+    try:  # the cost actually charged: a series (or the fuel-costs module's fuel / efficiency + VOM) replaces the static column
+        from ..app.carbon_pricing import adder_frame
+
+        dense = network.get_switchable_as_dense("Generator", "marginal_cost")
+        if dense.shape[1]:
+            carbon = adder_frame(network)  # the objective term, not part of marginal_cost
+            cost = dense.add(carbon.reindex(index=dense.index, columns=dense.columns).fillna(0.0)).max()
+    except Exception:  # noqa: BLE001 - a bare network stand-in: the static column stands
+        pass
+    shed = shedding_mask(gens)
+    real = cost[~shed.reindex(cost.index, fill_value=False)]
+    voll = [float(gens.at[g, "marginal_cost"]) for g in gens.index[shed] if not str(g).startswith("load_shedding_elastic_")]
+    voll = [v for v in voll if v > 0]
+    return (float(real.max()) if len(real) else 0.0), (min(voll) if voll else None)
 
 
 def auto_terminal_penalty(network: Any) -> float:
-    """Value of one stored MWh at the horizon end: ``2 x`` the dearest generator marginal cost (floor 1.0).
+    r"""Value of one stored MWh at the horizon end, between replacing it and shedding load for it.
 
-    Energy left in storage at the end of the horizon would otherwise be worth nothing, so
-    the last window dumps it, and earlier windows (which cannot see the end) have already
-    drawn it down. Valuing the shortfall above the cost of re-creating the energy (the
-    dearest marginal cost, with headroom for round-trip losses) makes the last window
-    refill the storage whenever capacity allows and give way only when the load needs it.
+    Energy left in storage at the end of the horizon would otherwise be worth nothing, so the last window dumps it,
+    and earlier windows (which cannot see the end) have already drawn it down. The shortfall is valued above the cost
+    of re-creating the energy, so the last window refills when capacity allows, and below the value of lost load, so
+    it gives way when the load needs the energy.
+
+    Algorithm:
+        $$ \pi = \min\big(2\,\max_{g,t}(c_{g,t} + \kappa_{g,t}),\ 0.9\,\eta\,VOLL\big) $$
+        ASCII: penalty = min(2 * max over real generators of (marginal_cost + carbon cost), 0.9 * eta * VOLL)
+        c: marginal cost, kappa: carbon price x emissions per MWh (both currency/MWh, load-shedding generators left
+        out); eta: lowest discharge efficiency (per unit); VOLL: lowest cost of the load-shedding generators
+        (currency/MWh; price-elastic demand blocks are not lost load). Without load shedding the second term is
+        dropped. Floor 1.0 when no generator has a cost.
     """
-    mc = 0.0
-    gens = getattr(network, "generators", None)
-    if gens is not None and len(gens) and "marginal_cost" in gens.columns:
-        mc = float(max(0.0, gens["marginal_cost"].max()))
-        try:  # the cost actually charged: a series (or the fuel-costs module's fuel / efficiency + VOM) replaces the static column
-            dense = network.get_switchable_as_dense("Generator", "marginal_cost")
-            mc = float(max(0.0, dense.max().max())) if dense.shape[1] else mc
-        except Exception:  # noqa: BLE001 - a bare network stand-in: the static column stands
-            pass
-    return AUTO_PENALTY_FACTOR * mc if mc > 0 else 1.0
+    dearest, voll = operating_cost_range(network)
+    penalty = AUTO_PENALTY_FACTOR * dearest if dearest > 0 else 1.0
+    if voll is not None:
+        penalty = min(penalty, AUTO_PENALTY_SHED_SHARE * _discharge_efficiency(network) * voll)
+    return penalty
 
 
 def terminal_soc_targets(network: Any) -> dict[str, dict[str, float]]:
     """Initial energy per storage unit / store (> 0 only), captured BEFORE any window runs.
 
     Rolling horizon overwrites ``state_of_charge_initial`` / ``e_initial`` with the previous
-    window's end state, so the horizon-start values must be read up front.
+    window's end state, so the horizon-start values must be read up front. A storage that follows a
+    plan (``RAGNAROK_ChainPaths``) is left out: the plan also says how it ends.
     """
+    meta = getattr(network, "meta", None)
+    planned = set(meta.get("ragnarok_storage_paths") or []) if isinstance(meta, dict) else set()
     out: dict[str, dict[str, float]] = {"StorageUnit": {}, "Store": {}}
     su = getattr(network, "storage_units", None)
     if su is not None and len(su) and "state_of_charge_initial" in su.columns:
-        out["StorageUnit"] = {str(k): float(v) for k, v in su["state_of_charge_initial"].items() if v and v > 0}
+        out["StorageUnit"] = {str(k): float(v) for k, v in su["state_of_charge_initial"].items() if v and v > 0 and k not in planned}
     st = getattr(network, "stores", None)
     if st is not None and len(st) and "e_initial" in st.columns:
-        out["Store"] = {str(k): float(v) for k, v in st["e_initial"].items() if v and v > 0}
+        out["Store"] = {str(k): float(v) for k, v in st["e_initial"].items() if v and v > 0 and k not in planned}
     return out
 
 

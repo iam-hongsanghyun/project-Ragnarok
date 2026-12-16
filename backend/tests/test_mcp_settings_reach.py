@@ -37,9 +37,9 @@ def _interface(rel: str, name: str) -> set[str]:
 def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
     screen = _interface("lib/settings/types.ts", "AppSettings") - {"advancedSolve", "seenModules"}  # seenModules: the app's own bookkeeping
     assert screen <= set(rs._SETTINGS_FIELDS.values())
-    assert _interface("lib/settings/advancedSolve.ts", "AdvancedSolveOptions") == set(rs._ADVANCED_FIELDS)
-    assert set(rs._ADVANCED_FIELDS) == set(sp.ADVANCED_OPTION_KEYS)
-    assert set(rs._ADVANCED_FIELDS) | set(rs._SETTINGS_FIELDS) <= set(rs.BY_KEY)
+    assert _interface("lib/settings/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.ADVANCED_FIELDS)
+    assert set(rs.ADVANCED_FIELDS) == set(sp.ADVANCED_OPTION_KEYS)
+    assert set(rs.ADVANCED_FIELDS) | set(rs._SETTINGS_FIELDS) <= set(rs.BY_KEY)
 
 
 def test_settings_tool_text_names_every_setting() -> None:
@@ -62,7 +62,7 @@ def test_advanced_settings_round_trip_and_reach_a_run() -> None:
     assert options["iterativeExpansion"]["maxIterations"] == 4 and options["iterativeExpansion"]["msqThreshold"] == 0.05
     assert options["iterativeExpansion"]["linkUnitSize"] == {"dc": 500} and options["iterativeExpansion"]["linkThreshold"] == {"dc": 0.3}
     assert options["cofiringConfig"]["maxShare"] == 0.3
-    assert set(options) >= set(rs._ADVANCED_FIELDS) - {"solverName"}
+    assert set(options) >= set(rs.ADVANCED_FIELDS) - {"solverName"}
     # the workbook sheet carries them too
     again = rs.read(rs.apply({}, rs.from_rows(rs.sheet_rows(state))))
     assert {k: again[k] for k in VALUES} == {k: read[k] for k in VALUES}
@@ -100,9 +100,6 @@ def test_every_registered_backend_and_its_settings_are_documented() -> None:
     names = [b["name"] for b in available_backends()]
     allowed = next(e for e in ref.all_entries() if e.path == "options.backend").allowed
     assert set(names) <= set(allowed)
-    if "mago" in names:
-        keys = set(json.loads((ROOT / "backend/mago/defaults.json").read_text(encoding="utf-8"))["parameters"])
-        assert {f"options.magoConfig.{k}" for k in keys} <= ref.documented_paths()
 
 
 #: Result keys read with another tool than get_study_result.

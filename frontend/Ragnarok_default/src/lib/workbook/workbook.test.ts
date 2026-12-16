@@ -123,7 +123,7 @@ describe('workbook project round-trip', () => {
 
   test('settings round-trip preserves field types', () => {
     const settings: AppSettings = {
-      dateFormat: 'dmy',
+      backend: 'mago', dateFormat: 'dmy',
       solverThreads: 4,
       solverType: 'ipm',
       solveAcceptance: 'strict',

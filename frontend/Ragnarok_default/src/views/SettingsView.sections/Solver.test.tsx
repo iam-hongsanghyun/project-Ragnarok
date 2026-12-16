@@ -13,6 +13,7 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; global.fetch =
 
 const section = (advancedSolve: AdvancedSolveOptions | undefined, onChange: (v: AdvancedSolveOptions) => void) => (
   <SolverSection
+    backend="pypsa" onBackendChange={noop}
     solverThreads={0} solverType="hipo" solveAcceptance="lenient" objectiveAutoScale queuePollSeconds={2}
     advancedSolve={advancedSolve} onAdvancedSolveChange={onChange} onSolverThreadsChange={noop} onSolverTypeChange={noop}
     onSolveAcceptanceChange={noop} onObjectiveAutoScaleChange={noop} onQueuePollSecondsChange={noop}

@@ -221,7 +221,7 @@ deploying the backend on a server requires no plugin changes.
    extra_functionality applies constraintSpecs / custom_constraints
 
    network.optimize()  — HiGHS via PyPSA linopt
-       (or optimize_with_rolling_horizon / optimize_security_constrained)
+       (or rolling.optimize_windows / optimize_security_constrained)
 
    run_pypsa(model, scenario, options)
      → extract dispatch, emissions, prices, storage, line loading
@@ -524,7 +524,7 @@ The backend is plugin-agnostic: no plugin code executes at any solve stage.
 
 | Mode | PyPSA call |
 |---|---|
-| Rolling horizon | `network.optimize.optimize_with_rolling_horizon(horizon, overlap, multi_investment_periods, ...)` |
+| Rolling horizon | `rolling.optimize_windows(network, windows, multi_investment_periods, ...)`: one `network.optimize` per window, stops at a failed one |
 | Security-constrained (SCLOPF) | `network.optimize.optimize_security_constrained(...)` |
 | Single-period or pathway | `network.optimize(multi_investment_periods=pathway.enabled, ...)` |
 
@@ -693,8 +693,8 @@ the run uses (`ceil(hours / step)`); old presets with snapshot counts pass uncha
 PyPSA carries storage, dispatch and commitment across windows, so ramps and minimum times are coupled natively.
 `_rolling_window_summaries` pre-computes window metadata before the solve so the
 result payload carries it even if the solve raises. The solve is
-`network.optimize.optimize_with_rolling_horizon(horizon, overlap,
-multi_investment_periods, ...)`. Rolling horizon and stochastic mode cannot be combined.
+`rolling.optimize_windows(network, windows, multi_investment_periods, ...)`,
+which stops at the first window without a solution; `maintainable` units are refused. Rolling horizon and stochastic mode cannot be combined.
 Rolling horizon and SCLOPF cannot be combined.
 
 ### 7.13 Stochastic mode

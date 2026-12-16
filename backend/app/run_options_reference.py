@@ -89,7 +89,7 @@ _SCENARIO: list[RunOption] = [
 # ── options.* scalars ────────────────────────────────────────────────────────
 
 _SCALARS: list[RunOption] = [
-    RunOption("options.backend", "string", "Backend that runs the model: pypsa (optimisation) or mago (agent-based market, when the mago library is installed; the capability flags of describe_run_options list what each backend runs). mago needs a single plain period and refuses storage units, stores, links and the LP run modes; line limits are reported, not enforced. Its settings: options.magoConfig.", "pypsa", allowed=["pypsa", "mago"], reader="backend/app/backends (get_backend)"),
+    RunOption("options.backend", "string", "Backend that runs the model: pypsa (optimisation) or mago (agent-based market, when the mago library is installed; the capability flags of describe_run_options list what each backend runs). mago runs the project as a power market: the rules and prices are the project's sheets RAGNAROK_MarketRules (rule, values, source) and RAGNAROK_MarketParameters (name, value, unit, source), written with assumed values when the project has none. What mago does not run it refuses, naming every reason.", "pypsa", allowed=["pypsa", "mago"], reader="backend/app/backends (get_backend)"),
     RunOption("options.snapshotStart", "integer", "First snapshot row (0-based index into the snapshots sheet) of the modelled window.", 0, "snapshot rows", reader=_NETWORK + " (windowing)"),
     RunOption("options.snapshotEnd", "integer", "End of the window, exclusive. Used as end - start when snapshotCount is absent. end <= start refuses the run.", None, "snapshot rows", reader=_NETWORK),
     RunOption("options.snapshotCount", "integer", "Number of snapshots modelled from snapshotStart. Wins over snapshotEnd. <= 0 refuses the run. Absent (with snapshotEnd) = every snapshot.", None, "snapshot rows", reader=_NETWORK),
@@ -215,8 +215,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "enabled": (_B, None, "Run the outage Monte Carlo."),
         "nMembers": (_I, "samples", "Synthetic years drawn."),
         "seed": (_I, None, "RNG seed (reproducible)."),
-        "forcedOutageRate": (_N, "fraction", "EFOR used for generators with no forced_outage_rate column."),
-        "mttrHours": (_N, "hours", "Mean time to repair."),
+        "forcedOutageRate": (_N, "fraction", "Outage rate of generators with a blank forced_outage_rate cell (generators sheet column, share of time, 0 <= rate < 1; 0 = never fails)."),
+        "mttrHours": (_N, "hours", "Mean time to repair of generators with a blank mean_time_to_repair cell (generators sheet column, hours)."),
         "includeRenewableEnsemble": (_B, None, "Also sample renewable profiles."),
         "physicalRiskUplift": (_B, None, "Raise each generator's outage rate by its Physical Risk damage ratio (needs physicalRiskSessionId with a completed run)."),
         "physicalRiskSessionId": (_S, None, "Physical-risk session id to take the damage ratios from."),
@@ -242,8 +242,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "enabled": (_B, None, "Compute ELCC."),
         "nMembers": (_I, "samples", "Synthetic years for the LOLE."),
         "seed": (_I, None, "RNG seed."),
-        "forcedOutageRate": (_N, "fraction", "EFOR fallback."),
-        "mttrHours": (_N, "hours", "Mean time to repair."),
+        "forcedOutageRate": (_N, "fraction", "Outage rate of generators with a blank forced_outage_rate cell (generators sheet column)."),
+        "mttrHours": (_N, "hours", "Mean time to repair of generators with a blank mean_time_to_repair cell (generators sheet column, hours)."),
         "carriers": ("string[]", None, "Carriers to evaluate; empty = variable renewables + storage."),
     },
     "convergenceConfig": {
@@ -253,8 +253,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "batchSize": (_I, "samples", "Samples per batch."),
         "maxMembers": (_I, "samples", "Hard cap on total samples."),
         "seed": (_I, None, "RNG seed."),
-        "forcedOutageRate": (_N, "fraction", "EFOR fallback."),
-        "mttrHours": (_N, "hours", "Mean time to repair."),
+        "forcedOutageRate": (_N, "fraction", "Outage rate of generators with a blank forced_outage_rate cell (generators sheet column)."),
+        "mttrHours": (_N, "hours", "Mean time to repair of generators with a blank mean_time_to_repair cell (generators sheet column, hours)."),
         "maintenanceEnabled": (_B, None, "Schedule planned maintenance into low-load windows."),
         "maintenanceWeeks": (_N, "weeks", "Length of each maintenance outage."),
         "maintenanceCarriers": ("string[]", None, "Carriers to schedule maintenance for; empty = auto."),
