@@ -8,6 +8,7 @@
  * `lib/physicalRisk/configViews.ts`.
  */
 import { API_BASE } from 'lib/constants';
+import { SESSION_HEADER } from 'lib/api/session';
 import { Run, Scenario } from './types';
 
 async function asJson<T>(resp: Response): Promise<T> {
@@ -72,7 +73,7 @@ export async function submitCostBenefitRun(
 ): Promise<Run> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/run`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify({ kind: 'cost-benefit', ...req }),
   });
   return asJson<Run>(resp);

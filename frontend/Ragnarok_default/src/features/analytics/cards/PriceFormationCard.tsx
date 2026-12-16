@@ -85,6 +85,9 @@ export function PriceFormationCard({ data }: Props) {
         <Scatter rows={series} xOf={(r) => r.residualDemand} xLabel="Residual demand (MW)" yLabel="Price" currency={currency} />
         <Scatter rows={series} xOf={(r) => r.renewableShare} xLabel="Renewable share" yLabel="Price" xIsPct currency={currency} />
       </div>
+      {series.length > MAX_POINTS && (
+        <p className="econ-note">The charts draw about {MAX_POINTS.toLocaleString()} of {series.length.toLocaleString()} snapshots, evenly spaced. The table counts all of them.</p>
+      )}
 
       <div className="econ-table-wrap">
         <table className="econ-table">

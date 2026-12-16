@@ -465,7 +465,7 @@ def apply_reserve_constraints(
                 m_g = m_own.where((m_own > 0.0) & (m_own < 1.0), m_default)
                 if m_g.isna().any() or not ((m_g > 0.0) & (m_g < 1.0)).all():
                     raise ValueError("spinning rule: no minimum stable load in (0, 1) for "
-                                     + ", ".join(m_g.index[~((m_g > 0.0) & (m_g < 1.0))][:5].astype(str)))
+                                     + ", ".join(m_g.index[~((m_g > 0.0) & (m_g < 1.0))].astype(str)))
                 import xarray as xr
 
                 rho = xr.DataArray(((1.0 - m_g) / m_g).to_numpy(dtype=float), coords=[linear], dims=[dim])

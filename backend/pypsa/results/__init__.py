@@ -31,6 +31,7 @@ from ..rolling import (
 from ..sampling import parse_sampling_config, sample_block_indices
 from ...app.stochastic import parse_stochastic_config
 from ...app import carbon_pricing, module_hooks, solve_progress
+from ...app import limits as run_limits
 from ...app.emissions import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
@@ -1455,6 +1456,7 @@ def _build_solved_payload(
             multi_investment_periods=pathway.enabled,
             solver_name=oo.solver_name if oo is not None else "highs",
             config=mga_cfg,
+            max_carriers=run_limits.of_run(options, "limitMgaCarriers"),
         )
         if mga_enabled
         else None

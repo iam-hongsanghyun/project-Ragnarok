@@ -13,7 +13,6 @@ import { fetchColumnStats, NumericColumnStats } from 'lib/api/analysis';
 const FLOOR_SHEET = 'RAGNAROK_CarrierOutputFloor';
 const CAP_SHEET = 'RAGNAROK_CarrierOutputCap';
 const BUDGET_SHEET = 'RAGNAROK_PeriodBudgets';
-const BUDGET_ROWS_SHOWN = 300;
 
 interface GroupLimit {
   sheet: string;
@@ -59,8 +58,7 @@ export function SheetConstraintsSection({ model }: { model: WorkbookModel }) {
   const [filter, setFilter] = useState('');
   const shown = useMemo(() => {
     const f = filter.trim().toLowerCase();
-    const rows = f ? budgets.filter((r) => Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(f))) : budgets;
-    return { rows: rows.slice(0, BUDGET_ROWS_SHOWN), total: rows.length };
+    return f ? budgets.filter((r) => Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(f))) : budgets;
   }, [budgets, filter]);
 
   return (
@@ -127,7 +125,7 @@ export function SheetConstraintsSection({ model }: { model: WorkbookModel }) {
                   <tr><th>Name</th><th>Measure</th><th>Generators / carrier</th><th>Period</th><th>Sense</th><th>Value</th></tr>
                 </thead>
                 <tbody>
-                  {shown.rows.map((r, i) => {
+                  {shown.map((r, i) => {
                     const gens = String(r.generator ?? '');
                     const period = String(r.period ?? '') || [r.start, r.end].filter(Boolean).join(' → ');
                     return (
@@ -144,11 +142,6 @@ export function SheetConstraintsSection({ model }: { model: WorkbookModel }) {
                 </tbody>
               </table>
             </div>
-            {shown.total > shown.rows.length && (
-              <div className="constraints-cell-placeholder">
-                Showing {shown.rows.length.toLocaleString()} of {shown.total.toLocaleString()} — filter to narrow.
-              </div>
-            )}
           </>
         )}
       </div>

@@ -187,7 +187,7 @@ def apply_to_network(
     notes.append(
         f"Annual budgets: {len(table)} value(s) written as horizon totals = annual x sum(w)/8760, with the "
         f"'generators' snapshot weighting (sum {float(w.sum()):g} h over {len(w)} snapshots)"
-        + ("; " + "; ".join(f"{t['component']}.{t['name']}.{t['attribute']} {t['annual']:g}/yr -> {t['value']:.6g} ({t['scope']})" for t in table[:6]))
+        + ("; " + "; ".join(f"{t['component']}.{t['name']}.{t['attribute']} {t['annual']:g}/yr -> {t['value']:.6g} ({t['scope']})" for t in table))
         + (" ..." if len(table) > 6 else "") + "."
     )
     if check_spacing:

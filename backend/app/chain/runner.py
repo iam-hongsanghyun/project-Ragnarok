@@ -99,8 +99,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         ranking.check(chain_settings.to_settings(settings))
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
-        names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic[:4])
-        raise HTTPException(status_code=400, detail=f"Chain: a rolling stage needs non-cyclic storage: {names}{' ...' if len(cyclic) > 4 else ''}. "
+        names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic)
+        raise HTTPException(status_code=400, detail=f"Chain: a rolling stage needs non-cyclic storage: {names}. "
                                                     "Use Make non-cyclic for rolling (Forge -> Operations).")
     return {**data, "options": {
         **options, chain_settings.OPTION_KEY: settings,

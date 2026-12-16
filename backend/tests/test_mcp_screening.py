@@ -88,14 +88,14 @@ def test_every_route_has_a_tool() -> None:
     assert set(covered.values()) <= names
 
 
-def test_read_only_tools_shape_the_request_and_cap_inline_pairs(fake: Fake) -> None:
+def test_read_only_tools_shape_the_request_and_return_every_pair(fake: Fake) -> None:
     out = asyncio.run(t.siting_correlation("ds_1", basis="monthly", method="spearman", anomaly=True,
                                            reference={"type": "load"}, utc_offset_hours=9))
     body = fake.calls[-1][2]
     assert body["datasetId"] == "ds_1" and body["basis"] == "monthly" and body["method"] == "spearman"
     assert body["anomaly"] is True and body["utcOffsetHours"] == 9 and body["reference"] == {"type": "load"}
     assert "rule" not in body  # unset options are not sent
-    assert len(out["distance"]) == 200 and out["distanceTruncated"] == {"returned": 200, "total": 300}
+    assert len(out["distance"]) == 300
     asyncio.run(t.siting_optimise_portfolio("ds_1", objective="max_mean", variance_cap=0.01, region_caps={"n": 0.5}))
     assert fake.calls[-1][1] == "optimise" and fake.calls[-1][2]["varianceCap"] == 0.01
     asyncio.run(t.siting_cluster_sites("ds_1", k=3))

@@ -89,13 +89,8 @@ def _mb_env(name: str, default_mb: int) -> int:
         mb = default_mb
     return max(0, mb) * 1024 * 1024
 
-# Upload resource guards (0 disables a limit). Files are NOT moved by these —
-# plugin code still lands in BACKEND_PLUGINS_DIR and data files in
-# PLUGIN_FILES_DIR; the guards only bound how much an upload may consume so a
-# fat or hostile request can't exhaust server memory/disk.
-MAX_PLUGIN_ZIP_BYTES = _mb_env("RAGNAROK_MAX_PLUGIN_ZIP_MB", 50)
-MAX_PLUGIN_FILE_BYTES = _mb_env("RAGNAROK_MAX_PLUGIN_FILE_MB", 200)
-# Zip-bomb guard: total UNCOMPRESSED size an install zip may expand to.
+# The size of an upload itself is the user's setting (Settings > Limits > Uploaded file size).
+# Zip-bomb guard: total UNCOMPRESSED size an install zip may expand to (0 disables it).
 MAX_PLUGIN_UNZIPPED_BYTES = _mb_env("RAGNAROK_MAX_PLUGIN_UNZIPPED_MB", 500)
 
 
@@ -409,7 +404,7 @@ def _validate_layout(plugin_id: str, out: dict[str, Any]) -> None:
     unknown = [k for row in rows for k in row if k not in known]
     if unknown:
         raise ValueError(
-            f"Plugin {plugin_id!r}: layout references unknown output(s): {unknown[:3]}."
+            f"Plugin {plugin_id!r}: layout references unknown output(s): {unknown}."
         )
 
 

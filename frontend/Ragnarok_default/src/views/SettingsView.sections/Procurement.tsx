@@ -209,9 +209,9 @@ export function ProcurementSection(props: ProcurementSectionProps) {
               onChange={(e) => setRefMean(Math.max(0, Number(e.target.value) || 0))}
             />
             <input
-              type="number" className="sg-number-input" min={0} max={200} step={5}
+              type="number" className="sg-number-input" min={0} step={5}
               value={refVol}
-              onChange={(e) => setRefVol(Math.min(200, Math.max(0, Number(e.target.value) || 0)))}
+              onChange={(e) => setRefVol(Math.max(0, Number(e.target.value) || 0))}
             />
           </div>
         </div>
@@ -226,9 +226,9 @@ export function ProcurementSection(props: ProcurementSectionProps) {
             onChange={(e) => setLoadMw(Math.max(0, Number(e.target.value) || 0))}
           />
           <input
-            type="number" className="sg-number-input" min={-50} max={200} step={5}
+            type="number" className="sg-number-input" min={-100} step={5}
             value={growthPct} title="scale the load up/down (sensitivity)"
-            onChange={(e) => setGrowthPct(Math.max(-50, Math.min(200, Number(e.target.value) || 0)))}
+            onChange={(e) => setGrowthPct(Math.max(-100, Number(e.target.value) || 0))}
           />
         </div>
         <p className="sg-setting-hint">

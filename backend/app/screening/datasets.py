@@ -54,7 +54,6 @@ from .. import limits
 from ..data_root import data_root
 
 #: Largest accepted upload (bytes).
-MAX_UPLOAD_BYTES = int(os.environ.get("RAGNAROK_SITING_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024)))
 #: Gaps up to this many steps are interpolated under the ``interpolate`` policy.
 DEFAULT_MAX_INTERP_STEPS = int(os.environ.get("RAGNAROK_SITING_MAX_INTERP_STEPS", "48"))
 #: Slack allowed around 0 and 1 before a capacity factor counts as out of range.
@@ -576,9 +575,9 @@ def build_dataset(
         unmatched = [c for c in wide.columns if c not in table_names]
         no_series = [n for n in table_names if n not in set(wide.columns)]
         if unmatched:
-            errors.append(f"Series for {label}(s) not in the {label} table: {unmatched[:8]}.")
+            errors.append(f"Series for {label}(s) not in the {label} table: {unmatched}.")
         if no_series:
-            warnings.append(f"{label.capitalize()}(s) in the table without a series were ignored: {sorted(no_series)[:8]}.")
+            warnings.append(f"{label.capitalize()}(s) in the table without a series were ignored: {sorted(no_series)}.")
         sites = [s for s in sites if s["name"] in set(wide.columns)]
         wide = wide[[s["name"] for s in sites]] if sites else wide
         if not sites:
@@ -656,7 +655,7 @@ def build_dataset(
     report["units"] = {"outOfRange": unit_findings, "basis": "capacity factor 0-1" if kind != "reference" else reference_unit}
     report["errors"], report["warnings"] = errors, warnings
     if errors:
-        raise DatasetError(" ".join(errors[:5]), report)
+        raise DatasetError(" ".join(errors), report)
     report["rowsStored"] = len(grid)
     return grid, sites, report
 

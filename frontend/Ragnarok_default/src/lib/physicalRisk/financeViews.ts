@@ -19,6 +19,7 @@
  * shared TS shape.
  */
 import { API_BASE } from 'lib/constants';
+import { SESSION_HEADER } from 'lib/api/session';
 import { RunStatus } from './types';
 import { FinanceAssessment, FinanceOutcome, FinancialProfile, FullPortfolio } from './configViews';
 
@@ -232,7 +233,7 @@ export async function submitAnalysisRun<T>(
 ): Promise<AnalysisRun<T>> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/run`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(body),
   });
   return asJson<AnalysisRun<T>>(resp);

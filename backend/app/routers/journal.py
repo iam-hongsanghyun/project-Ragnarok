@@ -17,13 +17,14 @@ router = APIRouter(prefix="/api/session/journal", tags=["journal"])
 @router.get("")
 def list_journal(
     session_id: str = Query("default", alias="session_id"),
-    limit: int = Query(50, ge=1, le=500),
+    limit: int = Query(50, ge=1),
     before: int | None = Query(None, ge=1, description="Return entries with id < before (paging)."),
 ) -> dict:
     """Newest-first journal entries + the current session version."""
     return {
         "version": journal.current_version(session_id),
         "entries": journal.list_entries(session_id, limit=limit, before=before),
+        "notes": journal.retention_notes(session_id),
     }
 
 
@@ -32,7 +33,7 @@ def get_entry_diff(
     entry_id: int,
     session_id: str = Query("default", alias="session_id"),
 ) -> dict:
-    """The detailed (capped) diff for one entry."""
+    """The detailed diff for one entry."""
     diff = journal.entry_diff(session_id, entry_id)
     if diff is None:
         raise HTTPException(status_code=404, detail=f"Journal entry {entry_id} not found.")

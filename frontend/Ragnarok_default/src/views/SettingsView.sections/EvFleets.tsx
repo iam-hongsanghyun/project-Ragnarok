@@ -35,7 +35,6 @@ const FIELDS: { key: NumberField; label: string; hint: string; required?: boolea
   { key: 'initialSoc', label: 'Initial state of charge (0-1)', hint: 'Before the first snapshot, when the battery is not cyclic.', step: 0.05 },
 ];
 
-const SHOWN_ROWS = 6;
 const cell = (v: unknown): string => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v ?? ''));
 const countNames = (by: Record<string, unknown[]>): number => Object.values(by).reduce((n, names) => n + names.length, 0);
 
@@ -237,13 +236,12 @@ export function EvFleetsSection({ model, onSessionSync, onSessionReload }: EvFle
             return (
               <div key={sheet}>
                 <p className="sg-setting-hint">{sheet}: {rows.length} row(s)</p>
-                <table className="sg-table">
+                <div className="rows-scroll"><table className="sg-table">
                   <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
                   <tbody>
-                    {rows.slice(0, SHOWN_ROWS).map((r, k) => <tr key={k}>{columns.map((c) => <td key={c}>{cell(r[c])}</td>)}</tr>)}
+                    {rows.map((r, k) => <tr key={k}>{columns.map((c) => <td key={c}>{cell(r[c])}</td>)}</tr>)}
                   </tbody>
-                </table>
-                {rows.length > SHOWN_ROWS && <p className="sg-setting-hint">+ {rows.length - SHOWN_ROWS} more row(s)</p>}
+                </table></div>
               </div>
             );
           })}

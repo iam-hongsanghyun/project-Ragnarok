@@ -111,8 +111,8 @@ export function BuildDetailPane({ step, model, issues, focusedRowIndex }: Props)
             {stepIssues.filter((i) => i.severity === 'warning').length} warning
             {stepIssues.filter((i) => i.severity === 'warning').length === 1 ? '' : 's'}
           </p>
-          <ul>
-            {stepIssues.slice(0, 6).map((iss, idx) => (
+          <ul className="rows-scroll">
+            {stepIssues.map((iss, idx) => (
               <li key={idx} className={`build-issue build-issue--${iss.severity}`}>
                 <span className="build-issue-badge">{iss.severity === 'error' ? '!' : '?'}</span>
                 <span>
@@ -121,9 +121,6 @@ export function BuildDetailPane({ step, model, issues, focusedRowIndex }: Props)
                 </span>
               </li>
             ))}
-            {stepIssues.length > 6 && (
-              <li className="build-issue build-issue--more">+ {stepIssues.length - 6} more</li>
-            )}
           </ul>
         </div>
       )}

@@ -19,6 +19,7 @@ from fastapi import HTTPException
 
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 
+from .. import limits
 from ..importers.databases.fuel_prices import native_unit, to_thermal
 from .inputs import (
     _INDEX,
@@ -350,10 +351,9 @@ def remove_scenario_price(model: dict[str, Any], scenario: str, carrier: str, sn
 
 # ── a read of the inputs ────────────────────────────────────────────────────────────
 
-_SUMMARY_ROWS = 200   # VOM / scenario rows returned by the read; the price list is one entry per carrier
 
 
-def inputs_summary(model: dict[str, Any]) -> dict[str, Any]:
+def inputs_summary(model: dict[str, Any], max_rows: int | None = None) -> dict[str, Any]:
     """What the module will read: per carrier its price (series statistics or the flat value), the VOM rows and the scenario rows."""
     sheet = read_price_sheet(model)
     flat = flat_prices(model)
@@ -374,10 +374,9 @@ def inputs_summary(model: dict[str, Any]) -> dict[str, Any]:
     read_vom(model)
     read_price_scenarios(model)
     notes: list[str] = []
-    for label, rows in (("vom", vom), ("scenarioPrices", scen)):
-        if len(rows) > _SUMMARY_ROWS:
-            notes.append(f"{label}: showing {_SUMMARY_ROWS} of {len(rows)} rows; read the sheet with get_sheet_page for the rest.")
-    vom, scen = vom[:_SUMMARY_ROWS], scen[:_SUMMARY_ROWS]
+    vom, cut_vom = limits.head(vom, max_rows, "limitResultRows", "vom")
+    scen, cut_scen = limits.head(scen, max_rows, "limitResultRows", "scenarioPrices")
+    notes += [n for n in (cut_vom, cut_scen) if n]
     native = {c: u for c in ("gas", "coal", "oil", "biomass", "nuclear") if (u := native_unit(c))}
     return {
         "sheets": {"prices": SHEET_PRICES, "vom": SHEET_VOM, "scenarioPrices": SHEET_PRICE_SCENARIOS, "flat": f"carriers.{FLAT_COLUMN}"},

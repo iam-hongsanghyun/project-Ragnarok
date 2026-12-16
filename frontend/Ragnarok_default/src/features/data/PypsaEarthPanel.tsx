@@ -217,7 +217,7 @@ conda env create -f envs/environment.yaml   # ~20-30 min
                   onChange={(e) => setHorizon(Math.trunc(Number(e.target.value) || 2030))} />
               </label>
               <label>Clusters (buses)
-                <input type="number" className="ss-input" min={1} max={512} value={clusters}
+                <input type="number" className="ss-input" min={1} value={clusters}
                   disabled={active}
                   onChange={(e) => setClusters(Math.max(1, Math.trunc(Number(e.target.value) || 10)))} />
               </label>

@@ -10,6 +10,7 @@
 import React from 'react';
 import { CompanyStatementResult } from 'lib/types';
 import { CompanyRisk, fetchRunAnalysis, TransitionRiskQuery } from 'lib/api/resultsDerived';
+import { headOf } from 'lib/settings/limits';
 import { useAsync } from '../../../shared/hooks/useAsync';
 import { usePersistedState } from '../../../shared/hooks/usePersistedState';
 
@@ -58,7 +59,7 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
     () => fetchRunAnalysis(runName as string, 'transition-risk', { period, ...asked }),
   );
   const summary = result?.summary;
-  const shown = (result?.companies ?? []).slice(0, PALETTE.length);
+  const { shown, note } = headOf(result?.companies ?? [], 'limitChartSeries', 'companies');
 
   return (
     <div className="econ-card">
@@ -73,8 +74,8 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
             onChange={(e) => set({ escalationPct: Math.max(0, Number(e.target.value) || 0) })} />
         </label>
         <label>Horizon (yr)
-          <input type="number" min={1} max={50} step={1} value={params.years}
-            onChange={(e) => set({ years: Math.max(1, Math.min(50, Math.round(Number(e.target.value) || 1))) })} />
+          <input type="number" min={1} step={1} value={params.years}
+            onChange={(e) => set({ years: Math.max(1, Math.round(Number(e.target.value) || 1)) })} />
         </label>
         <label>Base year
           <input type="number" min={2000} max={2100} step={1} value={params.baseYear}
@@ -123,6 +124,7 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
           </div>
 
           <MarginChart companies={shown} baseline={result.strandedThreshold} currency={cur} />
+          {note && <p className="econ-note">{note}</p>}
 
           <div className="econ-table-wrap">
             <table className="econ-table">

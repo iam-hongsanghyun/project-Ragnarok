@@ -44,19 +44,17 @@ function saveJson(key: string, value: unknown): boolean {
   }
 }
 
-// Largest config string value we persist. A binary `file` field stores the whole
+// A binary `file` field stores the whole
 // upload as a base64 `data:` string (multi-MB); serialising that to localStorage
 // on EVERY config edit is what makes "change a number after picking a file"
 // crawl. Such values are kept in memory for the session but never persisted —
 // re-select the file after a reload.
 // Note: an uploaded file value is not part of the project; the user must re-pick it after opening.
-const MAX_PERSISTED_VALUE_LEN = 50_000;
-
 function isHeavyValue(v: unknown): boolean {
-  return typeof v === 'string' && (v.length > MAX_PERSISTED_VALUE_LEN || v.startsWith('data:'));
+  return typeof v === 'string' && v.startsWith('data:');
 }
 
-/** Drop oversized/binary values (e.g. uploaded files) before persisting. */
+/** Drop uploaded files before persisting. */
 function slimConfigs(
   configs: Record<string, Record<string, unknown>>,
 ): Record<string, Record<string, unknown>> {

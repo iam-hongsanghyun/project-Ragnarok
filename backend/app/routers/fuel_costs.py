@@ -21,7 +21,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa.network import build_components
-from .. import carbon_pricing, fuel_costs, model_store
+from .. import carbon_pricing, fuel_costs, limits, model_store
 from ..fuel_costs import edit as fuel_edit
 from ..run_options_reference import RunOption, register_options
 from ..stochastic.scenarios import apply_scenarios, parse_stochastic_config
@@ -60,7 +60,8 @@ def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
                 "basis": "no input: every marginal_cost stays as the workbook states it"}
     net, _ = build_components(model, {})
     carbon_pricing.set_plan(net, carbon_pricing.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule))
-    plan = fuel_costs.build_plan(net, model)
+    max_rows = limits.of_session(body.sessionId, "limitResultRows")
+    plan = fuel_costs.build_plan(net, model, max_rows=max_rows)
     out = {**fuel_costs.preview(net, plan), "inputs": inputs}
     stoch = parse_stochastic_config(body.stochasticConfig)
     if stoch.enabled:
@@ -68,7 +69,7 @@ def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
         snet, _ = build_components(model, {})
         carbon_pricing.set_plan(snet, carbon_pricing.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule))
         apply_scenarios(snet, stoch)
-        plans = fuel_costs.build_stochastic_plans(snet, model, stoch)
+        plans = fuel_costs.build_stochastic_plans(snet, model, stoch, max_rows=max_rows)
         out["scenarios"] = fuel_costs.stochastic_preview(snet, plans, {s.name: s.weight for s in stoch.scenarios})
     return out
 
@@ -118,7 +119,7 @@ class FuelPriceRemove(BaseModel):
 def fuel_costs_inputs(session_id: str = "default") -> dict[str, Any]:
     model = _static_model(session_id)
     model[fuel_costs.SHEET_PRICES] = _price_rows(session_id)
-    return fuel_edit.inputs_summary(model)
+    return fuel_edit.inputs_summary(model, limits.of_session(session_id, "limitResultRows"))
 
 
 @router.post("/api/fuel-costs/price/set")

@@ -72,7 +72,6 @@ export const API_BASE_FROM_ADDRESS: string = (() => {
 
 export const API_BASE = resolveApiBase(API_BASE_FROM_ADDRESS, process.env.REACT_APP_API_BASE, APP_CONFIG.api.baseUrl);
 
-export const MAX_UNPINNED_HISTORY = APP_CONFIG.runHistory.maxUnpinnedEntries;
 export const RUN_POLLING = APP_CONFIG.runPolling;
 export const RUN_WINDOW = APP_CONFIG.runWindow;
 

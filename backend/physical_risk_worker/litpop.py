@@ -95,9 +95,9 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
     if res.get("status") != "ok":
         return {"status": "error", "source": source, "peril": peril, "detail": res.get("detail")}
 
-    # Top cells by expected annual impact → a tractable map layer.
+    # Cells by expected annual impact, the map layer.
     per_asset = res.get("per_asset", [])
-    ranked = sorted(per_asset, key=lambda p: p.get("eai", 0.0), reverse=True)[:250]
+    ranked = sorted(per_asset, key=lambda p: p.get("eai", 0.0), reverse=True)
     per_point = [
         {"lat": p["lat"], "lon": p["lon"], "eai": float(p["eai"])}
         for p in ranked

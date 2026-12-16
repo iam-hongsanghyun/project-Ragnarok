@@ -103,7 +103,6 @@ export function CompanySection(props: CompanySectionProps) {
               id="rs-fin-interest"
               type="number"
               min={0}
-              max={30}
               step={0.25}
               className="sg-num-input"
               value={interestPct}
@@ -119,7 +118,6 @@ export function CompanySection(props: CompanySectionProps) {
               id="rs-fin-tenor"
               type="number"
               min={1}
-              max={40}
               step={1}
               className="sg-num-input"
               value={fin.tenorYears}

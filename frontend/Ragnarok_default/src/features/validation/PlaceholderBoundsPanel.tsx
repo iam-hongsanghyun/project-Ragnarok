@@ -18,8 +18,6 @@ export interface PlaceholderBoundsPanelProps {
   onApplied?: () => void;
 }
 
-const SHOWN_CELLS = 12;
-
 export function PlaceholderBoundsPanel({ onSessionSync, onSessionReload, onApplied }: PlaceholderBoundsPanelProps) {
   const [preview, setPreview] = useState<CleanPlaceholderBoundsResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,19 +70,16 @@ export function PlaceholderBoundsPanel({ onSessionSync, onSessionReload, onAppli
             {' '}({Object.entries(preview.sheets).map(([sheet, rows]) => `${sheet}: ${rows} row${rows === 1 ? '' : 's'}`).join('; ')}).
             Nothing is written until you apply.
           </p>
-          <table className="sg-table">
+          <div className="rows-scroll"><table className="sg-table">
             <thead><tr><th>Sheet</th><th>Name</th><th>Column</th><th>Value now</th></tr></thead>
             <tbody>
-              {preview.cells.slice(0, SHOWN_CELLS).map((c) => (
+              {preview.cells.map((c) => (
                 <tr key={`${c.sheet}.${c.name}.${c.column}`}>
                   <td>{c.sheet}</td><td>{c.name}</td><td>{c.column}</td><td>{c.value.toExponential(0)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-          {preview.cells.length > SHOWN_CELLS && (
-            <p className="sg-setting-hint">+ {preview.cells.length - SHOWN_CELLS} more cell(s)</p>
-          )}
+          </table></div>
         </>
       )}
     </div>

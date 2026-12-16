@@ -13,7 +13,7 @@
  */
 import { API_BASE } from 'lib/constants';
 import type { ModuleConfigSchema } from 'lib/types';
-import { DEFAULT_SESSION_ID, type SessionMeta } from './session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER, type SessionMeta } from './session';
 
 export type BackendHook = 'transform' | 'contribute' | 'analyze';
 
@@ -51,7 +51,7 @@ export async function listBackendPlugins(): Promise<BackendPluginManifest[]> {
 export async function installBackendPlugin(file: File): Promise<BackendPluginManifest> {
   const form = new FormData();
   form.append('file', file, file.name);
-  const resp = await fetch(`${API_BASE}/api/plugins/install`, { method: 'POST', body: form });
+  const resp = await fetch(`${API_BASE}/api/plugins/install`, { method: 'POST', headers: SESSION_HEADER, body: form });
   return asJson<BackendPluginManifest>(resp);
 }
 
@@ -78,7 +78,7 @@ export async function listPluginFiles(id: string): Promise<PluginFile[]> {
 export async function uploadPluginFile(id: string, file: File): Promise<PluginFile> {
   const form = new FormData();
   form.append('file', file, file.name);
-  const resp = await fetch(`${API_BASE}/api/plugins/${encodeURIComponent(id)}/files`, { method: 'POST', body: form });
+  const resp = await fetch(`${API_BASE}/api/plugins/${encodeURIComponent(id)}/files`, { method: 'POST', headers: SESSION_HEADER, body: form });
   return asJson<PluginFile>(resp);
 }
 
@@ -170,7 +170,7 @@ export async function analyzeBackendPlugin(
 ): Promise<Record<string, unknown>> {
   const resp = await fetch(`${API_BASE}/api/plugins/${encodeURIComponent(id)}/analyze`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify({ result: result ?? {}, config, runs }),
   });
   return asJson<Record<string, unknown>>(resp);

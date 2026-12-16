@@ -48,21 +48,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import actor_context, events_bus, model_store
+from . import actor_context, events_bus, limits, model_store
 from backend.app.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.journal")
 
 _DATA_DIR = data_root()
 
-# Inline inverse-op payloads bigger than this spill to a snapshot file.
+# Inverse-op and cell-diff payloads bigger than this go to a snapshot file instead of the journal line.
 _INLINE_UNDO_LIMIT = 32_768
-# Detailed cell diffs are capped (the UI shows `truncated: true` beyond).
-_DIFF_ROW_CAP = 200
-_SUMMARY_COL_CAP = 50
-
-_MAX_ENTRIES = int(os.environ.get("RAGNAROK_JOURNAL_MAX_ENTRIES", "200"))
-_MAX_SNAPSHOT_BYTES = int(os.environ.get("RAGNAROK_JOURNAL_MAX_BYTES", str(1_000_000_000)))
 
 _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
@@ -161,12 +155,12 @@ def _sheet_rows(session_id: str, sheet: str) -> list[dict[str, Any]] | None:
 
 
 def _numeric_summary(rows: list[dict[str, Any]], columns: list[str] | None) -> dict[str, dict[str, float]]:
-    """Per-column sum/mean/min/max over numeric values (bounded column count)."""
+    """Per-column sum/mean/min/max over numeric values."""
     if not rows:
         return {}
     cols = columns or [c for c in rows[0].keys()]
     out: dict[str, dict[str, float]] = {}
-    for col in cols[:_SUMMARY_COL_CAP]:
+    for col in cols:
         vals = [
             float(r[col]) for r in rows
             if isinstance(r.get(col), (int, float)) and not isinstance(r.get(col), bool)
@@ -188,6 +182,13 @@ def _snapshot_sheet(session_id: str, entry_id: int, sheet: str, rows: list[dict[
     with gzip.open(sdir / fname, "wt", encoding="utf-8") as fh:
         json.dump(rows, fh, ensure_ascii=False, default=str)
     return fname
+
+
+def _diff_detail(session_id: str, entry_id: int, sheet: str, diffs: list[dict[str, Any]]) -> dict[str, Any]:
+    """The ``detail`` of a patch entry: its cell diffs, or a reference when they are too long for the journal line."""
+    if len(json.dumps(diffs, default=str)) <= _INLINE_UNDO_LIMIT:
+        return {"cellDiffs": diffs}
+    return {"cellDiffsRef": _snapshot_sheet(session_id, entry_id, f"__diff__{sheet}", diffs), "cellDiffCount": len(diffs)}
 
 
 def _load_sheet_snapshot(session_id: str, entry_id: int, fname: str) -> list[dict[str, Any]]:
@@ -367,25 +368,31 @@ def _record(
 
 
 def _enforce_retention(session_id: str) -> None:
-    """Cap entry count and snapshot bytes; evicted entries stay listed but their
-    ``undo.strategy`` is downgraded to ``none`` (no longer revertible)."""
+    """Apply the user's Settings > Limits > Edit history entries / size; blank keeps everything.
+    An entry whose undo copy is dropped for size stays listed with ``undo.strategy`` ``none``."""
+    max_entries = limits.of_session(session_id, "limitJournalEntries")
+    max_mb = limits.of_session(session_id, "limitJournalMb")
+    if max_entries is None and max_mb is None:
+        return
     try:
         entries = _read_entries(session_id)
         changed = False
-        if len(entries) > _MAX_ENTRIES:
-            for e in entries[: len(entries) - _MAX_ENTRIES]:
+        if max_entries is not None and len(entries) > max_entries:
+            for e in entries[: len(entries) - max_entries]:
                 changed |= _evict_snapshot(session_id, e)
-            entries = entries[len(entries) - _MAX_ENTRIES:]
+            entries = entries[len(entries) - max_entries:]
             changed = True
         snap_root = _dir(session_id) / "snapshots"
-        if snap_root.exists():
+        if max_mb is not None and snap_root.exists():
+            max_bytes = max_mb * 1_000_000
+
             def dir_size(p: Path) -> int:
                 return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
             total = dir_size(snap_root)
-            if total > _MAX_SNAPSHOT_BYTES:
+            if total > max_bytes:
                 by_entry = {e["id"]: e for e in entries}
                 for d in sorted(snap_root.iterdir(), key=lambda p: int(p.name) if p.name.isdigit() else 0):
-                    if total <= _MAX_SNAPSHOT_BYTES:
+                    if total <= max_bytes:
                         break
                     total -= dir_size(d)
                     entry = by_entry.get(int(d.name)) if d.name.isdigit() else None
@@ -446,7 +453,7 @@ def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]
                 }],
                 summary=f"edit {sheet}: {_summarize_ops(ops)}",
                 undo=undo,
-                detail={"cellDiffs": diffs[:_DIFF_ROW_CAP], "truncated": len(diffs) > _DIFF_ROW_CAP},
+                detail=_diff_detail(session_id, entry_id, sheet, diffs),
                 entry_id=entry_id,
             )
         except Exception:  # noqa: BLE001 — journaling never breaks the edit
@@ -672,6 +679,19 @@ def record_external_replace(session_id: str, summary: str, fn: Callable[[], Any]
 
 # ── read/undo API (used by the /api/session/journal router) ─────────────────────
 
+def retention_notes(session_id: str) -> list[str]:
+    """What the user's limits removed from the history, for the Journal screen and ``get_journal``."""
+    entries = _read_entries(session_id)
+    notes = []
+    cap = limits.of_session(session_id, "limitJournalEntries")
+    if cap is not None and entries and entries[0]["id"] > 1:
+        notes.append(f"Edits before v{entries[0]['id']} were removed: {limits.name_of('limitJournalEntries')} is {cap}.")
+    cap = limits.of_session(session_id, "limitJournalMb")
+    if cap is not None:
+        notes.append(f"Undo copies use at most {cap} MB ({limits.name_of('limitJournalMb')}); an older edit may not be undoable.")
+    return notes
+
+
 def list_entries(session_id: str, limit: int = 50, before: int | None = None) -> list[dict[str, Any]]:
     """Newest-first entries (undo payloads stripped; diffs fetched lazily)."""
     entries = _read_entries(session_id)
@@ -689,12 +709,19 @@ def list_entries(session_id: str, limit: int = 50, before: int | None = None) ->
 
 
 def entry_diff(session_id: str, entry_id: int) -> dict[str, Any] | None:
-    """The detailed diff for one entry (lazy; capped)."""
+    """The detailed diff for one entry (lazy)."""
     for e in _read_entries(session_id):
         if e["id"] == entry_id:
+            detail = dict(e.get("detail") or {})
+            ref = detail.pop("cellDiffsRef", None)
+            if ref is not None:
+                try:
+                    detail["cellDiffs"] = _load_sheet_snapshot(session_id, entry_id, ref)
+                except OSError:
+                    detail["note"] = f"The cell changes of this edit were removed: {limits.name_of('limitJournalMb')}."
             return {
                 "id": e["id"], "kind": e["kind"], "sheets": e.get("sheets", []),
-                "summary": e.get("summary"), "detail": e.get("detail") or {},
+                "summary": e.get("summary"), "detail": detail,
                 "undoStrategy": (e.get("undo") or {}).get("strategy", "none"),
             }
     return None

@@ -56,8 +56,6 @@ export const HORIZONS: Horizon[] = [
   { id: 'custom', label: 'Custom count', hours: null },
 ];
 
-/** Refuse to generate beyond this — a typo should not lock up the browser. */
-export const MAX_SNAPSHOTS = 100_000;
 /**
  * At or above this, generation still works but the UI warns about solve time.
  * Set to a full hourly year deliberately: 8760 is both the commonest real
@@ -139,9 +137,6 @@ export function validateSpec(spec: SnapshotSpec): SpecProblem | null {
   }
   if (!Number.isInteger(spec.count) || spec.count < 1) {
     return { message: 'Count must be a whole number of at least 1.' };
-  }
-  if (spec.count > MAX_SNAPSHOTS) {
-    return { message: `That is ${spec.count.toLocaleString()} snapshots. The limit is ${MAX_SNAPSHOTS.toLocaleString()}.` };
   }
   return null;
 }

@@ -15,14 +15,14 @@
  *       transition risk, duration curve, totals); see `fetchRunAnalysis`
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from './session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER } from './session';
 import type {
   AnalyticsFocus, AnnualBudgetEntry, BranchDetail, BusDetail, GeneratorDetail, GroupByOption, MetricOption, ProcessDetail,
   RunResults, ShuntImpedanceDetail, StorageUnitDetail, StoreDetail, SummaryItem,
 } from 'lib/types';
 
 async function getJson<T>(path: string, what: string): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`);
+  const resp = await fetch(`${API_BASE}${path}`, { headers: SESSION_HEADER });
   if (!resp.ok) {
     let detail = resp.statusText;
     try { detail = (await resp.json())?.detail ?? detail; } catch { /* non-JSON body */ }

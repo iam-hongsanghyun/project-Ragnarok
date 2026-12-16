@@ -34,8 +34,6 @@ const PART_LABEL: Record<AnalysisPart, string> = {
   incidence: 'Incidence',
 };
 const DEFAULT_PARTS: AnalysisPart[] = ['subnetworks', 'cycles'];
-/** Matrices are shown up to this many rows and columns; the rest is a count. */
-const MATRIX_SHOW = 12;
 
 function MatrixView({ title, matrix }: { title: string; matrix: MatrixPayload | undefined }) {
   if (!matrix) return null;
@@ -46,31 +44,27 @@ function MatrixView({ title, matrix }: { title: string; matrix: MatrixPayload | 
   const cols = matrix.columns ?? [];
   const data = matrix.data ?? [];
   if (rows.length === 0 || data.length === 0) return <p className="sg-setting-hint">{title}: empty (no loops or branches).</p>;
-  const shownCols = Math.min(MATRIX_SHOW, data[0]?.length ?? 0);
   return (
     <details className="net-analysis-matrix">
       <summary>{title} ({rows.length} x {data[0]?.length ?? 0})</summary>
-      <div className="net-analysis-scroll">
+      <div className="net-analysis-scroll rows-scroll">
         <table className="data-table">
           <thead>
             <tr>
               <th />
-              {Array.from({ length: shownCols }, (_, j) => <th key={j}>{cols[j] ?? j + 1}</th>)}
+              {Array.from({ length: data[0]?.length ?? 0 }, (_, j) => <th key={j}>{cols[j] ?? j + 1}</th>)}
             </tr>
           </thead>
           <tbody>
-            {data.slice(0, MATRIX_SHOW).map((row, i) => (
+            {data.map((row, i) => (
               <tr key={i}>
                 <td>{rows[i]}</td>
-                {row.slice(0, shownCols).map((v, j) => <td key={j}>{v}</td>)}
+                {row.map((v, j) => <td key={j}>{v}</td>)}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {(rows.length > MATRIX_SHOW || (data[0]?.length ?? 0) > MATRIX_SHOW) && (
-        <p className="sg-setting-hint">First {MATRIX_SHOW} rows and columns shown.</p>
-      )}
     </details>
   );
 }

@@ -22,6 +22,9 @@ export const DEFAULT_SESSION_ID: string = (() => {
   }
 })();
 
+/** Names the session on a request that has no session in its body or address, so the server applies that session's Settings > Limits. */
+export const SESSION_HEADER: Record<string, string> = { 'X-Ragnarok-Session': DEFAULT_SESSION_ID };
+
 export interface SessionSheetMeta {
   name: string;
   kind: 'static' | 'series';

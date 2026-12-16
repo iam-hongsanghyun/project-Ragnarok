@@ -74,7 +74,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "stochastic", "title": "Stochastic scenarios: expected cost, per-scenario results", "optionKey": "stochasticConfig", "resultKeys": ("stochastic",), "hook": "stochastic-collapse",
      "enable": "options.stochasticConfig={enabled: true, scenarios: [{name, weight, overrides}]}; fuel prices per scenario with set_fuel_price_scenario."},
     {"id": "near-optimal", "title": "Near-optimal alternatives (modelling to generate alternatives)", "optionKey": "mgaConfig", "resultKeys": ("nearOptimal",), "hook": None,
-     "enable": "options.mgaConfig={enabled: true, slack, carriers}."},
+     "enable": "options.mgaConfig={enabled: true, slack, carriers}. Two solves per carrier; the run setting limitMgaCarriers limits how many (droppedCarriers names the rest)."},
     {"id": "commitment", "title": "Unit commitment: starts, start-up costs, on / off pattern", "optionKey": None, "resultKeys": ("commitment",), "hook": None,
      "enable": "Computed when units are committable (not with force-LP / linearised unit commitment)."},
     {"id": "maintenance", "title": "Scheduled maintenance outcome", "optionKey": None, "resultKeys": ("maintenance",), "hook": None,
@@ -168,7 +168,7 @@ async def get_study_result(run_name: str, study: str, period: int | None = None,
     out: dict[str, Any] = {"study": study, "run": run_name, "resultKeys": list(keys), "ran": True,
                            "result": _cap(found, max(1, int(max_rows)), "", cut)}
     if cut:
-        out["truncated"] = f"{len(cut)} list(s) cut to {max(1, int(max_rows))} items: {'; '.join(cut[:8])}. Raise max_rows for more."
+        out["truncated"] = f"{len(cut)} list(s) cut to {max(1, int(max_rows))} items: {'; '.join(cut)}. Raise max_rows for more."
     return out
 
 

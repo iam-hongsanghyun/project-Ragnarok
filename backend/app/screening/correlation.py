@@ -846,7 +846,7 @@ def aggregate_regions(
         elif weighting == "capacity":
             missing = [m["name"] for m in members if not (m.get("capacityMw") and m["capacityMw"] > 0)]
             if missing:
-                raise ValueError(f"Capacity weighting needs a positive capacity_mw for every site; missing for {missing[:8]}.")
+                raise ValueError(f"Capacity weighting needs a positive capacity_mw for every site; missing for {missing}.")
             w = np.array([float(m["capacityMw"]) for m in members])
         else:
             w = np.array([user.get(m["name"], 0.0) for m in members])

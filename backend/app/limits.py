@@ -2,7 +2,8 @@
 
 Every limit is a user setting of the project and starts blank, which means no limit. The values are the ``limits``
 object of the Settings object (``project_ragnarok_settings``, :mod:`backend.app.run_settings`), under the keys of
-:data:`LIMITS`; an agent reads and writes them as run settings. A request reads its session's value (:func:`of_session`);
+:data:`LIMITS`; an agent reads and writes them as run settings. A request reads its session's value (:func:`of_session`; a
+route without a session in its body reads the one in the request header, :func:`of_request`);
 a study inside a solve reads the run's options (:func:`of_run`), filled from the same setting when the run is submitted.
 
 A limit that applies is never silent: the place either refuses the request or does the limited work and adds a note,
@@ -25,6 +26,16 @@ LIMITS: dict[str, tuple[str, str, str]] = {
     "limitStructureSites": ("Screening region structure sites", "sites", "Most sites in one region-structure analysis; more are refused."),
     "limitLagHours": ("Screening longest lag", "h", "Longest lag of the lagged correlation; a longer one is refused."),
     "limitMatrixBranches": ("Network matrix size", "branches", "Network analysis leaves out a matrix with more branches or buses than this and says so; maxBranches in the request wins."),
+    "limitMgaCarriers": ("Near-optimal carriers", "carriers", "Most carriers the near-optimal study (MGA) explores, two solves each; the rest are left out and named in the result."),
+    "limitRiskEvents": ("Supply-chain shock events", "events", "Most storm events the supply-chain risk run propagates, the largest first; the result says how many it left out."),
+    "limitResultRows": ("Result table rows", "rows", "Most rows of a ranked result table (LMP lines, worst adequacy periods, fuel-cost notes, frequent column values, climate-risk cells and sectors); a shorter table says so."),
+    "limitStatisticsTimes": ("Statistics time steps", "steps", "Most time columns of one n.statistics time series; a longer one is averaged into this many and says so."),
+    "limitChartSeries": ("Series in one chart", "series", "Most lines or bar groups drawn in one chart (buses, companies, sites, input columns); the chart says how many it leaves out. Screen only."),
+    "limitUploadMb": ("Uploaded file size", "MB", "Largest screening dataset, plugin, plugin data file or tab module accepted; a larger file is refused."),
+    "limitRunFileMb": ("Run file loaded whole", "MB", "Largest stored run a result card loads whole; a card of a larger run is refused. Keeps a server with little memory running."),
+    "limitJournalEntries": ("Edit history entries", "entries", "Most edits kept in the Journal; the oldest are removed when a new edit is made."),
+    "limitJournalMb": ("Edit history size", "MB", "Most disk space of the Journal's undo copies; the oldest edits can then no longer be undone."),
+    "limitUndoSteps": ("Undo steps on the screen", "steps", "Most edits the screen's Undo button goes back. Screen only."),
 }
 
 
@@ -47,6 +58,20 @@ def of_session(session_id: str, key: str) -> int | None:
 def of_run(options: dict[str, Any] | None, key: str) -> int | None:
     """The limit a run was submitted with (``options.limits``)."""
     return clean((options or {}).get("limits"), key)
+
+
+def of_request(key: str) -> int | None:
+    """The limit of the session the running request names (``X-Ragnarok-Session``), for a route that takes no session."""
+    from . import actor_context
+
+    return of_session(actor_context.current().session_id or "default", key)
+
+
+def head(rows: list[Any], cap: int | None, key: str, what: str) -> tuple[list[Any], str]:
+    """The first ``cap`` of ``rows`` and the note that says so (``""`` when nothing is cut)."""
+    if cap is None or len(rows) <= cap:
+        return rows, ""
+    return rows[:cap], f"{what}: {cap} of {len(rows)} shown, {name_of(key)} is {cap}."
 
 
 def name_of(key: str) -> str:

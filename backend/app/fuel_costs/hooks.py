@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from backend.app import limits
 from backend.app import module_hooks as mh
 
 from . import (
@@ -54,7 +55,7 @@ def _build_step(ctx: mh.RunContext) -> None:
     model = ctx.model or {}
     if read_price_scenarios(model):
         ctx.notes.append(f"Fuel costs: {SHEET_PRICE_SCENARIOS} rows apply to stochastic scenarios only; this run has none, so they are ignored.")
-    plan = build_plan(ctx.network, model, ctx.currency)
+    plan = build_plan(ctx.network, model, ctx.currency, limits.of_run(ctx.options, "limitResultRows"))
     if not plan.units:
         return
     apply_plan(ctx.network, plan)
@@ -67,7 +68,7 @@ def _build_step_stochastic(ctx: mh.RunContext) -> None:
     each scenario's overrides, write every scenario's own series: fuel_S(t) / eta_S(t) + VOM."""
     if ctx.network is None or not is_enabled(ctx.model, ctx.options) or not _stochastic(ctx):
         return
-    plans = build_stochastic_plans(ctx.network, ctx.model or {}, ctx.stochastic, ctx.currency)
+    plans = build_stochastic_plans(ctx.network, ctx.model or {}, ctx.stochastic, ctx.currency, limits.of_run(ctx.options, "limitResultRows"))
     if not any(p.units for p in plans.values()):
         if any(c for c in stochastic_price_changes(ctx.stochastic)):
             ctx.notes.append("Fuel costs: carriers.fuel_price overrides found no priced unit; they change nothing.")

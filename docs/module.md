@@ -256,9 +256,9 @@ Built-in module enablement is separate: it stays in `AppSettings.enabledModules`
 (§3), which is not wiped by either reset and rides along in a project export.
 
 Guards on install: ids must be alphanumeric and may not collide with a core tab
-or built-in module; zip entries with `..`/absolute paths are refused; there are
-size limits on the archive and its unpacked contents
-(`RAGNAROK_MAX_MODULE_ZIP_MB`, `RAGNAROK_MAX_MODULE_UNZIPPED_MB`); a malformed
+or built-in module; zip entries with `..`/absolute paths are refused; what
+the archive unpacks to is guarded (`RAGNAROK_MAX_MODULE_UNZIPPED_MB`, zip bombs), and its own size
+is limited only by Settings > Limits > Uploaded file size; a malformed
 module already on disk is logged and skipped rather than breaking startup.
 
 ## 8. Managing modules over MCP

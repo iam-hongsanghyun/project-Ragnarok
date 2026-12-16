@@ -1,5 +1,6 @@
 /** P31 — `POST /api/statistics/query`: one parametrised `n.statistics` metric on a stored run. */
 import { API_BASE } from 'lib/constants';
+import { SESSION_HEADER } from './session';
 import type { StatisticsQueryResponse } from 'lib/types';
 
 export interface StatisticsQueryParams {
@@ -37,7 +38,7 @@ export function buildStatisticsBody(p: StatisticsQueryParams): Record<string, un
 export async function postStatisticsQuery(p: StatisticsQueryParams): Promise<StatisticsQueryResponse> {
   const resp = await fetch(`${API_BASE}/api/statistics/query`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(buildStatisticsBody(p)),
   });
   if (!resp.ok) {

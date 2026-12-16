@@ -33,6 +33,8 @@ logger = logging.getLogger("ragnarok.mcp.client")
 
 _RETRY_STATUS = {502, 503, 504}
 _MAX_RETRIES = 2
+#: names the working session on every call: a route without a session in its body reads its limits from it
+_SESSION_HEADER = "X-Ragnarok-Session"
 # ``build_network`` requires ``scenario.discountRate`` and the GUI fills it from
 # Settings. Format-conversion exports have no Settings to read, so they fall back
 # to the same default the cluster transform uses
@@ -165,6 +167,7 @@ class RagnarokClient:
     async def _request(self, method: str, path: str, **kw: Any) -> Any:
         if not self._folder_checked:
             await self._apply_remembered_folder()
+        kw["headers"] = {_SESSION_HEADER: self.session_id, **(kw.get("headers") or {})}
         last: Exception | None = None
         for attempt in range(_MAX_RETRIES + 1):
             try:
@@ -689,8 +692,9 @@ class RagnarokClient:
         kind: str,
         perils: list[str] | None = None,
         scenario: dict[str, Any] | None = None,
+        samples: int | None = None,
     ) -> Any:
-        body: dict[str, Any] = {"kind": kind}
+        body: dict[str, Any] = {"kind": kind, **({} if samples is None else {"nSamples": samples})}
         if perils is not None:
             body["perils"] = perils
         if scenario is not None:
@@ -719,6 +723,7 @@ class RagnarokClient:
         filename (from ``Content-Disposition``). Download endpoints stream a
         binary file, not JSON, so they bypass the ``.json()`` path.
         """
+        kw["headers"] = {_SESSION_HEADER: self.session_id, **(kw.get("headers") or {})}
         resp = await self._client.request(method, path, **kw)
         if resp.status_code >= 400:
             raise RagnarokAPIError(
@@ -1217,7 +1222,7 @@ class RagnarokClient:
     async def get_piecewise_rows(self, sheet: str) -> list[dict[str, Any]]:
         """All rows of a ``-pw`` sheet in the session ([] when the sheet does not exist)."""
         try:
-            page = await self.get_sheet_page(sheet, 0, 100000)
+            page = await self.get_sheet_page(sheet, 0, 10_000_000)
         except RagnarokAPIError as exc:
             if exc.status == 404:
                 return []

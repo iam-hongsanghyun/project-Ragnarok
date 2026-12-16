@@ -2,9 +2,6 @@
   "api": {
     "baseUrl": ""
   },
-  "runHistory": {
-    "maxUnpinnedEntries": 5
-  },
   "runPolling": {
     "initialDelayMs": 1000,
     "runningDelayMs": 1500,

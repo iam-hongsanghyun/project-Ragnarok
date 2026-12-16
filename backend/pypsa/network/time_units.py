@@ -264,13 +264,13 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
     shown = "; ".join(
         f"{t['component']}.{t['name']}.{t['attribute']} {t['value']:g} {t['unit']} -> "
         + ("blank (>= 1 of p_nom per snapshot)" if t["blank"] else f"{t['pypsaValue']:g}")
-        for t in table[:6]
+        for t in table
     )
     notes.append(
         f"Time units: {len(table)} value(s) written for PyPSA per snapshot at a {w:g} h step "
-        f"(ramp = min(1, rate/h x w), blank when >= 1; times = ceil(hours / w)): {shown}{' ...' if len(table) > 6 else ''}."
+        f"(ramp = min(1, rate/h x w), blank when >= 1; times = ceil(hours / w)): {shown}."
     )
-    for note in rounding[:6]:
+    for note in rounding:
         notes.append("Time units: " + note + ".")
     if not uniform:
         notes.append(

@@ -139,7 +139,7 @@ export function NearOptimalCard({ data }: Props) {
         ({data.currency} {Math.round(data.optimum.cost).toLocaleString()}). A wide spread = the
         plan is indifferent to that technology; a narrow one = it is pinned by the optimum.
         {data.droppedCarriers.length > 0 && (
-          <> Not explored (per-run cap): {data.droppedCarriers.join(', ')}.</>
+          <> Not explored (Settings &gt; Limits &gt; Near-optimal carriers): {data.droppedCarriers.join(', ')}.</>
         )}
       </p>
     </div>

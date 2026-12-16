@@ -69,7 +69,6 @@ KPG193_SOURCE_LABEL = "KPG193 — Korean reference grid"
 # fact about the dataset, not a tunable — hence a module constant.
 PROFILE_BASE_DATE = "2024-01-01"
 PROFILE_DAYS_AVAILABLE = 365
-PROFILE_MAX_DAYS = 31  # cap the per-request window: 1 CSV per day per category
 PROFILE_FETCH_CONCURRENCY = 6  # polite parallelism against raw.githubusercontent
 
 
@@ -486,8 +485,7 @@ def _resolve_profile_window(filters: dict[str, Any]) -> list[int]:
     """Map the user's (start date, day count) to 1-based daily-file indices.
 
     The window is clamped to ``[1, PROFILE_DAYS_AVAILABLE]`` and the length to
-    ``[1, PROFILE_MAX_DAYS]`` so a request can never blow past the dataset or
-    fetch an unbounded number of CSVs.
+    the days the dataset has.
     """
     base = date.fromisoformat(PROFILE_BASE_DATE)
     start_raw = str(filters.get("profile_start") or PROFILE_BASE_DATE).strip()
@@ -502,7 +500,7 @@ def _resolve_profile_window(filters: dict[str, Any]) -> list[int]:
         n_days = int(float(filters.get("profile_days")))
     except (TypeError, ValueError):
         n_days = 7
-    n_days = max(1, min(PROFILE_MAX_DAYS, n_days))
+    n_days = max(1, n_days)
 
     last_index = min(PROFILE_DAYS_AVAILABLE, start_index + n_days - 1)
     return list(range(start_index, last_index + 1))
@@ -936,13 +934,13 @@ PROFILE_DAYS_FILTER = Filter(
     kind="number",
     default=7,
     min=1,
-    max=PROFILE_MAX_DAYS,
+    max=PROFILE_DAYS_AVAILABLE,
     step=1,
     unit="days",
     description=(
         f"How many days to fetch from the start date (each = 24 hourly "
-        f"snapshots, one CSV per day). Capped at {PROFILE_MAX_DAYS} to keep "
-        f"the fetch bounded; the window clamps to the {PROFILE_DAYS_AVAILABLE} "
+        f"snapshots, one CSV per day). The window "
+        f"ends with the {PROFILE_DAYS_AVAILABLE} "
         f"days available."
     ),
 )

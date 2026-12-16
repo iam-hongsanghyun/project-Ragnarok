@@ -115,7 +115,7 @@ function LoadingCell() {
 function KpiCell({ summary }: { summary: SummaryItem[] }) {
   return (
     <div className="cmp-kpi-cell">
-      {summary.slice(0, 10).map((s) => (
+      {summary.map((s) => (
         <div key={s.label} className="cmp-kpi-row">
           <span className="cmp-kpi-label" title={s.label}>{s.label}</span>
           <span className="cmp-kpi-value">{s.value}</span>
@@ -252,6 +252,8 @@ function TopicRow({ topic, scenarios, status, settings, onSettings, currencySymb
 
     if (topic.id === 'generation-time') {
       const { legend: lg, colorOf } = carrierColorMap(scenarios);
+      const stride = Math.max(1, ...scenarios.map((s) => s.entry?.dispatchStride ?? 1));
+      if (stride > 1) lg.push({ key: 'stride', label: `1 of every ${stride} snapshots is drawn`, color: 'transparent' });
       return build(lg, (s) => ({ kind: 'chart', option: generationTimeOption(s.entry!, colorOf, settings) }));
     }
 

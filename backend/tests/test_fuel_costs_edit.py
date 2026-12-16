@@ -5,6 +5,7 @@ cost is fuel / efficiency + VOM, so the preview after an edit equals that closed
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -250,9 +251,12 @@ def test_stochastic_preview_of_a_model_without_links_after_an_authored_scenario_
     assert sc["low"]["coal"]["marginalCost"]["newMean"] == pytest.approx(20.0 / ETA_COAL)
 
 
-def test_inputs_read_caps_long_vom_lists_with_a_notice(client: TestClient) -> None:
+def test_inputs_read_every_vom_row_unless_the_user_limits_it(client: TestClient) -> None:
     model = _model(sheets=False)
     model[fc.SHEET_VOM] = [{"component": "Generator", "name": f"g{i}", "vom": 1.0} for i in range(250)]
     model_store.save_model(SID, model)
     body = client.get("/api/fuel-costs/inputs", params={"session_id": SID}).json()
-    assert len(body["vom"]) == 200 and "showing 200 of 250 rows" in body["truncated"]
+    assert len(body["vom"]) == 250 and not body.get("truncated")
+    model_store.set_app_state(SID, {"project_ragnarok_settings": json.dumps({"limits": {"limitResultRows": 7}})})
+    body = client.get("/api/fuel-costs/inputs", params={"session_id": SID}).json()
+    assert len(body["vom"]) == 7 and "limitResultRows" in body["truncated"]

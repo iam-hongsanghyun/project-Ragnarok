@@ -6,7 +6,7 @@
  * body, and error detail extracted from the FastAPI `{detail}` envelope.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'lib/api/session';
 import { Libraries, Portfolio, Run, Scenario } from './types';
 
 /** The same session as the workbook's (`DEFAULT_SESSION_ID`, from `?session=`). */
@@ -75,7 +75,7 @@ export async function submitRun(
 ): Promise<Run> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/run`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify({ perils, scenario }),
   });
   return asJson<Run>(resp);

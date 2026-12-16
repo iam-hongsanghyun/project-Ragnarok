@@ -171,7 +171,7 @@ async def submit_scenarios(
     for scenario_id, body in zip(ids, bodies, strict=True):
         report = await client.validate_run(body["scenario"], body["options"])
         if not report.get("valid", True):
-            shown = "; ".join(str(e) for e in (report.get("errors") or [])[:3])
+            shown = "; ".join(str(e) for e in (report.get("errors") or []))
             rejected.append(f'"{scenario_id}": {shown}')
     if rejected:
         raise ValueError("nothing was queued; these scenarios would be refused: " + " | ".join(rejected))

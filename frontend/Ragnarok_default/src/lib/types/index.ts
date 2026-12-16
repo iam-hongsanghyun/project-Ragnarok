@@ -647,6 +647,8 @@ export interface StatisticsQueryResponse {
   levels: string[];
   columns: string[];
   rows: Array<{ key: Record<string, string>; values: Record<string, number | null> }>;
+  /** What a user's limit shortened. */
+  notes?: string[];
 }
 
 /** Unit-commitment view (Tier 1) — starts, start-up costs, on/off patterns. */

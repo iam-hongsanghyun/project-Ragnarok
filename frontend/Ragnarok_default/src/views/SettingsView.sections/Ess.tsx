@@ -133,7 +133,7 @@ export function EssSection(props: EssSectionProps) {
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-loss">Standing loss (%/h)</label>
-            <input id="rs-ess-loss" type="number" min={0} max={20} step={0.01} className="sg-num-input" value={Math.round((cfg.standingLoss ?? 0) * 10000) / 100} onChange={(e) => num(e.target.value, (n) => set({ standingLoss: Math.min(0.2, Math.max(0, n / 100)) }))} />
+            <input id="rs-ess-loss" type="number" min={0} max={99} step={0.01} className="sg-num-input" value={Math.round((cfg.standingLoss ?? 0) * 10000) / 100} onChange={(e) => num(e.target.value, (n) => set({ standingLoss: Math.min(0.99, Math.max(0, n / 100)) }))} />
             <p className="sg-setting-hint">Share of stored energy that leaks away each hour (0 for a battery, higher for thermal or tank storage).</p>
           </div>
 

@@ -4,7 +4,6 @@ import {
   countForHorizon,
   formatDisplay,
   formatNaive,
-  MAX_SNAPSHOTS,
   parseNaive,
   summariseSpec,
   validateSpec,
@@ -129,8 +128,7 @@ describe('validateSpec', () => {
     expect(validateSpec({ start: '2030-01-01', stepHours: 0, count: 1 })?.message).toMatch(/Resolution/);
     expect(validateSpec({ start: '2030-01-01', stepHours: 1, count: 0 })?.message).toMatch(/Count/);
     expect(validateSpec({ start: '2030-01-01', stepHours: 1, count: 1.5 })?.message).toMatch(/Count/);
-    expect(validateSpec({ start: '2030-01-01', stepHours: 1, count: MAX_SNAPSHOTS + 1 })?.message)
-      .toMatch(/limit/);
+    expect(validateSpec({ start: '2030-01-01', stepHours: 1 / 12, count: 105_120 })).toBeNull(); // a 5-minute year
   });
 });
 

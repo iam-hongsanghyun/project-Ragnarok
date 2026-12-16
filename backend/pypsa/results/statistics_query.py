@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from ...app import limits
 from ..network import build_stored_network
 from .from_outputs import _series_to_frame
 
@@ -31,7 +32,6 @@ STATISTIC_METRICS: tuple[str, ...] = (
     "capex", "opex", "installed_capex", "expanded_capex", "overnight_cost", "fom",
     "system_cost", "revenue", "market_value", "prices", "transmission",
 )
-_MAX_TIME_COLUMNS = 400
 
 
 def network_from_outputs(
@@ -110,6 +110,7 @@ def run_statistic(
     components: list[str] | None = None,
     carrier: list[str] | str | None = None,
     round_digits: int | None = None,
+    max_times: int | None = None,
 ) -> dict[str, Any]:
     """Evaluate one ``n.statistics`` metric with PyPSA's own parameters.
 
@@ -120,14 +121,15 @@ def run_statistic(
             ``location``, ``country``, ``unit`` ... (``None`` = PyPSA default
             ``["component", "carrier"]``).
         bus_carrier: restrict to buses of these carriers.
-        aggregate_time: ``"sum"`` | ``"mean"`` or ``False`` (a time series; downsampled
-            to at most 400 columns).
+        aggregate_time: ``"sum"`` | ``"mean"`` or ``False`` (a time series).
         at_port: evaluate multi-port components per port.
         nice_names: use carrier ``nice_name`` labels.
         drop_zero: drop all-zero rows.
         components: restrict to these component names (``["Generator", "Link"]``).
         carrier: restrict to these carriers.
         round_digits: PyPSA ``round`` argument.
+        max_times: most time columns of a series (Settings > Limits > Statistics time steps); a longer one is
+            averaged and ``notes`` says so. ``None`` = all.
 
     Returns:
         ``{metric, groupby, aggregateTime, levels, columns, rows: [{key, values}]}``
@@ -156,6 +158,7 @@ def run_statistic(
     if at_port:
         kwargs["at_port"] = "all"  # PyPSA >= 1.1: ``True`` is deprecated
     dropped: list[str] = []
+    notes: list[str] = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # P33: upstream Pandas4Warning noise in grouping.py
         # Metrics differ in which keyword arguments they accept (``prices`` has no
@@ -182,7 +185,10 @@ def run_statistic(
     if isinstance(frame.columns, pd.MultiIndex):
         frame.columns = [" | ".join(str(p) for p in c if str(p) != "") for c in frame.columns]
     if agg is False or agg is None:
-        frame = _downsample_columns(frame, _MAX_TIME_COLUMNS)
+        n_times = frame.shape[1]
+        if max_times is not None and n_times > max_times:
+            frame = _downsample_columns(frame, max_times)
+            notes.append(f"Time series averaged from {n_times} to {frame.shape[1]} steps: {limits.name_of('limitStatisticsTimes')} is {max_times}.")
     levels = [str(x) for x in frame.index.names] if isinstance(frame.index, pd.MultiIndex) else [str(frame.index.name or "name")]
     rows = []
     for idx, row in frame.iterrows():
@@ -201,4 +207,5 @@ def run_statistic(
         "levels": levels,
         "columns": [str(c) for c in frame.columns],
         "rows": rows,
+        "notes": notes,
     }

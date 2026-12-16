@@ -93,13 +93,12 @@ export function MgaSection(props: MgaSectionProps) {
               id="rs-mga-slack"
               type="number"
               min={0.5}
-              max={50}
               step={0.5}
               className="sg-num-input"
               value={slackPct}
               onChange={(e) => {
                 const pct = parseFloat(e.target.value);
-                if (Number.isFinite(pct)) set({ slack: Math.min(0.5, Math.max(0.005, pct / 100)) });
+                if (Number.isFinite(pct)) set({ slack: Math.max(0.005, pct / 100) });
               }}
             />
             <p className="sg-setting-hint">
@@ -114,8 +113,8 @@ export function MgaSection(props: MgaSectionProps) {
               All extendable-generator carriers (auto)
             </div>
             <p className="sg-setting-hint">
-              Each carrier is pushed to its min and max; the backend caps how many
-              are explored per run to keep the solve count bounded.
+              Each carrier is pushed to its min and max: two solves per carrier. To
+              explore fewer, set Settings &gt; Limits &gt; Near-optimal carriers.
             </p>
           </div>
         </>

@@ -171,7 +171,7 @@ def test_install_then_transform_into_session_then_uninstall(_plugins_dir, tmp_pa
 
 def test_install_rejects_oversize_zip_with_413(_plugins_dir, monkeypatch) -> None:
     """The upload is read chunked and aborted past the limit — nothing installs."""
-    monkeypatch.setattr(plugins, "MAX_PLUGIN_ZIP_BYTES", 1024)
+    monkeypatch.setattr(plugins_router.limits, "of_request", lambda key: 0.001)
     big = _make_zip({"manifest.json": json.dumps({"id": "big"}), "plugin.py": GOOD, "pad.bin": "x" * 10_000})
     with pytest.raises(HTTPException) as exc:
         asyncio.run(plugins_router.install_plugin(_upload(big, "big.zip")))
@@ -192,7 +192,7 @@ def test_install_rejects_zip_bomb_before_extraction(_plugins_dir, monkeypatch) -
 def test_file_upload_rejects_oversize_with_413(_plugins_dir, monkeypatch) -> None:
     _write_plugin(_plugins_dir, "p1", GOOD)
     plugins._REGISTRY = None
-    monkeypatch.setattr(plugins, "MAX_PLUGIN_FILE_BYTES", 1024)
+    monkeypatch.setattr(plugins_router.limits, "of_request", lambda key: 0.001)
     with pytest.raises(HTTPException) as exc:
         asyncio.run(plugins_router.upload_plugin_file("p1", _upload(b"x" * 5000, "big.bin")))
     assert exc.value.status_code == 413

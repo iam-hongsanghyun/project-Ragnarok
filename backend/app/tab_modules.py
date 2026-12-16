@@ -72,7 +72,7 @@ def _mb_env(name: str, default_mb: int) -> int:
     return max(0, mb) * 1024 * 1024
 
 
-MAX_MODULE_ZIP_BYTES = _mb_env("RAGNAROK_MAX_MODULE_ZIP_MB", 50)
+# Zip-bomb guard (0 disables it); the size of the upload itself is the user's Settings > Limits > Uploaded file size.
 MAX_MODULE_UNZIPPED_BYTES = _mb_env("RAGNAROK_MAX_MODULE_UNZIPPED_MB", 200)
 
 
@@ -247,10 +247,6 @@ def install_from_zip(data: bytes) -> dict[str, Any]:
     import zipfile
     from io import BytesIO
 
-    if MAX_MODULE_ZIP_BYTES and len(data) > MAX_MODULE_ZIP_BYTES:
-        raise ModuleError(
-            f"Module .zip is larger than the {MAX_MODULE_ZIP_BYTES // (1024 * 1024)} MB limit."
-        )
     try:
         zf = zipfile.ZipFile(BytesIO(data))
     except Exception as exc:  # noqa: BLE001
@@ -269,7 +265,7 @@ def install_from_zip(data: bytes) -> dict[str, Any]:
             if MAX_MODULE_UNZIPPED_BYTES and total > MAX_MODULE_UNZIPPED_BYTES:
                 raise ModuleError(
                     "Module contents exceed the "
-                    f"{MAX_MODULE_UNZIPPED_BYTES // (1024 * 1024)} MB unpacked limit."
+                    f"{MAX_MODULE_UNZIPPED_BYTES // (1024 * 1024)} MB zip-bomb guard (RAGNAROK_MAX_MODULE_UNZIPPED_MB, 0 = off)."
                 )
             entries[name] = zf.read(info)
 

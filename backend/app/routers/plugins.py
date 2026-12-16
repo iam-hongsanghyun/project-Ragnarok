@@ -44,7 +44,7 @@ from typing import Any
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from .. import model_store, plugins
+from .. import limits, model_store, plugins
 
 router = APIRouter(prefix="/api/plugins", tags=["plugins"])
 
@@ -53,13 +53,15 @@ _ID_RE = re.compile(r"[^a-zA-Z0-9._-]")
 _READ_CHUNK = 1024 * 1024  # 1 MiB
 
 
-async def _read_limited(file: UploadFile, limit: int, what: str) -> bytes:
-    """Read an upload in chunks, aborting with 413 once it exceeds ``limit``.
+async def read_upload(file: UploadFile, what: str) -> bytes:
+    """Read an upload in chunks, aborting with 413 once it exceeds the user's
+    Settings > Limits > Uploaded file size (blank = no limit).
 
     A plain ``await file.read()`` would buffer an arbitrarily large body into
     memory before any size check could run; reading chunked keeps the peak at
-    ``limit`` + one chunk. ``limit`` <= 0 disables the check.
+    the limit + one chunk.
     """
+    cap_mb = limits.of_request("limitUploadMb")
     chunks: list[bytes] = []
     total = 0
     while True:
@@ -67,10 +69,10 @@ async def _read_limited(file: UploadFile, limit: int, what: str) -> bytes:
         if not chunk:
             break
         total += len(chunk)
-        if limit > 0 and total > limit:
+        if cap_mb is not None and total > cap_mb * 1e6:
             raise HTTPException(
                 status_code=413,
-                detail=f"{what} exceeds the {limit // (1024 * 1024)} MB limit.",
+                detail=f"{what} is too large: {limits.name_of('limitUploadMb')} is {cap_mb} MB.",
             )
         chunks.append(chunk)
     return b"".join(chunks)
@@ -143,15 +145,14 @@ def _safe_extract_zip(data: bytes, dest_root: Path) -> str:
         raise HTTPException(status_code=400, detail="Uploaded file is not a valid .zip.") from exc
 
     # Zip-bomb guard: bound what the archive EXPANDS to before writing a byte.
-    # (The upload itself is already capped by _read_limited; a tiny zip can
-    # still inflate to gigabytes of zeros without this check.)
+    # A tiny zip can inflate to gigabytes of zeros without this check.
     unzipped = sum(info.file_size for info in zf.infolist())
     if plugins.MAX_PLUGIN_UNZIPPED_BYTES > 0 and unzipped > plugins.MAX_PLUGIN_UNZIPPED_BYTES:
         raise HTTPException(
             status_code=413,
             detail=(
                 f"Plugin .zip expands to {unzipped // (1024 * 1024)} MB — over the "
-                f"{plugins.MAX_PLUGIN_UNZIPPED_BYTES // (1024 * 1024)} MB limit."
+                f"{plugins.MAX_PLUGIN_UNZIPPED_BYTES // (1024 * 1024)} MB zip-bomb guard (RAGNAROK_MAX_PLUGIN_UNZIPPED_MB, 0 = off)."
             ),
         )
 
@@ -226,7 +227,7 @@ def _safe_extract_zip(data: bytes, dest_root: Path) -> str:
 @router.post("/install")
 async def install_plugin(file: UploadFile = File(...)) -> dict[str, Any]:
     """Install a backend plugin from an uploaded ``.zip`` (manifest.json + plugin.py)."""
-    data = await _read_limited(file, plugins.MAX_PLUGIN_ZIP_BYTES, "Plugin .zip")
+    data = await read_upload(file, "Plugin .zip")
     plugins.BACKEND_PLUGINS_DIR.mkdir(parents=True, exist_ok=True)
     plugin_id = _safe_extract_zip(data, plugins.BACKEND_PLUGINS_DIR)
     plugins.registry(refresh=True)
@@ -264,7 +265,7 @@ async def upload_plugin_file(plugin_id: str, file: UploadFile = File(...)) -> di
     """Upload a data file into the plugin's server-side scratch dir."""
     if plugins.get(plugin_id) is None:
         raise HTTPException(status_code=404, detail=f"Backend plugin {plugin_id!r} not found.")
-    data = await _read_limited(file, plugins.MAX_PLUGIN_FILE_BYTES, "Plugin data file")
+    data = await read_upload(file, "Plugin data file")
     return plugins.save_plugin_file(plugin_id, file.filename or "upload.bin", data)
 
 
@@ -356,7 +357,10 @@ def analyze_plugin(plugin_id: str, body: AnalyzeRequest) -> dict[str, Any]:
     if body.runs:
         from .. import run_store
 
-        for name in body.runs[:12]:  # sane cap on cross-run fan-in
+        cap = limits.of_request("limitCompareRuns")
+        if cap is not None and len(body.runs) > cap:
+            raise HTTPException(status_code=400, detail=f"{len(body.runs)} runs given; {limits.name_of('limitCompareRuns')} is {cap}.")
+        for name in body.runs:
             analytics = run_store.get_run_analytics(name)
             if analytics is None:
                 raise HTTPException(status_code=404, detail=f"Stored run {name!r} not found.")

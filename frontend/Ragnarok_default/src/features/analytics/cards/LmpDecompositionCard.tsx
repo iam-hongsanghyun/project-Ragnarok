@@ -5,24 +5,23 @@
  * KPI row from the backend summary, a per-bus table (mean LMP / energy /
  * congestion / congestion cost), a congested-lines table (congestion rent /
  * hours congested / utilization), and a stacked bar of energy + congestion
- * per bus (top 15 by mean LMP).
+ * per bus (highest mean LMP first).
  */
 import React, { useMemo } from 'react';
 import { LmpDecompositionResult } from 'lib/types';
 import { buildGroupedBarOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
+import { headOf } from 'lib/settings/limits';
 import { useEChart } from '../../../shared/echarts/useEChart';
 
 interface Props {
   data: LmpDecompositionResult;
 }
 
-const MAX_BUSES_IN_CHART = 15;
-
 function BusBarChart({ data }: { data: LmpDecompositionResult }) {
   const buses = useMemo(() => (Array.isArray(data.buses) ? data.buses : []), [data.buses]);
-  const top = useMemo(
-    () => [...buses].sort((a, b) => b.meanLmp - a.meanLmp).slice(0, MAX_BUSES_IN_CHART),
+  const { shown: top, note } = useMemo(
+    () => headOf([...buses].sort((a, b) => b.meanLmp - a.meanLmp), 'limitChartSeries', 'buses'),
     [buses],
   );
   const option = useMemo(() => {
@@ -47,7 +46,12 @@ function BusBarChart({ data }: { data: LmpDecompositionResult }) {
   if (!top.length) {
     return <p className="econ-note">No per-bus LMP data for this run.</p>;
   }
-  return <div ref={hostRef} className="echart-host" role="img" style={{ minHeight: 220 }} />;
+  return (
+    <>
+      <div ref={hostRef} className="echart-host" role="img" style={{ minHeight: 220 }} />
+      {note && <p className="econ-note">{note}</p>}
+    </>
+  );
 }
 
 export function LmpDecompositionCard({ data }: Props) {

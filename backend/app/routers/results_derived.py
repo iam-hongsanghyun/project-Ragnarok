@@ -19,7 +19,6 @@ cards still use); these routes only load the stored run and call it.
 
 from __future__ import annotations
 
-import os
 import threading
 from typing import Any
 
@@ -37,9 +36,6 @@ _BUNDLE_CACHE_SIZE = 2  # whole runs held in memory; a dashboard's cards share o
 # One whole-run load at a time: a dashboard asks several cards at once, and parallel loads of one large
 # run each held a full copy (a 2.7 GB run file took the server down on an 8 GB machine).
 _BUNDLE_LOCK = threading.Lock()
-# A run file larger than this is not loaded whole (its JSON rows take several times their size in memory):
-# the card gets a 413 instead of the server running out of memory. The granular readers still work.
-_BUNDLE_MAX_BYTES = int(os.environ.get("RAGNAROK_BUNDLE_MAX_BYTES", str(1_000_000_000)))
 _PERIOD_CACHE: dict[tuple[str, float, int, str], dict[str, Any]] = {}
 _PERIOD_CACHE_SIZE = 8  # derived period payloads (each re-extraction takes about a second)
 _STATS_CACHE: dict[tuple[str, float, int | None], dict[str, Any]] = {}
@@ -61,11 +57,14 @@ def _bundle(name: str) -> dict[str, Any]:
     if stamp is not None and hit is not None and hit[0] == stamp:
         return hit[1]
     size = path.stat().st_size if path is not None and path.exists() else 0
-    if size > _BUNDLE_MAX_BYTES:
+    # A run's JSON rows take several times their file size in memory. The user can refuse large ones
+    # (Settings > Limits); the granular readers still work then.
+    cap_mb = limits.of_request("limitRunFileMb")
+    if cap_mb is not None and size > cap_mb * 1e6:
         raise HTTPException(
             status_code=413,
-            detail=(f"Run {name!r} is {size / 1e9:.1f} GB on disk, above the {_BUNDLE_MAX_BYTES / 1e9:.1f} GB this server "
-                    "loads whole (RAGNAROK_BUNDLE_MAX_BYTES); this card needs the whole run. Series and analytics still load."),
+            detail=(f"Run {name!r} is {size / 1e6:.1f} MB on disk; {limits.name_of('limitRunFileMb')} is {cap_mb} MB. "
+                    "This card needs the whole run. Series and analytics still load."),
         )
     with _BUNDLE_LOCK:
         hit = _BUNDLE_CACHE.get(name)  # a card that waited on the lock finds the load the first one made
@@ -340,7 +339,7 @@ def get_run_assets(
     end: int | None = Query(None, ge=1, description="Derive from only the first `end` snapshots (of the period)."),
     currency: str = "$",
     offset: int = Query(0, ge=0),
-    limit: int = Query(200, ge=1, le=2000),
+    limit: int = Query(200, ge=1),
 ) -> dict[str, Any]:
     """Per-asset details of a stored run: summaries by default, series for named assets."""
     if kind is not None and kind not in rd.ASSET_KINDS:
@@ -455,7 +454,7 @@ def get_run_analysis(
     currency: str = "$",
     source: str = Query("load", description="duration-curve: 'price' or 'load'."),
     base_year: int = Query(2030, alias="baseYear", description="transition-risk: first year of the trajectory."),
-    years: int = Query(20, ge=1, le=100, description="transition-risk: horizon length in years."),
+    years: int = Query(20, ge=1, description="transition-risk: horizon length in years."),
     base_price: float = Query(50.0, ge=0, alias="basePrice", description="transition-risk: carbon price in the base year (currency/tCO2)."),
     escalation_pct: float = Query(5.0, ge=0, alias="escalationPct", description="transition-risk: annual carbon-price escalation (%/yr)."),
     stranded_threshold: float = Query(0.0, alias="strandedThreshold", description="transition-risk: net margin at or below this (currency/yr) is stranded."),

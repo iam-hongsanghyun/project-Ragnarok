@@ -242,6 +242,7 @@ def statistics_query(req: StatisticsRequest) -> dict[str, Any]:
             components=req.components,
             carrier=req.carrier,
             round_digits=req.roundDigits,
+            max_times=limits.of_request("limitStatisticsTimes"),
         )
     except HTTPException:
         raise

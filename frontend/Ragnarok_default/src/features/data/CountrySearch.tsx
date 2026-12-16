@@ -13,8 +13,6 @@ interface Props {
   onSelect: (iso: string) => void;
 }
 
-const MAX_RESULTS = 8;
-
 export function CountrySearch({ countries, selectedIso, onSelect }: Props) {
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -23,8 +21,7 @@ export function CountrySearch({ countries, selectedIso, onSelect }: Props) {
     const q = query.trim().toLowerCase();
     if (!q) return [];
     return countries
-      .filter((c) => c.name.toLowerCase().includes(q) || c.iso.toLowerCase().includes(q))
-      .slice(0, MAX_RESULTS);
+      .filter((c) => c.name.toLowerCase().includes(q) || c.iso.toLowerCase().includes(q));
   }, [countries, query]);
 
   const selected = selectedIso
@@ -46,7 +43,7 @@ export function CountrySearch({ countries, selectedIso, onSelect }: Props) {
         className="data-import-search__input"
       />
       {showDropdown && (
-        <ul className="data-import-search__results" role="listbox">
+        <ul className="data-import-search__results rows-scroll" role="listbox">
           {results.map((c) => (
             <li key={c.iso}>
               <button

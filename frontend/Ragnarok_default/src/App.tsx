@@ -54,6 +54,7 @@ import { isEmbedded, listenForShowRequests } from 'lib/embedHost';
 import { useSessionSync } from 'shared/hooks/useSessionSync';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'lib/appState/appState';
 import { isAppLeaving, reloadPage } from 'lib/appState/reload';
+import { readLimit } from 'lib/settings/limits';
 import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'lib/sessionEvents';
 import { useServerChange } from 'shared/hooks/useServerChange';
 import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults, RUN_WINDOW, SHEETS } from 'lib/constants';
@@ -338,13 +339,12 @@ function AppInner() {
     return tracked;
   }, [showToast]);
 
-  // Undo depth. Each entry retains the model object as it was before an edit;
-  // editing big time-series sheets makes these add up, so keep the window small
-  // (the backend is the source of truth — deep client-side history isn't needed).
-  const HISTORY_LIMIT = 5;
+  // Each entry retains the model object as it was before an edit, so on big time-series sheets these add up:
+  // the user can limit the depth (Settings > Limits > Undo steps on the screen; blank = all).
   const pushHistory = useCallback(() => {
     undoStack.current.push(model);
-    if (undoStack.current.length > HISTORY_LIMIT) undoStack.current.shift();
+    const cap = readLimit('limitUndoSteps');
+    if (cap !== null && undoStack.current.length > cap) undoStack.current.splice(0, undoStack.current.length - cap);
     redoStack.current = [];
   }, [model]);
   const undo = useCallback(() => {

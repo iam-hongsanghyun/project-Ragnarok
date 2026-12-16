@@ -7,6 +7,7 @@ import { fetchDailyProfile, fetchDurationCurve, fetchGroupedAggregate } from 'li
 import { useAsync } from '../../shared/hooks/useAsync';
 import { axisName, buildDurationCurveOption, darkTooltip, fmtNum, tickLabel } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
+import { headOf } from 'lib/settings/limits';
 import { useEChart } from '../../shared/echarts/useEChart';
 import { SearchableSelect } from '../../shared/components/SearchableSelect';
 
@@ -411,10 +412,10 @@ export function InputAnalyser({ sheet, rows, cols, isTs, frozenCol, currencySymb
     isTs && tsChart === 'duration' && singleTs ? `${sheet}|duration|${singleTs}` : null,
     () => fetchDurationCurve(sheet, singleTs as string),
   );
-  const dailyCols = (tsSeries === '__all__' ? tsCols : [tsSeries]).slice(0, 15);
+  const { shown: displayCols, note: cutNote } = headOf(tsSeries === '__all__' ? tsCols : [tsSeries], 'limitChartSeries', 'series');
   const daily = useAsync(
-    isTs && tsChart === 'daily-profile' && dailyCols.length > 0 ? `${sheet}|daily|${dailyCols.join(',')}` : null,
-    () => fetchDailyProfile(sheet, dailyCols),
+    isTs && tsChart === 'daily-profile' && displayCols.length > 0 ? `${sheet}|daily|${displayCols.join(',')}` : null,
+    () => fetchDailyProfile(sheet, displayCols),
   );
 
   if (!rows.length) return <div className="ia-empty">No data — add rows to see charts.</div>;
@@ -425,7 +426,6 @@ export function InputAnalyser({ sheet, rows, cols, isTs, frozenCol, currencySymb
 
   if (isTs) {
     const xLabels = rows.map((r) => frozenCol ? stringValue(r[frozenCol]) : String(Object.values(r)[0] ?? ''));
-    const displayCols = (tsSeries === '__all__' ? tsCols : [tsSeries]).slice(0, 15);
     const series = displayCols.map((col, i) => ({
       key: col,
       values: rows.map((r) => numVal(r[col])),
@@ -456,7 +456,7 @@ export function InputAnalyser({ sheet, rows, cols, isTs, frozenCol, currencySymb
               onChange={(v) => setTsChart(v as TsChart)}
             />
           </Ctl>
-          <span className="ia-meta">{rows.length} snapshots · {tsCols.length} series</span>
+          <span className="ia-meta">{rows.length} snapshots · {tsCols.length} series{cutNote && ` · ${cutNote}`}</span>
         </div>
 
         <div className="ia-chart-wrap">

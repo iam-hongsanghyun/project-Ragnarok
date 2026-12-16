@@ -182,7 +182,7 @@ export function SupplyChainSection({ portfolio }: PhysicalRiskSectionProps) {
               </div>
               <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
                 <p className="econ-section-label">By sector</p>
-                <div className="table-wrap">
+                <div className="table-wrap rows-scroll">
                   <table className="data-table">
                     <thead>
                       <tr>
