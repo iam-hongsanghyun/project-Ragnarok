@@ -8,7 +8,8 @@
 .chain-error { background: var(--danger-soft); color: var(--danger-strong); }
 .chain-warning { background: var(--warn-soft); color: var(--warn-text); }
 .chain-effect { margin-top: 4px; color: var(--text-secondary); border-left: 2px solid var(--border-strong); padding-left: 8px; }
-.chain-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+.chain-section { flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+/* flex: none above: a section scrolls sideways, so it would otherwise shrink and scroll inside instead of the page. */
 .chain-section h4 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
 .chain-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; font-size: var(--fs-sm); }
 .chain-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
