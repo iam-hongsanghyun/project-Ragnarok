@@ -64,6 +64,8 @@ class Settings:
 
     For the plans made by an MT run: ``step_hours`` its time step (h), ``commitment`` (``off`` or ``relaxed``), and
     ``min_storage_hours``, the smallest storage that gets a level plan (h at full power).
+
+    For comparing MT and ST: ``gap_warn_pct`` (cost) and ``plan_warn_pct`` (distance to a plan) are where a warning starts (%).
     """
 
     method: str = "target"
@@ -73,6 +75,8 @@ class Settings:
     step_hours: float = 3.0
     commitment: str = "off"
     min_storage_hours: float = 48.0
+    gap_warn_pct: float = 2.0
+    plan_warn_pct: float = 2.0
 
 
 @dataclass(frozen=True)
@@ -331,12 +335,28 @@ def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap
     _two_slopes(n, level, path.value(end), -bad, -good, name)
 
 
-def deviation_note(path: Path, actual: pd.Series, unit: str) -> str:
-    """How far a solved run left the plan. ``actual``: cumulative use or level, indexed by the instant it holds at."""
+#: Result key: how far a rolling run left each of its plans (a list of :func:`deviation`).
+FOLLOW_KEY = "chainFollow"
+
+
+def deviation(path: Path, actual: pd.Series, unit: str) -> dict[str, Any]:
+    """How far a solved run left the plan. ``actual``: cumulative use or level, indexed by the instant it holds at.
+
+    ``above`` / ``below``: largest distance on each side (``unit``); ``largest``: the largest value of the plan.
+    """
     diff = actual - np.interp(pd.DatetimeIndex(actual.index).as_unit("ns").asi8, path.times, path.values)
-    what = "limit" if path.kind == LIMIT else "storage"
+    return {
+        "kind": path.kind, "name": path.name, "method": path.method, "band": path.band if path.method == "target" else None, "unit": unit,
+        "end": float(actual.iloc[-1]), "plannedEnd": path.value(actual.index[-1]), "largest": float(np.abs(path.values).max()),
+        "above": max(0.0, float(diff.max())), "aboveTime": str(diff.idxmax()),
+        "below": max(0.0, -float(diff.min())), "belowTime": str(diff.idxmin()),
+    }
+
+
+def deviation_note(d: dict[str, Any]) -> str:
+    """A :func:`deviation` as a run note."""
+    what = "limit" if d["kind"] == LIMIT else "storage"
     return (
-        f"Plan for {what} '{path.name}' ({path.method}): ends at {actual.iloc[-1]:,.6g} {unit}, planned "
-        f"{path.value(actual.index[-1]):,.6g}; most above the plan {max(0.0, float(diff.max())):,.6g} ({diff.idxmax()}), "
-        f"most below {max(0.0, -float(diff.min())):,.6g} ({diff.idxmin()})."
+        f"Plan for {what} '{d['name']}' ({d['method']}): ends at {d['end']:,.6g} {d['unit']}, planned {d['plannedEnd']:,.6g}; "
+        f"most above the plan {d['above']:,.6g} ({d['aboveTime']}), most below {d['below']:,.6g} ({d['belowTime']})."
     )

@@ -280,7 +280,8 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
-(`method`, `band`, `priceFloor`, `priceCapShare`, and for an MT run `stepHours`, `commitment`, `minStorageHours`). A run keeps the values it used in `options.chainSettings`. MCP:
+(`method`, `band`, `priceFloor`, `priceCapShare`, and for an MT run `stepHours`, `commitment`, `minStorageHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
+used in `options.chainSettings`. MCP:
 `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
 
 The rows can be typed, or made by an MT run (*Make plans* on the Chain tab, MCP `build_chain_paths`). That run keeps its
@@ -291,6 +292,11 @@ here. A plan of this sheet that MT also makes gets the new points in that run an
 sheet act as in any rolling run. What passes from MT to ST, and the ST windows, are in `_app_state` under
 `ragnarok:chain:definition` (schema: `docs/optimisation-chain.md` §3.3, stage kinds `dispatch` and `rolling`). Without it the
 standard chain is used: both quantities, and the project's own settings.
+
+The MT and ST runs of a chain share an id (`options.chainStage.chain`, `options.chainRun.id`, and `chain` in the run's History
+entry). The ST run also keeps the name of its MT run (`mtRun`), the rolling settings before the definition (`rolling`) and the
+plans of this sheet that gave way to MT's (`replaced`). *Run ST again* (MCP `rerun_chain_st`) starts from these. How far a rolling
+run left each plan is in `result.chainFollow`.
 
 The limit's own total stays hard with every method. The run notes say how far the run left each plan.
 

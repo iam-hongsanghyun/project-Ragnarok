@@ -22,7 +22,12 @@ def _rows(model: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _is(row: dict[str, Any], kind: str, name: str) -> bool:
-    return str(row.get("kind") or "").strip().lower() == kind and str(row.get("name") or "").strip() == name
+    return key(row) == (kind, name)
+
+
+def key(row: dict[str, Any]) -> tuple[str, str]:
+    """``(kind, name)`` of a row of the sheet."""
+    return str(row.get("kind") or "").strip().lower(), str(row.get("name") or "").strip()
 
 
 def _stated(rows: list[dict[str, Any]], column: str) -> Any:

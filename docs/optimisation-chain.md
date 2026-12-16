@@ -928,8 +928,20 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 | Failure | The message names the stage (`MT: ...`, `ST: ...`). When ST fails, the MT run stays in History |
 | Tests | `test_chain_run.py`: models A and B cost the same in one run as with MT, *Apply* and a rolling run; one test per refused definition |
 
-The table below is the first plan of step a2. What it says about child entries, the status `waiting`, templates and the
-report is not built.
+**Step a2-3: compare MT and ST, solve ST again (done)**
+
+| | |
+|---|---|
+| Files | `backend/app/chain/report.py`, `runner.py` (`st_only`), `chain/hooks.py` (`chainFollow`), `run_store.py` (`chain` in the History entry), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
+| Report | Made from the two stored runs when it is read, so a changed threshold acts at once: cost, shed load, emissions, price, the gap $100 (C_{ST} - C_{MT}) / \lvert C_{MT} \rvert$, and per plan the largest distance on each side. ASCII: `gap = 100*(C_ST - C_MT)/abs(C_MT)`. It is an estimate, never called a bound (§2.3) |
+| Warnings | Shed load that MT did not have; gap above `gapWarnPct`; distance above `planWarnPct`, as a share of the plan's largest value. Both are in `ragnarok:chain:settings` and start at 2 % |
+| ST again | Stored model and options of the ST run, plans of its MT run, new methods, bands and windows. The plans of the project's sheet that MT's replaced come back first, so a method set in one rerun does not stay for the next |
+| Link | By the id that both runs carry. A renamed MT run is found; a deleted one is reported |
+| Tests | `test_chain_report.py`: model A with `hard` by hand (756,667 against 700,000), each warning on and off, the same cost from an unchanged rerun |
+| Not built | Out-of-date marks, History folded by chain, a rerun of MT alone (use *Make plans* or *Run chain*) |
+
+The table below is the first plan of step a2. What it says about child entries, the status `waiting` and templates is not
+built.
 
 **Step a2: the definition, and MT to ST**
 

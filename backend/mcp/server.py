@@ -1314,7 +1314,12 @@ async def submit_solve(
             {"scenario": scenario or {}, "options": options or {}},
         )
 
-    submitted = await client.submit_solve(scenario, options)
+    return await follow_job(await client.submit_solve(scenario, options), wait=wait, timeout_s=timeout_s)
+
+
+async def follow_job(submitted: dict[str, Any], *, wait: bool, timeout_s: int) -> dict[str, Any]:
+    """The outcome of a queued job (``submitted`` = the queue's answer), after it ends or after ``timeout_s`` seconds."""
+    client = get_client()
     job_id = submitted.get("id")
     if not wait:
         return {

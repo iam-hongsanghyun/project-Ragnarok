@@ -468,14 +468,14 @@ def _budget_row(
     return linopy.Constraint(row, model)
 
 
-def _plan_note(net: Any, rows: int, *, plan: chain_paths.Path, budget: Budget, unit: str, ends: pd.DatetimeIndex) -> str:
-    """The run note of one limit's plan: its cumulative use over the solved rows against the plan."""
+def _plan_deviation(net: Any, rows: int, *, plan: chain_paths.Path, budget: Budget, unit: str, ends: pd.DatetimeIndex) -> dict[str, Any]:
+    """How far one limit's plan was left: its cumulative use over the solved rows against the plan."""
     factors = budget_factors(net, budget)
     src = net.storage_units_t.p_dispatch if budget.component == "StorageUnit" else net.generators_t.p
     p = src.reindex(index=net.snapshots, columns=factors.index).fillna(0.0).to_numpy(dtype=float)
     use = p @ factors.to_numpy(dtype=float) * net.snapshot_weightings["generators"].to_numpy(dtype=float)
     used = (use * _in_period(_times(net.snapshots), budget)).cumsum()
-    return chain_paths.deviation_note(plan, pd.Series(used[:rows], index=ends[:rows]), unit)
+    return chain_paths.deviation(plan, pd.Series(used[:rows], index=ends[:rows]), unit)
 
 
 def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_paths.Path]:
@@ -502,7 +502,7 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
             start=sns[0] if b.start is None else max(b.start, sns[0]), end=ends[-1] if b.end is None else min(b.end, ends[-1]),
         )
         found[hits[0]] = plan
-        ctx.state.setdefault("chain_path_notes", []).append(functools.partial(_plan_note, plan=plan, budget=b, unit=unit, ends=ends))
+        ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_plan_deviation, plan=plan, budget=b, unit=unit, ends=ends))
     return found
 
 

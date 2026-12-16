@@ -12,7 +12,7 @@ jest.mock('lib/api/chain', () => {
   // A mock factory may not use the imported `jest`.
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
-    buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn() };
+    buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -61,6 +61,7 @@ beforeEach(() => {
   mocked.getMadePlan.mockResolvedValue({ run: null, paths: [], leftOut: [] });
   mocked.buildChainPaths.mockResolvedValue({ id: 'j1', position: 1 });
   mocked.applyMadePlan.mockResolvedValue({ paths: [], warning: null });
+  mocked.getChainRuns.mockResolvedValue({ runs: [] });
 });
 afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllMocks(); });
 
@@ -200,7 +201,7 @@ describe('MT and ST in one run', () => {
     expect(root.textContent).toContain('ST: Solving window 2 of 12.');
     expect(button(root, 'Run chain')?.disabled).toBe(true);
     await mounted?.rerender(view([job('done', { runName: 'r-7' })]));
-    expect(root.textContent).toContain('The result is r-7 in History');
+    expect(root.textContent).toContain('The result is r-7;');
     // The other window kind starts clean, and an own method drops the band.
     await setValue(select(root, 'ST windows'), 'hours');
     expect(definition().stages[1].settings).toEqual({ window: 'hours' });
@@ -221,6 +222,60 @@ describe('MT and ST in one run', () => {
     await click(button(root, 'Run chain'));
     await mounted?.rerender(view([job('error', { error: 'ST: infeasible' })]));
     expect(root.textContent).toContain('The run failed. ST: infeasible');
+  });
+});
+
+describe('results of a chain', () => {
+  const gap: api.ChainSetting = { ...band, key: 'gapWarnPct', label: 'Warn at a cost difference', value: 2, startingValue: 2, unit: '%', effect: '', below: null, group: 'report' };
+  const row = (run: string, about: string): api.ChainRunRow => ({ run, label: run, savedAt: null, chain: 'c', mtRun: 'mt-1', about });
+  const figures: api.ChainFigures = { cost: 700000, sheddingCost: 0, shedMwh: 0, emissionsTco2: 12, averagePrice: 30 };
+  const seen = (run: string, patch: Partial<api.ChainComparison> = {}): api.ChainComparison => ({
+    run, about: '', currency: 'EUR', st: { ...figures, cost: 756667 }, mt: { ...figures, run: 'mt-1', stepHours: 4, commitment: 'off' }, gapPercent: 8.0953, canRerun: true,
+    plans: [{ kind: 'yearly_limits', name: 'co2', method: 'target', band: 0.25, unit: 'tCO2', end: 900, plannedEnd: 880, above: 33.3, aboveTime: '2030-01-05 04:00:00', below: 0, belowTime: 'x', percent: 3.7 }],
+    warnings: ['ST costs 8.1 % more than MT'], ...patch,
+  });
+  const job = (status: QueueJob['status']): QueueJob => ({ id: 's1', label: 'Run', status, submittedAt: '', chain: true });
+
+  beforeEach(() => {
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, gap] }));
+    mocked.getChainRuns.mockResolvedValue({ runs: [row('st-2', 'band 0.5'), row('st-1', 'band 0.25')] });
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run));
+    mocked.rerunChainSt.mockResolvedValue({ id: 's1', about: '' });
+  });
+
+  it('shows the newest run against its MT run, then the chosen one, and compares again when a threshold changes', async () => {
+    const root = await show();
+    expect(mocked.compareChainRun).toHaveBeenLastCalledWith('st-2');
+    for (const text of ['ST costs 8.1 % more than MT', '700,000', '756,667', '+8.10', '33.3 tCO2', '2030-01-05 04:00:00', 'MT (4 h steps)']) expect(root.textContent).toContain(text);
+    await click(root.querySelectorAll<HTMLInputElement>('input[type=radio]')[1]);
+    expect(mocked.compareChainRun).toHaveBeenLastCalledWith('st-1');
+    const before = mocked.compareChainRun.mock.calls.length;
+    await enter(field(root, 'Warn at a cost difference'), '10');
+    expect(stored()).toEqual({ gapWarnPct: 10 });
+    expect(mocked.compareChainRun.mock.calls.length).toBe(before + 1);
+  });
+
+  it('solves ST again with what is on the tab, without the MT settings, and shows the new run when it is done', async () => {
+    const root = await show();
+    await enter(field(root, 'Price band of target'), '0.5');
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="ST windows"]'), 'month');
+    await click(button(root, 'Run ST again'));
+    const [run, definition, settings] = mocked.rerunChainSt.mock.calls[0];
+    expect([run, settings]).toEqual(['st-2', { method: 'target', band: 0.5 }]);
+    expect(definition.stages[1].settings).toEqual({ window: 'month' });
+    expect(button(root, 'Run ST again')?.disabled).toBe(true);
+    mocked.getChainRuns.mockResolvedValue({ runs: [row('st-3', 'month'), row('st-2', ''), row('st-1', '')] });
+    await mounted?.rerender(view([job('done')]));
+    expect(mocked.compareChainRun).toHaveBeenLastCalledWith('st-3');
+    expect(button(root, 'Run ST again')?.disabled).toBe(false);
+  });
+
+  it('cannot solve ST again when the MT run is gone', async () => {
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { mt: null, gapPercent: null, canRerun: false, warnings: ['no longer in History'] }));
+    const root = await show();
+    expect(root.textContent).toContain('no longer in History');
+    expect(root.textContent).toContain('no MT run');
+    expect(button(root, 'Run ST again')?.disabled).toBe(true);
   });
 });
 

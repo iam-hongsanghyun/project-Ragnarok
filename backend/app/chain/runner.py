@@ -3,10 +3,15 @@
 The run is submitted with ``options.chainRun`` (``true`` = the project's definition, or a definition). The submit hook
 :func:`prepare` checks it and keeps it with the run; the solve worker hands the run to :func:`solve`. It stays one item of the
 queue. Both results go to History. The plans live in the ST run's copy of the model; the project is not changed.
+
+``chainRun`` of a stored ST run: ``definition``, ``rolling`` (the run's rolling settings before the definition), ``id`` (shared with
+the MT run), ``mtRun``, ``about`` and ``replaced`` (rows of the project's own plans that gave way to MT's). :func:`st_only` uses them
+to solve ST again; that run is submitted with the MT ``plan`` in ``chainRun``, and :func:`solve` then leaves MT out.
 """
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -23,6 +28,8 @@ from . import plans, stages
 from . import settings as chain_settings
 
 OPTION_KEY = "chainRun"
+#: Tag of an ST run in History.
+TAG = "ST on an MT plan"
 _log = logging.getLogger("pypsa_gui.chain")
 
 
@@ -46,10 +53,34 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     if cyclic:  # ST would stop on it, after MT has been solved
         names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic[:4])
         raise HTTPException(status_code=400, detail=f"Chain: a rolling stage needs non-cyclic storage: {names}{' ...' if len(cyclic) > 4 else ''}. "
-                                                    "Use Make non-cyclic for rolling (Forge -> Operations; POST /api/model/make-noncyclic).")
+                                                    "Use Make non-cyclic for rolling (Forge -> Operations).")
     return {**data, "options": {
-        **options, "rollingConfig": chain_definition.rolling_config(definition, options.get("rollingConfig")), OPTION_KEY: {"definition": definition},
+        **options, "rollingConfig": chain_definition.rolling_config(definition, options.get("rollingConfig")),
+        OPTION_KEY: {"definition": definition, "rolling": options.get("rollingConfig")},
     }}
+
+
+def st_only(
+    model: dict[str, Any], options: dict[str, Any], mt_run: str | None, rows: list[dict[str, Any]], definition: dict[str, Any] | None,
+    settings: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(model, options)`` that solve the ST stage of a stored chain again. ``model`` / ``options``: those of its stored ST run;
+    ``rows``: the plans of its MT run; ``definition`` / ``settings``: what changes."""
+    old = options[OPTION_KEY]
+    stated = chain_settings.clean(settings)
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group == "mt"]
+    if wrong:
+        raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to the MT run, which is not solved again. Run the chain instead.")
+    definition = old["definition"] if definition is None else chain_definition.check(definition)
+    passed = {link["quantity"] for link in old["definition"]["links"]}
+    followed = {(r["kind"], r["name"]) for r in rows if r["kind"] in passed}
+    sheet = [r for r in model.get(SHEET) or [] if plans.key(r) not in followed] + (old.get("replaced") or [])
+    rolling = old.get("rolling", options.get("rollingConfig"))
+    return {**model, SHEET: sheet}, {
+        **options, chain_settings.OPTION_KEY: {**(options.get(chain_settings.OPTION_KEY) or {}), **stated},
+        "rollingConfig": chain_definition.rolling_config(definition, rolling),
+        OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows},
+    }
 
 
 def _stage(name: str, action: Callable[[], Any]) -> Any:
@@ -67,7 +98,7 @@ def _now() -> str:
 def solve(
     run: Callable[..., dict[str, Any]], model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
-    """Solve MT, store it, then solve ST on its plans.
+    """Solve MT, store it, then solve ST on its plans. With the plans already in ``chainRun``, solve ST only.
 
     Args:
         run: ``run(model, scenario, options) -> result``.
@@ -78,12 +109,16 @@ def solve(
     Returns:
         ``(model, options, result, start time)`` of the ST run, for the caller to store.
     """
-    chain = options[OPTION_KEY]
+    chain = dict(options[OPTION_KEY])
+    plan = chain.pop("plan", None)
+    if plan is None:
+        chain["id"] = uuid.uuid4().hex
 
     def mt() -> tuple[str | None, dict[str, Any]]:
         # Only the MT stage is prepared here: the other submit hooks have already changed this model once.
         rest = {k: v for k, v in options.items() if k != OPTION_KEY}
         data = stages.prepare({"model": model, "scenario": scenario, "options": {**rest, stages.OPTION_KEY: {"kind": stages.KIND}}})
+        data["options"][stages.OPTION_KEY]["chain"] = chain["id"]
         started = _now()
         result = run(data["model"], scenario, data["options"])
         name = None
@@ -95,18 +130,21 @@ def solve(
             _log.exception("The MT run could not be stored")
         return name, result[stages.PAYLOAD_KEY]
 
-    mt_run, made = _stage("MT", mt)
+    mt_run, made = _stage("MT", mt) if plan is None else (chain.get("mtRun"), {"rows": plan})
 
     def st() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
         links = {link["quantity"]: link for link in chain["definition"]["links"]}
         rows = [r for r in made["rows"] if r["kind"] in links]
         settings = chain_settings.of_run(options)
         sheet, written = plans.apply_rows(model, settings, rows)
+        replaced = [r for r in model.get(SHEET) or [] if isinstance(r, dict) and plans.key(r) in written]
+        about = chain_definition.about(chain["definition"], options["rollingConfig"], settings.band, settings.method)
         for kind, name in written:
             link = links[kind]
             if "method" in link or "band" in link:
                 sheet = plans.edit({SHEET: sheet}, settings, kind=kind, name=name, method=link.get("method"), band=link.get("band"))
-        data = chain_settings.freeze({"model": {**model, SHEET: sheet}, "options": {**options, OPTION_KEY: {**chain, "mtRun": mt_run}}})
+        kept = {**chain, "mtRun": mt_run, "about": about, "replaced": replaced}
+        data = chain_settings.freeze({"model": {**model, SHEET: sheet}, "options": {**options, OPTION_KEY: kept}})
         started = _now()
         result = run(data["model"], scenario, data["options"])
         result.setdefault("narrative", []).append(
