@@ -11,13 +11,23 @@ Thin wrappers over ``/api/chain/*``; nothing here imports ``backend.app``.
 * ``get_chain_definition`` / ``set_chain_definition`` - the stages of an MT-to-ST run and what passes between them.
 * ``preview_chain``      - read-only: can it run, and with which settings.
 * ``submit_chain``       - SOLVE: MT and ST as one queue item.
+* ``list_chain_runs`` / ``get_chain_run`` - read-only: the runs of submit_chain, and MT against ST with warnings.
+* ``rerun_chain_st``     - SOLVE: ST again on the plans of the same MT run.
 """
 from __future__ import annotations
 
 from typing import Any
 
 from .catalogue import declare_areas
-from .server import _RO, _needs_confirm, _preview, get_client, mcp, submit_solve
+from .server import (
+    _RO,
+    _needs_confirm,
+    _preview,
+    follow_job,
+    get_client,
+    mcp,
+    submit_solve,
+)
 from .tools_runspec import _EDIT, _SUBMIT
 
 _WHAT = (
@@ -71,7 +81,7 @@ async def delete_chain_path(kind: str, name: str, confirm: bool = False) -> Any:
 @mcp.tool(annotations=_EDIT, description=(
     "Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target | hard | "
     "price), band (share of the price, 0 to below 1), priceFloor (currency per MWh or tCO2: price of leaving a plan whose price is "
-    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). For build_chain_paths: stepHours (time step of the MT "
+    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). gapWarnPct and planWarnPct (%: when get_chain_run warns). For build_chain_paths: stepHours (time step of the MT "
     "run, h), commitment (off | relaxed), minStorageHours (smallest storage that gets a level plan, h at full power). null returns one to its starting "
     "value. On a 60-day test system a band of 0.25 cost 5 to 9 % more and shed load at the tightest CO2 limit; 0.5 stayed under "
     "0.1 %. For one run only: submit_solve options.chainSettings."))
@@ -147,7 +157,7 @@ async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict
 @mcp.tool(annotations=_SUBMIT, description=(
     "Run MT and ST as one queue item: MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. Both results "
     "are stored runs; the project's own plans do not change. Returns the ST run. definition: use one that is not stored. Stop it with "
-    "cancel_solve. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
+    "cancel_solve. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
 async def submit_chain(
     definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
     wait: bool = True, timeout_s: int = 600, confirm: bool = False,
@@ -155,6 +165,41 @@ async def submit_chain(
     if _needs_confirm(cheap=False) and not confirm:
         return _preview("Run MT and ST as one (minutes of compute).", await preview_chain(definition, scenario, options))
     return await submit_solve(scenario=scenario, options={**(options or {}), "chainRun": definition or True}, wait=wait, timeout_s=timeout_s, confirm=True)
+
+
+@mcp.tool(annotations=_RO, description=(
+    "The ST runs that submit_chain or Run chain made, newest first: how each was set (about), its MT run, and chain, the id that ST runs on the "
+    "same MT plans share. mtRun null = the MT run was deleted."))
+async def list_chain_runs() -> Any:
+    return await get_client()._get("/api/chain/runs", {})
+
+
+@mcp.tool(annotations=_RO, description=(
+    "MT against ST of one chain: cost (load shedding included), shed load, emissions, average price, the cost gap in %, how far ST left each "
+    "plan, and warnings (shed load MT did not have; gap or distance above gapWarnPct / planWarnPct of set_chain_settings). MT is coarser and "
+    "usually cheaper, so the gap is not the distance of ST to the optimum. run: an ST run from list_chain_runs; without it, the newest."))
+async def get_chain_run(run: str | None = None) -> Any:
+    client = get_client()
+    params = {"session_id": client.session_id, "run": run}
+    return await client._get("/api/chain/runs/compare", {k: v for k, v in params.items() if v is not None})
+
+
+@mcp.tool(annotations=_SUBMIT, description=(
+    "Solve only ST of a chain again, on the plans of the same MT run, with other windows, methods or bands. Model and run settings are the stored "
+    "run's, not the project's of now. run: an ST run from list_chain_runs. definition: as in set_chain_definition; without it, the run's own. "
+    "chain_settings: over the run's own (method, band, priceFloor, priceCapShare); MT settings are refused. Returns the new run's comparison. "
+    "For a changed model or MT step use submit_chain."))
+async def rerun_chain_st(
+    run: str, definition: dict[str, Any] | None = None, chain_settings: dict[str, Any] | None = None, wait: bool = True, timeout_s: int = 600,
+    confirm: bool = False,
+) -> Any:
+    body = {"run": run, "definition": definition, "settings": chain_settings or {}}
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Solve ST of '{run}' again.", await _post("/api/chain/runs/st-again", {**body, "apply": False}))
+    out = await follow_job(await _post("/api/chain/runs/st-again", body), wait=wait, timeout_s=timeout_s)
+    if not out.get("runName"):
+        return out
+    return {"status": out["status"], "jobId": out["jobId"], **await get_chain_run(out["runName"])}
 
 
 declare_areas({
@@ -169,4 +214,7 @@ declare_areas({
     "set_chain_definition": "time_ops",
     "preview_chain": "time_ops",
     "submit_chain": "time_ops",
+    "list_chain_runs": "time_ops",
+    "get_chain_run": "time_ops",
+    "rerun_chain_st": "time_ops",
 })

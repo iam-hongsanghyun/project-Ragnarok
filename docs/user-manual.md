@@ -591,6 +591,19 @@ than the settings of the tab, its method and band. *ST windows* are fixed hours 
 those of the rolling run settings. *Check* says whether the chain can run and with which settings, without running it. Use
 *Make plans* instead when you want to look at the plans, or change them, before they are used.
 
+*Results of Run chain*, below it, compares the two runs. Choose an ST run; runs on the same MT plans name the same MT run.
+The first table sets MT beside ST: cost with load shedding, load shed, emissions and average price. The second shows, for
+every plan, where ST ended and how far it was above and below the plan, with the dates. A warning appears when ST sheds load
+that MT did not, when the costs differ by more than *Warn when ST and MT differ in cost by more than*, and when a plan was
+left by more than *Warn when ST leaves a plan by more than*. Both limits are project settings under the tables. MT has longer
+time steps and may leave out unit commitment, so it is usually cheaper. The difference holds that and the loss from solving
+in windows; it is not the distance of ST to the best possible result.
+
+*Run ST again* solves only ST, on the same MT plans, with the methods, bands and ST windows now on the tab. The model and all
+other settings are those stored with the chosen run, so a different result comes from what you changed on the tab. The new run
+joins the list. If the MT run was deleted, only the ST numbers remain and *Run chain* is needed. Runs made before this
+comparison existed have no table of plans.
+
 ### 5.2 Policy group
 
 #### Carbon price

@@ -32,9 +32,9 @@ def _guard(ctx: mh.RunContext) -> None:
         )
 
 
-def _storage_note(net: Any, rows: int, *, plan: paths.Path, component: str, ends: pd.DatetimeIndex) -> str:
+def _storage_deviation(net: Any, rows: int, *, plan: paths.Path, component: str, ends: pd.DatetimeIndex) -> dict[str, Any]:
     level = net.storage_units_t.state_of_charge if component == "StorageUnit" else net.stores_t.e
-    return paths.deviation_note(plan, pd.Series(level[plan.name].to_numpy()[:rows], index=ends[:rows]), "MWh")
+    return paths.deviation(plan, pd.Series(level[plan.name].to_numpy()[:rows], index=ends[:rows]), "MWh")
 
 
 def _how(plan: paths.Path) -> str:
@@ -57,7 +57,7 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         component, eta = paths.storage_component(n, plan)
         paths.check_covers(plan, ends[-1])
         storages.append((plan, component, math.inf if voll is None else settings.price_cap_share * eta * voll))
-        ctx.state.setdefault("chain_path_notes", []).append(functools.partial(_storage_note, plan=plan, component=component, ends=ends))
+        ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_storage_deviation, plan=plan, component=component, ends=ends))
     ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(_how(p) for p in plans) + ".")
     if not storages:
         return None
@@ -71,16 +71,18 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
 
 
 def _report(ctx: mh.RunContext) -> dict[str, Any]:
-    """One run note per plan: where the run ended and how far it left the plan. Only rows that were solved count."""
-    makers = ctx.state.get("chain_path_notes")
+    """Per plan, where the run ended and how far it left the plan: as a run note and as data. Only rows that were solved count."""
+    makers = ctx.state.get("chain_path_deviations")
     rows = int((ctx.network.meta or {}).get("ragnarok_rolling_committed") or 0) if makers else 0
-    if rows:
-        ctx.notes.extend(make(ctx.network, rows) for make in makers)
-    return {}
+    if not rows:
+        return {}
+    found = [make(ctx.network, rows) for make in makers]
+    ctx.notes.extend(paths.deviation_note(d) for d in found)
+    return {paths.FOLLOW_KEY: found}
 
 
 # The project's chain settings are written into the run's options, so a stored run shows the numbers it was solved with.
 mh.register("submit", "chain-settings", chain_settings.freeze, module=MODULE, order=55)
 mh.register("guard", "chain-paths-guard", _guard, module=MODULE, order=32)
 mh.register("constraints", "chain-paths", _prepare, module=MODULE, order=37)
-mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90)
+mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90, payload_keys=(paths.FOLLOW_KEY,))

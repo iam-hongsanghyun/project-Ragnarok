@@ -6,7 +6,8 @@
  * it made is shown first and reaches the project only with Apply.
  *
  * "Run chain" does both at once: MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
- * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`).
+ * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared below it, and ST alone can be
+ * solved again with the definition and settings now on the screen.
  *
  * Plans are rows of the workbook sheet `RAGNAROK_ChainPaths`, edited through the backend so that the screen and the MCP
  * tools share one check. Settings are a project setting (`CHAIN_SETTINGS_KEY` in localStorage, saved in `_app_state`);
@@ -16,8 +17,9 @@ import React from 'react';
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
-  applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, deleteChainPath, getChainPaths, getMadePlan, pointsToText, previewChain,
-  runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainDefinition, type ChainLink, type ChainPreview, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
+  pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
+  type ChainFigures, type ChainRunRow, type ChainLink, type ChainPreview, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -266,7 +268,14 @@ const ST_FIELDS: Record<'hours' | 'month', { key: 'windowHours' | 'overlapHours'
   month: [{ key: 'lookaheadDays', label: 'Look-ahead (days)', min: 0 }],
 };
 
-function ChainRun({ methods, band, method, jobs, busy, onCheck, onRun }: {
+function useChainDefinition() {
+  const [saved, setSaved] = usePersistedState<ChainDefinition>(CHAIN_DEFINITION_KEY, STANDARD_CHAIN);
+  return [Array.isArray(saved?.stages) && Array.isArray(saved?.links) ? saved : STANDARD_CHAIN, setSaved] as const;
+}
+
+function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy, onCheck, onRun }: {
+  definition: ChainDefinition;
+  onDefinition: (definition: ChainDefinition) => void;
   methods: string[];
   /** The module settings a link without its own method or band uses. */
   band: string;
@@ -277,14 +286,12 @@ function ChainRun({ methods, band, method, jobs, busy, onCheck, onRun }: {
   /** Queue the run; resolves to its job id, or null when it could not be queued. */
   onRun: (definition: ChainDefinition) => Promise<string | null>;
 }) {
-  const [saved, setSaved] = usePersistedState<ChainDefinition>(CHAIN_DEFINITION_KEY, STANDARD_CHAIN);
-  const definition = Array.isArray(saved?.stages) && Array.isArray(saved?.links) ? saved : STANDARD_CHAIN;
   const [jobId, setJobId] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<ChainPreview | null>(null);
   const job = jobs.find((j) => j.id === jobId);
   const running = !!jobId && (!job || ACTIVE.includes(job.status));
 
-  const save = (next: ChainDefinition) => { setPreview(null); setSaved(next); };
+  const save = (next: ChainDefinition) => { setPreview(null); onDefinition(next); };
   const st = definition.stages.find((s) => s.kind === 'rolling')?.settings ?? {};
   const setSt = (settings: StSettings) => save({ ...definition, stages: definition.stages.map((s) => (s.kind === 'rolling' ? { ...s, settings } : s)) });
   const setWindow = (window: string) => setSt(window ? { window: window as StSettings['window'] } : {});
@@ -308,7 +315,7 @@ function ChainRun({ methods, band, method, jobs, busy, onCheck, onRun }: {
         <button type="button" className="ghost-button sm" disabled={busy || !definition.links.length}
           onClick={() => void onCheck(definition).then(setPreview)}>Check</button>
         {running && <span className="chain-muted" role="status">{status}</span>}
-        {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'} in History, next to its MT run.</span>}
+        {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'}; it is compared with its MT run below.</span>}
       </div>
       <p className="chain-note">
         One run in two steps. MT solves the whole run window on coarse time steps and makes the plans; ST then solves it in
@@ -389,6 +396,125 @@ function ChainRun({ methods, band, method, jobs, busy, onCheck, onRun }: {
   );
 }
 
+const FIGURES: { label: string; value: (f: ChainFigures) => number | null; unit: (currency: string) => string }[] = [
+  { label: 'Cost, load shedding included', value: (f) => f.cost, unit: (c) => c },
+  { label: 'Cost of load shedding', value: (f) => f.sheddingCost, unit: (c) => c },
+  { label: 'Load shed', value: (f) => f.shedMwh, unit: () => 'MWh' },
+  { label: 'Emissions', value: (f) => f.emissionsTco2, unit: () => 'tCO2' },
+  { label: 'Average price', value: (f) => f.averagePrice, unit: (c) => `${c}/MWh` },
+];
+const grouped = (n: number | null | undefined) => (n == null ? 'not known' : Number(n.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 }));
+
+function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgain }: {
+  definition: ChainDefinition;
+  /** When to warn. */
+  specs: ChainSetting[];
+  stated: ChainSettings;
+  jobs: QueueJob[];
+  busy: boolean;
+  onSetting: (key: string, value: SettingValue | null) => void;
+  /** Queue ST again; resolves to its job id, or null when it could not be queued. */
+  onAgain: (run: string) => Promise<string | null>;
+}) {
+  const [rows, setRows] = React.useState<ChainRunRow[]>([]);
+  const [chosen, setChosen] = React.useState<string | null>(null);
+  const [seen, setSeen] = React.useState<ChainComparison | null>(null);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const [jobId, setJobId] = React.useState<string | null>(null);
+  const job = jobs.find((j) => j.id === jobId);
+  const running = !!jobId && (!job || ACTIVE.includes(job.status));
+  const finished = jobs.filter((j) => j.chain && j.status === 'done').map((j) => `${j.id}${j.finishedAt ?? ''}`).join();
+  const run = rows.some((r) => r.run === chosen) ? chosen : rows[0]?.run ?? null;
+  const fail = (e: Error) => setProblem(e.message);
+  const thresholds = specs.map((s) => stated[s.key] ?? s.startingValue).join();
+
+  // A run that has just finished is the one to look at.
+  React.useEffect(() => {
+    let live = true;
+    getChainRuns().then((next) => { if (live) { setRows(next.runs); setChosen(null); } }, (e: Error) => { if (live) fail(e); });
+    return () => { live = false; };
+  }, [finished]);
+  React.useEffect(() => {
+    if (!run) { setSeen(null); return undefined; }
+    let live = true;
+    compareChainRun(run).then((next) => { if (live) { setSeen(next); setProblem(null); } }, (e: Error) => { if (live) { setSeen(null); fail(e); } });
+    return () => { live = false; };
+  }, [run, thresholds]);
+
+  return (
+    <section className="chain-section">
+      <h4>Results of Run chain</h4>
+      {!rows.length && !problem && <p className="chain-note">No chain has been run yet.</p>}
+      {problem && <p className="chain-error" role="alert">{problem}</p>}
+      {rows.length > 0 && (
+        <table className="chain-table">
+          <thead><tr><th>ST run</th><th>How ST was set</th><th>On the plans of</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.run}>
+                <td><label><input type="radio" name="chain-run" checked={r.run === run} onChange={() => setChosen(r.run)} /> {r.run}</label></td>
+                <td>{r.about || 'not stored'}</td>
+                <td className="chain-muted">{r.mtRun ?? 'deleted MT run'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {seen && seen.run === run && (
+        <>
+          {seen.warnings.map((w) => <p key={w} className="chain-warning" role="status">{w}</p>)}
+          <table className="chain-table">
+            <thead><tr><th /><th>MT{seen.mt?.stepHours ? ` (${seen.mt.stepHours} h steps)` : ''}</th><th>ST</th><th>Unit</th></tr></thead>
+            <tbody>
+              {FIGURES.map((f) => (
+                <tr key={f.label}>
+                  <td>{f.label}</td>
+                  <td>{seen.mt ? grouped(f.value(seen.mt)) : 'no MT run'}</td>
+                  <td>{grouped(f.value(seen.st))}</td>
+                  <td className="chain-muted">{f.unit(seen.currency)}</td>
+                </tr>
+              ))}
+              {seen.gapPercent != null && <tr><td>Cost of ST against MT</td><td /><td>{seen.gapPercent >= 0 ? '+' : ''}{seen.gapPercent.toFixed(2)}</td><td className="chain-muted">%</td></tr>}
+            </tbody>
+          </table>
+          <p className="chain-note">
+            MT has longer time steps and may leave out unit commitment, so it is usually cheaper. The difference holds that and the loss
+            from solving in windows. It is not the distance of ST to the best possible result.
+          </p>
+          {seen.plans.length > 0 && (
+            <table className="chain-table">
+              <thead><tr><th>Plan</th><th>Followed by</th><th>Planned at the end</th><th>ST at the end</th><th>Most above the plan</th><th>Most below</th></tr></thead>
+              <tbody>
+                {seen.plans.map((p) => (
+                  <tr key={`${p.kind}/${p.name}`}>
+                    <td><strong>{p.name}</strong><br /><span className="chain-muted">{KIND_LABELS[p.kind]}</span></td>
+                    <td>{p.method}{p.band != null ? ` ${p.band}` : ''}</td>
+                    <td>{grouped(p.plannedEnd)} {p.unit}</td>
+                    <td>{grouped(p.end)} {p.unit}</td>
+                    <td>{grouped(p.above)} {p.unit}{p.above > 0 && <><br /><span className="chain-muted">{p.aboveTime}</span></>}</td>
+                    <td>{grouped(p.below)} {p.unit}{p.below > 0 && <><br /><span className="chain-muted">{p.belowTime}</span></>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div className="chain-row">
+            <button type="button" className="primary-button sm" disabled={busy || running || !seen.canRerun || !definition.links.length}
+              onClick={() => void onAgain(seen.run).then((id) => { if (id) setJobId(id); })}>Run ST again</button>
+            {running && <span className="chain-muted" role="status">{job?.progress ? `${progressLabel(job.progress)}.` : `The run is ${job?.status ?? 'queued'}.`}</span>}
+          </div>
+          <p className="chain-note">
+            Solves only ST, on the same MT plans, with the methods, bands and windows now on this tab. The model and all other settings
+            are those stored with the chosen run. For a changed model or MT step, use Run chain.
+          </p>
+          {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
+        </>
+      )}
+      <SettingsTable specs={specs} stated={stated} onChange={onSetting} />
+    </section>
+  );
+}
+
 const shortNumber = (n: number) => String(Number(n.toPrecision(6)));
 const priceText = (p: ChainPath) => {
   const [low, high] = [shortNumber(p.minPrice), shortNumber(p.maxPrice)];
@@ -398,6 +524,7 @@ const priceText = (p: ChainPath) => {
 export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, buildRunBody, jobs, onQueued }: ChainViewProps) {
   const [saved, setSaved] = usePersistedState<ChainSettings>(CHAIN_SETTINGS_KEY, {});
   const stated = saved && typeof saved === 'object' ? saved : {};
+  const [definition, setDefinition] = useChainDefinition();
   const [info, setInfo] = React.useState<ChainPathsInfo | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [warning, setWarning] = React.useState<string | null>(null);
@@ -447,20 +574,29 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
     });
     return id;
   };
-  const queueChain = async (definition: ChainDefinition): Promise<string | null> => {
+  const solveStAgain = async (name: string): Promise<string | null> => {
     let id: string | null = null;
     await run(async () => {
-      await onSessionSync();
-      id = (await runChain(buildRunBody(), definition, stated)).id;
+      const follow = (info?.settings ?? []).filter((s) => s.group === 'follow').map((s) => [s.key, stated[s.key] ?? s.startingValue]);
+      id = (await rerunChainSt(name, definition, Object.fromEntries(follow))).id;
       onQueued();
     });
     return id;
   };
-  const checkChain = async (definition: ChainDefinition): Promise<ChainPreview | null> => {
+  const queueChain = async (chain: ChainDefinition): Promise<string | null> => {
+    let id: string | null = null;
+    await run(async () => {
+      await onSessionSync();
+      id = (await runChain(buildRunBody(), chain, stated)).id;
+      onQueued();
+    });
+    return id;
+  };
+  const checkChain = async (chain: ChainDefinition): Promise<ChainPreview | null> => {
     let preview: ChainPreview | null = null;
     await run(async () => {
       await onSessionSync();
-      preview = await previewChain(buildRunBody(), definition, stated);
+      preview = await previewChain(buildRunBody(), chain, stated);
     });
     return preview;
   };
@@ -499,7 +635,10 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
         {info && (
           <>
-            <ChainRun methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
+            <ChainRun definition={definition} onDefinition={setDefinition} methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
+
+            <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
+              onSetting={setSetting} onAgain={solveStAgain} />
 
             <section className="chain-section">
               <div className="chain-row">
@@ -556,7 +695,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
             <section className="chain-section">
               <h4>How a rolling run follows its plans</h4>
-              <SettingsTable specs={info.settings.filter((s) => s.group !== 'mt')} stated={stated} onChange={setSetting} />
+              <SettingsTable specs={info.settings.filter((s) => s.group === 'follow')} stated={stated} onChange={setSetting} />
             </section>
           </>
         )}

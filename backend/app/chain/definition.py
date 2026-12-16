@@ -115,6 +115,21 @@ def stored(state: dict[str, str] | None) -> dict[str, Any]:
         raise _bad(f"project setting {STATE_KEY} is not valid JSON.") from None
 
 
+def about(definition: dict[str, Any], rolling: dict[str, Any], band: float, method: str) -> str:
+    """The ST stage in one line, to tell runs of one chain apart. ``band`` / ``method``: the settings a link may leave to."""
+    if str(rolling.get("window") or "").lower() == "month":
+        windows = f"month windows, {float(rolling.get('lookaheadDays') or 0.0):g} d look-ahead"
+    elif rolling.get("horizonHours") not in (None, ""):
+        windows = f"{float(rolling['horizonHours']):g} h windows, {float(rolling.get('overlapHours') or 0.0):g} h look-ahead"
+    else:
+        windows = f"windows of {rolling.get('horizonSnapshots')} snapshots, {rolling.get('overlapSnapshots') or 0} look-ahead"
+    how = []
+    for link in definition["links"]:
+        used = link.get("method", method)
+        how.append(link["quantity"].replace("_", " ") + f": {used}" + (f" {link.get('band', band):g}" if used == "target" else ""))
+    return "; ".join([windows, *how])
+
+
 def rolling_config(definition: dict[str, Any], project: dict[str, Any] | None) -> dict[str, Any]:
     """``rollingConfig`` of the ST stage: its own settings over the run's."""
     (settings,) = (s["settings"] for s in definition["stages"] if s["kind"] == "rolling")

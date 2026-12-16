@@ -31,7 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn
 
 
 SPECS: tuple[Spec, ...] = (
@@ -64,6 +64,10 @@ SPECS: tuple[Spec, ...] = (
     Spec("minStorageHours", "min_storage_hours", "h at full power", "Smallest storage that gets a level plan",
          "Storage that empties faster is left to the look-ahead of the rolling run. Storage units with natural inflow always get a "
          "plan.", group="mt"),
+    Spec("gapWarnPct", "gap_warn_pct", "%", "Warn when ST and MT differ in cost by more than",
+         "Cost of the ST run against the MT run it followed. MT is coarser and usually cheaper, so some difference is normal.", group="report"),
+    Spec("planWarnPct", "plan_warn_pct", "%", "Warn when ST leaves a plan by more than",
+         "Largest distance to the plan at any time, as a share of the plan's largest value.", group="report"),
 )
 BY_KEY = {s.key: s for s in SPECS}
 

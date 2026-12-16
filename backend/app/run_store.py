@@ -230,6 +230,14 @@ def _nonstandard_tags(scenario: dict[str, Any], options: dict[str, Any], result:
     return tags
 
 
+def _chain_link(options: dict[str, Any]) -> dict[str, Any]:
+    """``chain`` of a run that Run chain made: the id its MT and ST runs share, which one it is, and how ST was set."""
+    mt, st = options.get("chainStage"), options.get("chainRun")
+    if isinstance(st, dict) and st.get("id"):
+        return {"chain": {"id": st["id"], "stage": "st", "mtRun": st.get("mtRun"), "about": st.get("about") or ""}}
+    return {"chain": {"id": mt["chain"], "stage": "mt"}} if isinstance(mt, dict) and mt.get("chain") else {}
+
+
 def pathway_flags(pathway_meta: dict[str, Any] | None) -> dict[str, Any]:
     """Flat ``isPathway`` / ``pathwayPeriods`` of a run's meta: whether the run is a multi-investment-period (pathway) run
     and which periods it has, so a results picker can offer them instead of a free number."""
@@ -347,6 +355,7 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         "tags": _nonstandard_tags(scenario, options, result),
         # An MT run of the Chain module: it carries the plans a rolling run can follow.
         **({"chainStage": options["chainStage"].get("kind")} if isinstance(options.get("chainStage"), dict) else {}),
+        **_chain_link(options),
         # What the Queue's time estimate compares runs by (run_estimate.run_profile).
         **({"solveProfile": bundle["solveProfile"]} if bundle.get("solveProfile") else {}),
     }

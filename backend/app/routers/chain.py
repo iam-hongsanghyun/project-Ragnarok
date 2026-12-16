@@ -7,6 +7,8 @@
 * ``POST /api/chain/plan/apply``   - write them into the project.
 * ``GET  /api/chain/definition``   - the stages of an MT-to-ST run and what passes between them. ``POST`` stores one.
 * ``POST /api/chain/preview``      - check the chain against the model without running it. It runs as a queue item with ``options.chainRun``.
+* ``GET  /api/chain/runs``         - the ST runs of every chain. ``/compare``: MT against ST, with warnings.
+* ``POST /api/chain/runs/st-again`` - solve ST again on the plans of the same MT run.
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
 """
 from __future__ import annotations
@@ -20,7 +22,7 @@ from pydantic import BaseModel
 from ...pypsa.chain import paths
 from .. import events_bus, model_store, run_settings, run_store
 from ..chain import definition as chain_definition
-from ..chain import plans, runner, stages
+from ..chain import plans, report, runner, stages
 from ..chain import settings as chain_settings
 from ..run_options_reference import RunOption, register_options
 
@@ -75,6 +77,15 @@ class PreviewBody(_Body):
     definition: dict[str, Any] | None = None
     scenario: dict[str, Any] = {}
     options: dict[str, Any] = {}
+
+
+class AgainBody(_Body):
+    """``run`` = an ST run of a chain. ``definition`` = null keeps its own. ``apply`` = false only says what would run."""
+
+    run: str
+    definition: dict[str, Any] | None = None
+    settings: dict[str, Any] = {}
+    apply: bool = True
 
 
 class SettingsBody(_Body):
@@ -216,6 +227,38 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         "mt": {k: used[k] for k in ("stepHours", "commitment", "minStorageHours")},
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
     }
+
+
+@router.get("/api/chain/runs")
+def chain_runs() -> dict[str, Any]:
+    return {"runs": report.listed()}
+
+
+@router.get("/api/chain/runs/compare")
+def chain_run_compare(run: str | None = None, session_id: str = "default") -> dict[str, Any]:
+    """MT against ST for one ST run, or for the newest."""
+    if run is None:
+        run = next((r["run"] for r in report.listed()), None)
+        if run is None:
+            raise HTTPException(status_code=404, detail="No chain has been run yet.")
+    return report.compare(run, chain_settings.to_settings(_settings(session_id)))
+
+
+@router.post("/api/chain/runs/st-again")
+def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
+    """Queue the ST stage of a stored chain again. Its submit hooks have already changed the stored model, so they do not run twice."""
+    from .. import main  # the queue; main imports this router
+    from ..models import RunPayload
+
+    data = report.st_again(body.run, body.definition, body.settings)
+    payload = RunPayload(**data)
+    main._refuse_invalid_model(payload)
+    chain, used = data["options"][runner.OPTION_KEY], chain_settings.of_run(data["options"])
+    out = {"mtRun": chain["mtRun"], "about": chain_definition.about(chain["definition"], data["options"]["rollingConfig"], used.band, used.method)}
+    if not body.apply:
+        return {**out, "queued": False}
+    item, position = main._enqueue_payload(payload)
+    return {**out, "queued": True, "id": item.id, "status": item.status, "position": position}
 
 
 @router.post("/api/chain/settings")

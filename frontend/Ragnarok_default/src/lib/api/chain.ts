@@ -33,8 +33,8 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. */
-  group: 'follow' | 'mt';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. */
+  group: 'follow' | 'mt' | 'report';
 }
 
 /** Window settings of the ST stage; a missing one is the run setting of the project. */
@@ -75,6 +75,56 @@ export interface ChainPreview {
   canPlan: Record<PathKind, number>;
   mt?: { stepHours: number; commitment: string; minStorageHours: number };
   st?: Record<keyof StSettings, number | string | null>;
+}
+
+/** One ST run of a chain. ST runs with the same `chain` follow the plans of one MT run. */
+export interface ChainRunRow {
+  run: string;
+  label: string | null;
+  savedAt: string | null;
+  chain: string;
+  /** null = the MT run was deleted. */
+  mtRun: string | null;
+  /** How ST was set, in one line. */
+  about: string;
+}
+
+export interface ChainFigures {
+  /** Load shedding included. */
+  cost: number;
+  sheddingCost: number;
+  shedMwh: number;
+  emissionsTco2: number | null;
+  averagePrice: number | null;
+}
+
+/** How far ST left one plan. */
+export interface PlanDistance {
+  kind: PathKind;
+  name: string;
+  method: string;
+  band: number | null;
+  unit: string;
+  end: number;
+  plannedEnd: number;
+  above: number;
+  aboveTime: string;
+  below: number;
+  belowTime: string;
+  /** The larger distance as a share of the plan's largest value. */
+  percent: number | null;
+}
+
+export interface ChainComparison {
+  run: string;
+  about: string;
+  currency: string;
+  st: ChainFigures;
+  mt: (ChainFigures & { run: string; stepHours: number | null; commitment: string | null }) | null;
+  gapPercent: number | null;
+  plans: PlanDistance[];
+  warnings: string[];
+  canRerun: boolean;
 }
 
 export interface PathPoint {
@@ -181,6 +231,18 @@ export const previewChain = (body: RunBody, definition: ChainDefinition, setting
 /** Queue MT and ST as one run. Its plans stay in the run; the project's own do not change. */
 export const runChain = (body: RunBody, definition: ChainDefinition, settings: ChainSettings) => post<{ id: string; position: number }>(
   '/api/queue', { scenario: body.scenario, options: { ...body.options, chainRun: definition, chainSettings: settings } },
+);
+
+export const getChainRuns = () => call<{ runs: ChainRunRow[] }>('/api/chain/runs');
+
+/** MT against ST of the chain `run` belongs to. */
+export const compareChainRun = (run: string) => call<ChainComparison>(
+  `/api/chain/runs/compare?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID, run })}`,
+);
+
+/** Queue ST again on the plans of the same MT run. `settings` go over the run's own; MT settings are refused. */
+export const rerunChainSt = (run: string, definition: ChainDefinition, settings: ChainSettings) => post<{ id: string; about: string }>(
+  '/api/chain/runs/st-again', { run, definition, settings },
 );
 
 /** The plans of one MT run, or of the newest. */
