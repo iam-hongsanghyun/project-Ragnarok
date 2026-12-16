@@ -614,7 +614,8 @@ investment do not work in a chain.
 chose and counts the hours per year without enough power (LOLE). Above the target, LT is solved again and must build more firm capacity, until
 the target is met or the most LT runs are used. The results show LOLE, the missing MW and the investment of every pass, and whether the target is
 met. An extendable row that stands for several units needs `outage_unit_mw`: without it the row fails as one block, and building more of it does
-not lower LOLE. PASA sees the electric system as one bus, and does not count reservoir inflow.
+not lower LOLE. PASA sees the electric system as one bus. Reservoir inflow counts: the `inflow`
+of a storage unit, and the natural inflow of a dam of a hydro cascade that has a reservoir. Water released by one dam is not passed on to the next.
 
 *Forced outages in a chain.* Switch them on under *Run the chain*. *Average* makes every unit smaller by its outage rate, all the time. *Samples* lets units
 fail at drawn times and solves ST once per sample, one after the other, so ten samples take ten times as long. The results then show mean, standard error,

@@ -99,6 +99,7 @@ from backend.app.adequacy.adequacy import (
     compute_adequacy,
     maintenance_available_pmax,
     extract_storage_fleet,
+    reservoir_inflow,
     generate_renewable_ensemble,
     storage_dispatch,
 )
@@ -361,9 +362,10 @@ def build_outage_mc(
     renewable_caps: list[float] = []
     renewable_base_cf: list[np.ndarray] = []
 
+    _, not_power = reservoir_inflow(network)
     for g in gens.index:
         name = str(g)
-        if is_shedding(name):
+        if is_shedding(name) or name in not_power:  # water of a reservoir is counted by the storage kernel
             continue
         carrier = str(gens.at[g, "carrier"]) if "carrier" in gens.columns else ""
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0

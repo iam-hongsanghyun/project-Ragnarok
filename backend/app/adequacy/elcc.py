@@ -33,7 +33,7 @@ Algorithm:
 
     Storage is not additive firm MW. ``avail_full`` includes the discharge of the
     SOC-limited kernel ``adequacy.storage_dispatch`` (power, energy, efficiency,
-    recharge only from surplus); removing a storage carrier drops its units from
+    recharge only from surplus and natural inflow); removing a storage carrier drops its units from
     the fleet, and for any carrier the remaining storage is re-dispatched on
     ``avail_without + F`` for every probed $F$. A 0.25 h and an 8 h battery of
     equal power therefore get different ELCC.
@@ -87,7 +87,7 @@ import numpy as np
 import pypsa
 
 from backend.pypsa.constants import carrier_color
-from backend.app.adequacy.adequacy import maintenance_available_pmax, compute_adequacy, extract_storage_fleet, storage_dispatch
+from backend.app.adequacy.adequacy import maintenance_available_pmax, compute_adequacy, extract_storage_fleet, reservoir_inflow, storage_dispatch
 from backend.app.adequacy.outage_mc import _is_variable_renewable, sample_outage_masks
 from backend.app.adequacy.outage_rates import unit_outage_rates
 
@@ -294,9 +294,10 @@ def build_elcc(
     renewable_base_cf: list[np.ndarray] = []
     renewable_carrier_list: list[str] = []
 
+    _, not_power = reservoir_inflow(network)
     for g in gens.index:
         name = str(g)
-        if is_shedding(name):
+        if is_shedding(name) or name in not_power:  # water of a reservoir is counted by the storage kernel
             continue
         carrier = str(gens.at[g, "carrier"]) if "carrier" in gens.columns else ""
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0

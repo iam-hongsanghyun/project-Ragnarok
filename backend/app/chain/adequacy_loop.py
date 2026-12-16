@@ -50,6 +50,7 @@ from backend.app.adequacy.adequacy import (
     StorageFleet,
     compute_adequacy,
     extract_storage_fleet,
+    reservoir_inflow,
     storage_dispatch,
     store_link_pairs,
 )
@@ -95,7 +96,9 @@ class System:
                 static[f"{attr}_opt"] = static[attr]
         electric = maintenance.electric_buses(n)
         # A store next to a fuel supply is a fuel tank: the link behind it is a power plant, not storage.
-        fuelled = set(n.generators["bus"]) - electric
+        # A reservoir is not: its inflow is given, so the turbine runs only on the water there is.
+        _, water = reservoir_inflow(n)
+        fuelled = set(n.generators.loc[~n.generators.index.isin(water), "bus"]) - electric
         n.remove("Store", list(n.stores.index[n.stores["bus"].isin(fuelled)]))
         n.remove("StorageUnit", list(n.storage_units.index[~n.storage_units["bus"].isin(electric)]))
         of_stores = {link for pair in store_link_pairs(n).values() for link in (*pair.discharge, *pair.charge)}

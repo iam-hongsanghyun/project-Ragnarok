@@ -342,7 +342,7 @@ $$ LOLE = \frac{8760}{H(T)}\sum_t w_t\,\frac{1}{N}\sum_{n=1}^{N} \mathbb 1[G_{n,
 ASCII: `LOLE = 8760/H * sum_t w[t] * share of samples with G < L; dR = smallest firm MW x with LOLE(G + x) <= target`.
 
 `compute_adequacy` gives LOLE. `_elcc_for_carrier` already searches for a firm MW amount by bisection, and the same
-search gives $\Delta R$. Storage goes through `storage_dispatch`. PASA sees the system as **one bus**, as the adequacy
+search gives $\Delta R$. Storage goes through `storage_dispatch`, reservoir inflow and spill included. PASA sees the system as **one bus**, as the adequacy
 module does today, so it cannot see a shortfall behind a line. ST can.
 
 ### 1.9 Forced outages in the dispatch
@@ -1045,8 +1045,10 @@ What differs from §2.2 and the table below, or was left open there:
 - **Credits are per asset, not per carrier.** `build_elcc` gives none for an asset that LT did not build in the first pass. So a block of
   $\Delta R$ MW of each asset is tried with the same search (`_elcc_for_carrier`). Units that can be switched on get $(1-f)$ times their mean
   `p_max_pu` in the hours at risk.
-- A store with links gets no credit, because its power and energy are separate choices. It counts in the measured LOLE. Reservoir inflow does not
-  count there either: the storage model of the adequacy studies has none, so a hydro system looks less reliable than it is.
+- A store with links gets no credit, because its power and energy are separate choices. It counts in the measured LOLE. Reservoir inflow
+  counts there too: the `inflow` of a storage unit, and a generator with a given `p_set` on the bus of a store (a dam of the hydro cascade). So the
+  turbine of such a dam runs only on the water there is. Water released by one dam is not passed on to the next, which makes a cascade look somewhat
+  less reliable than it is.
 - Each unit has its own random stream, so every pass is measured on the same outages. Maintenance is placed anew in every pass.
 - **A row without `outage_unit_mw` fails as one block**, so more MW of it cannot bring LOLE below its own outages. The results name such rows
   (`largeUnitWarnPct`).
