@@ -16,7 +16,7 @@ interface Props {
 }
 
 const num = (v: number | undefined | null, digits = 1): string =>
-  v === undefined || v === null || !Number.isFinite(v) ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits });
+  v === undefined || v === null || !Number.isFinite(v) ? '—' : (Number(v.toFixed(digits)) + 0).toLocaleString(undefined, { maximumFractionDigits: digits });
 const pct = (v: number | undefined | null): string => (v === undefined || v === null || !Number.isFinite(v) ? '—' : `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })} %`);
 
 /** "hot 3, warm 1, cold 0 (cost 12,000)" for a plant with start tiers; a plain count when no tier costs are set. */
