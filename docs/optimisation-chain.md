@@ -432,6 +432,16 @@ ASCII: `T_chain = T_LT + T_PASA + T_MT + ceil(K/c) * T_ST(c)`.
 - Disk: only the run shown in the hourly views is kept in full. The others leave their yearly figures and hourly prices.
   They can be made again exactly, because the sheet and the seed are stored.
 
+### 1.10 Operating reserves
+
+With the reserve option on (`reserveConfig`, `backend/app/reserves/`), LT, MT and every window of ST hold the reserve inside the solve, also in each
+year of a pathway. A share of load is taken from the mean load of the time step, so LT and MT do not see the requirement of a short peak. A unit in
+maintenance, on outage, switched off or outside its lifetime holds nothing; on average loss (LT, MT) it holds what is left of it. Each result has the
+requirement, the reserve held and its price per MW and hour. Not covered: PASA does not count the reserve, neither in the LOLE nor when it places
+maintenance. LT takes the largest unit from the capacities that exist before it builds, while MT and ST take it from what LT chose, so `largestUnit`
+can ask for more than LT built. LT counts no reserve from storage units that it sizes itself. A shortage of reserve has no price: when the providers
+that are left cannot hold it, the stage has no solution, also with load shedding on. Results keep the reserve per unit as a mean, not by the hour.
+
 ---
 
 ## 2. Feedback and stopping

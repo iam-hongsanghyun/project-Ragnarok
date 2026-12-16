@@ -33,6 +33,7 @@ from backend.pypsa.chain import handoff, periods
 from backend.pypsa.chain.paths import SHEET
 from backend.pypsa.network import time_units
 from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.pypsa_schema import component_sheets, input_static_attributes
 from backend.pypsa.rolling import WINDOW_SNAPSHOTS, _energy_stores
 from backend.pypsa.utils.shedding import shedding_names
 
@@ -170,6 +171,20 @@ def _means(rows: list[dict[str, Any]], blocks: pd.DatetimeIndex, run: pd.Datetim
     return [{"snapshot": str(t), **{c: None if math.isnan(v) else float(v) for c, v in row.items()}} for t, row in means.iterrows()]
 
 
+def _own_columns(model: dict[str, Any], source: dict[str, Any]) -> dict[str, Any]:
+    """``model`` with the columns of ``source`` that PyPSA does not know (``reserve_max_pu``, ``fuel`` ...); its slice and resample drop them."""
+    out = dict(model)
+    for sheet in component_sheets():
+        known = input_static_attributes(sheet) | {"name"}
+        own = {
+            str(r.get("name")): extra for r in source.get(sheet) or []
+            if isinstance(r, dict) and (extra := {k: v for k, v in r.items() if k not in known})
+        }
+        if own and model.get(sheet):
+            out[sheet] = [{**own.get(str(r.get("name")), {}), **r} for r in model[sheet]]
+    return out
+
+
 def _block_means(model: dict[str, Any], run: pd.DatetimeIndex, fine: dict[str, Any]) -> dict[str, Any]:
     """The modules' own hourly sheets (fuel prices, output caps) on the snapshots of ``model``; PyPSA's resample knows only its own.
     A block with a blank hour stays blank: no cap in that hour means none for the block. An output limit that states its investment period is
@@ -232,7 +247,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     if last - first < 2:
         raise _bad("the run window needs at least two snapshots.")
     if first > 0 or last < len(times):
-        model = network_ops.slice_model(model, start=first, end=last)["model"]
+        model = _own_columns(network_ops.slice_model(model, start=first, end=last)["model"], model)
     run = times[first:last]
     step = pathway.step_hours(model, options) if years else float(pd.Series(run[1:] - run[:-1]).median() / pd.Timedelta(hours=1))
     end = run[-1] + (run[-1] - run[-2])
@@ -251,7 +266,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         model = loosen(model, step_hours / step)
         model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min",
                                              options={"pathwayConfig": options["pathwayConfig"]} if years else None)["model"]
-        model = _block_means(model, run, fine)
+        model = _own_columns(_block_means(model, run, fine), fine)
         step = step_hours
     skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
     for key in (*skipped, "rollingConfig", "twoStage"):

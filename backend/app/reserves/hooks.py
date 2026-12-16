@@ -8,9 +8,15 @@ from fastapi import HTTPException
 
 from backend.app import module_hooks as mh
 
-from .reserves import apply_reserve_constraints, extract_reserve_results, validate_reserve_config
+from .reserves import (
+    SolvedReserve,
+    apply_reserve_constraints,
+    extract_reserve_results,
+    validate_reserve_config,
+)
 
 MODULE = "reserves"
+STATE_SOLVED = "reserveSolved"
 
 
 def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
@@ -30,16 +36,17 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
+    solved = ctx.state[STATE_SOLVED] = SolvedReserve()
+
     def contribute(n: Any, snapshots: Any) -> None:
-        apply_reserve_constraints(n, reserve_cfg, snapshots, ctx.notes, model=ctx.model)
+        apply_reserve_constraints(n, reserve_cfg, snapshots, ctx.notes, model=ctx.model, solved=solved)
 
     return contribute
 
 
 def _results(ctx: mh.RunContext) -> dict[str, Any]:
-    # Reads the in-solve Generator-r variable and the reserve_requirement dual off n.model; None-safe when
-    # reserves were not enabled or n.model is unavailable (the derive-from-outputs path never re-solves).
-    return {"reserve": extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {})}
+    # None-safe when reserves were not enabled or nothing was solved (the derive-from-outputs path never re-solves).
+    return {"reserve": extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED))}
 
 
 # Added after the custom constraints so it sees their final dispatch/capacity variables.
