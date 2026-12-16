@@ -1,0 +1,207 @@
+r"""Operating reserves in a chain: every stage holds them, and its result shows them and their price. Worked by hand.
+
+Load 100 MW, then 200 MW from hour 100 of 200. C: 100 MW at 10/MWh, D: 100 MW at 30/MWh, diesel at 200/MWh, with enough. C and D hold a reserve of
+10 % of the load; diesel may not.
+
+100 MW: C runs full and D stands by, so the reserve is free. 200 MW: 20 MW of D must stay free, and diesel makes them: price 200 - 30 = 170.
+Cost: 100 * 1,000 + 100 * (1,000 + 80 * 30 + 20 * 200) = 840,000.
+While D is out, only C can hold the reserve, and diesel makes what C leaves: price 200 - 10 = 190.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+
+from backend.app import run_store
+from backend.app.chain import definition
+from backend.app.reserves import extract_reserve_results, hooks
+from backend.pypsa import maintenance_schedule
+from backend.pypsa.chain import outages
+from backend.tests.test_chain_invest import _capacity, _lt, _sized, _total
+from backend.tests.test_chain_paths import STAMPS, _cost, _model
+from backend.tests.test_chain_periods import TWO, _built, _years
+from backend.tests.test_chain_run import STEP4, _chain, _work, store  # noqa: F401
+
+RESERVE = {"enabled": True, "requirementType": "fraction", "fraction": 0.1, "providerSelector": "carrier=coal|gas"}
+WINDOWS = {"rollingConfig": {"enabled": True, "horizonHours": 50, "overlapHours": 10}}
+
+
+@pytest.fixture(autouse=True)
+def hourly(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the reserve of each unit and hour with the result; a stored result has only its mean."""
+    def extract(n: Any, *args: Any) -> dict[str, Any]:
+        return {**extract_reserve_results(n, *args), "hourly": {g: v.tolist() for g, v in n.generators_t.r.items()}}
+
+    monkeypatch.setattr(hooks, "extract_reserve_results", extract)
+
+
+def _fleet(**sheets: Any) -> dict[str, Any]:
+    model = _model(**sheets)
+    model["generators"].append({"name": "C", "bus": "b", "carrier": "coal", "p_nom": 100.0, "marginal_cost": 10.0})
+    return model
+
+
+def _runs(folder: Path, model: dict[str, Any], chain: Any = True, **options: Any) -> dict[tuple[str, int | None], dict[str, Any]]:
+    """Run the chain with the reserve on: ``{(stage, period): stored run}``."""
+    for old in run_store.list_runs():
+        run_store.delete_run(old["name"])
+    signal, outcome = _work(folder, model, chain, **{"reserveConfig": RESERVE, **WINDOWS, **options})
+    assert signal == "ok", outcome
+    return {(m["chain"]["stage"], m["chain"].get("period")): run_store.get_run(m["name"]) for m in run_store.list_runs()}
+
+
+def _table(result: dict[str, Any]) -> pd.DataFrame:
+    """Requirement, reserve held and price of every snapshot, in its order. All three must be there, and the requirement met."""
+    r = result["reserve"]
+    out = pd.DataFrame({k: [x["value"] for x in r[s]] for k, s in (("need", "requirementMwSeries"), ("held", "providedMwSeries"), ("price", "priceSeries"))})
+    assert r["enabled"] and r["note"] is None and len(out) == len(result["outputs"]["series"]["generators-p"])
+    assert (out["held"] >= out["need"] - 1e-6).all()
+    return out
+
+
+def _held(result: dict[str, Any], name: str) -> list[float]:
+    return result["reserve"]["hourly"][name]
+
+
+def test_mt_and_every_window_of_st_hold_the_reserve_at_the_price_by_hand(store: Path) -> None:  # noqa: F811
+    runs = _runs(store, _fleet())
+    for stage, hours in (("mt", 4), ("st", 1)):
+        seen = _table(runs[stage, None]["result"])
+        low = 100 // hours
+        assert len(seen) == 2 * low
+        assert seen["need"].tolist() == pytest.approx([10.0] * low + [20.0] * low)
+        assert seen["price"].tolist() == pytest.approx([0.0] * low + [170.0] * low, abs=1e-6)
+        (unit,) = runs[stage, None]["result"]["reserve"]["byGenerator"]
+        assert unit["name"] == "D" and unit["meanReservePriceRevenue"] == pytest.approx(100 * 20 * 170)  # the same on both steps
+    assert _cost(runs["st", None]["result"]) == pytest.approx(840_000, rel=1e-6)
+
+
+def test_the_requirement_on_coarse_steps_is_the_mean_of_the_load(store: Path) -> None:  # noqa: F811
+    model = _fleet()
+    for i, row in enumerate(model["loads-p_set"]):
+        row["L"] = 80.0 if i % 4 < 2 else 120.0
+    runs = _runs(store, model)
+    assert _table(runs["mt", None]["result"])["need"].tolist() == pytest.approx([10.0] * 50)
+    assert _table(runs["st", None]["result"])["need"].tolist() == pytest.approx([8.0, 8.0, 12.0, 12.0] * 50)
+
+
+def test_lt_builds_for_the_reserve() -> None:
+    """Base 200 MW for the energy (700,000), and 20 MW of peak, the cheapest to build, for the reserve: 10,000. With ``reserve_max_pu`` 0.5, 40 MW."""
+    for share, peak in ((None, 20.0), (0.5, 40.0)):
+        model = _sized(2_000.0)
+        for g in model["generators"]:
+            g["reserve_max_pu"] = share
+        res = _lt(model, 4, reserveConfig=RESERVE)
+        assert _capacity(res) == pytest.approx({"base": 200.0, "peak": peak}, abs=1e-3)
+        assert _total(res) == pytest.approx(700_000 + 500 * peak, rel=1e-6)
+        assert (4 * _table(res)["price"]).sum() == pytest.approx(500 / (share or 1), rel=1e-6)  # the prices pay for one more MW
+
+
+def test_columns_of_the_reserve_reach_the_coarse_stages(store: Path) -> None:  # noqa: F811
+    """PyPSA does not know ``reserve_max_pu`` or ``team``, and its resample and slice drop them."""
+    model = _fleet()
+    for g in model["generators"]:
+        g.update({"team": "x"} if g["name"] != "diesel" else {}, **({"reserve_max_pu": 0.15} if g["name"] == "D" else {}))
+    for window in ({}, {"snapshotStart": 100, "snapshotCount": 100}):
+        runs = _runs(store, model, reserveConfig={**RESERVE, "providerSelector": "team=x"}, **window)
+        for run in runs.values():
+            # D holds at most 15 MW of the 20: C holds the rest, and one more MW costs 190.
+            high = _table(run["result"])["price"] > 100
+            assert [p for p, h in zip(_held(run["result"], "D"), high) if h] == pytest.approx([15.0] * int(high.sum()))
+            assert _table(run["result"])["price"][high].tolist() == pytest.approx([190.0] * int(high.sum())) and high.any()
+
+
+def test_a_unit_that_is_switched_off_changes_nothing(store: Path) -> None:  # noqa: F811
+    model = _fleet()
+    model["generators"].append({"name": "off", "bus": "b", "carrier": "gas", "p_nom": 500.0, "marginal_cost": 1.0, "active": False})
+    runs = _runs(store, model)
+    assert _cost(runs["st", None]["result"]) == pytest.approx(840_000, rel=1e-6)
+    for run in runs.values():
+        assert _table(run["result"])["price"].max() == pytest.approx(170.0)
+    # Nor is it the largest unit.
+    runs = _runs(store, model, reserveConfig={**RESERVE, "requirementType": "largestUnit"})
+    assert _table(runs["st", None]["result"])["need"].tolist() == pytest.approx([100.0] * 200)
+
+
+def test_no_reserve_from_a_unit_in_maintenance(store: Path) -> None:  # noqa: F811
+    placed = {"component": "generators", "name": "D", "start": "2030-01-02", "end": "2030-01-03", "source": "placed"}
+    runs = _runs(store, _fleet(**{maintenance_schedule.SHEET: [placed]}))
+    for stage, hours in (("mt", 4), ("st", 1)):
+        result = runs[stage, None]["result"]
+        days = slice(24 // hours, 72 // hours)
+        assert _held(result, "D")[days] == pytest.approx([0.0] * (48 // hours), abs=1e-6)
+        assert _table(result)["price"].tolist()[days] == pytest.approx([190.0] * (48 // hours))
+
+
+def _failing() -> dict[str, Any]:
+    model = _fleet()
+    for g in model["generators"]:
+        g.update(forced_outage_rate=0.3 if g["name"] == "D" else 0.0, mean_time_to_repair=12.0)
+    return model
+
+
+def _check_outages(run: dict[str, Any], scarce: float) -> None:
+    """D holds nothing while it is out, and the price then is 190; else it is ``scarce`` at high load and 0 at low."""
+    sample = run["options"][outages.OPTION_KEY]
+    events = [r for r in run["model"][outages.SHEET] if r["sample"] == sample]
+    out = [any(pd.Timestamp(e["start"]) <= t < pd.Timestamp(e["end"]) for e in events) for t in STAMPS]
+    assert any(out) and not all(out)
+    assert max(h for h, o in zip(_held(run["result"], "D"), out) if o) == pytest.approx(0.0, abs=1e-6)
+    assert _table(run["result"])["price"].tolist() == pytest.approx([190.0 if o else 0.0 if i < 100 else scarce for i, o in enumerate(out)], abs=1e-6)
+
+
+SAMPLES = {"chainSettings": {**STEP4, "outages": "samples", "outageSamples": 2}}
+
+
+def test_outage_samples_keep_the_reserve(store: Path) -> None:  # noqa: F811
+    runs = _runs(store, _failing(), **SAMPLES)
+    _check_outages(runs["st", None], 170.0)
+    _table(runs["mt", None]["result"])  # the average loss
+
+
+def test_each_year_of_a_pathway_keeps_the_reserve_with_outages(store: Path) -> None:  # noqa: F811
+    chain = _chain()
+    chain["stages"] = [s for s in chain["stages"] if s["kind"] != "invest"]
+    chain["links"] = definition.plan_links(chain)
+    runs = _runs(store, _years(_failing(), {2030: 1.0, 2040: 1.0}), chain, pathwayConfig=TWO, **SAMPLES)
+    assert set(runs) == {(s, p) for s in ("mt", "st") for p in (2030, 2040)}
+    for (stage, _), run in runs.items():
+        _table(run["result"])
+        if stage == "st":
+            _check_outages(run, 170.0)
+
+
+def test_lt_over_periods_holds_the_reserve_with_the_units_of_each_period(store: Path) -> None:  # noqa: F811
+    """``late`` exists from 2040. One more MW of reserve in 2040 needs a MW of peak in both periods: 500 * (1 + 0.5) = 750, or ``late``, which costs more."""
+    runs = _runs(store, _built(), pathwayConfig=TWO)
+    assert len(runs) == 5
+    seen = {key: _table(run["result"]) for key, run in runs.items()}
+    lt = runs["lt", None]["result"]
+    assert seen["lt", None]["need"].tolist() == pytest.approx([10.0] * 25 + [20.0] * 50 + [40.0] * 25)
+    assert _held(lt, "late")[:50] == pytest.approx([0.0] * 50, abs=1e-6)
+    price = seen["lt", None]["price"]
+    assert 4 * price[:50].sum() + 4 * 0.5 * price[50:].sum() == pytest.approx(750, rel=1e-6)
+    assert seen["st", 2040]["need"].tolist() == pytest.approx([20.0] * 100 + [40.0] * 100)
+
+
+def test_largest_unit_is_the_one_of_the_period() -> None:
+    model = _built()
+    for g in model["generators"]:
+        g["p_nom"] = {"base": 30.0, "peak": 10.0, "late": 70.0}[g["name"]]
+    res = _lt(model, 4, reserveConfig={**RESERVE, "requirementType": "largestUnit"}, pathwayConfig=TWO)
+    assert _table(res)["need"].tolist() == pytest.approx([30.0] * 50 + [70.0] * 50)
+
+
+def test_storage_holds_the_reserve_in_every_stage_of_a_pathway(store: Path) -> None:  # noqa: F811
+    """40 MW that stand full hold all of it, so LT builds no peak. ``gone`` is switched off and changes nothing."""
+    model = _built()
+    full = {"bus": "b", "carrier": "water", "p_nom": 40.0, "max_hours": 10.0, "p_min_pu": 0.0, "state_of_charge_initial": 400.0, "marginal_cost": 500.0}
+    model["storage_units"] = [{"name": "S", **full}, {"name": "gone", **full, "active": False}]
+    runs = _runs(store, model, reserveConfig={**RESERVE, "includeStorageUnits": True}, pathwayConfig=TWO)
+    assert len(runs) == 5
+    for run in runs.values():
+        _table(run["result"])
+    assert _capacity(runs["lt", None]["result"])["peak"] == pytest.approx(0.0, abs=1e-3)
