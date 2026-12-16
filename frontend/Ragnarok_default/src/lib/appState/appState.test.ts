@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import {
+  APP_STATE_LIVE_EVENT,
   APP_STATE_SHEET,
+  armAppStateCapture,
   diffAppState,
   adoptProjectAppState,
   applyAppState,
@@ -128,6 +130,20 @@ describe('app state (every setting travels with the project)', () => {
     window.localStorage.setItem('ui:x', 'screen');
     await new Promise((r) => setTimeout(r, 700));
     expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
+  test('an agent change of only chain settings is taken in by the open tab, without a reload', async () => {
+    const reply = (state: object) => jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state }));
+    armAppStateCapture({ 'ui:x': 'same' });
+    window.localStorage.setItem('ui:x', 'same');
+    const told: string[][] = [];
+    window.addEventListener(APP_STATE_LIVE_EVENT, (e) => told.push((e as CustomEvent<string[]>).detail));
+    (global as any).fetch = reply({ 'ui:x': 'same', 'ragnarok:chain:definition': '{}' });
+    expect(await adoptProjectAppState(undefined, { reload: false })).toBe(false);
+    expect(window.localStorage.getItem('ragnarok:chain:definition')).toBe('{}');
+    (global as any).fetch = reply({ 'ui:x': 'agent', 'ragnarok:chain:definition': '[]' });
+    expect(await adoptProjectAppState(undefined, { reload: false })).toBe(true); // another setting changed too
+    expect(told).toEqual([['ragnarok:chain:definition']]);
   });
 
   test('the app\'s own reload is marked so the leave-site question lets it through', async () => {

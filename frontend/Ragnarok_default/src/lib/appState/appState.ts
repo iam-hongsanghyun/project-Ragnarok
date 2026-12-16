@@ -59,6 +59,13 @@ export function isProjectKey(key: string): boolean {
   return !EXCLUDE_PREFIXES.some((p) => key.startsWith(p));
 }
 
+/** Settings that their screen takes in while it is open: an agent's change of only these needs no reload. The fields that hold
+ *  them must use `usePersistedState`, which listens to `APP_STATE_LIVE_EVENT`. */
+const LIVE_PREFIXES = ['ragnarok:chain:'];
+
+/** Window event after such a change; `detail` = the changed keys. */
+export const APP_STATE_LIVE_EVENT = 'ragnarok-app-state-live';
+
 function storage(): Storage | null {
   try {
     return window.localStorage;
@@ -248,6 +255,20 @@ export async function adoptProjectAppState(
   if (sameAppState(state, baseline)) {
     takeAdoptedMarker(); // a reload for these settings, if any, is done
     armAppStateCapture(baseline); // the same project as this browser's: keep syncing local changes into it
+    return false;
+  }
+  const changed = diffAppState(baseline, state);
+  const keys = Object.keys(changed);
+  if (opts.reload === false && keys.every((key) => LIVE_PREFIXES.some((p) => key.startsWith(p)))) {
+    const next = snapshotAppState(); // what this browser changed and has not sent yet stays, and is sent
+    for (const key of keys) {
+      const value = changed[key];
+      if (value === null) delete next[key];
+      else next[key] = value;
+    }
+    applyAppState(next);
+    armAppStateCapture(state);
+    window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_LIVE_EVENT, { detail: keys }));
     return false;
   }
   // This page was reloaded to apply exactly these settings: never reload for them again. The app writes view

@@ -39,62 +39,69 @@ export interface ChainSetting {
   whole?: boolean;
 }
 
-/** Window settings of the ST stage; a missing one is the run setting of the project. */
-export interface StSettings {
-  window?: 'hours' | 'month';
-  windowHours?: number;
-  overlapHours?: number;
-  lookaheadDays?: number;
-}
-
-/** What passes from one stage to another: capacities from LT, maintenance dates from PASA, the rest from MT to ST. Without a method or band, the plan and the chain settings decide. */
+/** What passes from one stage to another. Without a method or band, the plan and the chain settings decide. */
 export interface ChainLink {
   from: string;
   to: string;
-  quantity: PathKind | FixedQuantity;
+  quantity: string;
   method?: string;
   band?: number;
 }
 
-/** What an optional stage decides for every stage after it. */
-export type FixedQuantity = 'capacities' | 'maintenance';
-export type OptionalStage = 'invest' | 'adequacy';
+export interface ChainStage {
+  id: string;
+  kind: string;
+  /** The stage's own values; one left out is the project's setting. */
+  settings?: Record<string, SettingValue>;
+}
 
+/** The order of `stages` is the order they run in. */
 export interface ChainDefinition {
   version: 1;
-  stages: { id: string; kind: OptionalStage | 'dispatch' | 'rolling'; settings?: StSettings }[];
+  stages: ChainStage[];
   links: ChainLink[];
 }
 
-const OPTIONAL: { kind: OptionalStage; id: string; quantity: FixedQuantity }[] = [
-  { kind: 'invest', id: 'lt', quantity: 'capacities' }, { kind: 'adequacy', id: 'pasa', quantity: 'maintenance' },
-];
-
-/** The links from MT to ST. */
-export const planLinks = (definition: ChainDefinition) => definition.links.filter((l) => !OPTIONAL.some((o) => o.quantity === l.quantity));
-
-/** The chain with or without one of its optional stages. The links of both follow from the stages. */
-export function withStage(definition: ChainDefinition, kind: OptionalStage, on: boolean): ChainDefinition {
-  const has = (k: OptionalStage) => (k === kind ? on : definition.stages.some((s) => s.kind === k));
-  const fixed = OPTIONAL.filter((o) => has(o.kind));
-  const stages = [...fixed.map((o) => ({ id: o.id, kind: o.kind })), ...definition.stages.filter((s) => !OPTIONAL.some((o) => o.kind === s.kind))];
-  return {
-    ...definition, stages,
-    links: [
-      ...fixed.flatMap((o, i) => stages.slice(i + 1).map((later): ChainLink => ({ from: o.id, to: later.id, quantity: o.quantity }))),
-      ...planLinks(definition),
-    ],
-  };
+/** A setting a stage may state. `startingValue` null = it is a rolling setting of the run. `onlyWith`: shown when that other setting has that value. */
+export interface StageSetting extends Omit<ChainSetting, 'value' | 'startingValue' | 'group'> {
+  startingValue: SettingValue | null;
+  group: string;
+  onlyWith: [string, string] | null;
 }
 
-const MT_ST: ChainDefinition = {
-  version: 1,
-  stages: [{ id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }],
-  links: [{ from: 'mt', to: 'st', quantity: 'yearly_limits' }, { from: 'mt', to: 'st', quantity: 'storage_level' }],
-};
+export interface StageKind { kind: string; label: string; meaning: string; settings: StageSetting[] }
+
+/** What can pass from a kind of stage to others. `automatic`: it always passes to every later stage, as it is. */
+export interface LinkKind { quantity: string; label: string; from: string; to: string[]; methods: string[]; automatic: boolean }
+
+export interface ChainTemplate { id: string; name: string; stages: string; level: string; meaning: string }
+
+/** What a chain can be made of. The kinds are in the order they can run. */
+export interface ChainTables { kinds: StageKind[]; links: LinkKind[]; templates: ChainTemplate[] }
+
+/** Why a chain cannot run. Neither stage nor link = the chain as a whole. */
+export interface ChainProblem { stage: string | null; link: { from?: string | null; to?: string | null; quantity?: string | null } | null; message: string }
+
+export interface ChainSeen {
+  definition: ChainDefinition;
+  /** The template it equals. */
+  template: string | null;
+  problems: ChainProblem[];
+}
+
+/** The links from MT to ST. */
+export const planLinks = (definition: ChainDefinition) => definition.links.filter((l) => l.quantity !== 'capacities' && l.quantity !== 'maintenance');
 
 /** LT, PASA, MT and ST with everything that can pass, and the project's own settings (mirrors `definition.standard`). */
-export const STANDARD_CHAIN: ChainDefinition = withStage(withStage(MT_ST, 'invest', true), 'adequacy', true);
+export const STANDARD_CHAIN: ChainDefinition = {
+  version: 1,
+  stages: [{ id: 'lt', kind: 'invest' }, { id: 'pasa', kind: 'adequacy' }, { id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }],
+  links: [
+    { from: 'lt', to: 'pasa', quantity: 'capacities' }, { from: 'lt', to: 'mt', quantity: 'capacities' }, { from: 'lt', to: 'st', quantity: 'capacities' },
+    { from: 'pasa', to: 'mt', quantity: 'maintenance' }, { from: 'pasa', to: 'st', quantity: 'maintenance' },
+    { from: 'mt', to: 'st', quantity: 'yearly_limits' }, { from: 'mt', to: 'st', quantity: 'storage_level' },
+  ],
+};
 
 export type SheetRow = Record<string, string | number | null | undefined>;
 
@@ -146,7 +153,7 @@ export interface ChainPreview {
   free?: string[];
   lt?: { ltStepHours: number; ltCommitment: string };
   mt?: { stepHours: number; commitment: string; minStorageHours: number };
-  st?: Record<keyof StSettings, number | string | null>;
+  st?: Record<keyof { window?: string; windowHours?: number; overlapHours?: number; lookaheadDays?: number }, number | string | null>;
   /** The units that can fail; empty when outages are off. */
   outages?: { mode: OutageMode; samples: number; pick?: OutagePick; seed: number; units: FailingUnit[] };
   /** Building to a reliability target. */
@@ -421,6 +428,15 @@ export const previewChain = (body: RunBody, definition: ChainDefinition, setting
 export const runChain = (body: RunBody, definition: ChainDefinition, settings: ChainSettings) => post<{ id: string; position: number }>(
   '/api/queue', { scenario: body.scenario, options: { ...body.options, chainRun: definition, chainSettings: settings } },
 );
+
+/** What a chain can be made of, and the templates. */
+export const getChainTables = () => call<ChainTables>(`/api/chain?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID, settings: 'true' })}`);
+
+/** What is wrong with a chain, and the template it equals. Nothing is stored. */
+export const checkChain = (definition: ChainDefinition) => post<ChainSeen>('/api/chain/definition', { definition, apply: false });
+
+/** The chain a template gives. Nothing is stored. */
+export const chainOfTemplate = (template: string) => post<ChainSeen>('/api/chain/definition', { template, apply: false });
 
 export const getChainRuns = () => call<{ runs: ChainRunRow[] }>('/api/chain/runs');
 

@@ -26,3 +26,9 @@
 .chain-field { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
 .chain-field > span { color: var(--muted); }
 .chain-field textarea { width: 100%; font-family: var(--font-mono, monospace); font-size: var(--fs-sm); resize: vertical; }
+
+.chain-cards { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.chain-card { flex: 1 1 220px; max-width: 360px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel-strong); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.chain-card.is-wrong { border-color: var(--danger-strong); }
+.chain-card-head { display: flex; align-items: baseline; gap: 8px; }
+.chain-card details > .chain-field { margin-top: 6px; }

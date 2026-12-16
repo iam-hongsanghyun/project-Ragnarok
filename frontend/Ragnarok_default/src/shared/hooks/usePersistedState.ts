@@ -1,4 +1,15 @@
-import { Dispatch, SetStateAction, useEffect, useState } from 'react';
+import { Dispatch, SetStateAction, useEffect, useRef, useState } from 'react';
+
+import { APP_STATE_LIVE_EVENT } from 'lib/appState/appState';
+
+function read<T>(key: string, initial: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? initial : JSON.parse(raw) as T;
+  } catch {
+    return initial;
+  }
+}
 
 /**
  * useState backed by localStorage. Survives view remounts (so a tab's last
@@ -16,16 +27,17 @@ export function usePersistedState<T>(
   /** When defined, wins over the stored value on first run (e.g. a URL parameter). */
   override?: T,
 ): [T, Dispatch<SetStateAction<T>>] {
-  const [value, setValue] = useState<T>(() => {
-    if (override !== undefined) return override;
-    try {
-      const raw = window.localStorage.getItem(key);
-      if (raw === null) return initial;
-      return JSON.parse(raw) as T;
-    } catch {
-      return initial;
-    }
-  });
+  const [value, setValue] = useState<T>(() => (override !== undefined ? override : read(key, initial)));
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  // Someone else (an agent) changed the stored value, and it may be taken in without a reload.
+  useEffect(() => {
+    const take = (event: Event) => {
+      if ((event as CustomEvent<string[]>).detail.includes(key)) setValue(read(key, initialRef.current));
+    };
+    window.addEventListener(APP_STATE_LIVE_EVENT, take);
+    return () => window.removeEventListener(APP_STATE_LIVE_EVENT, take);
+  }, [key]);
   useEffect(() => {
     try {
       window.localStorage.setItem(key, JSON.stringify(value));

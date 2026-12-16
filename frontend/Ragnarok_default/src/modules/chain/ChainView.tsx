@@ -5,6 +5,8 @@
  * A plan is typed in, or made by an MT run: one coarse solve of the whole run window, an ordinary job of the queue. What
  * it made is shown first and reaches the project only with Apply.
  *
+ * The user composes the chain from cards (`Compose.tsx`): stages, their order and settings, what passes and how, or a template.
+ *
  * "Run chain" does it at once: LT chooses the capacities that are free, PASA gives dates to maintenance that has none, then MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
  * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared below it, and ST alone can be
  * solved again with the definition and settings now on the screen.
@@ -21,12 +23,15 @@ import React from 'react';
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
-  applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
-  placeMaintenance, planLinks, setMaintenance, withStage, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
+  placeMaintenance, planLinks, setMaintenance, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
+  type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
+import { addStage, withoutStages, withSetting } from './composition';
+import { Compose, useChainCheck } from './Compose';
+import { NumberField } from './fields';
 import { Maintenance, OutageTable } from './Maintenance';
 import './chain.css';
 
@@ -50,44 +55,6 @@ export interface ChainViewProps {
   jobs: QueueJob[];
   /** Read the queue now. */
   onQueued: () => void;
-}
-
-/** Why `text` is not a valid value of `s`, or null. */
-export function settingProblem(s: Pick<ChainSetting, 'min' | 'below' | 'whole'>, text: string): string | null {
-  const n = Number(text);
-  if (!text.trim() || !Number.isFinite(n)) return 'Enter a number.';
-  if (s.whole && !Number.isInteger(n)) return 'Enter a whole number.';
-  if (s.min !== null && n < s.min) return `Must be at least ${s.min}.`;
-  if (s.below !== null && n >= s.below) return `Must be below ${s.below}.`;
-  return null;
-}
-
-function NumberField({ label, value, bounds, placeholder, onCommit }: {
-  label: string;
-  value: SettingValue | null;
-  bounds: Pick<ChainSetting, 'min' | 'below' | 'whole'>;
-  placeholder?: string;
-  /** null = cleared (only when there is a placeholder to fall back to). */
-  onCommit: (value: number | null) => void;
-}) {
-  const shown = value === null ? '' : String(value);
-  const [text, setText] = React.useState(shown);
-  React.useEffect(() => setText(shown), [shown]);
-  const cleared = !text.trim() && placeholder !== undefined;
-  const problem = cleared ? null : settingProblem(bounds, text);
-  const commit = () => {
-    if (text === shown) return;
-    if (problem) setText(shown);
-    else onCommit(cleared ? null : Number(text));
-  };
-  return (
-    <span className="chain-number">
-      <input type="text" inputMode="decimal" aria-label={label} aria-invalid={!!problem} value={text} placeholder={placeholder}
-        onChange={(e) => setText(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setText(shown); }} />
-      {problem && text !== shown && <span className="chain-problem">{problem}</span>}
-    </span>
-  );
 }
 
 function SettingsTable({ specs, stated, onChange }: {
@@ -269,17 +236,12 @@ function MtPlan({ specs, stated, jobs, busy, onSetting, onBuild, onApply }: {
   );
 }
 
-const ST_FIELDS: Record<'hours' | 'month', { key: 'windowHours' | 'overlapHours' | 'lookaheadDays'; label: string; min: number }[]> = {
-  hours: [{ key: 'windowHours', label: 'Window (h)', min: 1 }, { key: 'overlapHours', label: 'Look-ahead (h)', min: 0 }],
-  month: [{ key: 'lookaheadDays', label: 'Look-ahead (days)', min: 0 }],
-};
-
 function useChainDefinition() {
   const [saved, setSaved] = usePersistedState<ChainDefinition>(CHAIN_DEFINITION_KEY, STANDARD_CHAIN);
   return [Array.isArray(saved?.stages) && Array.isArray(saved?.links) ? saved : STANDARD_CHAIN, setSaved] as const;
 }
 
-const OPTIONAL_STAGES: { kind: OptionalStage; name: string; text: string }[] = [
+const OPTIONAL_STAGES: { kind: string; name: string; text: string }[] = [
   { kind: 'invest', name: 'LT chooses capacities', text: 'LT: choose the capacities that are extendable, then keep them fixed' },
   { kind: 'adequacy', name: 'PASA places maintenance', text: 'PASA: place maintenance, for units that need it and have no dates' },
 ];
@@ -287,16 +249,17 @@ const OPTIONAL_STAGES: { kind: OptionalStage; name: string; text: string }[] = [
 /** Outage rate and repair time of a unit that states none. */
 const RATE_KEYS = ['defaultOutageRate', 'defaultRepairHours'];
 
-function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, onSetting, methods, band, method, jobs, busy, onCheck, onRun }: {
+function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, stated, onSetting, band, method, jobs, busy, onCheck, onRun }: {
   definition: ChainDefinition;
   onDefinition: (definition: ChainDefinition) => void;
+  /** What a chain can be made of. */
+  tables: ChainTables;
   /** Forced outages: whether units fail, and how. */
   outageSpecs: ChainSetting[];
   /** Building to a reliability target. */
   loopSpecs: ChainSetting[];
   stated: ChainSettings;
   onSetting: (key: string, value: SettingValue | null) => void;
-  methods: string[];
   /** The module settings a link without its own method or band uses. */
   band: string;
   method: string;
@@ -312,19 +275,23 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
   const running = !!jobId && (!job || ACTIVE.includes(job.status));
 
   const save = (next: ChainDefinition) => { setPreview(null); onDefinition(next); };
-  const st = definition.stages.find((s) => s.kind === 'rolling')?.settings ?? {};
-  const setSt = (settings: StSettings) => save({ ...definition, stages: definition.stages.map((s) => (s.kind === 'rolling' ? { ...s, settings } : s)) });
-  const setWindow = (window: string) => setSt(window ? { window: window as StSettings['window'] } : {});
-  const setField = (key: keyof StSettings, value: number | null) => {
-    const { [key]: _old, ...rest } = st;
-    setSt(value === null ? rest : { ...rest, [key]: value });
+  const { seen, failed } = useChainCheck(definition);
+  const blocked = !!seen?.problems.length;
+  // A stage may state a setting itself. The switches below then show and change that value, not the project's.
+  const ownerOf = (key: string) => definition.stages.find((s) => s.settings && key in s.settings);
+  const own: ChainSettings = Object.assign({}, ...definition.stages.map((s) => s.settings ?? {}));
+  const values = { ...stated, ...own };
+  const valueOf = (key: string) => values[key] ?? [...outageSpecs, ...loopSpecs].find((s) => s.key === key)?.startingValue;
+  const change = (key: string, value: SettingValue | null) => {
+    setPreview(null);
+    const owner = ownerOf(key);
+    if (owner) onDefinition(withSetting(definition, owner.id, key, value, tables, stated));
+    else onSetting(key, value);
   };
-  const linkOf = (quantity: PathKind) => definition.links.find((l) => l.quantity === quantity);
-  const setLink = (quantity: PathKind, link: ChainLink | null) => save({
-    ...definition, links: [...definition.links.filter((l) => l.quantity !== quantity), ...(link ? [link] : [])],
-  });
-  const [mtId, stId] = ['dispatch', 'rolling'].map((kind) => definition.stages.find((s) => s.kind === kind)?.id ?? '');
-  const valueOf = (key: string) => stated[key] ?? [...outageSpecs, ...loopSpecs].find((s) => s.key === key)?.startingValue;
+  /** A switch goes back to off; a stage that states it keeps saying so. */
+  const turn = (key: string, value: string) => change(key, value === 'off' && !ownerOf(key) ? null : value);
+  /** "Back to" leads from a stage's own value to the project's. */
+  const shown = (specs: ChainSetting[]) => specs.map((s) => (s.key in own ? { ...s, startingValue: stated[s.key] ?? s.startingValue } : s));
   const outages = valueOf('outages') ?? 'off';
   const ranks = outages === 'samples' && (valueOf('outagePick') ?? 'first') !== 'first';
   // The number of samples PASA draws also sets how many are ranked for ST.
@@ -342,9 +309,9 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
     <section className="chain-section">
       <div className="chain-row">
         <h4>Run the chain</h4>
-        <button type="button" className="primary-button sm" disabled={busy || running || !planLinks(definition).length}
+        <button type="button" className="primary-button sm" disabled={busy || running || blocked}
           onClick={() => { setPreview(null); void onRun(definition).then((id) => { if (id) setJobId(id); }); }}>Run chain</button>
-        <button type="button" className="ghost-button sm" disabled={busy || !planLinks(definition).length}
+        <button type="button" className="ghost-button sm" disabled={busy || blocked}
           onClick={() => void onCheck(definition).then(setPreview)}>Check</button>
         {running && <span className="chain-muted" role="status">{status}</span>}
         {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'}; it is compared with its MT run below.</span>}
@@ -352,83 +319,25 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
       <p className="chain-note">
         One run in steps. LT chooses the capacities that are extendable. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
         windows and follows them. Capacities, dates and plans stay in the run: the project does not change. MT uses the settings
-        under "Make plans with an MT run"; everything else comes from the run settings of the Run button.
+        under "Make plans with an MT run", unless its card states its own; everything else comes from the run settings of the Run button.
       </p>
       {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
       {OPTIONAL_STAGES.map((o) => (
         <label key={o.kind}>
           <input type="checkbox" aria-label={o.name} checked={definition.stages.some((s) => s.kind === o.kind)}
-            onChange={(e) => save(withStage(definition, o.kind, e.target.checked))} />{' '}
+            onChange={(e) => save(e.target.checked ? addStage(definition, o.kind, tables) : withoutStages(definition, (s) => s.kind === o.kind, tables))} />{' '}
           {o.text}
         </label>
       ))}
-      <table className="chain-table">
-        <thead><tr><th>MT passes to ST</th><th>Method</th><th>Band</th></tr></thead>
-        <tbody>
-          {(Object.keys(KIND_LABELS) as PathKind[]).map((quantity) => {
-            const link = linkOf(quantity);
-            return (
-              <tr key={quantity}>
-                <td>
-                  <label>
-                    <input type="checkbox" checked={!!link}
-                      onChange={(e) => setLink(quantity, e.target.checked ? { from: mtId, to: stId, quantity } : null)} />{' '}
-                    {KIND_LABELS[quantity]}s
-                  </label>
-                </td>
-                <td>
-                  {link
-                    ? (
-                      <select aria-label={`Chain method: ${KIND_LABELS[quantity]}`} value={link.method ?? ''}
-                        onChange={(e) => {
-                          const { method: _m, band: _b, ...rest } = link;
-                          setLink(quantity, e.target.value ? { ...rest, method: e.target.value } : rest);
-                        }}>
-                        <option value="">As the setting ({method})</option>
-                        {methods.map((m) => <option key={m} value={m}>{m}</option>)}
-                      </select>
-                    )
-                    : <span className="chain-muted">does not pass</span>}
-                </td>
-                <td>
-                  {link && (link.method ?? method) === 'target' && (
-                    <NumberField label={`Chain band: ${KIND_LABELS[quantity]}`} value={link.band ?? null} bounds={{ min: 0, below: 1 }} placeholder={`${band} (setting)`}
-                      onCommit={(v) => {
-                        const { band: _b, ...rest } = link;
-                        setLink(quantity, v === null ? rest : { ...rest, band: v });
-                      }} />
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {!planLinks(definition).length && <p className="chain-warning" role="status">Nothing passes from MT to ST. Choose at least one.</p>}
-      <div className="chain-row">
-        <label className="chain-field">
-          <span>ST windows</span>
-          <select aria-label="ST windows" value={st.window ?? ''} onChange={(e) => setWindow(e.target.value)}>
-            <option value="">As the rolling run settings</option>
-            <option value="hours">Fixed hours</option>
-            <option value="month">Calendar months</option>
-          </select>
-        </label>
-        {st.window && ST_FIELDS[st.window].map((f) => (
-          <label key={f.key} className="chain-field">
-            <span>{f.label}</span>
-            <NumberField label={f.label} value={st[f.key] ?? null} bounds={{ min: f.min, below: null }} placeholder="run setting" onCommit={(v) => setField(f.key, v)} />
-          </label>
-        ))}
-      </div>
+      <Compose definition={definition} onDefinition={save} tables={tables} seen={seen} failed={failed} stated={stated} method={method} band={band} busy={busy} />
       {outageSpecs.length > 0 && (
         <>
           <div className="chain-row">
             <label className="chain-field">
               <span>Forced outages</span>
               <select aria-label="Forced outages" value={String(outages)}
-                onChange={(e) => { setPreview(null); onSetting('outages', e.target.value === 'off' ? null : e.target.value); }}>
+                onChange={(e) => turn('outages', e.target.value)}>
                 <option value="off">Off: no unit fails</option>
                 <option value="average">Average: every unit smaller by its outage rate</option>
                 <option value="samples">Samples: units fail, ST solved once per sample</option>
@@ -443,7 +352,7 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
                 <code>mean_time_to_repair</code> (h) and <code>outage_unit_mw</code> (size of one unit, for a row that stands for several) set
                 one unit. LT and MT always use the average, since they must not know when a unit fails.
               </p>
-              <SettingsTable specs={usedSpecs} stated={stated} onChange={(key, value) => { setPreview(null); onSetting(key, value); }} />
+              <SettingsTable specs={shown(usedSpecs)} stated={values} onChange={change} />
             </>
           )}
         </>
@@ -452,7 +361,7 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
         <>
           <label className="chain-row">
             <input type="checkbox" aria-label="Build to a reliability target" checked={loop}
-              onChange={(e) => { setPreview(null); onSetting('adequacyLoop', e.target.checked ? 'on' : null); }} />
+              onChange={(e) => turn('adequacyLoop', e.target.checked ? 'on' : 'off')} />
             <span>Build to a reliability target: LT builds more until PASA measures it</span>
           </label>
           {loop && !hasStages && <p className="chain-warning" role="status">This needs the LT and PASA stages. Switch both on.</p>}
@@ -464,7 +373,7 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
                 when that is off. An extendable row that stands for several units needs <code>outage_unit_mw</code>: without it the row fails as one
                 block, and building more of it does not lower LOLE. PASA sees the electric system as one bus, so it does not see a shortfall behind a line.
               </p>
-              <SettingsTable specs={usedLoopSpecs} stated={stated} onChange={(key, value) => { setPreview(null); onSetting(key, value); }} />
+              <SettingsTable specs={shown(usedLoopSpecs)} stated={values} onChange={change} />
             </>
           )}
         </>
@@ -768,6 +677,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
   const stated = saved && typeof saved === 'object' ? saved : {};
   const [definition, setDefinition] = useChainDefinition();
   const [info, setInfo] = React.useState<ChainPathsInfo | null>(null);
+  const [tables, setTables] = React.useState<ChainTables | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [warning, setWarning] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -788,8 +698,8 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
     let live = true;
     void run(async () => {
       await syncRef.current();
-      const next = await getChainPaths();
-      if (live) setInfo(next);
+      const [next, made] = await Promise.all([getChainPaths(), getChainTables()]);
+      if (live) { setInfo(next); setTables(made); }
     });
     return () => { live = false; };
   }, [model, hasModel, run]);
@@ -879,7 +789,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
         {info && (
           <>
-            <ChainRun definition={definition} onDefinition={setDefinition} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop')} stated={stated} onSetting={setSetting} methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
+            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
               onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />
