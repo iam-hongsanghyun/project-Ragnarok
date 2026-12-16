@@ -277,7 +277,11 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `unit` | Optional check: `MWh` or `tCO2` |
 | `price` | What one unit is worth (currency per MWh or tCO2), >= 0. Not needed for `hard` |
 | `method` | `target` (default): leaving the plan has a price. `hard`: never use more, or store less, than planned. `price`: only the price counts. One per name |
-| `band` | For `target`: share around the price, 0 to 1, default 0.25. A unit off the plan costs price x (1 + band) |
+| `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
+
+Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
+(`method`, `band`, `priceFloor`, `priceCapShare`). A run keeps the values it used in `options.chainSettings`. MCP:
+`get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
 
 The limit's own total stays hard with every method. The run notes say how far the run left each plan.
 

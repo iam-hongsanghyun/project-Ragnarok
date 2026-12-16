@@ -1,0 +1,131 @@
+"""The chain module's settings: every tuning number of the path rule, set by the user.
+
+They live in the project's app state under :data:`STATE_KEY` (``{"band": 0.25, ...}``), are edited on the Chain tab or with
+the MCP tool ``set_chain_settings``, and are copied into ``options.chainSettings`` when a run is submitted.
+A key that is not stored shows its starting value from :class:`backend.pypsa.chain.paths.Settings`.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import HTTPException
+
+from backend.app import app_state
+from backend.pypsa.chain.paths import METHODS, SHEET, Settings
+
+STATE_KEY = "ragnarok:chain:settings"
+OPTION_KEY = "chainSettings"
+
+
+@dataclass(frozen=True)
+class Spec:
+    key: str
+    field: str  # of paths.Settings
+    unit: str
+    label: str
+    meaning: str
+    effect: str = ""
+    choices: tuple[str, ...] = ()
+    low: float = 0.0
+    high: float = math.inf  # exclusive
+
+
+SPECS: tuple[Spec, ...] = (
+    Spec("method", "method", "", "How a run follows a plan",
+         "target: leave the plan when that is worth more than its price, within the band. hard: never past the plan. price: only "
+         "the plan's price guides the run. A plan may state its own.",
+         "Measured on a 60-day test system, six cases: hard stayed within 0.1 % of the full solve; price drifted far from the plan "
+         "when a CO2 limit was tight.",
+         choices=METHODS),
+    Spec("band", "band", "share of the price", "Price band of target",
+         "Going past the plan costs price x (1 + band); staying short of it earns price x (1 - band). Wider = closer to the plan. "
+         "A plan may state its own.",
+         "Measured on a 60-day test system, six cases. 0.25: within 0.01 % of the full solve in five cases, but 5 to 9 % dearer, "
+         "with load shed, at the tightest CO2 limit. 0.5: within 0.02 % in all six.",
+         high=1.0),
+    Spec("priceFloor", "price_floor", "currency per MWh or tCO2", "Price when the plan's price is 0",
+         "With target, going past a plan that has no price costs at least this much, so that equal choices follow the plan."),
+    Spec("priceCapShare", "price_cap_share", "share", "Highest price, as a share of load shedding",
+         "Prices are capped at this share of what avoided load shedding is worth. Below 1, so that following a plan is never worth "
+         "shedding load.",
+         high=1.0),
+)
+BY_KEY = {s.key: s for s in SPECS}
+
+
+def clean(values: Any) -> dict[str, Any]:
+    """``values`` checked; ``None`` and blank keys are dropped (starting value). A bad key or value is a 400."""
+    if not isinstance(values, dict):
+        raise HTTPException(status_code=400, detail="Chain settings must be an object {setting: value}.")
+    out: dict[str, Any] = {}
+    for key, raw in values.items():
+        spec = BY_KEY.get(key)
+        if spec is None:
+            raise HTTPException(status_code=400, detail=f"Unknown chain setting {key!r}. Known: {', '.join(BY_KEY)}.")
+        if raw is None or raw == "":
+            continue
+        if spec.choices:
+            text = str(raw).strip().lower()
+            if text not in spec.choices:
+                raise HTTPException(status_code=400, detail=f"Chain setting {key}: {raw!r} is not one of {', '.join(spec.choices)}.")
+            out[key] = text
+            continue
+        try:
+            value = math.nan if isinstance(raw, bool) else float(raw)
+        except (TypeError, ValueError):
+            value = math.nan
+        if not math.isfinite(value) or not spec.low <= value < spec.high:
+            top = "" if math.isinf(spec.high) else f" and < {spec.high:g}"
+            raise HTTPException(status_code=400, detail=f"Chain setting {key}: {raw!r} must be a number >= {spec.low:g}{top}.")
+        out[key] = value
+    return out
+
+
+def stored(state: dict[str, str] | None) -> dict[str, Any]:
+    """What the project states (checked); a value that cannot be read is a 400, not a silent starting value."""
+    raw = (state or {}).get(STATE_KEY)
+    if not raw:
+        return {}
+    try:
+        values = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Project setting {STATE_KEY} is not valid JSON.") from None
+    return clean(values)
+
+
+def with_starting_values(values: dict[str, Any]) -> dict[str, Any]:
+    start = Settings()
+    return {s.key: values.get(s.key, getattr(start, s.field)) for s in SPECS}
+
+
+def to_settings(values: dict[str, Any]) -> Settings:
+    return Settings(**{BY_KEY[k].field: v for k, v in values.items()})
+
+
+def of_run(options: dict[str, Any] | None) -> Settings:
+    """The settings a run was submitted with (``options.chainSettings``), else the starting values."""
+    return to_settings(clean((options or {}).get(OPTION_KEY) or {}))
+
+
+def freeze(data: dict[str, Any]) -> dict[str, Any]:
+    """Submit hook: the run's settings = the stated option over the project's, checked and kept with the run."""
+    model, options = data.get("model") or {}, data.get("options") or {}
+    stated = clean(options.get(OPTION_KEY) or {})
+    if not model.get(SHEET):
+        return data
+    rows = model.get(app_state.SHEET)
+    project = stored(app_state.from_rows(rows)) if isinstance(rows, list) else {}
+    data["options"] = {**options, OPTION_KEY: with_starting_values(project | stated)}
+    return data
+
+
+def table(values: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every setting as the screen and MCP show it."""
+    start, full = with_starting_values({}), with_starting_values(values)
+    return [{
+        "key": s.key, "label": s.label, "value": full[s.key], "startingValue": start[s.key], "isSet": s.key in values,
+        "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices),
+    } for s in SPECS]

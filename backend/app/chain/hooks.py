@@ -14,13 +14,15 @@ from fastapi import HTTPException
 
 from backend.app import module_hooks as mh
 from backend.pypsa.chain import paths
-from backend.pypsa.rolling import AUTO_PENALTY_SHED_SHARE, operating_cost_range
+from backend.pypsa.rolling import operating_cost_range
+
+from . import settings as chain_settings
 
 MODULE = "chain"
 
 
 def _guard(ctx: mh.RunContext) -> None:
-    plans = paths.read_paths(ctx.model)  # a malformed row is a 400 before anything is built
+    plans = paths.read_paths(ctx.model, settings=chain_settings.of_run(ctx.options))  # a malformed row is a 400 before anything is built
     if plans and getattr(ctx.rolling, "enabled", False) and getattr(ctx.pathway, "enabled", False):
         raise HTTPException(
             status_code=400,
@@ -34,8 +36,13 @@ def _storage_note(net: Any, rows: int, *, plan: paths.Path, component: str, ends
     return paths.deviation_note(plan, pd.Series(level[plan.name].to_numpy()[:rows], index=ends[:rows]), "MWh")
 
 
+def _how(plan: paths.Path) -> str:
+    return f"{plan.name} ({plan.method}{f', band {plan.band:g}' if plan.method == 'target' else ''})"
+
+
 def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
-    plans = paths.read_paths(ctx.model)
+    settings = chain_settings.of_run(ctx.options)
+    plans = paths.read_paths(ctx.model, settings=settings)
     n = ctx.network
     if not plans or n is None:
         return None
@@ -48,9 +55,9 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     for plan in (p for p in plans if p.kind == paths.STORAGE):
         component, eta = paths.storage_component(n, plan)
         paths.check_covers(plan, ends[-1])
-        storages.append((plan, component, math.inf if voll is None else AUTO_PENALTY_SHED_SHARE * eta * voll))
+        storages.append((plan, component, math.inf if voll is None else settings.price_cap_share * eta * voll))
         ctx.state.setdefault("chain_path_notes", []).append(functools.partial(_storage_note, plan=plan, component=component, ends=ends))
-    ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(f"{p.name} ({p.method})" for p in plans) + ".")
+    ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(_how(p) for p in plans) + ".")
     if not storages:
         return None
     n.meta[paths.META_STORAGE] = [p.name for p, _, _ in storages]
@@ -71,6 +78,8 @@ def _report(ctx: mh.RunContext) -> dict[str, Any]:
     return {}
 
 
+# The project's chain settings are written into the run's options, so a stored run shows the numbers it was solved with.
+mh.register("submit", "chain-settings", chain_settings.freeze, module=MODULE, order=55)
 mh.register("guard", "chain-paths-guard", _guard, module=MODULE, order=32)
 mh.register("constraints", "chain-paths", _prepare, module=MODULE, order=37)
 mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90)

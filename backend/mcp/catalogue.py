@@ -310,10 +310,11 @@ AREAS: dict[str, Area] = {
             "time_ops",
             "Time units and operations",
             "Ramp rates, minimum up/down time and start-up times stated in hours or minutes; snapshot step and "
-            "weightings; maintenance.",
+            "weightings; maintenance; the plans (chain paths) a rolling run follows for yearly limits and storage.",
             ("get_time_units", "set_time_units", "retarget_snapshots"),
             "ramp ramping unit commitment min up down time hours minutes snapshot step resolution weightings "
-            "maintenance outage rolling horizon control panel switch toggle on off disable constraint filter carrier "
+            "maintenance outage rolling horizon chain path plan follow target hard price band yearly limit storage level "
+            "경로 계획 추종 밴드 연간 한도 저수위 control panel switch toggle on off disable constraint filter carrier "
             "램프 기동 정지 시간 스냅샷 정비 스위치 제약 끄기 켜기",
             (
                 (
@@ -331,6 +332,10 @@ AREAS: dict[str, Area] = {
                         "set_weightings_from_spacing",
                         "validate_model",
                     ),
+                ),
+                (
+                    "make a rolling run follow a yearly plan (method, band, prices)",
+                    ("get_chain_paths", "set_chain_path", "set_chain_settings", "submit_solve(confirm=true)", "get_analytics"),
                 ),
                 (
                     "schedule maintenance",

@@ -1,0 +1,82 @@
+"""Chain-module tools: the plans a rolling run follows (yearly limits, storage levels) and how closely it follows them.
+Thin wrappers over ``/api/chain/*``; nothing here imports ``backend.app``.
+
+* ``get_chain_paths``    - read-only: every plan, its follow method, band and prices; the settings; what a plan can name.
+* ``set_chain_path``     - WRITE (cheap): one plan's points, follow method, band or prices.
+* ``delete_chain_path``  - WRITE: remove one plan.
+* ``set_chain_settings`` - WRITE (cheap): the module's method, band, price floor and price cap.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .catalogue import declare_areas
+from .server import _RO, _needs_confirm, _preview, get_client, mcp
+from .tools_runspec import _EDIT
+
+_WHAT = (
+    "A chain path is a plan for a rolling-horizon run, whose windows cannot see the rest of the year: how much of a yearly limit may "
+    "be used by each date, or the level a storage should hold, with a price per unit. Follow method: target (leave the plan when "
+    "that is worth more: past it costs price x (1+band), short of it earns price x (1-band)), hard (never past the plan), price "
+    "(only the price guides)."
+)
+
+
+async def _post(path: str, body: dict[str, Any]) -> Any:
+    client = get_client()
+    return await client._post(path, {"sessionId": client.session_id, **body})
+
+
+@mcp.tool(annotations=_RO, description=(
+    "Chain paths of the project: every plan with its follow method (target | hard | price), band, prices and dates, the module "
+    "settings with their measured effect, and the limits and storages a plan can name (canFollow). Give kind and name to also get "
+    "that plan's points. " + _WHAT))
+async def get_chain_paths(kind: str | None = None, name: str | None = None) -> Any:
+    client = get_client()
+    params = {"session_id": client.session_id, "kind": kind, "name": name, "rows": "true" if name else None}
+    return await client._get("/api/chain/paths", {k: v for k, v in params.items() if v is not None})
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Write one chain path: create it with rows, or change the follow method, band or prices of an existing one. Parts left out stay "
+    "as they are. kind: yearly_limits | storage_level. name: the limit or storage (get_chain_paths canFollow). rows: [{time, value, "
+    "price}], value = cumulative use since the start of the limit's period (MWh or tCO2) or the stored energy (MWh), linear in "
+    "between; they replace all points. method: target | hard | price, or 'default' for the module setting. band: 0 to below 1, or "
+    "'default'. price: one price for every point, currency per MWh or tCO2. " + _WHAT))
+async def set_chain_path(
+    kind: str, name: str, rows: list[dict[str, Any]] | None = None, method: str | None = None, band: float | str | None = None,
+    price: float | None = None, unit: str | None = None, confirm: bool = False,
+) -> Any:
+    body = {"kind": kind, "name": name, "rows": rows, "method": method, "band": band, "price": price, "unit": unit}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Write the chain path '{name}' ({kind}).", await _post("/api/chain/paths/set", {**body, "apply": False}))
+    return await _post("/api/chain/paths/set", body)
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Delete one chain path (the plan of a yearly limit or a storage level that a rolling run follows), by kind (yearly_limits | "
+    "storage_level) and name."))
+async def delete_chain_path(kind: str, name: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Delete the chain path '{name}' ({kind}).", {"kind": kind, "name": name})
+    return await _post("/api/chain/paths/delete", {"kind": kind, "name": name})
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target | hard | "
+    "price), band (share of the price, 0 to below 1), priceFloor (currency per MWh or tCO2: price of leaving a plan whose price is "
+    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). null returns one to its starting "
+    "value. On a 60-day test system a band of 0.25 cost 5 to 9 % more and shed load at the tightest CO2 limit; 0.5 stayed under "
+    "0.1 %. For one run only: submit_solve options.chainSettings."))
+async def set_chain_settings(values: dict[str, Any], confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Store chain settings in the project.", values)
+    return await _post("/api/chain/settings", {"values": values})
+
+
+declare_areas({
+    "get_chain_paths": "time_ops",
+    "set_chain_path": "time_ops",
+    "delete_chain_path": "time_ops",
+    "set_chain_settings": "time_ops",
+})
