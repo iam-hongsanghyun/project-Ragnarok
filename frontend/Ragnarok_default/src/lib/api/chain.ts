@@ -151,6 +151,8 @@ export interface ChainPreview {
   waiting?: string[];
   /** Assets LT would choose the capacity of. */
   free?: string[];
+  /** The chain as it would run; only when it can. */
+  definition?: ChainDefinition;
   lt?: { ltStepHours: number; ltCommitment: string };
   mt?: { stepHours: number; commitment: string; minStorageHours: number };
   st?: Record<keyof { window?: string; windowHours?: number; overlapHours?: number; lookaheadDays?: number }, number | string | null>;
@@ -305,6 +307,8 @@ export interface ChainPeriods {
   /** Sum of weight times yearCost; null when a period has no result. */
   total: number | null;
   ltCost: number | null;
+  /** Without an LT stage: how the limits were divided. */
+  limitsNote?: string | null;
   /** The total is at most this far above the best possible cost (%). */
   atMostPercent: number | null;
 }

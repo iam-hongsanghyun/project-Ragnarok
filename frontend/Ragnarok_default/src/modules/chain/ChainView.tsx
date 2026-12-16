@@ -320,7 +320,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
         One run in steps. LT chooses the capacities that are extendable. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
         windows and follows them. Capacities, dates and plans stay in the run: the project does not change. MT uses the settings
         under "Make plans with an MT run", unless its card states its own; everything else comes from the run settings of the Run button.
-        When those have a multi-year pathway, LT solves all investment periods together, and PASA, MT and ST then run for each period as a year of its own.
+        When those have a multi-year pathway, LT solves all investment periods together, and PASA, MT and ST then run for each period as a year of its own. Without LT, limits over all periods are divided by years.
       </p>
       {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
@@ -382,7 +382,9 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
       {preview && !preview.canRun && <p className="chain-error" role="alert">It cannot run: {preview.problem}</p>}
       {preview?.canRun && preview.mt && preview.st && (
         <p className="chain-note" role="status">
-          It can run.{!!preview.periods?.length && ` LT solves ${preview.periods.length} investment period(s) together (${preview.periods.map((p) => p.period).join(', ')}); the other stages run once for each.`} MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}. ST: {preview.st.window === 'month'
+          It can run.{!!preview.periods?.length && (preview.definition?.stages.some((s) => s.kind === 'invest')
+            ? ` LT solves ${preview.periods.length} investment period(s) together (${preview.periods.map((p) => p.period).join(', ')}); the other stages run once for each.`
+            : ` The stages run once for each of ${preview.periods.length} investment period(s) (${preview.periods.map((p) => p.period).join(', ')}). Without LT, limits over all periods are divided by years.`)} MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}. ST: {preview.st.window === 'month'
             ? `one window per month, ${preview.st.lookaheadDays ?? 0} days look-ahead`
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
@@ -412,7 +414,7 @@ function Years({ years, currency, run, onShow }: { years: ChainPeriods; currency
     <>
       <h4>Investment periods</h4>
       <p className="chain-note">
-        LT solved all periods together; each is then a year of its own. Costs are in {currency} for one year. The total is the sum of investment and ST cost times the weight.
+        {years.limitsNote ?? 'LT solved all periods together; each is then a year of its own.'} Costs are in {currency} for one year. The total is the sum of investment and ST cost times the weight.
         {years.total != null && years.atMostPercent != null && ` LT alone costs ${grouped(years.ltCost)} ${currency}, which no full solve can beat, so the total is at most ${Math.max(0, years.atMostPercent).toFixed(2)} % above the best possible cost.`}
       </p>
       <table className="chain-table">
