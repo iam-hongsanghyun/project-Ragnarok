@@ -151,8 +151,6 @@ let armed = false;
 let muted = 0;
 let timer: number | undefined;
 let lastPushed: AppState | null = null;
-/** The browser holds new settings the screen does not show yet: nothing is written until the person reloads. */
-let awaitingReload = false;
 
 function schedulePush(): void {
   if (!armed || muted > 0) return;
@@ -194,7 +192,6 @@ export function installAppStateCapture(): void {
 /** Start writing settings into the project (after it is known which project's they are). */
 export function armAppStateCapture(knownState: AppState | null): void {
   lastPushed = knownState;
-  awaitingReload = false;
   armed = true;
   schedulePush();
 }
@@ -246,7 +243,6 @@ export async function adoptProjectAppState(
   try {
     state = await fetchAppState(sessionId);
   } catch {
-    if (awaitingReload) return true;
     if (lastPushed) armAppStateCapture(lastPushed);
     return false;
   }
@@ -257,21 +253,13 @@ export async function adoptProjectAppState(
   }
   const baseline = lastPushed ?? snapshotAppState();
   if (sameAppState(state, baseline)) {
-    if (awaitingReload) { // still the settings a reload applies; the screen's older ones must not be sent
-      if (opts.reload !== false) {
-        applyAppState(state);
-        reloadPage();
-      }
-      return true;
-    }
     takeAdoptedMarker(); // a reload for these settings, if any, is done
     armAppStateCapture(baseline); // the same project as this browser's: keep syncing local changes into it
     return false;
   }
   const changed = diffAppState(baseline, state);
   const keys = Object.keys(changed);
-  const liveKeys = keys.filter((key) => LIVE_PREFIXES.some((p) => key.startsWith(p)));
-  if (opts.reload === false && !awaitingReload && liveKeys.length === keys.length) {
+  if (opts.reload === false && keys.every((key) => LIVE_PREFIXES.some((p) => key.startsWith(p)))) {
     const next = snapshotAppState(); // what this browser changed and has not sent yet stays, and is sent
     for (const key of keys) {
       const value = changed[key];
@@ -297,13 +285,7 @@ export async function adoptProjectAppState(
   setAdoptedMarker(fingerprint);
   // `reload: false` (an agent changed the settings): the person reloads when it suits them. Writing stays off
   // until then, so the screen's older values are never pushed over the project's new ones.
-  if (opts.reload !== false) {
-    reloadPage();
-    return true;
-  }
-  awaitingReload = true;
-  // Those an open screen can take in show at once; the rest wait for the reload.
-  if (liveKeys.length > 0) window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_LIVE_EVENT, { detail: liveKeys }));
+  if (opts.reload !== false) reloadPage();
   return true;
 }
 

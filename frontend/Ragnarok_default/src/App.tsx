@@ -83,7 +83,7 @@ import { dslToSpecs, parseConstraintDsl } from 'lib/constraints/dsl';
 import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'lib/results/scenarios';
 import { buildRunPayload } from 'features/scenario/buildRunPayload';
 import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrary } from 'lib/results/carbonLibrary';
-import { saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'lib/storage/sessionStore';
+import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'lib/storage/sessionStore';
 import { postSeasonalRating } from 'lib/api/seasonalRating';
 import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'lib/api/temporal';
 import { resampleOffset, strideNotice, workbookResolution } from 'lib/results/resolution';
@@ -1020,8 +1020,7 @@ function AppInner() {
     // keepRunModes:true = the SAME model was refreshed in place (server-side edit):
     // the user's live run-mode configs stay; otherwise the model's active scenario
     // (or defaults when it carries none) defines them.
-    // adoptSettings:false = the caller adopts the project's settings itself.
-    opts?: { pushToSession?: boolean; keepRunModes?: boolean; adoptSettings?: boolean },
+    opts?: { pushToSession?: boolean; keepRunModes?: boolean },
   ) => {
     // A load replaces the working model: nothing before it may be undone.
     clearHistory();
@@ -1076,7 +1075,7 @@ function AppInner() {
         void adoptProjectAppState(); // re-arm on the session's current project
         throw error;
       }));
-    } else if (opts?.adoptSettings !== false) {
+    } else {
       void adoptProjectAppState();
     }
     const snapshotMax = snapshotMaxFromWorkbook(nextModel.snapshots);
@@ -1389,7 +1388,10 @@ function AppInner() {
     clearHistory();
     userLoadedRef.current = true;
     const nextCatalog = readScenarioCatalogFromModel(saved);
-    if (nextCatalog.scenarios.length > 0) setScenarioCatalog(nextCatalog);
+    if (nextCatalog.scenarios.length > 0) {
+      loadedScenarioLabelRef.current = nextCatalog.scenarios.find((s) => s.id === nextCatalog.activeScenarioId)?.label?.trim() ?? null;
+      setScenarioCatalog(nextCatalog);
+    }
     setCustomDsl(readCustomDslFromModel(saved));
     setCarbonLibrary(readCarbonLibraryFromModel(saved));
     await refreshSeriesCounts();
@@ -1405,10 +1407,11 @@ function AppInner() {
   // The page is not reloaded under the person's hands: the settings are taken into the browser and a Reload
   // button applies them when it suits them. The agent's work never waits on it.
   const [settingsPendingReload, setSettingsPendingReload] = useState(false);
-  const adoptForeignSettings = useCallback(async () => {
-    if (await adoptProjectAppState(undefined, { reload: false })) setSettingsPendingReload(true);
-  }, []);
-  useEffect(() => subscribeAppStateChanges(() => { void adoptForeignSettings(); }), [adoptForeignSettings]);
+  useEffect(() => subscribeAppStateChanges(() => {
+    void adoptProjectAppState(undefined, { reload: false }).then((pending) => {
+      if (pending) setSettingsPendingReload(true);
+    });
+  }), []);
   // Everything else on the server (tab modules, plugins, runs, the queue, module datasets, other
   // sessions): re-broadcast the backend's `server.changed` stream as a window event, which each view
   // that shows that data listens to (`useServerChange`). No reload needed for anything an agent does.
@@ -1418,17 +1421,11 @@ function AppInner() {
 
   useSessionSync((event) => {
     void (async () => {
-      // Another project in place of this one is taken over like one opened here: its name, scenarios and settings too.
-      const incoming = event.projectChanged
-        ? await Promise.all([getSessionFullModel({ staticOnly: true }), getSessionMeta()]).catch(() => null)
-        : null;
-      if (incoming?.[0]) {
-        resetForNewModel(incoming[0], incoming[1]?.filename, { pushToSession: false, adoptSettings: false });
-        await refreshSeriesCounts();
-      } else {
-        await refreshStaticFromSession();
+      await refreshStaticFromSession();
+      if (event.kind === 'model-replace') { // an import brings its own name
+        const name = (await getSessionMeta().catch(() => null))?.filename;
+        if (name) setFilename(name);
       }
-      if (event.kind === 'model-replace' || event.projectChanged) await adoptForeignSettings();
       const what = event.summary || event.kind || 'the model';
       showToast(`Reloaded — ${event.actor === 'agent' ? 'the agent' : 'another client'} changed ${what}`, 'info');
     })();
@@ -1765,7 +1762,8 @@ function AppInner() {
           adoptedAtTickRef.current = staticResyncTickRef.current;
           // The name the project itself was saved under (run controls carried over from another project
           // must not rename it), else the run controls'.
-          const bootName = (await getSessionMeta().catch(() => null))?.filename || controls?.filename || undefined;
+          const bootName = (await getSessionMeta().catch(() => null))?.filename
+            || nameFromControls(controls, DEFAULT_SESSION_ID);
           resetForNewModel(savedModel, bootName, { pushToSession: false });
           // Static rehydrate drops series; learn them from the session meta so
           // the Model tree lists the temporal sheets (paged into the grid on
@@ -1789,7 +1787,9 @@ function AppInner() {
             // a complete answer. resetForNewModel has already opened the window
             // to the new model's full range, so in that case leave it alone.
             const windowIsForThisModel =
-              !sessionFilename || !controls.filename || sessionFilename === controls.filename;
+              sessionFilename && controls.filename
+                ? sessionFilename === controls.filename
+                : (controls.sessionId ?? DEFAULT_SESSION_ID) === DEFAULT_SESSION_ID;
             if (windowIsForThisModel) {
               // The persisted scenario carries EVERY run-mode config (stochastic,
               // SCLOPF, reserve, ramp, MGA, ESS, ...), which the fields below do
@@ -1841,7 +1841,7 @@ function AppInner() {
     if (!sessionRestoredRef.current) return undefined;
     const id = window.setTimeout(() => {
       void saveSessionControls({
-        filename, carbonPrice, carbonPriceSchedule,
+        sessionId: DEFAULT_SESSION_ID, filename, carbonPrice, carbonPriceSchedule,
         snapshotStart, snapshotEnd, snapshotWeight, forceLp, dryRun,
         constraints, rollingConfig, samplingConfig, pathwayConfig,
         scenario: captureCurrentScenario(),

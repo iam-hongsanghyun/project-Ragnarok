@@ -53,7 +53,14 @@ export interface SessionControls {
   // a reload restores all of it - not just the handful of fields above. Absent in
   // records written by older builds.
   scenario?: ScenarioPreset;
+  /** The session these were saved in: the browser keeps one set for all its sessions. */
+  sessionId?: string;
   savedAt: number;
+}
+
+/** The name for a session whose project states none: the one saved with the controls, only if they are this session's. */
+export function nameFromControls(controls: SessionControls | null, sessionId: string): string | undefined {
+  return (controls?.sessionId === sessionId && controls.filename) || undefined;
 }
 
 function openDb(): Promise<IDBDatabase> {

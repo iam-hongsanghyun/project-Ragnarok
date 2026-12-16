@@ -4,7 +4,7 @@ Read-only tools run freely. Mutating / expensive / live-network tools are
 "GATE" tools: under the ``RAGNAROK_MCP_AUTONOMY`` guard they return a *preview*
 unless called with ``confirm=true`` (see ``_needs_confirm``). Build/transform
 tools that the API returns *without persisting* are applied back into the
-session here, so their effect shows up live in the Ragnarok web UI.
+session here, so their effect shows up live in the Ragnarok web UI when it is on the same session.
 
 Everything is a thin wrapper over the REST API via :class:`RagnarokClient`; this
 module imports nothing from ``backend.app``.
@@ -820,7 +820,7 @@ async def adjust_carrier_capacity(
 # ══════════════════════════════════════════════════════════════════════════════
 # Build from primitives — GATE (cheap in-session edits). Ergonomic component
 # constructors (pypsa-mcp-style) mapped to the shared Ragnarok session, so a
-# model built here is persisted, visible live in the GUI, and solvable via the
+# model built here is persisted, visible live in a GUI on the same session, and solvable via the
 # real queue with full analytics — one unified world.
 # ══════════════════════════════════════════════════════════════════════════════
 _BUILD_ANN = ToolAnnotations(
@@ -1302,7 +1302,7 @@ async def build_starter_pack(iso3: str, year: str, confirm: bool = False) -> Any
         idempotentHint=False,
         openWorldHint=False,
     ),
-    description="Run / solve (optimise) the working model (submits to the queue — visible live in the web UI). scenario/options are the run config (carbon price, discount, solve mode…). With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
+    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…). With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
 )
 async def submit_solve(
     scenario: dict[str, Any] | None = None,

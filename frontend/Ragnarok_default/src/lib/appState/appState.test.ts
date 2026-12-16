@@ -130,23 +130,6 @@ describe('app state (every setting travels with the project)', () => {
     window.localStorage.setItem('ui:x', 'screen');
     await new Promise((r) => setTimeout(r, 700));
     expect(fetchMock.mock.calls.length).toBe(calls);
-    // Asked again before that reload (the model event and the settings event both ask): still waiting, still nothing pushed.
-    expect(await adoptProjectAppState(undefined, { reload: false })).toBe(true);
-    await new Promise((r) => setTimeout(r, 700));
-    expect(fetchMock.mock.calls.length).toBe(calls + 1);
-  });
-
-  test('another project taken over by an open tab shows its chain settings at once; the rest wait for the reload', async () => {
-    armAppStateCapture({ 'ui:x': 'old' });
-    const told: string[][] = [];
-    const listen = (e: Event) => told.push((e as CustomEvent<string[]>).detail);
-    window.addEventListener(APP_STATE_LIVE_EVENT, listen);
-    (global as any).fetch = jest.fn<Promise<Response>, []>().mockResolvedValue(
-      jsonResponse({ state: { 'ui:x': 'new', 'ragnarok:chain:settings': '{"a":1}' } }));
-    expect(await adoptProjectAppState(undefined, { reload: false })).toBe(true);
-    window.removeEventListener(APP_STATE_LIVE_EVENT, listen);
-    expect(told).toEqual([['ragnarok:chain:settings']]);
-    expect(window.localStorage.getItem('ragnarok:chain:settings')).toBe('{"a":1}');
   });
 
   test('an agent change of only chain settings is taken in by the open tab, without a reload', async () => {
@@ -159,8 +142,8 @@ describe('app state (every setting travels with the project)', () => {
     expect(await adoptProjectAppState(undefined, { reload: false })).toBe(false);
     expect(window.localStorage.getItem('ragnarok:chain:definition')).toBe('{}');
     (global as any).fetch = reply({ 'ui:x': 'agent', 'ragnarok:chain:definition': '[]' });
-    expect(await adoptProjectAppState(undefined, { reload: false })).toBe(true); // another setting changed too: only that one waits
-    expect(told).toEqual([['ragnarok:chain:definition'], ['ragnarok:chain:definition']]);
+    expect(await adoptProjectAppState(undefined, { reload: false })).toBe(true); // another setting changed too
+    expect(told).toEqual([['ragnarok:chain:definition']]);
   });
 
   test('the app\'s own reload is marked so the leave-site question lets it through', async () => {

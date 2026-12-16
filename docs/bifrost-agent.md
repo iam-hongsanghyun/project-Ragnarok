@@ -71,7 +71,7 @@ Grouped by the phase of a modelling session. Each tool is a thin, typed wrapper 
 Ergonomic component constructors so an agent can build a network from scratch —
 the same low-level surface as the community [`pypsa-mcp`](https://github.com/open-energy-transition/pypsa-mcp),
 but mapped onto Ragnarok's **shared session** (via `edit_sheet` `addRow`), so what
-the agent builds is persisted, visible live in the GUI, importer-augmentable, and
+the agent builds is persisted, visible live in a GUI on the same session, importer-augmentable, and
 solvable via the real queue with full analytics — one unified world, not a
 separate in-memory scratch network.
 
@@ -613,7 +613,7 @@ Recipes:
 | `set_run_settings` | W+confirm | Set run settings of the working project: values = {setting: value} (names and units from get_run_settings |
 | `submit_scenario` | W+confirm | Solve ONE saved scenario exactly as the web UI's scenario run would (preset + the model's DSL sheet + the project's solver settings, see ge… |
 | `submit_scenarios` | W+confirm | Queue SEVERAL saved scenarios as a batch (scenario_ids=None or [] runs ALL saved scenarios), one queue job each with a distinct run label,… |
-| `submit_solve` | W+confirm | Run / solve (optimise) the working model (submits to the queue  |
+| `submit_solve` | W+confirm | Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session) |
 
 Recipes:
 
