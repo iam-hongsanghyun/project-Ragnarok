@@ -69,7 +69,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     else:
         rows = model.get(app_state.SHEET)
         definition = chain_definition.stored(app_state.from_rows(rows) if isinstance(rows, list) else {})
-    settings = chain_settings.for_run(model, options)
+    settings = chain_settings.for_run(model, options) | chain_definition.own_settings(definition)
     pasa = chain_definition.has(definition, "adequacy")
     stages.check(model, options, places_maintenance=pasa, sizes=chain_definition.has(definition, "invest"))
     if pasa and maintenance.needs(model):
@@ -100,6 +100,12 @@ def st_only(
     old = options[OPTION_KEY]
     stated = chain_settings.clean(settings)
     before = chain_settings.with_starting_values(options.get(chain_settings.OPTION_KEY) or {})
+    if definition is not None:  # what a new definition states for ST; the stages before ST keep what they ran with
+        definition = chain_definition.check(definition)
+        own = chain_definition.own_settings(definition)
+        stated |= {k: v for k, v in own.items() if chain_settings.BY_KEY[k].group == "outages"}
+        if "loleSamples" in own and {**before, **stated}["outagePick"] != ranking.FIRST:
+            stated["loleSamples"] = own["loleSamples"]
     after = {**before, **stated}
     ranks = {"loleSamples"} if after["outagePick"] != ranking.FIRST else set()  # PASA ranks for ST again; nothing before ST depends on it
     wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt", "loop") and k not in ranks]
@@ -110,7 +116,7 @@ def st_only(
         raise HTTPException(status_code=400, detail=f"{', '.join(changed) or 'outages'}: the MT run of this chain was made with other outages "
                                                     f"({before['outages']}), and it is not solved again. Run the chain instead.")
     ranking.check(chain_settings.to_settings(after))
-    definition = old["definition"] if definition is None else chain_definition.check(definition)
+    definition = chain_definition.with_settings(old["definition"] if definition is None else definition, after)
     passed = {link["quantity"] for link in chain_definition.plan_links(old["definition"])}
     followed = {(r["kind"], r["name"]) for r in rows if r["kind"] in passed}
     sheet = [r for r in model.get(SHEET) or [] if plans.key(r) not in followed] + (old.get("replaced") or [])

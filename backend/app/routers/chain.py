@@ -5,7 +5,8 @@
 * ``POST /api/chain/paths/delete`` - remove one plan.
 * ``GET  /api/chain/plan``         - the plans an MT run made (an ordinary run with ``options.chainStage``), not yet in the project.
 * ``POST /api/chain/plan/apply``   - write them into the project.
-* ``GET  /api/chain/definition``   - the stages of an MT-to-ST run and what passes between them. ``POST`` stores one.
+* ``GET  /api/chain``              - the chain of the project, what is wrong with it, what a chain can be made of, and the templates.
+* ``POST /api/chain/definition``   - store a chain or a template (``apply: false`` only checks it).
 * ``POST /api/chain/preview``      - check the chain against the model without running it. It runs as a queue item with ``options.chainRun``.
 * ``GET  /api/chain/runs``         - the ST runs of every chain. ``/compare``: MT against ST, with warnings.
 * ``POST /api/chain/runs/st-again`` - solve ST again on the plans of the same MT run.
@@ -26,7 +27,16 @@ from ...pypsa import maintenance_schedule
 from ...pypsa.chain import outages as outage_samples
 from ...pypsa.chain import paths
 from .. import events_bus, model_store, run_settings, run_store
-from ..chain import capacities, maintenance, outages, plans, report, runner, stages
+from ..chain import (
+    capacities,
+    maintenance,
+    outages,
+    plans,
+    report,
+    runner,
+    stages,
+    templates,
+)
 from ..chain import definition as chain_definition
 from ..chain import settings as chain_settings
 from ..run_options_reference import RunOption, register_options
@@ -45,7 +55,7 @@ register_options([
               "backend/app/chain/stages.py", "api", "chain"),
     RunOption(f"options.{runner.OPTION_KEY}", "boolean|object", "Run LT, PASA, MT and ST as one: LT chooses extendable capacities, PASA dates maintenance, an MT run makes the plans, then a rolling run follows them, without "
               "changing the project. true = the chain definition of the project; or a definition {version, stages, links} (GET "
-              "/api/chain/definition).", None, None, None, "backend/app/chain/runner.py", "api", "chain"),
+              "/api/chain). A setting that a stage states goes over options.chainSettings.", None, None, None, "backend/app/chain/runner.py", "api", "chain"),
     RunOption(f"options.{outage_samples.OPTION_KEY}", "number", f"The run obeys the forced outages of this sample in the sheet {outage_samples.SHEET} (0 = the rows with "
               "the average loss). Run chain sets it when the chain setting outages is not off. Without it the sheet does nothing.", None, None, None,
               "backend/pypsa/chain/outages.py", "api", "chain"),
@@ -77,9 +87,12 @@ class PlanBody(_Body):
 
 
 class DefinitionBody(_Body):
-    """``definition`` = null returns to the standard one."""
+    """``definition`` = null returns to the standard one. ``template``: the id of a template instead. ``apply`` = false stores nothing, and a
+    definition that cannot run comes back with its problems."""
 
-    definition: dict[str, Any] | None
+    definition: dict[str, Any] | None = None
+    template: str | None = None
+    apply: bool = True
 
 
 class PreviewBody(_Body):
@@ -217,23 +230,34 @@ def chain_plan_apply(body: PlanBody) -> dict[str, Any]:
     }
 
 
-@router.get("/api/chain/definition")
-def chain_definition_get(session_id: str = "default") -> dict[str, Any]:
-    state = model_store.get_app_state(session_id) or {}
+def _seen(raw: Any) -> dict[str, Any]:
+    """A definition, checked when it can run and as it is when not, with its problems and the template it equals."""
+    definition, problems = chain_definition.examine(raw)
     return {
-        "definition": chain_definition.stored(state), "isStandard": chain_definition.stored(state) == chain_definition.standard(),
-        "quantities": list(chain_definition.QUANTITIES), "methods": list(paths.METHODS), "windows": list(chain_definition.WINDOWS),
+        "definition": raw if definition is None else definition, "problems": problems, "isStandard": definition == chain_definition.standard(),
+        "template": None if definition is None else templates.recognise(definition),
     }
+
+
+@router.get("/api/chain")
+def chain_get(session_id: str = "default", settings: bool = False) -> dict[str, Any]:
+    """``settings``: describe every setting of each kind, not only its key."""
+    state = model_store.get_app_state(session_id)
+    return {**_seen(chain_definition.written(state)), "templates": templates.listed(), **chain_definition.tables(chain_settings.stored(state), settings=settings)}
 
 
 @router.post("/api/chain/definition")
 def chain_definition_set(body: DefinitionBody) -> dict[str, Any]:
-    definition = chain_definition.standard() if body.definition is None else chain_definition.check(body.definition)
-    key = chain_definition.STATE_KEY
+    if body.template is not None and body.definition is not None:
+        raise HTTPException(status_code=400, detail="Chain: state a definition or a template, not both.")
+    raw = templates.get(body.template) if body.template is not None else chain_definition.standard() if body.definition is None else body.definition
+    if not body.apply:
+        return {**_seen(raw), "applied": False}
+    definition, key = chain_definition.check(raw), chain_definition.STATE_KEY
     if model_store.set_app_state(body.sessionId, {key: json.dumps(definition)}, replace=False) is None:
         raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
     events_bus.publish(body.sessionId, "session.appState", {"keys": [key]})
-    return chain_definition_get(body.sessionId)
+    return {**_seen(definition), "applied": True}
 
 
 @router.post("/api/chain/preview")
@@ -244,7 +268,8 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
 
     model = _model(body.sessionId)
     found = plans.candidates(model)
-    out: dict[str, Any] = {"canRun": False, "problem": None, "canPlan": {k: len(v) for k, v in found.items()}, "waiting": maintenance.needs(model),
+    asked = body.definition or chain_definition.written(model_store.get_app_state(body.sessionId))
+    out: dict[str, Any] = {"canRun": False, "problem": None, "problems": chain_definition.examine(asked)[1], "canPlan": {k: len(v) for k, v in found.items()}, "waiting": maintenance.needs(model),
                            "free": [f"{s} {name}" for s, name in capacities.free(model)]}
     options = {**body.options, runner.OPTION_KEY: body.definition or True}
     try:

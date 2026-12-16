@@ -308,7 +308,8 @@ plans in `result.chainPlan`; *Apply* (MCP `apply_chain_paths`) writes them here.
 here. A plan of this sheet that MT also makes gets the new points in that run and keeps its method and band; other plans of the
 sheet act as in any rolling run. What passes from MT to ST, and the ST windows, are in `_app_state` under
 `ragnarok:chain:definition` (schema: `docs/optimisation-chain.md` §3.3, stage kinds `invest`, `adequacy`, `dispatch` and `rolling`). Without it the
-standard chain is used: both quantities, and the project's own settings.
+standard chain is used: both quantities, and the project's own settings. A stage may hold its own value of a chain setting, which goes over `ragnarok:chain:settings`.
+A chain that is still being put together is stored too; a run refuses it and names what is missing.
 
 The MT and ST runs of a chain share an id (`options.chainStage.chain`, `options.chainRun.id`, and `chain` in the run's History
 entry). The ST run also keeps the name of its MT run (`mtRun`), the rolling settings before the definition (`rolling`) and the

@@ -4,6 +4,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as api from 'lib/api/chain';
+import { APP_STATE_LIVE_EVENT } from 'lib/appState/appState';
 import { ChainView } from './ChainView';
 import type { QueueJob } from 'lib/types';
 import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
@@ -13,7 +14,7 @@ jest.mock('lib/api/chain', () => {
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
     buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
-    getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), applyCapacities: j.fn() };
+    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), applyCapacities: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -32,6 +33,31 @@ const info = (patch: Partial<api.ChainPathsInfo> = {}): api.ChainPathsInfo => ({
   paths: [plan], problem: null, settings: [method, band, step], methods: ['target', 'hard', 'price'],
   canFollow: { yearly_limits: [{ name: 'co2', unit: 'tCO2', source: 'global_constraints', total: 900 }], storage_level: [] }, rolling: true, ...patch,
 });
+
+const own = (s: api.ChainSetting, patch: Partial<api.StageSetting> = {}): api.StageSetting => ({ ...s, onlyWith: null, ...patch });
+const choice = (key: string, label: string, startingValue: string | null, choices: string[]) => own({ ...method, key, label, choices }, { startingValue, unit: '' });
+const hours = (key: string, label: string, onlyWith: [string, string]) => own({ ...band, key, label, effect: '', min: 0, below: null }, { startingValue: null, onlyWith });
+const tables: api.ChainTables = {
+  kinds: [
+    { kind: 'invest', label: 'LT', meaning: 'chooses capacities', settings: [own({ ...step, key: 'ltStepHours', label: 'Time step of the LT run' })] },
+    { kind: 'adequacy', label: 'PASA', meaning: 'dates', settings: [] },
+    { kind: 'dispatch', label: 'MT', meaning: 'plans', settings: [own({ ...step, label: 'Time step' })] },
+    { kind: 'rolling', label: 'ST', meaning: 'windows', settings: [
+      choice('window', 'Windows', null, ['hours', 'month']), hours('windowHours', 'Window length', ['window', 'hours']), hours('lookaheadDays', 'Look-ahead of a month', ['window', 'month']),
+      choice('outages', 'Outages', 'off', ['off', 'average', 'samples']), own({ ...band, key: 'outageSamples', label: 'Samples', min: 1, below: null }, { startingValue: 10, onlyWith: ['outages', 'samples'] }),
+    ] },
+  ],
+  links: [
+    { quantity: 'capacities', label: 'Capacities', from: 'invest', to: ['adequacy', 'dispatch', 'rolling'], methods: ['fixed'], automatic: true },
+    { quantity: 'maintenance', label: 'Maintenance dates', from: 'adequacy', to: ['dispatch', 'rolling'], methods: ['fixed'], automatic: true },
+    { quantity: 'yearly_limits', label: 'Yearly limit', from: 'dispatch', to: ['rolling'], methods: ['target', 'hard', 'price'], automatic: false },
+    { quantity: 'storage_level', label: 'Storage level', from: 'dispatch', to: ['rolling'], methods: ['target', 'hard', 'price'], automatic: false },
+  ],
+  templates: [
+    { id: 'lt-pasa-mt-st/project', name: 'LT, PASA, MT, ST: project settings', stages: 'LT, PASA, MT, ST', level: 'project settings', meaning: 'all from the project' },
+    { id: 'mt-st/fast', name: 'MT, ST: fast', stages: 'MT, ST', level: 'fast', meaning: 'coarse' },
+  ],
+};
 
 const sheets = (patch: Partial<api.MaintenanceInfo> = {}): api.MaintenanceInfo => ({
   schedule: [], rules: [], waiting: [], ruleKinds: ['group', 'crew', 'gap', 'allowed', 'excluded'], components: ['generators', 'links', 'processes'], ...patch,
@@ -68,6 +94,8 @@ beforeEach(() => {
   mocked.applyMadePlan.mockResolvedValue({ paths: [], warning: null });
   mocked.getChainRuns.mockResolvedValue({ runs: [] });
   mocked.getMaintenance.mockResolvedValue(sheets());
+  mocked.getChainTables.mockResolvedValue(tables);
+  mocked.checkChain.mockImplementation(async (definition) => ({ definition, template: null, problems: [] }));
 });
 afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllMocks(); });
 
@@ -192,11 +220,10 @@ describe('MT and ST in one run', () => {
     mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
     const root = await show();
     expect(definition()).toEqual(api.STANDARD_CHAIN);
-    const [, , limits, storage] = Array.from(root.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
-    await click(storage);
-    await enter(field(root, 'Chain band: Yearly limit'), '0.4');
-    await setValue(select(root, 'ST windows'), 'month');
-    await enter(field(root, 'Look-ahead (days)'), '3');
+    await click(field(root, 'Pass: Storage level, mt to st'));
+    await enter(field(root, 'Chain band: Yearly limit, mt to st'), '0.4');
+    await setValue(select(root, 'st: Windows'), 'month');
+    await enter(field(root, 'st: Look-ahead of a month'), '3');
     expect(api.planLinks(definition())).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', band: 0.4 }]);
     expect(definition().stages[3].settings).toEqual({ window: 'month', lookaheadDays: 3 });
     calls.length = 0;
@@ -209,13 +236,14 @@ describe('MT and ST in one run', () => {
     await mounted?.rerender(view([job('done', { runName: 'r-7' })]));
     expect(root.textContent).toContain('The result is r-7;');
     // The other window kind starts clean, and an own method drops the band.
-    await setValue(select(root, 'ST windows'), 'hours');
+    await setValue(select(root, 'st: Windows'), 'hours');
     expect(definition().stages[3].settings).toEqual({ window: 'hours' });
-    await setValue(select(root, 'Chain method: Yearly limit'), 'hard');
+    await setValue(select(root, 'Chain method: Yearly limit, mt to st'), 'hard');
     expect(api.planLinks(definition())).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', method: 'hard' }]);
-    await click(limits);
+    mocked.checkChain.mockImplementation(async (d) => ({ definition: d, template: null, problems: [{ stage: null, link: null, message: 'nothing passes' }] }));
+    await click(field(root, 'Pass: Yearly limit, mt to st'));
     expect(button(root, 'Run chain')?.disabled).toBe(true);
-    expect(root.textContent).toContain('Nothing passes from MT to ST.');
+    expect(root.textContent).toContain('nothing passes');
   });
 
   it('checks without running, and says which stage stopped', async () => {
@@ -228,6 +256,79 @@ describe('MT and ST in one run', () => {
     await click(button(root, 'Run chain'));
     await mounted?.rerender(view([job('error', { error: 'ST: infeasible' })]));
     expect(root.textContent).toContain('The run failed. ST: infeasible');
+  });
+});
+
+describe('composing a chain', () => {
+  const definition = () => JSON.parse(window.localStorage.getItem(api.CHAIN_DEFINITION_KEY) ?? 'null') as api.ChainDefinition;
+  const card = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[aria-label="Stage ${id}"]`);
+  const order = () => definition().stages.map((s) => s.id);
+
+  it('removes, adds and moves stages, with the links that follow', async () => {
+    const root = await show();
+    await click(field(root, 'Remove mt'));
+    expect([order(), api.planLinks(definition())]).toEqual([['lt', 'pasa', 'st'], []]);
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Add a stage"]'), 'dispatch');
+    expect(definition().stages).toEqual([{ id: 'lt', kind: 'invest' }, { id: 'pasa', kind: 'adequacy' }, { id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }]);
+    expect(definition().links).toEqual(api.STANDARD_CHAIN.links);
+    await click(field(root, 'Run lt later'));
+    expect(order()).toEqual(['pasa', 'lt', 'mt', 'st']);
+    expect(definition().links.filter((l) => l.quantity === 'capacities').map((l) => l.to)).toEqual(['mt', 'st']);
+    await click(field(root, 'Run lt earlier'));
+    expect(definition()).toEqual(api.STANDARD_CHAIN);
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Kind of pasa"]'), 'dispatch');
+    expect(order()).toEqual(['lt', 'mt2', 'mt', 'st']);
+    expect(api.planLinks(definition()).map((l) => l.from)).toEqual(['mt', 'mt', 'mt2', 'mt2']);
+  });
+
+  it('shows each problem at its card or link, and does not run', async () => {
+    mocked.checkChain.mockImplementation(async (d) => ({ definition: d, template: null, problems: [
+      { stage: 'mt', link: null, message: 'stage mt: too early' }, { stage: null, link: { from: 'mt', to: 'st', quantity: 'storage_level' }, message: 'link storage_level: band' },
+    ] }));
+    const root = await show();
+    expect([card(root, 'mt')?.textContent?.includes('too early'), card(root, 'st')?.textContent?.includes('too early')]).toEqual([true, false]);
+    expect(field(root, 'Pass: Storage level, mt to st')?.closest('tr')?.textContent).toContain('link storage_level: band');
+    expect(Array.from(root.querySelectorAll('.chain-error')).length).toBe(2);
+    expect(button(root, 'Run chain')?.disabled).toBe(true);
+  });
+
+  it('takes a template as it is, names it, and lets it be changed', async () => {
+    const fast: api.ChainDefinition = { version: 1, stages: [{ id: 'mt', kind: 'dispatch', settings: { stepHours: 6 } }, { id: 'st', kind: 'rolling', settings: { outages: 'average' } }], links: [{ from: 'mt', to: 'st', quantity: 'yearly_limits' }] };
+    mocked.chainOfTemplate.mockResolvedValue({ definition: fast, template: 'mt-st/fast', problems: [] });
+    mocked.checkChain.mockImplementation(async (d) => ({ definition: d, template: JSON.stringify(d) === JSON.stringify(fast) ? 'mt-st/fast' : null, problems: [] }));
+    const root = await show();
+    const pick = () => root.querySelector<HTMLSelectElement>('[aria-label="Template"]');
+    expect(pick()?.value).toBe('');
+    await setValue(pick(), 'mt-st/fast');
+    expect(mocked.chainOfTemplate).toHaveBeenCalledWith('mt-st/fast');
+    expect([definition(), pick()?.value]).toEqual([fast, 'mt-st/fast']);
+    expect(card(root, 'mt')?.textContent).toContain('Time step: 6 h');
+    await enter(field(root, 'mt: Time step'), '');
+    expect(definition().stages[0].settings).toEqual({});
+    expect([field(root, 'mt: Time step')?.placeholder, pick()?.value]).toEqual(['3 (setting)', '']);
+  });
+
+  it('lets the switch of the outages change the card that states them', async () => {
+    const outages = { ...method, key: 'outages', label: 'Forced', startingValue: 'off', choices: ['off', 'average', 'samples'], group: 'outages' as const };
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, outages] }));
+    window.localStorage.setItem(api.CHAIN_SETTINGS_KEY, JSON.stringify({ outages: 'average' }));
+    window.localStorage.setItem(api.CHAIN_DEFINITION_KEY, JSON.stringify({
+      ...api.STANDARD_CHAIN, stages: api.STANDARD_CHAIN.stages.map((s) => (s.id === 'st' ? { ...s, settings: { outages: 'samples', outageSamples: 2 } } : s)),
+    }));
+    const root = await show();
+    const pick = root.querySelector<HTMLSelectElement>('[aria-label="Forced outages"]');
+    expect(pick?.value).toBe('samples');
+    await setValue(pick, 'off');
+    expect([definition().stages[3].settings, stored(), pick?.value]).toEqual([{ outages: 'off' }, { outages: 'average' }, 'off']);
+  });
+
+  it('takes in a chain that an agent stored while the tab is open', async () => {
+    const root = await show();
+    await React.act(async () => {
+      window.localStorage.setItem(api.CHAIN_DEFINITION_KEY, JSON.stringify({ ...api.STANDARD_CHAIN, stages: api.STANDARD_CHAIN.stages.slice(2), links: api.planLinks(api.STANDARD_CHAIN) }));
+      window.dispatchEvent(new CustomEvent(APP_STATE_LIVE_EVENT, { detail: [api.CHAIN_DEFINITION_KEY] }));
+    });
+    expect([card(root, 'lt'), !!card(root, 'mt')]).toEqual([null, true]);
   });
 });
 
@@ -325,7 +426,7 @@ describe('results of a chain', () => {
   it('solves ST again with what is on the tab, without the MT settings, and shows the new run when it is done', async () => {
     const root = await show();
     await enter(field(root, 'Price band of target'), '0.5');
-    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="ST windows"]'), 'month');
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="st: Windows"]'), 'month');
     await click(button(root, 'Run ST again'));
     const [run, definition, settings] = mocked.rerunChainSt.mock.calls[0];
     expect([run, settings]).toEqual(['st-2', { method: 'target', band: 0.5 }]);
