@@ -145,6 +145,45 @@ def test_storage_starts_every_period_at_its_level(store: Path) -> None:  # noqa:
     assert years["total"] == pytest.approx(1.5 * alone, rel=1e-6)
 
 
+def _without_lt() -> dict[str, Any]:
+    chain = _chain()
+    chain["stages"] = [s for s in chain["stages"] if s["kind"] != "invest"]
+    chain["links"] = [x for x in chain["links"] if x["from"] != "lt"]
+    return chain
+
+
+def test_without_lt_the_years_divide_a_limit(store: Path) -> None:  # noqa: F811
+    """150,000 MWh over 10 + 5 years: 10,000 MWh in each year, so each year is model A, 700,000 at best. C is worth more than D in both periods."""
+    signal, outcome = _work(store, _capped(constant=150_000.0), _without_lt(), pathwayConfig=TWO)
+    assert signal == "ok", outcome
+    seen = report.compare(outcome["runName"], START)
+    years = seen["periods"]
+    assert _constants(outcome["runName"]) == pytest.approx({2030: 10_000, 2040: 10_000})
+    assert [r["investment"] for r in years["rows"]] == [0, 0] and years["total"] == pytest.approx(1.5 * 700_000, rel=0.1)
+    assert seen["lt"] is None and years["ltCost"] is None and years["limitsNote"] == pathway.BY_YEARS
+    assert any(pathway.BY_YEARS in x for x in run_store.get_run(outcome["runName"])["result"]["narrative"])
+    assert sorted(m["chain"]["stage"] for m in run_store.list_runs()) == ["mt", "mt", "st", "st"]
+
+
+def test_limits_by_years() -> None:
+    """Parts of all years add up to the whole; a limit of one period is its own; an annual budget and ``e_sum_max`` give the same year to each period."""
+    model = _capped(constant=90_000.0)
+    cap = model["global_constraints"][0]
+    model["global_constraints"] += [
+        {**cap, "name": "least", "sense": ">=", "constant": 30_000.0}, {**cap, "name": "own", "investment_period": 2040, "constant": 50_000.0},
+        {**cap, "name": "yearly", "constant": 0.0},
+    ]
+    model["RAGNAROK_AnnualBudgets"] = [{"component": "global_constraints", "name": "yearly", "attribute": "constant", "annual": 8_760.0}]
+    model["generators"][0]["e_sum_max"] = 8_000.0
+    model["generators"][1] |= {"e_sum_max": 8_000.0, "build_year": 2040}
+    first, second = pathway.by_years(model, {"pathwayConfig": {**TWO, "snapshotMappingMode": "explicit_period_column"}})
+    assert first["limits"] == pytest.approx({"cap": 6_000, "least": 2_000, "yearly": 200})  # 200 h of 8,760 h
+    assert second["limits"] == pytest.approx({"cap": 6_000, "least": 2_000, "own": 10_000, "yearly": 200})
+    assert 10 * first["limits"]["cap"] + 5 * second["limits"]["cap"] == pytest.approx(90_000)
+    assert first["energy"] == {"D": {"e_sum_max": 4_000}} and second["energy"] == {"D": {"e_sum_max": 4_000}, "diesel": {"e_sum_max": 8_000}}
+    assert first["gone"] == [["generators", "diesel"]] and second["gone"] == []
+
+
 def test_split() -> None:
     years = {1: 10.0, 2: 5.0}
     assert periods.split(90.0, {1: 60.0, 2: 30.0}, years, "<=") == pytest.approx({1: 60, 2: 30})
@@ -172,15 +211,12 @@ def test_maintenance_is_placed_in_each_year_where_the_unit_exists(store: Path) -
     ({"pathwayConfig": {"enabled": True, "periods": []}}, "states no period"),
     ({"sheets": {"RAGNAROK_PeriodBudgets": [{"carrier": "coal", "value": 1.0}]}}, "RAGNAROK_PeriodBudgets over several periods"),
     ({"scenario": {"customDsl": "x"}}, "count all periods together"),
-    ({"lt": False}, "needs the LT stage"),
+    ({"lt": False}, "Extendable: generators base.*chain with LT"),
 ])
 def test_what_cannot_be_taken_apart_is_refused(change: dict[str, Any], message: str) -> None:
     from backend.app.chain import runner
 
-    chain = _chain()
-    if change.get("lt") is False:
-        chain["stages"] = [s for s in chain["stages"] if s["kind"] != "invest"]
-        chain["links"] = [x for x in chain["links"] if x["from"] != "lt"]
+    chain = _without_lt() if change.get("lt") is False else _chain()
     options = {**BASE, "pathwayConfig": TWO, "chainRun": chain, **{k: v for k, v in change.items() if k in ("chainSettings", "pathwayConfig")}}
     with pytest.raises(HTTPException, match=message):
         runner.prepare({"model": {**_built(), **change.get("sheets", {})}, "scenario": {**SCENARIO, **change.get("scenario", {})}, "options": options})

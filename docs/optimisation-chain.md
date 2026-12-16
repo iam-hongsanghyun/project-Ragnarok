@@ -1198,7 +1198,9 @@ What the text below left open:
 - LT starts every storage at its stated level in each period, as the single years do. Else LT would carry energy from one period to the next, and
   its cost would be no lower bound.
 - An asset that does not exist in a period keeps its row, with no capacity and not active, so that limits and plans that name it still work.
-- LT is needed, also when nothing is extendable: it divides the limits.
+- **Without an LT stage** (U8): nothing is extendable (else refused), the capacities are those of the model, and a limit over all periods is divided
+  by years alone, $B_p = B\,y_p / \sum_q y_q$ (ASCII: `B[p] = B * y[p] / sum(y)`), so $L_p$ is the same in every year. `e_sum_max` / `e_sum_min` are divided equally over the periods in
+  which the generator exists. A `>=` limit also asks its part of a period in which nothing can meet it. The result says how limits were divided; there is no LT cost to compare with.
 - Refused with a message: the reliability target, `RAGNAROK_PeriodBudgets`, the carrier output cap and floor, and custom constraints of the scenario,
   because they cannot be divided or LT cannot apply them. The project's own plans (`RAGNAROK_ChainPaths`) are not used.
 - A pathway solves all its snapshots, so the run window does not apply.

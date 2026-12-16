@@ -79,8 +79,9 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     pasa = chain_definition.has(definition, "adequacy")
     sizes = chain_definition.has(definition, "invest")
     if periods.config(options).enabled:
-        pathway.check(model, data.get("scenario") or {}, options, sizes=sizes, loop=settings["adequacyLoop"] == "on")
-    stages.check(model, options, places_maintenance=pasa, sizes=sizes)
+        pathway.check(model, data.get("scenario") or {}, options, loop=settings["adequacyLoop"] == "on")
+    single = {**options, "pathwayConfig": {"enabled": False}}  # LT, or the division by years, takes the periods apart
+    stages.check(model, single, places_maintenance=pasa, sizes=sizes)
     if pasa and maintenance.needs(model):
         maintenance.rule_rows(model)  # a limit that cannot be read stops here, not in the queue
     if settings["adequacyLoop"] == "on" and not (pasa and sizes):
@@ -267,19 +268,24 @@ def _each_period(
     run: Callable[..., dict[str, Any]], model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], chain: dict[str, Any],
     settings: Settings, coarse: Callable[..., Any], keep: Callable[..., str | None],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
-    """LT over all investment periods, then PASA, MT and ST of each one. Returns the ST run of the last period; stores those before it."""
-    solved = _stage("LT", lambda: coarse(stages.INVEST, model))
-    chosen = solved[1][capacities.PAYLOAD_KEY]
-    lt_run = keep(*solved)
-    del solved
+    """LT over all investment periods, then PASA, MT and ST of each one. Returns the ST run of the last period; stores those before it.
+    Without an LT stage the capacities are those of the model, and the years divide the limits."""
+    sizes = chain_definition.has(chain["definition"], "invest")
+    if sizes:
+        solved = _stage("LT", lambda: coarse(stages.INVEST, model))
+        chosen = solved[1][capacities.PAYLOAD_KEY]
+        lt_run = keep(*solved)
+        del solved
     model, options = periods.with_period_column(model, options)
+    if not sizes:
+        chosen = {"rows": [], "periods": _stage("Limits of each period", functools.partial(pathway.by_years, model, options))}
     fixed = capacities.drop_investment_limits(capacities.fix(model, chosen["rows"]))
     chain["periods"] = [{k: v for k, v in g.items() if k in ("period", "weight", "years", "investment", "fixedCost")} for g in chosen["periods"]]
     for i, given in enumerate(chosen["periods"], start=1):
         one, own = pathway.single_year(fixed, options, given)
-        part = {
-            **chain, "period": chain["periods"][i - 1], "capacities": {"run": lt_run, "rows": chosen["rows"], "investment": given["investment"]},
-        }
+        part = {**chain, "period": chain["periods"][i - 1]}
+        if sizes:
+            part["capacities"] = {"run": lt_run, "rows": chosen["rows"], "investment": given["investment"]}
         if chain_definition.has(chain["definition"], "adequacy") and maintenance.needs(one):
             placed = _stage(f"PASA{_of(part)}", functools.partial(maintenance.make, one, settings, keep_placed=True))
             one = {**one, maintenance_schedule.SHEET: placed.pop("rows")}
@@ -339,6 +345,7 @@ def _st(
         notes.append(
             f"Chain: this is the year {chain['period']['period']} of a pathway, one of {len(chain['periods'])} investment period(s). Its limits are those of one year, "
             "and only the assets active in it have a capacity. All years together are in Results of Run chain."
+            + ("" if chain.get("capacities") else f" {pathway.BY_YEARS}")
         )
     if chain.get("capacities"):
         notes.append(

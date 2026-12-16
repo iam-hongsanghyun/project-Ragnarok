@@ -33,7 +33,7 @@ from fastapi import HTTPException
 from backend.app import run_store
 from backend.pypsa.chain import paths, periods
 
-from . import figures, runner, stages
+from . import figures, pathway, runner, stages
 
 
 def _link(meta: dict[str, Any]) -> dict[str, Any] | None:
@@ -132,7 +132,7 @@ def _periods(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[st
     if lt_bundle:  # the cost table of a pathway run leaves fixed cost per MW out
         lt_cost = figures.of_result(lt_bundle.get("result") or {})["cost"] + sum(p["weight"] * p["fixedCost"] for p in chain["periods"])
     return {
-        "period": chain["period"]["period"], "rows": rows, "total": total, "ltCost": lt_cost,
+        "period": chain["period"]["period"], "rows": rows, "total": total, "ltCost": lt_cost, "limitsNote": None if chain.get("capacities") else pathway.BY_YEARS,
         "atMostPercent": None if total is None or lt_cost is None else _percent(total - lt_cost, lt_cost),
     }
 

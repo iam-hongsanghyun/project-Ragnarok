@@ -1,4 +1,4 @@
-"""A chain over several investment periods: what is checked before it runs, and what LT hands to each period.
+"""A chain over several investment periods: what is checked before it runs, and what LT, or the model itself without an LT stage, hands to each period.
 
 The rules are in :mod:`backend.pypsa.chain.periods`; :mod:`.runner` solves the periods one after the other.
 """
@@ -15,30 +15,32 @@ from backend.app.constraints import carrier_output_cap, period_budgets
 from backend.app.timeseries import is_series_sheet_name
 from backend.pypsa.chain import periods
 from backend.pypsa.chain.paths import SHEET
+from backend.pypsa.network import build_components
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.utils.coerce import number
 
 #: Global constraints on what is used over the time they cover. PyPSA multiplies the use by the period's years.
 _USE = ("primary_energy", "operational_limit")
 
+#: What the result says of a chain without an LT stage.
+BY_YEARS = "There is no LT stage, so limits over all periods were divided by years, and the capacities are those of the model."
+
 
 def _bad(detail: str) -> HTTPException:
     return HTTPException(status_code=400, detail=f"Chain over investment periods: {detail}")
 
 
-def check(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], *, sizes: bool, loop: bool) -> None:
-    """A 400 when the periods of this run cannot be taken apart. ``sizes``: the chain has an LT stage. ``loop``: it builds to a reliability target."""
+def check(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], *, loop: bool) -> None:
+    """A 400 when the periods of this run cannot be taken apart. ``loop``: the chain builds to a reliability target."""
     found = periods.of(options)
     if not found:
         raise _bad("the pathway is on, but it states no period.")
     if loop:
         raise _bad("building to a reliability target (adequacyLoop) works on one year only, because one LT run serves every period. Switch the "
                    "target off, or the pathway.")
-    if not sizes:
-        raise _bad("needs the LT stage, which solves all periods together and divides the limits between them. Add it to the chain.")
     used = [s for s in (period_budgets.SHEET, *carrier_output_cap.SHEETS) if model.get(s)]
     if used:
-        raise _bad(f"LT cannot apply {', '.join(used)} over several periods. Clear the sheet, or state the limit in global_constraints.")
+        raise _bad(f"cannot apply {', '.join(used)} over several periods. Clear the sheet, or state the limit in global_constraints.")
     if scenario.get("constraintSpecs") or str(scenario.get("customDsl") or "").strip() or any(
         isinstance(c, dict) and c.get("enabled") for c in scenario.get("constraints") or []
     ):
@@ -83,13 +85,34 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     } for p in found]
 
 
+def by_years(model: dict[str, Any], options: dict[str, Any]) -> list[dict[str, Any]]:
+    """The same as :func:`hand_off` for a chain without an LT stage. Nothing is solved: the capacities are those of the model, so there is no
+    investment, and a limit over all periods is divided by the years alone. ``model``: with its period column."""
+    n, _ = build_components(model, options)
+    if (options.get("annualBudgets") or {}).get("enabled") is not False:
+        try:
+            annual_budgets.apply_to_network(n, model, [], check_spacing=False)
+        except ValueError as exc:
+            raise _bad(str(exc)) from exc
+    found = periods.of(options)
+    years = {p.period: p.years for p in found}
+    gone = {p: periods.inactive(n, p) for p in years}
+    limits = _limits(n, years, solved=False)
+    energy = _energy(n, years, {p: {(s, name) for s, name in g} for p, g in gone.items()}, solved=False)
+    return [{
+        "period": p.period, "weight": p.weight, "years": p.years, "fixedCost": 0.0, "investment": 0.0,
+        "gone": gone[p.period], "limits": limits[p.period], "energy": energy[p.period],
+    } for p in found]
+
+
 def _fixed_cost(n: Any, row: dict[str, Any]) -> float:
     static = n.components[row["component"]].static
     return number(static.at[row["name"], "fom_cost"]) if "fom_cost" in static.columns else 0.0
 
 
-def _limits(n: Any, years: dict[int, float]) -> dict[int, dict[str, float]]:
-    """Global constraint -> limit of one year, per period. The constants are those LT was solved with (annual budgets included)."""
+def _limits(n: Any, years: dict[int, float], *, solved: bool = True) -> dict[int, dict[str, float]]:
+    """Global constraint -> limit of one year, per period. The constants are those LT was solved with (annual budgets included).
+    Not ``solved``: there is no use to go by, so the years alone divide a limit."""
     out: dict[int, dict[str, float]] = {p: {} for p in years}
     for name, row in n.global_constraints.iterrows():
         kind, attr = str(row.get("type")), str(row.get("carrier_attribute") or "")
@@ -100,6 +123,8 @@ def _limits(n: Any, years: dict[int, float]) -> dict[int, dict[str, float]]:
             continue
         if own is not None:
             parts = {int(own): limit} if int(own) in years else {}
+        elif not solved:
+            parts = periods.split(limit, dict.fromkeys(years, 0.0), years, sense)
         else:
             carriers = n.generators["carrier"].astype(str)
             names = n.generators.index[carriers == attr].tolist() if kind == "operational_limit" else n.generators.index.tolist()
@@ -112,21 +137,22 @@ def _limits(n: Any, years: dict[int, float]) -> dict[int, dict[str, float]]:
     return out
 
 
-def _energy(n: Any, years: dict[int, float], absent: dict[int, set[tuple[str, str]]]) -> dict[int, dict[str, dict[str, float]]]:
-    """``e_sum_max`` / ``e_sum_min`` of each generator in one year. PyPSA adds up one year of every period, without ``years``."""
+def _energy(n: Any, years: dict[int, float], absent: dict[int, set[tuple[str, str]]], *, solved: bool = True) -> dict[int, dict[str, dict[str, float]]]:
+    """``e_sum_max`` / ``e_sum_min`` of each generator in one year. PyPSA adds up one year of every period, without ``years``, so
+    not ``solved`` gives each year the same part."""
     out: dict[int, dict[str, dict[str, float]]] = {p: {} for p in years}
     for attr, sense in (("e_sum_max", "<="), ("e_sum_min", ">=")):
         values = n.generators[attr] if attr in n.generators.columns else pd.Series(dtype=float)
         for name, limit in values[values.map(math.isfinite)].items():
             active = [p for p in years if ("generators", str(name)) not in absent[p]]
-            use = periods.use_by_period(n, pd.Series({name: 1.0}))
+            use = periods.use_by_period(n, pd.Series({name: 1.0})) if solved else {}
             for p, part in periods.split(float(limit), {p: use.get(p, 0.0) for p in active}, dict.fromkeys(active, 1.0), sense).items():
                 out[p].setdefault(str(name), {})[attr] = part
     return out
 
 
 def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """``(model, options)`` of one period as a run of one year. ``given``: its part of :func:`hand_off`.
+    """``(model, options)`` of one period as a run of one year. ``given``: its part of :func:`hand_off` or :func:`by_years`.
 
     The limits are already those of the year, so the sheet that would compute them again is left out, and so are the project's own plans, which cannot
     fit every period. A carbon price that changes by year is the one LT used for the period.
