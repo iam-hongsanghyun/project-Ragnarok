@@ -1,12 +1,12 @@
 # Optimisation chain: LT, PASA, MT, ST
 
-Status: **approved. Steps 0 (repairs) and a1 (path rule) are built; the rest is not.** First written 2026-12-16 against PyPSA 1.4.0.
+Status: **approved. Steps 0 (repairs) and a1 (path rule, its *Chain* tab, settings and MCP tools) are built; the rest is not.** First written 2026-12-16 against PyPSA 1.4.0.
 Names marked *(new)* do not exist. Every other function, file and option named here exists today.
 
 The user confirmed the recommendations in §7, with one change of direction: **the chain is not one fixed pipeline. It is
 a structure that the user composes** in its own tab: which stages, in what order, what each one does, and for every
 link what passes and how. LT, PASA, MT and ST are the stages of the standard templates. Every rule in §1 and §2 is
-therefore a *default*, and §3.3 says what can be chosen instead.
+therefore a *default*, and §3.3 says what can be chosen instead. The numbers are settings too: §3.3, *Every number is a setting*.
 
 The goal is one structure that links four kinds of run, as PLEXOS chains its phases:
 
@@ -156,7 +156,7 @@ In words: using more than planned costs a bit more than MT's price, using less e
 
 - A budget must never be worth shedding load, so $\lambda_b(1+\delta)\,a_{g,b}$ is capped below $VOLL$ minus the
   dearest real marginal cost.
-- If $\lambda_b = 0$ the limit did not bind in MT. The price of $o$ is then a small floor, and $r$ earns nothing.
+- If $\lambda_b = 0$ the limit did not bind in MT. The price of $o$ is then a small floor (`priceFloor`), and $r$ earns nothing.
 - In the last window of the year $r$ earns nothing: a leftover budget has no later use.
 - For a floor (`>=`, for example take-or-pay gas) the roles of $o$ and $r$ swap, and $u \ge B_b$ is hard in the last
   window only. If it cannot be met there, that window fails and the chain says so.
@@ -166,7 +166,7 @@ In words: using more than planned costs a bit more than MT's price, using less e
 | Method | In the rule above | Effect |
 |---|---|---|
 | `hard` | $o = 0$, $r$ earns nothing | ST never goes above the plan. MT's coarse errors can become shed load |
-| `target` (default, $\delta = 0.25$) | as written | ST follows the plan and leaves it when that is worth more |
+| `target` (starting value, band $\delta$ from the setting) | as written | ST follows the plan and leaves it when that is worth more |
 | `price` | $\delta = 0$ | Only MT's price guides ST. It can drift far from the plan |
 
 The yearly total $u_W \le B_b$ stays hard with every method.
@@ -182,9 +182,9 @@ The yearly total $u_W \le B_b$ stays hard with every method.
 | `price` | 0 % with the loosest cap (up to 0.8 %), else 160 to 820 % | 730 to 810 % |
 
 Two lessons. A bare price is not a safe guide for a tight limit: many plants sit exactly at the shadow price, so nothing
-holds the path. And with a very tight cap the default band can let early windows use too much, and then the hard yearly
-total leaves load unserved at the end. $\delta = 0.25$ stays the default as decided. For a tight cap, `hard` or
-$\delta = 0.5$ is safer. Step a2 should warn when a chain ends with shed load that its plan did not have.
+holds the path. And with a very tight cap a band of 0.25 can let early windows use too much, and then the hard yearly
+total leaves load unserved at the end. The band is the user's setting. It starts at 0.25,
+and the tab shows this result beside it: for a tight cap, `hard` or $\delta = 0.5$ is safer. Step a2 should warn when a chain ends with shed load that its plan did not have.
 
 **Why a path and not monthly caps.** The path can be read at any instant, so weekly windows, monthly windows and
 look-aheads all use one rule. Under-use carries over by itself. Monthly amounts are still shown to the user: they are
@@ -207,7 +207,7 @@ Ending a window short costs a bit more than the water value. Ending it with extr
 - The target sits at the end of the **look-ahead**, not at the end of the committed part. A target in the middle would
   let the look-ahead empty the storage after it.
 - It replaces `terminal_soc_hook`, which acts in the last window only (§4.2).
-- Only long storage gets a target: at least 48 h of energy at full power, or any natural inflow. Batteries follow the
+- Only long storage gets a target: at least `minStorageHours` of energy at full power (48 to start), or any natural inflow. Batteries follow the
   look-ahead. A coarse MT would give them a wrong path.
 
 ### 1.8 PASA: maintenance first, then outages
@@ -232,7 +232,7 @@ both series pass unchanged and the result is right either way. The question coun
 need **and** zeros, and the crew limits below, which must also count units that are already out. The rule:
 
 - Weather-driven carriers (the adequacy module's list of variable renewables) are never read as maintenance.
-- For any other unit, a run of zeros of **24 h or more without a break** is an outage. Shorter runs are not.
+- For any other unit, a run of zeros of at least `zeroRunHours` without a break (**24 h to start**) is an outage. Shorter runs are not.
 - Partial maintenance (0.5 for three weeks) cannot be told from a normal limit, so it is never guessed.
 
 The user settles every other case in one optional column on `generators` and `links`, `maintenance_source` *(new)*:
@@ -310,7 +310,7 @@ one in $k_j$ also when only a share $\mu_g$ is out. If the user's own dates alre
 warning names the days, and PASA adds nothing on those days.
 
 **Units of one plant.** A `plant` column *(new, optional)* on the component sheet says which units belong together. When
-it is filled, $k = 1$ per plant holds **by default**, without a row in the rules sheet. A `group` row with `per = plant`
+it is filled, the setting `unitsOutPerPlant` (**1 to start**) holds per plant, without a row in the rules sheet. A `group` row with `per = plant`
 changes it. The plant registry `RAGNAROK_PLANTS` is not used for this. Its parts are a gas and a steam turbine of one
 block, and those normally go out together, which is the opposite of the rule.
 
@@ -364,11 +364,11 @@ It always runs on hours, also when LT and MT use blocks. Three things are added:
   Today one stream serves the whole draw.
 - **Unit size.** A row of 5,000 MW that stands for ten units must not fail as one. A new optional column
   `outage_unit_mw` gives the size. The row then has $\max(1, \text{round}(P_g/\text{size}))$ units that fail
-  independently, and $x_{g,t}$ is the share that is up. Blank means one unit. PASA warns if one unit is above 10 % of
-  peak load.
+  independently, and $x_{g,t}$ is the share that is up. Blank means one unit. PASA warns if one unit is above
+  `largeUnitWarnPct` of peak load (10 % to start).
 - **Links**, when their outage rate is filled in. The app's general rate still applies only to dispatchable generators.
 
-**How many samples are dispatched.** PASA draws $N = 200$, because that costs seconds. ST dispatches only $K$ of them,
+**How many samples are dispatched.** PASA draws $N$ (`samples`, 200 to start), because that costs seconds. ST dispatches only $K$ of them,
 because each one is a full ST run.
 
 | $K$ | Choice of samples | What it is good for |
@@ -392,7 +392,7 @@ runs. The grouping makes the true error smaller than this, as a rule.
 - **Prices:** mean per hour, and the band of the price duration curve over the runs.
 - **Hourly views** (dispatch, flows, storage) always show **one** run: the one with cost nearest the mean. An average of
   ten dispatches is not a dispatch that can happen.
-- **LOLE and EUE** always come from PASA's 200 samples, never from the 1 or 10 in ST.
+- **LOLE and EUE** always come from PASA's $N$ samples, never from the 1 or 10 in ST.
 
 **By default MT gets the average, not a sample.** The link from PASA to MT can be set to `samples` instead.
 
@@ -452,8 +452,8 @@ too high, the next round sees the rest and adds it. From round 1, LT also sees P
 Stop at the first of these:
 
 1. $LOLE \le LOLE^{*}$: done.
-2. $\Delta R$ below 1 MW or 0.1 % of peak load: done, within tolerance.
-3. Round limit reached (default 4): stop, go on with the best round, and flag it.
+2. $\Delta R$ below `toleranceMw` or `tolerancePct` of peak load: done, within tolerance.
+3. Round limit `maxRounds` reached: stop, go on with the best round, and flag it.
 4. LT infeasible: no permitted build meets the need. Stop and report $\Delta R$.
 
 The final LOLE is always the one PASA measured on the final capacities. It is never inferred from the credits.
@@ -649,8 +649,48 @@ After that it is an ordinary chain. Saving one's own chain under a name is the s
 | Unit commitment in ST | relaxed (LP) | as in the model | as in the model |
 | PASA to LT rounds | 1 | 4 | 4 |
 
-The numbers are first guesses. Steps a2 to c2 measure them, and then they are set. A template may change with an app
+The numbers are first guesses, and only starting values. Steps a2 to c2 measure their effect, and the tab shows it beside each one. A template may change with an app
 update. A chain in a project does not: it is a copy. Each run also stores the whole definition it used.
+
+#### Every number is a setting
+
+**No number of the chain is decided in code.** Each one below has a name, a place where the user sets it, and a starting
+value. A template fills in its starting values, the tab shows them as such, and the user can change every one. All are
+saved in the project and can be read and written through MCP. A run stores the values it used. A number found later that
+is not in this table gets a row and a setting before it is used.
+
+*Built* means it can be set today, on the *Chain* tab and with the MCP tool `set_chain_settings` (one plan: `set_chain_path`).
+The others come with the step that uses them, with screen and MCP in the same step.
+
+| Name | What it sets | Where | Unit | Starting value | State |
+|---|---|---|---|---|---|
+| `method` | How a run follows a plan (§1.6) | module; each plan; each link | - | `target` | built (module, plan) |
+| `band` ($\delta$) | Width between the two prices of `target` | module; each plan; each link | share of the price, 0 to below 1 | 0.25 | built (module, plan) |
+| `price` | The plan's own price $\lambda_b$, $v_s$ | each point of a plan | currency per MWh or tCO2 | from the stage before | built |
+| `priceFloor` | Price of leaving a plan whose price is 0 | module | currency per MWh or tCO2 | 0.01 | built |
+| `priceCapShare` | Highest price, as a share of what avoided load shedding is worth | module | share, 0 to below 1 | 0.9 | built |
+| `minStorageHours` | Smallest storage that gets a level plan; natural inflow always does | `storage_level` link | h at full power | 48 | a2 |
+| `stepHours` | Time step of a stage | each stage | h | by template | a2, b |
+| `window`, `windowHours`, `lookaheadHours` | ST windows | `rolling` stage | -, h, h | month, 168, 72 | a2 |
+| `gapWarnPct` | Gap above which the report warns | chain | % | 2 | a2 |
+| `samples` ($N$) | Outage samples drawn by PASA | `adequacy` stage | number | 200 | c |
+| `count` ($K$) | Samples dispatched in ST | `outages` link | number | by template: 0 (`average`), 1, 10 | c |
+| `seed` | Random seed of the samples | `adequacy` stage | - | 42 | c |
+| `defaultOutageRate`, `defaultRepairHours` | Used for a unit that states none | `adequacy` stage | share, h | 0.05, 48 | c |
+| `largeUnitWarnPct` | Single unit that triggers a warning | `adequacy` stage | % of peak load | 10 | c |
+| `zeroRunHours` | Run of zeros in `p_max_pu` that is read as maintenance | `adequacy` stage; each unit with `maintenance_source` | h | 24 | c |
+| `minGapDays` | Least time between two outages of one unit | `adequacy` stage; `gap` rows of `RAGNAROK_MaintenanceRules` | days | 0 (no limit) | c |
+| `unitsOutPerPlant` | Units of one `plant` out together | `adequacy` stage; `group` rows | number | 1 | c |
+| `crewMaxUnits`, `crewMaxMw` | Units or MW out at the same time | `crew` rows | number, MW | none | c |
+| `loleTarget` ($LOLE^{*}$) | Adequacy that PASA asks for | `adequacy` stage | h per year | 3 | c |
+| `maxRounds` | PASA to LT rounds | loop | number | by template: 1, 4, 4 | c |
+| `toleranceMw`, `tolerancePct` | $\Delta R$ below which the loop is done | loop | MW, % of peak load | 1, 0.1 | c |
+
+What is known about the effect of a number is shown beside it, from measurements only. For the band: with the tightest
+CO2 cap tested, 0.25 cost 5 to 9 % more and shed load; 0.5 stayed under 0.1 % (§1.6).
+
+Not in the table: solver tolerances, and tolerances that only decide when two numbers count as equal. They do not change
+how the chain behaves.
 
 #### Where it is stored
 
@@ -677,6 +717,9 @@ A re-run stage marks the stages after it as **out of date** until they are solve
 
 ### 3.5 The *Chain* tab
 
+**Built with a1:** the tab with the plans of `RAGNAROK_ChainPaths` (points, method, band) and the module settings. The
+areas below are added to it by the later steps.
+
 A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/modules/chain/manifest.tsx` and
 `ChainView.tsx`, an entry in `modules/registry.ts`, `modules/types.ts`, `config/app_config.json` and `App.tsx`, and the
 id in `modules/registry.test.ts` and `backend/app/tab_modules.py`.
@@ -698,6 +741,9 @@ line. The Settings tab only says that a chain is on and links to it. Hiding the 
 the run notes say that a chain was used.
 
 ### 3.6 HTTP and MCP
+
+**Built with a1:** `GET /api/chain/paths`, `POST /api/chain/paths/set`, `/paths/delete` and `/settings`, with the tools
+`get_chain_paths`, `set_chain_path`, `delete_chain_path` and `set_chain_settings`. Still to come:
 
 | Endpoint *(new)* | MCP tool *(new)* | Kind |
 |---|---|---|
@@ -974,7 +1020,7 @@ change**, not rules.
 | | Decided | Can be changed at |
 |---|---|---|
 | **D1** | Step 0 first, then a, b, c, d | - |
-| **D2** | ST takes MT's plan as a target with two prices, $\delta = 0.25$ | method and `band` of each link |
+| **D2** | ST takes MT's plan as a target with two prices. The band is the user's setting, 0.25 to start | module setting, each plan, each link |
 | **D3** | ST window: one month + 3 days look-ahead | `rolling` stage |
 | **D4** | Only PASA to LT repeats by itself, at most 4 rounds | `loops` |
 | **D5** | Outages: 1 sample in standard, 10 in detailed; MT gets the average | `outages` links |

@@ -53,8 +53,8 @@
       "discountRate": 0.05,
       "queuePollSeconds": 30,
       "solveAcceptance": "lenient",
-      "enabledModules": "Data,Forge,PhysicalRisk,Siting,Screening,Composites,ControlPanel,PostAnalysis,Reporting,Training",
-      "seenModules": "Data,Forge,PhysicalRisk,Siting,Screening,Composites,ControlPanel,PostAnalysis,Reporting,Training"
+      "enabledModules": "Data,Forge,PhysicalRisk,Siting,Screening,Composites,ControlPanel,Chain,PostAnalysis,Reporting,Training",
+      "seenModules": "Data,Forge,PhysicalRisk,Siting,Screening,Composites,ControlPanel,Chain,PostAnalysis,Reporting,Training"
     },
     "ranges": {
       "carbonPrice": {

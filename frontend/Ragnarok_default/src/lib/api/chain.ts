@@ -1,0 +1,132 @@
+/**
+ * Chain module (backend/app/routers/chain.py): the plans a rolling run follows (workbook sheet `RAGNAROK_ChainPaths`) and
+ * the module's settings.
+ *
+ * The settings are a project setting: the tab keeps the stated ones in `localStorage` under `CHAIN_SETTINGS_KEY`, which
+ * travels with the project (`_app_state`). The backend describes each setting and checks it again at submit.
+ */
+import { API_BASE } from 'lib/constants';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
+
+/** The app-state key the settings live under (mirrors `backend/app/chain/settings.STATE_KEY`). */
+export const CHAIN_SETTINGS_KEY = 'ragnarok:chain:settings';
+
+export type PathKind = 'yearly_limits' | 'storage_level';
+export type SettingValue = string | number;
+/** Only the settings the user stated; a missing key means the starting value. */
+export type ChainSettings = Record<string, SettingValue>;
+
+export interface ChainSetting {
+  key: string;
+  label: string;
+  value: SettingValue;
+  startingValue: SettingValue;
+  isSet: boolean;
+  unit: string;
+  meaning: string;
+  /** What was measured when this setting was changed; blank when nothing was. */
+  effect: string;
+  choices: string[];
+  min: number | null;
+  /** The value must stay below this; null = no upper bound. */
+  below: number | null;
+}
+
+export interface PathPoint {
+  time: string;
+  value: number | string | null;
+  price?: number | string | null;
+}
+
+export interface ChainPath {
+  kind: PathKind;
+  name: string;
+  method: string;
+  band: number | null;
+  /** null = the module setting applies. */
+  ownMethod: string | null;
+  ownBand: number | null;
+  unit: string;
+  points: number;
+  firstTime: string;
+  lastTime: string;
+  lastValue: number;
+  minPrice: number;
+  maxPrice: number;
+  rows?: PathPoint[];
+}
+
+export interface PathTarget {
+  name: string;
+  unit: string;
+  source: string;
+  total?: number | null;
+}
+
+export interface ChainPathsInfo {
+  paths: ChainPath[];
+  /** Why the sheet cannot be read; a run would stop with this. */
+  problem: string | null;
+  settings: ChainSetting[];
+  methods: string[];
+  canFollow: Record<PathKind, PathTarget[]>;
+  rolling: boolean;
+}
+
+/** Parts left out stay as they are; `'default'` clears the path's own method or band. */
+export interface PathEdit {
+  kind: PathKind;
+  name: string;
+  rows?: PathPoint[];
+  method?: string;
+  band?: number | 'default';
+  unit?: string;
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(`${API_BASE}${path}`, init);
+  if (!resp.ok) {
+    let detail: unknown = resp.statusText;
+    try { detail = (await resp.json())?.detail ?? detail; } catch { /* non-JSON */ }
+    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+  }
+  return resp.json() as Promise<T>;
+}
+
+const post = <T>(path: string, body: object) => call<T>(path, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+});
+
+export function getChainPaths(only?: { kind: PathKind; name: string }): Promise<ChainPathsInfo> {
+  const params = new URLSearchParams({ session_id: DEFAULT_SESSION_ID, ...(only ? { ...only, rows: 'true' } : {}) });
+  return call<ChainPathsInfo>(`/api/chain/paths?${params}`);
+}
+
+export const setChainPath = (edit: PathEdit) => post<{ path: ChainPath; warning: string | null }>('/api/chain/paths/set', edit);
+
+export const deleteChainPath = (kind: PathKind, name: string) => post<{ rowsLeft: number }>('/api/chain/paths/delete', { kind, name });
+
+/** Points as text, one per line: time, value, price (tab separated, so a spreadsheet range pastes in and out). */
+export function pointsToText(rows: PathPoint[]): string {
+  return rows.map((r) => [r.time, r.value ?? '', r.price ?? ''].join('\t').trimEnd()).join('\n');
+}
+
+/** The reverse of `pointsToText`; tabs, commas and semicolons separate. Throws with the line number when a line cannot be read. */
+export function textToPoints(text: string): PathPoint[] {
+  const rows: PathPoint[] = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const [time, value, price, ...rest] = line.split(line.includes('\t') ? '\t' : /[,;]/).map((c) => c.trim());
+    if (rows.length === 0 && /^(time|snapshot|date)$/i.test(time)) return; // a pasted header
+    const number = (cell: string | undefined, what: string) => {
+      const n = Number(cell);
+      if (!cell || !Number.isFinite(n)) throw new Error(`Line ${i + 1}: ${what} ${JSON.stringify(cell ?? '')} is not a number.`);
+      return n;
+    };
+    if (!time || rest.some(Boolean)) throw new Error(`Line ${i + 1}: write time, value, price.`);
+    rows.push({ time, value: number(value, 'value'), ...(price ? { price: number(price, 'price') } : {}) });
+  });
+  return rows;
+}

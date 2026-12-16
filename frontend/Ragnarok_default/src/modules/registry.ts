@@ -20,6 +20,7 @@ import { screeningModule } from './screening/manifest';
 import { sitingModule } from './siting/manifest';
 import { compositesModule } from './composites/manifest';
 import { controlPanelModule } from './control-panel/manifest';
+import { chainModule } from './chain/manifest';
 import { postAnalysisModule } from './post-analysis/manifest';
 import { reportingModule } from './reporting/manifest';
 import { trainingModule } from './training/manifest';
@@ -33,6 +34,7 @@ export const TAB_MODULES: readonly TabModuleDefinition[] = [
   screeningModule,
   compositesModule,
   controlPanelModule,
+  chainModule,
   postAnalysisModule,
   reportingModule,
   trainingModule,

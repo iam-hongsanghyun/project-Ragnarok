@@ -128,4 +128,5 @@ def table(values: dict[str, Any]) -> list[dict[str, Any]]:
     return [{
         "key": s.key, "label": s.label, "value": full[s.key], "startingValue": start[s.key], "isSet": s.key in values,
         "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices),
+        "min": None if s.choices else s.low, "below": None if s.choices or math.isinf(s.high) else s.high,
     } for s in SPECS]

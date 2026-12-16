@@ -24,6 +24,7 @@ export type TabModuleId =
   | 'Screening'
   | 'Composites'
   | 'ControlPanel'
+  | 'Chain'
   | 'PostAnalysis'
   | 'Reporting'
   | 'Training';
