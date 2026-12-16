@@ -9,7 +9,8 @@ the LT and MT runs), ``mtRun``, ``about``, ``capacities`` (what LT chose, with i
 to solve ST again; that run is submitted with the MT ``plan`` in ``chainRun``, and :func:`solve` then leaves MT out.
 
 With the setting ``outages`` = ``samples``, ST is solved once for each outage sample, in this one process, one after the other. The stored
-ST run is the sample with cost nearest the mean; ``chainRun.outages`` has the figures of all of them.
+ST run is the sample with cost nearest the mean; ``chainRun.outages`` has the figures of all of them. ``outagePick`` says which samples these are
+(:mod:`.ranking`).
 
 With ``adequacyLoop`` = ``on``, LT and PASA take turns until the LOLE target is met (:mod:`.adequacy_loop`). Only the LT run the chain goes on with
 is stored; ``chainRun.adequacy`` has the figures of every pass.
@@ -42,6 +43,7 @@ from . import (
     maintenance,
     outages,
     plans,
+    ranking,
     stages,
 )
 from . import definition as chain_definition
@@ -76,6 +78,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Chain: building to a reliability target (adequacyLoop) needs the LT and PASA stages. Switch both on, or the target off.")
     if settings["outages"] != "off" or settings["adequacyLoop"] == "on":
         outages.units(model, chain_settings.to_settings(settings))  # nor a rate
+        ranking.check(chain_settings.to_settings(settings))
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
         names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic[:4])
@@ -96,15 +99,17 @@ def st_only(
     ``rows``: the plans of its MT run; ``definition`` / ``settings``: what changes."""
     old = options[OPTION_KEY]
     stated = chain_settings.clean(settings)
-    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt", "loop")]
-    if wrong:
-        raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
     before = chain_settings.with_starting_values(options.get(chain_settings.OPTION_KEY) or {})
     after = {**before, **stated}
+    ranks = {"loleSamples"} if after["outagePick"] != ranking.FIRST else set()  # PASA ranks for ST again; nothing before ST depends on it
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt", "loop") and k not in ranks]
+    if wrong:
+        raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
     changed = [k for k in ("defaultOutageRate", "defaultRepairHours") if after["outages"] != "off" and after[k] != before[k]]
     if changed or (after["outages"] == "off") != (before["outages"] == "off"):
         raise HTTPException(status_code=400, detail=f"{', '.join(changed) or 'outages'}: the MT run of this chain was made with other outages "
                                                     f"({before['outages']}), and it is not solved again. Run the chain instead.")
+    ranking.check(chain_settings.to_settings(after))
     definition = old["definition"] if definition is None else chain_definition.check(definition)
     passed = {link["quantity"] for link in chain_definition.plan_links(old["definition"])}
     followed = {(r["kind"], r["name"]) for r in rows if r["kind"] in passed}
@@ -232,6 +237,8 @@ def solve(
         about = chain_definition.about(chain["definition"], options["rollingConfig"], settings.band, settings.method)
         if settings.outages != "off":
             about += "; outages: average loss" if settings.outages == "average" else f"; outages: {settings.outage_samples:g} sample(s), seed {settings.outage_seed:g}"
+            if settings.outages == "samples" and settings.outage_pick != ranking.FIRST:
+                about += f", chosen by PASA's ranking ({settings.outage_pick})"
         kept = {**chain, "mtRun": mt_run, "about": about, "replaced": replaced}
         data = chain_settings.freeze({"model": {**model, SHEET: sheet}, "options": {**options, OPTION_KEY: kept}})
         return data, written
@@ -294,22 +301,25 @@ def _outage_samples(
     """
     found, number, seed = outages.units(data["model"], settings), int(settings.outage_samples), int(settings.outage_seed)
     times = outages.run_times(data["model"], data["options"])
-    drawn = [samples.draw(found, times, seed=seed, sample=k) for k in range(1, number + 1)]
+    choice = functools.partial(ranking.choose, data["model"], data["options"], settings)
+    picked, ranked = choice() if settings.outage_pick == ranking.FIRST else _stage("PASA, ranking of the outage samples", choice)
+    drawn = [samples.draw(found, times, seed=seed, sample=p["sample"]) for p in picked]
     seen: list[dict[str, Any]] = []
     last: RuntimeError | None = None
     with tempfile.TemporaryDirectory(prefix="ragnarok-chain-") as folder:
-        for k, rows in enumerate(drawn, start=1):
+        for i, (place, rows) in enumerate(zip(picked, drawn), start=1):
+            k = place["sample"]
             one = _with_outages(data, rows, k)
             try:
-                result = _stage(f"ST, outage sample {k} of {number}", functools.partial(run, one["model"], scenario, one["options"]), sized=sized)
+                result = _stage(f"ST, outage sample {i} of {number}", functools.partial(run, one["model"], scenario, one["options"]), sized=sized)
             except RuntimeError as exc:  # a run that stops in a later window has a result, one that stops in the first has none
                 if "infeasible" not in str(exc).lower():
                     raise
-                seen.append({"sample": k, "outages": len(rows), "failedWindow": 1, **dict.fromkeys(figures.KEYS)})
+                seen.append({**place, "outages": len(rows), "failedWindow": 1, **dict.fromkeys(figures.KEYS)})
                 last = exc
                 continue
             failed = figures.failed_window(result)
-            seen.append({"sample": k, "outages": len(rows), "failedWindow": failed[0] if failed else None, **figures.of_result(result)})
+            seen.append({**place, "outages": len(rows), "failedWindow": failed[0] if failed else None, **figures.of_result(result)})
             (Path(folder) / str(k)).write_bytes(pickle.dumps(result))
             del result
         solved = [s for s in seen if not s["failedWindow"]] or [s for s in seen if s["cost"] is not None]
@@ -320,7 +330,7 @@ def _outage_samples(
         result = pickle.loads((Path(folder) / str(shown)).read_bytes())  # written above by this process
     data = _with_outages(data, [r for rows in drawn for r in rows], shown)
     data["options"][OPTION_KEY] = {**data["options"][OPTION_KEY], "outages": {
-        "mode": "samples", "seed": seed, "shown": shown, "samples": seen, "units": outages.table(found),
+        "mode": "samples", "seed": seed, "pick": settings.outage_pick, "ranked": ranked, "shown": shown, "samples": seen, "units": outages.table(found),
         "large": outages.too_large(data["model"], data["options"], found, settings),
     }}
     return data, result

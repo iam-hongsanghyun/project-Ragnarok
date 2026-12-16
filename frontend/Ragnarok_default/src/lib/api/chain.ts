@@ -148,12 +148,15 @@ export interface ChainPreview {
   mt?: { stepHours: number; commitment: string; minStorageHours: number };
   st?: Record<keyof StSettings, number | string | null>;
   /** The units that can fail; empty when outages are off. */
-  outages?: { mode: OutageMode; samples: number; seed: number; units: FailingUnit[] };
+  outages?: { mode: OutageMode; samples: number; pick?: OutagePick; seed: number; units: FailingUnit[] };
   /** Building to a reliability target. */
   adequacy?: { adequacyLoop: 'off' | 'on'; loleTarget: number; loleSamples: number; maxRounds: number };
 }
 
 export type OutageMode = 'off' | 'average' | 'samples';
+
+/** Which samples ST solves: the first ones drawn, or one from each equal group of PASA's ranking (its middle, or one at random). */
+export type OutagePick = 'first' | 'middle' | 'groups';
 
 /** A unit with its forced outage rate (share of time), mean length of an outage (h), and how many units the row stands for. */
 export interface FailingUnit {
@@ -194,13 +197,24 @@ export interface Spread {
 }
 
 /** One ST solve with its own outages. The figures are null when its first window had no solution. */
-export type OutageSample = { [K in keyof ChainFigures]: number | null } & { sample: number; outages: number; failedWindow: number | null };
+export type OutageSample = { [K in keyof ChainFigures]: number | null } & {
+  sample: number; outages: number; failedWindow: number | null;
+  /** Place in PASA's ranking, 1 = the hardest; null when nothing was ranked. */
+  rank?: number | null;
+  /** PASA's one-bus test: unserved energy (MWh per year) and smallest reserve margin (MW). */
+  unservedMwh?: number | null;
+  marginMw?: number | null;
+};
 
 export interface ChainOutages {
   mode: OutageMode;
   units: FailingUnit[];
   samples: OutageSample[];
   seed?: number;
+  /** Missing in runs made before samples could be ranked: the first ones drawn. */
+  pick?: OutagePick;
+  /** Samples PASA ranked; 0 = none. */
+  ranked?: number;
   /** The sample whose result is stored as the ST run: cost nearest the mean. */
   shown?: number;
   /** Samples without a solution. */

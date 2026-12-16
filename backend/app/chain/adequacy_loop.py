@@ -37,7 +37,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -84,9 +84,14 @@ class System:
         model: the workbook, with capacities fixed and maintenance dated.
         options: the run's options (its window).
         settings: the chain settings (samples, seed, outage rates).
+        drawn: the samples themselves, each the share of every failing row that is out, ``(component, name) -> (T,)``; they then take the
+            place of ``lole_samples`` drawn from ``lole_seed``.
     """
 
-    def __init__(self, model: dict[str, Any], options: dict[str, Any], settings: Settings) -> None:
+    def __init__(
+        self, model: dict[str, Any], options: dict[str, Any], settings: Settings,
+        drawn: Iterable[dict[tuple[str, str], np.ndarray]] | None = None,
+    ) -> None:
         self.failing = {(u.component, u.name): u for u in outages.units(model, settings)}
         n, _ = build_components(model)
         n.set_snapshots(outages.run_times(model, options))
@@ -123,7 +128,7 @@ class System:
         loads = n.loads.index[n.loads["bus"].isin(electric) & n.loads["active"].astype(bool)]
         self.load = n.get_switchable_as_dense("Load", "p_set")[loads].sum(axis=1).to_numpy(dtype=float)
         self.fleet = extract_storage_fleet(n)
-        self.generation = self._generation(shares)
+        self.generation = self._generation(shares) if drawn is None else self._given(shares, drawn)
         self.available = self._with_storage(self.generation, self.fleet)
 
     @property
@@ -131,15 +136,25 @@ class System:
         """Highest load (MW)."""
         return float(self.load.max(initial=0.0))
 
+    def _mw(self, component: str, name: str, share: float) -> np.ndarray:
+        """``(T,)`` power of one row when none of it fails (MW on the electric buses)."""
+        c = self.network.components[component]
+        series = c.dynamic["p_max_pu"]
+        limit = series[name].to_numpy(dtype=float) if name in series.columns else np.full(len(self.load), float(c.static.at[name, "p_max_pu"]))
+        return float(c.static.at[name, "p_nom"]) * share * limit
+
+    def _given(self, shares: dict[tuple[str, str], float], drawn: Iterable[dict[tuple[str, str], np.ndarray]]) -> np.ndarray:
+        """:meth:`_generation` for samples that were drawn elsewhere."""
+        power = {key: self._mw(*key, share) for key, share in shares.items()}
+        every = sum(power.values(), np.zeros(len(self.load)))
+        return np.array([every - sum(out * power[key] for key, out in one.items() if key in power) for one in drawn])
+
     def _generation(self, shares: dict[tuple[str, str], float]) -> np.ndarray:
         """``(N, T)`` power available without storage (MW). ``shares``: MW on the electric buses per MW of each unit."""
         samples, seed = int(self.settings.lole_samples), int(self.settings.lole_seed)
         out = np.zeros((samples, len(self.load)))
         for (component, name), share in shares.items():
-            c = self.network.components[component]
-            series = c.dynamic["p_max_pu"]
-            limit = series[name].to_numpy(dtype=float) if name in series.columns else np.full(len(self.load), float(c.static.at[name, "p_max_pu"]))
-            mw = float(c.static.at[name, "p_nom"]) * share * limit
+            mw = self._mw(component, name, share)
             unit = self.failing.get((component, name))
             if not mw.any():
                 continue

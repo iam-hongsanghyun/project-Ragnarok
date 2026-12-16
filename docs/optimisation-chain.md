@@ -385,6 +385,21 @@ $$ \bar X = \frac1K \sum_{k=1}^{K} X_k, \qquad SE \approx \frac{s_X}{\sqrt K} $$
 ASCII: `mean = sum(X_k)/K; SE ~ s/sqrt(K)`. $X$ is any result (cost, CO2, price), $s_X$ its standard deviation over the
 runs. The grouping makes the true error smaller than this, as a rule.
 
+The setting `outagePick` says which samples ST gets. With $N$ samples ranked, the hardest first (rank 1), and $g = \lfloor N/K \rfloor$:
+
+$$ U_n = \frac{8760}{\sum_t w_t}\sum_t w_t \max(L_t - G_{n,t} - S_{n,t}, 0), \qquad m_n = \min_t (G_{n,t} - L_t) $$
+
+$$ r_k = k\,g + \lceil g/2 \rceil \ (\text{middle}), \qquad r_k = k\,g + 1 + u_k,\ u_k \sim \mathcal U\{0,\dots,g-1\}\ (\text{groups}), \qquad k = 0 \dots K-1 $$
+
+ASCII: `U[n] = 8760/sum(w) * sum_t w[t]*max(L[t]-G[n,t]-S[n,t], 0); m[n] = min_t(G[n,t]-L[t]); middle: r = k*g + ceil(g/2); groups: r = k*g + 1 + random 0..g-1`.
+$U_n$: unserved energy (MWh per year), $m_n$: smallest reserve margin (MW), $S_{n,t}$: what storage adds (MW).
+
+| `outagePick` | Samples ST solves |
+|---|---|
+| `first` (start) | The first $K$ drawn. Nothing is ranked |
+| `middle` | The middle of each of the $K$ groups. With $K = 1$: the middle of the ranking |
+| `groups` | One at random from each group: the fair mean above |
+
 **How results are shown.**
 
 - **Yearly figures** (cost, CO2, generation, shed load, average price): mean, SE, lowest and highest. With 10 runs we
@@ -675,8 +690,9 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `window`, `windowHours`, `lookaheadHours` | ST windows | `rolling` stage | -, h, h | month, 168, 72 | a2 |
 | `gapWarnPct` | Gap above which the report warns | chain | % | 2 | a2 |
 | `outages` | Forced outages in the chain: `off`, `average`, `samples` | module | - | `off` | built (module) |
-| `loleSamples` ($N$), `loleSeed` | Outage samples drawn by PASA, and their random seed | module | number, - | 200, 42 | built (module) |
+| `loleSamples` ($N$), `loleSeed` | Outage samples drawn by PASA for LOLE, and their random seed. $N$ is also how many are ranked for ST | module | number, - | 200, 42 | built (module) |
 | `outageSamples` ($K$) | Samples dispatched in ST | module | number | 10 | built (module) |
+| `outagePick` | Which samples ST solves: `first`, or from PASA's ranking `middle` or `groups` | module | - | `first` | built (module) |
 | `outageSeed` | Random seed of the samples | module | - | 42 | built (module) |
 | `defaultOutageRate`, `defaultRepairHours` | Used for a unit that states none | module | share, h | 0.05, 48 | built (module) |
 | `largeUnitWarnPct` | Single unit that triggers a warning | module | % of peak load | 10 | built (module) |
@@ -1014,8 +1030,15 @@ error, range), `runner.py` (one ST solve per sample), the *Forced outages* switc
 
 - **One queue item, samples one after the other.** Separate items are only needed to solve side by side. They would need the status `waiting`, a
   shared parent and a step that gathers the results. Run time is therefore $K\,T_{ST}$.
-- **No ranking yet.** ST gets the first $K$ samples as they are drawn, not one per group of $N$ ranked ones. The mean is fair and the standard error
-  is exact, but wider than with groups. Ranking needs the one-bus test of c3, which draws the $N$ samples. Until then `outageSamples` is $K$.
+- **The ranking came after c3** (`backend/app/chain/ranking.py`, setting `outagePick`, tests `test_chain_ranking.py`). It starts at `first`, so ST
+  gets the first $K$ samples as they are drawn: a fair mean with an exact standard error, but wider than with `groups`.
+  - The ranked samples are numbers 1 to $N$ (`loleSamples`) of ST's own draw (`outageSeed`). ST therefore solves the very outages that were ranked.
+    They are not the samples on which the loop of c3 measures LOLE, which have `loleSeed` and their own streams.
+  - The ranking uses the capacities and maintenance dates that ST gets. The reserve margin leaves storage out: storage only fills a shortfall, so
+    with it the margin is 0 in every sample that storage saves.
+  - When $N$ is not a multiple of $K$, the last samples drawn are left out, so that the groups stay equal. $N < K$ is refused.
+  - With `middle` and $K > 1$ the mean can be a little off, because the place in each group is always the same.
+  - `chainRun.outages` has the rule (`pick`), how many were ranked (`ranked`), and per sample `rank`, `unservedMwh` and `marginMw`.
 - The switch is a chain setting, not a link of the definition: it works without a PASA stage. Starting value `off`; $K$ starts at 10.
 - The stored ST run is the sample with cost nearest the mean. `chainRun.outages` has the figures of all samples. Hourly prices of the other samples
   and the band of the price duration curve are not kept.
@@ -1051,7 +1074,7 @@ What differs from §2.2 and the table below, or was left open there:
 - If LT has no solution with the requirement, the chain stops and reports LOLE and $\Delta R$ of the pass before. At the round limit it goes on with
   the pass that has the lowest LOLE. Only the LT run it goes on with is stored.
 - With the loop, LT's cost is a lower bound for the system with the same firm capacity and maintenance dates, not for the one without a target.
-- ST still gets the first $K$ outage samples: ranking them with the one-bus test (§1.9) is not built.
+- The ranking of ST's outage samples (§1.9) was built after this step; see the notes of c2.
 - Left to d: the loop with several investment years. Not done: the check on model S, and run time with many extendable wind, solar or storage
   assets (one search each, after the first pass).
 

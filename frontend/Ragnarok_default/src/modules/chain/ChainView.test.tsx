@@ -254,6 +254,18 @@ describe('forced outages', () => {
     await choose(root, 'off');
     expect(stored()).toEqual({ outageSamples: 4 });
   });
+
+  it('offers the choice of samples, with the number PASA ranks only when it ranks', async () => {
+    const pick = { ...method, key: 'outagePick', label: 'Which samples', startingValue: 'first', choices: ['first', 'middle', 'groups'], group: 'outages' as const };
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, ...outages, pick, { ...setting('loleSamples', 200, 'Samples of PASA'), group: 'loop' }] }));
+    const root = await show();
+    await choose(root, 'samples');
+    expect(field(root, 'Samples of PASA')).toBeNull();
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Which samples"]'), 'groups');
+    expect(root.querySelectorAll('[aria-label="Samples of PASA"]').length).toBe(1);
+    expect(root.textContent).toContain('chosen from the 200 samples that PASA ranks');
+    expect(stored()).toEqual({ outages: 'samples', outagePick: 'groups' });
+  });
 });
 
 describe('a reliability target', () => {
@@ -349,6 +361,12 @@ describe('results of a chain', () => {
     mocked.compareChainRun.mockImplementation(async (run) => seen(run, { outages }));
     const root = await show();
     for (const text of ['ST (outage sample 2)', 'ST over 2 outage sample(s)', '800,123', '1,234', '750,000', '850,000', 'mean of the samples']) expect(root.textContent).toContain(text);
+    expect(root.textContent).toContain('they were not ranked');
+    await mounted?.unmount();
+    const place = { rank: 73, unservedMwh: 4321, marginMw: -55 };
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { outages: { ...outages, pick: 'middle', ranked: 200, samples: [{ ...sample(1), ...place }, sample(2)] } }));
+    const placed = await show();
+    for (const text of ['PASA ranked 200 samples', 'the middle one of each', 'Rank (1 = hardest)', '73', '4,321', '-55']) expect(placed.textContent).toContain(text);
     await mounted?.unmount();
     mocked.compareChainRun.mockImplementation(async (run) => seen(run, { outages: { ...outages, spread: null, failed: [1], samples: [sample(1, 3), sample(2)] } }));
     const again = await show();

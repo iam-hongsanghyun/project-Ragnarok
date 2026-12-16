@@ -23,7 +23,7 @@ import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
   placeMaintenance, planLinks, setMaintenance, withStage, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type ChainAdequacy, type ChainFigures, type ChainOutages, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -326,11 +326,16 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
   const [mtId, stId] = ['dispatch', 'rolling'].map((kind) => definition.stages.find((s) => s.kind === kind)?.id ?? '');
   const valueOf = (key: string) => stated[key] ?? [...outageSpecs, ...loopSpecs].find((s) => s.key === key)?.startingValue;
   const outages = valueOf('outages') ?? 'off';
-  const usedSpecs = outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || RATE_KEYS.includes(s.key)));
+  const ranks = outages === 'samples' && (valueOf('outagePick') ?? 'first') !== 'first';
+  // The number of samples PASA draws also sets how many are ranked for ST.
+  const usedSpecs = [
+    ...outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || RATE_KEYS.includes(s.key))),
+    ...(ranks ? loopSpecs.filter((s) => s.key === 'loleSamples') : []),
+  ];
   const loop = valueOf('adequacyLoop') === 'on';
   const hasStages = (['invest', 'adequacy'] as const).every((kind) => definition.stages.some((s) => s.kind === kind));
   // PASA needs these settings of the outages too; those that forced outages already show are in the table above.
-  const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop'), ...outageSpecs.filter((s) => [...RATE_KEYS, 'largeUnitWarnPct'].includes(s.key) && (outages === 'off' || !usedSpecs.includes(s)))];
+  const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop' && !usedSpecs.includes(s)), ...outageSpecs.filter((s) => [...RATE_KEYS, 'largeUnitWarnPct'].includes(s.key) && (outages === 'off' || !usedSpecs.includes(s)))];
   const status = !job ? 'Queued.' : job.progress ? `${progressLabel(job.progress)}.` : `The run is ${job.status}.`;
 
   return (
@@ -429,7 +434,7 @@ function ChainRun({ definition, onDefinition, outageSpecs, loopSpecs, stated, on
                 <option value="samples">Samples: units fail, ST solved once per sample</option>
               </select>
             </label>
-            {outages === 'samples' && <span className="chain-muted">{String(valueOf('outageSamples'))} ST run(s), one after the other</span>}
+            {outages === 'samples' && <span className="chain-muted">{String(valueOf('outageSamples'))} ST run(s), one after the other{ranks && `, chosen from the ${String(valueOf('loleSamples'))} samples that PASA ranks`}</span>}
           </div>
           {outages !== 'off' && (
             <>
@@ -568,12 +573,19 @@ function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: s
   );
 }
 
+const PICKED: Record<OutagePick, string> = {
+  first: 'ST solved the first samples drawn; they were not ranked.',
+  middle: 'ST solved the middle one of each equal group of the ranking.',
+  groups: 'ST solved one sample at random from each equal group of the ranking.',
+};
+
 /** Mean, standard error and range over the outage samples, then each sample. */
 function Outages({ outages, currency }: { outages: ChainOutages; currency: string }) {
   if (outages.mode === 'average') {
     return <p className="chain-note">Forced outages: {outages.units.length} unit(s) were smaller by their outage rate in the whole run. No unit failed at a certain time.</p>;
   }
   const { spread, samples } = outages;
+  const ranked = !!outages.ranked;
   const cell = (n: number | null | undefined) => (n == null ? '-' : grouped(n));
   return (
     <>
@@ -599,14 +611,21 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
         {samples.length === 1 && ' One sample is an example, not an average.'}
         {' '}ST knows the outages inside its own window, so a long window prepares for them.
       </p>
+      <p className="chain-note">
+        {ranked
+          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, with the system as one bus. {PICKED[outages.pick ?? 'first']}</>
+          : PICKED.first}
+      </p>
       <details className="chain-note">
         <summary>Every sample (seed {outages.seed})</summary>
         <table className="chain-table">
-          <thead><tr><th>Sample</th><th>Outages</th>{FIGURES.map((f) => <th key={f.label}>{f.label} ({f.unit(currency)})</th>)}</tr></thead>
+          <thead><tr><th>Sample</th>{ranked && <><th>Rank (1 = hardest)</th><th>Unserved in PASA (MWh per year)</th><th>Smallest reserve margin (MW)</th></>}<th>Outages</th>{FIGURES.map((f) => <th key={f.label}>{f.label} ({f.unit(currency)})</th>)}</tr></thead>
           <tbody>
             {samples.map((s) => (
               <tr key={s.sample}>
-                <td>{s.sample}{s.failedWindow ? `: no solution in window ${s.failedWindow}` : ''}</td><td>{s.outages}</td>
+                <td>{s.sample}{s.failedWindow ? `: no solution in window ${s.failedWindow}` : ''}</td>
+                {ranked && <><td>{cell(s.rank)}</td><td>{cell(s.unservedMwh)}</td><td>{cell(s.marginMw)}</td></>}
+                <td>{s.outages}</td>
                 {FIGURES.map((f) => <td key={f.label}>{s.failedWindow ? '-' : cell(s[f.key])}</td>)}
               </tr>
             ))}
@@ -801,6 +820,8 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
     let id: string | null = null;
     await run(async () => {
       const follow = (info?.settings ?? []).filter((s) => s.group === 'follow' || s.group === 'outages').map((s) => [s.key, stated[s.key] ?? s.startingValue]);
+      const n = info?.settings.find((s) => s.key === 'loleSamples');
+      if (n && follow.some(([key, value]) => key === 'outagePick' && value !== 'first')) follow.push([n.key, stated[n.key] ?? n.startingValue]);
       id = (await rerunChainSt(name, definition, Object.fromEntries(follow))).id;
       onQueued();
     });
