@@ -5,7 +5,7 @@
  * A plan is typed in, or made by an MT run: one coarse solve of the whole run window, an ordinary job of the queue. What
  * it made is shown first and reaches the project only with Apply.
  *
- * "Run chain" does it at once: PASA gives dates to maintenance that has none, then MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
+ * "Run chain" does it at once: LT chooses the capacities that are free, PASA gives dates to maintenance that has none, then MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
  * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared below it, and ST alone can be
  * solved again with the definition and settings now on the screen.
  *
@@ -17,9 +17,9 @@ import React from 'react';
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
-  applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
-  placeMaintenance, planLinks, setMaintenance, withPasa, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type ChainFigures, type ChainRunRow, type ChainLink, type ChainPreview, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
+  placeMaintenance, planLinks, setMaintenance, withStage, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
+  type ChainFigures, type ChosenCapacities, type ChainRunRow, type ChainLink, type ChainPreview, type OptionalStage, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -274,6 +274,11 @@ function useChainDefinition() {
   return [Array.isArray(saved?.stages) && Array.isArray(saved?.links) ? saved : STANDARD_CHAIN, setSaved] as const;
 }
 
+const OPTIONAL_STAGES: { kind: OptionalStage; name: string; text: string }[] = [
+  { kind: 'invest', name: 'LT chooses capacities', text: 'LT: choose the capacities that are extendable, then keep them fixed' },
+  { kind: 'adequacy', name: 'PASA places maintenance', text: 'PASA: place maintenance, for units that need it and have no dates' },
+];
+
 function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy, onCheck, onRun }: {
   definition: ChainDefinition;
   onDefinition: (definition: ChainDefinition) => void;
@@ -319,17 +324,19 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
         {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'}; it is compared with its MT run below.</span>}
       </div>
       <p className="chain-note">
-        One run in steps. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
-        windows and follows them. Dates and plans stay in the run: the project does not change. MT uses the settings
+        One run in steps. LT chooses the capacities that are extendable. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
+        windows and follows them. Capacities, dates and plans stay in the run: the project does not change. MT uses the settings
         under "Make plans with an MT run"; everything else comes from the run settings of the Run button.
       </p>
       {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
-      <label>
-        <input type="checkbox" aria-label="PASA places maintenance" checked={definition.stages.some((s) => s.kind === 'adequacy')}
-          onChange={(e) => save(withPasa(definition, e.target.checked))} />{' '}
-        PASA: place maintenance first, for units that need it and have no dates
-      </label>
+      {OPTIONAL_STAGES.map((o) => (
+        <label key={o.kind}>
+          <input type="checkbox" aria-label={o.name} checked={definition.stages.some((s) => s.kind === o.kind)}
+            onChange={(e) => save(withStage(definition, o.kind, e.target.checked))} />{' '}
+          {o.text}
+        </label>
+      ))}
       <table className="chain-table">
         <thead><tr><th>MT passes to ST</th><th>Method</th><th>Band</th></tr></thead>
         <tbody>
@@ -396,6 +403,7 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
             ? `one window per month, ${preview.st.lookaheadDays ?? 0} days look-ahead`
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
+          {!!preview.free?.length && preview.lt && ` LT chooses the capacity of ${preview.free.length} asset(s) on ${preview.lt.ltStepHours} h steps.`}
           {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
         </p>
       )}
@@ -412,7 +420,35 @@ const FIGURES: { label: string; value: (f: ChainFigures) => number | null; unit:
 ];
 const grouped = (n: number | null | undefined) => (n == null ? 'not known' : Number(n.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
-function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgain }: {
+function Capacities({ lt, currency, busy, onApply }: { lt: ChosenCapacities; currency: string; busy: boolean; onApply: () => void }) {
+  return (
+    <>
+      <div className="chain-row">
+        <h4>Capacities LT chose</h4>
+        <button type="button" className="ghost-button sm" disabled={busy} title="Writes these values into the project. The assets are no longer extendable."
+          onClick={onApply}>Apply capacities</button>
+      </div>
+      <p className="chain-note">
+        Investment and fixed cost {grouped(lt.investment)} {currency}, for the run window. MT and ST do not hold it.
+        {lt.chainCost != null && ` With it the chain costs ${grouped(lt.chainCost)} ${currency}.`}
+        {lt.atMostPercent != null && ` LT alone costs ${grouped(lt.cost)} ${currency}, which no full solve can beat, so the chain is at most ${Math.max(0, lt.atMostPercent).toFixed(2)} % above the best possible cost.`}
+      </p>
+      <table className="chain-table">
+        <thead><tr><th>Asset</th><th>Carrier</th><th>Before</th><th>Chosen</th><th>Unit</th></tr></thead>
+        <tbody>
+          {lt.capacities.map((c) => (
+            <tr key={`${c.component}/${c.name}`}>
+              <td><strong>{c.name}</strong><br /><span className="chain-muted">{c.component}</span></td>
+              <td>{c.carrier}</td><td>{grouped(c.before)}</td><td>{grouped(c.value)}</td><td className="chain-muted">{c.unit}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgain, onCapacities }: {
   definition: ChainDefinition;
   /** When to warn. */
   specs: ChainSetting[];
@@ -422,6 +458,8 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
   onSetting: (key: string, value: SettingValue | null) => void;
   /** Queue ST again; resolves to its job id, or null when it could not be queued. */
   onAgain: (run: string) => Promise<string | null>;
+  /** Write the capacities of this run into the project. */
+  onCapacities: (run: string) => void;
 }) {
   const [rows, setRows] = React.useState<ChainRunRow[]>([]);
   const [chosen, setChosen] = React.useState<string | null>(null);
@@ -505,6 +543,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
               </tbody>
             </table>
           )}
+          {seen.lt && <Capacities lt={seen.lt} currency={seen.currency} busy={busy} onApply={() => onCapacities(seen.run)} />}
           {seen.maintenance && (
             <details className="chain-note">
               <summary>PASA placed {seen.maintenance.placed} outage(s) in this run</summary>
@@ -651,7 +690,12 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
             <ChainRun definition={definition} onDefinition={setDefinition} methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
-              onSetting={setSetting} onAgain={solveStAgain} />
+              onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />
+
+            <section className="chain-section">
+              <h4>How LT chooses capacities</h4>
+              <SettingsTable specs={info.settings.filter((s) => s.group === 'lt')} stated={stated} onChange={setSetting} />
+            </section>
 
             <Maintenance version={info} values={stated} busy={busy} sync={onSessionSync}
               settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'pasa')} stated={stated} onChange={setSetting} />}

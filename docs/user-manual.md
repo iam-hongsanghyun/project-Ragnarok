@@ -595,12 +595,20 @@ project. Three settings decide the MT run: its time step, unit commitment (*off*
 that gets a plan. All capacities must be fixed, and maintenance must have dates (*Place maintenance*). The usual order is *Make plans*, *Apply all*,
 then a run with rolling horizon on.
 
-*Run chain*, at the top of the tab, does this in one go: PASA gives dates to maintenance that has none (a switch), MT makes the plans, then a rolling run (ST) follows them. It is one job in
+*Run chain*, at the top of the tab, does this in one go: LT chooses the capacities that are extendable (a switch), PASA gives dates to maintenance that has none (a switch), MT makes the plans, then a rolling run (ST) follows them. It is one job in
 the Queue, which shows the stage it is in, and leaves two results in History. Dates and plans stay in the run; those of the project
 do not change. MT and ST have the same dates, and the results show them. The table chooses what MT passes to ST (yearly limits, storage levels) and, where you want something other
 than the settings of the tab, its method and band. *ST windows* are fixed hours or calendar months with a look-ahead, or
 those of the rolling run settings. *Check* says whether the chain can run and with which settings, without running it. Use
 *Make plans* instead when you want to look at the plans, or change them, before they are used.
+
+*Capacities in a chain (LT).* When the model has extendable assets, LT solves the run window once on coarse time steps, with every
+capacity free, and the later stages run on what it chose, fixed. Its time step and unit commitment are under *How LT chooses capacities*.
+LT sees only the mean of each step: a shorter peak, or maintenance without dates, can leave too little capacity. Then ST sheds load, or stops
+at a window when load shedding is off; the results say so and advise a shorter step. The results list every asset before and after, the
+investment cost (it is not in the cost of MT and ST), the cost of the whole chain with it, and how far that can be above the best
+possible cost. *Apply capacities* writes the values into the project as fixed ones. Iterative transmission expansion and multi-year
+investment do not work in a chain.
 
 *Results of Run chain*, below it, compares the two runs. Choose an ST run; runs on the same MT plans name the same MT run.
 The first table sets MT beside ST: cost with load shedding, load shed, emissions and average price. The second shows, for

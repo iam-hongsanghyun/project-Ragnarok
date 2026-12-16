@@ -31,7 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities
 
 
 SPECS: tuple[Spec, ...] = (
@@ -64,6 +64,12 @@ SPECS: tuple[Spec, ...] = (
     Spec("minStorageHours", "min_storage_hours", "h at full power", "Smallest storage that gets a level plan",
          "Storage that empties faster is left to the look-ahead of the rolling run. Storage units with natural inflow always get a "
          "plan.", group="mt"),
+    Spec("ltStepHours", "lt_step_hours", "h", "Time step of the LT run",
+         "Capacities are chosen on blocks of this length, each with the mean of its hours. Peaks shorter than a block are not seen, so a "
+         "longer step builds less.", low=0.25, group="lt"),
+    Spec("ltCommitment", "lt_commitment", "", "Unit commitment in the LT run",
+         "off: units run anywhere between 0 and full load, without start-up costs. relaxed: the on/off decisions as shares between 0 and 1.",
+         choices=("off", "relaxed"), group="lt"),
     Spec("gapWarnPct", "gap_warn_pct", "%", "Warn when ST and MT differ in cost by more than",
          "Cost of the ST run against the MT run it followed. MT is coarser and usually cheaper, so some difference is normal.", group="report"),
     Spec("planWarnPct", "plan_warn_pct", "%", "Warn when ST leaves a plan by more than",

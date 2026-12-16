@@ -1,4 +1,4 @@
-r"""MT and ST of one chain side by side: cost, shed load, emissions, price, how far ST left its plans, and what to look at.
+r"""LT, MT and ST of one chain side by side: cost, shed load, emissions, price, how far ST left its plans, and what to look at.
 
 Everything is read from the two stored runs. The gap compares a coarse solve with a fine one:
 
@@ -7,6 +7,14 @@ ASCII: gap = 100 * (C_ST - C_MT) / |C_MT|
 
 :math:`C`: cost of the run window (currency), load shedding included. MT has long time steps and may leave out unit commitment,
 so it is usually the cheaper one; the gap holds that and the loss from the windows, and is not the distance of ST to the optimum.
+
+With LT in the chain there is such a distance. LT's problem is the full one with fewer rules and averaged hours, so its cost is not above
+the best possible cost :math:`C^*` (docs/optimisation-chain.md §2.3), and the chain cannot be further from it than
+
+$$ d = 100\,\frac{I_{LT} + C_{ST} - C_{LT}}{\lvert C_{LT} \rvert} $$
+ASCII: d = 100 * (I_LT + C_ST - C_LT) / |C_LT|
+
+:math:`I_{LT}`: investment and fixed cost of the assets LT sized, part of :math:`C_{LT}` and not of :math:`C_{ST}` (currency, run window).
 """
 from __future__ import annotations
 
@@ -34,9 +42,11 @@ def _link(meta: dict[str, Any]) -> dict[str, Any] | None:
     return {"id": chain.get("mtRun"), "stage": "st", "mtRun": chain.get("mtRun"), "about": ""} if chain.get("mtRun") else None
 
 
-def _mt_of(link: dict[str, Any], metas: list[dict[str, Any]]) -> str | None:
-    """The MT run by the chain's id, so a renamed run is found; else by name. ``None`` when it was deleted."""
-    tagged = (m for m in metas if (m.get("chain") or {}).get("stage") == "mt" and m["chain"].get("id") == link["id"])
+def _mt_of(link: dict[str, Any], metas: list[dict[str, Any]], stage: str = "mt") -> str | None:
+    """The MT (or ``lt``) run by the chain's id, so a renamed run is found; else MT by name. ``None`` when it was deleted."""
+    tagged = (m for m in metas if (m.get("chain") or {}).get("stage") == stage and m["chain"].get("id") == link["id"])
+    if stage != "mt":
+        return next((str(m["name"]) for m in tagged), None)
     named = (m for m in metas if m.get("chainStage") and m["name"] == link.get("mtRun"))
     found = next(tagged, None) or next(named, None)
     return None if found is None else str(found["name"])
@@ -102,11 +112,26 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     follow = [
         {**d, "percent": _percent(max(d["above"], d["below"]), d["largest"])} for d in (bundle.get("result") or {}).get(paths.FOLLOW_KEY) or []
     ]
-    gap = _percent(st["cost"] - mt["cost"], mt["cost"]) if mt else None
+    windows = ((bundle.get("result") or {}).get("rolling") or {}).get("windows") or []
+    failed = next((i for i, w in enumerate(windows, start=1) if w.get("status") == "failed"), None)
+    gap = _percent(st["cost"] - mt["cost"], mt["cost"]) if mt and not failed else None
+    sized = _sized(chain, None if failed else st["cost"])
     warnings = []
+    if failed:
+        warnings.append(
+            f"ST has no solution in window {failed} of {len(windows)} and stopped there, so its figures cover only the windows before it and are not compared. "
+            + ("LT chose the capacities and does not see peaks shorter than its time step, rolling windows, or maintenance without dates: use a "
+               "shorter time step of the LT run. " if sized else "")
+            + "Load shedding shows how much is missing."
+        )
+    if sized and (st["shedMwh"] or (mt or {}).get("shedMwh")):
+        warnings.append(
+            "Load is shed on the capacities LT chose. LT does not see peaks shorter than its time step, rolling windows, or maintenance without dates. "
+            "Use a shorter time step of the LT run, or give maintenance its dates before the run."
+        )
     if mt is None:
         warnings.append("The MT run of this chain is no longer in History, so there is nothing to compare with.")
-    elif st["shedMwh"] > mt["shedMwh"] + _NOISE * st["shedMwh"]:
+    elif not failed and st["shedMwh"] > mt["shedMwh"] + _NOISE * st["shedMwh"]:
         warnings.append(
             f"ST sheds {st['shedMwh']:,.6g} MWh of load, MT {mt['shedMwh']:,.6g} MWh. The windows ran short where the plan did not expect "
             "it. A wider band, the method hard, or a longer look-ahead keeps more back."
@@ -124,8 +149,25 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
         "currency": options.get("currencySymbol") or "", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
-        "gapPercent": gap, "plans": follow, "maintenance": chain.get("maintenance"), "warnings": warnings, "canRerun": mt is not None,
+        "gapPercent": gap, "plans": follow, "lt": sized, "maintenance": chain.get("maintenance"), "warnings": warnings, "canRerun": mt is not None,
         "thresholds": {"gapWarnPct": settings.gap_warn_pct, "planWarnPct": settings.plan_warn_pct},
+    }
+
+
+def _sized(chain: dict[str, Any], st_cost: float | None) -> dict[str, Any] | None:
+    """What LT chose and what the whole chain costs. The run and its figures are ``None`` when the LT run was deleted;
+    ``st_cost`` is ``None`` when ST did not finish."""
+    chosen = chain.get("capacities")
+    if not chosen:
+        return None
+    name = _mt_of({"id": chain.get("id")}, run_store.list_runs(), "lt")
+    bundle = run_store.get_run_analytics(name) if name else None
+    stage = ((bundle or {}).get("options") or {}).get(stages.OPTION_KEY) or {}
+    total = None if st_cost is None else st_cost + chosen["investment"]
+    lt = figures(bundle) if bundle else {}
+    return {
+        "run": name, **lt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment"), "capacities": chosen["rows"],
+        "investment": chosen["investment"], "chainCost": total, "atMostPercent": _percent(total - lt["cost"], lt["cost"]) if lt and total is not None else None,
     }
 
 

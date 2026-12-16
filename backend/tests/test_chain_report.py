@@ -99,7 +99,7 @@ def test_windows_and_settings_change_and_mt_settings_do_not(store: Path) -> None
     first = _work(store, _model(limit=True), _chain({"windowHours": 50}))[1]["runName"]
     again = _solve_again(store, first, _chain(), band=0.5)  # blank window = the run settings (100 h), not the 50 h of before
     assert report.compare(again, START)["about"] == "100 h windows, 0 h look-ahead; yearly limits: target 0.5; storage level: target 0.5"
-    with pytest.raises(HTTPException, match="stepHours belong to PASA or the MT run"):
+    with pytest.raises(HTTPException, match="stepHours belong to LT, PASA or MT"):
         report.st_again(first, None, {"stepHours": 6})
 
 

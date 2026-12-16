@@ -33,8 +33,8 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. */
-  group: 'follow' | 'mt' | 'report' | 'pasa';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. */
+  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt';
 }
 
 /** Window settings of the ST stage; a missing one is the run setting of the project. */
@@ -45,44 +45,54 @@ export interface StSettings {
   lookaheadDays?: number;
 }
 
-/** What passes from one stage to another: maintenance dates from PASA, the rest from MT to ST. Without a method or band, the plan and the chain settings decide. */
+/** What passes from one stage to another: capacities from LT, maintenance dates from PASA, the rest from MT to ST. Without a method or band, the plan and the chain settings decide. */
 export interface ChainLink {
   from: string;
   to: string;
-  quantity: PathKind | 'maintenance';
+  quantity: PathKind | FixedQuantity;
   method?: string;
   band?: number;
 }
 
+/** What an optional stage decides for every stage after it. */
+export type FixedQuantity = 'capacities' | 'maintenance';
+export type OptionalStage = 'invest' | 'adequacy';
+
 export interface ChainDefinition {
   version: 1;
-  stages: { id: string; kind: 'adequacy' | 'dispatch' | 'rolling'; settings?: StSettings }[];
+  stages: { id: string; kind: OptionalStage | 'dispatch' | 'rolling'; settings?: StSettings }[];
   links: ChainLink[];
 }
 
-/** PASA, MT and ST with everything that can pass, and the project's own settings (mirrors `definition.standard`). */
-export const STANDARD_CHAIN: ChainDefinition = {
-  version: 1,
-  stages: [{ id: 'pasa', kind: 'adequacy' }, { id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }],
-  links: [
-    { from: 'pasa', to: 'mt', quantity: 'maintenance' }, { from: 'pasa', to: 'st', quantity: 'maintenance' },
-    { from: 'mt', to: 'st', quantity: 'yearly_limits' }, { from: 'mt', to: 'st', quantity: 'storage_level' },
-  ],
-};
+const OPTIONAL: { kind: OptionalStage; id: string; quantity: FixedQuantity }[] = [
+  { kind: 'invest', id: 'lt', quantity: 'capacities' }, { kind: 'adequacy', id: 'pasa', quantity: 'maintenance' },
+];
 
 /** The links from MT to ST. */
-export const planLinks = (definition: ChainDefinition) => definition.links.filter((l) => l.quantity !== 'maintenance');
+export const planLinks = (definition: ChainDefinition) => definition.links.filter((l) => !OPTIONAL.some((o) => o.quantity === l.quantity));
 
-/** The chain with or without the stage that gives dates to maintenance. */
-export function withPasa(definition: ChainDefinition, on: boolean): ChainDefinition {
-  const stages = definition.stages.filter((s) => s.kind !== 'adequacy');
-  const links = planLinks(definition);
-  if (!on) return { ...definition, stages, links };
+/** The chain with or without one of its optional stages. The links of both follow from the stages. */
+export function withStage(definition: ChainDefinition, kind: OptionalStage, on: boolean): ChainDefinition {
+  const has = (k: OptionalStage) => (k === kind ? on : definition.stages.some((s) => s.kind === k));
+  const fixed = OPTIONAL.filter((o) => has(o.kind));
+  const stages = [...fixed.map((o) => ({ id: o.id, kind: o.kind })), ...definition.stages.filter((s) => !OPTIONAL.some((o) => o.kind === s.kind))];
   return {
-    ...definition, stages: [{ id: 'pasa', kind: 'adequacy' }, ...stages],
-    links: [...stages.map((s): ChainLink => ({ from: 'pasa', to: s.id, quantity: 'maintenance' })), ...links],
+    ...definition, stages,
+    links: [
+      ...fixed.flatMap((o, i) => stages.slice(i + 1).map((later): ChainLink => ({ from: o.id, to: later.id, quantity: o.quantity }))),
+      ...planLinks(definition),
+    ],
   };
 }
+
+const MT_ST: ChainDefinition = {
+  version: 1,
+  stages: [{ id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }],
+  links: [{ from: 'mt', to: 'st', quantity: 'yearly_limits' }, { from: 'mt', to: 'st', quantity: 'storage_level' }],
+};
+
+/** LT, PASA, MT and ST with everything that can pass, and the project's own settings (mirrors `definition.standard`). */
+export const STANDARD_CHAIN: ChainDefinition = withStage(withStage(MT_ST, 'invest', true), 'adequacy', true);
 
 export type SheetRow = Record<string, string | number | null | undefined>;
 
@@ -130,6 +140,9 @@ export interface ChainPreview {
   canPlan: Record<PathKind, number>;
   /** Units PASA would give dates to. */
   waiting?: string[];
+  /** Assets LT would choose the capacity of. */
+  free?: string[];
+  lt?: { ltStepHours: number; ltCommitment: string };
   mt?: { stepHours: number; commitment: string; minStorageHours: number };
   st?: Record<keyof StSettings, number | string | null>;
 }
@@ -153,6 +166,30 @@ export interface ChainFigures {
   shedMwh: number;
   emissionsTco2: number | null;
   averagePrice: number | null;
+}
+
+export interface ChosenCapacity {
+  component: string;
+  name: string;
+  carrier: string;
+  before: number;
+  value: number;
+  unit: string;
+}
+
+/** The LT run and what the chain costs with its investment. Without `cost` the LT run was deleted. */
+export interface ChosenCapacities {
+  run: string | null;
+  cost?: number;
+  stepHours: number | null;
+  commitment: string | null;
+  capacities: ChosenCapacity[];
+  /** Investment and fixed cost of these assets, for the run window. Part of the LT cost, not of MT and ST. */
+  investment: number;
+  /** Investment and ST cost; null = ST did not finish. */
+  chainCost: number | null;
+  /** The chain is at most this far above the best possible cost (%). */
+  atMostPercent: number | null;
 }
 
 /** How far ST left one plan. */
@@ -180,6 +217,8 @@ export interface ChainComparison {
   mt: (ChainFigures & { run: string; stepHours: number | null; commitment: string | null }) | null;
   gapPercent: number | null;
   plans: PlanDistance[];
+  /** What LT chose in this run; null = every capacity was fixed. */
+  lt?: ChosenCapacities | null;
   /** What PASA placed in this run; null = nothing. */
   maintenance?: PlacedMaintenance | null;
   warnings: string[];
@@ -303,6 +342,9 @@ export const compareChainRun = (run: string) => call<ChainComparison>(
 export const rerunChainSt = (run: string, definition: ChainDefinition, settings: ChainSettings) => post<{ id: string; about: string }>(
   '/api/chain/runs/st-again', { run, definition, settings },
 );
+
+/** Write capacities LT chose into the project, as fixed values. */
+export const applyCapacities = (run: string) => post<{ capacities: ChosenCapacity[]; applied: boolean }>('/api/chain/capacities/apply', { run });
 
 export const getMaintenance = () => call<MaintenanceInfo>(`/api/chain/maintenance?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID })}`);
 

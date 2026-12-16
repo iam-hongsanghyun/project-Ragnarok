@@ -202,7 +202,7 @@ def _nonstandard_tags(scenario: dict[str, Any], options: dict[str, Any], result:
     """Short chips for any non-default / notable run settings."""
     tags: list[str] = []
     if options.get("chainStage"):
-        tags.append("MT plan")
+        tags.append("LT capacities" if (options["chainStage"] or {}).get("kind") == "invest" else "MT plan")
     if options.get("chainRun"):
         tags.append("ST on an MT plan")
     cp = scenario.get("carbonPrice")
@@ -231,11 +231,11 @@ def _nonstandard_tags(scenario: dict[str, Any], options: dict[str, Any], result:
 
 
 def _chain_link(options: dict[str, Any]) -> dict[str, Any]:
-    """``chain`` of a run that Run chain made: the id its MT and ST runs share, which one it is, and how ST was set."""
+    """``chain`` of a run that Run chain made: the id its LT, MT and ST runs share, which one it is, and how ST was set."""
     mt, st = options.get("chainStage"), options.get("chainRun")
     if isinstance(st, dict) and st.get("id"):
         return {"chain": {"id": st["id"], "stage": "st", "mtRun": st.get("mtRun"), "about": st.get("about") or ""}}
-    return {"chain": {"id": mt["chain"], "stage": "mt"}} if isinstance(mt, dict) and mt.get("chain") else {}
+    return {"chain": {"id": mt["chain"], "stage": "lt" if mt.get("kind") == "invest" else "mt"}} if isinstance(mt, dict) and mt.get("chain") else {}
 
 
 def pathway_flags(pathway_meta: dict[str, Any] | None) -> dict[str, Any]:

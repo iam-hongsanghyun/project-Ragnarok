@@ -13,7 +13,7 @@ jest.mock('lib/api/chain', () => {
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
     buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
-    getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn() };
+    getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), applyCapacities: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -192,13 +192,13 @@ describe('MT and ST in one run', () => {
     mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
     const root = await show();
     expect(definition()).toEqual(api.STANDARD_CHAIN);
-    const [, limits, storage] = Array.from(root.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
+    const [, , limits, storage] = Array.from(root.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
     await click(storage);
     await enter(field(root, 'Chain band: Yearly limit'), '0.4');
     await setValue(select(root, 'ST windows'), 'month');
     await enter(field(root, 'Look-ahead (days)'), '3');
     expect(api.planLinks(definition())).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', band: 0.4 }]);
-    expect(definition().stages[2].settings).toEqual({ window: 'month', lookaheadDays: 3 });
+    expect(definition().stages[3].settings).toEqual({ window: 'month', lookaheadDays: 3 });
     calls.length = 0;
     await click(button(root, 'Run chain'));
     expect(mocked.runChain).toHaveBeenCalledWith(body, definition(), {});
@@ -210,7 +210,7 @@ describe('MT and ST in one run', () => {
     expect(root.textContent).toContain('The result is r-7;');
     // The other window kind starts clean, and an own method drops the band.
     await setValue(select(root, 'ST windows'), 'hours');
-    expect(definition().stages[2].settings).toEqual({ window: 'hours' });
+    expect(definition().stages[3].settings).toEqual({ window: 'hours' });
     await setValue(select(root, 'Chain method: Yearly limit'), 'hard');
     expect(api.planLinks(definition())).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', method: 'hard' }]);
     await click(limits);
@@ -268,12 +268,26 @@ describe('results of a chain', () => {
     await click(button(root, 'Run ST again'));
     const [run, definition, settings] = mocked.rerunChainSt.mock.calls[0];
     expect([run, settings]).toEqual(['st-2', { method: 'target', band: 0.5 }]);
-    expect(definition.stages[2].settings).toEqual({ window: 'month' });
+    expect(definition.stages[3].settings).toEqual({ window: 'month' });
     expect(button(root, 'Run ST again')?.disabled).toBe(true);
     mocked.getChainRuns.mockResolvedValue({ runs: [row('st-3', 'month'), row('st-2', ''), row('st-1', '')] });
     await mounted?.rerender(view([job('done')]));
     expect(mocked.compareChainRun).toHaveBeenLastCalledWith('st-3');
     expect(button(root, 'Run ST again')?.disabled).toBe(false);
+  });
+
+  it('shows what LT chose and what the chain costs with it, and applies it on request', async () => {
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { lt: {
+      run: 'lt-1', cost: 1000000, stepHours: 4, commitment: 'off', investment: 450000, chainCost: 1050000, atMostPercent: 5,
+      capacities: [{ component: 'generators', name: 'base', carrier: 'coal', before: 0, value: 123.4, unit: 'MW' }],
+    } }));
+    mocked.applyCapacities.mockResolvedValue({ capacities: [], applied: true });
+    const root = await show();
+    for (const text of ['123.4', '450,000 EUR', '1,050,000 EUR', 'at most 5.00 %']) expect(root.textContent).toContain(text);
+    calls.length = 0;
+    await click(button(root, 'Apply capacities'));
+    expect(mocked.applyCapacities).toHaveBeenCalledWith('st-2');
+    expect(calls).toEqual(['sync', 'refresh']);
   });
 
   it('cannot solve ST again when the MT run is gone', async () => {
@@ -326,12 +340,14 @@ describe('maintenance', () => {
     expect(mocked.setMaintenance).toHaveBeenLastCalledWith({ rules: [{ rule: 'crew', max_units: '2' }] });
   });
 
-  it('PASA is a switch of the chain', async () => {
+  it('LT and PASA are switches of the chain', async () => {
     const root = await show();
     const kept = () => JSON.parse(window.localStorage.getItem(api.CHAIN_DEFINITION_KEY) ?? 'null') as api.ChainDefinition;
     await click(field(root, 'PASA places maintenance'));
-    expect(kept().stages.map((s) => s.id)).toEqual(['mt', 'st']);
+    expect(kept().stages.map((s) => s.id)).toEqual(['lt', 'mt', 'st']);
+    await click(field(root, 'LT chooses capacities'));
     expect(kept().links.map((l) => l.quantity)).toEqual(['yearly_limits', 'storage_level']);
+    await click(field(root, 'LT chooses capacities'));
     await click(field(root, 'PASA places maintenance'));
     expect(kept()).toEqual(api.STANDARD_CHAIN);
   });

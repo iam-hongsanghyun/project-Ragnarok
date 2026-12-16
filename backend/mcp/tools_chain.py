@@ -13,6 +13,7 @@ Thin wrappers over ``/api/chain/*``; nothing here imports ``backend.app``.
 * ``submit_chain``       - SOLVE: MT and ST as one queue item.
 * ``list_chain_runs`` / ``get_chain_run`` - read-only: the runs of submit_chain, and MT against ST with warnings.
 * ``rerun_chain_st``     - SOLVE: ST again on the plans of the same MT run.
+* ``apply_chain_capacities`` - WRITE: the capacities LT chose, into the project.
 * ``get_maintenance_plan`` - read-only: where the placement would put every outage, the schedule and the limits.
 * ``place_maintenance``  - WRITE: put those dates into the project.
 * ``set_maintenance_schedule`` - WRITE: the user's own dates, and the limits of the placement.
@@ -84,7 +85,7 @@ async def delete_chain_path(kind: str, name: str, confirm: bool = False) -> Any:
 @mcp.tool(annotations=_EDIT, description=(
     "Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target | hard | "
     "price), band (share of the price, 0 to below 1), priceFloor (currency per MWh or tCO2: price of leaving a plan whose price is "
-    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). gapWarnPct and planWarnPct (%: when get_chain_run warns). For placing maintenance: placeMethod (rule | exact), placeSeconds (longest time for one exact solve), zeroRunHours (zeros in p_max_pu this long are an outage). For build_chain_paths: stepHours (time step of the MT "
+    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). gapWarnPct and planWarnPct (%: when get_chain_run warns). For placing maintenance: placeMethod (rule | exact), placeSeconds (longest time for one exact solve), zeroRunHours (zeros in p_max_pu this long are an outage). For choosing capacities: ltStepHours (time step of the LT run, h), ltCommitment (off | relaxed). For build_chain_paths: stepHours (time step of the MT "
     "run, h), commitment (off | relaxed), minStorageHours (smallest storage that gets a level plan, h at full power). null returns one to its starting "
     "value. On a 60-day test system a band of 0.25 cost 5 to 9 % more and shed load at the tightest CO2 limit; 0.5 stayed under "
     "0.1 %. For one run only: submit_solve options.chainSettings."))
@@ -132,7 +133,7 @@ async def apply_chain_paths(run: str, names: list[str] | None = None, confirm: b
 
 
 @mcp.tool(annotations=_RO, description=(
-    "The chain of this project: the optional PASA stage (gives dates to maintenance that has none), the MT stage (coarse solve of the year), the ST stage (rolling run) with its window settings, and the links "
+    "The chain of this project: the optional LT stage (chooses extendable capacities), the optional PASA stage (gives dates to maintenance that has none), the MT stage (coarse solve of the year), the ST stage (rolling run) with its window settings, and the links "
     "that say what passes from MT to ST (yearly_limits, storage_level) and how. Run it with submit_chain."))
 async def get_chain_definition() -> Any:
     client = get_client()
@@ -140,9 +141,9 @@ async def get_chain_definition() -> Any:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Store the chain of this project: {version: 1, stages: [{id: 'pasa', kind: 'adequacy'}, {id: 'mt', kind: 'dispatch'}, {id: 'st', kind: 'rolling', settings: {window: hours | "
+    "Store the chain of this project: {version: 1, stages: [{id: 'lt', kind: 'invest'}, {id: 'pasa', kind: 'adequacy'}, {id: 'mt', kind: 'dispatch'}, {id: 'st', kind: 'rolling', settings: {window: hours | "
     "month, windowHours, overlapHours, lookaheadDays}}], links: [{from: 'mt', to: 'st', quantity: yearly_limits | storage_level, method: target | "
-    "hard | price, band}]}. A part left out uses the project's rolling settings and chain settings; a quantity without a link does not pass. Without the pasa stage no maintenance is placed; its links are filled in. Settings of PASA and "
+    "hard | price, band}]}. A part left out uses the project's rolling settings and chain settings; a quantity without a link does not pass. Leave the lt stage out to refuse extendable capacities, the pasa stage to place no maintenance; their links are filled in. Settings of LT, PASA and "
     "MT are in set_chain_settings. null returns to the standard chain. Read it first with get_chain_definition."))
 async def set_chain_definition(definition: dict[str, Any] | None, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
@@ -158,15 +159,15 @@ async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict
 
 
 @mcp.tool(annotations=_SUBMIT, description=(
-    "Run PASA, MT and ST as one queue item: PASA gives dates to units that need maintenance and have none, MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. Both results "
-    "are stored runs; the project's own plans do not change. Returns the ST run. definition: use one that is not stored. Stop it with "
+    "Run LT, PASA, MT and ST as one queue item: LT chooses the capacities that are extendable (coarse steps; they are then fixed), PASA gives dates to units that need maintenance and have none, MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. LT, MT and ST "
+    "are stored runs; the project does not change. Returns the ST run. definition: use one that is not stored. Stop it with "
     "cancel_solve. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
 async def submit_chain(
     definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
     wait: bool = True, timeout_s: int = 600, confirm: bool = False,
 ) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview("Run MT and ST as one (minutes of compute).", await preview_chain(definition, scenario, options))
+        return _preview("Run the chain as one job (minutes of compute).", await preview_chain(definition, scenario, options))
     return await submit_solve(scenario=scenario, options={**(options or {}), "chainRun": definition or True}, wait=wait, timeout_s=timeout_s, confirm=True)
 
 
@@ -180,7 +181,7 @@ async def list_chain_runs() -> Any:
 @mcp.tool(annotations=_RO, description=(
     "MT against ST of one chain: cost (load shedding included), shed load, emissions, average price, the cost gap in %, how far ST left each "
     "plan, and warnings (shed load MT did not have; gap or distance above gapWarnPct / planWarnPct of set_chain_settings). MT is coarser and "
-    "usually cheaper, so the gap is not the distance of ST to the optimum. run: an ST run from list_chain_runs; without it, the newest."))
+    "usually cheaper, so the gap is not the distance of ST to the optimum. lt (when LT chose capacities): capacities before and after, investment, chainCost (investment + ST) and atMostPercent, how far the chain can be above the best possible cost. run: an ST run from list_chain_runs; without it, the newest."))
 async def get_chain_run(run: str | None = None) -> Any:
     client = get_client()
     params = {"session_id": client.session_id, "run": run}
@@ -190,7 +191,7 @@ async def get_chain_run(run: str | None = None) -> Any:
 @mcp.tool(annotations=_SUBMIT, description=(
     "Solve only ST of a chain again, on the plans of the same MT run, with other windows, methods or bands. Model and run settings are the stored "
     "run's, not the project's of now. run: an ST run from list_chain_runs. definition: as in set_chain_definition; without it, the run's own. "
-    "chain_settings: over the run's own (method, band, priceFloor, priceCapShare); MT settings are refused. Returns the new run's comparison. "
+    "chain_settings: over the run's own (method, band, priceFloor, priceCapShare); LT, PASA and MT settings are refused. Returns the new run's comparison. "
     "For a changed model or MT step use submit_chain."))
 async def rerun_chain_st(
     run: str, definition: dict[str, Any] | None = None, chain_settings: dict[str, Any] | None = None, wait: bool = True, timeout_s: int = 600,
@@ -203,6 +204,16 @@ async def rerun_chain_st(
     if not out.get("runName"):
         return out
     return {"status": out["status"], "jobId": out["jobId"], **await get_chain_run(out["runName"])}
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Write the capacities LT chose in a chain run into the project, as fixed values (p_nom / e_nom / s_nom, not extendable any more). run: an ST run from "
+    "list_chain_runs. names: only these assets. The preview lists each asset with its value before and after."))
+async def apply_chain_capacities(run: str, names: list[str] | None = None, confirm: bool = False) -> Any:
+    body = {"run": run, "names": names}
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Fix the capacities of run '{run}' in the project.", await _post("/api/chain/capacities/apply", {**body, "apply": False}))
+    return await _post("/api/chain/capacities/apply", body)
 
 
 @mcp.tool(annotations=_RO, description=(
@@ -256,6 +267,7 @@ declare_areas({
     "list_chain_runs": "time_ops",
     "get_chain_run": "time_ops",
     "rerun_chain_st": "time_ops",
+    "apply_chain_capacities": "time_ops",
     "get_maintenance_plan": "time_ops",
     "place_maintenance": "time_ops",
     "set_maintenance_schedule": "time_ops",

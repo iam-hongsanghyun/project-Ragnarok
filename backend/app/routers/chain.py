@@ -11,6 +11,7 @@
 * ``POST /api/chain/runs/st-again`` - solve ST again on the plans of the same MT run.
 * ``POST /api/chain/maintenance/place`` - dates for every unit that needs maintenance (``apply: false`` previews).
 * ``GET  /api/chain/maintenance``  - the schedule and the limits; ``POST`` replaces either.
+* ``POST /api/chain/capacities/apply`` - the capacities LT chose in a chain, into the project (``apply: false`` previews).
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
 """
 from __future__ import annotations
@@ -24,8 +25,8 @@ from pydantic import BaseModel
 from ...pypsa import maintenance_schedule
 from ...pypsa.chain import paths
 from .. import events_bus, model_store, run_settings, run_store
+from ..chain import capacities, maintenance, plans, report, runner, stages
 from ..chain import definition as chain_definition
-from ..chain import maintenance, plans, report, runner, stages
 from ..chain import settings as chain_settings
 from ..run_options_reference import RunOption, register_options
 
@@ -36,12 +37,13 @@ register_options([
               + "; ".join(f"{s.key} ({s.unit or ' | '.join(s.choices)}): {s.label}" for s in chain_settings.SPECS)
               + ". Used when the model holds plans (RAGNAROK_ChainPaths). The values a run used are kept with it.", None, None, None,
               "backend/app/chain/settings.py", "api", "chain"),
-    RunOption(f"options.{stages.OPTION_KEY}", "object", "{\"kind\": \"dispatch\"} makes this run an MT run: the run window is solved once on "
+    RunOption(f"options.{stages.OPTION_KEY}", "object", "{\"kind\": \"invest\"} makes this run an LT run: extendable capacities are chosen on coarse blocks "
+              "(chain settings ltStepHours, ltCommitment) and kept with the run (chainCapacities). {\"kind\": \"dispatch\"} makes it an MT run: the run window is solved once on "
               "coarse blocks (chain settings stepHours, commitment), and the run stores the plans of yearly limits and long storage, with prices, that "
               "a rolling run can follow (GET /api/chain/plan, then POST /api/chain/plan/apply). The project's workbook is not changed.", None, None, None,
               "backend/app/chain/stages.py", "api", "chain"),
-    RunOption(f"options.{runner.OPTION_KEY}", "boolean|object", "Run MT and ST as one: an MT run makes the plans, then a rolling run follows them, without "
-              "changing the project's plans. true = the chain definition of the project; or a definition {version, stages, links} (GET "
+    RunOption(f"options.{runner.OPTION_KEY}", "boolean|object", "Run LT, PASA, MT and ST as one: LT chooses extendable capacities, PASA dates maintenance, an MT run makes the plans, then a rolling run follows them, without "
+              "changing the project. true = the chain definition of the project; or a definition {version, stages, links} (GET "
               "/api/chain/definition).", None, None, None, "backend/app/chain/runner.py", "api", "chain"),
 ])
 
@@ -103,6 +105,14 @@ class MaintenanceBody(_Body):
 
     schedule: list[dict[str, Any]] | None = None
     rules: list[dict[str, Any]] | None = None
+
+
+class CapacitiesBody(_Body):
+    """``run``: the ST or LT run of a chain. ``names``: only these assets."""
+
+    run: str
+    names: list[str] | None = None
+    apply: bool = True
 
 
 class SettingsBody(_Body):
@@ -182,7 +192,7 @@ def _not_found(model: dict[str, Any], written: list[tuple[str, str]]) -> str | N
 @router.get("/api/chain/plan")
 def chain_plan(session_id: str = "default", run: str | None = None, rows: bool = False) -> dict[str, Any]:
     if run is None:
-        run = next((m["name"] for m in run_store.list_runs() if m.get("chainStage")), None)
+        run = next((m["name"] for m in run_store.list_runs() if m.get("chainStage") == stages.KIND), None)
         if run is None:
             return {"run": None, "paths": [], "leftOut": []}
     plan = _made(run)
@@ -230,7 +240,8 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
 
     model = _model(body.sessionId)
     found = plans.candidates(model)
-    out: dict[str, Any] = {"canRun": False, "problem": None, "canPlan": {k: len(v) for k, v in found.items()}, "waiting": maintenance.needs(model)}
+    out: dict[str, Any] = {"canRun": False, "problem": None, "canPlan": {k: len(v) for k, v in found.items()}, "waiting": maintenance.needs(model),
+                           "free": [f"{s} {name}" for s, name in capacities.free(model)]}
     options = {**body.options, runner.OPTION_KEY: body.definition or True}
     try:
         payload = main._resolve_payload_model(RunPayload(sessionId=body.sessionId, scenario=body.scenario, options=options))
@@ -241,6 +252,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
     used = chain_settings.with_starting_values(_settings(body.sessionId) | chain_settings.clean(made.get(chain_settings.OPTION_KEY) or {}))
     return {
         **out, "canRun": True, "definition": made[runner.OPTION_KEY]["definition"],
+        "lt": {k: used[k] for k in ("ltStepHours", "ltCommitment")},
         "mt": {k: used[k] for k in ("stepHours", "commitment", "minStorageHours")},
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
     }
@@ -276,6 +288,22 @@ def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
         return {**out, "queued": False}
     item, position = main._enqueue_payload(payload)
     return {**out, "queued": True, "id": item.id, "status": item.status, "position": position}
+
+
+@router.post("/api/chain/capacities/apply")
+def chain_capacities_apply(body: CapacitiesBody) -> dict[str, Any]:
+    """Write chosen capacities into the workbook, as fixed values."""
+    bundle = run_store.get_run_analytics(body.run)
+    if bundle is None:
+        raise HTTPException(status_code=404, detail=f"No run named {body.run!r}.")
+    chosen = ((bundle.get("options") or {}).get(runner.OPTION_KEY) or {}).get("capacities") or (bundle.get("result") or {}).get(capacities.PAYLOAD_KEY)
+    rows = [r for r in (chosen or {}).get("rows") or [] if body.names is None or r["name"] in body.names]
+    if not rows:
+        raise HTTPException(status_code=400, detail=f"Run {body.run!r} holds no capacities chosen by LT{' under these names' if body.names else ''}.")
+    model = capacities.fix(_model(body.sessionId), rows)
+    if body.apply:
+        model_store.merge_static_model(body.sessionId, {s: model[s] for s in {r["component"] for r in rows}})
+    return {"run": body.run, "capacities": rows, "applied": body.apply}
 
 
 @router.get("/api/chain/maintenance")
