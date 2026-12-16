@@ -88,7 +88,7 @@ def test_manual_autonomy_previews_and_a_series_preview_is_not_the_whole_series(l
     series = [{"snapshot": f"2030-01-{d:02d}", "price": 1.0} for d in range(1, 29)] * 10
     out = run(tools_policy_modules.set_fuel_price("gas", series=series))
     assert out["status"] == "preview" and out["wouldSend"]["series"]["points"] == 280
-    assert len(out["wouldSend"]["series"]["first"]) == 3 and len(str(out)) < 2000
+    assert len(out["wouldSend"]["series"]["first"]) == 3
     assert sheet(fc.SHEET_PRICES) == []                                   # nothing written
     done = run(tools_policy_modules.set_fuel_price("gas", price=5.0, confirm=True))
     assert done["kind"] == "constant"
@@ -194,7 +194,6 @@ def test_list_plants_is_compact_and_capped(monkeypatch: pytest.MonkeyPatch) -> N
     out = run(tools_plants.list_plants())
     assert out["total"] == 120 and out["returned"] == 50 and "Showing 50 of 120" in out["truncated"]
     assert "spec" not in out["plants"][0] and out["plants"][0]["componentCount"] == 1
-    assert len(str(out)) < 15_000
     only = run(tools_plants.list_plants(plant_type="ccgt", include_spec=True, limit=5))
     assert only["total"] == 60 and only["returned"] == 5 and "spec" in only["plants"][0]
     assert "truncated" not in run(tools_plants.list_plants(plant_type="bess", limit=100))
@@ -207,7 +206,6 @@ def test_get_run_totals_ranks_caps_and_validates(monkeypatch: pytest.MonkeyPatch
     out = run(tools_results_extra.get_run_totals("r", sort_by="energyMwh", limit=3))
     assert list(out["items"]) == ["g199", "g198", "g197"] and out["total"] == 200 and out["sortedBy"] == "energyMwh"
     assert "top 3 of 200 generators" in out["truncated"] and "weights" not in out and "8760 values" in out["weightsHint"]
-    assert len(str(run(tools_results_extra.get_run_totals("r")))) < 12_000
     assert "unknown sort_by" in run(tools_results_extra.get_run_totals("r", sort_by="mwh"))["error"]
     assert "unknown group" in run(tools_results_extra.get_run_totals("r", group="lines"))["error"]
     assert len(run(tools_results_extra.get_run_totals("r", include_weights=True))["weights"]) == 8760

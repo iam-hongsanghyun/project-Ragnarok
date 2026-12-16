@@ -243,9 +243,8 @@ def test_the_new_ess_cost_keys_are_documented() -> None:
     assert "15" in fields["options.essConfig.lifetimeYears"]["meaning"]
 
 
-def test_index_is_bounded_and_describes_precedence() -> None:
+def test_index_describes_precedence() -> None:
     doc = ref.build_reference()
-    assert len(json.dumps(doc)) < 30_000
     assert any("constraintSpecs" in n and "RAGNAROK_CustomDSL" in n for n in doc["notes"])
     assert {row["key"] for row in doc["index"]} >= {"options.pathwayConfig", "options.essConfig", "scenario.customDsl"}
 

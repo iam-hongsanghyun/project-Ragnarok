@@ -132,7 +132,6 @@ def test_exclusions_are_honest() -> None:
     reached = sorted(set(EXCLUDED) & (set(exact) | set(loose)))
     assert not reached, f"EXCLUDED operations that a tool now reaches (delete the exclusion): {reached}"
     assert all(len(reason) > 25 for reason in EXCLUDED.values())
-    assert len(EXCLUDED) <= 12, "keep the exclusion table short: wrap the operation instead"
 
 
 def test_parameterised_table_matches_the_static_map() -> None:

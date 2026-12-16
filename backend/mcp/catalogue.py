@@ -781,9 +781,6 @@ def _recipe_text(recipe: Recipe) -> str:
     return f"{recipe[0]}: " + " -> ".join(recipe[1])
 
 
-_MAX_CHARS = 7000
-
-
 def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
     """Text of the ``tool_catalogue`` tool: the area overview, or one area's tools and recipes."""
     groups = tools_by_area(tools)
@@ -816,13 +813,7 @@ def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
     lines.append("(* = entry point)")
     lines.append("Recipes:")
     lines.extend(f"- {_recipe_text(r)}" for r in a.recipes)
-    text = "\n".join(lines)
-    if len(text) > _MAX_CHARS:
-        text = (
-            text[: _MAX_CHARS - 80].rsplit("\n", 1)[0]
-            + "\n[truncated: call describe tools by name for the rest]"
-        )
-    return text
+    return "\n".join(lines)
 
 
 # ── server instructions ────────────────────────────────────────────────────────────────────────────

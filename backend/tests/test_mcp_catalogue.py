@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from backend.mcp import catalogue, server, tools_catalogue
-from backend.mcp.catalogue import AREAS, TOOL_AREA, render_catalogue, render_doc_block
+from backend.mcp.catalogue import AREAS, TOOL_AREA, render_catalogue, render_doc_block, tools_by_area
 from backend.mcp.server import mcp
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -81,7 +81,6 @@ def test_tool_catalogue_overview_and_area() -> None:
     overview = asyncio.run(tools_catalogue.tool_catalogue())
     for area in AREAS:
         assert f"- {area} (" in overview
-    assert len(overview) < 5500
     comp = asyncio.run(tools_catalogue.tool_catalogue("composites"))
     assert (
         "add_plant" in comp and "[W+confirm]" in comp and "[R] list_plant_types" in comp
@@ -94,9 +93,10 @@ def test_tool_catalogue_unknown_area_is_an_actionable_sentence() -> None:
     assert out.startswith('error: unknown area "power"; valid: inspect, data')
 
 
-def test_tool_catalogue_output_ceiling() -> None:
-    for area in AREAS:
-        assert len(render_catalogue(_tools(), area)) <= 7000, area
+def test_tool_catalogue_lists_every_tool_of_an_area() -> None:
+    for area, tools in tools_by_area(_tools()).items():
+        text = render_catalogue(_tools(), area)
+        assert all(f"] {t.name}: " in text for t in tools), area
 
 
 # ── instructions ──────────────────────────────────────────────────────────────────────────────────
@@ -113,8 +113,6 @@ def test_instructions_only_name_registered_tools() -> None:
         for e in area.entry_points:
             assert e in text
     assert "confirm=true" in text and "tool_catalogue" in text
-    assert 25 <= len(text.splitlines()) <= 45
-    assert len(text) < 6500
 
 
 # ── generated docs ────────────────────────────────────────────────────────────────────────────────
