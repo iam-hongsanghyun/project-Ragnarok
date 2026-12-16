@@ -19,8 +19,9 @@ from backend.app import (
     session_store,
     solve_progress,
 )
-from backend.app.chain import definition, plans, settings
+from backend.app.chain import definition, plans, report, settings
 from backend.app.main import RunPayload, _resolve_payload_model, app
+from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import paths
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_paths import SCENARIO, _cost, _limit_plan, _model, _run
@@ -32,7 +33,7 @@ BASE = {"snapshotStart": 0, "snapshotCount": 200, "snapshotWeight": 1.0, "enable
 
 def _chain(st: dict[str, Any] | None = None, *links: dict[str, Any]) -> dict[str, Any]:
     out = definition.standard()
-    out["stages"][1]["settings"] = st or {}
+    out["stages"][-1]["settings"] = st or {}
     if links:
         out["links"] = [{"from": "mt", "to": "st", **link} for link in links]
     return out
@@ -128,16 +129,20 @@ def test_progress_names_the_stage_and_starts_again(tmp_path: Path) -> None:
 @pytest.mark.parametrize("change,says", [
     (lambda d: d["stages"].pop(), "one dispatch stage"),
     (lambda d: d["stages"].append({"id": "st", "kind": "rolling"}), "its own id"),
-    (lambda d: d["stages"][0].update(kind="adequacy"), "kind must be"),
-    (lambda d: d["stages"][0].update(settings={"stepHours": 3}), "chain settings"),
-    (lambda d: d["stages"][1].update(settings={"windw": 1}), "unknown setting windw"),
-    (lambda d: d["stages"][1].update(settings={"window": "week"}), "window must be"),
-    (lambda d: d["stages"][1].update(settings={"windowHours": 0}), "above 0"),
-    (lambda d: d["links"][0].update(quantity="outages"), "produces"),
-    (lambda d: d["links"].append(d["links"][0]), "stated twice"),
-    (lambda d: d["links"][0].update(method="soft"), "method must be"),
-    (lambda d: d["links"][0].update(band=1), "band must be"),
-    (lambda d: d["links"][0].update({"from": "st", "to": "mt"}), "must go from mt to st"),
+    (lambda d: d["stages"].append({"id": "p2", "kind": "adequacy"}), "at most one adequacy"),
+    (lambda d: d["stages"][0].update(settings={"samples": 200}), "placeMethod"),
+    (lambda d: d["links"][0].update(method="samples"), "method fixed"),
+    (lambda d: d["stages"].pop(0), "must go from an adequacy stage"),
+    (lambda d: d["stages"][1].update(kind="market"), "kind must be"),
+    (lambda d: d["stages"][1].update(settings={"stepHours": 3}), "chain settings"),
+    (lambda d: d["stages"][2].update(settings={"windw": 1}), "unknown setting windw"),
+    (lambda d: d["stages"][2].update(settings={"window": "week"}), "window must be"),
+    (lambda d: d["stages"][2].update(settings={"windowHours": 0}), "above 0"),
+    (lambda d: d["links"][-1].update(quantity="outages"), "produces"),
+    (lambda d: d["links"].append(d["links"][-1]), "stated twice"),
+    (lambda d: d["links"][-1].update(method="soft"), "method must be"),
+    (lambda d: d["links"][-1].update(band=1), "band must be"),
+    (lambda d: d["links"][-1].update({"from": "st", "to": "mt"}), "must go from mt to st"),
     (lambda d: d["links"].clear(), "nothing passes"),
 ])
 def test_a_definition_that_cannot_run_is_refused_by_name(change: Any, says: str) -> None:
@@ -201,10 +206,10 @@ def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatc
     async def go() -> None:
         assert (await tools_chain.get_chain_definition())["isStandard"]
         await tools_chain.set_chain_definition(chain, confirm=True)
-        assert (await tools_chain.get_chain_definition())["definition"] == chain
+        assert (await tools_chain.get_chain_definition())["definition"] == definition.check(chain)
         seen = await tools_chain.preview_chain(options=dict(BASE))
         assert seen["canRun"] and seen["st"]["windowHours"] == 100 and seen["mt"]["stepHours"] == 4 and seen["canPlan"]["yearly_limits"] == 1
-        assert seen["definition"] == chain
+        assert seen["definition"] == definition.check(chain)
         refused = await tools_chain.preview_chain(options={**BASE, "stochasticConfig": {"enabled": True}})
         assert not refused["canRun"] and "stochastic" in refused["problem"]
         await tools_chain.submit_chain(confirm=True)
@@ -212,7 +217,64 @@ def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatc
 
     asyncio.run(go())
     payload = _resolve_payload_model(RunPayload(sessionId="default", scenario=dict(SCENARIO), options={**BASE, "chainRun": True}))
-    assert payload.options["chainRun"]["definition"] == chain  # the project's own, read by the run
+    assert payload.options["chainRun"]["definition"] == definition.check(chain)  # the project's own, read by the run
     assert main._queue_summary(payload)["chain"] is True
     assert client.post("/api/chain/definition", json={"definition": {"version": 1, "stages": [], "links": []}}).status_code == 400
     assert client.post("/api/chain/definition", json={"definition": None}).json()["isStandard"]
+
+
+# ── PASA, MT and ST in one run ───────────────────────────────────────────────
+
+
+def _with_need(**extra: Any) -> dict[str, Any]:
+    """Model A with a cheap unit M that needs two days. Load is 100 MW until 04:00 of day 5, then 200 MW: days 1 to 4 have most room."""
+    model = _model(limit=True, **extra)
+    model["generators"].append({"name": "M", "bus": "b", "carrier": "gas", "p_nom": 60.0, "marginal_cost": 5.0, "maintainable": True, "maintenance_duration": 48.0})
+    return model
+
+
+def _out_days(run: str) -> list[str]:
+    """Days on which M does not run at all."""
+    days: dict[str, float] = {}
+    for r in run_store.get_run(run)["result"]["outputs"]["series"]["generators-p"]:
+        day = str(r["snapshot"])[:10]
+        days[day] = days.get(day, 0.0) + abs(float(r["M"]))
+    return [d for d, mwh in days.items() if mwh < 1e-6]
+
+
+def test_pasa_gives_the_dates_and_both_stages_keep_them(store: Path) -> None:
+    model = _with_need()
+    before = json.dumps(model)
+    signal, outcome = _work(store, model)
+    assert signal == "ok", outcome
+    st = outcome["runName"]
+    seen = report.compare(st, settings.to_settings({}))
+    (unit,) = seen["maintenance"]["units"]
+    assert unit["name"] == "M" and [(o["start"], o["end"]) for o in unit["outages"]] == [("2030-01-01", "2030-01-02")]
+    assert _out_days(st) == _out_days(seen["mt"]["run"]) == ["2030-01-01", "2030-01-02"]
+    assert json.dumps(model) == before
+    assert any("PASA gave dates to 1 outage" in x for x in run_store.get_run(st)["result"]["narrative"])
+    # ST again: same dates, without placing anything again.
+    again = report.st_again(st, None, {"band": 0.5})
+    assert again["model"][maintenance_schedule.SHEET][0]["start"] == "2030-01-01" and again["options"]["chainRun"]["maintenance"]["placed"] == 1
+
+
+def test_dates_of_the_project_stay_and_a_chain_without_pasa_refuses_the_need(store: Path) -> None:
+    placed = {"component": "generators", "name": "M", "start": "2030-01-03", "end": "2030-01-04", "source": "placed"}
+    without = _chain()
+    del without["stages"][0]
+    without["links"] = definition.plan_links(without)
+    with pytest.raises(HTTPException, match="generators M.*Place maintenance"):
+        _work(store, _with_need(), without)
+    for chain in (True, without):
+        st = _work(store, _with_need(**{maintenance_schedule.SHEET: [placed]}), chain)[1]["runName"]
+        assert _out_days(st) == ["2030-01-03", "2030-01-04"] and report.compare(st, settings.to_settings({}))["maintenance"] is None
+
+
+def test_maintenance_that_does_not_fit_stops_the_chain_before_mt(store: Path) -> None:
+    rules = {"RAGNAROK_MaintenanceRules": [{"rule": "excluded", "start": "01-01", "end": "12-31"}]}
+    signal, outcome = _work(store, _with_need(**rules))
+    assert signal == "err" and outcome["error"].startswith("PASA: ") and "It would fit without: excluded period 01-01 to 12-31" in outcome["error"]
+    assert run_store.list_runs() == []
+    with pytest.raises(HTTPException, match="rule must be one of"):
+        _work(store, _with_need(RAGNAROK_MaintenanceRules=[{"rule": "x"}]))

@@ -865,7 +865,7 @@ method to both.
 | **a2** Definition and MT to ST | A chain as data (kinds `dispatch`, `rolling`), checked, run and read through MCP, with the gap | a1 |
 | **a3** The tab | Compose, check and run it on screen; templates | a2 |
 | **b** LT first | Kind `invest`: investment on coarse steps, checked hour by hour | a2 |
-| **c1** PASA maintenance | Kind `adequacy`: maintenance that the dispatch obeys | a2 |
+| **c1** PASA maintenance **(done)** | Kind `adequacy`: maintenance that the dispatch obeys | a2 |
 | **c2** Outages in ST | Dispatch and prices that see units fail, with a range | c1 |
 | **c3** Loops | `loops` with stop rules: a build that meets a reliability target | b, c1 |
 | **d** Multi-year | A pathway with each year run hourly | b |
@@ -970,7 +970,18 @@ built.
 | Tests | One-bus screening-curve model with a known optimal mix of base and peak units. LT at 1 h gives the same capacities as `run_two_stage` without unit commitment. Lower bound: $C_{LT} \le C^{*}$ at 2, 3, 4 and 6 h |
 | Check | S with extendable wind, gas and battery: capacities and cost against the full solve |
 
-**Step c1: PASA maintenance**
+**Step c1: PASA maintenance (done)**
+
+Built as: `backend/pypsa/chain/pasa.py` (rule, MILP, second pass), `backend/app/chain/maintenance.py` (classes, limits, messages),
+`backend/pypsa/maintenance_schedule.py` (every run obeys the sheet), stage kind `adequacy` in the definition and `runner.py`, the *Maintenance*
+block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_maintenance_schedule`. What differs from the table below:
+
+- No automatic limit per `plant`. That tag also joins the parts of one block, which go out together. Use a `group` row with `per`.
+- MILP through scipy's HiGHS, not linopy. The same second pass follows it; it never raises $Z$.
+- No adequacy code was moved and there is no `replace_solve` hook: placing needs no solved network. Step c2 decides on both.
+- An outage is whole days, at the daily highest net load of one electric bus. A link counts with what it adds to the electric buses (0 for
+  an interconnector or an electrolyser).
+- Not done: the check on model S against PyPSA's own placement.
 
 | | |
 |---|---|

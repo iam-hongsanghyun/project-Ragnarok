@@ -52,7 +52,7 @@ def test_a_new_project_shows_what_a_plan_can_name_and_the_starting_settings() ->
     assert [c["name"] for c in got["canFollow"]["storage_level"]] == ["R"]
     assert {s["key"]: s["value"] for s in got["settings"]} == {
         "method": "target", "band": 0.25, "priceFloor": 0.01, "priceCapShare": 0.9, "stepHours": 3.0, "commitment": "off", "minStorageHours": 48.0,
-        "gapWarnPct": 2.0, "planWarnPct": 2.0,
+        "gapWarnPct": 2.0, "planWarnPct": 2.0, "placeMethod": "rule", "placeSeconds": 60.0, "zeroRunHours": 24.0,
     }
     assert not any(s["isSet"] for s in got["settings"])
     assert "5 to 9 %" in next(s["effect"] for s in got["settings"] if s["key"] == "band")
@@ -196,3 +196,41 @@ def test_candidates_cover_every_source_of_a_limit() -> None:
 
 def test_the_stamps_of_the_models_are_the_ones_used_here() -> None:
     assert MID == STAMPS[100].isoformat()
+
+
+def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
+    from backend.mcp import tools_chain
+
+    model = _model(limit=True)
+    model["generators"][0] |= {"maintainable": True, "maintenance_duration": 48.0}
+    model_store.save_model("default", model, filename="case.xlsx", scenario_name="")
+    assert client.get("/api/chain/maintenance").json()["waiting"] == ["generators D"]
+
+    class Direct:
+        session_id = "default"
+
+        async def _get(self, path: str, params: dict[str, Any]) -> Any:
+            return client.get(path, params=params).json()
+
+        async def _post(self, path: str, body: dict[str, Any]) -> Any:
+            res = client.post(path, json=body)
+            assert res.status_code == 200, res.text
+            return res.json()
+
+    async def go() -> None:
+        rule = {"rule": "excluded", "start": "01-01", "end": "01-01"}
+        await tools_chain.set_maintenance_schedule(rules=[rule], confirm=True)
+        plan = await tools_chain.get_maintenance_plan()
+        assert not plan["applied"] and plan["rows"][0]["start"] == "2030-01-02" and plan["schedule"] == [] and plan["rules"] == [rule]
+        assert client.get("/api/chain/maintenance").json()["waiting"] == ["generators D"]
+        await tools_chain.place_maintenance(confirm=True)
+        got = client.get("/api/chain/maintenance").json()
+        assert got["waiting"] == [] and got["schedule"] == plan["rows"]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tools_chain, "get_client", Direct)
+        asyncio.run(go())
+    for body, text in (({"schedule": [{"component": "generators", "name": "X"}]}, "no generators X"), ({"rules": [{"rule": "gap"}]}, "min_days"),
+                       ({"schedule": [{"component": "generators", "name": "D", "start": "2030-01-02"}]}, "both a start")):
+        res = client.post("/api/chain/maintenance", json=body)
+        assert res.status_code == 400 and text in res.json()["detail"]

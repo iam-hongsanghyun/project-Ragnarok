@@ -40,6 +40,7 @@ from ..utils.coerce import number
 from .load_shedding import add_load_shedding
 from .validators import validate_model  # re-export for backend.app.main
 from . import time_units
+from .. import maintenance_schedule
 from .legacy_window import apply_legacy_window
 from .snapshots import (
     WEIGHTING_COLUMNS,
@@ -504,6 +505,13 @@ def build_network(
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    # ── Maintenance with fixed dates (RAGNAROK_MaintenanceSchedule): p_max_pu is reduced, maintainable is off for those units ──
+    try:
+        maintenance_schedule.apply_to_network(network, model, notes)
+    except ValueError as exc:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     # ── Carbon price: declared, not converted ────────────────────────────────
     # The price is NOT written into marginal_cost. The network records the price it was built for
     # (network.meta) and the carbon-pricing module adds `price x emissions` to the objective in
@@ -539,7 +547,7 @@ def build_network(
                 status_code=400,
                 detail=(
                     "Force-LP cannot relax scheduled maintenance: PyPSA has no switch for the maintainable binaries "
-                    f"({', '.join(maint[:4])}{'...' if len(maint) > 4 else ''}). Run the visible workbook step "
+                    f"({', '.join(maint[:4])}{'...' if len(maint) > 4 else ''}). Give them fixed dates (Chain -> Place maintenance), or run the visible workbook step "
                     "'Relax maintenance' (Forge -> Operations; POST /api/model/relax-maintenance) to write maintainable = False, "
                     "or turn Force-LP off."
                 ),

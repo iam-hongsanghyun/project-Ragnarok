@@ -30,6 +30,7 @@ from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.rolling import _energy_stores
 from backend.pypsa.utils.shedding import shedding_names
 
+from . import maintenance
 from . import settings as chain_settings
 
 OPTION_KEY = "chainStage"
@@ -69,8 +70,8 @@ def _names(model: dict[str, Any], sheet: str, flag: str) -> list[str]:
     return [str(r.get("name")) for r in model.get(sheet) or [] if isinstance(r, dict) and _on(r.get(flag))]
 
 
-def check(model: dict[str, Any], options: dict[str, Any]) -> None:
-    """A 400 when no plan can be made from this model and these options."""
+def check(model: dict[str, Any], options: dict[str, Any], *, places_maintenance: bool = False) -> None:
+    """A 400 when no plan can be made from this model and these options. ``places_maintenance``: PASA gives the dates first."""
     if options.get("backend") not in (None, "", "pypsa"):
         raise _bad("needs the PyPSA backend.")
     modes = [label for key, label in _REFUSED.items() if _on((options.get(key) or {}).get("enabled"))]
@@ -83,9 +84,9 @@ def check(model: dict[str, Any], options: dict[str, Any]) -> None:
     if free:
         raise _bad(f"capacities must be fixed, as in the rolling run that follows the plan. Extendable: {', '.join(free[:4])}"
                    + (f" (+{len(free) - 4} more)." if len(free) > 4 else "."))
-    out = [f"{s} {n}" for s in time_units.COMPONENTS for n in _names(model, s, "maintainable")]
+    out = [] if places_maintenance else maintenance.needs(model)
     if out:
-        raise _bad(f"maintenance is still to be placed for {', '.join(out[:4])}. Enter the outages as p_max_pu, or use Relax maintenance.")
+        raise _bad(f"maintenance is still to be placed for {', '.join(out[:4])}. Use Place maintenance on the Chain tab, or a chain with PASA.")
 
 
 def _window_hours(options: dict[str, Any], step: float) -> float:

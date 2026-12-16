@@ -13,6 +13,9 @@ Thin wrappers over ``/api/chain/*``; nothing here imports ``backend.app``.
 * ``submit_chain``       - SOLVE: MT and ST as one queue item.
 * ``list_chain_runs`` / ``get_chain_run`` - read-only: the runs of submit_chain, and MT against ST with warnings.
 * ``rerun_chain_st``     - SOLVE: ST again on the plans of the same MT run.
+* ``get_maintenance_plan`` - read-only: where the placement would put every outage, the schedule and the limits.
+* ``place_maintenance``  - WRITE: put those dates into the project.
+* ``set_maintenance_schedule`` - WRITE: the user's own dates, and the limits of the placement.
 """
 from __future__ import annotations
 
@@ -81,7 +84,7 @@ async def delete_chain_path(kind: str, name: str, confirm: bool = False) -> Any:
 @mcp.tool(annotations=_EDIT, description=(
     "Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target | hard | "
     "price), band (share of the price, 0 to below 1), priceFloor (currency per MWh or tCO2: price of leaving a plan whose price is "
-    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). gapWarnPct and planWarnPct (%: when get_chain_run warns). For build_chain_paths: stepHours (time step of the MT "
+    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). gapWarnPct and planWarnPct (%: when get_chain_run warns). For placing maintenance: placeMethod (rule | exact), placeSeconds (longest time for one exact solve), zeroRunHours (zeros in p_max_pu this long are an outage). For build_chain_paths: stepHours (time step of the MT "
     "run, h), commitment (off | relaxed), minStorageHours (smallest storage that gets a level plan, h at full power). null returns one to its starting "
     "value. On a 60-day test system a band of 0.25 cost 5 to 9 % more and shed load at the tightest CO2 limit; 0.5 stayed under "
     "0.1 %. For one run only: submit_solve options.chainSettings."))
@@ -129,7 +132,7 @@ async def apply_chain_paths(run: str, names: list[str] | None = None, confirm: b
 
 
 @mcp.tool(annotations=_RO, description=(
-    "The chain of this project: the MT stage (coarse solve of the year), the ST stage (rolling run) with its window settings, and the links "
+    "The chain of this project: the optional PASA stage (gives dates to maintenance that has none), the MT stage (coarse solve of the year), the ST stage (rolling run) with its window settings, and the links "
     "that say what passes from MT to ST (yearly_limits, storage_level) and how. Run it with submit_chain."))
 async def get_chain_definition() -> Any:
     client = get_client()
@@ -137,10 +140,10 @@ async def get_chain_definition() -> Any:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Store the chain of this project: {version: 1, stages: [{id: 'mt', kind: 'dispatch'}, {id: 'st', kind: 'rolling', settings: {window: hours | "
+    "Store the chain of this project: {version: 1, stages: [{id: 'pasa', kind: 'adequacy'}, {id: 'mt', kind: 'dispatch'}, {id: 'st', kind: 'rolling', settings: {window: hours | "
     "month, windowHours, overlapHours, lookaheadDays}}], links: [{from: 'mt', to: 'st', quantity: yearly_limits | storage_level, method: target | "
-    "hard | price, band}]}. A part left out uses the project's rolling settings and chain settings; a quantity without a link does not pass. MT's "
-    "own settings are in set_chain_settings. null returns to the standard chain. Read it first with get_chain_definition."))
+    "hard | price, band}]}. A part left out uses the project's rolling settings and chain settings; a quantity without a link does not pass. Without the pasa stage no maintenance is placed; its links are filled in. Settings of PASA and "
+    "MT are in set_chain_settings. null returns to the standard chain. Read it first with get_chain_definition."))
 async def set_chain_definition(definition: dict[str, Any] | None, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
         return _preview("Store the chain definition in the project.", definition or "the standard chain")
@@ -155,7 +158,7 @@ async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict
 
 
 @mcp.tool(annotations=_SUBMIT, description=(
-    "Run MT and ST as one queue item: MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. Both results "
+    "Run PASA, MT and ST as one queue item: PASA gives dates to units that need maintenance and have none, MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. Both results "
     "are stored runs; the project's own plans do not change. Returns the ST run. definition: use one that is not stored. Stop it with "
     "cancel_solve. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
 async def submit_chain(
@@ -202,6 +205,42 @@ async def rerun_chain_st(
     return {"status": out["status"], "jobId": out["jobId"], **await get_chain_run(out["runName"])}
 
 
+@mcp.tool(annotations=_RO, description=(
+    "Where planned outages would go, without changing anything: per unit its class (schedule: own dates; series: the outage is in p_max_pu; place; "
+    "none) with the reason and its outages, the daily peak net load before and after (MW), and the schedule and limits now in the project. A unit "
+    "states its need with set_maintenance (maintenance_duration, maintenance_events, maintenance_pu). When something does not fit, the error names "
+    "the units and the limits. settings: placeMethod, placeSeconds, zeroRunHours for this call."))
+async def get_maintenance_plan(settings: dict[str, Any] | None = None) -> Any:
+    client = get_client()
+    sheets = await client._get("/api/chain/maintenance", {"session_id": client.session_id})
+    return {**sheets, **await _post("/api/chain/maintenance/place", {"settings": settings or {}, "apply": False})}
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Place planned outages on the days with most room and write them into the project (sheet RAGNAROK_MaintenanceSchedule). The user's own rows "
+    "stay; earlier placements are made anew. Every later run obeys the dates, and rolling runs become possible. See get_maintenance_plan first. A "
+    "chain does this for its own run by itself."))
+async def place_maintenance(settings: dict[str, Any] | None = None, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Write these outages into the project.", await get_maintenance_plan(settings))
+    return await _post("/api/chain/maintenance/place", {"settings": settings or {}, "apply": True})
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Replace the maintenance schedule, the placement limits, or both (a part left out stays; [] empties it). schedule: [{component: generators | "
+    "links | processes, name, start, end (YYYY-MM-DD, last day included), share_out (0 to 1)}]. rules: [{rule: group | crew (max_units and / or "
+    "max_mw out at once) | gap (min_days between two outages of a unit) | allowed | excluded (start, end as MM-DD or YYYY-MM-DD), column and values "
+    "(which units: a column such as name, carrier, owner, bus and its values, comma separated; blank = all), per (one limit for each value of this "
+    "column)}]. Read both with get_maintenance_plan."))
+async def set_maintenance_schedule(
+    schedule: list[dict[str, Any]] | None = None, rules: list[dict[str, Any]] | None = None, confirm: bool = False,
+) -> Any:
+    body = {"schedule": schedule, "rules": rules}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Replace these maintenance sheets of the project.", {k: v for k, v in body.items() if v is not None})
+    return await _post("/api/chain/maintenance", body)
+
+
 declare_areas({
     "get_chain_paths": "time_ops",
     "set_chain_path": "time_ops",
@@ -217,4 +256,7 @@ declare_areas({
     "list_chain_runs": "time_ops",
     "get_chain_run": "time_ops",
     "rerun_chain_st": "time_ops",
+    "get_maintenance_plan": "time_ops",
+    "place_maintenance": "time_ops",
+    "set_maintenance_schedule": "time_ops",
 })

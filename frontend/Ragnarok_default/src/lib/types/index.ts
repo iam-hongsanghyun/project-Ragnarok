@@ -2333,7 +2333,7 @@ export interface QueueJob {
 export interface RunProgress {
   phase: 'building' | 'solving' | 'crossover' | 'results';
   /** The stage of a chain run; the rest counts within it. */
-  part?: 'MT' | 'ST';
+  part?: 'PASA' | 'MT' | 'ST';
   /** What HiGHS is doing; null when its log does not say. */
   method?: 'presolve' | 'ipm' | 'simplex' | 'mip' | null;
   iteration?: number;

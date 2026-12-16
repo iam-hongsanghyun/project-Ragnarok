@@ -31,7 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance
 
 
 SPECS: tuple[Spec, ...] = (
@@ -68,6 +68,15 @@ SPECS: tuple[Spec, ...] = (
          "Cost of the ST run against the MT run it followed. MT is coarser and usually cheaper, so some difference is normal.", group="report"),
     Spec("planWarnPct", "plan_warn_pct", "%", "Warn when ST leaves a plan by more than",
          "Largest distance to the plan at any time, as a share of the plan's largest value.", group="report"),
+    Spec("placeMethod", "place_method", "", "How maintenance is placed",
+         "rule: the hardest and largest units first, each on the days with the lowest net load. exact: the lowest possible peak, solved "
+         "as a MILP. The rule also turns to exact when it leaves an outage without a place.",
+         choices=("rule", "exact"), group="pasa"),
+    Spec("placeSeconds", "place_seconds", "s", "Longest time for one exact solve",
+         "When the time is up, the best placement found so far is used.", low=1.0, group="pasa"),
+    Spec("zeroRunHours", "zero_run_hours", "h", "Zeros in p_max_pu that count as an outage",
+         "A unit whose p_max_pu is 0 for at least this long without a break already has its outage, and gets no other. Never read from "
+         "wind and solar. The column maintenance_source (series, place, none) overrules it for one unit.", low=1.0, group="pasa"),
 )
 BY_KEY = {s.key: s for s in SPECS}
 
@@ -126,15 +135,20 @@ def of_run(options: dict[str, Any] | None) -> Settings:
     return to_settings(clean((options or {}).get(OPTION_KEY) or {}))
 
 
+def for_run(model: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
+    """Every setting of a run: the stated option over the project's (from the run's own workbook) over the starting values."""
+    rows = model.get(app_state.SHEET)
+    project = stored(app_state.from_rows(rows)) if isinstance(rows, list) else {}
+    return with_starting_values(project | clean(options.get(OPTION_KEY) or {}))
+
+
 def freeze(data: dict[str, Any]) -> dict[str, Any]:
     """Submit hook: the run's settings = the stated option over the project's, checked and kept with the run."""
     model, options = data.get("model") or {}, data.get("options") or {}
-    stated = clean(options.get(OPTION_KEY) or {})
+    clean(options.get(OPTION_KEY) or {})
     if not model.get(SHEET):
         return data
-    rows = model.get(app_state.SHEET)
-    project = stored(app_state.from_rows(rows)) if isinstance(rows, list) else {}
-    data["options"] = {**options, OPTION_KEY: with_starting_values(project | stated)}
+    data["options"] = {**options, OPTION_KEY: for_run(model, options)}
     return data
 
 

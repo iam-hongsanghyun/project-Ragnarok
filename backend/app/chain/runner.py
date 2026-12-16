@@ -1,11 +1,11 @@
-"""One run, two solves: MT makes the plans, ST follows them.
+"""One run: PASA places maintenance that has no dates, MT makes the plans, ST follows them.
 
 The run is submitted with ``options.chainRun`` (``true`` = the project's definition, or a definition). The submit hook
 :func:`prepare` checks it and keeps it with the run; the solve worker hands the run to :func:`solve`. It stays one item of the
 queue. Both results go to History. The plans live in the ST run's copy of the model; the project is not changed.
 
 ``chainRun`` of a stored ST run: ``definition``, ``rolling`` (the run's rolling settings before the definition), ``id`` (shared with
-the MT run), ``mtRun``, ``about`` and ``replaced`` (rows of the project's own plans that gave way to MT's). :func:`st_only` uses them
+the MT run), ``mtRun``, ``about``, ``maintenance`` (what PASA placed; the dates are in the run's copy of the schedule) and ``replaced`` (rows of the project's own plans that gave way to MT's). :func:`st_only` uses them
 to solve ST again; that run is submitted with the MT ``plan`` in ``chainRun``, and :func:`solve` then leaves MT out.
 """
 from __future__ import annotations
@@ -20,11 +20,12 @@ from fastapi import HTTPException
 
 from backend.app import app_state, run_estimate, run_store, solve_progress
 from backend.app import module_hooks as mh
+from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain.paths import SHEET
 from backend.pypsa.rolling import make_noncyclic
 
 from . import definition as chain_definition
-from . import plans, stages
+from . import maintenance, plans, stages
 from . import settings as chain_settings
 
 OPTION_KEY = "chainRun"
@@ -47,15 +48,19 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     else:
         rows = model.get(app_state.SHEET)
         definition = chain_definition.stored(app_state.from_rows(rows) if isinstance(rows, list) else {})
-    chain_settings.clean(options.get(chain_settings.OPTION_KEY) or {})
-    stages.check(model, options)
+    settings = chain_settings.for_run(model, options)
+    pasa = chain_definition.places_maintenance(definition)
+    stages.check(model, options, places_maintenance=pasa)
+    if pasa and maintenance.needs(model):
+        maintenance.rule_rows(model)  # a limit that cannot be read stops here, not in the queue
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
         names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic[:4])
         raise HTTPException(status_code=400, detail=f"Chain: a rolling stage needs non-cyclic storage: {names}{' ...' if len(cyclic) > 4 else ''}. "
                                                     "Use Make non-cyclic for rolling (Forge -> Operations).")
     return {**data, "options": {
-        **options, "rollingConfig": chain_definition.rolling_config(definition, options.get("rollingConfig")),
+        **options, chain_settings.OPTION_KEY: settings,
+        "rollingConfig": chain_definition.rolling_config(definition, options.get("rollingConfig")),
         OPTION_KEY: {"definition": definition, "rolling": options.get("rollingConfig")},
     }}
 
@@ -68,18 +73,19 @@ def st_only(
     ``rows``: the plans of its MT run; ``definition`` / ``settings``: what changes."""
     old = options[OPTION_KEY]
     stated = chain_settings.clean(settings)
-    wrong = [k for k in stated if chain_settings.BY_KEY[k].group == "mt"]
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("mt", "pasa")]
     if wrong:
-        raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to the MT run, which is not solved again. Run the chain instead.")
+        raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to PASA or the MT run, which are not solved again. Run the chain instead.")
     definition = old["definition"] if definition is None else chain_definition.check(definition)
-    passed = {link["quantity"] for link in old["definition"]["links"]}
+    passed = {link["quantity"] for link in chain_definition.plan_links(old["definition"])}
     followed = {(r["kind"], r["name"]) for r in rows if r["kind"] in passed}
     sheet = [r for r in model.get(SHEET) or [] if plans.key(r) not in followed] + (old.get("replaced") or [])
     rolling = old.get("rolling", options.get("rollingConfig"))
     return {**model, SHEET: sheet}, {
         **options, chain_settings.OPTION_KEY: {**(options.get(chain_settings.OPTION_KEY) or {}), **stated},
         "rollingConfig": chain_definition.rolling_config(definition, rolling),
-        OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows},
+        OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows,
+                     "maintenance": old.get("maintenance")},
     }
 
 
@@ -98,7 +104,7 @@ def _now() -> str:
 def solve(
     run: Callable[..., dict[str, Any]], model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
-    """Solve MT, store it, then solve ST on its plans. With the plans already in ``chainRun``, solve ST only.
+    """Place maintenance, solve MT, store it, then solve ST on its plans. With the plans already in ``chainRun``, solve ST only.
 
     Args:
         run: ``run(model, scenario, options) -> result``.
@@ -113,6 +119,11 @@ def solve(
     plan = chain.pop("plan", None)
     if plan is None:
         chain["id"] = uuid.uuid4().hex
+
+        if chain_definition.places_maintenance(chain["definition"]) and maintenance.needs(model):
+            placed = _stage("PASA", lambda: maintenance.make(model, chain_settings.of_run(options), keep_placed=True))
+            model = {**model, maintenance_schedule.SHEET: placed.pop("rows")}
+            chain["maintenance"] = placed
 
     def mt() -> tuple[str | None, dict[str, Any]]:
         # Only the MT stage is prepared here: the other submit hooks have already changed this model once.
@@ -133,7 +144,7 @@ def solve(
     mt_run, made = _stage("MT", mt) if plan is None else (chain.get("mtRun"), {"rows": plan})
 
     def st() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
-        links = {link["quantity"]: link for link in chain["definition"]["links"]}
+        links = {link["quantity"]: link for link in chain_definition.plan_links(chain["definition"])}
         rows = [r for r in made["rows"] if r["kind"] in links]
         settings = chain_settings.of_run(options)
         sheet, written = plans.apply_rows(model, settings, rows)
@@ -151,6 +162,10 @@ def solve(
             f"Chain: this rolling run follows {len(written)} plan(s) made by the MT run {mt_run or '(not stored)'}"
             + (": " + ", ".join(name for _, name in written) if written else "") + ". The project's own plans were not changed."
         )
+        if chain.get("maintenance"):
+            result["narrative"].append(
+                f"Chain: PASA gave dates to {chain['maintenance']['placed']} outage(s). MT and ST both keep them. The project's own schedule was not changed."
+            )
         return data["model"], data["options"], result, started
 
     return _stage("ST", st)

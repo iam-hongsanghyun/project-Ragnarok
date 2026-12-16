@@ -19,6 +19,7 @@
 .chain-row-actions button + button { margin-left: 6px; }
 .chain-number { display: inline-flex; flex-direction: column; gap: 2px; }
 .chain-number input { width: 110px; }
+.chain-cell { width: 100%; min-width: 70px; }
 .chain-problem { color: var(--danger-strong); font-size: var(--fs-xs); }
 .chain-link { display: block; border: 0; background: none; padding: 2px 0; font: inherit; font-size: var(--fs-xs); color: var(--brand); cursor: pointer; white-space: nowrap; }
 .chain-editor { display: flex; flex-direction: column; gap: 10px; background: var(--panel-strong); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }

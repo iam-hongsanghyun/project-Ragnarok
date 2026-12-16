@@ -617,6 +617,11 @@ phase-shifting transformer is present (`results/power_flow.py`).
 Force-LP is PyPSA's `linearized_unit_commitment` and does not relax `maintainable` (PyPSA has no switch for it), so a Force-LP run with a maintainable
 unit is refused with the visible workbook step that writes `maintainable = False` (`network/force_lp.py`, `POST /api/model/relax-maintenance`).
 
+**Fixed dates.** `backend/pypsa/maintenance_schedule.py` applies the sheet `RAGNAROK_MaintenanceSchedule` in `build_network`, before
+the Force-LP check: `p_max_pu` and `p_min_pu` times the share left in each snapshot (in part for a coarse one), and `maintainable` off for the
+units of the sheet. `backend/app/chain/maintenance.py` makes the dates (`POST /api/chain/maintenance/place`, `apply: false` previews;
+`GET` / `POST /api/chain/maintenance` for the two sheets) with the rule and the MILP of `backend/pypsa/chain/pasa.py`.
+
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
 
 A use-case surface over the core model; no separate engine. Code: `backend/app/p2x/`
