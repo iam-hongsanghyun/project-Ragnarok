@@ -27,6 +27,7 @@ from backend.pypsa.chain import handoff
 from backend.pypsa.chain.paths import SHEET
 from backend.pypsa.network import time_units
 from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.rolling import _energy_stores
 from backend.pypsa.utils.shedding import shedding_names
 
 from . import settings as chain_settings
@@ -271,6 +272,8 @@ def _short_storage(n: Any, name: str, min_hours: float) -> str | None:
     row = (n.storage_units if unit else n.stores).loc[name]
     if not bool(row.get("active", True)):
         return "not active"
+    if not unit and name not in _energy_stores(n).index:
+        return "holds water, not energy, so a price per MWh does not fit. Its end volume is set on the hydro cascade"
     if unit:
         inflow = n.storage_units_t.inflow
         if (float(inflow[name].sum()) if name in inflow.columns else float(row["inflow"])) > 0:

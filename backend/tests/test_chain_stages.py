@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from backend.app import model_store, module_hooks, run_store, session_store
 from backend.app.chain import settings, stages
 from backend.app.main import RunPayload, _resolve_payload_model, app
+from backend.app.plants.hydro import WATER_BUS_UNIT
 from backend.pypsa.chain import paths
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_paths import (
@@ -111,6 +112,18 @@ def test_what_gets_no_plan_is_said() -> None:
     left = " | ".join(res["chainPlan"]["leftOut"])
     assert "R: holds 200 h, less than the 300 h" in left and "short: its period fits into one rolling window" in left
     assert {r["name"] for r in res["chainPlan"]["rows"]} == {"C-e_sum_max"}
+
+
+def test_a_water_reservoir_of_a_cascade_gets_no_energy_plan() -> None:
+    """Its level is in 1000 m3: written as MWh with a price per MWh, the plan would be wrong. A store of energy keeps its plan."""
+    model = _model(
+        stores=[{"name": "lake", "bus": "w", "e_nom": 5_000.0, "e_initial": 5_000.0}, {"name": "heat", "bus": "b", "e_nom": 5_000.0, "e_initial": 5_000.0}],
+        links=[{"name": "turbine", "bus0": "w", "bus1": "b", "p_nom": 50.0, "efficiency": 0.4}],
+    )
+    model["buses"] = [{"name": "b"}, {"name": "w", "carrier": "water", "unit": WATER_BUS_UNIT}]
+    res = _mt(model)
+    assert {r["name"] for r in res["chainPlan"]["rows"]} == {"heat"}
+    assert any(t.startswith("lake: holds water") for t in res["chainPlan"]["leftOut"])
 
 
 def test_a_run_window_that_starts_inside_a_block_is_planned_from_its_own_start() -> None:

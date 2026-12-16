@@ -913,7 +913,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 | Work | An ordinary run with `options.chainStage`: coarse blocks (`stepHours`), commitment off or relaxed, capacities fixed. It stores its plans; *Apply* writes them to `RAGNAROK_ChainPaths` |
 | Points | One per day. A plan that turns in the middle of a day is therefore rounded off |
 | Ramps | $\rho' = \min(1, k\rho)$ for blocks $k$ times as long. ASCII: `ramp = min(1, k*ramp)`. Looser than the truth, so no possible plan is lost |
-| Not planned | A limit whose period fits into one window, storage below `minStorageHours`, limits on load shedding. The result lists each with its reason |
+| Not planned | A limit whose period fits into one window, storage below `minStorageHours`, limits on load shedding, the water reservoirs of a hydro cascade (1000 m3, not MWh). The result lists each with its reason |
 | Tests | `test_chain_stages.py`: models A and B by hand (prices 20 and 30), floors and exact limits with their sign, then a rolling run on the plan |
 | Not built | `full` commitment, and the plan of a run whose capacities are still free |
 
