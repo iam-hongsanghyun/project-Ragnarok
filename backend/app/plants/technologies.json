@@ -518,6 +518,23 @@
      "verified": "assumption"
     }
    }
+  },
+  "hydro": {
+   "label": "Hydropower (turbine and generator)",
+   "notes": "Used by the hydro cascade only when a dam is given by its head and no efficiency. The file holds one value for reservoir hydro; a plant's own figure is better.",
+   "parameters": {
+    "efficiency": {
+     "value": 0.9,
+     "unit": "per unit",
+     "source": {
+      "document": "PyPSA/technology-data v0.15.0 (commit 07e43575c7996a988c60964d00772376ab9bd10c), outputs/costs_2030.csv",
+      "locator": "technology 'hydro', parameter 'efficiency'",
+      "year": 2030
+     },
+     "verified": "file",
+     "note": "Upstream source named in the file: DIW DataDoc, http://hdl.handle.net/10419/80348, from old pypsa cost assumptions."
+    }
+   }
   }
  },
  "defaults": {

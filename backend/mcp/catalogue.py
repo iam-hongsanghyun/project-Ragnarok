@@ -218,11 +218,11 @@ AREAS: dict[str, Area] = {
         Area(
             "composites",
             "Plants and composite builders (CCGT, OCGT, BESS, co-firing, conversions)",
-            "Add one plant as a unit (CCGT / OCGT with part-load and start costs, gas + H2 co-firing, BESS battery) or a "
+            "Add one plant as a unit (CCGT / OCGT with part-load and start costs, gas + H2 co-firing, BESS battery, hydro cascade) or a "
             "sector-coupling conversion, list and edit the plants in the model, place a composite on several buses, "
             "read plant-level results.",
             ("list_plants", "list_plant_types", "add_plant", "place_composite", "get_plant_results"),
-            "plant ccgt ocgt gas turbine combined cycle bess battery cofiring co-firing conversion heat pump boiler chp "
+            "plant ccgt ocgt gas turbine combined cycle bess battery hydro cascade dam river reservoir cofiring co-firing conversion heat pump boiler chp "
             "composite template place copy paste detach sync 가스터빈 복합 배터리 혼소 플랜트 발전소 변환",
             (
                 (

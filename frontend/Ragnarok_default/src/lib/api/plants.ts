@@ -5,11 +5,12 @@
  * (`lib/build/plants.ts` -> `applyPlantChange` + the fragment merge). Nothing here computes a cost or a share.
  */
 import { API_BASE } from 'lib/constants';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import type { PlantChange } from 'lib/build/plants';
+import type { PlantChange, PlantDerivedValues } from 'lib/build/plants';
 import type { TechEntry, TechParam } from 'lib/api/p2x';
 
-export type PlantFieldKind = 'number' | 'bool' | 'select' | 'text' | 'bus' | 'carrier' | 'json' | 'generators';
+export type PlantFieldKind = 'number' | 'bool' | 'select' | 'text' | 'bus' | 'carrier' | 'json' | 'generators' | 'table' | 'row' | 'series';
 /** What a connection port is: the role of the bus, or `generators` (a list of existing generators). */
 export type PlantPortRole = 'electricity' | 'gas' | 'h2' | 'product' | 'generators';
 export interface PlantField {
@@ -26,8 +27,12 @@ export interface PlantField {
   port?: PlantPortRole;
   /** In words, what leaving a port empty does ("create an H2 bus ..."). */
   blank?: string;
+  /** The columns of a `table` field (the dams of a hydro cascade); a `row` column names another row of the table, a `series` one is a number or a time series. */
+  columns?: PlantField[];
 }
-export interface PlantType { id: string; label: string; description: string; fields: PlantField[]; defaults: Record<string, unknown>; technology: string | null; portNote?: string | null }
+export interface PlantType { id: string; label: string; description: string; fields: PlantField[]; defaults: Record<string, unknown>; technology: string | null; portNote?: string | null;
+  /** False for a type that belongs to one place (a hydro cascade): it cannot be copied onto other buses. */
+  placeable?: boolean }
 
 /** Part-load heat-rate line the backend derived (MW_th, MW_el; see `backend/app/plants/partload.py`). */
 export interface PlantPartLoad {
@@ -45,7 +50,7 @@ export interface PlantStartCosts {
   unit: string;
 }
 /** The registry fields a form shows as derived values (absent when the plant does not use the option). */
-export interface PlantDerived { partLoad?: PlantPartLoad; startCosts?: PlantStartCosts }
+export interface PlantDerived { partLoad?: PlantPartLoad; startCosts?: PlantStartCosts; hydro?: PlantDerivedValues['hydro'] }
 
 export interface PlantPreview {
   plantId: string;
@@ -81,9 +86,15 @@ const MODEL_SHEETS = ['buses', 'carriers', 'generators', 'loads', 'links', 'proc
   // module rows keyed by plant component: edit / delete must see them to remove them with the plant
   'RAGNAROK_TimeUnits', 'RAGNAROK_StartCosts', 'links-efficiency-pw'];
 
-export function modelForPlants(model: WorkbookModel): Record<string, GridRow[]> {
+export function modelForPlants(model: WorkbookModel, extraSheets: string[] = []): Record<string, GridRow[]> {
   const m = model as Record<string, GridRow[]>;
-  return Object.fromEntries(MODEL_SHEETS.map((s) => [s, m[s] ?? []]));
+  return Object.fromEntries([...MODEL_SHEETS, ...extraSheets].map((s) => [s, m[s] ?? []]));
+}
+
+/** Sheets an inflow column is copied from: sent when the browser holds them, else the backend reads them from the session. */
+export function inflowSheets(spec: Record<string, unknown>): string[] {
+  const dams = Array.isArray(spec.dams) ? (spec.dams as Array<Record<string, unknown>>) : [];
+  return dams.map((d) => (d.inflowM3s as { sheet?: string } | null | undefined)?.sheet).filter((s): s is string => typeof s === 'string');
 }
 
 /** One plant card of `GET /api/build/plants` (only what a run-option editor needs). */
@@ -100,10 +111,10 @@ export async function fetchPlantTypes(): Promise<PlantType[]> {
 }
 
 export const previewPlant = (type: string, spec: Record<string, unknown>, model: WorkbookModel) =>
-  post<PlantPreview>('/api/build/plant', { type, spec, model: modelForPlants(model) });
+  post<PlantPreview>('/api/build/plant', { sessionId: DEFAULT_SESSION_ID, type, spec, model: modelForPlants(model, inflowSheets(spec)) });
 
 export const previewPlantEdit = (plantId: string, spec: Record<string, unknown>, model: WorkbookModel) =>
-  post<PlantPreview>('/api/build/plant/edit', { plantId, spec, model: modelForPlants(model) });
+  post<PlantPreview>('/api/build/plant/edit', { sessionId: DEFAULT_SESSION_ID, plantId, spec, model: modelForPlants(model, inflowSheets(spec)) });
 
 export const previewPlantDelete = (plantId: string, model: WorkbookModel) =>
   post<PlantDeletePreview>('/api/build/plant/delete', { plantId, model: modelForPlants(model) });
@@ -111,6 +122,12 @@ export const previewPlantDelete = (plantId: string, model: WorkbookModel) =>
 /** Per-tier start counts and cost of a committable plant (`backend/app/plants/results.py`). */
 export interface PlantStartCostResult {
   starts: Record<string, number>; startCost: number; nativeStartUpCost: number; tierIncrement: number; basis: string;
+}
+/** One dam of a hydro cascade over the run: inflow + arrivals = turbined + spilled + storage change. */
+export interface DamResult {
+  name: string; bus: string; downstream: string | null; capacityMw: number; generationMwh: number; capacityFactor: number; revenueAtBusPrice: number;
+  inflowM3: number; arrivalsM3: number; turbinedM3: number; spilledM3: number; startVolumeM3: number; endVolumeM3: number; storageChangeM3: number;
+  balanceErrorM3: number; underWayAtEndM3: number | null; minReleaseM3s: number; maxReleaseM3s: number; waterValuePerM3: number;
 }
 export interface PlantResult {
   plantId: string; type: string | null; label: string; bus?: string | null;
@@ -122,6 +139,7 @@ export interface PlantResult {
   emissions?: { actualT: number; gasOnlyBaselineT: number; avoidedT: number; avoidedShare: number };
   cofiring?: { hoursOn: number; maxHourlyEnergyShare: number; minHourlyEnergyShare: number };
   p2x?: { lcohPerKg: number; h2Tonnes: number; electrolyserCapacityFactor: number; products: Record<string, { costPerTonne: number; producedTonnes: number }> };
+  dams?: DamResult[];
   warnings: string[];
 }
 export interface PlantResults {
@@ -149,7 +167,7 @@ export async function fetchPlantTechnologies(): Promise<PlantTechnologies> {
 
 /** `POST /api/build/composite/sync`: the change that re-expands composites whose RAGNAROK_Composites row was edited (null = none). */
 export interface CompositeSync { plantIds: string[]; patches: Record<string, Record<string, unknown>>; added: string[]; change: PlantChange | null; warnings: string[]; rowCounts?: Record<string, number> }
-export const previewCompositeSync = (model: WorkbookModel) => post<CompositeSync>('/api/build/composite/sync', { model: modelForPlants(model) });
+export const previewCompositeSync = (model: WorkbookModel) => post<CompositeSync>('/api/build/composite/sync', { sessionId: DEFAULT_SESSION_ID, model: modelForPlants(model) });
 
 /** `POST /api/build/plant/place`: one composite template on several buses, N independent instances `<prefix>_<bus>`. */
 export interface PlacePreview { plantIds: string[]; instances: Array<{ plantId: string; bus: string; rowCounts: Record<string, number> }>; warnings: string[]; change: PlantChange }

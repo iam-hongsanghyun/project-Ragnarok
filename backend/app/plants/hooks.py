@@ -1,4 +1,4 @@
-"""Plants module hooks (see :mod:`backend.app.module_hooks`): gas + H2 co-firing blend-share limits and hot / warm / cold start costs."""
+"""Plants module hooks (see :mod:`backend.app.module_hooks`): co-firing blend-share limits, hot / warm / cold start costs, hydro cascades."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -82,3 +82,51 @@ def _report_start_costs(ctx: mh.RunContext) -> dict[str, Any]:
 
 
 mh.register("post_solve", "plants-start-costs", _report_start_costs, module=MODULE, order=61)
+
+
+def _cascade_plan(ctx: mh.RunContext) -> dict[str, Any] | None:
+    from . import hydro_solve
+
+    try:
+        return hydro_solve.resolve_plan(ctx.model or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _prepare_cascade(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
+    """Hydro cascades: water already in the river at the start of a run or window, and reservoir end levels (the travel time is PyPSA's Link delay)."""
+    from . import hydro_solve
+
+    plan = _cascade_plan(ctx)
+    if plan is None:
+        return None
+    modes = ctx.incompatible_modes
+    if plan["reaches"] and "sampled-block" in modes:
+        raise HTTPException(status_code=400, detail="A hydro cascade with a travel time needs one contiguous run: sampled blocks cut the river between blocks. "
+                                                    "Turn the test-run sampling off, or set the travel times to 0.")
+    if "stochastic" in modes and (plan["ends"] or any(r["before"] for r in plan["reaches"])):
+        raise HTTPException(status_code=400, detail="A hydro cascade with an end volume or a release before the start cannot be combined with stochastic scenarios.")
+
+    def contribute(n: Any, snapshots: Any) -> None:
+        try:
+            hydro_solve.apply_constraints(n, plan, snapshots, ctx.notes)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return contribute
+
+
+mh.register("constraints", "plants-hydro-cascade", _prepare_cascade, module=MODULE, order=62)
+
+
+def _finish_cascade(ctx: mh.RunContext) -> dict[str, Any]:
+    """Put the arrivals the solve used into the stored river flows."""
+    from . import hydro_solve
+
+    plan = _cascade_plan(ctx)
+    if plan is not None and plan["reaches"] and not getattr(ctx.network, "has_scenarios", False):
+        hydro_solve.restore_arrivals(ctx.network, plan)
+    return {}
+
+
+mh.register("post_solve", "plants-hydro-cascade", _finish_cascade, module=MODULE, order=62)

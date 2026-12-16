@@ -340,6 +340,7 @@ will be created ("Creates: 1 links, 1 generators, ...") and lists warnings befor
 | Gas + H2 co-firing (simple) | One generator on a fixed gas / H2 blend | turbine, H2 share and its basis (vol % or energy %), H2 price |
 | Gas + H2 co-firing (fuel network) | Gas bus and H2 bus feeding a turbine-fuel bus through two feeder Links, and the turbine Link | turbine, H2 bus (an existing one, e.g. a P2X chain's, or a new one with an H2 supplier), maximum / minimum H2 share, basis, hourly or period |
 | P2X chain | The P2X chain (electrolyser, H2 storage, optional ammonia / methanol / e-fuel synthesis, offtake), built by the same code as the P2X tab | product, H2 storage, offtake MW |
+| Hydro cascade | Several dams on one river: per dam a water bus, a reservoir (Store), a turbine, a spillway and the river to the next dam | one row of data per dam, see *Hydro cascade* below |
 
 **One plant is one unit.** Every component a template creates carries the plant's name in a `plant` column, and one
 `RAGNAROK_PLANTS` row stores its type and settings. Below the picker the **Plants** list shows one card per plant,
@@ -400,6 +401,35 @@ switches them off). With rolling horizon the period is each window.
 An H2 derate of the turbine (efficiency or capacity) is **off (zero)**: no citable source was available, so no number is entered. You
 can switch it on for a sensitivity with the parameter overrides (`fuels.h2_derate_efficiency_per_share`) using an OEM or peer-reviewed figure,
 and the preview then says it is an assumption.
+
+**Hydro cascade (dams on one river).** Water a dam turbines or spills reaches the dam below it after a travel time and can be used again there.
+Choose *Hydro cascade*, give the electricity bus the dams use by default, and press **Add dam** once per dam:
+
+| Field | Unit | Blank means |
+|---|---|---|
+| Dam | letters, digits, underscores | required |
+| Downstream dam | another dam of the list; several may share one (tributaries) | the last dam: its water leaves the system |
+| Electricity bus | | the plant's bus |
+| Turbine capacity | MW | required |
+| Reservoir volume | m3 | a run-of-river dam that cannot hold water |
+| Energy per unit of water, **or** net head and efficiency | kWh/m3, or m and per unit | one of the two is required; a blank efficiency takes the value of the technology data file, shown with its source |
+| Natural inflow | m3/s | only water from upstream |
+| Travel time to the downstream dam | whole hours | the water arrives at once |
+| Release before the start | m3/s | the river below the dam is empty when the run starts, and the preview warns that nothing arrives at first |
+| Minimum / maximum release | m3/s, turbined + spilled | no limit |
+| Spill limit | m3/s | no limit; a limit can make the run infeasible in a flood |
+| Volume at the start / at the end, at least | m3 | empty / free |
+| End level = start level | tick | not tied |
+| Variable cost | currency per MWh | 0 |
+
+*Natural inflow* takes one number, one number per snapshot (paste a spreadsheet column), or `sheet:column` to copy a time-series column that holds m3/s.
+A series is stored once, in the sheet `generators-p_set` (column `<plant>_<dam>_inflow`, thousand m3/h), and is saved with the project.
+
+The reservoir is an ordinary Store named `<plant>_<dam>_reservoir`. Water rows are in thousand m3 and thousand m3 per hour, not MWh and MW.
+Things to know: the **head is constant**, so the effect of the water level on the energy per m3 is not modelled; a travel time needs snapshots of equal
+length, and is rounded up to whole steps; water still in the river when the run ends has no value to the solver; a cascade belongs to one river, so
+*Place on buses* and *Save as template* are off for it; adding or changing a cascade that has an inflow series cannot be undone with Undo (edit or
+delete it instead). **Analytics > Composites** shows the water balance of every dam. Equations: [ALGORITHM.md](./ALGORITHM.md).
 
 *Results* (MCP `get_plant_results`, `GET /api/build/plant/results/{run}`): per plant the generation, capacity factor, full-load
 hours, starts (solved for committable units), costs, and for the gas plants the gas and H2 use, the **H2 share per hour (energy %

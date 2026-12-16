@@ -17,6 +17,7 @@ import {
 } from 'lib/api/plants';
 import { fetchTechnologies, type TechCatalogue, type TechEntry } from 'lib/api/p2x';
 import { ConnectionSchematic } from './ConnectionSchematic';
+import { parseSeries, TableField, type TableRow } from './TableField';
 
 interface Props {
   model: WorkbookModel;
@@ -37,7 +38,24 @@ export function specFromValues(fields: PlantField[], values: Values): { spec: Va
     const raw = values[f.key];
     if (f.kind === 'bool') { spec[f.key] = Boolean(raw); continue; }
     if (f.kind === 'generators') { if (Array.isArray(raw) && raw.length > 0) spec[f.key] = raw; continue; }
+    if (f.kind === 'table') {
+      const rows: Values[] = [];
+      for (let i = 0; i < ((raw as TableRow[] | undefined) ?? []).length; i += 1) {
+        const row = (raw as TableRow[])[i];
+        const one = specFromValues(f.columns ?? [], row);
+        if (one.error) return { spec, error: `${f.label}, ${String(row.name || `row ${i + 1}`)}: ${one.error}` };
+        rows.push(one.spec);
+      }
+      spec[f.key] = rows;
+      continue;
+    }
     if (raw === undefined || raw === null || raw === '') continue;
+    if (f.kind === 'series') {
+      const s = parseSeries(raw);
+      if (s.error) return { spec, error: `${f.label} ${s.error}` };
+      if (s.value !== undefined) spec[f.key] = s.value;
+      continue;
+    }
     if (f.kind === 'number') {
       const n = Number(raw);
       if (!Number.isFinite(n)) return { spec, error: `${f.label} must be a number.` };
@@ -61,7 +79,7 @@ function startValues(type: PlantType, editing?: PlantCard | null, discountRate?:
   for (const f of type.fields) {
     const stored = editing?.spec?.[f.key];
     const v = stored !== undefined ? stored : (f.key === 'discountRate' && discountRate !== undefined ? discountRate : f.default);
-    if (f.kind === 'generators') out[f.key] = Array.isArray(v) ? v : [];
+    if (f.kind === 'generators' || f.kind === 'table') out[f.key] = Array.isArray(v) ? v : [];
     else out[f.key] = f.kind === 'json' ? (v && Object.keys(v as object).length ? JSON.stringify(v) : '') : (v ?? '');
   }
   return out;
@@ -176,7 +194,8 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   const set = (key: string, v: unknown) => setValues((prev) => ({ ...prev, [key]: v }));
   const extendable = Boolean(values.extendable);
   const ports = type.fields.filter((f) => f.port);
-  const params = type.fields.filter((f) => !f.port && !f.advanced);
+  const tables = type.fields.filter((f) => f.kind === 'table');
+  const params = type.fields.filter((f) => !f.port && !f.advanced && f.kind !== 'table');
   const advanced = type.fields.filter((f) => !f.port && f.advanced);
 
   // A port offers the buses whose carrier fits it (the chosen one always stays listed); "Show all buses" lifts the filter.
@@ -321,6 +340,11 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
           </details>
         )}
       </section>
+
+      {tables.map((f) => (
+        <TableField key={f.key} field={f} rows={(values[f.key] as TableRow[] | undefined) ?? []} buses={showAllBuses ? buses : buses.filter((b) => isElectricCarrier(stringValue(b.carrier)))}
+          onChange={(rows) => set(f.key, rows)} />
+      ))}
 
       {preview?.technologies && <TechnologyData keys={preview.technologies} />}
 

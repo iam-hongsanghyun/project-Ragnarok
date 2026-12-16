@@ -2502,8 +2502,25 @@ function AppInner() {
   // (rows to remove, shared rows to release, a fragment to merge); apply it as a single undoable edit.
   const handleApplyPlantChange = useCallback(
     async (change: PlantChange, label: string) => {
-      let next: WorkbookModel = applyPlantChange(modelRef.current, change);
       const frag = change.fragment;
+      // A hydro cascade's inflow series: the browser mirror holds no time series, so the session's rows are read, changed and written back
+      // (as an import does), and the step is not undoable - undoing only the static half would leave the series behind.
+      const seriesSheets = Array.from(new Set([...Object.keys(change.remove ?? {}), ...Object.keys(frag?.sheets ?? {})])).filter(isSeriesSheet);
+      const existingSeries: Record<string, GridRow[]> = {};
+      if (seriesSheets.length > 0) {
+        try {
+          const held = seriesSheetCounts(await getSessionMeta());
+          for (const sheet of seriesSheets) {
+            if (held[sheet]) existingSeries[sheet] = (await getSheetPage(sheet, { offset: 0, limit: 1_000_000 })).rows;
+          }
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : 'unknown error';
+          setStatus(`${label} failed: the time series could not be read (${msg})`);
+          showToast(`${label} failed: the time series could not be read (${msg}), so nothing was changed.`, 'error');
+          throw error;
+        }
+      }
+      let next: WorkbookModel = applyPlantChange({ ...modelRef.current, ...existingSeries }, change);
       if (frag && Object.keys(frag.sheets).length > 0) {
         try {
           next = await mergeWorkbookFragmentRemote(next, frag as unknown as WorkbookFragment);
@@ -2514,13 +2531,32 @@ function AppInner() {
           throw error;
         }
       }
-      pushHistory();
-      setModel(next);
+      if (seriesSheets.length > 0) {
+        try {
+          for (const sheet of seriesSheets) {
+            const previous = existingSeries[sheet]?.length ?? 0;
+            await patchSheet(sheet, [
+              ...(previous ? [{ op: 'deleteRows' as const, rows: Array.from({ length: previous }, (_, i) => i) }] : []),
+              ...((next[sheet] as GridRow[] | undefined) ?? []).map((r) => ({ op: 'addRow' as const, values: r as Record<string, unknown> })),
+            ]);
+          }
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : 'unknown error';
+          showToast(`${label} failed: the inflow series could not be saved (${msg}).`, 'error');
+          throw error;
+        }
+        clearHistory();
+        setModel(stripSeriesSheets(next));
+        void refreshSeriesCounts();
+      } else {
+        pushHistory();
+        setModel(next);
+      }
       requestStaticResync();
       setStatus(label);
       showToast(label, 'success');
     },
-    [pushHistory, showToast, requestStaticResync],
+    [pushHistory, clearHistory, showToast, requestStaticResync, refreshSeriesCounts],
   );
 
   // Forge → attach Open-Meteo renewable profiles to the existing fleet by

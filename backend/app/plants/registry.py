@@ -8,7 +8,7 @@ edit needs the registry (the spec to re-derive from).
 A **change set** is the one currency of every plant action, so the browser (which holds the working model) and the
 session (MCP, API) apply the same thing::
 
-    {"remove":  {sheet: [name, ...]},        # rows to delete
+    {"remove":  {sheet: [name, ...]},        # rows to delete (for a `<list>-<attr>` series sheet: the columns of those components)
      "release": [{"sheet", "name"}, ...],    # shared rows that stay: their ``plant`` column is cleared
      "fragment": {"sheets": {...}} | None,   # rows to merge afterwards (fragment_merge)
      "kept":    {"buses": [...], "carriers": [...]}}
@@ -230,6 +230,12 @@ def _refs(model: Model, exclude: dict[str, set[str]]) -> tuple[set[str], set[str
     return buses, carriers
 
 
+def hydro_series(registry: dict[str, Any] | None) -> list[str]:
+    """Columns of ``generators-p_set`` that belong to a hydro cascade (from its registry row); empty for every other type."""
+    dams = ((registry or {}).get("hydro") or {}).get("dams") or []
+    return [str(d["inflow"]) for d in dams if d.get("inflowIsSeries")]
+
+
 def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
     """The change set that deletes plant ``plant_id`` and nothing else (shared buses / carriers are released).
 
@@ -268,6 +274,9 @@ def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
             curve_names = sorted({str(r.get("name")) for r in model[sheet] if str(r.get("name")) in cand[comp]})
             if curve_names:
                 remove[sheet] = curve_names
+    stored = hydro_series(registry_map(model).get(plant_id))     # a cascade's inflow columns: named here because a static-only model does not show them
+    if stored:
+        remove["generators-p_set"] = sorted(stored)
     release = [{"sheet": s, "name": n} for s in ("buses", "carriers") for n in kept[s]]
     warnings: list[str] = []
     for bus in kept["buses"]:        # a bus that stays because something still draws from it, but nothing feeds it any more
@@ -290,6 +299,9 @@ def apply_change(model: Model, change: dict[str, Any]) -> Model:
         comp, _, _attr = sheet.partition("-")
         if _attr and comp in removed_components and out[sheet]:
             out[sheet] = [{k: v for k, v in r.items() if k not in removed_components[comp]} for r in out[sheet]]
+        if sheet in removed_components and _attr and not sheet.endswith(fragment_merge.PW_SUFFIX) and out[sheet] and all(
+                set(r) <= {"snapshot", "period"} for r in out[sheet]):
+            del out[sheet]                                          # the plant owned the last column
     for rel in change.get("release") or []:
         for r in out.get(rel["sheet"], []):
             if str(r.get("name")) == rel["name"]:

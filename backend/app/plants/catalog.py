@@ -2,7 +2,8 @@
 
 Types: ``generator`` (a plain Generator), ``bess`` (StorageUnit), ``ccgt``, ``ocgt``, ``cofiring_simple`` (one Generator
 burning a fixed gas / H2 blend), ``cofiring_network`` (gas bus + H2 bus -> fuel bus -> turbine Link, with the blend-share
-run option) and ``p2x`` (the P2X chain through :func:`backend.app.p2x.chains.build_chain`, not duplicated).
+run option), ``p2x`` (the P2X chain through :func:`backend.app.p2x.chains.build_chain`, not duplicated) and ``hydro_cascade`` (several dams on one
+river, :mod:`.hydro`; its dams are a ``table`` field: a list of rows with their own columns).
 
 Every plant is added with **a bus and a capacity** (fixed MW or extendable) plus a few key fields; everything else comes
 from the technology data file and sits behind ``advanced: true`` fields. The spec is flat so a form, a JSON body and an
@@ -17,6 +18,7 @@ from pypsa.costs import annuity as _pypsa_annuity
 
 from ...pypsa.network.cost_basis import horizon_years
 from ..p2x import chains as p2x_chains
+from . import hydro
 from . import technologies as tech
 from .registry import (
     PLANT_COLUMN,
@@ -42,11 +44,12 @@ REGISTRY_SHEET = "RAGNAROK_PLANTS"
 
 
 def _f(key: str, label: str, kind: str, default: Any, *, unit: str | None = None, advanced: bool = False, help: str | None = None,
-       options: list[Any] | None = None, minimum: float | None = None, port: str | None = None, blank: str | None = None) -> dict[str, Any]:
+       options: list[Any] | None = None, minimum: float | None = None, port: str | None = None, blank: str | None = None, columns: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """A spec field. ``port`` marks a connection: the role of the bus (``electricity`` / ``gas`` / ``h2`` / ``product``) or ``generators`` (a
-    list of existing generators); ``blank`` says in words what leaving it empty does (the UI shows it as the empty option)."""
+    list of existing generators); ``blank`` says in words what leaving it empty does (the UI shows it as the empty option); ``columns`` are the fields of one row of a ``table`` field. In a row, ``row`` is the name of
+    another row of the table and ``series`` a number or a time series."""
     out: dict[str, Any] = {"key": key, "label": label, "kind": kind, "default": default, "advanced": advanced}
-    for k, v in (("unit", unit), ("help", help), ("options", options), ("min", minimum), ("port", port), ("blank", blank)):
+    for k, v in (("unit", unit), ("help", help), ("options", options), ("min", minimum), ("port", port), ("blank", blank), ("columns", columns)):
         if v is not None:
             out[k] = v
     return out
@@ -117,6 +120,33 @@ _BLEND_NETWORK = [
     _f("blendScope", "Applies", "select", "hourly", options=["hourly", "period"], help="hourly = every snapshot; period = the weighted total over the run."),
 ]
 
+_DAM = [
+    _f("name", "Dam", "text", "", help="Letters, digits and underscores; the rows are named <plant>_<dam>_reservoir, _turbine, _spill, _river, _inflow."),
+    _f("downstream", "Downstream dam", "row", None, blank="last dam (water leaves the system)",
+       help="The dam its water flows to. Several dams may name the same one (tributaries joining); the river may not flow in a circle."),
+    _f("bus", "Electricity bus", "bus", None, port="electricity", blank="the plant's default electricity bus", help="The bus its turbine delivers to."),
+    _f("turbineMw", "Turbine capacity", "number", None, unit="MW", minimum=0, help="Electric output at full flow."),
+    _f("reservoirM3", "Reservoir volume", "number", None, unit="m3", minimum=0, blank="0: a run-of-river dam that cannot hold water", help="Usable volume. Blank or 0 = run-of-river."),
+    _f("energyPerWaterKwhM3", "Energy per unit of water", "number", None, unit="kWh/m3", minimum=0,
+       help="Electricity from one m3 through the turbine (1 kWh/m3 = 0.001 MWh/m3). Give this, or head and efficiency; not both."),
+    _f("headM", "Net head", "number", None, unit="m", minimum=0, help="Constant: the effect of the water level on the head is not modelled. Energy per m3 = density x gravity x head x efficiency."),
+    _f("efficiency", "Turbine and generator efficiency", "number", None, unit="per unit", minimum=0, help="Only with head. Blank = the data-file value (technology 'hydro')."),
+    _f("inflowM3s", "Natural inflow", "series", None, unit="m3/s", minimum=0, blank="none: only water from upstream",
+       help="Water reaching this dam other than from upstream dams: one number for every snapshot, a list with one value per snapshot, or {'sheet': ..., 'column': ...} "
+            "to copy a time-series column in m3/s. A series is stored in generators-p_set (thousand m3/h); {'stored': ...} in a saved spec refers to it."),
+    _f("travelTimeH", "Travel time to the downstream dam", "number", None, unit="h", minimum=0, blank="0: water arrives at once",
+       help="Whole hours. Water released at t arrives at t + travel time (PyPSA's Link delay); needs snapshots of equal length."),
+    _f("releaseBeforeM3s", "Release before the start", "number", None, unit="m3/s", minimum=0, blank="none: the river below is empty at the start",
+       help="What this dam released during one travel time before the run starts: that water is already on its way and arrives in the first hours. Used only with a travel time."),
+    _f("minReleaseM3s", "Minimum release", "number", None, unit="m3/s", minimum=0, blank="no minimum", help="Turbined plus spilled water, every snapshot (ecological flow, water supply)."),
+    _f("maxReleaseM3s", "Maximum release", "number", None, unit="m3/s", minimum=0, blank="no maximum", help="Turbined plus spilled water, every snapshot (flood limit downstream)."),
+    _f("maxSpillM3s", "Spill limit", "number", None, unit="m3/s", minimum=0, blank="no limit", help="Water past the turbine. With a limit, more water than turbine, spillway and reservoir can take makes the run infeasible."),
+    _f("startVolumeM3", "Volume at the start", "number", None, unit="m3", minimum=0, blank="0: empty", help="Water in the reservoir when the run starts."),
+    _f("endVolumeM3", "Volume at the end, at least", "number", None, unit="m3", minimum=0, blank="free: the solver may empty it", help="Lower limit at the last snapshot of the run."),
+    _f("cyclicLevel", "End level = start level", "bool", False, help="The solver chooses the level (PyPSA e_cyclic); leave start and end volume blank. Not possible with a rolling horizon."),
+    _f("variableCost", "Variable cost", "number", None, unit="currency/MWh", blank="0", help="Per MWh of electricity (water fee, variable O&M)."),
+]
+
 TYPES: dict[str, dict[str, Any]] = {
     "generator": {"label": "Generator", "description": "A plain generator (wind, solar, gas, ...): a carrier, a capacity and a marginal cost.",
                   "technology": None,
@@ -165,6 +195,12 @@ TYPES: dict[str, dict[str, Any]] = {
                        _f("storage", "H2 storage", "select", "tank", options=["none", "tank", "cavern"]),
                        _f("offtakeMw", "Product offtake", "number", 30.0, unit="MW (LHV)", help="Constant demand for the product."),
                        _f("chain", "Chain spec overrides", "json", {}, advanced=True, help="Any key of the P2X chain spec (GET /api/p2x/chain/defaults).")]},
+    hydro.TYPE_ID: {"label": "Hydro cascade (dams on one river)", "technology": "hydro", "placeable": False,
+                    "description": "Several dams on one river: water turbined or spilled at a dam arrives at the dam below it after the travel time. Fixed size, constant head.",
+                    "fields": [_f("plantId", "Plant name", "text", "", help="Blank = generated from the type. Also the id every component carries in its `plant` column."),
+                               _f("bus", "Default electricity bus", "bus", None, port="electricity", blank="first electricity bus", help="The bus of every dam that names none."),
+                               _f("dams", "Dams", "table", [], columns=_DAM, help="One row per dam, in any order."),
+                               *[f for f in _SIZING if f["key"] in ("buildYear", "lifetime")]]},
 }
 
 
@@ -189,7 +225,7 @@ def default_spec(type_id: str) -> dict[str, Any]:
 def list_types() -> list[dict[str, Any]]:
     """The type catalogue for the picker: id, label, description, fields with defaults, technology key."""
     return [{"id": k, "label": v["label"], "description": v["description"], "fields": v["fields"], "defaults": default_spec(k),
-             "technology": v["technology"], "portNote": v.get("portNote")} for k, v in TYPES.items()]
+             "technology": v["technology"], "portNote": v.get("portNote"), "placeable": v.get("placeable", True)} for k, v in TYPES.items()]
 
 
 def _build_generator(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str, Any]:
@@ -308,10 +344,11 @@ def _build_p2x(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str, 
             "feeders": None, "product": product, "chainId": ctx.pid, "powerSeries": None, "fuelSeries": None}
 
 
-_SIMPLE = {"generator": _build_generator, "bess": _build_bess, "p2x": _build_p2x}
+_SIMPLE = {"generator": _build_generator, "bess": _build_bess, "p2x": _build_p2x, hydro.TYPE_ID: hydro.build_cascade}
 
 
-def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, list[dict[str, Any]]], *, plant_id: str | None = None) -> dict[str, Any]:
+def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, list[dict[str, Any]]], *, plant_id: str | None = None,
+                series_model: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """Build a plant of ``type_id`` from the flat ``spec_in`` (only the keys to change) against ``model``.
 
     Args:
@@ -319,6 +356,7 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         spec_in: spec overrides (see :func:`default_spec` / :func:`list_types`).
         model: the working model (sheets -> rows); read for the bus, names, carriers and snapshots.
         plant_id: force the id (an edit re-derives under the same id); default ``spec.plantId`` or a free id of the type.
+        series_model: where a hydro cascade reads its stored inflow series (an edit: the model before the old rows left); default ``model``.
 
     Returns:
         ``{plantId, type, label, fragment, registry, summary, warnings, spec, technologies}`` (``technologies`` = the technology-data keys the build read: ``plants`` and ``p2x``); ``fragment`` merges through
@@ -343,13 +381,15 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     r = float(spec["discountRate"]) if spec.get("discountRate") not in (None, "") else tech.default_discount_rate()
     if not 0.0 <= r < 1.0:
         raise PlantError(f"discountRate must be a fraction in [0, 1) (0.05 = 5 %), got {r!r}.")
-    if not spec.get("extendable") and num(spec.get("pNom")) <= 0:
+    if "pNom" in keys and not spec.get("extendable") and num(spec.get("pNom")) <= 0:
         raise PlantError("A fixed plant needs pNom > 0 (MW), or tick 'Let the solver size it'.")
     ctx = Ctx(model, pid)
     if unknown:
         ctx.warnings.append(f"Ignored spec keys not used by a {type_id} plant: {unknown}.")
     try:
-        if type_id in _SIMPLE:
+        if type_id == hydro.TYPE_ID:
+            extra = hydro.build_cascade(spec, ctx, str(bus), r, series_model)
+        elif type_id in _SIMPLE:
             extra = _SIMPLE[type_id](spec, ctx, str(bus), r)
         else:
             turbine = type_id if type_id in TURBINES else str(spec.get("turbine") or "ccgt").lower()
@@ -373,7 +413,10 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
             for row in ctx.sheets.get(sheet, []):
                 row.update(shared)
     p2x_techs = extra.pop("p2xTechnologies", [])
-    technologies = {"plants": {"bess": ["bess"], "generator": [], "p2x": []}[type_id] if type_id in _SIMPLE else [extra["turbine"], "fuels"], "p2x": p2x_techs}
+    plant_techs = extra.pop("plantTechnologies", None)
+    if plant_techs is None:
+        plant_techs = {"bess": ["bess"], "generator": [], "p2x": []}[type_id] if type_id in _SIMPLE else [extra["turbine"], "fuels"]
+    technologies = {"plants": plant_techs, "p2x": p2x_techs}
     years = horizon_years(model)
     if any(r.get("fom_cost") for rows in ctx.sheets.values() for r in rows if isinstance(r, dict)):
         ctx.warnings.append(f"fom_cost is written per modelled HORIZON, as PyPSA charges it: fixed O&M per year x {years:g} years "
@@ -406,8 +449,11 @@ def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dic
         raise PlantError(f"Plant {plant_id!r} has no registry row (it was imported without one), so it cannot be edited: delete it and add it again.")
     change = delete_change(model, plant_id)
     base = apply_change(model, change)
-    spec = merge_spec(reg["spec"], patch or {})
-    built = build_plant(reg["type"], spec, base, plant_id=plant_id)
+    patch = dict(patch or {})
+    if reg["type"] == hydro.TYPE_ID and "dams" in patch:
+        patch["dams"] = hydro.patch_dams(reg["spec"].get("dams"), patch["dams"])
+    spec = merge_spec(reg["spec"], patch)
+    built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model)
     return {**change, "fragment": built["fragment"], "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
             "summary": built["summary"], "warnings": built["warnings"], "spec": built["spec"], "technologies": built["technologies"]}
 
@@ -526,6 +572,11 @@ def sync_composites(model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
             "change": {"remove": remove, "release": release, "fragment": _combine(frags), "kept": {"buses": [], "carriers": []}}}
 
 
+def _refuse_unplaceable(type_id: str) -> None:
+    if not TYPES.get(type_id, {}).get("placeable", True):
+        raise PlantError(f"A {type_id} plant names its own buses per dam, so it cannot be copied onto buses or kept as a template: add another one with its own dams.")
+
+
 def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str], model: dict[str, list[dict[str, Any]]], *,
                  prefix: str | None = None, share_ports: bool = False) -> dict[str, Any]:
     """Build one instance of ``type_id`` per bus in ``buses`` (copy-paste placement), each named ``<prefix>_<bus>`` and editable alone.
@@ -550,6 +601,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
 
     from .. import fragment_merge
 
+    _refuse_unplaceable(type_id)
     if not buses or len(set(buses)) != len(buses):
         raise PlantError("Pick at least one bus, each once.")
     base = re.sub(r"[^A-Za-z0-9_]", "_", prefix or type_id)
@@ -582,7 +634,13 @@ def detach_change(model: dict[str, list[dict[str, Any]]], plant_id: str) -> dict
         raise PlantError(f"No composite {plant_id!r} in the model.")
     remove = {s: [plant_id] for s in (REG, COMPOSITES_SHEET) if plant_id in rows.get(s, [])}
     release = [{"sheet": s, "name": n} for s, names in rows.items() if s not in remove for n in names]
-    return {"plantId": plant_id, "remove": remove, "release": release, "fragment": None, "kept": {"buses": [], "carriers": []}, "warnings": []}
+    from .registry import registry_map
+
+    warnings = []
+    if (registry_map(model).get(plant_id) or {}).get("type") == hydro.TYPE_ID:
+        warnings.append("As plain rows the cascade keeps its travel times, but no longer its end volumes, its release before the start, or the water "
+                        "under way between the windows of a rolling run: those are read from the plant.")
+    return {"plantId": plant_id, "remove": remove, "release": release, "fragment": None, "kept": {"buses": [], "carriers": []}, "warnings": warnings}
 
 
 # ── templates: a composite's settings kept as a reusable row of RAGNAROK_CompositeTemplates ──────────────────────
@@ -617,6 +675,7 @@ def save_template_change(model: dict[str, list[dict[str, Any]]], plant_id: str, 
     reg = registry_map(model).get(plant_id)
     if reg is None:
         raise PlantError(f"No editable composite {plant_id!r} (a template needs the stored spec of a composite built here)..")
+    _refuse_unplaceable(reg["type"])
     tname = (name or f"{plant_id}_template").strip()
     if not tname:
         raise PlantError("Template name is empty.")
