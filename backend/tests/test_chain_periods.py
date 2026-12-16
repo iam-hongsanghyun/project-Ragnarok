@@ -631,7 +631,7 @@ def test_the_end_level_is_the_next_start_level(store: Path) -> None:  # noqa: F8
     key = "state_of_charge_initial" if "state_of_charge_initial" in row else "e_initial"
     assert row[key] == left[row["name"]] and row[key] < 10_000
     note = next(x for x in runs[2040]["result"]["narrative"] if "Storage levels at the end of 2030" in x)
-    assert f"{row['name']} {row[key]:.6g} MWh" in note and "Left by" not in note
+    assert f"{row['name']} {round(row[key], 6) + 0.0:.6g} MWh" in note and "Left by" not in note
     years = report.compare(outcome["runName"], START)["periods"]
     assert years["total"] >= years["ltCost"] * (1 - 1e-6) and years["ltCost"] > 900_000 * 1.01
 

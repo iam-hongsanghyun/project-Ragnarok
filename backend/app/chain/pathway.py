@@ -225,14 +225,14 @@ def pass_on(model: dict[str, Any], given: list[dict[str, Any]], i: int, result: 
 def hand_over_note(settings: paths.Settings, received: dict[str, Any] | None) -> str:
     """The run note of one period: what it got from the one before."""
     on = [key for key, value in (("carryLimits", settings.carry_limits), ("carryStorage", settings.carry_storage)) if value == "on"]
-    text = f"Chain: the investment periods were solved one after the other, whatever the parallel-runs setting says, because {' and '.join(on)} is on."
+    text = f"Chain: the investment periods were solved one after the other, whatever the parallel-runs setting says, because {' and '.join(on)} {'are' if len(on) > 1 else 'is'} on."
     if received is None:
         return text + " This is the first one, so it got nothing from a period before it."
     if received["limits"] is not None:
         moved = [f"{r['name']} {r['amount']:+.6g} {r['unit']}" for r in received["limits"]]
         text += f" Left by {received['period']} for all later years together: {', '.join(moved) or 'no limit over all periods'}."
     if received["storage"] is not None:
-        levels = [f"{r['name']} {r['level']:.6g} {r['unit']}" for r in received["storage"]]
+        levels = [f"{r['name']} {round(r['level'], 6) + 0.0:.6g} {r['unit']}" for r in received["storage"]]
         text += f" Storage levels at the end of {received['period']}, where this period starts: {', '.join(levels) or 'no storage exists in both'}."
     return text
 
