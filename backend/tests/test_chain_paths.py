@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 import pandas as pd
 import pytest
 from fastapi import HTTPException
@@ -19,6 +18,7 @@ from fastapi import HTTPException
 from backend.pypsa.chain import handoff, paths
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
+from backend.tests._chain_model_s import SizeS, model_s
 
 STAMPS = pd.date_range("2030-01-01", periods=200, freq="h")
 MID, END = STAMPS[100].isoformat(), (STAMPS[-1] + pd.Timedelta(hours=1)).isoformat()
@@ -247,56 +247,19 @@ def test_the_water_value_is_what_a_stored_mwh_saves() -> None:
     assert rows[-1]["price"] == 0.0 and rows[-1]["time"] == END
 
 
-def _system_s() -> dict[str, Any]:
-    """Model S: 3 buses, 60 days hourly, thermal units, wind, solar, a reservoir with inflow, a battery and a CO2 cap."""
-    rng = np.random.default_rng(7)
-    t = pd.date_range("2030-01-01", periods=60 * 24, freq="h")
-    h, day, labels = t.hour.to_numpy(), np.arange(len(t)) / 24.0, [s.isoformat() for s in t]
-    season = 1.0 + 0.25 * np.sin(2 * np.pi * (day - 20) / 60)
-    load = {b: s * season * (1 + 0.2 * np.sin(2 * np.pi * (h - 9) / 24)) for b, s in (("n", 300.0), ("m", 200.0), ("s", 250.0))}
-    wind = np.clip(0.35 + 0.25 * np.repeat(rng.standard_normal(60), 24) + 0.05 * rng.standard_normal(len(t)), 0, 1)
-    solar = np.clip(np.sin(np.pi * (h - 6) / 12), 0, 1) * 0.7
-    inflow = np.where(day < 30, 70.0, 20.0)
-    carriers = (("coal", 0.34), ("gas", 0.2), ("oil", 0.27), ("wind", 0.0), ("solar", 0.0), ("water", 0.0), ("bat", 0.0))
-    return {
-        "buses": [{"name": b} for b in "nms"],
-        "snapshots": [{"snapshot": s} for s in labels],
-        "carriers": [{"name": c, "co2_emissions": e} for c, e in carriers],
-        "loads": [{"name": f"L{b}", "bus": b, "p_set": 0.0} for b in "nms"],
-        "loads-p_set": [{"snapshot": s, **{f"L{b}": float(load[b][i]) for b in "nms"}} for i, s in enumerate(labels)],
-        "generators": [
-            {"name": "coal", "bus": "n", "carrier": "coal", "p_nom": 400.0, "marginal_cost": 25.0, "efficiency": 0.4},
-            {"name": "gas", "bus": "s", "carrier": "gas", "p_nom": 500.0, "marginal_cost": 60.0, "efficiency": 0.55},
-            {"name": "oil", "bus": "m", "carrier": "oil", "p_nom": 600.0, "marginal_cost": 180.0, "efficiency": 0.35},
-            {"name": "wind", "bus": "m", "carrier": "wind", "p_nom": 300.0, "marginal_cost": 0.0},
-            {"name": "solar", "bus": "s", "carrier": "solar", "p_nom": 250.0, "marginal_cost": 0.0},
-        ],
-        "generators-p_max_pu": [{"snapshot": s, "wind": float(wind[i]), "solar": float(solar[i])} for i, s in enumerate(labels)],
-        "lines": [{"name": f"{a}{b}", "bus0": a, "bus1": b, "s_nom": 300.0, "x": 0.1, "r": 0.01} for a, b in ("nm", "ms", "ns")],
-        "storage_units": [
-            {"name": "res", "bus": "n", "carrier": "water", "p_nom": 150.0, "max_hours": 400.0, "p_min_pu": 0.0,
-             "state_of_charge_initial": 20_000.0, "cyclic_state_of_charge": False},
-            {"name": "bat", "bus": "s", "carrier": "bat", "p_nom": 80.0, "max_hours": 4.0, "efficiency_store": 0.95,
-             "efficiency_dispatch": 0.95, "cyclic_state_of_charge": False},
-        ],
-        "storage_units-inflow": [{"snapshot": s, "res": float(inflow[i])} for i, s in enumerate(labels)],
-        "global_constraints": [{"name": "co2", "type": "primary_energy", "carrier_attribute": "co2_emissions", "sense": "<=", "constant": S_CAP}],
-    }
-
-
-S_CAP = 350_000.0
 S_VOLL = 3_000.0
 
 
 def test_a_rolling_run_on_its_own_full_solve_plan_comes_close_to_the_full_solve() -> None:
-    model = _system_s()
+    size = SizeS()
+    model = model_s(size)
     n = _solved(model)
     price = pd.Series({"coal": 25.0, "gas": 60.0, "oil": 180.0, "wind": 0.0, "solar": 0.0})
     best = float((n.generators_t.p[price.index] * price).to_numpy().sum())
     factors = pd.Series({"coal": 0.34 / 0.4, "gas": 0.2 / 0.55, "oil": 0.27 / 0.35})
     mu = float(n.global_constraints.at["co2", "mu"])
     assert mu < -1.0, "the cap must bind for this test to mean anything"
-    plan = handoff.limit_path_rows(n, "co2", factors, S_CAP, mu, unit="tCO2") + handoff.storage_path_rows(n, "res")
+    plan = handoff.limit_path_rows(n, "co2", factors, size.co2_cap, mu, unit="tCO2") + handoff.storage_path_rows(n, "res")
 
     def gap(res: dict[str, Any]) -> float:
         assert all(w["status"] == "solved" for w in res["runMeta"]["rolling"]["windows"])
@@ -308,4 +271,4 @@ def test_a_rolling_run_on_its_own_full_solve_plan_comes_close_to_the_full_solve(
     followed = _run({**model, paths.SHEET: plan}, hours=240, overlap=72, **shed)
     print(f"gap plain {gap(plain):.5%}, with plan {gap(followed):.5%}, CO2 price {-mu:.2f}")
     assert -1e-6 < gap(followed) < 0.005 < gap(plain)
-    assert sum(_energy(followed, g) * f for g, f in factors.items()) <= S_CAP * (1 + 1e-6)
+    assert sum(_energy(followed, g) * f for g, f in factors.items()) <= size.co2_cap * (1 + 1e-6)

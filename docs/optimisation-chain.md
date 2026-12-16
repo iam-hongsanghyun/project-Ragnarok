@@ -903,6 +903,10 @@ Every step reports on S both the **true gap** $(C_{chain}-C^{*})/C^{*}$ and the 
 must always hold: the true gap is not above the reported gap, and every yearly limit is met. The measured gap becomes
 the captured baseline. A later change that makes it worse fails the test.
 
+S is built by `backend/tests/_chain_model_s.py`; every number is a field of `SizeS`. The checks are in `test_chain_model_s.py`, marker `model_s`
+(about six minutes; one step alone: `-k a2`, `b`, `c1`, `c2` or `c3`). Rolling windows are 240 h with 72 h of look-ahead. What a check does not
+state is at its starting value.
+
 ### 5.2 Steps in detail
 
 **Step 0: repairs (done)**
@@ -969,7 +973,18 @@ built.
 | Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/app/chain/templates.py`, `backend/app/chain/coordinator.py`, `backend/app/chain/report.py`, `routers/chain.py`, `backend/mcp/tools_chain.py` *(all new)*. `main.py` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run_options_reference.py`, Queue and History (one item per chain) |
 | Work | Read paths and prices from the solved MT network in a `study` hook. Build the ST model in the worker. Report the gap |
 | Tests | One test per row of the check table in §3.3. Every template passes the check. A kind that is not built yet is refused as such. Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps its chains after save and open |
-| Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h |
+| Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h. Measured below |
+
+Measured on S ($C^{*}$ = 42,296,397). True and reported gap are equal, because MT costs the same as the full solve at every step: no limit on
+power binds, so only total energy and the CO2 cap set the cost. The cap holds in every run.
+
+| Method | 1 h | 3 h | 6 h |
+|---|---|---|---|
+| `target`, band 0.25 (starting values) | 0.00 % | 3.43 %, 498 MWh shed | 9.09 %, 1,320 MWh shed |
+| `hard` | not run | 0.009 % | 0.024 % |
+
+With `target` the run goes past the CO2 plan early, because the band makes that cheap, and has no CO2 left at the end. A band of 0.5 gives the
+figures of `hard`.
 
 **Step a3: the tab**
 
@@ -993,7 +1008,14 @@ investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rve
 - The average outage loss in LT came with c2. Left to c3: the firm-capacity row, the way back from PASA to LT. Left to d:
   several investment years.
 - Not built: limits and storage levels from LT straight to ST (MT makes them), capacities as a lower bound (`at_least`).
-- Not done: the check on model S with wind, gas and a battery against the full solve.
+- Measured on S with free gas, wind and battery ($C^{*}$ = 30,309,281). LT is never above $C^{*}$, nothing is shed, and the cap holds:
+
+| LT step | True gap | Reported gap | Gas (MW) | Wind (MW) | Battery (MW) |
+|---|---|---|---|---|---|
+| full solve | | | 242.2 | 1,115.4 | 127.5 |
+| 1 h | 0.015 % | 0.015 % | 242.2 | 1,115.4 | 127.5 |
+| 4 h | 0.061 % | 0.378 % | 255.0 | 1,113.8 | 107.0 |
+| 6 h | 0.539 % | 0.998 % | 250.6 | 1,113.9 | 35.1 |
 
 | | |
 |---|---|
@@ -1013,7 +1035,16 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 - No adequacy code was moved and there is no `replace_solve` hook: placing needs no solved network. Step c2 needed neither.
 - An outage is whole days, at the daily highest net load of one electric bus. A link counts with what it adds to the electric buses (0 for
   an interconnector or an electrolyser).
-- Not done: the check on model S against PyPSA's own placement.
+- Measured on S with one outage each of coal (10 days), gas (7) and oil (5), against PyPSA's own placement (30,285,158, solved to 0.1 %). The CO2
+  cap is 600,000 t here: at 350,000 t PyPSA is still 30 % from its bound after ten minutes.
+
+| Method | $Z$ (MW) | True gap | ST against MT |
+|---|---|---|---|
+| `rule` | 1,296.4 | 0.04 % | 0.07 % |
+| `exact` | 1,210.0 | 0.29 % | 0.04 % |
+
+- `exact` has the lower $Z$ and the higher cost: $Z$ stands for reliability, not money.
+- ST against MT is no bound here, because both keep PASA's dates. The bound of §2.3 is MT without maintenance, and both methods stay below it.
 
 | | |
 |---|---|
@@ -1046,7 +1077,21 @@ error, range), `runner.py` (one ST solve per sample), the *Forced outages* switc
 - If a sample has no solution, the rest are still solved, but there is no mean: it would leave out the worst years.
 - *Run ST again* takes another number of samples or seed. It refuses another outage rate, or outages on or off, because MT was made with the average loss.
 - A committable unit without `ramp_limit_start_up` may shut down and start again at full load after a repair, as PyPSA allows.
-- Not done: the check on model S (default $K$, run time side by side), MT with samples.
+- Measured on S with outages at 350,000 t of CO2. The true gap compares with the mean of one full solve per sample (43,181,668, nothing shed), which
+  knows its outages in advance. The run with $K$ = 50 was made once and is not a test.
+
+| Method | $K$ | Mean cost | SE | True gap | Reported gap |
+|---|---|---|---|---|---|
+| `target` | 1 | 51,985,708 | - | - | - |
+| `target` | 10 | 55,872,764 | 4,433,021 | 29.4 % | 32.1 % |
+| `target` | 50 | 57,480,448 | 2,043,074 | - | 35.9 % |
+| `hard` | 10 | 46,115,277 | 1,319,637 | 6.8 % | 9.0 % |
+
+- The full solves shed nothing; ST sheds 4,583 MWh on average with `target` and 191 MWh with `hard`. The plan is made once, from the average loss,
+  and not again during the run. In the samples looked at, `target` has used up the CO2 by day 56 of 60 and sheds from there on, while `hard` sheds
+  early, when outages meet a plan it must not pass.
+- The starting $K$ of 10 gives an SE of 8 % of the mean with `target` and 3 % with `hard`.
+- Not done: run time side by side, MT with samples.
 
 | | |
 |---|---|
@@ -1079,7 +1124,10 @@ What differs from §2.2 and the table below, or was left open there:
   the pass that has the lowest LOLE. Only the LT run it goes on with is stored.
 - With the loop, LT's cost is a lower bound for the system with the same firm capacity and maintenance dates, not for the one without a target.
 - The ranking of ST's outage samples (§1.9) was built after this step; see the notes of c2.
-- Left to d: the loop with several investment years. Not done: the check on model S, and run time with many extendable wind, solar or storage
+- Measured on S with free gas, wind and battery and 100 MW of oil (with 600 MW LOLE is 0 and the loop has nothing to do). Target 3 h/yr, 1,000
+  samples: LOLE 97.9 h/yr in the first pass, 2.85 in the second, and the loop ends. From a new seed the final build has 3.33 h/yr with a standard
+  error of 0.36, so it is at the target within its error.
+- Left to d: the loop with several investment years. Not done: run time with many extendable wind, solar or storage
   assets (one search each, after the first pass).
 
 | | |

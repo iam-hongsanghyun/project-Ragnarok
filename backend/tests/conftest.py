@@ -22,6 +22,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers", "integration: live network / external-service test, opt in with RAGNAROK_INTEGRATION=1"
     )
+    config.addinivalue_line("markers", "model_s: the chain against one full solve on model S (some minutes); leave out with -m 'not model_s'")
 
 
 @pytest.fixture(autouse=True)
