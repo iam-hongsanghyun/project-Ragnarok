@@ -9,6 +9,8 @@ import { createRoot, type Root } from 'react-dom/client';
 
 export interface Mounted {
   container: HTMLElement;
+  /** Render the same component again with other props, keeping its state. */
+  rerender: (element: React.ReactElement) => Promise<void>;
   unmount: () => Promise<void>;
 }
 
@@ -22,6 +24,7 @@ export async function mount(element: React.ReactElement): Promise<Mounted> {
   await act(async () => { root.render(element); });
   return {
     container,
+    rerender: async (next) => { await act(async () => { root.render(next); }); await settle(); },
     unmount: async () => { await act(async () => { root.unmount(); }); container.remove(); },
   };
 }

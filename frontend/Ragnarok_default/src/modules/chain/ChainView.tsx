@@ -2,6 +2,9 @@
  * ChainView — the Chain tab: the plans a rolling run follows (yearly limits, storage levels) and the settings that decide
  * how closely it follows them.
  *
+ * A plan is typed in, or made by an MT run: one coarse solve of the whole run window, an ordinary job of the queue. What
+ * it made is shown first and reaches the project only with Apply.
+ *
  * Plans are rows of the workbook sheet `RAGNAROK_ChainPaths`, edited through the backend so that the screen and the MCP
  * tools share one check. Settings are a project setting (`CHAIN_SETTINGS_KEY` in localStorage, saved in `_app_state`);
  * their labels, units, bounds and measured effects come from the backend.
@@ -10,9 +13,10 @@ import React from 'react';
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
-  CHAIN_SETTINGS_KEY, deleteChainPath, getChainPaths, pointsToText, setChainPath, textToPoints,
-  type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type PathEdit, type PathKind, type SettingValue,
+  applyMadePlan, buildChainPaths, CHAIN_SETTINGS_KEY, deleteChainPath, getChainPaths, getMadePlan, pointsToText, setChainPath, textToPoints,
+  type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
+import type { QueueJob } from 'lib/types';
 import './chain.css';
 
 const KIND_LABELS: Record<PathKind, string> = { yearly_limits: 'Yearly limit', storage_level: 'Storage level' };
@@ -29,6 +33,12 @@ export interface ChainViewProps {
   onSessionSync: () => Promise<void>;
   /** Pull the session's sheets back after the server wrote them. */
   onSessionRefresh: () => Promise<void>;
+  /** The run body of the screen's settings, as the Run button would send it. */
+  buildRunBody: () => { scenario: object; options: object };
+  /** The run queue, polled by the app. */
+  jobs: QueueJob[];
+  /** Read the queue now. */
+  onQueued: () => void;
 }
 
 /** Why `text` is not a valid value of `s`, or null. */
@@ -164,9 +174,96 @@ function PathEditor({ path, info, busy, onSave, onCancel }: {
   );
 }
 
-const priceText = (p: ChainPath) => (p.minPrice === p.maxPrice ? String(p.minPrice) : `${p.minPrice} to ${p.maxPrice}`);
+const ACTIVE = ['queued', 'staged', 'running'];
 
-export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh }: ChainViewProps) {
+function MtPlan({ specs, stated, jobs, busy, onSetting, onBuild, onApply }: {
+  specs: ChainSetting[];
+  stated: ChainSettings;
+  jobs: QueueJob[];
+  busy: boolean;
+  onSetting: (key: string, value: SettingValue | null) => void;
+  /** Queue the MT run; resolves to its job id, or null when it could not be queued. */
+  onBuild: () => Promise<string | null>;
+  onApply: (run: string, names?: string[]) => void;
+}) {
+  const [made, setMade] = React.useState<MadePlan | null>(null);
+  const [jobId, setJobId] = React.useState<string | null>(null);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const job = jobs.find((j) => j.id === jobId);
+  const running = !!jobId && (!job || ACTIVE.includes(job.status));
+  const finished = job && !ACTIVE.includes(job.status) ? job.status : '';
+
+  // The newest plan: when the tab opens, and again when the run queued here has finished.
+  React.useEffect(() => {
+    let live = true;
+    getMadePlan().then(
+      (next) => { if (live) { setMade(next); setProblem(null); } },
+      (e: Error) => { if (live) setProblem(e.message); },
+    );
+    return () => { live = false; };
+  }, [finished]);
+
+  return (
+    <section className="chain-section">
+      <div className="chain-row">
+        <h4>Make plans with an MT run</h4>
+        <button type="button" className="primary-button sm" disabled={busy || running}
+          onClick={() => void onBuild().then((id) => { if (id) setJobId(id); })}>Make plans</button>
+        {running && <span className="chain-muted" role="status">{job ? `The MT run is ${job.status}.` : 'The MT run is queued.'}</span>}
+      </div>
+      <p className="chain-note">
+        An MT (medium-term) run solves the whole run window once on coarse time steps and reads from it how much of each
+        yearly limit to use by each date, how full each long storage should be, and what they are worth. It uses the run
+        settings of the Run button, with capacities fixed and rolling off. The project changes only when you apply the result.
+      </p>
+      {finished === 'error' && <p className="chain-error" role="alert">The MT run failed: {job?.error ?? 'see the Queue tab.'}</p>}
+      {finished === 'cancelled' && <p className="chain-warning" role="status">The MT run was cancelled.</p>}
+      <SettingsTable specs={specs} stated={stated} onChange={onSetting} />
+      {problem && <p className="chain-error" role="alert">{problem}</p>}
+      {made?.run && (
+        <>
+          <div className="chain-row">
+            <h4>Result of {made.run}</h4>
+            <span className="chain-muted">{made.stepHours} h steps, unit commitment {made.commitment}, {made.runStart?.slice(0, 10)} to {made.runEnd?.slice(0, 10)}</span>
+            {made.paths.length > 0 && (
+              <button type="button" className="primary-button sm" disabled={busy} onClick={() => onApply(made.run as string)}>Apply all</button>
+            )}
+          </div>
+          {made.paths.length > 0 ? (
+            <table className="chain-table">
+              <thead><tr><th>Plan</th><th>Price</th><th>Points</th><th>Last value</th><th /></tr></thead>
+              <tbody>
+                {made.paths.map((p) => (
+                  <tr key={`${p.kind}/${p.name}`}>
+                    <td><strong>{p.name}</strong><br /><span className="chain-muted">{KIND_LABELS[p.kind]}</span></td>
+                    <td>{priceText(p)}</td>
+                    <td title={`${p.firstTime} to ${p.lastTime}`}>{p.points}</td>
+                    <td>{shortNumber(p.lastValue)} {p.unit}</td>
+                    <td className="chain-row-actions">
+                      <button type="button" className="ghost-button sm" disabled={busy} aria-label={`Apply ${p.name}`}
+                        onClick={() => onApply(made.run as string, [p.name])}>Apply</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="chain-note">This run found no limit or long storage to plan.</p>}
+          {made.leftOut.length > 0 && (
+            <details className="chain-note"><summary>{made.leftOut.length} without a plan</summary><ul>{made.leftOut.map((t) => <li key={t}>{t}</li>)}</ul></details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+const shortNumber = (n: number) => String(Number(n.toPrecision(6)));
+const priceText = (p: ChainPath) => {
+  const [low, high] = [shortNumber(p.minPrice), shortNumber(p.maxPrice)];
+  return low === high ? low : `${low} to ${high}`;
+};
+
+export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, buildRunBody, jobs, onQueued }: ChainViewProps) {
   const [saved, setSaved] = usePersistedState<ChainSettings>(CHAIN_SETTINGS_KEY, {});
   const stated = saved && typeof saved === 'object' ? saved : {};
   const [info, setInfo] = React.useState<ChainPathsInfo | null>(null);
@@ -209,6 +306,15 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh }: 
     const full = await getChainPaths({ kind: p.kind, name: p.name });
     setEditing(full.paths[0] ?? null);
   });
+  const build = async (): Promise<string | null> => {
+    let id: string | null = null;
+    await run(async () => {
+      await onSessionSync();
+      id = (await buildChainPaths(buildRunBody(), stated)).id;
+      onQueued();
+    });
+    return id;
+  };
   const setSetting = (key: string, value: SettingValue | null) => {
     const { [key]: _old, ...rest } = stated;
     setSaved(value === null ? rest : { ...rest, [key]: value });
@@ -277,7 +383,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh }: 
                             </td>
                             <td>{priceText(p)}</td>
                             <td title={`${p.firstTime} to ${p.lastTime}`}>{p.points}</td>
-                            <td>{p.lastValue} {p.unit}</td>
+                            <td>{shortNumber(p.lastValue)} {p.unit}</td>
                             <td className="chain-row-actions">
                               <button type="button" className="ghost-button sm" disabled={busy || !!editing} onClick={() => openEditor(p)}>Edit points</button>
                               <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void change(() => deleteChainPath(p.kind, p.name).then(() => ({})))}>Delete</button>
@@ -294,9 +400,12 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh }: 
               ) : (!editing && <p className="chain-note">No plans. Without one, each window gets a share of a yearly limit by its hours.</p>)}
             </section>
 
+            <MtPlan specs={info.settings.filter((s) => s.group === 'mt')} stated={stated} jobs={jobs} busy={busy} onSetting={setSetting}
+              onBuild={build} onApply={(name, names) => void change(() => applyMadePlan(name, names))} />
+
             <section className="chain-section">
-              <h4>Settings</h4>
-              <SettingsTable specs={info.settings} stated={stated} onChange={setSetting} />
+              <h4>How a rolling run follows its plans</h4>
+              <SettingsTable specs={info.settings.filter((s) => s.group !== 'mt')} stated={stated} onChange={setSetting} />
             </section>
           </>
         )}

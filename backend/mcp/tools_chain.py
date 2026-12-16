@@ -4,15 +4,18 @@ Thin wrappers over ``/api/chain/*``; nothing here imports ``backend.app``.
 * ``get_chain_paths``    - read-only: every plan, its follow method, band and prices; the settings; what a plan can name.
 * ``set_chain_path``     - WRITE (cheap): one plan's points, follow method, band or prices.
 * ``delete_chain_path``  - WRITE: remove one plan.
-* ``set_chain_settings`` - WRITE (cheap): the module's method, band, price floor and price cap.
+* ``set_chain_settings`` - WRITE (cheap): the module's method, band, price floor and price cap, and how an MT run makes plans.
+* ``build_chain_paths``  - SOLVE: an MT run, the year solved once on coarse blocks, which makes plans for every limit and long storage.
+* ``get_built_chain_paths`` - read-only: the plans an MT run made, before they are in the project.
+* ``apply_chain_paths``  - WRITE: put those plans into the project.
 """
 from __future__ import annotations
 
 from typing import Any
 
 from .catalogue import declare_areas
-from .server import _RO, _needs_confirm, _preview, get_client, mcp
-from .tools_runspec import _EDIT
+from .server import _RO, _needs_confirm, _preview, get_client, mcp, submit_solve
+from .tools_runspec import _EDIT, _SUBMIT
 
 _WHAT = (
     "A chain path is a plan for a rolling-horizon run, whose windows cannot see the rest of the year: how much of a yearly limit may "
@@ -65,7 +68,8 @@ async def delete_chain_path(kind: str, name: str, confirm: bool = False) -> Any:
 @mcp.tool(annotations=_EDIT, description=(
     "Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target | hard | "
     "price), band (share of the price, 0 to below 1), priceFloor (currency per MWh or tCO2: price of leaving a plan whose price is "
-    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). null returns one to its starting "
+    "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). For build_chain_paths: stepHours (time step of the MT "
+    "run, h), commitment (off | relaxed), minStorageHours (smallest storage that gets a level plan, h at full power). null returns one to its starting "
     "value. On a 60-day test system a band of 0.25 cost 5 to 9 % more and shed load at the tightest CO2 limit; 0.5 stayed under "
     "0.1 %. For one run only: submit_solve options.chainSettings."))
 async def set_chain_settings(values: dict[str, Any], confirm: bool = False) -> Any:
@@ -74,9 +78,49 @@ async def set_chain_settings(values: dict[str, Any], confirm: bool = False) -> A
     return await _post("/api/chain/settings", {"values": values})
 
 
+
+@mcp.tool(annotations=_SUBMIT, description=(
+    "Make chain paths by calculation: an MT (medium-term) run solves the whole run window once on coarse time blocks and turns the use "
+    "of every yearly limit and the level of every long storage into a plan with prices. The result is a stored run; nothing is written "
+    "into the project until apply_chain_paths. Time step, unit commitment and smallest storage come from set_chain_settings; chain_settings "
+    "here overrides them for this run only. Capacities must be fixed. Other run settings are the project's. Next: get_built_chain_paths, "
+    "apply_chain_paths, then a rolling run."))
+async def build_chain_paths(
+    chain_settings: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
+    wait: bool = True, timeout_s: int = 600, confirm: bool = False,
+) -> Any:
+    opts = {**(options or {}), "chainStage": {"kind": "dispatch"}, **({"chainSettings": chain_settings} if chain_settings else {})}
+    out = await submit_solve(scenario=scenario, options=opts, wait=wait, timeout_s=timeout_s, confirm=confirm)
+    if not isinstance(out, dict) or not out.get("runName"):
+        return out
+    return {"status": out["status"], "jobId": out["jobId"], **await get_built_chain_paths(out["runName"])}
+
+
+@mcp.tool(annotations=_RO, description=(
+    "The chain paths (plans) an MT run made, not yet in the project: per limit and storage the price, dates and total, and what got no plan "
+    "and why. run: a History run name from build_chain_paths; without it, the newest MT run. rows=true also returns every point."))
+async def get_built_chain_paths(run: str | None = None, rows: bool = False) -> Any:
+    client = get_client()
+    params = {"session_id": client.session_id, "run": run, "rows": "true" if rows else None}
+    return await client._get("/api/chain/plan", {k: v for k, v in params.items() if v is not None})
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Write the chain paths an MT run made (build_chain_paths) into the project, all of them or only names. A plan of the same name gets the "
+    "new points and keeps its own follow method and band; other plans stay. The next rolling run follows them."))
+async def apply_chain_paths(run: str, names: list[str] | None = None, confirm: bool = False) -> Any:
+    body = {"run": run, "names": names}
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Write the plans of run '{run}' into the project.", await _post("/api/chain/plan/apply", {**body, "apply": False}))
+    return await _post("/api/chain/plan/apply", body)
+
+
 declare_areas({
     "get_chain_paths": "time_ops",
     "set_chain_path": "time_ops",
     "delete_chain_path": "time_ops",
     "set_chain_settings": "time_ops",
+    "build_chain_paths": "time_ops",
+    "get_built_chain_paths": "time_ops",
+    "apply_chain_paths": "time_ops",
 })

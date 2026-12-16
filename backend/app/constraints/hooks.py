@@ -50,12 +50,18 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
     return contribute
 
 
+def _tracks_limits(ctx: mh.RunContext) -> bool:
+    """Whole-run limits become period budgets: in a rolling run, and in the MT run that plans for one, so that both know a
+    limit by the same name."""
+    return bool(getattr(ctx.rolling, "enabled", False)) or bool((ctx.options or {}).get("chainStage"))
+
+
 def _track_energy_totals(ctx: mh.RunContext, constraints: list[dict]) -> frozenset[int]:
     """Rolling horizon: the custom constraints that are plain energy totals (``carrier_max_gen``, ``carrier_min_gen``,
     ``max_load_shed``) become period budgets, so what a window leaves unused carries over, as it does for the same limit
     typed as a budget. Returns their list positions, which :func:`apply_custom_constraints` then skips."""
     n = ctx.network
-    if n is None or not getattr(ctx.rolling, "enabled", False) or period_budgets.refused_modes(ctx):
+    if n is None or not _tracks_limits(ctx) or period_budgets.refused_modes(ctx):
         return frozenset()
     tracked: dict[int, period_budgets.Budget] = {}
     for i, c in enumerate(constraints):
@@ -78,8 +84,9 @@ def _track_energy_totals(ctx: mh.RunContext, constraints: list[dict]) -> frozens
     if tracked:
         key = period_budgets.META_KEY
         n.meta[key] = [*(n.meta.get(key) or []), *(period_budgets.to_meta(b) for b in tracked.values())]
-        ctx.notes.append("Rolling horizon: constraint " + "; ".join(b.label for b in tracked.values())
-                         + " tracked over the windows; what a window leaves unused carries over.")
+        if getattr(ctx.rolling, "enabled", False):
+            ctx.notes.append("Rolling horizon: constraint " + "; ".join(b.label for b in tracked.values())
+                             + " tracked over the windows; what a window leaves unused carries over.")
     return frozenset(tracked)
 
 
@@ -102,7 +109,7 @@ def _route_native(ctx: mh.RunContext) -> None:
         ctx.network,
         candidates,
         ctx.notes,
-        rolling_enabled=bool(getattr(ctx.rolling, "enabled", False)),
+        rolling_enabled=_tracks_limits(ctx),
         stochastic_enabled=bool(getattr(ctx.stochastic, "enabled", False)),
     )
 
@@ -131,8 +138,8 @@ def _carry_whole_run_limits(ctx: mh.RunContext) -> None:
     """Rolling horizon: the model's whole-run limits (CO2 cap, carrier energy limit, e_sum) become budgets tracked window
     by window instead of being applied in full to every window. A build step, so the rolling check that follows sees
     them gone and the period-budgets constraint hook finds them in ``network.meta``."""
-    if ctx.network is not None and bool(getattr(ctx.rolling, "enabled", False)):
-        period_budgets.carry_whole_run_limits(ctx.network, ctx.notes)
+    if ctx.network is not None and _tracks_limits(ctx):
+        period_budgets.carry_whole_run_limits(ctx.network, ctx.notes, rolling=bool(getattr(ctx.rolling, "enabled", False)))
 
 
 mh.register("build_step", "period-budgets-rolling", _carry_whole_run_limits, module=MODULE, order=90)

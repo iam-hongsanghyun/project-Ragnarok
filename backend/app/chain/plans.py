@@ -107,6 +107,25 @@ def edit(
     return [r for r in old if not _is(r, kind, name)] + new
 
 
+def apply_rows(
+    model: dict[str, Any], settings: paths.Settings, rows: list[dict[str, Any]], names: list[str] | None = None,
+) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
+    """``(sheet, plans written)``: the plans in ``rows`` (made by an MT run), all or those in ``names``. A plan already in the
+    sheet gets the new points and keeps its own method and band; other plans stay."""
+    made: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for r in rows:
+        made.setdefault((r["kind"], r["name"]), []).append(r)
+    unknown = sorted(set(names or []) - {name for _, name in made})
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"This run made no plan for {', '.join(unknown)}. It has: {', '.join(n for _, n in made) or 'none'}.")
+    written = [key for key in made if names is None or key[1] in names]
+    sheet = _rows(model)
+    for kind, name in written:
+        points = made[kind, name]
+        sheet = edit({paths.SHEET: sheet}, settings, kind=kind, name=name, rows=points, unit=points[0]["unit"])
+    return sheet, written
+
+
 def remove(model: dict[str, Any], *, kind: str, name: str) -> list[dict[str, Any]]:
     """The sheet without one plan (404 when there is none)."""
     old = _rows(model)

@@ -31,6 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one
 
 
 SPECS: tuple[Spec, ...] = (
@@ -52,6 +53,17 @@ SPECS: tuple[Spec, ...] = (
          "Prices are capped at this share of what avoided load shedding is worth. Below 1, so that following a plan is never worth "
          "shedding load.",
          high=1.0),
+    Spec("stepHours", "step_hours", "h", "Time step of the MT run",
+         "The year is solved once on blocks of this length, each with the mean of its hours. Longer = faster and coarser. A step "
+         "not longer than the model's own leaves the snapshots as they are.",
+         low=0.25, group="mt"),
+    Spec("commitment", "commitment", "", "Unit commitment in the MT run",
+         "off: units run anywhere between 0 and full load, without start-up costs. relaxed: the on/off decisions of the model as "
+         "shares between 0 and 1. Both stay linear, so every limit has a price.",
+         choices=("off", "relaxed"), group="mt"),
+    Spec("minStorageHours", "min_storage_hours", "h at full power", "Smallest storage that gets a level plan",
+         "Storage that empties faster is left to the look-ahead of the rolling run. Storage units with natural inflow always get a "
+         "plan.", group="mt"),
 )
 BY_KEY = {s.key: s for s in SPECS}
 
@@ -127,6 +139,6 @@ def table(values: dict[str, Any]) -> list[dict[str, Any]]:
     start, full = with_starting_values({}), with_starting_values(values)
     return [{
         "key": s.key, "label": s.label, "value": full[s.key], "startingValue": start[s.key], "isSet": s.key in values,
-        "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices),
+        "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices), "group": s.group,
         "min": None if s.choices else s.low, "below": None if s.choices or math.isinf(s.high) else s.high,
     } for s in SPECS]

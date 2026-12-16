@@ -5,12 +5,14 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as api from 'lib/api/chain';
 import { ChainView } from './ChainView';
+import type { QueueJob } from 'lib/types';
 import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
 
 jest.mock('lib/api/chain', () => {
   // A mock factory may not use the imported `jest`.
   const { jest: j } = require('@jest/globals');
-  return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn() };
+  return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
+    buildChainPaths: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -20,11 +22,13 @@ const plan: api.ChainPath = {
 };
 const band: api.ChainSetting = {
   key: 'band', label: 'Price band of target', value: 0.25, startingValue: 0.25, isSet: false, unit: 'share of the price', meaning: 'm',
-  effect: '5 to 9 % dearer', choices: [], min: 0, below: 1,
+  effect: '5 to 9 % dearer', choices: [], min: 0, below: 1, group: 'follow',
 };
+const step: api.ChainSetting = { ...band, key: 'stepHours', label: 'Time step of the MT run', value: 3, startingValue: 3, unit: 'h', effect: '', min: 0.25, below: null, group: 'mt' };
+const made: api.MadePlan = { run: 'mt-1', paths: [{ ...plan, minPrice: 20.00000001, maxPrice: 20 }], leftOut: ['bat: holds 4 h'], stepHours: 6, commitment: 'off', runStart: '2030-01-01T00:00:00', runEnd: '2031-01-01T00:00:00' };
 const method: api.ChainSetting = { ...band, key: 'method', label: 'Method', value: 'target', startingValue: 'target', effect: '', choices: ['target', 'hard', 'price'], min: null, below: null };
 const info = (patch: Partial<api.ChainPathsInfo> = {}): api.ChainPathsInfo => ({
-  paths: [plan], problem: null, settings: [method, band], methods: ['target', 'hard', 'price'],
+  paths: [plan], problem: null, settings: [method, band, step], methods: ['target', 'hard', 'price'],
   canFollow: { yearly_limits: [{ name: 'co2', unit: 'tCO2', source: 'global_constraints', total: 900 }], storage_level: [] }, rolling: true, ...patch,
 });
 
@@ -33,8 +37,12 @@ const calls: string[] = [];
 const sync = async () => { calls.push('sync'); };
 const refresh = async () => { calls.push('refresh'); };
 const model = {};
+const body = { scenario: { carbonPrice: 5 }, options: { snapshotStart: 0 } };
+const view = (jobs: QueueJob[] = []) => (
+  <ChainView model={model} hasModel onSessionSync={sync} onSessionRefresh={refresh} buildRunBody={() => body} jobs={jobs} onQueued={() => { calls.push('queued'); }} />
+);
 const show = async () => {
-  mounted = await mount(<ChainView model={model} hasModel onSessionSync={sync} onSessionRefresh={refresh} />);
+  mounted = await mount(view());
   return mounted.container;
 };
 const field = (root: HTMLElement, label: string) => root.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
@@ -50,6 +58,9 @@ beforeEach(() => {
   mocked.getChainPaths.mockResolvedValue(info());
   mocked.setChainPath.mockResolvedValue({ path: plan, warning: null });
   mocked.deleteChainPath.mockResolvedValue({ rowsLeft: 0 });
+  mocked.getMadePlan.mockResolvedValue({ run: null, paths: [], leftOut: [] });
+  mocked.buildChainPaths.mockResolvedValue({ id: 'j1', position: 1 });
+  mocked.applyMadePlan.mockResolvedValue({ paths: [], warning: null });
 });
 afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllMocks(); });
 
@@ -122,6 +133,46 @@ describe('plans', () => {
     await click(button(root, 'Delete'));
     expect(mocked.deleteChainPath).toHaveBeenCalledWith('yearly_limits', 'co2');
     expect(root.textContent).toContain('no plan');
+  });
+});
+
+describe('an MT run', () => {
+  const job = (status: QueueJob['status'], error?: string): QueueJob => ({ id: 'j1', label: 'MT plan', status, submittedAt: '', error });
+
+  it('is queued with the run settings and its own, and its plans are read when it is done, then applied', async () => {
+    const root = await show();
+    await enter(field(root, 'Time step of the MT run'), '6');
+    calls.length = 0;
+    await click(button(root, 'Make plans'));
+    expect(mocked.buildChainPaths).toHaveBeenCalledWith(body, { stepHours: 6 });
+    expect(calls).toEqual(['sync', 'queued']);
+    expect(button(root, 'Make plans')?.disabled).toBe(true);
+    await mounted?.rerender(view([job('running')]));
+    expect(root.textContent).toContain('The MT run is running.');
+
+    mocked.getMadePlan.mockResolvedValue(made);
+    await mounted?.rerender(view([job('done')]));
+    expect(root.textContent).toContain('Result of mt-1');
+    expect(root.textContent).toContain('1 without a plan');
+    expect(button(root, 'Make plans')?.disabled).toBe(false);
+    expect(mocked.applyMadePlan).not.toHaveBeenCalled();
+    calls.length = 0;
+    await click(button(root, 'Apply all'));
+    expect(mocked.applyMadePlan).toHaveBeenLastCalledWith('mt-1', undefined);
+    expect(calls).toEqual(['sync', 'refresh']);
+    await click(root.querySelector('[aria-label="Apply co2"]'));
+    expect(mocked.applyMadePlan).toHaveBeenLastCalledWith('mt-1', ['co2']);
+  });
+
+  it('shows why it was refused or failed', async () => {
+    mocked.buildChainPaths.mockRejectedValueOnce(new Error('capacities must be fixed'));
+    const root = await show();
+    await click(button(root, 'Make plans'));
+    expect(root.textContent).toContain('capacities must be fixed');
+    expect(button(root, 'Make plans')?.disabled).toBe(false);
+    await click(button(root, 'Make plans'));
+    await mounted?.rerender(view([job('error', 'infeasible')]));
+    expect(root.textContent).toContain('The MT run failed: infeasible');
   });
 });
 

@@ -327,6 +327,8 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         "windowCount": rolling_meta.get("windowCount") if rolling_meta else None,
         "totalDemandMwh": _total_demand_mwh(model),
         "tags": _nonstandard_tags(scenario, options, result),
+        # An MT run of the Chain module: it carries the plans a rolling run can follow.
+        **({"chainStage": options["chainStage"].get("kind")} if isinstance(options.get("chainStage"), dict) else {}),
         # What the Queue's time estimate compares runs by (run_estimate.run_profile).
         **({"solveProfile": bundle["solveProfile"]} if bundle.get("solveProfile") else {}),
     }
