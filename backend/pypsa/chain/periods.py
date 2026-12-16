@@ -15,6 +15,14 @@ Algorithm:
 The parts always add up to :math:`B`. With ``<=`` each year gets what LT used, and what LT left over goes to the periods by their years: a period in
 which LT used nothing must not end with a limit of 0 while there is room. With ``>=`` no year has to do more than LT did.
 
+**Passing on what is left** (setting ``carryLimits``). After ST of period :math:`p`, for a ``<=`` limit over all periods:
+
+    $$ R_p = (L_p - u_p)\,y_p, \qquad L_q \leftarrow L_q + \frac{R_p}{\sum_{r>p} y_r} \quad (q > p) $$
+    ASCII: R[p] = (L[p] - u[p]) * y[p]; L[q] += R[p] / sum(y[r] for r > p), for every later q
+
+    :math:`u_p`: what ST used in the single year (MWh or tCO2 per year), :math:`R_p`: what all years of ``p`` leave unused (MWh or tCO2), below 0 when
+    ST used more. In totals this is the rule above: the rest goes to the later periods by their years, so the parts still add up to :math:`B`.
+
 **Cost.**
     $$ C = \sum_p \omega_p\,(I_p + C_p) $$
     ASCII: C = sum(w[p] * (I[p] + C[p]))
@@ -38,6 +46,10 @@ from ..utils.coerce import number
 NOMINAL = {
     "generators": "p_nom", "links": "p_nom", "processes": "p_nom", "storage_units": "p_nom", "stores": "e_nom", "lines": "s_nom", "transformers": "s_nom",
 }
+#: storage -> the column of its level before the first snapshot (MWh)
+START_LEVEL = {"storage_units": "state_of_charge_initial", "stores": "e_initial"}
+#: What is left of a limit counts as solver noise below this share of the limit.
+_NOISE = 1e-6
 #: storage -> the flag that starts every period at the stated level
 _START = {"storage_units": "state_of_charge_initial_per_period", "stores": "e_initial_per_period"}
 
@@ -83,10 +95,10 @@ def _rows_of(rows: list[dict[str, Any]], period: int) -> list[dict[str, Any]]:
     return [{k: v for k, v in r.items() if k != "period"} for r in rows if r.get("period") not in (None, "") and int(number(r["period"])) == period]
 
 
-def for_lt(model: dict[str, Any]) -> dict[str, Any]:
+def for_lt(model: dict[str, Any], *, carry_storage: bool = False) -> dict[str, Any]:
     """LT's model: every storage starts each period at its stated level, as the single years do. PyPSA would carry the level of one period into
-    the next, and LT's cost would then not be a lower bound for the years solved apart."""
-    return {**model, **{sheet: [{**r, flag: True} for r in model[sheet]] for sheet, flag in _START.items() if model.get(sheet)}}
+    the next, and LT's cost would then not be a lower bound for the years solved apart. With ``carry_storage`` the years carry it, so LT does too."""
+    return {**model, **{sheet: [{**r, flag: not carry_storage} for r in model[sheet]] for sheet, flag in _START.items() if model.get(sheet)}}
 
 
 def split(limit: float, used: dict[int, float], years: dict[int, float], sense: str) -> dict[int, float]:
@@ -106,6 +118,26 @@ def split(limit: float, used: dict[int, float], years: dict[int, float], sense: 
     return {p: limit * u / total for p, u in used.items()}
 
 
+def carry(period: int, used: float, parts: dict[int, float], years: dict[int, float]) -> tuple[float, dict[int, float]]:
+    """What ``period`` leaves unused of a ``<=`` limit over all periods, passed on to the later ones; the module docstring has the rule.
+
+    Args:
+        period: the period that ST has solved.
+        used: what ST used in its single year (MWh or tCO2 per year).
+        parts: limit of the single year of this period and of every later one (same unit).
+        years: how many years each of these periods stands for.
+
+    Returns:
+        ``(what all years of the period leave, the limits of the later single years)``; 0 and the same limits when the rest is solver noise.
+    """
+    later = {p: part * years[p] for p, part in parts.items() if p != period}
+    rest = (parts[period] - used) * years[period]
+    if not later or abs(rest) <= _NOISE * max(abs(parts[period]) * years[period], *map(abs, later.values())):
+        return 0.0, {p: parts[p] for p in later}
+    new = split(math.fsum(later.values()) + rest, later, {p: years[p] for p in later}, "<=")
+    return rest, {p: total / years[p] for p, total in new.items()}
+
+
 def use_by_period(n: Any, factors: pd.Series) -> dict[int, float]:
     """What the generators of ``factors`` (unit of the limit per MWh) used in one year of each period of the solved network."""
     power = n.generators_t.p.reindex(columns=factors.index).fillna(0.0)
@@ -123,7 +155,7 @@ def inactive(n: Any, period: int) -> list[list[str]]:
 
 
 def single_year(model: dict[str, Any], period: int, *, gone: list[list[str]], limits: dict[str, float], energy: dict[str, dict[str, float]],
-                is_series: Any) -> dict[str, Any]:
+                is_series: Any, start: dict[str, dict[str, float]] | None = None) -> dict[str, Any]:
     """The model of one period as an ordinary single-year model; the input is not changed.
 
     An asset that does not exist in the period keeps its row, so that everything that names it still finds it, but has no capacity, is not active and
@@ -136,6 +168,7 @@ def single_year(model: dict[str, Any], period: int, *, gone: list[list[str]], li
         limits: global constraint -> its limit in this year (MWh or tCO2).
         energy: generator -> ``{e_sum_max / e_sum_min: MWh}`` in this year, where the row states one.
         is_series: ``is_series(sheet name)``: whether a sheet has one row per snapshot.
+        start: sheet -> storage -> its level before the first snapshot (MWh), where the period before hands one over.
     """
     out = {sheet: _rows_of(rows, period) if rows and (sheet == "snapshots" or is_series(sheet)) else rows for sheet, rows in model.items()}
     absent = {(sheet, name) for sheet, name in gone}
@@ -147,6 +180,8 @@ def single_year(model: dict[str, Any], period: int, *, gone: list[list[str]], li
             ]
     if energy:
         out["generators"] = [{**r, **energy.get(str(r.get("name")), {})} for r in out["generators"]]
+    for sheet, levels in (start or {}).items():
+        out[sheet] = [{**r, START_LEVEL[sheet]: levels[str(r.get("name"))]} if str(r.get("name")) in levels else r for r in out[sheet]]
     if out.get("global_constraints"):
         kept = []
         for r in out["global_constraints"]:

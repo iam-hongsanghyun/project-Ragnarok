@@ -18,6 +18,7 @@ from backend.pypsa.rolling import operating_cost_range
 
 from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run
     adequacy_loop,
+    pathway,
     runner,
     stages,
 )
@@ -92,3 +93,4 @@ mh.register("submit", "chain-settings", chain_settings.freeze, module=MODULE, or
 mh.register("guard", "chain-paths-guard", _guard, module=MODULE, order=32)
 mh.register("constraints", "chain-paths", _prepare, module=MODULE, order=37)
 mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90, payload_keys=(paths.FOLLOW_KEY,))
+mh.register("post_solve", "chain-hand-over", pathway.use_and_levels, module=MODULE, order=92, payload_keys=(pathway.HAND_OVER,))

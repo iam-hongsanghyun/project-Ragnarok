@@ -1180,8 +1180,8 @@ What differs from §2.2 and the table below, or was left open there:
 
 Built as: `backend/pypsa/chain/periods.py` (the rules below), `backend/app/chain/pathway.py` (checks, what LT hands to each period), `runner.py` (PASA,
 MT and ST once per period), `report.py` (the periods and their total). A run with
-`pathwayConfig` on takes this route, also with one period; any other run is as before. There is no new setting: weights and years are those of
-the pathway. Tests: `test_chain_periods.py`.
+`pathwayConfig` on takes this route, also with one period; any other run is as before. Weights and years are those of
+the pathway; the only settings of its own are `carryLimits` and `carryStorage` (U6 below). Tests: `test_chain_periods.py`.
 
 $$ C = \sum_p \omega_p (I_p + C_{ST,p}), \qquad L_p = B_p / y_p, \qquad \sum_p B_p = B $$
 
@@ -1214,6 +1214,19 @@ What the text below left open:
   it starts waiting runs, and takes them back as periods finish. With the setting at 1 the periods run one after the other in the one process. Each period
   uses the cores a run of the Queue gets. The result is the sequential one, and the Queue and MCP `get_queue` (`progress.parts`) show every period.
 - A period that fails does not stop the others, in either mode. The chain then ends as failed and names the period; the solved ones are in History.
+- **Handing over from one period to the next (U6)**: two chain settings, both `off` at the start (group `periods`). With either on, the periods run one
+  after the other whatever the Queue's setting says, and the chain stops at the first that fails (or whose ST stops in a window) and names it and the
+  periods that were not solved. A run note says what each period got; the numbers are in `chainRun.received` and, at the giving period, in
+  `result.chainHandOver`. With both off nothing changes.
+  - `carryLimits`: for each `<=` limit over all periods, $R_p = (L_p - u_p)\,y_p$ and $L_q \leftarrow L_q + R_p / \sum_{r>p} y_r$ for every later $q$
+    (ASCII: `R[p] = (L[p] - u[p]) * y[p]; L[q] += R[p] / sum(y[r] for r > p)`), $u_p$ being what ST used in the single year. This is the leftover rule
+    of the division, so the parts still add up to $B$. Overuse gives $R_p < 0$. `e_sum_max` goes the same way with 1 for every $y$, over the periods
+    in which the generator exists. A limit with an `investment_period`, `>=` and `==` are never passed on. A rest below a millionth of the limit is solver noise.
+  - `carryStorage`: the level after the last snapshot of ST becomes `state_of_charge_initial` / `e_initial` of the next period, for assets that exist in
+    both. Only for periods that are consecutive years. LT then carries the levels too, so its cost stays a lower bound. MT and ST of one year do not know
+    the next, so a storage may end its year empty; the end-of-run level target of the rolling settings acts on storages without a plan only.
+  - With outage samples, what is handed over is that of the sample the stored ST run shows. *Run ST again* solves its period with what it got then; the
+    later periods do not change.
 - Measured on S over two periods (`pathway_s`): 30 days each, 2030 (weight 1, 10 years) and 2040 (weight 0.6, 5 years, load 1.3 times), gas, wind and
   battery free in each period, 1.8 Mt CO2 over both, coal 120,000 MWh a year in 2030 and 80,000 in 2040. Every limit binds. Against one hourly solve of
   both periods, $C^{*}$ = 33,335,961, with MT at 3 h and `target`:

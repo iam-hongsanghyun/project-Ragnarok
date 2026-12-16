@@ -33,8 +33,8 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. */
-  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt' | 'outages' | 'loop';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. `periods`: what an investment period hands to the next. */
+  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt' | 'outages' | 'loop' | 'periods';
   /** Only whole numbers. */
   whole?: boolean;
 }

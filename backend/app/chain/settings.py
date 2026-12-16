@@ -31,7 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "loop": LT builds until PASA measures the target
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "loop": LT builds until PASA measures the target; "periods": what an investment period hands to the next
     whole: bool = False  # only whole numbers
 
 
@@ -125,6 +125,16 @@ SPECS: tuple[Spec, ...] = (
     Spec("creditSteps", "credit_steps", "halvings", "Search steps for one capacity credit",
          "The credit of wind, solar and storage units is searched by halving a range. Each step halves the error and measures LOLE once more: 10 steps "
          "find the credit to a thousandth.", low=1.0, group="loop", whole=True),
+    Spec("carryLimits", "carry_limits", "", "Pass unused limits to later periods",
+         "off: what a period leaves unused of its part of a <= limit over all periods is lost. on: it is added to the parts of the later periods, "
+         "divided by their years; a period that used more than its part leaves them less. A limit stated for one period is never passed on. The "
+         "periods then run one after the other, and one that fails ends the chain.",
+         choices=("off", "on"), group="periods"),
+    Spec("carryStorage", "carry_storage", "", "Pass storage levels to the next period",
+         "off: every storage starts each period at the level the model states. on: it starts at the level it had at the end of the period before, in LT "
+         "too, if it exists in both. This only makes sense when the periods are consecutive years. MT and ST of a year do not know the next one, so a "
+         "storage may end its year empty. The periods then run one after the other, and one that fails ends the chain.",
+         choices=("off", "on"), group="periods"),
 )
 BY_KEY = {s.key: s for s in SPECS}
 

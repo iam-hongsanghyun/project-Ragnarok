@@ -1,4 +1,5 @@
-"""A chain over several investment periods: what is checked before it runs, and what LT, or the model itself without an LT stage, hands to each period.
+"""A chain over several investment periods: what is checked before it runs, what LT, or the model itself without an LT stage, hands to each period, and what
+one period hands to the next (settings ``carryLimits`` and ``carryStorage``).
 
 The rules are in :mod:`backend.pypsa.chain.periods`; :mod:`.runner` solves the periods, side by side when the Queue allows it.
 """
@@ -16,6 +17,7 @@ from backend.app.timeseries import is_series_sheet_name
 from backend.pypsa.chain import paths, periods
 from backend.pypsa.network import build_components
 from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.rolling import _energy_stores
 from backend.pypsa.utils.coerce import number
 
 from . import plans
@@ -24,6 +26,8 @@ from . import settings as chain_settings
 #: Global constraints on what is used over the time they cover. PyPSA multiplies the use by the period's years.
 _USE = ("primary_energy", "operational_limit")
 
+#: Result key of an ST run: what it leaves for the next period (:func:`use_and_levels`).
+HAND_OVER = "chainHandOver"
 #: What the result says of a chain without an LT stage.
 BY_YEARS = "There is no LT stage, so limits over all periods were divided by years, and the capacities are those of the model."
 
@@ -154,6 +158,85 @@ def _energy(n: Any, years: dict[int, float], absent: dict[int, set[tuple[str, st
     return out
 
 
+def carries(settings: paths.Settings) -> bool:
+    """Whether a period hands something to the next, so that the periods must be solved in order."""
+    return "on" in (settings.carry_limits, settings.carry_storage)
+
+
+def use_and_levels(ctx: Any) -> dict[str, Any]:
+    """Post-solve hook of the ST run of a period that may hand something over: ``{limits: [{source, name, used}], storage: [{sheet, name, level, unit}]}``.
+
+    ``used``: what the year used of each ``<=`` limit (MWh or tCO2). ``level``: the energy in each storage after the last snapshot (MWh)."""
+    chain, n = ctx.options.get("chainRun") or {}, ctx.network
+    if n is None or not (isinstance(chain, dict) and chain.get("period") and carries(chain_settings.of_run(ctx.options))):
+        return {}
+    hours = n.snapshot_weightings["generators"]
+    limits = []
+    for b in (ctx.state.get(period_budgets.STATE_BUDGETS) or {}).values():
+        if b.source in ("global_constraints", "generators") and b.sense == "<=":
+            factors = period_budgets.budget_factors(n, b)
+            used = float((n.generators_t.p.reindex(columns=factors.index).fillna(0.0) * factors).sum(axis=1) @ hours)
+            limits.append({"source": b.source, "name": b.name if b.source == "global_constraints" else b.generators[0], "used": used,
+                           "unit": "tCO2" if b.measure == "emissions" else "MWh"})
+    energy = set(_energy_stores(n).index)
+    storage = [
+        {"sheet": sheet, "name": str(name), "level": float(level), "unit": "MWh" if sheet == "storage_units" or name in energy else "units of the store"}
+        for sheet, levels in (("storage_units", n.storage_units_t.state_of_charge), ("stores", n.stores_t.e)) if len(levels)
+        for name, level in levels.iloc[-1].items() if bool(n.components[sheet].static.at[name, "active"])
+    ]
+    return {HAND_OVER: {"limits": limits, "storage": storage}}
+
+
+def pass_on(model: dict[str, Any], given: list[dict[str, Any]], i: int, result: dict[str, Any], settings: paths.Settings) -> None:
+    """Change the later entries of ``given`` (:func:`hand_off`) by what the ST ``result`` of period ``i`` leaves.
+
+    The next period gets ``received``: ``{period, limits: [{name, amount, unit}], storage: [{name, level, unit}]}`` with ``amount`` for all later years
+    together, and ``None`` in the place of a list whose setting is off.
+    """
+    year, later = given[i], given[i + 1:]
+    left = result.get(HAND_OVER)
+    if left is None:
+        raise RuntimeError(f"ST {year['period']}: the solver backend of this run does not report what the next period needs. Switch carryLimits and carryStorage off")
+    received: dict[str, Any] = {"period": year["period"], "limits": None, "storage": None}
+    if settings.carry_limits == "on":
+        one_period = {str(r.get("name")) for r in model.get("global_constraints") or [] if number(r.get("investment_period"), None) is not None}
+        received["limits"] = []
+        for row in left["limits"]:
+            name, unit = row["name"], row["source"] == "generators"
+            # e_sum_max adds up one year of every period, without its years
+            places = {g["period"]: g["energy"].get(name, {}) if unit else g["limits"] for g in (year, *later)}
+            key = "e_sum_max" if unit else name
+            parts = {p: place[key] for p, place in places.items() if key in place}
+            if year["period"] not in parts or len(parts) < 2 or (not unit and name in one_period):
+                continue
+            rest, new = periods.carry(year["period"], row["used"], parts, {g["period"]: 1.0 if unit else g["years"] for g in given})
+            for p, part in new.items():
+                places[p][key] = part
+            received["limits"].append({"name": f"{name}-e_sum_max" if unit else name, "amount": rest, "unit": row["unit"]})
+    if settings.carry_storage == "on" and later:
+        absent = {(s, name) for s, name in later[0]["gone"]}
+        rows = [s for s in left["storage"] if (s["sheet"], s["name"]) not in absent]
+        later[0]["start"] = {sheet: {s["name"]: s["level"] for s in rows if s["sheet"] == sheet} for sheet in {s["sheet"] for s in rows}}
+        received["storage"] = [{k: s[k] for k in ("name", "level", "unit")} for s in rows]
+    if later:
+        later[0]["received"] = received
+
+
+def hand_over_note(settings: paths.Settings, received: dict[str, Any] | None) -> str:
+    """The run note of one period: what it got from the one before."""
+    on = [key for key, value in (("carryLimits", settings.carry_limits), ("carryStorage", settings.carry_storage)) if value == "on"]
+    text = f"Chain: the investment periods were solved one after the other, whatever the parallel-runs setting says, because {' and '.join(on)} is on."
+    if received is None:
+        return text + " This is the first one, so it got nothing from a period before it."
+    if received["limits"] is not None:
+        moved = [f"{r['name']} {r['amount']:+.6g} {r['unit']}" for r in received["limits"]]
+        text += f" Left by {received['period']} for all later years together: {', '.join(moved) or 'no limit over all periods'}."
+    if received["storage"] is not None:
+        levels = [f"{r['name']} {r['level']:.6g} {r['unit']}" for r in received["storage"]]
+        text += f" Storage levels at the end of {received['period']}, where this period starts: {', '.join(levels) or 'no storage exists in both'}."
+    return text
+
+
 def plans_left_out(model: dict[str, Any], found: list[int]) -> list[str]:
     """The project's own plans that no period of the pathway follows, as text. ``found``: its periods."""
     names = dict.fromkeys((paths.period_of(r), plans.key(r)[1]) for r in model.get(paths.SHEET) or [] if any(plans.key(r)))
@@ -169,7 +252,7 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
     year = int(given["period"])
     one = periods.single_year(
         {k: v for k, v in model.items() if k not in (paths.SHEET, annual_budgets.SHEET)}, year, gone=given["gone"], limits=given["limits"], energy=given["energy"],
-        is_series=is_series_sheet_name,
+        is_series=is_series_sheet_name, start=given.get("start"),
     )
     if own := paths.rows_of_period(model, year):
         one[paths.SHEET] = own

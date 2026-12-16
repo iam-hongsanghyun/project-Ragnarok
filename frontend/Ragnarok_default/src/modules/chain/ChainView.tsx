@@ -844,6 +844,12 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
               <SettingsTable specs={info.settings.filter((s) => s.group === 'lt')} stated={stated} onChange={setSetting} />
             </section>
 
+            <section className="chain-section">
+              <h4>What an investment period hands to the next</h4>
+              <p className="chain-note">Used only by a run with a multi-year pathway.</p>
+              <SettingsTable specs={info.settings.filter((s) => s.group === 'periods')} stated={stated} onChange={setSetting} />
+            </section>
+
             <Maintenance version={info} values={stated} busy={busy} sync={onSessionSync}
               settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'pasa')} stated={stated} onChange={setSetting} />}
               onApply={() => change(() => placeMaintenance(stated).then(() => ({})))}

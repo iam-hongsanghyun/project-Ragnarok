@@ -195,7 +195,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     years = bool(periods.of(options))
     if lt:
         if years:
-            model, options = periods.with_period_column(periods.for_lt(model), options)
+            model, options = periods.with_period_column(periods.for_lt(model, carry_storage=s.carry_storage == "on"), options)
             times = pd.DatetimeIndex(parse_snapshot_labels([str(r.get("snapshot")) for r in model["snapshots"]]))
         elif not capacities.free(model):
             raise _bad("no asset is extendable, so LT has nothing to choose.")
