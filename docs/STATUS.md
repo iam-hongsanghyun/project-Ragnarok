@@ -1,7 +1,7 @@
 # Ragnarok 작업 현황과 할 일
 
 갱신: 2026-12-17. 관리: Ragnarok Central 세션.
-설계 문서: [optimisation-chain.md](optimisation-chain.md) (체인 단계는 5절).
+설계 문서: [optimisation-chain.md](optimisation-chain.md) (체인 단계는 5절). PLEXOS와의 기능 차이 목록: [plexos-gap.md](plexos-gap.md).
 
 ## 1. 현재 상태
 
