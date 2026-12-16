@@ -10,6 +10,9 @@ from fastapi import HTTPException
 from .utils.coerce import number
 from .utils.shedding import shedding_mask
 
+#: Length of a window (snapshots) when the run states none.
+WINDOW_SNAPSHOTS = 168
+
 
 @dataclass
 class RollingHorizonConfig:
@@ -45,7 +48,7 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
         raise HTTPException(status_code=400, detail="rollingConfig.horizonHours must be > 0.")
     if o_hours is not None and (o_hours < 0 or (h_hours is not None and o_hours >= h_hours)):
         raise HTTPException(status_code=400, detail="rollingConfig.overlapHours must satisfy 0 <= overlap < horizon.")
-    horizon = max(1, int(number(raw.get("horizonSnapshots"), 168)))
+    horizon = max(1, int(number(raw.get("horizonSnapshots"), WINDOW_SNAPSHOTS)))
     overlap = max(0, int(number(raw.get("overlapSnapshots"), 24)))
     if h_hours is not None:  # provisional counts at a 1 h step; resolve_rolling redoes them with the run's weights
         horizon = max(1, math.ceil(h_hours - 1e-9))

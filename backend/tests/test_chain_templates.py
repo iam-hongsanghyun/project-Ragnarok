@@ -9,7 +9,8 @@ from typing import Any
 import pytest
 
 from backend.app import events_bus, model_store, module_hooks
-from backend.app.chain import definition, templates
+from backend.app.chain import definition, stages, templates
+from backend.pypsa import rolling
 from backend.tests.test_chain_paths import SCENARIO, _model
 from backend.tests.test_chain_run import BASE, client, store  # noqa: F401 - fixture
 
@@ -71,3 +72,9 @@ def test_templates_and_problems_over_http_and_mcp(store: Path, monkeypatch: pyte
     assert client.get("/api/chain").json()["problems"] == tried["problems"]
     preview = client.post("/api/chain/preview", json={"options": BASE}).json()
     assert not preview["canRun"] and preview["problems"] == tried["problems"]
+
+
+def test_windows_that_are_not_stated_are_those_the_solver_uses() -> None:
+    cfg = rolling.parse_rolling_config({"enabled": True})
+    assert f"windows of {cfg.horizon_snapshots} snapshots" in definition.about(definition.standard(), {}, 0.25, "target")
+    assert stages._window_hours({}, 2.0) == 2.0 * cfg.horizon_snapshots

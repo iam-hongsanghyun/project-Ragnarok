@@ -29,6 +29,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.pypsa.chain.paths import LIMIT, METHODS, STORAGE
+from backend.pypsa.rolling import WINDOW_SNAPSHOTS
 
 from . import settings as chain_settings
 from .settings import BY_KEY, SPECS, Spec
@@ -294,7 +295,7 @@ def about(definition: dict[str, Any], rolling: dict[str, Any], band: float, meth
     elif rolling.get("horizonHours") not in (None, ""):
         windows = f"{float(rolling['horizonHours']):g} h windows, {float(rolling.get('overlapHours') or 0.0):g} h look-ahead"
     else:
-        windows = f"windows of {rolling.get('horizonSnapshots')} snapshots, {rolling.get('overlapSnapshots') or 0} look-ahead"
+        windows = f"windows of {rolling.get('horizonSnapshots') or WINDOW_SNAPSHOTS} snapshots, {rolling.get('overlapSnapshots') or 0} look-ahead"
     how = []
     for link in plan_links(definition):
         used = link.get("method", method)

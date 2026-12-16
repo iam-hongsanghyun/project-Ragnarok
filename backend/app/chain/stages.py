@@ -29,7 +29,7 @@ from backend.pypsa.chain import handoff, periods
 from backend.pypsa.chain.paths import SHEET
 from backend.pypsa.network import time_units
 from backend.pypsa.network.snapshots import parse_snapshot_labels
-from backend.pypsa.rolling import _energy_stores
+from backend.pypsa.rolling import WINDOW_SNAPSHOTS, _energy_stores
 from backend.pypsa.utils.shedding import shedding_names
 
 from . import capacities, maintenance, pathway
@@ -102,7 +102,7 @@ def _window_hours(options: dict[str, Any], step: float) -> float:
         return 24.0 * (31 + float(raw.get("lookaheadDays") or 0.0))
     if raw.get("horizonHours") not in (None, ""):
         return float(raw["horizonHours"])
-    return float(raw.get("horizonSnapshots") or 0.0) * step
+    return float(raw.get("horizonSnapshots") or WINDOW_SNAPSHOTS) * step
 
 
 def loosen(model: dict[str, Any], k: float) -> dict[str, Any]:
