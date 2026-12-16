@@ -128,10 +128,11 @@ def test_strategic_respects_two_sided_demand_curve() -> None:
 def test_strategy_config_preserves_base_bid_overrides() -> None:
     cfg = _strategy_config(
         {"voll": 3000, "bids": {"other_unit": 55.0}},
-        "markup", 5.0, ["u1"], {"u1": 10.0}, {"u1": 100.0},
+        "markup", 5.0, ["u1"], {"u1": 100.0},
     )
-    # The user's own bid override survives; the owner's strategic bid is added.
-    assert cfg["bids"] == {"other_unit": 55.0, "u1": 15.0}
+    # The user's own bid override survives; the owner's markup is added.
+    assert cfg["bids"] == {"other_unit": 55.0}
+    assert cfg["markups"] == {"u1": 5.0}
     assert cfg["voll"] == 3000
 
 
