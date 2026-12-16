@@ -1,0 +1,218 @@
+"""MT and ST in one run (models A and B of test_chain_paths): the same result as the two runs with Apply in between."""
+from __future__ import annotations
+
+import asyncio
+import json
+import queue
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from backend.app import (
+    main,
+    model_store,
+    module_hooks,
+    run_store,
+    session_store,
+    solve_progress,
+)
+from backend.app.chain import definition, plans, settings
+from backend.app.main import RunPayload, _resolve_payload_model, app
+from backend.pypsa.chain import paths
+from backend.pypsa.results import run_pypsa
+from backend.tests.test_chain_paths import SCENARIO, _cost, _limit_plan, _model, _run
+from backend.tests.test_chain_stages import ROLLING, STEP4, _mt
+
+client = TestClient(app)
+BASE = {"snapshotStart": 0, "snapshotCount": 200, "snapshotWeight": 1.0, "enableLoadShedding": False, **ROLLING, "chainSettings": STEP4}
+
+
+def _chain(st: dict[str, Any] | None = None, *links: dict[str, Any]) -> dict[str, Any]:
+    out = definition.standard()
+    out["stages"][1]["settings"] = st or {}
+    if links:
+        out["links"] = [{"from": "mt", "to": "st", **link} for link in links]
+    return out
+
+
+@pytest.fixture
+def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
+    monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
+    return tmp_path
+
+
+def _work(folder: Path, model: dict[str, Any], chain: Any = True, **options: Any) -> tuple[str, dict[str, Any]]:
+    """Submit and let the queue's own worker run it, in this process. ``(signal, outcome.json)``."""
+    data = module_hooks.run_submit({"model": model, "scenario": dict(SCENARIO), "options": {**BASE, "chainRun": chain, **options}})
+    job = folder / "job"
+    job.mkdir(exist_ok=True)
+    main._write_json_atomic(job / "payload.json", main._payload_to_dict(RunPayload(**data)))
+    signal: queue.Queue[Any] = queue.Queue()
+    main._solve_worker(str(job / "payload.json"), signal)  # type: ignore[arg-type]
+    return signal.get_nowait()[0], json.loads((job / "outcome.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("which", [{"limit": True}, {"reservoir": True}])
+def test_one_run_gives_what_mt_apply_and_rolling_give(store: Path, which: dict[str, bool]) -> None:
+    model = _model(**which)
+    made = _mt(model)["chainPlan"]["rows"]
+    sheet, _ = plans.apply_rows(model, settings.to_settings(settings.clean(STEP4)), made)
+    apart = _cost(_run({**model, paths.SHEET: sheet}))
+
+    before = json.dumps(model)
+    signal, outcome = _work(store, model)
+    assert signal == "ok" and json.dumps(model) == before
+    st = run_store.get_run(outcome["runName"])
+    assert _cost(st["result"]) == pytest.approx(apart, rel=1e-6)
+    assert apart < 1_500_000  # without a plan: 1,550,000 (A) and worse (B)
+    kept = st["options"]["chainRun"]
+    assert run_store.get_run(kept["mtRun"])["result"]["chainPlan"]["rows"] == made
+    assert kept["definition"]["links"] == definition.standard()["links"]
+    mt, st_meta = sorted(run_store.list_runs(), key=lambda r: not r.get("chainStage"))
+    assert (mt["tags"], mt["resolutionHours"]) == (["MT plan"], 4) and st_meta["tags"] == ["ST on an MT plan"]
+    assert mt["totalDemandMwh"] == pytest.approx(30_000) and st_meta["totalDemandMwh"] == pytest.approx(30_000)  # 100 h x 100 MW + 100 h x 200 MW
+
+
+def test_only_linked_quantities_pass_and_a_link_sets_its_method(store: Path) -> None:
+    model = _model(limit=True, reservoir=True)
+    _, outcome = _work(store, model, _chain(None, {"quantity": "yearly_limits", "method": "hard"}))
+    (plan,) = plans.summary(run_store.get_run(outcome["runName"])["model"], settings.to_settings({}))
+    assert (plan["name"], plan["ownMethod"]) == ("C-e_sum_max", "hard")
+
+
+def test_a_plan_of_the_project_is_replaced_in_the_run_only(store: Path) -> None:
+    """The project's plan puts all of C in window 1 (2,400,000); the run follows the plan MT made."""
+    wrong = _limit_plan(20.0)
+    wrong[1]["value"] = 10_000.0
+    model = _model(limit=True, plan=wrong)
+    _, outcome = _work(store, model)
+    assert _cost(run_store.get_run(outcome["runName"])["result"]) < 775_000
+    assert model[paths.SHEET] == wrong
+
+
+def test_the_failing_stage_is_named_and_mt_stays(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Backend:
+        fails = "ST"
+
+        def run(self, model: Any, scenario: Any, options: Any) -> Any:
+            if ("ST" if options["rollingConfig"]["enabled"] else "MT") == self.fails:
+                raise ValueError("infeasible")
+            return run_pypsa(model, scenario, options)
+
+    backend = Backend()
+    monkeypatch.setattr(main, "get_backend", lambda _name: backend)
+    assert _work(store, _model(limit=True))[1]["error"] == "ST: infeasible"
+    assert len(run_store.list_runs()) == 1 and run_store.list_runs()[0]["chainStage"]
+    backend.fails = "MT"
+    signal, outcome = _work(store, _model(limit=True))
+    assert (signal, outcome["status"], outcome["error"]) == ("err", "error", "MT: infeasible")
+    assert len(run_store.list_runs()) == 1
+
+
+def test_progress_names_the_stage_and_starts_again(tmp_path: Path) -> None:
+    reporter = solve_progress.ProgressReporter(tmp_path)
+    reporter.part("MT")
+    reporter.solve_started()
+    assert solve_progress.read_progress(tmp_path)["part"] == "MT"  # type: ignore[index]
+    reporter.part("ST")
+    assert solve_progress.read_progress(tmp_path) == {"phase": "building", "solveIndex": None, "solveCount": None, "part": "ST"}
+
+
+# ── the definition ───────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("change,says", [
+    (lambda d: d["stages"].pop(), "one dispatch stage"),
+    (lambda d: d["stages"].append({"id": "st", "kind": "rolling"}), "its own id"),
+    (lambda d: d["stages"][0].update(kind="adequacy"), "kind must be"),
+    (lambda d: d["stages"][0].update(settings={"stepHours": 3}), "chain settings"),
+    (lambda d: d["stages"][1].update(settings={"windw": 1}), "unknown setting windw"),
+    (lambda d: d["stages"][1].update(settings={"window": "week"}), "window must be"),
+    (lambda d: d["stages"][1].update(settings={"windowHours": 0}), "above 0"),
+    (lambda d: d["links"][0].update(quantity="outages"), "produces"),
+    (lambda d: d["links"].append(d["links"][0]), "stated twice"),
+    (lambda d: d["links"][0].update(method="soft"), "method must be"),
+    (lambda d: d["links"][0].update(band=1), "band must be"),
+    (lambda d: d["links"][0].update({"from": "st", "to": "mt"}), "must go from mt to st"),
+    (lambda d: d["links"].clear(), "nothing passes"),
+])
+def test_a_definition_that_cannot_run_is_refused_by_name(change: Any, says: str) -> None:
+    raw = definition.standard()
+    change(raw)
+    with pytest.raises(HTTPException) as err:
+        definition.check(raw)
+    assert says in err.value.detail
+
+
+def test_window_settings_of_the_stage_go_over_the_projects() -> None:
+    project = {"enabled": False, "horizonHours": 100, "overlapHours": 24}
+    assert definition.rolling_config(definition.check(_chain()), project) == {**project, "enabled": True}
+    month = definition.rolling_config(definition.check(_chain({"window": "month", "lookaheadDays": 3, "windowHours": ""})), project)
+    assert (month["window"], month["lookaheadDays"], month["horizonHours"]) == ("month", 3.0, 100)
+    with pytest.raises(HTTPException, match="shorter than the window"):
+        definition.rolling_config(definition.check(_chain({"windowHours": 24})), project)
+
+
+@pytest.mark.parametrize("change,says", [
+    (lambda m, o: m["generators"][0].update(p_nom_extendable=True), "capacities must be fixed"),
+    (lambda m, o: m["storage_units"][0].update(cyclic_state_of_charge=True), "non-cyclic"),
+    (lambda m, o: o.update(stochasticConfig={"enabled": True}), "stochastic"),
+    (lambda m, o: o.update(chainStage={"kind": "dispatch"}), "already contains"),
+])
+def test_a_chain_that_would_stop_later_is_refused_at_submit(change: Any, says: str) -> None:
+    model, options = _model(reservoir=True), {**BASE, "chainRun": True}
+    change(model, options)
+    with pytest.raises(HTTPException, match=says):
+        module_hooks.run_submit({"model": model, "scenario": dict(SCENARIO), "options": options})
+
+
+# ── project, HTTP and MCP ────────────────────────────────────────────────────
+
+
+def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mcp import tools_chain
+
+    model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
+    asked: dict[str, Any] = {}
+
+    class Direct:
+        session_id = "default"
+
+        async def _get(self, path: str, params: dict[str, Any]) -> Any:
+            return client.get(path, params=params).json()
+
+        async def _post(self, path: str, body: dict[str, Any]) -> Any:
+            res = client.post(path, json=body)
+            assert res.status_code == 200, res.text
+            return res.json()
+
+    async def solve(**kwargs: Any) -> dict[str, Any]:
+        asked.update(kwargs)
+        return {"status": "done"}
+
+    monkeypatch.setattr(tools_chain, "get_client", Direct)
+    monkeypatch.setattr(tools_chain, "submit_solve", solve)
+    chain = _chain({"windowHours": 100, "overlapHours": 0}, {"quantity": "yearly_limits", "band": 0.5})
+
+    async def go() -> None:
+        assert (await tools_chain.get_chain_definition())["isStandard"]
+        await tools_chain.set_chain_definition(chain, confirm=True)
+        assert (await tools_chain.get_chain_definition())["definition"] == chain
+        seen = await tools_chain.preview_chain(options=dict(BASE))
+        assert seen["canRun"] and seen["st"]["windowHours"] == 100 and seen["mt"]["stepHours"] == 4 and seen["canPlan"]["yearly_limits"] == 1
+        assert seen["definition"] == chain
+        refused = await tools_chain.preview_chain(options={**BASE, "stochasticConfig": {"enabled": True}})
+        assert not refused["canRun"] and "stochastic" in refused["problem"]
+        await tools_chain.submit_chain(confirm=True)
+        assert asked["options"] == {"chainRun": True}
+
+    asyncio.run(go())
+    payload = _resolve_payload_model(RunPayload(sessionId="default", scenario=dict(SCENARIO), options={**BASE, "chainRun": True}))
+    assert payload.options["chainRun"]["definition"] == chain  # the project's own, read by the run
+    assert main._queue_summary(payload)["chain"] is True
+    assert client.post("/api/chain/definition", json={"definition": {"version": 1, "stages": [], "links": []}}).status_code == 400
+    assert client.post("/api/chain/definition", json={"definition": None}).json()["isStandard"]

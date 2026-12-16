@@ -16,8 +16,8 @@ from backend.app import module_hooks as mh
 from backend.pypsa.chain import paths
 from backend.pypsa.rolling import operating_cost_range
 
+from . import runner, stages  # noqa: F401 - register the hooks of the MT run and of MT to ST in one run
 from . import settings as chain_settings
-from . import stages  # noqa: F401 - registers the hooks of the MT run
 
 MODULE = "chain"
 

@@ -21,8 +21,12 @@ export function formatApprox(seconds: number | null | undefined): string | null 
   return `${Math.floor(hrs / 24)}d ${hrs % 24}h`;
 }
 
-/** The phase of a running solve, with its window for a rolling horizon: `Solving window 8 of 53`. */
+/** The phase of a running solve, with its window for a rolling horizon and its stage in a chain: `ST: Solving window 8 of 53`. */
 export function progressLabel(progress: RunProgress): string {
+  return progress.part ? `${progress.part}: ${phaseLabel(progress)}` : phaseLabel(progress);
+}
+
+function phaseLabel(progress: RunProgress): string {
   const label = PHASE_LABELS[progress.phase] ?? progress.phase;
   const { solveIndex, solveCount, phase } = progress;
   if (phase === 'results') return label;

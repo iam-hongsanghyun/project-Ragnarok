@@ -29,6 +29,9 @@ describe('progressLabel', () => {
     expect(progressLabel({ phase: 'building', solveIndex: 8, solveCount: 53 })).toBe('Building model, window 9 of 53');
     expect(progressLabel({ phase: 'building', solveIndex: null, solveCount: 53 })).toBe('Building model, window 1 of 53');
   });
+  it('names the stage of a chain run', () => {
+    expect(progressLabel({ phase: 'solving', part: 'ST', solveIndex: 8, solveCount: 53 })).toBe('ST: Solving window 8 of 53');
+  });
   it('numbers repeated solves whose total is unknown', () => {
     expect(progressLabel({ phase: 'solving', solveIndex: 3 })).toBe('Solving (solve 3)');
   });
