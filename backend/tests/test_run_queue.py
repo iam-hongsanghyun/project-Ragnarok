@@ -410,6 +410,39 @@ def test_running_job_shows_progress_and_every_active_job_an_estimate(monkeypatch
     assert job["progress"] is None and job["estimate"] is None
 
 
+def test_free_slots_go_to_the_periods_of_a_chain() -> None:
+    from backend.app.parallel_parts import share
+
+    assert share(4, [(1, 1), (1, 5)]) == [1, 3]  # one ordinary run, one chain with five periods left
+    assert share(4, [(1, 5), (1, 5)]) == [3, 1]
+    assert share(4, [(3, 2)]) == [2]  # two periods left: the rest is free for the queue
+    assert share(2, [(4, 6), (1, 1)]) == [1, 1]  # the setting was lowered
+
+
+def test_pump_counts_the_periods_of_a_chain(monkeypatch) -> None:
+    import json
+
+    from backend.app import parallel_parts, solve_progress
+
+    monkeypatch.setattr(main, "_queue_concurrency", 3)
+    chain, other = [main._find_queue_item(asyncio.run(main.enqueue_run(_payload(n)))["id"]) for n in ("A", "B")]
+    chain.summary["chain"] = True
+    _mark_running(chain)
+    _mark_running(other)
+    folder = main._queue_item_dir(chain.id)
+    assert main._share_slots() == 2 and parallel_parts.wanted(folder) == 1  # LT: one solve
+    parts = [{"name": str(y), "status": "waiting"} for y in (2030, 2040, 2050)]
+    (folder / solve_progress.PARTS_FILE).write_text(json.dumps({"parts": parts}), encoding="utf-8")
+    assert main._share_slots() == 3 and json.loads((folder / parallel_parts.SLOTS_FILE).read_text()) == {"slots": 2, "limit": 3}
+    parts[0]["status"], parts[1]["status"] = "done", "running"
+    (folder / solve_progress.PARTS_FILE).write_text(json.dumps({"parts": parts}), encoding="utf-8")
+    (folder / "parts" / "2040").mkdir(parents=True)
+    solve_progress.ProgressReporter(folder / "parts" / "2040").part("MT 2040")
+    shown = solve_progress.read_progress(folder)
+    assert [p["status"] for p in shown["parts"]] == ["done", "running", "waiting"] and shown["fraction"] == pytest.approx(1 / 3)
+    assert shown["parts"][1]["progress"]["part"] == "MT 2040"
+
+
 def test_finalizer_removes_progress_files() -> None:
     from backend.app import solve_progress
 
@@ -422,3 +455,14 @@ def test_finalizer_removes_progress_files() -> None:
     assert not (folder / solve_progress.PROGRESS_FILE).exists()
     assert not (folder / solve_progress.SOLVER_LOG_FILE).exists()
     assert main._queue_payload_path(item.id).exists()
+
+
+def test_a_part_ends_with_the_run_that_started_it() -> None:
+    import subprocess
+    import sys
+
+    code = "import threading, time; from backend.app import parallel_parts as p; threading.Thread(target=p._stop_with_parent).start(); print('up', flush=True); time.sleep(60)"
+    proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=main._REPO_ROOT)
+    assert proc.stdout.readline().strip() == b"up"
+    proc.stdin.close()
+    assert proc.wait(timeout=10) == 1

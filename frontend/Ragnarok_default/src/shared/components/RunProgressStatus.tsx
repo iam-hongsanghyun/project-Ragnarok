@@ -5,12 +5,20 @@
  */
 import React from 'react';
 import { RunProgress } from 'lib/types';
-import { formatApprox, progressDetail, progressLabel, progressPercent } from 'lib/utils/runProgress';
+import { formatApprox, partLabel, progressDetail, progressLabel, progressPercent } from 'lib/utils/runProgress';
 
 export function RunProgressStatus({ progress }: { progress: RunProgress }) {
   const detail = progressDetail(progress);
   const percent = progressPercent(progress);
   const left = formatApprox(progress.remainingSeconds);
+  if (progress.parts) {
+    return (
+      <span className="history-row-timing">
+        <span className="history-row-chip history-row-chip--tag">{progressLabel(progress)}</span>
+        {progress.parts.map((p) => <span key={p.name} className="history-row-time">{partLabel(p)}</span>)}
+      </span>
+    );
+  }
   const windows = (progress.solveCount ?? 0) > 1;
   const title = percent == null
     ? undefined

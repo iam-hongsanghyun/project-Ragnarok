@@ -1,6 +1,6 @@
 """A chain over several investment periods: what is checked before it runs, and what LT hands to each period.
 
-The rules are in :mod:`backend.pypsa.chain.periods`; :mod:`.runner` solves the periods one after the other.
+The rules are in :mod:`backend.pypsa.chain.periods`; :mod:`.runner` solves the periods, side by side when the Queue allows it.
 """
 from __future__ import annotations
 

@@ -1179,7 +1179,7 @@ What differs from §2.2 and the table below, or was left open there:
 **Step d: multi-year (done)**
 
 Built as: `backend/pypsa/chain/periods.py` (the rules below), `backend/app/chain/pathway.py` (checks, what LT hands to each period), `runner.py` (PASA,
-MT and ST once per period, one after the other in the one job), `report.py` (the periods and their total). A run with
+MT and ST once per period), `report.py` (the periods and their total). A run with
 `pathwayConfig` on takes this route, also with one period; any other run is as before. There is no new setting: weights and years are those of
 the pathway. Tests: `test_chain_periods.py`.
 
@@ -1203,7 +1203,12 @@ What the text below left open:
   because they cannot be divided or LT cannot apply them. The project's own plans (`RAGNAROK_ChainPaths`) are not used.
 - A pathway solves all its snapshots, so the run window does not apply.
 - *Run ST again* solves one period. The total takes the chosen run for its own period and the newest ST run for each other one.
-- Not done: the check on model S, and periods side by side in the Queue.
+- **Periods side by side (U5)**: the run stays one item of the Queue. After LT its worker starts one process per period (`backend/app/parallel_parts.py`,
+  `chain/one_period.py`). The Queue's parallel-runs setting is the limit for everything: the queue gives a running chain the slots that are free, before
+  it starts waiting runs, and takes them back as periods finish. With the setting at 1 the periods run one after the other in the one process. Each period
+  uses the cores a run of the Queue gets. The result is the sequential one, and the Queue and MCP `get_queue` (`progress.parts`) show every period.
+- A period that fails does not stop the others, in either mode. The chain then ends as failed and names the period; the solved ones are in History.
+- Not done: the check on model S.
 
 | | |
 |---|---|

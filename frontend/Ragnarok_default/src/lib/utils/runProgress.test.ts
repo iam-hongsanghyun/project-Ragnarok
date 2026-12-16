@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { estimateText, formatApprox, progressDetail, progressLabel, progressPercent } from './runProgress';
+import { estimateText, formatApprox, partLabel, progressDetail, progressLabel, progressPercent } from './runProgress';
 
 describe('formatApprox', () => {
   it('rounds to what an approximation can claim', () => {
@@ -34,6 +34,19 @@ describe('progressLabel', () => {
   });
   it('numbers repeated solves whose total is unknown', () => {
     expect(progressLabel({ phase: 'solving', solveIndex: 3 })).toBe('Solving (solve 3)');
+  });
+});
+
+describe('investment periods side by side', () => {
+  it('counts the finished ones and says where each one is', () => {
+    const parts = [
+      { name: '2030', status: 'done' },
+      { name: '2040', status: 'running', progress: { phase: 'solving', part: 'ST 2040', solveIndex: 2, solveCount: 5 } },
+      { name: '2050', status: 'waiting' },
+      { name: '2060', status: 'error' },
+    ] as const;
+    expect(progressLabel({ phase: 'solving', parts: [...parts] })).toBe('Periods: 2 of 4 finished');
+    expect(parts.map((p) => partLabel(p))).toEqual(['2030: done', 'ST 2040: Solving window 2 of 5', '2050: waiting', '2060: failed']);
   });
 });
 

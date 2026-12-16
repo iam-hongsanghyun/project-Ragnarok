@@ -16,7 +16,8 @@ With ``adequacyLoop`` = ``on``, LT and PASA take turns until the LOLE target is 
 is stored; ``chainRun.adequacy`` has the figures of every pass.
 
 In a multi-year pathway, LT is one pathway run over every investment period. Each period is then a year of its own (:mod:`.pathway`): PASA, MT and ST,
-one period after the other. Every period has its own MT and ST run in History, under the same ``id``; ``chainRun.period`` says which one it is and
+each in a process of its own as far as the Queue's parallel-runs setting allows (:mod:`backend.app.parallel_parts`), else one after the other. A period
+that fails does not stop the others. Every period has its own MT and ST run in History, under the same ``id``; ``chainRun.period`` says which one it is and
 what it counts for, ``chainRun.periods`` has the figures of LT for all of them. The last period is the run the queue item names.
 """
 from __future__ import annotations
@@ -33,7 +34,13 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import app_state, run_estimate, run_store, solve_progress
+from backend.app import (
+    app_state,
+    parallel_parts,
+    run_estimate,
+    run_store,
+    solve_progress,
+)
 from backend.app import module_hooks as mh
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages as samples
@@ -156,10 +163,28 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def _keep(scenario: dict[str, Any], data: dict[str, Any], result: dict[str, Any], started: str, finished: str) -> str | None:
+    """Store a coarse run, or the ST run of a period that is not the last; its name."""
+    try:
+        meta = run_store.store_run(data["model"], scenario, data["options"], result, started_at=started, finished_at=finished,
+                                   solve_profile=run_estimate.run_profile(data["model"], data["options"]))
+        return (meta or {}).get("name")
+    except Exception:  # noqa: BLE001 - what the next stage needs is in memory: go on
+        _log.exception("The %s run could not be stored", (data["options"].get(stages.OPTION_KEY) or {}).get("kind") or "ST")
+        return None
+
+
+def keep_st(scenario: dict[str, Any], st: tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]) -> str | None:
+    """Store what :func:`solve` returned; its name."""
+    return _keep(scenario, {"model": st[0], "options": st[1]}, st[2], st[3], _now())
+
+
 def solve(
     run: Callable[..., dict[str, Any]], model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
     """Choose capacities, place maintenance, solve MT, store it, then solve ST on its plans. With the plans already in ``chainRun``, solve ST only.
+
+    A year of a pathway comes here again as a run of one year, with its ``period`` in ``chainRun`` (:func:`_each_period`).
 
     Args:
         run: ``run(model, scenario, options) -> result``.
@@ -177,7 +202,7 @@ def solve(
     settings = chain_settings.of_run(options)
 
     def coarse(
-        kind: str, model: dict[str, Any], firm: dict[str, Any] | None = None, options: dict[str, Any] = options, period: int | None = None,
+        kind: str, model: dict[str, Any], firm: dict[str, Any] | None = None, options: dict[str, Any] = options,
     ) -> tuple[dict[str, Any], dict[str, Any], str, str]:
         """Solve one coarse stage: ``(run, result, start time, end time)``. ``firm``: the firm capacity LT must build.
         ``options``: those of a single year in a pathway."""
@@ -188,30 +213,20 @@ def solve(
             data = _with_outages(data, samples.average_rows(outages.units(model, settings)), samples.AVERAGE)
         data = stages.prepare({"model": data["model"], "scenario": scenario, "options": {**data["options"], stages.OPTION_KEY: {"kind": kind, "firm": firm}}})
         data["options"][stages.OPTION_KEY]["chain"] = chain["id"]
-        if period is not None:
-            data["options"][stages.OPTION_KEY]["period"] = period
+        if chain.get("period"):
+            data["options"][stages.OPTION_KEY]["period"] = chain["period"]["period"]
         started = _now()
         result = run(data["model"], scenario, data["options"])
         return data, result, started, _now()
 
-    def keep(data: dict[str, Any], result: dict[str, Any], started: str, finished: str) -> str | None:
-        """Store a coarse run, or the ST run of an earlier period; its name."""
-        name = None
-        try:
-            meta = run_store.store_run(data["model"], scenario, data["options"], result, started_at=started, finished_at=finished,
-                                       solve_profile=run_estimate.run_profile(data["model"], data["options"]))
-            name = (meta or {}).get("name")
-        except Exception:  # noqa: BLE001 - what the next stage needs is in memory: go on
-            _log.exception("The %s run could not be stored", (data["options"].get(stages.OPTION_KEY) or {}).get("kind") or "ST")
-        return name
-
-    if plan is None:
+    keep = functools.partial(_keep, scenario)
+    if plan is None and not chain.get("period"):
         chain["id"] = uuid.uuid4().hex
     if plan is None and periods.of(options):
-        return _each_period(run, model, scenario, options, chain, settings, coarse, keep)
+        return _each_period(run, model, scenario, options, chain, coarse, keep)
     if plan is None:
         start, loop = model, settings.adequacy_loop == "on"
-        sizes = chain_definition.has(chain["definition"], "invest") and bool(capacities.free(start))
+        sizes = chain_definition.has(chain["definition"], "invest") and not chain.get("period") and bool(capacities.free(start))
         pasa = chain_definition.has(chain["definition"], "adequacy")
         dated: dict[str, Any] = {}  # PASA's schedule of the pass before: LT sees it from the second pass on
 
@@ -224,7 +239,7 @@ def solve(
                 chosen = solved[1][capacities.PAYLOAD_KEY]
                 fixed = capacities.drop_investment_limits(capacities.fix(start, chosen["rows"]))
             if pasa and maintenance.needs(fixed):
-                placed = _stage(f"PASA{of}", lambda: maintenance.make(fixed, settings, keep_placed=True))
+                placed = _stage(f"PASA{_of(chain)}{of}", lambda: maintenance.make(fixed, settings, keep_placed=True))
                 dated[maintenance_schedule.SHEET] = placed.pop("rows")
                 fixed = {**fixed, **dated}
             seen = _stage(f"PASA{of}, outage samples", lambda: adequacy_loop.System(fixed, options, settings)) if loop else None
@@ -253,8 +268,7 @@ def _mt(
     model: dict[str, Any], options: dict[str, Any], chain: dict[str, Any], coarse: Callable[..., Any], keep: Callable[..., str | None],
 ) -> tuple[str | None, dict[str, Any]]:
     """Solve and store MT: ``(name of its run, the plans it made)``."""
-    year = (chain.get("period") or {}).get("period")
-    mt = _stage(f"MT{_of(chain)}", lambda: coarse(stages.KIND, model, options=options, period=year), sized=bool(chain.get("capacities")))
+    mt = _stage(f"MT{_of(chain)}", lambda: coarse(stages.KIND, model, options=options), sized=bool(chain.get("capacities")))
     return keep(*mt), mt[1][stages.PAYLOAD_KEY]
 
 
@@ -265,9 +279,13 @@ def _of(chain: dict[str, Any]) -> str:
 
 def _each_period(
     run: Callable[..., dict[str, Any]], model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], chain: dict[str, Any],
-    settings: Settings, coarse: Callable[..., Any], keep: Callable[..., str | None],
+    coarse: Callable[..., Any], keep: Callable[..., str | None],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
-    """LT over all investment periods, then PASA, MT and ST of each one. Returns the ST run of the last period; stores those before it."""
+    """LT over all investment periods, then PASA, MT and ST of each one. Returns the ST run of the last period; stores the others.
+
+    The periods do not depend on each other, so they run side by side when the queue allows it. One that fails does not stop the others; the chain then
+    fails at the end and names it, with the solved ones in History.
+    """
     solved = _stage("LT", lambda: coarse(stages.INVEST, model))
     chosen = solved[1][capacities.PAYLOAD_KEY]
     lt_run = keep(*solved)
@@ -275,20 +293,38 @@ def _each_period(
     model, options = periods.with_period_column(model, options)
     fixed = capacities.drop_investment_limits(capacities.fix(model, chosen["rows"]))
     chain["periods"] = [{k: v for k, v in g.items() if k in ("period", "weight", "years", "investment", "fixedCost")} for g in chosen["periods"]]
-    for i, given in enumerate(chosen["periods"], start=1):
+    last = len(chosen["periods"]) - 1
+
+    def request(i: int) -> dict[str, Any]:
+        """The run of one year, for :func:`solve`."""
+        given = chosen["periods"][i]
         one, own = pathway.single_year(fixed, options, given)
-        part = {
-            **chain, "period": chain["periods"][i - 1], "capacities": {"run": lt_run, "rows": chosen["rows"], "investment": given["investment"]},
-        }
-        if chain_definition.has(chain["definition"], "adequacy") and maintenance.needs(one):
-            placed = _stage(f"PASA{_of(part)}", functools.partial(maintenance.make, one, settings, keep_placed=True))
-            one = {**one, maintenance_schedule.SHEET: placed.pop("rows")}
-            part["maintenance"] = placed
-        mt_run, made = _mt(one, own, part, coarse, keep)
-        st = _st(run, one, scenario, own, part, settings, mt_run, made["rows"])
-        if i < len(chosen["periods"]):
-            keep({"model": st[0], "options": st[1]}, st[2], st[3], _now())
-    return st
+        sized = {"run": lt_run, "rows": chosen["rows"], "investment": given["investment"]}
+        part = {**chain, "period": chain["periods"][i], "capacities": sized}
+        return {"model": one, "scenario": scenario, "options": {**own, OPTION_KEY: part}, "hand_back": i == last, "runs": str(run_store.RUNS_DIR)}
+
+    names = [str(g["period"]) for g in chosen["periods"]]
+    job = parallel_parts.folder() if last else None
+    if job is not None:
+        seen = parallel_parts.run(job, {name: functools.partial(request, i) for i, name in enumerate(names)}, "backend.app.chain.one_period")
+    else:
+        seen = {}
+        for i, name in enumerate(names):
+            try:
+                year = request(i)
+                st = solve(run, year["model"], scenario, year["options"])
+                seen[name] = st if i == last else keep_st(scenario, st)
+            except Exception as exc:  # noqa: BLE001 - the other periods do not depend on this one
+                _log.exception("Period %s failed", name)
+                seen[name] = exc
+    failed = {name: seen[name] for name in names if isinstance(seen[name], Exception)}
+    if failed:
+        if names[-1] not in failed:
+            keep_st(scenario, seen[names[-1]])
+        rest = len(names) - len(failed)
+        text = " ".join(f"Period {name}: {str(exc).rstrip('.')}." for name, exc in failed.items())
+        raise RuntimeError(text + (f" The other {rest} period(s) are solved and in History." if rest else ""))
+    return seen[names[-1]]
 
 
 def _st(

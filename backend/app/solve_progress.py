@@ -17,6 +17,7 @@ import json
 import logging
 import math
 import re
+import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -26,6 +27,9 @@ logger = logging.getLogger("pypsa_gui.progress")
 
 PROGRESS_FILE = "progress.json"
 SOLVER_LOG_FILE = "solver.log"
+#: A run with parts solved side by side (:mod:`.parallel_parts`): their status, and a folder for each with its own two files.
+PARTS_FILE = "parts.json"
+PARTS_DIR = "parts"
 
 STAGE_BUILDING = "building"
 STAGE_SOLVING = "solving"
@@ -109,6 +113,11 @@ def activate(job_dir: Path | None) -> None:
     """Report this process's solve into ``job_dir`` (``None`` switches reporting off)."""
     global _active
     _active = ProgressReporter(job_dir) if job_dir is not None else None
+
+
+def job_dir() -> Path | None:
+    """The folder this process reports into; ``None`` when nothing is reporting."""
+    return _active.job_dir if _active is not None else None
 
 
 def part(name: str) -> None:
@@ -255,9 +264,19 @@ def read_progress(job_dir: Path, now: float | None = None) -> dict[str, Any] | N
 
     Keys: ``phase`` (``building``, ``solving``, ``crossover``, ``results``), ``method``, ``iteration``, ``error``,
     ``gap``, ``fraction`` (0..1, only where it means something), ``solveIndex`` / ``solveCount`` (rolling windows) and
-    ``remainingSeconds`` (rolling windows only); ``part`` (``MT``, ``ST``) in a run of several parts.
+    ``remainingSeconds`` (rolling windows only); ``part`` (``MT``, ``ST``) in a run of several parts. While parts are solved
+    side by side: ``parts``, one ``{name, status, progress}`` each (``status``: ``waiting``, ``running``, ``done`` or ``error``),
+    and ``fraction`` is the share of them that is finished.
     """
     try:
+        if (job_dir / PARTS_FILE).exists():
+            listed = json.loads((job_dir / PARTS_FILE).read_text(encoding="utf-8"))["parts"]
+            parts = [
+                {**p, "progress": read_progress(job_dir / PARTS_DIR / p["name"], now) if p["status"] == "running" else None} for p in listed
+            ]
+            over = sum(p["status"] in ("done", "error") for p in parts)
+            return {"phase": STAGE_SOLVING if over < len(parts) else STAGE_RESULTS, "solveIndex": None, "solveCount": None,
+                    "fraction": over / len(parts), "parts": parts}
         state = json.loads((job_dir / PROGRESS_FILE).read_text(encoding="utf-8"))
         now = time.time() if now is None else now
         phase = str(state["stage"])
@@ -303,7 +322,8 @@ def _log_tail(path: Path, since: float) -> str:
 
 def clear(job_dir: Path) -> None:
     """Remove a job's progress files (before a run starts and after it ends)."""
-    for name in (PROGRESS_FILE, f"{PROGRESS_FILE}.tmp", SOLVER_LOG_FILE):
+    shutil.rmtree(job_dir / PARTS_DIR, ignore_errors=True)
+    for name in (PROGRESS_FILE, f"{PROGRESS_FILE}.tmp", SOLVER_LOG_FILE, PARTS_FILE):
         try:
             (job_dir / name).unlink(missing_ok=True)
         except OSError:  # a killed worker may hold the log for a moment; the next run or delete removes it

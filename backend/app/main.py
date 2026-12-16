@@ -32,7 +32,7 @@ from .log_capture import (
     install as _install_log_capture,
 )
 from .models import ExportProjectPayload, RunPayload
-from . import model_store, module_hooks, run_estimate, run_store, solve_progress
+from . import model_store, module_hooks, parallel_parts, run_estimate, run_store, solve_progress
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
 from ..pypsa.optimise_options import solver_label
@@ -76,6 +76,17 @@ logging.getLogger("uvicorn.access").addFilter(_SuppressPollLogs())
 # ── Subprocess worker ─────────────────────────────────────────────────────────
 # Must be a module-level function so multiprocessing "spawn" can import it.
 
+def log_to_terminal() -> None:
+    """Python-level solver logs of a child process go to the terminal, next to the output of HiGHS."""
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    if not any(isinstance(h, logging.StreamHandler) for h in root.handlers):
+        stream = logging.StreamHandler()
+        stream.setLevel(logging.INFO)
+        stream.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
+        root.addHandler(stream)
+
+
 def _solve_worker(
     payload: RunPayload | str,
     result_queue: "mp.Queue[tuple[str, Any]]",
@@ -98,13 +109,7 @@ def _solve_worker(
     The backend is selected from ``options["backend"]`` (default PyPSA) via the
     backend registry, so the worker stays engine-agnostic.
     """
-    root = logging.getLogger()
-    root.setLevel(logging.INFO)
-    if not any(isinstance(h, logging.StreamHandler) for h in root.handlers):
-        stream = logging.StreamHandler()
-        stream.setLevel(logging.INFO)
-        stream.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
-        root.addHandler(stream)
+    log_to_terminal()
 
     # Queue runs (payload is a path) also persist their OUTCOME next to the
     # payload on disk. That makes a solve survive a backend restart: the parent
@@ -306,6 +311,10 @@ class _QueueItem:
     # task from a cancelled attempt can tell it no longer owns the item (a rerun
     # right after a cancel otherwise had the old task overwrite the new attempt).
     attempt: int = 0
+    # Solves this item may run at once (a chain over investment periods, see _share_slots),
+    # and the (slots, limit) last written for its worker.
+    slots: int = 1
+    granted: tuple[int, int] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         # Running/done items report the cores actually assigned at dispatch; a
@@ -777,6 +786,19 @@ def _on_queue_task_done(task: "asyncio.Task") -> None:
         _queue_logger.error("Queue job task crashed", exc_info=exc)
 
 
+def _share_slots() -> int:
+    """Give free slots to running chains that can solve investment periods side by side. Returns the slots in use."""
+    active = [it for it in _run_queue if it.status == "running"]
+    wanted = [parallel_parts.wanted(_queue_item_dir(it.id)) if it.summary.get("chain") else 1 for it in active]
+    shares = parallel_parts.share(_queue_concurrency, [(it.slots, it.slots if w is None else w) for it, w in zip(active, wanted)])
+    for it, slots in zip(active, shares):
+        it.slots = slots
+        now = (slots, _queue_concurrency)
+        if it.summary.get("chain") and it.granted != now and parallel_parts.grant(_queue_item_dir(it.id), *now):
+            it.granted = now
+    return sum(shares)
+
+
 async def _queue_pump() -> None:
     """Background loop: keep up to ``_queue_concurrency`` solves running.
 
@@ -791,8 +813,7 @@ async def _queue_pump() -> None:
         try:
             _PUMP_HEARTBEAT = time.monotonic()
             dispatched = False
-            running = sum(1 for it in _run_queue if it.status == "running")
-            free = _queue_concurrency - running
+            free = _queue_concurrency - _share_slots()
             if free > 0:
                 for it in _run_queue:
                     if free <= 0:
@@ -802,6 +823,7 @@ async def _queue_pump() -> None:
                     # --- synchronous claim: no await until ensure_future ---
                     it.status = "running"
                     it.attempt += 1
+                    it.slots, it.granted = 1, None
                     it.started_at = _now_iso()
                     it.finished_at = None
                     it.error = None
