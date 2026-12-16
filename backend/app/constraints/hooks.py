@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.app import module_hooks as mh
+from backend.pypsa.chain import periods
 from backend.pypsa.utils.shedding import shedding_names
 
 from . import carrier_output_cap, period_budgets
@@ -52,8 +53,9 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
 
 def _tracks_limits(ctx: mh.RunContext) -> bool:
     """Whole-run limits become period budgets: in a rolling run, and in the MT run that plans for one, so that both know a
-    limit by the same name."""
-    return bool(getattr(ctx.rolling, "enabled", False)) or bool((ctx.options or {}).get("chainStage"))
+    limit by the same name. An LT run over investment periods keeps PyPSA's own limits, which know the periods."""
+    options = ctx.options or {}
+    return bool(getattr(ctx.rolling, "enabled", False)) or (bool(options.get("chainStage")) and not periods.of(options))
 
 
 def _track_energy_totals(ctx: mh.RunContext, constraints: list[dict]) -> frozenset[int]:

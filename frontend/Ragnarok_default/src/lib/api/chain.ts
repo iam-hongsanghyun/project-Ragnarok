@@ -158,6 +158,8 @@ export interface ChainPreview {
   outages?: { mode: OutageMode; samples: number; pick?: OutagePick; seed: number; units: FailingUnit[] };
   /** Building to a reliability target. */
   adequacy?: { adequacyLoop: 'off' | 'on'; loleTarget: number; loleSamples: number; maxRounds: number };
+  /** Investment periods of the pathway; empty for a run of one year. */
+  periods?: { period: number; weight: number; years: number }[];
 }
 
 export type OutageMode = 'off' | 'average' | 'samples';
@@ -184,6 +186,8 @@ export interface ChainRunRow {
   mtRun: string | null;
   /** How ST was set, in one line. */
   about: string;
+  /** Investment period in a pathway. */
+  period?: number | null;
 }
 
 export interface ChainFigures {
@@ -269,6 +273,40 @@ export interface ChosenCapacity {
   before: number;
   value: number;
   unit: string;
+  /** In a pathway: the investment periods in which the asset exists. */
+  periods?: number[];
+}
+
+/** One investment period of a pathway: a year of its own after LT. A figure is null when its ST run is deleted or did not finish. */
+export interface ChainPeriod {
+  period: number;
+  /** Factor of the year in the total. */
+  weight: number;
+  /** Years the period stands for. */
+  years: number;
+  /** Investment and fixed cost of the assets LT sized that exist in it, for one year. */
+  investment: number;
+  run: string | null;
+  mtRun: string | null;
+  /** Cost of ST; with outage samples their mean. */
+  cost: number | null;
+  shedMwh: number | null;
+  emissionsTco2: number | null;
+  mtCost: number | null;
+  gapPercent: number | null;
+  /** Investment and ST cost of one year. */
+  yearCost: number | null;
+}
+
+export interface ChainPeriods {
+  /** The period of the run that is shown. */
+  period: number;
+  rows: ChainPeriod[];
+  /** Sum of weight times yearCost; null when a period has no result. */
+  total: number | null;
+  ltCost: number | null;
+  /** The total is at most this far above the best possible cost (%). */
+  atMostPercent: number | null;
 }
 
 /** The LT run and what the chain costs with its investment. Without `cost` the LT run was deleted. */
@@ -313,6 +351,8 @@ export interface ChainComparison {
   plans: PlanDistance[];
   /** What LT chose in this run; null = every capacity was fixed. */
   lt?: ChosenCapacities | null;
+  /** Every investment period and their total; null = a run of one year. */
+  periods?: ChainPeriods | null;
   /** What PASA placed in this run; null = nothing. */
   maintenance?: PlacedMaintenance | null;
   /** The passes of LT and PASA; null = the chain was not built to a target. */

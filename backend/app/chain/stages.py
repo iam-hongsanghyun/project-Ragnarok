@@ -25,14 +25,14 @@ from backend.app import module_hooks as mh
 from backend.app.constraints import period_budgets
 from backend.app.timeseries import MODULE_SERIES_SHEETS
 from backend.pypsa import network_ops
-from backend.pypsa.chain import handoff
+from backend.pypsa.chain import handoff, periods
 from backend.pypsa.chain.paths import SHEET
 from backend.pypsa.network import time_units
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.rolling import _energy_stores
 from backend.pypsa.utils.shedding import shedding_names
 
-from . import capacities, maintenance
+from . import capacities, maintenance, pathway
 from . import settings as chain_settings
 from .capacities import is_on
 
@@ -78,10 +78,10 @@ def _names(model: dict[str, Any], sheet: str, flag: str) -> list[str]:
 
 def check(model: dict[str, Any], options: dict[str, Any], *, places_maintenance: bool = False, sizes: bool = False) -> None:
     """A 400 when no plan can be made from this model and these options. ``places_maintenance``: PASA gives the dates first.
-    ``sizes``: LT chooses the capacities first."""
+    ``sizes``: LT chooses the capacities first; only LT can solve a multi-year pathway."""
     if options.get("backend") not in (None, "", "pypsa"):
         raise _bad("needs the PyPSA backend.")
-    modes = [label for key, label in _REFUSED.items() if is_on((options.get(key) or {}).get("enabled"))]
+    modes = [label for key, label in _REFUSED.items() if not (sizes and key == "pathwayConfig") and is_on((options.get(key) or {}).get("enabled"))]
     if modes:
         raise _bad(f"cannot be made in {', '.join(modes)} mode. Switch it off for this run.")
     free = [f"{sheet} {name}" for sheet, name in capacities.free(model)]
@@ -157,7 +157,8 @@ def _block_means(model: dict[str, Any], run: pd.DatetimeIndex) -> dict[str, Any]
     """The modules' own hourly sheets (fuel prices, output caps) on the snapshots of ``model``; PyPSA's resample knows only its own.
     A block with a blank hour stays blank: no cap in that hour means none for the block."""
     out = dict(model)
-    blocks = pd.DatetimeIndex(parse_snapshot_labels([str(r["snapshot"]) for r in model["snapshots"]]))
+    # Investment periods may use the same dates; a module's sheet then holds for each of them.
+    blocks = pd.DatetimeIndex(parse_snapshot_labels([str(r["snapshot"]) for r in model["snapshots"]])).unique().sort_values()
     for sheet in MODULE_SERIES_SHEETS:
         if not out.get(sheet):
             continue
@@ -191,8 +192,12 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     rows = model.get(app_state.SHEET)
     project = chain_settings.stored(app_state.from_rows(rows)) if isinstance(rows, list) else {}
     s = chain_settings.to_settings(project | chain_settings.clean(options.get(chain_settings.OPTION_KEY) or {}))
+    years = bool(periods.of(options))
     if lt:
-        if not capacities.free(model):
+        if years:
+            model, options = periods.with_period_column(periods.for_lt(model), options)
+            times = pd.DatetimeIndex(parse_snapshot_labels([str(r.get("snapshot")) for r in model["snapshots"]]))
+        elif not capacities.free(model):
             raise _bad("no asset is extendable, so LT has nothing to choose.")
         model = _without_undated_maintenance(model)
     check(model, options, sizes=lt)
@@ -201,12 +206,14 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     first = int(options.get("snapshotStart") or 0)
     last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else len(times)))
     last = min(last, len(times))
+    if years:  # a pathway run always covers all its snapshots
+        first, last = 0, len(times)
     if last - first < 2:
         raise _bad("the run window needs at least two snapshots.")
     if first > 0 or last < len(times):
         model = network_ops.slice_model(model, start=first, end=last)["model"]
     run = times[first:last]
-    step = float(pd.Series(run[1:] - run[:-1]).median() / pd.Timedelta(hours=1))
+    step = pathway.step_hours(model, options) if years else float(pd.Series(run[1:] - run[:-1]).median() / pd.Timedelta(hours=1))
     end = run[-1] + (run[-1] - run[-2])
     window = _window_hours(options, step)
 
@@ -220,7 +227,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         options["forceLp"] = True
     if step_hours > step + _EPS:
         model = loosen(model, step_hours / step)
-        model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min")["model"]
+        model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min",
+                                             options={"pathwayConfig": options["pathwayConfig"]} if years else None)["model"]
         model = _block_means(model, run)
         step = step_hours
     skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]

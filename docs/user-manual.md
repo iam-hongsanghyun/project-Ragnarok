@@ -613,8 +613,16 @@ capacity free, and the later stages run on what it chose, fixed. Its time step a
 LT sees only the mean of each step: a shorter peak, or maintenance without dates, can leave too little capacity. Then ST sheds load, or stops
 at a window when load shedding is off; the results say so and advise a shorter step. The results list every asset before and after, the
 investment cost (it is not in the cost of MT and ST), the cost of the whole chain with it, and how far that can be above the best
-possible cost. *Apply capacities* writes the values into the project as fixed ones. Iterative transmission expansion and multi-year
-investment do not work in a chain.
+possible cost. *Apply capacities* writes the values into the project as fixed ones. Iterative transmission expansion does not work in a chain.
+
+*Several investment periods in a chain.* With **Pathway** on in the run settings, LT solves all periods together on coarse steps. Each period is then
+a year of its own, with the assets that exist in it, and goes through PASA, MT and ST, one period after the other. LT must be in the chain.
+A limit with an `investment_period` covers all years of the period, so each year gets the limit divided by *Years*. A limit over all
+periods is divided by what LT used in each; what LT left over is shared out by *Years*. Every period starts its storage at the stated level.
+*Investment periods* in the results shows the years, weight, investment, MT and ST cost and load shed of each period, and the total: the sum of investment and ST cost times the
+weight, with how far it can be above the best possible cost. *Show 2030* opens the comparison of that period below the table. *Run ST again*
+solves only the period shown; the total then uses that run. Not possible with several periods: *Build to a reliability target*, the sheets
+`RAGNAROK_PeriodBudgets` and carrier output cap or floor, and custom constraints. History lists the runs of one chain together under one heading.
 
 *A reliability target in a chain.* Switch on *Build to a reliability target* under *Run the chain*. PASA then draws outages on the capacities LT
 chose and counts the hours per year without enough power (LOLE). Above the target, LT is solved again and must build more firm capacity, until

@@ -452,6 +452,28 @@ describe('results of a chain', () => {
     expect(calls).toEqual(['sync', 'refresh']);
   });
 
+  it('shows every investment period with the weighted total, and the capacities in each', async () => {
+    const year = { weight: 1, years: 10, investment: 400000, run: 'st-1', mtRun: 'mt-0', cost: 300000, shedMwh: 0, emissionsTco2: 0, mtCost: 299000, gapPercent: 0.334, yearCost: 700000 };
+    mocked.getChainRuns.mockResolvedValue({ runs: [{ ...row('st-2', ''), period: 2040 }, { ...row('st-1', ''), period: 2030 }] });
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, {
+      periods: {
+        period: run === 'st-2' ? 2040 : 2030, total: 1400000, ltCost: 1386000, atMostPercent: 1.01,
+        rows: [{ ...year, period: 2030 }, { ...year, period: 2040, weight: 0.5, years: 5, run: 'st-2', yearCost: 1400001 }],
+      },
+      lt: {
+        run: 'lt-1', cost: 1, stepHours: 4, commitment: 'off', investment: 400000, chainCost: 700000, atMostPercent: null,
+        capacities: [{ component: 'generators', name: 'late', carrier: 'coal', before: 0, value: 123.4, unit: 'MW', periods: [2040] }],
+      },
+    }));
+    const root = await show();
+    for (const text of ['st-2 (2040)', '1,400,000', 'at most 1.01 %', '+0.33 %', 'MT against ST in 2040', 'In 2030', 'one year of 2040']) expect(root.textContent).toContain(text);
+    const late = Array.from(root.querySelectorAll('tr')).find((r) => r.textContent?.startsWith('late'));
+    expect(Array.from(late?.querySelectorAll('td') ?? []).slice(3, 5).map((c) => c.textContent)).toEqual(['none', '123.4']);
+    await click(button(root, 'Show 2030'));
+    expect(mocked.compareChainRun).toHaveBeenLastCalledWith('st-1');
+    expect(root.textContent).toContain('MT against ST in 2030');
+  });
+
   it('shows mean, error and range over the outage samples, and none when a sample has no solution', async () => {
     const one = { mean: 800123, standardError: 1234, lowest: 750000, highest: 850000 };
     const sample = (n: number, failedWindow: number | null = null): api.OutageSample => ({ ...figures, sample: n, outages: 7, failedWindow });

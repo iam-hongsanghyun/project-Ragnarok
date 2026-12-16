@@ -158,7 +158,7 @@ async def set_chain_definition(definition: dict[str, Any] | None = None, templat
 
 @mcp.tool(annotations=_RO, description=(
     "Check the chain against the loaded model without running it: canRun, the problem if it cannot (problems: those of the definition, each with its stage or link), the settings MT and ST would use, and the units that can fail with "
-    "rate, repair time and number of units (outages), and the reliability target (adequacy). "
+    "rate, repair time and number of units (outages), the reliability target (adequacy), and the investment periods of a pathway (periods). "
     "definition: try one that is not stored."))
 async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> Any:
     return await _post("/api/chain/preview", {"definition": definition, "scenario": scenario or {}, "options": options or {}})
@@ -167,7 +167,7 @@ async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict
 @mcp.tool(annotations=_SUBMIT, description=(
     "Run LT, PASA, MT and ST as one queue item: LT chooses the capacities that are extendable (coarse steps; they are then fixed), PASA gives dates to units that need maintenance and have none, MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. LT, MT and ST "
     "are stored runs; the project does not change. Returns the ST run. definition: use one that is not stored. Stop it with "
-    "cancel_solve. With the chain setting outages = samples (set_chain_settings), ST is solved once per outage sample, so allow that many times the time. With adequacyLoop = on, LT and PASA repeat until the LOLE target is met, at most maxRounds more times. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
+    "cancel_solve. With the chain setting outages = samples (set_chain_settings), ST is solved once per outage sample, so allow that many times the time. With adequacyLoop = on, LT and PASA repeat until the LOLE target is met, at most maxRounds more times. With a pathway (pathwayConfig in the run settings or options), LT solves all investment periods together, then PASA, MT and ST run for each period as a year of its own, with its share of every limit; adequacyLoop must be off. Returned is the ST run of the last period. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
 async def submit_chain(
     definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
     wait: bool = True, timeout_s: int = 600, confirm: bool = False,
@@ -178,8 +178,8 @@ async def submit_chain(
 
 
 @mcp.tool(annotations=_RO, description=(
-    "The ST runs that submit_chain or Run chain made, newest first: how each was set (about), its MT run, and chain, the id that ST runs on the "
-    "same MT plans share. mtRun null = the MT run was deleted."))
+    "The ST runs that submit_chain or Run chain made, newest first: period (the investment period in a pathway, else null), how each was set (about), its MT run, and chain, the id that ST runs on the "
+    "same MT plans share; the periods of one pathway share it too. mtRun null = the MT run was deleted."))
 async def list_chain_runs() -> Any:
     return await get_client()._get("/api/chain/runs", {})
 
@@ -187,7 +187,7 @@ async def list_chain_runs() -> Any:
 @mcp.tool(annotations=_RO, description=(
     "MT against ST of one chain: cost (load shedding included), shed load, emissions, average price, the cost gap in %, how far ST left each "
     "plan, and warnings (shed load MT did not have; gap or distance above gapWarnPct / planWarnPct of set_chain_settings). MT is coarser and "
-    "usually cheaper, so the gap is not the distance of ST to the optimum. lt (when LT chose capacities): capacities before and after, investment, chainCost (investment + ST) and atMostPercent, how far the chain can be above the best possible cost. adequacy (with adequacyLoop = on): met, status (met | tolerance | rounds = limit reached | fixed = nothing extendable), target and lole (h per year, measured on the final capacities), used (the pass the chain went on with), passes = per pass requiredMw (firm capacity asked of LT), firmMw, lole, standardError, shortfallMw (firm capacity still missing) and investment; credits = firm MW per MW of each asset; large = rows that fail as one block (give outage_unit_mw, or LOLE cannot fall below their own outages). outages (when units fail): spread = mean, standardError, lowest and highest of cost, shed load, emissions and average price over the samples; samples = each one, with rank (1 = the hardest), unservedMwh per year and marginMw (smallest reserve margin) from PASA's one-bus test when pick is middle or groups; pick = the rule (outagePick), ranked = how many samples PASA ranked (0 = none); shown = the sample st is, with cost nearest the mean; its events are in the run's sheet RAGNAROK_OutageSamples (get_run_model_sheet). run: an ST run from list_chain_runs; without it, the newest."))
+    "usually cheaper, so the gap is not the distance of ST to the optimum. lt (when LT chose capacities): capacities before and after, investment, chainCost (investment + ST) and atMostPercent, how far the chain can be above the best possible cost. adequacy (with adequacyLoop = on): met, status (met | tolerance | rounds = limit reached | fixed = nothing extendable), target and lole (h per year, measured on the final capacities), used (the pass the chain went on with), passes = per pass requiredMw (firm capacity asked of LT), firmMw, lole, standardError, shortfallMw (firm capacity still missing) and investment; credits = firm MW per MW of each asset; large = rows that fail as one block (give outage_unit_mw, or LOLE cannot fall below their own outages). outages (when units fail): spread = mean, standardError, lowest and highest of cost, shed load, emissions and average price over the samples; samples = each one, with rank (1 = the hardest), unservedMwh per year and marginMw (smallest reserve margin) from PASA's one-bus test when pick is middle or groups; pick = the rule (outagePick), ranked = how many samples PASA ranked (0 = none); shown = the sample st is, with cost nearest the mean; its events are in the run's sheet RAGNAROK_OutageSamples (get_run_model_sheet). periods (in a pathway): rows = per investment period its weight, years, ST run, MT run, ST cost, shed load, gapPercent, investment and yearCost (investment + ST, for one year); total = sum of weight x yearCost, ltCost = the LT cost, atMostPercent = how far the total can be above the best possible cost; st, mt and plans are those of the period of run. lt.capacities then have periods, those in which the asset exists. run: an ST run from list_chain_runs; without it, the newest."))
 async def get_chain_run(run: str | None = None) -> Any:
     client = get_client()
     params = {"session_id": client.session_id, "run": run}

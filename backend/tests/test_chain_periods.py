@@ -1,0 +1,200 @@
+r"""A chain over investment periods (docs/optimisation-chain.md, step d), on the 200 h models of test_chain_invest and test_chain_paths.
+
+Two periods by hand. 2030 has the load of the base model (100 MW, then 200 MW), 2040 twice that. ``base`` 2,000 per MW and 10/MWh, ``peak`` 500 per MW and
+40/MWh, so base carries everything: 200 MW in 2030, 400 MW from 2040. ``late`` is base that can only be built for 2040. Weights 1 and 0.5.
+
+2030: 200 * 2,000 + 30,000 MWh * 10 = 700,000. 2040: 400 * 2,000 + 60,000 * 10 = 1,400,000. Total: 700,000 + 0.5 * 1,400,000 = 1,400,000.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from backend.app import model_store, run_store
+from backend.app.chain import pathway, report, settings
+from backend.app.main import app
+from backend.pypsa.chain import periods
+from backend.tests.test_chain_invest import _sized
+from backend.tests.test_chain_paths import SCENARIO, STAMPS, _model
+from backend.tests.test_chain_run import BASE, _chain, _work, store  # noqa: F401
+
+START = settings.to_settings({})
+
+
+def _pathway(*rows: tuple[int, float, float], **extra: Any) -> dict[str, Any]:
+    return {"enabled": True, "periods": [{"period": p, "objectiveWeight": w, "yearsWeight": y} for p, w, y in rows], **extra}
+
+
+TWO = _pathway((2030, 1.0, 10.0), (2040, 0.5, 5.0))
+
+
+def _years(model: dict[str, Any], loads: dict[int, float]) -> dict[str, Any]:
+    """``model`` with its snapshots in every period, and its load times a factor."""
+    return {
+        **model, "snapshots": [{**r, "period": p} for p in loads for r in model["snapshots"]],
+        "loads-p_set": [{**r, "period": p, "L": r["L"] * f} for p, f in loads.items() for r in model["loads-p_set"]],
+    }
+
+
+def _built() -> dict[str, Any]:
+    model = _sized(2_000.0)
+    late = {**model["generators"][0], "name": "late", "build_year": 2040}
+    model["generators"] = [*model["generators"], late]
+    return _years(model, {2030: 1.0, 2040: 2.0})
+
+
+def test_two_periods_build_once_and_run_as_single_years(store: Path) -> None:  # noqa: F811
+    signal, outcome = _work(store, _built(), pathwayConfig=TWO)
+    assert signal == "ok", outcome
+    seen = report.compare(outcome["runName"], START)
+    years = seen["periods"]
+    assert [r["yearCost"] for r in years["rows"]] == pytest.approx([700_000, 1_400_000], rel=1e-5)
+    assert years["total"] == pytest.approx(1_400_000, rel=1e-5) and years["ltCost"] == pytest.approx(1_400_000, rel=1e-5)
+    assert years["atMostPercent"] == pytest.approx(0, abs=1e-3) and [r["gapPercent"] for r in years["rows"]] == pytest.approx([0, 0], abs=1e-3)
+    assert seen["warnings"] == [] and seen["lt"]["atMostPercent"] is None
+    assert {r["name"]: r["periods"] for r in seen["lt"]["capacities"]} == {"base": [2030, 2040], "peak": [2030, 2040], "late": [2040]}
+
+    # One LT run, and an MT and an ST run of each period, all with one id.
+    links = [m["chain"] for m in run_store.list_runs()]
+    assert sorted((x["stage"], x.get("period")) for x in links if x["stage"] != "lt") == [("mt", 2030), ("mt", 2040), ("st", 2030), ("st", 2040)]
+    assert len(links) == 5 and len({x["id"] for x in links}) == 1
+    listed = report.listed()
+    assert [r["period"] for r in listed] == [2040, 2030] and all(r["mtRun"] for r in listed) and listed[0]["mtRun"] != listed[1]["mtRun"]
+
+    first = run_store.get_run(listed[1]["run"])
+    gens = {g["name"]: g for g in first["model"]["generators"]}
+    assert (gens["late"]["p_nom"], gens["late"]["active"]) == (0.0, False) and gens["base"]["p_nom"] == pytest.approx(200, abs=1e-2)
+    assert len(first["model"]["snapshots"]) == 200 and not any("period" in r for r in first["model"]["snapshots"])
+    assert report.compare(listed[1]["run"], START)["periods"]["total"] == pytest.approx(years["total"])
+
+    # ST of one period again: the others keep their runs, and the total uses the new one.
+    again = report.st_again(listed[1]["run"], None, {"band": 0.5})
+    assert again["options"]["chainRun"]["period"]["period"] == 2030 and again["options"]["pathwayConfig"] == {"enabled": False}
+
+    run_store.delete_run(listed[1]["run"])
+    left = report.compare(outcome["runName"], START)
+    assert left["periods"]["total"] is None and "Period 2030 has no complete ST run" in left["warnings"][0]
+
+
+@pytest.mark.parametrize("mapping", [{}, {"snapshotMappingMode": "shared"}])
+def test_one_period_equals_a_run_of_one_year(store: Path, mapping: dict[str, str]) -> None:  # noqa: F811
+    alone = report.compare(_work(store, _sized())[1]["runName"], START)
+    model = _sized() if mapping else _years(_sized(), {2030: 1.0})
+    seen = report.compare(_work(store, model, pathwayConfig=_pathway((2030, 1.0, 1.0), **mapping))[1]["runName"], START)
+    assert alone["periods"] is None
+    for key in ("st", "mt"):
+        assert [seen[key][k] for k in ("cost", "shedMwh", "emissionsTco2", "averagePrice")] == pytest.approx(
+            [alone[key][k] for k in ("cost", "shedMwh", "emissionsTco2", "averagePrice")], rel=1e-6)
+    assert [r["value"] for r in seen["lt"]["capacities"]] == pytest.approx([r["value"] for r in alone["lt"]["capacities"]], abs=1e-6)
+    assert seen["periods"]["total"] == pytest.approx(alone["lt"]["chainCost"], rel=1e-6)
+
+
+def _capped(**cap: Any) -> dict[str, Any]:
+    """Fixed model A without its own limit on C; ``cap`` on the energy of coal instead."""
+    model = _model(limit=True)
+    del model["generators"][-1]["e_sum_max"]
+    model["global_constraints"] = [{"name": "cap", "type": "operational_limit", "carrier_attribute": "coal", "sense": "<=", **cap}]
+    return _years(model, {2030: 1.0, 2040: 1.0})
+
+
+def _constants(run: str) -> dict[int, float]:
+    chain = {r["period"]: r["run"] for r in report.compare(run, START)["periods"]["rows"]}
+    return {p: run_store.get_run(name)["model"]["global_constraints"][0]["constant"] for p, name in chain.items()}
+
+
+def test_a_limit_over_all_periods_is_divided_by_what_lt_used(store: Path) -> None:  # noqa: F811
+    """100,000 MWh over 10 + 5 years. LT may put them anywhere; each year keeps its part, and the parts add up."""
+    run = _work(store, _capped(constant=100_000.0), pathwayConfig=TWO)[1]["runName"]
+    yearly = _constants(run)
+    assert 10 * yearly[2030] + 5 * yearly[2040] == pytest.approx(100_000, rel=1e-6)
+    used = {r["period"]: sum(g.get("C", 0.0) for g in run_store.get_run(r["run"])["result"]["outputs"]["series"]["generators-p"])
+            for r in report.compare(run, START)["periods"]["rows"]}
+    assert 10 * used[2030] + 5 * used[2040] == pytest.approx(100_000, rel=1e-4)
+    assert report.compare(run, START)["periods"]["atMostPercent"] == pytest.approx(0, abs=0.1)
+
+
+def test_a_limit_of_one_period_covers_all_its_years(store: Path) -> None:  # noqa: F811
+    model = _capped(constant=50_000.0, investment_period=2030)
+    model["global_constraints"].append({**model["global_constraints"][0], "name": "cap40", "investment_period": 2040, "constant": 50_000.0})
+    assert _constants(_work(store, model, pathwayConfig=TWO)[1]["runName"]) == pytest.approx({2030: 5_000, 2040: 10_000})
+
+
+def test_a_yearly_energy_limit_of_a_unit_is_divided_too(store: Path) -> None:  # noqa: F811
+    """PyPSA adds up ``e_sum_max`` over one year of every period."""
+    model = _years(_model(limit=True), {2030: 1.0, 2040: 1.0})
+    run = _work(store, model, pathwayConfig=TWO)[1]["runName"]
+    parts = [
+        next(g["e_sum_max"] for g in run_store.get_run(r["run"])["model"]["generators"] if g["name"] == "C")
+        for r in report.compare(run, START)["periods"]["rows"]
+    ]
+    assert sum(parts) == pytest.approx(10_000, rel=1e-6)
+
+
+def test_storage_starts_every_period_at_its_level(store: Path) -> None:  # noqa: F811
+    """B in both periods: each year has its own 10,000 MWh, in LT too, so LT stays a lower bound: 600,000 a year. ST costs what it costs in a run of
+    one year."""
+    alone = report.compare(_work(store, _model(reservoir=True))[1]["runName"], START)["st"]["cost"]
+    run = _work(store, _years(_model(reservoir=True), {2030: 1.0, 2040: 1.0}), pathwayConfig=TWO)[1]["runName"]
+    years = report.compare(run, START)["periods"]
+    assert years["ltCost"] == pytest.approx(900_000, rel=1e-4)
+    assert years["total"] == pytest.approx(1.5 * alone, rel=1e-6)
+
+
+def test_split() -> None:
+    years = {1: 10.0, 2: 5.0}
+    assert periods.split(90.0, {1: 60.0, 2: 30.0}, years, "<=") == pytest.approx({1: 60, 2: 30})
+    assert periods.split(120.0, {1: 60.0, 2: 0.0}, years, "<=") == pytest.approx({1: 100, 2: 20})  # what is left over goes by years
+    assert periods.split(45.0, {1: 60.0, 2: 30.0}, years, ">=") == pytest.approx({1: 30, 2: 15})
+    assert periods.split(30.0, {1: 0.0, 2: 0.0}, years, ">=") == pytest.approx({1: 20, 2: 10})
+
+
+def test_the_carbon_price_of_a_period_does_not_follow_the_dates() -> None:
+    given = {"period": 2040, "gone": [], "limits": {}, "energy": {}}
+    _, options = pathway.single_year(_years(_model(), {2030: 1.0, 2040: 1.0}), {"carbonPriceSchedule": [{"year": 2030, "price": 5}, {"year": 2035, "price": 50}]}, given)
+    assert options["carbonPriceSchedule"] == [{"year": 2040, "price": 50.0}] and options["snapshotCount"] == 200
+
+
+def test_maintenance_is_placed_in_each_year_where_the_unit_exists(store: Path) -> None:  # noqa: F811
+    model = _built()
+    model["generators"][2] |= {"maintainable": True, "maintenance_duration": 24.0}
+    _, outcome = _work(store, model, pathwayConfig=TWO, enableLoadShedding=True, loadSheddingCost=3000)
+    placed = {r["period"]: report.compare(r["run"], START)["maintenance"] for r in report.compare(outcome["runName"], START)["periods"]["rows"]}
+    assert placed[2030] is None and placed[2040]["placed"] == 1
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"chainSettings": {"adequacyLoop": "on"}}, "adequacyLoop.*one year only"),
+    ({"pathwayConfig": {"enabled": True, "periods": []}}, "states no period"),
+    ({"sheets": {"RAGNAROK_PeriodBudgets": [{"carrier": "coal", "value": 1.0}]}}, "RAGNAROK_PeriodBudgets over several periods"),
+    ({"scenario": {"customDsl": "x"}}, "count all periods together"),
+    ({"lt": False}, "needs the LT stage"),
+])
+def test_what_cannot_be_taken_apart_is_refused(change: dict[str, Any], message: str) -> None:
+    from backend.app.chain import runner
+
+    chain = _chain()
+    if change.get("lt") is False:
+        chain["stages"] = [s for s in chain["stages"] if s["kind"] != "invest"]
+        chain["links"] = [x for x in chain["links"] if x["from"] != "lt"]
+    options = {**BASE, "pathwayConfig": TWO, "chainRun": chain, **{k: v for k, v in change.items() if k in ("chainSettings", "pathwayConfig")}}
+    with pytest.raises(HTTPException, match=message):
+        runner.prepare({"model": {**_built(), **change.get("sheets", {})}, "scenario": {**SCENARIO, **change.get("scenario", {})}, "options": options})
+
+
+def test_preview_names_the_periods(store: Path) -> None:  # noqa: F811
+    model_store.save_model("default", _built(), filename="case.xlsx", scenario_name="")
+    seen = TestClient(app).post("/api/chain/preview", json={"options": {**BASE, "pathwayConfig": TWO}}).json()
+    assert seen["canRun"], seen["problem"]
+    assert seen["periods"] == [{"period": 2030, "weight": 1.0, "years": 10.0}, {"period": 2040, "weight": 0.5, "years": 5.0}]
+
+
+def test_a_single_year_run_does_not_change(store: Path) -> None:  # noqa: F811
+    """Without a pathway nothing of it is stored."""
+    run = _work(store, _sized())[1]["runName"]
+    assert not {"period", "periods"} & run_store.get_run(run)["options"]["chainRun"].keys()
+    assert all("period" not in m["chain"] for m in run_store.list_runs()) and pd.Timestamp(STAMPS[0]).year == 2030

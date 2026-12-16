@@ -13,13 +13,13 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app import module_hooks as mh
+from backend.pypsa.chain.periods import NOMINAL
 from backend.pypsa.results.expansion import build_expansion_results
+from backend.pypsa.results.pathway_periods import is_pathway
+
+from . import pathway
 
 PAYLOAD_KEY = "chainCapacities"
-#: sheet -> capacity column
-NOMINAL = {
-    "generators": "p_nom", "links": "p_nom", "processes": "p_nom", "storage_units": "p_nom", "stores": "e_nom", "lines": "s_nom", "transformers": "s_nom",
-}
 _INVESTMENT_ONLY = ("tech_capacity_expansion_limit", "transmission_expansion_cost_limit", "transmission_volume_expansion_limit")
 
 
@@ -37,7 +37,8 @@ def free(model: dict[str, Any]) -> list[tuple[str, str]]:
 
 def read(ctx: mh.RunContext) -> dict[str, Any]:
     """Post-solve hook of an LT run: ``{rows: [{component, name, before, value, unit}], investment}``. ``investment``: yearly cost of the
-    assets LT could size, for the run window (currency)."""
+    assets LT could size, for the run window (currency). Over investment periods also ``periods`` (:func:`.pathway.hand_off`), and ``investment`` is the sum
+    weighted as in the objective."""
     from .stages import invests
 
     n = ctx.network
@@ -54,9 +55,10 @@ def read(ctx: mh.RunContext) -> dict[str, Any]:
                 "component": sheet, "name": str(name), "carrier": str(row.get("carrier") or ""), "before": float(row[attr]), "value": max(0.0, float(chosen)),
                 "unit": {"p_nom": "MW", "e_nom": "MWh", "s_nom": "MVA"}[attr],
             })
-    cost = sum(float(r.get("capex_horizon") or 0.0) + float(r.get("fom_total") or 0.0) for r in build_expansion_results(n))
+    given = pathway.hand_off(ctx, rows) if is_pathway(n) else []
+    cost = sum(g["weight"] * g["investment"] for g in given) if given else sum(float(r.get("capex_horizon") or 0.0) + float(r.get("fom_total") or 0.0) for r in build_expansion_results(n))
     ctx.notes.append(f"LT: capacities chosen for {len(rows)} asset(s). They are stored with the run.")
-    return {PAYLOAD_KEY: {"rows": rows, "investment": cost}}
+    return {PAYLOAD_KEY: {"rows": rows, "investment": cost, **({"periods": given} if given else {})}}
 
 
 def fix(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:

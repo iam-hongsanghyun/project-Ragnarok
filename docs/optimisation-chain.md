@@ -202,7 +202,7 @@ Ending a window short costs a bit more than the water value. Ending it with extr
 
 - $v_s(t)$ is the dual of the storage energy balance in MT: what one more stored MWh saves over the rest of the year.
   PyPSA stores it as `mu_energy_balance`, because `run_pypsa` already passes `assign_all_duals=True`. Its sign is
-  fixed by a test, not by assumption. In a multi-year run it is divided by the period's objective weight.
+  fixed by a test, not by assumption. In a pathway MT solves each period as one year, so the price needs no period weight (step d).
 - $v_s(1+\delta)$ is capped below $VOLL$ times the discharge efficiency.
 - The target sits at the end of the **look-ahead**, not at the end of the committed part. A target in the middle would
   let the look-ahead empty the storage after it.
@@ -543,6 +543,8 @@ A chain is a set of normal runs with a shared tag. There is no new result store.
   identity today.
 - `history` carries a short summary of the earlier stages. So the last run can write the full report even if a parent
   was deleted.
+- **Built:** LT, MT and ST runs carry `chain` `{id, stage}`, in a pathway also `period` for MT and ST. History puts the runs of one chain
+  together under one heading.
 - The hand-off is copied into the child's workbook. Deleting a parent never breaks a child.
 
 **Flow.** Submitting stores the base model once and makes one chain item. Its stages are child entries, and those whose
@@ -765,6 +767,9 @@ link, checked by the backend after every change, and *Run chain* waits until the
 templates come from `GET /api/chain`. The switches for LT and PASA add and remove a card. Those for forced outages and the reliability target change the card that
 states the setting, else the project's setting. Not built: a chain name, drag to move, drawn arrows, and *Solve as a chain* on/off.
 
+**Built with d:** for a pathway the results have a table of the investment periods (investment, MT and ST cost, gap, load shed, weighted total), a
+button per period that shows its runs, and one capacity column per period. *Check* names the periods.
+
 The whole design:
 
 A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/modules/chain/manifest.tsx` and
@@ -828,7 +833,7 @@ ships in the same step as each feature.
 | Maintenance | PyPSA `maintainable`; `place_maintenance` | per-unit data in the rule, and a schedule that reaches the dispatch (§1.8) |
 | Forced outages | `sample_outage_masks`, for LOLE only | samples in the dispatch, unit sizes, links, ramp handling (§1.9) |
 | Adequacy | outage sampling, ELCC, convergence | running without an LP, feedback to LT |
-| Multi-year | `pathway.py` | one year taken out as a single-year model |
+| Multi-year | `pathway.py`; one year as a single-year model: `chain/periods.py` (step d) | the PASA loop over several periods |
 | Linked runs | queue, run store, scenarios | a chain tag, waiting items, coordinator |
 
 `run_two_stage` is the nearest thing to a chain today. Both its stages use the same hourly snapshots in one process.
@@ -914,7 +919,7 @@ method to both.
 | **c1** PASA maintenance **(done)** | Kind `adequacy`: maintenance that the dispatch obeys | a2 |
 | **c2** Outages in ST **(done)** | Dispatch and prices that see units fail, with a range | c1 |
 | **c3** Loops **(done)** | `loops` with stop rules: a build that meets a reliability target | b, c1 |
-| **d** Multi-year | A pathway with each year run hourly | b |
+| **d** Multi-year **(done)** | A pathway with each year run hourly | b |
 | **e** Faster ST **(set aside by the user, 2026-12-16)** | Same answers, less time (§6) | a2 |
 
 c1 and c2 do not need b. If outages in the dispatch matter more to you than investment, do them first.
@@ -1113,7 +1118,7 @@ What differs from §2.2 and the table below, or was left open there:
   the pass that has the lowest LOLE. Only the LT run it goes on with is stored.
 - With the loop, LT's cost is a lower bound for the system with the same firm capacity and maintenance dates, not for the one without a target.
 - The ranking of ST's outage samples (§1.9) was built after this step; see the notes of c2.
-- Left to d: the loop with several investment years. Not done: the check on model S, and run time with many extendable wind, solar or storage
+- The loop with several investment years is still refused (step d). Not done: the check on model S, and run time with many extendable wind, solar or storage
   assets (one search each, after the first pass).
 
 | | |
@@ -1123,7 +1128,34 @@ What differs from §2.2 and the table below, or was left open there:
 | Tests | LOLE of a two-unit system against the hand formula. $\Delta R = 0$ for an adequate system. The loop ends, and $R$ never falls |
 | Check | On S: LOLE after the loop, from a new seed, is at the target within its error |
 
-**Step d: multi-year**
+**Step d: multi-year (done)**
+
+Built as: `backend/pypsa/chain/periods.py` (the rules below), `backend/app/chain/pathway.py` (checks, what LT hands to each period), `runner.py` (PASA,
+MT and ST once per period, one after the other in the one job), `report.py` (the periods and their total). A run with
+`pathwayConfig` on takes this route, also with one period; any other run is as before. There is no new setting: weights and years are those of
+the pathway. Tests: `test_chain_periods.py`.
+
+$$ C = \sum_p \omega_p (I_p + C_{ST,p}), \qquad L_p = B_p / y_p, \qquad \sum_p B_p = B $$
+
+ASCII: `C = sum(w[p] * (I[p] + C_ST[p]))`; `L[p] = B[p] / y[p]`; `sum(B[p]) = B`
+
+$\omega_p$ objective weight (-), $I_p$ investment and fixed cost of the sized assets active in $p$ and $C_{ST,p}$ ST cost (both currency per
+year), $y_p$ years of the period (a), $B$ a limit over all periods, $B_p$ its part for all years of $p$, $L_p$ the limit of the single year.
+
+What the text below left open:
+
+- **A `<=` limit that LT does not use up**: each period gets what LT used, and the rest goes to the periods by their years. A split by use alone
+  gives a limit of 0 to a period in which LT used nothing. `>=` and `==` are split by use alone.
+- `e_sum_max` and `e_sum_min` add up one year of every period in PyPSA, without `years`. They are split over the periods in which the generator exists.
+- LT starts every storage at its stated level in each period, as the single years do. Else LT would carry energy from one period to the next, and
+  its cost would be no lower bound.
+- An asset that does not exist in a period keeps its row, with no capacity and not active, so that limits and plans that name it still work.
+- LT is needed, also when nothing is extendable: it divides the limits.
+- Refused with a message: the reliability target, `RAGNAROK_PeriodBudgets`, the carrier output cap and floor, and custom constraints of the scenario,
+  because they cannot be divided or LT cannot apply them. The project's own plans (`RAGNAROK_ChainPaths`) are not used.
+- A pathway solves all its snapshots, so the run window does not apply.
+- *Run ST again* solves one period. The total takes the chosen run for its own period and the newest ST run for each other one.
+- Not done: the check on model S, and periods side by side in the Queue.
 
 | | |
 |---|---|
