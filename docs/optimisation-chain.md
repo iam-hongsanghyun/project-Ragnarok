@@ -669,8 +669,9 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `price` | The plan's own price $\lambda_b$, $v_s$ | each point of a plan | currency per MWh or tCO2 | from the stage before | built |
 | `priceFloor` | Price of leaving a plan whose price is 0 | module | currency per MWh or tCO2 | 0.01 | built |
 | `priceCapShare` | Highest price, as a share of what avoided load shedding is worth | module | share, 0 to below 1 | 0.9 | built |
-| `minStorageHours` | Smallest storage that gets a level plan; natural inflow always does | `storage_level` link | h at full power | 48 | a2 |
-| `stepHours` | Time step of a stage | each stage | h | by template | a2, b |
+| `minStorageHours` | Smallest storage that gets a level plan; natural inflow always does | module; `storage_level` link | h at full power | 48 | built (module) |
+| `stepHours` | Time step of a stage | module for MT; each stage | h | 3 for MT, then by template | built for MT (module) |
+| `commitment` | Unit commitment in MT: `off` or `relaxed` | module; each stage | - | `off` | built for MT (module) |
 | `window`, `windowHours`, `lookaheadHours` | ST windows | `rolling` stage | -, h, h | month, 168, 72 | a2 |
 | `gapWarnPct` | Gap above which the report warns | chain | % | 2 | a2 |
 | `samples` ($N$) | Outage samples drawn by PASA | `adequacy` stage | number | 200 | c |
@@ -901,6 +902,20 @@ the captured baseline. A later change that makes it worse fails the test.
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`, and optional `method` and `band`, which are one per name. Linear in between. `stages.py` moves to step a2, where the first stage is needed |
 | Tests | `test_chain_paths.py`: models A and B exact for all three methods, a price where `price` drifts and `target` holds, a straight path gives today's result, model S on its own full-solve plan |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` (`docs/project-file.md` §8) |
+
+**Step a2-1: plans from an MT run (done)**
+
+Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition and runs MT and ST as one, a2-3 compares them.
+
+| | |
+|---|---|
+| Files | `backend/app/chain/stages.py`, `backend/pypsa/chain/handoff.py`, `constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
+| Work | An ordinary run with `options.chainStage`: coarse blocks (`stepHours`), commitment off or relaxed, capacities fixed. It stores its plans; *Apply* writes them to `RAGNAROK_ChainPaths` |
+| Points | One per day. A plan that turns in the middle of a day is therefore rounded off |
+| Ramps | $\rho' = \min(1, k\rho)$ for blocks $k$ times as long. ASCII: `ramp = min(1, k*ramp)`. Looser than the truth, so no possible plan is lost |
+| Not planned | A limit whose period fits into one window, storage below `minStorageHours`, limits on load shedding. The result lists each with its reason |
+| Tests | `test_chain_stages.py`: models A and B by hand (prices 20 and 30), floors and exact limits with their sign, then a rolling run on the plan |
+| Not built | `full` commitment, and the plan of a run whose capacities are still free |
 
 **Step a2: the definition, and MT to ST**
 

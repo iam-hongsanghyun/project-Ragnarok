@@ -61,12 +61,18 @@ class Settings:
 
     ``method`` / ``band`` apply to a path that does not state its own. ``price_floor``: cost of leaving a plan whose price
     is 0 under ``target`` (currency per unit). ``price_cap_share``: highest price, as a share of what avoids load shedding.
+
+    For the plans made by an MT run: ``step_hours`` its time step (h), ``commitment`` (``off`` or ``relaxed``), and
+    ``min_storage_hours``, the smallest storage that gets a level plan (h at full power).
     """
 
     method: str = "target"
     band: float = 0.25
     price_floor: float = 0.01
     price_cap_share: float = 0.9
+    step_hours: float = 3.0
+    commitment: str = "off"
+    min_storage_hours: float = 48.0
 
 
 @dataclass(frozen=True)

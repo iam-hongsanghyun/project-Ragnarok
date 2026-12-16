@@ -3,6 +3,8 @@
 * ``GET  /api/chain/paths``        - every plan with its method, band and prices, the settings, and what a plan can name.
 * ``POST /api/chain/paths/set``    - write one plan: its points, method, band or prices (``apply: false`` previews).
 * ``POST /api/chain/paths/delete`` - remove one plan.
+* ``GET  /api/chain/plan``         - the plans an MT run made (an ordinary run with ``options.chainStage``), not yet in the project.
+* ``POST /api/chain/plan/apply``   - write them into the project.
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
 """
 from __future__ import annotations
@@ -14,8 +16,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa.chain import paths
-from .. import events_bus, model_store, run_settings
-from ..chain import plans
+from .. import events_bus, model_store, run_settings, run_store
+from ..chain import plans, stages
 from ..chain import settings as chain_settings
 from ..run_options_reference import RunOption, register_options
 
@@ -26,6 +28,10 @@ register_options([
               + "; ".join(f"{s.key} ({s.unit or ' | '.join(s.choices)}): {s.label}" for s in chain_settings.SPECS)
               + ". Used when the model holds plans (RAGNAROK_ChainPaths). The values a run used are kept with it.", None, None, None,
               "backend/app/chain/settings.py", "api", "chain"),
+    RunOption(f"options.{stages.OPTION_KEY}", "object", "{\"kind\": \"dispatch\"} makes this run an MT run: the run window is solved once on "
+              "coarse blocks (chain settings stepHours, commitment), and the run stores the plans of yearly limits and long storage, with prices, that "
+              "a rolling run can follow (GET /api/chain/plan, then POST /api/chain/plan/apply). The project's workbook is not changed.", None, None, None,
+              "backend/app/chain/stages.py", "api", "chain"),
 ])
 
 
@@ -44,6 +50,12 @@ class PathBody(PathRef):
     band: float | str | None = None
     unit: str | None = None
     price: float | None = None
+    apply: bool = True
+
+
+class PlanBody(_Body):
+    run: str
+    names: list[str] | None = None
     apply: bool = True
 
 
@@ -99,6 +111,50 @@ def chain_path_delete(body: PathRef) -> dict[str, Any]:
     sheet = plans.remove(_model(body.sessionId), kind=body.kind, name=body.name)
     model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
     return {"deleted": {"kind": body.kind, "name": body.name}, "rowsLeft": len(sheet)}
+
+
+def _made(run: str) -> dict[str, Any]:
+    """The plan stored with an MT run."""
+    bundle = run_store.get_run_analytics(run)
+    if bundle is None:
+        raise HTTPException(status_code=404, detail=f"No run named {run!r}.")
+    plan = (bundle.get("result") or {}).get(stages.PAYLOAD_KEY)
+    if not plan:
+        raise HTTPException(status_code=400, detail=f"Run {run!r} made no plan. Make one with options.{stages.OPTION_KEY}.")
+    return plan
+
+
+def _not_found(model: dict[str, Any], written: list[tuple[str, str]]) -> str | None:
+    known = plans.candidates(model)
+    gone = [name for kind, name in written if all(c["name"] != name for c in known[kind])]
+    return None if not gone else (
+        f"No limit or storage of the workbook is named {', '.join(gone)}. A rolling run stops on it, unless it is the label of a custom constraint "
+        "of the scenario."
+    )
+
+
+@router.get("/api/chain/plan")
+def chain_plan(session_id: str = "default", run: str | None = None, rows: bool = False) -> dict[str, Any]:
+    if run is None:
+        run = next((m["name"] for m in run_store.list_runs() if m.get("chainStage")), None)
+        if run is None:
+            return {"run": None, "paths": [], "leftOut": []}
+    plan = _made(run)
+    settings = chain_settings.to_settings(_settings(session_id))
+    made = plans.summary({paths.SHEET: plan["rows"]}, settings, rows=rows)
+    return {"run": run, "paths": made, **{k: v for k, v in plan.items() if k != "rows"}}
+
+
+@router.post("/api/chain/plan/apply")
+def chain_plan_apply(body: PlanBody) -> dict[str, Any]:
+    plan, model, settings = _made(body.run), _model(body.sessionId), chain_settings.to_settings(_settings(body.sessionId))
+    sheet, written = plans.apply_rows(model, settings, plan["rows"], body.names)
+    if body.apply:
+        model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
+    return {
+        "paths": [p for p in plans.summary({paths.SHEET: sheet}, settings) if (p["kind"], p["name"]) in written],
+        "applied": body.apply, "warning": _not_found(model, written),
+    }
 
 
 @router.post("/api/chain/settings")

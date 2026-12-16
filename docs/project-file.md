@@ -280,8 +280,11 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
-(`method`, `band`, `priceFloor`, `priceCapShare`). A run keeps the values it used in `options.chainSettings`. MCP:
+(`method`, `band`, `priceFloor`, `priceCapShare`, and for an MT run `stepHours`, `commitment`, `minStorageHours`). A run keeps the values it used in `options.chainSettings`. MCP:
 `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
+
+The rows can be typed, or made by an MT run (*Make plans* on the Chain tab, MCP `build_chain_paths`). That run keeps its
+plans in `result.chainPlan`; *Apply* (MCP `apply_chain_paths`) writes them here.
 
 The limit's own total stays hard with every method. The run notes say how far the run left each plan.
 

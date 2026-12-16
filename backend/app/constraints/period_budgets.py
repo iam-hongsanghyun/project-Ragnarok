@@ -76,6 +76,8 @@ from backend.pypsa.network.snapshots import parse_snapshot_labels
 SHEET = "RAGNAROK_PeriodBudgets"
 CONSTRAINT_PREFIX = "period_budget_"
 META_KEY = "ragnarok_period_budgets"
+#: ``RunContext.state`` key: the run's budgets by the name of their constraint, for hooks that read the duals.
+STATE_BUDGETS = "period_budgets_by_constraint"
 _SENSES = {"<=": "<=", "≤": "<=", "max": "<=", ">=": ">=", "≥": ">=", "min": ">=", "==": "==", "=": "==", "eq": "=="}
 
 
@@ -277,8 +279,8 @@ def _emitting_non_generators(n: Any) -> list[str]:
     return out
 
 
-def carry_whole_run_limits(n: Any, notes: list[str]) -> list[Budget]:
-    """Rolling horizon: turn the model's whole-run limits into tracked budgets, so each window gets its share.
+def carry_whole_run_limits(n: Any, notes: list[str], rolling: bool = True) -> list[Budget]:
+    """Rolling horizon (and the MT run that plans for one, ``rolling=False``): turn the model's whole-run limits into tracked budgets, so each window gets its share.
 
     Converted (and removed from the PyPSA tables, so PyPSA does not also apply them to every window):
 
@@ -345,17 +347,19 @@ def carry_whole_run_limits(n: Any, notes: list[str]) -> list[Budget]:
             n.generators.loc[gname, col] = np.inf if col == "e_sum_max" else -np.inf
     if budgets:
         n.meta[META_KEY] = [*(n.meta.get(META_KEY) or []), *(to_meta(b) for b in budgets)]
-        notes.append(
-            "Rolling horizon: " + "; ".join(b.label for b in budgets[:6]) + (" ..." if len(budgets) > 6 else "")
-            + " applied per window from what is left of each limit (period budget rule), not in full to every window."
-        )
+        if rolling:
+            notes.append(
+                "Rolling horizon: " + "; ".join(b.label for b in budgets[:6]) + (" ..." if len(budgets) > 6 else "")
+                + " applied per window from what is left of each limit (period budget rule), not in full to every window."
+            )
     return budgets
 
 
 # ── the constraint ──────────────────────────────────────────────────────────────
 
 
-def _factors(n: Any, budget: Budget) -> pd.Series:
+def budget_factors(n: Any, budget: Budget) -> pd.Series:
+    """What one MWh of each unit uses of the budget (1, or tCO2/MWh)."""
     if budget.component == "StorageUnit":  # dispatch: MWh discharged, one per unit
         return pd.Series(1.0, index=[u for u in budget.generators if u in n.storage_units.index], dtype=float)
     names = [g for g in budget.generators if g in n.generators.index]
@@ -466,7 +470,7 @@ def _budget_row(
 
 def _plan_note(net: Any, rows: int, *, plan: chain_paths.Path, budget: Budget, unit: str, ends: pd.DatetimeIndex) -> str:
     """The run note of one limit's plan: its cumulative use over the solved rows against the plan."""
-    factors = _factors(net, budget)
+    factors = budget_factors(net, budget)
     src = net.storage_units_t.p_dispatch if budget.component == "StorageUnit" else net.generators_t.p
     p = src.reindex(index=net.snapshots, columns=factors.index).fillna(0.0).to_numpy(dtype=float)
     use = p @ factors.to_numpy(dtype=float) * net.snapshot_weightings["generators"].to_numpy(dtype=float)
@@ -547,6 +551,8 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     cap_share = chain_settings.of_run(ctx.options).price_cap_share
     if not budgets:
         return None
+    names = [f"{CONSTRAINT_PREFIX}{i}_" + "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in b.name) for i, b in enumerate(budgets)]
+    ctx.state[STATE_BUDGETS] = dict(zip(names, budgets, strict=True))
 
     def contribute(net: Any, snapshots: Any) -> None:
         variables = net.model.variables
@@ -570,7 +576,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
                     _Window.of(net, index),
                 )
             labels, units, times, w, window = blocks[var]
-            factors = _factors(net, b)
+            factors = budget_factors(net, b)
             columns = units.get_indexer(factors.index)
             factors, columns = factors[columns >= 0], columns[columns >= 0]
             if not len(factors):
@@ -580,8 +586,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
                 continue
             rhs, _hours = share
             rows = np.flatnonzero(_in_period(times, b))
-            safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in b.name)
-            name = f"{CONSTRAINT_PREFIX}{i}_{safe}"
+            name = names[i]
             if i in plans:
                 _follow_plan(net, b, plans[i], cap_share, var, rows, factors, w, window, name)
                 continue

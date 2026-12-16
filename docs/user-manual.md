@@ -574,8 +574,15 @@ Rolling horizon cannot be combined with stochastic mode or SCLOPF.
 **Plans for a rolling run (*Chain* tab).** A window cannot see the rest of the year, so a yearly limit or a reservoir can
 be used up too early. On the *Chain* tab, *Add plan* states how much of a limit may be used by each date, or the level a
 storage should hold, with a price per unit (one line per point: time, value, price). *Method* and *Band* set how closely
-the run follows it, for one plan or, under *Settings*, for all that state none of their own. The measured effect is
+the run follows it, for one plan or, under *How a rolling run follows its plans*, for all that state none of their own. The measured effect is
 written beside the setting. Plans act only when rolling horizon is on.
+
+*Make plans* on the same tab calculates them instead: an MT run solves the whole run window once on coarse time steps and
+reads from it the use of every yearly limit, the level of every long storage, and their prices. It is a normal run in the
+Queue and in History. The tab shows what it made, and what got no plan and why; *Apply* writes one or all into the
+project. Three settings decide the MT run: its time step, unit commitment (*off* or *relaxed*), and the smallest storage
+that gets a plan. All capacities must be fixed, and maintenance entered. The usual order is *Make plans*, *Apply all*,
+then a run with rolling horizon on.
 
 ### 5.2 Policy group
 

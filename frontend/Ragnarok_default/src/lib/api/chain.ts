@@ -30,6 +30,8 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. */
+  group: 'follow' | 'mt';
 }
 
 export interface PathPoint {
@@ -83,6 +85,19 @@ export interface PathEdit {
   unit?: string;
 }
 
+/** The plans an MT run made. They are stored with that run, not in the project, until they are applied. */
+export interface MadePlan {
+  /** History name of the run; null = no MT run yet. */
+  run: string | null;
+  paths: ChainPath[];
+  /** Limits and storage without a plan, with the reason. */
+  leftOut: string[];
+  stepHours?: number;
+  commitment?: string;
+  runStart?: string;
+  runEnd?: string;
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, init);
   if (!resp.ok) {
@@ -107,6 +122,19 @@ export function getChainPaths(only?: { kind: PathKind; name: string }): Promise<
 export const setChainPath = (edit: PathEdit) => post<{ path: ChainPath; warning: string | null }>('/api/chain/paths/set', edit);
 
 export const deleteChainPath = (kind: PathKind, name: string) => post<{ rowsLeft: number }>('/api/chain/paths/delete', { kind, name });
+
+/** Queue one coarse solve of the run window that makes the plans (an ordinary run with `options.chainStage`). */
+export const buildChainPaths = (body: { scenario: object; options: object }, settings: ChainSettings) => post<{ id: string; position: number }>(
+  '/api/queue', { scenario: body.scenario, options: { ...body.options, chainStage: { kind: 'dispatch' }, chainSettings: settings } },
+);
+
+/** The plans of one MT run, or of the newest. */
+export function getMadePlan(run?: string): Promise<MadePlan> {
+  return call<MadePlan>(`/api/chain/plan?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID, ...(run ? { run } : {}) })}`);
+}
+
+/** Write the plans of an MT run into the project: all of them, or those in `names`. */
+export const applyMadePlan = (run: string, names?: string[]) => post<{ paths: ChainPath[]; warning: string | null }>('/api/chain/plan/apply', { run, names });
 
 /** Points as text, one per line: time, value, price (tab separated, so a spreadsheet range pastes in and out). */
 export function pointsToText(rows: PathPoint[]): string {

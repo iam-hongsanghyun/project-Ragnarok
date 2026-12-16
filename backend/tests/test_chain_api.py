@@ -50,7 +50,9 @@ def test_a_new_project_shows_what_a_plan_can_name_and_the_starting_settings() ->
     assert got["paths"] == [] and got["problem"] is None
     assert [c["name"] for c in got["canFollow"]["yearly_limits"]] == ["C-e_sum_max"]
     assert [c["name"] for c in got["canFollow"]["storage_level"]] == ["R"]
-    assert {s["key"]: s["value"] for s in got["settings"]} == {"method": "target", "band": 0.25, "priceFloor": 0.01, "priceCapShare": 0.9}
+    assert {s["key"]: s["value"] for s in got["settings"]} == {
+        "method": "target", "band": 0.25, "priceFloor": 0.01, "priceCapShare": 0.9, "stepHours": 3.0, "commitment": "off", "minStorageHours": 48.0,
+    }
     assert not any(s["isSet"] for s in got["settings"])
     assert "5 to 9 %" in next(s["effect"] for s in got["settings"] if s["key"] == "band")
 
@@ -119,7 +121,7 @@ def test_submit_keeps_the_settings_with_the_run_and_a_stated_option_wins() -> No
     state = {settings.STATE_KEY: json.dumps({"band": 0.5, "method": "hard"})}
     model = {**_model(limit=True, plan=_limit_plan(20.0)), app_state.SHEET: app_state.to_rows(state)}
     out = settings.freeze({"model": model, "options": {settings.OPTION_KEY: {"method": "price"}}})
-    assert out["options"][settings.OPTION_KEY] == {"method": "price", "band": 0.5, "priceFloor": 0.01, "priceCapShare": 0.9}
+    assert out["options"][settings.OPTION_KEY] == settings.with_starting_values({"method": "price", "band": 0.5})
     assert settings.freeze({"model": _model(limit=True), "options": {}}) == {"model": _model(limit=True), "options": {}}
     with pytest.raises(HTTPException):
         settings.freeze({"model": model, "options": {settings.OPTION_KEY: {"band": 2}}})

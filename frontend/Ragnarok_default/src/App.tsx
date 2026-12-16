@@ -4636,6 +4636,9 @@ function AppInner() {
               hasModel={Object.values(model).some((rows) => Array.isArray(rows) && rows.length > 0)}
               onSessionSync={handleSessionSync}
               onSessionRefresh={refreshStaticFromSession}
+              buildRunBody={buildExportBody}
+              jobs={queueJobs}
+              onQueued={refreshQueue}
             />
           )}
 
