@@ -35,6 +35,8 @@ class Spec:
 
 
 SPECS: tuple[Spec, ...] = (
+    Spec("backend", "choice", "", "pypsa", "Engine: pypsa (cost optimisation) or mago (agent-based power market; its rules are the sheets "
+         "RAGNAROK_MarketRules and RAGNAROK_MarketParameters, written with assumed values when the project has none).", ("pypsa", "mago")),
     Spec("windowStart", "snapshot", "snapshot label", None,
          "First snapshot the run solves (a label from the snapshots sheet). Blank = the first snapshot."),
     Spec("windowEnd", "snapshot", "snapshot label", None,
@@ -90,13 +92,14 @@ BY_KEY = {s.key: s for s in SPECS}
 
 # Settings-object fields (the rest are run controls).
 _SETTINGS_FIELDS = {
+    "backend": "backend",
     "discountRate": "discountRate", "loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost",
     "solverType": "solverType", "solverThreads": "solverThreads", "solveAcceptance": "solveAcceptance",
     "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
     "enabledModules": "enabledModules", "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
 }
 # Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
-_ADVANCED_FIELDS = (
+ADVANCED_FIELDS = (
     "solverName", "crossover", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions",
 )
@@ -228,7 +231,7 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     out: dict[str, Any] = {}
     for spec in SPECS:
         k = spec.key
-        if k in _ADVANCED_FIELDS:
+        if k in ADVANCED_FIELDS:
             out[k] = advanced.get(k)
         elif k in _SETTINGS_FIELDS:
             out[k] = settings.get(_SETTINGS_FIELDS[k])
@@ -274,7 +277,7 @@ def apply(
     for k, v in clean.items():
         if v is None:
             continue
-        if k in _ADVANCED_FIELDS:
+        if k in ADVANCED_FIELDS:
             advanced = dict(settings.get("advancedSolve") or {}) if isinstance(settings.get("advancedSolve"), dict) else {}
             if v in ({}, [], 0):  # off: the screen keeps an unset option out of the settings
                 advanced.pop(k, None)
@@ -418,7 +421,7 @@ _SCENARIO_OPTION_KEYS = (
     "assetSwapConfig", "essConfig", "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig",
     "carbonPriceSchedule",
 )
-_SETTINGS_OPTION_KEYS = ("solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "currencySymbol",
+_SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "currencySymbol",
                          "dateFormat")
 
 

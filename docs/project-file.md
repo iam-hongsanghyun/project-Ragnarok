@@ -93,6 +93,7 @@ PyPSA's default.
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
+| `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | The market the mago engine runs: its rules (`rule`, `values`, `source`) and its prices and tolerances (`name`, `value`, `unit`, `source`) |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |
 | `RAGNAROK_ChainPaths` | A plan that a rolling run follows: use of a limit, or level of a storage, over time (§8) |
 | `RAGNAROK_RunSettings` | How the run is solved, as `setting` / `value` rows (§8). Read on open and folded into `_app_state`; never stored as a sheet |
@@ -224,6 +225,7 @@ settings; an exported workbook writes it back, so an edited workbook round-trips
 
 | Setting | Unit | Meaning |
 |---|---|---|
+| `backend` | pypsa/mago | The engine: cost optimisation, or a power market on mago |
 | `windowStart`, `windowEnd` | snapshot label | The snapshots the run solves (inclusive); blank = all |
 | `carbonPrice` | currency/tCO2 | Carbon price |
 | `discountRate` | fraction | Annualises overnight cost |

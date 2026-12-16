@@ -1,0 +1,14 @@
+{
+  "about": "The market Ragnarok writes into a project that states none, the first time the project is to run on mago. Every row is an assumption, not a measurement; the project's own rows are used once they are there.",
+  "sheets": {
+    "RAGNAROK_MarketRules": [
+      { "rule": "offer_at_cost", "values": null, "source": "assumed: Ragnarok's default" },
+      { "rule": "clear_merit_order", "values": null, "source": "assumed: Ragnarok's default" }
+    ],
+    "RAGNAROK_MarketParameters": [
+      { "name": "price_floor", "value": 0, "unit": "currency/MWh", "source": "assumed: Ragnarok's default" },
+      { "name": "price_cap", "value": 3000, "unit": "currency/MWh", "source": "assumed: Ragnarok's default" },
+      { "name": "balance_tolerance", "value": 0.001, "unit": "MW", "source": "assumed: Ragnarok's default" }
+    ]
+  }
+}

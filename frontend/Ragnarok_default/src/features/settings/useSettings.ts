@@ -30,6 +30,7 @@ function loadSettings(): AppSettings {
         localStorage.setItem(SOLVER_AUTO_MIGRATION_KEY, '1');
       }
       const settings: AppSettings = {
+        backend: parsed.backend ?? SETTINGS_DEFAULTS.backend,
         dateFormat: parsed.dateFormat ?? SETTINGS_DEFAULTS.dateFormat,
         solverThreads: parsed.solverThreads ?? SETTINGS_DEFAULTS.solverThreads,
         solverType,

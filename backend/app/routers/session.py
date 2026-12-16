@@ -288,8 +288,29 @@ def put_run_settings(payload: RunSettingsPayload) -> dict:
     state, labels, step, name = _run_settings_context(payload.sessionId)
     new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None)
     model_store.set_app_state(payload.sessionId, new_state)
+    if payload.values.get("backend") == "mago":
+        from backend.mago import market_sheets
+
+        market_sheets.ensure(payload.sessionId)
     events_bus.publish(payload.sessionId, "session.appState", {"keys": sorted(payload.values)})
     return {"settings": run_settings.table(new_state, labels), "sheet": run_settings.SHEET}
+
+
+class MarketPayload(BaseModel):
+    """Body for ``POST /api/session/market``."""
+
+    sessionId: str = "default"
+
+
+@router.post("/market")
+def ensure_market(payload: MarketPayload) -> dict:
+    """The project's market for the mago engine; a market sheet it lacks is written with assumed values first."""
+    from backend.mago import market_sheets
+
+    sheets = market_sheets.ensure(payload.sessionId)
+    if sheets is None:
+        raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
+    return {"sheets": sheets}
 
 
 @router.post("/migration/ack")

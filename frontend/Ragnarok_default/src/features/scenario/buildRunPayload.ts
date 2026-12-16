@@ -23,7 +23,7 @@ import { normalizeSamplingConfig } from 'lib/results/sampling';
 import { advancedSolveToOptions, type AdvancedSolveOptions } from 'lib/settings/advancedSolve';
 
 export interface RunUiOptions {
-  /** Optimisation backend id (only 'pypsa' today). */
+  /** What runs the project: 'pypsa' or 'mago'. */
   backend?: string;
   /** Label the stored run is tagged with (drives the Comparison pivot). For a
    *  single run: the active scenario's label; for a batch: each preset's label. */

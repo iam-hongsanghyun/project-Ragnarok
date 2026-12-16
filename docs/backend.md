@@ -121,10 +121,10 @@ backend/
       base.py            Backend Protocol + BackendError
       registry.py        register_backend / get_backend / available_backends
   mago/
-    adapter.py           MagoBackend - options.backend = "mago": the model as an agent-based market on mago
-    world.py             built network -> mago power-pack world tables (ids, owners, costs, profiles)
-    run.py               run on mago, map dispatch / price / flows / decisions back into the payload
-    defaults.json        magoConfig defaults (price cap and floor, markup, ...), each flagged an assumption
+    adapter.py           MagoBackend - options.backend = "mago": the project handed to mago's power pack, its run stored
+    project_run.py       the run's model and settings written as a project.db; the pack's run .db read back
+    market_sheets.py     RAGNAROK_MarketRules / RAGNAROK_MarketParameters written into a project that has none
+    market_defaults.json the rows it writes, each marked assumed
   pypsa/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
@@ -284,16 +284,26 @@ adapter instances.
 | `available_backends()` | Returns `[b.capabilities() for b in _BACKENDS.values()]`. |
 
 `PypsaBackend` (in `backend/pypsa/adapter.py`) is the reference adapter.
-`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is
-registered when the `mago` library is installed: it builds the network as for
-PyPSA, writes it as mago power-pack world tables (`backend/mago/world.py`),
-runs it as an agent-based market (offers at cost x (1 + markup), one exchange
-clearing in merit order at a uniform price, DC line flows reported, not
-enforced) and returns the market-simulation payload shape with `studyMode`
-`mago` and a `mago` block (units, companies, lines, decisions)
-(`backend/mago/run.py`). It refuses storage, stores, links and the LP run modes.
-Its settings (`options.magoConfig`: priceCap, priceFloor, markup,
-unassignedUnit, exchange) default from `backend/mago/defaults.json`.
+`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is a
+connector, registered when the `mago` library is installed. It writes the run's
+model and settings as a project file (`docs/project-file.md`), calls
+`power_project_run` of mago's power pack (`mago-ragnarok`), and returns the run
+file that comes back, which is stored like any run. It converts nothing: how a
+project is read as a power market, what is refused and how results are summed are
+the pack's (its `docs/ragnarok-db.md`). A project with something the pack does not
+run (pathways, unit commitment, custom constraints, ...) stops with every reason
+named; what it leaves out is in the run's notes.
+
+The market is in the project, in two sheets. `RAGNAROK_MarketRules` has a row a rule
+(`rule`, `values`: the sheet of the rule's values, `source`) and
+`RAGNAROK_MarketParameters` a row a value (`name`, `value`, `unit`, `source`:
+`price_floor`, `price_cap`, and `redispatch_tolerance` or `balance_tolerance`). The
+rules' names are the pack's. A project without them gets the rows of
+`market_defaults.json` (offer at cost, clear in merit order, 0 to 3000), each with a
+`source` that starts with `assumed`: when mago is chosen in Settings > Solver
+(`POST /api/session/market`), set with `set_run_settings({backend: "mago"})`, or run.
+The engine is the setting `backend` of the project.
+
 Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
 

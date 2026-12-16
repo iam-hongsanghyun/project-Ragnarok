@@ -114,8 +114,10 @@ class _SessionBody(BaseModel):
 
 @router.get("/api/optimise/options")
 def optimise_options() -> dict[str, Any]:
-    """Installed solvers (with capability flags) and every ``n.optimize`` option key."""
-    return optimise_option_catalogue()
+    """Installed engines and solvers (with capability flags) and every ``n.optimize`` option key."""
+    from ..backends import available_backends
+
+    return {**optimise_option_catalogue(), "backends": available_backends()}
 
 
 class ExportLpRequest(_SessionBody):

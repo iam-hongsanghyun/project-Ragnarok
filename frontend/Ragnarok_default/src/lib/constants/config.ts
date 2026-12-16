@@ -11,6 +11,7 @@ export interface CurrencyConfig {
 }
 
 export interface SettingsDefaultsConfig {
+  backend: string;
   dateFormat: DateFormat;
   solverThreads: number;
   solverType: SolverType;
