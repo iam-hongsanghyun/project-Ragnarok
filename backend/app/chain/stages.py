@@ -22,7 +22,11 @@ from fastapi import HTTPException
 
 from backend.app import app_state, control_panel
 from backend.app import module_hooks as mh
-from backend.app.constraints import period_budgets
+from backend.app.constraints import (
+    carrier_output_cap,
+    investment_periods,
+    period_budgets,
+)
 from backend.app.timeseries import MODULE_SERIES_SHEETS
 from backend.pypsa import network_ops
 from backend.pypsa.chain import handoff, periods
@@ -153,21 +157,37 @@ def loosen(model: dict[str, Any], k: float) -> dict[str, Any]:
     return out
 
 
-def _block_means(model: dict[str, Any], run: pd.DatetimeIndex) -> dict[str, Any]:
+def _instants(rows: list[dict[str, Any]]) -> pd.DatetimeIndex:
+    return pd.DatetimeIndex(parse_snapshot_labels([str(r["snapshot"]) for r in rows])).unique().sort_values()
+
+
+def _means(rows: list[dict[str, Any]], blocks: pd.DatetimeIndex, run: pd.DatetimeIndex) -> list[dict[str, Any]]:
+    """Rows of a wide hourly sheet as means over ``blocks``, from the hours in ``run``. A block with a blank hour stays blank."""
+    frame = pd.DataFrame(rows)
+    frame.index = pd.DatetimeIndex(parse_snapshot_labels(frame.pop("snapshot").astype(str).tolist()))
+    frame = frame.apply(pd.to_numeric).loc[lambda f: f.index.isin(run)]
+    means = frame.groupby(blocks[blocks.searchsorted(frame.index, side="right") - 1]).mean(skipna=False)
+    return [{"snapshot": str(t), **{c: None if math.isnan(v) else float(v) for c, v in row.items()}} for t, row in means.iterrows()]
+
+
+def _block_means(model: dict[str, Any], run: pd.DatetimeIndex, fine: dict[str, Any]) -> dict[str, Any]:
     """The modules' own hourly sheets (fuel prices, output caps) on the snapshots of ``model``; PyPSA's resample knows only its own.
-    A block with a blank hour stays blank: no cap in that hour means none for the block."""
+    A block with a blank hour stays blank: no cap in that hour means none for the block. An output limit that states its investment period is
+    read on the snapshots of that period. ``fine``: the model before the resample."""
     out = dict(model)
-    # Investment periods may use the same dates; a module's sheet then holds for each of them.
-    blocks = pd.DatetimeIndex(parse_snapshot_labels([str(r["snapshot"]) for r in model["snapshots"]])).unique().sort_values()
+    # Investment periods may use the same dates; a module's sheet without a period then holds for each of them.
+    blocks = _instants(model["snapshots"])
     for sheet in MODULE_SERIES_SHEETS:
-        if not out.get(sheet):
+        rows = out.get(sheet)
+        if not rows:
             continue
-        frame = pd.DataFrame(out[sheet])
-        frame.index = pd.DatetimeIndex(parse_snapshot_labels(frame.pop("snapshot").astype(str).tolist()))
-        frame = frame.apply(pd.to_numeric).loc[lambda f: f.index.isin(run)]
-        means = frame.groupby(blocks[blocks.searchsorted(frame.index, side="right") - 1]).mean(skipna=False)
+        stated = {int(float(r["period"])) for r in rows if r.get("period") not in (None, "")} if sheet in carrier_output_cap.SHEETS else set()
+        if not stated:
+            out[sheet] = _means(rows, blocks, run)
+            continue
         out[sheet] = [
-            {"snapshot": str(t), **{c: None if math.isnan(v) else float(v) for c, v in row.items()}} for t, row in means.iterrows()
+            {**r, "period": p} for p in sorted(stated) if (own := periods.snapshots_of(model, p))
+            for r in _means(periods.rows_of(rows, p), _instants(own), _instants(periods.snapshots_of(fine, p)))
         ]
     return out
 
@@ -196,6 +216,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     if lt:
         if years:
             model, options = periods.with_period_column(periods.for_lt(model), options)
+            model = investment_periods.state_periods(model, [p.period for p in periods.of(options)])
             times = pd.DatetimeIndex(parse_snapshot_labels([str(r.get("snapshot")) for r in model["snapshots"]]))
         elif not capacities.free(model):
             raise _bad("no asset is extendable, so LT has nothing to choose.")
@@ -226,10 +247,11 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     else:
         options["forceLp"] = True
     if step_hours > step + _EPS:
+        fine = model
         model = loosen(model, step_hours / step)
         model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min",
                                              options={"pathwayConfig": options["pathwayConfig"]} if years else None)["model"]
-        model = _block_means(model, run)
+        model = _block_means(model, run, fine)
         step = step_hours
     skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
     for key in (*skipped, "rollingConfig", "twoStage"):

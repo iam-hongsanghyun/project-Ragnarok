@@ -73,10 +73,10 @@ def with_period_column(model: dict[str, Any], options: dict[str, Any]) -> tuple[
 
 
 def snapshots_of(model: dict[str, Any], period: int) -> list[dict[str, Any]]:
-    return _rows_of(model.get("snapshots") or [], period)
+    return rows_of(model.get("snapshots") or [], period)
 
 
-def _rows_of(rows: list[dict[str, Any]], period: int) -> list[dict[str, Any]]:
+def rows_of(rows: list[dict[str, Any]], period: int) -> list[dict[str, Any]]:
     """Rows of one period, without the column. A sheet without the column holds for every period."""
     if not any(r.get("period") not in (None, "") for r in rows):
         return rows
@@ -137,7 +137,7 @@ def single_year(model: dict[str, Any], period: int, *, gone: list[list[str]], li
         energy: generator -> ``{e_sum_max / e_sum_min: MWh}`` in this year, where the row states one.
         is_series: ``is_series(sheet name)``: whether a sheet has one row per snapshot.
     """
-    out = {sheet: _rows_of(rows, period) if rows and (sheet == "snapshots" or is_series(sheet)) else rows for sheet, rows in model.items()}
+    out = {sheet: rows_of(rows, period) if rows and (sheet == "snapshots" or is_series(sheet)) else rows for sheet, rows in model.items()}
     absent = {(sheet, name) for sheet, name in gone}
     for sheet, attr in NOMINAL.items():
         if any(s == sheet for s, _ in absent):

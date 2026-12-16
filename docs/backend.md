@@ -1516,7 +1516,8 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
   ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/pypsa/chain/paths.py`). Storage plans are added by
   `backend/app/chain/hooks.py`.
-* **Refused** (400): pathway, stochastic, power-flow, contingency; a row that cannot be read.
+* **Chain over investment periods**: LT applies the rows, and each single year gets its part (`constraints/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
+* **Refused** (400): other pathway runs, stochastic, power-flow, contingency; a row that cannot be read.
 * **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
   linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a
   270 s full-year build; now 17 s. The LP is the same, and every budget keeps its own name and dual in `appliedConstraints`.

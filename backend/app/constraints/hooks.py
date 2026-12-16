@@ -8,7 +8,7 @@ from backend.app import module_hooks as mh
 from backend.pypsa.chain import periods
 from backend.pypsa.utils.shedding import shedding_names
 
-from . import carrier_output_cap, period_budgets
+from . import carrier_output_cap, investment_periods, period_budgets
 from .constraint_dsl import apply_constraint_specs, apply_dsl_constraints
 from .custom_constraints import apply_custom_constraints
 from .native_routing import (
@@ -23,14 +23,16 @@ MODULE = "constraints"
 
 
 def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
-    custom_constraints: list[dict] = ctx.scenario.get("constraints") or []
+    scenario = investment_periods.scenario_of(ctx.scenario or {}, ctx.options)
+    ctx.notes.extend(investment_periods.notes_of(ctx.options))
+    custom_constraints: list[dict] = scenario.get("constraints") or []
     # Advanced constraints arrive as a structured JSON spec from the frontend (constraintSpecs). Older payloads
     # may still send the raw DSL text; accept both, preferring the JSON spec.
-    constraint_specs: list[dict] = ctx.scenario.get("constraintSpecs") or []
-    custom_dsl_text: str = str(ctx.scenario.get("customDsl") or "")
+    constraint_specs: list[dict] = scenario.get("constraintSpecs") or []
+    custom_dsl_text: str = str(scenario.get("customDsl") or "")
     emissions_factors = ctx.emissions_factors
     notes = ctx.notes
-    _route_native(ctx)
+    _route_native(ctx, scenario)
     tracked = _track_energy_totals(ctx, custom_constraints)
 
     def contribute(n: Any, snapshots: Any) -> None:
@@ -92,14 +94,13 @@ def _track_energy_totals(ctx: mh.RunContext, constraints: list[dict]) -> frozens
     return frozenset(tracked)
 
 
-def _route_native(ctx: mh.RunContext) -> None:
+def _route_native(ctx: mh.RunContext, scenario: dict[str, Any]) -> None:
     """Write the constraints PyPSA's GlobalConstraint expresses exactly as native rows (run from ``_prepare``,
     on the built network and before the solve, so the rows are part of the model PyPSA builds).
 
     Same precedence as :func:`_prepare`: ``constraintSpecs`` over the DSL text. Rolling, stochastic and pathway
     runs keep the linopy path (see :mod:`.native_routing`).
     """
-    scenario = ctx.scenario or {}
     candidates = structured_candidates(scenario.get("constraints") or [])
     if scenario.get("constraintSpecs"):
         candidates += spec_candidates(scenario["constraintSpecs"])

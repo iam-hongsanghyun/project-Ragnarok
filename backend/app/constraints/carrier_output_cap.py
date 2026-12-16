@@ -21,9 +21,11 @@ Algorithm:
     ``appliedConstraints``.
 
 Run paths: single period (plain optimise, security-constrained) and rolling horizon - the hook is called once per
-window and the sheets are read at the window's own snapshots, so nothing is apportioned. Multi-investment-period
-(pathway) and stochastic runs are refused (the dispatch variable carries a period / scenario index the sheets have no
-column for), as are power-flow and contingency modes, which solve no LP and would silently ignore the limits.
+window and the sheets are read at the window's own snapshots, so nothing is apportioned. The LT stage of a chain over
+investment periods: every snapshot belongs to one period, so nothing is divided; with a ``period`` column a row holds for
+that period, without one for every period. Other multi-investment-period (pathway) runs and stochastic runs are refused
+(the dispatch variable carries a period / scenario index), as are power-flow and contingency modes, which solve no LP
+and would silently ignore the limits.
 A floor the group cannot reach (above what its generators can give that hour) makes the LP infeasible: it is the
 sheet's to respect.
 """
@@ -38,6 +40,8 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app import module_hooks as mh
+from backend.app.constraints.period_budgets import is_lt
+from backend.pypsa.chain import periods
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 
 SHEET = "RAGNAROK_CarrierOutputCap"
@@ -158,7 +162,7 @@ def group_members(key: str, generators: pd.DataFrame, buses: pd.DataFrame | None
 def refused_modes(ctx: mh.RunContext) -> list[str]:
     """The active run modes this cap cannot be honoured in."""
     modes = []
-    if ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
+    if not is_lt(ctx) and ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
         modes.append("multi-investment-period pathway")
     if ctx.stochastic is not None and bool(getattr(ctx.stochastic, "enabled", False)):
         modes.append("stochastic")
@@ -196,6 +200,16 @@ def _aligned(caps: pd.DataFrame, snapshots: pd.Index) -> pd.DataFrame:
     return caps.reindex(idx)
 
 
+def _over_periods(model: dict[str, Any], sheet: str, snapshots: pd.MultiIndex) -> pd.DataFrame:
+    """A limit sheet on the snapshots of a run over investment periods, each period with its own rows."""
+    parts = []
+    for p in snapshots.get_level_values(0).unique():
+        own = snapshots[snapshots.get_level_values(0) == p]
+        caps = read_caps({sheet: periods.rows_of(model.get(sheet) or [], int(p))}, sheet)
+        parts.append(pd.DataFrame(index=own) if caps.empty else _aligned(caps, own.get_level_values(1)).set_axis(own))
+    return pd.concat(parts).reindex(snapshots)
+
+
 def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     if not has_caps(ctx.model):
         return None
@@ -209,16 +223,22 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     gens, buses = model_frames(ctx.model, n)
     plan: list[tuple[str, str, list[str], pd.Series]] = []  # (sheet, column, generators, MW by snapshot)
     for sheet in SHEETS:
-        caps = read_caps(ctx.model, sheet)
+        if isinstance(n.snapshots, pd.MultiIndex):
+            caps = on_run = _over_periods(ctx.model or {}, sheet, n.snapshots)
+        else:
+            caps = read_caps(ctx.model, sheet)
+            on_run = _aligned(caps, n.snapshots)
         if caps.empty:
             continue
-        on_run = _aligned(caps, n.snapshots)
         word = _WORD[sheet]
         for c in caps.columns:
             series = on_run[c]
             names = group_members(str(c), gens, buses)
             if not names:
                 notes.append(f"{sheet}: '{c}' names no generators - its {word} is ignored.")
+                continue
+            if not n.generators.loc[names, "active"].astype(bool).any():
+                notes.append(f"{sheet}: none of the generators of '{c}' is active in this run - its {word} is not applied.")
                 continue
             if series.notna().sum() == 0:
                 if caps[c].notna().any():
@@ -233,18 +253,22 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         p = net.model["Generator-p"]
         dim = next(d for d in p.dims if d != "snapshot")
         index = p.coords["snapshot"].to_index()
-        if isinstance(index, pd.MultiIndex) or "scenario" in p.dims:
-            raise HTTPException(status_code=400, detail=f"{SHEET} / {FLOOR_SHEET} cannot be applied to a multi-period or stochastic model.")
+        if "scenario" in p.dims:
+            raise HTTPException(status_code=400, detail=f"{SHEET} / {FLOOR_SHEET} cannot be applied to a stochastic model.")
         import xarray as xr
 
+        modelled = set(p.coords[dim].to_index())  # PyPSA makes no variable for a generator that is not active
+        at = p.coords["snapshot"].coords
         for sheet, key, names, series in plan:
             lim = series.reindex(index)  # the window being optimised; rolling horizon reads its own slice
-            mask = lim.notna().to_numpy()
+            members = p.sel({dim: [g for g in names if g in modelled]})
+            # A period in which none of the group exists has nothing to limit.
+            mask = lim.notna().to_numpy() & (members.labels.transpose("snapshot", dim).to_numpy() >= 0).any(axis=1)
             if not mask.any():
                 continue
-            rhs = xr.DataArray(np.where(mask, lim.to_numpy(dtype=float), 0.0), coords={"snapshot": index}, dims="snapshot")
-            keep = xr.DataArray(mask, coords={"snapshot": index}, dims="snapshot")
-            fleet = p.sel({dim: names}).sum(dim)
+            rhs = xr.DataArray(np.where(mask, lim.to_numpy(dtype=float), 0.0), coords=at, dims="snapshot")
+            keep = xr.DataArray(mask, coords=at, dims="snapshot")
+            fleet = members.sum(dim)
             expr = fleet <= rhs if sheet == SHEET else fleet >= rhs
             net.model.add_constraints(expr, name=f"{_PREFIX[sheet]}{key}", mask=keep)
 

@@ -11,7 +11,8 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app import annual_budgets, carbon_pricing
-from backend.app.constraints import carrier_output_cap, period_budgets
+from backend.app.constraints import investment_periods, period_budgets
+from backend.app.emissions.accounting import carrier_emission_factors
 from backend.app.timeseries import is_series_sheet_name
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import paths, periods
@@ -38,14 +39,10 @@ def check(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, An
     found = periods.of(options)
     if not found:
         raise _bad("the pathway is on, but it states no period.")
-    used = [s for s in (period_budgets.SHEET, *carrier_output_cap.SHEETS) if model.get(s)]
-    if used:
-        raise _bad(f"cannot apply {', '.join(used)} over several periods. Clear the sheet, or state the limit in global_constraints.")
-    if scenario.get("constraintSpecs") or str(scenario.get("customDsl") or "").strip() or any(
-        isinstance(c, dict) and c.get("enabled") for c in scenario.get("constraints") or []
-    ):
-        raise _bad("the custom constraints of the scenario count all periods together and cannot be divided between them. State them in "
-                   "global_constraints, or switch them off.")
+    names = [p.period for p in found]
+    investment_periods.check_custom(scenario, names)
+    investment_periods.check_output_limits(model, names)
+    investment_periods.budget_periods(model, names)
     for p in found:
         rows = periods.snapshots_of(model, p.period)
         if len(rows) < 2:
@@ -63,10 +60,12 @@ def step_hours(model: dict[str, Any], options: dict[str, Any]) -> float:
 
 
 def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Per period of a solved LT run: ``{period, weight, years, investment, fixedCost, gone, limits, energy}``, for the single-year model.
+    """Per period of a solved LT run: ``{period, weight, years, investment, fixedCost, gone, limits, energy, budgets, custom}``, for
+    the single-year model.
 
     ``investment``: cost of the sized assets active in it, fixed cost included (currency per year modelled); ``fixedCost``: the part of it that the cost table of
-    a pathway run does not show. ``limits`` / ``energy``: every limit of this year. Each of ``rows`` also gets ``periods``, those in which the asset exists.
+    a pathway run does not show. ``limits`` / ``energy``: every limit of this year; ``budgets`` / ``custom``:
+    :func:`backend.app.constraints.investment_periods.divide`. Each of ``rows`` also gets ``periods``, those in which the asset exists.
     """
     from backend.pypsa.results.expansion import build_expansion_results
 
@@ -79,14 +78,15 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     capex = build_expansion_results(n)
     fixed = {p: sum(r["value"] * _fixed_cost(n, r) for r in rows if p in r["periods"]) for p in years}
     limits, energy = _limits(n, years), _energy(n, years, absent)
+    more = investment_periods.divide(n, ctx.model or {}, ctx.scenario or {}, years, absent, ctx.emissions_factors)
     return [{
         "period": p.period, "weight": p.weight, "years": p.years, "fixedCost": fixed[p.period],
         "investment": fixed[p.period] + sum(float((r.get("capex_by_period") or {}).get(str(p.period)) or 0.0) for r in capex),
-        "gone": gone[p.period], "limits": limits[p.period], "energy": energy[p.period],
+        "gone": gone[p.period], "limits": limits[p.period], "energy": energy[p.period], **more[p.period],
     } for p in found]
 
 
-def by_years(model: dict[str, Any], options: dict[str, Any]) -> list[dict[str, Any]]:
+def by_years(model: dict[str, Any], options: dict[str, Any], scenario: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """The same as :func:`hand_off` for a chain without an LT stage. Nothing is solved: the capacities are those of the model, so there is no
     investment, and a limit over all periods is divided by the years alone. ``model``: with its period column."""
     n, _ = build_components(model, options)
@@ -98,11 +98,13 @@ def by_years(model: dict[str, Any], options: dict[str, Any]) -> list[dict[str, A
     found = periods.of(options)
     years = {p.period: p.years for p in found}
     gone = {p: periods.inactive(n, p) for p in years}
-    limits = _limits(n, years, solved=False)
-    energy = _energy(n, years, {p: {(s, name) for s, name in g} for p, g in gone.items()}, solved=False)
+    absent = {p: {(s, name) for s, name in g} for p, g in gone.items()}
+    limits, energy = _limits(n, years, solved=False), _energy(n, years, absent, solved=False)
+    more = investment_periods.divide(
+        n, investment_periods.state_periods(model, list(years)), scenario or {}, years, absent, carrier_emission_factors(n), solved=False)
     return [{
         "period": p.period, "weight": p.weight, "years": p.years, "fixedCost": 0.0, "investment": 0.0,
-        "gone": gone[p.period], "limits": limits[p.period], "energy": energy[p.period],
+        "gone": gone[p.period], "limits": limits[p.period], "energy": energy[p.period], **more[p.period],
     } for p in found]
 
 
@@ -169,12 +171,16 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
         {k: v for k, v in model.items() if k not in (paths.SHEET, annual_budgets.SHEET)}, year, gone=given["gone"], limits=given["limits"], energy=given["energy"],
         is_series=is_series_sheet_name,
     )
+    if model.get(period_budgets.SHEET):
+        one[period_budgets.SHEET] = investment_periods.budgets_of_year(model, [p.period for p in periods.of(options)], year, given["budgets"])
     if own := paths.rows_of_period(model, year):
         one[paths.SHEET] = own
     if any(r.get("period") is not None for r in one.get(ms.SHEET) or []):
         one[ms.SHEET] = [{k: v for k, v in r.items() if k != "period"} for r in one[ms.SHEET] if number(r.get("period"), year) == year]
     count = len(one["snapshots"])
     out = {**options, "pathwayConfig": {"enabled": False}, "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count}
+    if (custom := given.get("custom")) and (custom["notes"] or custom["scenario"] is not None):
+        out[investment_periods.OPTION_KEY] = custom
     price = carbon_pricing.config_from_run({}, options)
     if price.is_scheduled:
         at = pd.MultiIndex.from_tuples([(year, 0)], names=["period", "timestep"])
