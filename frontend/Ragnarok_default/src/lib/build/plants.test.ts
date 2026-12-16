@@ -46,6 +46,11 @@ describe('applyPlantChange', () => {
     expect(out.buses.some(inPlant)).toBe(false);
     expect(out['generators-p_max_pu']).toHaveLength(1);
   });
+  it('drops the columns of a removed plant from a time-series sheet, and the sheet when nothing but the time axis is left', () => {
+    const m = { 'generators-p_set': [{ snapshot: 't0', c_up_inflow: 1, other: 2 }] } as unknown as Parameters<typeof applyPlantChange>[0];
+    expect(applyPlantChange(m, { remove: { 'generators-p_set': ['c_up_inflow'] }, release: [] })['generators-p_set']).toEqual([{ snapshot: 't0', other: 2 }]);
+    expect(applyPlantChange(m, { remove: { 'generators-p_set': ['c_up_inflow', 'other'] }, release: [] })['generators-p_set']).toEqual([]);
+  });
 });
 
 describe('plantMarkers', () => {

@@ -114,7 +114,7 @@ def apply_constraints(n: Any, plan: dict[str, Any], snapshots: Any, notes: list[
         if here:
             extra = xr.DataArray(np.column_stack([arrivals[b] for b in here]),
                                  coords={"snapshot": con.rhs.indexes["snapshot"], "name": here}, dims=["snapshot", "name"])
-            con.rhs = con.rhs - extra.reindex(name=con.rhs.indexes["name"], fill_value=0.0)
+            con.update(rhs=con.rhs - extra.reindex(name=con.rhs.indexes["name"], fill_value=0.0))
     if snapshots[0] == n.snapshots[0] and plan["reaches"]:
         step = float(n.snapshot_weightings["generators"].iloc[0])
         for reach in plan["reaches"]:

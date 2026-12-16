@@ -118,10 +118,27 @@ def _has_series(change: dict[str, Any]) -> bool:
     return any(model_store.is_series_sheet(s) for s in sheets)        # a piecewise `<list>-<attr>-pw` curve table is static
 
 
+def _with_inflow_series(req: Any, type_id: str | None) -> dict[str, list[dict[str, Any]]]:
+    """The inline model plus the series sheets a hydro cascade refers to that it does not carry, read from the session.
+
+    The browser holds no time series, so its inline model cannot show the inflow column a dam names or has stored.
+    """
+    regs = registry.registry_map(req.model).values()
+    specs = [getattr(req, "spec", None) or {}] if type_id in (None, hydro.TYPE_ID) else []
+    specs += [reg.get("spec") or {} for reg in regs if type_id is None and reg.get("type") == hydro.TYPE_ID]
+    wanted = {sheet for spec in specs for sheet in hydro.inflow_sheets(spec.get("dams"))}
+    extra = {}
+    for sheet in wanted:
+        page = None if req.model.get(sheet) else model_store.get_sheet_page(req.sessionId, sheet, limit=10_000_000)      # the whole series, not a page
+        if page:
+            extra[sheet] = page["rows"]
+    return {**req.model, **extra} if extra else req.model
+
+
 def _model_of(req: Any, type_id: str | None = None) -> dict[str, list[dict[str, Any]]]:
     """The inline model, else the session model: static sheets only, unless a hydro cascade is built (its inflow series are read from the model)."""
     if req.model is not None:
-        return req.model
+        return _with_inflow_series(req, type_id)
     model = _session_model(req.sessionId, full=False)
     types = {type_id} if type_id else {reg.get("type") for reg in registry.registry_map(model).values()}
     return _session_model(req.sessionId, full=True) if hydro.TYPE_ID in types else model

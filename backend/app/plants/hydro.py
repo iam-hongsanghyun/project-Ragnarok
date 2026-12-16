@@ -100,7 +100,7 @@ def energy_per_volume(head: pint.Quantity, efficiency: float) -> pint.Quantity:
         Energy per volume (kWh/m3).
     """
     u = units()
-    return (1.0 * u.water * u.standard_gravity * head * efficiency).to("kWh/m^3")
+    return (1.0 * u.conventional_water_density * u.standard_gravity * head * efficiency).to("kWh/m^3")
 
 
 @dataclass(frozen=True)
@@ -288,6 +288,13 @@ def inflow_flow(raw: Any, model: Model, where: str) -> float | list[float]:
             return [v * flow_factor() for v in _column(model, str(raw["sheet"]), str(raw["column"]), snapshots, where)]
         raise PlantError(f"{where}: an inflow reference is {{'sheet': ..., 'column': ...}}, got {raw!r}.")
     return _floats([raw], where)[0] * flow_factor()
+
+
+def inflow_sheets(dams: Any) -> set[str]:
+    """The time-series sheets the inflows of a ``dams`` table (rows, or an edit's mapping by dam name) are read from."""
+    rows = list(dams.values()) if isinstance(dams, dict) else dams if isinstance(dams, list) else []
+    refs = [r["inflowM3s"] for r in rows if isinstance(r, dict) and isinstance(r.get("inflowM3s"), dict)]
+    return {INFLOW_SERIES_SHEET if ref.get("stored") else str(ref.get("sheet") or "") for ref in refs} - {""}
 
 
 def _shortest_step(model: Model) -> float:

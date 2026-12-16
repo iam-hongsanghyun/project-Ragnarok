@@ -22,7 +22,7 @@ interface Source { key: string; label: string; type: string; spec: Record<string
 
 export function PlaceForm({ model, onApply, initialSource }: Props) {
   const sources = useMemo<Source[]>(() => {
-    const inst = plantCards(model).filter((c) => c.editable && c.type).map((c) => ({ key: `instance:${c.plantId}`, label: `${c.plantId} (instance)`, type: c.type as string, spec: c.spec ?? {}, prefix: c.plantId }));
+    const inst = plantCards(model).filter((c) => c.placeable && c.type).map((c) => ({ key: `instance:${c.plantId}`, label: `${c.plantId} (instance)`, type: c.type as string, spec: c.spec ?? {}, prefix: c.plantId }));
     const tpl: Source[] = [];
     for (const r of ((model.RAGNAROK_CompositeTemplates ?? []) as GridRow[])) {
       try { tpl.push({ key: `template:${stringValue(r.name)}`, label: `${stringValue(r.name)} (template)`, type: stringValue(r.type), spec: JSON.parse(stringValue(r.spec)) as Record<string, unknown>, prefix: stringValue(r.name).replace(/_template$/, '') }); } catch { /* unreadable template row: not offered */ }
