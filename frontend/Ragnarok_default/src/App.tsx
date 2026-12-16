@@ -65,7 +65,7 @@ import { previewDetach } from 'lib/api/plants';
 import { exportAndDownloadLp } from 'lib/api/optimise';
 import type { WorkbookFragment } from 'lib/api/databases';
 import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, setCarrierColorOverrides, snapshotMaxFromWorkbook, stringValue } from 'lib/utils/helpers';
-import { filenameMatchesScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
+import { filenameForScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
 import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'lib/results/analytics';
@@ -1010,6 +1010,9 @@ function AppInner() {
     await acknowledgeCostBasisMigration();
   }, [alertDialog]);
 
+  /** Label of the active scenario that came in with the loaded project (it does not rename the project). */
+  const loadedScenarioLabelRef = useRef<string | null>(null);
+
   const resetForNewModel = useCallback((
     nextModel: WorkbookModel,
     name?: string,
@@ -1017,7 +1020,8 @@ function AppInner() {
     // keepRunModes:true = the SAME model was refreshed in place (server-side edit):
     // the user's live run-mode configs stay; otherwise the model's active scenario
     // (or defaults when it carries none) defines them.
-    opts?: { pushToSession?: boolean; keepRunModes?: boolean },
+    // adoptSettings:false = the caller adopts the project's settings itself.
+    opts?: { pushToSession?: boolean; keepRunModes?: boolean; adoptSettings?: boolean },
   ) => {
     // A load replaces the working model: nothing before it may be undone.
     clearHistory();
@@ -1072,7 +1076,7 @@ function AppInner() {
         void adoptProjectAppState(); // re-arm on the session's current project
         throw error;
       }));
-    } else {
+    } else if (opts?.adoptSettings !== false) {
       void adoptProjectAppState();
     }
     const snapshotMax = snapshotMaxFromWorkbook(nextModel.snapshots);
@@ -1182,6 +1186,7 @@ function AppInner() {
       setRollingConfig(fallbackRolling);
       setSamplingConfig(fallbackSampling);
     }
+    loadedScenarioLabelRef.current = activeScenarioToApply?.label?.trim() ?? null;
     setScenarioCatalog(catalogToApply);
     setFilename(builtFilename);
   }, [
@@ -1400,11 +1405,10 @@ function AppInner() {
   // The page is not reloaded under the person's hands: the settings are taken into the browser and a Reload
   // button applies them when it suits them. The agent's work never waits on it.
   const [settingsPendingReload, setSettingsPendingReload] = useState(false);
-  useEffect(() => subscribeAppStateChanges(() => {
-    void adoptProjectAppState(undefined, { reload: false }).then((pending) => {
-      if (pending) setSettingsPendingReload(true);
-    });
-  }), []);
+  const adoptForeignSettings = useCallback(async () => {
+    if (await adoptProjectAppState(undefined, { reload: false })) setSettingsPendingReload(true);
+  }, []);
+  useEffect(() => subscribeAppStateChanges(() => { void adoptForeignSettings(); }), [adoptForeignSettings]);
   // Everything else on the server (tab modules, plugins, runs, the queue, module datasets, other
   // sessions): re-broadcast the backend's `server.changed` stream as a window event, which each view
   // that shows that data listens to (`useServerChange`). No reload needed for anything an agent does.
@@ -1414,7 +1418,17 @@ function AppInner() {
 
   useSessionSync((event) => {
     void (async () => {
-      await refreshStaticFromSession();
+      // Another project in place of this one is taken over like one opened here: its name, scenarios and settings too.
+      const incoming = event.projectChanged
+        ? await Promise.all([getSessionFullModel({ staticOnly: true }), getSessionMeta()]).catch(() => null)
+        : null;
+      if (incoming?.[0]) {
+        resetForNewModel(incoming[0], incoming[1]?.filename, { pushToSession: false, adoptSettings: false });
+        await refreshSeriesCounts();
+      } else {
+        await refreshStaticFromSession();
+      }
+      if (event.kind === 'model-replace' || event.projectChanged) await adoptForeignSettings();
       const what = event.summary || event.kind || 'the model';
       showToast(`Reloaded — ${event.actor === 'agent' ? 'the agent' : 'another client'} changed ${what}`, 'info');
     })();
@@ -1621,7 +1635,8 @@ function AppInner() {
   }, [queueJobs.length, model]);
 
   const [filename, setFilename] = useState('ragnarok_case.xlsx');
-  // The working-file name ALWAYS tracks the ACTIVE scenario
+  // The working-file name tracks the ACTIVE scenario, except the one a loaded project brings: that keeps the project's name.
+  // Otherwise:
   // (`{scenario}_{ISO-T}.xlsx`) — not just at model load. Creating, renaming or
   // switching the active scenario mints a fresh name; when the current name
   // already carries this scenario's stem it is kept, so the timestamp stays the
@@ -1629,7 +1644,9 @@ function AppInner() {
   useEffect(() => {
     const label = activeScenario?.label?.trim();
     if (!label) return;
-    setFilename((current) => (filenameMatchesScenario(current, label) ? current : scenarioFilename(label)));
+    const loadedLabel = loadedScenarioLabelRef.current;
+    loadedScenarioLabelRef.current = null;
+    setFilename((current) => filenameForScenario(current, label, loadedLabel));
   }, [activeScenario?.label]);
   // The `{scenario, options}` an export carries — built by the SAME pure builder
   // a run uses, from a snapshot of the live controls. The exported workbook's
@@ -3330,7 +3347,10 @@ function AppInner() {
         setCustomDsl(readCustomDslFromModel(importedStatic));
         setCarbonLibrary(readCarbonLibraryFromModel(importedStatic));
         const importedCatalog = readScenarioCatalogFromModel(importedStatic);
-        if (importedCatalog.scenarios.length > 0) setScenarioCatalog(importedCatalog);
+        if (importedCatalog.scenarios.length > 0) {
+          loadedScenarioLabelRef.current = importedCatalog.scenarios.find((s) => s.id === importedCatalog.activeScenarioId)?.label?.trim() ?? null;
+          setScenarioCatalog(importedCatalog);
+        }
         // Constraints LAST: this is the run's own record of what it solved, so it
         // wins over the catalog's copy that setScenarioCatalog may imply.
         const importedConstraints = promoted.scenario?.constraints;

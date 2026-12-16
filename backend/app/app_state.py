@@ -15,10 +15,14 @@ never sits among the model sheets. A value longer than one Excel cell is split a
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 #: Sheet name of the app state when it travels inside a model or a workbook.
 SHEET = "RAGNAROK_AppState"
+
+#: Key of the live run controls (run window, carbon price, constraints, ...).
+CONTROLS_KEY = "ragnarok:session:controls"
 
 #: Excel caps a cell at 32 767 characters; stay safely under it.
 _CHUNK = 30_000
@@ -60,6 +64,21 @@ def _as_text(value: Any) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
+
+
+def name_controls(state: dict[str, str], filename: str) -> dict[str, str]:
+    """``state`` with its live run controls recorded as those of the project ``filename``.
+
+    A project's own settings belong to its model, but the file may be opened under another name than it was saved
+    under; the browser restores the run window only when both names agree.
+    """
+    try:
+        controls = json.loads(state.get(CONTROLS_KEY) or "null")
+    except ValueError:
+        return state
+    if not filename or not isinstance(controls, dict):
+        return state
+    return {**state, CONTROLS_KEY: json.dumps({**controls, "filename": filename}, ensure_ascii=False)}
 
 
 def split_from_model(model: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str] | None]:

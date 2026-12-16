@@ -1062,10 +1062,19 @@ class RagnarokClient:
         # One merge implementation, server-side (shared with the GUI).
         return await self.merge_fragment(fragment, apply=True)
 
-    async def save_model(self, model: dict[str, list[dict[str, Any]]]) -> Any:
-        """Replace the session's working model (used after a fresh build)."""
+    async def save_model(self, model: dict[str, list[dict[str, Any]]], filename: str | None = None) -> Any:
+        """Replace the session's working model.
+
+        ``filename`` names a model that is a DIFFERENT project (an import, a fresh build). Without it the model
+        is an edit of the current project, which keeps its name.
+        """
+        scenario_name = ""
+        if filename is None:
+            meta = await self.get_meta() or {}
+            filename, scenario_name = str(meta.get("filename") or ""), str(meta.get("scenarioName") or "")
         return await self._post(
-            "/api/session/model", {"model": model, "sessionId": self.session_id}
+            "/api/session/model",
+            {"model": model, "sessionId": self.session_id, "filename": filename, "scenarioName": scenario_name},
         )
 
     async def merge_sheets(self, sheets: dict[str, list[dict[str, Any]]]) -> Any:

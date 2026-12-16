@@ -26,6 +26,8 @@ export interface SessionVersionEvent {
   actor?: string;
   kind?: string;
   summary?: string;
+  /** Another project took the place of the one that was loaded (an import, not an edit). */
+  projectChanged?: boolean;
   sheets?: { name?: string; kind?: string }[];
 }
 

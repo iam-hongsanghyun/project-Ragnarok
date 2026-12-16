@@ -1252,7 +1252,9 @@ async def one_click_model(iso3: str, confirm: bool = False) -> Any:
             {"iso3": iso3},
         )
     resp = await client.one_click_model(iso3)
-    await client.save_model(resp["fragment"]["sheets"])  # fresh model → replace
+    await client.save_model(
+        resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} one-click model")
+    )  # fresh model → replace
     return {
         "status": "applied",
         "iso3": resp.get("iso3"),
@@ -1276,7 +1278,9 @@ async def build_starter_pack(iso3: str, year: str, confirm: bool = False) -> Any
             {"iso3": iso3, "year": year},
         )
     resp = await client.build_starter_pack(iso3, year)
-    await client.save_model(resp["fragment"]["sheets"])
+    await client.save_model(
+        resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} {year} starter pack")
+    )
     return {
         "status": "applied",
         "iso3": resp.get("iso3"),
@@ -1833,7 +1837,7 @@ async def import_network(path: str, replace: bool = True, confirm: bool = False)
     client = get_client()
     model = await client.import_network_file(fmt, src.read_bytes(), src.name)
     if replace:
-        await client.save_model(model)
+        await client.save_model(model, filename=src.name)
     else:
         await client.merge_sheets(model)
     return {
@@ -1873,7 +1877,7 @@ async def import_project(path: str, persist: bool = False, confirm: bool = False
     if persist:
         return {"status": "stored", "run": out.get("name"), "meta": out.get("meta")}
     model = out.get("model") or {}
-    await client.save_model(model)
+    await client.save_model(model, filename=str(out.get("filename") or src.name))
     return {"status": "loaded", "sheets": sorted(model), "filename": out.get("filename")}
 
 
@@ -2436,7 +2440,7 @@ async def pypsa_earth_apply(job_id: str, replace: bool = True, confirm: bool = F
             {"job_id": job_id, "counts": counts},
         )
     if replace:
-        await client.save_model(fragment.get("sheets") or {})
+        await client.save_model(fragment.get("sheets") or {}, filename=f"PyPSA-Earth {job_id}")
     else:
         await client.apply_fragment(fragment)
     return {"status": "applied", "mode": "replace" if replace else "merge", "counts": counts}

@@ -114,6 +114,9 @@ the browser's exactly and the page reloads once so every view reads it. A
 project that carries no settings (a plain PyPSA workbook, an importer's model)
 takes the current ones. Code: `frontend/…/src/lib/appState/appState.ts`.
 
+When an agent opens another project, a tab that is already open takes over its model,
+name and chain settings at once, and shows a Reload button for the other settings.
+
 ## 5. `_app_state`
 
 `key` and `value` are the browser's strings, verbatim; most values are JSON.

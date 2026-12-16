@@ -324,6 +324,7 @@ def _record(
     detail: dict[str, Any] | None = None,
     entry_id: int | None = None,
     reverts: int | None = None,
+    project_changed: bool = False,
 ) -> dict[str, Any]:
     ctx = actor_context.current()
     entry = {
@@ -356,6 +357,8 @@ def _record(
         "sheets": [{"name": s.get("name"), "kind": s.get("kind")} for s in sheets],
         "summary": summary,
         "ts": entry["ts"],
+        # Another project took this one's place (not an edit of it): an open browser takes it over whole.
+        "projectChanged": project_changed,
     })
     # Every other open screen learns that this session changed, so a screen on another session can
     # offer to switch to it (an agent works in its own session by default) and the session list re-reads.
@@ -499,6 +502,10 @@ def _meta_sheets(meta: dict[str, Any] | None) -> list[dict[str, Any]]:
     return [s for s in (meta or {}).get("sheets", []) if isinstance(s, dict)]
 
 
+def _project_name(meta: dict[str, Any] | None) -> str:
+    return str((meta or {}).get("filename") or "")
+
+
 def _model_replace_entry(session_id: str, summary_prefix: str, fn: Callable[[], Any]):
     """Shared capture→mutate→record shape for save_model / merge_static_model."""
     with _lock(session_id):
@@ -552,6 +559,7 @@ def _model_replace_entry(session_id: str, summary_prefix: str, fn: Callable[[], 
                 summary=f"{summary_prefix}: {', '.join(bits)}",
                 undo=undo,
                 entry_id=entry_id,
+                project_changed=_project_name(before_meta) != _project_name(after_meta),
             )
         except Exception:  # noqa: BLE001
             logger.warning("journal record failed (%s %s)", summary_prefix, session_id, exc_info=True)
@@ -782,6 +790,7 @@ def undo(session_id: str, entry_id: int) -> dict[str, Any]:
                     f"a later change (v{later['id']}) touches the same sheet(s); "
                     "use revert-to-here instead"
                 )
+        name = _project_name(_orig["get_meta"](session_id))
         redo_undo = _apply_undo(session_id, target)
         new_id = redo_undo.pop("_entryId", None)
         entry = _record(
@@ -792,6 +801,7 @@ def undo(session_id: str, entry_id: int) -> dict[str, Any]:
             undo=redo_undo,
             entry_id=new_id,
             reverts=entry_id,
+            project_changed=_project_name(_orig["get_meta"](session_id)) != name,
         )
         return {"version": entry["version"], "undone": [entry_id]}
 
@@ -811,6 +821,7 @@ def revert_to(session_id: str, to_version: int) -> dict[str, Any]:
         undone: list[int] = []
         last = None
         for e in reversed(pending):
+            name = _project_name(_orig["get_meta"](session_id))
             redo_undo = _apply_undo(session_id, e)
             new_id = redo_undo.pop("_entryId", None)
             last = _record(
@@ -821,6 +832,7 @@ def revert_to(session_id: str, to_version: int) -> dict[str, Any]:
                 undo=redo_undo,
                 entry_id=new_id,
                 reverts=int(e["id"]),
+                project_changed=_project_name(_orig["get_meta"](session_id)) != name,
             )
             undone.append(int(e["id"]))
         return {"version": (last or {}).get("version", current_version(session_id)), "undone": undone}
