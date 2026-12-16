@@ -486,7 +486,7 @@ Recipes:
 | `build_chain_paths` | W+confirm | Make chain paths by calculation: an MT (medium-term) run solves the whole run window once on coarse time blocks and turns the use of every… |
 | `delete_chain_path` | W+confirm | Delete one chain path (the plan of a yearly limit or a storage level that a rolling run follows), by kind (yearly_limits \| storage_level) a… |
 | `get_built_chain_paths` | R | The chain paths (plans) an MT run made, not yet in the project: per limit and storage the price, dates and total, and what got no plan and… |
-| `get_chain_definition` | R | The chain of this project: the optional LT stage (chooses extendable capacities), the optional PASA stage (gives dates to maintenance that… |
+| `get_chain_definition` | R | The chain of this project: its stages in running order (LT chooses extendable capacities, PASA dates maintenance, MT solves the year on coa… |
 | `get_chain_paths` | R | Chain paths of the project: every plan with its follow method (target \| hard \| price), band, prices and dates, the module settings with the… |
 | `get_chain_run` | R | MT against ST of one chain: cost (load shedding included), shed load, emissions, average price, the cost gap in %, how far ST left each pla… |
 | `get_column_values` | R | Distinct values of one column of a component sheet with their row counts, e.g. component='generators', column='carrier', to choose the valu… |
@@ -496,13 +496,13 @@ Recipes:
 | `list_chain_runs` | R | The ST runs that submit_chain or Run chain made, newest first: how each was set (about), its MT run, and chain, the id that ST runs on the… |
 | `make_noncyclic_for_rolling` | W+confirm | Rolling horizon refuses cyclic storage (each window starts from the previous window's end state) |
 | `place_maintenance` | W+confirm | Place planned outages on the days with most room and write them into the project (sheet RAGNAROK_MaintenanceSchedule) |
-| `preview_chain` | R | Check the chain against the loaded model without running it: canRun, the problem if it cannot, the settings MT and ST would use, and the un… |
+| `preview_chain` | R | Check the chain against the loaded model without running it: canRun, the problem if it cannot (problems: those of the definition, each with… |
 | `preview_control_switches` | R | Preview a control-panel rule list without saving it: per rule the matched names and the cells, time-series columns and time-unit rows switc… |
 | `preview_time_units` | R | What a run with these options would write for PyPSA from the time-units rows: per row the stated value, the step in hours (smallest stores… |
 | `relax_maintenance` | W+confirm | Force-LP is PyPSA's linearized unit commitment and cannot relax scheduled maintenance (no native switch), so a Force-LP run with maintainab… |
 | `rerun_chain_st` | W+confirm | Solve only ST of a chain again, on the plans of the same MT run, with other windows, methods or bands |
 | `retarget_snapshots` | W+confirm | Change the time step / resolution (시간 단위, e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at s… |
-| `set_chain_definition` | W+confirm | Store the chain of this project: {version: 1, stages: [{id: 'lt', kind: 'invest'}, {id: 'pasa', kind: 'adequacy'}, {id: 'mt', kind: 'dispat… |
+| `set_chain_definition` | W+confirm | Store the chain of this project, from a template (an id of get_chain_definition, e.g. 'mt-st/fast') or as a definition: {version: 1, stages… |
 | `set_chain_path` | W+confirm | Write one chain path: create it with rows, or change the follow method, band or prices of an existing one |
 | `set_chain_settings` | W+confirm | Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target \| hard \| price), band… |
 | `set_control_switches` | W+confirm | Store the control-panel rule list in the project (replaces the list |
@@ -520,7 +520,7 @@ Recipes:
 - change the time step to 3 hours: retarget_snapshots -> set_weightings_from_spacing -> validate_model
 - choose capacities on coarse steps, check them in rolling windows, then keep them: set_chain_settings -> preview_chain -> submit_chain(confirm=true) -> get_chain_run -> apply_chain_capacities(confirm=true)
 - give planned maintenance fixed dates within crew limits: set_maintenance -> set_maintenance_schedule(confirm=true) -> get_maintenance_plan -> place_maintenance(confirm=true)
-- plan the year coarsely and run it in rolling windows in one go (MT to ST): get_chain_definition -> set_chain_definition -> preview_chain -> submit_chain(confirm=true) -> get_chain_run -> rerun_chain_st(confirm=true)
+- plan the year coarsely and run it in rolling windows in one go (MT to ST): get_chain_definition -> set_chain_definition(template) -> preview_chain -> submit_chain(confirm=true) -> get_chain_run -> rerun_chain_st(confirm=true)
 - make the plans with MT, look at them, then run the windows: set_chain_settings -> build_chain_paths(confirm=true) -> apply_chain_paths(confirm=true) -> set_run_settings -> submit_solve(confirm=true)
 - make a rolling run follow a yearly plan (method, band, prices): get_chain_paths -> set_chain_path -> set_chain_settings -> submit_solve(confirm=true) -> get_analytics
 - schedule maintenance: set_maintenance -> set_maintenance(confirm=true) -> get_study_result

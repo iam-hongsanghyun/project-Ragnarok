@@ -8,7 +8,7 @@ Thin wrappers over ``/api/chain/*``; nothing here imports ``backend.app``.
 * ``build_chain_paths``  - SOLVE: an MT run, the year solved once on coarse blocks, which makes plans for every limit and long storage.
 * ``get_built_chain_paths`` - read-only: the plans an MT run made, before they are in the project.
 * ``apply_chain_paths``  - WRITE: put those plans into the project.
-* ``get_chain_definition`` / ``set_chain_definition`` - the stages of an MT-to-ST run and what passes between them.
+* ``get_chain_definition`` / ``set_chain_definition`` - the stages of a chain, their settings, what passes between them, and the templates.
 * ``preview_chain``      - read-only: can it run, and with which settings.
 * ``submit_chain``       - SOLVE: MT and ST as one queue item; ST once per outage sample.
 * ``list_chain_runs`` / ``get_chain_run`` - read-only: the runs of submit_chain, and MT against ST with warnings.
@@ -133,26 +133,31 @@ async def apply_chain_paths(run: str, names: list[str] | None = None, confirm: b
 
 
 @mcp.tool(annotations=_RO, description=(
-    "The chain of this project: the optional LT stage (chooses extendable capacities), the optional PASA stage (gives dates to maintenance that has none), the MT stage (coarse solve of the year), the ST stage (rolling run) with its window settings, and the links "
-    "that say what passes from MT to ST (yearly_limits, storage_level) and how. Run it with submit_chain."))
-async def get_chain_definition() -> Any:
+    "The chain of this project: its stages in running order (LT chooses extendable capacities, PASA dates maintenance, MT solves the year on coarse steps, ST runs in "
+    "windows), their own settings, and the links that say what passes and how. template = the template it equals (null = the user's own). problems = why it cannot "
+    "run, each with its stage or link. kinds = the stage kinds and the settings each may state; links table = what can pass, with the methods. templates = ready chains "
+    "for set_chain_definition(template=id). settings=true describes every setting of a stage (long). Run it with submit_chain."))
+async def get_chain_definition(settings: bool = False) -> Any:
     client = get_client()
-    return await client._get("/api/chain/definition", {"session_id": client.session_id})
+    return await client._get("/api/chain", {"session_id": client.session_id, **({"settings": "true"} if settings else {})})
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Store the chain of this project: {version: 1, stages: [{id: 'lt', kind: 'invest'}, {id: 'pasa', kind: 'adequacy'}, {id: 'mt', kind: 'dispatch'}, {id: 'st', kind: 'rolling', settings: {window: hours | "
-    "month, windowHours, overlapHours, lookaheadDays}}], links: [{from: 'mt', to: 'st', quantity: yearly_limits | storage_level, method: target | "
-    "hard | price, band}]}. A part left out uses the project's rolling settings and chain settings; a quantity without a link does not pass. Leave the lt stage out to refuse extendable capacities, the pasa stage to place no maintenance; their links are filled in. Settings of LT, PASA and "
-    "MT are in set_chain_settings. null returns to the standard chain. Read it first with get_chain_definition."))
-async def set_chain_definition(definition: dict[str, Any] | None, confirm: bool = False) -> Any:
+    "Store the chain of this project, from a template (an id of get_chain_definition, e.g. 'mt-st/fast') or as a definition: {version: 1, stages: [{id: 'lt', kind: 'invest', "
+    "settings: {ltStepHours}}, {id: 'pasa', kind: 'adequacy'}, {id: 'mt', kind: 'dispatch', settings: {stepHours}}, {id: 'st', kind: 'rolling', settings: {window: hours | month, "
+    "windowHours, overlapHours, lookaheadDays, outages}}], links: [{from: 'mt', to: 'st', quantity: yearly_limits | storage_level, method: target | hard | price, band}]}. "
+    "The order of stages is the running order; only LT, PASA, MT, ST can run, with LT and PASA optional. A stage may state its own value of the chain settings it uses "
+    "(kinds in get_chain_definition); it goes over set_chain_settings, and a value left out comes from there or from the project's rolling settings. A yearly_limits or storage_level without a link does "
+    "not pass; the links of LT and PASA are filled in. Neither definition nor template = the standard chain. A chain that cannot run is refused, with the stage or link. An open Chain tab shows the change."))
+async def set_chain_definition(definition: dict[str, Any] | None = None, template: str | None = None, confirm: bool = False) -> Any:
+    body = {"definition": definition, "template": template}
     if _needs_confirm(cheap=True) and not confirm:
-        return _preview("Store the chain definition in the project.", definition or "the standard chain")
-    return await _post("/api/chain/definition", {"definition": definition})
+        return _preview("Store the chain definition in the project.", await _post("/api/chain/definition", {**body, "apply": False}))
+    return await _post("/api/chain/definition", body)
 
 
 @mcp.tool(annotations=_RO, description=(
-    "Check the chain against the loaded model without running it: canRun, the problem if it cannot, the settings MT and ST would use, and the units that can fail with "
+    "Check the chain against the loaded model without running it: canRun, the problem if it cannot (problems: those of the definition, each with its stage or link), the settings MT and ST would use, and the units that can fail with "
     "rate, repair time and number of units (outages), and the reliability target (adequacy). "
     "definition: try one that is not stored."))
 async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> Any:
