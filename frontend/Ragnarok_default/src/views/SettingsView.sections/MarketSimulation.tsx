@@ -18,6 +18,7 @@ import {
   SecurityConstrainedConfig,
   StochasticConfig,
   StrategicBiddingConfig,
+  WorkbookModel,
 } from 'lib/types';
 
 const DEFAULT_STRATEGIC: StrategicBiddingConfig = {
@@ -25,7 +26,64 @@ const DEFAULT_STRATEGIC: StrategicBiddingConfig = {
   maxAdder: 100, maxWithholdPct: 0.5, steps: 12, rivalOwner: '', rounds: 4,
 };
 
+const OFFERS = [
+  { key: 'bids', label: 'Fixed bid (per MWh)' },
+  { key: 'markups', label: 'Cost plus (per MWh)' },
+  { key: 'withheldMw', label: 'Withhold (MW)' },
+] as const;
+type OfferKey = (typeof OFFERS)[number]['key'];
+
+/** What single generators offer instead of their cost; one row per generator and rule. */
+function UnitOffers({ cfg, model, set }: { cfg: MarketSimConfig; model?: WorkbookModel; set: (patch: Partial<MarketSimConfig>) => void }) {
+  const [unit, setUnit] = React.useState('');
+  const [rule, setRule] = React.useState<OfferKey>('bids');
+  const [value, setValue] = React.useState('');
+  const names = ((model?.generators ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')).filter(Boolean);
+  const ready = names.includes(unit) && value.trim() !== '' && Number.isFinite(Number(value));
+  const put = (key: OfferKey, name: string, v: number) => set({ [key]: { ...(cfg[key] ?? {}), [name]: v } });
+  return (
+    <div className="sg-setting-row">
+      <label className="sg-setting-label">Offers of single generators</label>
+      {OFFERS.flatMap(({ key, label }) => Object.entries(cfg[key] ?? {}).map(([name, v]) => (
+        <div className="sg-btn-row" style={{ gap: 8, marginBottom: 4 }} key={`${key}:${name}`}>
+          <span>{name}: {label}</span>
+          <input
+            type="number" className="sg-number-input" value={v} aria-label={`${label} of ${name}`}
+            onChange={(e) => { if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) put(key, name, Number(e.target.value)); }}
+          />
+          <button
+            type="button" className="forge-adjust-remove" aria-label={`Remove ${label} of ${name}`}
+            onClick={() => set({ [key]: Object.fromEntries(Object.entries(cfg[key] ?? {}).filter(([n]) => n !== name)) })}
+          >×</button>
+        </div>
+      )))}
+      <div className="sg-btn-row" style={{ gap: 8 }}>
+        <input
+          type="text" className="sg-text-input" list="marketsim-units" aria-label="Generator" placeholder="generator"
+          value={unit} onChange={(e) => setUnit(e.target.value)}
+        />
+        <datalist id="marketsim-units">{names.map((n) => <option key={n} value={n} />)}</datalist>
+        <select className="sg-select" aria-label="Rule" value={rule} onChange={(e) => setRule(e.target.value as OfferKey)}>
+          {OFFERS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+        </select>
+        <input
+          type="number" className="sg-number-input" aria-label="Value" value={value} onChange={(e) => setValue(e.target.value)}
+        />
+        <button
+          type="button" className="tb-btn tb-btn--muted" disabled={!ready}
+          onClick={() => { put(rule, unit, Number(value)); setUnit(''); setValue(''); }}
+        >+ Add offer</button>
+      </div>
+      <p className="sg-setting-hint">
+        A generator without a row offers its cost of each hour, fuel and carbon price included. Cost plus wins over a fixed bid.
+        Profit is always measured against the true cost.
+      </p>
+    </div>
+  );
+}
+
 export interface MarketSimulationSectionProps {
+  model?: WorkbookModel;
   marketSimConfig: MarketSimConfig;
   onMarketSimConfigChange: (config: MarketSimConfig) => void;
   powerFlowConfig: PowerFlowConfig;
@@ -200,6 +258,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                 : 'Every dispatched unit is paid its own bid — inframarginal rent disappears.'}
             </p>
           </div>
+          <UnitOffers cfg={cfg} model={props.model} set={set} />
           <div className="sg-setting-row">
             <label className="sg-setting-label">Value of lost load (per MWh)</label>
             <input

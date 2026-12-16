@@ -371,6 +371,10 @@ export interface MarketSimConfig {
   /** Extra elastic demand steps (a stepped demand curve), two-sided only.
    *  Each step is a share of load willing to pay up to its own WTP. */
   demandBids?: { fraction: number; wtp: number }[];
+  /** Offers by generator name: a fixed bid, an adder on its cost (both currency/MWh), MW kept out of the market. */
+  bids?: Record<string, number>;
+  markups?: Record<string, number>;
+  withheldMw?: Record<string, number>;
   /** Strategic price-maker analysis (B4) — optional. */
   strategic?: StrategicBiddingConfig;
 }

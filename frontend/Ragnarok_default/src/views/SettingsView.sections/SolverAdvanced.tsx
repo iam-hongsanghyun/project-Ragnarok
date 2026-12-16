@@ -43,14 +43,14 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
   const set = (patch: Partial<AdvancedSolveOptions>) => onChange({ ...adv, ...patch });
   const pw = adv.piecewiseOptions ?? [];
   const setPw = (next: PiecewiseOption[]) => set({ piecewiseOptions: next });
-  const toggle = (label: string, key: 'transmissionLosses' | 'linearizedUnitCommitment' | 'computeInfeasibilities', hint: string) => (
+  const toggle = (label: string, key: 'transmissionLosses' | 'linearizedUnitCommitment' | 'computeInfeasibilities' | 'adequacyReadout', hint: string, startsOn = false) => (
     <div className="sg-setting-row">
       <label className="sg-setting-label">{label}</label>
       <div className="sg-btn-row">
         {[false, true].map((v) => (
           <button
             key={String(v)}
-            className={`tb-btn sg-solver-btn${!!adv[key] === v ? '' : ' tb-btn--muted'}`}
+            className={`tb-btn sg-solver-btn${(adv[key] ?? startsOn) === v ? '' : ' tb-btn--muted'}`}
             onClick={() => set({ [key]: v } as Partial<AdvancedSolveOptions>)}
           >
             {v ? 'On' : 'Off'}
@@ -80,6 +80,7 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
       </div>
       {toggle('Transmission losses', 'transmissionLosses', 'Secant-based line/link losses (adds constraints per branch).')}
       {toggle('Linearised unit commitment', 'linearizedUnitCommitment', 'Relax committable binaries to an LP.')}
+      {toggle('Adequacy readout', 'adequacyReadout', 'Every run also reports LOLE and EENS from its renewable profiles. Off = leave that out. The outage studies are separate.', true)}
       {toggle('Compute infeasibilities (IIS)', 'computeInfeasibilities', 'On an infeasible solve append the solver IIS (Gurobi / Xpress only).')}
       <div className="sg-setting-row">
         <label className="sg-setting-label">Committable big-M (MW)</label>

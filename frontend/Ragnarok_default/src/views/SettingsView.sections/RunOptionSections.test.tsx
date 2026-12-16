@@ -12,6 +12,8 @@ import { RiskTwoStageSection } from './RiskTwoStage';
 import { IterativeExpansionSection } from './IterativeExpansion';
 import { CofiringSection } from './Cofiring';
 import { SclopfSection } from './Sclopf';
+import { MarketSimulationSection } from './MarketSimulation';
+import { advancedSolveToOptions } from 'lib/settings/advancedSolve';
 import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
 
 jest.mock('lib/api/runOptions');
@@ -143,4 +145,31 @@ describe('SclopfSection branch outages', () => {
     mounted = await mount(<SclopfSection {...base} sclopfConfig={{ enabled: true }} onSclopfConfigChange={() => {}} />);
     expect(mounted.container.textContent).toContain('Every one of the 3 passive branch(es) is secured.');
   });
+});
+
+describe('MarketSimulationSection offers of single generators', () => {
+  it('adds, edits and removes an offer, and keeps the other rules', async () => {
+    const onChange = jest.fn<void, [Record<string, unknown>]>();
+    const off = { enabled: false };
+    const props = {
+      model: { generators: [{ name: 'coal' }, { name: 'gas' }] }, onMarketSimConfigChange: onChange, powerFlowConfig: off, rollingConfig: off,
+      stochasticConfig: off, pathwayConfig: off, samplingConfig: off, sclopfConfig: off,
+      marketSimConfig: { enabled: true, pricing: 'uniform', voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided', demandElasticFraction: 0, demandWtp: 0, markups: { coal: 5 } },
+    } as unknown as React.ComponentProps<typeof MarketSimulationSection>;
+    mounted = await mount(<MarketSimulationSection {...props} />);
+    const field = (name: string) => mounted!.container.querySelector(`[aria-label="${name}"]`);
+    await setValue(field('Generator') as HTMLInputElement, 'gas');
+    await setValue(field('Value') as HTMLInputElement, '80');
+    await click(button(mounted.container, '+ Add offer'));
+    expect(onChange.mock.calls[0][0]).toMatchObject({ bids: { gas: 80 }, markups: { coal: 5 } });
+    await setValue(field('Cost plus (per MWh) of coal') as HTMLInputElement, '7');
+    expect(onChange.mock.calls[1][0]).toMatchObject({ markups: { coal: 7 } });
+    await click(field('Remove Cost plus (per MWh) of coal') as HTMLElement);
+    expect(onChange.mock.calls[2][0].markups).toEqual({});
+  });
+});
+
+it('sends adequacyReadout only when it is off', () => {
+  expect(advancedSolveToOptions({})).toEqual({});
+  expect(advancedSolveToOptions({ adequacyReadout: false })).toEqual({ adequacyReadout: false });
 });

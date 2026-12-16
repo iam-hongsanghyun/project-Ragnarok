@@ -199,7 +199,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     },
     "securityConstrainedConfig": {"enabled": (_B, None, "Run SCLOPF.")},
     "reserveConfig": {
-        "enabled": (_B, None, "Co-optimise reserve."),
+        "enabled": (_B, None, "Co-optimise reserve. The generators sheet column reserve_max_pu (share of p_nom, 0-1) caps what one unit holds."),
         "requirementType": (_S, None, "fraction of demand, the largest unit, both (their sum), or fixed (requirementMw alone).", ["fraction", "largestUnit", "both", "fixed"]),
         "fraction": (_N, "fraction of demand", "Reserve held, 0.1 = 10%."),
         "requirementMw": (_N, "MW", "A fixed reserve added to the requirement at every snapshot (a grid code's MW); the whole requirement when requirementType is fixed."),
@@ -280,6 +280,9 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "demandBids[]": ("object[]", None, "Extra stepped demand curve (twoSided): {fraction, wtp} steps."),
         "demandBids[].fraction": (_N, "fraction 0-1", "Share of load in this step."),
         "demandBids[].wtp": (_N, "currency/MWh", "Willingness to pay of this step."),
+        "bids": ("object", "currency/MWh", "Fixed offers: {generator: bid}, the same in every snapshot. A generator not named offers its cost of each snapshot."),
+        "markups": ("object", "currency/MWh", "{generator: adder}: it offers its cost of each snapshot plus the adder. Wins over a fixed bid of the same generator."),
+        "withheldMw": ("object", "MW", "{generator: MW} kept out of the market in every snapshot."),
         "strategic": ("object", None, "Optional price-maker analysis riding the simulation (fields below); omit to skip."),
         "strategic.enabled": (_B, None, "Run the strategic sweep."),
         "strategic.owner": (_S, None, "Owner (value in the owner column) acting strategically."),
@@ -377,7 +380,8 @@ _API_ONLY_PATH = {e.path for e in _API_ONLY}
 _OPTIONAL_NO_DEFAULT = {
     "options.essConfig.capitalCostPerMWh", "options.essConfig.fixedOmPerMWYear", "options.essConfig.variableCostPerMWh",
     "options.essConfig.lifetimeYears", "options.essConfig.standingLoss",
-    "options.marketSimConfig.strategic", "options.merchantConfig.priceSeries",
+    "options.marketSimConfig.strategic", "options.marketSimConfig.bids", "options.marketSimConfig.markups",
+    "options.marketSimConfig.withheldMw", "options.merchantConfig.priceSeries",
 }
 
 _UNREAD_NESTED = {"options.pathwayConfig.planningMode"}

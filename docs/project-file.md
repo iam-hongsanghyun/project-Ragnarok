@@ -239,6 +239,7 @@ settings; an exported workbook writes it back, so an edited workbook round-trips
 | `crossover` | on/off/auto | Crossover after an interior-point solve (Settings → Solver) |
 | `fixedLimitsAsBounds` | true/false | Limits of fixed capacity as variable bounds, less solver memory (Settings → Solver) |
 | `transmissionLosses`, `linearizedUnitCommitment`, `committableBigM`, `cycleBasisMethod`, `computeInfeasibilities`, `twoStage` | true/false; MW; bfs-refined/paton | Settings → Solver → Advanced |
+| `adequacyReadout` | true/false, starts true | Settings → Solver → Advanced: the LOLE / EENS readout of every run |
 | `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
