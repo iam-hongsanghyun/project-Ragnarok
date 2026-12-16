@@ -597,10 +597,16 @@ then a run with rolling horizon on.
 
 *Run chain*, at the top of the tab, does this in one go: LT chooses the capacities that are extendable (a switch), PASA gives dates to maintenance that has none (a switch), MT makes the plans, then a rolling run (ST) follows them. It is one job in
 the Queue, which shows the stage it is in, and leaves two results in History. Dates and plans stay in the run; those of the project
-do not change. MT and ST have the same dates, and the results show them. The table chooses what MT passes to ST (yearly limits, storage levels) and, where you want something other
-than the settings of the tab, its method and band. *ST windows* are fixed hours or calendar months with a look-ahead, or
-those of the rolling run settings. *Check* says whether the chain can run and with which settings, without running it. Use
+do not change. MT and ST have the same dates, and the results show them. *Check* says whether the chain can run and with which settings, without running it. Use
 *Make plans* instead when you want to look at the plans, or change them, before they are used.
+
+*Composing a chain.* The chain stands on the tab as one card per stage, in the order they run. *Template* gives a ready chain: which stages, and how
+fine (*project settings* states no number, *fast*, *standard* and *detailed* do). It replaces the cards and links, and you can then change everything. *Add a stage*, *Earlier*, *Later* and *Remove*
+change the stages, and the menu on a card changes its kind. *Settings of this stage* holds the stage's own values, for example the time step of MT, or the windows of
+ST (fixed hours, or calendar months with a look-ahead). A field left empty uses the project's setting, which it shows in grey. A value on a card counts only in *Run chain*, not in *Make plans*.
+The table below the cards says what passes: yearly limits and storage levels, each with its method (*target*, *hard*, *price*) and band; capacities and dates always pass as they are.
+When a chain cannot run, the reason stands at the card or link, and *Run chain* waits. Today the stages run only in the order LT, PASA, MT, ST, each once;
+LT and PASA can be left out. The chain is saved in the project, also while it is unfinished.
 
 *Capacities in a chain (LT).* When the model has extendable assets, LT solves the run window once on coarse time steps, with every
 capacity free, and the later stages run on what it chose, fixed. Its time step and unit commitment are under *How LT chooses capacities*.

@@ -558,6 +558,17 @@ The $K$ ST runs are ready at the same time, so they use the Queue's normal side-
 **Start simple.** The user picks a template and presses Run. Opening the *Chain* tab shows the same template as a
 structure that can be edited.
 
+**Built (a3).** One chain per project: `{version, stages, links}`, without `chains`, `name`, `template` or `loops`.
+
+| Part | Built | Not built |
+|---|---|---|
+| Stages | `invest`, `adequacy`, `dispatch`, `rolling`. LT and PASA can be left out. The order in `stages` is the running order | Another order than LT, PASA, MT, ST; two stages of one kind; a chain without MT or ST. The check refuses them at the card |
+| Settings of a stage | Every chain setting it uses, by its key: LT `ltStepHours`, `ltCommitment`; PASA the settings of placement and of the reliability target; MT `stepHours`, `commitment`, `minStorageHours`; ST its windows and the settings of forced outages. The stage's own value goes over the module's, and one left out is the module's | Unit commitment and time step of ST: they are those of the run |
+| Links | `yearly_limits` and `storage_level` from MT to ST, with `target` (`band`), `hard`, `price`. `capacities` and `maintenance` are filled in and always `fixed` | `at_least`; `outages`, `firm_capacity` and `storage_start` as links. The first two are the settings `outages` (ST) and `adequacyLoop` (PASA) |
+| Templates | `backend/app/chain/templates.py`: four choices of stages times four levels | Own templates under a name |
+
+The rest of this section is the whole design; where it differs, the table above says what works today.
+
 **Data is entered once, in the model sheets.** The structure never repeats a number that the model holds.
 
 | Data | Where |
@@ -592,7 +603,7 @@ structure that can be edited.
    "loops": []}]}
 ```
 
-**The order comes from the links.** A stage runs when all stages that feed it are done. The order in `stages` is only
+**The order comes from the links** (design; today it is the order of `stages`). A stage runs when all stages that feed it are done. The order in `stages` is only
 the order on screen. So two stages without a link between them can run side by side. One optional field sits on the chain
 itself: `gapWarnPct` (2), the gap above which the report warns.
 
@@ -632,8 +643,9 @@ the one link that goes backwards. It stops by the rules of §2.2. In the first v
 
 #### What is checked
 
-The check runs on save, on preview and on submit, in one function. A structure that cannot run is **not saved**, and the
-message names the stage or link:
+The check runs on save, on preview and on submit, in one function (`definition.examine`). It returns every problem with its stage or link.
+`POST /api/chain/definition` refuses a structure that cannot run. The tab keeps it in the project while the user is still putting it
+together, shows each problem at its card, and does not run it:
 
 | Problem | Message (example) |
 |---|---|
@@ -646,13 +658,18 @@ message names the stage or link:
 | `invest` followed by a stage without its `capacities` | "ST runs after LT but has no capacities link, so it would use the old capacities." |
 | No stage that solves | "Add a dispatch, rolling or invest stage." |
 
+Built rows: unknown or repeated id, unknown setting, value outside its range, method not in the table, a quantity the source does not
+produce, the same quantity twice, and no stage that solves. Built for now as a refusal: a stage that would run after a later kind, a second stage of a kind, `loops`,
+and `adequacyLoop` without LT. A missing `capacities` link cannot happen, because it is filled in. `target` from a source without prices cannot
+happen while only MT makes plans.
+
 Checks that need the model run on preview and submit only: something to invest in, an outage rate when outages pass,
 load shedding on, and no refused mode (§8).
 
 #### Templates
 
 A template is a chain definition shipped with the app. The user picks **which stages** and **a level**, and gets a copy.
-After that it is an ordinary chain. Saving one's own chain under a name is the same as making a template for the project.
+After that it is an ordinary chain; one that still equals a template is recognised as it. Saving one's own chain under a name is the same as making a template for the project.
 
 | | Fast | **Standard** | Detailed |
 |---|---|---|---|
@@ -663,6 +680,9 @@ After that it is an ordinary chain. Saving one's own chain under a name is the s
 | ST window | month + 3 days | month + 3 days | month + 7 days |
 | Unit commitment in ST | relaxed (LP) | as in the model | as in the model |
 | PASA to LT rounds | 1 | 4 | 4 |
+
+A fourth level, *project settings*, states no number at all. With all four stages it is the chain of a project that never chose one. Unit commitment in ST is not
+in the built templates, because it is a setting of the run. *PASA to LT rounds* is `maxRounds`, which acts when the reliability target is on; no template switches it on.
 
 The numbers are first guesses, and only starting values. Steps a2 to c2 measure their effect, and the tab shows it beside each one. A template may change with an app
 update. A chain in a project does not: it is a copy. Each run also stores the whole definition it used.
@@ -737,8 +757,15 @@ A re-run stage marks the stages after it as **out of date** until they are solve
 
 ### 3.5 The *Chain* tab
 
-**Built with a1:** the tab with the plans of `RAGNAROK_ChainPaths` (points, method, band) and the module settings. The
-areas below are added to it by the later steps.
+**Built with a1:** the tab with the plans of `RAGNAROK_ChainPaths` (points, method, band) and the module settings.
+
+**Built with a3** (`Compose.tsx`, `composition.ts`): under *Run the chain* a template menu, one card per stage in running order (kind, own settings,
+*Earlier*, *Later*, *Remove*), *Add a stage*, and the table of what passes with method and band. Each problem stands at its card or
+link, checked by the backend after every change, and *Run chain* waits until there is none. Kinds, settings, methods and
+templates come from `GET /api/chain`. The switches for LT and PASA add and remove a card. Those for forced outages and the reliability target change the card that
+states the setting, else the project's setting. Not built: a chain name, drag to move, drawn arrows, and *Solve as a chain* on/off.
+
+The whole design:
 
 A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/modules/chain/manifest.tsx` and
 `ChainView.tsx`, an entry in `modules/registry.ts`, `modules/types.ts`, `config/app_config.json` and `App.tsx`, and the
@@ -767,9 +794,9 @@ the run notes say that a chain was used.
 
 | Endpoint *(new)* | MCP tool *(new)* | Kind |
 |---|---|---|
-| `GET /api/chain` | `get_chain_definition` | read: the project's chains, templates, and the tables of §3.3 as data |
+| `GET /api/chain` (built) | `get_chain_definition` | read: the project's chain, its problems and template, all templates, and the tables of §3.3 as data |
 | `POST /api/chain/preview` | `preview_chain` | read: checks a definition; running order, number of solves, errors |
-| `POST /api/chain/set` | `set_chain_definition` | write, `confirm=true`; same check; open browsers update |
+| `POST /api/chain/definition` (built) | `set_chain_definition` | write a definition or a template, `confirm=true`; same check; open browsers update. `apply: false` only checks |
 | `POST /api/chain/submit` | `submit_chain` | write, `confirm=true` |
 | `GET /api/chain/runs`, `GET /api/chain/runs/{id}` | `list_chain_runs`, `get_chain_run` | read: state, hand-offs, gap, flags |
 | `POST /api/chain/runs/{id}/rerun` | `rerun_chain_stage` (`stage`, `sample`, `andAfter`) | write, `confirm=true` |
@@ -971,7 +998,14 @@ built.
 | Tests | One test per row of the check table in §3.3. Every template passes the check. A kind that is not built yet is refused as such. Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps its chains after save and open |
 | Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h |
 
-**Step a3: the tab**
+**Step a3: the tab (done)**
+
+Built as: §3.3 and §3.5, first tables. `definition.examine` collects the problems; `runner.prepare` lays the settings of the stages over the module's, so
+`runner.solve` did not change and a definition without own settings gives the same run as before. *ST again* takes the outage settings of a changed ST card; the other
+stages keep what they ran with. An agent's change of only `ragnarok:chain:` keys is taken in by an open tab without a reload (`appState.ts`).
+Tests: `test_chain_templates.py`, `test_chain_run.py`, `ChainView.test.tsx`. The check in the browser is still to be done.
+
+The plan of the step was:
 
 | | |
 |---|---|
