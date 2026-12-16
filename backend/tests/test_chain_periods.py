@@ -15,7 +15,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import model_store, run_store
+from backend.app import model_store, parallel_parts, run_store
 from backend.app.chain import pathway, report, settings
 from backend.app.main import app
 from backend.pypsa.chain import periods
@@ -92,6 +92,45 @@ def test_one_period_equals_a_run_of_one_year(store: Path, mapping: dict[str, str
             [alone[key][k] for k in ("cost", "shedMwh", "emissionsTco2", "averagePrice")], rel=1e-6)
     assert [r["value"] for r in seen["lt"]["capacities"]] == pytest.approx([r["value"] for r in alone["lt"]["capacities"]], abs=1e-6)
     assert seen["periods"]["total"] == pytest.approx(alone["lt"]["chainCost"], rel=1e-6)
+
+
+def _side_by_side(store: Path) -> None:  # noqa: F811
+    """What the queue's pump writes for a run with two slots."""
+    (store / "job").mkdir(exist_ok=True)
+    assert parallel_parts.grant(store / "job", 2, 2)
+
+
+def test_periods_side_by_side_give_the_sequential_result(store: Path) -> None:  # noqa: F811
+    one = report.compare(_work(store, _built(), pathwayConfig=TWO)[1]["runName"], START)
+    _side_by_side(store)
+    signal, outcome = _work(store, _built(), pathwayConfig=TWO)
+    assert signal == "ok", outcome
+    two = report.compare(outcome["runName"], START)
+    assert two["warnings"] == [] and two["periods"]["period"] == 2040
+    assert two["periods"]["total"] == pytest.approx(one["periods"]["total"], rel=1e-9)
+    for a, b in zip(one["periods"]["rows"], two["periods"]["rows"]):
+        assert a["run"] != b["run"]
+        assert {k: v for k, v in b.items() if k not in ("run", "mtRun")} == pytest.approx({k: v for k, v in a.items() if k not in ("run", "mtRun")}, rel=1e-9)
+        first, second = run_store.get_run(a["run"]), run_store.get_run(b["run"])
+        assert first["model"] == second["model"]
+        own = ("id", "mtRun", "capacities")
+        assert {k: v for k, v in first["options"]["chainRun"].items() if k not in own} == {k: v for k, v in second["options"]["chainRun"].items() if k not in own}
+    mine = {(m["chain"]["stage"], m["chain"].get("period")): m for m in run_store.list_runs()[:5]}  # newest first
+    assert len(mine) == 5 and mine["mt", 2040]["startedAt"] < mine["st", 2030]["finishedAt"]  # sequential: after it
+    assert not (store / "job" / "parts").exists()
+
+
+@pytest.mark.parametrize("together", [False, True])
+def test_a_failing_period_is_named_and_the_others_finish(store: Path, together: bool) -> None:  # noqa: F811
+    """One hour of 2030 above what LT sees in its step: ST of that year has no solution."""
+    if together:
+        _side_by_side(store)
+    model = _built()
+    model["loads-p_set"][1]["L"] *= 10
+    signal, outcome = _work(store, model, pathwayConfig=TWO)
+    assert signal == "err" and outcome["error"].startswith("Period 2030: ST 2030: ") and "2040" not in outcome["error"]
+    assert "other 1 period(s) are solved" in outcome["error"]
+    assert [r["period"] for r in report.listed()] == [2040]
 
 
 def _capped(**cap: Any) -> dict[str, Any]:

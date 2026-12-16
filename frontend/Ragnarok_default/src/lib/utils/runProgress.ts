@@ -23,7 +23,17 @@ export function formatApprox(seconds: number | null | undefined): string | null 
 
 /** The phase of a running solve, with its window for a rolling horizon and its stage in a chain: `ST: Solving window 8 of 53`. */
 export function progressLabel(progress: RunProgress): string {
+  if (progress.parts) {
+    const over = progress.parts.filter((p) => p.status === 'done' || p.status === 'error').length;
+    return `Periods: ${over} of ${progress.parts.length} finished`;
+  }
   return progress.part ? `${progress.part}: ${phaseLabel(progress)}` : phaseLabel(progress);
+}
+
+/** One investment period of a chain whose periods are solved side by side: `2040: waiting`, `MT 2030: Solving`. */
+export function partLabel(part: NonNullable<RunProgress['parts']>[number]): string {
+  if (part.status === 'running') return part.progress ? progressLabel(part.progress) : `${part.name}: starting`;
+  return `${part.name}: ${part.status === 'error' ? 'failed' : part.status}`;
 }
 
 function phaseLabel(progress: RunProgress): string {

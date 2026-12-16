@@ -2335,7 +2335,9 @@ export interface QueueJob {
 export interface RunProgress {
   phase: 'building' | 'solving' | 'crossover' | 'results';
   /** The stage of a chain run; the rest counts within it. */
-  part?: 'LT' | 'PASA' | 'MT' | 'ST';
+  part?: string;
+  /** Investment periods of a chain solved side by side; `fraction` is then the share of them that is finished. */
+  parts?: { name: string; status: 'waiting' | 'running' | 'done' | 'error'; progress?: RunProgress | null }[];
   /** What HiGHS is doing; null when its log does not say. */
   method?: 'presolve' | 'ipm' | 'simplex' | 'mip' | null;
   iteration?: number;

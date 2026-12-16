@@ -217,7 +217,7 @@ async def get_derived(
 
 @mcp.tool(
     annotations=_RO,
-    description="The solve queue: jobs with their status (queued/running/done/error), solver, start / finish times and concurrency settings. A running job carries progress (phase: building | solving | crossover | results; method, iteration, error, MILP gap, fraction 0-1 = accuracy reached or rolling windows done, remainingSeconds for rolling); a waiting or running one carries estimate (median seconds of similar stored runs, null without any). Use to watch a submitted solve.",
+    description="The solve queue: jobs with their status (queued/running/done/error), solver, start / finish times and concurrency settings. A running job carries progress (phase: building | solving | crossover | results; method, iteration, error, MILP gap, fraction 0-1 = accuracy reached or rolling windows done, remainingSeconds for rolling; parts: the investment periods of a multi-year chain solved side by side, each with name, status waiting | running | done | error and its own progress, as many at once as set_queue_concurrency allows); a waiting or running one carries estimate (median seconds of similar stored runs, null without any). Use to watch a submitted solve.",
 )
 async def get_queue() -> Any:
     return await get_client().get_queue()
