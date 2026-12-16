@@ -33,8 +33,10 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. */
-  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. `outages`: units that fail. */
+  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt' | 'outages';
+  /** Only whole numbers. */
+  whole?: boolean;
 }
 
 /** Window settings of the ST stage; a missing one is the run setting of the project. */
@@ -145,6 +147,19 @@ export interface ChainPreview {
   lt?: { ltStepHours: number; ltCommitment: string };
   mt?: { stepHours: number; commitment: string; minStorageHours: number };
   st?: Record<keyof StSettings, number | string | null>;
+  /** The units that can fail; empty when outages are off. */
+  outages?: { mode: OutageMode; samples: number; seed: number; units: FailingUnit[] };
+}
+
+export type OutageMode = 'off' | 'average' | 'samples';
+
+/** A unit with its forced outage rate (share of time), mean length of an outage (h), and how many units the row stands for. */
+export interface FailingUnit {
+  component: string;
+  name: string;
+  rate: number;
+  repairHours: number;
+  units: number;
 }
 
 /** One ST run of a chain. ST runs with the same `chain` follow the plans of one MT run. */
@@ -166,6 +181,30 @@ export interface ChainFigures {
   shedMwh: number;
   emissionsTco2: number | null;
   averagePrice: number | null;
+}
+
+/** One figure over the outage samples. `standardError` is null for one sample. */
+export interface Spread {
+  mean: number;
+  standardError: number | null;
+  lowest: number;
+  highest: number;
+}
+
+/** One ST solve with its own outages. The figures are null when its first window had no solution. */
+export type OutageSample = { [K in keyof ChainFigures]: number | null } & { sample: number; outages: number; failedWindow: number | null };
+
+export interface ChainOutages {
+  mode: OutageMode;
+  units: FailingUnit[];
+  samples: OutageSample[];
+  seed?: number;
+  /** The sample whose result is stored as the ST run: cost nearest the mean. */
+  shown?: number;
+  /** Samples without a solution. */
+  failed: number[];
+  /** null = no samples, or one of them has no solution. */
+  spread: Record<keyof ChainFigures, Spread | null> | null;
 }
 
 export interface ChosenCapacity {
@@ -221,6 +260,8 @@ export interface ChainComparison {
   lt?: ChosenCapacities | null;
   /** What PASA placed in this run; null = nothing. */
   maintenance?: PlacedMaintenance | null;
+  /** Forced outages of this run; null = no unit failed. */
+  outages?: ChainOutages | null;
   warnings: string[];
   canRerun: boolean;
 }

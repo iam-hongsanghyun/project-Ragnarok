@@ -14,6 +14,8 @@ the best possible cost :math:`C^*` (docs/optimisation-chain.md §2.3), and the c
 $$ d = 100\,\frac{I_{LT} + C_{ST} - C_{LT}}{\lvert C_{LT} \rvert} $$
 ASCII: d = 100 * (I_LT + C_ST - C_LT) / |C_LT|
 
+With outage samples, :math:`C_{ST}` is the mean over them. LT has the average loss, so the bound then holds for the expected cost, which that mean estimates.
+
 :math:`I_{LT}`: investment and fixed cost of the assets LT sized, part of :math:`C_{LT}` and not of :math:`C_{ST}` (currency, run window).
 """
 from __future__ import annotations
@@ -24,12 +26,8 @@ from fastapi import HTTPException
 
 from backend.app import run_store
 from backend.pypsa.chain import paths
-from backend.pypsa.utils.shedding import shed_carrier
 
-from . import runner, stages
-
-#: Shed energy below this share of the energy supplied is solver noise.
-_NOISE = 1e-6
+from . import figures, runner, stages
 
 
 def _link(meta: dict[str, Any]) -> dict[str, Any] | None:
@@ -66,24 +64,6 @@ def listed() -> list[dict[str, Any]]:
     return out
 
 
-def figures(bundle: dict[str, Any]) -> dict[str, Any]:
-    """The numbers of one stored run (its light analytics bundle)."""
-    result = bundle.get("result") or {}
-    supply = {"shed": 0.0, "all": 0.0}
-    for row in (result.get("statistics") or {}).get("rows") or []:
-        if row.get("component") == "Generator":
-            energy = float((row.get("values") or {}).get("Supply") or 0.0)
-            supply["all"] += energy
-            supply["shed"] += energy if row.get("carrier") == shed_carrier() else 0.0
-    costs = {str(c.get("label")): float(c.get("value") or 0.0) for c in result.get("costBreakdown") or []}
-    return {
-        "cost": sum(costs.values()), "sheddingCost": costs.get("Load shedding", 0.0),
-        "shedMwh": supply["shed"] if supply["shed"] > _NOISE * supply["all"] else 0.0,
-        "emissionsTco2": (result.get("emissionsBreakdown") or {}).get("totalTco2"),
-        "averagePrice": (result.get("runMeta") or {}).get("averageSystemPrice"),
-    }
-
-
 def _percent(value: float, base: float) -> float | None:
     return 100.0 * value / abs(base) if base else None
 
@@ -108,33 +88,48 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     bundle, chain = _bundle(run)
     mt_name = mt_run(chain)
     mt_bundle = run_store.get_run_analytics(mt_name) if mt_name else None
-    st, mt = figures(bundle), figures(mt_bundle) if mt_bundle else None
+    st, mt = figures.of_result(bundle.get("result") or {}), figures.of_result(mt_bundle.get("result") or {}) if mt_bundle else None
     follow = [
         {**d, "percent": _percent(max(d["above"], d["below"]), d["largest"])} for d in (bundle.get("result") or {}).get(paths.FOLLOW_KEY) or []
     ]
-    windows = ((bundle.get("result") or {}).get("rolling") or {}).get("windows") or []
-    failed = next((i for i, w in enumerate(windows, start=1) if w.get("status") == "failed"), None)
-    gap = _percent(st["cost"] - mt["cost"], mt["cost"]) if mt and not failed else None
-    sized = _sized(chain, None if failed else st["cost"])
+    stopped = figures.failed_window(bundle.get("result") or {})
+    drawn = _outages(chain)
+    spread = (drawn or {}).get("spread")
+    failed = bool(stopped) or bool(drawn and drawn["failed"])
+    # With outage samples, what ST costs and sheds is the mean over them.
+    cost, shed = (spread["cost"]["mean"], spread["shedMwh"]["mean"]) if spread else (st["cost"], st["shedMwh"])
+    gap = _percent(cost - mt["cost"], mt["cost"]) if mt and not failed else None
+    sized = _sized(chain, None if failed else cost)
     warnings = []
-    if failed:
+    if drawn and drawn["failed"]:
         warnings.append(
-            f"ST has no solution in window {failed} of {len(windows)} and stopped there, so its figures cover only the windows before it and are not compared. "
+            f"ST has no solution in outage sample {', '.join(map(str, drawn['failed']))} of {len(drawn['samples'])}, so there is no mean and no range. "
+            "Switch load shedding on: a sample then shows what is missing, and its cost."
+        )
+    for u in (drawn or {}).get("large") or []:
+        warnings.append(
+            f"{u['name']} fails as one unit of {u['mw']:,.6g} MW, {u['percent']:.3g} % of peak load. If it stands for several units, give the size of "
+            "one in the column outage_unit_mw."
+        )
+    if stopped:
+        warnings.append(
+            f"ST has no solution in window {stopped[0]} of {stopped[1]} and stopped there, so its figures cover only the windows before it and are not compared. "
             + ("LT chose the capacities and does not see peaks shorter than its time step, rolling windows, or maintenance without dates: use a "
                "shorter time step of the LT run. " if sized else "")
             + "Load shedding shows how much is missing."
         )
-    if sized and (st["shedMwh"] or (mt or {}).get("shedMwh")):
+    if sized and (shed or (mt or {}).get("shedMwh")):
         warnings.append(
             "Load is shed on the capacities LT chose. LT does not see peaks shorter than its time step, rolling windows, or maintenance without dates. "
             "Use a shorter time step of the LT run, or give maintenance its dates before the run."
         )
     if mt is None:
         warnings.append("The MT run of this chain is no longer in History, so there is nothing to compare with.")
-    elif not failed and st["shedMwh"] > mt["shedMwh"] + _NOISE * st["shedMwh"]:
+    elif not failed and shed > mt["shedMwh"] + figures.NOISE * shed:
         warnings.append(
-            f"ST sheds {st['shedMwh']:,.6g} MWh of load, MT {mt['shedMwh']:,.6g} MWh. The windows ran short where the plan did not expect "
-            "it. A wider band, the method hard, or a longer look-ahead keeps more back."
+            f"ST sheds {shed:,.6g} MWh of load{' on average' if spread else ''}, MT {mt['shedMwh']:,.6g} MWh. "
+            + ("MT has the average outage loss and does not see units fail together. " if spread else "The windows ran short where the plan did not expect it. ")
+            + "A wider band, the method hard, or a longer look-ahead keeps more back."
         )
     if gap is not None and abs(gap) > settings.gap_warn_pct:
         warnings.append(f"ST costs {abs(gap):.3g} % {'more' if gap > 0 else 'less'} than MT, above the {settings.gap_warn_pct:g} % set for this warning.")
@@ -149,9 +144,20 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
         "currency": options.get("currencySymbol") or "", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
-        "gapPercent": gap, "plans": follow, "lt": sized, "maintenance": chain.get("maintenance"), "warnings": warnings, "canRerun": mt is not None,
+        "gapPercent": gap, "plans": follow, "lt": sized, "maintenance": chain.get("maintenance"), "outages": drawn, "warnings": warnings, "canRerun": mt is not None,
         "thresholds": {"gapWarnPct": settings.gap_warn_pct, "planWarnPct": settings.plan_warn_pct},
     }
+
+
+def _outages(chain: dict[str, Any]) -> dict[str, Any] | None:
+    """The outage samples of this run with mean, standard error and range. ``spread`` is ``None`` when a sample has no solution:
+    a mean over the rest would leave out the worst ones. ``None`` without outages."""
+    drawn = chain.get("outages")
+    if not drawn:
+        return None
+    seen = drawn.get("samples") or []
+    failed = [s["sample"] for s in seen if s.get("failedWindow")]
+    return {**drawn, "samples": seen, "failed": failed, "spread": figures.spread(seen) if seen and not failed else None}
 
 
 def _sized(chain: dict[str, Any], st_cost: float | None) -> dict[str, Any] | None:
@@ -164,7 +170,7 @@ def _sized(chain: dict[str, Any], st_cost: float | None) -> dict[str, Any] | Non
     bundle = run_store.get_run_analytics(name) if name else None
     stage = ((bundle or {}).get("options") or {}).get(stages.OPTION_KEY) or {}
     total = None if st_cost is None else st_cost + chosen["investment"]
-    lt = figures(bundle) if bundle else {}
+    lt = figures.of_result(bundle.get("result") or {}) if bundle else {}
     return {
         "run": name, **lt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment"), "capacities": chosen["rows"],
         "investment": chosen["investment"], "chainCost": total, "atMostPercent": _percent(total - lt["cost"], lt["cost"]) if lt and total is not None else None,

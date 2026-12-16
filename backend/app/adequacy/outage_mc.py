@@ -93,6 +93,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.pypsa.chain.outages import step_chances
 from backend.pypsa.constants import carrier_color
 from backend.app.adequacy.adequacy import (
     compute_adequacy,
@@ -183,18 +184,7 @@ def sample_outage_masks(
 
     # Per-step transition probabilities, shape (G, T): p_repair from Δt/MTTR,
     # p_fail scaled so the chain's stationary down-probability equals FOR.
-    p_repair = np.clip(weights[None, :] / mttr_hours[:, None], 0.0, 1.0)  # (G, T)
-    # p_fail keeps the ratio p_fail/p_repair = FOR/(1-FOR), which fixes the chain's
-    # stationary down-probability at exactly FOR. When the requested p_fail would
-    # exceed 1 (high FOR + large Δt/MTTR), clipping p_fail ALONE breaks that ratio
-    # and pulls the equilibrium toward 0.5 — UNDERSTATING outage risk (the wrong
-    # direction for a risk tool). Instead scale BOTH rates down so the larger
-    # equals 1, preserving the ratio and hence the stationary FOR (repairs just
-    # become correspondingly stickier).
-    p_fail = p_repair * (for_rates / (1.0 - for_rates))[:, None]  # (G, T), may exceed 1
-    overflow = np.maximum(1.0, p_fail)  # > 1 only where p_fail > 1
-    p_fail = p_fail / overflow
-    p_repair = p_repair / overflow
+    p_repair, p_fail = step_chances(for_rates, mttr_hours, weights)
 
     mask = np.empty((n_members, G, T), dtype=bool)
     # t = 0: draw from the stationary distribution (up with prob 1 - FOR).

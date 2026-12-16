@@ -98,6 +98,7 @@ PyPSA's default.
 | `RAGNAROK_ChainPaths` | A plan that a rolling run follows: use of a limit, or level of a storage, over time (§8) |
 | `RAGNAROK_MaintenanceSchedule` | Planned outages on fixed dates; every run obeys them (§8) |
 | `RAGNAROK_MaintenanceRules` | Limits for placing maintenance (§8) |
+| `RAGNAROK_OutageSamples` | Forced outages of a chain's ST run; written into the run, not the project (§8) |
 | `RAGNAROK_RunSettings` | How the run is solved, as `setting` / `value` rows (§8). Read on open and folded into `_app_state`; never stored as a sheet |
 
 The column contract of each module sheet lives with its module: see
@@ -276,6 +277,11 @@ by the share that is left and switches `maintainable` off for every unit in the 
 `allowed`, `excluded`: `start`, `end` as `MM-DD` or `YYYY-MM-DD`), `column` + `values` (which units, blank = all), `per` (one limit for
 each value of that column). Only the placement reads it. The optional component column `maintenance_source` is `series`, `place` or `none`.
 
+**`RAGNAROK_OutageSamples`**: one row per forced outage. `sample` (from 1; 0 = the average loss), `component` (`generators`, `links`), `name`,
+`start` and `end` (instants, `end` not included; both blank = the whole run), `share_out`. *Run chain* writes it into its own runs. A run obeys the rows of
+one sample, named by the run option `outageSample`; without it the sheet does nothing. The rates come from the optional columns
+`forced_outage_rate` (share of time), `mean_time_to_repair` (h) and `outage_unit_mw` (MW of one unit, for a row that stands for several).
+
 **`RAGNAROK_ChainPaths`**: a plan for a rolling run, one row per point in time. A rolling window cannot see the rest of
 the year; the plan tells it how much of a limit to use, or how much energy to keep. A single solve does not use it.
 
@@ -291,7 +297,7 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
-(`method`, `band`, `priceFloor`, `priceCapShare`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
+(`method`, `band`, `priceFloor`, `priceCapShare`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
 used in `options.chainSettings`. MCP:
 `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
 

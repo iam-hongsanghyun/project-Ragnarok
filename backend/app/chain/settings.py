@@ -31,7 +31,8 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail
+    whole: bool = False  # only whole numbers
 
 
 SPECS: tuple[Spec, ...] = (
@@ -83,6 +84,22 @@ SPECS: tuple[Spec, ...] = (
     Spec("zeroRunHours", "zero_run_hours", "h", "Zeros in p_max_pu that count as an outage",
          "A unit whose p_max_pu is 0 for at least this long without a break already has its outage, and gets no other. Never read from "
          "wind and solar. The column maintenance_source (series, place, none) overrules it for one unit.", low=1.0, group="pasa"),
+    Spec("outages", "outages", "", "Forced outages in Run chain",
+         "off: no unit ever fails. average: every unit is smaller by its outage rate, all the time. samples: units fail at drawn times, and ST is "
+         "solved once for each sample; LT and MT use the average, since they must not know when a unit fails. Dispatchable generators fail, and "
+         "links that state a forced_outage_rate.",
+         choices=("off", "average", "samples"), group="outages"),
+    Spec("outageSamples", "outage_samples", "ST runs", "Number of outage samples",
+         "Each sample is one more ST run, one after the other. More samples narrow the standard error, which falls with the square root of their number. "
+         "One sample is an example, not an average.", low=1.0, group="outages", whole=True),
+    Spec("outageSeed", "outage_seed", "", "Random seed of the outages",
+         "The same seed gives the same outages, sample by sample. Another seed gives other samples.", group="outages", whole=True),
+    Spec("defaultOutageRate", "default_outage_rate", "share of time", "Outage rate of a generator that states none",
+         "Used where the column forced_outage_rate is blank. 0: such a unit never fails.", high=1.0, group="outages"),
+    Spec("defaultRepairHours", "default_repair_hours", "h", "Mean length of an outage of a unit that states none",
+         "Used where the column mean_time_to_repair is blank.", low=0.25, group="outages"),
+    Spec("largeUnitWarnPct", "large_unit_warn_pct", "% of peak load", "Warn when one unit is larger than",
+         "A row that stands for several units must not fail as one. The column outage_unit_mw gives the size of one unit (MW).", group="outages"),
 )
 BY_KEY = {s.key: s for s in SPECS}
 
@@ -111,6 +128,8 @@ def clean(values: Any) -> dict[str, Any]:
         if not math.isfinite(value) or not spec.low <= value < spec.high:
             top = "" if math.isinf(spec.high) else f" and < {spec.high:g}"
             raise HTTPException(status_code=400, detail=f"Chain setting {key}: {raw!r} must be a number >= {spec.low:g}{top}.")
+        if spec.whole and value != int(value):
+            raise HTTPException(status_code=400, detail=f"Chain setting {key}: {raw!r} must be a whole number.")
         out[key] = value
     return out
 
@@ -163,6 +182,6 @@ def table(values: dict[str, Any]) -> list[dict[str, Any]]:
     start, full = with_starting_values({}), with_starting_values(values)
     return [{
         "key": s.key, "label": s.label, "value": full[s.key], "startingValue": start[s.key], "isSet": s.key in values,
-        "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices), "group": s.group,
+        "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices), "group": s.group, "whole": s.whole,
         "min": None if s.choices else s.low, "below": None if s.choices or math.isinf(s.high) else s.high,
     } for s in SPECS]

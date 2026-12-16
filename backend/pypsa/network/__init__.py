@@ -41,6 +41,7 @@ from .load_shedding import add_load_shedding
 from .validators import validate_model  # re-export for backend.app.main
 from . import time_units
 from .. import maintenance_schedule
+from ..chain import outages as outage_samples
 from .legacy_window import apply_legacy_window
 from .snapshots import (
     WEIGHTING_COLUMNS,
@@ -508,6 +509,8 @@ def build_network(
     # ── Maintenance with fixed dates (RAGNAROK_MaintenanceSchedule): p_max_pu is reduced, maintainable is off for those units ──
     try:
         maintenance_schedule.apply_to_network(network, model, notes)
+        if options.get(outage_samples.OPTION_KEY) is not None:  # forced outages of one sample (RAGNAROK_OutageSamples), set by a chain
+            outage_samples.apply_to_network(network, model, int(options[outage_samples.OPTION_KEY]), notes)
     except ValueError as exc:
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail=str(exc)) from exc
