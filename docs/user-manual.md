@@ -541,6 +541,12 @@ Rolling horizon cannot be combined with stochastic mode or SCLOPF.
 
 ---
 
+**Plans for a rolling run (*Chain* tab).** A window cannot see the rest of the year, so a yearly limit or a reservoir can
+be used up too early. On the *Chain* tab, *Add plan* states how much of a limit may be used by each date, or the level a
+storage should hold, with a price per unit (one line per point: time, value, price). *Method* and *Band* set how closely
+the run follows it, for one plan or, under *Settings*, for all that state none of their own. The measured effect is
+written beside the setting. Plans act only when rolling horizon is on.
+
 ### 5.2 Policy group
 
 #### Carbon price

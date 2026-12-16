@@ -58,6 +58,7 @@ const TAB_LABEL: Partial<Record<WorkspaceTab, string>> = {
   Siting: 'Siting',
   Composites: 'Composites',
   ControlPanel: 'Control Panel',
+  Chain: 'Chain',
   PostAnalysis: 'Post-analysis',
   History: 'History',
   Plugins: 'Plugins',

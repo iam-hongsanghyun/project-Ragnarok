@@ -123,6 +123,7 @@ import { ScreeningView } from './views/ScreeningView';
 import type { SitingHandoff } from 'lib/screening/screening';
 import { CompositesView } from './modules/composites/CompositesView';
 import { ControlPanelView } from './modules/control-panel/ControlPanelView';
+import { ChainView } from './modules/chain/ChainView';
 import { CompositeEditModal } from './modules/composites/CompositeEditModal';
 import { ReportingView } from './views/ReportingView';
 import { TrainingView } from './views/TrainingView';
@@ -4592,6 +4593,15 @@ function AppInner() {
           )}
 
           {tab === 'ControlPanel' && enabledModules.has('ControlPanel') && <ControlPanelView />}
+
+          {tab === 'Chain' && enabledModules.has('Chain') && (
+            <ChainView
+              model={model}
+              hasModel={Object.values(model).some((rows) => Array.isArray(rows) && rows.length > 0)}
+              onSessionSync={handleSessionSync}
+              onSessionRefresh={refreshStaticFromSession}
+            />
+          )}
 
           {tab === 'History' && (
             <div className="analytics-view">

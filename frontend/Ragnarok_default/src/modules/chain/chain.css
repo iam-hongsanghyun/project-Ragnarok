@@ -1,0 +1,26 @@
+/* Chain tab: plans a rolling run follows, and the module's settings. Tokens only (see styles/_tokens.css). */
+.chain-view { display: flex; flex-direction: column; min-height: 0; }
+.chain-header { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; font-size: var(--fs-sm); color: var(--text); }
+.chain-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 12px; max-width: 1200px; }
+.chain-note, .chain-error, .chain-warning, .chain-effect { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }
+.chain-note, .chain-muted { color: var(--muted); }
+.chain-error, .chain-warning { border-radius: var(--radius-sm); padding: 6px 9px; }
+.chain-error { background: var(--danger-soft); color: var(--danger-strong); }
+.chain-warning { background: var(--warn-soft); color: var(--warn-text); }
+.chain-effect { margin-top: 4px; color: var(--text-secondary); border-left: 2px solid var(--border-strong); padding-left: 8px; }
+.chain-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+.chain-section h4 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
+.chain-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; font-size: var(--fs-sm); }
+.chain-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.chain-table th { text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border-strong); padding: 4px 8px; }
+.chain-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.45; }
+.chain-row-actions { white-space: nowrap; text-align: right; }
+.chain-row-actions button + button { margin-left: 6px; }
+.chain-number { display: inline-flex; flex-direction: column; gap: 2px; }
+.chain-number input { width: 110px; }
+.chain-problem { color: var(--danger-strong); font-size: var(--fs-xs); }
+.chain-link { display: block; border: 0; background: none; padding: 2px 0; font: inherit; font-size: var(--fs-xs); color: var(--brand); cursor: pointer; white-space: nowrap; }
+.chain-editor { display: flex; flex-direction: column; gap: 10px; background: var(--panel-strong); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.chain-field { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
+.chain-field > span { color: var(--muted); }
+.chain-field textarea { width: 100%; font-family: var(--font-mono, monospace); font-size: var(--fs-sm); resize: vertical; }

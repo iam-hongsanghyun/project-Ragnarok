@@ -53,7 +53,7 @@ RESERVED_IDS: frozenset[str] = frozenset({
     # core tabs
     "Welcome", "Build", "Model", "Market", "Settings", "Analytics", "History", "Plugins",
     # built-in modules
-    "Data", "Forge", "PhysicalRisk", "Siting", "Screening", "Composites", "ControlPanel", "PostAnalysis", "Reporting",
+    "Data", "Forge", "PhysicalRisk", "Siting", "Screening", "Composites", "ControlPanel", "Chain", "PostAnalysis", "Reporting",
     "Training", "P2X",
 })
 
