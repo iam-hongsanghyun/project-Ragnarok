@@ -334,6 +334,10 @@ AREAS: dict[str, Area] = {
                     ),
                 ),
                 (
+                    "give planned maintenance fixed dates within crew limits",
+                    ("set_maintenance", "set_maintenance_schedule(confirm=true)", "get_maintenance_plan", "place_maintenance(confirm=true)"),
+                ),
+                (
                     "plan the year coarsely and run it in rolling windows in one go (MT to ST)",
                     ("get_chain_definition", "set_chain_definition", "preview_chain", "submit_chain(confirm=true)", "get_chain_run", "rerun_chain_st(confirm=true)"),
                 ),

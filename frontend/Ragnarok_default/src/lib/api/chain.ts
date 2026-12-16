@@ -33,8 +33,8 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. */
-  group: 'follow' | 'mt' | 'report';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. */
+  group: 'follow' | 'mt' | 'report' | 'pasa';
 }
 
 /** Window settings of the ST stage; a missing one is the run setting of the project. */
@@ -45,27 +45,82 @@ export interface StSettings {
   lookaheadDays?: number;
 }
 
-/** What passes from MT to ST. Without a method or band, the plan and the chain settings decide. */
+/** What passes from one stage to another: maintenance dates from PASA, the rest from MT to ST. Without a method or band, the plan and the chain settings decide. */
 export interface ChainLink {
   from: string;
   to: string;
-  quantity: PathKind;
+  quantity: PathKind | 'maintenance';
   method?: string;
   band?: number;
 }
 
 export interface ChainDefinition {
   version: 1;
-  stages: { id: string; kind: 'dispatch' | 'rolling'; settings?: StSettings }[];
+  stages: { id: string; kind: 'adequacy' | 'dispatch' | 'rolling'; settings?: StSettings }[];
   links: ChainLink[];
 }
 
-/** MT to ST with both quantities and the project's own settings (mirrors `definition.standard`). */
+/** PASA, MT and ST with everything that can pass, and the project's own settings (mirrors `definition.standard`). */
 export const STANDARD_CHAIN: ChainDefinition = {
   version: 1,
-  stages: [{ id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }],
-  links: [{ from: 'mt', to: 'st', quantity: 'yearly_limits' }, { from: 'mt', to: 'st', quantity: 'storage_level' }],
+  stages: [{ id: 'pasa', kind: 'adequacy' }, { id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }],
+  links: [
+    { from: 'pasa', to: 'mt', quantity: 'maintenance' }, { from: 'pasa', to: 'st', quantity: 'maintenance' },
+    { from: 'mt', to: 'st', quantity: 'yearly_limits' }, { from: 'mt', to: 'st', quantity: 'storage_level' },
+  ],
 };
+
+/** The links from MT to ST. */
+export const planLinks = (definition: ChainDefinition) => definition.links.filter((l) => l.quantity !== 'maintenance');
+
+/** The chain with or without the stage that gives dates to maintenance. */
+export function withPasa(definition: ChainDefinition, on: boolean): ChainDefinition {
+  const stages = definition.stages.filter((s) => s.kind !== 'adequacy');
+  const links = planLinks(definition);
+  if (!on) return { ...definition, stages, links };
+  return {
+    ...definition, stages: [{ id: 'pasa', kind: 'adequacy' }, ...stages],
+    links: [...stages.map((s): ChainLink => ({ from: 'pasa', to: s.id, quantity: 'maintenance' })), ...links],
+  };
+}
+
+export type SheetRow = Record<string, string | number | null | undefined>;
+
+/** One unit of a placement. `class`: own rows, outage in `p_max_pu`, placed, or nothing to place. */
+export interface MaintenanceUnit {
+  component: string;
+  name: string;
+  class: 'schedule' | 'series' | 'place' | 'none';
+  reason: string;
+  /** MW out during an outage. */
+  mw: number;
+  outages: SheetRow[];
+}
+
+export interface PlacedMaintenance {
+  units: MaintenanceUnit[];
+  placed: number;
+  method: string;
+  notes: string[];
+  /** Highest daily peak of net load plus what is out (MW), without and with the placed outages. */
+  peakBefore: number;
+  peakAfter: number;
+}
+
+export interface MaintenancePlan extends PlacedMaintenance {
+  /** The whole new schedule sheet. */
+  rows: SheetRow[];
+  applied: boolean;
+}
+
+export interface MaintenanceInfo {
+  schedule: SheetRow[];
+  rules: SheetRow[];
+  /** Units that need maintenance and have no dates. */
+  waiting: string[];
+  ruleKinds: string[];
+  components: string[];
+}
 
 /** Whether a chain can run, and the settings it would run with. */
 export interface ChainPreview {
@@ -73,6 +128,8 @@ export interface ChainPreview {
   problem: string | null;
   /** Limits and storage in the workbook that could get a plan. */
   canPlan: Record<PathKind, number>;
+  /** Units PASA would give dates to. */
+  waiting?: string[];
   mt?: { stepHours: number; commitment: string; minStorageHours: number };
   st?: Record<keyof StSettings, number | string | null>;
 }
@@ -123,6 +180,8 @@ export interface ChainComparison {
   mt: (ChainFigures & { run: string; stepHours: number | null; commitment: string | null }) | null;
   gapPercent: number | null;
   plans: PlanDistance[];
+  /** What PASA placed in this run; null = nothing. */
+  maintenance?: PlacedMaintenance | null;
   warnings: string[];
   canRerun: boolean;
 }
@@ -244,6 +303,17 @@ export const compareChainRun = (run: string) => call<ChainComparison>(
 export const rerunChainSt = (run: string, definition: ChainDefinition, settings: ChainSettings) => post<{ id: string; about: string }>(
   '/api/chain/runs/st-again', { run, definition, settings },
 );
+
+export const getMaintenance = () => call<MaintenanceInfo>(`/api/chain/maintenance?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID })}`);
+
+/** Where the outages would go; nothing is written. */
+export const planMaintenance = (settings: ChainSettings) => post<MaintenancePlan>('/api/chain/maintenance/place', { settings, apply: false });
+
+/** Place them and write the dates into the project. */
+export const placeMaintenance = (settings: ChainSettings) => post<MaintenancePlan>('/api/chain/maintenance/place', { settings });
+
+/** Replace the schedule, the limits, or both. */
+export const setMaintenance = (sheets: { schedule?: SheetRow[]; rules?: SheetRow[] }) => post<MaintenanceInfo>('/api/chain/maintenance', sheets);
 
 /** The plans of one MT run, or of the newest. */
 export function getMadePlan(run?: string): Promise<MadePlan> {

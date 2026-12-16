@@ -12,7 +12,8 @@ jest.mock('lib/api/chain', () => {
   // A mock factory may not use the imported `jest`.
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
-    buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn() };
+    buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
+    getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -30,6 +31,10 @@ const method: api.ChainSetting = { ...band, key: 'method', label: 'Method', valu
 const info = (patch: Partial<api.ChainPathsInfo> = {}): api.ChainPathsInfo => ({
   paths: [plan], problem: null, settings: [method, band, step], methods: ['target', 'hard', 'price'],
   canFollow: { yearly_limits: [{ name: 'co2', unit: 'tCO2', source: 'global_constraints', total: 900 }], storage_level: [] }, rolling: true, ...patch,
+});
+
+const sheets = (patch: Partial<api.MaintenanceInfo> = {}): api.MaintenanceInfo => ({
+  schedule: [], rules: [], waiting: [], ruleKinds: ['group', 'crew', 'gap', 'allowed', 'excluded'], components: ['generators', 'links', 'processes'], ...patch,
 });
 
 let mounted: Mounted | null = null;
@@ -55,13 +60,14 @@ const stored = () => JSON.parse(window.localStorage.getItem(api.CHAIN_SETTINGS_K
 beforeEach(() => {
   window.localStorage.clear();
   calls.length = 0;
-  mocked.getChainPaths.mockResolvedValue(info());
+  mocked.getChainPaths.mockImplementation(async () => info());
   mocked.setChainPath.mockResolvedValue({ path: plan, warning: null });
   mocked.deleteChainPath.mockResolvedValue({ rowsLeft: 0 });
   mocked.getMadePlan.mockResolvedValue({ run: null, paths: [], leftOut: [] });
   mocked.buildChainPaths.mockResolvedValue({ id: 'j1', position: 1 });
   mocked.applyMadePlan.mockResolvedValue({ paths: [], warning: null });
   mocked.getChainRuns.mockResolvedValue({ runs: [] });
+  mocked.getMaintenance.mockResolvedValue(sheets());
 });
 afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllMocks(); });
 
@@ -186,13 +192,13 @@ describe('MT and ST in one run', () => {
     mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
     const root = await show();
     expect(definition()).toEqual(api.STANDARD_CHAIN);
-    const [limits, storage] = Array.from(root.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
+    const [, limits, storage] = Array.from(root.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
     await click(storage);
     await enter(field(root, 'Chain band: Yearly limit'), '0.4');
     await setValue(select(root, 'ST windows'), 'month');
     await enter(field(root, 'Look-ahead (days)'), '3');
-    expect(definition().links).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', band: 0.4 }]);
-    expect(definition().stages[1].settings).toEqual({ window: 'month', lookaheadDays: 3 });
+    expect(api.planLinks(definition())).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', band: 0.4 }]);
+    expect(definition().stages[2].settings).toEqual({ window: 'month', lookaheadDays: 3 });
     calls.length = 0;
     await click(button(root, 'Run chain'));
     expect(mocked.runChain).toHaveBeenCalledWith(body, definition(), {});
@@ -204,9 +210,9 @@ describe('MT and ST in one run', () => {
     expect(root.textContent).toContain('The result is r-7;');
     // The other window kind starts clean, and an own method drops the band.
     await setValue(select(root, 'ST windows'), 'hours');
-    expect(definition().stages[1].settings).toEqual({ window: 'hours' });
+    expect(definition().stages[2].settings).toEqual({ window: 'hours' });
     await setValue(select(root, 'Chain method: Yearly limit'), 'hard');
-    expect(definition().links).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', method: 'hard' }]);
+    expect(api.planLinks(definition())).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', method: 'hard' }]);
     await click(limits);
     expect(button(root, 'Run chain')?.disabled).toBe(true);
     expect(root.textContent).toContain('Nothing passes from MT to ST.');
@@ -262,7 +268,7 @@ describe('results of a chain', () => {
     await click(button(root, 'Run ST again'));
     const [run, definition, settings] = mocked.rerunChainSt.mock.calls[0];
     expect([run, settings]).toEqual(['st-2', { method: 'target', band: 0.5 }]);
-    expect(definition.stages[1].settings).toEqual({ window: 'month' });
+    expect(definition.stages[2].settings).toEqual({ window: 'month' });
     expect(button(root, 'Run ST again')?.disabled).toBe(true);
     mocked.getChainRuns.mockResolvedValue({ runs: [row('st-3', 'month'), row('st-2', ''), row('st-1', '')] });
     await mounted?.rerender(view([job('done')]));
@@ -276,6 +282,58 @@ describe('results of a chain', () => {
     expect(root.textContent).toContain('no longer in History');
     expect(root.textContent).toContain('no MT run');
     expect(button(root, 'Run ST again')?.disabled).toBe(true);
+  });
+});
+
+describe('maintenance', () => {
+  const row = { component: 'generators', name: 'A', start: '2030-04-01', end: '2030-04-07', share_out: 1, source: 'placed' };
+  const placed: api.MaintenancePlan = {
+    rows: [row], placed: 1, method: 'rule', notes: ['a limit is broken'], peakBefore: 500, peakAfter: 620, applied: false,
+    units: [{ component: 'generators', name: 'A', class: 'place', reason: 'states a need', mw: 100, outages: [row] }],
+  };
+
+  it('shows where outages would go and writes them only with Apply', async () => {
+    mocked.getMaintenance.mockResolvedValue(sheets({ waiting: ['generators A'] }));
+    mocked.planMaintenance.mockResolvedValue(placed);
+    mocked.placeMaintenance.mockResolvedValue({ ...placed, applied: true });
+    const root = await show();
+    expect(root.textContent).toContain('1 unit(s) need maintenance and have no dates: generators A.');
+    await click(button(root, 'Place maintenance'));
+    for (const text of ['2030-04-01 to 2030-04-07', '500 MW before, 620 MW after', 'a limit is broken']) expect(root.textContent).toContain(text);
+    expect(mocked.placeMaintenance).not.toHaveBeenCalled();
+    calls.length = 0;
+    await click(button(root, 'Apply dates'));
+    expect(mocked.placeMaintenance).toHaveBeenCalledWith({});
+    expect(calls).toEqual(['sync', 'refresh']);
+    expect(button(root, 'Apply dates')).toBeFalsy();
+  });
+
+  it('says what does not fit, and saves own dates and limits', async () => {
+    mocked.getMaintenance.mockResolvedValue(sheets({ schedule: [row] }));
+    mocked.planMaintenance.mockRejectedValueOnce(new Error('cannot be placed for U3 (21 days)'));
+    mocked.setMaintenance.mockResolvedValue(sheets());
+    const root = await show();
+    await click(button(root, 'Place maintenance'));
+    expect(root.textContent).toContain('cannot be placed for U3 (21 days)');
+    expect(button(root, 'Save schedule')).toBeFalsy();
+    await setValue(field(root, 'Schedule 1: Source'), '');
+    await click(button(root, 'Save schedule'));
+    expect(mocked.setMaintenance).toHaveBeenLastCalledWith({ schedule: [{ ...row, source: null }] });
+    await click(Array.from(root.querySelectorAll('button')).filter((b) => b.textContent === 'Add row')[1]);
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Limits 1: Limit"]'), 'crew');
+    await setValue(field(root, 'Limits 1: Most units'), '2');
+    await click(button(root, 'Save limits'));
+    expect(mocked.setMaintenance).toHaveBeenLastCalledWith({ rules: [{ rule: 'crew', max_units: '2' }] });
+  });
+
+  it('PASA is a switch of the chain', async () => {
+    const root = await show();
+    const kept = () => JSON.parse(window.localStorage.getItem(api.CHAIN_DEFINITION_KEY) ?? 'null') as api.ChainDefinition;
+    await click(field(root, 'PASA places maintenance'));
+    expect(kept().stages.map((s) => s.id)).toEqual(['mt', 'st']);
+    expect(kept().links.map((l) => l.quantity)).toEqual(['yearly_limits', 'storage_level']);
+    await click(field(root, 'PASA places maintenance'));
+    expect(kept()).toEqual(api.STANDARD_CHAIN);
   });
 });
 

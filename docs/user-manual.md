@@ -219,7 +219,18 @@ Edit these as ordinary attributes in the Generators, Links, Processes and Transf
   `maintenance_duration` (hours per event), `maintenance_events` (events per horizon) and
   `maintenance_pu` (fraction of capacity out during an event, 0 to 1). The solver places the
   events. The **Maintenance schedule** card on the Analytics dashboard shows them. Force-LP cannot relax
-  maintenance (PyPSA has no switch): run the visible step **Relax maintenance** first.
+  maintenance (PyPSA has no switch): give the units fixed dates, or run the visible step **Relax maintenance** first.
+- **Maintenance on fixed dates.** *Place maintenance* on the *Chain* tab finds the dates without a solve: the units that are
+  hardest to place, then the largest, each on the days when load less wind and solar leaves most room. It first shows every unit,
+  its dates and the reason; *Apply dates* writes them to the sheet `RAGNAROK_MaintenanceSchedule`. From then on **every** run
+  takes the unit out on those dates and the solver does not place maintenance for it again, so rolling and Force-LP runs work.
+  Type your own dates under *Schedule*: they stay, and the rest is placed around them. A unit whose `p_max_pu` is already 0 for a
+  day or longer has its outage there and gets no other (not read from wind and solar; the length is a setting, and the column
+  `maintenance_source` = `series`, `place` or `none` decides for one unit).
+- **Limits on maintenance.** Under *Limits*: most units or MW out at once (*group*, *crew*), days between two outages of one
+  unit (*gap*), and *allowed* or *excluded* periods (`06-01` to `08-31` repeats every year). *Column* and *Values* choose the
+  units, for example `carrier` and `nuclear`; *Per* makes one limit for each value of a column, for example one unit per `bus`. When not
+  everything fits, the message names the units and the limits that stop them, and nothing is written.
 - **Phase shifters.** On a transformer, set `phase_shift_min` and `phase_shift_max` (degrees).
   The solver picks the angle inside that range. The **Phase shifters** card shows the chosen
   angles. The power-flow study does not use them.
@@ -581,12 +592,12 @@ written beside the setting. Plans act only when rolling horizon is on.
 reads from it the use of every yearly limit, the level of every long storage, and their prices. It is a normal run in the
 Queue and in History. The tab shows what it made, and what got no plan and why; *Apply* writes one or all into the
 project. Three settings decide the MT run: its time step, unit commitment (*off* or *relaxed*), and the smallest storage
-that gets a plan. All capacities must be fixed, and maintenance entered. The usual order is *Make plans*, *Apply all*,
+that gets a plan. All capacities must be fixed, and maintenance must have dates (*Place maintenance*). The usual order is *Make plans*, *Apply all*,
 then a run with rolling horizon on.
 
-*Run chain*, at the top of the tab, does this in one go: MT, then a rolling run (ST) on the plans MT made. It is one job in
-the Queue, which shows the stage it is in, and leaves two results in History. The plans stay in the run; those of the project
-do not change. The table chooses what MT passes to ST (yearly limits, storage levels) and, where you want something other
+*Run chain*, at the top of the tab, does this in one go: PASA gives dates to maintenance that has none (a switch), MT makes the plans, then a rolling run (ST) follows them. It is one job in
+the Queue, which shows the stage it is in, and leaves two results in History. Dates and plans stay in the run; those of the project
+do not change. MT and ST have the same dates, and the results show them. The table chooses what MT passes to ST (yearly limits, storage levels) and, where you want something other
 than the settings of the tab, its method and band. *ST windows* are fixed hours or calendar months with a look-ahead, or
 those of the rolling run settings. *Check* says whether the chain can run and with which settings, without running it. Use
 *Make plans* instead when you want to look at the plans, or change them, before they are used.
@@ -892,7 +903,7 @@ Click the **Run** button in the top bar. The Run dialog opens.
   continuous (0 to 1) and every operating constraint stays (minimum load while running, start-up cost,
   minimum times), so it is a bound on the committed answer and the only commitment run that prices.
   Nothing in the model is cleared. PyPSA cannot relax scheduled maintenance, so a model with
-  `maintainable` units is refused until you run **Relax maintenance** (writes `maintainable = false`).
+  `maintainable` units is refused until they have fixed dates (*Chain* tab) or you run **Relax maintenance** (writes `maintainable = false`).
 - **Dry run** — when active, the action button label changes to **Validate**.
   Clicking it sends the model to the backend's validation endpoint instead of
   the solver. Results appear in the Analytics view under the Validation sub-tab.

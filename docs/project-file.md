@@ -96,6 +96,8 @@ PyPSA's default.
 | `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | The market the mago engine runs: its rules (`rule`, `values`, `source`) and its prices and tolerances (`name`, `value`, `unit`, `source`) |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |
 | `RAGNAROK_ChainPaths` | A plan that a rolling run follows: use of a limit, or level of a storage, over time (§8) |
+| `RAGNAROK_MaintenanceSchedule` | Planned outages on fixed dates; every run obeys them (§8) |
+| `RAGNAROK_MaintenanceRules` | Limits for placing maintenance (§8) |
 | `RAGNAROK_RunSettings` | How the run is solved, as `setting` / `value` rows (§8). Read on open and folded into `_app_state`; never stored as a sheet |
 
 The column contract of each module sheet lives with its module: see
@@ -265,6 +267,15 @@ model's own whole-run limits (a CO2 `GlobalConstraint`, a carrier `operational_l
 `e_sum_max` / `e_sum_min`) are tracked the same way instead of being applied in full to every window
 ([backend.md](./backend.md), *Period budgets*).
 
+**`RAGNAROK_MaintenanceSchedule`**: one row per outage. `component` (`generators`, `links`, `processes`), `name`, `start` and `end`
+(days, `end` included; with a time of day, the instants), `share_out` (above 0 to 1, blank = 1), `source` (`placed`, `series` and
+`none` are written by the placement and made anew; blank or anything else is the user's and stays). A run multiplies `p_max_pu` and `p_min_pu`
+by the share that is left and switches `maintainable` off for every unit in the sheet. A row without dates only does the second.
+
+**`RAGNAROK_MaintenanceRules`**: one row per limit. `rule` (`group`, `crew`: `max_units` and / or `max_mw`; `gap`: `min_days`;
+`allowed`, `excluded`: `start`, `end` as `MM-DD` or `YYYY-MM-DD`), `column` + `values` (which units, blank = all), `per` (one limit for
+each value of that column). Only the placement reads it. The optional component column `maintenance_source` is `series`, `place` or `none`.
+
 **`RAGNAROK_ChainPaths`**: a plan for a rolling run, one row per point in time. A rolling window cannot see the rest of
 the year; the plan tells it how much of a limit to use, or how much energy to keep. A single solve does not use it.
 
@@ -280,7 +291,7 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `band` | For `target`: share around the price, 0 to below 1. Blank: the setting on the Chain tab. A unit off the plan costs price x (1 + band) |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
-(`method`, `band`, `priceFloor`, `priceCapShare`, and for an MT run `stepHours`, `commitment`, `minStorageHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
+(`method`, `band`, `priceFloor`, `priceCapShare`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
 used in `options.chainSettings`. MCP:
 `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
 
@@ -290,7 +301,7 @@ plans in `result.chainPlan`; *Apply* (MCP `apply_chain_paths`) writes them here.
 *Run chain* (MCP `submit_chain`, run option `options.chainRun`) makes plans and follows them in one run, without writing them
 here. A plan of this sheet that MT also makes gets the new points in that run and keeps its method and band; other plans of the
 sheet act as in any rolling run. What passes from MT to ST, and the ST windows, are in `_app_state` under
-`ragnarok:chain:definition` (schema: `docs/optimisation-chain.md` §3.3, stage kinds `dispatch` and `rolling`). Without it the
+`ragnarok:chain:definition` (schema: `docs/optimisation-chain.md` §3.3, stage kinds `adequacy`, `dispatch` and `rolling`). Without it the
 standard chain is used: both quantities, and the project's own settings.
 
 The MT and ST runs of a chain share an id (`options.chainStage.chain`, `options.chainRun.id`, and `chain` in the run's History

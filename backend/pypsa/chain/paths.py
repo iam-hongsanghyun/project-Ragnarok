@@ -66,6 +66,9 @@ class Settings:
     ``min_storage_hours``, the smallest storage that gets a level plan (h at full power).
 
     For comparing MT and ST: ``gap_warn_pct`` (cost) and ``plan_warn_pct`` (distance to a plan) are where a warning starts (%).
+
+    For placing maintenance: ``zero_run_hours``, the shortest run of zeros in ``p_max_pu`` that is an outage (h); ``place_method``
+    (``rule`` or ``exact``) and ``place_seconds``, the longest time one exact solve may take (s).
     """
 
     method: str = "target"
@@ -77,6 +80,9 @@ class Settings:
     min_storage_hours: float = 48.0
     gap_warn_pct: float = 2.0
     plan_warn_pct: float = 2.0
+    zero_run_hours: float = 24.0
+    place_method: str = "rule"
+    place_seconds: float = 60.0
 
 
 @dataclass(frozen=True)

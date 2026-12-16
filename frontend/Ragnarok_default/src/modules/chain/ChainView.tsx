@@ -5,7 +5,7 @@
  * A plan is typed in, or made by an MT run: one coarse solve of the whole run window, an ordinary job of the queue. What
  * it made is shown first and reaches the project only with Apply.
  *
- * "Run chain" does both at once: MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
+ * "Run chain" does it at once: PASA gives dates to maintenance that has none, then MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
  * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`). Its results are compared below it, and ST alone can be
  * solved again with the definition and settings now on the screen.
  *
@@ -18,11 +18,12 @@ import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
   applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getMadePlan,
-  pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
+  placeMaintenance, planLinks, setMaintenance, withPasa, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
   type ChainFigures, type ChainRunRow, type ChainLink, type ChainPreview, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
+import { Maintenance, OutageTable } from './Maintenance';
 import './chain.css';
 
 const KIND_LABELS: Record<PathKind, string> = { yearly_limits: 'Yearly limit', storage_level: 'Storage level' };
@@ -309,21 +310,26 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
   return (
     <section className="chain-section">
       <div className="chain-row">
-        <h4>Run MT, then ST</h4>
-        <button type="button" className="primary-button sm" disabled={busy || running || !definition.links.length}
+        <h4>Run the chain</h4>
+        <button type="button" className="primary-button sm" disabled={busy || running || !planLinks(definition).length}
           onClick={() => { setPreview(null); void onRun(definition).then((id) => { if (id) setJobId(id); }); }}>Run chain</button>
-        <button type="button" className="ghost-button sm" disabled={busy || !definition.links.length}
+        <button type="button" className="ghost-button sm" disabled={busy || !planLinks(definition).length}
           onClick={() => void onCheck(definition).then(setPreview)}>Check</button>
         {running && <span className="chain-muted" role="status">{status}</span>}
         {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'}; it is compared with its MT run below.</span>}
       </div>
       <p className="chain-note">
-        One run in two steps. MT solves the whole run window on coarse time steps and makes the plans; ST then solves it in
-        windows and follows them. The plans stay in the run: the plans of the project do not change. MT uses the settings
+        One run in steps. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
+        windows and follows them. Dates and plans stay in the run: the project does not change. MT uses the settings
         under "Make plans with an MT run"; everything else comes from the run settings of the Run button.
       </p>
       {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
+      <label>
+        <input type="checkbox" aria-label="PASA places maintenance" checked={definition.stages.some((s) => s.kind === 'adequacy')}
+          onChange={(e) => save(withPasa(definition, e.target.checked))} />{' '}
+        PASA: place maintenance first, for units that need it and have no dates
+      </label>
       <table className="chain-table">
         <thead><tr><th>MT passes to ST</th><th>Method</th><th>Band</th></tr></thead>
         <tbody>
@@ -366,7 +372,7 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
           })}
         </tbody>
       </table>
-      {!definition.links.length && <p className="chain-warning" role="status">Nothing passes from MT to ST. Choose at least one.</p>}
+      {!planLinks(definition).length && <p className="chain-warning" role="status">Nothing passes from MT to ST. Choose at least one.</p>}
       <div className="chain-row">
         <label className="chain-field">
           <span>ST windows</span>
@@ -390,6 +396,7 @@ function ChainRun({ definition, onDefinition, methods, band, method, jobs, busy,
             ? `one window per month, ${preview.st.lookaheadDays ?? 0} days look-ahead`
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
+          {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
         </p>
       )}
     </section>
@@ -498,8 +505,14 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
               </tbody>
             </table>
           )}
+          {seen.maintenance && (
+            <details className="chain-note">
+              <summary>PASA placed {seen.maintenance.placed} outage(s) in this run</summary>
+              <OutageTable units={seen.maintenance.units} />
+            </details>
+          )}
           <div className="chain-row">
-            <button type="button" className="primary-button sm" disabled={busy || running || !seen.canRerun || !definition.links.length}
+            <button type="button" className="primary-button sm" disabled={busy || running || !seen.canRerun || !planLinks(definition).length}
               onClick={() => void onAgain(seen.run).then((id) => { if (id) setJobId(id); })}>Run ST again</button>
             {running && <span className="chain-muted" role="status">{job?.progress ? `${progressLabel(job.progress)}.` : `The run is ${job?.status ?? 'queued'}.`}</span>}
           </div>
@@ -639,6 +652,11 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
               onSetting={setSetting} onAgain={solveStAgain} />
+
+            <Maintenance version={info} values={stated} busy={busy} sync={onSessionSync}
+              settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'pasa')} stated={stated} onChange={setSetting} />}
+              onApply={() => change(() => placeMaintenance(stated).then(() => ({})))}
+              onSave={(sheets) => change(() => setMaintenance(sheets).then(() => ({})))} />
 
             <section className="chain-section">
               <div className="chain-row">

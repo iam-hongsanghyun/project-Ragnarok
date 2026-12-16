@@ -224,7 +224,7 @@ def rolling_maintenance_problem(network: Any) -> str | None:
     return (
         "Rolling horizon cannot schedule maintenance (maintainable=true: " + ", ".join(hits[:4])
         + (f" and {len(hits) - 4} more" if len(hits) > 4 else "") + "). Each window is solved on its own and would place "
-        "all maintenance_events of the run again. Run the visible step 'Relax maintenance' (Forge -> Operations; "
+        "all maintenance_events of the run again. Give the units fixed dates (Chain -> Place maintenance), or run the visible step 'Relax maintenance' (Forge -> Operations; "
         "POST /api/model/relax-maintenance) to write maintainable = False and enter the outages as p_max_pu, or run "
         "without rolling horizon."
     )

@@ -1,10 +1,15 @@
-"""What an MT-to-ST run is made of: the two stages, what passes between them and how (docs/optimisation-chain.md §3.3).
+"""What a chain run is made of: its stages, what passes between them and how (docs/optimisation-chain.md §3.3).
 
 A definition is data::
 
     {"version": 1,
-     "stages": [{"id": "mt", "kind": "dispatch"}, {"id": "st", "kind": "rolling", "settings": {"window": "month", "lookaheadDays": 3}}],
-     "links": [{"from": "mt", "to": "st", "quantity": "yearly_limits", "method": "target", "band": 0.25}]}
+     "stages": [{"id": "pasa", "kind": "adequacy"}, {"id": "mt", "kind": "dispatch"},
+                {"id": "st", "kind": "rolling", "settings": {"window": "month", "lookaheadDays": 3}}],
+     "links": [{"from": "pasa", "to": "mt", "quantity": "maintenance"}, {"from": "pasa", "to": "st", "quantity": "maintenance"},
+               {"from": "mt", "to": "st", "quantity": "yearly_limits", "method": "target", "band": 0.25}]}
+
+The ``adequacy`` stage (PASA) is optional: it gives dates to the maintenance that has none. Both other stages get them, so its
+two links are filled in when they are left out.
 
 It is a project setting (``ragnarok:chain:definition``). Nothing is stated twice: a stage setting left out is the project's own
 rolling setting, a link without method or band leaves them to the plan and the chain settings, and the settings of the MT stage
@@ -23,17 +28,33 @@ from backend.pypsa.chain.paths import LIMIT, METHODS, STORAGE
 STATE_KEY = "ragnarok:chain:definition"
 VERSION = 1
 QUANTITIES = (LIMIT, STORAGE)
+#: What PASA gives to MT and to ST, always as fixed dates.
+MAINTENANCE = "maintenance"
 #: setting of the ST stage -> field of the run option ``rollingConfig``
 ROLLING_FIELDS = {"window": "window", "windowHours": "horizonHours", "overlapHours": "overlapHours", "lookaheadDays": "lookaheadDays"}
 WINDOWS = ("hours", "month")
 
 
 def standard() -> dict[str, Any]:
-    """MT to ST with both quantities, every setting the project's own."""
+    """PASA, MT, ST with both quantities, every setting the project's own. PASA does nothing when no maintenance waits for dates."""
     return {
-        "version": VERSION, "stages": [{"id": "mt", "kind": "dispatch"}, {"id": "st", "kind": "rolling", "settings": {}}],
-        "links": [{"from": "mt", "to": "st", "quantity": q} for q in QUANTITIES],
+        "version": VERSION,
+        "stages": [{"id": "pasa", "kind": "adequacy"}, {"id": "mt", "kind": "dispatch"}, {"id": "st", "kind": "rolling", "settings": {}}],
+        "links": [*_maintenance_links("pasa", "mt", "st"), *({"from": "mt", "to": "st", "quantity": q} for q in QUANTITIES)],
     }
+
+
+def _maintenance_links(pasa: str, *to: str) -> list[dict[str, Any]]:
+    return [{"from": pasa, "to": t, "quantity": MAINTENANCE} for t in to]
+
+
+def plan_links(definition: dict[str, Any]) -> list[dict[str, Any]]:
+    """The links from MT to ST."""
+    return [link for link in definition["links"] if link["quantity"] in QUANTITIES]
+
+
+def places_maintenance(definition: dict[str, Any]) -> bool:
+    return any(s["kind"] == "adequacy" for s in definition["stages"])
 
 
 def _bad(detail: str) -> HTTPException:
@@ -76,18 +97,26 @@ def check(raw: Any) -> dict[str, Any]:
             if settings.get("windowHours") == 0.0:
                 raise _bad(f"{where}: windowHours must be above 0.")
             stage["settings"] = settings
-        elif stage["kind"] != "dispatch":
-            raise _bad(f"{where}: kind must be dispatch (MT) or rolling (ST), got {stage['kind']!r}.")
+        elif stage["kind"] not in ("dispatch", "adequacy"):
+            raise _bad(f"{where}: kind must be adequacy (PASA), dispatch (MT) or rolling (ST), got {stage['kind']!r}.")
+        elif settings and stage["kind"] == "adequacy":
+            raise _bad(f"{where}: PASA takes its settings from the chain settings (placeMethod, placeSeconds, zeroRunHours).")
         elif settings:
             raise _bad(f"{where}: an MT stage takes its settings from the chain settings (stepHours, commitment, minStorageHours).")
         stages[stage["id"]] = stage
     by_kind = {s["kind"]: s["id"] for s in stages.values()}
-    if len(stages) != 2 or len(by_kind) != 2:
-        raise _bad("needs one dispatch stage (MT) and one rolling stage (ST).")
+    if len(stages) != len(by_kind) or not {"dispatch", "rolling"} <= by_kind.keys():
+        raise _bad("needs one dispatch stage (MT) and one rolling stage (ST), and at most one adequacy stage (PASA).")
     links: list[dict[str, Any]] = []
     for link in raw["links"]:
         link = _given(link) if isinstance(link, dict) else {}
         where = f"link {link.get('quantity')}"
+        if link.get("quantity") == MAINTENANCE:
+            if link.get("from") != by_kind.get("adequacy") or link.get("to") not in (by_kind["dispatch"], by_kind["rolling"]):
+                raise _bad(f"{where}: must go from an adequacy stage to {by_kind['dispatch']} or {by_kind['rolling']}.")
+            if link.get("method", "fixed") != "fixed":
+                raise _bad(f"{where}: the dates pass as they are (method fixed), got {link['method']!r}.")
+            continue
         if (link.get("from"), link.get("to")) != (by_kind["dispatch"], by_kind["rolling"]):
             raise _bad(f"{where}: must go from {by_kind['dispatch']} to {by_kind['rolling']}.")
         if link.get("quantity") not in QUANTITIES:
@@ -101,7 +130,10 @@ def check(raw: Any) -> dict[str, Any]:
         links.append({k: link[k] for k in ("from", "to", "quantity", "method", "band") if k in link})
     if not links:
         raise _bad("nothing passes from MT to ST. Add a link, or run a plain rolling run.")
-    return {"version": VERSION, "stages": list(stages.values()), "links": links}
+    if "adequacy" in by_kind:
+        links = _maintenance_links(by_kind["adequacy"], by_kind["dispatch"], by_kind["rolling"]) + links
+    order = ("adequacy", "dispatch", "rolling")
+    return {"version": VERSION, "stages": sorted(stages.values(), key=lambda s: order.index(s["kind"])), "links": links}
 
 
 def stored(state: dict[str, str] | None) -> dict[str, Any]:
@@ -124,7 +156,7 @@ def about(definition: dict[str, Any], rolling: dict[str, Any], band: float, meth
     else:
         windows = f"windows of {rolling.get('horizonSnapshots')} snapshots, {rolling.get('overlapSnapshots') or 0} look-ahead"
     how = []
-    for link in definition["links"]:
+    for link in plan_links(definition):
         used = link.get("method", method)
         how.append(link["quantity"].replace("_", " ") + f": {used}" + (f" {link.get('band', band):g}" if used == "target" else ""))
     return "; ".join([windows, *how])

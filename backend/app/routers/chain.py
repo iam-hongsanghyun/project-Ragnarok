@@ -9,6 +9,8 @@
 * ``POST /api/chain/preview``      - check the chain against the model without running it. It runs as a queue item with ``options.chainRun``.
 * ``GET  /api/chain/runs``         - the ST runs of every chain. ``/compare``: MT against ST, with warnings.
 * ``POST /api/chain/runs/st-again`` - solve ST again on the plans of the same MT run.
+* ``POST /api/chain/maintenance/place`` - dates for every unit that needs maintenance (``apply: false`` previews).
+* ``GET  /api/chain/maintenance``  - the schedule and the limits; ``POST`` replaces either.
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
 """
 from __future__ import annotations
@@ -19,10 +21,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ...pypsa import maintenance_schedule
 from ...pypsa.chain import paths
 from .. import events_bus, model_store, run_settings, run_store
 from ..chain import definition as chain_definition
-from ..chain import plans, report, runner, stages
+from ..chain import maintenance, plans, report, runner, stages
 from ..chain import settings as chain_settings
 from ..run_options_reference import RunOption, register_options
 
@@ -86,6 +89,20 @@ class AgainBody(_Body):
     definition: dict[str, Any] | None = None
     settings: dict[str, Any] = {}
     apply: bool = True
+
+
+class PlaceBody(_Body):
+    """``settings`` go over the project's for this call."""
+
+    settings: dict[str, Any] = {}
+    apply: bool = True
+
+
+class MaintenanceBody(_Body):
+    """``null`` leaves a sheet as it is; ``[]`` empties it."""
+
+    schedule: list[dict[str, Any]] | None = None
+    rules: list[dict[str, Any]] | None = None
 
 
 class SettingsBody(_Body):
@@ -213,7 +230,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
 
     model = _model(body.sessionId)
     found = plans.candidates(model)
-    out: dict[str, Any] = {"canRun": False, "problem": None, "canPlan": {k: len(v) for k, v in found.items()}}
+    out: dict[str, Any] = {"canRun": False, "problem": None, "canPlan": {k: len(v) for k, v in found.items()}, "waiting": maintenance.needs(model)}
     options = {**body.options, runner.OPTION_KEY: body.definition or True}
     try:
         payload = main._resolve_payload_model(RunPayload(sessionId=body.sessionId, scenario=body.scenario, options=options))
@@ -259,6 +276,48 @@ def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
         return {**out, "queued": False}
     item, position = main._enqueue_payload(payload)
     return {**out, "queued": True, "id": item.id, "status": item.status, "position": position}
+
+
+@router.get("/api/chain/maintenance")
+def chain_maintenance(session_id: str = "default") -> dict[str, Any]:
+    """The two sheets as they are, and the units that still wait for dates."""
+    return _maintenance(_model(session_id))
+
+
+def _maintenance(model: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schedule": model.get(maintenance_schedule.SHEET) or [], "rules": model.get(maintenance.RULES_SHEET) or [],
+        "waiting": maintenance.needs(model), "ruleKinds": list(maintenance.RULES), "components": list(maintenance_schedule.COMPONENTS),
+    }
+
+
+@router.post("/api/chain/maintenance")
+def chain_maintenance_set(body: MaintenanceBody) -> dict[str, Any]:
+    model, sheets = _model(body.sessionId), {}
+    try:
+        if body.schedule is not None:
+            rows = maintenance_schedule.read({maintenance_schedule.SHEET: body.schedule})
+            names = {(s, str(r.get("name"))) for s in maintenance_schedule.COMPONENTS for r in model.get(s) or []}
+            gone = [f"{o.component} {o.name}" for o in rows if (o.component, o.name) not in names]
+            if gone:
+                raise ValueError(f"the model has no {', '.join(gone[:4])}.")
+            sheets[maintenance_schedule.SHEET] = [o.row() for o in rows]
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Maintenance: {exc}") from None
+    if body.rules is not None:
+        sheets[maintenance.RULES_SHEET] = maintenance.rule_rows({maintenance.RULES_SHEET: body.rules})
+    if sheets:
+        model_store.merge_static_model(body.sessionId, sheets)
+    return _maintenance({**model, **sheets})
+
+
+@router.post("/api/chain/maintenance/place")
+def chain_maintenance_place(body: PlaceBody) -> dict[str, Any]:
+    settings = chain_settings.to_settings(_settings(body.sessionId) | chain_settings.clean(body.settings))
+    plan = maintenance.make(_model(body.sessionId), settings)
+    if body.apply:
+        model_store.merge_static_model(body.sessionId, {maintenance_schedule.SHEET: plan["rows"]})
+    return {**plan, "applied": body.apply}
 
 
 @router.post("/api/chain/settings")

@@ -124,7 +124,7 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
         "currency": options.get("currencySymbol") or "", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
-        "gapPercent": gap, "plans": follow, "warnings": warnings, "canRerun": mt is not None,
+        "gapPercent": gap, "plans": follow, "maintenance": chain.get("maintenance"), "warnings": warnings, "canRerun": mt is not None,
         "thresholds": {"gapWarnPct": settings.gap_warn_pct, "planWarnPct": settings.plan_warn_pct},
     }
 
