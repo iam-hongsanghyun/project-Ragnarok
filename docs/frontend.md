@@ -211,8 +211,8 @@ Actions performed in order:
 
 ### 2.4 Undo / Redo
 
-The undo stack is a `useRef<WorkbookModel[]>` bounded to 50 entries
-(`HISTORY_LIMIT`). Every mutation handler calls `pushHistory()` before
+The undo stack is a `useRef<WorkbookModel[]>` without a limit unless the
+user sets Settings > Limits > Undo steps on the screen (`limitUndoSteps`). Every mutation handler calls `pushHistory()` before
 changing `model`.
 
 | Function | Action |
@@ -590,7 +590,7 @@ with initial sizes `[20, 80]`.
 | `Solver.tsx` | `solver` |
 | `Appearance.tsx` | `appearance` |
 | `ProjectDefaults.tsx` | `projectDefaults` |
-| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`lib/settings/limits.ts`), blank = no limit. The keys and labels match `backend/app/limits.py` |
+| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`lib/settings/limits.ts`), blank = no limit. The keys and labels match `backend/app/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`lib/api/session.ts`) names the session on a request without one |
 
 `SettingsView` never calls `setModel` directly. All mutations go through the
 callbacks, which live in `App.tsx`.

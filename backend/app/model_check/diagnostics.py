@@ -150,7 +150,7 @@ def diagnose_infeasibility(network: pypsa.Network) -> dict[str, Any]:
 
     if not unlimited and T:
         deficit = load - available
-        for i in np.argsort(-deficit)[:5]:
+        for i in np.argsort(-deficit):
             if deficit[i] > 1e-6:
                 shortfalls.append({
                     "snapshot": str(snapshots[i]), "loadMW": round(float(load[i]), 2),

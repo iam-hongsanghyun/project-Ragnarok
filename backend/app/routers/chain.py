@@ -363,7 +363,7 @@ def chain_maintenance_set(body: MaintenanceBody) -> dict[str, Any]:
             names = {(s, str(r.get("name"))) for s in maintenance_schedule.COMPONENTS for r in model.get(s) or []}
             gone = [f"{o.component} {o.name}" for o in rows if (o.component, o.name) not in names]
             if gone:
-                raise ValueError(f"the model has no {', '.join(gone[:4])}.")
+                raise ValueError(f"the model has no {', '.join(gone)}.")
             sheets[maintenance_schedule.SHEET] = [o.row() for o in rows]
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Maintenance: {exc}") from None

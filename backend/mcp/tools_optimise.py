@@ -58,7 +58,7 @@ async def network_analysis(include: list[str] | None = None, cycle_basis_method:
 
 @mcp.tool(
     annotations=_RO,
-    description="One PyPSA n.statistics metric on a stored run with PyPSA's own parameters. metric: energy_balance|supply|withdrawal|curtailment|capacity_factor|optimal_capacity|installed_capacity|expanded_capacity|capex|opex|installed_capex|expanded_capex|overnight_cost|fom|system_cost|revenue|market_value|prices|transmission. groupby e.g. ['bus_carrier','carrier'] (also bus, name, location, country, unit); bus_carrier filters; aggregate_time 'sum'|'mean'|false (false = time series, downsampled); at_port evaluates multi-port Links/Processes per port.",
+    description="One PyPSA n.statistics metric on a stored run with PyPSA's own parameters. metric: energy_balance|supply|withdrawal|curtailment|capacity_factor|optimal_capacity|installed_capacity|expanded_capacity|capex|opex|installed_capex|expanded_capex|overnight_cost|fom|system_cost|revenue|market_value|prices|transmission. groupby e.g. ['bus_carrier','carrier'] (also bus, name, location, country, unit); bus_carrier filters; aggregate_time 'sum'|'mean'|false (false = time series, every snapshot unless the run setting limitStatisticsTimes is set; then averaged to that many and notes says so); at_port evaluates multi-port Links/Processes per port.",
 )
 async def get_statistics(
     run_name: str,

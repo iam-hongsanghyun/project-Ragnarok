@@ -108,7 +108,6 @@ META = DatabaseMeta(
 
 
 _PER_PAGE = 200
-_MAX_PAGES = 20
 
 
 async def _fetch_records(ctx: ImportContext, iso: str) -> list[dict]:
@@ -120,7 +119,7 @@ async def _fetch_records(ctx: ImportContext, iso: str) -> list[dict]:
     """
     records: list[dict] = []
     page = 1
-    for _ in range(_MAX_PAGES):
+    while True:
         try:
             body = await ctx.http.get_json(_API, params={
                 "regions": iso, "source": "Climate Watch",
@@ -128,7 +127,10 @@ async def _fetch_records(ctx: ImportContext, iso: str) -> list[dict]:
             })
         except RuntimeError as exc:
             raise RuntimeError(f"Climate Watch request failed ({exc}).") from None
-        records.extend((body or {}).get("data") or [])
+        data = (body or {}).get("data") or []
+        records.extend(data)
+        if not data:
+            break
         meta = (body or {}).get("meta") or {}
         pag = meta.get("pagination") if isinstance(meta.get("pagination"), dict) else meta
         nxt = pag.get("next_page")

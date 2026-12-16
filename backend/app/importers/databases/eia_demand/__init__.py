@@ -17,6 +17,7 @@ key-gated source follows the same shape. Coverage is USA only.
 """
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -174,7 +175,6 @@ def _period_window(date_from: str, date_to: str) -> tuple[str, str]:
 
 
 _PAGE = 5000  # EIA v2 caps ``length`` at 5000 rows per response
-_MAX_PAGES = 100
 
 
 async def _fetch_all_rows(ctx: ImportContext, params: dict[str, Any]) -> list[dict[str, Any]]:
@@ -184,7 +184,7 @@ async def _fetch_all_rows(ctx: ImportContext, params: dict[str, Any]) -> list[di
     under a year of hourly data."""
     rows: list[dict[str, Any]] = []
     total: int | None = None
-    for page in range(_MAX_PAGES):
+    for page in itertools.count():
         body = await ctx.http.get_json(_API_URL, params={**params, "offset": page * _PAGE})
         resp = (body or {}).get("response") or {}
         data = resp.get("data") or []
@@ -201,8 +201,6 @@ async def _fetch_all_rows(ctx: ImportContext, params: dict[str, Any]) -> list[di
                 break
         elif len(data) < _PAGE:
             break
-    else:
-        raise RuntimeError(f"EIA: more than {_MAX_PAGES * _PAGE} rows; narrow the date window.")
     if total is not None and len(rows) < total:
         raise RuntimeError(f"EIA returned {len(rows)} of {total} rows; retry.")
     return rows

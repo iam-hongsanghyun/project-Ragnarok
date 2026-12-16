@@ -130,7 +130,7 @@ class WorldBankDemand:
                 "population": int(pop.get(y, 0)),
                 "annual_avg_mw": (round(v, 1) if (v := _annual_avg_mw(kwh, pop, y)) is not None else None),
             }
-            for y in years[-15:]
+            for y in years
         ]
         mw = _annual_avg_mw(kwh, pop, year)
         counts: dict[str, int] = {"loads": 1 if mw else 0}

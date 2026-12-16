@@ -271,9 +271,9 @@ def test_series_cards_read_their_sheets_not_the_whole_run(client: TestClient, na
 
 def test_whole_run_above_the_size_limit_is_refused_not_loaded(client: TestClient, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
     rd_router._BUNDLE_CACHE.clear()
-    monkeypatch.setattr(rd_router, "_BUNDLE_MAX_BYTES", 1)
+    monkeypatch.setattr(rd_router.limits, "of_request", lambda key: 0.000001 if key == "limitRunFileMb" else None)
     resp = client.get(f"/api/runs/{name}/analysis/load-analysis")
-    assert resp.status_code == 413 and "RAGNAROK_BUNDLE_MAX_BYTES" in resp.json()["detail"]
+    assert resp.status_code == 413 and "limitRunFileMb" in resp.json()["detail"]
     assert _get(client, name, "duration-curve", source="load")["total"] == 8  # sheet readers are not limited
 
 

@@ -112,7 +112,7 @@ _SCALARS: list[RunOption] = [
     RunOption("options.filename", "string", "Source file name; part of the run-name derivation and the export header.", None, reader="backend/app/run_store.py, project_workbook.py"),
     RunOption("options.dateFormat", "string", "Date format hint stored with the run for re-export.", "auto", allowed=["auto", "dmy", "mdy", "ymd"], reader="backend/app/project_workbook.py"),
     RunOption("options.currencySymbol", "string", "Symbol shown next to money in results and notes.", "$", reader=_RESULTS),
-    RunOption("options.limits", "object", "The user's limits on study size (Settings > Limits): limitEssSteps, limitBidSteps, limitFinanceYears. An absent key = no limit; a limit that cuts a study is named in its notes.", None, reader="backend/app/limits.py"),
+    RunOption("options.limits", "object", "The user's limits on study size (Settings > Limits): limitEssSteps, limitBidSteps, limitFinanceYears, limitMgaCarriers, limitResultRows. An absent key = no limit; a limit that cuts a study is named in its notes.", None, reader="backend/app/limits.py"),
     RunOption("options.solverType", "string", "HiGHS LP method: auto lets HiGHS pick; hipo uses HiPO where the build has it, else ipm. Applies to solverName highs and tz-highs.", "auto", allowed=["auto", "simplex", "ipm", "pdlp", "hipo"], reader=_RESULTS + " (_build_solver_options)"),
     RunOption("options.solverThreads", "integer", "HiGHS threads. 0 = automatic: the queue splits the machine's cores between concurrent solves.", 0, "threads", reader=_RESULTS + " (_build_solver_options), main.py (_resolve_cores)"),
     RunOption("options.solveAcceptance", "string", "lenient also accepts a validated solve whose HiGHS condition is 'unknown' (interior point without crossover); strict needs condition 'optimal'.", "lenient", allowed=["lenient", "strict"], reader=_RESULTS),
@@ -298,7 +298,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     "mgaConfig": {
         "enabled": (_B, None, "Run MGA after the optimum."),
         "slack": (_N, "fraction of optimal cost", "Alternatives stay within 1 + slack of the optimal cost."),
-        "carriers": ("string[]", None, "Extendable-generator carriers to explore; empty = all (backend-capped)."),
+        "carriers": ("string[]", None, "Extendable-generator carriers to explore; empty = all. options.limits.limitMgaCarriers limits how many are explored."),
     },
     "merchantConfig": {
         "enabled": (_B, None, "Run the merchant analysis."),

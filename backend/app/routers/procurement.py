@@ -97,7 +97,7 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
         scenarios, load, instruments,
         alpha=float(req.alpha),
         cvar_budget=req.cvarBudget,
-        frontier_points=max(2, min(int(req.frontierPoints), 24)),
+        frontier_points=max(2, int(req.frontierPoints)),
     )
     result["currency"] = req.currency
     result["scenarioCount"] = int(scenarios.shape[0])

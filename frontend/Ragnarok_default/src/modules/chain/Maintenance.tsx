@@ -140,7 +140,7 @@ export function Maintenance({ version, settings, values, busy, sync, onApply, on
         does this by itself for units without dates.
       </p>
       {info && info.waiting.length > 0 && (
-        <p className="chain-warning" role="status">{info.waiting.length} unit(s) need maintenance and have no dates: {info.waiting.slice(0, 5).join(', ')}{info.waiting.length > 5 ? ' ...' : ''}.</p>
+        <p className="chain-warning" role="status">{info.waiting.length} unit(s) need maintenance and have no dates: {info.waiting.join(', ')}.</p>
       )}
       {problem && <p className="chain-error" role="alert">{problem}</p>}
       {plan && (

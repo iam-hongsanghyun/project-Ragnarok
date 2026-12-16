@@ -99,6 +99,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.app import limits
 from backend.app.adequacy.outage_mc import _snapshot_label
 
 _log = logging.getLogger("pypsa.solver")
@@ -106,7 +107,6 @@ _log = logging.getLogger("pypsa.solver")
 _EPS = 1e-9
 _SPATIAL_SPREAD_EPS = 1e-6
 _CONGESTION_UTILIZATION_THRESHOLD = 0.99
-_MAX_LINE_ROWS = 25
 
 _DEFAULT_REFERENCE_MODE = "load-weighted"
 _VALID_REFERENCE_MODES = ("load-weighted", "min", "bus")
@@ -430,7 +430,7 @@ def build_lmp_decomposition(
         )
 
     line_rows.sort(key=lambda row: abs(row["congestionRent"]), reverse=True)
-    top_line_rows = line_rows[:_MAX_LINE_ROWS]
+    top_line_rows, cut_note = limits.head(line_rows, limits.of_run(options, "limitResultRows"), "limitResultRows", "Lines by congestion rent")
 
     # ── Totals ───────────────────────────────────────────────────────────────
     total_load_wt = float(np.dot(load_arr.sum(axis=1), weights))
@@ -460,7 +460,7 @@ def build_lmp_decomposition(
             lmp_arr.mean(axis=1),
         )
         # Instantaneous (unweighted) per-snapshot total congestion rent across ALL lines+links, not just
-        # the top-N kept in `lines`: n.statistics.revenue with groupby_time=False.
+        # the ones listed in `lines`: n.statistics.revenue with groupby_time=False.
         series = {
             "snapshots": labels,
             "energy": [round(_safe_float(v), 2) for v in energy_t],
@@ -514,6 +514,9 @@ def build_lmp_decomposition(
             "Single price region (copper-plate): nodal price has no congestion "
             "component. " + note
         )
+
+    if cut_note:
+        note = f"{note} {cut_note}"
 
     _log.info(
         "lmp_decomposition: mode=%s buses=%d branches=%d congestion_rent=%.2f %s "

@@ -221,7 +221,7 @@ def test_merge_static_records_and_none_when_empty() -> None:
 
 
 def test_retention_entry_cap(monkeypatch) -> None:
-    monkeypatch.setattr(journal, "_MAX_ENTRIES", 5)
+    monkeypatch.setattr(journal.limits, "of_session", lambda sid, key: 5 if key == "limitJournalEntries" else None)
     _load()
     for i in range(8):
         model_store.patch_sheet(SID, "generators", [
@@ -229,6 +229,7 @@ def test_retention_entry_cap(monkeypatch) -> None:
         ])
     entries = journal.list_entries(SID, limit=100)
     assert len(entries) == 5
+    assert "limitJournalEntries" in journal.retention_notes(SID)[0]
     assert journal.current_version(SID) == 9  # version keeps counting
 
 

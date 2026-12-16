@@ -203,7 +203,7 @@ def _check_generators(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     if pinned:
         out.append(_finding(
             NOTE, "generator_pinned",
-            f"p_set is set on {', '.join(pinned[:4])}: their dispatch is an INPUT, not a "
+            f"p_set is set on {', '.join(pinned)}: their dispatch is an INPUT, not a "
             "result — the optimiser cannot move them.",
             "Clear p_set unless you meant to fix that injection.",
         ))

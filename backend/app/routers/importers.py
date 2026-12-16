@@ -115,7 +115,7 @@ def import_provenance(limit: int = 50) -> dict[str, Any]:
     """Recent import events from the persistent provenance log (D1), newest first."""
     from ..importers import provenance_log
 
-    return {"imports": provenance_log.recent_imports(max(1, min(int(limit), 500)))}
+    return {"imports": provenance_log.recent_imports(max(1, int(limit)))}
 
 
 @router.post("/location-model/{iso3}")

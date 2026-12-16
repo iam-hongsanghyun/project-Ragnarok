@@ -28,10 +28,6 @@ from typing import Any
 
 from . import run_store
 
-# Time-series chart blocks are omitted above this many points so a document
-# stays printable; one hourly year (8784 h leap) is deliberately inside it.
-_MAX_CHART_POINTS = 8784
-
 
 # ---------------------------------------------------------------------------
 # formatting helpers (presentation only)
@@ -195,7 +191,7 @@ def _section_mix(ctx: dict[str, Any]) -> list[dict[str, Any]]:
         ),
     ]
     dispatch = result.get("dispatchSeries") or []
-    if dispatch and len(dispatch) <= _MAX_CHART_POINTS:
+    if dispatch:
         carriers: list[str] = []
         for row in dispatch:
             for c in (row.get("values") or {}):
@@ -341,7 +337,7 @@ def _section_emissions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
     elif shadow.get("note"):
         blocks.append(_narrative(str(shadow.get("note"))))
     series = result.get("systemEmissionsSeries") or []
-    if series and len(series) <= _MAX_CHART_POINTS:
+    if series:
         blocks.append(_line(
             "System emissions over time",
             "tCO2e",
@@ -400,7 +396,7 @@ def _section_adequacy(ctx: dict[str, Any]) -> list[dict[str, Any]]:
             [{"key": "elcc", "label": "ELCC", "values": [r.get("elccPct") for r in rows]}],
         ))
     band = adequacy.get("band") or []
-    if band and len(band) <= _MAX_CHART_POINTS:
+    if band:
         blocks.append(_line(
             "Available capacity band vs load",
             "MW",
@@ -506,7 +502,7 @@ def _section_prices(ctx: dict[str, Any]) -> list[dict[str, Any]]:
             f"{_fmt(top.get('avgPrice'), cur + '/MWh')} when it sets the price."
         ))
     series = result.get("systemPriceSeries") or []
-    if series and len(series) <= _MAX_CHART_POINTS:
+    if series:
         blocks.append(_line(
             "System price over time",
             cur + "/MWh",

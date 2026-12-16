@@ -77,7 +77,7 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
               type="number"
               className="sg-number-input"
               min={0.5}
-              max={50}
+              max={100}
               step={0.5}
               value={Math.round(cfg.tolerance * 1000) / 10}
               onChange={(e) => set({ tolerance: Math.min(1, Math.max(0.005, (Number(e.target.value) || 0) / 100)) })}

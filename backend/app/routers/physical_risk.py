@@ -28,7 +28,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import model_store
+from .. import limits, model_store
 from ..physical_risk.entities import (
     RUN_KINDS,
     MeasureSpec,
@@ -82,7 +82,7 @@ class RunRequest(BaseModel):
     kind: str = "physical"
     perils: list[str] = []
     scenario: Scenario | None = None
-    nSamples: int = Field(default=50, description="Monte-Carlo samples (clamped to 10..200).")
+    nSamples: int = Field(default=50, description="Monte-Carlo samples (at least 10).")
     measures: list[MeasureSpec] = Field(default_factory=list)
     peril: str | None = Field(default=None, description="Cost-benefit peril override.")
     discountRate: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -180,7 +180,7 @@ def submit_run(sid: str, body: RunRequest) -> Run:
         rcp=portfolio.scenario.climate, horizon=portfolio.scenario.horizonYear
     )
     options: dict[str, Any] = {
-        "nSamples": max(10, min(body.nSamples, 200)),
+        "nSamples": max(10, body.nSamples),
         "measures": body.measures,
         "peril": body.peril,
         "discountRate": (
@@ -190,6 +190,7 @@ def submit_run(sid: str, body: RunRequest) -> Run:
         ),
         "mriotType": body.mriotType,
         "mriotYear": body.mriotYear,
+        "limits": {k: limits.of_request(k) for k in ("limitRiskEvents", "limitResultRows")},
     }
     run = store.submit_run(sid, body.kind, perils, scenario, options)
     if run is None:  # session vanished between the checks above and submit

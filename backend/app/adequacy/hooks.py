@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from backend.app import limits
 from backend.app import module_hooks as mh
 
 _log = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ def _adequacy(ctx: mh.RunContext) -> dict[str, Any]:
     if ctx.options.get("adequacyReadout", True) is False:
         return {"adequacy": None}
     try:
-        return {"adequacy": build_adequacy(ctx.network)}
+        return {"adequacy": build_adequacy(ctx.network, max_rows=limits.of_run(ctx.options, "limitResultRows"))}
     except Exception as exc:  # noqa: BLE001 - never sink the run over an adequacy extra
         ctx.notes.append(f"Resource adequacy could not be computed: {exc}")
         _log.warning("adequacy failed: %s", exc)

@@ -1593,10 +1593,9 @@ logged and skipped — the backend always starts.
 > imports — i.e. remote code execution by design. Acceptable single-user/local;
 > a multi-user remote deployment must gate this behind auth/sandboxing.
 >
-> **Resource guards** (env-configurable, MB; `0` disables): the install zip is
-> capped at `RAGNAROK_MAX_PLUGIN_ZIP_MB` (50), its uncompressed expansion at
-> `RAGNAROK_MAX_PLUGIN_UNZIPPED_MB` (500, zip-bomb guard), and each data-file
-> upload at `RAGNAROK_MAX_PLUGIN_FILE_MB` (200). Uploads are read chunked and
+> **Resource guards**: the size of an install zip or data file is limited only when
+> the user sets Settings > Limits > Uploaded file size. What a zip unpacks to is
+> guarded by `RAGNAROK_MAX_PLUGIN_UNZIPPED_MB` (500, zip bombs; `0` disables). Uploads are read chunked and
 > rejected with HTTP 413 past the limit — files are never relocated by these
 > guards; install/data paths are unchanged.
 

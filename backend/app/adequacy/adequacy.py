@@ -35,6 +35,7 @@ import pandas as pd
 import pypsa
 from scipy.signal import lfilter
 
+from backend.app import limits
 from backend.pypsa.results.dispatch import _snapshot_label
 from backend.pypsa.utils.shedding import is_shedding
 
@@ -589,7 +590,7 @@ def compute_adequacy(
     worst = [
         {"snapshot": int(i), "lolp": round(float(lolp[i]), 4),
          "meanShortfallMW": round(float(shortfall[:, i].mean()), 2)}
-        for i in order[:10] if lolp[i] > 0
+        for i in order if lolp[i] > 0
     ]
     return {
         "lole": round(lole, 3),
@@ -607,6 +608,7 @@ def build_adequacy(
     members: int = 200,
     variability: float = 0.15,
     seed: int = 11,
+    max_rows: int | None = None,
 ) -> dict[str, Any] | None:
     """Resource-adequacy study over a stochastic renewable ensemble.
 
@@ -616,7 +618,8 @@ def build_adequacy(
     Σ renewable capacity · CF + storage discharge, and returns LOLE / LOLP / EENS versus load (A2).
 
     Returns ``None`` when there is no load or no renewable (time-varying)
-    generator — there's no stochastic availability to study.
+    generator — there's no stochastic availability to study. ``max_rows`` cuts the
+    list of worst periods (Settings > Limits > Result table rows; ``None`` = all).
     """
     if not getattr(network, "is_solved", False):
         return None
@@ -688,6 +691,8 @@ def build_adequacy(
         for t in range(T)
     ]
 
+    worst, cut = limits.head(metrics["worstPeriods"], max_rows, "limitResultRows", "Worst periods")
+
     _log.info("adequacy: LOLE=%.2f h/yr, EENS=%.0f MWh, %d renewables, %d members",
               metrics["lole"], metrics["eens"], len(renewables), members)
     return {
@@ -700,6 +705,7 @@ def build_adequacy(
         "peakLoadMW": round(float(load.max()), 2),
         "lole": metrics["lole"],
         "eens": metrics["eens"],
-        "worstPeriods": metrics["worstPeriods"],
+        "worstPeriods": worst,
+        "notes": [cut] if cut else [],
         "band": band,
     }

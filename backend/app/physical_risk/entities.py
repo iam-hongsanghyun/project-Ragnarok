@@ -70,9 +70,9 @@ class FinancialProfile(BaseModel):
 
     capex: float | None = Field(default=None, ge=0.0, description="Total capital outlay.")
     annualEbitda: float | None = Field(default=None, description="Baseline annual EBITDA.")
-    horizonYears: int | None = Field(default=None, ge=1, le=60)
+    horizonYears: int | None = Field(default=None, ge=1)
     debtFraction: float | None = Field(default=None, ge=0.0, le=1.0)
-    debtTenorYears: int | None = Field(default=None, ge=1, le=60)
+    debtTenorYears: int | None = Field(default=None, ge=1)
     riskFreeRate: float | None = Field(default=None, ge=0.0, le=1.0)
     baselineSpreadBps: float | None = Field(default=None, ge=0.0)
     baselineEquityRate: float | None = Field(default=None, ge=0.0, le=1.0)

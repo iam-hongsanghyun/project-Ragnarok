@@ -81,15 +81,22 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
         }
 
     # --- propagate direct shock through the Leontief model -----------------------
-    # A probabilistic TC hazard has thousands of events; one Leontief solve per event is
-    # intractable, so we propagate the most-impactful events only (bounded, indicative).
+    # One Leontief solve per event, and a probabilistic TC hazard can have thousands: the user can limit how
+    # many are propagated, the most damaging first (max_events, Settings > Limits); None = all.
     import numpy as np
 
-    max_events = int(request.get("max_events", 80))
+    max_events = request.get("max_events")
+    max_sectors = request.get("max_sectors")
+    names = request.get("limit_names") or {}
+    notes: list[str] = []
     at_event = np.asarray(getattr(imp, "at_event", []), dtype=float)
     ev_ids = np.asarray(getattr(imp, "event_id", []))
     order = np.argsort(at_event)[::-1] if at_event.size else np.array([], dtype=int)
-    top_ids = [int(ev_ids[i]) for i in order if at_event[i] > 0][:max_events]
+    top_ids = [int(ev_ids[i]) for i in order if at_event[i] > 0]
+    if max_events is not None and len(top_ids) > max_events:
+        notes.append(f"{max_events} of {len(top_ids)} damaging events propagated, the largest first: "
+                     f"{names.get('limitRiskEvents', 'max_events')} is {max_events}.")
+        top_ids = top_ids[:max_events]
     try:
         shocks = DirectShocksSet.from_exp_and_imp(
             mriot,
@@ -122,7 +129,11 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
         s = s.abs().sort_values(ascending=False)
         s = s[s > 0]
         total_indirect = float(s.sum())
-        for key, val in list(s.items())[:10]:
+        ranked = list(s.items())
+        if max_sectors is not None and len(ranked) > max_sectors:
+            notes.append(f"{max_sectors} of {len(ranked)} sectors listed: {names.get('limitResultRows', 'max_sectors')} is {max_sectors}.")
+            ranked = ranked[:max_sectors]
+        for key, val in ranked:
             sector = key[-1] if isinstance(key, tuple) else str(key)
             by_sector.append({"sector": str(sector), "indirect": float(val)})
     except Exception as exc:
@@ -140,6 +151,6 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
         "by_sector": by_sector,
         "detail": (
             f"{iso3 or 'multi'} TC direct → {mriot_type} Leontief gross indirect production "
-            f"change across sectors (horizon {ref_year})"
+            f"change across sectors (horizon {ref_year})" + "".join(f". {n}" for n in notes)
         ),
     }

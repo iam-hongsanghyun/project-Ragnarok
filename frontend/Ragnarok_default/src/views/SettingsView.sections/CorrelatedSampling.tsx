@@ -79,7 +79,6 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
               type="number"
               className="sg-number-input"
               min={0}
-              max={2}
               step={0.05}
               value={cfg.loadSensitivity}
               onChange={(e) => set({ loadSensitivity: Math.max(0, Number(e.target.value) || 0) })}
@@ -93,7 +92,6 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
               type="number"
               className="sg-number-input"
               min={0}
-              max={1}
               step={0.01}
               value={cfg.loadStd}
               onChange={(e) => set({ loadStd: Math.max(0, Number(e.target.value) || 0) })}
@@ -107,7 +105,6 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
               type="number"
               className="sg-number-input"
               min={0}
-              max={2}
               step={0.05}
               value={cfg.renewableSensitivity}
               onChange={(e) => set({ renewableSensitivity: Math.max(0, Number(e.target.value) || 0) })}
@@ -121,7 +118,6 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
               type="number"
               className="sg-number-input"
               min={0}
-              max={1}
               step={0.01}
               value={cfg.renewableStd}
               onChange={(e) => set({ renewableStd: Math.max(0, Number(e.target.value) || 0) })}
@@ -135,7 +131,6 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
               type="number"
               className="sg-number-input"
               min={0}
-              max={2}
               step={0.05}
               value={cfg.inflowSensitivity}
               onChange={(e) => set({ inflowSensitivity: Math.max(0, Number(e.target.value) || 0) })}
@@ -149,7 +144,6 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
               type="number"
               className="sg-number-input"
               min={0}
-              max={1}
               step={0.01}
               value={cfg.inflowStd}
               onChange={(e) => set({ inflowStd: Math.max(0, Number(e.target.value) || 0) })}

@@ -750,7 +750,7 @@ Recipes:
 | `get_app_state` | R | Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings) |
 | `get_data_folder` | R | Working folders: the folder (RAGNAROK_DATA_DIR) of the backend this agent talks to, this agent's session and the folder remembered for it,… |
 | `get_journal` | R | The mutation journal — newest-first entries of every edit made to the session (by you or the user), with actor, kind and a summary. Read it… |
-| `get_journal_diff` | R | The detailed before/after diff for one journal entry (cell-level or sheet-level) |
+| `get_journal_diff` | R | The detailed before/after diff for one journal entry (cell-level or sheet-level), every changed cell |
 | `get_server_info` | R | Which Ragnarok this is and whether it is ready: health checks (store, queue, solver, disk), warm-up status, checkout root + data dir, optim… |
 | `get_server_log` | R | Recent backend log lines (HTTP access, errors, backend loggers), newest last |
 | `list_backends` | R | List every Ragnarok backend running on this machine (the app's own and any a host started for an agent on another port with its own data fo… |

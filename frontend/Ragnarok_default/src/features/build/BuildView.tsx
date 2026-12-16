@@ -683,9 +683,9 @@ function ReviewStepPanel({ model, issues, onJumpToStep, onOpenRunSetup }: Review
 
       {issues.length > 0 && (
         <div className="build-review-issues">
-          <h4>Top issues</h4>
-          <ul>
-            {issues.slice(0, 10).map((iss, idx) => (
+          <h4>Issues</h4>
+          <ul className="rows-scroll">
+            {issues.map((iss, idx) => (
               <li key={idx} className={`build-issue build-issue--${iss.severity}`}>
                 <span className="build-issue-badge">{iss.severity === 'error' ? '!' : '?'}</span>
                 <span>
@@ -694,9 +694,6 @@ function ReviewStepPanel({ model, issues, onJumpToStep, onOpenRunSetup }: Review
                 </span>
               </li>
             ))}
-            {issues.length > 10 && (
-              <li className="build-issue build-issue--more">+ {issues.length - 10} more</li>
-            )}
           </ul>
         </div>
       )}

@@ -41,7 +41,6 @@ _TECHS = [
     {"value": "solar", "label": "Solar PV"},
     {"value": "wind", "label": "Wind"},
 ]
-_MAX_POINTS = 16
 
 # Grouped by PROVIDER: each weather provider is its own Data-view source, and a
 # provider's datasets share one group. Open-Meteo's renewable-CF dataset shares
@@ -128,7 +127,7 @@ def _meta_for(source_key: str) -> DatabaseMeta:
             Filter(id="technologies", label="Technologies", kind="multiselect",
                    default=["solar", "wind"], options=_TECHS),
             Filter(id="grid_points", label="Sample points", kind="number",
-                   default=1, min=1, max=_MAX_POINTS, step=1,
+                   default=1, min=1, step=1,
                    description="1 = region centroid; >1 samples a grid across the region "
                                "for spatial variation (one renewable site per point)."),
             Filter(id="capacity_mw", label="Capacity per generator (MW)", kind="number",
@@ -173,7 +172,7 @@ def _sample_points(polygon: Any, n: int) -> list[tuple[float, float]]:
     bounding box, kept to points inside the polygon (falling back to the centroid
     if the grid misses entirely — e.g. a thin/curved country).
     """
-    n = max(1, min(int(n or 1), _MAX_POINTS))
+    n = max(1, int(n or 1))
     if n == 1:
         c = polygon.centroid
         return [(round(float(c.y), 4), round(float(c.x), 4))]

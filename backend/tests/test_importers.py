@@ -380,11 +380,11 @@ def test_kpg193_profile_window_resolution():
     assert kpg193._resolve_profile_window(
         {"profile_start": "2024-01-08", "profile_days": 2}
     ) == [8, 9]
-    # Day count is capped at PROFILE_MAX_DAYS.
+    # The day count ends with the dataset.
     assert (
         len(kpg193._resolve_profile_window(
             {"profile_start": "2024-01-01", "profile_days": 9999}
-        )) == kpg193.PROFILE_MAX_DAYS
+        )) == kpg193.PROFILE_DAYS_AVAILABLE
     )
     # The tail clamps to the last available day.
     win = kpg193._resolve_profile_window(

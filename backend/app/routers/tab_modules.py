@@ -14,6 +14,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from .. import tab_modules
+from .plugins import read_upload
 
 router = APIRouter(prefix="/api/modules", tags=["modules"])
 
@@ -36,7 +37,7 @@ def list_installed() -> dict[str, Any]:
 @router.post("/install")
 async def install(file: UploadFile = File(...)) -> dict[str, Any]:
     """Install (or update in place) a module from an uploaded ``.zip``."""
-    data = await file.read()
+    data = await read_upload(file, "Module .zip")
     try:
         return tab_modules.install_from_zip(data)
     except tab_modules.ModuleError as exc:

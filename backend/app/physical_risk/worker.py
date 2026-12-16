@@ -34,6 +34,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from .. import limits
 from .entities import (
     AssetImpact,
     CalibrationResult,
@@ -272,6 +273,9 @@ def build_request(
             anchor_years=anchor_years,
             mriot_type=str(options.get("mriotType", "WIOD16")),
             mriot_year=int(options.get("mriotYear", 2010)),
+            max_events=limits.of_run(options, "limitRiskEvents"),
+            max_sectors=limits.of_run(options, "limitResultRows"),
+            limit_names={k: limits.name_of(k) for k in ("limitRiskEvents", "limitResultRows")},
         )
     elif kind == "calibration":
         request.update(climate_scenario=scenario.rcp, anchor_years=anchor_years)

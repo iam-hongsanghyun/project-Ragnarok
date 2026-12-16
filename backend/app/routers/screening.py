@@ -177,7 +177,7 @@ def _select(meta: dict[str, Any], series: pd.DataFrame, sites: list[str] | None,
     chosen = sites if sites else names
     unknown = [s for s in chosen if s not in series.columns]
     if unknown:
-        raise HTTPException(422, f"Unknown site(s): {unknown[:8]}.")
+        raise HTTPException(422, f"Unknown site(s): {unknown}.")
     _within(session_id, "limitMatrixSites", len(chosen), "sites selected")
     return series[list(dict.fromkeys(chosen))]
 
@@ -214,8 +214,9 @@ async def _build_from_form(
     session_id: str = "default",
 ) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any], str]:
     data = await file.read()
-    if len(data) > ds.MAX_UPLOAD_BYTES:
-        raise HTTPException(413, f"File is {len(data) / 1e6:.0f} MB; the limit is {ds.MAX_UPLOAD_BYTES / 1e6:.0f} MB.")
+    cap_mb = limits.of_session(session_id, "limitUploadMb")
+    if cap_mb is not None and len(data) > cap_mb * 1e6:
+        raise HTTPException(413, f"File is {len(data) / 1e6:.1f} MB; {limits.name_of('limitUploadMb')} is {cap_mb} MB.")
     series_df = ds.read_table(data, file.filename or "")
     sites_df: pd.DataFrame | None = None
     geojson: Any = None
@@ -312,7 +313,7 @@ async def upload_dataset(
 def list_datasets(
     sessionId: str = "default",
     kind: str | None = Query(None, description="sites | reference"),
-    limit: int = Query(100, ge=1, le=500),
+    limit: int | None = Query(None, ge=1, description="Page size; default all."),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
     """The session's datasets, newest first: ``{items, total}``."""
@@ -320,7 +321,7 @@ def list_datasets(
         rows = ds.list_datasets(sessionId, kind)
     except ds.DatasetError as exc:
         raise _bad(400, exc) from exc
-    return {"items": rows[offset: offset + limit], "total": len(rows)}
+    return {"items": rows[offset:] if limit is None else rows[offset: offset + limit], "total": len(rows)}
 
 
 @router.get("/datasets/{dataset_id}")
@@ -528,7 +529,7 @@ class MetricsRequest(ScreenBase):
     weights: dict[str, float] = Field(..., description="{site: weight}; normalised to sum 1.")
     lowThreshold: float = Field(0.05, ge=0, le=1, description="CF below which an hour is low output.")
     worstN: int = Field(100, ge=1, description="N for the worst-hours loss.")
-    durationPoints: int = Field(200, ge=10, le=MAX_CHART_POINTS)
+    durationPoints: int = Field(200, ge=10)
 
 
 def _metrics_payload(hourly: pd.DataFrame, weights: dict[str, float], low: float, worst_n: int, n_points: int) -> dict[str, Any]:
@@ -561,7 +562,7 @@ class OptimiseRequest(MetricsRequest):
     varianceCap: float | None = Field(None, description="Maximum variance (CF^2) for max_mean.")
     maxWeight: float = Field(1.0, gt=0, le=1)
     regionCaps: dict[str, float] | None = Field(None, description="{region: max total weight}; regions come from the site table.")
-    frontierPoints: int = Field(12, ge=0, le=40)
+    frontierPoints: int = Field(12, ge=0)
 
 
 @router.post("/optimise")
@@ -629,7 +630,7 @@ def regions(req: ScreenBase) -> dict[str, Any]:
     _, rows, unassigned = _regions_of(meta, series, req)
     if req.sites:
         rows = [r for r in rows if r["name"] in set(req.sites)]
-    warnings = [f"{len(unassigned)} site(s) have no region label and are left out: {unassigned[:8]}."] if unassigned else []
+    warnings = [f"{len(unassigned)} site(s) have no region label and are left out: {unassigned}."] if unassigned else []
     return _clean({
         "datasetId": req.datasetId, "source": "regions" if meta.get("kind") == "regions" else "sites",
         "weighting": req.weighting if meta.get("kind") == "sites" else None, "byTechnology": req.byTechnology,
@@ -656,7 +657,7 @@ def region_structure(req: StructureRequest) -> dict[str, Any]:
     _within(req.sessionId, "limitStructureSites", len(rows), "sites selected")
     unknown = [n for n in (req.sites or []) if n not in series.columns]
     if unknown:
-        raise HTTPException(422, f"Unknown site(s): {unknown[:8]}.")
+        raise HTTPException(422, f"Unknown site(s): {unknown}.")
     if not rows:
         raise HTTPException(422, "No site matches the selection.")
     sub = series[[s["name"] for s in rows]]
@@ -679,7 +680,7 @@ def region_structure(req: StructureRequest) -> dict[str, Any]:
         raise _bad(422, exc) from exc
     for b in out["between"]:
         b["aggregateR"] = rmatrix.loc[b["a"], b["b"]]
-    warnings = [f"{len(unassigned)} site(s) have no region label and are left out: {unassigned[:8]}."] if unassigned else []
+    warnings = [f"{len(unassigned)} site(s) have no region label and are left out: {unassigned}."] if unassigned else []
     if req.anomaly and req.anomalyStandardise:
         warnings.append("Standardised anomalies are not linear in the sites, so the own-region (leave-one-out) correlation is approximate.")
     if len(sdata) < 8:

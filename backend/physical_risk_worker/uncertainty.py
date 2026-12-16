@@ -48,8 +48,8 @@ def compute_uncertainty(request: dict[str, Any]) -> dict[str, Any]:
     if not assets:
         return {"status": "error", "detail": "portfolio has no assets"}
 
-    # base_N drives the Saltelli design; cap evals = base_N*(D+2) for tractability.
-    base_n = max(8, min(int(request.get("n_samples", 16)), 64))
+    # base_N drives the Saltelli design: evaluations = base_N*(D+2).
+    base_n = max(8, int(request.get("n_samples", 16)))
     ref_year = _nearest(_TC_REF_YEARS, max(anchor_years) if anchor_years else _TC_REF_YEARS[0])
     iso3 = _single_country_iso3(
         _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])

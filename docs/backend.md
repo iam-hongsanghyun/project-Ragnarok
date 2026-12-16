@@ -1890,7 +1890,9 @@ How much work one request or study may do is the user's setting (**Settings > Li
 Every limit starts blank, and blank means no limit. The values are the `limits` object of the Settings object in
 `_app_state`; they are also run settings (`GET` / `PUT /api/session/run-settings`, the `RAGNAROK_RunSettings` sheet, MCP
 `get_run_settings` / `set_run_settings`; 0 clears one). A request reads its session's value (`limits.of_session`); a study inside
-a solve reads `options.limits` (`limits.of_run`), filled from the same setting at submit. A limit that applies names its
+a solve reads `options.limits` (`limits.of_run`), filled from the same setting at submit; a route with no
+session of its own (stored-run cards, statistics, plugin and module uploads, climate-risk runs) reads the session named in the
+`X-Ragnarok-Session` header (`limits.of_request`; absent = `default`), which the screen and the MCP client send. A limit that applies names its
 setting in the refusal or in the note.
 
 | Setting | Place | Over the limit |
@@ -1906,6 +1908,18 @@ setting in the refusal or in the note.
 | `limitStructureSites` | `POST /api/screening/regions/structure` | 422 |
 | `limitLagHours` | `POST /api/screening/lagged` `maxLagHours` | 422 |
 | `limitMatrixBranches` | `POST /api/analysis/network` | the matrix is `{omitted: reason}`; `maxBranches` in the request wins |
+| `limitMgaCarriers` | `pypsa/results/mga.py`, two solves per carrier | explores this many, the rest are in `nearOptimal.droppedCarriers` |
+| `limitRiskEvents` | `physical_risk_worker/supplychain.py`, one Leontief solve per damaging storm event | propagates the largest events, said in `detail` |
+| `limitResultRows` | `lmpDecomposition.lines`, `adequacy.worstPeriods`, fuel-cost notes and `GET /api/fuel-costs/inputs`, sheet statistics (`top`), supply-chain sectors | shorter list; said in `note` / `notes` / `truncated` / `topLimit` / `detail` |
+| `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
+| `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |
+| `limitUploadMb` | screening dataset, plugin zip, plugin data file, module zip | 413 |
+| `limitRunFileMb` | stored-run cards that load the whole run (`results_derived._bundle`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
+| `limitJournalEntries`, `limitJournalMb` | `journal.py` after each edit | the oldest entries, or their undo copies, are removed; `notes` of `GET /api/session/journal`. Blank keeps everything, so the undo copies grow on disk |
+| `limitUndoSteps` | the screen's Undo button | the oldest steps are forgotten |
+
+Not settings: `RAGNAROK_MAX_PLUGIN_UNZIPPED_MB` (500) and `RAGNAROK_MAX_MODULE_UNZIPPED_MB` (200) guard against a zip bomb (0 = off),
+and `RAGNAROK_SITING_MAX_CHART_POINTS` only thins what a screening chart draws (`downsampledFrom` says so).
 
 Tests: `test_limits.py`.
 
@@ -2295,8 +2309,7 @@ counts and `warnings` (no overlap, non-hourly dataset or model, name clashes, an
 fragment and merges it itself (the Data-view path); `apply=true` (API, MCP) merges server-side through
 `fragment_merge.merge_fragment` and answers 409 when `report.ok` is false unless `force=true`.
 
-**Limits** (environment variables, defaults): `RAGNAROK_SITING_MAX_UPLOAD_BYTES` 200 MB,
-`RAGNAROK_SITING_MAX_CHART_POINTS` 500, `RAGNAROK_SITING_MAX_INTERP_STEPS` 48. Sites per dataset, sites per analysis
+**Limits** (environment variables, defaults): `RAGNAROK_SITING_MAX_CHART_POINTS` 500, `RAGNAROK_SITING_MAX_INTERP_STEPS` 48. Upload size, sites per dataset, sites per analysis
 (regions count as sites) and the longest lag are limited only by the user's own settings (§11.7).
 
 Tests: `test_screening_correlation.py` (analytical), `test_screening_regions.py` (region statistics: identical regions = 1,
@@ -2364,9 +2377,8 @@ Rules the store enforces (all surfaced as HTTP 400):
   `Plugins`) or a built-in module (`Data`, `Forge`, `PhysicalRisk`, `Siting`,
   `PostAnalysis`, `Training`);
 - the manifest's `entry` file must exist in the package;
-- zip entries with absolute or `..` paths are refused (zip-slip), and archive +
-  unpacked sizes are capped (`RAGNAROK_MAX_MODULE_ZIP_MB`,
-  `RAGNAROK_MAX_MODULE_UNZIPPED_MB`);
+- zip entries with absolute or `..` paths are refused (zip-slip), and the
+  unpacked size is guarded (`RAGNAROK_MAX_MODULE_UNZIPPED_MB`, zip bombs; the archive itself: `limitUploadMb`);
 - re-installing an id replaces the directory but KEEPS its enabled flag;
 - discovery never raises — a malformed module on disk is logged and skipped, so a
   broken package can't stop the backend from starting.

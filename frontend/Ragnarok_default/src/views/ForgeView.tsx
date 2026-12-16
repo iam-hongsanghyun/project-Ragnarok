@@ -933,13 +933,12 @@ export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEdi
                   {snapReport.noCoords > 0 && <> · {snapReport.noCoords} without coordinates</>}
                 </p>
                 {snapReport.outside.length > 0 && (
-                  <ul className="forge-outside">
-                    {snapReport.outside.slice(0, 30).map((o, i) => (
+                  <ul className="forge-outside rows-scroll">
+                    {snapReport.outside.map((o, i) => (
                       <li key={i}>
                         {o.name} → nearest <b>{o.nearest}</b> ({o.field}) is {o.km.toFixed(1)} km away
                       </li>
                     ))}
-                    {snapReport.outside.length > 30 && <li>… and {snapReport.outside.length - 30} more</li>}
                   </ul>
                 )}
               </div>
@@ -1043,7 +1042,7 @@ export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEdi
                   Attached profiles to <b>{renewResult.attached.length}</b> generator(s) from <b>{renewResult.sites}</b> weather site(s).
                   {renewResult.skipped.length > 0 && (
                     <span style={{ color: 'var(--muted)', marginLeft: 6 }}>
-                      Skipped {renewResult.skipped.length} without a coordinate: {renewResult.skipped.slice(0, 6).join(', ')}{renewResult.skipped.length > 6 ? '…' : ''}
+                      Skipped {renewResult.skipped.length} without a coordinate: {renewResult.skipped.join(', ')}
                     </span>
                   )}
                 </p>

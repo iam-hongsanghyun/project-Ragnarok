@@ -53,6 +53,7 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
+from .. import limits
 from .inputs import (
     PriceSet,
     VomTable,
@@ -70,7 +71,6 @@ GENERATOR, LINK = "Generator", "Link"
 #: Roles of a unit.
 ROLE_GENERATOR, ROLE_SUPPLIER = "generator", "supplier"
 ROLE_LINK_SUPPLIED, ROLE_LINK_DIRECT, ROLE_VOM_ONLY = "link-supplied", "link-direct", "vom-only"
-_MAX_NOTE_UNITS = 25
 
 
 def _rows(model: dict[str, Any] | None, sheet: str) -> list[dict[str, Any]]:
@@ -241,7 +241,7 @@ def efficiency_problems(units: list[UnitSpec]) -> list[str]:
 def raise_on_efficiency_problems(units: list[UnitSpec]) -> None:
     problems = efficiency_problems(units)
     if problems:
-        shown = "; ".join(problems[:8]) + (f"; ... and {len(problems) - 8} more" if len(problems) > 8 else "")
+        shown = "; ".join(problems)
         raise HTTPException(
             status_code=400,
             detail=(
@@ -337,13 +337,14 @@ def _apply_specs(
     return units, problems
 
 
-def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str = "") -> FuelPlan:
+def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str = "", max_rows: int | None = None) -> FuelPlan:
     """Decide every unit's marginal-cost series for a non-stochastic ``network`` (nothing is written; see :func:`apply_plan`).
 
     Args:
         network: the built network (its snapshots are the run's window).
         model: the workbook sheets (the inputs and the unit rows are read from them).
         currency: symbol for the notes.
+        max_rows: most units one note lists (Settings > Limits > Result table rows); ``None`` = all.
 
     Raises:
         HTTPException: 400 - an unusable efficiency on a priced unit (stated, or a series that is <= 0 / NaN on a
@@ -363,14 +364,14 @@ def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str = ""
     present = {GENERATOR: set(network.generators.index), LINK: set(network.links.index)}
     units, problems = _apply_specs(specs, snaps, prices.frame, eta_dense, mc_dense, present)
     if problems:
-        raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems[:8]))
+        raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems))
 
     plan = FuelPlan(units, prices)
-    plan.notes = describe(plan, currency)
+    plan.notes = describe(plan, currency, max_rows=max_rows)
     return plan
 
 
-def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config: Any, currency: str = "") -> dict[str, FuelPlan]:
+def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config: Any, currency: str = "", max_rows: int | None = None) -> dict[str, FuelPlan]:
     """One :class:`FuelPlan` per scenario of a stochastic network, computed AFTER the scenario overrides were applied.
 
     Scenario ``S`` sees its own fuel prices (the base series, then the ``RAGNAROK_FuelPriceScenarios`` rows of ``S``, then the
@@ -405,11 +406,11 @@ def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config
         units, probs = _apply_specs(specs, snaps, frame, of_scenario(eta_all, sc.name), of_scenario(mc_all, sc.name), present, sc.name)
         problems += probs
         plan = FuelPlan(units, PriceSet(frame, source))
-        notes = describe(plan, currency, label=sc.name)
+        notes = describe(plan, currency, label=sc.name, max_rows=max_rows)
         plan.notes = notes if k == 0 else [n for n in notes if "overrode marginal_cost" in n]
         plans[sc.name] = plan
     if problems:
-        raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems[:8]))
+        raise HTTPException(status_code=400, detail="Fuel costs: " + "; ".join(problems))
     return plans
 
 
@@ -441,7 +442,7 @@ def raise_on_marginal_cost_overrides(config: Any, specs: list[UnitSpec]) -> None
         raise HTTPException(
             status_code=400,
             detail=(
-                "Fuel costs: " + "; ".join(hits[:6]) + ". The fuel-costs module writes the marginal cost of those units "
+                "Fuel costs: " + "; ".join(hits) + ". The fuel-costs module writes the marginal cost of those units "
                 "(fuel / efficiency + VOM), so a marginal_cost override would scale the VOM too or be overwritten. "
                 "Change the fuel price instead (override sheet carriers, attribute fuel_price, or RAGNAROK_FuelPriceScenarios), "
                 "or `efficiency` (honoured), or turn the module off with options.fuelCosts.enabled = false."
@@ -478,7 +479,7 @@ def _mean(s: pd.Series) -> float:
     return float(s.mean()) if len(s) else float("nan")
 
 
-def describe(plan: FuelPlan, currency: str = "", label: str = "") -> list[str]:
+def describe(plan: FuelPlan, currency: str = "", label: str = "", max_rows: int | None = None) -> list[str]:
     """The run notes: what was overridden (old -> new mean), what was left alone and why."""
     cur = f" {currency}" if currency else ""
     tag = f"[scenario {label}] " if label else ""
@@ -496,9 +497,8 @@ def describe(plan: FuelPlan, currency: str = "", label: str = "") -> list[str]:
         for u in applied
     ]
     if lines:
-        shown = lines[:_MAX_NOTE_UNITS]
-        more = f" ... and {len(lines) - len(shown)} more" if len(lines) > len(shown) else ""
-        notes.append(f"{tag}Fuel costs overrode marginal_cost (mean, old -> new): " + "; ".join(shown) + more + ".")
+        shown, cut = limits.head(lines, max_rows, "limitResultRows", "Units")
+        notes.append(f"{tag}Fuel costs overrode marginal_cost (mean, old -> new): " + "; ".join(shown) + "." + (f" {cut}" if cut else ""))
     for u in plan.units:
         if u.status == "skipped" or u.status == "unpriced":
             notes.append(f"{tag}Fuel costs: {u.spec.component} {u.spec.name} left as the workbook has it - {u.reason}.")
@@ -509,6 +509,6 @@ def describe(plan: FuelPlan, currency: str = "", label: str = "") -> list[str]:
             )
     no_vom = [u.spec.name for u in applied if u.spec.vom_source == "none" and u.spec.role not in (ROLE_VOM_ONLY, ROLE_SUPPLIER)]
     if no_vom:
-        shown_names = ", ".join(no_vom[:_MAX_NOTE_UNITS]) + (f" ... and {len(no_vom) - _MAX_NOTE_UNITS} more" if len(no_vom) > _MAX_NOTE_UNITS else "")
-        notes.append(f"{tag}Fuel costs: no RAGNAROK_VariableOM row for {len(no_vom)} priced unit(s), VOM taken as 0: {shown_names}.")
+        names, cut = limits.head(no_vom, max_rows, "limitResultRows", "Units")
+        notes.append(f"{tag}Fuel costs: no RAGNAROK_VariableOM row for {len(no_vom)} priced unit(s), VOM taken as 0: {', '.join(names)}." + (f" {cut}" if cut else ""))
     return notes

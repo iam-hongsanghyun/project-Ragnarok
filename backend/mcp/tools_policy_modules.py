@@ -47,7 +47,7 @@ async def get_fuel_costs(price: float = 0.0, schedule: list[dict[str, Any]] | No
 @mcp.tool(annotations=_RO, description=(
     "What the fuel-costs module will read from the working model (연료 가격 입력 확인), without computing anything: per carrier its fuel price (a series: count / first / last / min / max / mean of RAGNAROK_FuelPrices, "
     "currency/MWh_thermal; or a flat carriers.fuel_cost_thermal), the VOM rows (RAGNAROK_VariableOM, currency/MWh_el), the per-scenario price rows (RAGNAROK_FuelPriceScenarios) and each fuel's native price unit "
-    "(gas MMBtu, coal / biomass tonne, oil bbl). Read this before set_fuel_price / set_vom / set_fuel_price_scenario; get_fuel_costs shows the resulting marginal costs."))
+    "(gas MMBtu, coal / biomass tonne, oil bbl). Read this before set_fuel_price / set_vom / set_fuel_price_scenario; get_fuel_costs shows the resulting marginal costs. Every row, unless the run setting limitResultRows is set (notes says so)."))
 async def get_fuel_inputs() -> Any:
     client = get_client()
     return await client._get("/api/fuel-costs/inputs", {"session_id": client.session_id})

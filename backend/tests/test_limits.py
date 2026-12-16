@@ -19,7 +19,9 @@ from backend.pypsa.results import run_pypsa
 SID = "default"
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]
 KEYS = ["limitSitingCandidates", "limitEssSteps", "limitBidSteps", "limitFinanceYears", "limitCompareRuns", "limitDemandYears",
-        "limitDatasetSites", "limitMatrixSites", "limitStructureSites", "limitLagHours", "limitMatrixBranches"]
+        "limitDatasetSites", "limitMatrixSites", "limitStructureSites", "limitLagHours", "limitMatrixBranches",
+        "limitMgaCarriers", "limitRiskEvents", "limitResultRows", "limitStatisticsTimes", "limitChartSeries", "limitUploadMb",
+        "limitRunFileMb", "limitJournalEntries", "limitJournalMb", "limitUndoSteps"]
 
 
 def _model() -> dict[str, list[dict[str, Any]]]:
@@ -108,6 +110,52 @@ def test_ess_bid_and_finance(client: TestClient) -> None:
     assert cut["companies"][0]["horizonYears"] == 5 and "Company finance horizon" in cut["notes"][0]
     margin, capex = cut["companies"][0]["annualMargin"], cut["companies"][0]["overnightCapex"]
     np.testing.assert_allclose(cut["companies"][0]["npv"], margin * (1 - 1.07**-5) / 0.07 - capex, rtol=1e-6)
+
+
+def test_near_optimal_carriers(client: TestClient) -> None:
+    model = _model()
+    tech = [f"t{i}" for i in range(7)]  # one more than the old cap of 6
+    model["carriers"] = [{"name": t} for t in tech]
+    model["generators"] = [{"name": t, "bus": "b", "carrier": t, "p_nom_extendable": True, "capital_cost": 100 + i, "marginal_cost": 10 + i}
+                           for i, t in enumerate(tech)]
+    model_store.save_model(SID, model)
+    ask = {"mgaConfig": {"enabled": True, "slack": 0.1}}
+    free = _solve(ask)["nearOptimal"]
+    assert sorted(free["carriers"]) == tech and free["droppedCarriers"] == []
+    _set(client, limitMgaCarriers=2)
+    cut = _solve(ask)["nearOptimal"]
+    assert len(cut["carriers"]) == 2 and len(cut["droppedCarriers"]) == 5
+
+
+def test_result_rows_of_a_study(client: TestClient) -> None:
+    n = 30  # a ring of 30 lines: more than the old 25
+    model = _model()
+    model["buses"] = [{"name": f"b{i}", "v_nom": 380} for i in range(n)]
+    model["lines"] = [{"name": f"l{i}", "bus0": f"b{i}", "bus1": f"b{(i + 1) % n}", "x": 0.1, "s_nom": 500} for i in range(n)]
+    model["generators"] = [{**g, "bus": "b0"} for g in model["generators"]]
+    model["loads"] = [{"name": "L", "bus": "b1"}]
+    model_store.save_model(SID, model)
+    ask = {"lmpDecompositionConfig": {"enabled": True}}
+    assert len(_solve(ask)["lmpDecomposition"]["lines"]) == n
+    _set(client, limitResultRows=4)
+    cut = _solve(ask)["lmpDecomposition"]
+    assert len(cut["lines"]) == 4 and "limitResultRows" in cut["note"]
+
+
+def test_worst_periods_are_all_listed_unless_limited() -> None:
+    from backend.app.adequacy.adequacy import build_adequacy
+
+    n = pypsa.Network()
+    n._objective = 0.0  # counts as solved
+    n.set_snapshots(pd.date_range("2030-01-01", periods=24, freq="h"))
+    n.add("Bus", "b")
+    n.add("Generator", "g", bus="b", p_nom=100)
+    n.add("Generator", "w", bus="b", p_nom=50, p_max_pu=pd.Series(np.linspace(0.3, 0.7, 24), index=n.snapshots))
+    n.add("Load", "L", bus="b", p_set=200)  # short in every hour
+    n.generators["p_nom_opt"] = n.generators["p_nom"]
+    free, cut = build_adequacy(n, members=5), build_adequacy(n, members=5, max_rows=3)
+    assert len(free["worstPeriods"]) == 24 and free["notes"] == []
+    assert len(cut["worstPeriods"]) == 3 and "limitResultRows" in cut["notes"][0]
 
 
 def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> None:
@@ -234,3 +282,91 @@ def test_procurement_bootstrap_has_no_cap(client: TestClient) -> None:
         "prices": [50.0, 80.0, 60.0, 90.0], "loadMw": 1.0, "bootstrap": 1001, "blockHours": 2, "frontierPoints": 2})
     assert r.status_code == 200, r.text
     assert r.json()["scenarioCount"] == 1002  # observed + 1001
+
+
+# ── stored runs: the session comes in the request header ─────────────────────
+
+
+def test_statistics_times_and_the_header_names_the_session(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app import run_store
+
+    monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
+    meta = run_store.store_run(_model(), {"discountRate": 0.07}, {}, _solve({}))
+    assert meta is not None
+    body = {"runName": meta["name"], "metric": "supply", "aggregateTime": False}
+    _set(client, limitStatisticsTimes=2)
+    cut = client.post("/api/statistics/query", json=body).json()
+    assert len(cut["columns"]) == 2 and "limitStatisticsTimes" in cut["notes"][0]
+    other = client.post("/api/statistics/query", json=body, headers={"X-Ragnarok-Session": "other"}).json()
+    assert len(other["columns"]) == 4 and other["notes"] == []
+
+
+def test_upload_size(client: TestClient) -> None:
+    files = {"file": ("x.zip", b"0" * 1_500_000, "application/zip")}
+    for route in ("/api/plugins/install", "/api/modules/install"):  # not a zip: refused for that, not for its size
+        assert "limitUploadMb" not in client.post(route, files=files).text
+    _set(client, limitUploadMb=1)
+    for route in ("/api/plugins/install", "/api/modules/install", "/api/screening/datasets"):
+        r = client.post(route, files=files)
+        assert r.status_code == 413 and "limitUploadMb" in r.text, route
+
+
+def test_journal_keeps_every_edit_and_the_whole_diff(client: TestClient) -> None:
+    from backend.app import journal
+
+    for i in range(205):  # more than the old 200
+        model_store.patch_sheet(SID, "generators", [{"op": "set", "row": 0, "column": "p_nom", "value": float(i)}])
+    assert len(journal.list_entries(SID, limit=10_000)) >= 205 and journal.retention_notes(SID) == []
+    model_store.save_model(SID, {**_model(), "generators": [{"name": f"n{i}", "bus": "b"} for i in range(400)]})
+    model_store.patch_sheet(SID, "generators", [{"op": "set", "row": i, "column": "p_nom", "value": i + 1.0} for i in range(400)])
+    last = journal.list_entries(SID, limit=1)[0]["id"]
+    detail = journal.entry_diff(SID, last)["detail"]
+    assert len(detail["cellDiffs"]) == 400 and "truncated" not in detail
+    _set(client, limitJournalEntries=3)
+    model_store.patch_sheet(SID, "generators", [{"op": "set", "row": 0, "column": "p_nom", "value": 7.0}])
+    body = client.get("/api/session/journal", params={"session_id": SID}).json()
+    assert len(body["entries"]) == 3 and "limitJournalEntries" in body["notes"][0]
+
+
+def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
+    r = client.post("/api/procurement/optimize", json={
+        "prices": [50.0, 80.0, 60.0, 90.0], "loadMw": 1.0, "frontierPoints": 30, "bootstrap": 20, "blockHours": 2,
+        "forward": {"enabled": True, "price": 72, "maxMw": 1}})  # dearer than the mean price of 70, and certain
+    assert r.status_code == 200, r.text
+    assert len(r.json()["frontier"]) > 24
+    model = _model()
+    model["buses"] = [{"name": f"b{i}"} for i in range(12)]
+    model_store.save_model(SID, model)
+
+    def top() -> dict[str, Any]:
+        r = client.get("/api/session/sheet/buses/stats", params={"session_id": SID})
+        assert r.status_code == 200, r.text
+        return r.json()["columns"][0]
+
+    assert len(top()["top"]) == 12 and "topLimit" not in top()
+    _set(client, limitResultRows=5)
+    assert len(top()["top"]) == 5 and top()["topLimit"] == 5
+
+
+def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.physical_risk import worker
+    from backend.app.physical_risk.entities import Portfolio, Scenario
+    from backend.app.routers import physical_risk as router
+
+    seen: dict[str, Any] = {}
+    real = router.store.submit_run
+
+    def submit(*args: Any, **kw: Any) -> Any:
+        seen.update(args[4])
+        return real(*args, **kw)
+
+    monkeypatch.setattr(router.store, "submit_run", submit)
+    model_store.save_model(SID, {**_model(), "buses": [{"name": "b", "x": 127.0, "y": 37.0}]})
+    sid = client.post("/api/physical-risk/seed-from-model").json()["sessionId"]
+    _set(client, limitRiskEvents=9)
+    r = client.post(f"/api/physical-risk/session/{sid}/run", json={"kind": "uncertainty", "perils": ["tropical_cyclone"], "nSamples": 300})
+    assert r.status_code == 200, r.text
+    assert seen["nSamples"] == 300 and seen["limits"]["limitRiskEvents"] == 9
+    pf = Portfolio(sessionId="s", assets=[])
+    asked = worker.build_request("supply-chain", pf, ["tropical_cyclone"], Scenario(rcp="rcp45", horizon=2050), seen)
+    assert asked["max_events"] == 9 and asked["max_sectors"] is None and "Supply-chain shock events" in asked["limit_names"]["limitRiskEvents"]

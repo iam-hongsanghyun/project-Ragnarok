@@ -122,7 +122,8 @@ function QueryPanel({ runName, instanceId, onResult }: { runName: string | null;
 function QueryTable({ q }: { q: StatisticsQueryResponse }) {
   if (!q.rows.length) return <p className="dashboard-cell-missing">The query returned no rows.</p>;
   return (
-    <div className="econ-table-wrap">
+    <div className="econ-table-wrap rows-scroll">
+      {q.notes?.map((n) => <p key={n} className="econ-note">{n}</p>)}
       <table className="econ-table">
         <thead>
           <tr>

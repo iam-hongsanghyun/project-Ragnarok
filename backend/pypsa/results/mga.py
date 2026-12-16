@@ -24,11 +24,6 @@ from ...app import carbon_pricing
 
 _log = logging.getLogger("pypsa.solver")
 
-# Each selected carrier costs two LP solves (min + max). Cap the number of
-# carriers explored so a single run cannot fan out into an unbounded solve
-# count; anything dropped is logged, never silently truncated.
-_DEFAULT_MAX_CARRIERS = 6
-
 
 def _capacity_by_carrier(network: pypsa.Network) -> dict[str, float]:
     """Optimised generator capacity (MW) summed per carrier."""
@@ -220,7 +215,7 @@ def build_mga(
     solver_options: dict[str, Any] | None = None,
     io_api: str = "direct",
     multi_investment_periods: bool = False,
-    max_carriers: int = _DEFAULT_MAX_CARRIERS,
+    max_carriers: int | None = None,
     solver_name: str = "highs",
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
@@ -236,12 +231,13 @@ def build_mga(
         slack: Cost relaxation; alternatives stay within ``1 + slack`` of the
             optimal cost (e.g. ``0.05`` = within 5%).
         carriers: Carriers to vary; ``None``/empty = every extendable-generator
-            carrier, capped at ``max_carriers``.
+            carrier.
         currency: Currency symbol for the cost figures (passthrough for the UI).
         solver_options: HiGHS options mirrored from the main solve.
         io_api: linopy IO api, mirrored from the main solve.
         multi_investment_periods: Pass-through for pathway (multi-period) runs.
-        max_carriers: Hard cap on carriers explored (each costs two solves).
+        max_carriers: Most carriers explored, two solves each (Settings > Limits > Near-optimal carriers);
+            ``None`` = all. The ones left out are in ``droppedCarriers``.
         solver_name: linopy solver for the MGA solves (the main solve's solver).
         config: the ``mgaConfig`` block. Beyond ``slack``/``carriers`` it may carry
             ``minMax`` (default true; false skips the per-carrier min/max pairs),
@@ -270,8 +266,8 @@ def build_mga(
 
     requested = [str(c) for c in (carriers or []) if str(c)]
     selected = [c for c in requested if c in extendable_carriers] or extendable_carriers
-    dropped = selected[max_carriers:]
-    selected = selected[:max_carriers]
+    dropped = [] if max_carriers is None else selected[max_carriers:]
+    selected = selected[:len(selected) - len(dropped)]
     if dropped:
         _log.warning(
             "MGA: exploring %d carriers (cap=%d); dropped %d: %s",

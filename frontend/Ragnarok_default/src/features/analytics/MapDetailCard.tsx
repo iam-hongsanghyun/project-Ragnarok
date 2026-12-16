@@ -116,7 +116,7 @@ export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', r
     if (!detail) return null;
     subtitle = detail.carrier;
     dotColor = detail.color || carrierColor(detail.carrier);
-    kpis = detail.summary.slice(0, 4).map((s) => ({ label: s.label, value: s.value }));
+    kpis = detail.summary.map((s) => ({ label: s.label, value: s.value }));
     sparkValues = detail.outputSeries.map((p) => p.output);
     sparkColor = dotColor;
     sparkLabel = 'Output (MW)';
@@ -124,7 +124,7 @@ export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', r
     const detail = detailOf('buses');
     if (!detail) return null;
     subtitle = 'Bus';
-    kpis = detail.summary.slice(0, 4).map((s) => ({ label: s.label, value: s.value }));
+    kpis = detail.summary.map((s) => ({ label: s.label, value: s.value }));
     sparkValues = detail.netSeries.map((p) => p.smp);
     sparkColor = '#7c3aed';
     sparkLabel = `Nodal SMP (${currencySymbol}/MWh)`;
@@ -132,7 +132,7 @@ export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', r
     const detail = detailOf('storageUnits');
     if (!detail) return null;
     subtitle = 'Storage Unit';
-    kpis = detail.summary.slice(0, 4).map((s) => ({ label: s.label, value: s.value }));
+    kpis = detail.summary.map((s) => ({ label: s.label, value: s.value }));
     sparkValues = detail.stateSeries.map((p) => p.state);
     sparkColor = '#14b8a6';
     sparkLabel = 'State of charge (MWh)';
@@ -140,7 +140,7 @@ export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', r
     const detail = detailOf('stores');
     if (!detail) return null;
     subtitle = 'Store';
-    kpis = detail.summary.slice(0, 4).map((s) => ({ label: s.label, value: s.value }));
+    kpis = detail.summary.map((s) => ({ label: s.label, value: s.value }));
     sparkValues = detail.energySeries.map((p) => p.energy);
     sparkColor = '#7c3aed';
     sparkLabel = 'Energy (MWh)';
@@ -148,7 +148,7 @@ export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', r
     const detail = detailOf('branches');
     if (!detail) return null;
     subtitle = detail.component;
-    kpis = detail.summary.slice(0, 4).map((s) => ({ label: s.label, value: s.value }));
+    kpis = detail.summary.map((s) => ({ label: s.label, value: s.value }));
     sparkValues = detail.flowSeries.map((p) => p.p0);
     sparkColor = '#f97316';
     sparkLabel = 'Flow p0 (MW)';
@@ -157,7 +157,7 @@ export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', r
     if (!detail) return null;
     subtitle = detail.carrier ? `Process · ${detail.carrier}` : 'Process';
     dotColor = detail.color || carrierColor(detail.carrier);
-    kpis = detail.summary.slice(0, 4).map((s) => ({ label: s.label, value: s.value }));
+    kpis = detail.summary.map((s) => ({ label: s.label, value: s.value }));
     sparkValues = detail.throughputSeries.map((p) => p.throughput);
     sparkColor = dotColor;
     sparkLabel = 'Throughput |p0| (MW)';
@@ -165,7 +165,7 @@ export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', r
     const detail = detailOf('shuntImpedances');
     if (!detail) return null;
     subtitle = 'Shunt impedance';
-    kpis = detail.summary.slice(0, 4).map((s) => ({ label: s.label, value: s.value }));
+    kpis = detail.summary.map((s) => ({ label: s.label, value: s.value }));
     sparkValues = detail.qSeries.map((p) => p.q);
     sparkColor = '#0ea5e9';
     sparkLabel = 'Reactive power Q (MVar)';

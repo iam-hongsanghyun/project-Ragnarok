@@ -361,7 +361,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                     />
                   )}
                   <input
-                    type="number" className="sg-number-input" min={2} max={40} step={1}
+                    type="number" className="sg-number-input" min={2} step={1}
                     value={strategic.steps}
                     onChange={(e) => setStrategic({ steps: Math.max(2, Math.trunc(Number(e.target.value) || 12)) })}
                   />

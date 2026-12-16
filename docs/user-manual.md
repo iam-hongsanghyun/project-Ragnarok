@@ -188,7 +188,7 @@ snapshot timestamps; subsequent columns must be named after the components they
 profile.
 
 **Undo and redo** — Ctrl+Z (Cmd+Z on macOS) undoes the last model edit. Ctrl+Shift+Z
-or Ctrl+Y redoes. The undo stack holds up to 50 operations per session.
+or Ctrl+Y redoes. Every edit since the page was opened can be undone unless **Settings → Limits** sets a number.
 
 ### Piecewise cost and efficiency curves
 
@@ -929,6 +929,15 @@ one; clear the box to remove it. The limits are saved in the project. When one a
 | Demand database years | The request is refused |
 | Screening dataset sites, analysis sites, region structure sites, longest lag (hours) | The upload or analysis is refused |
 | Network matrix size (branches) | Network analysis leaves the matrix out and says so |
+| Near-optimal carriers | The near-optimal study explores this many, two solves each, and names the rest |
+| Supply-chain shock events | The climate-risk run propagates the largest events and says how many it left out. Blank = every event, which can take long |
+| Result table rows | Ranked tables (LMP lines, worst adequacy periods, fuel-cost notes, frequent values, sectors) show this many rows and say so |
+| Statistics time steps | A statistics time series is averaged into this many steps and says so |
+| Series in one chart | The chart draws this many lines or bar groups and says so |
+| Uploaded file size | A larger screening dataset, plugin, plugin data file or tab module is refused |
+| Run file loaded whole | Result cards that need the whole run are refused for a larger run. Set it when the server has little memory |
+| Edit history entries, Edit history size | The oldest Journal edits, or their undo copies, are removed. Blank keeps all of them, and they take disk space |
+| Undo steps on the screen | The Undo button goes back this many edits |
 
 Large values take longer and use more memory: a sweep solves once per step, and a matrix grows with the square of its size.
 
@@ -1195,8 +1204,7 @@ After each successful run, Ragnarok saves the run on the backend and adds an ent
 history rail on the right side of the Analytics view. The rail reloads the list from the backend every
 few seconds, so entries survive a page reload.
 
-Up to five unpinned entries are kept automatically. Pinned entries are never
-auto-removed.
+Every run is kept until you delete it.
 
 ### What each history card shows
 
@@ -1735,7 +1743,7 @@ uses only the series you upload; nothing touches the model until you add sites.
   value; drag the colour scale to filter by correlation.
 - **Correlation vs distance.** One point per site pair, one legend entry per technology pair (click to
   hide). Scroll to zoom, drag to pan.
-- **Profiles.** For the selected sites (up to 8): diurnal, monthly, per season, or the time series. Click a
+- **Profiles.** For the selected sites (all in scope when none is selected): diurnal, monthly, per season, or the time series. Click a
   legend entry to hide a line; the time series zooms with the wheel and the slider.
 - **Lagged correlation.** The focus site against the others for lags of up to the hours you enter. A positive best lag
   means the other site repeats what the focus site did that many hours earlier (a front moving between them).

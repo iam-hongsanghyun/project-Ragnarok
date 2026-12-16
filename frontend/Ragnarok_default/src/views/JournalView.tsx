@@ -20,7 +20,7 @@ import {
 import { formatRelTime } from 'lib/utils/formatRelTime';
 import { useToast } from '../shared/components/Toast';
 
-const DIFF_CHAR_CAP = 4000;
+const PAGE = 50;
 
 interface JournalViewProps {
   /** Re-read the editor's model from the session after the server changed it. */
@@ -31,21 +31,35 @@ export function JournalView({ onSessionChanged }: JournalViewProps) {
   const { showToast } = useToast();
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [version, setVersion] = useState(0);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
   const [diff, setDiff] = useState<JournalDiff | null>(null);
 
   const reload = useCallback(async () => {
     try {
-      const list = await fetchJournal();
+      const list = await fetchJournal(PAGE);
       setEntries(list.entries);
       setVersion(list.version);
+      setNotes(list.notes ?? []);
+      setMore(list.entries.length === PAGE);
     } catch (err) {
       showToast(`Journal: ${err instanceof Error ? err.message : 'could not load'}`, 'error');
     }
   }, [showToast]);
 
   useEffect(() => { void reload(); }, [reload]);
+
+  const loadOlder = async () => {
+    try {
+      const list = await fetchJournal(PAGE, undefined, entries[entries.length - 1].id);
+      setEntries([...entries, ...list.entries]);
+      setMore(list.entries.length === PAGE);
+    } catch (err) {
+      showToast(`Journal: ${err instanceof Error ? err.message : 'could not load'}`, 'error');
+    }
+  };
 
   const toggleDiff = async (entry: JournalEntry) => {
     if (openId === entry.id) { setOpenId(null); setDiff(null); return; }
@@ -80,6 +94,7 @@ export function JournalView({ onSessionChanged }: JournalViewProps) {
         Every edit to the working model, from this app or an agent. Undo reverses one edit (blocked when a later edit
         touched the same sheets); Revert returns the model to just after that edit.
       </p>
+      {notes.map((n) => <p key={n} className="sg-setting-hint queue-conc-hint">{n}</p>)}
       {entries.length === 0 ? (
         <div className="history-empty"><p>No edits recorded yet.</p></div>
       ) : (
@@ -107,7 +122,7 @@ export function JournalView({ onSessionChanged }: JournalViewProps) {
                   <button
                     className="tb-btn"
                     disabled={busy || !revertible}
-                    title={revertible ? 'Undo just this edit' : 'Not revertible: its undo snapshot was evicted'}
+                    title={revertible ? 'Undo just this edit' : 'Not revertible: its undo copy was removed (Settings > Limits > Edit history size)'}
                     onClick={() => void apply(`Undid v${entry.id}`, () => undoJournalEntry(entry.id))}
                   >
                     Undo
@@ -122,13 +137,14 @@ export function JournalView({ onSessionChanged }: JournalViewProps) {
                   </button>
                 </div>
                 {openId === entry.id && (
-                  <pre className="journal-diff">
-                    {diff ? JSON.stringify(diff.detail, null, 2).slice(0, DIFF_CHAR_CAP) : 'Loading…'}
+                  <pre className="journal-diff rows-scroll">
+                    {diff ? JSON.stringify(diff.detail, null, 2) : 'Loading…'}
                   </pre>
                 )}
               </div>
             );
           })}
+          {more && <button className="tb-btn" onClick={() => void loadOlder()}>Show older edits</button>}
         </div>
       )}
     </div>

@@ -22,7 +22,6 @@ export interface DemandResponseApplyProps {
   onSessionReload: () => Promise<void>;
 }
 
-const SHOWN_ROWS = 6;
 const countRows = (by: Record<string, unknown[]>): number => Object.values(by).reduce((n, rows) => n + rows.length, 0);
 const cell = (v: unknown): string => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v ?? ''));
 
@@ -37,15 +36,14 @@ function SheetRows({ title, rows }: { title: string; rows: Record<string, Record
         return (
           <div key={sheet}>
             <p className="sg-setting-hint">{sheet}: {sheetRows.length} row(s)</p>
-            <table className="sg-table">
+            <div className="rows-scroll"><table className="sg-table">
               <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
               <tbody>
-                {sheetRows.slice(0, SHOWN_ROWS).map((r, i) => (
+                {sheetRows.map((r, i) => (
                   <tr key={i}>{columns.map((c) => <td key={c}>{cell(r[c])}</td>)}</tr>
                 ))}
               </tbody>
-            </table>
-            {sheetRows.length > SHOWN_ROWS && <p className="sg-setting-hint">+ {sheetRows.length - SHOWN_ROWS} more row(s)</p>}
+            </table></div>
           </div>
         );
       })}

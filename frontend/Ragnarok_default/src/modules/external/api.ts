@@ -9,6 +9,7 @@
  */
 import { zipSync, strToU8 } from 'fflate';
 import { API_BASE } from 'lib/constants';
+import { SESSION_HEADER } from 'lib/api/session';
 import type { ExternalTabModule } from './types';
 
 export const MANIFEST_NAME = 'tabmodule.json';
@@ -48,7 +49,7 @@ export async function installModule(picked: readonly File[]): Promise<ExternalTa
   const form = new FormData();
   form.append('file', archive, archive.name || 'module.zip');
   return asJson<ExternalTabModule>(
-    await fetch(`${API_BASE}/api/modules/install`, { method: 'POST', body: form }),
+    await fetch(`${API_BASE}/api/modules/install`, { method: 'POST', headers: SESSION_HEADER, body: form }),
   );
 }
 

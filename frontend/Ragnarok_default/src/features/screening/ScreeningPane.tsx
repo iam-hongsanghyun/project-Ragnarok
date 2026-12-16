@@ -45,7 +45,7 @@ import {
   listDatasets,
 } from 'lib/api/screening';
 import { readChartTheme } from 'lib/charts/theme';
-import { readLimit } from 'lib/settings/limits';
+import { headOf, readLimit } from 'lib/settings/limits';
 import {
   ProfileView,
   ScreeningUnit,
@@ -229,10 +229,11 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
   const clusterK = Math.max(1, Math.min(k, analysisSites.length || 1));
   const clusters = useAsync<ClusterResponse>(params ? `cluster|${JSON.stringify([params, clusterK])}` : null, () => fetchCluster(params as ScreenParams, clusterK));
 
-  const profileSites = useMemo(() => {
-    const pick = selected.length > 0 ? selected : analysisSites.slice(0, 6);
-    return pick.slice(0, 8);
-  }, [selected, analysisSites]);
+  const noun = regionLevel ? 'region' : 'site';
+  const { shown: profileSites, note: profileNote } = useMemo(
+    () => headOf(selected.length > 0 ? selected : analysisSites, 'limitChartSeries', `${noun}s`),
+    [selected, analysisSites, noun],
+  );
   const profileParams = useMemo<ScreenParams | null>(
     () => (baseParams && profileSites.length > 0 ? { ...baseParams, sites: profileSites } : null),
     [baseParams, profileSites],
@@ -241,7 +242,10 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
     profileParams ? `profiles|${JSON.stringify([profileParams.datasetId, profileParams.sites, profileParams.seasonMap, profileParams.start, profileParams.end, profileParams.months, profileParams.utcOffsetHours])}` : null,
     () => fetchProfiles(profileParams as ScreenParams),
   );
-  const lagOthers = useMemo(() => analysisSites.filter((s) => s !== focus).slice(0, 8), [analysisSites, focus]);
+  const { shown: lagOthers, note: lagNote } = useMemo(
+    () => headOf(analysisSites.filter((s) => s !== focus), 'limitChartSeries', `${noun}s`),
+    [analysisSites, focus, noun],
+  );
   const lagParams = useMemo<ScreenParams | null>(
     () => (baseParams && focus && lagOthers.length > 0 && analysisSites.includes(focus) ? { ...baseParams, sites: [focus, ...lagOthers] } : null),
     [baseParams, focus, lagOthers, analysisSites],
@@ -266,7 +270,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
   }, [units, colorMode, clusterOf, clusterColors, techColors, baseKey]);
   const lineColors = useMemo(() => {
     const out: Record<string, string> = {};
-    units.forEach((s, i) => { out[s.name] = theme.seriesPalette[Math.min(i, theme.seriesPalette.length - 1)]; });
+    units.forEach((s, i) => { out[s.name] = theme.seriesPalette[i % theme.seriesPalette.length]; });
     return out;
   }, [units, theme]);
 
@@ -321,7 +325,6 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
   };
 
   let hint: string | null = null;
-  const noun = regionLevel ? 'region' : 'site';
   if (!activeId && !fromRegionDataset) hint = regionLevel ? 'Upload a site dataset (regions are aggregated from its sites) or a region dataset to start.' : 'Upload a dataset to start screening.';
   else if (parsed.error) hint = parsed.error;
   else if (parsedWeights.error) hint = parsedWeights.error;
@@ -597,7 +600,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
         {profileParams && (
           <div className="scr-card">
             <div className="scr-card-head">
-              <h3>{regionLevel ? 'Region profiles' : 'Profiles'} - {profileSites.join(', ')}</h3>
+              <h3>{regionLevel ? 'Region profiles' : 'Profiles'} - {profileSites.length > 6 ? `${profileSites.length} ${noun}s` : profileSites.join(', ')}</h3>
               <div className="scr-field-row">
                 {(['diurnal', 'monthly', 'seasonal', 'timeseries'] as ProfileView[]).map((v) => (
                   <button key={v} className={`tb-btn${profileView === v ? '' : ' tb-btn--muted'}`} onClick={() => setProfileView(v)}>
@@ -607,7 +610,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
               </div>
             </div>
             <ChartPanel option={profileOption} loading={profiles.loading} error={profiles.error} emptyText="No profile yet." label={regionLevel ? 'Region profiles' : 'Site profiles'} />
-            <p className="scr-hint">Shows the selected {noun}s (up to 8), else the first six in scope. The clock offset and date window apply.</p>
+            <p className="scr-hint">Shows the selected {noun}s, else all in scope. The clock offset and date window apply. {profileNote}</p>
           </div>
         )}
 
@@ -621,6 +624,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
               </div>
             </div>
             <ChartPanel option={lagOption} loading={lagged.loading} error={lagged.error} emptyText="No lagged correlation yet." label="Lagged correlation" />
+            {lagNote && <p className="scr-hint">{lagNote}</p>}
             {lagged.data && (
               <p className="scr-hint">
                 Best lag: {Object.entries(lagged.data.best).map(([o, b]) => `${o} ${b.lagHours === null ? 'n/a' : `${b.lagHours} h`} (r ${fmt(b.r, 2)})`).join('; ')}.

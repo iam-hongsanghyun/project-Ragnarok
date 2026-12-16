@@ -10,7 +10,8 @@ Actor comes from the ``X-Ragnarok-Actor`` header — absent means a human in the
 browser (``user``). The MCP client sends ``mcp`` (or ``agent`` when driven by
 the embedded agent), see :mod:`backend.mcp.client`. ``X-Ragnarok-Conversation``
 optionally carries the embedded-agent conversation id so chat tool-calls can be
-joined to their journal entries.
+joined to their journal entries. ``X-Ragnarok-Session`` names the session whose
+settings apply to a route that takes no session itself (:func:`backend.app.limits.of_request`).
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ class RequestContext:
     endpoint: str = ""
     request_id: str = ""
     conversation_id: str | None = None
+    session_id: str | None = None
 
 
 _current: ContextVar[RequestContext | None] = ContextVar("ragnarok_request_context", default=None)
@@ -67,6 +69,7 @@ class ActorContextMiddleware:
             endpoint=f"{scope.get('method', '')} {scope.get('path', '')}",
             request_id=uuid.uuid4().hex,
             conversation_id=_header(scope, b"x-ragnarok-conversation") or None,
+            session_id=_header(scope, b"x-ragnarok-session") or None,
         )
         token = _current.set(ctx)
         try:

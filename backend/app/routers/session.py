@@ -379,13 +379,14 @@ def get_sheet_stats(
     the store and crunched here, so the browser fetches only the summary — never
     thousands of rows. Backs the input-analysis KPIs.
     """
+    from .. import limits
     from ..analysis import column_statistics
 
     page = model_store.get_sheet_page(session_id, name, offset=0, limit=10_000_000)
     if page is None:
         raise HTTPException(status_code=404, detail=f"Sheet {name!r} not found in session.")
     cols = [c.strip() for c in columns.split(",") if c.strip()] if columns else None
-    stats = column_statistics(page.get("rows", []), cols)
+    stats = column_statistics(page.get("rows", []), cols, limits.of_session(session_id, "limitResultRows"))
     return {"sheet": name, "kind": page.get("kind"), **stats}
 
 

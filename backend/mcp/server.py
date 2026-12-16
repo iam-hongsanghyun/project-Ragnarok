@@ -1428,7 +1428,7 @@ async def check_model() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Per-column statistics for an input sheet (count, nulls, min/max/mean/median/std/quartiles/histogram; top values for categoricals). Characterise a sheet without paging its raw rows into context. Optional comma-separated 'columns' to restrict.",
+    description="Per-column statistics for an input sheet (count, nulls, min/max/mean/median/std/quartiles/histogram; every distinct value with its count for categoricals; the run setting limitResultRows can shorten that list, topLimit says so). Characterise a sheet without paging its raw rows into context. Optional comma-separated 'columns' to restrict.",
 )
 async def get_sheet_stats(name: str, columns: str | None = None) -> Any:
     return await get_client().get_sheet_stats(name, columns)
@@ -1467,7 +1467,7 @@ async def get_run_series(
 
 @mcp.tool(
     annotations=_RO,
-    description="The mutation journal — newest-first entries of every edit made to the session (by you or the user), with actor, kind and a summary. Read it to see what you changed. limit caps rows; before pages to older entries (id < before). Fetch a single entry's detailed diff with get_journal_diff.",
+    description="The mutation journal — newest-first entries of every edit made to the session (by you or the user), with actor, kind and a summary. Read it to see what you changed. limit caps rows; before pages to older entries (id < before). Fetch a single entry's detailed diff with get_journal_diff. The run settings limitJournalEntries and limitJournalMb (blank = keep everything) remove old edits or their undo copies; notes says so.",
 )
 async def get_journal(limit: int = 50, before: int | None = None) -> Any:
     return await get_client().get_journal(limit, before)
@@ -1475,7 +1475,7 @@ async def get_journal(limit: int = 50, before: int | None = None) -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="The detailed before/after diff for one journal entry (cell-level or sheet-level). Use it to verify an edit landed as intended or to show the user exactly what changed.",
+    description="The detailed before/after diff for one journal entry (cell-level or sheet-level), every changed cell. Use it to verify an edit landed as intended or to show the user exactly what changed.",
 )
 async def get_journal_diff(entry_id: int) -> Any:
     return await get_client().get_journal_diff(entry_id)
@@ -1491,7 +1491,7 @@ async def get_master_meta() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Run an installed plugin's read-only analyze(result, config) hook and return its output — custom analyses, scenario comparisons. Pass 'runs' (stored-run names, max 12) for a cross-run/multiRun plugin. Enumerate plugins and their ids/config with list_plugins first. Does not change the model.",
+    description="Run an installed plugin's read-only analyze(result, config) hook and return its output — custom analyses, scenario comparisons. Pass 'runs' (stored-run names; more than the run setting limitCompareRuns, when set, are refused) for a cross-run/multiRun plugin. Enumerate plugins and their ids/config with list_plugins first. Does not change the model.",
 )
 async def run_plugin_analysis(
     plugin_id: str,
@@ -1945,7 +1945,7 @@ async def get_project_template(dest: str | None = None, format: str = "xlsx") ->
 
 @mcp.tool(
     annotations=_RO,
-    description="Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning. Settings: backend (pypsa or mago), windowStart/windowEnd (snapshot labels), carbonPrice, discountRate, loadShedding, loadSheddingCost, forceLp, dryRun, rolling, rollingWindowHours, rollingOverlapHours, rollingTerminalSoc, rollingWindowMode, rollingLookaheadDays, solverName (highs, tz-highs, ...), solverType, crossover (on, off, auto), solverThreads, solveAcceptance, objectiveAutoScale, fixedLimitsAsBounds, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, twoStage, riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions, adequacyReadout, queuePollSeconds, currencyCode, currencySymbol, enabledModules, dateFormat, and the user's limits (limit..., blank = no limit): limitSitingCandidates, limitEssSteps, limitBidSteps, limitFinanceYears, limitCompareRuns, limitDemandYears, limitDatasetSites, limitMatrixSites, limitStructureSites, limitLagHours, limitMatrixBranches. These are what submit_solve, submit_scenario and submit_scenarios use where a run states nothing else.",
+    description="Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning. Settings: backend (pypsa or mago), windowStart/windowEnd (snapshot labels), carbonPrice, discountRate, loadShedding, loadSheddingCost, forceLp, dryRun, rolling, rollingWindowHours, rollingOverlapHours, rollingTerminalSoc, rollingWindowMode, rollingLookaheadDays, solverName (highs, tz-highs, ...), solverType, crossover (on, off, auto), solverThreads, solveAcceptance, objectiveAutoScale, fixedLimitsAsBounds, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, twoStage, riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions, adequacyReadout, queuePollSeconds, currencyCode, currencySymbol, enabledModules, dateFormat, and the user's limits (limit..., blank = no limit): limitSitingCandidates, limitEssSteps, limitBidSteps, limitFinanceYears, limitCompareRuns, limitDemandYears, limitDatasetSites, limitMatrixSites, limitStructureSites, limitLagHours, limitMatrixBranches, limitMgaCarriers, limitRiskEvents, limitResultRows, limitStatisticsTimes, limitChartSeries, limitUploadMb, limitRunFileMb, limitJournalEntries, limitJournalMb, limitUndoSteps. These are what submit_solve, submit_scenario and submit_scenarios use where a run states nothing else.",
 )
 async def get_run_settings() -> Any:
     return await get_client().get_run_settings()
@@ -2193,7 +2193,7 @@ async def get_plugin(plugin_id: str) -> Any:
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
-    description="Install (or update) a BACKEND plugin from a .zip or a directory on disk holding manifest.json + plugin.py. Installing runs the plugin's Python inside the backend, so only install code the user trusts. Re-call with confirm=true to apply.",
+    description="Install (or update) a BACKEND plugin from a .zip or a directory on disk holding manifest.json + plugin.py. Installing runs the plugin's Python inside the backend, so only install code the user trusts. A file over the run setting limitUploadMb, when set, is refused. Re-call with confirm=true to apply.",
 )
 async def install_plugin(path: str, confirm: bool = False) -> Any:
     pkg = _package_bytes(path)
@@ -2229,7 +2229,7 @@ async def list_plugin_files(plugin_id: str) -> Any:
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
-    description="Upload a data file from disk into a backend plugin's server-side store (e.g. the workbook a dashboard importer reads); reference it by name in the plugin config. Re-call with confirm=true to apply.",
+    description="Upload a data file from disk into a backend plugin's server-side store (e.g. the workbook a dashboard importer reads); reference it by name in the plugin config. A file over the run setting limitUploadMb, when set, is refused. Re-call with confirm=true to apply.",
 )
 async def upload_plugin_file(plugin_id: str, path: str, confirm: bool = False) -> Any:
     src = _resolve_in(path)
@@ -2272,7 +2272,7 @@ async def run_plugin_action(
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
-    description="Install a third-party tab-module from a .zip on disk (the zip form of install_tab_module, which takes a directory). Re-call with confirm=true to apply.",
+    description="Install a third-party tab-module from a .zip on disk (the zip form of install_tab_module, which takes a directory). A file over the run setting limitUploadMb, when set, is refused. Re-call with confirm=true to apply.",
 )
 async def install_tab_module_zip(path: str, confirm: bool = False) -> Any:
     src = _resolve_in(path)
@@ -2554,13 +2554,14 @@ async def physical_risk_set_scenario(
 
 @mcp.tool(
     annotations=_PR_RUN_ANN,
-    description="Submit a physical-risk analysis (kind defaults to 'physical') for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario for climate/horizon; `perils` overrides the scenario perils. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. May drive the real CLIMADA worker.",
+    description="Submit a physical-risk analysis (kind defaults to 'physical') for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario for climate/horizon; `perils` overrides the scenario perils. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. May drive the real CLIMADA worker. samples (kind 'uncertainty', default 50) has no upper limit. A supply-chain run propagates every damaging storm event unless the run setting limitRiskEvents is set (long when there are thousands), and limitResultRows can shorten its sector list; its detail says what was left out.",
 )
 async def physical_risk_run(
     kind: str = "physical",
     perils: list[str] | None = None,
     session_id: str | None = None,
     poll_seconds: float = 90.0,
+    samples: int | None = None,
 ) -> Any:
     sid = _pr_session(session_id)
     if not sid:
@@ -2576,7 +2577,7 @@ async def physical_risk_run(
         "horizon": scenario_cfg.get("horizonYear", 2050),
     }
     submitted = await client.physical_risk_submit_run(
-        sid, kind, perils=run_perils, scenario=scenario
+        sid, kind, perils=run_perils, scenario=scenario, samples=samples
     )
     run_id = submitted.get("id") if isinstance(submitted, dict) else None
     if not run_id:

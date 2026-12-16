@@ -26,7 +26,6 @@ from typing import Any
 from .catalogue import declare_areas
 from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
-_MAX_LIST = 200  # most per-pair / per-lag values echoed back inline
 
 
 def _opts(**kw: Any) -> dict[str, Any]:
@@ -145,7 +144,7 @@ async def validate_siting_dataset(
         "Store a siting-screening dataset server-side for this session (survives reload; NOT model sheets). Same inputs "
         "as validate_siting_dataset plus name; kind='reference' stores ONE load or price series (reference_kind "
         "'load'|'price', unit label) to correlate sites against. Without confirm=true the upload is only validated and "
-        "the report returned as a preview; with confirm it is stored and the dataset (id, sites, report) returned. "
+        "the report returned as a preview; with confirm it is stored and the dataset (id, sites, report) returned. A file over the run setting limitUploadMb, when set, is refused. "
         "kind='regions' stores a region-level dataset (regions_csv / regions / geojson as in validate_siting_dataset)."
     ),
 )
@@ -230,15 +229,10 @@ async def siting_correlation(
     by_technology: bool = False,
     technology: str | None = None,
 ) -> Any:
-    out = await get_client().screening_post("correlation", _opts(
+    return await get_client().screening_post("correlation", _opts(
         **_level_opts(level, weighting, site_weights, by_technology, technology), datasetId=dataset_id, sites=sites, basis=basis, method=method, rule=rule, seasonMap=season_map, start=start,
         end=end, months=months, utcOffsetHours=utc_offset_hours, anomaly=anomaly, anomalyStandardise=anomaly_standardise,
         reference=reference))
-    if len(out.get("distance", [])) > _MAX_LIST:
-        total = len(out["distance"])
-        out["distance"] = out["distance"][:_MAX_LIST]
-        out["distanceTruncated"] = {"returned": _MAX_LIST, "total": total}
-    return out
 
 
 @mcp.tool(

@@ -16,7 +16,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-_MAX_TOP = 10       # categorical: top-N values to return
 _HIST_BINS = 20     # numeric: histogram resolution
 
 
@@ -46,15 +45,17 @@ def _numeric_stats(s: pd.Series) -> dict[str, Any]:
     }
 
 
-def _categorical_stats(s: pd.Series) -> dict[str, Any]:
+def _categorical_stats(s: pd.Series, top: int | None = None) -> dict[str, Any]:
     nonblank = s[s.astype(str).str.strip() != ""]
     vc = nonblank.astype(str).value_counts()
+    shown = vc if top is None else vc.head(top)
     return {
         "kind": "categorical",
         "count": int(nonblank.size),
         "nulls": int(s.size - nonblank.size),
         "distinct": int(vc.size),
-        "top": [{"value": str(k), "count": int(v)} for k, v in vc.head(_MAX_TOP).items()],
+        "top": [{"value": str(k), "count": int(v)} for k, v in shown.items()],
+        **({"topLimit": top} if len(shown) < len(vc) else {}),
     }
 
 
@@ -142,12 +143,13 @@ def _num(v: Any) -> float:
         return 0.0
 
 
-def column_statistics(rows: list[dict[str, Any]], columns: list[str] | None = None) -> dict[str, Any]:
+def column_statistics(rows: list[dict[str, Any]], columns: list[str] | None = None, top: int | None = None) -> dict[str, Any]:
     """Per-column statistics for a sheet's rows.
 
     Args:
         rows: The sheet's row dicts.
         columns: Optional subset/order; default = union of keys across rows.
+        top: Most values listed per categorical column (``None`` = all); ``topLimit`` in the result marks a cut list.
 
     Returns:
         ``{total, columns: [{name, kind, ...stats}]}``.
@@ -161,6 +163,6 @@ def column_statistics(rows: list[dict[str, Any]], columns: list[str] | None = No
         if col not in df.columns:
             continue
         s = df[col]
-        stats = _numeric_stats(s) if _is_numeric_column(s) else _categorical_stats(s)
+        stats = _numeric_stats(s) if _is_numeric_column(s) else _categorical_stats(s, top)
         out.append({"name": col, **stats})
     return {"total": int(len(df)), "columns": out}

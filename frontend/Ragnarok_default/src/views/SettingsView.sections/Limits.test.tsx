@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { SETTINGS_CONFIG } from 'lib/constants';
-import { LIMIT_FIELDS, readLimit, withLimit } from 'lib/settings/limits';
+import { headOf, LIMIT_FIELDS, readLimit, withLimit } from 'lib/settings/limits';
 import { useSettings } from '../../features/settings/useSettings';
 import { setValue, mount, type Mounted } from '../../shared/testing/dom';
 import { LimitsSection } from './Limits';
@@ -37,6 +37,15 @@ describe('LimitsSection', () => {
     expect(box('limitCompareRuns').value).toBe('8');
     await setValue(box('limitCompareRuns'), '');
     expect(readLimit('limitCompareRuns')).toBeNull();
+  });
+
+  it('draws every series while blank, and names the setting when it cuts', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => i);
+    expect(headOf(rows, 'limitChartSeries', 'buses')).toEqual({ shown: rows, note: '' });
+    localStorage.setItem(SETTINGS_CONFIG.storageKey, JSON.stringify({ limits: { limitChartSeries: 3 } }));
+    const cut = headOf(rows, 'limitChartSeries', 'buses');
+    expect(cut.shown).toEqual([0, 1, 2]);
+    expect(cut.note).toContain('3 of 40 buses: Settings > Limits > Series in one chart');
   });
 
   it('treats 0 as no limit', () => {

@@ -8,8 +8,6 @@
  */
 import type { CostBasisMigration } from 'lib/api/session';
 
-const MAX_ROWS_SHOWN = 20;
-
 function money(v: number): string {
   return Math.round(v).toLocaleString('en-US');
 }
@@ -24,7 +22,7 @@ export function formatCostBasisMigration(m: CostBasisMigration): string {
       `${budgets.length} energy budget(s) (e_sum) were yearly values that Ragnarok used to scale to the run. PyPSA's e_sum is a total over the `
       + 'modelled horizon, so they moved to the annual-budgets sheet (RAGNAROK_AnnualBudgets) and the module now writes annual x hours / 8760 into e_sum:',
     );
-    budgets.slice(0, MAX_ROWS_SHOWN).forEach((b) => lines.push(`  ${b.component} / ${b.name} / ${b.attribute}: ${money(b.annual)} per year`));
+    budgets.forEach((b) => lines.push(`  ${b.component} / ${b.name} / ${b.attribute}: ${money(b.annual)} per year`));
   }
   if (n === 0 && budgets.length > 0) {
     m.notes.forEach((note) => lines.push(note));
@@ -39,11 +37,10 @@ export function formatCostBasisMigration(m: CostBasisMigration): string {
   if (m.discountRate != null) {
     lines.push(`discount_rate written: ${(m.discountRate * 100).toFixed(2)} % (from ${m.discountRateSource || 'the project'}).`);
   }
-  m.changedRows.slice(0, MAX_ROWS_SHOWN).forEach((r) => {
+  m.changedRows.forEach((r) => {
     const life = r.lifetimeDefaulted ? `${r.lifetime} y (was unset)` : r.lifetime != null ? `${r.lifetime} y` : 'not set';
     lines.push(`  ${r.sheet} / ${r.name}: overnight_cost ${money(r.overnight_cost)}, lifetime ${life}${r.extendable ? '' : ', fixed asset (reported, not optimised)'}`);
   });
-  if (n > MAX_ROWS_SHOWN) lines.push(`  ... and ${n - MAX_ROWS_SHOWN} more.`);
   if (m.review.length > 0) {
     lines.push('Needs your review:');
     m.review.forEach((r) => lines.push(`  ${r.sheet} / ${r.name}: ${r.reason}`));

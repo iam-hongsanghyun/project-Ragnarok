@@ -3707,6 +3707,8 @@ path.leaflet-interactive:focus {
   vertical-align: middle;
 }
 .econ-table-wrap { overflow-x: auto; }
+/* A long table or list is shown whole and scrolls in its own box. */
+.rows-scroll { max-height: 360px; overflow: auto; }
 .econ-recovered { color: var(--brand); font-weight: 600; }
 .econ-shortfall { color: var(--danger); font-weight: 600; }
 .econ-muted { color: var(--muted); }
@@ -9438,6 +9440,8 @@ code, kbd, samp, tt,
   color: var(--text);
 }
 .app-dialog-message {
+  max-height: 60vh;
+  overflow: auto;
   font-size: var(--fs-md);
   line-height: 1.45;
   color: var(--muted);

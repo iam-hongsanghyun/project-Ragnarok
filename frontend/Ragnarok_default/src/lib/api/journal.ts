@@ -17,7 +17,7 @@ export interface JournalEntry {
   kind: string;
   sheets: Array<{ name?: string; kind?: string }>;
   summary?: string | null;
-  /** `none` = not revertible (its snapshot was evicted). */
+  /** `none` = not revertible (Settings > Limits > Edit history size removed its undo copy). */
   undo: { strategy: string };
   hasDetail: boolean;
   /** Set on an entry written by an undo: the id it reverted. */
@@ -27,6 +27,8 @@ export interface JournalEntry {
 export interface JournalList {
   version: number;
   entries: JournalEntry[];
+  /** What the user's limits removed from the history. */
+  notes?: string[];
 }
 
 export interface JournalDiff {
@@ -52,8 +54,8 @@ async function asJson<T>(resp: Response): Promise<T> {
 
 const sessionQuery = (sessionId: string) => `session_id=${encodeURIComponent(sessionId)}`;
 
-export async function fetchJournal(limit = 50, sessionId = DEFAULT_SESSION_ID): Promise<JournalList> {
-  return asJson<JournalList>(await fetch(`${API_BASE}/api/session/journal?${sessionQuery(sessionId)}&limit=${limit}`));
+export async function fetchJournal(limit = 50, sessionId = DEFAULT_SESSION_ID, before?: number): Promise<JournalList> {
+  return asJson<JournalList>(await fetch(`${API_BASE}/api/session/journal?${sessionQuery(sessionId)}&limit=${limit}${before === undefined ? '' : `&before=${before}`}`));
 }
 
 export async function fetchJournalDiff(entryId: number, sessionId = DEFAULT_SESSION_ID): Promise<JournalDiff> {

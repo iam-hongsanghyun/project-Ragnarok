@@ -6,6 +6,7 @@
  * doesn't aggregate thousands of raw per-asset columns for a large network.
  */
 import { API_BASE } from 'lib/constants';
+import { SESSION_HEADER } from './session';
 
 export type DerivedMetric = 'dispatch_by_carrier' | 'load' | 'system_price';
 
@@ -29,7 +30,7 @@ export async function fetchDerivedSeries(
   if (opts.maxPoints != null) q.set('maxPoints', String(opts.maxPoints));
   const qs = q.toString();
   const url = `${API_BASE}/api/runs/${encodeURIComponent(run)}/derived/${metric}${qs ? `?${qs}` : ''}`;
-  const resp = await fetch(url);
+  const resp = await fetch(url, { headers: SESSION_HEADER });
   if (!resp.ok) {
     let detail = resp.statusText;
     try { detail = (await resp.json())?.detail ?? detail; } catch { /* non-JSON */ }
