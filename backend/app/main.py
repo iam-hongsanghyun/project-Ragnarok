@@ -141,7 +141,12 @@ def _solve_worker(
         # Queue runs report their phase into the job folder; a backend that announces nothing shows no progress.
         solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
         started_at = datetime.now(timezone.utc).isoformat()
-        result = backend.run(payload.model, payload.scenario, options)
+        if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
+            from .chain import runner as chain_runner
+
+            payload.model, options, result, started_at = chain_runner.solve(backend.run, payload.model or {}, payload.scenario or {}, options)
+        else:
+            result = backend.run(payload.model, payload.scenario, options)
         finished_at = datetime.now(timezone.utc).isoformat()
         timing = {
             "started_at": started_at,
@@ -586,7 +591,9 @@ def _queue_summary(payload: RunPayload) -> dict[str, Any]:
         "pathway": bool((opts.get("pathwayConfig") or {}).get("enabled")),
         "backend": opts.get("backend"),
         "filename": opts.get("filename"),
-        "solveProfile": run_estimate.run_profile(payload.model or {}, opts),
+        "chain": bool(opts.get("chainRun")),
+        # A chain solves twice, so a stored run of either kind says nothing about its time.
+        "solveProfile": None if opts.get("chainRun") else run_estimate.run_profile(payload.model or {}, opts),
     }
 
 

@@ -69,7 +69,8 @@ def _names(model: dict[str, Any], sheet: str, flag: str) -> list[str]:
     return [str(r.get("name")) for r in model.get(sheet) or [] if isinstance(r, dict) and _on(r.get(flag))]
 
 
-def _check(model: dict[str, Any], options: dict[str, Any]) -> None:
+def check(model: dict[str, Any], options: dict[str, Any]) -> None:
+    """A 400 when no plan can be made from this model and these options."""
     if options.get("backend") not in (None, "", "pypsa"):
         raise _bad("needs the PyPSA backend.")
     modes = [label for key, label in _REFUSED.items() if _on((options.get(key) or {}).get("enabled"))]
@@ -182,7 +183,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     rows = model.get(app_state.SHEET)
     project = chain_settings.stored(app_state.from_rows(rows)) if isinstance(rows, list) else {}
     s = chain_settings.to_settings(project | chain_settings.clean(options.get(chain_settings.OPTION_KEY) or {}))
-    _check(model, options)
+    check(model, options)
 
     first = int(options.get("snapshotStart") or 0)
     last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else len(times)))

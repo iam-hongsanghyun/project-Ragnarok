@@ -171,6 +171,7 @@ function QueueRow({
       {job.snapshotWeight != null && <span className="history-row-chip">{job.snapshotWeight}h</span>}
       {job.scenarioLabel && <span className="history-row-chip">{job.scenarioLabel}</span>}
       {job.solver && <span className="history-row-chip">{job.solver}</span>}
+      {job.chain && <span className="history-row-chip" title="An MT run makes the plans, then a rolling run follows them">MT to ST</span>}
       {job.rolling && <span className="history-row-chip">rolling</span>}
       {job.pathway && <span className="history-row-chip">pathway</span>}
 

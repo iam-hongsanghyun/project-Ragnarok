@@ -11,6 +11,9 @@ import { DEFAULT_SESSION_ID } from 'lib/api/session';
 /** The app-state key the settings live under (mirrors `backend/app/chain/settings.STATE_KEY`). */
 export const CHAIN_SETTINGS_KEY = 'ragnarok:chain:settings';
 
+/** The app-state key of the chain definition (mirrors `backend/app/chain/definition.STATE_KEY`). */
+export const CHAIN_DEFINITION_KEY = 'ragnarok:chain:definition';
+
 export type PathKind = 'yearly_limits' | 'storage_level';
 export type SettingValue = string | number;
 /** Only the settings the user stated; a missing key means the starting value. */
@@ -32,6 +35,46 @@ export interface ChainSetting {
   below: number | null;
   /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. */
   group: 'follow' | 'mt';
+}
+
+/** Window settings of the ST stage; a missing one is the run setting of the project. */
+export interface StSettings {
+  window?: 'hours' | 'month';
+  windowHours?: number;
+  overlapHours?: number;
+  lookaheadDays?: number;
+}
+
+/** What passes from MT to ST. Without a method or band, the plan and the chain settings decide. */
+export interface ChainLink {
+  from: string;
+  to: string;
+  quantity: PathKind;
+  method?: string;
+  band?: number;
+}
+
+export interface ChainDefinition {
+  version: 1;
+  stages: { id: string; kind: 'dispatch' | 'rolling'; settings?: StSettings }[];
+  links: ChainLink[];
+}
+
+/** MT to ST with both quantities and the project's own settings (mirrors `definition.standard`). */
+export const STANDARD_CHAIN: ChainDefinition = {
+  version: 1,
+  stages: [{ id: 'mt', kind: 'dispatch' }, { id: 'st', kind: 'rolling', settings: {} }],
+  links: [{ from: 'mt', to: 'st', quantity: 'yearly_limits' }, { from: 'mt', to: 'st', quantity: 'storage_level' }],
+};
+
+/** Whether a chain can run, and the settings it would run with. */
+export interface ChainPreview {
+  canRun: boolean;
+  problem: string | null;
+  /** Limits and storage in the workbook that could get a plan. */
+  canPlan: Record<PathKind, number>;
+  mt?: { stepHours: number; commitment: string; minStorageHours: number };
+  st?: Record<keyof StSettings, number | string | null>;
 }
 
 export interface PathPoint {
@@ -124,8 +167,20 @@ export const setChainPath = (edit: PathEdit) => post<{ path: ChainPath; warning:
 export const deleteChainPath = (kind: PathKind, name: string) => post<{ rowsLeft: number }>('/api/chain/paths/delete', { kind, name });
 
 /** Queue one coarse solve of the run window that makes the plans (an ordinary run with `options.chainStage`). */
-export const buildChainPaths = (body: { scenario: object; options: object }, settings: ChainSettings) => post<{ id: string; position: number }>(
+export const buildChainPaths = (body: RunBody, settings: ChainSettings) => post<{ id: string; position: number }>(
   '/api/queue', { scenario: body.scenario, options: { ...body.options, chainStage: { kind: 'dispatch' }, chainSettings: settings } },
+);
+
+type RunBody = { scenario: object; options: object };
+
+/** Check a chain against the session's model without running it. */
+export const previewChain = (body: RunBody, definition: ChainDefinition, settings: ChainSettings) => post<ChainPreview>(
+  '/api/chain/preview', { definition, scenario: body.scenario, options: { ...body.options, chainSettings: settings } },
+);
+
+/** Queue MT and ST as one run. Its plans stay in the run; the project's own do not change. */
+export const runChain = (body: RunBody, definition: ChainDefinition, settings: ChainSettings) => post<{ id: string; position: number }>(
+  '/api/queue', { scenario: body.scenario, options: { ...body.options, chainRun: definition, chainSettings: settings } },
 );
 
 /** The plans of one MT run, or of the newest. */

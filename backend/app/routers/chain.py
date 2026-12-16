@@ -5,6 +5,8 @@
 * ``POST /api/chain/paths/delete`` - remove one plan.
 * ``GET  /api/chain/plan``         - the plans an MT run made (an ordinary run with ``options.chainStage``), not yet in the project.
 * ``POST /api/chain/plan/apply``   - write them into the project.
+* ``GET  /api/chain/definition``   - the stages of an MT-to-ST run and what passes between them. ``POST`` stores one.
+* ``POST /api/chain/preview``      - check the chain against the model without running it. It runs as a queue item with ``options.chainRun``.
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
 """
 from __future__ import annotations
@@ -17,7 +19,8 @@ from pydantic import BaseModel
 
 from ...pypsa.chain import paths
 from .. import events_bus, model_store, run_settings, run_store
-from ..chain import plans, stages
+from ..chain import definition as chain_definition
+from ..chain import plans, runner, stages
 from ..chain import settings as chain_settings
 from ..run_options_reference import RunOption, register_options
 
@@ -32,6 +35,9 @@ register_options([
               "coarse blocks (chain settings stepHours, commitment), and the run stores the plans of yearly limits and long storage, with prices, that "
               "a rolling run can follow (GET /api/chain/plan, then POST /api/chain/plan/apply). The project's workbook is not changed.", None, None, None,
               "backend/app/chain/stages.py", "api", "chain"),
+    RunOption(f"options.{runner.OPTION_KEY}", "boolean|object", "Run MT and ST as one: an MT run makes the plans, then a rolling run follows them, without "
+              "changing the project's plans. true = the chain definition of the project; or a definition {version, stages, links} (GET "
+              "/api/chain/definition).", None, None, None, "backend/app/chain/runner.py", "api", "chain"),
 ])
 
 
@@ -57,6 +63,18 @@ class PlanBody(_Body):
     run: str
     names: list[str] | None = None
     apply: bool = True
+
+
+class DefinitionBody(_Body):
+    """``definition`` = null returns to the standard one."""
+
+    definition: dict[str, Any] | None
+
+
+class PreviewBody(_Body):
+    definition: dict[str, Any] | None = None
+    scenario: dict[str, Any] = {}
+    options: dict[str, Any] = {}
 
 
 class SettingsBody(_Body):
@@ -154,6 +172,49 @@ def chain_plan_apply(body: PlanBody) -> dict[str, Any]:
     return {
         "paths": [p for p in plans.summary({paths.SHEET: sheet}, settings) if (p["kind"], p["name"]) in written],
         "applied": body.apply, "warning": _not_found(model, written),
+    }
+
+
+@router.get("/api/chain/definition")
+def chain_definition_get(session_id: str = "default") -> dict[str, Any]:
+    state = model_store.get_app_state(session_id) or {}
+    return {
+        "definition": chain_definition.stored(state), "isStandard": chain_definition.stored(state) == chain_definition.standard(),
+        "quantities": list(chain_definition.QUANTITIES), "methods": list(paths.METHODS), "windows": list(chain_definition.WINDOWS),
+    }
+
+
+@router.post("/api/chain/definition")
+def chain_definition_set(body: DefinitionBody) -> dict[str, Any]:
+    definition = chain_definition.standard() if body.definition is None else chain_definition.check(body.definition)
+    key = chain_definition.STATE_KEY
+    if model_store.set_app_state(body.sessionId, {key: json.dumps(definition)}, replace=False) is None:
+        raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
+    events_bus.publish(body.sessionId, "session.appState", {"keys": [key]})
+    return chain_definition_get(body.sessionId)
+
+
+@router.post("/api/chain/preview")
+def chain_preview(body: PreviewBody) -> dict[str, Any]:
+    """What a submit would do, without solving: the same hooks and the same checks."""
+    from .. import main  # the queue's own path to a run; main imports this router
+    from ..models import RunPayload
+
+    model = _model(body.sessionId)
+    found = plans.candidates(model)
+    out: dict[str, Any] = {"canRun": False, "problem": None, "canPlan": {k: len(v) for k, v in found.items()}}
+    options = {**body.options, runner.OPTION_KEY: body.definition or True}
+    try:
+        payload = main._resolve_payload_model(RunPayload(sessionId=body.sessionId, scenario=body.scenario, options=options))
+        main._refuse_invalid_model(payload)
+    except HTTPException as exc:
+        return {**out, "problem": exc.detail}
+    made = payload.options or {}
+    used = chain_settings.with_starting_values(_settings(body.sessionId) | chain_settings.clean(made.get(chain_settings.OPTION_KEY) or {}))
+    return {
+        **out, "canRun": True, "definition": made[runner.OPTION_KEY]["definition"],
+        "mt": {k: used[k] for k in ("stepHours", "commitment", "minStorageHours")},
+        "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
     }
 
 

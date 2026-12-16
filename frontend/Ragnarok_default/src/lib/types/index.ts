@@ -2317,6 +2317,10 @@ export interface QueueJob {
   carbonPrice?: number | null;
   rolling?: boolean;
   pathway?: boolean;
+  /** MT and ST in one run (Chain tab). */
+  chain?: boolean;
+  /** History name of the run a finished job stored. */
+  runName?: string | null;
   backend?: string | null;
   filename?: string | null;
   /** Live progress while running; null when the job reports none. */
@@ -2328,6 +2332,8 @@ export interface QueueJob {
 /** Where a running solve is (backend/app/solve_progress.py). */
 export interface RunProgress {
   phase: 'building' | 'solving' | 'crossover' | 'results';
+  /** The stage of a chain run; the rest counts within it. */
+  part?: 'MT' | 'ST';
   /** What HiGHS is doing; null when its log does not say. */
   method?: 'presolve' | 'ipm' | 'simplex' | 'mip' | null;
   iteration?: number;

@@ -12,7 +12,7 @@ jest.mock('lib/api/chain', () => {
   // A mock factory may not use the imported `jest`.
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
-    buildChainPaths: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn() };
+    buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -173,6 +173,54 @@ describe('an MT run', () => {
     await click(button(root, 'Make plans'));
     await mounted?.rerender(view([job('error', 'infeasible')]));
     expect(root.textContent).toContain('The MT run failed: infeasible');
+  });
+});
+
+describe('MT and ST in one run', () => {
+  const job = (status: QueueJob['status'], patch: Partial<QueueJob> = {}): QueueJob => ({ id: 'c1', label: 'Run', status, submittedAt: '', ...patch });
+  const definition = () => JSON.parse(window.localStorage.getItem(api.CHAIN_DEFINITION_KEY) ?? 'null') as api.ChainDefinition;
+  const select = (root: HTMLElement, label: string) => root.querySelector<HTMLSelectElement>(`[aria-label="${label}"]`);
+
+  it('keeps what passes and the ST windows in the project and runs with them', async () => {
+    mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
+    const root = await show();
+    expect(definition()).toEqual(api.STANDARD_CHAIN);
+    const [limits, storage] = Array.from(root.querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
+    await click(storage);
+    await enter(field(root, 'Chain band: Yearly limit'), '0.4');
+    await setValue(select(root, 'ST windows'), 'month');
+    await enter(field(root, 'Look-ahead (days)'), '3');
+    expect(definition().links).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', band: 0.4 }]);
+    expect(definition().stages[1].settings).toEqual({ window: 'month', lookaheadDays: 3 });
+    calls.length = 0;
+    await click(button(root, 'Run chain'));
+    expect(mocked.runChain).toHaveBeenCalledWith(body, definition(), {});
+    expect(calls).toEqual(['sync', 'queued']);
+    await mounted?.rerender(view([job('running', { progress: { phase: 'solving', part: 'ST', solveIndex: 2, solveCount: 12 } })]));
+    expect(root.textContent).toContain('ST: Solving window 2 of 12.');
+    expect(button(root, 'Run chain')?.disabled).toBe(true);
+    await mounted?.rerender(view([job('done', { runName: 'r-7' })]));
+    expect(root.textContent).toContain('The result is r-7 in History');
+    // The other window kind starts clean, and an own method drops the band.
+    await setValue(select(root, 'ST windows'), 'hours');
+    expect(definition().stages[1].settings).toEqual({ window: 'hours' });
+    await setValue(select(root, 'Chain method: Yearly limit'), 'hard');
+    expect(definition().links).toEqual([{ from: 'mt', to: 'st', quantity: 'yearly_limits', method: 'hard' }]);
+    await click(limits);
+    expect(button(root, 'Run chain')?.disabled).toBe(true);
+    expect(root.textContent).toContain('Nothing passes from MT to ST.');
+  });
+
+  it('checks without running, and says which stage stopped', async () => {
+    mocked.previewChain.mockResolvedValueOnce({ canRun: false, problem: 'capacities must be fixed', canPlan: { yearly_limits: 1, storage_level: 0 } });
+    mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
+    const root = await show();
+    await click(button(root, 'Check'));
+    expect(root.textContent).toContain('It cannot run: capacities must be fixed');
+    expect(mocked.runChain).not.toHaveBeenCalled();
+    await click(button(root, 'Run chain'));
+    await mounted?.rerender(view([job('error', { error: 'ST: infeasible' })]));
+    expect(root.textContent).toContain('The run failed. ST: infeasible');
   });
 });
 

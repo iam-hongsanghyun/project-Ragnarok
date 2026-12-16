@@ -142,7 +142,13 @@ def _label_for_bundle(scenario: dict[str, Any], options: dict[str, Any], filenam
 
 
 def _total_demand_mwh(model: dict[str, Any]) -> float | None:
-    """Annual energy demand (MWh) = sum of every cell in the loads-p_set sheet.
+    r"""Annual energy demand (MWh) of the loads-p_set sheet.
+
+    Algorithm:
+        $$ D = \sum_t w_t \sum_l d_{l,t} $$
+        ASCII: D = sum over t of w(t) * sum over l of d(l, t)
+
+        d: load (MW); w: hours the row stands for (``snapshots.generators``, 1 when not stated, h); l: load; t: row.
 
     Falls back to static ``loads.p_set`` × modelled hours when there is no load
     time-series. ``None`` when no load data is present.
@@ -150,14 +156,22 @@ def _total_demand_mwh(model: dict[str, Any]) -> float | None:
     lps = model.get("loads-p_set")
     if isinstance(lps, list) and lps:
         total = 0.0
-        for row in lps:
+        snaps = model.get("snapshots")
+        hours = [r.get("generators") if isinstance(r, dict) else None for r in snaps] if isinstance(snaps, list) else []
+        if len(hours) != len(lps):
+            hours = [None] * len(lps)
+        for row, stated in zip(lps, hours, strict=True):
             if not isinstance(row, dict):
                 continue
+            try:
+                weight = 1.0 if stated in (None, "") else float(stated)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                weight = 1.0
             for key, value in row.items():
                 if key in ("snapshot", "period", "name", "datetime"):
                     continue
                 try:
-                    total += float(value)
+                    total += float(value) * weight
                 except (TypeError, ValueError):
                     continue
         return total
@@ -187,6 +201,10 @@ def _scenario_year(model: dict[str, Any], snapshot_start: int) -> int | None:
 def _nonstandard_tags(scenario: dict[str, Any], options: dict[str, Any], result: dict[str, Any]) -> list[str]:
     """Short chips for any non-default / notable run settings."""
     tags: list[str] = []
+    if options.get("chainStage"):
+        tags.append("MT plan")
+    if options.get("chainRun"):
+        tags.append("ST on an MT plan")
     cp = scenario.get("carbonPrice")
     if isinstance(cp, (int, float)) and cp:
         tags.append(f"carbon {cp:g}")
@@ -323,7 +341,7 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         # snapshot year, the effective resolution (hours/snapshot), rolling
         # batch count, total annual demand, and any non-standard settings.
         "scenarioYear": _scenario_year(model, options.get("snapshotStart") or 0),
-        "resolutionHours": options.get("snapshotWeight"),
+        "resolutionHours": (options.get("chainStage") or {}).get("stepHours") or options.get("snapshotWeight"),
         "windowCount": rolling_meta.get("windowCount") if rolling_meta else None,
         "totalDemandMwh": _total_demand_mwh(model),
         "tags": _nonstandard_tags(scenario, options, result),

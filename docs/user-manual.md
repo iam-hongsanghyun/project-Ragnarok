@@ -584,6 +584,13 @@ project. Three settings decide the MT run: its time step, unit commitment (*off*
 that gets a plan. All capacities must be fixed, and maintenance entered. The usual order is *Make plans*, *Apply all*,
 then a run with rolling horizon on.
 
+*Run chain*, at the top of the tab, does this in one go: MT, then a rolling run (ST) on the plans MT made. It is one job in
+the Queue, which shows the stage it is in, and leaves two results in History. The plans stay in the run; those of the project
+do not change. The table chooses what MT passes to ST (yearly limits, storage levels) and, where you want something other
+than the settings of the tab, its method and band. *ST windows* are fixed hours or calendar months with a look-ahead, or
+those of the rolling run settings. *Check* says whether the chain can run and with which settings, without running it. Use
+*Make plans* instead when you want to look at the plans, or change them, before they are used.
+
 ### 5.2 Policy group
 
 #### Carbon price

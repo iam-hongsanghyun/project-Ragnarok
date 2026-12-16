@@ -917,6 +917,20 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 | Tests | `test_chain_stages.py`: models A and B by hand (prices 20 and 30), floors and exact limits with their sign, then a rolling run on the plan |
 | Not built | `full` commitment, and the plan of a run whose capacities are still free |
 
+**Step a2-2: MT and ST in one run (done)**
+
+| | |
+|---|---|
+| Files | `backend/app/chain/definition.py` (schema and check), `backend/app/chain/runner.py` (MT, then ST), `main.py` (one branch in `_solve_worker`), `solve_progress.py` (`part`), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
+| Work | One queue item with `options.chainRun`, and both solves in its one worker process. So cancel, restart and rerun work as for any run, and no status `waiting` is needed yet. Several ST runs side by side (step c2) will need separate items |
+| Definition | `_app_state` key `ragnarok:chain:definition`: one `dispatch` and one `rolling` stage, links for `yearly_limits` and `storage_level`. ST settings are `window` (`hours`, `month`), `windowHours`, `overlapHours`, `lookaheadDays`, the fields of the run's own rolling settings; blank = those settings. MT settings stay in `ragnarok:chain:settings`. No number is stated twice |
+| Plans | In the ST run's copy of the model. The project's sheet does not change |
+| Failure | The message names the stage (`MT: ...`, `ST: ...`). When ST fails, the MT run stays in History |
+| Tests | `test_chain_run.py`: models A and B cost the same in one run as with MT, *Apply* and a rolling run; one test per refused definition |
+
+The table below is the first plan of step a2. What it says about child entries, the status `waiting`, templates and the
+report is not built.
+
 **Step a2: the definition, and MT to ST**
 
 | | |

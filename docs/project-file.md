@@ -286,6 +286,12 @@ Settings for every plan that states no method or band of its own are in `_app_st
 The rows can be typed, or made by an MT run (*Make plans* on the Chain tab, MCP `build_chain_paths`). That run keeps its
 plans in `result.chainPlan`; *Apply* (MCP `apply_chain_paths`) writes them here.
 
+*Run chain* (MCP `submit_chain`, run option `options.chainRun`) makes plans and follows them in one run, without writing them
+here. A plan of this sheet that MT also makes gets the new points in that run and keeps its method and band; other plans of the
+sheet act as in any rolling run. What passes from MT to ST, and the ST windows, are in `_app_state` under
+`ragnarok:chain:definition` (schema: `docs/optimisation-chain.md` §3.3, stage kinds `dispatch` and `rolling`). Without it the
+standard chain is used: both quantities, and the project's own settings.
+
 The limit's own total stays hard with every method. The run notes say how far the run left each plan.
 
 ## 9. The template

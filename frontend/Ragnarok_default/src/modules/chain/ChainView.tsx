@@ -5,6 +5,9 @@
  * A plan is typed in, or made by an MT run: one coarse solve of the whole run window, an ordinary job of the queue. What
  * it made is shown first and reaches the project only with Apply.
  *
+ * "Run chain" does both at once: MT, then a rolling run (ST) on its plans, as one job. What passes and the ST windows are
+ * the chain definition, a project setting too (`CHAIN_DEFINITION_KEY`).
+ *
  * Plans are rows of the workbook sheet `RAGNAROK_ChainPaths`, edited through the backend so that the screen and the MCP
  * tools share one check. Settings are a project setting (`CHAIN_SETTINGS_KEY` in localStorage, saved in `_app_state`);
  * their labels, units, bounds and measured effects come from the backend.
@@ -13,10 +16,11 @@ import React from 'react';
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
-  applyMadePlan, buildChainPaths, CHAIN_SETTINGS_KEY, deleteChainPath, getChainPaths, getMadePlan, pointsToText, setChainPath, textToPoints,
-  type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, deleteChainPath, getChainPaths, getMadePlan, pointsToText, previewChain,
+  runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainDefinition, type ChainLink, type ChainPreview, type StSettings, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
+import { progressLabel } from 'lib/utils/runProgress';
 import './chain.css';
 
 const KIND_LABELS: Record<PathKind, string> = { yearly_limits: 'Yearly limit', storage_level: 'Storage level' };
@@ -257,6 +261,134 @@ function MtPlan({ specs, stated, jobs, busy, onSetting, onBuild, onApply }: {
   );
 }
 
+const ST_FIELDS: Record<'hours' | 'month', { key: 'windowHours' | 'overlapHours' | 'lookaheadDays'; label: string; min: number }[]> = {
+  hours: [{ key: 'windowHours', label: 'Window (h)', min: 1 }, { key: 'overlapHours', label: 'Look-ahead (h)', min: 0 }],
+  month: [{ key: 'lookaheadDays', label: 'Look-ahead (days)', min: 0 }],
+};
+
+function ChainRun({ methods, band, method, jobs, busy, onCheck, onRun }: {
+  methods: string[];
+  /** The module settings a link without its own method or band uses. */
+  band: string;
+  method: string;
+  jobs: QueueJob[];
+  busy: boolean;
+  onCheck: (definition: ChainDefinition) => Promise<ChainPreview | null>;
+  /** Queue the run; resolves to its job id, or null when it could not be queued. */
+  onRun: (definition: ChainDefinition) => Promise<string | null>;
+}) {
+  const [saved, setSaved] = usePersistedState<ChainDefinition>(CHAIN_DEFINITION_KEY, STANDARD_CHAIN);
+  const definition = Array.isArray(saved?.stages) && Array.isArray(saved?.links) ? saved : STANDARD_CHAIN;
+  const [jobId, setJobId] = React.useState<string | null>(null);
+  const [preview, setPreview] = React.useState<ChainPreview | null>(null);
+  const job = jobs.find((j) => j.id === jobId);
+  const running = !!jobId && (!job || ACTIVE.includes(job.status));
+
+  const save = (next: ChainDefinition) => { setPreview(null); setSaved(next); };
+  const st = definition.stages.find((s) => s.kind === 'rolling')?.settings ?? {};
+  const setSt = (settings: StSettings) => save({ ...definition, stages: definition.stages.map((s) => (s.kind === 'rolling' ? { ...s, settings } : s)) });
+  const setWindow = (window: string) => setSt(window ? { window: window as StSettings['window'] } : {});
+  const setField = (key: keyof StSettings, value: number | null) => {
+    const { [key]: _old, ...rest } = st;
+    setSt(value === null ? rest : { ...rest, [key]: value });
+  };
+  const linkOf = (quantity: PathKind) => definition.links.find((l) => l.quantity === quantity);
+  const setLink = (quantity: PathKind, link: ChainLink | null) => save({
+    ...definition, links: [...definition.links.filter((l) => l.quantity !== quantity), ...(link ? [link] : [])],
+  });
+  const [mtId, stId] = ['dispatch', 'rolling'].map((kind) => definition.stages.find((s) => s.kind === kind)?.id ?? '');
+  const status = !job ? 'Queued.' : job.progress ? `${progressLabel(job.progress)}.` : `The run is ${job.status}.`;
+
+  return (
+    <section className="chain-section">
+      <div className="chain-row">
+        <h4>Run MT, then ST</h4>
+        <button type="button" className="primary-button sm" disabled={busy || running || !definition.links.length}
+          onClick={() => { setPreview(null); void onRun(definition).then((id) => { if (id) setJobId(id); }); }}>Run chain</button>
+        <button type="button" className="ghost-button sm" disabled={busy || !definition.links.length}
+          onClick={() => void onCheck(definition).then(setPreview)}>Check</button>
+        {running && <span className="chain-muted" role="status">{status}</span>}
+        {job?.status === 'done' && <span role="status">Finished. The result is {job.runName ?? 'the newest run'} in History, next to its MT run.</span>}
+      </div>
+      <p className="chain-note">
+        One run in two steps. MT solves the whole run window on coarse time steps and makes the plans; ST then solves it in
+        windows and follows them. The plans stay in the run: the plans of the project do not change. MT uses the settings
+        under "Make plans with an MT run"; everything else comes from the run settings of the Run button.
+      </p>
+      {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
+      {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
+      <table className="chain-table">
+        <thead><tr><th>MT passes to ST</th><th>Method</th><th>Band</th></tr></thead>
+        <tbody>
+          {(Object.keys(KIND_LABELS) as PathKind[]).map((quantity) => {
+            const link = linkOf(quantity);
+            return (
+              <tr key={quantity}>
+                <td>
+                  <label>
+                    <input type="checkbox" checked={!!link}
+                      onChange={(e) => setLink(quantity, e.target.checked ? { from: mtId, to: stId, quantity } : null)} />{' '}
+                    {KIND_LABELS[quantity]}s
+                  </label>
+                </td>
+                <td>
+                  {link
+                    ? (
+                      <select aria-label={`Chain method: ${KIND_LABELS[quantity]}`} value={link.method ?? ''}
+                        onChange={(e) => {
+                          const { method: _m, band: _b, ...rest } = link;
+                          setLink(quantity, e.target.value ? { ...rest, method: e.target.value } : rest);
+                        }}>
+                        <option value="">As the setting ({method})</option>
+                        {methods.map((m) => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    )
+                    : <span className="chain-muted">does not pass</span>}
+                </td>
+                <td>
+                  {link && (link.method ?? method) === 'target' && (
+                    <NumberField label={`Chain band: ${KIND_LABELS[quantity]}`} value={link.band ?? null} bounds={{ min: 0, below: 1 }} placeholder={`${band} (setting)`}
+                      onCommit={(v) => {
+                        const { band: _b, ...rest } = link;
+                        setLink(quantity, v === null ? rest : { ...rest, band: v });
+                      }} />
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!definition.links.length && <p className="chain-warning" role="status">Nothing passes from MT to ST. Choose at least one.</p>}
+      <div className="chain-row">
+        <label className="chain-field">
+          <span>ST windows</span>
+          <select aria-label="ST windows" value={st.window ?? ''} onChange={(e) => setWindow(e.target.value)}>
+            <option value="">As the rolling run settings</option>
+            <option value="hours">Fixed hours</option>
+            <option value="month">Calendar months</option>
+          </select>
+        </label>
+        {st.window && ST_FIELDS[st.window].map((f) => (
+          <label key={f.key} className="chain-field">
+            <span>{f.label}</span>
+            <NumberField label={f.label} value={st[f.key] ?? null} bounds={{ min: f.min, below: null }} placeholder="run setting" onCommit={(v) => setField(f.key, v)} />
+          </label>
+        ))}
+      </div>
+      {preview && !preview.canRun && <p className="chain-error" role="alert">It cannot run: {preview.problem}</p>}
+      {preview?.canRun && preview.mt && preview.st && (
+        <p className="chain-note" role="status">
+          It can run. MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}. ST: {preview.st.window === 'month'
+            ? `one window per month, ${preview.st.lookaheadDays ?? 0} days look-ahead`
+            : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
+          The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
+        </p>
+      )}
+    </section>
+  );
+}
+
 const shortNumber = (n: number) => String(Number(n.toPrecision(6)));
 const priceText = (p: ChainPath) => {
   const [low, high] = [shortNumber(p.minPrice), shortNumber(p.maxPrice)];
@@ -315,6 +447,23 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
     });
     return id;
   };
+  const queueChain = async (definition: ChainDefinition): Promise<string | null> => {
+    let id: string | null = null;
+    await run(async () => {
+      await onSessionSync();
+      id = (await runChain(buildRunBody(), definition, stated)).id;
+      onQueued();
+    });
+    return id;
+  };
+  const checkChain = async (definition: ChainDefinition): Promise<ChainPreview | null> => {
+    let preview: ChainPreview | null = null;
+    await run(async () => {
+      await onSessionSync();
+      preview = await previewChain(buildRunBody(), definition, stated);
+    });
+    return preview;
+  };
   const setSetting = (key: string, value: SettingValue | null) => {
     const { [key]: _old, ...rest } = stated;
     setSaved(value === null ? rest : { ...rest, [key]: value });
@@ -345,11 +494,13 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
         {warning && <p className="chain-warning" role="status">{warning}</p>}
         {info?.problem && <p className="chain-error" role="alert">The plans cannot be read, and a run would stop: {info.problem}</p>}
         {info && info.paths.length > 0 && !info.rolling && (
-          <p className="chain-warning" role="status">Rolling horizon is off in the saved run settings. Plans act only in a rolling run.</p>
+          <p className="chain-warning" role="status">Rolling horizon is off in the saved run settings. Plans act only in a rolling run. Run chain switches it on for its own run.</p>
         )}
 
         {info && (
           <>
+            <ChainRun methods={info.methods} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />
+
             <section className="chain-section">
               <div className="chain-row">
                 <h4>Plans</h4>

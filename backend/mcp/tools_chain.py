@@ -8,6 +8,9 @@ Thin wrappers over ``/api/chain/*``; nothing here imports ``backend.app``.
 * ``build_chain_paths``  - SOLVE: an MT run, the year solved once on coarse blocks, which makes plans for every limit and long storage.
 * ``get_built_chain_paths`` - read-only: the plans an MT run made, before they are in the project.
 * ``apply_chain_paths``  - WRITE: put those plans into the project.
+* ``get_chain_definition`` / ``set_chain_definition`` - the stages of an MT-to-ST run and what passes between them.
+* ``preview_chain``      - read-only: can it run, and with which settings.
+* ``submit_chain``       - SOLVE: MT and ST as one queue item.
 """
 from __future__ import annotations
 
@@ -115,6 +118,45 @@ async def apply_chain_paths(run: str, names: list[str] | None = None, confirm: b
     return await _post("/api/chain/plan/apply", body)
 
 
+@mcp.tool(annotations=_RO, description=(
+    "The chain of this project: the MT stage (coarse solve of the year), the ST stage (rolling run) with its window settings, and the links "
+    "that say what passes from MT to ST (yearly_limits, storage_level) and how. Run it with submit_chain."))
+async def get_chain_definition() -> Any:
+    client = get_client()
+    return await client._get("/api/chain/definition", {"session_id": client.session_id})
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Store the chain of this project: {version: 1, stages: [{id: 'mt', kind: 'dispatch'}, {id: 'st', kind: 'rolling', settings: {window: hours | "
+    "month, windowHours, overlapHours, lookaheadDays}}], links: [{from: 'mt', to: 'st', quantity: yearly_limits | storage_level, method: target | "
+    "hard | price, band}]}. A part left out uses the project's rolling settings and chain settings; a quantity without a link does not pass. MT's "
+    "own settings are in set_chain_settings. null returns to the standard chain. Read it first with get_chain_definition."))
+async def set_chain_definition(definition: dict[str, Any] | None, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Store the chain definition in the project.", definition or "the standard chain")
+    return await _post("/api/chain/definition", {"definition": definition})
+
+
+@mcp.tool(annotations=_RO, description=(
+    "Check the chain against the loaded model without running it: canRun, the problem if it cannot, and the settings MT and ST would use. "
+    "definition: try one that is not stored."))
+async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> Any:
+    return await _post("/api/chain/preview", {"definition": definition, "scenario": scenario or {}, "options": options or {}})
+
+
+@mcp.tool(annotations=_SUBMIT, description=(
+    "Run MT and ST as one queue item: MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. Both results "
+    "are stored runs; the project's own plans do not change. Returns the ST run. definition: use one that is not stored. Stop it with "
+    "cancel_solve. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
+async def submit_chain(
+    definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
+    wait: bool = True, timeout_s: int = 600, confirm: bool = False,
+) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview("Run MT and ST as one (minutes of compute).", await preview_chain(definition, scenario, options))
+    return await submit_solve(scenario=scenario, options={**(options or {}), "chainRun": definition or True}, wait=wait, timeout_s=timeout_s, confirm=True)
+
+
 declare_areas({
     "get_chain_paths": "time_ops",
     "set_chain_path": "time_ops",
@@ -123,4 +165,8 @@ declare_areas({
     "build_chain_paths": "time_ops",
     "get_built_chain_paths": "time_ops",
     "apply_chain_paths": "time_ops",
+    "get_chain_definition": "time_ops",
+    "set_chain_definition": "time_ops",
+    "preview_chain": "time_ops",
+    "submit_chain": "time_ops",
 })

@@ -334,7 +334,11 @@ AREAS: dict[str, Area] = {
                     ),
                 ),
                 (
-                    "plan the year coarsely, then run it in rolling windows (MT to ST)",
+                    "plan the year coarsely and run it in rolling windows in one go (MT to ST)",
+                    ("get_chain_definition", "set_chain_definition", "preview_chain", "submit_chain(confirm=true)"),
+                ),
+                (
+                    "make the plans with MT, look at them, then run the windows",
                     ("set_chain_settings", "build_chain_paths(confirm=true)", "apply_chain_paths(confirm=true)", "set_run_settings", "submit_solve(confirm=true)"),
                 ),
                 (

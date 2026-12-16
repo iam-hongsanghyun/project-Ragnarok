@@ -66,6 +66,11 @@ class ProgressReporter:
         self._state["stage"] = stage
         self._write()
 
+    def part(self, name: str) -> None:
+        """Enter part ``name`` of the run."""
+        self._state = {"stage": STAGE_BUILDING, "solveIndex": 0, "solveCount": None, "part": name}
+        self._write()
+
     def set_solve_count(self, count: int) -> None:
         """The number of problems this run solves one after another (rolling-horizon windows)."""
         self._state["solveCount"] = int(count)
@@ -104,6 +109,12 @@ def activate(job_dir: Path | None) -> None:
     """Report this process's solve into ``job_dir`` (``None`` switches reporting off)."""
     global _active
     _active = ProgressReporter(job_dir) if job_dir is not None else None
+
+
+def part(name: str) -> None:
+    """Start part ``name`` of a run that solves several problems of its own (MT, then ST): its progress counts from zero."""
+    if _active is not None:
+        _active.part(name)
 
 
 def stage(name: str) -> None:
@@ -244,7 +255,7 @@ def read_progress(job_dir: Path, now: float | None = None) -> dict[str, Any] | N
 
     Keys: ``phase`` (``building``, ``solving``, ``crossover``, ``results``), ``method``, ``iteration``, ``error``,
     ``gap``, ``fraction`` (0..1, only where it means something), ``solveIndex`` / ``solveCount`` (rolling windows) and
-    ``remainingSeconds`` (rolling windows only).
+    ``remainingSeconds`` (rolling windows only); ``part`` (``MT``, ``ST``) in a run of several parts.
     """
     try:
         state = json.loads((job_dir / PROGRESS_FILE).read_text(encoding="utf-8"))
@@ -252,6 +263,8 @@ def read_progress(job_dir: Path, now: float | None = None) -> dict[str, Any] | N
         phase = str(state["stage"])
         index, count = int(state.get("solveIndex") or 0), state.get("solveCount")
         out: dict[str, Any] = {"phase": phase, "solveIndex": index or None, "solveCount": count}
+        if state.get("part"):
+            out["part"] = state["part"]
         if phase != STAGE_SOLVING:
             return out
         log = parse_solver_log(_log_tail(job_dir / SOLVER_LOG_FILE, float(state.get("solveStartedAt") or 0.0)))
