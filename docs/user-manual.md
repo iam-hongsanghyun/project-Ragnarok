@@ -610,6 +610,12 @@ investment cost (it is not in the cost of MT and ST), the cost of the whole chai
 possible cost. *Apply capacities* writes the values into the project as fixed ones. Iterative transmission expansion and multi-year
 investment do not work in a chain.
 
+*A reliability target in a chain.* Switch on *Build to a reliability target* under *Run the chain*. PASA then draws outages on the capacities LT
+chose and counts the hours per year without enough power (LOLE). Above the target, LT is solved again and must build more firm capacity, until
+the target is met or the most LT runs are used. The results show LOLE, the missing MW and the investment of every pass, and whether the target is
+met. An extendable row that stands for several units needs `outage_unit_mw`: without it the row fails as one block, and building more of it does
+not lower LOLE. PASA sees the electric system as one bus, and does not count reservoir inflow.
+
 *Forced outages in a chain.* Switch them on under *Run the chain*. *Average* makes every unit smaller by its outage rate, all the time. *Samples* lets units
 fail at drawn times and solves ST once per sample, one after the other, so ten samples take ten times as long. The results then show mean, standard error,
 lowest and highest of cost, load shed, emissions and price. History keeps the sample with cost nearest the mean; its outages are in its sheet

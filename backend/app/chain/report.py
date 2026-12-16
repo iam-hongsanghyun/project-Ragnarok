@@ -14,6 +14,9 @@ the best possible cost :math:`C^*` (docs/optimisation-chain.md §2.3), and the c
 $$ d = 100\,\frac{I_{LT} + C_{ST} - C_{LT}}{\lvert C_{LT} \rvert} $$
 ASCII: d = 100 * (I_LT + C_ST - C_LT) / |C_LT|
 
+With a reliability target, LT also holds the firm capacity PASA asked for and the maintenance dates of the pass before. The best possible cost is then
+that of the problem with the same requirement and dates.
+
 With outage samples, :math:`C_{ST}` is the mean over them. LT has the average loss, so the bound then holds for the expected cost, which that mean estimates.
 
 :math:`I_{LT}`: investment and fixed cost of the assets LT sized, part of :math:`C_{LT}` and not of :math:`C_{ST}` (currency, run window).
@@ -106,10 +109,12 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
             f"ST has no solution in outage sample {', '.join(map(str, drawn['failed']))} of {len(drawn['samples'])}, so there is no mean and no range. "
             "Switch load shedding on: a sample then shows what is missing, and its cost."
         )
-    for u in (drawn or {}).get("large") or []:
+    large = {u["name"]: u for found in (drawn, chain.get("adequacy")) for u in (found or {}).get("large") or []}
+    for u in large.values():
         warnings.append(
             f"{u['name']} fails as one unit of {u['mw']:,.6g} MW, {u['percent']:.3g} % of peak load. If it stands for several units, give the size of "
             "one in the column outage_unit_mw."
+            + ("" if (chain.get("adequacy") or {}).get("met", True) else " Until then, building more of it cannot bring LOLE below its own outages.")
         )
     if stopped:
         warnings.append(
@@ -123,6 +128,7 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
             "Load is shed on the capacities LT chose. LT does not see peaks shorter than its time step, rolling windows, or maintenance without dates. "
             "Use a shorter time step of the LT run, or give maintenance its dates before the run."
         )
+    warnings += _missed(chain.get("adequacy"))
     if mt is None:
         warnings.append("The MT run of this chain is no longer in History, so there is nothing to compare with.")
     elif not failed and shed > mt["shedMwh"] + figures.NOISE * shed:
@@ -144,9 +150,22 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
         "currency": options.get("currencySymbol") or "", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
-        "gapPercent": gap, "plans": follow, "lt": sized, "maintenance": chain.get("maintenance"), "outages": drawn, "warnings": warnings, "canRerun": mt is not None,
+        "gapPercent": gap, "plans": follow, "lt": sized, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn, "warnings": warnings, "canRerun": mt is not None,
         "thresholds": {"gapWarnPct": settings.gap_warn_pct, "planWarnPct": settings.plan_warn_pct},
     }
+
+
+def _missed(adequacy: dict[str, Any] | None) -> list[str]:
+    """Why the LOLE target is not met, when it is not."""
+    if not adequacy or adequacy["met"]:
+        return []
+    short = adequacy["passes"][adequacy["used"] - 1]["shortfallMw"]
+    why = {
+        "tolerance": "That is below the tolerance (toleranceMw, tolerancePct), so the loop ended.",
+        "fixed": "No asset is extendable, so LT could not build more.",
+        "rounds": f"LT was solved again {len(adequacy['passes']) - 1} time(s), the most that maxRounds allows; the pass with the lowest LOLE was used.",
+    }[adequacy["status"]]
+    return [f"The reliability target is not met: LOLE is {adequacy['lole']:g} h/yr, the target {adequacy['target']:g} h/yr, and {short:,.6g} MW of firm capacity are missing. {why}"]
 
 
 def _outages(chain: dict[str, Any]) -> dict[str, Any] | None:

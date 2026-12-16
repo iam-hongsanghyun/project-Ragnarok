@@ -68,8 +68,13 @@ def _number(value: Any, default: float) -> float:
     return default if math.isnan(out) else out
 
 
-def _capacity(n: Any, component: str, name: str, electric: set[str]) -> float:
-    """MW the unit adds to the electric buses at full output: 0 for an interconnector or an electrolyser."""
+def electric_buses(n: Any) -> set[str]:
+    """Buses of the electric system, by carrier; every bus when none has such a carrier."""
+    return {str(b) for b, c in n.buses["carrier"].items() if str(c).strip().lower() in _ELECTRIC} or set(map(str, n.buses.index))
+
+
+def electric_share(n: Any, component: str, name: str, electric: set[str]) -> float:
+    """MW a unit adds to the electric buses at full output, per MW of capacity: 0 for an interconnector or an electrolyser."""
     row = n.components[component].static.loc[name]
     if component == "generators":
         net = 1.0 if row["bus"] in electric else 0.0
@@ -80,7 +85,12 @@ def _capacity(n: Any, component: str, name: str, electric: set[str]) -> float:
             _number(row.get(f"rate{c[3:]}"), 0.0) for c in row.index
             if c.startswith("bus") and c[3:].isdigit() and row[c] in electric
         )
-    return max(0.0, net) * float(row["p_nom"])
+    return max(0.0, net)
+
+
+def _capacity(n: Any, component: str, name: str, electric: set[str]) -> float:
+    """MW the unit adds to the electric buses at full output."""
+    return electric_share(n, component, name, electric) * float(n.components[component].static.at[name, "p_nom"])
 
 
 def _longest_zero(values: np.ndarray, hours: np.ndarray) -> float:
@@ -108,7 +118,7 @@ class _System:
         hours = np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
         self.days = pd.date_range(n.snapshots[0].normalize(), (end[-1] - pd.Timedelta(seconds=1)).normalize(), freq="D")
         day = (n.snapshots.normalize() - self.days[0]) // _DAY
-        electric = {str(b) for b, c in n.buses["carrier"].items() if str(c).strip().lower() in _ELECTRIC} or set(map(str, n.buses.index))
+        electric = electric_buses(n)
 
         def daily(values: np.ndarray) -> np.ndarray:
             """Highest value of each day; a day without its own snapshot has the value of the last one before it."""

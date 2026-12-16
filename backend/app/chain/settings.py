@@ -31,7 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "loop": LT builds until PASA measures the target
     whole: bool = False  # only whole numbers
 
 
@@ -100,6 +100,23 @@ SPECS: tuple[Spec, ...] = (
          "Used where the column mean_time_to_repair is blank.", low=0.25, group="outages"),
     Spec("largeUnitWarnPct", "large_unit_warn_pct", "% of peak load", "Warn when one unit is larger than",
          "A row that stands for several units must not fail as one. The column outage_unit_mw gives the size of one unit (MW).", group="outages"),
+    Spec("adequacyLoop", "adequacy_loop", "", "Build to a reliability target",
+         "off: LT builds the cheapest mix, and nothing checks whether it is enough when units fail. on: PASA draws outages on the capacities LT chose and "
+         "measures the hours per year without enough power (LOLE). Above the target, LT is solved again and must build more firm capacity.",
+         choices=("off", "on"), group="loop"),
+    Spec("loleTarget", "lole_target", "h per year", "Reliability target (LOLE)",
+         "Hours per year in which load may exceed the available power, on average over the outage samples. Lower = more capacity.", high=8760.0, group="loop"),
+    Spec("loleSamples", "lole_samples", "samples", "Outage samples of PASA",
+         "Samples on which LOLE is measured. No dispatch is solved for them. More samples narrow the standard error.", low=1.0, group="loop", whole=True),
+    Spec("loleSeed", "lole_seed", "", "Random seed of these samples",
+         "The same seed gives the same outages in every pass. Another seed shows how far the result depends on the draw.", group="loop", whole=True),
+    Spec("maxRounds", "max_rounds", "LT runs", "Most times LT is solved again",
+         "After that the chain goes on with the pass that has the lowest LOLE, and the results say that the target is not met. 0: only measure.",
+         group="loop", whole=True),
+    Spec("toleranceMw", "tolerance_mw", "MW", "Missing firm capacity that is close enough",
+         "The loop also ends when less than this is missing. The larger of this and the next setting counts.", group="loop"),
+    Spec("tolerancePct", "tolerance_pct", "% of peak load", "The same, as a share of peak load",
+         "The loop also ends when less than this share of the peak load is missing.", high=100.0, group="loop"),
 )
 BY_KEY = {s.key: s for s in SPECS}
 

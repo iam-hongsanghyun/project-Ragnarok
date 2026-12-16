@@ -256,6 +256,30 @@ describe('forced outages', () => {
   });
 });
 
+describe('a reliability target', () => {
+  const number = (key: string, startingValue: number, label: string, group: 'loop' | 'outages' = 'loop'): api.ChainSetting => ({ ...band, key, label, value: startingValue, startingValue, effect: '', min: 0, below: null, group });
+  const specs = [{ ...method, key: 'outages', label: 'Forced outages in Run chain', startingValue: 'off', choices: ['off', 'average', 'samples'], group: 'outages' as const },
+    number('defaultOutageRate', 0.05, 'Default rate', 'outages'),
+    { ...method, key: 'adequacyLoop', label: 'Build to a target', startingValue: 'off', choices: ['off', 'on'], group: 'loop' as const }, number('loleTarget', 3, 'Target')];
+
+  it('is a switch that shows its settings and the outage rates once, and runs with them', async () => {
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, ...specs] }));
+    mocked.runChain.mockResolvedValue({ id: 'c1', position: 1 });
+    const root = await show();
+    const box = () => field(root, 'Build to a reliability target');
+    expect([box()?.checked, field(root, 'Target')]).toEqual([false, null]);
+    await click(box());
+    expect([!!field(root, 'Target'), !!field(root, 'Default rate')]).toEqual([true, true]);
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Forced outages"]'), 'average');
+    expect(root.querySelectorAll('[aria-label="Default rate"]').length).toBe(1);
+    await enter(field(root, 'Target'), '8');
+    await click(button(root, 'Run chain'));
+    expect(mocked.runChain).toHaveBeenLastCalledWith(body, api.STANDARD_CHAIN, { outages: 'average', adequacyLoop: 'on', loleTarget: 8 });
+    await click(box());
+    expect(stored()).toEqual({ outages: 'average', loleTarget: 8 });
+  });
+});
+
 describe('results of a chain', () => {
   const gap: api.ChainSetting = { ...band, key: 'gapWarnPct', label: 'Warn at a cost difference', value: 2, startingValue: 2, unit: '%', effect: '', below: null, group: 'report' };
   const row = (run: string, about: string): api.ChainRunRow => ({ run, label: run, savedAt: null, chain: 'c', mtRun: 'mt-1', about });
@@ -330,6 +354,17 @@ describe('results of a chain', () => {
     const again = await show();
     expect(again.textContent).toContain('1: no solution in window 3');
     expect(again.textContent).not.toContain('Standard error');
+  });
+
+  it('shows every pass of LT and PASA and whether the target is met', async () => {
+    const adequacy: api.ChainAdequacy = {
+      status: 'rounds', met: false, target: 3, lole: 5.5, used: 2, samples: 200, seed: 42, peakLoadMw: 1000, credits: [{ component: 'generators', name: 'peaker', credit: 0.95 }],
+      passes: [{ pass: 1, requiredMw: null, firmMw: 900, lole: 812, standardError: 9, shortfallMw: 321, investment: 7 },
+        { pass: 2, requiredMw: 1221, firmMw: 1221, lole: 5.5, standardError: 1, shortfallMw: 12, investment: 8 }],
+    };
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { adequacy }));
+    const root = await show();
+    for (const text of ['LOLE 5.5 h per year, target 3, after 2 pass(es)', 'The target is not met: the most LT runs were used', '2 (used)', '812', '1,221', '321', '0.950']) expect(root.textContent).toContain(text);
   });
 
   it('cannot solve ST again when the MT run is gone', async () => {
