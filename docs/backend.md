@@ -301,7 +301,7 @@ The market is in the project, in two sheets. `RAGNAROK_MarketRules` has a row a 
 rules' names are the pack's. A project without them gets the rows of
 `market_defaults.json` (offer at cost, clear in merit order, 0 to 3000), each with a
 `source` that starts with `assumed`: when mago is chosen in Settings > Solver
-(`POST /api/session/market`), set with `set_run_settings({backend: "mago"})`, or run.
+(`POST /api/session/market`; MCP `ensure_market`), set with `set_run_settings({backend: "mago"})`, or run.
 The engine is the setting `backend` of the project.
 
 Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:

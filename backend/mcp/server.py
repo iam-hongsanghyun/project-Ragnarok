@@ -1953,6 +1953,16 @@ async def set_run_settings(values: dict[str, Any], confirm: bool = False) -> Any
 
 
 @mcp.tool(
+    annotations=_MUT,
+    description="The working project's power market for the mago engine (backend = mago): returns its sheets RAGNAROK_MarketRules (rule, values, source) and RAGNAROK_MarketParameters (name, value, unit, source: price_floor, price_cap, ...). A sheet the project lacks or has empty is first written with assumed values (offer at cost, clear in merit order), their source starting with 'assumed'; rows already there are never changed. Read without writing: get_sheet_page. Change a rule or value: edit_sheet.",
+)
+async def ensure_market(confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Write the market sheets the working project lacks, with assumed values, and return the market.", {})
+    return await get_client().ensure_market()
+
+
+@mcp.tool(
     annotations=_RO,
     description="Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings). Keys include 'project_ragnarok_settings' (Settings, incl. enabledModules), 'ragnarok:session:controls' (run controls: window, carbon price, constraints, the live scenario), 'ragnarok:fe-plugins:configs' and 'ui:be-plugin-cfg:<plugin>' (plugin settings) and each module's own keys. null when no project is loaded.",
 )
@@ -2728,6 +2738,7 @@ declare_areas({
     "get_project_template": "files",
     "get_run_settings": "run",
     "set_run_settings": "run",
+    "ensure_market": "run",
     "export_workbook": "files",
     "import_result": "files",
     "get_server_info": "session",

@@ -459,11 +459,16 @@ AREAS: dict[str, Area] = {
             ("submit_solve", "get_queue", "describe_run_options", "submit_scenario"),
             "solve run optimise queue scenario solver options linear programming mip dispatch capacity expansion "
             "pathway multi-period stochastic rolling horizon sclopf mga lp run settings window carbon price discount load shedding "
+            "mago market rules price cap agent-based 시장 규칙 "
             "period budget monthly limit 실행 최적화 시나리오 솔버 확률론 다기간 롤링 실행설정 윈도우 월별 제약",
             (
                 (
                     "set how the project runs (window, rolling, carbon price, solver)",
                     ("get_run_settings", "set_run_settings", "set_run_settings(confirm=true)", "submit_solve"),
+                ),
+                (
+                    "run a power market on mago instead of the optimisation",
+                    ("ensure_market", "ensure_market(confirm=true)", "edit_sheet", "set_run_settings(confirm=true)", "submit_solve(confirm=true)", "get_study_result"),
                 ),
                 (
                     "solve the working model and read the cost",
