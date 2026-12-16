@@ -77,7 +77,7 @@ async def upload(file: UploadFile = File(...), session_id: str = Query("default"
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         meta = journal.record_external_replace(
             session_id, f"open project file {file.filename or 'project.db'!r}",
-            lambda: sqlite_store.import_file(session_id, src),
+            lambda: sqlite_store.import_file(session_id, src, Path(file.filename or "").name),
         )
     logger.info("Opened project file %s into session %s", file.filename, session_id)
     return {"loaded": True, "meta": meta or {}, "appState": model_store.get_app_state(session_id) or {}}

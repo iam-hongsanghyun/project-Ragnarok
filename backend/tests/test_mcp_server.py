@@ -192,7 +192,7 @@ class FakeClient:
             return {"name": "imported_run", "meta": {"name": "imported_run"}}
         return {"model": {"buses": [{"name": "b1"}]}, "filename": filename}
 
-    async def save_model(self, model) -> dict:
+    async def save_model(self, model, filename: str | None = None) -> dict:
         self.calls.append(("save_model", sorted(model)))
         return {}
 

@@ -412,6 +412,9 @@ def save_model(
         previous = get_app_state(session_id)
         if previous:
             model = {**model, app_state_mod.SHEET: app_state_mod.to_rows(previous)}
+    elif isinstance(model[app_state_mod.SHEET], list):
+        own = app_state_mod.name_controls(app_state_mod.from_rows(model[app_state_mod.SHEET]), filename)
+        model = {**model, app_state_mod.SHEET: app_state_mod.to_rows(own)}
     building = final.with_name(final.name + ".building")
     _discard_db_files(building)
     try:
@@ -1080,8 +1083,11 @@ def validate_file(path: Path) -> dict[str, Any]:
     return meta
 
 
-def import_file(session_id: str, src: Path) -> dict[str, Any]:
-    """Make the project file ``src`` the session's project (validated and upgraded first). Returns the meta."""
+def import_file(session_id: str, src: Path, filename: str = "") -> dict[str, Any]:
+    """Make the project file ``src`` the session's project (validated and upgraded first). Returns the meta.
+
+    ``filename`` names the project when the file itself states no name.
+    """
     if not ss._is_safe_id(session_id):
         raise ValueError(f"Unsafe session id: {session_id!r}")
     final = _db_path(session_id)
@@ -1106,6 +1112,12 @@ def import_file(session_id: str, src: Path) -> dict[str, Any]:
     meta = _raw_meta(session_id)
     if meta is None:
         raise ValueError("the project file could not be opened")
+    if filename and not meta.get("filename"):
+        meta["filename"] = filename
+        with _connect(session_id) as conn:
+            _save_meta(conn, meta, _tables(conn))
+            conn.commit()
+        set_app_state(session_id, app_state_mod.name_controls(get_app_state(session_id) or {}, filename))
     return meta
 
 

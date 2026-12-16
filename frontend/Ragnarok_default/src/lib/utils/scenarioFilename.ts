@@ -28,6 +28,12 @@ export function scenarioFilename(scenario?: string | null, stamp: string = isoSt
   return `${scenarioFileStem(scenario)}_${stamp}.xlsx`;
 }
 
+/** The working file's name once `label` is the active scenario. `loadedLabel` is the scenario that came in with the
+ *  loaded project: that one keeps the project's own name; creating, renaming or switching a scenario mints one. */
+export function filenameForScenario(filename: string, label: string, loadedLabel: string | null): string {
+  return label === loadedLabel || filenameMatchesScenario(filename, label) ? filename : scenarioFilename(label);
+}
+
 /** True when `filename` already carries this scenario's stem (so its creation
  *  stamp should be kept rather than minting a new name). */
 export function filenameMatchesScenario(filename: string, scenario?: string | null): boolean {

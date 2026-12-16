@@ -55,7 +55,7 @@ class FakeClient:
         self.calls.append(("apply_fragment", fragment))
         return {}
 
-    async def save_model(self, model: dict) -> dict:
+    async def save_model(self, model: dict, filename: str | None = None) -> dict:
         self.calls.append(("save_model", sorted(model)))
         return {}
 

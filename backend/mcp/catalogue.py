@@ -819,8 +819,9 @@ def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
 # ── server instructions ────────────────────────────────────────────────────────────────────────────
 _INSTRUCTIONS_HEAD = (
     "Drive a PyPSA power-system model in Ragnarok: introspect the loaded model, import/build data, edit and "
-    "transform sheets, solve, and read results. All tools act on one shared working session, visible live in the "
-    "Ragnarok web UI. Read-only tools are safe to call freely. Mutating tools (imports, edits, transforms, "
+    "transform sheets, solve, and read results. All tools act on one working session (RAGNAROK_SESSION_ID, default 'bifrost'). "
+    "The web UI shows one session at a time, by default another one ('default'): the work here is visible live there "
+    "when the UI is on the same session (Settings -> Sessions, or ?session=<id>). Read-only tools are safe to call freely. Mutating tools (imports, edits, transforms, "
     "solves) may return a PREVIEW first: re-call the same tool with confirm=true to apply. That is the "
     "human-in-the-loop guard, not an error.\n\n"
     "Finding the right tool: call tool_catalogue() for the areas, tool_catalogue(area) for that area's tools "

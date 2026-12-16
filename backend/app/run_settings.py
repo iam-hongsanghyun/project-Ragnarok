@@ -19,9 +19,11 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app import app_state
+
 SHEET = "RAGNAROK_RunSettings"
 SETTINGS_KEY = "project_ragnarok_settings"
-CONTROLS_KEY = "ragnarok:session:controls"
+CONTROLS_KEY = app_state.CONTROLS_KEY
 
 
 @dataclass(frozen=True)

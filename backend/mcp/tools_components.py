@@ -168,7 +168,7 @@ async def import_pypsa_native(
         return {"status": "setting_up", "kind": kind, "source": src.name, "model_changed": False,
                 "retry_after_seconds": exc.retry_after_s, "message": exc.message, "setup": exc.setup}
     if replace:
-        await client.save_model(model)
+        await client.save_model(model, filename=src.name)
     else:
         await client.merge_sheets(model)
     return {"status": "applied", "mode": "replace" if replace else "merge", "kind": kind,

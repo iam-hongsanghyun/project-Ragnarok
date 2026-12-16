@@ -65,7 +65,7 @@ import { previewDetach } from 'lib/api/plants';
 import { exportAndDownloadLp } from 'lib/api/optimise';
 import type { WorkbookFragment } from 'lib/api/databases';
 import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, setCarrierColorOverrides, snapshotMaxFromWorkbook, stringValue } from 'lib/utils/helpers';
-import { filenameMatchesScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
+import { filenameForScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
 import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'lib/results/analytics';
@@ -83,7 +83,7 @@ import { dslToSpecs, parseConstraintDsl } from 'lib/constraints/dsl';
 import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'lib/results/scenarios';
 import { buildRunPayload } from 'features/scenario/buildRunPayload';
 import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrary } from 'lib/results/carbonLibrary';
-import { saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'lib/storage/sessionStore';
+import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'lib/storage/sessionStore';
 import { postSeasonalRating } from 'lib/api/seasonalRating';
 import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'lib/api/temporal';
 import { resampleOffset, strideNotice, workbookResolution } from 'lib/results/resolution';
@@ -1010,6 +1010,9 @@ function AppInner() {
     await acknowledgeCostBasisMigration();
   }, [alertDialog]);
 
+  /** Label of the active scenario that came in with the loaded project (it does not rename the project). */
+  const loadedScenarioLabelRef = useRef<string | null>(null);
+
   const resetForNewModel = useCallback((
     nextModel: WorkbookModel,
     name?: string,
@@ -1182,6 +1185,7 @@ function AppInner() {
       setRollingConfig(fallbackRolling);
       setSamplingConfig(fallbackSampling);
     }
+    loadedScenarioLabelRef.current = activeScenarioToApply?.label?.trim() ?? null;
     setScenarioCatalog(catalogToApply);
     setFilename(builtFilename);
   }, [
@@ -1384,7 +1388,10 @@ function AppInner() {
     clearHistory();
     userLoadedRef.current = true;
     const nextCatalog = readScenarioCatalogFromModel(saved);
-    if (nextCatalog.scenarios.length > 0) setScenarioCatalog(nextCatalog);
+    if (nextCatalog.scenarios.length > 0) {
+      loadedScenarioLabelRef.current = nextCatalog.scenarios.find((s) => s.id === nextCatalog.activeScenarioId)?.label?.trim() ?? null;
+      setScenarioCatalog(nextCatalog);
+    }
     setCustomDsl(readCustomDslFromModel(saved));
     setCarbonLibrary(readCarbonLibraryFromModel(saved));
     await refreshSeriesCounts();
@@ -1415,6 +1422,10 @@ function AppInner() {
   useSessionSync((event) => {
     void (async () => {
       await refreshStaticFromSession();
+      if (event.kind === 'model-replace') { // an import brings its own name
+        const name = (await getSessionMeta().catch(() => null))?.filename;
+        if (name) setFilename(name);
+      }
       const what = event.summary || event.kind || 'the model';
       showToast(`Reloaded — ${event.actor === 'agent' ? 'the agent' : 'another client'} changed ${what}`, 'info');
     })();
@@ -1621,7 +1632,8 @@ function AppInner() {
   }, [queueJobs.length, model]);
 
   const [filename, setFilename] = useState('ragnarok_case.xlsx');
-  // The working-file name ALWAYS tracks the ACTIVE scenario
+  // The working-file name tracks the ACTIVE scenario, except the one a loaded project brings: that keeps the project's name.
+  // Otherwise:
   // (`{scenario}_{ISO-T}.xlsx`) — not just at model load. Creating, renaming or
   // switching the active scenario mints a fresh name; when the current name
   // already carries this scenario's stem it is kept, so the timestamp stays the
@@ -1629,7 +1641,9 @@ function AppInner() {
   useEffect(() => {
     const label = activeScenario?.label?.trim();
     if (!label) return;
-    setFilename((current) => (filenameMatchesScenario(current, label) ? current : scenarioFilename(label)));
+    const loadedLabel = loadedScenarioLabelRef.current;
+    loadedScenarioLabelRef.current = null;
+    setFilename((current) => filenameForScenario(current, label, loadedLabel));
   }, [activeScenario?.label]);
   // The `{scenario, options}` an export carries — built by the SAME pure builder
   // a run uses, from a snapshot of the live controls. The exported workbook's
@@ -1748,7 +1762,8 @@ function AppInner() {
           adoptedAtTickRef.current = staticResyncTickRef.current;
           // The name the project itself was saved under (run controls carried over from another project
           // must not rename it), else the run controls'.
-          const bootName = (await getSessionMeta().catch(() => null))?.filename || controls?.filename || undefined;
+          const bootName = (await getSessionMeta().catch(() => null))?.filename
+            || nameFromControls(controls, DEFAULT_SESSION_ID);
           resetForNewModel(savedModel, bootName, { pushToSession: false });
           // Static rehydrate drops series; learn them from the session meta so
           // the Model tree lists the temporal sheets (paged into the grid on
@@ -1772,7 +1787,9 @@ function AppInner() {
             // a complete answer. resetForNewModel has already opened the window
             // to the new model's full range, so in that case leave it alone.
             const windowIsForThisModel =
-              !sessionFilename || !controls.filename || sessionFilename === controls.filename;
+              sessionFilename && controls.filename
+                ? sessionFilename === controls.filename
+                : (controls.sessionId ?? DEFAULT_SESSION_ID) === DEFAULT_SESSION_ID;
             if (windowIsForThisModel) {
               // The persisted scenario carries EVERY run-mode config (stochastic,
               // SCLOPF, reserve, ramp, MGA, ESS, ...), which the fields below do
@@ -1824,7 +1841,7 @@ function AppInner() {
     if (!sessionRestoredRef.current) return undefined;
     const id = window.setTimeout(() => {
       void saveSessionControls({
-        filename, carbonPrice, carbonPriceSchedule,
+        sessionId: DEFAULT_SESSION_ID, filename, carbonPrice, carbonPriceSchedule,
         snapshotStart, snapshotEnd, snapshotWeight, forceLp, dryRun,
         constraints, rollingConfig, samplingConfig, pathwayConfig,
         scenario: captureCurrentScenario(),
@@ -3330,7 +3347,10 @@ function AppInner() {
         setCustomDsl(readCustomDslFromModel(importedStatic));
         setCarbonLibrary(readCarbonLibraryFromModel(importedStatic));
         const importedCatalog = readScenarioCatalogFromModel(importedStatic);
-        if (importedCatalog.scenarios.length > 0) setScenarioCatalog(importedCatalog);
+        if (importedCatalog.scenarios.length > 0) {
+          loadedScenarioLabelRef.current = importedCatalog.scenarios.find((s) => s.id === importedCatalog.activeScenarioId)?.label?.trim() ?? null;
+          setScenarioCatalog(importedCatalog);
+        }
         // Constraints LAST: this is the run's own record of what it solved, so it
         // wins over the catalog's copy that setScenarioCatalog may imply.
         const importedConstraints = promoted.scenario?.constraints;
