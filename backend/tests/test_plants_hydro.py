@@ -168,6 +168,16 @@ def test_uneven_steps_with_a_travel_time_are_refused_and_fine_without() -> None:
             assert_allclose(series(run_pypsa(model, SCENARIO, {}), "links-p0", "c_lower_turbine"), np.full(8, 36.0), rtol=RTOL, atol=ATOL)
 
 
+def test_travel_time_is_rounded_up_to_whole_steps() -> None:
+    model, _ = _case(3, 5.0)                                                  # 3 h on a 2 h step = 2 steps = 4 h
+    for row in model["snapshots"]:
+        row.update({k: 2.0 for k in ("objective", "stores", "generators")})
+    res = run_pypsa(model, SCENARIO, {})
+    assert_allclose(series(res, "links-p0", "c_lower_turbine"), [18, 18, 36, 36, 36, 36, 36, 36], rtol=RTOL, atol=ATOL)
+    upper = plant_results(bundle(model, res))["plants"][0]["dams"][0]
+    assert_allclose([upper["underWayAtEndM3"], upper["balanceErrorM3"]], [4 * 36_000, 0.0], rtol=1e-6, atol=0.1)
+
+
 def test_no_load_shedding_on_water_buses() -> None:
     model = _tributary()
     res = run_pypsa(model, SCENARIO, {"enableLoadShedding": True})

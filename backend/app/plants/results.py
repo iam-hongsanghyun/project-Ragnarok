@@ -185,7 +185,8 @@ def _cascade(run: _Run, reg: dict[str, Any], include_series: bool) -> dict[str, 
             "maxReleaseM3s": float(released.max(initial=0.0)) / per_m3s,
             "waterValuePerM3": float((water_price * run.w).sum()) / hours / m3 if hours > 0 else 0.0}
         if d.get("downstream"):
-            before = d["releaseBeforeM3s"] * per_m3s * (d["travelTimeH"] if run.period is None else 0.0)
+            delay = float(np.ceil(d["travelTimeH"] / run.row_hours - 1e-9)) * run.row_hours         # PyPSA rounds a delay up to whole steps
+            before = d["releaseBeforeM3s"] * per_m3s * delay
             arrived = _energy(run, -run.col("links-p1", d["river"]))
             entry["underWayAtEndM3"] = None if run.period is not None else (before + _energy(run, released) - arrived) * m3
         if include_series:

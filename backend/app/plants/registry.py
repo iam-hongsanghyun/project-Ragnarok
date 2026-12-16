@@ -299,9 +299,9 @@ def apply_change(model: Model, change: dict[str, Any]) -> Model:
         comp, _, _attr = sheet.partition("-")
         if _attr and comp in removed_components and out[sheet]:
             out[sheet] = [{k: v for k, v in r.items() if k not in removed_components[comp]} for r in out[sheet]]
-        if _attr and not sheet.endswith(fragment_merge.PW_SUFFIX) and out[sheet] and all(set(r) <= {"snapshot", "period"} for r in out[sheet]):
-            if sheet in removed_components:
-                del out[sheet]                                      # the plant owned the last column
+        if sheet in removed_components and _attr and not sheet.endswith(fragment_merge.PW_SUFFIX) and out[sheet] and all(
+                set(r) <= {"snapshot", "period"} for r in out[sheet]):
+            del out[sheet]                                          # the plant owned the last column
     for rel in change.get("release") or []:
         for r in out.get(rel["sheet"], []):
             if str(r.get("name")) == rel["name"]:
