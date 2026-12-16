@@ -296,7 +296,7 @@ def _each_period(
         del solved
     model, options = periods.with_period_column(model, options)
     if not sizes:
-        chosen = {"rows": [], "periods": _stage("Limits of each period", functools.partial(pathway.by_years, model, options))}
+        chosen = {"rows": [], "periods": _stage("Limits of each period", functools.partial(pathway.by_years, model, options, scenario))}
     fixed = capacities.drop_investment_limits(capacities.fix(model, chosen["rows"]))
     chain["periods"] = [{k: v for k, v in g.items() if k in ("period", "weight", "years", "investment", "fixedCost")} for g in chosen["periods"]]
     if left := pathway.plans_left_out(fixed, [g["period"] for g in chosen["periods"]]):

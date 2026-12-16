@@ -261,6 +261,7 @@ there too, as the screen's scenario batch does.
 | `period` | `YYYY-MM` (a month) or `YYYY` (a year); or leave blank and use `start` (inclusive) / `end` (exclusive) |
 | `sense` | `<=` (default), `>=`, `==` |
 | `value` | The period total |
+| `investment_period` | Only for *Run chain* with a pathway: the investment period(s) the row limits, comma separated; blank = every period with snapshots in its dates. One period: the total of the modelled year. Several: one total over all their years, divided between them |
 
 A single solve keeps each limit exactly. A rolling run gives each window what is left of the limit for the period
 hours it sees, so the run never overspends and monthly windows reproduce the single solve. Under rolling the

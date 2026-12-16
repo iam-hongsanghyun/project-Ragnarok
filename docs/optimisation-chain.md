@@ -1201,8 +1201,19 @@ What the text below left open:
 - **Without an LT stage** (U8): nothing is extendable (else refused), the capacities are those of the model, and a limit over all periods is divided
   by years alone, $B_p = B\,y_p / \sum_q y_q$ (ASCII: `B[p] = B * y[p] / sum(y)`), so $L_p$ is the same in every year. `e_sum_max` / `e_sum_min` are divided equally over the periods in
   which the generator exists. A `>=` limit also asks its part of a period in which nothing can meet it. The result says how limits were divided; there is no LT cost to compare with.
-- Refused with a message: the reliability target, `RAGNAROK_PeriodBudgets`, the carrier output cap and floor, and custom constraints of the scenario,
-  because they cannot be divided or LT cannot apply them.
+- **Other limits (U3)**, in `backend/app/constraints/investment_periods.py`. LT applies all of them, and each single year gets its own part. A run note names every
+  part, and every limit that a year does not have.
+  - `RAGNAROK_PeriodBudgets`: a row belongs to the periods whose snapshots lie in its dates; the optional column `investment_period` (one year, or several with
+    commas) narrows them, for periods that share dates. One period: the value is for the modelled year and is passed on as it is. Several: one limit over all
+    their years, divided as above ($L_p = B_p / y_p$). A period in which none of its units exists gets no part.
+  - Carrier output cap and floor: MW in each snapshot, so nothing is divided. With a `period` column a row holds for that period, without one for every period.
+    A period in which no unit of the group exists has no such limit.
+  - Custom constraints that are totals (`carrier_max_gen`, `carrier_min_gen`, `max_load_shed`; DSL lines of `gen`, `emissions` and `load_shed` terms with factors of
+    one sign): a pathway run counts one modelled year of every period, without `years`, so they are divided as `e_sum_max` is: $\sum_p L_p = B$ (ASCII:
+    `sum(L[p]) = B`), without LT in equal parts. The parts are in the year's option `chainYearLimits`.
+  - Custom limits on capacity: LT applies them, and the capacities of the years are fixed. Without LT they do nothing, and the note says so.
+- Refused with a message: the reliability target, and custom constraints that are no plain total (CO2 intensity, shares, capacity factors, DSL lines that subtract terms),
+  by name. LT keeps them over all periods together, so a year has no limit of its own. With one period nothing is divided and they are allowed.
 - The project's own plans (`RAGNAROK_ChainPaths`): the optional column `period` names the investment period of a plan, and that period's single year gets
   it, as in a chain of one year (MT's points go over a plan of the same name). `time` holds the dates of the period's own snapshots, `value` the use in
   one year. Plans without a period, or of a period not in the pathway, are left out; a run note names them. Applying the plans of one period's MT run

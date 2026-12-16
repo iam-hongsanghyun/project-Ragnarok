@@ -24,6 +24,8 @@ Sheet columns (one row per budget):
 ``end``        end of the period (exclusive); blank = end of the run
 ``sense``      ``<=`` (default), ``>=`` or ``==``
 ``value``      the period TOTAL: MWh for ``energy`` and ``dispatch``, tCO2 for ``emissions``
+``investment_period`` a chain over investment periods only: the period(s) the row limits, comma separated; blank = every
+               period with snapshots in its dates (:mod:`.investment_periods`)
 =============  ===================================================================================
 
 Algorithm:
@@ -49,7 +51,8 @@ Algorithm:
     A limit that has a plan in ``RAGNAROK_ChainPaths`` follows it instead of the hour share, with the same running total
     ``U`` (:mod:`backend.pypsa.chain.paths`).
 
-Pathway (multi-period) and stochastic runs are refused (the dispatch carries a period / scenario index), as are
+Pathway (multi-period) runs, except the LT stage of a chain, and stochastic runs are refused (the dispatch carries a
+period / scenario index), as are
 power-flow and contingency modes, which solve no LP.
 """
 from __future__ import annotations
@@ -95,6 +98,8 @@ class Budget:
     source: str = SHEET
     label: str = field(default="")
     component: str = "Generator"  # "StorageUnit" for measure dispatch: ``generators`` then holds storage-unit names
+    row: int = -1  # position in the sheet
+    investment_periods: tuple[int, ...] = ()  # as stated in the sheet
 
 
 def _blank(value: Any) -> bool:
@@ -140,6 +145,14 @@ def _period_bounds(row: dict[str, Any], where: str) -> tuple[pd.Timestamp | None
     return bounds[0], bounds[1]
 
 
+def _investment_periods(row: dict[str, Any], where: str) -> tuple[int, ...]:
+    raw = row.get("investment_period")
+    try:
+        return tuple(int(float(x)) for x in _names(raw))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"{where}: investment_period {raw!r} is not a year, or years with commas.") from None
+
+
 def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = None,
                storage_units: pd.DataFrame | None = None) -> list[Budget]:
     """The sheet's rows as budgets. With ``generators`` (the built network's table) carriers are resolved to names;
@@ -148,10 +161,9 @@ def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = N
     Raises ``HTTPException(400)`` on a row that cannot be read: a limit that is mis-read must stop the run, not
     loosen it.
     """
-    rows = [r for r in ((model or {}).get(SHEET) or []) if isinstance(r, dict)]
     out: list[Budget] = []
-    for i, r in enumerate(rows):
-        if all(_blank(v) for v in r.values()):
+    for i, r in enumerate((model or {}).get(SHEET) or []):
+        if not isinstance(r, dict) or all(_blank(v) for v in r.values()):
             continue
         where = f"{SHEET} row {i + 1}"
         measure = str(r.get("measure") or "energy").strip().lower()
@@ -167,6 +179,7 @@ def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = N
         if not math.isfinite(value):
             raise HTTPException(status_code=400, detail=f"{where}: value must be finite.")
         start, end = _period_bounds(r, where)
+        of_periods = _investment_periods(r, where)
         carriers, gens = _names(r.get("carrier")), _names(r.get("generator"))
         if measure == "dispatch":
             units = _names(r.get("storage_unit")) or gens
@@ -183,7 +196,7 @@ def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = N
             label = str(r.get("name") or "").strip() or f"row{i + 1}"
             out.append(Budget(
                 name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end,
-                component="StorageUnit",
+                component="StorageUnit", row=i, investment_periods=of_periods,
                 label=f"{label} (storage dispatch {sense} {value:g} MWh over {_describe(start, end)}; {', '.join(units or carriers)})",
             ))
             continue
@@ -201,7 +214,7 @@ def read_sheet(model: dict[str, Any] | None, generators: pd.DataFrame | None = N
                 names = generators.index.tolist()
         label = str(r.get("name") or "").strip() or f"row{i + 1}"
         out.append(Budget(
-            name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end,
+            name=label, measure=measure, generators=names, sense=sense, value=value, start=start, end=end, row=i, investment_periods=of_periods,
             label=f"{label} ({measure} {sense} {value:g} {'MWh' if measure == 'energy' else 'tCO2'}"
             f" over {_describe(start, end)}; {', '.join(gens or carriers) or 'all generators'})",
         ))
@@ -218,9 +231,15 @@ def has_rows(model: dict[str, Any] | None) -> bool:
     return any(isinstance(r, dict) and any(not _blank(v) for v in r.values()) for r in ((model or {}).get(SHEET) or []))
 
 
+def is_lt(ctx: mh.RunContext) -> bool:
+    """The LT stage of a chain, which knows the limits of investment periods (:mod:`.investment_periods`)."""
+    stage = (ctx.options or {}).get("chainStage")
+    return isinstance(stage, dict) and stage.get("kind") == "invest"
+
+
 def refused_modes(ctx: mh.RunContext) -> list[str]:
     modes = []
-    if ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
+    if not is_lt(ctx) and ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
         modes.append("multi-investment-period pathway")
     if ctx.stochastic is not None and bool(getattr(ctx.stochastic, "enabled", False)):
         modes.append("stochastic")
@@ -372,16 +391,34 @@ def budget_factors(n: Any, budget: Budget) -> pd.Series:
 
 
 def _times(index: pd.Index) -> pd.DatetimeIndex:
+    if isinstance(index, pd.MultiIndex):  # investment periods
+        index = index.get_level_values(-1)
     return index if isinstance(index, pd.DatetimeIndex) else pd.DatetimeIndex(parse_snapshot_labels(list(map(str, index))))
 
 
-def _in_period(times: pd.DatetimeIndex, budget: Budget) -> np.ndarray:
+def in_period(times: pd.DatetimeIndex, budget: Budget) -> np.ndarray:
     mask = np.ones(len(times), dtype=bool)
     if budget.start is not None:
         mask &= np.asarray(times >= budget.start)
     if budget.end is not None:
         mask &= np.asarray(times < budget.end)
     return mask
+
+
+def weights_over_periods(n: Any, budget: Budget) -> np.ndarray:
+    """Hours one MW of each snapshot counts in the budget, 0 outside it. A budget of one period counts the modelled year, one of several
+    counts every year of each (``years``); :mod:`.investment_periods` has the equation."""
+    own = n.snapshots.get_level_values(0)
+    w = n.snapshot_weightings["generators"].to_numpy(dtype=float) * (in_period(_times(n.snapshots), budget) & own.isin(budget.investment_periods))
+    return w * n.investment_period_weightings["years"].reindex(own).to_numpy(dtype=float) if len(budget.investment_periods) > 1 else w
+
+
+def use_over_periods(n: Any, budget: Budget) -> dict[int, float]:
+    """What a solved run over investment periods used of the budget in each of them (MWh or tCO2), counted as the budget does."""
+    factors = budget_factors(n, budget)
+    power = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
+    use = (power.reindex(columns=factors.index).fillna(0.0) * factors).sum(axis=1) * weights_over_periods(n, budget)
+    return {int(p): float(v) for p, v in use.groupby(level=0).sum().items()}
 
 
 @dataclass
@@ -420,7 +457,7 @@ def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> t
     """``(right-hand side for this window, weighted hours of the period inside it)``; ``None`` when the window holds
     none of the period. See the module docstring for the rule."""
     w = window.weights
-    full_mask = _in_period(window.times, budget)
+    full_mask = in_period(window.times, budget)
     h_window = float(w[window.inside & full_mask].sum())
     if h_window <= 0:
         return None
@@ -474,7 +511,7 @@ def _plan_deviation(net: Any, rows: int, *, plan: chain_paths.Path, budget: Budg
     src = net.storage_units_t.p_dispatch if budget.component == "StorageUnit" else net.generators_t.p
     p = src.reindex(index=net.snapshots, columns=factors.index).fillna(0.0).to_numpy(dtype=float)
     use = p @ factors.to_numpy(dtype=float) * net.snapshot_weightings["generators"].to_numpy(dtype=float)
-    used = (use * _in_period(_times(net.snapshots), budget)).cumsum()
+    used = (use * in_period(_times(net.snapshots), budget)).cumsum()
     return chain_paths.deviation(plan, pd.Series(used[:rows], index=ends[:rows]), unit)
 
 
@@ -520,7 +557,7 @@ def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, cap_share: fl
     end = chain_paths.end_instants(window.times)[last]
     chain_paths.apply_limit_path(
         net, plan, (p * a * w).sum(), sense=budget.sense, total=budget.value, end=end, name=name,
-        used=used_before(net, budget, window, factors, _in_period(window.times, budget)),
+        used=used_before(net, budget, window, factors, in_period(window.times, budget)),
         closes=last == len(window.times) - 1 or (budget.end is not None and end >= budget.end),
         cap=chain_paths.price_cap(net, float(factors.max()), cap_share),
     )
@@ -540,7 +577,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             if not b.generators:
                 ctx.notes.append(f"{SHEET}: {b.label} - no {'storage unit' if b.component == 'StorageUnit' else 'generator'} matches, not applied.")
                 continue
-            if not _in_period(run_times, b).any():
+            if not (weights_over_periods(n, b) if isinstance(n.snapshots, pd.MultiIndex) else in_period(run_times, b)).any():
                 ctx.notes.append(f"{SHEET}: {b.label} - the period holds none of the modelled snapshots, not applied.")
                 continue
             budgets.append(b)
@@ -565,8 +602,8 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             if var not in blocks:
                 p = net.model[var]
                 index = p.coords["snapshot"].to_index()
-                if "scenario" in p.dims or isinstance(index, pd.MultiIndex):
-                    raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a multi-period or stochastic model.")
+                if "scenario" in p.dims:
+                    raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a stochastic model.")
                 dim = next(d for d in p.dims if d != "snapshot")
                 blocks[var] = (
                     p.labels.transpose("snapshot", dim).to_numpy(),
@@ -581,11 +618,17 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             factors, columns = factors[columns >= 0], columns[columns >= 0]
             if not len(factors):
                 continue
+            if isinstance(net.snapshots, pd.MultiIndex):  # LT over investment periods: one solve, so the whole budget
+                counts = weights_over_periods(net, b)
+                rows = np.flatnonzero(counts)
+                row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), counts[rows], b.sense, b.value)
+                net.model.add_constraints(row, name=names[i], freeze=True)
+                continue
             share = window_rhs(net, b, window, factors)
             if share is None:
                 continue
             rhs, _hours = share
-            rows = np.flatnonzero(_in_period(times, b))
+            rows = np.flatnonzero(in_period(times, b))
             name = names[i]
             if i in plans:
                 _follow_plan(net, b, plans[i], cap_share, var, rows, factors, w, window, name)

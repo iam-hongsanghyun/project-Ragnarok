@@ -42,13 +42,14 @@ from dataclasses import dataclass
 
 import pypsa
 
-from backend.app.emissions.accounting import per_generator_emission_factor
 from backend.app.constraints.custom_constraints import (
     ConstraintSkipped,
     ModelContext,
     build_model_context,
+    modelled_generators,
     raise_on_compile_failures,
 )
+from backend.app.emissions.accounting import per_generator_emission_factor
 from backend.pypsa.utils.shedding import shedding_names
 
 _FUNC_ATOMS = ("gen", "cap", "cf", "emissions")
@@ -256,7 +257,11 @@ def _selected_gens(ctx: ModelContext, term: Term) -> list[str]:
         n.generators[col].astype(str).isin([str(v) for v in wanted])
     ]
     shed = set(shedding_names(n.generators))
-    return [g for g in matched.tolist() if g not in shed]
+    found = [g for g in matched.tolist() if g not in shed]
+    if getattr(ctx, "gen_p", None) is None:  # only the names are asked for
+        return found
+    modelled = modelled_generators(ctx.gen_p, ctx.dim)
+    return [g for g in found if g in modelled]
 
 
 def _gen_expr(ctx: ModelContext, term: Term):

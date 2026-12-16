@@ -84,6 +84,11 @@ class ModelContext:
         return hours / self.full_horizon_hours
 
 
+def modelled_generators(gen_p: Any, dim: str) -> set[str]:
+    """Generators with a dispatch variable; PyPSA makes none for one that is not active in a single-period run."""
+    return set(gen_p.coords[dim].to_index())
+
+
 def build_model_context(
     n: pypsa.Network,
     emissions_factors: dict[str, float],
@@ -107,7 +112,8 @@ def build_model_context(
         except Exception:
             weights = full_weights
     shed_gens = shedding_names(n.generators)
-    supply_gens = [g for g in n.generators.index if g not in set(shed_gens)]
+    modelled = modelled_generators(gen_p, dim)
+    supply_gens = [g for g in n.generators.index if g not in set(shed_gens) and g in modelled]
     modeled_hours = float(weights.sum())
     full_horizon_hours = float(full_weights.sum())
     committed_hours: float | None = None
@@ -207,6 +213,7 @@ def apply_custom_constraints(
     modeled_hours = ctx.modeled_hours
     cap_var = ctx.cap_var
     cap_dim = ctx.cap_dim
+    modelled = modelled_generators(gen_p, dim)
 
     failures: list[str] = []
     for i, c in enumerate(constraints):
@@ -232,7 +239,7 @@ def apply_custom_constraints(
                 # emitter counts more against it.
                 eff_ef = per_generator_emission_factor(n, emissions_factors)
                 emitters = [
-                    (g, float(eff_ef.get(g, 0.0))) for g in n.generators.index
+                    (g, float(eff_ef.get(g, 0.0))) for g in n.generators.index if g in modelled
                 ]
                 emitters = [(g, co2) for g, co2 in emitters if co2 > 0]
                 if not emitters:
@@ -267,7 +274,7 @@ def apply_custom_constraints(
 
             # ── Carrier generation cap / floor (MWh) ─────────────────────────
             elif metric in ("carrier_max_gen", "carrier_min_gen"):
-                cgens = n.generators.index[n.generators.carrier == carrier].tolist()
+                cgens = [g for g in n.generators.index[n.generators.carrier == carrier] if g in modelled]
                 if not cgens:
                     notes.append(f"Constraint '{label}': no generators with carrier '{carrier}' — skipped.")
                     continue
@@ -286,7 +293,7 @@ def apply_custom_constraints(
 
             # ── Carrier dispatch share cap / floor (%) ───────────────────────
             elif metric in ("carrier_max_share", "carrier_min_share"):
-                cgens = n.generators.index[n.generators.carrier == carrier].tolist()
+                cgens = [g for g in n.generators.index[n.generators.carrier == carrier] if g in modelled]
                 if not cgens or not supply_gens:
                     notes.append(f"Constraint '{label}': carrier '{carrier}' or supply gens missing — skipped.")
                     continue
@@ -306,7 +313,7 @@ def apply_custom_constraints(
 
             # ── Carrier weighted-average capacity factor cap / floor (%) ─────
             elif metric in ("carrier_max_cf", "carrier_min_cf"):
-                cgens = n.generators.index[n.generators.carrier == carrier].tolist()
+                cgens = [g for g in n.generators.index[n.generators.carrier == carrier] if g in modelled]
                 if not cgens:
                     notes.append(f"Constraint '{label}': no generators with carrier '{carrier}' — skipped.")
                     continue
@@ -334,7 +341,7 @@ def apply_custom_constraints(
             # a pure constant (no decision variable) and the constraint is
             # skipped with a note rather than added as an infeasible literal.
             elif metric in ("carrier_max_cap", "carrier_min_cap"):
-                cgens = n.generators.index[n.generators.carrier == carrier].tolist()
+                cgens = [g for g in n.generators.index[n.generators.carrier == carrier] if g in modelled]
                 if not cgens:
                     notes.append(f"Constraint '{label}': no generators with carrier '{carrier}' — skipped.")
                     continue
@@ -359,7 +366,7 @@ def apply_custom_constraints(
             # convention above. Skipped (no decision variable) if all capacity in
             # the ratio is fixed.
             elif metric in ("carrier_max_cap_share", "carrier_min_cap_share"):
-                cgens = n.generators.index[n.generators.carrier == carrier].tolist()
+                cgens = [g for g in n.generators.index[n.generators.carrier == carrier] if g in modelled]
                 if not cgens or not supply_gens:
                     notes.append(f"Constraint '{label}': carrier '{carrier}' or supply gens missing — skipped.")
                     continue
