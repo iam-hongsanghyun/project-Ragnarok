@@ -31,6 +31,8 @@ from backend.pypsa.chain import pasa
 from backend.pypsa.chain.paths import Settings
 from backend.pypsa.network import build_components
 
+from .capacities import is_on
+
 RULES_SHEET = "RAGNAROK_MaintenanceRules"
 RULES = ("group", "crew", "gap", "allowed", "excluded")
 RULE_COLUMNS = ("rule", "column", "values", "per", "max_units", "max_mw", "min_days", "start", "end")
@@ -64,10 +66,6 @@ def _number(value: Any, default: float) -> float:
     except (TypeError, ValueError):
         return default
     return default if math.isnan(out) else out
-
-
-def _on(value: Any) -> bool:
-    return str(value).strip().lower() in ("true", "1", "1.0", "yes", "y", "t", "on")
 
 
 def _capacity(n: Any, component: str, name: str, electric: set[str]) -> float:
@@ -138,7 +136,7 @@ class _System:
                     raise _bad(f"{component} {name}: maintenance_source must be one of {', '.join(SOURCES)}, got {said!r}.")
                 duration = _number(row.get("maintenance_duration"), 0.0)
                 events = int(_number(row.get("maintenance_events"), 1.0))
-                need = _on(row.get("maintainable")) and duration > 0 and events > 0
+                need = is_on(row.get("maintainable")) and duration > 0 and events > 0
                 zero, zeros = np.zeros(len(self.days), dtype=bool), 0.0
                 weather = _is_variable_renewable(str(row.get("carrier") or ""))
                 if name in series.columns and (said == "series" or not weather):
@@ -158,7 +156,7 @@ class _System:
                 elif need:
                     kind, reason = "place", "states a need"
                 else:
-                    kind, reason = "none", "maintainable without a maintenance_duration" if _on(row.get("maintainable")) else "states no need"
+                    kind, reason = "none", "maintainable without a maintenance_duration" if is_on(row.get("maintainable")) else "states no need"
                 self.units.append(_Unit(
                     component, str(name), row, _capacity(n, component, name, electric), kind, reason, duration, events,
                     min(1.0, max(0.0, _number(row.get("maintenance_pu"), 1.0))), zero,
@@ -332,7 +330,7 @@ def needs(model: dict[str, Any]) -> list[str]:
     """Units that still wait for dates: ``maintainable`` and not in the schedule (a run with fixed windows cannot place them)."""
     return [
         f"{s} {r.get('name')}" for s in ms.COMPONENTS for r in model.get(s) or []
-        if isinstance(r, dict) and _on(r.get("maintainable")) and not ms.covers(model, s, str(r.get("name")))
+        if isinstance(r, dict) and is_on(r.get("maintainable")) and not ms.covers(model, s, str(r.get("name")))
     ]
 
 
@@ -361,7 +359,7 @@ def make(model: dict[str, Any], settings: Settings, *, keep_placed: bool = False
     for u in system.units:
         own = [o for o in system.kept if (o.component, o.name) == (u.component, u.name)]
         new = found.get(id(u), [])
-        stated = _on(u.row.get("maintainable"))
+        stated = is_on(u.row.get("maintainable"))
         if stated and not own and not new:
             new = [ms.Outage(u.component, u.name, None, None, 1.0, ms.SERIES if u.kind == "series" else ms.NONE)]
         rows += [o.row() for o in new]

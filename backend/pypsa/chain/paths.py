@@ -65,6 +65,8 @@ class Settings:
     For the plans made by an MT run: ``step_hours`` its time step (h), ``commitment`` (``off`` or ``relaxed``), and
     ``min_storage_hours``, the smallest storage that gets a level plan (h at full power).
 
+    For the capacities chosen by an LT run: ``lt_step_hours`` and ``lt_commitment``, as for MT.
+
     For comparing MT and ST: ``gap_warn_pct`` (cost) and ``plan_warn_pct`` (distance to a plan) are where a warning starts (%).
 
     For placing maintenance: ``zero_run_hours``, the shortest run of zeros in ``p_max_pu`` that is an outage (h); ``place_method``
@@ -78,6 +80,8 @@ class Settings:
     step_hours: float = 3.0
     commitment: str = "off"
     min_storage_hours: float = 48.0
+    lt_step_hours: float = 4.0
+    lt_commitment: str = "off"
     gap_warn_pct: float = 2.0
     plan_warn_pct: float = 2.0
     zero_run_hours: float = 24.0

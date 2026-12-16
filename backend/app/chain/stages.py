@@ -1,13 +1,15 @@
-"""The MT stage: one coarse solve of the whole run window, made to write the plans (``RAGNAROK_ChainPaths``) a rolling run follows.
+"""The coarse stages: LT chooses capacities, MT makes the plans (``RAGNAROK_ChainPaths``) a rolling run follows.
 
-It is an ordinary run submitted with ``options.chainStage = {"kind": "dispatch"}``. The submit hook :func:`prepare` rewrites
+Each is one solve of the whole run window, an ordinary run submitted with ``options.chainStage = {"kind": "invest"}`` (LT) or
+``{"kind": "dispatch"}`` (MT). The submit hook :func:`prepare` rewrites
 the run's own copy of the model; the project's workbook is not touched:
 
 * the snapshots become block means of ``stepHours``, with their weights (PyPSA's resample);
 * unit commitment is left out (``off``) or solved as an LP (``relaxed``), so that every limit has a price;
 * rolling is switched off, and studies that only read a result are skipped.
 
-After the solve :func:`make_plan` stores the plan with the run, as ``result.chainPlan``. Writing it into the project is a separate
+LT leaves every capacity free that the model leaves free, and ignores maintenance that has no dates yet; :mod:`.capacities` keeps what it
+chose. After MT :func:`make_plan` stores the plan with the run, as ``result.chainPlan``. Writing it into the project is a separate
 step of the user (:func:`backend.app.chain.plans.apply_rows`).
 """
 from __future__ import annotations
@@ -30,12 +32,14 @@ from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.rolling import _energy_stores
 from backend.pypsa.utils.shedding import shedding_names
 
-from . import maintenance
+from . import capacities, maintenance
 from . import settings as chain_settings
+from .capacities import is_on
 
 OPTION_KEY = "chainStage"
 PAYLOAD_KEY = "chainPlan"
 KIND = "dispatch"
+INVEST = "invest"
 _EPS = 1e-9
 
 #: Run modes that solve something else than the year once; a plan cannot be read from them.
@@ -58,32 +62,34 @@ def of(options: dict[str, Any] | None) -> dict[str, Any] | None:
     return stage if isinstance(stage, dict) and stage.get("kind") == KIND else None
 
 
+def invests(options: dict[str, Any] | None) -> bool:
+    """Whether this run is an LT stage."""
+    stage = (options or {}).get(OPTION_KEY)
+    return isinstance(stage, dict) and stage.get("kind") == INVEST
+
+
 def _bad(detail: str) -> HTTPException:
-    return HTTPException(status_code=400, detail=f"MT plan: {detail}")
-
-
-def _on(value: Any) -> bool:
-    return str(value).strip().lower() in ("true", "1", "1.0", "yes", "y", "t", "on")
+    return HTTPException(status_code=400, detail=f"Chain stage: {detail}")
 
 
 def _names(model: dict[str, Any], sheet: str, flag: str) -> list[str]:
-    return [str(r.get("name")) for r in model.get(sheet) or [] if isinstance(r, dict) and _on(r.get(flag))]
+    return [str(r.get("name")) for r in model.get(sheet) or [] if isinstance(r, dict) and is_on(r.get(flag))]
 
 
-def check(model: dict[str, Any], options: dict[str, Any], *, places_maintenance: bool = False) -> None:
-    """A 400 when no plan can be made from this model and these options. ``places_maintenance``: PASA gives the dates first."""
+def check(model: dict[str, Any], options: dict[str, Any], *, places_maintenance: bool = False, sizes: bool = False) -> None:
+    """A 400 when no plan can be made from this model and these options. ``places_maintenance``: PASA gives the dates first.
+    ``sizes``: LT chooses the capacities first."""
     if options.get("backend") not in (None, "", "pypsa"):
         raise _bad("needs the PyPSA backend.")
-    modes = [label for key, label in _REFUSED.items() if _on((options.get(key) or {}).get("enabled"))]
+    modes = [label for key, label in _REFUSED.items() if is_on((options.get(key) or {}).get("enabled"))]
     if modes:
         raise _bad(f"cannot be made in {', '.join(modes)} mode. Switch it off for this run.")
-    free = [
-        f"{sheet} {r.get('name')}" for sheet, rows in model.items() if isinstance(rows, list) and "-" not in sheet
-        for r in rows if isinstance(r, dict) and any(k.endswith("_nom_extendable") and _on(v) for k, v in r.items())
-    ]
-    if free:
+    free = [f"{sheet} {name}" for sheet, name in capacities.free(model)]
+    if free and not sizes:
         raise _bad(f"capacities must be fixed, as in the rolling run that follows the plan. Extendable: {', '.join(free[:4])}"
-                   + (f" (+{len(free) - 4} more)." if len(free) > 4 else "."))
+                   + (f" (+{len(free) - 4} more)" if len(free) > 4 else "") + ". Use a chain with LT, which chooses them first.")
+    if free and is_on((options.get("iterativeExpansion") or {}).get("enabled")):
+        raise _bad("iterative transmission expansion changes line impedances, which do not pass to the next stage. Switch it off for this run.")
     out = [] if places_maintenance else maintenance.needs(model)
     if out:
         raise _bad(f"maintenance is still to be placed for {', '.join(out[:4])}. Use Place maintenance on the Chain tab, or a chain with PASA.")
@@ -166,14 +172,15 @@ def _block_means(model: dict[str, Any], run: pd.DatetimeIndex) -> dict[str, Any]
 
 
 def prepare(data: dict[str, Any]) -> dict[str, Any]:
-    """Submit hook: turn the run into the MT stage when ``options.chainStage`` asks for it."""
+    """Submit hook: turn the run into the LT or MT stage when ``options.chainStage`` asks for it."""
     options = dict(data.get("options") or {})
     raw = options.get(OPTION_KEY)
     if not raw:
         return data
-    if not isinstance(raw, dict) or raw.get("kind") != KIND:
-        raise _bad(f"options.{OPTION_KEY}.kind must be {KIND!r}.")
-    if raw.get("stepHours"):  # already prepared: a stored MT run submitted again
+    if not isinstance(raw, dict) or raw.get("kind") not in (KIND, INVEST):
+        raise _bad(f"options.{OPTION_KEY}.kind must be {KIND!r} or {INVEST!r}.")
+    lt = raw["kind"] == INVEST
+    if raw.get("stepHours"):  # already prepared: a stored run submitted again
         return data
     model = {k: v for k, v in (data.get("model") or {}).items() if k != SHEET}
     labels = [str(r.get("snapshot")) for r in model.get("snapshots") or []]
@@ -184,7 +191,12 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     rows = model.get(app_state.SHEET)
     project = chain_settings.stored(app_state.from_rows(rows)) if isinstance(rows, list) else {}
     s = chain_settings.to_settings(project | chain_settings.clean(options.get(chain_settings.OPTION_KEY) or {}))
-    check(model, options)
+    if lt:
+        if not capacities.free(model):
+            raise _bad("no asset is extendable, so LT has nothing to choose.")
+        model = _without_undated_maintenance(model)
+    check(model, options, sizes=lt)
+    step_hours, commitment = (s.lt_step_hours, s.lt_commitment) if lt else (s.step_hours, s.commitment)
 
     first = int(options.get("snapshotStart") or 0)
     last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else len(times)))
@@ -198,31 +210,42 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     end = run[-1] + (run[-1] - run[-2])
     window = _window_hours(options, step)
 
-    if s.commitment == "off":
+    if commitment == "off":
         rules = [
-            control_panel.Rule(id=f"mt-{sheet}", component=sheet, attributes=_COMMITMENT, column="name", values=tuple(names), on=False)
+            control_panel.Rule(id=f"chain-{sheet}", component=sheet, attributes=_COMMITMENT, column="name", values=tuple(names), on=False)
             for sheet in time_units.COMPONENTS if (names := _names(model, sheet, "committable"))
         ]
         model, _ = control_panel.apply_rules(model, rules)
     else:
         options["forceLp"] = True
-    if s.step_hours > step + _EPS:
-        model = loosen(model, s.step_hours / step)
-        model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(s.step_hours * 60)}min")["model"]
+    if step_hours > step + _EPS:
+        model = loosen(model, step_hours / step)
+        model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min")["model"]
         model = _block_means(model, run)
-        step = s.step_hours
-    skipped = [key for key in _SKIPPED if _on((options.get(key) or {}).get("enabled"))]
-    for key in (*skipped, "rollingConfig"):
+        step = step_hours
+    skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
+    for key in (*skipped, "rollingConfig", "twoStage"):
         options[key] = {**(options.get(key) or {}), "enabled": False}
     count = len(model["snapshots"])
     options.update({
-        "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count, "runLabel": f"MT plan ({step:g} h)",
+        "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count, "runLabel": f"LT capacities ({step:g} h)" if lt else f"MT plan ({step:g} h)",
         OPTION_KEY: {
-            "kind": KIND, "stepHours": step, "commitment": s.commitment, "minStorageHours": s.min_storage_hours, "windowHours": window,
+            "kind": raw["kind"], "stepHours": step, "commitment": commitment, "minStorageHours": s.min_storage_hours, "windowHours": window,
             "runStart": run[0].isoformat(), "runEnd": end.isoformat(), "skipped": skipped,
         },
     })
     return {**data, "model": model, "options": options}
+
+
+def _without_undated_maintenance(model: dict[str, Any]) -> dict[str, Any]:
+    """Nothing is out in LT but what has dates: PASA places the rest on the capacities LT chooses."""
+    waiting = set(maintenance.needs(model))
+    return {
+        **model, **{
+            s: [{**r, "maintainable": False} if isinstance(r, dict) and f"{s} {r.get('name')}" in waiting else r for r in model[s]]
+            for s in time_units.COMPONENTS if model.get(s)
+        },
+    } if waiting else model
 
 
 def make_plan(ctx: mh.RunContext) -> dict[str, Any]:

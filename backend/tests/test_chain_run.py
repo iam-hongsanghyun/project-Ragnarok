@@ -129,15 +129,15 @@ def test_progress_names_the_stage_and_starts_again(tmp_path: Path) -> None:
 @pytest.mark.parametrize("change,says", [
     (lambda d: d["stages"].pop(), "one dispatch stage"),
     (lambda d: d["stages"].append({"id": "st", "kind": "rolling"}), "its own id"),
-    (lambda d: d["stages"].append({"id": "p2", "kind": "adequacy"}), "at most one adequacy"),
-    (lambda d: d["stages"][0].update(settings={"samples": 200}), "placeMethod"),
+    (lambda d: d["stages"].append({"id": "p2", "kind": "adequacy"}), "at most one invest"),
+    (lambda d: d["stages"][1].update(settings={"samples": 200}), "placeMethod"),
     (lambda d: d["links"][0].update(method="samples"), "method fixed"),
-    (lambda d: d["stages"].pop(0), "must go from an adequacy stage"),
-    (lambda d: d["stages"][1].update(kind="market"), "kind must be"),
-    (lambda d: d["stages"][1].update(settings={"stepHours": 3}), "chain settings"),
-    (lambda d: d["stages"][2].update(settings={"windw": 1}), "unknown setting windw"),
-    (lambda d: d["stages"][2].update(settings={"window": "week"}), "window must be"),
-    (lambda d: d["stages"][2].update(settings={"windowHours": 0}), "above 0"),
+    (lambda d: (d["stages"].pop(1), d.update(links=[k for k in d["links"] if k["quantity"] != "capacities"])), "must go from the adequacy stage"),
+    (lambda d: d["stages"][2].update(kind="market"), "kind must be"),
+    (lambda d: d["stages"][2].update(settings={"stepHours": 3}), "chain settings"),
+    (lambda d: d["stages"][3].update(settings={"windw": 1}), "unknown setting windw"),
+    (lambda d: d["stages"][3].update(settings={"window": "week"}), "window must be"),
+    (lambda d: d["stages"][3].update(settings={"windowHours": 0}), "above 0"),
     (lambda d: d["links"][-1].update(quantity="outages"), "produces"),
     (lambda d: d["links"].append(d["links"][-1]), "stated twice"),
     (lambda d: d["links"][-1].update(method="soft"), "method must be"),
@@ -163,7 +163,7 @@ def test_window_settings_of_the_stage_go_over_the_projects() -> None:
 
 
 @pytest.mark.parametrize("change,says", [
-    (lambda m, o: m["generators"][0].update(p_nom_extendable=True), "capacities must be fixed"),
+    (lambda m, o: (m["generators"][0].update(p_nom_extendable=True), o.update(iterativeExpansion={"enabled": True})), "line impedances"),
     (lambda m, o: m["storage_units"][0].update(cyclic_state_of_charge=True), "non-cyclic"),
     (lambda m, o: o.update(stochasticConfig={"enabled": True}), "stochastic"),
     (lambda m, o: o.update(chainStage={"kind": "dispatch"}), "already contains"),
@@ -262,7 +262,7 @@ def test_pasa_gives_the_dates_and_both_stages_keep_them(store: Path) -> None:
 def test_dates_of_the_project_stay_and_a_chain_without_pasa_refuses_the_need(store: Path) -> None:
     placed = {"component": "generators", "name": "M", "start": "2030-01-03", "end": "2030-01-04", "source": "placed"}
     without = _chain()
-    del without["stages"][0]
+    without["stages"] = [s for s in without["stages"] if s["kind"] != "adequacy"]
     without["links"] = definition.plan_links(without)
     with pytest.raises(HTTPException, match="generators M.*Place maintenance"):
         _work(store, _with_need(), without)

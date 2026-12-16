@@ -864,7 +864,7 @@ method to both.
 | **a1** Path rule **(done)** | A rolling run that follows a plan for limits and storage, by `target`, `hard` or `price` | 0 |
 | **a2** Definition and MT to ST | A chain as data (kinds `dispatch`, `rolling`), checked, run and read through MCP, with the gap | a1 |
 | **a3** The tab | Compose, check and run it on screen; templates | a2 |
-| **b** LT first | Kind `invest`: investment on coarse steps, checked hour by hour | a2 |
+| **b** LT first **(done)** | Kind `invest`: investment on coarse steps, checked hour by hour | a2 |
 | **c1** PASA maintenance **(done)** | Kind `adequacy`: maintenance that the dispatch obeys | a2 |
 | **c2** Outages in ST | Dispatch and prices that see units fail, with a range | c1 |
 | **c3** Loops | `loops` with stop rules: a build that meets a reliability target | b, c1 |
@@ -961,7 +961,20 @@ built.
 | Tests | Template to structure and back without change. Errors shown at the right card. A change through MCP shows up in an open tab |
 | Check | In the browser: build MT to ST from a template, change `target` to `hard`, run, read the gap |
 
-**Step b: LT to MT and ST**
+**Step b: LT to MT and ST (done)**
+
+Built as: stage kind `invest` in `definition.py`; `stages.py` prepares LT as it does MT, with its own step and commitment (`ltStepHours`,
+`ltCommitment`); `backend/app/chain/capacities.py` reads, fixes and applies the capacities and drops investment-only limits; `report.py` adds the
+investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rvert$; MCP `apply_chain_capacities`. Tests: `test_chain_invest.py`. Notes:
+
+- LT runs only when an asset is extendable, so the standard chain holds it.
+- LT ignores maintenance that has no dates: PASA places it on LT's capacities. LT can then be short of capacity. The results say so.
+- A rolling run that stops at an infeasible window is no longer compared with MT or LT: its figures cover only part of the period.
+- `iterativeExpansion` is refused: it changes line impedances, which do not pass on.
+- Left to c2: the average outage loss in LT, and outage samples. Left to c3: the firm-capacity row, the way back from PASA to LT. Left to d:
+  several investment years.
+- Not built: limits and storage levels from LT straight to ST (MT makes them), capacities as a lower bound (`at_least`).
+- Not done: the check on model S with wind, gas and a battery against the full solve.
 
 | | |
 |---|---|

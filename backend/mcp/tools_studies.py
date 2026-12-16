@@ -59,6 +59,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "options.demandResponseConfig plus dr_* rows (apply_demand_response writes them)."},
     {"id": "chain-mt-plan", "title": "Plans of yearly limits and long storage made by an MT run", "optionKey": "chainStage", "resultKeys": ("chainPlan",), "hook": "chain-mt-plan",
      "enable": "build_chain_paths; read with get_built_chain_paths."},
+    {"id": "chain-lt-capacities", "title": "Capacities chosen by an LT run, with their investment cost", "optionKey": "chainStage", "resultKeys": ("chainCapacities",), "hook": "chain-lt-capacities",
+     "enable": "submit_chain on a model with extendable assets; read with get_chain_run, write into the project with apply_chain_capacities."},
     {"id": "chain-follow", "title": "How far a rolling run left its plans of yearly limits and long storage", "optionKey": None, "resultKeys": ("chainFollow",), "hook": "chain-paths-report",
      "enable": "A rolling run with chain paths, or submit_chain; get_chain_run compares it with its MT run."},
     {"id": "ev-fleet", "title": "EV fleets: charging, vehicle-to-grid and driving energy, cost and V2G revenue", "optionKey": None, "resultKeys": ("evFleets",), "hook": "ev-fleet",

@@ -334,6 +334,10 @@ AREAS: dict[str, Area] = {
                     ),
                 ),
                 (
+                    "choose capacities on coarse steps, check them in rolling windows, then keep them",
+                    ("set_chain_settings", "preview_chain", "submit_chain(confirm=true)", "get_chain_run", "apply_chain_capacities(confirm=true)"),
+                ),
+                (
                     "give planned maintenance fixed dates within crew limits",
                     ("set_maintenance", "set_maintenance_schedule(confirm=true)", "get_maintenance_plan", "place_maintenance(confirm=true)"),
                 ),
