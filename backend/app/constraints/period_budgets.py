@@ -65,6 +65,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app import module_hooks as mh
+from backend.app.chain import settings as chain_settings
 from backend.app.emissions.accounting import (
     carrier_emission_factors,
     thermal_basis_factor,
@@ -481,7 +482,7 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
     if not getattr(ctx.rolling, "enabled", False):
         return {}
     found: dict[int, chain_paths.Path] = {}
-    for plan in chain_paths.read_paths(ctx.model, chain_paths.LIMIT):
+    for plan in chain_paths.read_paths(ctx.model, chain_paths.LIMIT, chain_settings.of_run(ctx.options)):
         hits = [i for i, b in enumerate(budgets) if b.name == plan.name]
         if len(hits) != 1:
             names = ", ".join(sorted({b.name for b in budgets})) or "none"
@@ -501,7 +502,7 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
     return found
 
 
-def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, var: str, rows: np.ndarray, factors: pd.Series,
+def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, cap_share: float, var: str, rows: np.ndarray, factors: pd.Series,
                  weights: np.ndarray, window: _Window, name: str) -> None:
     """The rule of a budget that has a plan, in the window being built. ``rows``: the window's snapshots in the period."""
     import xarray as xr
@@ -517,7 +518,7 @@ def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, var: str, row
         net, plan, (p * a * w).sum(), sense=budget.sense, total=budget.value, end=end, name=name,
         used=used_before(net, budget, window, factors, _in_period(window.times, budget)),
         closes=last == len(window.times) - 1 or (budget.end is not None and end >= budget.end),
-        cap=chain_paths.price_cap(net, float(factors.max())),
+        cap=chain_paths.price_cap(net, float(factors.max()), cap_share),
     )
 
 
@@ -543,6 +544,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             ctx.notes.append(f"{SHEET}: {len(budgets)} period budget(s) applied" + (
                 " per rolling window from what is left of each" if getattr(ctx.rolling, "enabled", False) else "") + ".")
     plans = limit_plans(ctx, budgets)
+    cap_share = chain_settings.of_run(ctx.options).price_cap_share
     if not budgets:
         return None
 
@@ -581,7 +583,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in b.name)
             name = f"{CONSTRAINT_PREFIX}{i}_{safe}"
             if i in plans:
-                _follow_plan(net, b, plans[i], var, rows, factors, w, window, name)
+                _follow_plan(net, b, plans[i], cap_share, var, rows, factors, w, window, name)
                 continue
             row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs)
             # freeze: kept as a sparse row, so linopy's clean-up before the solve does not walk it through xarray.

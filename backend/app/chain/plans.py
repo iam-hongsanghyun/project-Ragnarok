@@ -1,0 +1,116 @@
+"""Read and edit the plans of ``RAGNAROK_ChainPaths`` in a workbook (no I/O): what the Chain tab and the MCP tools work on."""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from fastapi import HTTPException
+
+from backend.pypsa.chain import paths
+from backend.pypsa.network.snapshots import parse_snapshot_labels
+
+KINDS = (paths.LIMIT, paths.STORAGE)
+DEFAULT = "default"  # method / band value that clears the plan's own one
+
+
+def _blank(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, float) and math.isnan(value))
+
+
+def _rows(model: dict[str, Any]) -> list[dict[str, Any]]:
+    return [r for r in model.get(paths.SHEET) or [] if isinstance(r, dict)]
+
+
+def _is(row: dict[str, Any], kind: str, name: str) -> bool:
+    return str(row.get("kind") or "").strip().lower() == kind and str(row.get("name") or "").strip() == name
+
+
+def _stated(rows: list[dict[str, Any]], column: str) -> Any:
+    return next((r[column] for r in rows if not _blank(r.get(column))), None)
+
+
+def summary(
+    model: dict[str, Any], settings: paths.Settings, *, kind: str | None = None, name: str | None = None, rows: bool = False,
+) -> list[dict[str, Any]]:
+    """One entry per plan. ``ownMethod`` / ``ownBand`` are ``None`` where the module setting applies."""
+    out = []
+    for p in paths.read_paths(model, kind, settings):
+        if name is not None and p.name != name:
+            continue
+        own = [r for r in _rows(model) if _is(r, p.kind, p.name)]
+        times = parse_snapshot_labels([str(r["time"]) for r in own])
+        own = [own[i] for i in times.argsort()]
+        band = _stated(own, "band")
+        entry = {
+            "kind": p.kind, "name": p.name, "method": p.method, "band": p.band if p.method == "target" else None,
+            "ownMethod": None if _stated(own, "method") is None else p.method, "ownBand": None if band is None else float(band),
+            "unit": _stated(own, "unit") or "", "points": len(own), "firstTime": own[0]["time"], "lastTime": own[-1]["time"],
+            "lastValue": float(p.values[-1]), "minPrice": float(p.prices.min()), "maxPrice": float(p.prices.max()),
+        }
+        if rows:
+            entry["rows"] = [{"time": r["time"], "value": r.get("value"), "price": r.get("price")} for r in own]
+        out.append(entry)
+    return out
+
+
+def candidates(model: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """Limits and storages of the workbook a plan can name. A custom constraint of the scenario is named by its label."""
+    limits: list[dict[str, Any]] = []
+    for r in model.get("global_constraints") or []:
+        if r.get("type") in ("primary_energy", "operational_limit"):
+            unit = "tCO2" if r["type"] == "primary_energy" else "MWh"
+            limits.append({"name": str(r.get("name")), "unit": unit, "total": r.get("constant"), "source": "global_constraints"})
+    for r in model.get("generators") or []:
+        for column in ("e_sum_max", "e_sum_min"):
+            try:
+                total = float(r.get(column))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(total):
+                limits.append({"name": f"{r.get('name')}-{column}", "unit": "MWh", "total": total, "source": "generators"})
+    for i, r in enumerate(model.get("RAGNAROK_PeriodBudgets") or []):
+        if any(not _blank(v) for v in r.values()):
+            unit = "tCO2" if str(r.get("measure") or "").strip().lower() == "emissions" else "MWh"
+            limits.append({"name": str(r.get("name") or "").strip() or f"row{i + 1}", "unit": unit, "total": r.get("value"), "source": "RAGNAROK_PeriodBudgets"})
+    storages = [{"name": str(r.get("name")), "unit": "MWh", "source": s} for s in ("storage_units", "stores") for r in model.get(s) or []]
+    return {paths.LIMIT: limits, paths.STORAGE: storages}
+
+
+def edit(
+    model: dict[str, Any], settings: paths.Settings, *, kind: str, name: str, rows: list[dict[str, Any]] | None = None,
+    method: str | None = None, band: float | str | None = None, unit: str | None = None, price: float | None = None,
+) -> list[dict[str, Any]]:
+    """The sheet with one plan written. ``None`` leaves a part as it is; ``"default"`` clears the plan's own method or band.
+
+    ``rows`` (``{time, value, price}``) replace the plan's points; ``price`` writes one price into every point.
+    The result is read back, so an edit that a run would refuse as unreadable is a 400 here.
+    """
+    kind, name = kind.strip().lower(), name.strip()
+    if kind not in KINDS or not name:
+        raise HTTPException(status_code=400, detail=f"A plan needs kind ({' or '.join(KINDS)}) and name.")
+    old = _rows(model)
+    own = [r for r in old if _is(r, kind, name)]
+    if rows is not None and not rows:
+        raise HTTPException(status_code=400, detail="rows is empty. Delete the plan instead.")
+    if not own and not rows:
+        raise HTTPException(status_code=400, detail=f"There is no plan '{name}' ({kind}) yet. Give its rows: [{{time, value, price}}].")
+    shared = {c: _stated(own, c) for c in ("unit", "method", "band")}
+    for column, value in (("method", method), ("band", band), ("unit", unit)):
+        if value is not None:
+            shared[column] = None if str(value).strip().lower() in (DEFAULT, "") else value
+    new = [
+        {"kind": kind, "name": name, "time": r.get("time"), "value": r.get("value"), "price": r.get("price") if price is None else price,
+         **{k: v for k, v in shared.items() if v is not None}}
+        for r in (own if rows is None else rows)
+    ]
+    paths.read_paths({paths.SHEET: new}, settings=settings)
+    return [r for r in old if not _is(r, kind, name)] + new
+
+
+def remove(model: dict[str, Any], *, kind: str, name: str) -> list[dict[str, Any]]:
+    """The sheet without one plan (404 when there is none)."""
+    old = _rows(model)
+    out = [r for r in old if not _is(r, kind.strip().lower(), name.strip())]
+    if len(out) == len(old):
+        raise HTTPException(status_code=404, detail=f"There is no plan '{name}' ({kind}).")
+    return out

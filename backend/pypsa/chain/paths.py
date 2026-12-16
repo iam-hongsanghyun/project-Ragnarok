@@ -11,8 +11,8 @@ much of it the plan has used by each instant; for a storage, the level the plan 
 ``unit``         optional check: ``MWh`` or ``tCO2``
 ``price``        what one unit is worth, >= 0 (currency per MWh or tCO2; an ``==`` limit may have a negative price, which
                  means that using more has worth)
-``method``       ``target`` (default), ``hard`` or ``price``; one per name
-``band``         the price band of ``target`` (per unit, default 0.25); one per name
+``method``       ``target``, ``hard`` or ``price``; one per name. Blank = the module setting
+``band``         the price band of ``target`` (per unit); one per name. Blank = the module setting
 ================ =====================================================================================================
 
 Algorithm:
@@ -30,6 +30,8 @@ Algorithm:
 
     The prices guide the solve and are not costs: reported costs are computed from the dispatch.
     They are capped so that following a plan is never worth shedding load (:func:`price_cap`).
+
+The method, the band, the price floor and the cap are the user's settings (:class:`Settings`), not constants.
 """
 from __future__ import annotations
 
@@ -42,18 +44,29 @@ import pandas as pd
 from fastapi import HTTPException
 
 from ..network.snapshots import parse_snapshot_labels
-from ..rolling import AUTO_PENALTY_SHED_SHARE, operating_cost_range
+from ..rolling import operating_cost_range
 
 SHEET = "RAGNAROK_ChainPaths"
 LIMIT = "yearly_limits"
 STORAGE = "storage_level"
 METHODS = ("target", "hard", "price")
-DEFAULT_BAND = 0.25
-#: Cost of exceeding a plan whose price is 0 under ``target`` (currency per unit): enough to prefer the plan on a tie.
-PRICE_FLOOR = 0.01
 #: ``n.meta`` key: storages that follow a plan, left out of the rolling end-of-run target.
 META_STORAGE = "ragnarok_storage_paths"
 _RTOL = 1e-6
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The module's settings; a field's default is only the starting value a new project shows.
+
+    ``method`` / ``band`` apply to a path that does not state its own. ``price_floor``: cost of leaving a plan whose price
+    is 0 under ``target`` (currency per unit). ``price_cap_share``: highest price, as a share of what avoids load shedding.
+    """
+
+    method: str = "target"
+    band: float = 0.25
+    price_floor: float = 0.01
+    price_cap_share: float = 0.9
 
 
 @dataclass(frozen=True)
@@ -68,6 +81,7 @@ class Path:
     values: np.ndarray
     prices: np.ndarray
     unit: str = ""
+    floor: float = Settings.price_floor
 
     def value(self, at: pd.Timestamp) -> float:
         return float(np.interp(_ns(at), self.times, self.values))
@@ -98,7 +112,7 @@ def _number(raw: Any, where: str) -> float:
     return out
 
 
-def read_paths(model: dict[str, Any] | None, kind: str | None = None) -> list[Path]:
+def read_paths(model: dict[str, Any] | None, kind: str | None = None, settings: Settings | None = None) -> list[Path]:
     """The sheet's plans, optionally of one ``kind``. A row that cannot be read is a 400: a plan must not be half applied."""
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for i, row in enumerate((model or {}).get(SHEET) or []):
@@ -110,10 +124,10 @@ def read_paths(model: dict[str, Any] | None, kind: str | None = None) -> list[Pa
         if _blank(row.get("name")) or _blank(row.get("time")):
             raise _bad(f"row {i + 1}: name and time are required.")
         groups.setdefault((row_kind, str(row["name"]).strip()), []).append(row)
-    return [_path(k, name, rows) for (k, name), rows in groups.items() if kind in (None, k)]
+    return [_path(k, name, rows, settings or Settings()) for (k, name), rows in groups.items() if kind in (None, k)]
 
 
-def _path(kind: str, name: str, rows: list[dict[str, Any]]) -> Path:
+def _path(kind: str, name: str, rows: list[dict[str, Any]], settings: Settings) -> Path:
     where = f"{kind} '{name}'"
 
     def single(column: str, default: Any) -> Any:
@@ -122,10 +136,10 @@ def _path(kind: str, name: str, rows: list[dict[str, Any]]) -> Path:
             raise _bad(f"{where}: {column} must be the same in every row, got {', '.join(sorted(stated))}.")
         return stated.pop() if stated else default
 
-    method = single("method", "target")
+    method = single("method", settings.method)
     if method not in METHODS:
         raise _bad(f"{where}: method must be one of {', '.join(METHODS)}, got {method!r}.")
-    band = _number(single("band", DEFAULT_BAND), f"{where}: band")
+    band = _number(single("band", settings.band), f"{where}: band")
     if not 0.0 <= band < 1.0:
         raise _bad(f"{where}: band must satisfy 0 <= band < 1.")
     try:
@@ -140,7 +154,7 @@ def _path(kind: str, name: str, rows: list[dict[str, Any]]) -> Path:
     prices = [0.0 if _blank(r.get("price")) else _number(r["price"], f"{where}: price") for r in rows]
     order = np.argsort(times)
     return Path(
-        kind=kind, name=name, method=method, band=0.0 if method == "price" else band, unit=single("unit", ""),
+        kind=kind, name=name, method=method, floor=settings.price_floor, band=0.0 if method == "price" else band, unit=single("unit", ""),
         times=np.asarray(times, dtype=np.int64)[order], values=np.asarray(values)[order], prices=np.asarray(prices)[order],
     )
 
@@ -193,17 +207,17 @@ def check_limit(path: Path, *, sense: str, total: float, start: pd.Timestamp, en
 # ── the rule ─────────────────────────────────────────────────────────────────
 
 
-def price_cap(n: Any, use_per_mwh: float = 1.0) -> float:
+def price_cap(n: Any, use_per_mwh: float = 1.0, share: float = Settings.price_cap_share) -> float:
     r"""Highest price of a limit that is never worth shedding load.
 
-    $$ \bar\lambda = 0.9\,\frac{VOLL - c_{max}}{a} $$
-    ASCII: cap = 0.9 * (VOLL - dearest operating cost) / a, with a the limit's use per MWh (1 or tCO2/MWh). Infinite
-    without load shedding.
+    $$ \bar\lambda = s\,\frac{VOLL - c_{max}}{a} $$
+    ASCII: cap = s * (VOLL - dearest operating cost) / a, with s the cap share (setting) and a the limit's use per MWh
+    (1 or tCO2/MWh). Infinite without load shedding.
     """
     dearest, voll = operating_cost_range(n)
     if voll is None or use_per_mwh <= 0:
         return math.inf
-    return AUTO_PENALTY_SHED_SHARE * max(0.0, voll - dearest) / use_per_mwh
+    return share * max(0.0, voll - dearest) / use_per_mwh
 
 
 def _two_slopes(n: Any, amount: Any, target: float, below: float, above: float, name: str) -> None:
@@ -221,7 +235,7 @@ def _prices(path: Path, price: float, cap: float) -> tuple[float, float]:
     """``(price of leaving the plan on the bad side, reward on the good side)``."""
     bad = price * (1.0 + path.band)
     if path.band > 0:
-        bad = max(bad, PRICE_FLOOR)
+        bad = max(bad, path.floor)
     return min(bad, cap), min(price * (1.0 - path.band), cap)
 
 
@@ -297,7 +311,7 @@ def storage_component(n: Any, path: Path) -> tuple[str, float]:
 def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap: float) -> None:
     r"""Add the rule of one storage level at the end of the window (with its look-ahead).
 
-    ``cap``: highest price of a stored MWh, :math:`0.9\,\eta\,VOLL` (what it saves when it avoids load shedding).
+    ``cap``: highest price of a stored MWh, :math:`s\,\eta\,VOLL` with the cap share :math:`s` (what it saves when it avoids load shedding).
     """
     var = "StorageUnit-state_of_charge" if component == "StorageUnit" else "Store-e"
     level = 1.0 * n.model[var].sel(snapshot=window[-1], name=path.name, drop=True)
