@@ -66,6 +66,10 @@ SPECS: tuple[Spec, ...] = (
     Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
          ("lenient", "strict")),
     Spec("objectiveAutoScale", "bool", "true/false", False, "Let HiGHS auto-scale a wide-ranging objective."),
+    Spec("fixedLimitsAsBounds", "bool", "true/false", False,
+         "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: less solver memory "
+         "on large models (19.2 -> 10.7 GB on one full-year model), no speed gain; where several optima cost the same it may "
+         "return another one. Single LP solve only; other runs ignore it."),
     Spec("transmissionLosses", "bool", "true/false", False, "Approximate line / link losses (adds constraints per branch)."),
     Spec("linearizedUnitCommitment", "bool", "true/false", False, "Relax committable binaries to an LP."),
     Spec("committableBigM", "number", "MW", None, "Big-M for units both committable and extendable; 0 = PyPSA's default."),
@@ -100,7 +104,7 @@ _SETTINGS_FIELDS = {
 }
 # Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
 ADVANCED_FIELDS = (
-    "solverName", "crossover", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
+    "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions",
 )
 _OBJECT_KEYS: dict[str, frozenset[str]] = {
@@ -435,7 +439,7 @@ def advanced_options(adv: Any) -> dict[str, Any]:
         out["solverName"] = adv["solverName"]
     if adv.get("crossover") and adv["crossover"] != "on":
         out["crossover"] = adv["crossover"]
-    for k in ("transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
+    for k in ("fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
         if adv.get(k):
             out[k] = True
     if (adv.get("committableBigM") or 0) > 0:
