@@ -2289,6 +2289,8 @@ export interface BackendRunMeta {
   /** Short chips for non-standard / notable settings (carbon price, force-LP,
    *  load-shed, custom solver, pathway, stochastic, N-1, constraint count). */
   tags?: string[];
+  /** Set on the LT, MT and ST runs of one Run chain. `period`: investment period in a pathway. */
+  chain?: { id: string; stage: 'lt' | 'mt' | 'st'; period?: number | null } | null;
   /** How this entry entered History: a normal solve (`'solve'`) or imported
    *  results (`'xlsx_import'` for a project / workbook file, `'netcdf_import'` for a
    *  solved PyPSA network). Absent on legacy entries → treat

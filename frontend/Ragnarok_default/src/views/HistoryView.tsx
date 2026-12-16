@@ -60,6 +60,27 @@ export function reorderNames(names: string[], fromIndex: number, toIndex: number
   return without;
 }
 
+/** The runs of one chain (LT, MT and ST, in a pathway for every period) next to each other, at the place of the first; their order stays. */
+export function groupChains(metas: BackendRunMeta[]): BackendRunMeta[] {
+  const groups = new Map<string, BackendRunMeta[]>();
+  metas.forEach((m) => {
+    const key = m.chain ? `chain:${m.chain.id}` : `run:${m.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), m]);
+  });
+  return Array.from(groups.values()).flat();
+}
+
+/** Heading over row `index` when it is the first of two or more rows of one chain, else null. */
+export function chainHeading(metas: BackendRunMeta[], index: number): string | null {
+  const id = metas[index].chain?.id;
+  if (!id || metas[index - 1]?.chain?.id === id) return null;
+  let end = index;
+  while (metas[end]?.chain?.id === id) end += 1;
+  if (end - index < 2) return null;
+  const periods = Array.from(new Set(metas.slice(index, end).map((m) => m.chain?.period).filter((p): p is number => p != null))).sort((a, b) => a - b);
+  return `Chain: ${end - index} runs${periods.length ? `, periods ${periods.join(', ')}` : ''}`;
+}
+
 /** Case-insensitive match for a backend run's meta. */
 export function matchesBackendQuery(meta: BackendRunMeta, query: string): boolean {
   if (!query) return true;
@@ -115,9 +136,9 @@ export function HistoryView({
   // Default order: newest first. The manual order (if any) then takes over —
   // placed runs follow it; anything not yet placed stays newest-first on top.
   const sorted = useMemo(() => {
-    const byDate = [...filtered].sort((a, b) =>
+    const byDate = groupChains([...filtered].sort((a, b) =>
       a.savedAt < b.savedAt ? 1 : a.savedAt > b.savedAt ? -1 : 0,
-    );
+    ));
     if (manualOrder.length === 0) return byDate;
     const rank = new Map(manualOrder.map((name, i) => [name, i]));
     const placed = byDate.filter((m) => rank.has(m.name)).sort((a, b) => rank.get(a.name)! - rank.get(b.name)!);
@@ -278,8 +299,9 @@ export function HistoryView({
             </div>
           ))}
           {sorted.map((meta, index) => (
+            <React.Fragment key={meta.name}>
+            {chainHeading(sorted, index) && <div className="history-chain">{chainHeading(sorted, index)}</div>}
             <BackendHistoryRow
-              key={meta.name}
               meta={meta}
               selected={visibleSelected.includes(meta.name)}
               activity={runActivity?.[meta.name]}
@@ -298,6 +320,7 @@ export function HistoryView({
               onActivate={() => onViewSelected([meta.name])}
               onRename={(newName) => onRenameBackendRun(meta.name, newName)}
             />
+            </React.Fragment>
           ))}
         </div>
       )}
@@ -483,6 +506,7 @@ function BackendHistoryRow({
         </span>
       )}
       {meta.scenarioYear != null && <span className="history-row-chip">{meta.scenarioYear}</span>}
+      {meta.chain?.period != null && <span className="history-row-chip">period {meta.chain.period}</span>}
       {meta.resolutionHours != null && <span className="history-row-chip">{meta.resolutionHours}h res</span>}
       {meta.windowCount != null && meta.windowCount > 0 && (
         <span className="history-row-chip">{meta.windowCount} batches</span>

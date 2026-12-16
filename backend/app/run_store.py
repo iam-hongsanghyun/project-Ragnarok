@@ -234,8 +234,12 @@ def _chain_link(options: dict[str, Any]) -> dict[str, Any]:
     """``chain`` of a run that Run chain made: the id its LT, MT and ST runs share, which one it is, and how ST was set."""
     mt, st = options.get("chainStage"), options.get("chainRun")
     if isinstance(st, dict) and st.get("id"):
-        return {"chain": {"id": st["id"], "stage": "st", "mtRun": st.get("mtRun"), "about": st.get("about") or ""}}
-    return {"chain": {"id": mt["chain"], "stage": "lt" if mt.get("kind") == "invest" else "mt"}} if isinstance(mt, dict) and mt.get("chain") else {}
+        year = (st.get("period") or {}).get("period")  # of a pathway, where each investment period has its own MT and ST run
+        return {"chain": {"id": st["id"], "stage": "st", "mtRun": st.get("mtRun"), "about": st.get("about") or "", **({} if year is None else {"period": year})}}
+    if not (isinstance(mt, dict) and mt.get("chain")):
+        return {}
+    year = mt.get("period")
+    return {"chain": {"id": mt["chain"], "stage": "lt" if mt.get("kind") == "invest" else "mt", **({} if year is None else {"period": year})}}
 
 
 def pathway_flags(pathway_meta: dict[str, Any] | None) -> dict[str, Any]:

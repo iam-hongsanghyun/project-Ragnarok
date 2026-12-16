@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { matchesBackendQuery, reorderNames } from './HistoryView';
+import { chainHeading, groupChains, matchesBackendQuery, reorderNames } from './HistoryView';
 import { BackendRunMeta } from 'lib/types';
 
 const meta = {
@@ -14,6 +14,18 @@ const meta = {
   kpis: [],
   sizeBytes: 1234,
 } as BackendRunMeta;
+
+describe('runs of one chain', () => {
+  const run = (name: string, chain?: BackendRunMeta['chain']) => ({ ...meta, name, chain });
+  const runs = groupChains([
+    run('again', { id: 'c', stage: 'st', period: 2030 }), run('other'), run('st40', { id: 'c', stage: 'st', period: 2040 }), run('alone', { id: 'd', stage: 'st' }), run('lt', { id: 'c', stage: 'lt' }),
+  ]);
+
+  it('stand together at the place of the newest, under one heading', () => {
+    expect(runs.map((r) => r.name)).toEqual(['again', 'st40', 'lt', 'other', 'alone']);
+    expect(runs.map((_, i) => chainHeading(runs, i))).toEqual(['Chain: 3 runs, periods 2030, 2040', null, null, null, null]);
+  });
+});
 
 describe('matchesBackendQuery', () => {
   it('matches everything on an empty query', () => {

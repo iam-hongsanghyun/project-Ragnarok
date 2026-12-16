@@ -3101,6 +3101,7 @@ path.leaflet-interactive:focus {
   border-bottom: 1px solid var(--border);
   font-size: var(--fs-md);
 }
+.history-chain { padding: 8px 6px 2px; font-size: var(--fs-sm); color: var(--muted); }
 .history-row:hover { background: var(--bg-hover, rgba(15, 118, 110, 0.04)); }
 .history-row.is-selected { background: rgba(15, 118, 110, 0.08); }
 

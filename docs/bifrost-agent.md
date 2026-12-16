@@ -493,7 +493,7 @@ Recipes:
 | `get_control_switches` | R | The control panel: switch rules that turn constraints such as ramp limits off for a filtered set of components without deleting their values |
 | `get_maintenance_plan` | R | Where planned outages would go, without changing anything: per unit its class (schedule: own dates |
 | `get_time_units` | R | The ramp and unit-commitment times of the working model, as stated by the user (sheet RAGNAROK_TimeUnits): component generators \| links \| p… |
-| `list_chain_runs` | R | The ST runs that submit_chain or Run chain made, newest first: how each was set (about), its MT run, and chain, the id that ST runs on the… |
+| `list_chain_runs` | R | The ST runs that submit_chain or Run chain made, newest first: period (the investment period in a pathway, else null), how each was set (ab… |
 | `make_noncyclic_for_rolling` | W+confirm | Rolling horizon refuses cyclic storage (each window starts from the previous window's end state) |
 | `place_maintenance` | W+confirm | Place planned outages on the days with most room and write them into the project (sheet RAGNAROK_MaintenanceSchedule) |
 | `preview_chain` | R | Check the chain against the loaded model without running it: canRun, the problem if it cannot (problems: those of the definition, each with… |

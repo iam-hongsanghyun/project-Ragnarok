@@ -25,7 +25,7 @@ from pydantic import BaseModel
 
 from ...pypsa import maintenance_schedule
 from ...pypsa.chain import outages as outage_samples
-from ...pypsa.chain import paths
+from ...pypsa.chain import paths, periods
 from .. import events_bus, model_store, run_settings, run_store
 from ..chain import (
     capacities,
@@ -54,7 +54,7 @@ register_options([
               "a rolling run can follow (GET /api/chain/plan, then POST /api/chain/plan/apply). The project's workbook is not changed.", None, None, None,
               "backend/app/chain/stages.py", "api", "chain"),
     RunOption(f"options.{runner.OPTION_KEY}", "boolean|object", "Run LT, PASA, MT and ST as one: LT chooses extendable capacities, PASA dates maintenance, an MT run makes the plans, then a rolling run follows them, without "
-              "changing the project. true = the chain definition of the project; or a definition {version, stages, links} (GET "
+              "changing the project. With options.pathwayConfig on, LT solves all investment periods together and PASA, MT and ST then run for each period as a year of its own. true = the chain definition of the project; or a definition {version, stages, links} (GET "
               "/api/chain). A setting that a stage states goes over options.chainSettings.", None, None, None, "backend/app/chain/runner.py", "api", "chain"),
     RunOption(f"options.{outage_samples.OPTION_KEY}", "number", f"The run obeys the forced outages of this sample in the sheet {outage_samples.SHEET} (0 = the rows with "
               "the average loss). Run chain sets it when the chain setting outages is not off. Without it the sheet does nothing.", None, None, None,
@@ -286,6 +286,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         "mt": {k: used[k] for k in ("stepHours", "commitment", "minStorageHours")},
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
         "outages": {"mode": used["outages"], "samples": used["outageSamples"], "pick": used["outagePick"], "seed": used["outageSeed"], "units": failing},
+        "periods": [{"period": p.period, "weight": p.weight, "years": p.years} for p in periods.of(made)],
         "adequacy": {k: used[k] for k in ("adequacyLoop", "loleTarget", "loleSamples", "maxRounds")},
     }
 

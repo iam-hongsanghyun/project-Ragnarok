@@ -25,7 +25,7 @@ import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
   placeMaintenance, planLinks, setMaintenance, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'lib/api/chain';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -320,6 +320,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
         One run in steps. LT chooses the capacities that are extendable. PASA gives dates to maintenance that has none. MT then solves the whole run window on coarse time steps and makes the plans; ST then solves it in
         windows and follows them. Capacities, dates and plans stay in the run: the project does not change. MT uses the settings
         under "Make plans with an MT run", unless its card states its own; everything else comes from the run settings of the Run button.
+        When those have a multi-year pathway, LT solves all investment periods together, and PASA, MT and ST then run for each period as a year of its own.
       </p>
       {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
@@ -381,7 +382,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
       {preview && !preview.canRun && <p className="chain-error" role="alert">It cannot run: {preview.problem}</p>}
       {preview?.canRun && preview.mt && preview.st && (
         <p className="chain-note" role="status">
-          It can run. MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}. ST: {preview.st.window === 'month'
+          It can run.{!!preview.periods?.length && ` LT solves ${preview.periods.length} investment period(s) together (${preview.periods.map((p) => p.period).join(', ')}); the other stages run once for each.`} MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}. ST: {preview.st.window === 'month'
             ? `one window per month, ${preview.st.lookaheadDays ?? 0} days look-ahead`
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
@@ -404,7 +405,35 @@ const FIGURES: { key: keyof ChainFigures; label: string; unit: (currency: string
 ];
 const grouped = (n: number | null | undefined) => (n == null ? 'not known' : Number(n.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
-function Capacities({ lt, toTarget, currency, busy, onApply }: { lt: ChosenCapacities; toTarget: boolean; currency: string; busy: boolean; onApply: () => void }) {
+/** Every investment period of a pathway, and their weighted total. */
+function Years({ years, currency, run, onShow }: { years: ChainPeriods; currency: string; run: string; onShow: (run: string) => void }) {
+  const cell = (n: number | null) => (n == null ? 'no result' : grouped(n));
+  return (
+    <>
+      <h4>Investment periods</h4>
+      <p className="chain-note">
+        LT solved all periods together; each is then a year of its own. Costs are in {currency} for one year. The total is the sum of investment and ST cost times the weight.
+        {years.total != null && years.atMostPercent != null && ` LT alone costs ${grouped(years.ltCost)} ${currency}, which no full solve can beat, so the total is at most ${Math.max(0, years.atMostPercent).toFixed(2)} % above the best possible cost.`}
+      </p>
+      <table className="chain-table">
+        <thead><tr><th>Period</th><th>Years</th><th>Weight</th><th>Investment</th><th>MT cost</th><th>ST cost</th><th>ST against MT</th><th>Load shed (MWh)</th><th>Investment and ST</th><th>Details</th></tr></thead>
+        <tbody>
+          {years.rows.map((y) => (
+            <tr key={y.period}>
+              <td><strong>{y.period}</strong></td><td>{grouped(y.years)}</td><td>{grouped(y.weight)}</td><td>{grouped(y.investment)}</td>
+              <td>{cell(y.mtCost)}</td><td>{cell(y.cost)}</td><td>{y.gapPercent == null ? '' : `${y.gapPercent >= 0 ? '+' : ''}${y.gapPercent.toFixed(2)} %`}</td>
+              <td>{cell(y.shedMwh)}</td><td>{cell(y.yearCost)}</td>
+              <td>{y.run === run ? 'shown below' : y.run && <button type="button" className="ghost-button sm" onClick={() => onShow(y.run!)}>Show {y.period}</button>}</td>
+            </tr>
+          ))}
+          <tr><td colSpan={8}><strong>Total, weighted</strong></td><td><strong>{cell(years.total)}</strong></td><td /></tr>
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function Capacities({ lt, periods, toTarget, currency, busy, onApply }: { lt: ChosenCapacities; periods: ChainPeriods | null; toTarget: boolean; currency: string; busy: boolean; onApply: () => void }) {
   return (
     <>
       <div className="chain-row">
@@ -413,17 +442,19 @@ function Capacities({ lt, toTarget, currency, busy, onApply }: { lt: ChosenCapac
           onClick={onApply}>Apply capacities</button>
       </div>
       <p className="chain-note">
-        Investment and fixed cost {grouped(lt.investment)} {currency}, for the run window. MT and ST do not hold it.
-        {lt.chainCost != null && ` With it the chain costs ${grouped(lt.chainCost)} ${currency}.`}
+        Investment and fixed cost {grouped(lt.investment)} {currency}, for {periods ? `one year of ${periods.period}` : 'the run window'}. MT and ST do not hold it.
+        {lt.chainCost != null && ` With it ${periods ? 'this year' : 'the chain'} costs ${grouped(lt.chainCost)} ${currency}.`}
         {lt.atMostPercent != null && ` LT alone costs ${grouped(lt.cost)} ${currency}, which no full solve can beat, so the chain is at most ${Math.max(0, lt.atMostPercent).toFixed(2)} % above the best possible cost${toTarget ? ' of a system with the same firm capacity and maintenance dates' : ''}.`}
       </p>
       <table className="chain-table">
-        <thead><tr><th>Asset</th><th>Carrier</th><th>Before</th><th>Chosen</th><th>Unit</th></tr></thead>
+        <thead><tr><th>Asset</th><th>Carrier</th><th>Before</th>{periods ? periods.rows.map((y) => <th key={y.period}>In {y.period}</th>) : <th>Chosen</th>}<th>Unit</th></tr></thead>
         <tbody>
           {lt.capacities.map((c) => (
             <tr key={`${c.component}/${c.name}`}>
               <td><strong>{c.name}</strong><br /><span className="chain-muted">{c.component}</span></td>
-              <td>{c.carrier}</td><td>{grouped(c.before)}</td><td>{grouped(c.value)}</td><td className="chain-muted">{c.unit}</td>
+              <td>{c.carrier}</td><td>{grouped(c.before)}</td>{periods
+                ? periods.rows.map((y) => <td key={y.period}>{!c.periods || c.periods.includes(y.period) ? grouped(c.value) : 'none'}</td>)
+                : <td>{grouped(c.value)}</td>}<td className="chain-muted">{c.unit}</td>
             </tr>
           ))}
         </tbody>
@@ -594,7 +625,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
           <tbody>
             {rows.map((r) => (
               <tr key={r.run}>
-                <td><label><input type="radio" name="chain-run" checked={r.run === run} onChange={() => setChosen(r.run)} /> {r.run}</label></td>
+                <td><label><input type="radio" name="chain-run" checked={r.run === run} onChange={() => setChosen(r.run)} /> {r.run}{r.period != null && ` (${r.period})`}</label></td>
                 <td>{r.about || 'not stored'}</td>
                 <td className="chain-muted">{r.mtRun ?? 'deleted MT run'}</td>
               </tr>
@@ -605,6 +636,8 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
       {seen && seen.run === run && (
         <>
           {seen.warnings.map((w) => <p key={w} className="chain-warning" role="status">{w}</p>)}
+          {seen.periods && <Years years={seen.periods} currency={seen.currency} run={seen.run} onShow={setChosen} />}
+          {seen.periods && <h4>MT against ST in {seen.periods.period}</h4>}
           <table className="chain-table">
             <thead><tr><th /><th>MT{seen.mt?.stepHours ? ` (${seen.mt.stepHours} h steps)` : ''}</th><th>ST{seen.outages?.shown ? ` (outage sample ${seen.outages.shown})` : ''}</th><th>Unit</th></tr></thead>
             <tbody>
@@ -642,7 +675,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
             </table>
           )}
           {seen.adequacy && <Adequacy adequacy={seen.adequacy} currency={seen.currency} />}
-          {seen.lt && <Capacities lt={seen.lt} toTarget={!!seen.adequacy} currency={seen.currency} busy={busy} onApply={() => onCapacities(seen.run)} />}
+          {seen.lt && <Capacities lt={seen.lt} periods={seen.periods ?? null} toTarget={!!seen.adequacy} currency={seen.currency} busy={busy} onApply={() => onCapacities(seen.run)} />}
           {seen.maintenance && (
             <details className="chain-note">
               <summary>PASA placed {seen.maintenance.placed} outage(s) in this run</summary>

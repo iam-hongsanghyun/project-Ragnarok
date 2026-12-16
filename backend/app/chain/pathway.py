@@ -1,0 +1,145 @@
+"""A chain over several investment periods: what is checked before it runs, and what LT hands to each period.
+
+The rules are in :mod:`backend.pypsa.chain.periods`; :mod:`.runner` solves the periods one after the other.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import pandas as pd
+from fastapi import HTTPException
+
+from backend.app import annual_budgets, carbon_pricing
+from backend.app.constraints import carrier_output_cap, period_budgets
+from backend.app.timeseries import is_series_sheet_name
+from backend.pypsa.chain import periods
+from backend.pypsa.chain.paths import SHEET
+from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.utils.coerce import number
+
+#: Global constraints on what is used over the time they cover. PyPSA multiplies the use by the period's years.
+_USE = ("primary_energy", "operational_limit")
+
+
+def _bad(detail: str) -> HTTPException:
+    return HTTPException(status_code=400, detail=f"Chain over investment periods: {detail}")
+
+
+def check(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], *, sizes: bool, loop: bool) -> None:
+    """A 400 when the periods of this run cannot be taken apart. ``sizes``: the chain has an LT stage. ``loop``: it builds to a reliability target."""
+    found = periods.of(options)
+    if not found:
+        raise _bad("the pathway is on, but it states no period.")
+    if loop:
+        raise _bad("building to a reliability target (adequacyLoop) works on one year only, because one LT run serves every period. Switch the "
+                   "target off, or the pathway.")
+    if not sizes:
+        raise _bad("needs the LT stage, which solves all periods together and divides the limits between them. Add it to the chain.")
+    used = [s for s in (period_budgets.SHEET, *carrier_output_cap.SHEETS) if model.get(s)]
+    if used:
+        raise _bad(f"LT cannot apply {', '.join(used)} over several periods. Clear the sheet, or state the limit in global_constraints.")
+    if scenario.get("constraintSpecs") or str(scenario.get("customDsl") or "").strip() or any(
+        isinstance(c, dict) and c.get("enabled") for c in scenario.get("constraints") or []
+    ):
+        raise _bad("the custom constraints of the scenario count all periods together and cannot be divided between them. State them in "
+                   "global_constraints, or switch them off.")
+    for p in found:
+        rows = periods.snapshots_of(model, p.period)
+        if len(rows) < 2:
+            raise _bad(f"period {p.period} needs at least two snapshots.")
+        if p.years <= 0:
+            raise _bad(f"period {p.period} needs years above 0.")
+
+
+def step_hours(model: dict[str, Any], options: dict[str, Any]) -> float:
+    """Usual time between two snapshots (h), from the first period."""
+    labels = [str(r.get("snapshot")) for r in periods.snapshots_of(model, periods.of(options)[0].period)]
+    times = pd.DatetimeIndex(parse_snapshot_labels(labels))
+    return float(pd.Series(times[1:] - times[:-1]).median() / pd.Timedelta(hours=1))
+
+
+def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Per period of a solved LT run: ``{period, weight, years, investment, fixedCost, gone, limits, energy}``, for the single-year model.
+
+    ``investment``: cost of the sized assets active in it, fixed cost included (currency per year modelled); ``fixedCost``: the part of it that the cost table of
+    a pathway run does not show. ``limits`` / ``energy``: every limit of this year. Each of ``rows`` also gets ``periods``, those in which the asset exists.
+    """
+    from backend.pypsa.results.expansion import build_expansion_results
+
+    n, found = ctx.network, periods.of(ctx.options)
+    years = {p.period: p.years for p in found}
+    gone = {p: periods.inactive(n, p) for p in years}
+    absent = {p: {(s, name) for s, name in g} for p, g in gone.items()}
+    for r in rows:
+        r["periods"] = [p for p in years if (r["component"], r["name"]) not in absent[p]]
+    capex = build_expansion_results(n)
+    fixed = {p: sum(r["value"] * _fixed_cost(n, r) for r in rows if p in r["periods"]) for p in years}
+    limits, energy = _limits(n, years), _energy(n, years, absent)
+    return [{
+        "period": p.period, "weight": p.weight, "years": p.years, "fixedCost": fixed[p.period],
+        "investment": fixed[p.period] + sum(float((r.get("capex_by_period") or {}).get(str(p.period)) or 0.0) for r in capex),
+        "gone": gone[p.period], "limits": limits[p.period], "energy": energy[p.period],
+    } for p in found]
+
+
+def _fixed_cost(n: Any, row: dict[str, Any]) -> float:
+    static = n.components[row["component"]].static
+    return number(static.at[row["name"], "fom_cost"]) if "fom_cost" in static.columns else 0.0
+
+
+def _limits(n: Any, years: dict[int, float]) -> dict[int, dict[str, float]]:
+    """Global constraint -> limit of one year, per period. The constants are those LT was solved with (annual budgets included)."""
+    out: dict[int, dict[str, float]] = {p: {} for p in years}
+    for name, row in n.global_constraints.iterrows():
+        kind, attr = str(row.get("type")), str(row.get("carrier_attribute") or "")
+        if kind not in _USE:
+            continue
+        limit, sense, own = float(row["constant"]), str(row["sense"]), number(row.get("investment_period"), None)
+        if not math.isfinite(limit):
+            continue
+        if own is not None:
+            parts = {int(own): limit} if int(own) in years else {}
+        else:
+            carriers = n.generators["carrier"].astype(str)
+            names = n.generators.index[carriers == attr].tolist() if kind == "operational_limit" else n.generators.index.tolist()
+            emissions = kind == "primary_energy" and attr == "co2_emissions"
+            budget = period_budgets.Budget(str(name), "emissions" if emissions else "energy", names if emissions or kind == "operational_limit" else [], sense, limit)
+            use = periods.use_by_period(n, period_budgets.budget_factors(n, budget))
+            parts = periods.split(limit, {p: use.get(p, 0.0) * y for p, y in years.items()}, years, sense)
+        for p, part in parts.items():
+            out[p][str(name)] = part / years[p]
+    return out
+
+
+def _energy(n: Any, years: dict[int, float], absent: dict[int, set[tuple[str, str]]]) -> dict[int, dict[str, dict[str, float]]]:
+    """``e_sum_max`` / ``e_sum_min`` of each generator in one year. PyPSA adds up one year of every period, without ``years``."""
+    out: dict[int, dict[str, dict[str, float]]] = {p: {} for p in years}
+    for attr, sense in (("e_sum_max", "<="), ("e_sum_min", ">=")):
+        values = n.generators[attr] if attr in n.generators.columns else pd.Series(dtype=float)
+        for name, limit in values[values.map(math.isfinite)].items():
+            active = [p for p in years if ("generators", str(name)) not in absent[p]]
+            use = periods.use_by_period(n, pd.Series({name: 1.0}))
+            for p, part in periods.split(float(limit), {p: use.get(p, 0.0) for p in active}, dict.fromkeys(active, 1.0), sense).items():
+                out[p].setdefault(str(name), {})[attr] = part
+    return out
+
+
+def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(model, options)`` of one period as a run of one year. ``given``: its part of :func:`hand_off`.
+
+    The limits are already those of the year, so the sheet that would compute them again is left out, and so are the project's own plans, which cannot
+    fit every period. A carbon price that changes by year is the one LT used for the period.
+    """
+    year = int(given["period"])
+    one = periods.single_year(
+        {k: v for k, v in model.items() if k not in (SHEET, annual_budgets.SHEET)}, year, gone=given["gone"], limits=given["limits"], energy=given["energy"],
+        is_series=is_series_sheet_name,
+    )
+    count = len(one["snapshots"])
+    out = {**options, "pathwayConfig": {"enabled": False}, "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count}
+    price = carbon_pricing.config_from_run({}, options)
+    if price.is_scheduled:
+        at = pd.MultiIndex.from_tuples([(year, 0)], names=["period", "timestep"])
+        out["carbonPriceSchedule"] = [{"year": year, "price": float(carbon_pricing.price_series(price, at).iloc[0])}]
+    return one, out

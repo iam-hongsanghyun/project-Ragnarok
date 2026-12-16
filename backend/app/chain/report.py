@@ -20,6 +20,9 @@ that of the problem with the same requirement and dates.
 With outage samples, :math:`C_{ST}` is the mean over them. LT has the average loss, so the bound then holds for the expected cost, which that mean estimates.
 
 :math:`I_{LT}`: investment and fixed cost of the assets LT sized, part of :math:`C_{LT}` and not of :math:`C_{ST}` (currency, run window).
+
+In a pathway every investment period has its own MT and ST run, and :math:`C_{LT}` is the weighted cost of all of them. The distance is then that of the
+weighted total :math:`\sum_p \omega_p (I_p + C_{ST,p})` (:mod:`backend.pypsa.chain.periods`); one year alone has none.
 """
 from __future__ import annotations
 
@@ -28,13 +31,13 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app import run_store
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, periods
 
 from . import figures, runner, stages
 
 
 def _link(meta: dict[str, Any]) -> dict[str, Any] | None:
-    """``{id, stage, mtRun, about}`` of a run of a chain. Runs stored before the tag existed state the name of their MT run only."""
+    """``{id, stage, mtRun, about}`` (and ``period`` in a pathway) of a run of a chain. Runs stored before the tag existed state the name of their MT run only."""
     if isinstance(meta.get("chain"), dict):
         return meta["chain"]
     if runner.TAG not in (meta.get("tags") or []):
@@ -45,7 +48,8 @@ def _link(meta: dict[str, Any]) -> dict[str, Any] | None:
 
 def _mt_of(link: dict[str, Any], metas: list[dict[str, Any]], stage: str = "mt") -> str | None:
     """The MT (or ``lt``) run by the chain's id, so a renamed run is found; else MT by name. ``None`` when it was deleted."""
-    tagged = (m for m in metas if (m.get("chain") or {}).get("stage") == stage and m["chain"].get("id") == link["id"])
+    year = link.get("period") if stage == "mt" else None  # one LT run serves every period
+    tagged = (m for m in metas if (m.get("chain") or {}).get("stage") == stage and m["chain"].get("id") == link["id"] and m["chain"].get("period") == year)
     if stage != "mt":
         return next((str(m["name"]) for m in tagged), None)
     named = (m for m in metas if m.get("chainStage") and m["name"] == link.get("mtRun"))
@@ -63,6 +67,7 @@ def listed() -> list[dict[str, Any]]:
             out.append({
                 "run": meta["name"], "label": meta.get("label"), "savedAt": meta.get("savedAt"), "durationSeconds": meta.get("durationSeconds"),
                 "chain": link["id"], "mtRun": _mt_of(link, metas), "about": link.get("about") or "",
+                "period": link.get("period"),
             })
     return out
 
@@ -83,7 +88,53 @@ def _bundle(run: str) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def mt_run(chain: dict[str, Any]) -> str | None:
-    return _mt_of({"id": chain.get("id"), "mtRun": chain.get("mtRun")}, run_store.list_runs())
+    return _mt_of({"id": chain.get("id"), "mtRun": chain.get("mtRun"), "period": (chain.get("period") or {}).get("period")}, run_store.list_runs())
+
+
+def _year(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[str, Any]:
+    """One period of a pathway: cost and shed load of its ST run (the mean over outage samples), cost of its MT run, and what the year costs."""
+    st, drawn = figures.of_result(bundle.get("result") or {}), _outages(chain)
+    spread = (drawn or {}).get("spread")
+    failed = bool(figures.failed_window(bundle.get("result") or {})) or bool(drawn and drawn["failed"])
+    mt_name = mt_run(chain)
+    mt_bundle = run_store.get_run_analytics(mt_name) if mt_name else None
+    mt_cost = figures.of_result(mt_bundle.get("result") or {})["cost"] if mt_bundle else None
+    cost, shed, emitted = (spread[k] and spread[k]["mean"] for k in ("cost", "shedMwh", "emissionsTco2")) if spread else (st["cost"], st["shedMwh"], st["emissionsTco2"])
+    return {
+        "run": run, "mtRun": mt_name, "cost": None if failed else cost, "shedMwh": None if failed else shed, "emissionsTco2": None if failed else emitted,
+        "mtCost": mt_cost, "gapPercent": None if failed or mt_cost is None else _percent(cost - mt_cost, mt_cost),
+    }
+
+
+def _periods(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[str, Any] | None:
+    """Every period of the pathway ``run`` belongs to, and their weighted total. Its own period is ``run``; the others are their newest ST runs."""
+    if not chain.get("period"):
+        return None
+    newest: dict[int, str] = {}
+    for meta in run_store.list_runs():  # newest first
+        link = meta.get("chain") or {}
+        if link.get("stage") == "st" and link.get("id") == chain["id"]:
+            newest.setdefault(link.get("period"), str(meta["name"]))
+    newest[chain["period"]["period"]] = run
+    rows = []
+    empty = dict.fromkeys(("run", "mtRun", "cost", "shedMwh", "emissionsTco2", "mtCost", "gapPercent"))
+    for p in chain["periods"]:
+        name = newest.get(p["period"])
+        seen = empty if name is None else _year(name, *((bundle, chain) if name == run else _bundle(name)))
+        rows.append({
+            **{k: p[k] for k in ("period", "weight", "years", "investment")}, **seen,
+            "yearCost": None if seen["cost"] is None else p["investment"] + seen["cost"],
+        })
+    total = periods.weighted_total(rows)
+    lt_name = _mt_of({"id": chain.get("id")}, run_store.list_runs(), "lt")
+    lt_bundle = run_store.get_run_analytics(lt_name) if lt_name else None
+    lt_cost = None
+    if lt_bundle:  # the cost table of a pathway run leaves fixed cost per MW out
+        lt_cost = figures.of_result(lt_bundle.get("result") or {})["cost"] + sum(p["weight"] * p["fixedCost"] for p in chain["periods"])
+    return {
+        "period": chain["period"]["period"], "rows": rows, "total": total, "ltCost": lt_cost,
+        "atMostPercent": None if total is None or lt_cost is None else _percent(total - lt_cost, lt_cost),
+    }
 
 
 def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
@@ -128,6 +179,10 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
             "Load is shed on the capacities LT chose. LT does not see peaks shorter than its time step, rolling windows, or maintenance without dates. "
             "Use a shorter time step of the LT run, or give maintenance its dates before the run."
         )
+    years = _periods(run, bundle, chain)
+    lacking = [str(y["period"]) for y in (years or {}).get("rows") or [] if y["yearCost"] is None and y["run"] != run]
+    if lacking:
+        warnings.append(f"Period {', '.join(lacking)} has no complete ST run in History, so there is no total over the periods.")
     warnings += _missed(chain.get("adequacy"))
     if mt is None:
         warnings.append("The MT run of this chain is no longer in History, so there is nothing to compare with.")
@@ -150,7 +205,7 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
         "currency": options.get("currencySymbol") or "", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
-        "gapPercent": gap, "plans": follow, "lt": sized, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn, "warnings": warnings, "canRerun": mt is not None,
+        "gapPercent": gap, "plans": follow, "lt": sized, "periods": years, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn, "warnings": warnings, "canRerun": mt is not None,
         "thresholds": {"gapWarnPct": settings.gap_warn_pct, "planWarnPct": settings.plan_warn_pct},
     }
 
@@ -181,7 +236,8 @@ def _outages(chain: dict[str, Any]) -> dict[str, Any] | None:
 
 def _sized(chain: dict[str, Any], st_cost: float | None) -> dict[str, Any] | None:
     """What LT chose and what the whole chain costs. The run and its figures are ``None`` when the LT run was deleted;
-    ``st_cost`` is ``None`` when ST did not finish."""
+    ``st_cost`` is ``None`` when ST did not finish. In a pathway, ``investment`` and ``chainCost`` are those of this year; the run and its figures are
+    those of LT over all periods, so there is no ``atMostPercent`` here."""
     chosen = chain.get("capacities")
     if not chosen:
         return None
@@ -192,7 +248,7 @@ def _sized(chain: dict[str, Any], st_cost: float | None) -> dict[str, Any] | Non
     lt = figures.of_result(bundle.get("result") or {}) if bundle else {}
     return {
         "run": name, **lt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment"), "capacities": chosen["rows"],
-        "investment": chosen["investment"], "chainCost": total, "atMostPercent": _percent(total - lt["cost"], lt["cost"]) if lt and total is not None else None,
+        "investment": chosen["investment"], "chainCost": total, "atMostPercent": _percent(total - lt["cost"], lt["cost"]) if lt and total is not None and not chain.get("period") else None,
     }
 
 
