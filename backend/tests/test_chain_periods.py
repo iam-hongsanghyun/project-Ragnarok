@@ -267,7 +267,7 @@ def test_a_run_follows_the_plan_of_the_period_and_names_the_others(store: Path) 
 def test_a_plan_that_cannot_be_read_stops_before_lt() -> None:
     model = {**_built(), paths.SHEET: _limit_plan(None, period=2040)}
     with pytest.raises(HTTPException, match="needs a price"):
-        pathway.check(model, {}, {"pathwayConfig": TWO}, sizes=True, loop=False)
+        pathway.check(model, {}, {"pathwayConfig": TWO}, loop=False)
 
 
 def test_maintenance_is_placed_in_each_year_where_the_unit_exists(store: Path) -> None:  # noqa: F811
