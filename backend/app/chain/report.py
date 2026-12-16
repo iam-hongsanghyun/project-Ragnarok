@@ -157,7 +157,8 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     warnings = []
     if drawn and drawn["failed"]:
         warnings.append(
-            f"ST has no solution in outage sample {', '.join(map(str, drawn['failed']))} of {len(drawn['samples'])}, so there is no mean and no range. "
+            f"ST has no solution in outage sample {', '.join(map(str, drawn['failed']))} ({len(drawn['failed'])} of the {len(drawn['samples'])} solved), "
+            "so there is no mean and no range. "
             "Switch load shedding on: a sample then shows what is missing, and its cost."
         )
     large = {u["name"]: u for found in (drawn, chain.get("adequacy")) for u in (found or {}).get("large") or []}
