@@ -269,13 +269,6 @@ def test_correlation_matrix_distance_and_anomaly(client: TestClient) -> None:
     assert client.post("/api/screening/correlation", json={"datasetId": "ds_missing"}).status_code == 404
 
 
-def test_matrix_size_cap(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    meta = _upload(client)
-    monkeypatch.setattr(screening_router, "MAX_MATRIX_SITES", 3)
-    r = client.post("/api/screening/correlation", json={"datasetId": meta["id"]})
-    assert r.status_code == 422 and "at most 3" in r.json()["detail"]
-
-
 def test_reference_correlation_with_uploaded_load_and_calendar_alignment(client: TestClient) -> None:
     meta = _upload(client)
     sun = np.clip(np.sin(np.pi * (_frame().index.hour - 6) / 12.0), 0, None)
@@ -328,7 +321,6 @@ def test_lagged_profiles_cluster(client: TestClient) -> None:
     lag = client.post("/api/screening/lagged", json={"datasetId": meta["id"], "site": "W1", "others": ["W2", "S1"], "maxLagHours": 12}).json()
     assert lag["best"]["W2"]["lagHours"] == 5.0 and lag["best"]["W2"]["r"] > 0.99
     assert lag["lagsHours"][0] == -12.0 and len(lag["series"]["S1"]) == 25
-    assert client.post("/api/screening/lagged", json={"datasetId": meta["id"], "site": "W1", "maxLagHours": 99999}).status_code == 422
 
     prof = client.post("/api/screening/profiles", json={"datasetId": meta["id"], "sites": ["S1", "W1"]}).json()
     assert prof["diurnal"]["hours"] == list(range(24)) and len(prof["diurnal"]["series"]["S1"]) == 24

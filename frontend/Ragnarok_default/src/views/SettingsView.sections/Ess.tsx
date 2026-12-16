@@ -122,7 +122,7 @@ export function EssSection(props: EssSectionProps) {
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-life">Lifetime (years)</label>
-            <input id="rs-ess-life" type="number" min={1} max={60} step={1} className="sg-num-input" placeholder="15" value={cfg.lifetimeYears ?? ''} onChange={(e) => { const n = parseFloat(e.target.value); set({ lifetimeYears: Number.isFinite(n) && n > 0 ? Math.min(60, n) : undefined }); }} />
+            <input id="rs-ess-life" type="number" min={1} step={1} className="sg-num-input" placeholder="15" value={cfg.lifetimeYears ?? ''} onChange={(e) => { const n = parseFloat(e.target.value); set({ lifetimeYears: Number.isFinite(n) && n > 0 ? n : undefined }); }} />
             <p className="sg-setting-hint">Cash-flow horizon for NPV / IRR / payback. Blank uses 15 years, and the result says so.</p>
           </div>
 
@@ -148,7 +148,7 @@ export function EssSection(props: EssSectionProps) {
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-steps">Sweep steps</label>
-            <input id="rs-ess-steps" type="number" min={1} max={12} step={1} className="sg-num-input" value={cfg.steps} onChange={(e) => num(e.target.value, (n) => set({ steps: Math.max(1, Math.min(12, Math.round(n))) }))} />
+            <input id="rs-ess-steps" type="number" min={1} step={1} className="sg-num-input" value={cfg.steps} onChange={(e) => num(e.target.value, (n) => set({ steps: Math.max(1, Math.round(n)) }))} />
             <p className="sg-setting-hint">Sizes between min and max; one re-solve per step.</p>
           </div>
         </>

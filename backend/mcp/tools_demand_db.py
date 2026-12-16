@@ -45,8 +45,8 @@ async def list_demand_db() -> Any:
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Hourly load of one series from the self-hosted demand database for year_from..year_to (UTC years, "
-        "max 12). Give 'series' ('opsd/DE', see list_demand_db) or 'country' (ISO-3, picks the best national "
+        "Hourly load of one series from the self-hosted demand database for year_from..year_to (UTC years). "
+        "The run setting limitDemandYears can limit the span. Give 'series' ('opsd/DE', see list_demand_db) or 'country' (ISO-3, picks the best national "
         "series). Returns stats over the full window (hours, TWh, peak/mean/min MW), the definition and licence, "
         "and up to max_values hourly values (default 2000; set 0 for stats only). MW, UTC, hour-beginning."
     ),

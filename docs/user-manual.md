@@ -915,6 +915,23 @@ Settings that affect parsing and display across all sessions.
 | Load shedding | Off / On | Off | When On, PyPSA's `add_load_shedding` puts a VOLL (value of lost load) generator (`<bus> load shedding`, carrier `LoadShedding`) at each bus, sized by the system peak of static and time-series loads, rather than causing solver infeasibility. |
 | Value of lost load | Currency/MWh | 2000 | Visible only when load shedding is On. Sets the penalty cost for unserved energy. |
 
+#### Limits
+
+Limits on how large a study or request may grow. Every box starts blank, and a blank box means **no limit**. Enter a number to set
+one; clear the box to remove it. The limits are saved in the project. When one applies, the app says so and names it.
+
+| Limit | What happens beyond it |
+|---|---|
+| Siting candidate sites | The scan samples this many sites and says so |
+| ESS sweep steps, Bid sweep steps | The sweep solves this many points and the result says so |
+| Company finance horizon (years) | Cash flows stop there and the result says so |
+| Runs compared side by side | No more runs can be added in Analytics → Comparison |
+| Demand database years | The request is refused |
+| Screening dataset sites, analysis sites, region structure sites, longest lag (hours) | The upload or analysis is refused |
+| Network matrix size (branches) | Network analysis leaves the matrix out and says so |
+
+Large values take longer and use more memory: a sweep solves once per step, and a matrix grows with the square of its size.
+
 ---
 
 ## 6. Running a model
@@ -1167,7 +1184,8 @@ history entry.
 
 Shows a side-by-side KPI table for all runs currently included in the comparison
 list. Use the checkboxes on run history cards in the right-hand rail to include
-or exclude individual runs from the comparison.
+or exclude individual runs from the comparison. Any number of runs fits: with more than five, the table scrolls
+sideways. **Settings → Limits** can set a maximum.
 
 ---
 
@@ -1719,7 +1737,7 @@ uses only the series you upload; nothing touches the model until you add sites.
   hide). Scroll to zoom, drag to pan.
 - **Profiles.** For the selected sites (up to 8): diurnal, monthly, per season, or the time series. Click a
   legend entry to hide a line; the time series zooms with the wheel and the slider.
-- **Lagged correlation.** The focus site against the others for lags of up to 336 hours. A positive best lag
+- **Lagged correlation.** The focus site against the others for lags of up to the hours you enter. A positive best lag
   means the other site repeats what the focus site did that many hours earlier (a front moving between them).
 - **Portfolio.** Tick sites, set weights (scaled to sum 1) or press **Optimise** (minimum variance, optionally at
   least a target mean CF; or maximum mean CF under a cap on the standard deviation; a per-site weight cap and

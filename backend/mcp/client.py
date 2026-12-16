@@ -985,7 +985,7 @@ class RagnarokClient:
 
     # ── siting (candidate-site scan; returns a fragment, mutates nothing) ──────
     async def siting_scan(self, req: dict[str, Any]) -> Any:
-        return await self._post("/api/siting/scan", req)
+        return await self._post("/api/siting/scan", {**req, "sessionId": self.session_id})
 
     # ── PyPSA-Earth (external workflow build → network fragment) ───────────────
     async def pypsa_earth_available(self) -> Any:
@@ -1013,7 +1013,7 @@ class RagnarokClient:
     async def compare_runs(self, runs: list[str], topics: list[str] | None = None) -> Any:
         return await self._get(
             "/api/results/compare",
-            {"runs": ",".join(runs), "topics": ",".join(topics) if topics else None},
+            {"runs": ",".join(runs), "topics": ",".join(topics) if topics else None, "session_id": self.session_id},
         )
 
     async def get_kpis(self, run_name: str, currency: str | None = None, period: int | None = None) -> Any:
@@ -1238,7 +1238,7 @@ class RagnarokClient:
         body = self._sid_body({"strict": strict, "checkDtypes": check_dtypes, "options": options})
         return await self._post("/api/analysis/consistency", body)
 
-    async def network_analysis(self, include: list[str] | None, cycle_basis_method: str, max_branches: int) -> Any:
+    async def network_analysis(self, include: list[str] | None, cycle_basis_method: str, max_branches: int | None) -> Any:
         body = self._sid_body({"include": include, "cycleBasisMethod": cycle_basis_method, "maxBranches": max_branches})
         return await self._post("/api/analysis/network", body)
 
@@ -1269,7 +1269,7 @@ class RagnarokClient:
         """``GET /api/demand-db/slice`` - one series' hourly load for a year window."""
         return await self._get(
             "/api/demand-db/slice",
-            {"series": series, "country": country, "year_from": year_from, "year_to": year_to},
+            {"series": series, "country": country, "year_from": year_from, "year_to": year_to, "session_id": self.session_id},
         )
     # ── END demand-db block ─────────────────────────────────────────────────────
 
@@ -1285,8 +1285,7 @@ class RagnarokClient:
         if sites is not None:
             files["sitesFile"] = (sites_name, sites, "application/octet-stream")
         data = {k: str(v) for k, v in (_clean(form) or {}).items()}
-        if not validate_only:
-            data["sessionId"] = self.session_id
+        data["sessionId"] = self.session_id
         return await self._request(
             "POST", f"{self._SCREEN}/{'validate' if validate_only else 'datasets'}", files=files, data=data
         )

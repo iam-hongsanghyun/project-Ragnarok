@@ -50,12 +50,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import numpy as np
 import pandas as pd
 
+from .. import limits
 from ..data_root import data_root
 
 #: Largest accepted upload (bytes).
 MAX_UPLOAD_BYTES = int(os.environ.get("RAGNAROK_SITING_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024)))
-#: Most sites a dataset may hold.
-MAX_SITES = int(os.environ.get("RAGNAROK_SITING_MAX_SITES", "400"))
 #: Gaps up to this many steps are interpolated under the ``interpolate`` policy.
 DEFAULT_MAX_INTERP_STEPS = int(os.environ.get("RAGNAROK_SITING_MAX_INTERP_STEPS", "48"))
 #: Slack allowed around 0 and 1 before a capacity factor counts as out of range.
@@ -239,8 +238,6 @@ def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[st
                            {"errors": problems})
     if not rows:
         raise DatasetError("Site table has no usable rows.")
-    if len(rows) > MAX_SITES:
-        raise DatasetError(f"Site table has {len(rows)} sites; the limit is {MAX_SITES}.")
     return rows
 
 
@@ -363,8 +360,6 @@ def parse_region_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[
                            {"errors": problems})
     if not rows:
         raise DatasetError("Region table has no usable rows.")
-    if len(rows) > MAX_SITES:
-        raise DatasetError(f"Region table has {len(rows)} regions; the limit is {MAX_SITES}.")
     return rows
 
 
@@ -523,6 +518,7 @@ def build_dataset(
     default_unit: str = "cf",
     reference_unit: str = "MW",
     geojson: Any = None,
+    max_sites: int | None = None,
 ) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any]]:
     """Validate an upload and produce the series and site list to store.
 
@@ -539,6 +535,7 @@ def build_dataset(
         default_unit: unit of sites whose table row has none.
         reference_unit: label of a reference series (``MW`` / ``currency/MWh``).
         geojson: optional GeoJSON FeatureCollection of region polygons (``kind="regions"``), matched by name.
+        max_sites: the user's limit on sites / regions (Settings > Limits); ``None`` = none.
 
     Returns:
         ``(series, sites, report)`` — ``series`` is NaN-free, UTC-indexed, CF in 0-1 for sites.
@@ -571,6 +568,8 @@ def build_dataset(
                 else "A region table (name, optional lat, lon, technology, unit, capacity_mw, geometry) is required."
             )
         sites = parse_site_table(sites_df, default_unit) if kind == "sites" else parse_region_table(sites_df, default_unit)
+        if max_sites is not None and len(sites) > max_sites:
+            raise DatasetError(f"The table has {len(sites)} {label}s; {limits.name_of('limitDatasetSites')} is {max_sites}.")
         if kind == "regions" and geojson is not None:
             warnings.extend(attach_geojson(sites, geojson))
         table_names = {s["name"] for s in sites}

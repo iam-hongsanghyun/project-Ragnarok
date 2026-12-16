@@ -50,9 +50,9 @@ async def consistency_check(strict: list[str] | None = None, check_dtypes: bool 
 
 @mcp.tool(
     annotations=_RO,
-    description="Grid-analysis outputs of the topology (no solve): include any of subnetworks (slack bus/generator), ptdf, bodf, cycles, adjacency, incidence. cycle_basis_method bfs-refined|paton. Matrices larger than max_branches are omitted.",
+    description="Grid-analysis outputs of the topology (no solve): include any of subnetworks (slack bus/generator), ptdf, bodf, cycles, adjacency, incidence. cycle_basis_method bfs-refined|paton. Every matrix is returned whole unless max_branches (or, when it is not given, the run setting limitMatrixBranches) is set: larger ones are then omitted with a reason.",
 )
-async def network_analysis(include: list[str] | None = None, cycle_basis_method: str = "bfs-refined", max_branches: int = 250) -> Any:
+async def network_analysis(include: list[str] | None = None, cycle_basis_method: str = "bfs-refined", max_branches: int | None = None) -> Any:
     return await get_client().network_analysis(include, cycle_basis_method, max_branches)
 
 

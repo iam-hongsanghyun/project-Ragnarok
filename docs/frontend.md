@@ -573,6 +573,7 @@ with initial sizes `[20, 80]`.
 | Solve | `solver` | Solver |
 | App | `appearance` | Appearance |
 | App | `projectDefaults` | Project defaults |
+| App | `limits` | Limits |
 
 **Section files under `views/SettingsView.sections/`:**
 
@@ -589,6 +590,7 @@ with initial sizes `[20, 80]`.
 | `Solver.tsx` | `solver` |
 | `Appearance.tsx` | `appearance` |
 | `ProjectDefaults.tsx` | `projectDefaults` |
+| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`lib/settings/limits.ts`), blank = no limit. The keys and labels match `backend/app/limits.py` |
 
 `SettingsView` never calls `setModel` directly. All mutations go through the
 callbacks, which live in `App.tsx`.
@@ -853,11 +855,12 @@ View selected opens one run's Result or, for two or more, the Comparison sub-tab
 
 #### `ComparisonPane`
 
-Analytics > Comparison (`features/analytics/ComparisonPane.tsx`). The user picks 2 to 5 stored
-runs; one request, `GET /api/results/compare`, returns a column per run for the shown topics
+Analytics > Comparison (`features/analytics/ComparisonPane.tsx`). The user picks two or more stored
+runs (Settings > Limits can limit how many); one request, `GET /api/results/compare`, returns a column per run for the shown topics
 (key metrics, generation mix, installed capacity, cost, emissions, capacity expansion,
 generation over time). `ComparisonMatrix` draws one row per topic with a shared legend and
-shows a loading cell until the response arrives or the error if it fails.
+shows a loading cell until the response arrives or the error if it fails. With more than five runs the
+matrix scrolls sideways (`.cmp-scroll`) with each column at least 220 px wide.
 
 ### 5.4 Plugin Host: frontendPlugins and the runtime
 
@@ -1181,6 +1184,7 @@ with the project like every project setting (`lib/appState`,
 | `enableLoadShedding` | `boolean` | `false` |
 | `loadSheddingCost` | `number` | VOLL in selected currency per MWh |
 | `discountRate` | `number` | `0.05` |
+| `limits` | `Limits` | absent (no limit) |
 
 ### 5.11 Constraints Table
 

@@ -91,10 +91,9 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
               type="number"
               className="sg-number-input"
               min={10}
-              max={1000}
               step={10}
               value={cfg.batchSize}
-              onChange={(e) => set({ batchSize: Math.min(1000, Math.max(10, Number(e.target.value) || 0)) })}
+              onChange={(e) => set({ batchSize: Math.max(10, Number(e.target.value) || 0) })}
             />
             <p className="sg-setting-hint">Samples drawn per batch before re-checking convergence.</p>
           </div>
@@ -105,10 +104,9 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
               type="number"
               className="sg-number-input"
               min={50}
-              max={20000}
               step={50}
               value={cfg.maxMembers}
-              onChange={(e) => set({ maxMembers: Math.min(20000, Math.max(50, Number(e.target.value) || 0)) })}
+              onChange={(e) => set({ maxMembers: Math.max(50, Number(e.target.value) || 0) })}
             />
             <p className="sg-setting-hint">Hard cap on total samples even if the metric hasn't converged.</p>
           </div>

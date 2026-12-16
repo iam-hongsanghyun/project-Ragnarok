@@ -259,8 +259,8 @@ function OptimiseStep({ model, bounds, onApplyFragment, expansionResults, curren
             <label className="sg-setting-label">Candidate sites · weather window</label>
             <div className="sg-btn-row" style={{ gap: 8 }}>
               <input
-                type="number" className="sg-number-input" min={1} max={200} step={1}
-                value={gridPoints} onChange={(e) => setGridPoints(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
+                type="number" className="sg-number-input" min={1} step={1}
+                value={gridPoints} onChange={(e) => setGridPoints(Math.max(1, Number(e.target.value) || 1))}
                 title="Number of candidate sites sampled across the region"
               />
               <input

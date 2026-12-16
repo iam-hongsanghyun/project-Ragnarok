@@ -104,6 +104,9 @@ export function CompanyFinanceCard({ data, totalNpv = null }: Props) {
           ? ' DSCR = annual margin ÷ level debt service.'
           : ' Add debt gearing in Company settings to also see DSCR.'}
       </p>
+      {(data.notes ?? []).map((note) => (
+        <p key={note} className="econ-note">{note}</p>
+      ))}
     </div>
   );
 }

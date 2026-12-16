@@ -13,11 +13,10 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from .. import limits
 from ..importers.demand_db import parsers, store
 
 router = APIRouter(prefix="/api/demand-db", tags=["demand-db"])
-
-MAX_YEARS = 12
 
 
 @router.get("/coverage")
@@ -32,13 +31,15 @@ def demand_db_slice(
     country: str | None = Query(None, description="ISO-3 country; picks the best national series when 'series' is omitted"),
     year_from: int = Query(2019, ge=1990, le=2100),
     year_to: int | None = Query(None, ge=1990, le=2100),
+    session_id: str = Query("default", description="Session whose Settings > Limits apply."),
 ) -> dict[str, Any]:
     """Hourly load of one series for ``year_from..year_to`` (UTC years): MW, UTC, hour-beginning."""
     y1 = year_from if year_to is None else year_to
     if y1 < year_from:
         raise HTTPException(status_code=400, detail="year_to is before year_from")
-    if y1 - year_from + 1 > MAX_YEARS:
-        raise HTTPException(status_code=400, detail=f"at most {MAX_YEARS} years per request")
+    cap, years = limits.of_session(session_id, "limitDemandYears"), y1 - year_from + 1
+    if cap is not None and years > cap:
+        raise HTTPException(status_code=400, detail=f"{years} years asked for; {limits.name_of('limitDemandYears')} is {cap}.")
     if not series and not country:
         raise HTTPException(status_code=400, detail="give 'series' or 'country'")
     try:

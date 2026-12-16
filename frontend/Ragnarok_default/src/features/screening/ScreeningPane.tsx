@@ -45,6 +45,7 @@ import {
   listDatasets,
 } from 'lib/api/screening';
 import { readChartTheme } from 'lib/charts/theme';
+import { readLimit } from 'lib/settings/limits';
 import {
   ProfileView,
   ScreeningUnit,
@@ -213,7 +214,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
       start: start || undefined, end: end || undefined, months: parsed.months, utcOffsetHours: utcOffset, method, anomaly: useAnomaly,
     };
   }, [dataId, parsed, parsedWeights.error, regionLevel, regionSpec, basis, rule, start, end, utcOffset, method, useAnomaly]);
-  const maxSites = 60;
+  const maxSites = readLimit('limitMatrixSites') ?? Infinity;
   const analysisReady = !!baseParams && analysisSites.length >= 2 && analysisSites.length <= maxSites && !(basis === 'custom' && !rule.trim());
   const params = useMemo<ScreenParams | null>(() => (analysisReady && baseParams ? { ...baseParams, sites: analysisSites } : null), [analysisReady, baseParams, analysisSites]);
 
@@ -326,7 +327,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
   else if (parsedWeights.error) hint = parsedWeights.error;
   else if (regionLevel && regionInfo.error) hint = null;
   else if (analysisSites.length < 2) hint = scope === 'selected' ? `Tick at least two ${noun}s in the table, or switch the scope to All.` : `The chosen scope has fewer than two ${noun}s.`;
-  else if (analysisSites.length > maxSites) hint = `${analysisSites.length} ${noun}s in scope; at most ${maxSites} per analysis. Narrow the scope${regionLevel ? '' : ' to a technology or to selected sites'}.`;
+  else if (analysisSites.length > maxSites) hint = `${analysisSites.length} ${noun}s in scope; Settings → Limits → Screening analysis sites is ${maxSites}. Narrow the scope${regionLevel ? '' : ' to a technology or to selected sites'}.`;
   else if (basis === 'custom' && !rule.trim()) hint = 'Enter a pandas offset alias for the custom basis, for example 6h, 2W or QS.';
 
   return (
@@ -616,7 +617,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
               <h3>Lagged correlation from {focus}</h3>
               <div className="scr-field">
                 <span className="scr-label">Max lag (hours)</span>
-                <input className="scr-input scr-input--short" type="number" min={1} max={336} aria-label="Max lag" value={maxLag} onChange={(e) => setMaxLag(Math.max(1, Math.min(336, Math.round(Number(e.target.value) || 1))))} />
+                <input className="scr-input scr-input--short" type="number" min={1} aria-label="Max lag" value={maxLag} onChange={(e) => setMaxLag(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
               </div>
             </div>
             <ChartPanel option={lagOption} loading={lagged.loading} error={lagged.error} emptyText="No lagged correlation yet." label="Lagged correlation" />

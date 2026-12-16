@@ -8,6 +8,8 @@
  *     with that shared palette (a carrier is the same colour in every column),
  *     and shows the legend ONCE in the right-most column.
  *   - **One settings control per row** (the gear), driving every chart in it.
+ *   - **Columns keep a readable width**: with more than five the matrix scrolls
+ *     sideways, the column heads staying on top.
  *   - **Columns are draggable** (header cells) to reorder left/right.
  *
  * Data: every cell reads the server's comparison entry for its run
@@ -36,6 +38,11 @@ export interface ComparisonScenario {
 
 /** State of the comparison request that feeds the matrix. */
 export type ComparisonStatus = { state: 'loading' } | { state: 'ready' } | { state: 'error'; message: string };
+
+/** More columns than this scroll sideways, each at least this wide (px), instead of squeezing the charts. */
+const FIT_COLUMNS = 5;
+const WIDE_COLUMN_PX = 220;
+const LEGEND_PX = 168;
 
 const PALETTE = [
   '#2563eb', '#16a34a', '#f59e0b', '#db2777', '#7c3aed',
@@ -329,6 +336,7 @@ export function ComparisonMatrix({ scenarios, status, activeRunName, currencySym
   const [dragName, setDragName] = useState<string | null>(null);
 
   const gridTemplate = `repeat(${scenarios.length}, minmax(0, 1fr)) var(--cmp-legend-w, 168px)`;
+  const wide = scenarios.length > FIT_COLUMNS;
   const enabledSet = useMemo(() => new Set(enabled), [enabled]);
   const shownTopics = TOPICS.filter((t) => enabledSet.has(t.id));
 
@@ -358,6 +366,8 @@ export function ComparisonMatrix({ scenarios, status, activeRunName, currencySym
         ))}
       </div>
 
+      <div className={wide ? 'cmp-scroll' : undefined}>
+      <div className="cmp-matrix" style={wide ? { minWidth: scenarios.length * WIDE_COLUMN_PX + LEGEND_PX } : undefined}>
       <div className="cmp-col-head" style={{ gridTemplateColumns: gridTemplate }}>
         {scenarios.map((s) => (
           <div
@@ -391,6 +401,8 @@ export function ComparisonMatrix({ scenarios, status, activeRunName, currencySym
       ))}
 
       {shownTopics.length === 0 && <div className="cmp-matrix-empty">No sections shown — add one with the “Show” chips above.</div>}
+      </div>
+      </div>
     </div>
   );
 }

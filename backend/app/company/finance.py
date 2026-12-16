@@ -39,7 +39,7 @@ from typing import Any
 
 import numpy as np
 import pypsa
-from backend.app import carbon_pricing
+from backend.app import carbon_pricing, limits
 
 from backend.app.adequacy.adequacy import electricity_buses, store_link_pairs
 from pypsa.costs import annuity as _pypsa_annuity
@@ -51,21 +51,27 @@ _log = logging.getLogger("pypsa.solver")
 
 # Sane fallbacks when the model leaves a value unset.
 _DEFAULT_LIFETIME = 25.0
-_MAX_HORIZON = 60  # cap the cashflow horizon (years) to bound the arithmetic
 
 
 def _crf(rate: float, life: float) -> float:
     """Capital recovery factor — PyPSA's own ``annuity(rate, life)`` (debt service, fallback overnight)."""
     if life <= 0:
         return 1.0
-    return float(_pypsa_annuity(float(rate), float(life)))
+    try:
+        return float(_pypsa_annuity(float(rate), float(life)))
+    except OverflowError:  # (1 + r)^life beyond a float: the perpetuity limit, annuity -> r
+        return float(rate)
 
 
 def _npv(rate: float, cashflows: list[float]) -> float:
     """Net present value of a year-indexed cashflow list (index 0 = today)."""
     if rate <= -1.0:
         return float("inf")
-    return sum(cf / (1.0 + rate) ** t for t, cf in enumerate(cashflows))
+    # Horner form: a lifetime of thousands of years ("never retires") would overflow (1 + rate) ** t.
+    d, total = 1.0 / (1.0 + rate), 0.0
+    for cf in reversed(cashflows):
+        total = cf + total * d
+    return total
 
 
 def _irr(cashflows: list[float]) -> float | None:
@@ -98,8 +104,11 @@ def _payback(cashflows: list[float], *, discount_rate: float | None = None) -> f
     """First crossing year where cumulative (optionally discounted) CF ≥ 0."""
     cum = 0.0
     prev_cum = 0.0
+    d = 1.0 if discount_rate is None else 1.0 / (1.0 + discount_rate)
+    factor = 1.0
     for t, cf in enumerate(cashflows):
-        flow = cf if discount_rate is None else cf / (1.0 + discount_rate) ** t
+        flow = cf * factor
+        factor *= d
         cum += flow
         if cum >= 0 and t > 0:
             # Linear interpolation within the crossing year for a smoother figure.
@@ -115,7 +124,7 @@ def _lifetime(df, name: str) -> float:
         try:
             v = float(df.at[name, "lifetime"])
             if v > 0 and v != float("inf") and v == v:  # finite, positive, non-NaN
-                return min(v, float(_MAX_HORIZON))
+                return v
         except (TypeError, ValueError):
             pass
     return _DEFAULT_LIFETIME
@@ -311,6 +320,7 @@ def build_company_finance(
     discount_rate: float,
     currency: str,
     debt: dict[str, Any] | None = None,
+    max_years: int | None = None,
 ) -> dict[str, Any] | None:
     """Per-company project-finance metrics from the solved network.
 
@@ -322,6 +332,8 @@ def build_company_finance(
         currency: Currency symbol (passthrough).
         debt: Optional ``{gearing, interestRate, tenorYears}`` for DSCR. Gearing
             0 (default) ⇒ all-equity, DSCR omitted.
+        max_years: The user's limit on the cash-flow horizon (Settings > Limits);
+            ``None`` = the assets' full lifetimes. When it cuts one, ``notes`` says so.
 
     Returns:
         ``{ownerColumn, currency, discountRate, companies: [...]}`` or ``None``
@@ -427,10 +439,16 @@ def build_company_finance(
             )
 
     companies: list[dict[str, Any]] = []
+    notes: list[str] = []
+    longest = max((int(round(life)) for rows in assets.values() for _, _, life in rows), default=0)
+    if max_years is not None and longest > max_years:
+        notes.append(f"Cash flows stop after {max_years} years (longest asset lifetime {longest}): {limits.name_of('limitFinanceYears')} is {max_years}.")
     for company, rows in assets.items():
         capex_total = sum(c for c, _, _ in rows)
         margin_total = sum(m for _, m, _ in rows)
-        horizon = int(min(_MAX_HORIZON, max((int(round(life)) for _, _, life in rows), default=0)))
+        horizon = max((int(round(life)) for _, _, life in rows), default=0)
+        if max_years is not None:
+            horizon = min(horizon, max_years)
         if horizon <= 0:
             continue
         cashflows = [0.0] * (horizon + 1)
@@ -468,4 +486,5 @@ def build_company_finance(
         "currency": currency,
         "discountRate": r,
         "companies": companies,
+        "notes": notes,
     }

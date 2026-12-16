@@ -84,7 +84,7 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
 
     scenarios, labels = generate_scenarios(
         prices,
-        n_bootstrap=max(0, min(int(req.bootstrap), 1000)),
+        n_bootstrap=max(0, int(req.bootstrap)),
         block_hours=max(1, int(req.blockHours)),
         stress=[c.model_dump() for c in req.stress],
     )

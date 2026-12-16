@@ -23,11 +23,6 @@ from typing import Any
 from ..importers.databases.openmeteo_renewable.conversion import mean_cf, solar_cf, wind_cf
 from ..importers.protocol import Provenance, WorkbookFragment
 
-# Candidate-count ceiling: N sites × 8760 snapshots grows the expansion LP
-# fast; siting tolerates temporal coarsening far better than it tolerates an
-# unsolvable LP. (The importer's analogue is ``_MAX_POINTS = 16``.)
-MAX_CANDIDATES = 200
-
 _EARTH_RADIUS_KM = 6371.0
 
 _TECHS = ("solar", "wind")
@@ -64,7 +59,7 @@ def sample_grid(bbox: tuple[float, float, float, float], n: int) -> list[tuple[f
     A degenerate bbox (zero width/height) collapses to its centre point.
     """
     min_lon, min_lat, max_lon, max_lat = (float(v) for v in bbox)
-    n = max(1, min(int(n or 1), MAX_CANDIDATES))
+    n = max(1, int(n or 1))
     if n == 1 or (max_lon <= min_lon and max_lat <= min_lat):
         return [(round((min_lat + max_lat) / 2, 4), round((min_lon + max_lon) / 2, 4))]
     side = int(math.ceil(math.sqrt(n)))

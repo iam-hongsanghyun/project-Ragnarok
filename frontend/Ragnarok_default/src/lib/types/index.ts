@@ -972,6 +972,8 @@ export interface OptimalBidResult {
   optimalProfit: number;
   deltaProfit: number;
   curve: OptimalBidPoint[];
+  /** Says when Settings → Limits cut the sweep. */
+  notes?: string[];
 }
 
 /** Bid-strategy result — owner profit under a markup vs the price-taker baseline. */
@@ -1093,6 +1095,8 @@ export interface CompanyFinanceResult {
   currency: string;
   discountRate: number;
   companies: CompanyFinanceEntry[];
+  /** Says when Settings → Limits cut the cash flows. */
+  notes?: string[];
 }
 
 /** One company's annual P&L line items (consolidated F1+F2 statement). */

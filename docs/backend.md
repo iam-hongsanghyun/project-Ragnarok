@@ -1884,6 +1884,31 @@ browser only receives what it draws.
 Backend plugins write into the same session via their own router (see
 [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)).
 
+## 11.7 `limits.py` — the user's limits
+
+How much work one request or study may do is the user's setting (**Settings > Limits**), never a number in the code.
+Every limit starts blank, and blank means no limit. The values are the `limits` object of the Settings object in
+`_app_state`; they are also run settings (`GET` / `PUT /api/session/run-settings`, the `RAGNAROK_RunSettings` sheet, MCP
+`get_run_settings` / `set_run_settings`; 0 clears one). A request reads its session's value (`limits.of_session`); a study inside
+a solve reads `options.limits` (`limits.of_run`), filled from the same setting at submit. A limit that applies names its
+setting in the refusal or in the note.
+
+| Setting | Place | Over the limit |
+|---|---|---|
+| `limitSitingCandidates` | `POST /api/siting/scan` `gridPoints` | samples this many sites, note in `preview.notes` |
+| `limitEssSteps` | `company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
+| `limitBidSteps` | `market_studies/optimal_bid.py` | sweeps this many markups, note in `optimalBid.notes` |
+| `limitFinanceYears` | `company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
+| `limitCompareRuns` | `GET /api/results/compare` | 400 |
+| `limitDemandYears` | `GET /api/demand-db/slice` | 400 |
+| `limitDatasetSites` | `POST /api/screening/validate`, `/datasets` | not valid / 422 |
+| `limitMatrixSites` | `/api/screening` correlation, lagged, profiles, metrics, optimise, cluster | 422 |
+| `limitStructureSites` | `POST /api/screening/regions/structure` | 422 |
+| `limitLagHours` | `POST /api/screening/lagged` `maxLagHours` | 422 |
+| `limitMatrixBranches` | `POST /api/analysis/network` | the matrix is `{omitted: reason}`; `maxBranches` in the request wins |
+
+Tests: `test_limits.py`.
+
 ---
 
 ## 11.6 Agent-safe mutation — actor context, journal, event stream
@@ -2110,7 +2135,7 @@ category demand), the router `routers/demand_db.py`, and the MCP tools in
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/demand-db/coverage` | Manifest view: sources (definition, licence), slices (key, area, ISO-3, years, coverage, rows, sha256, retrieved date) |
-| `GET` | `/api/demand-db/slice?series=opsd/DE&year_from=2019&year_to=2020` | One series as column arrays (`timestamps`, `load_mw`) + stats, definition, licence, source URLs. `country=DEU` instead of `series` picks the best national series. At most 12 years. Unknown series 404, bad window 400 |
+| `GET` | `/api/demand-db/slice?series=opsd/DE&year_from=2019&year_to=2020` | One series as column arrays (`timestamps`, `load_mw`) + stats, definition, licence, source URLs. `country=DEU` instead of `series` picks the best national series. The user's limit on years applies when set (§11.7). Unknown series 404, bad window 400 |
 
 Loading into a model goes through the normal importer: `POST /api/import/run` with
 `dataset_ids: ["demand_db"]`, `country_iso`, and filters `series` (`auto` or `source/area`),
@@ -2247,8 +2272,7 @@ g(i)=g, g(j)=h\}$ summarised by `pair_stats`, pooled means $\bar r_W, \bar r_B$ 
 diversification; about 0: region borders carry no information); `site_region_correlation`: $r_{i,h}=
 \mathrm{corr}(x_i,X_h)$ for every region and, for the site's own region, the leave-one-out $X_{g(i)}^{(-i)}$ (the full
 series contains the site, so it would correlate for free); a site is *odd* when its best other region beats its own.
-`/regions/structure` applies them to the site dataset on the chosen basis (at most
-`RAGNAROK_SITING_MAX_STRUCTURE_SITES`, 400, since only per-region summaries are returned) and adds `aggregateR`,
+`/regions/structure` applies them to the site dataset on the chosen basis and adds `aggregateR`,
 the correlation of the two aggregated region series, to each between entry.
 
 **Statistics** (each function in `correlation.py` carries an `Algorithm:` block with LaTeX and an ASCII line):
@@ -2272,9 +2296,8 @@ fragment and merges it itself (the Data-view path); `apply=true` (API, MCP) merg
 `fragment_merge.merge_fragment` and answers 409 when `report.ok` is false unless `force=true`.
 
 **Limits** (environment variables, defaults): `RAGNAROK_SITING_MAX_UPLOAD_BYTES` 200 MB,
-`RAGNAROK_SITING_MAX_SITES` 400 per dataset, `RAGNAROK_SITING_MAX_MATRIX_SITES` 60 per analysis request (regions count as sites), `RAGNAROK_SITING_MAX_STRUCTURE_SITES` 400,
-`RAGNAROK_SITING_MAX_CHART_POINTS` 500, `RAGNAROK_SITING_MAX_LAG_HOURS` 336,
-`RAGNAROK_SITING_MAX_INTERP_STEPS` 48.
+`RAGNAROK_SITING_MAX_CHART_POINTS` 500, `RAGNAROK_SITING_MAX_INTERP_STEPS` 48. Sites per dataset, sites per analysis
+(regions count as sites) and the longest lag are limited only by the user's own settings (§11.7).
 
 Tests: `test_screening_correlation.py` (analytical), `test_screening_regions.py` (region statistics: identical regions = 1,
 one site repeated k times = that site, capacity weighting by hand, two independent blocks: within 0.80 +- 0.03 and
