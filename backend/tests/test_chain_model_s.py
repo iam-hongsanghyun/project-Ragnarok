@@ -6,7 +6,7 @@ ASCII: true = 100*(C_chain - C_full)/C_full; reported = 100*(C_chain - C_coarse)
 :math:`C^*`: cost of one full hourly solve, :math:`C_{coarse}`: cost of LT, or of MT without LT (currency, 60 days). In every check the true gap
 is not above the reported one and the CO2 cap holds. The figures are captured: a change that makes one of them worse fails here.
 
-Each check alone: ``pytest backend/tests/test_chain_model_s.py -k a2`` (``b``, ``c1``, ``c2``, ``c3``). All others without them: ``-m "not model_s"``.
+Each check alone: ``pytest backend/tests/test_chain_model_s.py -k a2`` (``b``, ``c1``, ``c2``, ``c3``, ``test_d``). All others without them: ``-m "not model_s"``.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from backend.app import run_store
@@ -22,7 +23,7 @@ from backend.app.chain import adequacy_loop, figures, outages, report, settings
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
-from backend.tests._chain_model_s import SizeS, model_s
+from backend.tests._chain_model_s import PathwayS, SizeS, model_s, pathway_s
 from backend.tests.test_chain_paths import SCENARIO
 from backend.tests.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 from backend.tests.test_chain_stages import _mt
@@ -216,3 +217,91 @@ def test_c3_lole_after_the_loop_from_a_new_seed(store: Path) -> None:  # noqa: F
     print(f"LOLE from a new seed: {lole:.3f} +- {error:.3f} h/yr")
     assert error is not None and abs(lole - target) <= error
     _within_cap(seen, SHORT)
+
+
+# ── d: two investment periods ────────────────────────────────────────────────
+
+TWO = PathwayS()
+LIMITS = ("co2", "coal")
+
+
+@dataclasses.dataclass(frozen=True)
+class FullPathway:
+    """One hourly solve of both periods. ``years``: cost of one year per period (currency); ``used``: tCO2 and coal MWh of one year; ``built``: MW."""
+
+    cost: float
+    years: dict[int, float]
+    used: dict[int, tuple[float, float]]
+    built: dict[str, float]
+
+
+@pytest.fixture(scope="module")
+def best_pathway() -> FullPathway:
+    n, _ = build_network(pathway_s(TWO), SCENARIO, {**TWO.options, **SHED})
+    status, _ = n.optimize(solver_name="highs", multi_investment_periods=True, include_objective_constant=False, log_to_console=False)
+    assert status == "ok"
+    gens, power = n.generators, n.generators_t.p
+    sized = pd.concat([x.loc[x["p_nom_extendable"], ["p_nom_opt", "capital_cost", "build_year"]] for x in (gens, n.storage_units)])
+    years, used = {}, {}
+    for y in TWO.periods:
+        energy = power.loc[y.period].sum()
+        there = sized[sized["build_year"] <= y.period]
+        years[y.period] = float((energy * gens["marginal_cost"]).sum() + (there["p_nom_opt"] * there["capital_cost"]).sum())
+        used[y.period] = float((energy / gens["efficiency"] * gens["carrier"].map(n.carriers["co2_emissions"])).sum()), float(energy["coal"])
+        assert energy[gens.index[gens["carrier"] == "LoadShedding"]].sum() == pytest.approx(0, abs=1e-3)
+    cost = float(n.objective)
+    assert sum(y.weight * years[y.period] for y in TWO.periods) == pytest.approx(cost, rel=1e-9)
+    _close(cost, 33_335_961, rtol=1e-5, atol=0)
+    return FullPathway(cost, years, used, {k: float(sized.at[k, "p_nom_opt"]) for k in TWO.names})
+
+
+def test_d_every_limit_binds_in_the_full_solve(best_pathway: FullPathway) -> None:
+    """Else the checks of the parts below would pass whatever the parts are. Load grows, so both periods build."""
+    _close([best_pathway.used[y.period] for y in TWO.periods], [(123_286.6, 120_000.0), (113_426.8, 80_000.0)], rtol=1e-3, atol=0)
+    assert sum(y.years * best_pathway.used[y.period][0] for y in TWO.periods) == pytest.approx(TWO.co2_cap, rel=1e-6)
+    _close([best_pathway.built[k] for k in TWO.names], [341.7, 1_599.0, 128.0, 25.6, 563.5, 0.0], rtol=0.01, atol=0.5)
+
+
+@pytest.mark.parametrize("step,true_gap,reported_gap,year_gaps,mw,co2", [
+    (1, 0.019, 0.019, (0.013, 0.027), (341.7, 1_599.0, 128.0, 25.6, 563.5, 0.0), (123_286.6, 113_426.8)),
+    (4, 0.316, 0.967, (0.510, 0.074), (330.8, 1_608.5, 87.7, 41.7, 515.9, 0.0), (123_028.9, 113_942.2)),
+    (6, 0.501, 1.397, (0.817, 0.104), (357.1, 1_590.9, 55.2, 7.5, 569.3, 9.2), (123_528.0, 112_944.1)),
+])
+def test_d_two_periods_against_the_full_pathway(
+    store: Path, best_pathway: FullPathway, step: int, true_gap: float, reported_gap: float, year_gaps: tuple[float, ...],  # noqa: F811
+    mw: tuple[float, ...], co2: tuple[float, ...],
+) -> None:
+    """``year_gaps``: cost of each year against the same year of the full solve. A year may be cheaper there than in the chain, and the other way
+    round: only the weighted total is bounded. ``mw`` in the order of ``TWO.names``; ``co2``: the part of one year (t)."""
+    signal, outcome = _work(store, pathway_s(TWO), **TWO.options, **SHED, **WINDOWS, chainSettings={"ltStepHours": step})
+    assert signal == "ok", outcome
+    seen = report.compare(outcome["runName"], settings.to_settings({}))
+    total, rows = seen["periods"], {r["period"]: r for r in seen["periods"]["rows"]}
+
+    # Cost: LT is the lower bound, and the true gap is not above the reported one.
+    true = _percent(total["total"], best_pathway.cost)
+    assert total["ltCost"] <= best_pathway.cost * (1 + 1e-6) and -ROUNDING <= true <= total["atMostPercent"] + ROUNDING
+    years = [_percent(rows[y.period]["yearCost"], best_pathway.years[y.period]) for y in TWO.periods]
+    print(f"step {step}: true {true:.4f} reported {total['atMostPercent']:.4f} years {years}")
+    _close([true, total["atMostPercent"]], [true_gap, reported_gap])
+    _close(years, year_gaps)
+
+    # Capacities: what LT chose, and what each single year runs with.
+    built = {r["name"]: r["value"] for r in seen["lt"]["capacities"]}
+    _close([built[k] for k in TWO.names], mw, rtol=0.01, atol=0.5)
+    runs = {p: run_store.get_run(r["run"]) for p, r in rows.items()}
+    for p, run in runs.items():
+        have = {r["name"]: r["p_nom"] for sheet in ("generators", "storage_units") for r in run["model"][sheet]}
+        _close([have[k] for k in TWO.names], [0.0 if k.endswith("2040") and p < 2040 else built[k] for k in TWO.names], rtol=1e-6, atol=1e-2)
+
+    # Limits: the parts add up to the whole, and no year uses more than its part. No load is shed.
+    parts = {p: {r["name"].removesuffix(str(p)): r["constant"] for r in run["model"]["global_constraints"]} for p, run in runs.items()}
+    assert all(set(part) == set(LIMITS) for part in parts.values())
+    assert sum(y.years * parts[y.period]["co2"] for y in TWO.periods) == pytest.approx(TWO.co2_cap, rel=1e-6)
+    _close([parts[y.period]["co2"] for y in TWO.periods], co2, rtol=2e-3, atol=0)
+    for y in TWO.periods:
+        assert y.coal_cap is not None and y.years * parts[y.period]["coal"] == pytest.approx(y.coal_cap, rel=1e-9)
+        coal = sum(g["coal"] for g in runs[y.period]["result"]["outputs"]["series"]["generators-p"])
+        for use, limit in ((rows[y.period]["emissionsTco2"], "co2"), (coal, "coal")):
+            assert use <= parts[y.period][limit] * (1 + 1e-6)
+        assert rows[y.period]["shedMwh"] == 0.0
