@@ -75,7 +75,7 @@ def _load_geojson_from_disk() -> dict[str, Any]:
             "downloads them. (Set RAGNAROK_BOUNDARIES_URL or pre-warm the "
             "cache if running offline.)"
         )
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _feature_iso(props: dict[str, Any]) -> str | None:

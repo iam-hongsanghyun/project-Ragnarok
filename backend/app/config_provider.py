@@ -187,7 +187,7 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     tick("standard_types")
     standard_types = build_standard_types()
     tick("policy")
-    network_import_policy = json.loads(_network_import_policy_path().read_text())
+    network_import_policy = json.loads(_network_import_policy_path().read_text(encoding="utf-8"))
     tick("capabilities")
     capabilities = available_backends()
     tick("finalize")

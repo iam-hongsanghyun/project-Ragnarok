@@ -150,7 +150,7 @@ def _polyline_length_km(points: list[tuple[float, float]]) -> float:
 
 
 def _line_type_mapping() -> dict[int, str]:
-    raw = json.loads(_LINE_TYPES_PATH.read_text()).get("voltage_kv_to_type", {})
+    raw = json.loads(_LINE_TYPES_PATH.read_text(encoding="utf-8")).get("voltage_kv_to_type", {})
     return {int(k): str(v) for k, v in raw.items()}
 
 

@@ -48,7 +48,7 @@ def _csv_url() -> str:
 
 
 def _carrier_mapping() -> dict[str, str]:
-    raw = json.loads(_CARRIER_MAP_PATH.read_text())
+    raw = json.loads(_CARRIER_MAP_PATH.read_text(encoding="utf-8"))
     return dict(raw.get("fuel_to_carrier", {}))
 
 

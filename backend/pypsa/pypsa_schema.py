@@ -38,7 +38,7 @@ def load_pypsa_schema() -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def load_network_import_policy() -> dict[str, Any]:
-    return json.loads(_network_import_policy_path().read_text())
+    return json.loads(_network_import_policy_path().read_text(encoding="utf-8"))
 
 
 def reset_cache() -> None:

@@ -32,7 +32,7 @@ def list_recipes() -> list[dict[str, Any]]:
         return out
     for path in sorted(_RECIPES_DIR.glob("*/*/recipe.json")):
         try:
-            r = json.loads(path.read_text())
+            r = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
         out.append({
@@ -50,7 +50,7 @@ def load_recipe(iso3: str, year: int | str) -> dict[str, Any] | None:
     if not path.exists():
         return None
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
 

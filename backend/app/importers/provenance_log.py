@@ -75,7 +75,7 @@ def recent_imports(limit: int = 50) -> list[dict[str, Any]]:
     """Newest-first log entries (up to ``limit``)."""
     path = _path()
     try:
-        lines = path.read_text().splitlines()
+        lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
     out: list[dict[str, Any]] = []

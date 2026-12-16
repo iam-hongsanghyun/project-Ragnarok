@@ -57,7 +57,7 @@ def cache_get(source_id: str, key: dict[str, Any]) -> Any | None:
         return None
     path = _path(source_id, key)
     try:
-        envelope = json.loads(path.read_text())
+        envelope = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
     ttl_days = envelope.get("ttlDays")
