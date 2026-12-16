@@ -5,7 +5,7 @@
  * output is the ports (one per bus the asset touches, with direction and carrier), the loads it owns, and a node / edge graph for the
  * schematic. Because it reads the rows, the table, the schematic and the "Creates" preview can never disagree with what is written.
  *
- * Directions: a Generator delivers to its bus (out); a Load draws from it (in); a StorageUnit / Store both charges and discharges (both);
+ * Directions: a Generator delivers to its bus (out; in when its sign is -1, e.g. a river outlet); a Load draws from it (in); a StorageUnit / Store both charges and discharges (both);
  * a Link takes at bus0 (in) and delivers at bus1 (out), a further bus_i delivers unless its efficiency_i is negative (then it draws); a
  * Process takes where rate_i is negative. Pure, no React.
  */
@@ -42,7 +42,7 @@ export const isH2Carrier = (carrier: string): boolean => /^(h2|hydrogen)$/i.test
 export const carrierWord = (carrier: string): string => (ELECTRICITY.test(carrier.trim()) ? 'electricity' : carrier.trim() || 'energy');
 
 function directionOf(sheet: string, column: string, row: Record<string, unknown>): Direction {
-  if (sheet === 'generators') return 'out';
+  if (sheet === 'generators') return numberValue(row.sign as never) < 0 ? 'in' : 'out';
   if (sheet === 'loads') return 'in';
   if (sheet === 'storage_units' || sheet === 'stores') return 'both';
   if (column === 'bus0') return 'in';

@@ -20,6 +20,9 @@
 .cmp-field--check { flex-direction: row; align-items: center; gap: 6px; }
 .cmp-adv > summary, .cmp-tech > summary { cursor: pointer; font-size: var(--fs-sm); color: var(--muted); margin-bottom: 6px; }
 .cmp-form textarea { font-family: var(--font-mono); font-size: var(--fs-sm); min-height: 56px; }
+.cmp-tablerow { margin: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+.cmp-tablerow legend { font-size: var(--fs-sm); font-weight: 600; color: var(--text); padding: 0 4px; }
+.cmp-series { display: flex; gap: 8px; align-items: center; }
 .cmp-actions { display: flex; gap: 8px; align-items: center; }
 .cmp-derived { font-size: var(--fs-sm); border-left: 3px solid var(--border); padding: 2px 8px; display: flex; flex-direction: column; gap: 2px; }
 .cmp-derived p { margin: 0; color: var(--muted); }

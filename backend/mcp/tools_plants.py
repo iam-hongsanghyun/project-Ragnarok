@@ -5,7 +5,8 @@ wrappers over ``/api/build/plant*`` through the :class:`RagnarokClient`; nothing
 
 Tools:
 
-* ``list_plant_types`` - read-only: the plant types (generator, bess, ccgt, ocgt, cofiring_simple, cofiring_network, p2x),
+* ``list_plant_types`` - read-only: the plant types (generator, bess, ccgt, ocgt, cofiring_simple, cofiring_network, p2x,
+  hydro_cascade),
   their fields with defaults and units, and the technology data sources.
 * ``list_plants``      - read-only: the plants in the working model (one card each: id, type, bus, capacity, components).
 * ``add_plant``        - WRITE (gated, confirm=true): build a plant (bus + capacity + a few fields) into the working model.
@@ -13,7 +14,7 @@ Tools:
 * ``remove_plant``     - WRITE (gated, confirm=true): delete all of a plant's components and nothing else.
 * ``place_composite`` / ``detach_composite`` / ``sync_composites`` / ``save_composite_template`` / ``delete_composite_template`` - WRITE (gated);
   ``list_composite_templates`` - read-only.
-* ``get_plant_results``- read-only: results of a stored run grouped by plant (generation, capacity factor, fuel, H2 share, avoided CO2, starts).
+* ``get_plant_results``- read-only: results of a stored run grouped by plant (generation, capacity factor, fuel, H2 share, avoided CO2, starts; water balance per dam).
 
 The H2 blend-share limits of the fuel-network plants are a run option (``options.cofiringConfig``): pass it to ``submit_solve``;
 ``describe_run_options(key="options.cofiringConfig")`` documents every field. The existing ``add_conversion`` tool is unchanged.
@@ -41,10 +42,10 @@ def _trim(res: dict[str, Any]) -> dict[str, Any]:
 @mcp.tool(
     annotations=_RO,
     description=(
-        "List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, generator, gas + hydrogen co-firing, P2X) with fields, defaults and units. Plant types Build can add as ONE unit: generator, bess (battery StorageUnit), ccgt, ocgt (gas turbines with DEA / technology-data cost, "
+        "List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, generator, gas + hydrogen co-firing, P2X, hydro cascade) with fields, defaults and units. Plant types Build can add as ONE unit: generator, bess (battery StorageUnit), ccgt, ocgt (gas turbines with DEA / technology-data cost, "
         "efficiency, minimum load, start-up cost and unit commitment when committable, plus opt-in advanced fields for a committable unit of fixed size: minLoadEfficiency (part-load efficiency: no-load fuel + incremental heat rate), startCostHot / startCostWarm / startCostCold with startWarmAfterHours / startColdAfterHours (start cost by offline time, run through a plants-module constraint) and startUpMinutes / shutDownMinutes (PyPSA ramp_limit_start_up / _shut_down); the ramp rate (per minute) and the minimum up / down times (hours) are written to RAGNAROK_TimeUnits and converted for the run's snapshot weights at solve time, see get_time_units), cofiring_simple (one generator burning a fixed gas / H2 blend: "
         "cost and CO2 factor from the share), cofiring_network (gas bus + H2 bus -> fuel bus -> turbine, blend limited by options.cofiringConfig or the plant's "
-        "blendMin / blendMax) and p2x (electrolyser chain). Each entry lists its fields (key, label, unit, default, advanced) and defaults. Every plant needs a bus and a "
+        "blendMin / blendMax), p2x (electrolyser chain) and hydro_cascade (several dams on one river, 수력 댐 연쇄: reservoir and run-of-river, the water a dam releases reaches the dam below after a travel time; its `dams` field is a table and lists its columns with units; head is constant per dam; needs no pNom). Each entry lists its fields (key, label, unit, default, advanced) and defaults. Every plant needs a bus and a "
         "capacity (pNom MW, or extendable=true); the rest defaults from the technology data (value, unit, source, verified flag: file | derived | literature | assumption)."
     ),
 )
@@ -91,9 +92,9 @@ async def list_plants(plant_type: str | None = None, include_spec: bool = False,
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Add a CCGT, OCGT gas turbine (가스터빈), BESS battery (배터리), plain generator, gas + hydrogen co-firing or P2X plant to the model as one unit, with part-load, ramp and start-up characteristics. type (see list_plant_types), bus, capacity and the type's fields in a flat spec, e.g. "
+        "Add a CCGT, OCGT gas turbine (가스터빈), BESS battery (배터리), plain generator, gas + hydrogen co-firing, P2X plant or hydro cascade (dams on one river) to the model as one unit, with part-load, ramp and start-up characteristics. type (see list_plant_types), bus, capacity and the type's fields in a flat spec, e.g. "
         "{'plantId': 'unit1', 'bus': 'grid', 'pNom': 400, 'committable': true} for a ccgt, or {'pNom': 400, 'committable': true, 'minLoadEfficiency': 0.52, 'startCostWarm': 90, 'startWarmAfterHours': 8, 'startCostCold': 130, 'startColdAfterHours': 48} for a ccgt with part-load efficiency and hot / warm / cold start costs (the preview lists the derived values), or {'turbine': 'ccgt', 'h2Share': 0.3, 'h2ShareUnit': 'vol'} for cofiring_simple, "
-        "or {'turbine': 'ccgt', 'blendMax': 0.3, 'blendUnit': 'vol', 'blendScope': 'hourly'} for cofiring_network. Every component it creates carries the plant id in its "
+        "or {'turbine': 'ccgt', 'blendMax': 0.3, 'blendUnit': 'vol', 'blendScope': 'hourly'} for cofiring_network, or {'plantId': 'river1', 'bus': 'grid', 'dams': [{'name': 'upper', 'downstream': 'lower', 'turbineMw': T1, 'headM': H1, 'reservoirM3': V1, 'inflowM3s': Q1, 'travelTimeH': H}, {'name': 'lower', 'turbineMw': T2, 'energyPerWaterKwhM3': K2}]} for hydro_cascade (one entry per dam, the user's own numbers; inflowM3s is a number in m3/s, a list with one value per snapshot, or {'sheet': time-series sheet, 'column': name} holding m3/s; ask the user for missing dam data, do not invent it). Every component it creates carries the plant id in its "
         "`plant` column. Without confirm=true it returns the preview of what would be merged."
     ),
 )
@@ -107,8 +108,8 @@ async def add_plant(type: str, spec: dict[str, Any] | None = None, confirm: bool
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Edit a CCGT / OCGT / BESS battery / co-firing plant (change capacity, bus, efficiency, hydrogen share). 'spec' is a patch laid over the plant's stored spec, and ALL its components are re-derived (old rows removed, new ones merged); buses and "
-        "carriers other components use are kept. A plant imported without a registry row cannot be edited (remove it and add it again). Without confirm=true it "
+        "Edit a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade (change capacity, bus, efficiency, hydrogen share, dams). 'spec' is a patch laid over the plant's stored spec, and ALL its components are re-derived (old rows removed, new ones merged); buses and "
+        "carriers other components use are kept. For a hydro_cascade, 'dams' may be a mapping by dam name: {'dams': {'upper': {'turbineMw': 60}}} changes only that field of that dam, a new name adds a dam and null removes one; a list replaces the whole table. A plant imported without a registry row cannot be edited (remove it and add it again). Without confirm=true it "
         "returns the preview."
     ),
 )
@@ -122,7 +123,7 @@ async def edit_plant(plant_id: str, spec: dict[str, Any], confirm: bool = False)
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Remove a CCGT / OCGT / BESS battery / co-firing plant. Deletes every component carrying its plant id (generators, links, processes, stores, loads, the registry row and the buses / carriers only "
+        "Remove a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade. Deletes every component carrying its plant id (generators, links, processes, stores, loads, inflow series, the registry row and the buses / carriers only "
         "it uses) and nothing else; a bus or carrier another component still references is kept and released from the plant. Without confirm=true it returns the preview."
     ),
 )
@@ -138,7 +139,7 @@ async def remove_plant(plant_id: str, confirm: bool = False) -> Any:
     description=(
         "Results of a stored run grouped by plant id (server-side groupby): per plant the generation, capacity factor, full-load hours, starts (solved for committable units), "
         "operating / fixed / total cost (plus startCosts: starts by hot / warm / cold and what they cost, and standByCost, for a plant that uses those fields), revenue at the bus price and, for gas turbines and co-firing, the gas and H2 fuel use, the H2 share per hour (energy % and vol % "
-        "equivalent), the CO2 emitted and the CO2 avoided against the same dispatch on 100 % gas; BESS charge / discharge and cycles; P2X LCOH. plant_id narrows to one. "
+        "equivalent), the CO2 emitted and the CO2 avoided against the same dispatch on 100 % gas; BESS charge / discharge and cycles; P2X LCOH; for a hydro cascade `dams`: per dam generation, water inflow, arrivals from upstream, turbined, spilled, start / end volume (m3), the balance error, release range (m3/s) and the water value. plant_id narrows to one. "
         "Per-snapshot series are omitted unless include_series=true."
     ),
 )
@@ -160,7 +161,7 @@ def _trim_composite(res: dict[str, Any]) -> dict[str, Any]:
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain) on several buses at once (copy-paste a plant onto N buses): one independent instance per bus, named <prefix>_<bus>, each a row of RAGNAROK_Composites. "
+        "Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain; not a hydro cascade, which belongs to one river) on several buses at once (copy-paste a plant onto N buses): one independent instance per bus, named <prefix>_<bus>, each a row of RAGNAROK_Composites. "
         "Give exactly ONE source: type + spec (as add_plant), from_plant (copy an existing composite's stored spec) or template (a saved template name, see list_composite_templates). "
         "buses = electricity bus names, each once, all in the model. share_ports=false (default) gives every instance its own fuel / H2 / product buses; true makes them share one set. "
         "A bad bus, a name clash or an unknown source returns an error sentence naming the valid choices. Without confirm=true it returns the preview of the instances."

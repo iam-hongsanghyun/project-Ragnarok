@@ -15,6 +15,12 @@ Algorithm (per plant, over the run window; ``w_t`` snapshot weighting in h, ``p`
     ``g`` and ``h`` are the gas and H2 fuel flows (MW_th, LHV), ``e_g`` = 0.198 and ``e_h`` = 0 tCO2/MWh_th, ``L_*`` MJ/Nm3.
     The comparison is the *same dispatch burnt as 100 % gas* (same fuel energy; an H2 derate, if on, is not re-priced).
     For the simple co-firing generator ``g = (1-s) E_el/eta`` and ``h = s E_el/eta`` with the fixed share ``s``.
+
+Algorithm (water balance of dam ``d`` of a hydro cascade, volumes over the run window in m3):
+    $$I_d + A_d = U_d + S_d + \\Delta V_d,\\qquad A_d=\\sum_{u\\in U(d)} \\sum_t w_t\\,a_{u,t},\\qquad
+      \\Delta V_d = e_{d,T} - (e_{d,1} + w_1\\,p_{d,1})$$
+    ASCII: inflow + arrivals = turbined + spilled + storage change; storage change = e[T] - (e[1] + w[1]*p[1]), ``p`` > 0 = water leaving the store.
+    ``a_u`` arrivals from upstream dam ``u`` after its travel time (water released before the run included). The balance error is reported, not assumed 0.
 """
 
 from __future__ import annotations
@@ -26,6 +32,8 @@ import numpy as np
 from backend.app.plants import cofiring as cf
 from backend.app.plants import startcosts as sc
 from ..p2x.results import P2XResultsError, _f, _Run
+from .hydro import TYPE_ID as HYDRO
+from .hydro import flow_factor, volume_factor
 from .registry import plant_ids, plant_rows, registry_map
 
 TOL = 1e-6
@@ -145,6 +153,59 @@ def _fuel_price(run: _Run, bus: str) -> tuple[np.ndarray, str]:
     return np.full(run.n, mc[0] if mc else 0.0), "marginal cost of the fuel-bus supplier (no duals in a MILP)"
 
 
+def _cascade(run: _Run, reg: dict[str, Any], include_series: bool) -> dict[str, Any]:
+    """Electricity and water balance per dam of a hydro cascade (see the module docstring); volumes in m3, flows in m3/s."""
+    m3, per_m3s = volume_factor(), flow_factor()
+    dams = (reg.get("hydro") or {}).get("dams") or []
+    hours = float(run.w.sum())
+    zero = np.zeros(run.n)
+    rows, generation, revenue = [], zero, 0.0
+    for d in dams:
+        power = -run.col("links-p1", d["turbine"])
+        turbined, spilled = run.col("links-p0", d["turbine"]), run.col("links-p0", d["spill"])
+        inflow = run.col("generators-p", d["inflow"]) if d.get("inflow") else zero
+        arrivals = sum((-run.col("links-p1", u["river"]) for u in dams if u.get("downstream") == d["name"]), zero)
+        level, start = zero, 0.0
+        if d.get("reservoir") and run.n:
+            level, out = run.col("stores-e", d["reservoir"]), run.col("stores-p", d["reservoir"])
+            start = float(level[0] + run.w[0] * out[0])
+        end = float(level[-1]) if run.n else 0.0
+        v = {k: _energy(run, a) * m3 for k, a in (("inflowM3", inflow), ("arrivalsM3", arrivals), ("turbinedM3", turbined), ("spilledM3", spilled))}
+        change = (end - start) * m3
+        released = run.col("links-p0", d["river"])
+        mwh, dam_revenue = _energy(run, power), float((power * run.col("buses-marginal_price", d["bus"]) * run.w).sum())
+        water_price = run.col("buses-marginal_price", d["waterBus"])
+        cap = run.capacity("links", d["turbine"]) * _f(run.row("links", d["turbine"]).get("efficiency"))
+        entry: dict[str, Any] = {
+            "name": d["name"], "bus": d["bus"], "downstream": d.get("downstream"), "capacityMw": cap, "generationMwh": mwh,
+            "capacityFactor": mwh / (cap * hours) if cap > 0 and hours > 0 else 0.0, "revenueAtBusPrice": dam_revenue, **v,
+            "startVolumeM3": start * m3, "endVolumeM3": end * m3, "storageChangeM3": change,
+            "balanceErrorM3": v["inflowM3"] + v["arrivalsM3"] - v["turbinedM3"] - v["spilledM3"] - change,
+            "underWayAtEndM3": 0.0, "minReleaseM3s": float(released.min(initial=np.inf)) / per_m3s if run.n else 0.0,
+            "maxReleaseM3s": float(released.max(initial=0.0)) / per_m3s,
+            "waterValuePerM3": float((water_price * run.w).sum()) / hours / m3 if hours > 0 else 0.0}
+        if d.get("downstream"):
+            delay = float(np.ceil(d["travelTimeH"] / run.row_hours - 1e-9)) * run.row_hours         # PyPSA rounds a delay up to whole steps
+            before = d["releaseBeforeM3s"] * per_m3s * delay
+            arrived = _energy(run, -run.col("links-p1", d["river"]))
+            entry["underWayAtEndM3"] = None if run.period is not None else (before + _energy(run, released) - arrived) * m3
+        if include_series:
+            entry["series"] = {"generationMw": power.tolist(), "turbinedM3s": (turbined / per_m3s).tolist(), "spilledM3s": (spilled / per_m3s).tolist(),
+                               "inflowM3s": (inflow / per_m3s).tolist(), "arrivalsM3s": (arrivals / per_m3s).tolist(), "volumeM3": (level * m3).tolist()}
+        rows.append(entry)
+        generation, revenue = generation + power, revenue + dam_revenue
+    cap_total = sum(r["capacityMw"] for r in rows)
+    total = _energy(run, generation)
+    out: dict[str, Any] = {
+        "generationMwh": total, "capacityMwEl": cap_total, "capacityFactor": total / (cap_total * hours) if cap_total > 0 and hours > 0 else 0.0,
+        "fullLoadHours": total / cap_total if cap_total > 0 else 0.0, "revenueAtBusPrice": revenue, "dams": rows,
+        "waterBasis": "volumes in m3 over the run; inflow + arrivals = turbined + spilled + storage change (the difference is balanceErrorM3); "
+                      "waterValuePerM3 = time-average shadow price of water at the dam, currency per m3"}
+    if include_series:
+        out["series"] = {"snapshots": run.snapshots, "generationMw": generation.tolist()}
+    return out
+
+
 def _plant(run: _Run, pid: str, reg: dict[str, Any] | None, include_series: bool) -> dict[str, Any]:
     rows = plant_rows(run.model, pid)
     comps = (reg or {}).get("components") or [{"sheet": s, "name": n, "role": ""} for s, ns in rows.items() for n in ns]
@@ -186,6 +247,12 @@ def _plant(run: _Run, pid: str, reg: dict[str, Any] | None, include_series: bool
         out["capacityFactor"] = out["generationMwh"] / (cap_el * hours) if cap_el > 0 and hours > 0 else 0.0
         out["fullLoadHours"] = out["generationMwh"] / cap_el if cap_el > 0 else 0.0
         out["revenueAtBusPrice"] = float((gen * price * run.w).sum())
+    if ptype == HYDRO and reg:
+        out.update(_cascade(run, reg, include_series))
+        for p in parts:                                      # water rows are in thousand m3, not in MW / MWh
+            if p["sheet"] in ("links", "generators", "stores"):
+                p["capacityUnit"] = "1000 m3" if p["sheet"] == "stores" else "1000 m3/h"
+                p["throughput1000M3"] = p.pop("throughputMwh")
     if ptype == "p2x" and main and main["sheet"] == "links":
         # the electrolyser is the main component: its output is the H2 on bus1 (MWh LHV), its input the electricity on bus0 (the size is MW_el)
         el_in, h2_out = run.col("links-p0", main["name"]), -run.col("links-p1", main["name"])

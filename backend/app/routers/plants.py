@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from backend.app.plants import cofiring
 from .. import model_store, run_store
-from ..plants import catalog, registry, technologies
+from ..plants import catalog, hydro, registry, technologies
 from ..plants import results as plant_results
 from ..run_options_reference import RunOption, register_options
 
@@ -113,13 +113,40 @@ def _row_counts(fragment: dict[str, Any] | None) -> dict[str, int]:
     return {s: len(r) for s, r in ((fragment or {}).get("sheets") or {}).items()}
 
 
-def _has_series(fragment: dict[str, Any] | None) -> bool:
-    return any(model_store.is_series_sheet(s) for s in ((fragment or {}).get("sheets") or {}))        # a piecewise `<list>-<attr>-pw` curve table is static
+def _has_series(change: dict[str, Any]) -> bool:
+    sheets = [*((change.get("fragment") or {}).get("sheets") or {}), *(change.get("remove") or {})]
+    return any(model_store.is_series_sheet(s) for s in sheets)        # a piecewise `<list>-<attr>-pw` curve table is static
+
+
+def _with_inflow_series(req: Any, type_id: str | None) -> dict[str, list[dict[str, Any]]]:
+    """The inline model plus the series sheets a hydro cascade refers to that it does not carry, read from the session.
+
+    The browser holds no time series, so its inline model cannot show the inflow column a dam names or has stored.
+    """
+    regs = registry.registry_map(req.model).values()
+    specs = [getattr(req, "spec", None) or {}] if type_id in (None, hydro.TYPE_ID) else []
+    specs += [reg.get("spec") or {} for reg in regs if type_id is None and reg.get("type") == hydro.TYPE_ID]
+    wanted = {sheet for spec in specs for sheet in hydro.inflow_sheets(spec.get("dams"))}
+    extra = {}
+    for sheet in wanted:
+        page = None if req.model.get(sheet) else model_store.get_sheet_page(req.sessionId, sheet, limit=10_000_000)      # the whole series, not a page
+        if page:
+            extra[sheet] = page["rows"]
+    return {**req.model, **extra} if extra else req.model
+
+
+def _model_of(req: Any, type_id: str | None = None) -> dict[str, list[dict[str, Any]]]:
+    """The inline model, else the session model: static sheets only, unless a hydro cascade is built (its inflow series are read from the model)."""
+    if req.model is not None:
+        return _with_inflow_series(req, type_id)
+    model = _session_model(req.sessionId, full=False)
+    types = {type_id} if type_id else {reg.get("type") for reg in registry.registry_map(model).values()}
+    return _session_model(req.sessionId, full=True) if hydro.TYPE_ID in types else model
 
 
 def _commit(req_session: str, base_static: dict[str, list[dict[str, Any]]], change: dict[str, Any]) -> dict[str, Any]:
     """Write a change set into the session: static sheets in place; the full model when the fragment carries series."""
-    series = _has_series(change.get("fragment"))
+    series = _has_series(change)
     base = _session_model(req_session, full=True) if series else base_static
     merged = registry.apply_change(base, change)
     if series:
@@ -139,7 +166,7 @@ def _inline_guard(req: Any) -> None:
 def build_plant(req: PlantRequest) -> dict[str, Any]:
     """Build a plant; preview by default, ``apply`` merges it into the session (one atomic write)."""
     _inline_guard(req)
-    model = req.model if req.model is not None else _session_model(req.sessionId, full=False)
+    model = _model_of(req, req.type)
     try:
         built = catalog.build_plant(req.type, req.spec, model)
     except registry.PlantError as exc:
@@ -157,7 +184,7 @@ def build_plant(req: PlantRequest) -> dict[str, Any]:
 def edit_plant(req: EditRequest) -> dict[str, Any]:
     """Edit a plant: its components are re-derived from the stored spec with the patch laid over it (old rows removed, shared ones kept)."""
     _inline_guard(req)
-    model = req.model if req.model is not None else _session_model(req.sessionId, full=False)
+    model = _model_of(req)
     try:
         change = catalog.edit_plant(model, req.plantId, req.spec)
     except registry.PlantError as exc:
@@ -212,7 +239,7 @@ class PlaceRequest(BaseModel):
 def sync_composites(req: SyncRequest) -> dict[str, Any]:
     """Re-expand every composite whose RAGNAROK_Composites row was edited in the sheet (preview; ``apply`` writes the session)."""
     _inline_guard(req)
-    model = req.model if req.model is not None else _session_model(req.sessionId, full=False)
+    model = _model_of(req)
     try:
         out = catalog.sync_composites(model)
     except registry.PlantError as exc:

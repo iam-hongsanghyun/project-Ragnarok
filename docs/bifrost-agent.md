@@ -432,22 +432,22 @@ Recipes:
 - bulk-change a column with a preview: adjust_values -> adjust_values(confirm=true) -> get_journal_diff
 - clean an imported model: annuity rate and placeholder bounds: check_model -> fill_discount_rate -> fill_discount_rate(confirm=true) -> clean_placeholder_bounds -> clean_placeholder_bounds(confirm=true)
 
-**`composites`** - Plants and composite builders (CCGT, OCGT, BESS, co-firing, conversions). Add one plant as a unit (CCGT / OCGT with part-load and start costs, gas + H2 co-firing, BESS battery) or a sector-coupling conversion, list and edit the plants in the model, place a composite on several buses, read plant-level results.
+**`composites`** - Plants and composite builders (CCGT, OCGT, BESS, co-firing, conversions). Add one plant as a unit (CCGT / OCGT with part-load and start costs, gas + H2 co-firing, BESS battery, hydro cascade) or a sector-coupling conversion, list and edit the plants in the model, place a composite on several buses, read plant-level results.
 
 | Tool | Mode | What it does |
 |---|---|---|
 | `add_conversion` | W+confirm | Add a heat pump, electric boiler, CHP, fuel cell, methanation or simple gas turbine conversion link to the working model - the Link plus an… |
-| `add_plant` | W+confirm | Add a CCGT, OCGT gas turbine (가스터빈), BESS battery (배터리), plain generator, gas + hydrogen co-firing or P2X plant to the model as one unit, w… |
+| `add_plant` | W+confirm | Add a CCGT, OCGT gas turbine (가스터빈), BESS battery (배터리), plain generator, gas + hydrogen co-firing, P2X plant or hydro cascade (dams on one… |
 | `delete_composite_template` | W+confirm | Delete a saved composite template by name (see list_composite_templates) |
 | `detach_composite` | W+confirm | Detach a composite into ordinary rows: its generators, links, stores and buses stay with every value but are no longer one asset (the plant… |
-| `edit_plant` | W+confirm | Edit a CCGT / OCGT / BESS battery / co-firing plant (change capacity, bus, efficiency, hydrogen share) |
+| `edit_plant` | W+confirm | Edit a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade (change capacity, bus, efficiency, hydrogen share, dams) |
 | `get_plant_results` | R | Results of a stored run grouped by plant id (server-side groupby): per plant the generation, capacity factor, full-load hours, starts (solv… |
 | `list_composite_templates` | R | List the saved composite templates (RAGNAROK_CompositeTemplates): name, plant type and the stored spec of each |
 | `list_conversions` | R | The sector-coupling conversion templates (CCGT, OCGT, CHP, electrolyser, fuel cell, heat pump, resistive heater, gas boiler, methanation) w… |
-| `list_plant_types` | R | List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, generator, gas + hydrogen co-firing, P2X) with fields, defaul… |
+| `list_plant_types` | R | List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, generator, gas + hydrogen co-firing, P2X, hydro cascade) with… |
 | `list_plants` | R | The plants already in the working model (발전소 목록): one card each with plantId, type (ccgt, ocgt, bess, generator, cofiring_*, p2x), label, b… |
-| `place_composite` | W+confirm | Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain) on several buses at once (copy-paste a plant onto N buses): one independen… |
-| `remove_plant` | W+confirm | Remove a CCGT / OCGT / BESS battery / co-firing plant |
+| `place_composite` | W+confirm | Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain |
+| `remove_plant` | W+confirm | Remove a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade |
 | `save_composite_template` | W+confirm | Save an existing composite as a reusable template (its spec without plantId and bus) in RAGNAROK_CompositeTemplates |
 | `sync_composites` | W+confirm | Sync composites with their sheet rows: after RAGNAROK_Composites cells (bus, p_nom, build_year, lifetime, ports ...) were edited, re-expand… |
 

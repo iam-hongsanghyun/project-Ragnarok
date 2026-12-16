@@ -68,7 +68,7 @@ export function CompositeTable({ model, onEdit, onPlace, onApply, focusPlantId }
   };
 
   if (cards.length === 0) {
-    return <p className="cmp-note" data-testid="composite-table">No composite assets in this model yet. Use Add a composite to create a BESS, CCGT / OCGT, gas + H2 co-firing plant or a Power-to-X chain.</p>;
+    return <p className="cmp-note" data-testid="composite-table">No composite assets in this model yet. Use Add a composite to create a BESS, CCGT / OCGT, gas + H2 co-firing plant, Power-to-X chain or hydro cascade.</p>;
   }
 
   return (
@@ -104,8 +104,8 @@ export function CompositeTable({ model, onEdit, onPlace, onApply, focusPlantId }
                   </td>
                   <td className="cmp-actions-cell">
                     <button type="button" className="ghost-button sm" disabled={!card.editable} title={card.editable ? 'Re-derive the components' : 'No registry row: delete and add it again'} onClick={() => onEdit(card)}>Edit</button>
-                    {onPlace && <button type="button" className="ghost-button sm" disabled={!card.editable} title="Place copies of this composite on other buses" onClick={() => onPlace(card)}>Place on buses</button>}
-                    <button type="button" className="ghost-button sm" disabled={!card.editable} title="Keep this composite's settings as a reusable template" onClick={() => saveTemplate(card)}>Save as template</button>
+                    {onPlace && <button type="button" className="ghost-button sm" disabled={!card.placeable} title={card.editable && !card.placeable ? 'Belongs to one river: it cannot be copied onto other buses' : 'Place copies of this composite on other buses'} onClick={() => onPlace(card)}>Place on buses</button>}
+                    <button type="button" className="ghost-button sm" disabled={!card.placeable} title={card.editable && !card.placeable ? 'Belongs to one river: it has no template' : "Keep this composite's settings as a reusable template"} onClick={() => saveTemplate(card)}>Save as template</button>
                     <button type="button" className="ghost-button sm" disabled={!card.editable} title="Turn its rows into plain components" onClick={() => detach(card)}>Detach</button>
                     <button type="button" className="ghost-button sm" onClick={() => remove(card)}>Delete</button>
                   </td>

@@ -379,7 +379,7 @@ first on `sys.path` before the first solve. For another solver only its thread k
 **`extra_functionality(n, snapshots)`** is composed by `module_hooks.compose_constraints` from the modules' `constraints` hooks (§5.14). It is called by
 PyPSA/linopy after the LP model is assembled but before it is solved, and applies, in the declared order: the carbon-pricing term (10), the annual-budgets
 window share (20), the constraints module (30: `scenario.constraints`, then `constraintSpecs`, or `customDsl` when there are no specs), operating reserves (40),
-RFNBO matching (50) and co-firing (60).
+RFNBO matching (50), co-firing (60) and the hydro cascade (62).
 
 **Stage 4 — Status check.**
 Any `condition != "optimal"` raises HTTP 500 with a diagnostic message naming
@@ -683,7 +683,7 @@ One plant-type picker over the core model; no separate engine. Code: `backend/ap
 
 | Route | Purpose |
 |---|---|
-| `GET /api/build/plant/types` | the plant types (`generator`, `bess`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `p2x`) with their fields (key, label, kind, unit, default, `advanced`) and defaults |
+| `GET /api/build/plant/types` | the plant types (`generator`, `bess`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `p2x`, `hydro_cascade`) with their fields (key, label, kind, unit, default, `advanced`; a `table` field lists its `columns`), `placeable` and defaults |
 | `GET /api/build/plant/technologies` | the technology data file: every parameter with value, unit, source, cost year / currency and `verified` (`file`, `derived`, `literature`, `assumption`), the fuels and the LHV constants |
 | `GET /api/build/plants` | the plants of the session model (cards: type, bus, capacity, components) |
 | `POST /api/build/plant` | build a plant from `{type, spec}`; `apply=false` previews, `apply=true` merges into the session. `model` = inline model (UI mirror, stateless) |
@@ -751,6 +751,18 @@ The term at the solution is reported as the cost-breakdown line "Start-up surcha
 `RAGNAROK_TimeUnits` rows `p_min_pu / minutes` per minute (the rate that reaches the minimum load in that many minutes) and converted at solve time
 (`min(1, rate x w)`, never below `p_min_pu`). PyPSA bounds the output of the start (shut-down) snapshot only, so it bites only when the step is longer
 than the minutes stated; otherwise the bound equals the minimum load and the time-units run note says so. No constraint of Ragnarok's own.
+
+**Hydro cascade (`hydro_cascade`).** Equations and assumptions: [ALGORITHM.md](./ALGORITHM.md). `hydro.py` writes the rows, per dam `d` of plant `P`:
+buses `P_d_water` and `P_d_tail` (carrier `water`, `unit` = `1000 m3`), Store `P_d_reservoir` (none for a run-of-river dam), Generator `P_d_inflow`
+(`p_set`), Links `P_d_turbine` (water to electricity, `bus2` = tail), `P_d_spill` and `P_d_river` (`delay` = travel time, `p_min_pu` / `p_nom` = release
+limits); once per plant the bus `P_outlet` and the Generator `P_outflow` (`sign` -1). The inflow is a Generator and not a negative Load because other features
+scale loads and find the electricity buses by them. Load shedding skips buses whose `unit` is a volume. `hydro_solve.py` (hook `plants-hydro-cascade`, order 62:
+`constraints` and `post_solve`) adds the water released before the window to the right-hand side of the nodal balance, adds
+`hydro_end_level_<store>`, and corrects `links_t.p1` after the solve; a cascade with neither a travel time nor an end level adds nothing.
+*Series:* a change set may name `generators-p_set` columns in `remove` and carry them in `fragment`. The browser holds no series: for an inline model
+the routes read the inflow column a dam refers to from the session `sessionId`, and the browser writes the changed sheet back to it.
+*Editing:* `dams` in an edit is either the whole list or a mapping `{dam: {field: value}}` (`null` removes the dam). *Results:* `dams[]` per plant with
+generation, inflow, arrivals, turbined, spilled, start / end volume (m3), `balanceErrorM3`, `underWayAtEndM3`, release range (m3/s) and `waterValuePerM3`.
 
 *H2 derate:* no citable source (document + table / page + retrieval date) for a gas-turbine output or efficiency derate versus H2 volume share was
 available to this build, so none is entered: `fuels.h2_derate_efficiency_per_share` and `fuels.h2_derate_capacity_per_share` stay `0` (documented

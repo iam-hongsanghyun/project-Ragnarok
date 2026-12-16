@@ -43,6 +43,18 @@ describe('CompositesCard', () => {
     expect(mockResults).toHaveBeenCalledWith('r', undefined, null);
   });
 
+  it('shows the water balance of every dam of a hydro cascade', async () => {
+    const dam = { bus: 'grid', capacityMw: 50, capacityFactor: 0.5, revenueAtBusPrice: 1, balanceErrorM3: 0, underWayAtEndM3: 0, storageChangeM3: -100 };
+    mockResults.mockResolvedValue({ ...payload, plants: [{ ...base, plantId: 'river', type: 'hydro_cascade', label: 'river', totalCost: 0, dams: [
+      { ...dam, name: 'up', downstream: 'low', generationMwh: 288, inflowM3: 288000, arrivalsM3: 0, turbinedM3: 280000, spilledM3: 8100, startVolumeM3: 100, endVolumeM3: 0, minReleaseM3s: 5, maxReleaseM3s: 20, waterValuePerM3: 0.05 },
+      { ...dam, name: 'low', downstream: null, generationMwh: 1, inflowM3: 0, arrivalsM3: 288100, turbinedM3: 1, spilledM3: 1, startVolumeM3: 0, endVolumeM3: 0, minReleaseM3s: 0, maxReleaseM3s: 1, waterValuePerM3: 0 }] }] });
+    mounted = await mount(<CompositesCard runName="r" />);
+    await settle();
+    const rows = Array.from(mounted.container.querySelectorAll('table[aria-label="Dams of river"] tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent));
+    expect(rows[0]).toEqual(['up', 'low', '288', '288,000', '0', '280,000', '8,100', '100', '0', '5 to 20', '0.05']);
+    expect(rows[1][1]).toBe('outlet');
+  });
+
   it('says so with no run and with no composites', async () => {
     mounted = await mount(<CompositesCard />);
     expect(mounted.container.textContent).toContain('read from a stored run');

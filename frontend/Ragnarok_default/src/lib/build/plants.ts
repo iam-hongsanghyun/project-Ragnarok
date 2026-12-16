@@ -7,10 +7,12 @@
  */
 import type { GridRow, WorkbookModel } from 'lib/types';
 import { numberValue, stringValue } from 'lib/utils/helpers';
+import { isSeriesSheet } from 'lib/api/session';
 
 export const PLANT_SHEET = 'RAGNAROK_PLANTS';
 export const PLANT_COLUMN = 'plant';
 const BUS_COLUMNS = ['bus', 'bus0', 'bus1', 'bus2', 'bus3', 'bus4', 'bus5'];
+const TIME_AXIS = new Set(['snapshot', 'period', 'timestep']);
 const NOT_COMPONENTS = new Set(['snapshots', 'network']);
 /** Registry sheets: tagged with the plant id too, but they are bookkeeping, not components. */
 const REGISTRY_SHEETS = new Set(['RAGNAROK_PLANTS', 'RAGNAROK_P2X', 'RAGNAROK_Composites', 'RAGNAROK_CompositeTemplates']);
@@ -21,6 +23,7 @@ export interface PlantComponent { sheet: string; name: string; role: string; pre
 export interface PlantDerivedValues {
   partLoad?: { route: string; noLoadFuelMw: number; incrementalHeatRate: number; incrementalEfficiency: number; fuelMinMw: number; fuelFullMw: number; etaMin: number; etaFull: number; minLoadPu: number; written?: { stand_by_cost: number; marginal_cost: number } };
   startCosts?: { hot: number; nativeStartUpCost: number; warm?: number; warmAfterHours?: number | null; cold?: number; coldAfterHours?: number | null };
+  hydro?: { dams: Array<{ name: string; downstream: string | null; turbineMw: number; energyPerWaterKwhM3: number; maxTurbineFlowM3s: number; travelTimeH: number }> };
 }
 
 const num = (v: number, digits = 4): string => v.toLocaleString(undefined, { maximumFractionDigits: digits });
@@ -42,6 +45,9 @@ export function derivedLines(d: PlantDerivedValues | null | undefined): string[]
     if (sc.cold !== undefined) tiers.push(`cold ${num(sc.cold, 2)} after ${num(sc.coldAfterHours ?? 0)} h offline`);
     out.push(`Start costs per start: ${tiers.join(', ')}. PyPSA's start_up_cost is the hot cost (${num(sc.nativeStartUpCost, 2)}); warm and cold add the difference at solve time.`);
   }
+  for (const dam of d?.hydro?.dams ?? []) {
+    out.push(`Dam ${dam.name}: ${num(dam.energyPerWaterKwhM3)} kWh per m3, so ${num(dam.turbineMw)} MW take ${num(dam.maxTurbineFlowM3s)} m3/s; ${dam.downstream ? `water reaches ${dam.downstream} ${dam.travelTimeH > 0 ? `after ${num(dam.travelTimeH)} h` : 'at once'}` : 'water leaves the system below it'}.`);
+  }
   return out;
 }
 export interface PlantCard {
@@ -52,6 +58,8 @@ export interface PlantCard {
   capacityMwEl: number | null;
   extendable: boolean | null;
   editable: boolean;
+  /** Can be copied onto other buses. A hydro cascade cannot: it belongs to one river. */
+  placeable: boolean;
   spec: Record<string, unknown> | null;
   components: PlantComponent[];
   rowCount: number;
@@ -113,20 +121,26 @@ export function plantCards(model: WorkbookModel): PlantCard[] {
       capacityMwEl: typeof reg?.capacityMwEl === 'number' ? reg.capacityMwEl : null,
       extendable: typeof reg?.extendable === 'boolean' ? reg.extendable : null,
       editable: reg !== undefined,
+      placeable: reg !== undefined && !reg.hydro,
       spec: (reg?.spec as Record<string, unknown> | undefined) ?? null,
       components: regComps.filter((c) => c.sheet !== PLANT_SHEET).map((c) => ({ sheet: c.sheet, name: c.name, role: c.role ?? '', present: live.has(`${c.sheet}\u0000${c.name}`) })),
       rowCount: Array.from(bySheet.values()).reduce((n, s) => n + s.size, 0),
-      derived: reg && (reg.partLoad || reg.startCosts) ? { partLoad: reg.partLoad as PlantDerivedValues['partLoad'], startCosts: reg.startCosts as PlantDerivedValues['startCosts'] } : null,
+      derived: reg && (reg.partLoad || reg.startCosts || reg.hydro) ? { partLoad: reg.partLoad as PlantDerivedValues['partLoad'], startCosts: reg.startCosts as PlantDerivedValues['startCosts'], hydro: reg.hydro as PlantDerivedValues['hydro'] } : null,
     };
   });
 }
 
-/** The model with a change set's `remove` and `release` applied (rows gone, shared rows lose their plant id). The fragment is merged by the caller. */
+/** The model with a change set's `remove` and `release` applied (rows gone, columns gone from a time-series sheet, shared rows lose their plant id). The fragment is merged by the caller. */
 export function applyPlantChange(model: WorkbookModel, change: Pick<PlantChange, 'remove' | 'release'>): WorkbookModel {
   const out: WorkbookModel = { ...model };
   for (const [sheet, names] of Object.entries(change.remove ?? {})) {
     if (!out[sheet]) continue;
     const gone = new Set(names);
+    if (isSeriesSheet(sheet)) {                                     // one column per component: drop the columns, and the sheet once only the time axis is left
+      const rows = out[sheet].map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !gone.has(k))) as GridRow);
+      out[sheet] = rows.some((r) => Object.keys(r).some((k) => !TIME_AXIS.has(k))) ? rows : [];
+      continue;
+    }
     out[sheet] = out[sheet].filter((r) => !gone.has(stringValue(r.name)));
   }
   for (const rel of change.release ?? []) {
