@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app import limits
 from backend.app import module_hooks as mh
 
 _log = logging.getLogger(__name__)
@@ -130,6 +131,7 @@ def _optimal_bid(ctx: mh.RunContext) -> dict[str, Any]:
         markup_type=str(cfg.get("markupType", "percent") or "percent"),
         max_markup=float(cfg.get("maxMarkup", 2.0) or 2.0),
         steps=int(cfg.get("steps", 8) or 8),
+        max_steps=limits.of_run(ctx.options, "limitBidSteps"),
         currency=ctx.currency,
         solver_options=ctx.solver_options or {},
         io_api=ctx.io_api,

@@ -58,10 +58,9 @@ export function OutageMcSection(props: OutageMcSectionProps) {
               type="number"
               className="sg-number-input"
               min={50}
-              max={2000}
               step={50}
               value={cfg.nMembers}
-              onChange={(e) => set({ nMembers: Math.min(2000, Math.max(50, Number(e.target.value) || 0)) })}
+              onChange={(e) => set({ nMembers: Math.max(50, Number(e.target.value) || 0) })}
             />
             <p className="sg-setting-hint">Number of synthetic years drawn from the outage/repair distribution.</p>
           </div>

@@ -84,6 +84,9 @@ export function OptimalBidCard({ data }: Props) {
           </p>
         </div>
       </div>
+      {(data.notes ?? []).map((note) => (
+        <p key={note} className="econ-note">{note}</p>
+      ))}
     </div>
   );
 }

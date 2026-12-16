@@ -81,6 +81,8 @@ import { AppearanceSection } from './SettingsView.sections/Appearance';
 import { ProjectDefaultsSection } from './SettingsView.sections/ProjectDefaults';
 import { SolverSection } from './SettingsView.sections/Solver';
 import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
+import type { Limits } from 'lib/settings/limits';
+import { LimitsSection } from './SettingsView.sections/Limits';
 import { ApiKeysSection } from './SettingsView.sections/ApiKeys';
 import { ModulesSection } from './SettingsView.sections/Modules';
 import { SessionsSection } from './SettingsView.sections/Sessions';
@@ -125,6 +127,7 @@ type SectionId =
   | 'constraintsAdvanced'
   | 'appearance'
   | 'projectDefaults'
+  | 'limits'
   | 'apiKeys'
   | 'modules'
   | 'sessions'
@@ -193,6 +196,7 @@ const SECTIONS: Section[] = [
   // App — workspace preferences
   { id: 'appearance',      label: 'Appearance',       group: 'App' },
   { id: 'projectDefaults', label: 'Project defaults', group: 'App' },
+  { id: 'limits',          label: 'Limits',           group: 'App' },
   { id: 'modules',         label: 'Modules',          group: 'App' },
   { id: 'sessions',        label: 'Sessions',         group: 'App' },
 ];
@@ -339,6 +343,8 @@ export interface SettingsViewProps {
   onBackendChange: (v: string) => void;
   advancedSolve?: AdvancedSolveOptions;
   onAdvancedSolveChange: (v: AdvancedSolveOptions) => void;
+  limits?: Limits;
+  onLimitsChange: (v: Limits) => void;
   queuePollSeconds: number;
   onSolverThreadsChange: (v: number) => void;
   onSolverTypeChange: (v: SolverType) => void;
@@ -452,6 +458,7 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'appearance'     && <AppearanceSection {...props} />}
         {section === 'projectDefaults' && <ProjectDefaultsSection {...props} />}
         {section === 'apiKeys'        && <ApiKeysSection />}
+        {section === 'limits'         && <LimitsSection {...props} />}
         {section === 'modules'        && <ModulesSection {...props} />}
         {section === 'sessions'       && <SessionsSection />}
         {section === 'solver'         && <SolverSection {...props} />}

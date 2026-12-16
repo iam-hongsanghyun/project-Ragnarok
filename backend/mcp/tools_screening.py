@@ -206,7 +206,7 @@ async def delete_siting_dataset(dataset_id: str, confirm: bool = False) -> Any:
         "only because the sun rises (not with diurnal/month_hour bases). reference: {'type':'load'} (model load), "
         "{'type':'price','run':name} (a run's system price) or {'type':'dataset','datasetId':id}; add "
         "'align':'calendar' when the reference is another year and 'modelUtcOffsetHours' for local-time model labels. "
-        "At most 60 sites. NaN correlations (constant series) come back null."
+        "Any number of sites unless run setting limitMatrixSites is set. NaN correlations (constant series) come back null."
         + " " + _LEVEL_HELP
     ),
 )
@@ -246,7 +246,7 @@ async def siting_correlation(
     description=(
         "Lagged cross-correlation of one site against others, lags -N..+N hours (weather fronts moving between "
         "sites). A positive best lag means the other site repeats what `site` did that many hours earlier. Hourly "
-        "series; start/end/months/utc_offset_hours as in siting_correlation. max_lag_hours up to 336. Returns the "
+        "series; start/end/months/utc_offset_hours as in siting_correlation. max_lag_hours has no limit unless run setting limitLagHours is set. Returns the "
         "full r(lag) per other site and the best lag + r."
         + " " + _LEVEL_HELP
     ),
@@ -437,7 +437,7 @@ async def siting_region_series(
         "(with aggregateR, the correlation of the two aggregated region series), pooled within / between means and "
         "the gain within - between; and for each site its correlation with its own region (leave-one-out) and every "
         "other region, listing the sites that behave more like another region (behavesLike). Weights as in "
-        "siting_region_series; regions keeps only sites of these regions; sites narrows the sites (at most 400). "
+        "siting_region_series; regions keeps only sites of these regions; sites narrows the sites (no limit unless run setting limitStructureSites is set). "
         + _BASIS_HELP
         + " anomaly=true uses hourly anomalies."
     ),

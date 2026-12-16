@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackendRunMeta } from 'lib/types';
 import { ComparisonResponse, fetchRunComparison } from 'lib/api/resultsDerived';
+import { readLimit } from 'lib/settings/limits';
 import { useAsync } from '../../shared/hooks/useAsync';
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { ComparisonMatrix, ComparisonScenario, ComparisonStatus } from './ComparisonMatrix';
 
-// How many scenarios can sit side by side. The matrix fills the width with this
-// many 1fr columns (+ a legend column), so the cap keeps each chart readable.
-const MAX_SCENARIOS = 5;
 // Topics shown by default; the others are switched on from the "Show" chips.
 const DEFAULT_TOPICS = ['kpi', 'generation-mix'];
 
@@ -24,7 +22,8 @@ interface Props {
 function ScenarioPicker({ available, selected, max, onAdd, onRemove }: {
   available: BackendRunMeta[];
   selected: string[];
-  max: number;
+  /** Settings → Limits → Runs compared side by side; null = no limit. */
+  max: number | null;
   onAdd: (name: string) => void;
   onRemove: (name: string) => void;
 }) {
@@ -42,7 +41,7 @@ function ScenarioPicker({ available, selected, max, onAdd, onRemove }: {
   }, [open]);
 
   const byName = useMemo(() => new Map(available.map((r) => [r.name, r])), [available]);
-  const full = selected.length >= max;
+  const full = max !== null && selected.length >= max;
   const q = query.trim().toLowerCase();
   const candidates = available.filter(
     (r) => !selected.includes(r.name) && (q === '' || r.label.toLowerCase().includes(q)),
@@ -50,7 +49,7 @@ function ScenarioPicker({ available, selected, max, onAdd, onRemove }: {
 
   return (
     <div className="cmp-picker">
-      <span className="cmp-toolbar-label">Scenarios <em>({selected.length}/{max})</em></span>
+      <span className="cmp-toolbar-label">Scenarios <em>({selected.length}{max === null ? '' : `/${max}`})</em></span>
 
       {selected.map((name) => (
         <span key={name} className="cmp-sel-chip" title={byName.get(name)?.label || name}>
@@ -64,7 +63,7 @@ function ScenarioPicker({ available, selected, max, onAdd, onRemove }: {
           type="button"
           className="cmp-add-btn"
           disabled={full}
-          title={full ? `Remove a scenario to add another (max ${max})` : 'Add a scenario'}
+          title={full ? `Settings → Limits → Runs compared side by side is ${max}` : 'Add a scenario'}
           onClick={() => setOpen((o) => !o)}
         >
           + Add scenario
@@ -138,8 +137,9 @@ export function ComparisonPane({ backendRuns, activeRunName, currencySymbol = '$
     }];
   });
 
+  const max = readLimit('limitCompareRuns');
   const add = (name: string) =>
-    setSelected((prev) => (prev.includes(name) || prev.length >= MAX_SCENARIOS ? prev : [...prev, name]));
+    setSelected((prev) => (prev.includes(name) || (max !== null && prev.length >= max) ? prev : [...prev, name]));
   const remove = (name: string) => setSelected((prev) => prev.filter((n) => n !== name));
   const toggleTopic = (id: string) =>
     setEnabled((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
@@ -155,12 +155,12 @@ export function ComparisonPane({ backendRuns, activeRunName, currencySymbol = '$
 
   return (
     <div className="cmp-root">
-      <ScenarioPicker available={backendRuns} selected={selected} max={MAX_SCENARIOS} onAdd={add} onRemove={remove} />
+      <ScenarioPicker available={backendRuns} selected={selected} max={max} onAdd={add} onRemove={remove} />
 
       {scenarios.length < 2 ? (
         <div className="analytics-empty">
           <h3>Pick at least two scenarios</h3>
-          <p>Use “Add scenario” above to choose runs to compare side by side (up to {MAX_SCENARIOS}).</p>
+          <p>Use “Add scenario” above to choose runs to compare side by side{max === null ? '' : ` (up to ${max}, Settings → Limits)`}.</p>
         </div>
       ) : (
         <ComparisonMatrix

@@ -19,11 +19,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from .. import limits
 from ..importers.databases.openmeteo_renewable.fetch import fetch_point
 from ..importers.databases.openmeteo_renewable.sources import SOURCES
 from ..importers.http import AsyncClientWrapper
 from ..importers.protocol import PreviewSummary
-from ..siting import MAX_CANDIDATES, build_siting_fragment, sample_grid
+from ..siting import build_siting_fragment, sample_grid
 
 router = APIRouter(prefix="/api/siting", tags=["siting"])
 
@@ -37,9 +38,10 @@ class GridBus(BaseModel):
 
 
 class SitingScanRequest(BaseModel):
+    sessionId: str = Field("default", description="Session whose Settings > Limits apply.")
     bbox: list[float] = Field(..., description="Candidate region [minLon, minLat, maxLon, maxLat] (WGS84).")
     technologies: list[str] = ["solar", "wind"]
-    gridPoints: int = Field(25, description=f"Target number of candidate sites (max {MAX_CANDIDATES}).")
+    gridPoints: int = Field(25, description="Target number of candidate sites.")
     dateFrom: str = "2019-01-01"
     dateTo: str = "2019-01-31"
     utcOffset: int = 0
@@ -83,7 +85,9 @@ async def scan(req: SitingScanRequest) -> dict[str, Any]:
         raise HTTPException(422, f"Unknown weatherSource {req.weatherSource!r}; one of {sorted(SOURCES)}.")
     if req.siteCapacityMw <= 0:
         raise HTTPException(422, "siteCapacityMw must be positive.")
-    n = max(1, min(int(req.gridPoints), MAX_CANDIDATES))
+    asked = max(1, int(req.gridPoints))
+    cap = limits.of_session(req.sessionId, "limitSitingCandidates")
+    n = asked if cap is None else min(asked, cap)
 
     pts = sample_grid((min_lon, min_lat, max_lon, max_lat), n)
     http = AsyncClientWrapper()
@@ -99,7 +103,7 @@ async def scan(req: SitingScanRequest) -> dict[str, Any]:
     sites = [{"lat": lat, "lon": lon, **res} for (lat, lon), res in zip(pts, fetched)]
     buses = [b.model_dump() for b in req.buses]
     # Provenance filters: drop the bulky passthrough lists, note target mode.
-    filters = req.model_dump(exclude={"buses", "targetSnapshots"})
+    filters = req.model_dump(exclude={"sessionId", "buses", "targetSnapshots"})
     filters["targetSnapshotCount"] = len(req.targetSnapshots or [])
     try:
         fragment, candidates = build_siting_fragment(
@@ -128,6 +132,8 @@ async def scan(req: SitingScanRequest) -> dict[str, Any]:
     hours = len(fragment.snapshots or [])
     dists = [c["distanceKm"] for c in candidates]
     notes = [f"{len(candidates)} candidate site(s), {hours} hourly points."]
+    if n < asked:
+        notes.append(f"Sampled {n} of the {asked} sites asked for: {limits.name_of('limitSitingCandidates')} is {n}.")
     if skipped:
         notes.append(f"{skipped} point(s) returned no weather data and were skipped.")
     for tech in techs:

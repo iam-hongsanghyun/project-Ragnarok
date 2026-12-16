@@ -13,7 +13,6 @@ import math
 import pytest
 
 from backend.app.siting import (
-    MAX_CANDIDATES,
     build_siting_fragment,
     haversine_km,
     nearest_bus,
@@ -61,9 +60,8 @@ def test_sample_grid_counts_and_bounds() -> None:
     assert len(set(pts)) == 9
 
 
-def test_sample_grid_caps_at_max_candidates() -> None:
-    pts = sample_grid((0.0, 0.0, 10.0, 10.0), 10_000)
-    assert len(pts) == MAX_CANDIDATES
+def test_sample_grid_gives_every_site_asked_for() -> None:
+    assert len(sample_grid((0.0, 0.0, 10.0, 10.0), 10_000)) == 10_000
 
 
 def test_sample_grid_degenerate_bbox_collapses_to_point() -> None:

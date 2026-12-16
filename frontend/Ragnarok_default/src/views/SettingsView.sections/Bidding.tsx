@@ -173,13 +173,12 @@ export function BiddingSection(props: BiddingSectionProps) {
                   id="rs-bid-steps"
                   type="number"
                   min={2}
-                  max={20}
                   step={1}
                   className="sg-num-input"
                   value={cfg.steps}
                   onChange={(e) => {
                     const v = parseInt(e.target.value, 10);
-                    if (Number.isFinite(v)) set({ steps: Math.max(2, Math.min(20, v)) });
+                    if (Number.isFinite(v)) set({ steps: Math.max(2, v) });
                   }}
                 />
                 <p className="sg-setting-hint">More steps = finer curve, but one extra solve each.</p>

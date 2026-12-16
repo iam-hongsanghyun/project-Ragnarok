@@ -46,6 +46,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
+from backend.app import limits
 from backend.app.adequacy.adequacy import electricity_buses
 from backend.app.company.finance import _crf, _irr, _npv, _payback
 from backend.pypsa.results.market import HOURS_PER_YEAR
@@ -53,7 +54,6 @@ from backend.pypsa.results.market import HOURS_PER_YEAR
 _log = logging.getLogger("pypsa.solver")
 
 _DEFAULT_LIFETIME = 15.0
-_MAX_STEPS = 12
 _MARKET = "__ess_market"
 _EPS = 1e-9
 
@@ -111,6 +111,7 @@ def build_ess_business_case(
     variable_cost_per_mwh: float = 0.0,
     lifetime_years: float | None = None,
     standing_loss: float = 0.0,
+    max_steps: int | None = None,
 ) -> dict[str, Any] | None:
     """Size sweep of a price-taker battery's arbitrage business case.
 
@@ -123,6 +124,7 @@ def build_ess_business_case(
         lifetime_years: project life; ``None`` / 0 uses ``_DEFAULT_LIFETIME``
             and says so in ``notes``.
         standing_loss: fraction of stored energy lost per hour (0-1).
+        max_steps: the user's limit on sweep steps (Settings > Limits); ``None`` = none.
 
     Returns:
         ``None`` when there are no marginal prices (a non-LP run) or the
@@ -148,7 +150,10 @@ def build_ess_business_case(
     min_size_mw = max(0.0, float(min_size_mw))
     if max_size_mw <= 0:
         return None
-    n_steps = max(1, min(int(steps or 6), _MAX_STEPS))
+    n_steps = max(1, int(steps or 6))
+    if max_steps is not None and n_steps > max_steps:
+        notes.append(f"Swept {max_steps} sizes instead of the {n_steps} asked for: {limits.name_of('limitEssSteps')} is {max_steps}.")
+        n_steps = max_steps
     eta = max(0.05, min(1.0, float(round_trip_efficiency or 0.9)))
     r = float(discount_rate or 0.0)
     if lifetime_years and float(lifetime_years) > 0:

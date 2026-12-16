@@ -25,6 +25,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from .. import limits
 from .. import results_derived as rd
 from .. import run_collection
 from .. import run_store
@@ -43,8 +44,6 @@ _PERIOD_CACHE: dict[tuple[str, float, int, str], dict[str, Any]] = {}
 _PERIOD_CACHE_SIZE = 8  # derived period payloads (each re-extraction takes about a second)
 _STATS_CACHE: dict[tuple[str, float, int | None], dict[str, Any]] = {}
 _STATS_CACHE_SIZE = 8  # run statistics (each needs the run's network rebuilt)
-
-MAX_COMPARE_RUNS = 5  # the matrix's column cap (ComparisonPane MAX_SCENARIOS)
 
 
 def _analytics(name: str) -> dict[str, Any]:
@@ -180,10 +179,11 @@ def _csv(raw: str | None) -> list[str]:
 
 @router.get("/api/results/compare")
 def compare_runs(
-    runs: str = Query(..., description="Comma-separated run names (2 to 5)."),
+    runs: str = Query(..., description="Comma-separated run names (at least 2)."),
     topics: str | None = Query(None, description=f"Comma-separated subset of {list(rd.COMPARISON_TOPICS)}; default kpi,generation-mix."),
     metrics: str | None = Query(None, description=f"For topic 'statistics': comma-separated subset of {list(run_collection.COMPARISON_METRICS)}; default {list(run_collection.DEFAULT_METRICS)}."),
     groupby: str = Query("carrier", description="For topic 'statistics': PyPSA grouper (carrier, bus_carrier, bus, ...)."),
+    session_id: str = Query("default", description="Session whose Settings > Limits apply."),
 ) -> dict[str, Any]:
     """Side-by-side comparison data for stored runs (the Analytics -> Comparison matrix).
 
@@ -193,8 +193,11 @@ def compare_runs(
     unchanged.
     """
     names = _csv(runs)
-    if not 2 <= len(names) <= MAX_COMPARE_RUNS:
-        raise HTTPException(status_code=400, detail=f"Give 2 to {MAX_COMPARE_RUNS} run names.")
+    if len(names) < 2:
+        raise HTTPException(status_code=400, detail="Give at least 2 run names.")
+    cap = limits.of_session(session_id, "limitCompareRuns")
+    if cap is not None and len(names) > cap:
+        raise HTTPException(status_code=400, detail=f"{len(names)} runs given; {limits.name_of('limitCompareRuns')} is {cap}.")
     chosen = _csv(topics) or ["kpi", "generation-mix"]
     unknown = [t for t in chosen if t not in rd.COMPARISON_TOPICS]
     if unknown:

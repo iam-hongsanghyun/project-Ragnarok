@@ -19,12 +19,13 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
+from backend.app import limits
+
 from .network import build_components
 from .network.serialize import network_to_model
 
 TEMPORAL_METHODS = ("resample", "downsample", "segment")
 ANALYSIS_PARTS = ("subnetworks", "ptdf", "bodf", "cycles", "adjacency", "incidence")
-_MAX_MATRIX_BRANCHES = 250
 
 
 def has_tsam() -> bool:
@@ -233,7 +234,7 @@ def network_analysis(
     options: dict[str, Any] | None = None,
     include: list[str] | None = None,
     cycle_basis_method: str = "bfs-refined",
-    max_branches: int = _MAX_MATRIX_BRANCHES,
+    max_branches: int | None = None,
 ) -> dict[str, Any]:
     """Grid-analysis outputs of the network topology (no solve).
 
@@ -243,8 +244,14 @@ def network_analysis(
     (``sub_network.calculate_PTDF/BODF``); ``cycles`` the cycle matrix
     (``n.cycle_matrix``); ``adjacency`` / ``incidence`` the bus-bus and bus-branch
     graphs. Matrices larger than ``max_branches`` per side are omitted with a
-    reason rather than returned whole.
+    reason rather than returned whole; ``None`` returns every matrix.
     """
+    def omitted(*sizes: int) -> str | None:
+        if max_branches is None or max(sizes) <= max_branches:
+            return None
+        return (f"{max(sizes)} branches/buses, more than {max_branches}; raise maxBranches or "
+                f"{limits.name_of('limitMatrixBranches')}, or analyse a cluster")
+
     parts = [p for p in (include or ANALYSIS_PARTS) if p in ANALYSIS_PARTS] or list(ANALYSIS_PARTS)
     network = _build(model, scenario, options)
     network.determine_network_topology(cycle_basis_method=cycle_basis_method)
@@ -266,8 +273,8 @@ def network_analysis(
             for what, calc in (("ptdf", "calculate_PTDF"), ("bodf", "calculate_BODF")):
                 if what not in parts:
                     continue
-                if len(branches) > max_branches or len(entry["buses"]) > max_branches:
-                    entry[what] = {"omitted": f"more than {max_branches} branches/buses; raise maxBranches or analyse a cluster"}
+                if why := omitted(len(branches), len(entry["buses"])):
+                    entry[what] = {"omitted": why}
                     continue
                 try:
                     getattr(sub, calc)()
@@ -285,17 +292,17 @@ def network_analysis(
     if "cycles" in parts:
         try:
             cm = network.cycle_matrix(cycle_basis_method=cycle_basis_method)
-            out["cycleMatrix"] = _matrix(cm) if max(cm.shape) <= max_branches else {"omitted": f"{cm.shape[0]}x{cm.shape[1]} exceeds maxBranches"}
+            out["cycleMatrix"] = {"omitted": why} if (why := omitted(*cm.shape)) else _matrix(cm)
         except Exception as exc:  # noqa: BLE001
             out["cycleMatrix"] = {"error": str(exc)}
     if "adjacency" in parts:
         adj = network.adjacency_matrix(return_dataframe=True)
-        out["adjacency"] = _matrix(adj, 4) if len(adj) <= max_branches else {"omitted": f"{len(adj)} buses exceeds maxBranches"}
+        out["adjacency"] = {"omitted": why} if (why := omitted(len(adj))) else _matrix(adj, 4)
     if "incidence" in parts:
         inc = network.incidence_matrix()
         buses = list(network.buses.index)
         out["incidence"] = (
+            {"shape": list(inc.shape), "omitted": why} if (why := omitted(*inc.shape)) else
             {"shape": list(inc.shape), "rows": [str(b) for b in buses], "data": inc.toarray().astype(int).tolist()}
-            if max(inc.shape) <= max_branches else {"shape": list(inc.shape), "omitted": "exceeds maxBranches"}
         )
     return out

@@ -243,6 +243,7 @@ settings; an exported workbook writes it back, so an edited workbook round-trips
 | `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
+| `limitSitingCandidates`, `limitEssSteps`, `limitBidSteps`, `limitFinanceYears`, `limitCompareRuns`, `limitDemandYears`, `limitDatasetSites`, `limitMatrixSites`, `limitStructureSites`, `limitLagHours`, `limitMatrixBranches` | whole number | Settings → Limits; blank = no limit, 0 clears one |
 | `currencyCode`, `currencySymbol`, `enabledModules`, `dateFormat` | text | Currency, module tabs shown, how dates are read |
 
 The time resolution is the model's: the `snapshots` sheet's `objective` / `generators` / `stores` columns give the

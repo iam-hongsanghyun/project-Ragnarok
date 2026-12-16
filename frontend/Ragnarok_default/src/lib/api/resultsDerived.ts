@@ -15,6 +15,7 @@
  *       transition risk, duration curve, totals); see `fetchRunAnalysis`
  */
 import { API_BASE } from 'lib/constants';
+import { DEFAULT_SESSION_ID } from './session';
 import type {
   AnalyticsFocus, AnnualBudgetEntry, BranchDetail, BusDetail, GeneratorDetail, GroupByOption, MetricOption, ProcessDetail,
   RunResults, ShuntImpedanceDetail, StorageUnitDetail, StoreDetail, SummaryItem,
@@ -62,7 +63,7 @@ export interface ComparisonResponse {
 }
 
 export const fetchRunComparison = (runs: string[], topics: string[]): Promise<ComparisonResponse> =>
-  getJson(`/api/results/compare?runs=${enc(runs.join(','))}&topics=${enc(topics.join(','))}`, 'Run comparison');
+  getJson(`/api/results/compare?runs=${enc(runs.join(','))}&topics=${enc(topics.join(','))}&session_id=${enc(DEFAULT_SESSION_ID)}`, 'Run comparison');
 
 // ── KPI strip ─────────────────────────────────────────────────────────────────
 

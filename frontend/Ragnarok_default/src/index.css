@@ -4674,8 +4674,9 @@ th:hover .col-delete-btn {
 }
 
 /* ── Scenario comparison matrix ──────────────────────────────────────────────
-   Rows = result topics, columns = scenarios (≤5) + one shared legend column.
-   Columns fill the width via repeat(N, 1fr); the legend column is fixed. */
+   Rows = result topics, columns = scenarios + one shared legend column.
+   Columns fill the width via repeat(N, 1fr); the legend column is fixed. Past five columns
+   the matrix scrolls in .cmp-scroll, whose height bound keeps the column heads sticky. */
 .cmp-root { --cmp-legend-w: 168px; display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 24px; }
 
 .cmp-picker,
@@ -4748,6 +4749,7 @@ th:hover .col-delete-btn {
 .cmp-dropdown-empty { padding: 10px 8px; color: var(--muted); font-size: var(--fs-sm); text-align: center; }
 
 .cmp-matrix { display: flex; flex-direction: column; gap: 18px; }
+.cmp-scroll { overflow: auto; max-height: calc(100vh - 200px); }
 
 .cmp-col-head {
   display: grid; gap: 10px; position: sticky; top: 0; z-index: 3;

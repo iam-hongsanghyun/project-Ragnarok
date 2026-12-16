@@ -337,7 +337,7 @@ Recipes:
 | `attach_renewable_profiles` | W+confirm | Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the… |
 | `build_starter_pack` | W+confirm | Assemble a runnable workbook for a country + year from its starter-pack recipe and load it |
 | `delete_import_secret` | W+confirm | Remove a stored importer API key |
-| `get_demand_db_slice` | R | Hourly load of one series from the self-hosted demand database for year_from..year_to (UTC years, max 12) |
+| `get_demand_db_slice` | R | Hourly load of one series from the self-hosted demand database for year_from..year_to (UTC years) |
 | `get_import_provenance` | R | Recent data imports from the persistent provenance log (source, dataset, country, filters, time), newest first |
 | `import_dataset` | W+confirm | Import one source's datasets for a country and merge them into the working model |
 | `import_demand_db` | W+confirm | Import one series from the self-hosted demand database into the working model: a national bus, a Load and an hourly loads-p_set series over… |

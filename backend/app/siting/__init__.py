@@ -18,7 +18,6 @@ offers a statistical pre-screen of sites and regions on uploaded historical
 series; promoted sites reach the model through the same candidate maths.
 """
 from .core import (
-    MAX_CANDIDATES,
     build_siting_fragment,
     haversine_km,
     nearest_bus,
@@ -26,7 +25,6 @@ from .core import (
 )
 
 __all__ = [
-    "MAX_CANDIDATES",
     "build_siting_fragment",
     "haversine_km",
     "nearest_bus",

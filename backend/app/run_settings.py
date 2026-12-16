@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app import app_state
+from backend.app.limits import LIMITS
 
 SHEET = "RAGNAROK_RunSettings"
 SETTINGS_KEY = "project_ragnarok_settings"
@@ -94,6 +95,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("enabledModules", "text", "comma list", None,
          "Module tabs shown (e.g. Data,Forge,Screening). Blank = every module."),
     Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
+    *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
 )
 BY_KEY = {s.key: s for s in SPECS}
 
@@ -200,7 +202,9 @@ def coerce(key: str, value: Any) -> Any:
             raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not a number ({spec.unit}).") from None
         if not math.isfinite(x) or x < 0:
             raise HTTPException(status_code=400, detail=f"Run setting {key}: must be a finite number >= 0 ({spec.unit}).")
-        return int(x) if key == "solverThreads" else x
+        if key in LIMITS and x != int(x):
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: give a whole number ({spec.unit}), or 0 for no limit.")
+        return int(x) if key == "solverThreads" or key in LIMITS else x
     if spec.kind == "choice":
         text = str(value).strip().lower()
         if text not in spec.choices:
@@ -234,11 +238,14 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     settings, controls = _json(state, SETTINGS_KEY), _json(state, CONTROLS_KEY)
     rolling = controls.get("rollingConfig") if isinstance(controls.get("rollingConfig"), dict) else {}
     advanced = settings.get("advancedSolve") if isinstance(settings.get("advancedSolve"), dict) else {}
+    limits = settings.get("limits") if isinstance(settings.get("limits"), dict) else {}
     labels = labels or []
     out: dict[str, Any] = {}
     for spec in SPECS:
         k = spec.key
-        if k in ADVANCED_FIELDS:
+        if k in LIMITS:
+            out[k] = limits.get(k)
+        elif k in ADVANCED_FIELDS:
             out[k] = advanced.get(k)
         elif k in _SETTINGS_FIELDS:
             out[k] = settings.get(_SETTINGS_FIELDS[k])
@@ -284,7 +291,14 @@ def apply(
     for k, v in clean.items():
         if v is None:
             continue
-        if k in ADVANCED_FIELDS:
+        if k in LIMITS:
+            limits = dict(settings.get("limits") or {}) if isinstance(settings.get("limits"), dict) else {}
+            limits.pop(k, None)
+            if v:  # 0 = no limit: kept out of the settings, as a blank box is
+                limits[k] = v
+            settings["limits"] = limits
+            touched_settings = True
+        elif k in ADVANCED_FIELDS:
             advanced = dict(settings.get("advancedSolve") or {}) if isinstance(settings.get("advancedSolve"), dict) else {}
             off = v in ({}, [], 0) and BY_KEY[k].default is not True
             if off or (v is True and BY_KEY[k].default is True):  # the starting value: the screen keeps it out of the settings
@@ -482,9 +496,10 @@ def advanced_options(adv: Any) -> dict[str, Any]:
 
 
 def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
-    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency)."""
+    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, limits)."""
     settings = _json(state or {}, SETTINGS_KEY)
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
+            **({"limits": settings["limits"]} if settings.get("limits") else {}),
             **advanced_options(settings.get("advancedSolve"))}
 
 

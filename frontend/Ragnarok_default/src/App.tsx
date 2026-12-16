@@ -4379,6 +4379,8 @@ function AppInner() {
               onBackendChange={(v) => updateSettings({ backend: v })}
               advancedSolve={settings.advancedSolve}
               onAdvancedSolveChange={(v) => updateSettings({ advancedSolve: v })}
+              limits={settings.limits}
+              onLimitsChange={(v) => updateSettings({ limits: v })}
               queuePollSeconds={settings.queuePollSeconds}
               onSolverThreadsChange={(v) => updateSettings({ solverThreads: v })}
               onSolverTypeChange={(v) => updateSettings({ solverType: v })}

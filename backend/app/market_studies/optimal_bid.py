@@ -7,7 +7,7 @@ single-firm best response (the firm faces a fixed residual-demand curve); it is
 NOT a full multi-firm equilibrium.
 
 Each swept markup is one re-clear on a copy of the solved optimum, so cost grows
-with the number of steps — the step count is capped.
+with the number of steps; Settings > Limits can cap the step count.
 """
 from __future__ import annotations
 
@@ -16,12 +16,10 @@ from typing import Any
 
 import pypsa
 
-from backend.app import carbon_pricing
+from backend.app import carbon_pricing, limits
 from backend.app.market_studies.bid_strategy import _apply_offer, _owner_generators, _profit, _true_marginal_cost
 
 _log = logging.getLogger("pypsa.solver")
-
-_MAX_STEPS = 20
 
 
 def _system_avg_price(network: pypsa.Network) -> float | None:
@@ -45,11 +43,13 @@ def build_optimal_bid(
     currency: str,
     solver_options: dict[str, Any] | None = None,
     io_api: str = "direct",
+    max_steps: int | None = None,
 ) -> dict[str, Any] | None:
     """Sweep the owner's markup and return the profit-maximising bid + curve.
 
     Returns ``None`` when there is nothing to optimise (unsolved network, no
-    prices, owner has no generators).
+    prices, owner has no generators). ``max_steps`` is the user's limit on the sweep
+    (``None`` = none); when it cuts the sweep, ``notes`` says so.
     """
     if not getattr(network, "is_solved", False):
         return None
@@ -62,7 +62,11 @@ def build_optimal_bid(
         return None
 
     mc_true = _true_marginal_cost(network, gens)
-    n_steps = max(1, min(int(steps or 8), _MAX_STEPS))
+    n_steps = max(1, int(steps or 8))
+    notes: list[str] = []
+    if max_steps is not None and n_steps > max_steps:
+        notes.append(f"Swept {max_steps} markups instead of the {n_steps} asked for: {limits.name_of('limitBidSteps')} is {max_steps}.")
+        n_steps = max_steps
     max_markup = max(0.0, float(max_markup))
 
     # Markup 0 (bid at cost = price-taker) is the base network's own solution.
@@ -121,4 +125,5 @@ def build_optimal_bid(
         "optimalProfit": best["profit"],
         "deltaProfit": round(best["profit"] - base["profit"], 2),
         "curve": curve,
+        "notes": notes,
     }

@@ -11,6 +11,7 @@
  * winning sites.
  */
 import { API_BASE } from 'lib/constants';
+import { DEFAULT_SESSION_ID } from './session';
 import { PreviewSummary, WorkbookFragment } from './databases';
 
 export interface SitingCandidate {
@@ -63,7 +64,7 @@ export async function runSitingScan(req: SitingScanRequest): Promise<SitingScanR
   const resp = await fetch(`${API_BASE}/api/siting/scan`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
+    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...req }),
   });
   if (!resp.ok) {
     let detail = resp.statusText;

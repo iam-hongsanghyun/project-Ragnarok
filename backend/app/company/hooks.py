@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app import limits
 from backend.app import module_hooks as mh
 
 MODULE = "company"
@@ -75,6 +76,7 @@ def _ess(ctx: mh.RunContext) -> dict[str, Any]:
         currency=ctx.currency,
         solver_options=ctx.solver_options or {},
         io_api=ctx.io_api,
+        max_steps=limits.of_run(ctx.options, "limitEssSteps"),
         **ess_cost_kwargs(cfg),
     )}
 
@@ -99,6 +101,7 @@ def _company_finance(ctx: mh.RunContext) -> dict[str, Any]:
         discount_rate=float(ctx.scenario.get("discountRate", 0.0) or 0.0),
         currency=ctx.currency,
         debt=ctx.options.get("financeConfig") or None,
+        max_years=limits.of_run(ctx.options, "limitFinanceYears"),
     )}
 
 

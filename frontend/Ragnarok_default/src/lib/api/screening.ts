@@ -459,12 +459,12 @@ export interface UploadForm {
   unit?: string;
 }
 
-function toFormData(f: UploadForm, withSession: boolean): FormData {
+function toFormData(f: UploadForm): FormData {
   const fd = new FormData();
   fd.append('file', f.file);
   if (f.sitesFile) fd.append('sitesFile', f.sitesFile);
   if (f.geojsonFile) fd.append('geojsonFile', f.geojsonFile);
-  if (withSession) fd.append('sessionId', DEFAULT_SESSION_ID);
+  fd.append('sessionId', DEFAULT_SESSION_ID);
   if (f.name) fd.append('name', f.name);
   fd.append('layout', f.layout);
   fd.append('timezone', f.timezone);
@@ -479,13 +479,13 @@ function toFormData(f: UploadForm, withSession: boolean): FormData {
 
 /** Validate an upload and get the report; nothing is stored. */
 export async function validateUpload(f: UploadForm): Promise<ValidateResponse> {
-  const resp = await fetch(`${BASE}/validate`, { method: 'POST', body: toFormData(f, false) });
+  const resp = await fetch(`${BASE}/validate`, { method: 'POST', body: toFormData(f) });
   if (!resp.ok) throw await failure(resp, 'validation');
   return (await resp.json()) as ValidateResponse;
 }
 
 export async function uploadDataset(f: UploadForm): Promise<DatasetMeta> {
-  const resp = await fetch(`${BASE}/datasets`, { method: 'POST', body: toFormData(f, true) });
+  const resp = await fetch(`${BASE}/datasets`, { method: 'POST', body: toFormData(f) });
   if (!resp.ok) throw await failure(resp, 'upload');
   return (await resp.json()) as DatasetMeta;
 }

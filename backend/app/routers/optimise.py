@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .. import model_store, run_store
+from .. import limits, model_store, run_store
 from ..data_root import data_root
 from ..run_options_reference import RunOption, register_options
 from ...pypsa import network_ops
@@ -181,7 +181,7 @@ def consistency(req: ConsistencyRequest) -> dict[str, Any]:
 class NetworkAnalysisRequest(_SessionBody):
     include: list[str] | None = None
     cycleBasisMethod: str = "bfs-refined"
-    maxBranches: int = 250
+    maxBranches: int | None = None  # wins over Settings > Limits; both blank = no limit
 
 
 @router.post("/api/analysis/network")
@@ -194,7 +194,7 @@ def network_analysis(req: NetworkAnalysisRequest) -> dict[str, Any]:
             options=req.options,
             include=req.include,
             cycle_basis_method=req.cycleBasisMethod,
-            max_branches=req.maxBranches,
+            max_branches=req.maxBranches if req.maxBranches is not None else limits.of_session(req.sessionId, "limitMatrixBranches"),
         )
     except HTTPException:
         raise

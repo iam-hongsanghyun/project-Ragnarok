@@ -28,8 +28,8 @@ shapes are those of the site level, with region names where site names were
   POST   /regions/structure        within- vs between-region correlation, site vs own / other regions
   POST   /promote                  preview or apply: selected sites -> generators + p_max_pu
 
-Sizes are capped: matrices for at most ``MAX_MATRIX_SITES`` sites, chart series
-down-sampled to ``MAX_CHART_POINTS``.
+The number of sites and the longest lag are limited only by the user's Settings > Limits
+(:mod:`backend.app.limits`); chart series are down-sampled to ``MAX_CHART_POINTS``.
 """
 from __future__ import annotations
 
@@ -43,24 +43,25 @@ import pandas as pd
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from .. import fragment_merge, model_store, run_store
+from .. import fragment_merge, limits, model_store, run_store
 from ..screening import correlation as corr
 from ..screening import datasets as ds
 from ..screening.promote import build_promotion
 
 router = APIRouter(prefix="/api/screening", tags=["screening"])
 
-#: Most sites in one correlation / cluster / metrics request (matrix payload = n^2 floats).
-MAX_MATRIX_SITES = int(os.environ.get("RAGNAROK_SITING_MAX_MATRIX_SITES", "60"))
 #: Most points of a chart series returned.
 MAX_CHART_POINTS = int(os.environ.get("RAGNAROK_SITING_MAX_CHART_POINTS", "500"))
-#: Most sites in a region-structure request (only per-region summaries are returned, so more than a matrix).
-MAX_STRUCTURE_SITES = int(os.environ.get("RAGNAROK_SITING_MAX_STRUCTURE_SITES", "400"))
-#: Longest lag searched (hours).
-MAX_LAG_HOURS = int(os.environ.get("RAGNAROK_SITING_MAX_LAG_HOURS", "336"))
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
+
+
+def _within(session_id: str, key: str, n: float, what: str) -> None:
+    """422 naming the setting when ``n`` is over the session's limit ``key`` (blank = no limit)."""
+    cap = limits.of_session(session_id, key)
+    if cap is not None and n > cap:
+        raise HTTPException(422, f"{n:g} {what}; {limits.name_of(key)} is {cap}.")
 
 
 def _clean(obj: Any) -> Any:
@@ -140,7 +141,7 @@ class ScreenBase(BaseModel):
 
     sessionId: str = "default"
     datasetId: str
-    sites: list[str] | None = Field(None, description="Sites to include; default all (at most MAX_MATRIX_SITES).")
+    sites: list[str] | None = Field(None, description="Sites to include; default all.")
     basis: str = Field("daily", description=f"One of {list(corr.BASES)}.")
     rule: str | None = Field(None, description="pandas offset alias for basis 'custom' (e.g. '6h', '2W', 'QS').")
     seasonMap: dict[str, str] | None = Field(None, description="Custom month (1-12) -> season label for basis 'seasonal'.")
@@ -170,15 +171,14 @@ def _season_map(req: ScreenBase) -> dict[int, str] | None:
     return out
 
 
-def _select(meta: dict[str, Any], series: pd.DataFrame, sites: list[str] | None) -> pd.DataFrame:
-    """Columns chosen by name (all of the dataset by default), at most ``MAX_MATRIX_SITES``."""
+def _select(meta: dict[str, Any], series: pd.DataFrame, sites: list[str] | None, session_id: str) -> pd.DataFrame:
+    """Columns chosen by name (all of the dataset by default), within the user's limit on analysis sites."""
     names = [s["name"] for s in meta.get("sites", [])] if meta.get("kind") == "sites" else list(series.columns)
     chosen = sites if sites else names
     unknown = [s for s in chosen if s not in series.columns]
     if unknown:
         raise HTTPException(422, f"Unknown site(s): {unknown[:8]}.")
-    if len(chosen) > MAX_MATRIX_SITES:
-        raise HTTPException(422, f"{len(chosen)} sites selected; at most {MAX_MATRIX_SITES} per request - narrow the selection.")
+    _within(session_id, "limitMatrixSites", len(chosen), "sites selected")
     return series[list(dict.fromkeys(chosen))]
 
 
@@ -200,7 +200,7 @@ def _pipeline(frame: pd.DataFrame, req: ScreenBase, *, resample: bool = True, al
 
 
 def _hourly(meta: dict[str, Any], series: pd.DataFrame, req: ScreenBase) -> pd.DataFrame:
-    frame = _select(meta, series, req.sites)
+    frame = _select(meta, series, req.sites, req.sessionId)
     return _pipeline(frame, req, resample=False, allow_anomaly=False)
 
 
@@ -211,6 +211,7 @@ async def _build_from_form(
     file: UploadFile, sites_file: UploadFile | None, sites_json: str | None, layout: str,
     timezone_name: str, gap_policy: str, max_interp_steps: int | None, kind: str, default_unit: str,
     reference_unit: str, geojson_file: UploadFile | None = None, geojson_text: str | None = None,
+    session_id: str = "default",
 ) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any], str]:
     data = await file.read()
     if len(data) > ds.MAX_UPLOAD_BYTES:
@@ -237,7 +238,7 @@ async def _build_from_form(
     grid, sites, report = ds.build_dataset(
         series_df, layout=layout, sites_df=sites_df, timezone_name=timezone_name, gap_policy=gap_policy,
         max_interp_steps=max_interp_steps, kind=kind, default_unit=default_unit, reference_unit=reference_unit,
-        geojson=geojson,
+        geojson=geojson, max_sites=limits.of_session(session_id, "limitDatasetSites"),
     )
     return grid, sites, report, file.filename or ""
 
@@ -247,6 +248,7 @@ async def validate_upload(
     file: UploadFile,
     sitesFile: UploadFile | None = None,
     sitesJson: str | None = Form(None),
+    sessionId: str = Form("default"),
     layout: str = Form("wide"),
     timezone: str = Form("UTC"),
     gapPolicy: str = Form("interpolate"),
@@ -265,7 +267,7 @@ async def validate_upload(
     try:
         grid, sites, report, _ = await _build_from_form(
             file, sitesFile, sitesJson, layout, timezone, gapPolicy, maxInterpSteps, kind, defaultUnit, unit,
-            geojsonFile, geojson,
+            geojsonFile, geojson, sessionId,
         )
     except ds.DatasetError as exc:
         return _clean({"ok": False, "message": str(exc), "report": exc.report or {"errors": [str(exc)], "warnings": []}})
@@ -295,7 +297,7 @@ async def upload_dataset(
     try:
         grid, sites, report, filename = await _build_from_form(
             file, sitesFile, sitesJson, layout, timezone, gapPolicy, maxInterpSteps, kind, defaultUnit, unit,
-            geojsonFile, geojson,
+            geojsonFile, geojson, sessionId,
         )
         meta = ds.store_dataset(
             sessionId, name, grid, sites, report, kind=kind, timezone_name=timezone, layout=layout, filename=filename,
@@ -422,7 +424,7 @@ class CorrelationRequest(ScreenBase):
 def correlation(req: CorrelationRequest) -> dict[str, Any]:
     """Site-by-site (or region-by-region) correlation on the chosen basis, correlation-vs-distance pairs and optional reference correlation."""
     meta, series = _load(req)
-    frame = _select(meta, series, req.sites)
+    frame = _select(meta, series, req.sites, req.sessionId)
     if frame.shape[1] < 2:
         raise HTTPException(422, "Select at least two sites.")
     data = _pipeline(frame, req)
@@ -467,8 +469,7 @@ class LaggedRequest(ScreenBase):
 @router.post("/lagged")
 def lagged(req: LaggedRequest) -> dict[str, Any]:
     """Lagged cross-correlation of ``site`` against each other site, lags -N..N hours (hourly data)."""
-    if req.maxLagHours > MAX_LAG_HOURS:
-        raise HTTPException(422, f"maxLagHours is at most {MAX_LAG_HOURS}.")
+    _within(req.sessionId, "limitLagHours", req.maxLagHours, "hours of lag asked for")
     meta, series = _load(req)
     chosen = list(dict.fromkeys([req.site] + (req.others or [n["name"] for n in meta["sites"]])))
     frame = _hourly(meta, series, req.model_copy(update={"sites": chosen}))
@@ -595,7 +596,7 @@ def cluster(req: ClusterRequest) -> dict[str, Any]:
     if req.k is None and req.threshold is None:
         req = req.model_copy(update={"k": 3})
     meta, series = _load(req)
-    frame = _select(meta, series, req.sites)
+    frame = _select(meta, series, req.sites, req.sessionId)
     if frame.shape[1] < 2:
         raise HTTPException(422, "Select at least two sites.")
     data = _pipeline(frame, req)
@@ -648,12 +649,11 @@ def region_structure(req: StructureRequest) -> dict[str, Any]:
     ``between``: across each region pair (with ``aggregateR``, the correlation of the two aggregated
     region series); ``summary``: pooled means and the gain ``withinMean - betweenMean``;
     ``siteVsRegion``: each site against its own region (leave-one-out) and every other region, the sites
-    that behave like another region listed in ``behavesLike``. Sites: at most ``MAX_STRUCTURE_SITES``.
+    that behave like another region listed in ``behavesLike``.
     """
     meta, series = _dataset(req.sessionId, req.datasetId, kind="sites")
     rows = [s for s in meta["sites"] if (not req.sites or s["name"] in set(req.sites)) and (not req.regions or s.get("region") in set(req.regions))]
-    if len(rows) > MAX_STRUCTURE_SITES:
-        raise HTTPException(422, f"{len(rows)} sites selected; at most {MAX_STRUCTURE_SITES} per request - narrow by region.")
+    _within(req.sessionId, "limitStructureSites", len(rows), "sites selected")
     unknown = [n for n in (req.sites or []) if n not in series.columns]
     if unknown:
         raise HTTPException(422, f"Unknown site(s): {unknown[:8]}.")

@@ -8,6 +8,7 @@
  */
 
 import type { AdvancedSolveOptions } from './advancedSolve';
+import type { Limits } from './limits';
 
 export type DateFormat = 'auto' | 'dmy' | 'mdy' | 'ymd';
 // HiGHS method (HiGHS is the default solver; advancedSolve.solverName picks another).
@@ -27,6 +28,8 @@ export interface AppSettings {
   backend: string;
   /** Advanced n.optimize options (solver, losses, piecewise ...); see advancedSolve.ts. */
   advancedSolve?: AdvancedSolveOptions;
+  /** Settings → Limits; an absent key = no limit. */
+  limits?: Limits;
   dateFormat: DateFormat;
   solverThreads: number; // 0 = let HiGHS decide (all cores)
   solverType: SolverType;
