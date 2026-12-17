@@ -7,7 +7,7 @@ import { SETTINGS_CONFIG } from 'lib/constants';
 export type LimitKey =
   | 'limitSitingCandidates' | 'limitEssSteps' | 'limitBidSteps' | 'limitFinanceYears' | 'limitCompareRuns' | 'limitDemandYears'
   | 'limitDatasetSites' | 'limitMatrixSites' | 'limitStructureSites' | 'limitLagHours' | 'limitMatrixBranches'
-  | 'limitMgaCarriers' | 'limitRiskEvents' | 'limitResultRows' | 'limitStatisticsTimes' | 'limitChartSeries' | 'limitUploadMb'
+  | 'limitMgaCarriers' | 'limitResultRows' | 'limitStatisticsTimes' | 'limitChartSeries' | 'limitUploadMb'
   | 'limitRunFileMb' | 'limitJournalEntries' | 'limitJournalMb' | 'limitUndoSteps';
 
 /** Absent key = no limit. */
@@ -26,7 +26,6 @@ export const LIMIT_FIELDS: Array<{ key: LimitKey; label: string; unit: string; h
   { key: 'limitLagHours', label: 'Screening longest lag', unit: 'hours', hint: 'Longest lag of the lagged correlation. A longer one is refused.' },
   { key: 'limitMatrixBranches', label: 'Network matrix size', unit: 'branches', hint: 'Network analysis leaves out a matrix with more branches or buses than this and says so.' },
   { key: 'limitMgaCarriers', label: 'Near-optimal carriers', unit: 'carriers', hint: 'Most carriers the near-optimal study (MGA) explores, two solves each. The rest are named in the result.' },
-  { key: 'limitRiskEvents', label: 'Supply-chain shock events', unit: 'events', hint: 'Most storm events the supply-chain risk run propagates, the largest first. The result says how many it left out.' },
   { key: 'limitResultRows', label: 'Result table rows', unit: 'rows', hint: 'Most rows of a ranked result table: LMP lines, worst adequacy periods, fuel-cost notes, frequent column values, climate-risk sectors. A shorter table says so.' },
   { key: 'limitStatisticsTimes', label: 'Statistics time steps', unit: 'steps', hint: 'Most time steps of one statistics time series. A longer one is averaged into this many and says so.' },
   { key: 'limitChartSeries', label: 'Series in one chart', unit: 'series', hint: 'Most lines or bar groups in one chart: buses, companies, sites, input columns. The chart says how many it leaves out.' },

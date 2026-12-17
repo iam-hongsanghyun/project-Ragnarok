@@ -161,8 +161,17 @@ export interface SupplyChainResult {
   status: string;
   mriot: string;
   currency: string;
+  /** Unit of every loss here, e.g. 'USD per year'. */
+  unit?: string | null;
+  /** How the direct damage enters the input-output table. */
+  assumption?: string | null;
+  /** Expected yearly direct loss of the portfolio. */
   totalDirect: number;
+  /** Part of `totalDirect` placed in the table; null = not reported. */
+  directPropagated?: number | null;
+  /** Expected yearly output lost beyond the direct loss. */
   totalIndirect: number;
+  /** totalIndirect / directPropagated. */
   amplification: number | null;
   bySector: SupplyChainSector[];
   detail?: string | null;

@@ -27,7 +27,6 @@ LIMITS: dict[str, tuple[str, str, str]] = {
     "limitLagHours": ("Screening longest lag", "h", "Longest lag of the lagged correlation; a longer one is refused."),
     "limitMatrixBranches": ("Network matrix size", "branches", "Network analysis leaves out a matrix with more branches or buses than this and says so; maxBranches in the request wins."),
     "limitMgaCarriers": ("Near-optimal carriers", "carriers", "Most carriers the near-optimal study (MGA) explores, two solves each; the rest are left out and named in the result."),
-    "limitRiskEvents": ("Supply-chain shock events", "events", "Most storm events the supply-chain risk run propagates, the largest first; the result says how many it left out."),
     "limitResultRows": ("Result table rows", "rows", "Most rows of a ranked result table (LMP lines, worst adequacy periods, fuel-cost notes, frequent column values, climate-risk cells and sectors); a shorter table says so."),
     "limitStatisticsTimes": ("Statistics time steps", "steps", "Most time columns of one n.statistics time series; a longer one is averaged into this many and says so."),
     "limitChartSeries": ("Series in one chart", "series", "Most lines or bar groups drawn in one chart (buses, companies, sites, input columns); the chart says how many it leaves out. Screen only."),

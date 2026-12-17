@@ -123,6 +123,8 @@ export function SupplyChainSection({ portfolio }: PhysicalRiskSectionProps) {
   const out = run?.status === 'done' ? run.result ?? null : null;
   const currencySymbol = out && out.currency !== 'USD' ? `${out.currency} ` : '$';
   const money = (v: number) => formatMoney(v, currencySymbol);
+  const unit = out ? out.unit ?? `${out.currency} per year` : '';
+  const partPlaced = out?.directPropagated != null && Math.abs(out.totalDirect - out.directPropagated) > 1e-6 * out.totalDirect;
 
   return (
     <div className="pane">
@@ -130,8 +132,8 @@ export function SupplyChainSection({ portfolio }: PhysicalRiskSectionProps) {
         <div>
           <h2>Supply chain</h2>
           <p className="chart-card p">
-            Indirect/supply-chain loss propagation from directly-damaged assets to dependent
-            facilities, via a Multi-Regional Input-Output (MRIOT) table.
+            Output lost in other sectors and countries because of the expected yearly damage to
+            the assets, from a Multi-Regional Input-Output (MRIOT) table.
           </p>
         </div>
         <button
@@ -156,28 +158,35 @@ export function SupplyChainSection({ portfolio }: PhysicalRiskSectionProps) {
         <div className="chart-card chart-card-wide">
           <div className="chart-card-header">
             <div>
-              <h3>Indirect impact</h3>
-              <p>{out.mriot}</p>
+              <h3>Indirect loss per year</h3>
+              <p>{out.mriot}. All losses in {unit}.</p>
             </div>
           </div>
           <div className="econ-kpi-row">
             <div className="econ-kpi">
-              <div className="econ-kpi-label">Direct AAI/yr</div>
+              <div className="econ-kpi-label">Direct loss per year</div>
               <div className="econ-kpi-value">{money(out.totalDirect)}</div>
             </div>
+            {partPlaced && (
+              <div className="econ-kpi">
+                <div className="econ-kpi-label">Of it, placed in the table</div>
+                <div className="econ-kpi-value">{money(out.directPropagated ?? 0)}</div>
+              </div>
+            )}
             <div className="econ-kpi">
-              <div className="econ-kpi-label">Indirect (rippled)</div>
+              <div className="econ-kpi-label">Indirect loss per year</div>
               <div className="econ-kpi-value">{money(out.totalIndirect)}</div>
             </div>
             <div className="econ-kpi">
-              <div className="econ-kpi-label">Amplification</div>
+              <div className="econ-kpi-label">Indirect / direct</div>
               <div className="econ-kpi-value">{out.amplification != null ? `${out.amplification.toFixed(2)}x` : '—'}</div>
             </div>
           </div>
+          {out.assumption && <p className="sg-setting-hint">{out.assumption}</p>}
           {out.bySector.length > 0 && (
             <div className="econ-body">
               <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
-                <p className="econ-section-label">Indirect impact by sector</p>
+                <p className="econ-section-label">Indirect loss by sector, {unit}</p>
                 <RiskBarChart data={out.bySector.map((s) => ({ name: s.sector, value: s.indirect }))} formatValue={money} />
               </div>
               <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
@@ -187,7 +196,7 @@ export function SupplyChainSection({ portfolio }: PhysicalRiskSectionProps) {
                     <thead>
                       <tr>
                         <th>Sector</th>
-                        <th>Indirect</th>
+                        <th>Indirect loss ({unit})</th>
                         <th>Share of total indirect</th>
                       </tr>
                     </thead>
