@@ -1082,8 +1082,8 @@ app.include_router(_piecewise_router.router)
 from .routers import pypsa_io as _pypsa_io_router  # noqa: E402
 app.include_router(_pypsa_io_router.router)
 
-# Native physical-climate-risk capability (Phase 0 scaffold) — portfolio seeded
-# from the model, evaluated by a deterministic stub engine (no CLIMADA/conda yet).
+# Native physical-climate-risk capability: portfolio seeded from the model,
+# evaluated by the CLIMADA worker (a separate conda env).
 from .routers import physical_risk as _physical_risk_router  # noqa: E402
 app.include_router(_physical_risk_router.router)
 

@@ -17,6 +17,7 @@
  * carries a `scenario` field) and the `/report` bundle shape.
  */
 import { API_BASE } from 'lib/constants';
+import { ReportKind } from './runStatus';
 import { Portfolio } from './types';
 
 // ── scenario config (backend/app/physical_risk/entities.py::ScenarioConfig) ──
@@ -299,8 +300,12 @@ export interface ReportBundle {
   portfolio: FullPortfolio;
   summary: ReportSummary;
   results: Record<string, unknown>;
+  /** Why the latest run of a kind has no result, per kind. */
+  errors: Partial<Record<ReportKind, string>>;
   transition: TransitionReport;
   finance: FinanceReport | null;
+  /** Why `finance` is null. */
+  financeDetail: string | null;
 }
 
 /** The compact session report: portfolio + latest results per run kind + transition/finance. */

@@ -1,9 +1,10 @@
 """Operational tropical-cyclone forecast impact (climada_petals TCForecast → Impact).
 
 Fetches the latest ECMWF ensemble TC tracks, builds a wind hazard at the portfolio
-centroids, and computes the forecast impact. ECMWF tracks exist only while a TC is
-active, so off-season / no-network this degrades with a clear message (the normal,
-expected behaviour). Worker (CLIMADA) env only.
+centroids, and computes the forecast impact. Three cases carry no impact and stay
+apart: no track files published for the latest forecast run (error: no forecast
+available now), the feed not reachable (error), and files published with no active
+storm (ok, zero tracks). Worker (CLIMADA) env only.
 """
 
 from __future__ import annotations
@@ -36,12 +37,25 @@ def compute_forecast(request: dict[str, Any]) -> dict[str, Any]:
     try:
         tf = TCForecast()
         tf.fetch_ecmwf()
-    except Exception as exc:
+    except FileNotFoundError as exc:
+        if "No tracks found" not in str(exc):
+            return {"status": "error", "detail": f"ECMWF forecast feed unavailable. {exc}"}
         return {
             "status": "error",
             "detail": (
-                "ECMWF forecast feed unavailable (operational live feed — active TCs only). "
-                f"{type(exc).__name__}: {str(exc)[:140]}"
+                "No forecast available now: ECMWF has published no storm track files for its "
+                "latest forecast run. Try again after the next forecast run."
+            ),
+        }
+    except Exception as exc:
+        # When the connection itself fails, climada_petals' cleanup raises UnboundLocalError
+        # over it; the error it hides is the reason to report.
+        cause = exc.__context__ if isinstance(exc, UnboundLocalError) and exc.__context__ else exc
+        return {
+            "status": "error",
+            "detail": (
+                "No forecast: the ECMWF forecast server could not be read "
+                f"({type(cause).__name__}: {cause}). Check the internet connection and try again."
             ),
         }
 

@@ -351,7 +351,12 @@ export function FinanceSection({ portfolio, onPortfolioChange, run }: PhysicalRi
               </button>
             </div>
 
-            {!physicalRunDone && <p className="sg-setting-hint">Run a physical-risk analysis first (Results tab).</p>}
+            {!physicalRunDone && run?.status === 'error' && (
+              <p className="sg-error-text">The physical run has no result: {run.error ?? 'run failed'}</p>
+            )}
+            {!physicalRunDone && run?.status !== 'error' && (
+              <p className="sg-setting-hint">Run a physical-risk analysis first (Results tab).</p>
+            )}
             {physicalRunDone && !financeReady && (
               <p className="sg-setting-hint">
                 {isPower
@@ -404,6 +409,12 @@ export function FinanceSection({ portfolio, onPortfolioChange, run }: PhysicalRi
 
             {finance && (
               <>
+                {(finance.perilsNotModelled ?? []).length > 0 && (
+                  <p className="sg-error-text" style={{ marginTop: 16 }}>
+                    Not modelled, so their damage is missing from these figures:{' '}
+                    {(finance.perilsNotModelled ?? []).join(', ').replace(/_/g, ' ')}.
+                  </p>
+                )}
                 <div className="econ-kpi-row" style={{ marginTop: 16 }}>
                   <div className="econ-kpi">
                     <div className="econ-kpi-label">Climate risk premium</div>

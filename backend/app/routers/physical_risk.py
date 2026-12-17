@@ -2,9 +2,9 @@
 
 A faithful port of the user's standalone ``climaterisk`` orchestration into
 Ragnarok. Transition (NGFS carbon cost) and finance (climate risk premium) are
-REAL ported math; the worker-gated run kinds (physical, uncertainty,
-cost-benefit, supply-chain, calibration, forecast) run against a deterministic
-STUB engine until the conda CLIMADA worker is attached (see
+REAL ported math; the run kinds (physical, uncertainty, cost-benefit,
+supply-chain, calibration, forecast) are computed by the CLIMADA worker. A run it
+cannot do ends with status ``error`` and the reason, without numbers (see
 :mod:`backend.app.physical_risk.engine`).
 
 Endpoints::
@@ -202,9 +202,8 @@ def submit_run(sid: str, body: RunRequest) -> Run:
 def get_run(sid: str, rid: str) -> Run:
     """Poll a run — a pure status read; execution happens on a background thread.
 
-    Stub runs are near-instant (submit grace-joins them), so they are typically
-    already 'done' by the first poll; real CLIMADA runs report queued/running
-    until the worker finishes.
+    CLIMADA runs report queued/running until the worker finishes. A run it could
+    not do has status 'error' and the reason in ``error``.
     """
     run = store.poll_run(rid, session_id=sid)
     if run is None:
@@ -238,8 +237,9 @@ def run_finance(sid: str, body: FinanceRequest) -> FinanceResult:
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
     if run.status != "done" or not isinstance(run.result, PhysicalRunOutput):
+        reason = f" This run failed: {run.error}" if run.error else ""
         raise HTTPException(
-            status_code=400, detail="finance needs a completed run of kind 'physical'"
+            status_code=400, detail=f"finance needs a completed run of kind 'physical'.{reason}"
         )
     prof = portfolio.scenario.financialProfile
     is_power = prof is not None and prof.financialModel == "power_gen"
@@ -276,6 +276,10 @@ def run_finance(sid: str, body: FinanceRequest) -> FinanceResult:
 def report(sid: str) -> dict[str, Any]:
     """JSON report bundle: portfolio + latest done result per run kind + transition/finance.
 
+    ``results[kind]`` is null when that kind was never computed. ``errors`` holds the reason for
+    each kind whose latest run failed (a result beside it is from an earlier run), and
+    ``financeDetail`` says why ``finance`` is null.
+
     Transition is recomputed synchronously (as climaterisk's report route does). Finance is
     included when the portfolio carries a CAPEX-bearing financial profile AND a physical run
     has completed; its transition stress is the transition total at the horizon year.
@@ -288,13 +292,22 @@ def report(sid: str) -> dict[str, Any]:
     results: dict[str, Any] = {key: None for key in _REPORT_KIND_KEYS.values()}
     for kind, result in latest.items():
         results[_REPORT_KIND_KEYS.get(kind, kind)] = result
+    failed = store.latest_errors(sid)
+    errors = {_REPORT_KIND_KEYS.get(kind, kind): reason for kind, reason in failed.items()}
 
     transition = compute_transition_risk(portfolio)
 
     finance = None
+    finance_detail: str | None = None
     prof = portfolio.scenario.financialProfile
     physical = latest.get("physical")
-    if prof is not None and prof.capex and isinstance(physical, PhysicalRunOutput):
+    if prof is None or not prof.capex:
+        finance_detail = "Not computed: the portfolio has no financial profile with a CAPEX."
+    elif not isinstance(physical, PhysicalRunOutput):
+        finance_detail = "Not computed: there is no completed physical run. " + (
+            failed.get("physical") or "Run the physical analysis first."
+        )
+    else:
         horizon = portfolio.scenario.horizonYear
         transition_cost = 0.0
         if horizon in transition.years:
@@ -319,6 +332,8 @@ def report(sid: str) -> dict[str, Any]:
             "currency": currency,
         },
         "results": results,
+        "errors": errors,
         "transition": transition,
         "finance": finance,
+        "financeDetail": finance_detail,
     }

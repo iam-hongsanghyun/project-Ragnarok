@@ -2,7 +2,8 @@
 
 The Physical Risk tab's run kinds (physical, uncertainty, cost-benefit,
 supply-chain, calibration, forecast) are computed by [CLIMADA](https://climada.ethz.ch/)
-when its worker environment is present, and by a deterministic stub otherwise.
+in its worker environment, and only there. A run CLIMADA cannot do ends with
+status `error` and the reason, without numbers.
 The worker package lives at `backend/physical_risk_worker/`, vendored from the
 standalone `climaterisk` project (both projects are GPL-3.0, so vendoring is
 license-clean); only the package name changed (`climaterisk_worker` →
@@ -55,33 +56,42 @@ On Windows the interpreter lives at `.climada-env\python.exe` (conda's prefix
 layout has no `bin/`); `worker_python()` resolves both layouts, POSIX first.
 All installers honour `RAGNAROK_CLIMADA_WORKER_ENV` to build somewhere else.
 
-Restart the backend afterwards — worker selection is `auto` by default, so runs
-switch from the stub to real CLIMADA as soon as the env exists. No solver flag,
-no config edit.
+The env is looked for at every run, so runs work as soon as it exists. A
+changed environment variable needs a backend restart.
 
-## Engine selection and fallback
+## What a run returns
 
-Every run kind funnels through one seam (`backend/app/physical_risk/engine.py::run_kind`):
+Every run kind goes through `backend/app/physical_risk/engine.py::run_kind`:
 
-| situation | engine used | result `detail` |
+| situation | run `status` | `error` / `detail` |
 |---|---|---|
-| gate `auto` (default) + env exists | CLIMADA worker | worker's own note |
-| gate `auto` + no env | stub | none (silent) |
-| gate `1` + env exists | CLIMADA worker | worker's own note |
-| gate `1` + no env | stub | fallback reason recorded |
-| gate `0` | stub | none |
-| worker attempted but **fails** (spawn error, timeout, error status, bad result) | stub | fallback reason recorded |
+| env exists, the worker finishes | `done` | `detail`: the worker's own note |
+| no env | `error` | CLIMADA is not installed, and how to install it |
+| `RAGNAROK_CLIMADA_WORKER=0` | `error` | CLIMADA runs are turned off on this server |
+| the worker fails (start error, timeout, error status, a number missing from the result) | `error` | the worker's reason |
+| forecast, ECMWF has published no track files for its latest run | `error` | no forecast available now |
+| forecast, files published but no active storm | `done`, 0 tracks | `detail`: no active storm |
+| physical, only some perils fail | `done` | the failed peril has `aaiAgg: null` and `detail: "failed: <reason>"` |
+| physical, every peril fails | `error` | the reason of each peril |
 
-A worker failure never fails the run — the stub result is served with the reason
-appended to the result's `detail`, so the frontend can flag it.
+A run with status `error` has `result: null`. The readers say what is missing
+and never count it as zero: finance names the perils not modelled
+(`perilsNotModelled`) and the assets that were not in the run, the report has
+`errors` (reason per kind) and `financeDetail`, the outage uplift puts both in
+its note, and the MCP `physical_risk_*` tools return the same status and reason.
+
+Runs saved before 2026-12-17 may hold numbers from a removed stand-in engine
+(their `detail` begins with "Deterministic stub result"; the oldest physical
+ones have no note and are recognised by their return periods). They load with
+status `error` and a line asking to run again. The saved files are not changed.
 
 ## Environment variables
 
 | var | default | meaning |
 |---|---|---|
-| `RAGNAROK_CLIMADA_WORKER` | `auto` | `auto` = use worker if env exists; `1`/`true`/`on` = force (missing env noted on results); `0`/`false`/`off` = never |
+| `RAGNAROK_CLIMADA_WORKER` | `auto` | `auto` (or `1`/`true`/`on`) = run on the worker; `0`/`false`/`off` = every run is refused with that reason |
 | `RAGNAROK_CLIMADA_WORKER_ENV` | `<repo>/.climada-env` | conda prefix env dir holding `bin/python` |
-| `RAGNAROK_CLIMADA_TIMEOUT` | `900` | wall-clock cap (seconds) per worker run; exceeded runs are killed and fall back to the stub |
+| `RAGNAROK_CLIMADA_TIMEOUT` | `900` | wall-clock cap (seconds) per worker run; a run over it is stopped and ends with status `error` |
 | `CLIMATERISK_HAZARD_DB` | `<repo>/data/hazard_db` | local hazard-catalog dir (passed through to the worker) |
 | `CLIMATERISK_DEM_PATH` | unset | optional Copernicus DEM GeoTIFF for TC storm-surge (inherited by the worker) |
 | `CLIMATERISK_EMDAT_PATH` | unset | optional EM-DAT loss CSV for impact-function calibration (inherited by the worker) |
@@ -117,7 +127,7 @@ The worker resolves hazards catalog-first and falls back to the live Data API.
 
 `backend/tests/test_physical_risk_worker.py` exercises the full subprocess seam
 with a fake worker (a shim `bin/python` that reads `request.json` and writes a
-canned `result.json`) — request field translation, result parsing, the timeout
-fallback, and the silent stub when no env exists. It runs in `.venv-pypsa`, no
+fixed `result.json`) — request field translation, result parsing, and the error
+a timeout, a failure or a missing env ends with. It runs in `.venv-pypsa`, no
 conda needed. The real CLIMADA regression lives upstream in the climaterisk
 project and is not vendored.

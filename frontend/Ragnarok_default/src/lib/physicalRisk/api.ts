@@ -7,6 +7,7 @@
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'lib/api/session';
+import { notifyRunSubmitted } from './runStatus';
 import { Libraries, Portfolio, Run, Scenario } from './types';
 
 /** The same session as the workbook's (`DEFAULT_SESSION_ID`, from `?session=`). */
@@ -78,10 +79,12 @@ export async function submitRun(
     headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify({ perils, scenario }),
   });
-  return asJson<Run>(resp);
+  const run = await asJson<Run>(resp);
+  notifyRunSubmitted('physical');
+  return run;
 }
 
-/** Poll a run; the stub engine finalises it to 'done'/'error' on the first poll. */
+/** Poll a run. A run CLIMADA cannot do ends as 'error' with the reason in `error`. */
 export async function getRun(sessionId: string, runId: string): Promise<Run> {
   const resp = await fetch(
     `${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/run/${encodeURIComponent(runId)}`,

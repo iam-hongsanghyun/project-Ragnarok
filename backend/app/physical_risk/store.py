@@ -19,13 +19,9 @@ a run cannot skew its inputs), and hands execution to a small process-wide
 — a fixed pool, so concurrency stays bounded no matter how many runs are
 submitted). The executing thread calls ``engine.run_kind`` WITHOUT holding the
 store lock and takes it only to write status transitions (queued -> running ->
-done/error). ``poll_run`` is a PURE read. Because the stub engine is
-near-instant, ``submit_run`` grace-joins the dispatched future for up to
-``_STUB_GRACE_S`` seconds when the CLIMADA worker is NOT selected
-(``worker.selected()``), so stub runs are already ``done`` by the caller's
-first poll — the pre-async single-poll contract (tests and snappy UX) holds
-unchanged. With the real worker selected, submit returns immediately and the
-frontend polls through queued/running.
+done/error). ``poll_run`` is a PURE read: submit returns at once and the
+caller polls through queued/running. A run CLIMADA cannot do ends as ``error``
+with the reason and no result.
 
 **Write-through JSON persistence.** Sessions and runs are mirrored to
 :data:`DATA_DIR` (default ``backend/data/physical_risk/``, override with the
@@ -41,6 +37,9 @@ memory-only. The store loads lazily on first access (and reloads whenever the
 resolved root changes, which is what makes the monkeypatch pattern work on the
 process-wide singleton); any run found non-terminal on disk died with a
 previous process and resurfaces as ``error`` ("backend restarted mid-run").
+Runs saved before 2026-12-17 may hold placeholder numbers from a removed stand-in
+engine; they load as ``error`` with a line asking to run again (the file itself
+is left as it is).
 Run docs carry the frozen portfolio snapshot, so ``latest_run_portfolio`` —
 the outage-uplift damage-ratio denominator source — survives restarts.
 """
@@ -59,9 +58,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from . import worker
 from .engine import run_kind
-from .entities import Portfolio, Run, RunStatus, Scenario
+from .entities import PhysicalRunOutput, Portfolio, Run, RunStatus, Scenario
 from backend.app.data_root import data_root
 
 logger = logging.getLogger(__name__)
@@ -81,14 +79,18 @@ def _default_data_dir() -> Path:
 # reload when it changes, so patching it redirects the singleton too.
 DATA_DIR = _default_data_dir()
 
-# Grace window (seconds) submit_run waits on the dispatched future when the
-# stub engine is selected: the stub is near-instant, so a stub run is 'done'
-# by the time the caller's first poll lands (pre-async contract + snappy UX).
-_STUB_GRACE_S = 0.5
-
 # Error put on runs found non-terminal on disk at load: their executor thread
 # belonged to a previous backend process and is gone.
 _RESTART_ERROR = "backend restarted mid-run — submit the run again."
+
+# Error put on saved runs whose result came from the removed stand-in engine.
+PLACEHOLDER_ERROR = (
+    "Not computed: this saved run held placeholder numbers, not a CLIMADA result. Run it again."
+)
+# How such a result is recognised: its note, or, for physical runs saved before the
+# note existed, its return periods (the CLIMADA worker never uses this set).
+_PLACEHOLDER_NOTE = "Deterministic stub result"
+_PLACEHOLDER_RETURN_PERIODS = [2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0]
 
 _TERMINAL = (RunStatus.DONE.value, RunStatus.ERROR.value)
 
@@ -225,6 +227,15 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
+def _is_placeholder(result: Any) -> bool:
+    """True when a saved result came from the removed stand-in engine."""
+    if str(getattr(result, "detail", None) or "").startswith(_PLACEHOLDER_NOTE):
+        return True
+    return isinstance(result, PhysicalRunOutput) and any(
+        block.freqCurve.returnPeriods == _PLACEHOLDER_RETURN_PERIODS for block in result.perils
+    )
+
+
 class _RunDoc(BaseModel):
     """The persisted form of one run: the Run plus its frozen inputs.
 
@@ -277,16 +288,10 @@ class PhysicalRiskStore:
         data_dir: Explicit persistence root (tests pass a tmp dir). ``None``
             resolves the module-level :data:`DATA_DIR` on every access, so
             monkeypatching that attribute redirects the process-wide singleton.
-        stub_grace_s: Submit-side grace-join budget override in seconds; tests
-            pass ``0.0`` to observe the queued/running states of a gated fake
-            engine. ``None`` uses :data:`_STUB_GRACE_S`.
     """
 
-    def __init__(
-        self, data_dir: Path | None = None, *, stub_grace_s: float | None = None
-    ) -> None:
+    def __init__(self, data_dir: Path | None = None) -> None:
         self._data_dir = data_dir
-        self._stub_grace_s = _STUB_GRACE_S if stub_grace_s is None else stub_grace_s
         self._sessions: dict[str, Portfolio] = {}
         self._runs: dict[str, _RunState] = {}
         self._next_seq = 1
@@ -351,6 +356,10 @@ class PhysicalRiskStore:
                 state.run.error = _RESTART_ERROR
                 self._persist_run_locked(state)
                 interrupted += 1
+            elif _is_placeholder(state.run.result):
+                state.run.status = RunStatus.ERROR.value
+                state.run.error = PLACEHOLDER_ERROR
+                state.run.result = None
             self._runs[state.run.id] = state
             self._next_seq = max(self._next_seq, doc.seq + 1)
         if interrupted:
@@ -443,10 +452,7 @@ class PhysicalRiskStore:
         The session's portfolio is frozen into the run state HERE, before
         dispatch, so a session PUT during execution cannot alter the run's
         inputs. The returned Run is a snapshot taken at creation time (status
-        ``queued``) — poll for progress. When the CLIMADA worker is NOT
-        selected, the call grace-joins the future for up to ``stub_grace_s``
-        seconds so the near-instant stub run is already ``done`` by the
-        caller's first poll. Returns None if the session is unknown.
+        ``queued``) — poll for progress. Returns None if the session is unknown.
         """
         with self._lock:
             self._ensure_loaded_locked()
@@ -469,12 +475,7 @@ class PhysicalRiskStore:
             # is what resurfaces as "error: backend restarted mid-run".
             self._persist_run_locked(state)
             snapshot = run.model_copy(deep=True)
-        future = _executor().submit(self._execute, run.id)
-        if self._stub_grace_s > 0 and not worker.selected():
-            try:  # stub engine: near-instant — join so the first poll sees 'done'
-                future.result(timeout=self._stub_grace_s)
-            except Exception:  # noqa: BLE001 — best-effort; poll reports the real state
-                pass
+        _executor().submit(self._execute, run.id)
         return snapshot
 
     def _execute(self, run_id: str) -> None:
@@ -547,6 +548,26 @@ class PhysicalRiskStore:
                     and run.result is not None
                 ):
                     out[run.kind] = run.result
+            return out
+
+    def latest_errors(self, session_id: str) -> dict[str, str]:
+        """Why the latest finished run of a kind has no result, per run kind.
+
+        Holds only the kinds whose most recently submitted finished run ended as
+        ``error``; an earlier done run of that kind may still be in
+        :meth:`latest_results`.
+        """
+        with self._lock:
+            self._ensure_loaded_locked()
+            out: dict[str, str] = {}
+            for state in self._runs.values():  # dicts preserve insertion (submission) order
+                run = state.run
+                if state.session_id != session_id or run.status not in _TERMINAL:
+                    continue
+                if run.status == RunStatus.ERROR.value:
+                    out[run.kind] = run.error or "the run failed"
+                else:
+                    out.pop(run.kind, None)
             return out
 
     def latest_run_portfolio(self, session_id: str, kind: str) -> Portfolio | None:

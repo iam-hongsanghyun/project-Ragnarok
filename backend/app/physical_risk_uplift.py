@@ -124,10 +124,14 @@ def compute_for_rate_uplift(
 
     latest = store.latest_results(session_id) or {}
     result = latest.get(_PHYSICAL_RUN_KIND)
+    errors_getter = getattr(store, "latest_errors", None)
+    errors = errors_getter(session_id) if callable(errors_getter) else {}
+    last_error = errors.get(_PHYSICAL_RUN_KIND)
     if result is None:
+        reason = f" The last run failed: {last_error}" if last_error else ""
         return {}, (
             f"physical-risk session {session_id!r} has no completed 'physical' run — "
-            "no uplift applied."
+            f"no uplift applied; the outage rates leave climate damage out.{reason}"
         )
 
     # Asset metadata comes from the SAME portfolio snapshot the run was computed
@@ -155,9 +159,22 @@ def compute_for_rate_uplift(
         asset_names = {asset.id: asset.name for asset in generator_assets}
     asset_values = {asset.id: float(asset.value) for asset in generator_assets}
 
-    perils = list(getattr(result, "perils", []) or [])
+    all_perils = list(getattr(result, "perils", []) or [])
+    # A peril CLIMADA failed on has unknown damage: name it, never count it as zero.
+    perils = [p for p in all_perils if getattr(p, "modelled", True)]
+    not_modelled = [str(getattr(p, "peril", "")) for p in all_perils if p not in perils]
+    missing_note = (
+        f" Not modelled, so not in the uplift: [{', '.join(not_modelled)}]."
+        if not_modelled
+        else ""
+    )
+    if last_error:
+        missing_note += f" A newer physical run failed, so the one before it is used: {last_error}"
     if not perils:
-        return {}, f"physical-risk session {session_id!r}'s run has no peril results — no uplift applied."
+        return {}, (
+            f"physical-risk session {session_id!r}'s run has no peril results — "
+            f"no uplift applied.{missing_note}"
+        )
 
     # sum EAI across perils, per generator-kind asset id.
     eai_by_asset: dict[str, float] = {}
@@ -194,22 +211,13 @@ def compute_for_rate_uplift(
     if not uplift_by_name:
         return {}, (
             f"physical-risk session {session_id!r}'s run produced no per-asset impact "
-            f"matching a named generator — no uplift applied.{skipped_note}"
+            f"matching a named generator — no uplift applied.{skipped_note}{missing_note}"
         )
 
-    # Lazy for the same reason as the store import in apply_physical_risk_uplift.
-    from .physical_risk.engine import is_stub_detail
-
-    stub_note = (
-        " Source is the deterministic STUB engine (no CLIMADA worker) — canned damage "
-        "ratios, not a real hazard assessment."
-        if is_stub_detail(getattr(result, "detail", None))
-        else ""
-    )
     note = (
         f"forced-outage uplift derived from physical-risk session {session_id!r}, "
         f"perils [{', '.join(peril_labels)}] "
-        f"(damage-ratio capped at {_UPLIFT_CAP:.0%}).{skipped_note}{stub_note}"
+        f"(damage-ratio capped at {_UPLIFT_CAP:.0%}).{skipped_note}{missing_note}"
     )
     return uplift_by_name, note
 
@@ -257,6 +265,8 @@ def apply_physical_risk_uplift(options: dict[str, Any] | None) -> dict[str, Any]
     uplift_by_name, note = compute_for_rate_uplift(physical_risk_store, session_id.strip())
     if uplift_by_name:
         cfg["forRateUplift"] = uplift_by_name
+    else:
+        cfg.pop("forRateUplift", None)  # re-submitted options may carry an older run's uplift
     cfg["forRateUpliftNote"] = note
     _log.info(
         "physical_risk_uplift: session=%s matched=%d note=%s",

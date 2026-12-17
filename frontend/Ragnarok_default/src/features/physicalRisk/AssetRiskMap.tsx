@@ -49,13 +49,13 @@ export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Prop
     return assets.map((a) => [a.lat, a.lon] as [number, number]);
   }, [assets]);
 
-  const eaiOf = (assetId: string): number => {
-    if (!eaiByAsset) return 0;
-    const entry = eaiByAsset.get(assetId);
-    if (!entry) return 0;
-    return perilFilter ? (entry.byPeril[perilFilter] ?? 0) : entry.total;
+  /** Null when the run has no number for this asset (added after the run, say). */
+  const eaiOf = (assetId: string): number | null => {
+    const entry = eaiByAsset?.get(assetId);
+    if (!entry) return null;
+    return perilFilter ? (entry.byPeril[perilFilter] ?? null) : entry.total;
   };
-  const maxEai = Math.max(1, ...assets.map((a) => eaiOf(a.id)));
+  const maxEai = Math.max(1, ...assets.map((a) => eaiOf(a.id) ?? 0));
   const hasEai = eaiByAsset !== null;
 
   return (
@@ -66,9 +66,10 @@ export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Prop
         <FitToBounds bounds={bounds} />
         {assets.map((asset) => {
           const eai = eaiOf(asset.id);
-          const frac = hasEai ? eai / maxEai : 0;
-          const color = hasEai ? riskColor(frac) : '#0f766e';
-          const radius = hasEai ? MIN_RADIUS + frac * MAX_RADIUS_ADD : MIN_RADIUS;
+          const missing = hasEai && eai == null;
+          const frac = eai == null ? 0 : eai / maxEai;
+          const color = missing ? '#6b7280' : hasEai ? riskColor(frac) : '#0f766e';
+          const radius = MIN_RADIUS + frac * MAX_RADIUS_ADD;
           const entry = eaiByAsset?.get(asset.id);
           return (
             <CircleMarker
@@ -79,7 +80,7 @@ export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Prop
             >
               <Tooltip>
                 {asset.name}
-                {hasEai ? ` · EAI ${money(eai, currency)}/yr` : ''}
+                {eai != null ? ` · EAI ${money(eai, currency)}/yr` : missing ? ' · not in this run' : ''}
               </Tooltip>
               <Popup>
                 <div style={{ fontSize: '0.8rem', lineHeight: 1.5 }}>
@@ -122,6 +123,12 @@ export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Prop
               <span className="map-legend-dot" style={{ background: '#dc2626' }} />
               <span className="map-legend-label">High</span>
             </div>
+            {assets.some((a) => eaiOf(a.id) == null) && (
+              <div className="map-legend-item">
+                <span className="map-legend-dot" style={{ background: '#6b7280' }} />
+                <span className="map-legend-label">Not in this run</span>
+              </div>
+            )}
             <div className="map-legend-item">
               <span className="map-legend-label">Marker size scales with EAI</span>
             </div>

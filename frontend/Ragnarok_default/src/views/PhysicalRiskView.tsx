@@ -20,6 +20,8 @@ import { ViewPaneHeader, TopTab, TopTabItem } from '../shared/components/primiti
 import { usePersistedState } from '../shared/hooks/usePersistedState';
 import { useToast } from '../shared/components/Toast';
 import { getLibraries, getRun, getSession, submitRun } from 'lib/physicalRisk/api';
+import { getReport } from 'lib/physicalRisk/configViews';
+import { ReportKind, onRunSubmitted } from 'lib/physicalRisk/runStatus';
 import { Libraries, Portfolio, Run, Scenario } from 'lib/physicalRisk/types';
 import { RUN_POLLING } from 'lib/constants';
 import { AssetsSection } from './PhysicalRiskView.sections/AssetsSection';
@@ -58,6 +60,17 @@ const SUB_TABS: TopTabItem<PhysicalRiskSubTab>[] = [
   { id: 'Method', label: 'Method' },
 ];
 
+/** The run kind whose numbers a sub-tab shows. */
+const TAB_KIND: Partial<Record<PhysicalRiskSubTab, ReportKind>> = {
+  Results: 'physical',
+  Map: 'physical',
+  Finance: 'physical',
+  Adaptation: 'costBenefit',
+  SupplyChain: 'supplyChain',
+  Forecast: 'forecast',
+  Vulnerability: 'calibration',
+};
+
 export interface PhysicalRiskViewProps {
   subTab: PhysicalRiskSubTab;
   onSubTabChange: (tab: PhysicalRiskSubTab) => void;
@@ -73,13 +86,19 @@ export function PhysicalRiskView({ subTab, onSubTabChange }: PhysicalRiskViewPro
   // fires setState after the whole tab unmounts.
   const [run, setRun] = useState<Run | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Saved runs without a result (from the server), so a reopened session says
+  // why there is nothing to show. A new run of that kind removes its line.
+  const [savedErrors, setSavedErrors] = useState<Partial<Record<ReportKind, string>>>({});
   const pollTimer = useRef<number | null>(null);
   const aliveRef = useRef(true);
 
   // Keep the persisted session id in sync whenever the portfolio changes
   // (freshly seeded, or restored) so a reload/tab-switch can find it again.
   const setPortfolio = useCallback((next: Portfolio | null) => {
-    setPortfolioState(next);
+    setPortfolioState((prev) => {
+      if (prev?.sessionId !== next?.sessionId) setSavedErrors({});
+      return next;
+    });
     setLastSessionId(next?.sessionId ?? null);
   }, [setLastSessionId]);
 
@@ -88,12 +107,21 @@ export function PhysicalRiskView({ subTab, onSubTabChange }: PhysicalRiskViewPro
     void getLibraries().then((libs) => { if (!cancelled) setLibraries(libs); }).catch(() => { /* dropdowns fall back to free text */ });
     if (lastSessionId) {
       void getSession(lastSessionId)
-        .then((p) => { if (!cancelled) setPortfolioState(p); })
+        .then(async (p) => {
+          if (cancelled) return;
+          setPortfolioState(p);
+          const report = await getReport(p.sessionId).catch(() => null); // only for the saved-run lines
+          if (!cancelled && report) setSavedErrors(report.errors ?? {});
+        })
         .catch(() => { if (!cancelled) setLastSessionId(null); }); // session expired server-side (process restart)
     }
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => onRunSubmitted((kind) => {
+    setSavedErrors((prev) => ({ ...prev, [kind]: undefined }));
+  }), []);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -142,6 +170,8 @@ export function PhysicalRiskView({ subTab, onSubTabChange }: PhysicalRiskViewPro
 
   // Every ported sub-tab gets the same prop set (see PhysicalRiskSectionProps)
   // so new sections never require view plumbing changes.
+  const tabKind = TAB_KIND[subTab];
+  const savedError = tabKind ? savedErrors[tabKind] : undefined;
   const sectionProps = { portfolio, onPortfolioChange: setPortfolio, libraries, run };
 
   return (
@@ -150,6 +180,8 @@ export function PhysicalRiskView({ subTab, onSubTabChange }: PhysicalRiskViewPro
         <ViewPaneHeader variant="analytics">
           <TopTab items={SUB_TABS} active={subTab} onChange={onSubTabChange} ariaLabel="Physical Risk sub-tabs" />
         </ViewPaneHeader>
+
+        {savedError && <p className="sg-error-text">Last saved run: {savedError}</p>}
 
         {subTab === 'Assets' && (
           <AssetsSection portfolio={portfolio} onPortfolioChange={setPortfolio} libraries={libraries} />

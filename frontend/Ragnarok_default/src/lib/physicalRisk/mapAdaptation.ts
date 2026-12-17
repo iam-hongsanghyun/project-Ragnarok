@@ -9,6 +9,7 @@
  */
 import { API_BASE } from 'lib/constants';
 import { SESSION_HEADER } from 'lib/api/session';
+import { notifyRunSubmitted } from './runStatus';
 import { Run, Scenario } from './types';
 
 async function asJson<T>(resp: Response): Promise<T> {
@@ -76,7 +77,9 @@ export async function submitCostBenefitRun(
     headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify({ kind: 'cost-benefit', ...req }),
   });
-  return asJson<Run>(resp);
+  const run = await asJson<Run>(resp);
+  notifyRunSubmitted('cost-benefit');
+  return run;
 }
 
 /** Poll a run (shared endpoint — same shape as `lib/physicalRisk/api.ts::getRun`). */

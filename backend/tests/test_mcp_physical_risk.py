@@ -7,8 +7,7 @@ client's httpx layer now accepts a ``transport`` (see ``client.py``), so the
 same code path an agent uses in production runs here against the ASGI app.
 
 The physical-risk store and the session store are redirected to temp dirs and
-the CLIMADA worker is disabled (``RAGNAROK_CLIMADA_WORKER=0``) so runs execute
-the deterministic stub engine — mirrors ``test_physical_risk.py``.
+runs are answered by a fake CLIMADA worker — mirrors ``test_physical_risk.py``.
 """
 from __future__ import annotations
 
@@ -23,12 +22,13 @@ from backend.app.main import app
 from backend.app.physical_risk import store as physical_risk_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.tests import _fake_climada
 
 
 @pytest.fixture(autouse=True)
-def _stub_engine_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the deterministic stub engine and isolate the physical-risk store."""
-    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "0")
+def _fake_climada_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs answer from the fake worker; the store writes to a temp dir."""
+    _fake_climada.install(monkeypatch)
     monkeypatch.setattr(physical_risk_store, "DATA_DIR", tmp_path / "physical_risk")
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
 
@@ -133,7 +133,7 @@ def test_set_scenario_round_trips(in_process_client: RagnarokClient) -> None:
     assert pf["scenario"]["horizonYear"] == 2040
 
 
-# ── run polls to done and returns a result (stub engine) ─────────────────────
+# ── run polls to done and returns a result (fake worker) ─────────────────────
 def test_run_polls_to_done(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
     asyncio.run(server.physical_risk_seed())
@@ -162,6 +162,22 @@ def test_run_perils_override_scenario(in_process_client: RagnarokClient) -> None
     assert out["status"] == "done", out
     result_perils = {block["peril"] for block in out["result"]["perils"]}
     assert result_perils == {"wildfire"}
+
+
+def test_run_climada_cannot_do_returns_error_and_reason(
+    in_process_client: RagnarokClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fake_climada.install(monkeypatch, failing=("tropical_cyclone",))
+    _load_model(in_process_client)
+    asyncio.run(server.physical_risk_seed())
+    out = asyncio.run(server.physical_risk_run(perils=["tropical_cyclone"], poll_seconds=30.0))
+    assert out["status"] == "error" and "result" not in out
+    assert "hazard file missing" in out["error"]
+    again = asyncio.run(server.physical_risk_get_run(out["runId"]))
+    assert again["status"] == "error" and again["result"] is None
+    report = asyncio.run(server.physical_risk_report())
+    assert report["results"]["physical"] is None
+    assert "hazard file missing" in report["errors"]["physical"]
 
 
 # ── describe_analytics lists all seven optionKey -> resultKey pairs ──────────

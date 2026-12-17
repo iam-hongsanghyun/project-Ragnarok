@@ -27,14 +27,14 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.fixture(autouse=True)
 def _pin_climada_worker_off(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the physical-risk STUB engine in tests by default.
+    """Turn the CLIMADA worker off in tests by default (runs are then refused).
 
     Worker selection defaults to ``auto`` (use the real CLIMADA conda worker
     when ``.climada-env`` exists). Once that env is built on a dev/CI machine,
     every physical-run test would otherwise spawn the real worker — minutes of
     compute + network downloads — making the suite slow and flaky. Pin it off
-    here; the worker-seam tests re-enable it explicitly with their own
-    ``monkeypatch.setenv`` (which runs after this autouse fixture and wins).
+    here; the worker-seam tests re-enable it with their own ``monkeypatch.setenv``
+    and tests that read results use :mod:`backend.tests._fake_climada`.
     """
     if not os.environ.get("RAGNAROK_CLIMADA_WORKER_TEST_REAL"):
         monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "off")
