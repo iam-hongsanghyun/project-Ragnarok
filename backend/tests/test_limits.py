@@ -2,6 +2,7 @@
 names the setting, and the values travel with the project."""
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,7 @@ SID = "default"
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]
 KEYS = ["limitSitingCandidates", "limitEssSteps", "limitBidSteps", "limitFinanceYears", "limitCompareRuns", "limitDemandYears",
         "limitDatasetSites", "limitMatrixSites", "limitStructureSites", "limitLagHours", "limitMatrixBranches",
-        "limitMgaCarriers", "limitRiskEvents", "limitResultRows", "limitStatisticsTimes", "limitChartSeries", "limitUploadMb",
+        "limitMgaCarriers", "limitResultRows", "limitStatisticsTimes", "limitChartSeries", "limitUploadMb",
         "limitRunFileMb", "limitJournalEntries", "limitJournalMb", "limitUndoSteps"]
 
 
@@ -65,6 +66,19 @@ def test_every_limit_starts_blank_and_the_screen_has_the_same_ones(client: TestC
     if ts.is_file():
         screen = dict(re.findall(r"key: '(\w+)', label: '([^']+)'", ts.read_text(encoding="utf-8")))
         assert screen == {k: v[0] for k, v in limits.LIMITS.items()}
+
+
+def test_a_project_that_still_holds_a_removed_limit_opens(client: TestClient) -> None:
+    # limitRiskEvents was removed when the supply-chain run became one solve; old projects keep the number.
+    key = "project_ragnarok_settings"
+    model_store.set_app_state(SID, {key: json.dumps({"limits": {"limitRiskEvents": 5, "limitCompareRuns": 8}})}, replace=False)
+    down = client.get(f"/api/project-file?session_id={SID}")
+    opened = client.post("/api/project-file?session_id=again", files={"file": ("x.db", down.content)})
+    assert opened.status_code == 200, opened.text
+    assert limits.of_session("again", "limitCompareRuns") == 8
+    _set(client, limitResultRows=3)
+    got = client.get(f"/api/session/run-settings?session_id={SID}")
+    assert got.status_code == 200 and "limitRiskEvents" not in got.text
 
 
 def test_limits_save_open_and_clear(client: TestClient) -> None:
@@ -363,10 +377,10 @@ def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(router.store, "submit_run", submit)
     model_store.save_model(SID, {**_model(), "buses": [{"name": "b", "x": 127.0, "y": 37.0}]})
     sid = client.post("/api/physical-risk/seed-from-model").json()["sessionId"]
-    _set(client, limitRiskEvents=9)
+    _set(client, limitResultRows=9)
     r = client.post(f"/api/physical-risk/session/{sid}/run", json={"kind": "uncertainty", "perils": ["tropical_cyclone"], "nSamples": 300})
     assert r.status_code == 200, r.text
-    assert seen["nSamples"] == 300 and seen["limits"]["limitRiskEvents"] == 9
+    assert seen["nSamples"] == 300 and seen["limits"] == {"limitResultRows": 9}
     pf = Portfolio(sessionId="s", assets=[])
     asked = worker.build_request("supply-chain", pf, ["tropical_cyclone"], Scenario(rcp="rcp45", horizon=2050), seen)
-    assert asked["max_events"] == 9 and asked["max_sectors"] is None and "Supply-chain shock events" in asked["limit_names"]["limitRiskEvents"]
+    assert asked["max_sectors"] == 9 and "max_events" not in asked and "Result table rows" in asked["limit_names"]["limitResultRows"]

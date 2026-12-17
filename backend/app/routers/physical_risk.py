@@ -190,7 +190,7 @@ def submit_run(sid: str, body: RunRequest) -> Run:
         ),
         "mriotType": body.mriotType,
         "mriotYear": body.mriotYear,
-        "limits": {k: limits.of_request(k) for k in ("limitRiskEvents", "limitResultRows")},
+        "limits": {k: limits.of_request(k) for k in ("limitResultRows",)},
     }
     run = store.submit_run(sid, body.kind, perils, scenario, options)
     if run is None:  # session vanished between the checks above and submit

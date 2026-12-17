@@ -1909,7 +1909,6 @@ setting in the refusal or in the note.
 | `limitLagHours` | `POST /api/screening/lagged` `maxLagHours` | 422 |
 | `limitMatrixBranches` | `POST /api/analysis/network` | the matrix is `{omitted: reason}`; `maxBranches` in the request wins |
 | `limitMgaCarriers` | `pypsa/results/mga.py`, two solves per carrier | explores this many, the rest are in `nearOptimal.droppedCarriers` |
-| `limitRiskEvents` | `physical_risk_worker/supplychain.py`, one Leontief solve per damaging storm event | propagates the largest events, said in `detail` |
 | `limitResultRows` | `lmpDecomposition.lines`, `adequacy.worstPeriods`, fuel-cost notes and `GET /api/fuel-costs/inputs`, sheet statistics (`top`), supply-chain sectors | shorter list; said in `note` / `notes` / `truncated` / `topLimit` / `detail` |
 | `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
 | `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |

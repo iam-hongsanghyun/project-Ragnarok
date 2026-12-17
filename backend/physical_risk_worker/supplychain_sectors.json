@@ -1,0 +1,361 @@
+{
+  "_meta": {
+    "description": "Portfolio sector (backend/app/physical_risk/libraries/sectors.json) to the sector names of each input-output table. Several names: the loss is split over them by their output in the asset's country. Names are compared without leading and trailing spaces.",
+    "sources": {
+      "WIOD16": "Sector names of the WIOD 2016 release (ISIC Rev. 4), read from the parsed table.",
+      "OECD23": "Sector names climada_petals gives the OECD ICIO 2023 table (ICIO23_sectors_mapping).",
+      "EXIOBASE3": "Industry names of EXIOBASE 3 ixi, from pymrio's exio3_ixi/sectors.tsv."
+    }
+  },
+  "tables": {
+    "WIOD16": {
+      "steel": [
+        "Manufacture of basic metals"
+      ],
+      "petrochemical": [
+        "Manufacture of chemicals and chemical products"
+      ],
+      "chemicals": [
+        "Manufacture of chemicals and chemical products"
+      ],
+      "cement": [
+        "Manufacture of other non-metallic mineral products"
+      ],
+      "glass_ceramics": [
+        "Manufacture of other non-metallic mineral products"
+      ],
+      "aluminium": [
+        "Manufacture of basic metals"
+      ],
+      "mining": [
+        "Mining and quarrying"
+      ],
+      "oil_gas": [
+        "Mining and quarrying"
+      ],
+      "utilities": [
+        "Electricity, gas, steam and air conditioning supply"
+      ],
+      "water_waste": [
+        "Water collection, treatment and supply",
+        "Sewerage; waste collection, treatment and disposal activities; materials recovery; remediation activities and other waste management services"
+      ],
+      "pulp_paper": [
+        "Manufacture of paper and paper products"
+      ],
+      "automotive": [
+        "Manufacture of motor vehicles, trailers and semi-trailers"
+      ],
+      "electronics": [
+        "Manufacture of computer, electronic and optical products"
+      ],
+      "pharmaceuticals": [
+        "Manufacture of basic pharmaceutical products and pharmaceutical preparations"
+      ],
+      "food_beverage": [
+        "Manufacture of food products, beverages and tobacco products"
+      ],
+      "textiles": [
+        "Manufacture of textiles, wearing apparel and leather products"
+      ],
+      "construction": [
+        "Construction"
+      ],
+      "agriculture": [
+        "Crop and animal production, hunting and related service activities"
+      ],
+      "aviation": [
+        "Air transport"
+      ],
+      "shipping": [
+        "Water transport"
+      ],
+      "transport_road": [
+        "Land transport and transport via pipelines"
+      ],
+      "rail": [
+        "Land transport and transport via pipelines"
+      ],
+      "data_centers": [
+        "Computer programming, consultancy and related activities; information service activities"
+      ],
+      "telecom": [
+        "Telecommunications"
+      ],
+      "retail": [
+        "Retail trade, except of motor vehicles and motorcycles"
+      ],
+      "hospitality": [
+        "Accommodation and food service activities"
+      ],
+      "healthcare": [
+        "Human health and social work activities"
+      ],
+      "financial": [
+        "Financial service activities, except insurance and pension funding",
+        "Insurance, reinsurance and pension funding, except compulsory social security",
+        "Activities auxiliary to financial services and insurance activities"
+      ],
+      "real_estate": [
+        "Real estate activities"
+      ]
+    },
+    "OECD23": {
+      "steel": [
+        "Basic metals"
+      ],
+      "petrochemical": [
+        "Chemical and chemical products"
+      ],
+      "chemicals": [
+        "Chemical and chemical products"
+      ],
+      "cement": [
+        "Other non-metallic mineral products"
+      ],
+      "glass_ceramics": [
+        "Other non-metallic mineral products"
+      ],
+      "aluminium": [
+        "Basic metals"
+      ],
+      "mining": [
+        "Mining and quarrying, non-energy producing products"
+      ],
+      "oil_gas": [
+        "Mining and quarrying, energy producing products"
+      ],
+      "utilities": [
+        "Electricity, gas, steam and air conditioning supply"
+      ],
+      "water_waste": [
+        "Water supply; sewerage, waste management and remediation activities"
+      ],
+      "pulp_paper": [
+        "Paper products and printing"
+      ],
+      "automotive": [
+        "Motor vehicles, trailers and semi-trailers"
+      ],
+      "electronics": [
+        "Computer, electronic and optical equipment"
+      ],
+      "pharmaceuticals": [
+        "Pharmaceuticals, medicinal chemical and botanical products"
+      ],
+      "food_beverage": [
+        "Food products, beverages and tobacco"
+      ],
+      "textiles": [
+        "Textiles, textile products, leather and footwear"
+      ],
+      "construction": [
+        "Construction"
+      ],
+      "agriculture": [
+        "Agriculture, hunting, forestry"
+      ],
+      "aviation": [
+        "Air transport"
+      ],
+      "shipping": [
+        "Water transport"
+      ],
+      "transport_road": [
+        "Land transport and transport via pipelines"
+      ],
+      "rail": [
+        "Land transport and transport via pipelines"
+      ],
+      "data_centers": [
+        "IT and other information services"
+      ],
+      "telecom": [
+        "Telecommunications"
+      ],
+      "retail": [
+        "Wholesale and retail trade; repair of motor vehicles"
+      ],
+      "hospitality": [
+        "Accommodation and food service activities"
+      ],
+      "healthcare": [
+        "Human health and social work activities"
+      ],
+      "financial": [
+        "Financial and insurance activities"
+      ],
+      "real_estate": [
+        "Real estate activities"
+      ]
+    },
+    "EXIOBASE3": {
+      "steel": [
+        "Manufacture of basic iron and steel and of ferro-alloys and first products thereof"
+      ],
+      "petrochemical": [
+        "Plastics, basic",
+        "Chemicals nec"
+      ],
+      "chemicals": [
+        "Plastics, basic",
+        "N-fertiliser",
+        "P- and other fertiliser",
+        "Chemicals nec"
+      ],
+      "cement": [
+        "Manufacture of cement, lime and plaster"
+      ],
+      "glass_ceramics": [
+        "Manufacture of glass and glass products",
+        "Manufacture of ceramic goods"
+      ],
+      "aluminium": [
+        "Aluminium production"
+      ],
+      "mining": [
+        "Mining of coal and lignite; extraction of peat (10)",
+        "Mining of uranium and thorium ores (12)",
+        "Mining of iron ores",
+        "Mining of copper ores and concentrates",
+        "Mining of nickel ores and concentrates",
+        "Mining of aluminium ores and concentrates",
+        "Mining of precious metal ores and concentrates",
+        "Mining of lead, zinc and tin ores and concentrates",
+        "Mining of other non-ferrous metal ores and concentrates",
+        "Quarrying of stone",
+        "Quarrying of sand and clay",
+        "Mining of chemical and fertilizer minerals, production of salt, other mining and quarrying n.e.c."
+      ],
+      "oil_gas": [
+        "Extraction of crude petroleum and services related to crude oil extraction, excluding surveying",
+        "Extraction of natural gas and services related to natural gas extraction, excluding surveying",
+        "Extraction, liquefaction, and regasification of other petroleum and gaseous materials"
+      ],
+      "utilities": [
+        "Production of electricity by coal",
+        "Production of electricity by gas",
+        "Production of electricity by nuclear",
+        "Production of electricity by hydro",
+        "Production of electricity by wind",
+        "Production of electricity by petroleum and other oil derivatives",
+        "Production of electricity by biomass and waste",
+        "Production of electricity by solar photovoltaic",
+        "Production of electricity by solar thermal",
+        "Production of electricity by tide, wave, ocean",
+        "Production of electricity by Geothermal",
+        "Production of electricity nec"
+      ],
+      "water_waste": [
+        "Collection, purification and distribution of water (41)",
+        "Incineration of waste: Food",
+        "Incineration of waste: Paper",
+        "Incineration of waste: Plastic",
+        "Incineration of waste: Metals and Inert materials",
+        "Incineration of waste: Textiles",
+        "Incineration of waste: Wood",
+        "Incineration of waste: Oil/Hazardous waste",
+        "Biogasification of food waste, incl. land application",
+        "Biogasification of paper, incl. land application",
+        "Biogasification of sewage slugde, incl. land application",
+        "Composting of food waste, incl. land application",
+        "Composting of paper and wood, incl. land application",
+        "Waste water treatment, food",
+        "Waste water treatment, other",
+        "Landfill of waste: Food",
+        "Landfill of waste: Paper",
+        "Landfill of waste: Plastic",
+        "Landfill of waste: Inert/metal/hazardous",
+        "Landfill of waste: Textiles",
+        "Landfill of waste: Wood"
+      ],
+      "pulp_paper": [
+        "Pulp",
+        "Paper"
+      ],
+      "automotive": [
+        "Manufacture of motor vehicles, trailers and semi-trailers (34)"
+      ],
+      "electronics": [
+        "Manufacture of office machinery and computers (30)",
+        "Manufacture of radio, television and communication equipment and apparatus (32)"
+      ],
+      "pharmaceuticals": [
+        "Chemicals nec"
+      ],
+      "food_beverage": [
+        "Processing of meat cattle",
+        "Processing of meat pigs",
+        "Processing of meat poultry",
+        "Production of meat products nec",
+        "Processing vegetable oils and fats",
+        "Processing of dairy products",
+        "Processed rice",
+        "Sugar refining",
+        "Processing of Food products nec",
+        "Manufacture of beverages",
+        "Manufacture of fish products"
+      ],
+      "textiles": [
+        "Manufacture of textiles (17)",
+        "Manufacture of wearing apparel; dressing and dyeing of fur (18)",
+        "Tanning and dressing of leather; manufacture of luggage, handbags, saddlery, harness and footwear (19)"
+      ],
+      "construction": [
+        "Construction (45)"
+      ],
+      "agriculture": [
+        "Cultivation of paddy rice",
+        "Cultivation of wheat",
+        "Cultivation of cereal grains nec",
+        "Cultivation of vegetables, fruit, nuts",
+        "Cultivation of oil seeds",
+        "Cultivation of sugar cane, sugar beet",
+        "Cultivation of plant-based fibers",
+        "Cultivation of crops nec",
+        "Cattle farming",
+        "Pigs farming",
+        "Poultry farming",
+        "Meat animals nec",
+        "Animal products nec",
+        "Raw milk",
+        "Wool, silk-worm cocoons"
+      ],
+      "aviation": [
+        "Air transport (62)"
+      ],
+      "shipping": [
+        "Sea and coastal water transport"
+      ],
+      "transport_road": [
+        "Other land transport"
+      ],
+      "rail": [
+        "Transport via railways"
+      ],
+      "data_centers": [
+        "Computer and related activities (72)"
+      ],
+      "telecom": [
+        "Post and telecommunications (64)"
+      ],
+      "retail": [
+        "Retail trade, except of motor vehicles and motorcycles; repair of personal and household goods (52)"
+      ],
+      "hospitality": [
+        "Hotels and restaurants (55)"
+      ],
+      "healthcare": [
+        "Health and social work (85)"
+      ],
+      "financial": [
+        "Financial intermediation, except insurance and pension funding (65)",
+        "Insurance and pension funding, except compulsory social security (66)",
+        "Activities auxiliary to financial intermediation (67)"
+      ],
+      "real_estate": [
+        "Real estate activities (70)"
+      ]
+    }
+  }
+}

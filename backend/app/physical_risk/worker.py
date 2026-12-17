@@ -273,9 +273,8 @@ def build_request(
             anchor_years=anchor_years,
             mriot_type=str(options.get("mriotType", "WIOD16")),
             mriot_year=int(options.get("mriotYear", 2010)),
-            max_events=limits.of_run(options, "limitRiskEvents"),
             max_sectors=limits.of_run(options, "limitResultRows"),
-            limit_names={k: limits.name_of(k) for k in ("limitRiskEvents", "limitResultRows")},
+            limit_names={k: limits.name_of(k) for k in ("limitResultRows",)},
         )
     elif kind == "calibration":
         request.update(climate_scenario=scenario.rcp, anchor_years=anchor_years)
@@ -405,7 +404,10 @@ def _parse_supply_chain(data: dict[str, Any]) -> SupplyChainResult:
         status=str(data.get("status", "ok")),
         mriot=str(data.get("mriot", "")),
         currency=str(data.get("currency", "USD")),
+        unit=data.get("unit"),
+        assumption=data.get("assumption"),
         totalDirect=float(data.get("total_direct") or 0.0),
+        directPropagated=data.get("direct_propagated"),
         totalIndirect=float(data.get("total_indirect") or 0.0),
         amplification=data.get("amplification"),
         bySector=[

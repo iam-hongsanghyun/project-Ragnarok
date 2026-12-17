@@ -345,9 +345,24 @@ class SupplyChainResult(BaseModel):
     status: str = "ok"
     mriot: str = ""
     currency: str = "USD"
-    totalDirect: float = Field(default=0.0, description="Direct AAI on the portfolio.")
-    totalIndirect: float = Field(default=0.0, description="Indirect impact via the I/O table.")
-    amplification: float | None = Field(default=None, description="indirect / direct.")
+    unit: str | None = Field(default=None, description="Unit of every loss here, e.g. 'USD per year'.")
+    assumption: str | None = Field(
+        default=None, description="How the direct damage enters the I/O table (stated, not derived)."
+    )
+    totalDirect: float = Field(
+        default=0.0, description="Expected yearly direct loss of the portfolio, currency per year."
+    )
+    directPropagated: float | None = Field(
+        default=None,
+        description="Part of totalDirect placed in the I/O table; assets left out are named in `detail`.",
+    )
+    totalIndirect: float = Field(
+        default=0.0,
+        description="Expected yearly output lost beyond the direct loss, currency per year.",
+    )
+    amplification: float | None = Field(
+        default=None, description="totalIndirect / directPropagated."
+    )
     bySector: list[SupplyChainSector] = Field(default_factory=list)
     detail: str | None = None
 

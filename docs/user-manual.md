@@ -930,7 +930,6 @@ one; clear the box to remove it. The limits are saved in the project. When one a
 | Screening dataset sites, analysis sites, region structure sites, longest lag (hours) | The upload or analysis is refused |
 | Network matrix size (branches) | Network analysis leaves the matrix out and says so |
 | Near-optimal carriers | The near-optimal study explores this many, two solves each, and names the rest |
-| Supply-chain shock events | The climate-risk run propagates the largest events and says how many it left out. Blank = every event, which can take long |
 | Result table rows | Ranked tables (LMP lines, worst adequacy periods, fuel-cost notes, frequent values, sectors) show this many rows and say so |
 | Statistics time steps | A statistics time series is averaged into this many steps and says so |
 | Series in one chart | The chart draws this many lines or bar groups and says so |

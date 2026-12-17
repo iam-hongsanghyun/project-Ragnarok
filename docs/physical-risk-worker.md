@@ -75,6 +75,35 @@ Every run kind funnels through one seam (`backend/app/physical_risk/engine.py::r
 A worker failure never fails the run — the stub result is served with the reason
 appended to the result's `detail`, so the frontend can flag it.
 
+## Supply chain: the indirect loss
+
+`backend/physical_risk_worker/supplychain.py` carries the expected yearly tropical-cyclone loss of the assets once
+through a Multi-Regional Input-Output table:
+
+```
+dy[r, s] = expected yearly direct loss of the assets in country r and sector s   [currency / year]
+dx       = L dy ,  L = inverse(I - A)                                            [currency / year]
+indirect = dx - dy                                                               [currency / year]
+```
+
+`A` holds the input from sector i per unit of output of sector j, `L` the output of sector i per unit of final demand
+of sector j (both without unit). For damage in one sector j the ratio indirect / direct is the column sum of `L` minus 1.
+
+- **Assumption, not a finding:** one unit of physical damage is taken as one unit of lost final demand of the asset's own
+  sector in its own country. The result states it (`assumption`).
+- **Per year, in the portfolio's currency** (`unit`). `L` is money per money, so the table's own unit (million USD in
+  WIOD16 and OECD23, million EUR in EXIOBASE3) cancels and no exchange rate is needed. Assets in different currencies
+  are refused.
+- **One solve.** The model is linear, so the yearly average gives the same result as every event weighted by its
+  frequency. The setting `limitRiskEvents` is gone; a project that still holds it opens normally.
+- **Several countries:** each country uses its own hazard set; yearly averages add up.
+- **Sectors:** `supplychain_sectors.json` maps every portfolio sector to the sector names of `WIOD16`, `OECD23` and
+  `EXIOBASE3`. Where a table has several sectors for one, the loss is split by their output in that country. Other table
+  types are refused.
+- **No silent guess:** a country that is not separate in the table uses its rest-of-world region and is named in `detail`.
+  An asset without a country (at sea), without a mapped sector or in a sector without output is left out of the
+  propagation and named; `directPropagated` is the part that was placed and `amplification` refers to it.
+
 ## Environment variables
 
 | var | default | meaning |
