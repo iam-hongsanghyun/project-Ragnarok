@@ -1,7 +1,7 @@
-"""End-to-end tests for the native physical-risk capability (Phase 0 stub).
+"""End-to-end tests for the native physical-risk capability.
 
-Exercises the ``/api/physical-risk/*`` router against the deterministic stub
-engine — no CLIMADA / conda. A small 2-bus model (one generator, one storage
+Exercises the ``/api/physical-risk/*`` router with a fake CLIMADA worker
+(:mod:`backend.tests._fake_climada`). A small 2-bus model (one generator, one storage
 unit) is loaded into the session, seeded into a portfolio, and run.
 """
 from __future__ import annotations
@@ -14,21 +14,15 @@ from fastapi.testclient import TestClient
 from backend.app import session_store
 from backend.app.main import app
 from backend.app.physical_risk import store as physical_risk_store
+from backend.tests import _fake_climada
 
 client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def _stub_engine_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the deterministic stub engine and isolate the physical-risk store.
-
-    A locally installed ``.climada-env`` would otherwise route runs to the REAL
-    CLIMADA worker (minutes per run, non-deterministic numbers). Redirecting
-    ``DATA_DIR`` keeps the store's write-through persistence out of the real
-    ``backend/data/physical_risk`` (the singleton reloads whenever the module
-    attribute changes, so this also isolates tests from each other).
-    """
-    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "0")
+def _fake_climada_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs answer from the fake worker; the store writes to a temp dir."""
+    _fake_climada.install(monkeypatch)
     monkeypatch.setattr(physical_risk_store, "DATA_DIR", tmp_path / "physical_risk")
 
 
@@ -149,6 +143,7 @@ def test_submit_run_polls_to_done_with_output(_session_dir: Path) -> None:
     assert run["status"] in ("queued", "running")
     rid = run["id"]
 
+    _fake_climada.wait(physical_risk_store.store, sid, rid)
     poll = client.get(f"/api/physical-risk/session/{sid}/run/{rid}")
     assert poll.status_code == 200, poll.text
     done = poll.json()

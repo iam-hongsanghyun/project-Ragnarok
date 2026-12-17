@@ -144,8 +144,7 @@ def libraries_payload() -> dict[str, Any]:
     """
     raw = load_libraries()
     perils = [
-        # Every physical peril is computed by the CLIMADA worker in Phase 2; until it is
-        # attached, the deterministic stub serves them — flag that for the frontend.
+        # Every physical peril is computed by the CLIMADA worker, and only by it.
         {**_camelize(p), "workerGated": True}
         for p in raw["perils"]["perils"]
     ]

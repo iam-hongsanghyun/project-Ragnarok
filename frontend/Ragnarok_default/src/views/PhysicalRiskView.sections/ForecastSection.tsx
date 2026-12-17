@@ -6,8 +6,8 @@
  * near-term expected impact on the portfolio (multi-horizon impact
  * trajectory, not just a single point estimate). Submits a 'forecast'
  * analysis run, polls it to completion, and renders KPIs + the near-term
- * series as a bar chart + a per-asset table. STUB engine today (see `detail`
- * provenance note).
+ * series as a bar chart + a per-asset table. A run without a forecast shows
+ * its reason and no numbers.
  *
  * Persistence: last result survives sub-tab switches via a module-level
  * cache (rehydrated on mount); `aliveRef` guards every async `setState`

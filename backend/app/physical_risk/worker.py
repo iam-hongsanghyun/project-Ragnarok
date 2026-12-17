@@ -11,8 +11,8 @@ translating from/to OUR camelCase entities at this boundary.
 Env vars (all optional):
 
 * ``RAGNAROK_CLIMADA_WORKER`` — ``auto`` (default: use the worker when its env
-  exists), ``1``/``true``/``on`` (force-select; a missing env falls back to the
-  stub with a note), ``0``/``false``/``off`` (never use the worker).
+  exists), ``1``/``true``/``on`` (the same; kept for existing setups),
+  ``0``/``false``/``off`` (never start it: every run is refused with that reason).
 * ``RAGNAROK_CLIMADA_WORKER_ENV`` — conda prefix env dir (default
   ``<repo>/.climada-env``; build it with ``scripts/setup_climada_worker.sh``).
 * ``RAGNAROK_CLIMADA_TIMEOUT`` — wall-clock cap per run in seconds (default 900).
@@ -78,7 +78,7 @@ _KIND_MODE: dict[str, str | None] = {
 
 
 class WorkerError(RuntimeError):
-    """Any failure on the worker path — the caller falls back to the stub."""
+    """CLIMADA could not do the run; the message is the reason shown to the user."""
 
 
 # ── selection ─────────────────────────────────────────────────────────────────
@@ -135,14 +135,20 @@ def available() -> bool:
     )
 
 
-def selected() -> bool:
-    """True when a run should go to the real worker (mode allows it AND it exists)."""
-    return mode() != "off" and available()
-
-
-def forced_but_missing() -> bool:
-    """True when the worker is explicitly enabled but its env is absent."""
-    return mode() == "on" and not available()
+def unavailable_reason() -> str | None:
+    """Why no run can start, in words for the user, or None when the worker can run."""
+    if mode() == "off":
+        return (
+            "Not computed: CLIMADA runs are turned off on this server "
+            "(RAGNAROK_CLIMADA_WORKER=0). Set it to auto and restart the backend."
+        )
+    if not available():
+        return (
+            f"Not computed: CLIMADA is not installed (no environment at {env_dir()}). "
+            "Install it with scripts/setup_climada_worker.ps1 (Windows) or "
+            "scripts/setup_climada_worker.sh (macOS, Linux), then run again."
+        )
+    return None
 
 
 # ── request translation (our camelCase -> worker snake_case) ──────────────────
@@ -294,40 +300,61 @@ _FAILED_BLOCK_STATUSES = ("error", "engine_not_ready")
 
 
 def _check_status(data: dict[str, Any]) -> None:
-    """Reject results the worker itself flagged as failed (caller falls back)."""
+    """Reject results the worker itself flagged as failed, with the worker's reason."""
     status = str(data.get("status", ""))
     if status in _FAILED_BLOCK_STATUSES:
-        raise WorkerError(data.get("detail") or f"worker returned status '{status}'")
+        # A physical run whose perils ALL failed has its reasons on the peril blocks.
+        per_peril = "; ".join(
+            f"{r.get('peril')}: {_block_reason(r)}" for r in data.get("results") or []
+        )
+        raise WorkerError(
+            data.get("detail") or per_peril or f"the CLIMADA worker returned status '{status}'"
+        )
+
+
+def _block_reason(block: dict[str, Any]) -> str:
+    """Why one peril block carries no numbers."""
+    return str(
+        block.get("detail")
+        or block.get("interpretation")
+        or f"worker returned status '{block.get('status')}'"
+    )
+
+
+def _number(data: dict[str, Any], key: str) -> float:
+    """A required number of a result: a missing one is a failed run, never a zero."""
+    value = data.get(key)
+    if value is None:
+        raise WorkerError(f"the CLIMADA worker result has no '{key}'")
+    return float(value)
 
 
 def _parse_physical(data: dict[str, Any], portfolio: Portfolio) -> PhysicalRunOutput:
+    if not data.get("results"):
+        raise WorkerError("the CLIMADA worker returned no peril results")
     blocks: list[PhysicalRunResult] = []
     failed_perils: list[str] = []
     for r in data.get("results") or []:
         peril = str(r.get("peril", ""))
         status = str(r.get("status", "ok"))
-        block_detail: str | None = None
         if status in _FAILED_BLOCK_STATUSES:
             # An overall-'partial' run passes _check_status, but its failed peril
-            # blocks carry no numbers — keep the zeroed block so the peril list
-            # stays complete, and flag it so the zero reads as "not modeled"
-            # (downstream finance would otherwise sum it as a genuine zero loss).
-            reason = (
-                r.get("detail")
-                or r.get("interpretation")
-                or f"worker returned status '{status}'"
+            # blocks carry no numbers: keep the block, without numbers, so the peril
+            # list stays complete and every reader can say what was not modelled.
+            blocks.append(
+                PhysicalRunResult(peril=peril, aaiAgg=None, detail=f"failed: {_block_reason(r)}")
             )
-            block_detail = f"failed: {reason}"
             failed_perils.append(peril or status)
+            continue
         fc = r.get("freq_curve") or {}
         blocks.append(
             PhysicalRunResult(
                 peril=peril,
                 perAsset=[
-                    AssetImpact(assetId=str(p.get("id", "")), eai=float(p.get("eai") or 0.0))
+                    AssetImpact(assetId=str(p.get("id", "")), eai=_number(p, "eai"))
                     for p in r.get("per_asset") or []
                 ],
-                aaiAgg=float(r.get("aai_agg") or 0.0),
+                aaiAgg=_number(r, "aai_agg"),
                 freqCurve=FreqCurve(
                     returnPeriods=[float(x) for x in fc.get("return_periods") or []],
                     losses=[float(x) for x in fc.get("impact") or []],
@@ -335,15 +362,14 @@ def _parse_physical(data: dict[str, Any], portfolio: Portfolio) -> PhysicalRunOu
                 deltaPct=(
                     float(r["delta_pct"]) if r.get("delta_pct") is not None else None
                 ),
-                detail=block_detail,
             )
         )
     currency = portfolio.assets[0].currency if portfolio.assets else "USD"
     detail = data.get("detail")
     if failed_perils:
         note = (
-            f"Peril(s) failed on the worker: {', '.join(failed_perils)} — their zero "
-            "losses are unmodeled, not modeled zeros (see each block's detail)."
+            f"Not modelled: {', '.join(failed_perils)}. Their damage is unknown, not zero "
+            "(see each peril's detail)."
         )
         detail = f"{detail} {note}" if detail else note
     return PhysicalRunOutput(currency=currency, perils=blocks, detail=detail)
@@ -353,11 +379,11 @@ def _parse_uncertainty(data: dict[str, Any]) -> UncertaintyResult:
     band = UncertaintyPerilBand(
         peril=str(data.get("peril", "tropical_cyclone")),
         futureYear=data.get("future_year"),
-        aaiMean=float(data.get("aai_mean") or 0.0),
-        aaiStd=float(data.get("aai_std") or 0.0),
-        aaiP5=float(data.get("aai_p5") or 0.0),
-        aaiP50=float(data.get("aai_p50") or 0.0),
-        aaiP95=float(data.get("aai_p95") or 0.0),
+        aaiMean=_number(data, "aai_mean"),
+        aaiStd=_number(data, "aai_std"),
+        aaiP5=_number(data, "aai_p5"),
+        aaiP50=_number(data, "aai_p50"),
+        aaiP95=_number(data, "aai_p95"),
         distribution=[float(x) for x in data.get("distribution") or []],
         sensitivity=dict(data.get("sensitivity") or {}),
         sensitivityS1=dict(data.get("sensitivity_s1") or {}),
@@ -385,12 +411,12 @@ def _parse_cost_benefit(data: dict[str, Any]) -> CostBenefitResult:
         futureYear=data.get("future_year"),
         discountRate=float(data.get("discount_rate") or 0.05),
         currency=str(data.get("currency", "USD")),
-        totClimateRisk=float(data.get("tot_climate_risk") or 0.0),
+        totClimateRisk=_number(data, "tot_climate_risk"),
         measures=[
             MeasureResult(
                 name=str(m.get("name", "")),
-                cost=float(m.get("cost") or 0.0),
-                benefit=float(m.get("benefit") or 0.0),
+                cost=_number(m, "cost"),
+                benefit=_number(m, "benefit"),
                 benefitCostRatio=m.get("benefit_cost_ratio"),
             )
             for m in data.get("measures") or []
@@ -406,12 +432,12 @@ def _parse_supply_chain(data: dict[str, Any]) -> SupplyChainResult:
         currency=str(data.get("currency", "USD")),
         unit=data.get("unit"),
         assumption=data.get("assumption"),
-        totalDirect=float(data.get("total_direct") or 0.0),
+        totalDirect=_number(data, "total_direct"),
         directPropagated=data.get("direct_propagated"),
-        totalIndirect=float(data.get("total_indirect") or 0.0),
+        totalIndirect=_number(data, "total_indirect"),
         amplification=data.get("amplification"),
         bySector=[
-            SupplyChainSector(sector=str(s.get("sector", "")), indirect=float(s.get("indirect") or 0.0))
+            SupplyChainSector(sector=str(s.get("sector", "")), indirect=_number(s, "indirect"))
             for s in data.get("by_sector") or []
         ],
         detail=data.get("detail"),
@@ -424,9 +450,9 @@ def _parse_calibration(data: dict[str, Any]) -> CalibrationResult:
         peril=str(data.get("peril", "tropical_cyclone")),
         country=str(data.get("country", "")),
         param=str(data.get("param", "v_half")),
-        initial=float(data.get("initial") or 0.0),
-        calibrated=float(data.get("calibrated") or 0.0),
-        observedAnnualLoss=float(data.get("observed_annual_loss") or 0.0),
+        initial=_number(data, "initial"),
+        calibrated=_number(data, "calibrated"),
+        observedAnnualLoss=_number(data, "observed_annual_loss"),
         detail=data.get("detail"),
     )
 
@@ -437,13 +463,13 @@ def _parse_forecast(data: dict[str, Any], portfolio: Portfolio) -> ForecastResul
         status=str(data.get("status", "ok")),
         peril=str(data.get("peril", "tropical_cyclone")),
         nTracks=int(data.get("n_tracks") or 0),
-        totalImpact=float(data.get("total_impact") or 0.0),
+        totalImpact=_number(data, "total_impact"),
         currency=currency,
         perAsset=[
-            AssetImpact(assetId=str(p.get("id", "")), eai=float(p.get("eai") or 0.0))
+            AssetImpact(assetId=str(p.get("id", "")), eai=_number(p, "eai"))
             for p in data.get("per_asset") or []
         ],
-        series=[],  # the live-feed forecast has no seasonal series (stub-only shape)
+        series=[],  # the live-feed forecast has no seasonal series
         detail=data.get("detail"),
     )
 
@@ -470,7 +496,7 @@ def parse_result(kind: str, data: dict[str, Any], portfolio: Portfolio) -> Any:
             return _parse_forecast(data, portfolio)
     except WorkerError:
         raise
-    except Exception as exc:  # noqa: BLE001 — any malformed result falls back to the stub
+    except Exception as exc:  # noqa: BLE001 — any malformed result fails the run
         raise WorkerError(f"unparseable worker result: {type(exc).__name__}: {exc}") from exc
     raise WorkerError(f"unknown run kind '{kind}'")
 
@@ -513,10 +539,11 @@ def run(
 
     Raises:
         WorkerError: on any failure — env missing, spawn error, timeout, missing
-            or malformed result — so the caller can fall back to the stub.
+            or malformed result. The message is the reason the run ends with.
     """
-    if not available():
-        raise WorkerError(f"CLIMADA worker env not found at {env_dir()}")
+    reason = unavailable_reason()
+    if reason is not None:
+        raise WorkerError(reason)
 
     request = build_request(kind, portfolio, perils, scenario, options)
     job_dir = Path(tempfile.mkdtemp(prefix=f"ragnarok-climada-{kind.replace('/', '_')}-"))
@@ -539,19 +566,19 @@ def run(
                     check=False,
                 )
         except subprocess.TimeoutExpired as exc:
-            raise WorkerError(f"worker run timed out after {timeout:.0f}s") from exc
+            raise WorkerError(f"the CLIMADA run timed out after {timeout:.0f}s (RAGNAROK_CLIMADA_TIMEOUT)") from exc
         except OSError as exc:
-            raise WorkerError(f"could not spawn the worker: {exc}") from exc
+            raise WorkerError(f"could not start the CLIMADA worker: {exc}") from exc
         if proc.returncode != 0:
             raise WorkerError(
-                f"worker exited with code {proc.returncode}.{_log_tail(job_dir)}"
+                f"the CLIMADA worker exited with code {proc.returncode}.{_log_tail(job_dir)}"
             )
         result_path = job_dir / "result.json"
         if not result_path.is_file():
-            raise WorkerError(f"worker wrote no result.json.{_log_tail(job_dir)}")
+            raise WorkerError(f"the CLIMADA worker wrote no result.json.{_log_tail(job_dir)}")
         try:
             data = json.loads(result_path.read_text(encoding="utf-8"))
-        except Exception as exc:  # noqa: BLE001 — malformed JSON falls back to the stub
+        except Exception as exc:  # noqa: BLE001 — malformed JSON fails the run
             raise WorkerError(f"unreadable result.json: {exc}") from exc
         result = parse_result(kind, data, portfolio)
     except WorkerError as exc:

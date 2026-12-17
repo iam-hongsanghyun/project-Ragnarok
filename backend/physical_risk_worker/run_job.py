@@ -32,8 +32,9 @@ def run(run_dir: Path) -> dict[str, Any]:
         output = _output(
             request,
             "engine_not_ready",
-            "CLIMADA is not installed in this environment. Build the conda env "
-            "from worker/physical_risk_worker/env_climada.yml.",
+            "CLIMADA cannot be imported in its environment. Build it again with "
+            "scripts/setup_climada_worker.ps1 (Windows) or scripts/setup_climada_worker.sh "
+            "(macOS, Linux).",
         )
     else:
         try:

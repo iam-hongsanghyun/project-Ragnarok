@@ -6,8 +6,7 @@
  * Input-Output table (Leontief model) to estimate indirect losses rippling
  * across economic sectors. Submits a 'supply-chain' analysis run, polls it
  * to completion (queued -> running -> done), and renders KPIs + a by-sector
- * table + bar chart. STUB engine today (see `detail` provenance note) —
- * shape is faithful to the eventual CLIMADA-worker result.
+ * table + bar chart. A run CLIMADA cannot do shows its reason and no numbers.
  *
  * Persistence: last result survives sub-tab switches via a module-level
  * cache (rehydrated on mount); `aliveRef` guards every async `setState`

@@ -20,6 +20,7 @@
  */
 import { API_BASE } from 'lib/constants';
 import { SESSION_HEADER } from 'lib/api/session';
+import { notifyRunSubmitted } from './runStatus';
 import { RunStatus } from './types';
 import { FinanceAssessment, FinanceOutcome, FinancialProfile, FullPortfolio } from './configViews';
 
@@ -109,6 +110,8 @@ export interface FinanceResult {
   portfolioBreakdown: Record<string, unknown>;
   portfolio: FinanceAssessment;
   perAsset: AssetFinance[];
+  /** Perils CLIMADA failed on: their damage is not in these figures. */
+  perilsNotModelled?: string[];
   detail?: string | null;
 }
 
@@ -200,11 +203,9 @@ export interface ForecastResult {
 }
 
 // ── calibration (backend/app/physical_risk/entities.py::CalibrationResult) ───
-// The engine (stub and worker) always calibrates TC v_half against an
-// observed annual loss it derives itself (stub: 90% of modelled AAI; worker:
-// EM-DAT for the portfolio's country) — the run request carries no peril or
-// observed-loss override (see `RunRequest` / `run_calibration` /
-// `compute_calibration`), so this section submits `{ kind: 'calibration' }`
+// The CLIMADA worker always calibrates TC v_half against the observed annual
+// loss in EM-DAT for the portfolio's country — the run request carries no
+// peril or observed-loss override (see `RunRequest` / `compute_calibration`), so this section submits `{ kind: 'calibration' }`
 // only and reads the target back off the result.
 
 export interface CalibrationResult {
@@ -245,10 +246,12 @@ export async function submitAnalysisRun<T>(
     headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(body),
   });
-  return asJson<AnalysisRun<T>>(resp);
+  const run = await asJson<AnalysisRun<T>>(resp);
+  notifyRunSubmitted(body.kind);
+  return run;
 }
 
-/** Poll a worker-gated analysis run; the stub engine finalises it on the first poll. */
+/** Poll an analysis run. A run CLIMADA cannot do ends as 'error' with the reason in `error`. */
 export async function pollAnalysisRun<T>(sessionId: string, runId: string): Promise<AnalysisRun<T>> {
   const resp = await fetch(
     `${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/run/${encodeURIComponent(runId)}`,

@@ -2449,7 +2449,7 @@ async def pypsa_earth_apply(job_id: str, replace: bool = True, confirm: bool = F
 # ══════════════════════════════════════════════════════════════════════════════
 # Physical risk — climate-damage subsystem with its OWN server-minted session id
 # (distinct from the model session). Seed a portfolio from the current model,
-# tune its scenario, run the CLIMADA-backed (or deterministic-stub) analysis, and
+# tune its scenario, run the CLIMADA analysis, and
 # read transition / finance / report results. Non-destructive to the model: no
 # tool here edits the working network, so they run without the confirm gate; the
 # run tool is open-world since it may drive the real CLIMADA worker.
@@ -2458,7 +2458,7 @@ async def pypsa_earth_apply(job_id: str, replace: bool = True, confirm: bool = F
 _PR_WRITE_ANN = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, openWorldHint=False
 )
-# The run may invoke the real CLIMADA worker (external compute) → open-world.
+# The run invokes the CLIMADA worker (external compute) → open-world.
 _PR_RUN_ANN = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, openWorldHint=True
 )
@@ -2554,7 +2554,7 @@ async def physical_risk_set_scenario(
 
 @mcp.tool(
     annotations=_PR_RUN_ANN,
-    description="Submit a physical-risk analysis (kind defaults to 'physical') for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario for climate/horizon; `perils` overrides the scenario perils. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. May drive the real CLIMADA worker. samples (kind 'uncertainty', default 50) has no upper limit. A supply-chain run carries the expected yearly direct loss of each asset once through an input-output table, in the asset's own country and sector: every loss in it is in `unit` (currency per year), amplification = totalIndirect / directPropagated, and `assumption` (one unit of damage = one unit of lost final demand) must be told with the numbers. `detail` names assets that could not be placed and what limitResultRows left out of the sector list.",
+    description="Submit a physical-risk analysis (kind defaults to 'physical') for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario for climate/horizon; `perils` overrides the scenario perils. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. Computed by the CLIMADA worker: a run it cannot do (not installed, turned off, failed, no forecast published) returns status 'error' with the reason and no numbers; a peril it failed on has aaiAgg null and the reason in its detail, which means unknown damage, not zero. samples (kind 'uncertainty', default 50) has no upper limit. A supply-chain run carries the expected yearly direct loss of each asset once through an input-output table, in the asset's own country and sector: every loss in it is in `unit` (currency per year), amplification = totalIndirect / directPropagated, and `assumption` (one unit of damage = one unit of lost final demand) must be told with the numbers. `detail` names assets that could not be placed and what limitResultRows left out of the sector list.",
 )
 async def physical_risk_run(
     kind: str = "physical",
@@ -2652,7 +2652,7 @@ async def physical_risk_finance(run_id: str, session_id: str | None = None) -> A
 
 @mcp.tool(
     annotations=_RO,
-    description="The physical-risk report bundle for a session: portfolio, latest result per run kind, transition and (when available) finance. Defaults to the seeded session.",
+    description="The physical-risk report bundle for a session: portfolio, latest result per run kind, transition and (when available) finance. A null result was never computed; errors has the reason for each kind whose latest run failed, and financeDetail why finance is null. Defaults to the seeded session.",
 )
 async def physical_risk_report(session_id: str | None = None) -> Any:
     sid = _pr_session(session_id)

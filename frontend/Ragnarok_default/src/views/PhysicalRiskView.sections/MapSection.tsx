@@ -14,19 +14,24 @@ import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import React, { useMemo } from 'react';
 import { AssetRiskMap } from '../../features/physicalRisk/AssetRiskMap';
 import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
+import { isModelled } from 'lib/physicalRisk/runStatus';
 import { totalEaiByAsset } from 'lib/physicalRisk/mapAdaptation';
 
 export function MapSection({ portfolio, run }: PhysicalRiskSectionProps) {
   // `run` is always a physical run here — the Results tab (the only submitter of
   // `props.run`) never sends a `kind` override, so the backend defaults to 'physical'.
-  const perils = useMemo(
+  // Perils CLIMADA failed on have no numbers: they are named below, not drawn as zero.
+  const allPerils = useMemo(
     () => (run?.status === 'done' && run.result ? run.result.perils : []),
     [run],
   );
+  const perils = useMemo(() => allPerils.filter(isModelled), [allPerils]);
+  const notModelled = allPerils.filter((p) => !isModelled(p)).map((p) => p.peril.replace(/_/g, ' '));
   const hasResult = perils.length > 0;
   const currency = run?.result?.currency || portfolio?.assets[0]?.currency || 'USD';
 
-  const [perilFilter, setPerilFilter] = usePersistedState<string>('ui:physical-risk:map:peril-filter', '');
+  const [savedFilter, setPerilFilter] = usePersistedState<string>('ui:physical-risk:map:peril-filter', '');
+  const perilFilter = perils.some((p) => p.peril === savedFilter) ? savedFilter : '';
 
   const eaiByAsset = useMemo(() => (hasResult ? totalEaiByAsset(perils) : null), [hasResult, perils]);
 
@@ -70,6 +75,11 @@ export function MapSection({ portfolio, run }: PhysicalRiskSectionProps) {
           </div>
         )}
       </div>
+
+      {run?.status === 'error' && <p className="sg-error-text">{run.error ?? 'Run failed'}</p>}
+      {notModelled.length > 0 && (
+        <p className="sg-error-text">Not modelled, so not on this map: {notModelled.join(', ')}. See the Results tab for the reason.</p>
+      )}
 
       <AssetRiskMap
         assets={portfolio.assets}

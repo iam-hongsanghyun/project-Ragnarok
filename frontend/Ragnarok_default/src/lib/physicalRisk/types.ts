@@ -41,14 +41,17 @@ export interface FreqCurve {
 export interface PhysicalRunResult {
   peril: string;
   perAsset: AssetImpact[];
-  aaiAgg: number;
+  /** Null when the peril was not modelled (see `detail`): unknown damage, not zero. */
+  aaiAgg: number | null;
   freqCurve: FreqCurve;
   deltaPct: number | null;
+  detail?: string | null;
 }
 
 export interface PhysicalRunOutput {
   currency: string;
   perils: PhysicalRunResult[];
+  detail?: string | null;
 }
 
 export interface Scenario {

@@ -6,16 +6,16 @@ Design under test (backend/app/physical_risk/store.py):
   background thread; ``poll_run`` is a PURE read (no compute in the request
   path) — proven with an Event-gated fake engine that would have deadlocked
   the old synchronous poll-executes design.
-* Submit grace-joins the near-instant stub run (``worker.selected()`` False),
-  preserving the pre-async single-poll contract the older tests rely on.
 * Write-through JSON persistence under ``DATA_DIR``: sessions and terminal
   runs survive a "restart" (a fresh store instance on the same directory); a
-  run still in flight when the process died resurfaces as ``error``.
+  run still in flight when the process died resurfaces as ``error``, and so
+  does a saved run that holds the removed stand-in engine's numbers.
 * The outage-uplift path (``latest_results`` + ``latest_run_portfolio`` with
   the run-time frozen portfolio snapshot) keeps working after a restart.
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -28,24 +28,21 @@ from backend.app.physical_risk.entities import (
     Asset,
     PhysicalRunOutput,
     Portfolio,
-    Run,
     Scenario,
 )
 from backend.app.physical_risk.store import PhysicalRiskStore
 from backend.app.physical_risk_uplift import compute_for_rate_uplift
+from backend.tests import _fake_climada
 
-# Stub-engine tropical-cyclone EAI factor (engine.py::_PERIL_FACTOR) —
-# duplicated, not imported, so an upstream factor change fails loudly here.
-_TC_FACTOR = 0.0120
+_TC_FACTOR = _fake_climada.FACTOR["tropical_cyclone"]
 
 _VALUE = 1_000_000.0
 
 
 @pytest.fixture(autouse=True)
-def _stub_engine_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the deterministic stub engine (a local .climada-env would route
-    runs to real CLIMADA) and keep persistence out of backend/data."""
-    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "0")
+def _fake_climada_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs answer from the fake worker; the store writes to a temp dir."""
+    _fake_climada.install(monkeypatch)
     monkeypatch.setattr(store_module, "DATA_DIR", tmp_path / "physical_risk")
 
 
@@ -55,19 +52,7 @@ def _portfolio(value: float = _VALUE) -> Portfolio:
     )
 
 
-def _wait_for_terminal(
-    store: PhysicalRiskStore, sid: str, rid: str, timeout: float = 5.0
-) -> Run:
-    """Poll until the run reaches done/error (the async replacement for the old
-    execute-on-first-poll contract)."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        run = store.poll_run(rid, session_id=sid)
-        assert run is not None
-        if run.status in ("done", "error"):
-            return run
-        time.sleep(0.02)
-    pytest.fail(f"run {rid} did not reach a terminal state within {timeout}s")
+_wait_for_terminal = _fake_climada.wait
 
 
 class _GatedEngine:
@@ -95,7 +80,7 @@ class _GatedEngine:
 
 
 def test_submit_returns_queued_and_polling_reaches_done(tmp_path: Path) -> None:
-    store = PhysicalRiskStore(data_dir=tmp_path / "pr", stub_grace_s=0.0)
+    store = PhysicalRiskStore(data_dir=tmp_path / "pr")
     pf = _portfolio()
     store.create_session(pf)
 
@@ -107,25 +92,7 @@ def test_submit_returns_queued_and_polling_reaches_done(tmp_path: Path) -> None:
     done = _wait_for_terminal(store, pf.sessionId, run.id)
     assert done.status == "done"
     assert isinstance(done.result, PhysicalRunOutput)
-    # Single asset at index 0 (spread 1.0): eai = value * tc factor.
     assert done.result.perils[0].aaiAgg == pytest.approx(_VALUE * _TC_FACTOR)
-
-
-def test_grace_join_keeps_stub_runs_done_by_first_poll(tmp_path: Path) -> None:
-    """Default stores grace-join the dispatched stub run, so the pre-async
-    contract (submit, then ONE poll sees 'done') holds for the older tests
-    and for snappy stub UX."""
-    store = PhysicalRiskStore(data_dir=tmp_path / "pr")  # default grace
-    pf = _portfolio()
-    store.create_session(pf)
-
-    run = store.submit_run(pf.sessionId, "physical", ["tropical_cyclone"], Scenario())
-    assert run is not None
-    assert run.status == "queued"
-
-    first_poll = store.poll_run(run.id, session_id=pf.sessionId)
-    assert first_poll is not None
-    assert first_poll.status == "done"
 
 
 def test_poll_is_a_pure_read_while_the_engine_is_busy(
@@ -136,7 +103,7 @@ def test_poll_is_a_pure_read_while_the_engine_is_busy(
     must return 'running' promptly instead."""
     engine = _GatedEngine()
     monkeypatch.setattr(store_module, "run_kind", engine)
-    store = PhysicalRiskStore(data_dir=tmp_path / "pr", stub_grace_s=0.0)
+    store = PhysicalRiskStore(data_dir=tmp_path / "pr")
     pf = _portfolio()
     store.create_session(pf)
     run = store.submit_run(pf.sessionId, "physical", ["tropical_cyclone"], Scenario())
@@ -164,7 +131,7 @@ def test_concurrent_runs_and_mid_run_session_put_use_frozen_portfolios(
     submit — the PUT (which zeroes the asset value) must not leak into it."""
     engine = _GatedEngine()
     monkeypatch.setattr(store_module, "run_kind", engine)
-    store = PhysicalRiskStore(data_dir=tmp_path / "pr", stub_grace_s=0.0)
+    store = PhysicalRiskStore(data_dir=tmp_path / "pr")
     pf = _portfolio(value=_VALUE)
     store.create_session(pf)
     sid = pf.sessionId
@@ -280,7 +247,7 @@ def test_mid_flight_run_resurfaces_as_error_after_restart(
     engine = _GatedEngine()
     monkeypatch.setattr(store_module, "run_kind", engine)
     root = tmp_path / "pr"
-    first = PhysicalRiskStore(data_dir=root, stub_grace_s=0.0)
+    first = PhysicalRiskStore(data_dir=root)
     pf = _portfolio()
     first.create_session(pf)
     try:
@@ -315,6 +282,60 @@ def test_latest_results_follow_submission_order_across_restart(tmp_path: Path) -
     reborn = PhysicalRiskStore(data_dir=root)
     result = reborn.latest_results(sid)["physical"]
     assert [b.peril for b in result.perils] == ["tropical_cyclone", "river_flood"]  # run B
+
+
+@pytest.mark.parametrize(
+    ("detail", "periods"),
+    [
+        ("Deterministic stub result — CLIMADA worker not attached. Worker fallback: x", [10.0, 100.0]),
+        (None, [2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0]),  # saved before the note existed
+    ],
+)
+def test_saved_placeholder_run_loads_as_not_computed(
+    tmp_path: Path, detail: str | None, periods: list[float]
+) -> None:
+    root = tmp_path / "pr"
+    first = PhysicalRiskStore(data_dir=root)
+    pf = _portfolio()
+    first.create_session(pf)
+    real = first.submit_run(pf.sessionId, "physical", ["tropical_cyclone"], Scenario())
+    old = first.submit_run(pf.sessionId, "physical", ["tropical_cyclone"], Scenario())
+    assert real is not None and old is not None
+    _wait_for_terminal(first, pf.sessionId, real.id)
+    _wait_for_terminal(first, pf.sessionId, old.id)
+    path = root / "runs" / f"{old.id}.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["run"]["result"]["detail"] = detail
+    doc["run"]["result"]["perils"][0]["freqCurve"] = {"returnPeriods": periods, "losses": periods}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+    reborn = PhysicalRiskStore(data_dir=root)
+    loaded = reborn.poll_run(old.id)
+    assert loaded is not None
+    assert loaded.status == "error" and loaded.result is None
+    assert "Run it again" in (loaded.error or "")
+    assert reborn.latest_errors(pf.sessionId) == {"physical": store_module.PLACEHOLDER_ERROR}
+    kept = reborn.poll_run(real.id)
+    assert kept is not None and kept.status == "done"
+    assert json.loads(path.read_text(encoding="utf-8")) == doc  # the file is not rewritten
+
+
+def test_saved_supply_chain_run_of_the_earlier_method_asks_to_run_again(tmp_path: Path) -> None:
+    first = PhysicalRiskStore(data_dir=tmp_path / "pr")
+    pf = _portfolio()
+    first.create_session(pf)
+    old = first.submit_run(pf.sessionId, "physical", ["tropical_cyclone"], Scenario())
+    assert old is not None
+    _wait_for_terminal(first, pf.sessionId, old.id)
+    path = tmp_path / "pr" / "runs" / f"{old.id}.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    doc["run"]["kind"] = "supply-chain"
+    doc["run"]["result"] = {"kind": "supply-chain", "mriot": "WIOD16 2010", "totalDirect": 1.0, "totalIndirect": 9e5}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+    loaded = PhysicalRiskStore(data_dir=tmp_path / "pr").poll_run(old.id)
+    assert loaded is not None and loaded.status == "error" and loaded.result is None
+    assert loaded.error == store_module.OLD_SUPPLY_CHAIN_ERROR
 
 
 # ── the outage-uplift path after a restart ──────────────────────────────────────

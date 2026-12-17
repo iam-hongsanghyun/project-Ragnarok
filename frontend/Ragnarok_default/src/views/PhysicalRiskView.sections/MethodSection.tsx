@@ -4,8 +4,7 @@
  * Ported from climaterisk's `MethodView`: an honest account of what each
  * number is, sourced from the actual engine/transition/finance docstrings in
  * this backend (not climaterisk's own text, which describes a different
- * implementation) — this native engine is a deterministic STUB pending the
- * CLIMADA worker, so that caveat is stated up front rather than implied.
+ * implementation).
  *
  * Also fetches and renders the session report (`GET .../report`) when a
  * portfolio is loaded: a compact "current session" summary (asset count,
@@ -25,6 +24,11 @@ import {
   getReport,
 } from 'lib/physicalRisk/configViews';
 import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
+
+const KIND_LABEL: Record<string, string> = {
+  costBenefit: 'cost-benefit',
+  supplyChain: 'supply-chain',
+};
 
 // Represent flood MDR at a few depths, same selection climaterisk used.
 const SHOW_DEPTHS = [0.5, 1, 2, 3];
@@ -115,18 +119,18 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
       <div className="chart-card" style={{ marginBottom: 16 }}>
         <h3>Physical risk — hazard x exposure x vulnerability</h3>
         <p>
-          A run evaluates <strong>Risk = Hazard x Exposure x Vulnerability</strong> per asset: a peril's severity
-          factor times the asset's value gives its expected annual impact (EAI); summed across assets and perils it
-          is the portfolio's average annual impact (AAI). A return-period (exceedance) curve gives the loss expected
+          A run evaluates <strong>Risk = Hazard x Exposure x Vulnerability</strong> per asset: CLIMADA takes the
+          hazard intensity at the asset, reads the damage ratio from its impact function, and multiplies by the
+          asset's value, weighted by event frequency. That is the expected annual impact (EAI); summed across assets
+          it is the portfolio's average annual impact (AAI). A return-period (exceedance) curve gives the loss expected
           on average once per N years; <code>deltaPct</code> is the future-horizon impact versus the present-day
           baseline.
         </p>
         <p className="sg-setting-hint">
-          Current engine status: the physical, uncertainty, cost-benefit, supply-chain, calibration and forecast run
-          kinds are all deterministic STUB implementations (backend/app/physical_risk/engine.py) — every number is a
-          pure function of asset value, its index in the portfolio and a per-peril factor, with no randomness and no
-          CLIMADA import. The seam (<code>run_kind</code>) is in place for a real CLIMADA worker subprocess
-          (request.json / result.json contract) to replace the stub without an API change.
+          The physical, uncertainty, cost-benefit, supply-chain, calibration and forecast runs are computed only by
+          CLIMADA, in its own environment (install it with scripts/setup_climada_worker.ps1 on Windows or
+          scripts/setup_climada_worker.sh on macOS and Linux). A run CLIMADA cannot do ends with the reason and no
+          numbers; a peril it failed on is shown as not modelled, never as zero.
         </p>
       </div>
 
@@ -197,16 +201,15 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
           </table>
         </div>
         <p className="sg-setting-hint">
-          Hazard availability was verified against the live CLIMADA Data API. Every peril above is presently served
-          by the deterministic stub engine regardless of its listed data source, until the CLIMADA worker is
-          attached (<code>workerGated</code> on each entry).
+          Hazard availability was verified against the live CLIMADA Data API. CLIMADA computes every peril above from
+          its listed source.
         </p>
       </div>
 
       <div className="chart-card" style={{ marginBottom: 16 }}>
         <h3>Transition (policy) risk</h3>
         <p>
-          Real math, not a stub: <code>emissions_i = reported Scope-1, else (value_i / 1e6) x sector_factor</code>;
+          <code>emissions_i = reported Scope-1, else (value_i / 1e6) x sector_factor</code>;
           <code> carbon_cost_i(t) = emissions_i x carbon_price(scenario, t)</code>, summed across assets and
           discounted to NPV at the portfolio's discount rate. The carbon price is the NGFS Phase 5 shadow price for
           the selected transition scenario, linearly interpolated between vendored trajectory anchors
@@ -217,7 +220,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
       <div className="chart-card" style={{ marginBottom: 16 }}>
         <h3>Finance — climate risk premium</h3>
         <p>
-          Also real math: an annual project-finance cashflow (EBITDA discounted at WACC, minus CAPEX) is assessed
+          An annual project-finance cashflow (EBITDA discounted at WACC, minus CAPEX) is assessed
           twice — baseline and climate-stressed (EBITDA reduced by physical AAI plus transition carbon cost, or for
           a <code>power_gen</code> profile, generation rebuilt through operational channels: dispatch penalty,
           forced-outage rate, capacity/water derate, heat efficiency loss). Debt-service coverage (DSCR) sets a
@@ -242,7 +245,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
               <tr>
                 <td>Hazard (all perils)</td>
                 <td>CLIMADA Data API and vendored petals/ingest sources (data.iac.ethz.ch)</td>
-                <td>Not yet wired to this engine (stub) — see the Perils table above for the real path per peril.</td>
+                <td>Read by the CLIMADA worker; see the Perils table above for the source per peril.</td>
               </tr>
               <tr>
                 <td>TC vulnerability</td>
@@ -252,7 +255,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
               <tr>
                 <td>Carbon price</td>
                 <td>NGFS Phase 5 ({libraries.ngfsScenarios.source || 'IIASA'})</td>
-                <td>Real — {libraries.ngfsScenarios.model}, {libraries.ngfsScenarios.units}, frozen trajectory snapshot.</td>
+                <td>{libraries.ngfsScenarios.model}, {libraries.ngfsScenarios.units}, frozen trajectory snapshot.</td>
               </tr>
               <tr>
                 <td>Emission factors</td>
@@ -267,11 +270,8 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
       <div className="chart-card">
         <h3>Provenance caveat</h3>
         <p className="sg-setting-hint">
-          NGFS carbon prices and the finance cashflow math are real. The physical-risk engine is a deterministic stub
-          (no CLIMADA import yet) — every physical, uncertainty, cost-benefit, supply-chain, calibration and forecast
-          number is reproducible but not yet a genuine hazard/exposure/vulnerability computation. Vulnerability-curve
-          values (TC v-half, wildfire MDR, flood depth-damage, earthquake MMI) and sector emission intensities are
-          indicative MVP values, vendored verbatim from climaterisk's methodology libraries.
+          Vulnerability-curve values (TC v-half, wildfire MDR, flood depth-damage, earthquake MMI) and sector
+          emission intensities are indicative MVP values, vendored verbatim from climaterisk's methodology libraries.
         </p>
       </div>
 
@@ -339,9 +339,15 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
               {!report.finance && (
                 <tr>
                   <th>Finance</th>
-                  <td>Not computed (set a financial profile with CAPEX on the Scenarios tab and complete a physical run first).</td>
+                  <td>{report.financeDetail ?? 'Not computed.'}</td>
                 </tr>
               )}
+              {Object.entries(report.errors ?? {}).map(([kind, reason]) => (
+                <tr key={kind}>
+                  <th>Last {KIND_LABEL[kind] ?? kind} run</th>
+                  <td>{reason}</td>
+                </tr>
+              ))}
               <tr>
                 <th>Generated</th>
                 <td>{new Date(report.generatedAt).toLocaleString()}</td>

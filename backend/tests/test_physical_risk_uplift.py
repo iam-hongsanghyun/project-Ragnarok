@@ -34,17 +34,15 @@ from backend.app.physical_risk_uplift import (
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 from backend.pypsa.results.outage_mc import build_outage_mc
+from backend.tests import _fake_climada
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
 
 @pytest.fixture(autouse=True)
-def _stub_engine_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the deterministic stub engine (a local .climada-env would route runs
-    to real CLIMADA) and keep the store's persistence out of backend/data
-    (freshly constructed ``PhysicalRiskStore()`` instances resolve the
-    module-level ``DATA_DIR``)."""
-    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "0")
+def _fake_climada_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs answer from the fake worker; the store writes to a temp dir."""
+    _fake_climada.install(monkeypatch)
     monkeypatch.setattr(physical_risk_store, "DATA_DIR", tmp_path / "physical_risk")
 
 
@@ -57,13 +55,11 @@ def _make_store_with_done_run(
     asset_value: float = 1_000_000.0,
     perils: list[str] | None = None,
 ) -> tuple[PhysicalRiskStore, str, str]:
-    """A real PhysicalRiskStore + real (deterministic) stub engine, end-to-end.
+    """A real PhysicalRiskStore with a fake CLIMADA worker, end-to-end.
 
     Submits and polls a real ``kind="physical"`` run to completion through the
-    public store API (no reach-into-internals) — the stub engine
-    (backend/app/physical_risk/engine.py) is randomness-free, so with a single
-    asset the resulting EAI is exactly ``value * peril_factor`` (the
-    ``_asset_eai`` index-based spread is 1.0 at index 0).
+    public store API (no reach-into-internals); the resulting EAI is
+    ``value * FACTOR[peril]``.
 
     Returns (store, session_id, run_id).
     """
@@ -78,16 +74,13 @@ def _make_store_with_done_run(
     assert run is not None
     run_id = run.id
 
-    done = store.poll_run(run_id, session_id=session_id)
-    assert done is not None and done.status == "done", done
+    done = _fake_climada.wait(store, session_id, run_id)
+    assert done.status == "done", done
     return store, session_id, run_id
 
 
-# Peril EAI factors from the deterministic stub engine (engine.py::_PERIL_FACTOR),
-# duplicated here (not imported) so this test also catches an accidental factor
-# change upstream by asserting the exact expected ratio.
-_TC_FACTOR = 0.0120
-_RF_FACTOR = 0.0085
+_TC_FACTOR = _fake_climada.FACTOR["tropical_cyclone"]
+_RF_FACTOR = _fake_climada.FACTOR["river_flood"]
 
 
 def test_compute_uplift_matches_eai_over_value() -> None:
@@ -95,7 +88,7 @@ def test_compute_uplift_matches_eai_over_value() -> None:
         asset_name="g0", asset_value=1_000_000.0, perils=["tropical_cyclone"],
     )
     uplift, note = compute_for_rate_uplift(store, session_id)
-    assert uplift == pytest.approx({"g0": _TC_FACTOR})  # eai = value * factor (index-0 spread = 1.0)
+    assert uplift == pytest.approx({"g0": _TC_FACTOR})  # eai = value * factor
     assert session_id in note
     assert "tropical_cyclone" in note
 
@@ -109,8 +102,7 @@ def test_compute_uplift_sums_across_perils() -> None:
 
 
 def test_compute_uplift_is_capped() -> None:
-    """A fake store (not the real engine, whose stub factors are all << the
-    cap) exercises the cap path directly with an eai/value far above 0.5."""
+    """A fake store (the fake worker's factors are all << the cap) exercises the cap path directly with an eai/value far above 0.5."""
 
     class _FakeAsset:
         def __init__(self, id_: str, name: str, value: float) -> None:
@@ -185,8 +177,8 @@ def _run_physical_to_done(store: PhysicalRiskStore, portfolio: Portfolio) -> Non
     store.create_session(portfolio)
     run = store.submit_run(portfolio.sessionId, "physical", ["tropical_cyclone"], Scenario())
     assert run is not None
-    done = store.poll_run(run.id, session_id=portfolio.sessionId)
-    assert done is not None and done.status == "done", done
+    done = _fake_climada.wait(store, portfolio.sessionId, run.id)
+    assert done.status == "done", done
 
 
 def test_storage_asset_sharing_generator_name_does_not_contribute() -> None:
@@ -203,8 +195,6 @@ def test_storage_asset_sharing_generator_name_does_not_contribute() -> None:
     _run_physical_to_done(store, portfolio)
 
     uplift, _note = compute_for_rate_uplift(store, portfolio.sessionId)
-    # Exactly the GENERATOR's damage ratio (index-0 spread = 1.0): the storage
-    # asset at index 1 would have yielded factor * 1.05 had it overwritten it.
     assert uplift == pytest.approx({"g0": _TC_FACTOR})
 
 
@@ -445,35 +435,32 @@ def test_uplift_clips_total_for_at_max() -> None:
     assert empirical_for == pytest.approx(0.95, abs=0.02)
 
 
-def test_uplift_note_says_stub_when_the_stub_engine_fed_it() -> None:
-    """WA10: a stub-sourced uplift must be labelled so in the provenance note."""
-    store, session_id, _run_id = _make_store_with_done_run(
-        asset_name="g0", asset_value=1_000_000.0, perils=["tropical_cyclone"],
-    )
+def test_uplift_names_the_perils_not_modelled(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_climada.install(monkeypatch, failing=("river_flood",))
+    store, session_id, _run_id = _make_store_with_done_run(perils=["tropical_cyclone", "river_flood"])
     uplift, note = compute_for_rate_uplift(store, session_id)
-    assert uplift
-    assert "STUB" in note
+    assert uplift == pytest.approx({"g0": _TC_FACTOR})
+    assert "perils [tropical_cyclone]" in note
+    assert "Not modelled, so not in the uplift: [river_flood]" in note
 
 
-def test_stub_physical_scenario_scales_and_default_is_unchanged() -> None:
-    """WA10: the stub honours rcp/horizon, relative to the default scenario."""
-    from backend.app.physical_risk import engine
-    from backend.app.physical_risk.entities import Scenario
-
-    portfolio = Portfolio(
-        assets=[PhysicalRiskAsset(name="g0", kind="generator", lat=1.0, lon=1.0, value=1_000_000.0)]
-    )
-    base = engine.run_physical(portfolio, ["tropical_cyclone"], Scenario())
-    assert base.detail is not None and engine.is_stub_detail(base.detail)
-    assert base.perils[0].aaiAgg == pytest.approx(_TC_FACTOR * 1_000_000.0, rel=1e-9)
-
-    hot = engine.run_physical(portfolio, ["tropical_cyclone"], Scenario(rcp="rcp85", horizon=2100))
-    cool = engine.run_physical(portfolio, ["tropical_cyclone"], Scenario(rcp="rcp26", horizon=2030))
-    assert hot.perils[0].aaiAgg > base.perils[0].aaiAgg > cool.perils[0].aaiAgg
-    # Analytical check: severity = (1+k*8.5/8.5*1) / (1+k*4.5/8.5*(25/75)), k = 0.6.
-    expected = (1.0 + 0.6) / (1.0 + 0.6 * (4.5 / 8.5) * (25.0 / 75.0))
-    assert hot.perils[0].aaiAgg / base.perils[0].aaiAgg == pytest.approx(expected, rel=1e-6)
-    # An id with no digits behaves like the default scenario.
-    assert engine.run_physical(portfolio, ["tropical_cyclone"], Scenario(rcp="custom")).perils[
-        0
-    ].aaiAgg == pytest.approx(base.perils[0].aaiAgg)
+def test_failed_run_gives_no_uplift_and_says_why(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run CLIMADA could not do is missing damage: no uplift, and the note has the reason."""
+    _fake_climada.install(monkeypatch, failing=("tropical_cyclone",))
+    store = PhysicalRiskStore()
+    portfolio = Portfolio(assets=[PhysicalRiskAsset(name="g0", lat=1.0, lon=1.0, value=1e6)])
+    store.create_session(portfolio)
+    run = store.submit_run(portfolio.sessionId, "physical", ["tropical_cyclone"], Scenario())
+    assert run is not None
+    assert _fake_climada.wait(store, portfolio.sessionId, run.id).status == "error"
+    monkeypatch.setattr(physical_risk_store, "store", store)
+    cfg: dict[str, Any] = {
+        "enabled": True,
+        "physicalRiskUplift": True,
+        "physicalRiskSessionId": portfolio.sessionId,
+        "forRateUplift": {"g0": 0.3},  # left over from an earlier submission
+    }
+    apply_physical_risk_uplift({"outageMcConfig": cfg})
+    assert "forRateUplift" not in cfg
+    assert "no uplift applied" in cfg["forRateUpliftNote"]
+    assert "hazard file missing" in cfg["forRateUpliftNote"]

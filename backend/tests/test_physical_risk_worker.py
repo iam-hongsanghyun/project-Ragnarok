@@ -4,15 +4,17 @@ A FAKE worker (a shim ``<env>/bin/python`` that execs a tiny script reading
 ``request.json`` and writing a canned ``result.json``) stands in for the real
 CLIMADA env, so these tests exercise the full subprocess seam of
 ``backend/app/physical_risk/worker.py``: snake_case request translation,
-camelCase result parsing, the timeout fallback, and the silent stub when no
-worker env exists.
+camelCase result parsing, and the error a timeout, a failure or a missing env
+ends with.
 """
 from __future__ import annotations
 
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -314,8 +316,7 @@ def test_partial_worker_result_keeps_failed_peril_detail(
 ) -> None:
     """An overall-'partial' worker run (some perils ok, some failed) must not
     silently zero the failed perils: the failure reason lands on the failed
-    block's ``detail`` (so its zero reads as "not modeled", not "modeled as
-    zero") and the output-level detail names the failed peril, appended to the
+    block's ``detail``, its ``aaiAgg`` is None, and the output-level detail names the failed peril, appended to the
     worker's own detail rather than overwriting it."""
     _install_fake_worker(tmp_path, monkeypatch, _PARTIAL_WORKER)
     pf = _portfolio()
@@ -332,8 +333,8 @@ def test_partial_worker_result_keeps_failed_peril_detail(
     assert ok_block.aaiAgg == 123.45
     assert [p.assetId for p in ok_block.perAsset] == [a.id for a in pf.assets]
 
-    # The failed peril keeps its zeroed numbers but is FLAGGED, not silent.
-    assert failed_block.aaiAgg == 0.0
+    # The failed peril is kept without numbers, and says why.
+    assert failed_block.aaiAgg is None and not failed_block.modelled
     assert failed_block.perAsset == []
     assert failed_block.freqCurve.returnPeriods == []
     assert failed_block.detail is not None
@@ -345,63 +346,122 @@ def test_partial_worker_result_keeps_failed_peril_detail(
     assert "river_flood" in result.detail
 
 
-def test_timeout_falls_back_to_stub_with_note(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_timeout_fails_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_fake_worker(tmp_path, monkeypatch, _SLEEPY_WORKER)
     monkeypatch.setenv("RAGNAROK_CLIMADA_TIMEOUT", "1")
-    pf = _portfolio()
-    result = engine.run_kind("physical", pf, ["tropical_cyclone"], _SCENARIO, {})
-
-    assert isinstance(result, PhysicalRunOutput)
-    stub = engine._run_engine(pf, ["tropical_cyclone"], _SCENARIO)
-    assert result.perils[0].aaiAgg == stub.perils[0].aaiAgg  # the stub numbers
-    assert result.detail is not None
-    assert "Worker fallback" in result.detail
-    assert "timed out" in result.detail
+    with pytest.raises(pr_worker.WorkerError, match="timed out after 1s"):
+        engine.run_kind("physical", _portfolio(), ["tropical_cyclone"], _SCENARIO, {})
 
 
-def test_worker_error_status_falls_back_to_stub_with_reason(
+def test_worker_error_status_fails_the_run_with_its_reason(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _install_fake_worker(tmp_path, monkeypatch, _FAILING_WORKER)
-    pf = _portfolio()
-    result = engine.run_kind("physical", pf, ["tropical_cyclone"], _SCENARIO, {})
-
-    assert isinstance(result, PhysicalRunOutput)
-    stub = engine._run_engine(pf, ["tropical_cyclone"], _SCENARIO)
-    assert result.perils[0].aaiAgg == stub.perils[0].aaiAgg
-    assert result.detail is not None and "boom" in result.detail
+    with pytest.raises(pr_worker.WorkerError, match="boom"):
+        engine.run_kind("physical", _portfolio(), ["tropical_cyclone"], _SCENARIO, {})
 
 
-def test_missing_env_in_auto_mode_serves_stub_silently(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_every_peril_failing_carries_each_reason() -> None:
+    body = {
+        "status": "error",
+        "detail": None,
+        "results": [
+            {"peril": "hail", "status": "engine_not_ready", "detail": "not implemented"},
+            {"peril": "wildfire", "status": "error", "detail": "no data"},
+        ],
+    }
+    with pytest.raises(pr_worker.WorkerError, match="hail: not implemented; wildfire: no data"):
+        pr_worker.parse_result("physical", body, _portfolio())
+
+
+@pytest.mark.parametrize(
+    ("kind", "body"),
+    [
+        ("physical", {"status": "ok", "results": []}),
+        ("physical", {"status": "ok", "results": [{"peril": "hail", "status": "ok", "per_asset": []}]}),
+        ("uncertainty", {"status": "ok"}),
+        ("cost-benefit", {"status": "ok"}),
+        ("calibration", {"status": "ok", "initial": 74.7}),
+        ("forecast", {"status": "ok", "n_tracks": 3}),
+    ],
+)
+def test_missing_number_is_a_failure_not_a_zero(kind: str, body: dict) -> None:
+    with pytest.raises(pr_worker.WorkerError):
+        pr_worker.parse_result(kind, body, _portfolio())
+
+
+@pytest.mark.parametrize("gate", ["auto", "1"])
+def test_missing_env_is_refused_with_the_install_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gate: str
 ) -> None:
     monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER_ENV", str(tmp_path / "nonexistent"))
-    monkeypatch.delenv("RAGNAROK_CLIMADA_WORKER", raising=False)  # default: auto
-    pf = _portfolio()
-    result = engine.run_kind("physical", pf, ["tropical_cyclone"], _SCENARIO, {})
-
-    assert isinstance(result, PhysicalRunOutput)
-    # No fallback reason (no worker was expected) — but the stub is still flagged.
-    assert result.detail is not None and "Worker fallback" not in result.detail
-    assert engine.is_stub_detail(result.detail)
-    assert not pr_worker.available()
-    stub = engine._run_engine(pf, ["tropical_cyclone"], _SCENARIO)
-    assert result.perils[0].aaiAgg == stub.perils[0].aaiAgg
+    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", gate)
+    with pytest.raises(pr_worker.WorkerError, match="CLIMADA is not installed.*setup_climada_worker"):
+        engine.run_kind("physical", _portfolio(), ["tropical_cyclone"], _SCENARIO, {})
 
 
-def test_missing_env_when_forced_notes_the_fallback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER_ENV", str(tmp_path / "nonexistent"))
-    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "1")
-    result = engine.run_kind("physical", _portfolio(), ["tropical_cyclone"], _SCENARIO, {})
+def test_gate_off_refuses_even_with_an_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_fake_worker(tmp_path, monkeypatch, _ECHO_WORKER)
+    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "0")
+    with pytest.raises(pr_worker.WorkerError, match="turned off"):
+        engine.run_kind("physical", _portfolio(), ["tropical_cyclone"], _SCENARIO, {})
 
-    assert isinstance(result, PhysicalRunOutput)
-    assert result.detail is not None
-    assert "Worker fallback" in result.detail
-    assert "no worker env" in result.detail
+
+# ── forecast feed (the worker module itself, with fake CLIMADA modules) ────────
+
+
+def _forecast(monkeypatch: pytest.MonkeyPatch, fetch: Callable[[], None]) -> dict:
+    """``compute_forecast`` with CLIMADA replaced by empty modules and ``fetch`` as the feed."""
+    from backend.physical_risk_worker import forecast
+
+    class _Feed:
+        data: list = []
+
+        def fetch_ecmwf(self) -> None:
+            fetch()
+
+    for name in (
+        "climada",
+        "climada.engine",
+        "climada.entity",
+        "climada.entity.impact_funcs",
+        "climada.entity.impact_funcs.trop_cyclone",
+        "climada.hazard",
+        "climada_petals",
+        "physical_risk_worker",
+        "physical_risk_worker.physical",
+    ):
+        monkeypatch.setitem(sys.modules, name, MagicMock())
+    monkeypatch.setitem(sys.modules, "climada_petals.hazard", MagicMock(TCForecast=_Feed))
+    return forecast.compute_forecast({"assets": [{"id": "a", "lat": 1.0, "lon": 2.0}]})
+
+
+def test_forecast_without_published_tracks_is_no_forecast(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_files() -> None:
+        raise FileNotFoundError("No tracks found at ftp://x/20261217000000")
+
+    body = _forecast(monkeypatch, no_files)
+    assert set(body) == {"status", "detail"} and body["status"] == "error"
+    assert body["detail"].startswith("No forecast available now")
+
+
+def test_forecast_names_the_connection_error_climada_hides(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refused() -> None:
+        try:
+            raise TimeoutError("timed out")
+        finally:
+            raise UnboundLocalError("cannot access local variable 'con'")
+
+    body = _forecast(monkeypatch, refused)
+    assert body["status"] == "error"
+    assert "TimeoutError: timed out" in body["detail"]
+    assert "con'" not in body["detail"]
+
+
+def test_forecast_with_no_active_storm_stays_its_own_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = _forecast(monkeypatch, lambda: None)
+    assert body["status"] == "ok" and body["n_tracks"] == 0
+    assert "No active TC tracks" in body["detail"]
 
 
 def test_worker_python_resolves_windows_layout(

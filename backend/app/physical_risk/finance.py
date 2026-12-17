@@ -102,6 +102,10 @@ class FinanceResult(BaseModel):
     portfolioBreakdown: dict[str, Any] = Field(default_factory=dict)
     portfolio: FinanceAssessment
     perAsset: list[AssetFinance] = Field(default_factory=list)
+    perilsNotModelled: list[str] = Field(
+        default_factory=list,
+        description="Perils of the run CLIMADA failed on: their damage is not in these figures.",
+    )
     detail: str | None = None
 
 
@@ -551,9 +555,11 @@ def resolve_rating_method(
 
 
 def per_asset_aai(run_output: PhysicalRunOutput) -> dict[str, float]:
-    """Sum each asset's expected annual impact across all perils in a physical run."""
+    """Sum each asset's expected annual impact across the modelled perils of a run."""
     loss: dict[str, float] = {}
     for block in run_output.perils:
+        if not block.modelled:
+            continue
         for pa in block.perAsset:
             loss[pa.assetId] = loss.get(pa.assetId, 0.0) + float(pa.eai or 0.0)
     return loss
@@ -616,14 +622,27 @@ def compute_finance(
     eff_ref = {**ref, "rating_dscr_thresholds": primary["thresholds"]}
     portfolio_result = methods_compared[0].scenario
 
+    not_modelled = [b.peril for b in run_output.perils if not b.modelled]
+    not_in_run = [a.name for a in portfolio.assets if a.id not in aai]
+    missing = ""
+    if not_modelled:
+        missing += f" Not modelled, so their damage is missing here: {', '.join(not_modelled)}."
+    if not_in_run:
+        missing += (
+            f" No physical result for: {', '.join(not_in_run)}; run the physical analysis again "
+            "to include them."
+        )
+
     per_asset: list[AssetFinance] = []
     for a in portfolio.assets:
+        if a.id not in aai:
+            continue  # its damage is unknown: named in the detail, not assessed as zero
         if a.financialProfile is None:
             continue  # only assets with their own profile get a per-asset CRP (primary method)
         a_profile = resolve_profile(a.financialProfile, port_ep, ref)
         # Per-asset carbon is not split out of the portfolio total yet -> 0 here.
         a_pair = ebitda_pair(
-            a.financialProfile, port_ep, a_profile, aai.get(a.id, 0.0), 0.0, channels_ref
+            a.financialProfile, port_ep, a_profile, aai[a.id], 0.0, channels_ref
         )
         res = assess_ebitda(a_profile, a_pair.baseline, a_pair.stressed, eff_ref)
         per_asset.append(
@@ -649,5 +668,7 @@ def compute_finance(
         detail=(
             f"Climate risk premium {portfolio_result.crpBps:+.0f} bps "
             f"({portfolio_result.baseline.rating} to {portfolio_result.stressed.rating})"
+            + (f".{missing}" if missing else "")
         ),
+        perilsNotModelled=not_modelled,
     )

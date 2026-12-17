@@ -15,6 +15,7 @@ import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import React from 'react';
 import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
 import { FreqCurveChart } from '../../features/physicalRisk/FreqCurveChart';
+import { isModelled, notModelledReason } from 'lib/physicalRisk/runStatus';
 import { Libraries, PhysicalRunResult, Portfolio, Run, Scenario } from 'lib/physicalRisk/types';
 
 const RCP_OPTIONS = [
@@ -34,6 +35,19 @@ interface Props {
 
 function PerilResultCard({ result, currencySymbol }: { result: PhysicalRunResult; currencySymbol: string }) {
   const money = (v: number) => `${currencySymbol}${Math.round(v).toLocaleString()}`;
+  if (result.aaiAgg == null) {
+    return (
+      <div className="chart-card chart-card-wide">
+        <div className="chart-card-header">
+          <div>
+            <h3>{result.peril.replace(/_/g, ' ')}</h3>
+            <p>Not modelled. The damage is unknown, not zero.</p>
+          </div>
+        </div>
+        <p className="sg-error-text">{notModelledReason(result)}</p>
+      </div>
+    );
+  }
   return (
     <div className="chart-card chart-card-wide">
       <div className="chart-card-header">
@@ -138,6 +152,9 @@ export function ResultsSection({ portfolio, libraries, run, submitting, onRun }:
 
       {run?.status === 'error' && <p className="sg-error-text">{run.error ?? 'Run failed'}</p>}
 
+      {run?.status === 'done' && run.result && run.result.perils.length > 0 && run.result.perils.every(isModelled) && run.result.detail && (
+        <p className="sg-setting-hint">{run.result.detail}</p>
+      )}
       {run?.status === 'done' && run.result && run.result.perils.length > 0 && (
         <div className="analytics-grid">
           {run.result.perils.map((result) => (

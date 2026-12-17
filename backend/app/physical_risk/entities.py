@@ -2,7 +2,7 @@
 
 Ported and trimmed from climaterisk ``core/entities.py`` + ``core/enums.py`` and
 ``engines/base.py``. Field names follow the SHARED CONTRACT so the frontend, this
-backend, and the eventual real CLIMADA worker all line up. The ``Portfolio`` is
+backend, and the CLIMADA worker all line up. The ``Portfolio`` is
 the canonical session document — the frontend persists only a ``sessionId`` and
 syncs the whole document back via PUT.
 """
@@ -12,7 +12,7 @@ import uuid
 from enum import StrEnum
 from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 def _new_id() -> str:
@@ -227,16 +227,31 @@ class PhysicalRunResult(BaseModel):
 
     peril: str
     perAsset: list[AssetImpact] = Field(default_factory=list)
-    aaiAgg: float = Field(default=0.0, description="Average annual impact over the portfolio.")
+    aaiAgg: float | None = Field(
+        default=0.0,
+        description="Average annual impact over the portfolio. None when the peril was not modelled.",
+    )
     freqCurve: FreqCurve = Field(default_factory=FreqCurve)
     deltaPct: float | None = Field(
         default=None, description="(future - present) / present, in %, vs the present-day baseline."
     )
     detail: str | None = Field(
         default=None,
-        description="Per-peril engine note — set when this peril FAILED on the worker, so its "
-        "zeroed losses read as 'not modeled' rather than 'modeled as zero'. None for a clean block.",
+        description="Set (``failed: <reason>``) when this peril was NOT MODELLED: its damage is "
+        "unknown, not zero, and it carries no numbers. None for a clean block.",
     )
+
+    @property
+    def modelled(self) -> bool:
+        """False when CLIMADA failed on this peril."""
+        return not (self.detail or "").startswith("failed: ")
+
+    @model_validator(mode="after")
+    def _no_numbers_when_failed(self) -> PhysicalRunResult:
+        """Runs saved before 2026-12-17 hold a failed peril as 0; read it as None."""
+        if not self.modelled:
+            self.aaiAgg = None
+        return self
 
 
 class PhysicalRunOutput(BaseModel):
@@ -247,7 +262,7 @@ class PhysicalRunOutput(BaseModel):
     perils: list[PhysicalRunResult] = Field(default_factory=list)
     detail: str | None = Field(
         default=None,
-        description="Engine note: the stub marker (or the worker-fallback reason); None only for a real worker run.",
+        description="Engine note; names the perils that were not modelled.",
     )
 
 
@@ -259,8 +274,8 @@ class Scenario(BaseModel):
 
 
 # ── worker-gated run kinds (request params + result shapes) ───────────────────
-# Field names mirror climaterisk ``engines/base.py`` (camelCased) so the real CLIMADA
-# worker slots in later without an API change. Multi-peril outputs wrap the upstream
+# Field names mirror climaterisk ``engines/base.py`` (camelCased) as the CLIMADA worker
+# returns them. Multi-peril outputs wrap the upstream
 # single-peril result in a ``perils`` list, matching PhysicalRunOutput's layout.
 
 

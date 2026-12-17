@@ -1,8 +1,8 @@
 """Tests for the extended physical-risk capability (climaterisk feature port).
 
 Covers: the vendored libraries endpoint, the REAL transition (NGFS carbon cost) and
-finance (climate-risk-premium) math, every worker-gated run kind against the
-deterministic stub engine, portfolio scenario-config round-trips (with Phase-0
+finance (climate-risk-premium) math, every run kind with a fake CLIMADA
+worker, runs CLIMADA cannot do, portfolio scenario-config round-trips (with Phase-0
 back-compat), and the JSON report bundle.
 
 Hand-computed anchors use the vendored ``ngfs_carbon_prices.json`` (current_policies:
@@ -20,24 +20,24 @@ from fastapi.testclient import TestClient
 from backend.app import session_store
 from backend.app.main import app
 from backend.app.physical_risk import store as physical_risk_store
+from backend.tests import _fake_climada
 
 client = TestClient(app)
 
-# Stub-engine expectations for the seeded 2-asset portfolio (see _load_model):
+# Fake-worker expectations for the seeded 2-asset portfolio (see _load_model):
 #   gasCC   value = capital_cost * p_nom = 800 * 400   = 320_000
 #   battery value = default_value_per_mw * p_nom = 1e6 * 100 = 100_000_000
-# Tropical-cyclone EAI (factor 0.012, index spread 1.00 / 1.05):
-#   gasCC 3_840.0, battery 1_260_000.0 -> aggregate 1_263_840.0
+# Tropical-cyclone EAI (factor 0.012):
+#   gasCC 3_840.0, battery 1_200_000.0 -> aggregate 1_203_840.0
 _TC_AAI_GAS = 3_840.0
-_TC_AAI_BATTERY = 1_260_000.0
+_TC_AAI_BATTERY = 1_200_000.0
 _TC_AAI_TOTAL = _TC_AAI_GAS + _TC_AAI_BATTERY
 
 
 @pytest.fixture(autouse=True)
-def _stub_engine_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force the deterministic stub engine (a local .climada-env would route runs
-    to real CLIMADA) and keep the store's persistence out of backend/data."""
-    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "0")
+def _fake_climada_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Runs answer from the fake worker; the store writes to a temp dir."""
+    _fake_climada.install(monkeypatch)
     monkeypatch.setattr(physical_risk_store, "DATA_DIR", tmp_path / "physical_risk")
 
 
@@ -79,16 +79,21 @@ def _seed() -> str:
 
 
 def _run_to_done(sid: str, body: dict) -> dict:
-    """Submit a run and poll it once (submit grace-joins the near-instant stub,
-    so a stub run is already done by the first poll)."""
+    """Submit a run that must finish, and return it as the API gives it."""
+    done = _run(sid, body)
+    assert done["status"] == "done", done
+    return done
+
+
+def _run(sid: str, body: dict) -> dict:
+    """Submit a run, wait until it is done or failed, and return it."""
     submit = client.post(f"/api/physical-risk/session/{sid}/run", json=body)
     assert submit.status_code == 200, submit.text
     rid = submit.json()["id"]
+    _fake_climada.wait(physical_risk_store.store, sid, rid)
     poll = client.get(f"/api/physical-risk/session/{sid}/run/{rid}")
     assert poll.status_code == 200, poll.text
-    done = poll.json()
-    assert done["status"] == "done", done
-    return done
+    return poll.json()
 
 
 # ── libraries ──────────────────────────────────────────────────────────────────
@@ -316,7 +321,7 @@ def test_finance_generic_hand_computed(_session_dir: Path) -> None:
     # WACC = 0.7 * 0.045 + 0.3 * 0.12 = 0.0675
     assert baseline["wacc"] == pytest.approx(0.0675)
 
-    # Stressed EBITDA = 200_000 - 1_263_840 < 0 -> DSCR < 0 -> D -> 5000 bps.
+    # Stressed EBITDA = 200_000 - 1_203_840 < 0 -> DSCR < 0 -> D -> 5000 bps.
     stressed = fin["portfolio"]["stressed"]
     assert stressed["rating"] == "D"
     assert fin["portfolio"]["annualClimateLoss"] == pytest.approx(_TC_AAI_TOTAL)
@@ -374,30 +379,24 @@ def test_finance_requires_profile_and_finished_physical_run(_session_dir: Path) 
     assert res.status_code == 404
 
 
-# ── worker-gated run kinds (stub results, faithful shapes) ─────────────────────
+# ── run kinds (fake worker results) ────────────────────────────────────────────
 
 
-def test_uncertainty_run_bands_per_peril(_session_dir: Path) -> None:
+def test_uncertainty_run_band(_session_dir: Path) -> None:
     sid = _seed()
     done = _run_to_done(
         sid,
-        {"kind": "uncertainty", "perils": ["tropical_cyclone", "river_flood"], "nSamples": 25},
+        {"kind": "uncertainty", "perils": ["tropical_cyclone"], "nSamples": 25},
     )
     assert done["kind"] == "uncertainty"
     out = done["result"]
     assert out["kind"] == "uncertainty"
     assert out["status"] == "ok"
     assert out["nSamples"] == 25
-    assert len(out["perils"]) == 2
-    for band in out["perils"]:
-        assert band["aaiP5"] <= band["aaiP50"] <= band["aaiP95"]
-        assert band["aaiP5"] == pytest.approx(0.8 * band["aaiMean"], rel=1e-6)
-        assert band["aaiP95"] == pytest.approx(1.4 * band["aaiMean"], rel=1e-6)
-        assert len(band["distribution"]) == 25
-        assert band["distribution"][0] == pytest.approx(band["aaiP5"])
-        assert band["distribution"][-1] == pytest.approx(band["aaiP95"])
-        assert band["sensitivity"] and band["sensitivityMethod"] == "sobol"
-        assert band["presentAai"] is not None
+    (band,) = out["perils"]
+    assert band["aaiP5"] == pytest.approx(0.8 * _TC_AAI_TOTAL)
+    assert band["aaiP50"] == pytest.approx(_TC_AAI_TOTAL)
+    assert band["aaiP95"] == pytest.approx(1.4 * _TC_AAI_TOTAL)
 
 
 def test_cost_benefit_run_with_default_measures(_session_dir: Path) -> None:
@@ -410,7 +409,6 @@ def test_cost_benefit_run_with_default_measures(_session_dir: Path) -> None:
     assert len(out["measures"]) == 4  # the default measure set
     for m in out["measures"]:
         assert m["cost"] > 0
-        assert 0 <= m["benefit"] <= out["totClimateRisk"]
         assert m["benefitCostRatio"] == pytest.approx(m["benefit"] / m["cost"], rel=1e-2)
 
 
@@ -430,7 +428,7 @@ def test_cost_benefit_run_with_explicit_measures(_session_dir: Path) -> None:
     assert len(out["measures"]) == 1
     m = out["measures"][0]
     assert m["name"] == "Sea wall"
-    assert m["benefit"] == pytest.approx(0.5 * out["totClimateRisk"], abs=0.02)
+    assert m["benefit"] == pytest.approx(2_000.0)
 
 
 def test_supply_chain_run_sector_table(_session_dir: Path) -> None:
@@ -453,22 +451,18 @@ def test_calibration_run_shape(_session_dir: Path) -> None:
     assert out["kind"] == "calibration"
     assert out["param"] == "v_half"
     assert out["initial"] == pytest.approx(74.7)
-    # Synthetic observed loss = 90% of modelled -> calibrated v_half moves up.
-    assert out["calibrated"] > out["initial"]
+    assert out["calibrated"] == pytest.approx(78.7)
     assert out["observedAnnualLoss"] == pytest.approx(0.9 * _TC_AAI_TOTAL, rel=1e-3)
 
 
-def test_forecast_run_series_and_per_asset(_session_dir: Path) -> None:
+def test_forecast_run_per_asset(_session_dir: Path) -> None:
     sid = _seed()
     done = _run_to_done(sid, {"kind": "forecast"})
     out = done["result"]
     assert out["kind"] == "forecast"
     assert out["nTracks"] > 0
     assert len(out["perAsset"]) == 2  # every asset covered
-    assert out["totalImpact"] == pytest.approx(0.5 * _TC_AAI_TOTAL, rel=1e-3)
-    assert len(out["series"]) == 5
-    assert sum(p["value"] for p in out["series"]) == pytest.approx(out["totalImpact"], abs=0.1)
-    assert all(p["label"] for p in out["series"])
+    assert out["totalImpact"] == pytest.approx(_TC_AAI_TOTAL)
 
 
 def test_unknown_run_kind_is_400(_session_dir: Path) -> None:
@@ -508,6 +502,7 @@ def test_report_bundles_latest_results_per_kind(_session_dir: Path) -> None:
     assert results["physical"] is not None and results["physical"]["kind"] == "physical"
     assert results["forecast"] is not None and results["forecast"]["kind"] == "forecast"
     assert results["uncertainty"] is None  # never run in this session
+    assert rep["errors"] == {} and rep["financeDetail"] is None
 
     # Transition recomputed synchronously under the portfolio's NGFS scenario.
     assert rep["transition"]["scenario"] == "net_zero_2050"
@@ -522,3 +517,67 @@ def test_report_bundles_latest_results_per_kind(_session_dir: Path) -> None:
 def test_report_unknown_session_is_404(_session_dir: Path) -> None:
     resp = client.get("/api/physical-risk/session/does-not-exist/report")
     assert resp.status_code == 404
+
+
+# ── runs CLIMADA cannot do ─────────────────────────────────────────────────────
+
+
+@pytest.fixture()
+def _no_climada(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's own worker module again, with no environment installed."""
+    monkeypatch.undo()
+    monkeypatch.setattr(physical_risk_store, "DATA_DIR", tmp_path / "physical_risk")
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
+    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", "auto")
+    monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER_ENV", str(tmp_path / "none"))
+
+
+@pytest.mark.parametrize(
+    "kind", ["physical", "uncertainty", "cost-benefit", "supply-chain", "calibration", "forecast"]
+)
+def test_run_without_climada_is_an_error_with_the_reason(_no_climada: None, kind: str) -> None:
+    run = _run(_seed(), {"kind": kind, "perils": ["tropical_cyclone"]})
+    assert run["status"] == "error"
+    assert run["result"] is None
+    assert "CLIMADA is not installed" in run["error"]
+    assert "setup_climada_worker.ps1" in run["error"]
+
+
+def test_finance_and_report_say_why_the_physical_run_is_missing(_no_climada: None) -> None:
+    sid = _seed()
+    _set_profile(sid, {"capex": 1_000_000.0, "annualEbitda": 200_000.0})
+    run = _run(sid, {"perils": ["tropical_cyclone"]})
+    res = client.post(f"/api/physical-risk/session/{sid}/finance", json={"runId": run["id"]})
+    assert res.status_code == 400
+    assert "CLIMADA is not installed" in res.json()["detail"]
+
+    rep = client.get(f"/api/physical-risk/session/{sid}/report").json()
+    assert rep["results"]["physical"] is None
+    assert "CLIMADA is not installed" in rep["errors"]["physical"]
+    assert rep["finance"] is None and "CLIMADA is not installed" in rep["financeDetail"]
+
+
+def test_finance_names_what_is_not_in_the_run(
+    _session_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed peril and an asset added after the run are named, never counted as zero."""
+    _fake_climada.install(monkeypatch, failing=("river_flood",))
+    sid = _seed()
+    _set_profile(sid, {"capex": 1_000_000.0, "annualEbitda": 200_000.0})
+    run = _run_to_done(sid, {"perils": ["tropical_cyclone", "river_flood"]})
+    failed = run["result"]["perils"][1]
+    assert failed["aaiAgg"] is None and failed["perAsset"] == []
+    assert "hazard file missing" in failed["detail"]
+
+    pf = client.get(f"/api/physical-risk/session/{sid}").json()
+    late = {**pf["assets"][0], "id": "late", "name": "lateGT", "financialProfile": {"capex": 5.0}}
+    pf["assets"].append(late)
+    assert client.put(f"/api/physical-risk/session/{sid}", json=pf).status_code == 200
+
+    fin = client.post(
+        f"/api/physical-risk/session/{sid}/finance", json={"runId": run["id"]}
+    ).json()
+    assert fin["totalPhysicalAai"] == pytest.approx(_TC_AAI_TOTAL)
+    assert fin["perilsNotModelled"] == ["river_flood"]
+    assert "river_flood" in fin["detail"] and "lateGT" in fin["detail"]
+    assert fin["perAsset"] == []
