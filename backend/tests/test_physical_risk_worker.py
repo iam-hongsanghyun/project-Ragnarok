@@ -421,6 +421,10 @@ def test_worker_python_resolves_windows_layout(
     assert pr_worker.worker_python() == env_dir / "python.exe"
     assert pr_worker.available()
 
+    # Its DLLs are on the worker's PATH, as after ``conda activate``.
+    (env_dir / "Library" / "bin").mkdir(parents=True)
+    assert str(env_dir / "Library" / "bin") in pr_worker._worker_env()["PATH"].split(os.pathsep)
+
     # POSIX layout takes precedence when present.
     (env_dir / "bin").mkdir()
     (env_dir / "bin" / "python").write_text("")

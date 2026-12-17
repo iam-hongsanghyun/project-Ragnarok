@@ -29,6 +29,8 @@ dependencies:
   - pymrio
   - country_converter
   - progressbar2
+  # climada_petals TCForecast reads the live storm tracks with it (not declared by petals).
+  - lxml
   # To run the engine regression test (tests/test_physical_regression.py) in this env.
   - pytest>=8.0
   - pip

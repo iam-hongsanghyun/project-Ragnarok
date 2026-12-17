@@ -480,6 +480,11 @@ def _worker_env() -> dict[str, str]:
     """The worker subprocess environment (inherits ours; CLIMADA data vars injected)."""
     env = {**os.environ, "MPLBACKEND": "Agg", "PYTHONUNBUFFERED": "1"}
     env.setdefault("CLIMATERISK_HAZARD_DB", str(_DEFAULT_HAZARD_DB))
+    # A Windows conda env keeps its DLLs (ecCodes, GDAL) in Library/bin, which only
+    # ``conda activate`` puts on PATH; the worker is started without activating it.
+    dlls = env_dir() / "Library" / "bin"
+    if dlls.is_dir():
+        env["PATH"] = os.pathsep.join([str(env_dir()), str(dlls), env.get("PATH", "")])
     return env
 
 

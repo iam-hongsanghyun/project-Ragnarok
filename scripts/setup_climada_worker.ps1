@@ -36,6 +36,12 @@ if (-not $Solver) {
     exit 1
 }
 
+# The env needs conda-forge only. Leave Anaconda's own channels out of this process
+# (conda's settings stay as they are): conda otherwise stops until their terms are accepted.
+$CondaRc = Join-Path ([IO.Path]::GetTempPath()) "ragnarok-climada-condarc.yml"
+[IO.File]::WriteAllText($CondaRc, "channels:`n  - conda-forge`ndefault_channels: []`n")
+$env:CONDARC = $CondaRc
+
 $WorkerPython = Join-Path $EnvDir "python.exe"
 
 if (Test-Path $WorkerPython) {
