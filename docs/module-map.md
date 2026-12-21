@@ -399,7 +399,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `lib/dashboard` | `F/studies/results/logic/dashboard` |
 | `lib/data` | `F/model/importers/logic` |
 | `lib/forge` | `F/model/forge/logic`; `piecewise*.ts` to `F/model/piecewise/logic` |
-| `lib/physicalRisk` | `F/risk/physical_risk/logic` ; its `api.ts` to `F/risk/physical_risk/api.ts` |
+| `lib/physicalRisk` | `F/risk/physical_risk/logic`; its `api.ts` to `F/risk/physical_risk/api.ts` |
 | `lib/plugins` | `F/core/extensions/logic` |
 | `lib/reporting` | `F/studies/reporting/logic` |
 | `lib/results` | `F/studies/results/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
