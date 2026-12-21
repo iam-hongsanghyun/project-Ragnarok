@@ -13,6 +13,7 @@ from typing import Any
 
 from backend.mcp import server
 from backend.mcp.server import mcp
+from backend.mcp.tools.core import extensions as extensions_tools, journal as journal_tools, session as session_tools, settings as settings_tools
 from backend.mcp.tools.run import queue as queue_tools, store as store_tools
 
 
@@ -401,7 +402,7 @@ def test_tab_module_tools_are_registered_and_gated() -> None:
 # ── read-only tools return data ────────────────────────────────────────────────
 def test_readonly_tool_returns_data(monkeypatch) -> None:
     _install(monkeypatch)
-    out = asyncio.run(server.get_world_state())
+    out = asyncio.run(session_tools.get_world_state())
     assert out["buses"] == 3 and out["carriers"] == ["wind", "solar"]
 
 
@@ -519,12 +520,12 @@ def test_new_read_tools_pass_through(monkeypatch) -> None:
     fake = _install(monkeypatch, "manual")  # even under manual, reads never gate
     assert asyncio.run(server.validate_model())["ok"] is True
     assert asyncio.run(store_tools.get_run_series("run7", "generators-p"))["columns"] == ["gen1"]
-    assert asyncio.run(server.get_series_window("loads-p_set"))["columns"] == ["load1"]
-    assert asyncio.run(server.get_sheet_stats("generators"))["columns"]["p_nom"]["mean"] == 100.0
-    assert asyncio.run(server.get_journal(limit=10))["version"] == 3
-    assert asyncio.run(server.get_journal_diff(3))["id"] == 3
+    assert asyncio.run(session_tools.get_series_window("loads-p_set"))["columns"] == ["load1"]
+    assert asyncio.run(session_tools.get_sheet_stats("generators"))["columns"]["p_nom"]["mean"] == 100.0
+    assert asyncio.run(journal_tools.get_journal(limit=10))["version"] == 3
+    assert asyncio.run(journal_tools.get_journal_diff(3))["id"] == 3
     assert asyncio.run(server.get_master_meta())["years"] == [2030, 2040]
-    assert asyncio.run(server.run_plugin_analysis("p1"))["data"] == {}
+    assert asyncio.run(extensions_tools.run_plugin_analysis("p1"))["data"] == {}
     assert asyncio.run(server.optimize_procurement(prices=[1.0, 2.0], load_mw=50))["mix"] == {}
     for name in ("validate_case", "get_run_series", "get_series_window",
                  "get_sheet_stats", "get_journal", "get_master_meta",
@@ -679,10 +680,10 @@ def test_transform_series_set_requires_value(monkeypatch) -> None:
     # The endpoint defaults value=0.0, so a valueless op="set" would silently
     # zero the whole series. The tool must refuse instead.
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(server.transform_series(sheet="loads-p_set", op="set"))
+    out = asyncio.run(session_tools.transform_series(sheet="loads-p_set", op="set"))
     assert "error" in out
     assert not fake.called("transform_series")
-    ok = asyncio.run(server.transform_series(sheet="loads-p_set", op="set", value=0.85))
+    ok = asyncio.run(session_tools.transform_series(sheet="loads-p_set", op="set", value=0.85))
     assert ok["rows"] == 24
     call = next(c for c in fake.calls if c[0] == "transform_series")
     assert call[3]["value"] == 0.85
@@ -690,7 +691,7 @@ def test_transform_series_set_requires_value(monkeypatch) -> None:
 
 def test_transform_series_other_ops_unaffected(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(server.transform_series(sheet="loads-p_set", op="scale", factor=1.1))
+    asyncio.run(session_tools.transform_series(sheet="loads-p_set", op="scale", factor=1.1))
     call = next(c for c in fake.calls if c[0] == "transform_series")
     assert call[2] == "scale" and call[3]["factor"] == 1.1
 
@@ -797,8 +798,8 @@ def test_project_file_tools(monkeypatch, tmp_path) -> None:
     out = asyncio.run(server.build_project_file({"buses": [{"name": "b"}]}, dest=str(dest), app_state={"k": "v"}))
     assert out["status"] == "built" and dest.read_bytes().startswith(b"SQLite format 3")
     assert fake.calls[-1][1]["appState"] == {"k": "v"}
-    assert asyncio.run(server.get_app_state())["state"] == {"ragnarok:settings": "{}"}
-    asyncio.run(server.set_app_state({"ui:x": "1"}, confirm=True))
+    assert asyncio.run(settings_tools.get_app_state())["state"] == {"ragnarok:settings": "{}"}
+    asyncio.run(settings_tools.set_app_state({"ui:x": "1"}, confirm=True))
     assert fake.calls[-1] == ("set_app_state", {"ui:x": "1"}, False)
     guide = asyncio.run(server.describe_project_file())
     assert guide["markdown"].startswith("# Project file format") and "build_project_file" in guide["tools"]

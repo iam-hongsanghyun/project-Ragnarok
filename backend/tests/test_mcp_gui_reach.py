@@ -14,6 +14,7 @@ import zipfile
 from typing import Any
 
 from backend.mcp import server
+from backend.mcp.tools.core import extensions as extensions_tools, settings as settings_tools
 from backend.mcp.tools.run import queue as queue_tools
 
 
@@ -97,7 +98,7 @@ def test_load_example_gates_then_loads(monkeypatch) -> None:
 
 def test_secret_preview_never_echoes_the_value(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    out = asyncio.run(server.set_import_secret("entsoe_token", "SEKRET"))
+    out = asyncio.run(settings_tools.set_import_secret("entsoe_token", "SEKRET"))
     assert out["status"] == "preview" and "SEKRET" not in repr(out)
     assert not fake.called("put_import_secret")
 
@@ -107,7 +108,7 @@ def test_install_plugin_zips_a_directory(monkeypatch, tmp_path) -> None:
     (tmp_path / "plug").mkdir()
     (tmp_path / "plug" / "manifest.json").write_text('{"id": "p1"}')
     (tmp_path / "plug" / "plugin.py").write_text("def analyze(r, c):\n    return {}\n")
-    asyncio.run(server.install_plugin(str(tmp_path / "plug")))
+    asyncio.run(extensions_tools.install_plugin(str(tmp_path / "plug")))
     _, data, filename = fake.last("install_plugin")
     assert filename == "plug.zip"
     assert sorted(zipfile.ZipFile(io.BytesIO(data)).namelist()) == ["manifest.json", "plugin.py"]
@@ -117,7 +118,7 @@ def test_install_plugin_rejects_other_files(monkeypatch, tmp_path) -> None:
     _install(monkeypatch, "auto")
     f = tmp_path / "x.txt"
     f.write_text("no")
-    assert "error" in asyncio.run(server.install_plugin(str(f)))
+    assert "error" in asyncio.run(extensions_tools.install_plugin(str(f)))
 
 
 def test_siting_scan_uses_model_buses_and_window(monkeypatch) -> None:

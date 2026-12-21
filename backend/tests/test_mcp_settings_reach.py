@@ -43,7 +43,7 @@ def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
 
 
 def test_settings_tool_text_names_every_setting() -> None:
-    text = next(line for line in (ROOT / "backend/mcp/server.py").read_text(encoding="utf-8").splitlines()
+    text = next(line for line in (ROOT / "backend/mcp/tools/core/settings.py").read_text(encoding="utf-8").splitlines()
                 if "run settings as one table" in line)
     missing = [k for k in rs.BY_KEY if not re.search(rf"\b{k}\b", text.replace("windowStart/windowEnd", "windowStart windowEnd"))]
     assert not missing

@@ -141,47 +141,6 @@ async def source_health(sources: str | None = None) -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="What is loaded right now in the working session: buses, carriers, snapshot window, sheet list and sizes. Empty {} if nothing is loaded.",
-)
-async def get_world_state() -> Any:
-    meta = await get_client().get_meta()
-    return meta or {"loaded": False}
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Return one page of a sheet's rows (static or time-series). Use offset/limit to page — never dump a whole 8760-row sheet.",
-)
-async def get_sheet_page(name: str, offset: int = 0, limit: int = 100) -> Any:
-    return await get_client().get_sheet_page(name, offset=offset, limit=limit)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Derive a chart-ready series from a sheet, computed server-side. mode ∈ duration | daily_profile | grouped. duration/grouped need 'column'; grouped needs 'group_by'.",
-)
-async def derive_series(
-    name: str,
-    mode: str,
-    column: str | None = None,
-    columns: str | None = None,
-    group_by: str | None = None,
-    agg: str = "sum",
-    max_points: int = 800,
-) -> Any:
-    return await get_client().derive_series(
-        name,
-        mode,
-        column=column,
-        columns=columns,
-        groupBy=group_by,
-        agg=agg,
-        maxPoints=max_points,
-    )
-
-
-@mcp.tool(
-    annotations=_RO,
     description="Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than composing figures.",
 )
 async def get_analytics(run_name: str) -> Any:
@@ -254,184 +213,6 @@ async def describe_component(component: str) -> Any:
         "label": spec.get("label"),
         "attributes": spec.get("attributes", []),
     }
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="List installed plugins and their ids/config. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
-)
-async def list_plugins() -> Any:
-    return await get_client().list_plugins()
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Working folders: the folder (RAGNAROK_DATA_DIR) of the backend this agent talks to, this agent's session and the folder remembered for it, every session's remembered folder on this machine, and the folder a plain start of Ragnarok uses (backend/.env, else backend/data). A session's project, runs, queue and journal live in its working folder; set one with open_data_folder.",
-)
-async def get_data_folder() -> Any:
-    client = get_client()
-    out = await client.get_data_folder()
-    if isinstance(out, dict):
-        out["apiBase"] = client.config.api_base
-        out["sessionId"] = client.session_id
-        folders = (await client.get_session_folders() or {}).get("folders") or {}
-        out["sessionFolders"] = folders
-        out["thisSessionFolder"] = folders.get(client.session_id)
-    return out
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
-    description="Set the working folder of a session (default: this agent's, RAGNAROK_SESSION_ID): find the Ragnarok backend whose working folder (RAGNAROK_DATA_DIR) is `path`, or start one on it (this checkout's code on a free port, like `RAGNAROK_DATA_DIR=<path> run.command`), remember the folder for that session on this machine, and point this agent at it - the session's project, runs, queue and journal then live in that folder, and an agent restarted under the same session goes back to it. Other sessions keep their own folders. An empty path forgets the choice and returns to the configured backend. The browser opens the same session in Settings -> Sessions. Re-call with confirm=true to apply.",
-)
-async def open_data_folder(path: str, session_id: str | None = None, confirm: bool = False) -> Any:
-    client = get_client()
-    session = session_id or client.session_id
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(
-            f"Make {path or 'the configured backend'} the working folder of session {session!r}: start a backend on it "
-            "if none runs there, remember the choice for this session, and send every later tool to it.",
-            {"path": path, "session_id": session})
-    opened = await client.open_data_folder(path) if path.strip() else None
-    await client.remember_session_folder(session, path)
-    if not opened:
-        from .client import Config
-
-        client.retarget(Config.from_env().api_base, session)
-        return {"sessionId": session, "folder": None, "apiBase": client.config.api_base,
-                "note": "Forgot this session's working folder; back on the configured backend."}
-    client.retarget(str(opened["apiBase"]), session)
-    return {**opened, "sessionId": session, "rememberedFor": session,
-            "browser": f"Settings -> Sessions -> Connect, or open ?api={opened['apiBase']}&session={session}"}
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
-    description="Make `path` the working folder a plain start of Ragnarok uses from now on (writes RAGNAROK_DATA_DIR into backend/.env; an empty path restores backend/data). Takes effect at the next start; RAGNAROK_DATA_DIR given on the command line still wins. Use open_data_folder to work there now. Re-call with confirm=true to apply.",
-)
-async def set_default_data_folder(path: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Make {path or 'backend/data'} the working folder of the next Ragnarok start.", {"path": path})
-    return await get_client().set_default_data_folder(path)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
-    description="Shut down a backend that was opened from Ragnarok (open_data_folder or Settings -> Sessions), by port (list_backends). Refuses the backend this agent talks to and any backend another host started. Its folder's data stays. Re-call with confirm=true to apply.",
-)
-async def stop_backend(port: int, confirm: bool = False) -> Any:
-    if get_client().config.api_base.endswith(f":{port}"):
-        return {"error": "This agent talks to that backend; open another folder first (open_data_folder)."}
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Shut down the Ragnarok backend on port {port} (its data stays).", {"port": port})
-    return await get_client().stop_backend(port)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="List every Ragnarok backend running on this machine (the app's own and any a host started for an agent on another port with its own data folder) with the sessions each holds: apiBase, port, dataDir, whether it is the backend this agent talks to, running / queued solves, and per session id, file, scenario, saved time and component counts. A browser connects to one with ?api=<apiBase>&session=<id> (Settings -> Sessions).",
-)
-async def list_backends() -> Any:
-    return await get_client().list_backends()
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="List the working-model sessions on this server that hold a project, newest first: id, file name, scenario, saved time, snapshot count, component counts. This agent works in the session named by RAGNAROK_SESSION_ID (default 'bifrost'); the browser shows one session at a time and can switch in Settings -> Sessions (or open ?session=<id>).",
-)
-async def list_sessions() -> Any:
-    out = await get_client().list_sessions()
-    if isinstance(out, dict):
-        out["thisAgentSession"] = get_client().session_id
-    return out
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="List third-party tab-modules installed on the server: id, label, activity-bar order, whether the tab is shown, and the package's files. A tab-module is a whole tab (see install_tab_module); plugins are separate — use list_plugins.",
-)
-async def list_tab_modules() -> Any:
-    modules = await get_client().list_tab_modules()
-    # Drop file BODIES from the listing — a module's source can be large and an
-    # agent listing modules wants the inventory, not the code.
-    out = []
-    for m in (modules or {}).get("modules", []):
-        manifest = m.get("manifest") or {}
-        out.append({
-            "id": manifest.get("id"),
-            "label": manifest.get("label"),
-            "description": manifest.get("description"),
-            "order": manifest.get("order"),
-            "entry": manifest.get("entry"),
-            "enabled": m.get("enabled"),
-            "files": sorted((m.get("files") or {}).keys()),
-            "installedAt": m.get("installedAt"),
-        })
-    return {"modules": out}
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False,
-        destructiveHint=False,
-        idempotentHint=True,
-        openWorldHint=False,
-    ),
-    description=(
-        "Install a third-party tab-module from a DIRECTORY on this machine — it becomes a new tab in the web UI. "
-        "The directory needs `tabmodule.json` ({id, label, hint?, description?, order?, entry?}) and a CommonJS entry "
-        "file exporting `mount(el, ctx)`; ctx gives {apiBase, sessionId}, i.e. the whole Ragnarok HTTP API, so the "
-        "module can read the model, submit solves and read analytics like a native tab. Installing the same id again "
-        "updates it in place and keeps its shown/hidden state. Ids that collide with a core tab or a built-in module "
-        "are refused."
-    ),
-)
-async def install_tab_module(path: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Install the tab-module at {path} (adds a tab to the web UI).", {"path": path})
-    installed = await get_client().install_tab_module(path)
-    manifest = (installed or {}).get("manifest") or {}
-    return {
-        "status": "installed",
-        "id": manifest.get("id"),
-        "label": manifest.get("label"),
-        "enabled": (installed or {}).get("enabled"),
-        "files": sorted(((installed or {}).get("files") or {}).keys()),
-        "hint": "The tab appears on the activity bar; reload the browser tab if it is already open.",
-    }
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False,
-        destructiveHint=False,
-        idempotentHint=True,
-        openWorldHint=False,
-    ),
-    description="Show or hide an installed tab-module's tab. Persisted on the server, so it survives a browser cache clear or an app update. Does not uninstall anything.",
-)
-async def set_tab_module_enabled(module_id: str, enabled: bool, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(
-            f"{'Show' if enabled else 'Hide'} the {module_id!r} tab.",
-            {"module_id": module_id, "enabled": enabled},
-        )
-    return await get_client().set_tab_module_enabled(module_id, enabled)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False,
-        destructiveHint=True,
-        idempotentHint=True,
-        openWorldHint=False,
-    ),
-    description="Uninstall a third-party tab-module: deletes its package directory on the server and removes its tab. The model, settings, run history and results are untouched.",
-)
-async def remove_tab_module(module_id: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Uninstall the tab-module {module_id!r} (deletes its files).", {"module_id": module_id})
-    return await get_client().remove_tab_module(module_id)
 
 
 _ANALYTICS_REFERENCE: list[dict[str, Any]] = [
@@ -1020,63 +801,6 @@ async def remove_component(
 
 
 @mcp.tool(
-    annotations=_BUILD_ANN,
-    description="Bulk-transform a time-series sheet (e.g. loads-p_set, generators-p_max_pu). op = set (value — overwrites every selected cell, blanks included) | scale (factor) | offset (delta) | shift (shift, wrap) | clip (min_value, max_value) | interpolate (fills gaps) | grow (growth_pct). Optional columns restricts to some assets.",
-)
-async def transform_series(
-    sheet: str,
-    op: str,
-    value: float | None = None,
-    factor: float | None = None,
-    delta: float | None = None,
-    shift: int | None = None,
-    wrap: bool | None = None,
-    min_value: float | None = None,
-    max_value: float | None = None,
-    growth_pct: float | None = None,
-    columns: list[str] | None = None,
-    confirm: bool = False,
-) -> Any:
-    if op == "set" and value is None:
-        # The endpoint defaults value=0.0, so a missing value would silently
-        # zero the whole series instead of erroring.
-        return {"error": "op='set' requires 'value' (the constant to write)."}
-    args = {
-        "value": value,
-        "factor": factor,
-        "delta": delta,
-        "shift": shift,
-        "wrap": wrap,
-        "minValue": min_value,
-        "maxValue": max_value,
-        "growthPct": growth_pct,
-        "columns": columns,
-    }
-    if _needs_confirm(cheap=True) and not confirm:
-        shown = {k: v for k, v in args.items() if v is not None}
-        return _preview(
-            f"Transform series {sheet!r} ({op}).", {"sheet": sheet, "op": op, **shown}
-        )
-    return await get_client().transform_series(sheet, op, **args)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False, destructiveHint=True, openWorldHint=False
-    ),
-    description="Clear the working model in this session (start from an empty network). Destructive — wipes the loaded model.",
-)
-async def clear_session(confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(
-            "Clear the working model (wipes the loaded network).",
-            {"session": client.session_id},
-        )
-    return await client.clear_session()
-
-
-@mcp.tool(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
@@ -1277,62 +1001,10 @@ async def check_model() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Per-column statistics for an input sheet (count, nulls, min/max/mean/median/std/quartiles/histogram; every distinct value with its count for categoricals; the run setting limitResultRows can shorten that list, topLimit says so). Characterise a sheet without paging its raw rows into context. Optional comma-separated 'columns' to restrict.",
-)
-async def get_sheet_stats(name: str, columns: str | None = None) -> Any:
-    return await get_client().get_sheet_stats(name, columns)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="A windowed, downsampled slice of an INPUT time-series sheet in the working session (e.g. one asset's year of a demand or p_max_pu sheet). columns is comma-separated (omit for all); max_points caps returned points so an 8760-row sheet never enters context whole; agg is mean|min|max|sum. Prefer this over get_sheet_page for time-series.",
-)
-async def get_series_window(
-    name: str,
-    start: int = 0,
-    end: int | None = None,
-    columns: str | None = None,
-    max_points: int | None = None,
-    agg: str = "mean",
-) -> Any:
-    return await get_client().get_series_window(name, start, end, columns, max_points, agg)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="The mutation journal — newest-first entries of every edit made to the session (by you or the user), with actor, kind and a summary. Read it to see what you changed. limit caps rows; before pages to older entries (id < before). Fetch a single entry's detailed diff with get_journal_diff. The run settings limitJournalEntries and limitJournalMb (blank = keep everything) remove old edits or their undo copies; notes says so.",
-)
-async def get_journal(limit: int = 50, before: int | None = None) -> Any:
-    return await get_client().get_journal(limit, before)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="The detailed before/after diff for one journal entry (cell-level or sheet-level), every changed cell. Use it to verify an edit landed as intended or to show the user exactly what changed.",
-)
-async def get_journal_diff(entry_id: int) -> Any:
-    return await get_client().get_journal_diff(entry_id)
-
-
-@mcp.tool(
-    annotations=_RO,
     description="Metadata for the multi-year MASTER model stored in this session (its sheets and the calendar 'years' it spans), or {} if none is stored. The master is the multi-year superset a pathway solve derives each year's working model from. Pair with derive_from_master.",
 )
 async def get_master_meta() -> Any:
     return await get_client().get_master_meta()
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Run an installed plugin's read-only analyze(result, config) hook and return its output — custom analyses, scenario comparisons. Pass 'runs' (stored-run names; more than the run setting limitCompareRuns, when set, are refused) for a cross-run/multiRun plugin. Enumerate plugins and their ids/config with list_plugins first. Does not change the model.",
-)
-async def run_plugin_analysis(
-    plugin_id: str,
-    config: dict[str, Any] | None = None,
-    result: dict[str, Any] | None = None,
-    runs: list[str] | None = None,
-) -> Any:
-    return await get_client().run_plugin_analyze(plugin_id, config, result, runs)
 
 
 @mcp.tool(
@@ -1426,54 +1098,6 @@ async def derive_from_master(
             {"years": years, "filters": filters, "mode": mode},
         )
     return await client.derive_from_master(years, filters, mode)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Run an installed plugin's transform(model, config) hook, which rewrites the working model and persists it. A first-class model-edit path for site-specific plugins. Use run_plugin_analysis for the read-only analyze hook; run_plugin_contribute to MERGE a plugin's sheets/constraints instead of replacing.",
-)
-async def run_plugin_transform(
-    plugin_id: str, config: dict[str, Any] | None = None, confirm: bool = False
-) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Run plugin transform {plugin_id!r} on the working model.", {"plugin": plugin_id, "config": config or {}})
-    return await client.run_plugin_transform(plugin_id, config)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Run an installed plugin's contribute(model, config) hook and MERGE its produced sheets + DSL constraints into the working model (additive, unlike transform which replaces).",
-)
-async def run_plugin_contribute(
-    plugin_id: str, config: dict[str, Any] | None = None, confirm: bool = False
-) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Merge plugin contribution {plugin_id!r} into the model.", {"plugin": plugin_id, "config": config or {}})
-    return await client.run_plugin_contribute(plugin_id, config)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Undo my last edit: undo a single journal entry by id (self-correct a bad edit). Blocked with a conflict if a LATER entry overlaps the same cells — undo the newer one first, or use revert_session. Find entry ids with get_journal.",
-)
-async def undo_journal_entry(entry_id: int, confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Undo journal entry {entry_id}.", {"entryId": entry_id})
-    return await client.undo_journal_entry(entry_id)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Revert the session to a past version by undoing EVERY entry newer than to_version (newest first). A bulk rollback — use get_journal to pick the target version. Heavier than undo_journal_entry.",
-)
-async def revert_session(to_version: int, confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Revert the session to version {to_version} (undo everything newer).", {"toVersion": to_version})
-    return await client.revert_session(to_version)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1679,55 +1303,6 @@ async def get_project_template(dest: str | None = None, format: str = "xlsx") ->
 
 
 @mcp.tool(
-    annotations=_RO,
-    description="Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning. Settings: backend (pypsa or mago), windowStart/windowEnd (snapshot labels), carbonPrice, discountRate, loadShedding, loadSheddingCost, forceLp, dryRun, rolling, rollingWindowHours, rollingOverlapHours, rollingTerminalSoc, rollingWindowMode, rollingLookaheadDays, solverName (highs, tz-highs, ...), solverType, crossover (on, off, auto), solverThreads, solveAcceptance, objectiveAutoScale, fixedLimitsAsBounds, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, twoStage, riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions, adequacyReadout, queuePollSeconds, currencyCode, currencySymbol, enabledModules, dateFormat, and the user's limits (limit..., blank = no limit): limitSitingCandidates, limitEssSteps, limitBidSteps, limitFinanceYears, limitCompareRuns, limitDemandYears, limitDatasetSites, limitMatrixSites, limitStructureSites, limitLagHours, limitMatrixBranches, limitMgaCarriers, limitResultRows, limitStatisticsTimes, limitChartSeries, limitUploadMb, limitRunFileMb, limitJournalEntries, limitJournalMb, limitUndoSteps. These are what submit_solve, submit_scenario and submit_scenarios use where a run states nothing else.",
-)
-async def get_run_settings() -> Any:
-    return await get_client().get_run_settings()
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Set run settings of the working project: values = {setting: value} (names and units from get_run_settings; null leaves one as it is). Validated (a bad value is refused naming the valid input), saved in the project and applied in open GUIs. Object settings (riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions) take an object or list; an empty one switches it off. A limit... setting takes a whole number; 0 clears it. Example: {solverName: 'tz-highs', solverType: 'hipo', rolling: true, rollingWindowHours: 744, rollingOverlapHours: 24, carbonPrice: 30}. Re-call with confirm=true to apply.",
-)
-async def set_run_settings(values: dict[str, Any], confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Set {len(values)} run setting(s) of the working project.", {"values": values})
-    return await get_client().set_run_settings(values)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="The working project's power market for the mago engine (backend = mago): returns its sheets RAGNAROK_MarketRules (rule, values, source) and RAGNAROK_MarketParameters (name, value, unit, source: price_floor, price_cap, ...). A sheet the project lacks or has empty is first written with assumed values (offer at cost, clear in merit order), their source starting with 'assumed'; rows already there are never changed. Read without writing: get_sheet_page. Change a rule or value: edit_sheet.",
-)
-async def ensure_market(confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview("Write the market sheets the working project lacks, with assumed values, and return the market.", {})
-    return await get_client().ensure_market()
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings). Keys include 'project_ragnarok_settings' (Settings, incl. enabledModules), 'ragnarok:session:controls' (run controls: window, carbon price, constraints, the live scenario), 'ragnarok:fe-plugins:configs' and 'ui:be-plugin-cfg:<plugin>' (plugin settings) and each module's own keys. null when no project is loaded.",
-)
-async def get_app_state() -> Any:
-    return await get_client().get_app_state()
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Change the working project's app settings (see get_app_state for the keys). state = {key: value-string}; replace=false (default) merges these keys in and a null value removes a key; replace=true stores exactly this set. Open GUIs re-apply the settings at once. Values are the browser's strings: JSON-encode objects. Re-call with confirm=true to apply.",
-)
-async def set_app_state(state: dict[str, str | None], replace: bool = False, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(
-            f"{'Replace' if replace else 'Update'} {len(state)} app setting(s) of the working project.",
-            {"keys": sorted(state), "replace": replace},
-        )
-    return await get_client().set_app_state(state, replace=replace)
-
-
-@mcp.tool(
     annotations=_EXPORT_ANN,
     description="Save / export the CURRENT working model to an Excel workbook (.xlsx), input-only — the GUI's Save / Save As: every input sheet incl. time series plus the Ragnarok config sheets, no result sheets. 'dest' overrides the path. Does not change the model.",
 )
@@ -1736,38 +1311,6 @@ async def export_workbook(dest: str | None = None) -> Any:
     out = _resolve_out(dest, suggested or "ragnarok_case.xlsx")
     out.write_bytes(data)
     return {"status": "exported", "path": str(out), "bytes": len(data)}
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Which Ragnarok this is and whether it is ready: health checks (store, queue, solver, disk), warm-up status, checkout root + data dir, optimisation backends and build id. Call first when something looks wrong.",
-)
-async def get_server_info() -> Any:
-    return await get_client().server_info()
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Recent backend log lines (HTTP access, errors, backend loggers), newest last. 'tail' caps the count; 'level' keeps only that level and above (DEBUG, INFO, WARNING, ERROR). Solver stdout is not included.",
-)
-async def get_server_log(tail: int = 100, level: str | None = None) -> Any:
-    out = await get_client().get_log()
-    entries = list((out or {}).get("entries") or [])
-    if level:
-        order = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
-        floor = order.get(level.upper(), 0)
-        entries = [e for e in entries if order.get(str(e.get("level", "")).upper(), 0) >= floor]
-    return {"entries": entries[-max(1, tail):], "cursor": (out or {}).get("cursor")}
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Rebuild the cached PyPSA schema/config bundle (after the PyPSA package changed) without restarting the backend. Re-call with confirm=true to apply.",
-)
-async def reload_config(confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview("Rebuild the PyPSA schema/config bundle.", {})
-    return await get_client().reload_config()
 
 
 @mcp.tool(annotations=_RO, description="List the bundled example models (id, label, description). Load one with load_example.")
@@ -1805,39 +1348,6 @@ async def get_import_provenance(limit: int = 50) -> Any:
     return await get_client().import_provenance(limit)
 
 
-@mcp.tool(annotations=_RO, description="Names of the API keys the backend holds for importers (stored on the server or set in its environment). Values are never returned.")
-async def list_import_secrets() -> Any:
-    return await get_client().list_import_secrets()
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
-    description="Store an importer API key on the backend (e.g. name='entsoe_token'); an empty value deletes it. Only pass a key the user gave you for this purpose — never echo it back. Re-call with confirm=true to apply.",
-)
-async def set_import_secret(name: str, value: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Store the API key {name!r} on the backend.", {"name": name, "value": "***"})
-    return await get_client().put_import_secret(name, value)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
-    description="Remove a stored importer API key. Re-call with confirm=true to apply.",
-)
-async def delete_import_secret(name: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Delete the stored API key {name!r}.", {"name": name})
-    return await get_client().delete_import_secret(name)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Sorted distinct non-empty values of one column in a working-model sheet (master=true: in the master model) — e.g. every carrier, every bus a generator uses. Cheaper than paging the sheet.",
-)
-async def get_distinct_values(sheet: str, column: str, master: bool = False) -> Any:
-    return await get_client().distinct_values(sheet, column, master=master)
-
-
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
     description="Store a multi-year project (.zip/.xlsx on disk) as the MASTER model — the source derive_from_master filters into the working model. The working model is untouched; replaces any previous master. Re-call with confirm=true to apply.",
@@ -1859,126 +1369,6 @@ async def clear_master(confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         return _preview("Remove the stored master model.", {})
     return await get_client().clear_master()
-
-
-def _zip_dir(src: Path) -> bytes:
-    """Zip a plugin/module directory in memory (its contents at the zip root)."""
-    import io
-    import zipfile
-
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        for f in sorted(src.rglob("*")):
-            if f.is_file() and "__pycache__" not in f.parts:
-                zf.write(f, f.relative_to(src).as_posix())
-    return buf.getvalue()
-
-
-def _package_bytes(path: str) -> tuple[bytes, str] | dict[str, str]:
-    """A .zip as-is, or a directory zipped on the fly; an error dict otherwise."""
-    src = _resolve_in(path)
-    if src.is_dir():
-        return _zip_dir(src), f"{src.name}.zip"
-    if src.is_file() and src.suffix.lower() == ".zip":
-        return src.read_bytes(), src.name
-    return {"error": f"expected a .zip file or a directory: {src}"}
-
-
-@mcp.tool(annotations=_RO, description="One backend plugin's manifest: hooks, GUI config schema, actions and options sources.")
-async def get_plugin(plugin_id: str) -> Any:
-    return await get_client().get_plugin(plugin_id)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
-    description="Install (or update) a BACKEND plugin from a .zip or a directory on disk holding manifest.json + plugin.py. Installing runs the plugin's Python inside the backend, so only install code the user trusts. A file over the run setting limitUploadMb, when set, is refused. Re-call with confirm=true to apply.",
-)
-async def install_plugin(path: str, confirm: bool = False) -> Any:
-    pkg = _package_bytes(path)
-    if isinstance(pkg, dict):
-        return pkg
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Install the backend plugin from {path} (runs its Python in the backend).", {"path": path})
-    return await get_client().install_plugin(*pkg)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
-    description="Uninstall a backend plugin: deletes its directory and its uploaded data files. Re-call with confirm=true to apply.",
-)
-async def uninstall_plugin(plugin_id: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Uninstall the backend plugin {plugin_id!r} and its data files.", {"plugin_id": plugin_id})
-    return await get_client().uninstall_plugin(plugin_id)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Re-scan the plugins directory (picks up a plugin copied in by hand) and list the loaded backend plugins.",
-)
-async def refresh_plugins() -> Any:
-    return await get_client().refresh_plugins()
-
-
-@mcp.tool(annotations=_RO, description="List the data files uploaded to a backend plugin (referenced by name in its config).")
-async def list_plugin_files(plugin_id: str) -> Any:
-    return await get_client().list_plugin_files(plugin_id)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
-    description="Upload a data file from disk into a backend plugin's server-side store (e.g. the workbook a dashboard importer reads); reference it by name in the plugin config. A file over the run setting limitUploadMb, when set, is refused. Re-call with confirm=true to apply.",
-)
-async def upload_plugin_file(plugin_id: str, path: str, confirm: bool = False) -> Any:
-    src = _resolve_in(path)
-    if not src.is_file():
-        return {"error": f"file not found: {src}"}
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Upload {src.name} to plugin {plugin_id!r}.", {"plugin_id": plugin_id, "path": str(src)})
-    return await get_client().upload_plugin_file(plugin_id, src.read_bytes(), src.name)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
-    description="Delete one uploaded data file from a backend plugin. Re-call with confirm=true to apply.",
-)
-async def delete_plugin_file(plugin_id: str, filename: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Delete {filename!r} from plugin {plugin_id!r}.", {"plugin_id": plugin_id, "filename": filename})
-    return await get_client().delete_plugin_file(plugin_id, filename)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Ask a backend plugin for the choices of one of its dropdowns ('name' = the options source in its manifest), given the current config. Read-only on the model.",
-)
-async def get_plugin_options(plugin_id: str, name: str, config: dict[str, Any] | None = None) -> Any:
-    return await get_client().plugin_options(plugin_id, name, config)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Run a backend plugin's named action hook (a manifest 'action' button, e.g. 'Fill table') with a config; returns {ok, message, config?} where config is the patched form. Re-call with confirm=true to apply.",
-)
-async def run_plugin_action(
-    plugin_id: str, hook: str, config: dict[str, Any] | None = None, confirm: bool = False
-) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Run action {hook!r} of plugin {plugin_id!r}.", {"hook": hook, "config": config or {}})
-    return await get_client().plugin_action(plugin_id, hook, config)
-
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
-    description="Install a third-party tab-module from a .zip on disk (the zip form of install_tab_module, which takes a directory). A file over the run setting limitUploadMb, when set, is refused. Re-call with confirm=true to apply.",
-)
-async def install_tab_module_zip(path: str, confirm: bool = False) -> Any:
-    src = _resolve_in(path)
-    if not (src.is_file() and src.suffix.lower() == ".zip"):
-        return {"error": f"expected a .zip file: {src}"}
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Install the tab-module {src.name} (adds a tab to the web UI).", {"path": str(src)})
-    return await get_client().install_tab_module_zip(src.read_bytes(), src.name)
 
 
 @mcp.tool(
@@ -2355,20 +1745,12 @@ async def physical_risk_report(session_id: str | None = None) -> Any:
 declare_areas({
     "list_importers": "data",
     "source_health": "data",
-    "get_world_state": "inspect",
-    "get_sheet_page": "inspect",
-    "derive_series": "inspect",
     "get_analytics": "results",
     "list_report_perspectives": "results",
     "get_report": "results",
     "get_derived": "results",
     "list_components": "inspect",
     "describe_component": "inspect",
-    "list_plugins": "plugins",
-    "list_tab_modules": "plugins",
-    "install_tab_module": "plugins",
-    "set_tab_module_enabled": "plugins",
-    "remove_tab_module": "plugins",
     "describe_analytics": "studies",
     "edit_sheet": "build",
     "retarget_snapshots": "time_ops",
@@ -2386,14 +1768,6 @@ declare_areas({
     "add_component": "build",
     "set_component": "build",
     "remove_component": "build",
-    "transform_series": "transforms",
-    "clear_session": "session",
-    "list_sessions": "session",
-    "list_backends": "session",
-    "get_data_folder": "session",
-    "open_data_folder": "session",
-    "set_default_data_folder": "session",
-    "stop_backend": "session",
     "attach_renewable_profiles": "data",
     "attach_hydro_inflow": "data",
     "import_dataset": "data",
@@ -2401,57 +1775,26 @@ declare_areas({
     "build_starter_pack": "data",
     "validate_model": "inspect",
     "check_model": "inspect",
-    "get_sheet_stats": "inspect",
-    "get_series_window": "inspect",
-    "get_journal": "session",
-    "get_journal_diff": "session",
     "get_master_meta": "files",
-    "run_plugin_analysis": "plugins",
     "optimize_procurement": "studies",
     "forge_query": "build",
     "derive_from_master": "transforms",
-    "run_plugin_transform": "plugins",
-    "run_plugin_contribute": "plugins",
-    "undo_journal_entry": "session",
-    "revert_session": "session",
     "export_model": "files",
     "import_network": "files",
     "import_project": "files",
     "describe_project_file": "files",
     "build_project_file": "files",
     "export_project_file": "files",
-    "get_app_state": "session",
-    "set_app_state": "session",
     "get_project_template": "files",
-    "get_run_settings": "run",
-    "set_run_settings": "run",
-    "ensure_market": "run",
     "export_workbook": "files",
-    "get_server_info": "session",
-    "get_server_log": "session",
-    "reload_config": "session",
     "list_examples": "files",
     "load_example": "files",
     "list_import_databases": "data",
     "list_starter_packs": "data",
     "list_import_countries": "data",
     "get_import_provenance": "data",
-    "list_import_secrets": "data",
-    "set_import_secret": "data",
-    "delete_import_secret": "data",
-    "get_distinct_values": "inspect",
     "import_master": "files",
     "clear_master": "files",
-    "get_plugin": "plugins",
-    "install_plugin": "plugins",
-    "uninstall_plugin": "plugins",
-    "refresh_plugins": "plugins",
-    "list_plugin_files": "plugins",
-    "upload_plugin_file": "plugins",
-    "delete_plugin_file": "plugins",
-    "get_plugin_options": "plugins",
-    "run_plugin_action": "plugins",
-    "install_tab_module_zip": "plugins",
     "siting_scan": "siting",
     "pypsa_earth_status": "data",
     "pypsa_earth_configure": "data",
@@ -2472,6 +1815,7 @@ declare_areas({
 
 # The tools, one file per feature. The files import the shared parts above, so this stays at the end.
 from .tools import catalogue as _tool_catalogue  # noqa: F401
+from .tools.core import engines, extensions, journal, server, session, settings  # noqa: F401
 from .tools.model import (  # noqa: F401
     forge,
     importers,
