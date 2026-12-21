@@ -1,5 +1,5 @@
 import React, { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSettings } from './features/settings/useSettings';
+import { useSettings } from 'features/core/settings/useSettings';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
 
@@ -50,103 +50,103 @@ import {
   QueueJob,
   ProjectLoadResponse,
 } from 'lib/types';
-import { isEmbedded, listenForShowRequests } from 'lib/embedHost';
+import { isEmbedded, listenForShowRequests } from 'shell/embedHost';
 import { useSessionSync } from 'shared/hooks/useSessionSync';
-import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'lib/appState/appState';
-import { isAppLeaving, reloadPage } from 'lib/appState/reload';
-import { readLimit } from 'lib/settings/limits';
-import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'lib/sessionEvents';
+import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'features/core/settings/logic/appState';
+import { isAppLeaving, reloadPage } from 'features/core/settings/logic/reload';
+import { readLimit } from 'features/core/settings/logic/limits';
+import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'features/core/events/sessionEvents';
 import { useServerChange } from 'shared/hooks/useServerChange';
 import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults, RUN_WINDOW, SHEETS } from 'lib/constants';
 import { canonicalizeOutputSeries, canonicalizeTemporalRows, createEmptyWorkbook, needsCostBasisMigration, normalizeInputDatesToIso, parseWorkbook, SCHEMA_SHEET } from 'lib/workbook/workbook';
-import { formatCostBasisMigration } from 'lib/settings/costBasisMigration';
+import { formatCostBasisMigration } from 'features/core/settings/logic/costBasisMigration';
 import { mergeWorkbookFragmentRemote } from 'lib/workbook/mergeFragment';
-import { applyPlantChange, type PlantChange } from 'lib/build/plants';
-import { previewDetach } from 'lib/api/plants';
-import { exportAndDownloadLp } from 'lib/api/optimise';
-import type { WorkbookFragment } from 'lib/api/databases';
+import { applyPlantChange, type PlantChange } from 'features/model/plants/logic/plants';
+import { previewDetach } from 'features/model/plants/api';
+import { exportAndDownloadLp } from 'features/run/options/api/optimise';
+import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, setCarrierColorOverrides, snapshotMaxFromWorkbook, stringValue } from 'lib/utils/helpers';
 import { filenameForScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
-import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'lib/results/analytics';
-import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'lib/results/pathway';
-import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'lib/results/rolling';
-import { defaultSamplingConfig, normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'lib/results/sampling';
+import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'features/studies/results/logic/analytics';
+import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/studies/results/logic/pathway';
+import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/studies/results/logic/rolling';
+import { defaultSamplingConfig, normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'features/studies/results/logic/sampling';
 import {
   generatorCarriers,
   readCustomDslFromModel,
   sameConstraintSet,
   unresolvedCarrierConstraints,
   writeCustomDslToModel,
-} from 'lib/constraints/custom';
-import { dslToSpecs, parseConstraintDsl } from 'lib/constraints/dsl';
-import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'lib/results/scenarios';
-import { buildRunPayload } from 'features/scenario/buildRunPayload';
-import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrary } from 'lib/results/carbonLibrary';
-import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'lib/storage/sessionStore';
-import { postSeasonalRating } from 'lib/api/seasonalRating';
-import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'lib/api/temporal';
-import { resampleOffset, strideNotice, workbookResolution } from 'lib/results/resolution';
-import { ADOPTION_SETTLE_MS, mayPushStaticResync, sessionHasModel } from 'lib/api/sessionAdoption';
-import type { CostBasisMigration } from 'lib/api/session';
-import { acknowledgeCostBasisMigration, clearSessionModel, putSessionModel, putStaticModel, getSessionFullModel, getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts, DEFAULT_SESSION_ID } from 'lib/api/session';
-import type { SessionSheetMeta } from 'lib/api/session';
-import type { ClusterResult } from 'lib/forge/transforms';
-import { forgeQueryApply, forgeQueryPreview } from 'lib/api/forge';
-import type { QueryEditRequest } from 'lib/forge/queryEdit';
-import type { SheetEditOp } from 'lib/api/session';
-import { fetchRunOutputSeriesWindows } from 'lib/api/runs';
-import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'lib/api/resultsDerived';
+} from 'features/modules/constraints/logic/custom';
+import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
+import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'features/run/scenarios/logic/scenarios';
+import { buildRunPayload } from 'features/run/scenarios/logic/buildRunPayload';
+import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrary } from 'features/run/scenarios/logic/carbonLibrary';
+import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
+import { postSeasonalRating } from 'features/model/forge/api/seasonalRating';
+import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'features/model/forge/api/temporal';
+import { resampleOffset, strideNotice, workbookResolution } from 'features/studies/results/logic/resolution';
+import { ADOPTION_SETTLE_MS, mayPushStaticResync, sessionHasModel } from 'features/core/session/api/sessionAdoption';
+import type { CostBasisMigration } from 'features/core/session/api/session';
+import { acknowledgeCostBasisMigration, clearSessionModel, putSessionModel, putStaticModel, getSessionFullModel, getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts, DEFAULT_SESSION_ID } from 'features/core/session/api/session';
+import type { SessionSheetMeta } from 'features/core/session/api/session';
+import type { ClusterResult } from 'features/model/forge/logic/transforms';
+import { forgeQueryApply, forgeQueryPreview } from 'features/model/forge/api/forge';
+import type { QueryEditRequest } from 'features/model/forge/logic/queryEdit';
+import type { SheetEditOp } from 'features/core/session/api/session';
+import { fetchRunOutputSeriesWindows } from 'features/run/store/api';
+import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from 'shared/hooks/useAsync';
-import { loadExample } from 'lib/api/examples';
-import { buildStarterPack } from 'lib/api/starterPacks';
-import { RunDialog } from './features/run/RunDialog';
-import { MasterModelDialog } from './views/ModelView.features/MasterModelDialog';
-import { PypsaIoDialog } from './views/ModelView.features/PypsaIoDialog';
-import { EXPORT_ENDPOINT, type PypsaExportKind } from 'lib/api/pypsaIo';
-import type { DeriveReport } from 'lib/api/master';
-import { SettingsView } from './views/SettingsView';
-import { PluginsView } from './views/PluginsView';
-import { ModelView } from './views/ModelView';
-import { HistoryView } from './views/HistoryView';
-import { JournalView } from './views/JournalView';
-import { QueueView } from './views/QueueView';
+import { loadExample } from 'features/model/project_file/api';
+import { buildStarterPack } from 'features/model/importers/api/starterPacks';
+import { RunDialog } from 'features/run/queue/RunDialog';
+import { MasterModelDialog } from 'features/model/master/MasterModelDialog';
+import { PypsaIoDialog } from 'features/model/pypsa_io/PypsaIoDialog';
+import { EXPORT_ENDPOINT, type PypsaExportKind } from 'features/model/pypsa_io/api';
+import type { DeriveReport } from 'features/model/master/api';
+import { SettingsView } from 'features/core/settings/SettingsView';
+import { PluginsView } from 'features/core/extensions/PluginsView';
+import { ModelView } from 'features/model/workbook/ModelView';
+import { HistoryView } from 'features/run/store/HistoryView';
+import { JournalView } from 'features/core/journal/JournalView';
+import { QueueView } from 'features/run/queue/QueueView';
 import { ViewPaneHeader } from './shared/components/primitives';
-import { BuildView } from './features/build/BuildView';
-import { DataView } from './views/DataView';
-import { WelcomeView } from './views/WelcomeView';
-import { ForgeView } from './views/ForgeView';
-import { AnalyticsView } from './views/AnalyticsView';
-import { PhysicalRiskView, PhysicalRiskSubTab } from './views/PhysicalRiskView';
-import { SitingView } from './views/SitingView';
-import { ScreeningView } from './views/ScreeningView';
-import type { SitingHandoff } from 'lib/screening/screening';
-import { CompositesView } from './modules/composites/CompositesView';
-import { ControlPanelView } from './modules/control-panel/ControlPanelView';
-import { ChainView } from './modules/chain/ChainView';
-import { CompositeEditModal } from './modules/composites/CompositeEditModal';
-import { ReportingView } from './views/ReportingView';
-import { TrainingView } from './views/TrainingView';
-import { SpotlightOverlay } from './features/training/SpotlightOverlay';
-import { TourHost } from './features/tour/TourHost';
-import { hasNetwork } from './features/tour/engine';
-import { TourButton } from './features/tour/TourButton';
-import type { Spotlight, TutorialProgress } from 'lib/training/types';
-import { findTutorial, positionInModule, resumeTarget } from 'lib/training/catalog';
+import { BuildView } from 'features/model/workbook/build/BuildView';
+import { DataView } from 'features/model/importers/DataView';
+import { WelcomeView } from 'shell/WelcomeView';
+import { ForgeView } from 'features/model/forge/ForgeView';
+import { AnalyticsView } from 'features/studies/results/AnalyticsView';
+import { PhysicalRiskView, PhysicalRiskSubTab } from 'features/risk/physical_risk/PhysicalRiskView';
+import { SitingView } from 'features/risk/siting/SitingView';
+import { ScreeningView } from 'features/risk/screening/ScreeningView';
+import type { SitingHandoff } from 'features/risk/screening/logic/screening';
+import { CompositesView } from 'features/model/plants/CompositesView';
+import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
+import { ChainView } from 'features/run/chain/ChainView';
+import { CompositeEditModal } from 'features/model/plants/CompositeEditModal';
+import { ReportingView } from 'features/studies/reporting/ReportingView';
+import { TrainingView } from 'features/core/training/TrainingView';
+import { SpotlightOverlay } from 'features/core/training/SpotlightOverlay';
+import { TourHost } from 'features/core/training/tour/TourHost';
+import { hasNetwork } from 'features/core/training/tour/engine';
+import { TourButton } from 'features/core/training/tour/TourButton';
+import type { Spotlight, TutorialProgress } from 'features/core/training/logic/types';
+import { findTutorial, positionInModule, resumeTarget } from 'features/core/training/logic/catalog';
 import {
   clearGuideStop,
   emptyProgress,
   guideStopFor,
   resolveCurrentStepId,
   setGuideStop,
-} from 'lib/training/progress';
-import { ActivityBar } from './layout/ActivityBar';
-import { isTabModule, parseEnabledModules, TAB_MODULES } from './modules/registry';
-import { useExternalModules } from './modules/external/useExternalModules';
-import { ExternalModuleHost } from './modules/external/ExternalModuleHost';
-import { useModelIssues, sessionSeriesIssues } from './features/validation/useModelIssues';
-import { useFrontendPlugins, STORAGE_ERROR_EVENT } from './features/plugins/frontendPlugins';
+} from 'features/core/training/logic/progress';
+import { ActivityBar } from 'shell/ActivityBar';
+import { isTabModule, parseEnabledModules, TAB_MODULES } from 'shell/tabs/registry';
+import { useExternalModules } from 'shell/tabs/external/useExternalModules';
+import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
+import { useModelIssues, sessionSeriesIssues } from 'features/model/model_check/useModelIssues';
+import { useFrontendPlugins, STORAGE_ERROR_EVENT } from 'features/core/extensions/frontendPlugins';
 import { ToastProvider, useToast } from './shared/components/Toast';
 import { DialogProvider, useDialog } from './shared/components/Dialog';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
@@ -447,7 +447,7 @@ function AppInner() {
   // An embedding host (Bifrost's Ragnarok tab) asking us to show something. The
   // agent can then point at the map instead of describing where to look. The
   // listener validates origin and whitelists the tab; `select` is data the view
-  // interprets, never a selector or a URL. See lib/embedHost.
+  // interprets, never a selector or a URL. See shell/embedHost.
   useEffect(() => {
     if (!isEmbedded()) return undefined;
     return listenForShowRequests(({ tab: dest, select, view }) => {
@@ -1025,7 +1025,7 @@ function AppInner() {
     // A load replaces the working model: nothing before it may be undone.
     clearHistory();
     userLoadedRef.current = true;
-    // The browser's settings are about to become this project's (lib/appState): stop writing them until adopted.
+    // The browser's settings are about to become this project's (features/core/settings/logic): stop writing them until adopted.
     disarmAppStateCapture();
     // The backend session is the source of truth for the working model. Every
     // load path funnels through here, so mirror the model into the session once
@@ -2877,7 +2877,7 @@ function AppInner() {
       // A load, not an edit: nothing before it may be undone into the new model.
       clearHistory();
       userLoadedRef.current = true;
-      // This project's settings replace the browser's once it is in the session (lib/appState).
+      // This project's settings replace the browser's once it is in the session (features/core/settings/logic).
       disarmAppStateCapture();
       const restoredModel = structuredClone(entry.model);
       setModel(withoutAppStateSheet(restoredModel));
@@ -4836,7 +4836,7 @@ function AppInner() {
         />
       )}
 
-      {/* Guided tour: offers itself on first run, driven by features/tour/steps.ts. */}
+      {/* Guided tour: offers itself on first run, driven by features/core/training/tour/steps.ts. */}
       <TourHost
         ctx={{
           tab, hasModel: hasNetwork(model), runDialogOpen,

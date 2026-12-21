@@ -1,10 +1,10 @@
 /**
- * ModelIssue shape — split from `features/validation/useModelIssues.ts` so
+ * ModelIssue shape — split from `features/model/model_check/useModelIssues.ts` so
  * lib code (build steps, exporters, etc.) can reference the shape without
  * pulling in React.
  *
  * The actual hook (`useModelIssues`) lives in
- * `features/validation/useModelIssues.ts` and re-exports this type for
+ * `features/model/model_check/useModelIssues.ts` and re-exports this type for
  * back-compatibility.
  */
 

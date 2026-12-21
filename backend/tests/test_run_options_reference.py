@@ -44,7 +44,7 @@ def _object_keys(source: str, opener: str) -> list[str]:
 
 
 def test_every_key_build_run_payload_sends_is_documented() -> None:
-    source = _read("features/scenario/buildRunPayload.ts")
+    source = _read("features/run/scenarios/logic/buildRunPayload.ts")
     scenario_keys = _object_keys(source, "const scenario = {")
     option_keys = _object_keys(source, "const options: Record<string, unknown> = {")
     option_keys += re.findall(r"^\s+options\.(\w+) = ", source, re.MULTILINE)
@@ -138,29 +138,29 @@ def test_every_unread_or_removed_field_is_not_listed_as_sent() -> None:
 # ── defaults ─────────────────────────────────────────────────────────────────
 
 _TS_DEFAULTS = {
-    "pathwayConfig": ("lib/results/pathway.ts", "defaultPathwayConfig"),
-    "rollingConfig": ("lib/results/rolling.ts", "defaultRollingConfig"),
-    "samplingConfig": ("lib/results/sampling.ts", "defaultSamplingConfig"),
-    "stochasticConfig": ("lib/results/scenarios.ts", "defaultStochasticConfig"),
-    "securityConstrainedConfig": ("lib/results/scenarios.ts", "defaultSclopfConfig"),
-    "reserveConfig": ("lib/results/scenarios.ts", "defaultReserveConfig"),
-    "outageMcConfig": ("lib/results/scenarios.ts", "defaultOutageMcConfig"),
-    "correlatedSamplingConfig": ("lib/results/scenarios.ts", "defaultCorrelatedSamplingConfig"),
-    "rampConfig": ("lib/results/scenarios.ts", "defaultRampConfig"),
-    "elccConfig": ("lib/results/scenarios.ts", "defaultElccConfig"),
-    "convergenceConfig": ("lib/results/scenarios.ts", "defaultConvergenceConfig"),
-    "lmpDecompositionConfig": ("lib/results/scenarios.ts", "defaultLmpDecompositionConfig"),
-    "powerFlowConfig": ("lib/results/scenarios.ts", "defaultPowerFlowConfig"),
-    "marketSimConfig": ("lib/results/scenarios.ts", "defaultMarketSimConfig"),
-    "contingencyConfig": ("lib/results/scenarios.ts", "defaultContingencyConfig"),
-    "mgaConfig": ("lib/results/scenarios.ts", "defaultMgaConfig"),
-    "merchantConfig": ("lib/results/scenarios.ts", "defaultMerchantConfig"),
-    "bidStrategyConfig": ("lib/results/scenarios.ts", "defaultBidStrategyConfig"),
-    "assetSwapConfig": ("lib/results/scenarios.ts", "defaultAssetSwapConfig"),
-    "essConfig": ("lib/results/scenarios.ts", "defaultEssConfig"),
-    "ppaConfig": ("lib/results/scenarios.ts", "defaultPpaConfig"),
-    "demandResponseConfig": ("lib/results/scenarios.ts", "defaultDemandResponseConfig"),
-    "financeConfig": ("lib/results/scenarios.ts", "defaultFinanceConfig"),
+    "pathwayConfig": ("features/studies/results/logic/pathway.ts", "defaultPathwayConfig"),
+    "rollingConfig": ("features/studies/results/logic/rolling.ts", "defaultRollingConfig"),
+    "samplingConfig": ("features/studies/results/logic/sampling.ts", "defaultSamplingConfig"),
+    "stochasticConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultStochasticConfig"),
+    "securityConstrainedConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultSclopfConfig"),
+    "reserveConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultReserveConfig"),
+    "outageMcConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultOutageMcConfig"),
+    "correlatedSamplingConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultCorrelatedSamplingConfig"),
+    "rampConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultRampConfig"),
+    "elccConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultElccConfig"),
+    "convergenceConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultConvergenceConfig"),
+    "lmpDecompositionConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultLmpDecompositionConfig"),
+    "powerFlowConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultPowerFlowConfig"),
+    "marketSimConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultMarketSimConfig"),
+    "contingencyConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultContingencyConfig"),
+    "mgaConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultMgaConfig"),
+    "merchantConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultMerchantConfig"),
+    "bidStrategyConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultBidStrategyConfig"),
+    "assetSwapConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultAssetSwapConfig"),
+    "essConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultEssConfig"),
+    "ppaConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultPpaConfig"),
+    "demandResponseConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultDemandResponseConfig"),
+    "financeConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultFinanceConfig"),
 }
 
 
@@ -206,7 +206,7 @@ def test_ui_run_defaults_equal_app_config_json() -> None:
 
 
 def test_enums_equal_the_frontend_unions() -> None:
-    settings = _read("lib/settings/types.ts")
+    settings = _read("features/core/settings/logic/types.ts")
     by_path = {e.path: e for e in ref.all_entries()}
     for ts_type, path in (("DateFormat", "options.dateFormat"), ("SolverType", "options.solverType"), ("SolveAcceptance", "options.solveAcceptance")):
         union = re.search(rf"export type {ts_type} = ([^;]+);", settings).group(1)

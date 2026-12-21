@@ -94,7 +94,7 @@ backend/pypsa/                             engine. Stays, without its 31 old shi
 backend/mcp/tools/<group>/<feature>.py     MCP tools of one feature
 frontend/Ragnarok_default/src/
   features/<group>/<feature>/              screen, API client and pure logic of one feature
-  shell/                                   app frame: activity bar, panels, tab registry
+  shell/                                   app frame: activity bar, panels, welcome screen; tabs/ is the tab registry
   shared/                                  UI parts used by many features
   lib/                                     pure code used by many features
 ```
@@ -308,6 +308,18 @@ Not in this plan: `backend/mago`, `backend/physical_risk_worker`, `backend/scrip
 ### 2.5 Screen: `features`
 
 All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `features/`.
+Sections 2.5 to 2.9 are done (steps 4.1 to 4.3). The first column of each table names the old place.
+
+Every feature folder on the screen has the same inner layout. A part that is not needed is left out.
+
+| In the feature folder | What it holds |
+|---|---|
+| `*View.tsx`, `*Panel.tsx` and other files | the screen |
+| `manifest.tsx` | the entry in the tab registry |
+| `sections/` | its sections in Settings (for `physical_risk`: the sections of its own screen) |
+| `cards/` | its cards in Analytics |
+| `api.ts`, or `api/` when there are several files | the API client; in `api/` the files keep their old names |
+| `logic/` | pure code. The lint rule of `lib` applies here too: no React, and from other features only `logic` and `api` |
 
 | Current folder | What it does | Target |
 |---|---|---|
@@ -317,14 +329,14 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `features/constraints` | Constraint editors | `F/modules/constraints` |
 | `features/data` | Data import screen | `F/model/importers` |
 | `features/fuelCosts` | Fuel cost preview | `F/modules/fuel_costs` |
-| `features/input` | Sheet grid and column statistics | `F/model/workbook/grid` |
+| `features/input` | Sheet grid and column statistics | `F/model/workbook/grid` (its own `grid/` subfolder is merged into it) |
 | `features/log` | Log screen | `F/core/server` |
 | `features/map` | Map parts used by many screens | `shared/map` |
 | `features/modules` | List of tab modules in Settings | `F/core/extensions` |
 | `features/physicalRisk` | Risk map and charts | `F/risk/physical_risk` |
 | `features/plugins` | Plugin panels | `F/core/extensions` |
 | `features/run` | Run dialog | `F/run/queue` |
-| `features/scenario` | Scenario fields, run payload | `F/run/scenarios` |
+| `features/scenario` | Scenario fields, run payload | `F/run/scenarios`; `scenarioFields.ts` and `buildRunPayload.ts` to its `logic/` |
 | `features/screening` | Screening panels and maps | `F/risk/screening` |
 | `features/settings` | Settings hook | `F/core/settings` |
 | `features/siting` | Siting map | `F/risk/siting` |
@@ -366,7 +378,7 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `control-panel` | Control Panel tab | `F/modules/control_panel` |
 | `data`, `forge` | Tab entry only | `F/model/importers`, `F/model/forge` |
 | `physical-risk`, `screening`, `siting` | Tab entry only | `F/risk/physical_risk`, `F/risk/screening`, `F/risk/siting` |
-| `post-analysis` | Tab entry only: shows the analysis sections of Settings | `F/core/settings` |
+| `post-analysis` | Tab entry only: shows the analysis sections of Settings | `F/core/settings/postAnalysisManifest.tsx` |
 | `reporting` | Tab entry only | `F/studies/reporting` |
 | `training` | Tab entry only | `F/core/training` |
 
@@ -384,10 +396,10 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `lib/appState` | `F/core/settings/logic` |
 | `lib/build` | `F/model/workbook/logic`; `plants.ts` to `F/model/plants/logic` |
 | `lib/constraints` | `F/modules/constraints/logic` |
-| `lib/dashboard` | `F/studies/results/logic` |
+| `lib/dashboard` | `F/studies/results/logic/dashboard` |
 | `lib/data` | `F/model/importers/logic` |
 | `lib/forge` | `F/model/forge/logic`; `piecewise*.ts` to `F/model/piecewise/logic` |
-| `lib/physicalRisk` | `F/risk/physical_risk/logic` (its `api.ts` sits outside `lib/api` today) |
+| `lib/physicalRisk` | `F/risk/physical_risk/logic`; its `api.ts` to `F/risk/physical_risk/api.ts` |
 | `lib/plugins` | `F/core/extensions/logic` |
 | `lib/reporting` | `F/studies/reporting/logic` |
 | `lib/results` | `F/studies/results/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
@@ -396,7 +408,7 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `lib/storage` | `F/core/session/logic` |
 | `lib/training` | `F/core/training/logic` |
 
-Files of `lib/api` (a test file goes with its source). Each becomes `api.ts` in the feature folder:
+Files of `lib/api` (a test file goes with its source). One file becomes `api.ts` in the feature folder; several go to `api/`:
 
 | Target | Files |
 |---|---|
@@ -412,7 +424,7 @@ Files of `lib/api` (a test file goes with its source). Each becomes `api.ts` in 
 | `F/model/project_file` | `examples.ts` |
 | `F/model/master` | `master.ts` |
 | `F/model/model_check` | `modelCheck.ts` |
-| `F/model/temporal` | `timeUnits.ts`, `operationsModules.ts` (its demand response part to `F/modules/demand_response`) |
+| `F/model/temporal` | `timeUnits.ts`, `operationsModules.ts` as `api/relaxMaintenance.ts` (its demand response part to `F/modules/demand_response/api.ts`) |
 | `F/modules/...` | `controlPanel.ts`, `evFleet.ts`, `fuelCosts.ts` each to its feature; `policyModules.ts` split into `carbon_pricing` and `annual_budgets` |
 | `F/run/chain`, `F/run/store` | `chain.ts`, `runs.ts` |
 | `F/run/options` | `runOptions.ts`, `optimise.ts` |
@@ -425,7 +437,7 @@ Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `sty
 
 ### 2.9 Settings sections and analytics cards
 
-**`views/SettingsView.sections`**
+**`views/SettingsView.sections`**: each file goes to `sections/` in its feature folder.
 
 | Target | Sections |
 |---|---|
@@ -442,7 +454,7 @@ Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `sty
 | `F/studies/company` | `Company`, `AssetSwap`, `Ess`, `Decisions` |
 | `F/studies/procurement` | `Procurement` |
 
-**`features/analytics/cards`**
+**`features/analytics/cards`**: each file goes to `cards/` in its feature folder.
 
 | Target | Cards |
 |---|---|

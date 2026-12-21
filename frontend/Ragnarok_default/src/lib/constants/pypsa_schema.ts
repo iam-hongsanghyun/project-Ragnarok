@@ -2,7 +2,7 @@
  * PyPSA component schema + the workbook-side network-import policy.
  *
  * Both come from the backend's ``GET /api/config`` bundle at app boot
- * (see ``lib/api/config.ts``). The schema is computed live on the
+ * (see ``features/core/settings/api/config.ts``). The schema is computed live on the
  * backend from the installed ``pypsa`` package, so frontend and backend
  * always agree on the same definitions for the same deploy.
  *

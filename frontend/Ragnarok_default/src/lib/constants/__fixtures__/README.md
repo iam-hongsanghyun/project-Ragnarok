@@ -3,7 +3,7 @@
 Snapshots of the PyPSA schema + standard-types catalogues, captured from
 the live backend builder (`backend/app/pypsa_schema_builder.py`) at
 commit time. **For Jest only.** Production code fetches the same shape
-from `GET /api/config` at app boot — see `lib/api/config.ts` and the
+from `GET /api/config` at app boot — see `features/core/settings/api/config.ts` and the
 `<ConfigBootstrap>` wrapper in `src/index.tsx`.
 
 To refresh after a PyPSA upgrade:

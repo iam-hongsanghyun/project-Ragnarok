@@ -16,7 +16,7 @@ import {
   type ProjectMetadata,
 } from './workbook';
 import { normalizeDateToIso } from 'lib/utils/helpers';
-import type { AppSettings } from 'lib/settings/types';
+import type { AppSettings } from 'features/core/settings/logic/types';
 import type { CustomConstraint, GridRow, WorkbookModel } from '../types';
 
 /** Serialise a workbook to an ArrayBuffer, as the import path expects. */

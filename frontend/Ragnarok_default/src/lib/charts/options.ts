@@ -23,7 +23,7 @@
  */
 import type { EChartsCoreOption } from 'echarts/core';
 import { ChartMode, MeritOrderEntry, MixItem, TimeSeriesRow, TimeSeriesSeries } from 'lib/types';
-import type { FreqCurve } from 'lib/physicalRisk/types';
+import type { FreqCurve } from 'features/risk/physical_risk/logic/types';
 import { numberValue } from 'lib/utils/helpers';
 import type { ChartTheme } from './theme';
 

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { PluginOptionsResolver } from 'lib/plugins/options';
+import type { PluginOptionsResolver } from 'features/core/extensions/logic/options';
 
 /**
  * Carries a backend-plugin options resolver down to the shared config-field
@@ -16,7 +16,7 @@ import type { PluginOptionsResolver } from 'lib/plugins/options';
  * `source: 'server'` path), so the renderer falls back to static options.
  *
  * Lives in shared/ (not lib/) because lib/ is the pure-logic, no-React layer —
- * the `PluginOptionsResolver` type itself stays in `lib/plugins/options`.
+ * the `PluginOptionsResolver` type itself stays in `features/core/extensions/logic/options`.
  */
 export const PluginOptionsContext = createContext<PluginOptionsResolver | null>(null);
 
