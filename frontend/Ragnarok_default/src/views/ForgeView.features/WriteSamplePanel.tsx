@@ -8,7 +8,7 @@
  */
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { defaultSamplingConfig, normalizeSamplingConfig } from 'lib/results/sampling';
+import { defaultSamplingConfig, normalizeSamplingConfig } from 'features/studies/results/logic/sampling';
 import { postSample, type SampleResult } from 'lib/api/networkOps';
 import type { SamplingConfig, WorkbookModel } from 'lib/types';
 

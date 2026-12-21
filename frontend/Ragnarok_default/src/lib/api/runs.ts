@@ -6,7 +6,7 @@
  * names in `outputs.seriesSheets`. The cards that read raw series (the pivot and
  * the set-point duals) pull them from the run db on demand through this module;
  * per-asset metrics and details are NOT derived from them in the browser - the
- * server serves those (`lib/api/resultsDerived.ts`).
+ * server serves those (`features/studies/results/api/resultsDerived.ts`).
  *
  * Mirror of the session-series client in `session.ts`, but scoped to a stored run
  * (`/api/runs/{name}/series/{sheet}`) instead of the live editor session.

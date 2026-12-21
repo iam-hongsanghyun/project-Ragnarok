@@ -31,9 +31,9 @@ import {
   StochasticConfig,
   WorkbookModel,
 } from '../types';
-import { defaultPathwayConfig } from 'lib/results/pathway';
-import { defaultRollingConfig, normalizeRollingConfig } from 'lib/results/rolling';
-import { cloneSamplingConfig, defaultSamplingConfig } from 'lib/results/sampling';
+import { defaultPathwayConfig } from 'features/studies/results/logic/pathway';
+import { defaultRollingConfig, normalizeRollingConfig } from 'features/studies/results/logic/rolling';
+import { cloneSamplingConfig, defaultSamplingConfig } from 'features/studies/results/logic/sampling';
 
 export const SCENARIO_SHEET = 'RAGNAROK_Scenarios';
 

@@ -6,7 +6,7 @@
  * runs, so they take the same route.
  */
 import React from 'react';
-import { fetchRunKpis, RunKpis } from 'lib/api/resultsDerived';
+import { fetchRunKpis, RunKpis } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from '../../../shared/hooks/useAsync';
 
 interface KpiCardProps {

@@ -8,7 +8,7 @@
  * snapshots, the weightings and the aggregated series into the workbook. Setting the weightings from the timestamp
  * spacing is the other visible action (`POST /api/model/set-weightings-from-spacing`).
  */
-import type { GridRow } from '../types';
+import type { GridRow } from 'lib/types';
 
 /** Resolutions offered as one-click resamples (hours). */
 export const RESOLUTION_CHOICES_HOURS = [1, 2, 3, 4, 6, 12];

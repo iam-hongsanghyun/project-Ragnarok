@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackendRunMeta } from 'lib/types';
-import { ComparisonResponse, fetchRunComparison } from 'lib/api/resultsDerived';
+import { ComparisonResponse, fetchRunComparison } from 'features/studies/results/api/resultsDerived';
 import { readLimit } from 'lib/settings/limits';
-import { useAsync } from '../../shared/hooks/useAsync';
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { useAsync } from 'shared/hooks/useAsync';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { ComparisonMatrix, ComparisonScenario, ComparisonStatus } from './ComparisonMatrix';
 
 // Topics shown by default; the others are switched on from the "Show" chips.

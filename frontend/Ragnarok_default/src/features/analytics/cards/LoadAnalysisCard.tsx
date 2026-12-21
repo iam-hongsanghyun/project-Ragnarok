@@ -12,7 +12,7 @@
  * energy, largest first.
  */
 import React from 'react';
-import { fetchRunAnalysis } from 'lib/api/resultsDerived';
+import { fetchRunAnalysis } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from '../../../shared/hooks/useAsync';
 
 interface Props {

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { buildGroupedBarOption, buildHorizontalBarOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
 import { useEChart } from '../../../shared/echarts/useEChart';
-import { PivotCategoryResult } from 'lib/results/pivot';
+import { PivotCategoryResult } from 'features/studies/results/logic/pivot';
 
 /** Renders a pivot category bar (vertical grouped/stacked, or horizontal). */
 export function CategoryBarCard({

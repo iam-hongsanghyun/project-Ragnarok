@@ -44,11 +44,11 @@ import {
 } from 'lib/types';
 import { DateFormat, SolveAcceptance, SolverType } from '../features/settings/useSettings';
 
-import { snapshotTimestamps } from 'lib/results/snapshotWindow';
+import { snapshotTimestamps } from 'features/studies/results/logic/snapshotWindow';
 import { ScenariosSection } from './SettingsView.sections/Scenarios';
 import type { BatchMode } from '../features/scenario/ScenarioDiffTable';
 import { WindowSection } from './SettingsView.sections/Window';
-import { workbookResolution } from 'lib/results/resolution';
+import { workbookResolution } from 'features/studies/results/logic/resolution';
 import { CarbonSection } from './SettingsView.sections/Carbon';
 import { AnnualBudgetsSection } from './SettingsView.sections/AnnualBudgets';
 import { PlanningSection } from './SettingsView.sections/Planning';

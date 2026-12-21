@@ -1,8 +1,8 @@
 import React from 'react';
 import { AnalyticsFocus, RunResults } from 'lib/types';
-import { AssetItem, AssetKind, fetchRunAssets } from 'lib/api/resultsDerived';
+import { AssetItem, AssetKind, fetchRunAssets } from 'features/studies/results/api/resultsDerived';
 import { carrierColor } from 'lib/utils/helpers';
-import { useAsync } from '../../shared/hooks/useAsync';
+import { useAsync } from 'shared/hooks/useAsync';
 
 // ── Sparkline ─────────────────────────────────────────────────────────────────
 

@@ -3,11 +3,11 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { fetchRunAnnualBudgets, type AnnualBudgetRow } from 'lib/api/resultsDerived';
+import { fetchRunAnnualBudgets, type AnnualBudgetRow } from 'features/studies/results/api/resultsDerived';
 import { AnnualBudgetsCard } from './AnnualBudgetsCard';
 import { mount, settle, type Mounted } from '../../../shared/testing/dom';
 
-jest.mock('lib/api/resultsDerived');
+jest.mock('features/studies/results/api/resultsDerived');
 const mockBudgets = jest.mocked(fetchRunAnnualBudgets);
 
 const row = (over: Partial<AnnualBudgetRow>): AnnualBudgetRow => ({

@@ -1,6 +1,6 @@
 import { describe, test, expect } from '@jest/globals';
 import { buildStatisticsBody, splitList } from './statistics';
-import { buildTemporalBody } from './temporal';
+import { buildTemporalBody } from 'lib/api/temporal';
 
 describe('statistics query body', () => {
   test('splitList tolerates commas and spaces', () => {

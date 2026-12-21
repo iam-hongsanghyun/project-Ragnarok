@@ -1,4 +1,4 @@
-import { GridRow, PathwayConfig, PathwayPeriodConfig, Primitive, WorkbookModel } from '../types';
+import { GridRow, PathwayConfig, PathwayPeriodConfig, Primitive, WorkbookModel } from 'lib/types';
 
 export const PATHWAY_CONFIG_SHEET = 'RAGNAROK_Pathway';
 export const PATHWAY_PERIODS_SHEET = 'RAGNAROK_PathwayPeriods';

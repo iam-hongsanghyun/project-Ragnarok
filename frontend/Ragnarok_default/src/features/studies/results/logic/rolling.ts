@@ -1,4 +1,4 @@
-import { GridRow, Primitive, RollingHorizonConfig, WorkbookModel } from '../types';
+import { GridRow, Primitive, RollingHorizonConfig, WorkbookModel } from 'lib/types';
 
 export const ROLLING_CONFIG_SHEET = 'RAGNAROK_Rolling';
 

@@ -16,8 +16,8 @@
  */
 import React from 'react';
 import { RunResults } from 'lib/types';
-import { fetchRunAnalysis } from 'lib/api/resultsDerived';
-import { DUAL_LABEL, dualSheetsOf, parseDualSheet } from 'lib/results/dualViews';
+import { fetchRunAnalysis } from 'features/studies/results/api/resultsDerived';
+import { DUAL_LABEL, dualSheetsOf, parseDualSheet } from 'features/studies/results/logic/dualViews';
 import { useAsync } from '../../../shared/hooks/useAsync';
 import { Strip } from './MaintenanceCard';
 

@@ -5,7 +5,7 @@
  * for the selected investment period only. The card plots them as given.
  */
 import React from 'react';
-import { fetchRunAnalysis } from 'lib/api/resultsDerived';
+import { fetchRunAnalysis } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from '../../../shared/hooks/useAsync';
 import { DurationCurveCard } from './DurationCurveCard';
 

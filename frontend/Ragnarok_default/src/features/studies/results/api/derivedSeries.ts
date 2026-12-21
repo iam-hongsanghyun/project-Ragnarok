@@ -6,7 +6,7 @@
  * doesn't aggregate thousands of raw per-asset columns for a large network.
  */
 import { API_BASE } from 'lib/constants';
-import { SESSION_HEADER } from './session';
+import { SESSION_HEADER } from 'lib/api/session';
 
 export type DerivedMetric = 'dispatch_by_carrier' | 'load' | 'system_price';
 

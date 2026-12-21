@@ -10,7 +10,7 @@
  */
 import { RunResults, ChartSectionConfig, WorkbookModel } from 'lib/types';
 import { EMPTY_METRIC_KEY } from 'lib/constants';
-import { dualSheetsOf } from 'lib/results/dualViews';
+import { dualSheetsOf } from 'features/studies/results/logic/dualViews';
 import { Card, DashboardLayout, PivotChartConfig } from './types';
 
 let _id = 0;

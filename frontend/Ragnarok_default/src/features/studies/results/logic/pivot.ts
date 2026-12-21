@@ -23,9 +23,9 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { carrierColor, hashColor, numberValue, orderByCarrierRows, stringValue } from 'lib/utils/helpers';
-import { getTimeBucket } from 'lib/results/analytics';
+import { getTimeBucket } from 'features/studies/results/logic/analytics';
 import { getAttributeSchema, getComponentSchema, PYPSA_COMPONENTS } from 'lib/constants/pypsa_schema';
-import { PivotChartConfig, PivotFilter } from 'lib/dashboard/types';
+import { PivotChartConfig, PivotFilter } from 'features/studies/results/logic/dashboard/types';
 
 type Aggregate = PivotChartConfig['aggregate'];
 export type PivotValueKind = 'series' | 'static' | 'input';

@@ -17,9 +17,9 @@
 import type { ConstraintSpec, ScenarioPreset } from 'lib/types';
 import type { DateFormat, SolverType } from 'lib/settings/types';
 import type { AppSettings } from 'lib/settings/types';
-import { getDefaultSelectedPeriod } from 'lib/results/pathway';
-import { normalizeRollingConfig } from 'lib/results/rolling';
-import { normalizeSamplingConfig } from 'lib/results/sampling';
+import { getDefaultSelectedPeriod } from 'features/studies/results/logic/pathway';
+import { normalizeRollingConfig } from 'features/studies/results/logic/rolling';
+import { normalizeSamplingConfig } from 'features/studies/results/logic/sampling';
 import { advancedSolveToOptions, type AdvancedSolveOptions } from 'lib/settings/advancedSolve';
 
 export interface RunUiOptions {

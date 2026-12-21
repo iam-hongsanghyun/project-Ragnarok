@@ -1,6 +1,6 @@
 /** P31 — `POST /api/statistics/query`: one parametrised `n.statistics` metric on a stored run. */
 import { API_BASE } from 'lib/constants';
-import { SESSION_HEADER } from './session';
+import { SESSION_HEADER } from 'lib/api/session';
 import type { StatisticsQueryResponse } from 'lib/types';
 
 export interface StatisticsQueryParams {

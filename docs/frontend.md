@@ -597,7 +597,7 @@ callbacks, which live in `App.tsx`.
 
 ### 4.4 AnalyticsView
 
-**File:** `views/AnalyticsView.tsx`
+**File:** `features/studies/results/AnalyticsView.tsx`
 
 Results and validation dashboard with five sub-tabs: Validation, Result,
 Analytics, Comparison and Log. The view owns no local state; sub-tab routing is
@@ -632,7 +632,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`shared/hooks/useAsync.ts`,
-client in `lib/api/resultsDerived.ts`, router `backend/app/routers/results_derived.py`):
+client in `features/studies/results/api/resultsDerived.ts`, router `backend/app/routers/results_derived.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -855,7 +855,7 @@ View selected opens one run's Result or, for two or more, the Comparison sub-tab
 
 #### `ComparisonPane`
 
-Analytics > Comparison (`features/analytics/ComparisonPane.tsx`). The user picks two or more stored
+Analytics > Comparison (`features/studies/results/ComparisonPane.tsx`). The user picks two or more stored
 runs (Settings > Limits can limit how many); one request, `GET /api/results/compare`, returns a column per run for the shown topics
 (key metrics, generation mix, installed capacity, cost, emissions, capacity expansion,
 generation over time). `ComparisonMatrix` draws one row per topic with a shared legend and
@@ -1399,7 +1399,7 @@ Utility functions for chart data preparation and aggregation.
 
 ### 7.6 resultsDerived.ts
 
-Clients of the server's result routes (`lib/api/resultsDerived.ts`); the browser renders
+Clients of the server's result routes (`features/studies/results/api/resultsDerived.ts`); the browser renders
 what they return and derives none of it.
 
 | Function | Route | Notes |
@@ -1419,7 +1419,7 @@ what they return and derives none of it.
 `RunResults.assetDetails` holds the server's per-asset records for the cards that still read
 them (the map's nodal prices and the load analysis). The dashboard reports the kinds its layout
 needs (`onNeedAssets`); `App.tsx` loads them with `fetchRunAssetKind` for the selected period
-and `emptyAssetDetails()` (`lib/results/analytics.ts`) is the value until they arrive. Per-asset
+and `emptyAssetDetails()` (`features/studies/results/logic/analytics.ts`) is the value until they arrive. Per-asset
 charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
 ### 7.8 constraintDsl.ts

@@ -10,7 +10,7 @@
  * no browser-side history rail anymore.
  */
 import React from 'react';
-import type { AssetKind } from 'lib/api/resultsDerived';
+import type { AssetKind } from 'features/studies/results/api/resultsDerived';
 import { LatLngBoundsExpression } from 'leaflet';
 import {
   AnalyticsFocus,
@@ -24,13 +24,13 @@ import {
   TimeSeriesSeries,
   WorkbookModel,
 } from 'lib/types';
-import { ModelIssue } from '../features/validation/useModelIssues';
-import { ValidationPane } from '../features/validation/ValidationPane';
-import { AnalyticsPane, EmptyAnalytics } from '../features/analytics/AnalyticsPane';
-import { ComparisonPane } from '../features/analytics/ComparisonPane';
-import { AnalyticsSubnav } from './AnalyticsView.features/AnalyticsSubnav';
-import { LogPane } from '../features/log/LogPane';
-import { ViewPaneHeader } from '../shared/components/primitives';
+import { ModelIssue } from 'features/validation/useModelIssues';
+import { ValidationPane } from 'features/validation/ValidationPane';
+import { AnalyticsPane, EmptyAnalytics } from './AnalyticsPane';
+import { ComparisonPane } from './ComparisonPane';
+import { AnalyticsSubnav } from './AnalyticsSubnav';
+import { LogPane } from 'features/log/LogPane';
+import { ViewPaneHeader } from 'shared/components/primitives';
 
 interface ValidationResult {
   valid: boolean;

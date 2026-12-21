@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import { CompanyStatementResult } from 'lib/types';
-import { CompanyRisk, fetchRunAnalysis, TransitionRiskQuery } from 'lib/api/resultsDerived';
+import { CompanyRisk, fetchRunAnalysis, TransitionRiskQuery } from 'features/studies/results/api/resultsDerived';
 import { headOf } from 'lib/settings/limits';
 import { useAsync } from '../../../shared/hooks/useAsync';
 import { usePersistedState } from '../../../shared/hooks/usePersistedState';

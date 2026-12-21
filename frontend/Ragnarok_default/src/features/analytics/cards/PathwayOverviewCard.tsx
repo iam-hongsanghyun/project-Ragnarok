@@ -11,7 +11,7 @@
  */
 import React from 'react';
 import type { RunResults } from 'lib/types';
-import { fetchRunKpis, type RunKpis } from 'lib/api/resultsDerived';
+import { fetchRunKpis, type RunKpis } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from '../../../shared/hooks/useAsync';
 
 interface Props {

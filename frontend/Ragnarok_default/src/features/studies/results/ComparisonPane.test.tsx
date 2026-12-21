@@ -3,10 +3,10 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { SETTINGS_CONFIG } from 'lib/constants';
 import type { BackendRunMeta } from 'lib/types';
-import { mount, type Mounted } from '../../shared/testing/dom';
+import { mount, type Mounted } from 'shared/testing/dom';
 import { ComparisonPane } from './ComparisonPane';
 
-jest.mock('../../shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
+jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
 const NAMES = Array.from({ length: 8 }, (_, i) => `run${i}`);
 const runs = NAMES.map((name) => ({ name, label: name })) as unknown as BackendRunMeta[];

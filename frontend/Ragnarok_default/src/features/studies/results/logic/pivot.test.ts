@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll } from '@jest/globals';
 import type { RunResults, WorkbookModel } from 'lib/types';
 import { applyConfigBundle, PypsaAttribute, PypsaComponentSchema } from 'lib/constants/pypsa_schema';
-import { PivotChartConfig } from 'lib/dashboard/types';
+import { PivotChartConfig } from 'features/studies/results/logic/dashboard/types';
 import {
   buildPivotCategory,
   buildPivotDailyProfile,

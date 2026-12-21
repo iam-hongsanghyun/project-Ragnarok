@@ -15,7 +15,7 @@
  *       transition risk, duration curve, totals); see `fetchRunAnalysis`
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID, SESSION_HEADER } from './session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'lib/api/session';
 import type {
   AnalyticsFocus, AnnualBudgetEntry, BranchDetail, BusDetail, GeneratorDetail, GroupByOption, MetricOption, ProcessDetail,
   RunResults, ShuntImpedanceDetail, StorageUnitDetail, StoreDetail, SummaryItem,

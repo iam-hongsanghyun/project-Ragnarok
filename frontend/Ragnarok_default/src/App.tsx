@@ -69,10 +69,10 @@ import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, 
 import { filenameForScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
-import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'lib/results/analytics';
-import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'lib/results/pathway';
-import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'lib/results/rolling';
-import { defaultSamplingConfig, normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'lib/results/sampling';
+import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'features/studies/results/logic/analytics';
+import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/studies/results/logic/pathway';
+import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/studies/results/logic/rolling';
+import { defaultSamplingConfig, normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'features/studies/results/logic/sampling';
 import {
   generatorCarriers,
   readCustomDslFromModel,
@@ -87,7 +87,7 @@ import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrar
 import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'lib/storage/sessionStore';
 import { postSeasonalRating } from 'lib/api/seasonalRating';
 import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'lib/api/temporal';
-import { resampleOffset, strideNotice, workbookResolution } from 'lib/results/resolution';
+import { resampleOffset, strideNotice, workbookResolution } from 'features/studies/results/logic/resolution';
 import { ADOPTION_SETTLE_MS, mayPushStaticResync, sessionHasModel } from 'lib/api/sessionAdoption';
 import type { CostBasisMigration } from 'lib/api/session';
 import { acknowledgeCostBasisMigration, clearSessionModel, putSessionModel, putStaticModel, getSessionFullModel, getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts, DEFAULT_SESSION_ID } from 'lib/api/session';
@@ -97,7 +97,7 @@ import { forgeQueryApply, forgeQueryPreview } from 'lib/api/forge';
 import type { QueryEditRequest } from 'lib/forge/queryEdit';
 import type { SheetEditOp } from 'lib/api/session';
 import { fetchRunOutputSeriesWindows } from 'lib/api/runs';
-import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'lib/api/resultsDerived';
+import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from 'shared/hooks/useAsync';
 import { loadExample } from 'lib/api/examples';
 import { buildStarterPack } from 'lib/api/starterPacks';
@@ -117,7 +117,7 @@ import { BuildView } from './features/build/BuildView';
 import { DataView } from './views/DataView';
 import { WelcomeView } from 'shell/WelcomeView';
 import { ForgeView } from './views/ForgeView';
-import { AnalyticsView } from './views/AnalyticsView';
+import { AnalyticsView } from 'features/studies/results/AnalyticsView';
 import { PhysicalRiskView, PhysicalRiskSubTab } from 'features/risk/physical_risk/PhysicalRiskView';
 import { SitingView } from 'features/risk/siting/SitingView';
 import { ScreeningView } from 'features/risk/screening/ScreeningView';

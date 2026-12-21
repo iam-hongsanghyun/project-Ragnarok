@@ -1,4 +1,4 @@
-import { MetricOption, RunResults, SeriesPoint, StatisticsResult, TimeframeOption, TimeSeriesRow } from '../types';
+import { MetricOption, RunResults, SeriesPoint, StatisticsResult, TimeframeOption, TimeSeriesRow } from 'lib/types';
 import { numberValue } from 'lib/utils/helpers';
 
 /** `RunResults.assetDetails` with no assets - what a result carries until the server's

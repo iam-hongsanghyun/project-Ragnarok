@@ -10,8 +10,8 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { clamp, numberValue, stringValue } from 'lib/utils/helpers';
-import { aggregateMetricRows, buildDonutFromMetric, runSnapshotWeights } from 'lib/results/analytics';
-import { curtailmentFor, withCurtailment } from 'lib/results/curtailOverlay';
+import { aggregateMetricRows, buildDonutFromMetric, runSnapshotWeights } from 'features/studies/results/logic/analytics';
+import { curtailmentFor, withCurtailment } from 'features/studies/results/logic/curtailOverlay';
 import { EMPTY_METRIC_KEY } from 'lib/constants';
 import { effectiveEndIndex, fullRunTimeline } from 'lib/api/runs';
 import { exportChartToExcel } from 'lib/export/chart';
@@ -19,7 +19,7 @@ import { useToast } from '../../../shared/components/Toast';
 import { DonutChart } from './DonutChart';
 import { InteractiveTimeSeriesCard } from './InteractiveTimeSeriesCard';
 import { TimelineSlider } from '../../../shared/components/DualRangeSlider';
-import { useMetricOptions } from '../useMetricOptions';
+import { useMetricOptions } from 'features/studies/results/useMetricOptions';
 import { AssetPills } from './AssetPills';
 import { SearchableSelect } from '../../../shared/components/SearchableSelect';
 

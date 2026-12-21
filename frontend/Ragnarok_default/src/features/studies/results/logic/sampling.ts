@@ -1,7 +1,7 @@
 /**
  * Sampled snapshot blocks ("test run") config — persistence + preview math.
  *
- * Mirrors lib/results/rolling.ts: a single config row in the
+ * Mirrors features/studies/results/logic/rolling.ts: a single config row in the
  * RAGNAROK_Sampling workbook sheet, normalize/clone helpers, and a pure
  * preview that applies the SAME clamp/truncate rules as the backend index
  * builder (backend/pypsa/sampling.py sample_block_indices) so the UI summary
@@ -13,7 +13,7 @@
  * resolution is a visible transform of the workbook (Forge → Temporal), so a
  * block is B consecutive rows of the workbook as it stands.
  */
-import { GridRow, Primitive, SamplingConfig, WorkbookModel } from '../types';
+import { GridRow, Primitive, SamplingConfig, WorkbookModel } from 'lib/types';
 
 export const SAMPLING_CONFIG_SHEET = 'RAGNAROK_Sampling';
 

@@ -4,11 +4,11 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { RunResults } from 'lib/types';
-import { fetchRunKpis, type RunKpis } from 'lib/api/resultsDerived';
+import { fetchRunKpis, type RunKpis } from 'features/studies/results/api/resultsDerived';
 import { PathwayOverviewCard } from './PathwayOverviewCard';
 import { mount, settle, type Mounted } from '../../../shared/testing/dom';
 
-jest.mock('lib/api/resultsDerived');
+jest.mock('features/studies/results/api/resultsDerived');
 const mockKpis = jest.mocked(fetchRunKpis);
 
 const kpi = (cost: string, dispatch: number): RunKpis => ({
