@@ -126,7 +126,7 @@ import { CompositesView } from './modules/composites/CompositesView';
 import { ControlPanelView } from './modules/control-panel/ControlPanelView';
 import { ChainView } from './modules/chain/ChainView';
 import { CompositeEditModal } from './modules/composites/CompositeEditModal';
-import { ReportingView } from './views/ReportingView';
+import { ReportingView } from 'features/studies/reporting/ReportingView';
 import { TrainingView } from './views/TrainingView';
 import { SpotlightOverlay } from './features/training/SpotlightOverlay';
 import { TourHost } from './features/tour/TourHost';

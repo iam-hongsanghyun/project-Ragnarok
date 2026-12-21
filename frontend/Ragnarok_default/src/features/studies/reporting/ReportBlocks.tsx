@@ -1,6 +1,6 @@
 /**
  * Report block renderers — one component per block type of the report
- * document payload (`lib/reporting/types.ts`).
+ * document payload (`features/studies/reporting/logic/types.ts`).
  *
  * Charts reuse the shared ECharts option builders so report figures look
  * exactly like their Analytics counterparts; series without a colour get the
@@ -16,9 +16,9 @@ import {
 } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
 import type { ChartTheme } from 'lib/charts/theme';
-import type { ReportBlock, ReportChart } from 'lib/reporting/types';
+import type { ReportBlock, ReportChart } from 'features/studies/reporting/logic/types';
 import { SummaryCards } from 'shared/components/SummaryCards';
-import { useEChart } from '../../shared/echarts/useEChart';
+import { useEChart } from 'shared/echarts/useEChart';
 
 function seriesColor(theme: ChartTheme, explicit: string | null | undefined, index: number): string {
   return explicit ?? theme.seriesPalette[index] ?? theme.muted;

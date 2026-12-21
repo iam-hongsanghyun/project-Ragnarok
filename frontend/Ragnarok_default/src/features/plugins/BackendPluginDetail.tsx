@@ -33,8 +33,8 @@ import {
   runBackendHook,
   uploadPluginFile,
 } from 'lib/api/plugins';
-import { fetchReportRuns } from 'lib/api/reports';
-import type { ReportRunOption } from 'lib/reporting/types';
+import { fetchReportRuns } from 'features/studies/reporting/api';
+import type { ReportRunOption } from 'features/studies/reporting/logic/types';
 import type { SessionMeta } from 'lib/api/session';
 import type { PluginOptionsResolver } from 'lib/plugins/options';
 import { PluginOptionsContext } from '../../shared/hooks/pluginOptionsContext';

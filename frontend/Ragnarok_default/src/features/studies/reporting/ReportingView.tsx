@@ -6,21 +6,21 @@
  * run, a perspective, and a layout (document or slides), then renders and
  * prints. No number is computed client-side.
  */
-import { usePersistedState } from '../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React from 'react';
-import { TopTab, ViewPaneHeader, ViewPanel } from '../shared/components/primitives';
-import type { TopTabItem } from '../shared/components/primitives';
+import { TopTab, ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
+import type { TopTabItem } from 'shared/components/primitives';
 import {
   fetchReport,
   fetchReportPerspectives,
   fetchReportRuns,
-} from 'lib/api/reports';
+} from 'features/studies/reporting/api';
 import type {
   ReportDocumentPayload,
   ReportPerspective,
   ReportRunOption,
-} from 'lib/reporting/types';
-import { ReportDocument } from './ReportingView.features/ReportDocument';
+} from 'features/studies/reporting/logic/types';
+import { ReportDocument } from './ReportDocument';
 
 type ReportLayout = 'document' | 'slides';
 

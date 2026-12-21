@@ -9,7 +9,7 @@ import type {
   ReportDocumentPayload,
   ReportPerspective,
   ReportRunOption,
-} from 'lib/reporting/types';
+} from 'features/studies/reporting/logic/types';
 
 async function asJson<T>(resp: Response): Promise<T> {
   if (!resp.ok) {

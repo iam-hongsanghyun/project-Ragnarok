@@ -5,7 +5,7 @@
  * in `styles/_reporting.css`.
  */
 import React from 'react';
-import type { ReportDocumentPayload } from 'lib/reporting/types';
+import type { ReportDocumentPayload } from 'features/studies/reporting/logic/types';
 import { ReportBlockView } from './ReportBlocks';
 
 function formatStamp(iso: string | null | undefined): string {

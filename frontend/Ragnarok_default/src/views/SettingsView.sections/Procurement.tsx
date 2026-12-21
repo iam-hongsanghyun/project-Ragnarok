@@ -17,7 +17,7 @@ import { ValuePoint } from 'lib/types';
 import {
   ProcurementResult,
   optimizeProcurement,
-} from 'lib/api/procurement';
+} from 'features/studies/procurement/api';
 
 export interface ProcurementSectionProps {
   /** The last run's cleared system price series, if a run has completed. */

@@ -6,8 +6,8 @@
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import React from 'react';
 import type { WorkbookModel } from 'lib/types';
-import { fetchReportRuns } from 'lib/api/reports';
-import type { ReportRunOption } from 'lib/reporting/types';
+import { fetchReportRuns } from 'features/studies/reporting/api';
+import type { ReportRunOption } from 'features/studies/reporting/logic/types';
 import { CompositesCard } from '../../features/analytics/cards/CompositesCard';
 import { P2XResultsPanel } from './P2XResultsPanel';
 import { pathwayPeriodsOf } from './pathway';

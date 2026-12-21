@@ -22,7 +22,7 @@ import { compositesModule } from 'modules/composites/manifest';
 import { controlPanelModule } from 'modules/control-panel/manifest';
 import { chainModule } from 'modules/chain/manifest';
 import { postAnalysisModule } from 'modules/post-analysis/manifest';
-import { reportingModule } from 'modules/reporting/manifest';
+import { reportingModule } from 'features/studies/reporting/manifest';
 import { trainingModule } from 'modules/training/manifest';
 
 /** Every registered module, in activity-bar order. */
