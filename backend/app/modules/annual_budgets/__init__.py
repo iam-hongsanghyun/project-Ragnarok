@@ -37,7 +37,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ...pypsa.utils.weightings import spacing_mismatch
+from ....pypsa.utils.weightings import spacing_mismatch
 
 SHEET = "RAGNAROK_AnnualBudgets"
 META_KEY = "ragnarok_annual_budgets"

@@ -745,7 +745,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 * **Modules that send PyPSA what it lacks** (the carbon price and yearly budgets are not PyPSA features):
   * `backend/app/modules/carbon_pricing/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
-  * `backend/app/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
+  * `backend/app/modules/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
     into the PyPSA column, visibly; Settings → Policy → Annual budgets.
   * `backend/app/modules/fuel_costs/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
     `generators_t.marginal_cost` / `links_t.marginal_cost` (`fuel / η + VOM`; a Link with a supplier carries `VOM × η`), run option `options.fuelCosts.enabled`;

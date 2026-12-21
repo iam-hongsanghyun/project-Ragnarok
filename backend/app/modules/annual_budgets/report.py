@@ -19,8 +19,8 @@ from typing import Any
 
 import pypsa
 
-from ...pypsa.results.stat_metrics import asset_statistic, combine_periods
-from ..modules.emissions import primary_energy_emissions
+from ....pypsa.results.stat_metrics import asset_statistic, combine_periods
+from ..emissions import primary_energy_emissions
 
 #: ``achieved`` is binding when it is within this relative distance of the written horizon value.
 BINDING_RTOL = 1e-4
@@ -57,7 +57,7 @@ def _constraint_emissions(network: pypsa.Network, name: str) -> tuple[float | No
     period = _finite(row.get("investment_period")) if "investment_period" in gc.columns else None
     target = network
     if period is not None and getattr(network, "has_investment_periods", False):
-        from ...pypsa.results.derive_outputs import period_view_network
+        from ....pypsa.results.derive_outputs import period_view_network
 
         target = period_view_network(network, int(period))
     return float(primary_energy_emissions(target).total), "tCO2"

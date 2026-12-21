@@ -15,7 +15,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa.network import build_components
-from .. import annual_budgets, model_store
+from ..modules import annual_budgets
+from .. import model_store
 from ..modules import carbon_pricing
 from ..run_options_reference import RunOption, register_options
 
@@ -28,7 +29,7 @@ register_options([
               None, None, "backend/app/modules/carbon_pricing/config.py (config_from_run)", "api", "carbonPricing"),
     RunOption("options.annualBudgets", "object", "Annual-budgets module switch. The annual values live in the model sheet RAGNAROK_AnnualBudgets "
               "(component, name, attribute, annual); the module writes annual x sum(w)/8760 into e_sum_min/e_sum_max and the GlobalConstraint constant.", None,
-              None, None, "backend/app/annual_budgets", "api", "annualBudgets"),
+              None, None, "backend/app/modules/annual_budgets", "api", "annualBudgets"),
     RunOption("options.annualBudgets.enabled", "boolean", "false leaves e_sum / constant as the workbook states them (no horizon value written).", True,
               None, None, "backend/pypsa/network/__init__.py (build_network)", "api", "annualBudgets"),
 ])

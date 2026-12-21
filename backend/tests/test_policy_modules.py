@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.app import annual_budgets as ab
+from backend.app.modules import annual_budgets as ab
 from backend.app.modules import carbon_pricing as cp
 from backend.app.model_check.checks import check_model
 from backend.pypsa.network import build_network, build_stored_network

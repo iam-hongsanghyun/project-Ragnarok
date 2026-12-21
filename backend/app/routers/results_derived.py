@@ -314,7 +314,7 @@ def get_run_annual_budgets(name: str) -> dict[str, Any]:
     CO2 constraint; ``None`` where PyPSA has no such statistic), ``dual`` (``global_constraints.mu``) and ``binding``.
     ``items`` is empty for a run without budgets, or a run that stores no outputs to read back from.
     """
-    from ..annual_budgets.report import budget_report
+    from ..modules.annual_budgets.report import budget_report
     from ...pypsa.results.statistics_query import network_from_outputs
 
     _analytics(name)  # 404 before any work

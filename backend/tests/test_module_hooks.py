@@ -41,7 +41,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
     "backend/pypsa/network/__init__.py": {
         "module_hooks": "runs the build_step hooks",
         "modules/carbon_pricing": "records the carbon plan on the network (the objective term is added at solve time)",
-        "annual_budgets": "writes the per-year budgets into PyPSA as horizon totals at build time",
+        "modules/annual_budgets": "writes the per-year budgets into PyPSA as horizon totals at build time",
         "stochastic": "parse_stochastic_config (see above)",
     },
 }

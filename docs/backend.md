@@ -129,7 +129,7 @@ backend/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
     rolling.py           RollingHorizonConfig, parse_rolling_config
-    (app/modules/carbon_pricing/  carbon-pricing module: config.py price series, term.py objective term + results; app/annual_budgets/  annual-budgets module;
+    (app/modules/carbon_pricing/  carbon-pricing module: config.py price series, term.py objective term + results; app/modules/annual_budgets/  annual-budgets module;
      app/modules/fuel_costs/  fuel-costs module: inputs.py sheets, plan.py marginal-cost series, report.py breakdown + LCOE)
     constants.py         Carrier/generator colour utilities
     pypsa_schema.py      Schema accessors (runtime schema from pypsa_schema_builder.py; network_import_policy.json)
@@ -831,7 +831,7 @@ Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`
 
 ### 5.12 `annual_budgets` — yearly energy and emission budgets as PyPSA horizon totals
 
-**Module:** `backend/app/annual_budgets/`. PyPSA's `e_sum_min` / `e_sum_max` (generators) and the `constant` of a GlobalConstraint
+**Module:** `backend/app/modules/annual_budgets/`. PyPSA's `e_sum_min` / `e_sum_max` (generators) and the `constant` of a GlobalConstraint
 (`primary_energy`, `operational_limit`) are totals over the weighted modelled snapshots and are never scaled to the horizon (Ragnarok used to scale
 `e_sum` by `min(1, hours/8760)`, or the smallest period in a pathway, which under-scaled multi-year runs; it never scaled a GlobalConstraint, so an
 annual CO2 cap typed for a 168 h run was non-binding; nothing else scales it: the DSL `emissions` atom and the structured MWh budgets only apportion a
@@ -854,7 +854,7 @@ changing snapshots). The same step warns when the timestamp spacing disagrees wi
 warns, and the notes say which weighting was used. Run option `options.annualBudgets.enabled`. MCP: `get_annual_budgets` (read-only), `set_annual_budget`, `apply_annual_budgets`
 (gated). Routes `/api/annual-budgets[/preview|/set|/apply]`.
 
-**Budget against achieved (results read-back).** `GET /api/runs/{name}/annual-budgets` (`routers/results_derived.py`, `annual_budgets/report.py`
+**Budget against achieved (results read-back).** `GET /api/runs/{name}/annual-budgets` (`routers/results_derived.py`, `modules/annual_budgets/report.py`
 `budget_report`) rebuilds the stored run's network from its outputs and adds, to each row of `result.annualBudgets`, what the solve achieved: a
 generator `e_sum` = `n.statistics.supply` of that generator (weighted by the `generators` weighting, the one `e_sum` uses); a CO2 `primary_energy`
 GlobalConstraint = `primary_energy_emissions(...).total`, the constraint's left-hand side (only the period's rows when it has an `investment_period`);
