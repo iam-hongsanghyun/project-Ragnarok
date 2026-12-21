@@ -1,15 +1,15 @@
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useEffect, useMemo } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
 import { GridRow } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
-import { fetchDailyProfile, fetchDurationCurve, fetchGroupedAggregate } from 'lib/api/analysis';
-import { useAsync } from '../../shared/hooks/useAsync';
+import { fetchDailyProfile, fetchDurationCurve, fetchGroupedAggregate } from 'features/model/workbook/api';
+import { useAsync } from 'shared/hooks/useAsync';
 import { axisName, buildDurationCurveOption, darkTooltip, fmtNum, tickLabel } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
 import { headOf } from 'lib/settings/limits';
-import { useEChart } from '../../shared/echarts/useEChart';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
+import { useEChart } from 'shared/echarts/useEChart';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -326,7 +326,7 @@ function Ctl({ label, children }: { label: string; children: React.ReactNode }) 
 
 interface InputAnalyserProps {
   /** Session sheet the rows come from; the duration curve, daily profile and
-   *  grouped aggregate are derived server-side from it (`lib/api/analysis`). */
+   *  grouped aggregate are derived server-side from it (`features/model/workbook/api`). */
   sheet: string;
   rows: GridRow[];
   cols: string[];

@@ -3,7 +3,7 @@
  * of the Model view. This is the ONLY place these buttons live.
  */
 import React from 'react';
-import { ViewPaneHeader } from '../../shared/components/primitives';
+import { ViewPaneHeader } from 'shared/components/primitives';
 import { API_BASE } from 'lib/constants';
 
 export interface FileToolbarProps {

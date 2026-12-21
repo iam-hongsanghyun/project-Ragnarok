@@ -1,4 +1,4 @@
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { GridRow, Primitive, SheetName, TableSel, TsSheetName, WorkbookModel } from 'lib/types';
@@ -12,14 +12,14 @@ import { canonicalizeTemporalRows, parseCsvToGridRows } from 'lib/workbook/workb
 import { mergeSeriesRows } from 'lib/workbook/mergeSeriesRows';
 import { seedTemporalRows } from 'lib/workbook/temporalSeed';
 import { normalizeDateToIso } from 'lib/utils/helpers';
-import type { DateFormat } from '../settings/useSettings';
+import type { DateFormat } from 'features/settings/useSettings';
 import { PYPSA_STANDARD_LINE_TYPES, PYPSA_STANDARD_TRANSFORMER_TYPES } from 'lib/constants/pypsa_standard_types';
 import { InputAnalyser } from './InputAnalyser';
 import { ColumnStatsPanel } from './ColumnStatsPanel';
-import { DataGrid } from './grid/DataGrid';
+import { DataGrid } from './DataGrid';
 import { getSheetPage, patchSheet, transformSeries, SeriesTransformOp } from 'lib/api/session';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
-import { useDialog } from '../../shared/components/Dialog';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
+import { useDialog } from 'shared/components/Dialog';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

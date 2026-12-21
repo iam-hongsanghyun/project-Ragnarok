@@ -451,7 +451,7 @@ all data mutations are delegated to callbacks received as props from `App.tsx`.
 
 ### 4.1 BuildView
 
-**File:** `features/build/BuildView.tsx` (re-exported from the `views/` render path)
+**File:** `features/model/workbook/build/BuildView.tsx` (re-exported from the `views/` render path)
 
 Guided wizard for constructing a PyPSA model from scratch. Renders a horizontal
 step strip, a `TablesPane` scoped to the active step's sheet, a schema/issue
@@ -495,7 +495,7 @@ a row changes. The preview is at the workbook's own weightings; a run converts a
 
 ### 4.2 ModelView
 
-**File:** `views/ModelView.tsx`
+**File:** `features/model/workbook/ModelView.tsx`
 
 The workbook input editor. Three resizable columns: `SheetTree` (left),
 `TablesPane` (centre), `MapPane` (right). `FileToolbar` sits above the columns.
@@ -533,7 +533,7 @@ File-operation props (`onOpen`, `onSave`, `onSaveAs`, `onImportProject`,
 
 #### `FileToolbar`
 
-**File:** `views/ModelView.features/FileToolbar.tsx`
+**File:** `features/model/project_file/FileToolbar.tsx`
 
 The file-operation toolbar at the top of `ModelView`. Less-common formats
 (CSV folder, netCDF, HDF5) are grouped under a `<details>` disclosure element
@@ -541,7 +541,7 @@ labelled "More formats…".
 
 #### `SheetTree`
 
-**File:** `views/ModelView.features/SheetTree.tsx`
+**File:** `features/model/workbook/SheetTree.tsx`
 
 Left-column component navigator. Shows only groups where the static sheet or
 at least one temporal sheet has data. Supports a text filter and collapsible

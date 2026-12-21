@@ -6,7 +6,7 @@ import type { WorkbookModel } from 'lib/types';
 import { buildSldLayout, DEFAULT_OPTIONS } from './layout';
 import { SldDrawing, SingleLineDiagram } from './SingleLineDiagram';
 import { NetworkPane } from './NetworkPane';
-import { mount, type Mounted } from '../../shared/testing/dom';
+import { mount, type Mounted } from 'shared/testing/dom';
 import { act } from 'react';
 
 jest.mock('shared/map/MapPane', () => ({ MapPane: () => <div data-testid="map-pane" /> }));

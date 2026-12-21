@@ -19,7 +19,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { GridRow, Primitive } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
 import { resolvePaste } from 'lib/input/range';
-import { useDialog } from '../../../shared/components/Dialog';
+import { useDialog } from 'shared/components/Dialog';
 import { FilterDropdown } from './FilterDropdown';
 
 /** The canvas-rendered Glide grid cannot read CSS variables — this mirrors the

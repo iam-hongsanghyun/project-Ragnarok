@@ -13,7 +13,7 @@ import React from 'react';
 import { GridRow, Primitive } from 'lib/types';
 import { getComponentSchema, PypsaAttribute } from 'lib/constants/pypsa_schema';
 import { stringValue } from 'lib/utils/helpers';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
 
 const isStaticInputAttr = (attr: PypsaAttribute): boolean =>
   attr.status === 'input' && attr.storage !== 'series';

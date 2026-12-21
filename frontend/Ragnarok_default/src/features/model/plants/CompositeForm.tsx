@@ -9,7 +9,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'lib/types';
 import { derivedLines, type PlantCard, type PlantChange } from 'features/model/plants/logic/plants';
-import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'lib/build/connections';
+import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'features/model/workbook/logic/connections';
 import { stringValue } from 'lib/utils/helpers';
 import {
   fetchPlantTechnologies, fetchPlantTypes, previewPlant, previewPlantEdit,

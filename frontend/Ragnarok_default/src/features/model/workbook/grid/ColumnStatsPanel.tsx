@@ -7,7 +7,7 @@
  * distinct + the top value.
  */
 import React from 'react';
-import { ColumnStats, SheetStats, fetchColumnStats } from 'lib/api/analysis';
+import { ColumnStats, SheetStats, fetchColumnStats } from 'features/model/workbook/api';
 
 interface Props {
   sheet: string;

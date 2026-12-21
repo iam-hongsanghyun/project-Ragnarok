@@ -19,14 +19,14 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { ModelIssue } from 'features/model/model_check/useModelIssues';
-import { DateFormat } from '../features/settings/useSettings';
-import { FileToolbar, FileToolbarProps } from './ModelView.features/FileToolbar';
+import { DateFormat } from 'features/settings/useSettings';
+import { FileToolbar, FileToolbarProps } from 'features/model/project_file/FileToolbar';
 import type { PlantChange } from 'features/model/plants/logic/plants';
 import { CompositeSyncBar } from 'features/model/plants/CompositeSyncBar';
-import { OwnedRowsNote } from './ModelView.features/OwnedRowsNote';
-import { SheetTree } from './ModelView.features/SheetTree';
-import { NetworkPane } from '../features/sld/NetworkPane';
-import { TablesPane } from '../features/input/TablesPane';
+import { OwnedRowsNote } from './OwnedRowsNote';
+import { SheetTree } from './SheetTree';
+import { NetworkPane } from './sld/NetworkPane';
+import { TablesPane } from './grid/TablesPane';
 import { ResizablePanels } from 'shell/ResizablePanels';
 
 export interface ModelViewProps extends FileToolbarProps {

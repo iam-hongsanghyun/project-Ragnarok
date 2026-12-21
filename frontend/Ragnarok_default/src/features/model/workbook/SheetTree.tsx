@@ -16,7 +16,7 @@
  * series sheet on first write (`patch_sheet`), so reachability was the whole bug.
  * Matches upstream Ragnarok `e6a7241`.
  */
-import { usePersistedSet } from '../../shared/hooks/usePersistedSet';
+import { usePersistedSet } from 'shared/hooks/usePersistedSet';
 import React, { useMemo, useState } from 'react';
 import { GridRow, SheetName, TableSel, WorkbookModel } from 'lib/types';
 import { ModelIssue } from 'features/model/model_check/useModelIssues';

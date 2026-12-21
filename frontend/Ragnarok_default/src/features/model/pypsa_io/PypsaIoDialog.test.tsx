@@ -4,11 +4,11 @@
  */
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { getPypsaIoCapabilities, postPypsaImport, summariseModel, type PypsaIoCapabilities } from 'lib/api/pypsaIo';
+import { getPypsaIoCapabilities, postPypsaImport, summariseModel, type PypsaIoCapabilities } from 'features/model/pypsa_io/api';
 import { PypsaIoDialog } from './PypsaIoDialog';
-import { button, chooseFile, click, mount, setValue, settle, type Mounted } from '../../shared/testing/dom';
+import { button, chooseFile, click, mount, setValue, settle, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/pypsaIo');
+jest.mock('features/model/pypsa_io/api');
 const mockCaps = jest.mocked(getPypsaIoCapabilities);
 const mockImport = jest.mocked(postPypsaImport);
 const mockSummary = jest.mocked(summariseModel);

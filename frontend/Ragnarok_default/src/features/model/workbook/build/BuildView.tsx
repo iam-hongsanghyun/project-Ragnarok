@@ -19,13 +19,13 @@ import {
   TsSheetName,
   WorkbookModel,
 } from 'lib/types';
-import { TablesPane } from '../input/TablesPane';
+import { TablesPane } from '../grid/TablesPane';
 import { ModelIssue } from 'features/model/model_check/useModelIssues';
-import { DateFormat } from '../settings/useSettings';
+import { DateFormat } from 'features/settings/useSettings';
 import { stringValue } from 'lib/utils/helpers';
 import { parseCsvToGridRows } from 'lib/workbook/workbook';
 import { TABLE_GROUPS } from 'lib/constants';
-import { BUILD_STEPS, BuildStep, getStepIssues } from 'lib/build/steps';
+import { BUILD_STEPS, BuildStep, getStepIssues } from 'features/model/workbook/logic/steps';
 import { BuildDetailPane } from './BuildDetailPane';
 import { BuildNetworkMap, BRANCH_SHEETS, isGeoSheet, LinkMode } from './BuildNetworkMap';
 import { BuildAttributeForm } from './BuildAttributeForm';
@@ -34,8 +34,8 @@ import { SnapshotBuilder } from './SnapshotBuilder';
 import { TimeUnitsPanel } from 'features/model/temporal/TimeUnitsPanel';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { ResizablePanels } from 'shell/ResizablePanels';
-import { ViewPaneHeader } from '../../shared/components/primitives';
-import { useDialog } from '../../shared/components/Dialog';
+import { ViewPaneHeader } from 'shared/components/primitives';
+import { useDialog } from 'shared/components/Dialog';
 
 export interface BuildViewProps {
   model: WorkbookModel;

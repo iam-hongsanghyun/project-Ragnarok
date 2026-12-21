@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { TableSel, WorkbookModel } from 'lib/types';
 import { SheetTree } from './SheetTree';
-import { click, mount, type Mounted } from '../../shared/testing/dom';
+import { click, mount, type Mounted } from 'shared/testing/dom';
 
 let mounted: Mounted | null = null;
 afterEach(async () => { await mounted?.unmount(); mounted = null; });

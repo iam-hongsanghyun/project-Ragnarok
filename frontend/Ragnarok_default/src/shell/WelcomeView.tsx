@@ -12,7 +12,7 @@
 import React, { useEffect, useState } from 'react';
 import { WorkspaceTab } from 'lib/types';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
-import { ExampleMeta, listExamples } from 'lib/api/examples';
+import { ExampleMeta, listExamples } from 'features/model/project_file/api';
 import { StarterPack, listStarterPacks } from 'features/model/importers/api/starterPacks';
 
 interface Props {

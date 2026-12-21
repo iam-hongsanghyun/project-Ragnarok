@@ -1,13 +1,13 @@
 /**
  * ConnectionSchematic — a block diagram of how a composite asset plugs into the network, drawn from `Connections`
- * (`lib/build/connections.ts`), i.e. from the PyPSA rows themselves, never from the asset type.
+ * (`features/model/workbook/logic/connections.ts`), i.e. from the PyPSA rows themselves, never from the asset type.
  *
  * Buses are vertical bars (solid = already in the model, dashed = created by the asset), components are boxes, arrows follow the
  * energy direction and carry the carrier of the bus. Columns are found by walking the arrows from the buses nothing feeds, so the
  * same code lays out a generator, a turbine fed by two fuel buses or an electrolyser chain.
  */
 import React from 'react';
-import { carrierWord, type Connections, type Edge } from 'lib/build/connections';
+import { carrierWord, type Connections, type Edge } from 'features/model/workbook/logic/connections';
 
 const COL_W = 200;
 const BOX_W = 136;

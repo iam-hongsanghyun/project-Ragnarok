@@ -17,7 +17,7 @@ import {
   type PypsaImportKind,
   type PypsaImportOptions,
   type PypsaIoCapabilities,
-} from 'lib/api/pypsaIo';
+} from 'features/model/pypsa_io/api';
 import type { WorkbookModel } from 'lib/types';
 
 export interface PypsaIoDialogProps {

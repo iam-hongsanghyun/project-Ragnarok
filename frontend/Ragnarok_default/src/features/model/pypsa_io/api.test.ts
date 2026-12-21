@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { importQuery, summariseModel } from './pypsaIo';
+import { importQuery, summariseModel } from './api';
 
 describe('pypsaIo helpers', () => {
   it('sends only the options each importer reads', () => {

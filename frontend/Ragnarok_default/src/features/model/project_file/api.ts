@@ -5,7 +5,7 @@
  * no client-side workbook parsing. See backend `app/routers/examples.py`.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from './session';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
 
 export interface ExampleMeta {
   id: string;

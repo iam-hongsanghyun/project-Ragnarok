@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
-import { useDialog } from '../../../shared/components/Dialog';
+import { useDialog } from 'shared/components/Dialog';
 
 interface FilterDropdownProps {
   col: string;

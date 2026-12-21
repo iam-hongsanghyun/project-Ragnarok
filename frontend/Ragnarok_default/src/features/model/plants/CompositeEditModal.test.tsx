@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import type { WorkbookModel } from 'lib/types';
 import type { PlantChange } from 'features/model/plants/logic/plants';
 import { fetchPlantTypes, previewPlantEdit, type PlantType } from 'features/model/plants/api';
-import { OwnedRowsNote } from 'views/ModelView.features/OwnedRowsNote';
+import { OwnedRowsNote } from 'features/model/workbook/OwnedRowsNote';
 import { CompositeEditModal } from './CompositeEditModal';
 import { button, click, mount, settle, type Mounted } from 'shared/testing/dom';
 

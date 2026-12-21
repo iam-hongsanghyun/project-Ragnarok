@@ -23,8 +23,8 @@ import {
   importMasterModel,
   MasterFilter,
   MasterMeta,
-} from 'lib/api/master';
-import type { DeriveReport } from 'lib/api/master';
+} from 'features/model/master/api';
+import type { DeriveReport } from 'features/model/master/api';
 
 interface FilterDraft extends MasterFilter {
   /** Distinct values of the picked column (fetched when the column is chosen). */

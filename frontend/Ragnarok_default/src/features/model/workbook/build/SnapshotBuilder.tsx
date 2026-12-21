@@ -10,7 +10,7 @@
  * axis silently misaligns every profile indexed against it — so the confirm
  * step names the row count being discarded.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
 import {
   HORIZONS,
@@ -20,8 +20,8 @@ import {
   countForHorizon,
   summariseSpec,
   validateSpec,
-} from 'lib/build/snapshots';
-import { useDialog } from '../../shared/components/Dialog';
+} from 'features/model/workbook/logic/snapshots';
+import { useDialog } from 'shared/components/Dialog';
 
 interface Props {
   /** Rows already on the `snapshots` sheet — generation replaces them. */

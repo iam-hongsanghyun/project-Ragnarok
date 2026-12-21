@@ -8,7 +8,7 @@
  * See backend `app/routers/master.py` / `app/model_derive.py`.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID, SessionMeta } from './session';
+import { DEFAULT_SESSION_ID, SessionMeta } from 'lib/api/session';
 
 export interface MasterMeta extends SessionMeta {
   /** Distinct calendar years available in the master's snapshots. */

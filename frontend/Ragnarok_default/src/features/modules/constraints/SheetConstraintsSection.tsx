@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { WorkbookModel } from 'lib/types';
-import { fetchColumnStats, NumericColumnStats } from 'lib/api/analysis';
+import { fetchColumnStats, NumericColumnStats } from 'features/model/workbook/api';
 
 const FLOOR_SHEET = 'RAGNAROK_CarrierOutputFloor';
 const CAP_SHEET = 'RAGNAROK_CarrierOutputCap';
