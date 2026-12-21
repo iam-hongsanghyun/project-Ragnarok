@@ -4,7 +4,7 @@ Workbooks from upstream tooling store ``1e12`` in ``p_nom_max`` / ``e_sum_max`` 
 ``inf`` they meant. PyPSA uses a value as given, so such a cell feeds a huge right-hand side into the LP (HiGHS
 warns about row bounds spanning 12 orders of magnitude). Ragnarok does not snap them at run time any more:
 this module only FINDS them (for the model check) and the Forge action
-(``backend.app.forge_helpers.clean_placeholder_bounds``) rewrites them visibly, as blank cells that take
+(``backend.app.model.forge.helpers.clean_placeholder_bounds``) rewrites them visibly, as blank cells that take
 PyPSA's own default (``inf`` / ``-inf``).
 """
 from __future__ import annotations

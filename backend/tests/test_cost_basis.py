@@ -260,7 +260,7 @@ def test_d4_an_overnight_row_without_discount_rate_is_refused_not_filled_in() ->
 
 
 def test_d4_forge_fill_discount_rate_writes_the_column_visibly() -> None:
-    from backend.app import forge_helpers as fh
+    from backend.app.model.forge import helpers as fh
 
     model = {"generators": [{"name": "a", "overnight_cost": 100.0}, {"name": "b", "overnight_cost": 50.0, "discount_rate": 0.1},
                             {"name": "c", "capital_cost": 7.0}]}
@@ -550,7 +550,7 @@ def test_run_options_reference_no_longer_documents_skip_capex_annuitisation() ->
 # ═══ Module templates write PyPSA's own columns ═════════════════════════════════════════
 
 def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital_cost_blank() -> None:
-    from backend.app import forge_helpers as fh
+    from backend.app.model.forge import helpers as fh
 
     model = {"buses": [{"name": "elec", "carrier": "AC"}], "carriers": [{"name": "AC"}], "generators": [], "links": [],
              "snapshots": [{"snapshot": f"2030-01-01T{h:02d}:00"} for h in range(24)]}

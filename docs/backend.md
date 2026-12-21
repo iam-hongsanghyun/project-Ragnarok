@@ -945,7 +945,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
 | `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
 | `model/demand_forecast/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
-| `forge_clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |
+| `model/forge/clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |
 
 The old paths (`backend/pypsa/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,
 `stochastic.py`, `model_check.py`, `utils/emissions.py`, `results/{emissions,diagnostics}.py`) were one-line `sys.modules` shims onto the new modules; they were

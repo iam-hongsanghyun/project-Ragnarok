@@ -341,7 +341,7 @@ def build_conversion_fragment(
                 "An extendable conversion needs a discount rate: its overnight_cost is annuitised by PyPSA "
                 "with the row's own discount_rate. Set Settings -> Discount rate (or pass discount_rate)."
             )
-        from ..pypsa.network.cost_basis import horizon_years
+        from ....pypsa.network.cost_basis import horizon_years
 
         link["p_nom_extendable"] = True
         link["overnight_cost"] = template["capitalCost"]
@@ -422,7 +422,7 @@ def clean_placeholder_bounds(model: Model) -> dict[str, Any]:
         ``{sheets, cleaned, cells}``; ``sheets`` holds only the changed sheets' rows, ``cells`` lists
         ``{sheet, name, column, value}``.
     """
-    from ..pypsa.network.placeholders import find_placeholders
+    from ....pypsa.network.placeholders import find_placeholders
 
     cells = find_placeholders(model)
     changed: dict[str, list[Row]] = {}

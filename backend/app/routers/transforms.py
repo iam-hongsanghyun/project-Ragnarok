@@ -76,8 +76,8 @@ class ClusterRequest(BaseModel):
     options: dict[str, Any] | None = None
 
 
-# Clustering extras live in the Forge clustering module (backend/app/forge_clustering/extras.py).
-from ..forge_clustering.extras import (  # noqa: E402
+# Clustering extras live in the Forge clustering module (backend/app/model/forge/clustering/extras.py).
+from ..model.forge.clustering.extras import (  # noqa: E402
     _NUMERIC_STRATEGIES,
     _ONEPORT_ATTRS,
     _conflict_strategies,

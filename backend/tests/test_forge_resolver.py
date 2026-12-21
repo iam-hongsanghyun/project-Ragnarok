@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app import forge_resolver as fr
+from backend.app.model.forge import resolver as fr
 
 
 def _model() -> dict[str, list[dict]]:
