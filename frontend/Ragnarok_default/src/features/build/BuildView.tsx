@@ -32,7 +32,7 @@ import { BuildAttributeForm } from './BuildAttributeForm';
 import { ConversionPicker } from './ConversionPicker';
 import { SnapshotBuilder } from './SnapshotBuilder';
 import { TimeUnitsPanel } from './TimeUnitsPanel';
-import type { WorkbookFragment } from 'lib/api/databases';
+import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { ResizablePanels } from 'shell/ResizablePanels';
 import { ViewPaneHeader } from '../../shared/components/primitives';
 import { useDialog } from '../../shared/components/Dialog';

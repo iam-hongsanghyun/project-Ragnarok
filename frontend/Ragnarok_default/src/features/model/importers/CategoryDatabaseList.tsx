@@ -19,7 +19,7 @@
  * sources that cover the country. Collapse + filter state persist.
  */
 import React, { useMemo, useState } from 'react';
-import { CountryMeta, Source } from 'lib/api/databases';
+import { CountryMeta, Source } from 'features/model/importers/api/databases';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 
 interface Props {

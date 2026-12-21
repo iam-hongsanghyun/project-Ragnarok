@@ -8,7 +8,7 @@
  * when a build finishes, its network is applied to the workbook exactly once.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { WorkbookFragment } from 'lib/api/databases';
+import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import {
   checkAvailable,
@@ -20,7 +20,7 @@ import {
   stopBuild,
   type BuildJobStatus,
   type PypsaEarthAvailability,
-} from 'lib/api/pypsaEarth';
+} from 'features/model/importers/api/pypsaEarth';
 
 interface Props {
   selectedCountry: { iso: string; name: string } | null;

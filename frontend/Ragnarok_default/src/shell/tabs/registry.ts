@@ -13,7 +13,7 @@
  */
 import type { WorkspaceTab } from 'lib/types';
 import type { TabModuleDefinition, TabModuleId } from './types';
-import { dataModule } from 'modules/data/manifest';
+import { dataModule } from 'features/model/importers/manifest';
 import { forgeModule } from 'modules/forge/manifest';
 import { physicalRiskModule } from 'features/risk/physical_risk/manifest';
 import { screeningModule } from 'features/risk/screening/manifest';

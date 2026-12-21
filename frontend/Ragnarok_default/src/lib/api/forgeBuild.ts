@@ -7,7 +7,7 @@
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'lib/api/session';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import type { WorkbookFragment } from 'lib/api/databases';
+import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import type { SnapResult } from 'lib/forge/snap';
 import type { Adjustment } from 'lib/forge/adjust';
 

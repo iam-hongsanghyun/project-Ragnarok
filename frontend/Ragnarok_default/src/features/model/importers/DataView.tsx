@@ -15,9 +15,9 @@
  * meant, each with its visible fix (set the weightings from the timestamp spacing; clean placeholder bounds).
  */
 import React from 'react';
-import { DataImportView } from '../features/data/DataImportView';
-import { ModelCheckPanel } from '../features/validation/ModelCheckPanel';
-import { WorkbookFragment } from 'lib/api/databases';
+import { DataImportView } from './DataImportView';
+import { ModelCheckPanel } from 'features/validation/ModelCheckPanel';
+import { WorkbookFragment } from 'features/model/importers/api/databases';
 import type { WorkbookModel } from 'lib/types';
 
 interface Props {

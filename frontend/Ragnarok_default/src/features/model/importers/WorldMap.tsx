@@ -22,7 +22,7 @@ import {
   CountryMeta,
   GeoJSONFeature,
   GeoJSONFeatureCollection,
-} from 'lib/api/databases';
+} from 'features/model/importers/api/databases';
 import { CountrySearch } from './CountrySearch';
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';
 

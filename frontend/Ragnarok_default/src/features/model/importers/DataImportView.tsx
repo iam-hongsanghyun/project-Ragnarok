@@ -28,7 +28,7 @@ import {
   fetchCountryBoundaries,
   listCountries,
   listSources,
-} from 'lib/api/databases';
+} from 'features/model/importers/api/databases';
 import { ResizablePanels } from 'shell/ResizablePanels';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { CategoryDatabaseList } from './CategoryDatabaseList';
@@ -36,8 +36,8 @@ import { FilterPanel, SourceEntry } from './FilterPanel';
 import { PypsaEarthPanel } from './PypsaEarthPanel';
 import { ImportStatusPanel } from './ImportStatusPanel';
 import { WorldMap } from './WorldMap';
-import { dataImportStore, runStatus, type Run } from 'lib/data/store';
-import { oneClickStore } from 'lib/data/oneClickStore';
+import { dataImportStore, runStatus, type Run } from 'features/model/importers/logic/store';
+import { oneClickStore } from 'features/model/importers/logic/oneClickStore';
 
 // Persistent state keys — selections stick across tab switches and reloads.
 const KEY_COUNTRY = 'ragnarok:data-import:country-iso';

@@ -25,7 +25,7 @@ import { LatLngBoundsExpression } from 'leaflet';
 import { ViewPaneHeader } from 'shared/components/primitives';
 import { useToast } from 'shared/components/Toast';
 import { ExpansionAsset, WorkbookModel } from 'lib/types';
-import { WorkbookFragment } from 'lib/api/databases';
+import { WorkbookFragment } from 'features/model/importers/api/databases';
 import { SitingCandidate, runSitingScan } from 'features/risk/siting/api';
 import { fetchRunAnalysis } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from 'shared/hooks/useAsync';

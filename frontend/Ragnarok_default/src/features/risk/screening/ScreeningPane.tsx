@@ -18,7 +18,7 @@
  * add it to the model. All statistics are computed by the backend.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { WorkbookFragment } from 'lib/api/databases';
+import { WorkbookFragment } from 'features/model/importers/api/databases';
 import {
   Basis,
   ClusterResponse,

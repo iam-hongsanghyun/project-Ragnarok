@@ -14,7 +14,7 @@ import {
   type ProvenanceEntry,
   type RegistryEntry,
   type SourceHealth,
-} from 'lib/api/importerStatus';
+} from 'features/model/importers/api/importerStatus';
 
 /** `{"buses": 12, "lines": 30}` (a JSON string from the log) -> "buses 12, lines 30"; unparsable text is shown as is. */
 export function formatRowCounts(raw: string): string {

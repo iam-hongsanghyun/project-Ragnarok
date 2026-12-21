@@ -30,8 +30,8 @@
 import type {
   PreviewSummary,
   RunImportResponse,
-} from 'lib/api/databases';
-import { runImport } from 'lib/api/databases';
+} from 'features/model/importers/api/databases';
+import { runImport } from 'features/model/importers/api/databases';
 
 export type RunStatus = 'fetching' | 'ready' | 'error';
 

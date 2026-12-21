@@ -15,7 +15,7 @@
  */
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useEffect, useMemo, useState } from 'react';
-import { WorkbookFragment } from 'lib/api/databases';
+import { WorkbookFragment } from 'features/model/importers/api/databases';
 import {
   MetricsResponse,
   OptimiseResponse,

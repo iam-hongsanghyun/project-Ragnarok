@@ -12,7 +12,7 @@
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'lib/api/session';
-import { PreviewSummary, WorkbookFragment } from 'lib/api/databases';
+import { PreviewSummary, WorkbookFragment } from 'features/model/importers/api/databases';
 
 export interface SitingCandidate {
   id: number;

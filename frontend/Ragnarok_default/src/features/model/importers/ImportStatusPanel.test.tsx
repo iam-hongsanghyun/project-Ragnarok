@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { ImportStatusPanel, formatRowCounts } from './ImportStatusPanel';
-import { button, click, mount, settle, stubFetch, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, settle, stubFetch, type Mounted } from 'shared/testing/dom';
 
 let mounted: Mounted | null = null;
 afterEach(async () => { await mounted?.unmount(); mounted = null; });

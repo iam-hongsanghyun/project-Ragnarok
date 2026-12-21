@@ -13,7 +13,7 @@ import React, { useEffect, useState } from 'react';
 import { WorkspaceTab } from 'lib/types';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
 import { ExampleMeta, listExamples } from 'lib/api/examples';
-import { StarterPack, listStarterPacks } from 'lib/api/starterPacks';
+import { StarterPack, listStarterPacks } from 'features/model/importers/api/starterPacks';
 
 interface Props {
   onNavigate: (tab: WorkspaceTab) => void;

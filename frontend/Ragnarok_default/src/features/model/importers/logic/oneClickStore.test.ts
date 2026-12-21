@@ -1,9 +1,9 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
-import { buildLocationModel } from 'lib/api/starterPacks';
+import { buildLocationModel } from 'features/model/importers/api/starterPacks';
 import { oneClickStore } from './oneClickStore';
 
 // Auto-mock the network module so the store's lifecycle is driven deterministically.
-jest.mock('lib/api/starterPacks');
+jest.mock('features/model/importers/api/starterPacks');
 const mockBuild = jest.mocked(buildLocationModel);
 
 const FRAG = {

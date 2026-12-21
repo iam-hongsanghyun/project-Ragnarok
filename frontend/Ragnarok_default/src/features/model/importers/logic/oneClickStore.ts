@@ -14,8 +14,8 @@
  * `ready` until the Data view is present to apply its fragment, then `consume()`
  * returns the store to idle.
  */
-import type { StarterPackBuild } from 'lib/api/starterPacks';
-import { buildLocationModel } from 'lib/api/starterPacks';
+import type { StarterPackBuild } from 'features/model/importers/api/starterPacks';
+import { buildLocationModel } from 'features/model/importers/api/starterPacks';
 
 export type OneClickStatus = 'idle' | 'building' | 'ready' | 'error';
 

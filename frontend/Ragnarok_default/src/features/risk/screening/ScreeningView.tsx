@@ -10,7 +10,7 @@
 import React, { useMemo } from 'react';
 import { ViewPaneHeader } from 'shared/components/primitives';
 import { WorkbookModel } from 'lib/types';
-import { WorkbookFragment } from 'lib/api/databases';
+import { WorkbookFragment } from 'features/model/importers/api/databases';
 import { ScreeningPane } from './ScreeningPane';
 import type { SitingHandoff } from 'features/risk/screening/logic/screening';
 import { connectableBusesOf, snapshotLabelsOf } from 'features/risk/siting/SitingView';

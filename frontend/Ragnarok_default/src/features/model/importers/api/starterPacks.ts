@@ -6,7 +6,7 @@
  * apply, so "pick a country + year → runnable model" is one call.
  */
 import { API_BASE } from 'lib/constants';
-import type { WorkbookFragment } from 'lib/api/databases';
+import type { WorkbookFragment } from 'features/model/importers/api/databases';
 
 export interface StarterPack {
   iso3: string;
