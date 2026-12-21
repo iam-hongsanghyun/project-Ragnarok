@@ -19,8 +19,8 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.p2x import chains
-from backend.app.p2x import results as pr
+from backend.app.model.p2x import chains
+from backend.app.model.p2x import results as pr
 from backend.pypsa.results import run_pypsa
 
 from ._p2x_fixtures import SCENARIO, night_gas_network, with_chain

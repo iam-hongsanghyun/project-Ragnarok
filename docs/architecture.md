@@ -978,18 +978,18 @@ aggregated by `src/modules/registry.ts`:
 | Training | `Training` |
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
-(`backend/app/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
+(`backend/app/model/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
 (buses, carriers, Links, `Process`es for the synthesis, ASU and CO2-capture steps, Stores, Loads and a `RAGNAROK_P2X` registry row) that goes through
 the same fragment merge as the Build conversions, so the core solve, run store and every analytics view
 see plain PyPSA components. RFNBO matching is one more `extra_functionality` fragment in the solve
-(`backend/app/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
-(`backend/app/p2x/results.py`) are a read of a stored run, like the report perspectives.
+(`backend/app/model/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
+(`backend/app/model/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
 **Where Build plants sit.** The plant-type picker in Build -> Generators (`features/build/PlantPicker.tsx`, `PlantList.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
-applies identically, so MCP (`tools_plants.py`) and the UI share the code. The P2X chain in the picker is built by `p2x/chains.py`. The gas + H2
+applies identically, so MCP (`tools_plants.py`) and the UI share the code. The P2X chain in the picker is built by `model/p2x/chains.py`. The gas + H2
 blend-share limit is one more `extra_functionality` fragment (`backend/app/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
 the results (`plants/results.py`) are a read of a stored run grouped by plant id.
 

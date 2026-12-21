@@ -2,7 +2,7 @@
 
 Types: ``generator`` (a plain Generator), ``bess`` (StorageUnit), ``ccgt``, ``ocgt``, ``cofiring_simple`` (one Generator
 burning a fixed gas / H2 blend), ``cofiring_network`` (gas bus + H2 bus -> fuel bus -> turbine Link, with the blend-share
-run option), ``p2x`` (the P2X chain through :func:`backend.app.p2x.chains.build_chain`, not duplicated) and ``hydro_cascade`` (several dams on one
+run option), ``p2x`` (the P2X chain through :func:`backend.app.model.p2x.chains.build_chain`, not duplicated) and ``hydro_cascade`` (several dams on one
 river, :mod:`.hydro`; its dams are a ``table`` field: a list of rows with their own columns).
 
 Every plant is added with **a bus and a capacity** (fixed MW or extendable) plus a few key fields; everything else comes
@@ -18,7 +18,7 @@ from typing import Any
 from pypsa.costs import annuity as _pypsa_annuity
 
 from ...pypsa.network.cost_basis import horizon_years
-from ..p2x import chains as p2x_chains
+from ..model.p2x import chains as p2x_chains
 from . import hydro
 from . import technologies as tech
 from .registry import (

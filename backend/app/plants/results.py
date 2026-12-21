@@ -32,7 +32,7 @@ import numpy as np
 from backend.app.plants import cofiring as cf
 from backend.app.plants import startcosts as sc
 
-from ..p2x.results import P2XResultsError, _f, _Run
+from ..model.p2x.results import P2XResultsError, _f, _Run
 from .hydro import TYPE_ID as HYDRO
 from .hydro import flow_factor, volume_factor
 from .registry import plant_ids, plant_rows, registry_map
@@ -332,7 +332,7 @@ def _plant(run: _Run, pid: str, reg: dict[str, Any] | None, include_series: bool
         out["commitmentCost"] = commitment
     out["totalCost"] = out["operatingCost"] + out["fixedCost"] + out["fuelCost"] + commitment
     if ptype == "p2x":
-        from ..p2x import results as p2x_results
+        from ..model.p2x import results as p2x_results
         try:
             res = p2x_results.p2x_results({"model": run.model, "result": {"outputs": {"series": run.series, "static": run.static}, "runMeta": run.meta},
                                            "options": run.options, "scenario": run.scenario}, chain_id=pid)

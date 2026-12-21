@@ -2136,7 +2136,7 @@ def _m18_run(matching: str = "none", product: str = "H2", example_id: str = "tra
 
 def _m18(matching: str = "none", product: str = "H2", example_id: str = "training_m18") -> tuple[dict, dict, dict]:
     """(model, result, P2X results) - the P2X results only when the model has a chain."""
-    from backend.app.p2x import results as p2x_results
+    from backend.app.model.p2x import results as p2x_results
 
     model_s, res_s = _m18_run(matching, product, example_id)
     model, res = json.loads(model_s), json.loads(res_s)
@@ -2164,7 +2164,7 @@ def _kpis(model: dict, res: dict) -> dict:
 
 def test_module_18_technology_data_is_what_the_electrolyser_is_built_from() -> None:
     """Step 2: the P2X tab's Technology parameters, and the Link the chain writes from them."""
-    from backend.app.p2x import technologies as tech
+    from backend.app.model.p2x import technologies as tech
 
     cat = tech.catalogue()
     aec = cat["technologies"]["electrolyser_aec"]["parameters"]

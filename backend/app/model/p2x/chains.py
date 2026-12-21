@@ -33,7 +33,7 @@ with ``h`` = MWh_H2 per MWh_product, ``e`` = MWh_el per MWh_product, ``m`` = t p
 Costs follow PyPSA's own split: every extendable component carries ``overnight_cost`` (EUR per MW or MWh), ``fom_cost``
 (EUR per MW or MWh per year), ``lifetime`` and ``discount_rate`` (the chain's rate, which the UI sets from Settings); ``capital_cost`` is
 left blank. PyPSA annualises ``overnight_cost`` with the row's rate and the build pro-rates it to the window. The results read the
-effective cost back from the rebuilt network (``p2x/results.py``) and never recompute an annuity.
+effective cost back from the rebuilt network (``model/p2x/results.py``) and never recompute an annuity.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ import math
 import re
 from typing import Any
 
-from ...pypsa.network.cost_basis import horizon_years
+from ....pypsa.network.cost_basis import horizon_years
 from . import technologies as tech
 
 Row = dict[str, Any]

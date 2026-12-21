@@ -581,7 +581,7 @@ def test_plant_fom_cost_is_written_per_horizon_with_the_conversion_visible() -> 
 
 def test_p2x_and_plant_results_read_pypsas_fom_unscaled() -> None:
     """The stored run's fom_cost is charged per horizon by PyPSA: capacity x fom_cost, not x window years."""
-    from backend.app.p2x.results import _Run
+    from backend.app.model.p2x.results import _Run
 
     net = pypsa.Network()
     net.set_snapshots(pd.date_range("2030-01-01", periods=24, freq="h"))

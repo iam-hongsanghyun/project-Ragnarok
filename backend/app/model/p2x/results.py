@@ -35,8 +35,8 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.p2x import rfnbo as rf
-from ..studies.results import derived as rd
+from backend.app.model.p2x import rfnbo as rf
+from ...studies.results import derived as rd
 from . import technologies as tech
 from .chains import PRODUCTS, REGISTRY_SHEET
 
@@ -93,7 +93,7 @@ class _Run:
         if self._network is None:
             from fastapi import HTTPException
 
-            from ...pypsa.network import build_stored_network
+            from ....pypsa.network import build_stored_network
             try:
                 self._network, _ = build_stored_network(self.model, self.scenario, self.options)
             except HTTPException as exc:

@@ -164,7 +164,7 @@ def test_run_settings_round_trip_and_validation(client) -> None:
 
 
 def test_rfnbo_settings_live_in_the_project(client, tmp_path, monkeypatch) -> None:
-    from backend.app.p2x import config_store
+    from backend.app.model.p2x import config_store
 
     model_store.save_model("p2x", _model())
     norm = config_store.set_rfnbo_config("p2x", {"enabled": True})

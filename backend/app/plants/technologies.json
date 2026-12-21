@@ -40,7 +40,7 @@
    "value": 33.33,
    "unit": "kWh/kg",
    "verified": "file",
-   "source": "same constant as backend/app/p2x/technologies.json (task specification)"
+   "source": "same constant as backend/app/model/p2x/technologies.json (task specification)"
   },
   "hours_per_year": {
    "value": 8760,
@@ -541,7 +541,7 @@
   "discount_rate": {
    "value": 0.05,
    "unit": "per unit/year",
-   "source": "same default as backend/app/p2x/technologies.json; the UI passes Settings -> Discount rate"
+   "source": "same default as backend/app/model/p2x/technologies.json; the UI passes Settings -> Discount rate"
   }
  }
 }

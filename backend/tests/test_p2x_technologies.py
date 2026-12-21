@@ -6,7 +6,7 @@ import json
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.p2x import technologies as tech
+from backend.app.model.p2x import technologies as tech
 from pypsa.costs import annuity as annuity_factor
 
 VERIFIED = {"file", "derived", "literature-recalled", "assumption"}
