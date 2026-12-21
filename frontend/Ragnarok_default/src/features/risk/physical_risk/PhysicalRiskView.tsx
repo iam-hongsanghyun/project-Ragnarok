@@ -16,24 +16,24 @@
  * mount, failing silently (cleared) if that session no longer exists server-side.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ViewPaneHeader, TopTab, TopTabItem } from '../shared/components/primitives';
-import { usePersistedState } from '../shared/hooks/usePersistedState';
-import { useToast } from '../shared/components/Toast';
-import { getLibraries, getRun, getSession, submitRun } from 'lib/physicalRisk/api';
-import { getReport } from 'lib/physicalRisk/configViews';
-import { ReportKind, onRunSubmitted } from 'lib/physicalRisk/runStatus';
-import { Libraries, Portfolio, Run, Scenario } from 'lib/physicalRisk/types';
+import { ViewPaneHeader, TopTab, TopTabItem } from 'shared/components/primitives';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import { useToast } from 'shared/components/Toast';
+import { getLibraries, getRun, getSession, submitRun } from 'features/risk/physical_risk/api';
+import { getReport } from 'features/risk/physical_risk/logic/configViews';
+import { ReportKind, onRunSubmitted } from 'features/risk/physical_risk/logic/runStatus';
+import { Libraries, Portfolio, Run, Scenario } from 'features/risk/physical_risk/logic/types';
 import { RUN_POLLING } from 'lib/constants';
-import { AssetsSection } from './PhysicalRiskView.sections/AssetsSection';
-import { ScenariosSection } from './PhysicalRiskView.sections/ScenariosSection';
-import { VulnerabilitySection } from './PhysicalRiskView.sections/VulnerabilitySection';
-import { ResultsSection } from './PhysicalRiskView.sections/ResultsSection';
-import { MapSection } from './PhysicalRiskView.sections/MapSection';
-import { AdaptationSection } from './PhysicalRiskView.sections/AdaptationSection';
-import { FinanceSection } from './PhysicalRiskView.sections/FinanceSection';
-import { SupplyChainSection } from './PhysicalRiskView.sections/SupplyChainSection';
-import { ForecastSection } from './PhysicalRiskView.sections/ForecastSection';
-import { MethodSection } from './PhysicalRiskView.sections/MethodSection';
+import { AssetsSection } from './sections/AssetsSection';
+import { ScenariosSection } from './sections/ScenariosSection';
+import { VulnerabilitySection } from './sections/VulnerabilitySection';
+import { ResultsSection } from './sections/ResultsSection';
+import { MapSection } from './sections/MapSection';
+import { AdaptationSection } from './sections/AdaptationSection';
+import { FinanceSection } from './sections/FinanceSection';
+import { SupplyChainSection } from './sections/SupplyChainSection';
+import { ForecastSection } from './sections/ForecastSection';
+import { MethodSection } from './sections/MethodSection';
 
 export type PhysicalRiskSubTab =
   | 'Assets'

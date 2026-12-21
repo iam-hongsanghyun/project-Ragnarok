@@ -7,8 +7,8 @@
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'lib/api/session';
-import { notifyRunSubmitted } from './runStatus';
-import { Libraries, Portfolio, Run, Scenario } from './types';
+import { notifyRunSubmitted } from './logic/runStatus';
+import { Libraries, Portfolio, Run, Scenario } from './logic/types';
 
 /** The same session as the workbook's (`DEFAULT_SESSION_ID`, from `?session=`). */
 export const DEFAULT_PHYSICAL_RISK_SESSION_ID = DEFAULT_SESSION_ID;

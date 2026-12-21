@@ -33,11 +33,11 @@
  * display immediately without waiting for a re-run.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useToast } from '../../shared/components/Toast';
-import { TransitionCostChart } from '../../features/physicalRisk/TransitionCostChart';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
-import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
-import { FullLibraries, FullPortfolio, getFullLibraries } from 'lib/physicalRisk/configViews';
+import { useToast } from 'shared/components/Toast';
+import { TransitionCostChart } from '../TransitionCostChart';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
+import { PhysicalRiskSectionProps } from 'features/risk/physical_risk/logic/types';
+import { FullLibraries, FullPortfolio, getFullLibraries } from 'features/risk/physical_risk/logic/configViews';
 import {
   FinanceResult,
   TransitionResult,
@@ -46,7 +46,7 @@ import {
   runFinance,
   runTransition,
   saveFinancialProfile,
-} from 'lib/physicalRisk/financeViews';
+} from 'features/risk/physical_risk/logic/financeViews';
 
 // ── module-level cache: last inputs/results per session, so switching to ────
 // another Physical Risk sub-tab and back doesn't lose a just-computed result ─

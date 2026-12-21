@@ -16,8 +16,8 @@ import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/m
 import { LatLngBoundsExpression } from 'leaflet';
 import { FitToBounds } from 'shared/map/FitToBounds';
 import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
-import { Asset } from 'lib/physicalRisk/types';
-import { AssetTotalEai } from 'lib/physicalRisk/mapAdaptation';
+import { Asset } from 'features/risk/physical_risk/logic/types';
+import { AssetTotalEai } from 'features/risk/physical_risk/logic/mapAdaptation';
 
 const MIN_RADIUS = 6;
 const MAX_RADIUS_ADD = 16;

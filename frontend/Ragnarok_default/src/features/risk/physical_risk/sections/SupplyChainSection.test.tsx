@@ -2,13 +2,13 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RUN_POLLING } from 'lib/constants';
-import type { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
-import { ToastProvider } from '../../shared/components/Toast';
-import { button, click, mount, settle, type Mounted } from '../../shared/testing/dom';
+import type { PhysicalRiskSectionProps } from 'features/risk/physical_risk/logic/types';
+import { ToastProvider } from 'shared/components/Toast';
+import { button, click, mount, settle, type Mounted } from 'shared/testing/dom';
 import { SupplyChainSection } from './SupplyChainSection';
 
 // The chart library is an ES module jest does not transform; the table and KPIs are what is tested.
-jest.mock('../../features/physicalRisk/RiskBarChart', () => ({ RiskBarChart: () => null }));
+jest.mock('../RiskBarChart', () => ({ RiskBarChart: () => null }));
 
 const result = {
   kind: 'supply-chain', status: 'ok', mriot: 'WIOD16 2010', currency: 'KRW', unit: 'KRW per year',

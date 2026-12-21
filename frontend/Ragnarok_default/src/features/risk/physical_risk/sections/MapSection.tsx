@@ -4,18 +4,18 @@
  * A leaflet map of the portfolio's assets — ported from climaterisk's
  * `MapView.tsx` (facility markers) + `components/ResultsMap.tsx` (risk-colored
  * sizing from a completed run), built onto Ragnarok's own map conventions via
- * `features/physicalRisk/AssetRiskMap`, not climaterisk's maplibre-gl map.
+ * `features/risk/physical_risk/AssetRiskMap`, not climaterisk's maplibre-gl map.
  *
  * When the latest physical run (`run.result.perils`) is done, markers are
  * scaled/colored by each asset's total EAI (summed across perils, or a single
  * peril via the filter dropdown below); otherwise markers are uniform.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useMemo } from 'react';
-import { AssetRiskMap } from '../../features/physicalRisk/AssetRiskMap';
-import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
-import { isModelled } from 'lib/physicalRisk/runStatus';
-import { totalEaiByAsset } from 'lib/physicalRisk/mapAdaptation';
+import { AssetRiskMap } from '../AssetRiskMap';
+import { PhysicalRiskSectionProps } from 'features/risk/physical_risk/logic/types';
+import { isModelled } from 'features/risk/physical_risk/logic/runStatus';
+import { totalEaiByAsset } from 'features/risk/physical_risk/logic/mapAdaptation';
 
 export function MapSection({ portfolio, run }: PhysicalRiskSectionProps) {
   // `run` is always a physical run here — the Results tab (the only submitter of

@@ -1,36 +1,35 @@
 /**
- * Physical Risk — Forecast sub-tab.
+ * Physical Risk — Supply chain sub-tab.
  *
- * Ported from the standalone climaterisk app's operational-forecast tab:
- * pulls an ensemble tropical-cyclone-track forecast and computes the
- * near-term expected impact on the portfolio (multi-horizon impact
- * trajectory, not just a single point estimate). Submits a 'forecast'
- * analysis run, polls it to completion, and renders KPIs + the near-term
- * series as a bar chart + a per-asset table. A run without a forecast shows
- * its reason and no numbers.
+ * Ported from the standalone climaterisk app's Supply-chain tab: propagates
+ * the portfolio's direct climate damage through a Multi-Regional
+ * Input-Output table (Leontief model) to estimate indirect losses rippling
+ * across economic sectors. Submits a 'supply-chain' analysis run, polls it
+ * to completion (queued -> running -> done), and renders KPIs + a by-sector
+ * table + bar chart. A run CLIMADA cannot do shows its reason and no numbers.
  *
  * Persistence: last result survives sub-tab switches via a module-level
  * cache (rehydrated on mount); `aliveRef` guards every async `setState`
  * against a mid-flight unmount or poll after navigating away.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useToast } from '../../shared/components/Toast';
-import { RiskBarChart } from '../../features/physicalRisk/RiskBarChart';
+import { useToast } from 'shared/components/Toast';
+import { RiskBarChart } from '../RiskBarChart';
 import { RUN_POLLING } from 'lib/constants';
-import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
-import { AnalysisRun, ForecastResult, formatMoney, pollAnalysisRun, submitAnalysisRun } from 'lib/physicalRisk/financeViews';
+import { PhysicalRiskSectionProps } from 'features/risk/physical_risk/logic/types';
+import { AnalysisRun, SupplyChainResult, formatMoney, pollAnalysisRun, submitAnalysisRun } from 'features/risk/physical_risk/logic/financeViews';
 
 interface SectionCache {
   sessionId: string;
-  run: AnalysisRun<ForecastResult> | null;
+  run: AnalysisRun<SupplyChainResult> | null;
 }
 let cache: SectionCache | null = null;
 
-export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
+export function SupplyChainSection({ portfolio }: PhysicalRiskSectionProps) {
   const { showToast } = useToast();
   const sessionId = portfolio?.sessionId ?? null;
 
-  const [run, setRun] = useState<AnalysisRun<ForecastResult> | null>(
+  const [run, setRun] = useState<AnalysisRun<SupplyChainResult> | null>(
     cache && sessionId && cache.sessionId === sessionId ? cache.run : null,
   );
   const [submitting, setSubmitting] = useState(false);
@@ -49,14 +48,14 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
     };
   }, []);
 
-  const persist = useCallback((next: AnalysisRun<ForecastResult> | null) => {
+  const persist = useCallback((next: AnalysisRun<SupplyChainResult> | null) => {
     if (!sessionId) return;
     cache = { sessionId, run: next };
   }, [sessionId]);
 
   const poll = useCallback((sid: string, runId: string) => {
     const step = () => {
-      void pollAnalysisRun<ForecastResult>(sid, runId)
+      void pollAnalysisRun<SupplyChainResult>(sid, runId)
         .then((r) => {
           if (!aliveRef.current) return;
           setRun(r);
@@ -64,7 +63,7 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
           if (r.status === 'queued' || r.status === 'running') {
             pollTimer.current = window.setTimeout(step, RUN_POLLING.runningDelayMs);
           } else if (r.status === 'error') {
-            showToast(r.error ?? 'Forecast run failed', 'error');
+            showToast(r.error ?? 'Supply-chain run failed', 'error');
           }
         })
         .catch((err) => {
@@ -74,7 +73,7 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
           // permanently disable the submit button) — mark it errored so the
           // user can retry.
           setRun((prev) => {
-            const next: AnalysisRun<ForecastResult> | null = prev
+            const next: AnalysisRun<SupplyChainResult> | null = prev
               ? { ...prev, status: 'error', error: 'Failed to poll the run' }
               : prev;
             if (next) persist(next);
@@ -107,7 +106,7 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
     if (pollTimer.current) window.clearTimeout(pollTimer.current);
     setSubmitting(true);
     try {
-      const queued = await submitAnalysisRun<ForecastResult>(portfolio.sessionId, { kind: 'forecast' });
+      const queued = await submitAnalysisRun<SupplyChainResult>(portfolio.sessionId, { kind: 'supply-chain' });
       if (!aliveRef.current) return;
       setRun(queued);
       persist(queued);
@@ -123,15 +122,17 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
   const out = run?.status === 'done' ? run.result ?? null : null;
   const currencySymbol = out && out.currency !== 'USD' ? `${out.currency} ` : '$';
   const money = (v: number) => formatMoney(v, currencySymbol);
+  const unit = out ? out.unit ?? `${out.currency} per year` : '';
+  const partPlaced = out?.directPropagated != null && Math.abs(out.totalDirect - out.directPropagated) > 1e-6 * out.totalDirect;
 
   return (
     <div className="pane">
       <div className="pane-header">
         <div>
-          <h2>Forecast</h2>
+          <h2>Supply chain</h2>
           <p className="chart-card p">
-            Multi-horizon impact forecast — near-term expected impact by season, so risk
-            trajectories, not just point estimates, are visible.
+            Output lost in other sectors and countries because of the expected yearly damage to
+            the assets, from a Multi-Regional Input-Output (MRIOT) table.
           </p>
         </div>
         <button
@@ -139,7 +140,7 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
           onClick={() => void doRun()}
           disabled={submitting || running || !portfolio || portfolio.assets.length === 0}
         >
-          {running ? 'Running…' : submitting ? 'Submitting…' : 'Run forecast'}
+          {running ? 'Running…' : submitting ? 'Submitting…' : 'Run supply-chain'}
         </button>
       </div>
 
@@ -156,69 +157,70 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
         <div className="chart-card chart-card-wide">
           <div className="chart-card-header">
             <div>
-              <h3>Forecast impact — {out.peril.replace(/_/g, ' ')}</h3>
-              <p>{out.nTracks} ensemble track{out.nTracks === 1 ? '' : 's'}</p>
+              <h3>Indirect loss per year</h3>
+              <p>{out.mriot}. All losses in {unit}.</p>
             </div>
           </div>
-          {out.nTracks === 0 ? (
-            <p className="sg-setting-hint">{out.detail ?? 'No active tracks.'}</p>
-          ) : (
-            <>
-              <div className="econ-kpi-row">
-                <div className="econ-kpi">
-                  <div className="econ-kpi-label">Peril</div>
-                  <div className="econ-kpi-value">{out.peril.replace(/_/g, ' ')}</div>
-                </div>
-                <div className="econ-kpi">
-                  <div className="econ-kpi-label">Ensemble tracks</div>
-                  <div className="econ-kpi-value">{out.nTracks}</div>
-                </div>
-                <div className="econ-kpi">
-                  <div className="econ-kpi-label">Ensemble-mean impact</div>
-                  <div className="econ-kpi-value">{money(out.totalImpact)}</div>
+          <div className="econ-kpi-row">
+            <div className="econ-kpi">
+              <div className="econ-kpi-label">Direct loss per year</div>
+              <div className="econ-kpi-value">{money(out.totalDirect)}</div>
+            </div>
+            {partPlaced && (
+              <div className="econ-kpi">
+                <div className="econ-kpi-label">Of it, placed in the table</div>
+                <div className="econ-kpi-value">{money(out.directPropagated ?? 0)}</div>
+              </div>
+            )}
+            <div className="econ-kpi">
+              <div className="econ-kpi-label">Indirect loss per year</div>
+              <div className="econ-kpi-value">{money(out.totalIndirect)}</div>
+            </div>
+            <div className="econ-kpi">
+              <div className="econ-kpi-label">Indirect / direct</div>
+              <div className="econ-kpi-value">{out.amplification != null ? `${out.amplification.toFixed(2)}x` : '—'}</div>
+            </div>
+          </div>
+          {out.assumption && <p className="sg-setting-hint">{out.assumption}</p>}
+          {out.bySector.length > 0 && (
+            <div className="econ-body">
+              <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
+                <p className="econ-section-label">Indirect loss by sector, {unit}</p>
+                <RiskBarChart data={out.bySector.map((s) => ({ name: s.sector, value: s.indirect }))} formatValue={money} />
+              </div>
+              <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
+                <p className="econ-section-label">By sector</p>
+                <div className="table-wrap rows-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Sector</th>
+                        <th>Indirect loss ({unit})</th>
+                        <th>Share of total indirect</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {out.bySector.map((s) => (
+                        <tr key={s.sector}>
+                          <td>{s.sector}</td>
+                          <td>{money(s.indirect)}</td>
+                          <td>{out.totalIndirect > 0 ? `${((s.indirect / out.totalIndirect) * 100).toFixed(1)}%` : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-              <div className="econ-body">
-                {out.series.length > 0 && (
-                  <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
-                    <p className="econ-section-label">Near-term expected impact</p>
-                    <RiskBarChart data={out.series.map((p) => ({ name: p.label, value: p.value }))} formatValue={money} />
-                  </div>
-                )}
-                {out.perAsset.length > 0 && (
-                  <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
-                    <p className="econ-section-label">Per-asset expected impact</p>
-                    <div className="table-wrap">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Asset id</th>
-                            <th>EAI</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {out.perAsset.map((row) => (
-                            <tr key={row.assetId}>
-                              <td>{row.assetId}</td>
-                              <td>{money(row.eai)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-              </div>
-              {out.detail && <p className="sg-setting-hint">{out.detail}</p>}
-            </>
+            </div>
           )}
+          {out.detail && <p className="sg-setting-hint">{out.detail}</p>}
         </div>
       )}
 
       {!run && portfolio && (
         <div className="analytics-empty">
           <h3>No run yet</h3>
-          <p>Click "Run forecast" to compute the near-term expected impact.</p>
+          <p>Click "Run supply-chain" to propagate direct damage through the I/O table.</p>
         </div>
       )}
     </div>

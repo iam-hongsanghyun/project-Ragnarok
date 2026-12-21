@@ -11,12 +11,12 @@
  * callback ever fires setState on an unmounted section. Here we only hold the
  * local input drafts (perils, scenario) and delegate execution via `onRun`.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React from 'react';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
-import { FreqCurveChart } from '../../features/physicalRisk/FreqCurveChart';
-import { isModelled, notModelledReason } from 'lib/physicalRisk/runStatus';
-import { Libraries, PhysicalRunResult, Portfolio, Run, Scenario } from 'lib/physicalRisk/types';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
+import { FreqCurveChart } from '../FreqCurveChart';
+import { isModelled, notModelledReason } from 'features/risk/physical_risk/logic/runStatus';
+import { Libraries, PhysicalRunResult, Portfolio, Run, Scenario } from 'features/risk/physical_risk/logic/types';
 
 const RCP_OPTIONS = [
   { value: 'rcp26', label: 'RCP 2.6 (low emissions)' },

@@ -1,16 +1,16 @@
 /** A physical-risk run without numbers: every place that would show them says why. */
 import { expect, jest, test } from '@jest/globals';
 import React from 'react';
-import { ToastProvider } from '../shared/components/Toast';
-import { button, click, mount, settle, stubFetch } from '../shared/testing/dom';
-import { Run } from 'lib/physicalRisk/types';
+import { ToastProvider } from 'shared/components/Toast';
+import { button, click, mount, settle, stubFetch } from 'shared/testing/dom';
+import { Run } from 'features/risk/physical_risk/logic/types';
 import { PhysicalRiskSubTab, PhysicalRiskView } from './PhysicalRiskView';
-import { FinanceSection } from './PhysicalRiskView.sections/FinanceSection';
-import { MapSection } from './PhysicalRiskView.sections/MapSection';
-import { ResultsSection } from './PhysicalRiskView.sections/ResultsSection';
+import { FinanceSection } from './sections/FinanceSection';
+import { MapSection } from './sections/MapSection';
+import { ResultsSection } from './sections/ResultsSection';
 
-jest.mock('../features/physicalRisk/AssetRiskMap', () => ({ AssetRiskMap: () => null }));
-jest.mock('../shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
+jest.mock('./AssetRiskMap', () => ({ AssetRiskMap: () => null }));
+jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
 const REASON = 'Not computed: CLIMADA is not installed. Install it with scripts/setup_climada_worker.ps1';
 const PORTFOLIO = {

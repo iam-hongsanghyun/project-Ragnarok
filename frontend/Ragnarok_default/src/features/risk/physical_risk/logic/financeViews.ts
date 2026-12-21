@@ -1,7 +1,7 @@
 /**
  * Physical Risk — Finance / Supply chain / Forecast sub-tabs: extended result
  * types and API helpers not carried by the (Phase-0) `Run`/`PhysicalRunOutput`
- * shapes in `lib/physicalRisk/types`.
+ * shapes in `features/risk/physical_risk/logic/types`.
  *
  * `POST /session/{sid}/transition` and `POST /session/{sid}/finance` are
  * synchronous REAL-math endpoints (`backend/app/risk/physical_risk/{transition,
@@ -14,7 +14,7 @@
  *
  * Reuses `FinancialProfile` / `ScenarioConfig` / `FullPortfolio` and the
  * `FinanceOutcome` / `FinanceAssessment` primitives already defined in
- * `lib/physicalRisk/configViews` (another Physical Risk sub-tab's extended
+ * `features/risk/physical_risk/logic/configViews` (another Physical Risk sub-tab's extended
  * library module) instead of redefining them — same backend models, one
  * shared TS shape.
  */

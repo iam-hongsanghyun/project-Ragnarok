@@ -13,18 +13,18 @@
  * `run` owned by the view) — a module-level cache holds the in-flight/last
  * run per portfolio session and this component rehydrates from it on mount.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useToast } from '../../shared/components/Toast';
+import { useToast } from 'shared/components/Toast';
 import { RUN_POLLING } from 'lib/constants';
-import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
+import { PhysicalRiskSectionProps } from 'features/risk/physical_risk/logic/types';
 import {
   CostBenefitResult,
   MeasureSpec,
   getPhysicalRiskRun,
   submitCostBenefitRun,
-} from 'lib/physicalRisk/mapAdaptation';
-import { Run } from 'lib/physicalRisk/types';
+} from 'features/risk/physical_risk/logic/mapAdaptation';
+import { Run } from 'features/risk/physical_risk/logic/types';
 
 const DEFAULT_MEASURES: MeasureSpec[] = [
   { name: 'Retrofit', cost: 1_000_000, damageReduction: 0.3, riskTransfAttach: 0, riskTransfCover: 0 },

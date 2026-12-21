@@ -8,10 +8,10 @@
  * other chart in the app instead of being a one-off static drawing.
  */
 import React, { useMemo } from 'react';
-import { FreqCurve } from 'lib/physicalRisk/types';
+import { FreqCurve } from 'features/risk/physical_risk/logic/types';
 import { buildFreqCurveOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
-import { useEChart } from '../../shared/echarts/useEChart';
+import { useEChart } from 'shared/echarts/useEChart';
 
 interface Props {
   curve: FreqCurve;

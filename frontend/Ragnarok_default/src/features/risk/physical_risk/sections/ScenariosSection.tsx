@@ -14,11 +14,11 @@
  * into one PUT, not one per keystroke).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
-import { useToast } from '../../shared/components/Toast';
-import { saveFullSession, getFullLibraries, FullLibraries, FullPortfolio, ScenarioConfig } from 'lib/physicalRisk/configViews';
-import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { useToast } from 'shared/components/Toast';
+import { saveFullSession, getFullLibraries, FullLibraries, FullPortfolio, ScenarioConfig } from 'features/risk/physical_risk/logic/configViews';
+import { PhysicalRiskSectionProps } from 'features/risk/physical_risk/logic/types';
 
 const SAVE_DEBOUNCE_MS = 500;
 

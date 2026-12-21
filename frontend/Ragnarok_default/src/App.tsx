@@ -118,7 +118,7 @@ import { DataView } from './views/DataView';
 import { WelcomeView } from 'shell/WelcomeView';
 import { ForgeView } from './views/ForgeView';
 import { AnalyticsView } from './views/AnalyticsView';
-import { PhysicalRiskView, PhysicalRiskSubTab } from './views/PhysicalRiskView';
+import { PhysicalRiskView, PhysicalRiskSubTab } from 'features/risk/physical_risk/PhysicalRiskView';
 import { SitingView } from 'features/risk/siting/SitingView';
 import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import type { SitingHandoff } from 'features/risk/screening/logic/screening';

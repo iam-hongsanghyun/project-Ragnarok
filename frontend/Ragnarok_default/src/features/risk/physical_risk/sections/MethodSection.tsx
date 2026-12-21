@@ -15,15 +15,15 @@
  * setState is guarded by an alive-ref so nothing fires after unmount.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useToast } from '../../shared/components/Toast';
+import { useToast } from 'shared/components/Toast';
 import {
   FullLibraries,
   FullPortfolio,
   ReportBundle,
   getFullLibraries,
   getReport,
-} from 'lib/physicalRisk/configViews';
-import { PhysicalRiskSectionProps } from 'lib/physicalRisk/types';
+} from 'features/risk/physical_risk/logic/configViews';
+import { PhysicalRiskSectionProps } from 'features/risk/physical_risk/logic/types';
 
 const KIND_LABEL: Record<string, string> = {
   costBenefit: 'cost-benefit',

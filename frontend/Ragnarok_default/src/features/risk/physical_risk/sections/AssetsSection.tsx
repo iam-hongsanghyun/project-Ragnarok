@@ -11,11 +11,11 @@
  * this section only seeds it and patches individual assets.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
-import { useToast } from '../../shared/components/Toast';
-import { DEFAULT_PHYSICAL_RISK_SESSION_ID, saveSession, seedFromModel } from 'lib/physicalRisk/api';
-import { Asset, Libraries, Portfolio } from 'lib/physicalRisk/types';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { useToast } from 'shared/components/Toast';
+import { DEFAULT_PHYSICAL_RISK_SESSION_ID, saveSession, seedFromModel } from 'features/risk/physical_risk/api';
+import { Asset, Libraries, Portfolio } from 'features/risk/physical_risk/logic/types';
 
 // NumberDraftInput commits on every keystroke, so a full-portfolio PUT per
 // character would flood the server and race out of order. Coalesce edits into a

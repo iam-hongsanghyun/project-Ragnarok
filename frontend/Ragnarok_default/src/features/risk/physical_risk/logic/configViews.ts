@@ -1,7 +1,7 @@
 /**
  * Physical Risk — Scenarios / Vulnerability / Method sub-tabs: extended library
  * types and API helpers not carried by the (Phase-0) `Libraries` type in
- * `lib/physicalRisk/types`.
+ * `features/risk/physical_risk/logic/types`.
  *
  * `GET /api/physical-risk/libraries` actually returns a much richer payload
  * than that type declares (see `backend/app/risk/physical_risk/libraries/__init__.py

@@ -11,7 +11,7 @@
 import React, { useMemo } from 'react';
 import { buildTransitionCostOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
-import { useEChart } from '../../shared/echarts/useEChart';
+import { useEChart } from 'shared/echarts/useEChart';
 
 interface Props {
   years: number[];

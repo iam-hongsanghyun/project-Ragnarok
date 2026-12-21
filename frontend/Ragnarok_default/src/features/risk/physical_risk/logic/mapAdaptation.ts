@@ -4,8 +4,8 @@
  *
  * Field names mirror `backend/app/risk/physical_risk/entities.py` byte-for-byte
  * (camelCase, as FastAPI serialises the Pydantic models) — do not rename on
- * this side. Same `asJson` convention as `lib/physicalRisk/api.ts` and
- * `lib/physicalRisk/configViews.ts`.
+ * this side. Same `asJson` convention as `features/risk/physical_risk/api.ts` and
+ * `features/risk/physical_risk/logic/configViews.ts`.
  */
 import { API_BASE } from 'lib/constants';
 import { SESSION_HEADER } from 'lib/api/session';
@@ -82,7 +82,7 @@ export async function submitCostBenefitRun(
   return run;
 }
 
-/** Poll a run (shared endpoint — same shape as `lib/physicalRisk/api.ts::getRun`). */
+/** Poll a run (shared endpoint — same shape as `features/risk/physical_risk/api.ts::getRun`). */
 export async function getPhysicalRiskRun(sessionId: string, runId: string): Promise<Run> {
   const resp = await fetch(
     `${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/run/${encodeURIComponent(runId)}`,
