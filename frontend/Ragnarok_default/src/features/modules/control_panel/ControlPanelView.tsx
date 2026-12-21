@@ -7,12 +7,12 @@
  * applies them at submit time (backend/app/control_panel). This view only edits the list and previews it.
  */
 import React from 'react';
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
-import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
   CONTROL_PANEL_KEY, getColumnValues, getControlPanel, previewControlPanel,
   type ColumnValue, type ControlPanelInfo, type ControlPanelPreview, type ControlPanelState, type RulePreview, type SwitchRule,
-} from 'lib/api/controlPanel';
+} from 'features/modules/control_panel/api';
 import './control-panel.css';
 
 const EMPTY: ControlPanelState = { version: 1, rules: [] };

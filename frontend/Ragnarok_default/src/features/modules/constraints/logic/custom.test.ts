@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from './custom';
-import { CustomConstraint, WorkbookModel } from '../types';
+import { CustomConstraint, WorkbookModel } from 'lib/types';
 
 /**
  * A carrier constraint binds only when its carrier matches a GENERATOR's

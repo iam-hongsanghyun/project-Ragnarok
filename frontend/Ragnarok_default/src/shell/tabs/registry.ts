@@ -19,7 +19,7 @@ import { physicalRiskModule } from 'features/risk/physical_risk/manifest';
 import { screeningModule } from 'features/risk/screening/manifest';
 import { sitingModule } from 'features/risk/siting/manifest';
 import { compositesModule } from 'modules/composites/manifest';
-import { controlPanelModule } from 'modules/control-panel/manifest';
+import { controlPanelModule } from 'features/modules/control_panel/manifest';
 import { chainModule } from 'modules/chain/manifest';
 import { postAnalysisModule } from 'modules/post-analysis/manifest';
 import { reportingModule } from 'features/studies/reporting/manifest';

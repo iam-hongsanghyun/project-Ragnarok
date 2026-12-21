@@ -308,7 +308,7 @@ Solves run through the server queue. The browser does not poll a single job.
 result goes to the Analytics → Validation sub-tab. No job starts. Otherwise
 `POST /api/queue` receives `{sessionId, scenario, options}`; `?staged=true` is sent for
 "Queue next Run". `scenario` holds `constraints`, `constraintSpecs` (from `customDsl` via
-`dslToSpecs`, `lib/constraints/dsl.ts`), `carbonPrice` and `discountRate`. `options` holds the
+`dslToSpecs`, `features/modules/constraints/logic/dsl.ts`), `carbonPrice` and `discountRate`. `options` holds the
 solver settings, snapshot window, pathway / rolling / stochastic / SCLOPF config, and the
 advanced solve options (`advancedSolve`, flattened into `options`). The response is
 `{id, status, position}`.
@@ -1188,7 +1188,7 @@ with the project like every project setting (`lib/appState`,
 
 ### 5.11 Constraints Table
 
-**File:** `features/constraints/GlobalConstraintsSection.tsx`
+**File:** `features/modules/constraints/GlobalConstraintsSection.tsx`
 
 Renders a table for adding and editing `CustomConstraint` rows (metric, carrier,
 value, unit, enabled toggle). Used by `SettingsView` for the Standard
@@ -1199,7 +1199,7 @@ The same section also holds the native `global_constraints` sheet editor
 carrier growth-limit editor (`.../Constraints/CarrierGrowthEditor.tsx`). The
 growth editor edits `max_growth` (MW of new capacity per investment period) and
 `max_relative_growth` (ratio) on the `carriers` sheet; empty means unlimited. Both
-editors show per-row hints from `lib/constraints/globalConstraintHints.ts`, which mirrors
+editors show per-row hints from `features/modules/constraints/logic/globalConstraintHints.ts`, which mirrors
 the server's `validate_model` checks (`backend/app/constraints/constraint_checks.py`):
 `investment_period` on a single-period run for `primary_energy` / `operational_limit`
 (a PyPSA 1.4 `ValueError`), a period outside the configured ones, a

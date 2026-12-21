@@ -1,5 +1,5 @@
-import { CustomConstraint, GridRow, WorkbookModel } from '../types';
-import { METRIC_DEFS } from '../constants';
+import { CustomConstraint, GridRow, WorkbookModel } from 'lib/types';
+import { METRIC_DEFS } from 'lib/constants';
 
 /**
  * Persistence for the free-text custom-constraint DSL. Stored as a single-row

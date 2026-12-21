@@ -79,8 +79,8 @@ import {
   sameConstraintSet,
   unresolvedCarrierConstraints,
   writeCustomDslToModel,
-} from 'lib/constraints/custom';
-import { dslToSpecs, parseConstraintDsl } from 'lib/constraints/dsl';
+} from 'features/modules/constraints/logic/custom';
+import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
 import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'lib/results/scenarios';
 import { buildRunPayload } from 'features/scenario/buildRunPayload';
 import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrary } from 'lib/results/carbonLibrary';
@@ -123,7 +123,7 @@ import { SitingView } from 'features/risk/siting/SitingView';
 import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import type { SitingHandoff } from 'features/risk/screening/logic/screening';
 import { CompositesView } from './modules/composites/CompositesView';
-import { ControlPanelView } from './modules/control-panel/ControlPanelView';
+import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
 import { ChainView } from './modules/chain/ChainView';
 import { CompositeEditModal } from './modules/composites/CompositeEditModal';
 import { ReportingView } from 'features/studies/reporting/ReportingView';

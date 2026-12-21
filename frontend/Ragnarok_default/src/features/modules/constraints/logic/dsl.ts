@@ -11,7 +11,7 @@
  *   selector := VALUE ("&" VALUE)*               // carrier ∈ {values}
  *             | COLUMN "," VALUE ("&" VALUE)*    // generator column ∈ {values}
  */
-import { ConstraintSpec, ConstraintTerm, ConstraintTermKind } from '../types';
+import { ConstraintSpec, ConstraintTerm, ConstraintTermKind } from 'lib/types';
 
 const FUNC_ATOMS = new Set(['gen', 'cap', 'cf', 'emissions']);
 const BARE_ATOMS = new Set(['gen', 'cap', 'emissions', 'load_shed']);

@@ -5,7 +5,7 @@
  */
 import React, { useMemo } from 'react';
 import { AppliedConstraint } from 'lib/types';
-import { parseConstraintDsl } from 'lib/constraints/dsl';
+import { parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
 
 export interface CustomDslSectionProps {
   customDsl: string;

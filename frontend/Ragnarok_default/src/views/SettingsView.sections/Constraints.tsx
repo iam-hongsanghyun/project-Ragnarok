@@ -8,12 +8,12 @@
  */
 import React from 'react';
 import { AppliedConstraint, CustomConstraint, GridRow, PathwayConfig, Primitive, WorkbookModel } from 'lib/types';
-import { generatorCarriers } from 'lib/constraints/custom';
-import { GlobalConstraintsSection as CustomConstraintsEditor } from '../../features/constraints/GlobalConstraintsSection';
+import { generatorCarriers } from 'features/modules/constraints/logic/custom';
+import { GlobalConstraintsSection as CustomConstraintsEditor } from 'features/modules/constraints/GlobalConstraintsSection';
 import { CarrierGrowthEditor } from './Constraints/CarrierGrowthEditor';
 import { GlobalConstraintsTableEditor } from './Constraints/GlobalConstraintsTableEditor';
-import { CustomDslSection } from '../../features/constraints/CustomDslSection';
-import { SheetConstraintsSection } from '../../features/constraints/SheetConstraintsSection';
+import { CustomDslSection } from 'features/modules/constraints/CustomDslSection';
+import { SheetConstraintsSection } from 'features/modules/constraints/SheetConstraintsSection';
 
 export interface ConstraintsSectionProps {
   model: WorkbookModel;
