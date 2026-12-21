@@ -31,7 +31,7 @@ from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
 from ..sampling import apply_test_run_sampling, parse_sampling_config
 from ...app import module_hooks
-from ...app.stochastic import parse_stochastic_config
+from ...app.modules.stochastic import parse_stochastic_config
 from ..pypsa_schema import (
     input_static_attributes,
     input_temporal_attributes,

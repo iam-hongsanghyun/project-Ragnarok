@@ -933,7 +933,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
 | `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill (`includeStorageUnits`); the `reserve` block | `options.reserveConfig` |
 | `modules/constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
-| `stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
+| `modules/stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
 | `modules/demand_response/` | shiftable and price-elastic rewiring (DR bus + Link + Store), `demandResponse` / `priceElastic` blocks | a declared, reported build step; `rows.py` writes the `dr_*` components into the workbook as visible rows (`/api/demand-response/apply`) |
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
 | `p2x/rfnbo.py`, `plants/cofiring.py`, `plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
@@ -1009,7 +1009,7 @@ alone. The deterministic path is unchanged. Scenario fuel prices, applied in thi
 1. `RAGNAROK_FuelPriceScenarios` rows `{scenario, carrier, snapshot (blank = all), price | multiplier}` (price replaces, then the multiplier scales; a blank base price stays blank under a multiplier). It is a second, LONG, static sheet, not a
    `scenario` column in `RAGNAROK_FuelPrices`: a key column would repeat the `snapshot` labels and put a text column among the values, which the wide-sheet contract (unique `snapshot` key, numeric columns: windowing, `merge_series_sheets`,
    Forge realign, transforms) does not allow. Rows are ignored (with a note) in a run that is not stochastic.
-2. stochastic override rows `carriers.fuel_price` (scope `name` / `carrier` = the carrier, or `all`; `multiply` | `set`), the same mechanism as every other override (`stochastic/scenarios.py` skips them in `apply_scenarios`; the module reads them).
+2. stochastic override rows `carriers.fuel_price` (scope `name` / `carrier` = the carrier, or `all`; `multiply` | `set`), the same mechanism as every other override (`modules/stochastic/scenarios.py` skips them in `apply_scenarios`; the module reads them).
    They scale the fuel term only: neither the VOM nor the static `marginal_cost`.
 
 An `efficiency` override is honoured. A `marginal_cost` override whose scope reaches a unit the module prices (generators or links, by name, carrier or all rows) is **refused with HTTP 400** naming the scenario and unit (guard and build): the
@@ -1261,7 +1261,7 @@ Rolling cannot be combined with stochastic or SCLOPF.
 
 ### 7.3 Stochastic
 
-**Module:** `backend/app/stochastic/scenarios.py` (hooks in `stochastic/hooks.py`)
+**Module:** `backend/app/modules/stochastic/scenarios.py` (hooks in `modules/stochastic/hooks.py`)
 
 **Data classes (all frozen):**
 

@@ -29,7 +29,7 @@ from ..rolling import (
     WindowFailure,
 )
 from ..sampling import parse_sampling_config, sample_block_indices
-from ...app.stochastic import parse_stochastic_config
+from ...app.modules.stochastic import parse_stochastic_config
 from ...app.modules import carbon_pricing
 from ...app import module_hooks, solve_progress
 from ...app import limits as run_limits

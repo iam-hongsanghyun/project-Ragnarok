@@ -497,7 +497,7 @@ def test_a_marginal_cost_override_of_a_priced_unit_is_refused_but_an_unpriced_on
 
 
 def _cfg(options: dict[str, Any]) -> Any:
-    from backend.app.stochastic.scenarios import parse_stochastic_config
+    from backend.app.modules.stochastic.scenarios import parse_stochastic_config
 
     return parse_stochastic_config(options["stochasticConfig"])
 
