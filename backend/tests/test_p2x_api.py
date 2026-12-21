@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 
 from backend.app import main, run_store, session_store
 from backend.app.routers import results_derived as rd_router
-from backend.mcp import server, tools_p2x
+from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import p2x as p2x_tools
 from backend.pypsa.results import run_pypsa
 
 from ._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, with_chain
@@ -135,16 +136,16 @@ def test_mcp_tools_registered_with_read_only_flags() -> None:
 
 def test_mcp_preview_is_read_only_and_build_is_gated(wired: RagnarokClient, client: TestClient) -> None:
     async def go() -> None:
-        techs = await tools_p2x.list_p2x_technologies("electrolyser_pem")
+        techs = await p2x_tools.list_p2x_technologies("electrolyser_pem")
         assert list(techs["technologies"]) == ["electrolyser_pem"]
-        assert "error" in await tools_p2x.list_p2x_technologies("nope")
-        prev = await tools_p2x.preview_p2x_chain(H2_SPEC)
+        assert "error" in await p2x_tools.list_p2x_technologies("nope")
+        prev = await p2x_tools.preview_p2x_chain(H2_SPEC)
         assert prev["applied"] is False and any(r["role"] == "electrolyser" for r in prev["summary"])
-        gated = await tools_p2x.build_p2x_chain(H2_SPEC)                 # guided autonomy: preview until confirm=true
+        gated = await p2x_tools.build_p2x_chain(H2_SPEC)                 # guided autonomy: preview until confirm=true
         assert gated["status"] == "preview"
         before = client.get("/api/session/sheet/links", params={"session_id": "p2x-mcp"})
         assert before.status_code == 404 or before.json()["rows"] == []      # nothing written before confirm
-        done = await tools_p2x.build_p2x_chain(H2_SPEC, confirm=True)
+        done = await p2x_tools.build_p2x_chain(H2_SPEC, confirm=True)
         assert done["applied"] is True and done["rowCounts"]["RAGNAROK_P2X"] == 1
 
     asyncio.run(go())

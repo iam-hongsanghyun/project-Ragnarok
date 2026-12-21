@@ -1,29 +1,24 @@
-"""Self-hosted hourly demand database tools (D2).
+"""Import tools: external data sources, starter packs, profiles, PyPSA-Earth and the self-hosted hourly demand database (D2).
 
-Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import line at the
-end of that file). Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here
-imports ``backend.app``.
+Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-The database is an offline snapshot (Open Power System Data EU load to 2020-09, EIA-930 US
+The demand database is an offline snapshot (Open Power System Data EU load to 2020-09, EIA-930 US
 balancing authorities, ENTSO-E where a token was used at refresh time) built by
 ``python -m backend.app.importers.demand_db.refresh``. All series are MW, UTC, hour-beginning.
-
-Tools:
 
 * ``list_demand_db``   - read-only: what the snapshot holds (series, years, licences, definitions).
 * ``get_demand_db_slice`` - read-only: one series for a year window (+ stats; values capped).
 * ``import_demand_db`` - WRITE (gated): put a series into the working model as a Load + hourly
                          ``loads-p_set`` + snapshots, through the normal importer.
 """
-
 from __future__ import annotations
 
 from typing import Any
 
 from mcp.types import ToolAnnotations
 
-from .catalogue import declare_areas
-from .server import _needs_confirm, _preview, _RO, get_client, mcp
+from ...catalogue import declare_areas
+from ...server import _RO, _needs_confirm, _preview, get_client, mcp
 
 _MAX_VALUES = 2000  # inline hourly values returned at most; stats always cover the full window
 

@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from backend.app import run_options_reference as ref
 from backend.app import run_settings as rs
 from backend.app import scenario_presets as sp
-from backend.mcp import tools_studies
+from backend.mcp.tools.studies import results as results_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
@@ -114,5 +114,5 @@ _OTHER_TOOLS = {
 @needs_frontend
 def test_every_result_the_screen_shows_is_readable_by_an_agent() -> None:
     shown = _interface("lib/types/index.ts", "RunResults")
-    listed = {k for s in tools_studies.STUDIES for k in s["resultKeys"]}
+    listed = {k for s in results_tools.STUDIES for k in s["resultKeys"]}
     assert not shown - listed - _OTHER_TOOLS

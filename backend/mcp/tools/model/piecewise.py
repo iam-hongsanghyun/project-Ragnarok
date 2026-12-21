@@ -1,7 +1,6 @@
 """Piecewise-linear cost / efficiency curve tools (PyPSA 1.3+, P10/P47).
 
-Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import
-line at the end of that file). Thin wrappers over the REST API via
+Registered on the shared ``mcp`` object from :mod:`backend.mcp.server`. Thin wrappers over the REST API via
 :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
 A curve lives on a ``<list>-<attribute>-pw`` sheet of the working model (for
@@ -26,8 +25,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .catalogue import declare_areas
-from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from ...catalogue import declare_areas
+from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 _COST_NOTE = (
     "Cost curves: y at breakpoint i is the price per unit of x on (x[i-1], x[i]], y[0] is ignored; "

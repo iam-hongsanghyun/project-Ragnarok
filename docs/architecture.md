@@ -989,7 +989,7 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
-applies identically, so MCP (`tools_plants.py`) and the UI share the code. The P2X chain in the picker is built by `p2x/chains.py`. The gas + H2
+applies identically, so MCP (`backend/mcp/tools/model/plants.py`) and the UI share the code. The P2X chain in the picker is built by `p2x/chains.py`. The gas + H2
 blend-share limit is one more `extra_functionality` fragment (`backend/app/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
 the results (`plants/results.py`) are a read of a stored run grouped by plant id.
 

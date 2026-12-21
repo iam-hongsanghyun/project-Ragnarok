@@ -201,7 +201,7 @@ def test_spread_of_one_sample_has_no_error() -> None:
 
 
 def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
-    from backend.mcp import tools_chain
+    from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
 
@@ -216,18 +216,18 @@ def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) 
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(tools_chain, "get_client", Direct)
+    monkeypatch.setattr(chain_tools, "get_client", Direct)
 
     async def go() -> None:
-        assert (await tools_chain.preview_chain(options=dict(BASE)))["outages"] == {"mode": "off", "samples": 10.0, "pick": "first", "seed": 42.0, "units": []}
-        await tools_chain.set_chain_settings({"outages": "samples", "outageSamples": 2, "defaultOutageRate": 0.1}, confirm=True)
-        shown = {s["key"]: s["value"] for s in (await tools_chain.get_chain_paths())["settings"] if s["group"] == "outages"}
+        assert (await chain_tools.preview_chain(options=dict(BASE)))["outages"] == {"mode": "off", "samples": 10.0, "pick": "first", "seed": 42.0, "units": []}
+        await chain_tools.set_chain_settings({"outages": "samples", "outageSamples": 2, "defaultOutageRate": 0.1}, confirm=True)
+        shown = {s["key"]: s["value"] for s in (await chain_tools.get_chain_paths())["settings"] if s["group"] == "outages"}
         assert shown == {"outages": "samples", "outageSamples": 2, "outagePick": "first", "outageSeed": 42, "defaultOutageRate": 0.1, "defaultRepairHours": 48, "largeUnitWarnPct": 10}
-        seen = (await tools_chain.preview_chain(options=dict(BASE)))["outages"]
+        seen = (await chain_tools.preview_chain(options=dict(BASE)))["outages"]
         assert seen["samples"] == 2 and seen["units"][0] == {"component": "generators", "name": "D", "rate": 0.1, "repairHours": 48.0, "units": 1}
 
     asyncio.run(go())
     assert client.post("/api/chain/settings", json={"values": {"outageSamples": 2.5}}).status_code == 400
     run = _work(store, _system(), chainSettings=ON)[1]["runName"]
-    got = asyncio.run(tools_chain.get_chain_run(run))
+    got = asyncio.run(chain_tools.get_chain_run(run))
     assert got["outages"]["spread"]["cost"]["mean"] > 0

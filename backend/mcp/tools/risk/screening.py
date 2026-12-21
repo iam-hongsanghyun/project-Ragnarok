@@ -1,7 +1,6 @@
 """Screening module tools — statistical pre-screen of solar / wind sites and regions on historical series.
 
-Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import line at the
-end of that file). Thin wrappers over ``/api/screening/*`` via :class:`RagnarokClient`;
+Registered on the shared ``mcp`` object from :mod:`backend.mcp.server`. Thin wrappers over ``/api/screening/*`` via :class:`RagnarokClient`;
 nothing here imports ``backend.app``. Every route has a tool. The tool names keep their
 original ``siting_`` prefix (the module was a Siting step first) so existing agent prompts keep working.
 
@@ -23,9 +22,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .catalogue import declare_areas
-from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
-
+from ...catalogue import declare_areas
+from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
 def _opts(**kw: Any) -> dict[str, Any]:

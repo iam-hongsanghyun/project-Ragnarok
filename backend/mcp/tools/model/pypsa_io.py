@@ -1,14 +1,8 @@
-"""Component-coverage tools: seasonal line ratings, maintenance, PyPSA-native I/O (P11, P18, P41-P43).
+"""PyPSA-native I/O tools: netCDF, HDF5, PyPSA Excel and CSV, MATPOWER and pandapower (P41-P43).
 
-Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import
-line at the end of that file). Thin wrappers over the REST API via
-:class:`RagnarokClient`.
+Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-Tools:
-
-* ``apply_seasonal_rating``  - WRITE/GATE: ``Lines.apply_seasonal_rating`` -> ``lines-s_max_pu``.
-* ``set_maintenance``        - WRITE (cheap): maintainable / duration / events / pu on a
-                               Generator, Link or Process.
+* ``import_network``         - WRITE/GATE: a netCDF or HDF5 network file.
 * ``import_pypsa_native``    - WRITE/GATE: PyPSA Excel, CSV-folder zip, MATPOWER or pandapower file.
 * ``export_pypsa_native``    - read-only export: PyPSA Excel or CSV-folder zip.
 * ``pypsa_io_capabilities``  - read-only: which paths exist (is pandapower installed?).
@@ -17,16 +11,14 @@ netCDF / HDF5 export options go through the existing ``export_model`` tool's
 ``options`` argument: ``exportStandardTypes`` (bool), ``netcdfCompression``
 (true | 1-9 | {"zlib": true, "complevel": n}), ``netcdfFloat32`` (bool).
 """
-
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from .client import RagnarokSettingUp
-from .catalogue import declare_areas
-from .server import (
-    _BUILD_ANN,
+from ...catalogue import declare_areas
+from ...client import RagnarokSettingUp
+from ...server import (
     _EXPORT_ANN,
     _MUT,
     _RO,
@@ -37,79 +29,6 @@ from .server import (
     get_client,
     mcp,
 )
-
-_SEASONAL_DOC = (
-    "Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, via PyPSA's "
-    "Lines.apply_seasonal_rating. ratings = {line: {summer: MVA, winter: MVA}}; s_nom is unchanged "
-    "(the limit is rating / s_nom). summer_months defaults to the northern hemisphere 4-9; pass "
-    "[10,11,12,1,2,3] for the southern. compose=true multiplies into an existing s_max_pu (keeps N-1 "
-    "margins); false overwrites. Needs datetime snapshots. Replaces the working model on confirm."
-)
-
-
-@mcp.tool(annotations=_MUT, description=_SEASONAL_DOC)
-async def apply_seasonal_rating(
-    ratings: dict[str, dict[str, float]],
-    summer_months: list[int] | None = None,
-    compose: bool = True,
-    confirm: bool = False,
-) -> Any:
-    client = get_client()
-    args = {"ratings": ratings, "summerMonths": summer_months, "compose": compose}
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Apply seasonal ratings to {len(ratings)} line(s).", args)
-    resp = await client.seasonal_rating(**args)
-    await client.save_model(resp["model"])
-    return {
-        "status": "applied",
-        "lines": resp.get("lines"),
-        "summerMonths": resp.get("summerMonths"),
-        "compose": resp.get("compose"),
-        "snapshots": resp.get("snapshots"),
-    }
-
-
-_MAINT_SHEETS = {"generator": "generators", "generators": "generators", "link": "links",
-                 "links": "links", "process": "processes", "processes": "processes"}
-
-
-@mcp.tool(
-    annotations=_BUILD_ANN,
-    description=(
-        "Configure scheduled maintenance (PyPSA 1.3+) on a Generator, Link or Process. The solver then "
-        "places maintenance events itself: maintenance_duration (hours per event), maintenance_events "
-        "(count per horizon), maintenance_pu (fraction of capacity unavailable, 0-1). maintainable=false "
-        "switches it off. Maintenance adds binaries (a MILP): set run option forceLp=true to relax it. "
-        "Results: the 'maintenance' result block, and generators-maintenance / maintenance_start series; "
-        "adequacy, outage Monte Carlo and ELCC derate by the solved schedule."
-    ),
-)
-async def set_maintenance(
-    component: str,
-    name: str,
-    maintainable: bool = True,
-    maintenance_duration: float | None = None,
-    maintenance_events: int | None = None,
-    maintenance_pu: float | None = None,
-    confirm: bool = False,
-) -> Any:
-    sheet = _MAINT_SHEETS.get(component.lower())
-    if sheet is None:
-        return {"error": "component must be Generator, Link or Process."}
-    if maintenance_pu is not None and not 0.0 <= maintenance_pu <= 1.0:
-        return {"error": "maintenance_pu must be in [0, 1]."}
-    attrs: dict[str, Any] = {"maintainable": maintainable}
-    for key, val in (
-        ("maintenance_duration", maintenance_duration),
-        ("maintenance_events", maintenance_events),
-        ("maintenance_pu", maintenance_pu),
-    ):
-        if val is not None:
-            attrs[key] = val
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Set maintenance on {component} {name!r}.", {"sheet": sheet, "name": name, "attributes": attrs})
-    return await get_client().set_component(sheet, name, attrs)
-
 
 _KIND_BY_SUFFIX = {".xlsx": "pypsa-excel", ".xls": "pypsa-excel", ".zip": "pypsa-csv",
                    ".m": "matpower", ".mat": "matpower", ".json": "pandapower"}
@@ -218,8 +137,6 @@ async def pypsa_io_capabilities() -> Any:
 
 # Tool areas (see catalogue.py).
 declare_areas({
-    "apply_seasonal_rating": "build",
-    "set_maintenance": "time_ops",
     "import_pypsa_native": "files",
     "export_pypsa_native": "files",
     "pypsa_io_capabilities": "files",

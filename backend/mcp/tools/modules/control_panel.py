@@ -11,9 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .catalogue import declare_areas
-from .server import _RO, _needs_confirm, _preview, get_client, mcp
-from .tools_runspec import _EDIT
+from ...catalogue import declare_areas
+from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 
 _RULE = (
     "A rule = {id, component (generators | links | processes | storage_units | ...), attributes (PyPSA input attributes, or a group: "

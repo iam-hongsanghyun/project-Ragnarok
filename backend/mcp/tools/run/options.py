@@ -1,0 +1,43 @@
+"""Run-option tools: the reference of every run option, the solvers, and the LP file of a run.
+
+Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
+
+Solve options themselves (``solverName``, ``transmissionLosses``,
+``linearizedUnitCommitment``, ``committableBigM``, ``cycleBasisMethod``,
+``computeInfeasibilities``, ``modelKwargs``, ``riskPreference``,
+``iterativeExpansion``, ``twoStage``, ``nonLinearPowerFlowAfterOptimise``,
+``powerFlowConfig.{xTol,useSeed,distributeSlack,slackWeights,skipPre}``,
+``securityConstrainedConfig.branchOutages``, ``mgaConfig.{directions,dimensions,
+maxParallel,minMax}``, ``contingencyConfig.{snapshot,branchOutages}``) are keys of
+``submit_solve``'s ``options``; ``describe_optimise_options`` lists them, and
+``describe_run_options`` documents every key.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from ...catalogue import declare_areas
+from ...server import _EXPORT_ANN, _RO, get_client, mcp
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="Installed solvers (capability flags) and every n.optimize / study option key accepted in submit_solve's options: crossover, fixedLimitsAsBounds, transmissionLosses, linearizedUnitCommitment, committableBigM, cycleBasisMethod, computeInfeasibilities, riskPreference (CVaR), iterativeExpansion, twoStage, nonLinearPowerFlowAfterOptimise, SCLOPF branchOutages, MGA directions, powerFlowConfig extras.",
+)
+async def describe_optimise_options() -> Any:
+    return await get_client().optimise_options()
+
+
+@mcp.tool(
+    annotations=_EXPORT_ANN,
+    description="Write the working model's LP (or .mps) file WITHOUT solving, for inspection or an external solver. options may carry the same model-building keys as submit_solve (transmissionLosses, linearizedUnitCommitment ...). Returns path, bytes, variable and constraint counts.",
+)
+async def export_lp(file_name: str = "model.lp", scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> Any:
+    return await get_client().export_lp(file_name, scenario, options)
+
+
+# Tool areas (see catalogue.py).
+declare_areas({
+    "describe_optimise_options": "run",
+    "export_lp": "run",
+})

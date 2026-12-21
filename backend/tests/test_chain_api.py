@@ -162,7 +162,7 @@ def test_the_cap_share_decides_the_highest_price() -> None:
 
 
 def test_the_mcp_tools_read_and_write_plans_and_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.mcp import tools_chain
+    from backend.mcp.tools.run import chain as chain_tools
 
     class Direct:
         session_id = "default"
@@ -173,19 +173,19 @@ def test_the_mcp_tools_read_and_write_plans_and_settings(monkeypatch: pytest.Mon
         async def _post(self, path: str, body: dict[str, Any]) -> Any:
             return _post(path, body)
 
-    monkeypatch.setattr(tools_chain, "get_client", Direct)
+    monkeypatch.setattr(chain_tools, "get_client", Direct)
 
     async def go() -> None:
-        await tools_chain.set_chain_path(LIMIT["kind"], LIMIT["name"], rows=POINTS, method="hard", confirm=True)
-        await tools_chain.set_chain_path(LIMIT["kind"], LIMIT["name"], method="target", band=0.4, price=30, confirm=True)
-        await tools_chain.set_chain_settings({"band": 0.5}, confirm=True)
-        got = await tools_chain.get_chain_paths(LIMIT["kind"], LIMIT["name"])
+        await chain_tools.set_chain_path(LIMIT["kind"], LIMIT["name"], rows=POINTS, method="hard", confirm=True)
+        await chain_tools.set_chain_path(LIMIT["kind"], LIMIT["name"], method="target", band=0.4, price=30, confirm=True)
+        await chain_tools.set_chain_settings({"band": 0.5}, confirm=True)
+        got = await chain_tools.get_chain_paths(LIMIT["kind"], LIMIT["name"])
         (plan,) = got["paths"]
         assert (plan["method"], plan["band"], plan["maxPrice"], len(plan["rows"])) == ("target", 0.4, 30.0, 3)
         assert next(s["value"] for s in got["settings"] if s["key"] == "band") == 0.5
-        assert "rows" not in (await tools_chain.get_chain_paths())["paths"][0]
-        await tools_chain.delete_chain_path(LIMIT["kind"], LIMIT["name"], confirm=True)
-        assert (await tools_chain.get_chain_paths())["paths"] == []
+        assert "rows" not in (await chain_tools.get_chain_paths())["paths"][0]
+        await chain_tools.delete_chain_path(LIMIT["kind"], LIMIT["name"], confirm=True)
+        assert (await chain_tools.get_chain_paths())["paths"] == []
 
     asyncio.run(go())
 
@@ -206,7 +206,7 @@ def test_the_stamps_of_the_models_are_the_ones_used_here() -> None:
 
 
 def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
-    from backend.mcp import tools_chain
+    from backend.mcp.tools.run import chain as chain_tools
 
     model = _model(limit=True)
     model["generators"][0] |= {"maintainable": True, "maintenance_duration": 48.0}
@@ -226,16 +226,16 @@ def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
 
     async def go() -> None:
         rule = {"rule": "excluded", "start": "01-01", "end": "01-01"}
-        await tools_chain.set_maintenance_schedule(rules=[rule], confirm=True)
-        plan = await tools_chain.get_maintenance_plan()
+        await chain_tools.set_maintenance_schedule(rules=[rule], confirm=True)
+        plan = await chain_tools.get_maintenance_plan()
         assert not plan["applied"] and plan["rows"][0]["start"] == "2030-01-02" and plan["schedule"] == [] and plan["rules"] == [rule]
         assert client.get("/api/chain/maintenance").json()["waiting"] == ["generators D"]
-        await tools_chain.place_maintenance(confirm=True)
+        await chain_tools.place_maintenance(confirm=True)
         got = client.get("/api/chain/maintenance").json()
         assert got["waiting"] == [] and got["schedule"] == plan["rows"]
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(tools_chain, "get_client", Direct)
+        patch.setattr(chain_tools, "get_client", Direct)
         asyncio.run(go())
     for body, text in (({"schedule": [{"component": "generators", "name": "X"}]}, "no generators X"), ({"rules": [{"rule": "gap"}]}, "min_days"),
                        ({"schedule": [{"component": "generators", "name": "D", "start": "2030-01-02"}]}, "both a start")):

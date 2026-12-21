@@ -1089,7 +1089,7 @@ class RagnarokClient:
         return await self.save_model(model)
 
     # ── BEGIN run-spec block (WA3-WA6): run-options reference, scenarios, DSL ───
-    # Used by backend/mcp/tools_runspec.py. Read-only except where noted.
+    # Used by backend/mcp/tools/run/scenarios.py. Read-only except where noted.
     async def get_run_options_reference(self, key: str | None = None) -> Any:
         """``GET /api/run-options`` - the run-options index, or every field of ``key``."""
         return await self._get("/api/run-options", {"key": key})
@@ -1204,7 +1204,7 @@ class RagnarokClient:
     # ── END components block ────────────────────────────────────────────────────
 
     # ── BEGIN piecewise block (P10): curves on <list>-<attr>-pw sheets ───────────
-    # Used by backend/mcp/tools_piecewise.py.
+    # Used by backend/mcp/tools/model/piecewise.py.
     async def piecewise_catalog(self) -> Any:
         """``GET /api/piecewise/catalog`` - supported curves, option key, methods."""
         return await self._get("/api/piecewise/catalog")
@@ -1272,7 +1272,7 @@ class RagnarokClient:
     # ── END optimise block ──────────────────────────────────────────────────────
 
     # ── BEGIN demand-db block (D2): self-hosted hourly demand snapshot ───────────
-    # Used by backend/mcp/tools_demand_db.py.
+    # Used by backend/mcp/tools/model/importers.py.
     async def demand_db_coverage(self) -> Any:
         """``GET /api/demand-db/coverage`` - series, years, licences, definitions."""
         return await self._get("/api/demand-db/coverage")
@@ -1288,7 +1288,7 @@ class RagnarokClient:
     # ── END demand-db block ─────────────────────────────────────────────────────
 
     # ── BEGIN siting-screening block ────────────────────────────────────────────
-    # Used by backend/mcp/tools_screening.py. Datasets are per session.
+    # Used by backend/mcp/tools/risk/screening.py. Datasets are per session.
     _SCREEN = "/api/screening"
 
     async def screening_upload(

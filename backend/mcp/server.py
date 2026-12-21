@@ -24,6 +24,7 @@ from mcp.types import ToolAnnotations
 
 from .catalogue import AREAS, build_instructions, declare_areas, render_catalogue  # noqa: F401
 from .client import RagnarokClient
+from .tool_order import TOOL_ORDER
 
 _INSTRUCTIONS = build_instructions()  # routing map + recipes, generated from catalogue.AREAS
 
@@ -56,6 +57,14 @@ _RO = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 # swaps). Live-network and physical-risk tools keep their own inline annotations.
 _MUT = ToolAnnotations(
     readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False
+)
+# Writes one named setting or record: the same call twice gives the same state.
+_EDIT = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+)
+# Puts work in the queue.
+_SUBMIT = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
 )
 
 
@@ -101,6 +110,16 @@ def _preview(effect: str, would_send: dict[str, Any]) -> dict[str, Any]:
         "wouldSend": would_send,
         "autonomy": _autonomy(),
         "confirmHint": "Re-invoke this tool with confirm=true to apply.",
+    }
+
+
+def _gated_preview(preview: dict[str, Any]) -> dict[str, Any]:
+    """``_preview`` for a tool whose preview is the backend's own dry run: its result, marked as a preview."""
+    return {
+        "status": "preview",
+        "autonomy": _autonomy(),
+        "confirmHint": "Re-invoke with confirm=true to apply.",
+        **preview,
     }
 
 
@@ -2796,45 +2815,40 @@ declare_areas({
     "physical_risk_report": "physical_risk",
 })
 
-# Run-spec tools (saved scenarios, carbon library, DSL sheet) - WA3-WA6.
-from . import tools_runspec  # noqa: E402,F401
+# The tools, one file per feature. The files import the shared parts above, so this stays at the end.
+from .tools import catalogue as _tool_catalogue  # noqa: F401
+from .tools.model import (  # noqa: F401
+    forge,
+    importers,
+    model_check,
+    p2x,
+    piecewise,
+    plants,
+    pypsa_io,
+    temporal,
+    workbook,
+)
+from .tools.modules import (  # noqa: F401
+    annual_budgets,
+    carbon_pricing,
+    constraints,
+    control_panel,
+    demand_response,
+    ev_fleet,
+    fuel_costs,
+)
+from .tools.risk import screening  # noqa: F401
+from .tools.run import chain, options, scenarios  # noqa: F401
+from .tools.studies import company, results  # noqa: F401
 
-# Analysis tools: server-side results + Forge/Build helpers - WA7/WA8.
-from . import tools_analysis  # noqa: E402,F401
 
-# Component-coverage tools: seasonal ratings, maintenance, PyPSA-native I/O - P11/P18/P41-P43.
-from . import tools_components  # noqa: E402,F401
+def _put_in_list_order() -> None:
+    """List the tools in the order of :data:`TOOL_ORDER`, whatever file they come from; tools it does not name come last."""
+    tools = mcp._tool_manager._tools
+    place = {name: i for i, name in enumerate(TOOL_ORDER)}
+    ordered = sorted(tools.items(), key=lambda item: place.get(item[0], len(place)))
+    tools.clear()
+    tools.update(ordered)
 
-# Piecewise-linear curve tools (PyPSA 1.3+): set/get/clear curves, run option - P10/P47.
-from . import tools_piecewise  # noqa: E402,F401
 
-# Optimisation / statistics / network-operation tools (PyPSA 1.4: solver options, LP export, consistency, PTDF, statistics, temporal clustering, slice/merge, HAC) - P19-P39.
-from . import tools_optimise  # noqa: E402,F401
-
-# Result-accounting tools (PyPSA-native run comparison through a NetworkCollection) - P28/P29/RB10/P39.
-from . import tools_results_extra  # noqa: E402,F401
-
-# Self-hosted hourly demand database tools (list / fetch a slice / import into the model) - D2.
-from . import tools_demand_db  # noqa: E402,F401
-
-# Screening module tools (statistical pre-screen of solar / wind sites: datasets, correlation, portfolio, promote).
-from . import tools_screening  # noqa: E402,F401
-
-# P2X power-to-X tools (technologies, chain preview / build, LCOH-LCOA-LCOM results).
-from . import tools_p2x  # noqa: E402,F401
-
-# Build plant tools (plant-type catalogue, add / edit / remove one plant, results grouped by plant).
-from . import tools_plants  # noqa: E402,F401
-
-# Carbon-pricing and annual-budgets module tools.
-from . import tools_policy_modules  # noqa: E402,F401
-from . import tools_operations_modules  # noqa: E402,F401
-from . import tools_ev_fleet  # noqa: E402,F401
-from . import tools_control_panel  # noqa: E402,F401
-from . import tools_chain  # noqa: E402,F401
-
-# Study index and reader (which reliability / market / company studies a solve carries; one study's result).
-from . import tools_studies  # noqa: E402,F401
-
-# Task routing: the tool_catalogue tool (read-only). Imported last so every area is declared.
-from . import tools_catalogue  # noqa: E402,F401
+_put_in_list_order()

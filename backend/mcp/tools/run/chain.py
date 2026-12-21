@@ -22,9 +22,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from .catalogue import declare_areas
-from .server import (
+from ...catalogue import declare_areas
+from ...server import (
+    _EDIT,
     _RO,
+    _SUBMIT,
     _needs_confirm,
     _preview,
     follow_job,
@@ -32,7 +34,6 @@ from .server import (
     mcp,
     submit_solve,
 )
-from .tools_runspec import _EDIT, _SUBMIT
 
 _WHAT = (
     "A chain path is a plan for a rolling-horizon run, whose windows cannot see the rest of the year: how much of a yearly limit may "

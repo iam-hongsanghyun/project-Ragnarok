@@ -14,8 +14,9 @@ import httpx
 import pytest
 
 from backend.app import main, session_store
-from backend.mcp import server, tools_piecewise as tp
+from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import piecewise as tp
 
 SHEET = "generators-marginal_cost-pw"
 
