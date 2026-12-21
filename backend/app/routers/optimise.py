@@ -116,7 +116,7 @@ class _SessionBody(BaseModel):
 @router.get("/api/optimise/options")
 def optimise_options() -> dict[str, Any]:
     """Installed engines and solvers (with capability flags) and every ``n.optimize`` option key."""
-    from ..backends import available_backends
+    from ..core.engines import available_backends
 
     return {**optimise_option_catalogue(), "backends": available_backends()}
 

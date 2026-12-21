@@ -173,7 +173,7 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     memoises the result.
     """
     # Local imports to avoid circular deps at module-import time.
-    from .backends.registry import available_backends
+    from .core.engines.registry import available_backends
     from .config import load_system_defaults
     from .pypsa_schema_builder import build_pypsa_schema, build_standard_types
 

@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .backends import BackendError, get_backend
+from .core.engines import BackendError, get_backend
 from .log_capture import (
     clear_buffer as _log_clear,
     get_snapshot as _log_snapshot,

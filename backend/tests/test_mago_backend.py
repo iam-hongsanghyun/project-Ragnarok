@@ -20,7 +20,7 @@ pytest.importorskip("mago_ragnarok")
 
 from backend.app import app_state, model_store, run_settings, session_store  # noqa: E402
 from backend.app.run.store import run_store  # noqa: E402
-from backend.app.backends.registry import available_backends, get_backend  # noqa: E402
+from backend.app.core.engines.registry import available_backends, get_backend  # noqa: E402
 from backend.app.main import app  # noqa: E402
 from backend.mago import market_sheets  # noqa: E402
 from backend.mcp import server  # noqa: E402

@@ -271,7 +271,7 @@ payloads; see `_QueueItem` in `backend/app/main.py`.
 
 ## 3. Backend registry and adapter
 
-`backend/app/backends/registry.py` maps `options["backend"]` strings to
+`backend/app/core/engines/registry.py` maps `options["backend"]` strings to
 adapter instances.
 
 | Function | Description |
@@ -301,7 +301,7 @@ rules' names are the pack's. A project without them gets the rows of
 (`POST /api/session/market`; MCP `ensure_market`), set with `set_run_settings({backend: "mago"})`, or run.
 The engine is the setting `backend` of the project.
 
-Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
+Each adapter satisfies the `Backend` protocol defined in `backend/app/core/engines/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
 
 `PypsaBackend.capabilities()` returns:

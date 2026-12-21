@@ -88,7 +88,7 @@ Backend:
 - [backend/app/main.py](backend/app/main.py): FastAPI app and run queue (`POST /api/queue`)
 - [backend/app/pypsa_schema_builder.py](backend/app/pypsa_schema_builder.py): builds the component schema and standard types from the installed PyPSA
 - [backend/app/run/options/reference.py](backend/app/run/options/reference.py): documents every run-option key (`GET /api/run-options`)
-- [backend/app/backends/](backend/app/backends): pluggable backend seam — `Backend` protocol, registry, and the PyPSA reference adapter (run selected by `options.backend`)
+- [backend/app/core/engines/](backend/app/core/engines): pluggable backend seam — `Backend` protocol, registry, and the PyPSA reference adapter (run selected by `options.backend`)
 - [backend/pypsa/network/__init__.py](backend/pypsa/network/__init__.py): schema-driven network builder
 - [backend/pypsa/results/__init__.py](backend/pypsa/results/__init__.py): solve + analytics result assembly
 - [backend/pypsa/results/full_outputs.py](backend/pypsa/results/full_outputs.py): schema-driven solved output extraction
@@ -212,7 +212,7 @@ optimization envelope is broader than the workflow Ragnarok currently exposes.
 | Backend retention of solved runs | `Full` | Every successful solve is persisted server-side automatically (`run_store.py`, one SQLite file per run) and served back through History/"View result" without re-solving. The solved `pypsa.Network` object itself is not retained — results and full outputs are. |
 | CSV-folder / netCDF / HDF5 workflows | `Full` | CSV folder import/export (PyPSA-native layout, zipped, frontend-side, and through PyPSA on the backend: `/api/import/pypsa-csv`, `/api/export/pypsa-csv`); netCDF and HDF5 import/export via backend converters (`/api/export/netcdf`, `/api/import/hdf5`, …). |
 | Power-flow study (`lpf` / `pf`) | `Partial` | Settings → Power flow runs PyPSA's `lpf()` or `pf()` instead of an LP. There is no separate power-flow workflow; see Roadmap below. |
-| Pluggable / non-PyPSA optimization backend | `Partial` | A backend abstraction layer is in place (`backend/app/backends/`): one `run(model, scenario, options)` adapter per backend, selected by `options.backend` (default `pypsa`), with `GET /api/backends` reporting capabilities. PyPSA is the only adapter today; the seam is ready for additional backends. |
+| Pluggable / non-PyPSA optimization backend | `Partial` | A backend abstraction layer is in place (`backend/app/core/engines/`): one `run(model, scenario, options)` adapter per backend, selected by `options.backend` (default `pypsa`), with `GET /api/backends` reporting capabilities. PyPSA is the only adapter today; the seam is ready for additional backends. |
 
 ## Support Matrix: PyPSA Components
 
@@ -270,7 +270,7 @@ Ragnarok does not maintain a separate backend skip policy for schema-defined she
 
 The project is steering toward five groups of work. Detailed entries (with IDs `B1`–`B3`, `F1`–`F2`, `R1`–`R2`, `D1`, `I1`–`I3`) and a cross-group execution order live in [docs/TODO.md](./docs/TODO.md).
 
-1. **Backend adapters** *(next).* New adapters under the existing `Backend` protocol (`backend/app/backends/`, selected by `options.backend`, reported by `GET /api/backends`; PyPSA cost-min is the only adapter today): a **profit-focused** merchant / asset-owner optimisation adapter (`B1`), a non-optimisation **simulation** adapter that steps the system through the horizon under fixed dispatch rules / bids / prices (`B2`), and a **power-flow-only** study mode (`B3`).
+1. **Backend adapters** *(next).* New adapters under the existing `Backend` protocol (`backend/app/core/engines/`, selected by `options.backend`, reported by `GET /api/backends`; PyPSA cost-min is the only adapter today): a **profit-focused** merchant / asset-owner optimisation adapter (`B1`), a non-optimisation **simulation** adapter that steps the system through the horizon under fixed dispatch rules / bids / prices (`B2`), and a **power-flow-only** study mode (`B3`).
 
 2. **Financial model.** A **company / owner dimension** added to components and analytics (`F1`), and a **company-level financial model** (`F2`) — per-owner cashflow, revenue, opex, capex, debt service, IRR / NPV / DSCR / payback over the modelled horizon, driven by the dispatch and capacity-expansion results from the profit-focused adapter.
 
