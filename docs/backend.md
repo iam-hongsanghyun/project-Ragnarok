@@ -943,7 +943,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
 | `adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
-| `procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
+| `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
 | `demand/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
 | `forge_clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |
 
