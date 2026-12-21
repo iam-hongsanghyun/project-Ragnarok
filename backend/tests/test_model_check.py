@@ -97,7 +97,7 @@ def test_extendable_without_capital_cost_builds_free() -> None:
 
 def test_a_composite_fuel_supplier_is_not_flagged_as_free_expansion() -> None:
     """A CCGT composite's gas supplier is extendable at zero capital cost on purpose (a fuel market priced by marginal cost)."""
-    from backend.app.plants import catalog, registry
+    from backend.app.model.plants import catalog, registry
 
     model = _base()
     built = catalog.build_plant("ccgt", {"bus": model["buses"][0]["name"], "p_nom": 100}, model)

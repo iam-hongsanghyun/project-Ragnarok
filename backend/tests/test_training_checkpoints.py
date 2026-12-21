@@ -2118,7 +2118,7 @@ def _m18_model(example_id: str = "training_m18") -> dict:
 
 def _m18_product(product: str) -> dict:
     """The checkpoint with its P2X plant re-derived for ``product`` (Build -> Generators -> plant card -> Edit)."""
-    from backend.app.plants import catalog, registry
+    from backend.app.model.plants import catalog, registry
 
     model = _m18_model()
     return registry.apply_change(model, catalog.edit_plant(model, "p2x", {"product": product}))
@@ -2215,7 +2215,7 @@ def test_module_18_start_grid_prices_every_hour_at_gas() -> None:
 def test_module_18_the_plant_picker_builds_the_chain_the_checkpoint_holds() -> None:
     """Step 3: P2X chain, solver-sized, tank, 30 MW offtake, solar and wind designated: what Apply merges."""
     from backend.app.model.workbook import fragment_merge
-    from backend.app.plants import catalog
+    from backend.app.model.plants import catalog
 
     start = _m18_model("training_m18_start")
     built = catalog.build_plant("p2x", {"extendable": True, "offtakeMw": 30,
@@ -2363,7 +2363,7 @@ def test_module_18_ammonia_is_two_processes_and_moves_the_storage_to_the_product
     assert (nh3_tank, h2_tank) == pytest.approx((211.8256, 60_046.9), abs=1e-6)                # per MWh stored
     assert h2_tank / nh3_tank == pytest.approx(283.5, abs=0.05)
     # Switching the product back re-derives exactly the checkpoint's H2 chain.
-    from backend.app.plants import catalog, registry
+    from backend.app.model.plants import catalog, registry
 
     back = registry.apply_change(model, catalog.edit_plant(model, "p2x", {"product": "H2"}))
     checkpoint = _m18_model()
@@ -2413,7 +2413,7 @@ def _m19_start() -> dict:
 @functools.lru_cache(maxsize=None)
 def _m19_model_json(step: str, pipeline_mw: float = 50.0, min_down_h: float | None = None) -> str:
     from backend.app.model.workbook import fragment_merge
-    from backend.app.plants import catalog, registry
+    from backend.app.model.plants import catalog, registry
 
     if step == "ccgt":
         start = _m19_start()
@@ -2446,7 +2446,7 @@ def _m19_run(step: str, pipeline_mw: float = 50.0, min_down_h: float | None = No
 
 def _m19(step: str, pipeline_mw: float = 50.0, min_down_h: float | None = None) -> tuple[dict, dict, dict]:
     """(model, result, plant results of the run's one plant - empty when it has none)."""
-    from backend.app.plants import results as plant_results
+    from backend.app.model.plants import results as plant_results
 
     model = json.loads(_m19_model_json(step, pipeline_mw, min_down_h))
     res = json.loads(_m19_run(step, pipeline_mw, min_down_h))
@@ -2464,8 +2464,8 @@ def _m19_off_hours_by_day(res: dict) -> list[int]:
 
 def test_module_19_vol_to_energy_share_comes_from_the_lhvs_in_the_data_file() -> None:
     """Steps 2 and 5: 30 vol% H2 is 11.43% of the energy; 30% of the energy is 58.7 vol%."""
-    from backend.app.plants import cofiring as cf
-    from backend.app.plants import technologies as tech
+    from backend.app.model.plants import cofiring as cf
+    from backend.app.model.plants import technologies as tech
 
     cat = tech.catalogue()["constants"]
     lh, lg = cat["h2_lhv_mj_per_nm3"]["value"], cat["ch4_lhv_mj_per_nm3"]["value"]
@@ -2495,7 +2495,7 @@ def test_module_19_start_system_is_solar_and_a_peaker() -> None:
 
 def test_module_19_gas_only_ccgt_from_the_plant_picker() -> None:
     """Step 2: the CCGT plant is a gas bus, a gas supplier and a gas -> grid Link with the data file's numbers."""
-    from backend.app.plants import technologies as tech
+    from backend.app.model.plants import technologies as tech
 
     P = tech.parameter_defaults()
     assert (P["ccgt"]["efficiency"], P["ccgt"]["capex"], P["ccgt"]["vom"], P["ccgt"]["min_load"]) == (0.58, 1108.7166, 5.6104, 0.4)
@@ -2528,7 +2528,7 @@ def test_module_19_gas_only_ccgt_from_the_plant_picker() -> None:
 def test_module_19_a_blend_cap_alone_burns_no_hydrogen() -> None:
     """Step 3: Maximum H2 share 30 vol% and nothing else: the solver burns gas, H2 at 100 is dearer than gas at 28.4."""
     model, res, plant = _m19("cap")
-    from backend.app.plants import catalog
+    from backend.app.model.plants import catalog
 
     built = catalog.build_plant("cofiring_network", _M19_COFIRE, _m19_start())
     counts = [(s, len(v)) for s, v in built["fragment"]["sheets"].items() if not s.startswith("RAGNAROK")]
@@ -2641,7 +2641,7 @@ def test_module_19_commitment_min_load_and_times_stated_in_hours() -> None:
 
 def test_module_19_part_load_efficiency_is_a_piecewise_curve_on_the_link() -> None:
     """Step 8: 0.52 at minimum load (plant data, not in the file): no-load fuel 26.5 MW_th, 1.5915 MW_th per MW_el."""
-    from backend.app.plants import partload as pl
+    from backend.app.model.plants import partload as pl
 
     curve = pl.heat_rate_curve(200.0, 0.4, 0.58, 0.52)
     assert curve["fuelFullMw"] == pytest.approx(344.8276, abs=1e-4) and curve["fuelMinMw"] == pytest.approx(153.8462, abs=1e-4)
@@ -2700,8 +2700,8 @@ def test_module_19_a_paid_warm_start_is_in_the_reported_total() -> None:
 
     Before the fix the breakdown summed to 921,415 against an objective of 925,415.7 (the module's tier term was missing).
     """
-    from backend.app.plants import catalog, registry
-    from backend.app.plants import results as plant_results
+    from backend.app.model.plants import catalog, registry
+    from backend.app.model.plants import results as plant_results
     from backend.pypsa.results import run_pypsa
 
     model = json.loads(_m19_model_json("warm"))

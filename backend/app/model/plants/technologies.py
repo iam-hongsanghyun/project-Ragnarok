@@ -23,7 +23,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ..model.p2x.technologies import overnight_equivalent  # noqa: F401  (re-exported: one fixed-cost convention)
+from ..p2x.technologies import overnight_equivalent  # noqa: F401  (re-exported: one fixed-cost convention)
 
 BUNDLED_FILE = Path(__file__).with_name("technologies.json")
 ENV_FILE = "RAGNAROK_PLANTS_TECHNOLOGIES_FILE"

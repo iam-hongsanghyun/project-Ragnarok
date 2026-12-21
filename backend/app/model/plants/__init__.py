@@ -12,5 +12,5 @@ Modules:
 * :mod:`.registry`      plant ids, registry rows, list / edit / delete as change sets (shared buses and carriers are kept)
 * :mod:`.results`       results read from a stored run and aggregated by plant id (generation, fuel, H2 share, emissions avoided, starts)
 
-The H2 blend-share constraint is a run option beside the RFNBO one: ``backend/app/plants/cofiring.py``.
+The H2 blend-share constraint is a run option beside the RFNBO one: ``backend/app/model/plants/cofiring.py``.
 """

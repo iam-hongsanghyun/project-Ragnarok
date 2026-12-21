@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from numpy.testing import assert_allclose
 
 from backend.app import main, run_store, session_store
-from backend.app.plants import registry
+from backend.app.model.plants import registry
 from backend.app.routers import results_derived as rd_router
 from backend.mcp import server, tools_plants
 from backend.mcp.client import Config, RagnarokClient

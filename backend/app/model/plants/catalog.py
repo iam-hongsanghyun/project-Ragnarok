@@ -17,8 +17,8 @@ from typing import Any
 
 from pypsa.costs import annuity as _pypsa_annuity
 
-from ...pypsa.network.cost_basis import horizon_years
-from ..model.p2x import chains as p2x_chains
+from ....pypsa.network.cost_basis import horizon_years
+from ..p2x import chains as p2x_chains
 from . import hydro
 from . import technologies as tech
 from .registry import (
@@ -535,7 +535,7 @@ def sheet_patches(model: dict[str, list[dict[str, Any]]]) -> dict[str, dict[str,
 
 def _combine(model_fragments: list[dict[str, Any]]) -> dict[str, Any]:
     """One fragment from several (rows merged by name, like the fragment merge does)."""
-    from ..model.workbook import fragment_merge
+    from ..workbook import fragment_merge
 
     acc: dict[str, list[dict[str, Any]]] = {}
     for frag in model_fragments:
@@ -598,7 +598,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
     """
     import re
 
-    from ..model.workbook import fragment_merge
+    from ..workbook import fragment_merge
 
     _refuse_unplaceable(type_id)
     if not buses or len(set(buses)) != len(buses):

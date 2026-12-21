@@ -243,7 +243,7 @@ AUTO_PENALTY_SHED_SHARE = 0.9
 def _energy_stores(network: Any) -> Any:
     """The stores that hold energy: a hydro cascade's reservoir counts water (thousand m3), so no price per MWh applies to it.
 
-    Its end is the user's own "volume at the end" (:mod:`backend.app.plants.hydro_solve`).
+    Its end is the user's own "volume at the end" (:mod:`backend.app.model.plants.hydro_solve`).
     """
     from .network.load_shedding import energy_buses
 

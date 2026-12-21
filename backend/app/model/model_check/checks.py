@@ -346,7 +346,7 @@ def check_model(model: dict[str, Any]) -> dict[str, Any]:
 def _composite_fuel_suppliers(model: dict[str, Any]) -> set[str]:
     """Generators a composite added as its gas / H2 supplier: extendable at zero capital cost ON PURPOSE (a fuel market priced
     by its marginal cost), so the free-expansion warning does not apply to them."""
-    from backend.app.plants.registry import registry_map
+    from backend.app.model.plants.registry import registry_map
 
     try:
         registry = registry_map(model)
