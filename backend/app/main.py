@@ -929,7 +929,7 @@ def health() -> dict[str, Any]:
     """
     import importlib.util as _ilu
 
-    from . import plugins as _plugins
+    from .core.extensions import plugins as _plugins
 
     checks: dict[str, Any] = {}
     problems: list[str] = []

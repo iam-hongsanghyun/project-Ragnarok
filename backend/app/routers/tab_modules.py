@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from .. import tab_modules
+from ..core.extensions import tab_modules
 from .plugins import read_upload
 
 router = APIRouter(prefix="/api/modules", tags=["modules"])

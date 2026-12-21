@@ -84,7 +84,7 @@ Two plugin kinds exist, with different relationships to the backend:
 * **Frontend plugins** run in the browser; they contribute rows and constraints
   to `model` and `scenario` *before* the payload is sent here. The **solve
   pipeline** has no plugin hooks — no plugin code executes at any solve stage.
-* **Backend plugins** (`app/plugins.py` + `app/routers/plugins.py`) are
+* **Backend plugins** (`app/core/extensions/plugins.py` + `app/routers/plugins.py`) are
   3rd-party Python packages installed at runtime into `backend/data/plugins/`
   and run **in the backend process** via `/api/plugins/*`, writing into the
   server-side session. See [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)
@@ -2345,7 +2345,7 @@ from the live backend registry — and memoised for the life of the process.
 
 A **tab-module** is a whole Ragnarok tab (see [module.md](./module.md)); a
 **plugin** (`/api/plugins/*`) is a small extension. Third-party modules are
-stored on the server by `app/tab_modules.py`:
+stored on the server by `app/core/extensions/tab_modules.py`:
 
 ```
 backend/data/modules/<id>/tabmodule.json   manifest (id, label, hint, description, order, entry)

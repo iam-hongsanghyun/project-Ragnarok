@@ -1,7 +1,7 @@
 """Tab-module store — third-party MODULES installed on the SERVER.
 
 A module is a whole Ragnarok tab (see ``docs/module.md``); a plugin is a small
-extension (:mod:`backend.app.plugins`). This module owns the *third-party* half
+extension (:mod:`backend.app.core.extensions.plugins`). This module owns the *third-party* half
 of the tab-module system: the package on disk and its enabled flag.
 
 **Why server-side.** The first cut kept installed modules in browser
@@ -11,7 +11,7 @@ button. A module is user-installed content that belongs to the project, not
 browser cache, so it lives here — under ``backend/data/modules/`` — and survives
 cache clears, app updates and a different browser.
 
-Layout, mirroring :data:`backend.app.plugins.BACKEND_PLUGINS_DIR`::
+Layout, mirroring :data:`backend.app.core.extensions.plugins.BACKEND_PLUGINS_DIR`::
 
     backend/data/modules/
       <id>/

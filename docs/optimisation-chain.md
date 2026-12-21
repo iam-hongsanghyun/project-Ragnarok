@@ -790,7 +790,7 @@ The whole design:
 
 A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/modules/chain/manifest.tsx` and
 `ChainView.tsx`, an entry in `modules/registry.ts`, `modules/types.ts`, `config/app_config.json` and `App.tsx`, and the
-id in `modules/registry.test.ts` and `backend/app/tab_modules.py`.
+id in `modules/registry.test.ts` and `backend/app/core/extensions/tab_modules.py`.
 
 | Area | What it shows |
 |---|---|

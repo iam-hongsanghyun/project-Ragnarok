@@ -1,4 +1,4 @@
-"""Tests for the backend plugin framework (backend/app/plugins.py + router).
+"""Tests for the backend plugin framework (backend/app/core/extensions/plugins.py + router).
 
 Covers discovery + hard isolation, the unified hook runners (transform /
 contribute / analyze), and the install (upload .zip) / uninstall lifecycle
@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException, UploadFile
 
-from backend.app import model_store, plugins, session_store
+from backend.app import model_store, session_store
+from backend.app.core.extensions import plugins
 from backend.app.routers import plugins as plugins_router
 
 GOOD = "def transform(model, config):\n    return {'buses': [{'name': 'b'}]}\n"

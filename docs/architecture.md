@@ -171,7 +171,7 @@ The rules:
 | Frontend-plugin JS <-> Ragnarok frontend | Yes — frontend plugins run in the browser and call frontend APIs |
 | Ragnarok frontend <-> Ragnarok backend | Yes — the only path to the solver and the session |
 | Frontend plugin <-> Ragnarok backend | No — a frontend plugin needing server-side computation runs its own local server |
-| Backend plugin <-> Ragnarok backend | In-process — installed via `/api/plugins/install`, dispatched through `backend/app/plugins.py` |
+| Backend plugin <-> Ragnarok backend | In-process — installed via `/api/plugins/install`, dispatched through `backend/app/core/extensions/plugins.py` |
 
 The **solve pipeline** is plugin-agnostic: `{sessionId, scenario, options}` arrives
 at `POST /api/queue` and no plugin code executes at any solve stage. Backend
@@ -906,7 +906,7 @@ block, showing the exact `plugins.env` entry the user needs to add.
 A backend plugin is a `.zip` of Python (`manifest.json` + `plugin.py`, plus any
 vendored modules) installed by upload into `backend/data/plugins/` (gitignored)
 and run **inside the backend process** via `/api/plugins/*`
-(`backend/app/plugins.py` is the framework; `backend/app/routers/plugins.py` is
+(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/routers/plugins.py` is
 the router). It may import the bundled PyPSA source directly. Its
 `transform`/`contribute` hooks write into the server-side session, so the model
 never enters the browser — the right kind for heavy builds and the thin-client
@@ -1011,7 +1011,7 @@ External modules are added by the user from a directory or `.zip`: a
 `tabmodule.json` manifest plus a CommonJS entry exporting `mount(el, ctx)`, where
 `ctx` carries the backend API base and session id — the same reach a native tab has
 (read the model, submit runs, read analytics). Packages are stored SERVER-side
-(`backend/data/modules/`, `app/tab_modules.py` + `/api/modules/*`) because a module
+(`backend/data/modules/`, `app/core/extensions/tab_modules.py` + `/api/modules/*`) because a module
 is project content: `localStorage` is cleared both by "Clear cache" and by the
 build-id reset that fires on every app update, which would silently uninstall it.
 The same operations are exposed over MCP (`list_tab_modules`,
