@@ -18,7 +18,7 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
-from ...server import _RO, _needs_confirm, _preview, get_client, mcp
+from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 _MAX_VALUES = 2000  # inline hourly values returned at most; stats always cover the full window
 
@@ -104,9 +104,328 @@ async def import_demand_db(
     }
 
 
+def _fragment_sheets(resp: dict[str, Any]) -> dict[str, Any]:
+    """A build/transform response's sheets, INCLUDING its snapshot axis.
+
+    The renewable-profile / hydro-inflow endpoints return ``snapshots`` (a list
+    of labels) alongside ``sheets``; the GUI applies both. Dropping it leaves the
+    new 8760-row profile spanning a window the ``snapshots`` sheet doesn't cover
+    — a silent index mismatch at solve time.
+    """
+    sheets = dict(resp.get("sheets") or {})
+    snapshots = resp.get("snapshots")
+    if isinstance(snapshots, list) and snapshots:
+        sheets["snapshots"] = [{"snapshot": s} for s in snapshots]
+    return sheets
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="List the data-import sources Ragnarok knows, with their per-country datasets and filters.",
+)
+async def list_importers() -> Any:
+    return await get_client().list_importers()
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="Which upstream data sources are reachable right now. Optional comma-separated 'sources' to filter.",
+)
+async def source_health(sources: str | None = None) -> Any:
+    return await get_client().source_health(sources)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=False, openWorldHint=True
+    ),
+    description="Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the window. source ∈ open-meteo (default) | pvgis | nasa-power — all keyless; re-run with a second source to cross-validate a profile. Applied to the session on confirm.",
+)
+async def attach_renewable_profiles(
+    date_from: str = "2019-01-01",
+    date_to: str = "2019-01-31",
+    performance_ratio: float = 0.9,
+    utc_offset: int = 0,
+    solar_carriers: list[str] | None = None,
+    wind_carriers: list[str] | None = None,
+    source: str | None = None,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    args = {
+        "dateFrom": date_from,
+        "dateTo": date_to,
+        "performanceRatio": performance_ratio,
+        "utcOffset": utc_offset,
+        "solarCarriers": solar_carriers,
+        "windCarriers": wind_carriers,
+        "source": source,
+    }
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Attach renewable profiles {date_from}..{date_to} (fetches live weather).",
+            args,
+        )
+    resp = await client.attach_renewable_profiles(**args)
+    await client.merge_sheets(_fragment_sheets(resp))
+    return {
+        "status": "applied",
+        "attached": resp.get("attached"),
+        "skipped": resp.get("skipped"),
+        "sites": resp.get("sites"),
+        "failedSites": resp.get("failedSites"),
+        "snapshotCount": len(resp.get("snapshots") or []),
+    }
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=False, openWorldHint=True
+    ),
+    description="Fetch GloFAS river-discharge-shaped inflow (keyless Open-Meteo Flood API) for the model's hydro storage units and attach it as storage_units-inflow. Applied to the session on confirm.",
+)
+async def attach_hydro_inflow(
+    date_from: str = "2019-01-01",
+    date_to: str = "2019-12-31",
+    target_capacity_factor: float = 0.35,
+    utc_offset: int = 0,
+    hydro_carriers: list[str] | None = None,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    args = {
+        "dateFrom": date_from,
+        "dateTo": date_to,
+        "targetCapacityFactor": target_capacity_factor,
+        "utcOffset": utc_offset,
+        "hydroCarriers": hydro_carriers,
+    }
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Attach hydro inflow {date_from}..{date_to} (fetches live discharge).",
+            args,
+        )
+    resp = await client.attach_hydro_inflow(**args)
+    await client.merge_sheets(_fragment_sheets(resp))
+    return {
+        "status": "applied",
+        "attached": resp.get("attached"),
+        "skipped": resp.get("skipped"),
+        "sites": resp.get("sites"),
+        "failedSites": resp.get("failedSites"),
+        "notes": resp.get("notes"),
+        "snapshotCount": len(resp.get("snapshots") or []),
+    }
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=False, openWorldHint=True
+    ),
+    description="Import one source's datasets for a country and merge them into the working model. country_iso like 'KR'; dataset_ids from list_importers. Applied to the session on confirm.",
+)
+async def import_dataset(
+    country_iso: str,
+    dataset_ids: list[str],
+    filters: dict[str, Any] | None = None,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Import {dataset_ids} for {country_iso} (fetches live data).",
+            {
+                "country_iso": country_iso,
+                "dataset_ids": dataset_ids,
+                "filters": filters or {},
+            },
+        )
+    resp = await client.import_dataset(country_iso, dataset_ids, filters)
+    # Append like the GUI's "Add to workbook" — replacing whole sheets would drop
+    # every existing generator/load the import doesn't mention.
+    await client.apply_fragment(resp["fragment"])
+    return {
+        "status": "applied",
+        "source_id": resp.get("source_id"),
+        "dataset_ids": resp.get("dataset_ids"),
+        "country_iso": resp.get("country_iso"),
+        "preview": resp.get("preview"),
+    }
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    ),
+    description="One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM network, power plants, demand) and load it as the working model. iso3 like 'KOR'. Replaces the current model.",
+)
+async def one_click_model(iso3: str, confirm: bool = False) -> Any:
+    client = get_client()
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Build & load a one-click model for {iso3.upper()} (replaces the working model, fetches live data).",
+            {"iso3": iso3},
+        )
+    resp = await client.one_click_model(iso3)
+    await client.save_model(
+        resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} one-click model")
+    )  # fresh model → replace
+    return {
+        "status": "applied",
+        "iso3": resp.get("iso3"),
+        "label": resp.get("label"),
+        "dataset_ids": resp.get("dataset_ids"),
+        "preview": resp.get("preview"),
+    }
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=True
+    ),
+    description="Assemble a runnable workbook for a country + year from its starter-pack recipe and load it. iso3 like 'KOR', year like '2030'. Replaces the current model.",
+)
+async def build_starter_pack(iso3: str, year: str, confirm: bool = False) -> Any:
+    client = get_client()
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Build & load the {iso3.upper()}/{year} starter pack (replaces the working model, fetches live data).",
+            {"iso3": iso3, "year": year},
+        )
+    resp = await client.build_starter_pack(iso3, year)
+    await client.save_model(
+        resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} {year} starter pack")
+    )
+    return {
+        "status": "applied",
+        "iso3": resp.get("iso3"),
+        "year": resp.get("year"),
+        "label": resp.get("label"),
+        "dataset_ids": resp.get("dataset_ids"),
+        "preview": resp.get("preview"),
+    }
+
+
+@mcp.tool(annotations=_RO, description="The flat dataset registry: one entry per importable dataset across every source (id, source, kind, filters). Import with import_dataset.")
+async def list_import_databases() -> Any:
+    return await get_client().list_import_databases()
+
+
+@mcp.tool(annotations=_RO, description="Country starter-pack recipes (country → years) that build_starter_pack can assemble.")
+async def list_starter_packs() -> Any:
+    return await get_client().list_starter_packs()
+
+
+@mcp.tool(annotations=_RO, description="The country index importers accept (ISO codes and names). The first call may fetch Natural Earth boundaries.")
+async def list_import_countries() -> Any:
+    return await get_client().list_import_countries()
+
+
+@mcp.tool(annotations=_RO, description="Recent data imports from the persistent provenance log (source, dataset, country, filters, time), newest first.")
+async def get_import_provenance(limit: int = 50) -> Any:
+    return await get_client().import_provenance(limit)
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="PyPSA-Earth: whether the workflow is set up on the server (and where), suggested checkout dirs, and every build job this backend knows about.",
+)
+async def pypsa_earth_status() -> Any:
+    client = get_client()
+    return {"available": await client.pypsa_earth_available(), "builds": await client.pypsa_earth_builds()}
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    description="Point Ragnarok at a pypsa-earth checkout on the server (must contain a Snakefile); an empty dir clears the setting. Re-call with confirm=true to apply.",
+)
+async def pypsa_earth_configure(directory: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Use {directory or '(none)'} as the PyPSA-Earth workflow.", {"dir": directory})
+    return await get_client().pypsa_earth_configure(directory)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True),
+    description="Start a PyPSA-Earth build for a country (country_iso like 'KR'): runs the snakemake workflow in the background (can take hours, downloads data). Returns a job id — poll pypsa_earth_build_status, then pypsa_earth_apply. Re-call with confirm=true to start.",
+)
+async def pypsa_earth_build(
+    country_iso: str,
+    country_name: str = "",
+    horizon_year: int = 2030,
+    carriers: list[str] | None = None,
+    clusters: int = 10,
+    confirm: bool = False,
+) -> Any:
+    req: dict[str, Any] = {
+        "countryIso": country_iso,
+        "countryName": country_name,
+        "horizonYear": horizon_year,
+        "clusters": clusters,
+    }
+    if carriers is not None:
+        req["carriers"] = carriers
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Start a PyPSA-Earth build for {country_iso} ({clusters} clusters, hours of compute).", req)
+    return await get_client().pypsa_earth_build(req)
+
+
+@mcp.tool(annotations=_RO, description="Status of one PyPSA-Earth build job (queued / running / done / error / stopped, phase, detail).")
+async def pypsa_earth_build_status(job_id: str) -> Any:
+    return await get_client().pypsa_earth_build_status(job_id)
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description="Stop a running PyPSA-Earth build. Completed workflow steps are kept, so a new build resumes from them. Re-call with confirm=true to apply.",
+)
+async def pypsa_earth_stop(job_id: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Stop PyPSA-Earth build {job_id}.", {"job_id": job_id})
+    return await get_client().pypsa_earth_stop(job_id)
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description="Load a finished PyPSA-Earth build into Ragnarok. replace=true (default) makes it the working model; replace=false merges it into the current model like an import. Re-call with confirm=true to apply.",
+)
+async def pypsa_earth_apply(job_id: str, replace: bool = True, confirm: bool = False) -> Any:
+    client = get_client()
+    res = await client.pypsa_earth_build_result(job_id)
+    fragment = (res or {}).get("fragment") or {}
+    counts = (res or {}).get("counts")
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"{'Replace the working model with' if replace else 'Merge into the working model'} PyPSA-Earth build {job_id}.",
+            {"job_id": job_id, "counts": counts},
+        )
+    if replace:
+        await client.save_model(fragment.get("sheets") or {}, filename=f"PyPSA-Earth {job_id}")
+    else:
+        await client.apply_fragment(fragment)
+    return {"status": "applied", "mode": "replace" if replace else "merge", "counts": counts}
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "list_demand_db": "data",
     "get_demand_db_slice": "data",
     "import_demand_db": "data",
+    "list_importers": "data",
+    "source_health": "data",
+    "attach_renewable_profiles": "data",
+    "attach_hydro_inflow": "data",
+    "import_dataset": "data",
+    "one_click_model": "data",
+    "build_starter_pack": "data",
+    "list_import_databases": "data",
+    "list_starter_packs": "data",
+    "list_import_countries": "data",
+    "get_import_provenance": "data",
+    "pypsa_earth_status": "data",
+    "pypsa_earth_configure": "data",
+    "pypsa_earth_build": "data",
+    "pypsa_earth_build_status": "data",
+    "pypsa_earth_stop": "data",
+    "pypsa_earth_apply": "data",
 })

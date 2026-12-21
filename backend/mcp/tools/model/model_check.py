@@ -77,10 +77,40 @@ async def network_analysis(include: list[str] | None = None, cycle_basis_method:
     return await get_client().network_analysis(include, cycle_basis_method, max_branches)
 
 
+@mcp.tool(
+    annotations=_RO,
+    description="Validate the working model WITHOUT solving — a cheap structural check (missing buses, dangling references, bad snapshots). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail.",
+)
+async def validate_model() -> Any:
+    return await get_client().validate_case()
+
+
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "Answer 'is this the model I asked for?' by READING the model back. Returns a "
+        "back-brief (component counts, load peak and energy, each generator's capacity "
+        "and marginal cost, what is extendable, the snapshot span) plus findings for the "
+        "traps that read as fine and are not: a temporal sheet misaligned to `snapshots` "
+        "(uncovered hours solve as ZERO while the run reports Optimal), p_set pinning a "
+        "generator, p_min_pu without unit commitment, extendable capacity with no capital "
+        "cost, a non-finite lifetime, isolated buses, no load, load shedding present. "
+        "Use it after building or changing a model and BEFORE reporting results — and "
+        "quote the back-brief to the user rather than your own account of what you did, "
+        "because the whole value is that this can disagree with your intent. Findings are "
+        "observations, not errors: several are legitimate when deliberate."
+    ),
+)
+async def check_model() -> Any:
+    return await get_client().model_check()
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "fill_discount_rate": "build",
     "clean_placeholder_bounds": "build",
     "consistency_check": "inspect",
     "network_analysis": "inspect",
+    "validate_model": "inspect",
+    "check_model": "inspect",
 })

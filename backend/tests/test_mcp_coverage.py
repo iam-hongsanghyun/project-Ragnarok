@@ -30,6 +30,7 @@ from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.server import mcp
+from backend.mcp.tools.model import project_file as project_file_tools, pypsa_io as pypsa_io_tools
 from backend.mcp.tools.studies import results as results_tools
 from backend.tests import _mcp_reach as reach
 
@@ -163,13 +164,13 @@ def test_parameterised_paths_are_really_hit(tmp_path: Path, monkeypatch: pytest.
 
     async def go() -> None:
         for fmt in ("netcdf", "hdf5"):
-            await server.export_model(format=fmt, dest=str(tmp_path / f"m.{fmt}"))
+            await project_file_tools.export_model(format=fmt, dest=str(tmp_path / f"m.{fmt}"))
         for kind in ("excel", "csv"):
             await pypsa_io_tools.export_pypsa_native(kind=kind, dest=str(tmp_path / f"p.{kind}"))
         for suffix in (".nc", ".h5"):
             f = tmp_path / f"in{suffix}"
             f.write_bytes(b"x")
-            await server.import_network(path=str(f), confirm=True)
+            await pypsa_io_tools.import_network(path=str(f), confirm=True)
         for kind, suffix in (("pypsa-excel", ".xlsx"), ("pypsa-csv", ".zip"), ("matpower", ".m"), ("pandapower", ".json")):
             f = tmp_path / f"in{suffix}"
             f.write_bytes(b"x")

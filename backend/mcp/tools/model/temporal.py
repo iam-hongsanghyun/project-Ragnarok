@@ -17,8 +17,19 @@ from __future__ import annotations
 
 from typing import Any
 
+from mcp.types import ToolAnnotations
+
 from ...catalogue import declare_areas
-from ...server import _EDIT, _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from ...server import (
+    _BUILD_ANN,
+    _EDIT,
+    _MUT,
+    _RO,
+    _needs_confirm,
+    _preview,
+    get_client,
+    mcp,
+)
 
 
 async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -91,6 +102,42 @@ async def relax_maintenance(confirm: bool = False) -> Any:
     return await _post("/api/model/relax-maintenance", {})
 
 
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=False
+    ),
+    description="Change the time step / resolution (시간 단위, e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. fill: 'tile' (cycle) or 'pad' (repeat last). Dates like '2030-01-01'.",
+)
+async def retarget_snapshots(
+    start: str,
+    end: str,
+    step_hours: float = 1.0,
+    fill: str = "tile",
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Retarget snapshots to [{start}, {end}] @ {step_hours}h (fill={fill}).",
+            {"start": start, "end": end, "stepHours": step_hours, "fill": fill},
+        )
+    return await client.retarget_snapshots(start, end, step_hours, fill)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Set the model's snapshots (time steps) from an explicit list of timestamps, e.g. ['2030-01-01 00:00','2030-01-01 01:00']. Replaces the snapshots sheet. For a dated range + series reindexing use retarget_snapshots instead.",
+)
+async def set_snapshots(snapshots: list[str], confirm: bool = False) -> Any:
+    rows = [{"snapshot": s} for s in snapshots]
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Set {len(rows)} snapshot(s).", {"sheet": "snapshots", "count": len(rows)}
+        )
+    await get_client().merge_sheets({"snapshots": rows})
+    return {"status": "applied", "snapshots": len(rows)}
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_time_units": "time_ops",
@@ -100,4 +147,6 @@ declare_areas({
     "sample_workbook": "transforms",
     "make_noncyclic_for_rolling": "time_ops",
     "relax_maintenance": "time_ops",
+    "retarget_snapshots": "time_ops",
+    "set_snapshots": "time_ops",
 })

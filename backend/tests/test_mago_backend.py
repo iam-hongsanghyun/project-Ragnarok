@@ -24,7 +24,9 @@ from backend.app.main import app  # noqa: E402
 from backend.mago import market_sheets  # noqa: E402
 from backend.mcp import server  # noqa: E402
 from backend.mcp.client import Config, RagnarokClient  # noqa: E402
-from backend.mcp.tools.core import engines as engines_tools, session as session_tools  # noqa: E402
+from backend.mcp.tools.core import engines as engines_tools  # noqa: E402
+from backend.mcp.tools.core import session as session_tools  # noqa: E402  # noqa: E402
+from backend.mcp.tools.model import workbook as workbook_tools  # noqa: E402
 from backend.pypsa.results import run_pypsa  # noqa: E402
 
 SNAPS = [f"2030-01-01T0{h}:00:00" for h in range(4)]
@@ -192,7 +194,7 @@ def test_an_agent_writes_reads_and_edits_the_market(session: str, monkeypatch) -
     page = run(session_tools.get_sheet_page(name))
     assert "price_cap" in json.dumps(page)
     row = next(i for i, r in enumerate(sheets[name]) if r["name"] == "price_cap")
-    run(server.edit_sheet(name, [{"op": "set", "row": row, "column": "value", "value": 60}], confirm=True))
+    run(workbook_tools.edit_sheet(name, [{"op": "set", "row": row, "column": "value", "value": 60}], confirm=True))
     after = run(engines_tools.ensure_market(confirm=True))["sheets"][name]
     assert next(r["value"] for r in after if r["name"] == "price_cap") == 60  # ours stays
 

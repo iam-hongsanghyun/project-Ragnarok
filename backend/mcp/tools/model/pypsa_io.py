@@ -135,9 +135,45 @@ async def pypsa_io_capabilities() -> Any:
     return await get_client().pypsa_io_capabilities()
 
 
+@mcp.tool(
+    annotations=_MUT,
+    description="Import a PyPSA-native netCDF (.nc) or HDF5 (.h5) file from disk INTO the working model (format inferred from the extension). replace=true swaps the whole working model; replace=false merges the imported sheets over it. This overwrites session state, so it gates like a model swap — re-call with confirm=true to apply.",
+)
+async def import_network(path: str, replace: bool = True, confirm: bool = False) -> Any:
+    src = _resolve_in(path)
+    suffix = src.suffix.lower()
+    fmt = (
+        "netcdf" if suffix in (".nc", ".netcdf", ".cdf")
+        else "hdf5" if suffix in (".h5", ".hdf5", ".he5")
+        else None
+    )
+    if fmt is None:
+        return {"error": f"unrecognised extension {suffix!r}; expected .nc/.netcdf or .h5/.hdf5."}
+    if not src.exists():
+        return {"error": f"file not found: {src}"}
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Import {src.name} into the working model ({'replace' if replace else 'merge'}).",
+            {"path": str(src), "format": fmt, "replace": replace},
+        )
+    client = get_client()
+    model = await client.import_network_file(fmt, src.read_bytes(), src.name)
+    if replace:
+        await client.save_model(model, filename=src.name)
+    else:
+        await client.merge_sheets(model)
+    return {
+        "status": "applied",
+        "mode": "replace" if replace else "merge",
+        "sheets": sorted(model),
+        "source": src.name,
+    }
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "import_pypsa_native": "files",
     "export_pypsa_native": "files",
     "pypsa_io_capabilities": "files",
+    "import_network": "files",
 })

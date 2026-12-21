@@ -14,6 +14,7 @@ from typing import Any
 from backend.mcp import server
 from backend.mcp.server import mcp
 from backend.mcp.tools.core import extensions as extensions_tools, journal as journal_tools, session as session_tools, settings as settings_tools
+from backend.mcp.tools.model import demand_forecast as demand_forecast_tools, forge as forge_tools, importers as importers_tools, master as master_tools, model_check as model_check_tools, project_file as project_file_tools, pypsa_io as pypsa_io_tools, workbook as workbook_tools
 from backend.mcp.tools.run import queue as queue_tools, store as store_tools
 
 
@@ -409,7 +410,7 @@ def test_readonly_tool_returns_data(monkeypatch) -> None:
 # ── guard: preview vs confirm on a non-cheap GATE tool ─────────────────────────
 def test_gate_previews_without_confirm(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")
-    out = asyncio.run(server.import_dataset(country_iso="KR", dataset_ids=["osm_grid"]))
+    out = asyncio.run(importers_tools.import_dataset(country_iso="KR", dataset_ids=["osm_grid"]))
     assert out["status"] == "preview"
     assert out["autonomy"] == "guided"
     assert not fake.called("import_dataset"), "preview must not hit the backend"
@@ -419,7 +420,7 @@ def test_gate_previews_without_confirm(monkeypatch) -> None:
 def test_gate_executes_with_confirm(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")
     out = asyncio.run(
-        server.import_dataset(country_iso="KR", dataset_ids=["osm_grid"], confirm=True)
+        importers_tools.import_dataset(country_iso="KR", dataset_ids=["osm_grid"], confirm=True)
     )
     assert out["status"] == "applied"
     assert out["source_id"] == "osm"
@@ -432,7 +433,7 @@ def test_gate_executes_with_confirm(monkeypatch) -> None:
 def test_cheap_edit_runs_in_guided(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")
     ops = [{"op": "set", "row": 0, "column": "v_nom", "value": 380}]
-    out = asyncio.run(server.edit_sheet(name="buses", ops=ops))
+    out = asyncio.run(workbook_tools.edit_sheet(name="buses", ops=ops))
     assert out.get("status") != "preview"
     assert fake.called("patch_sheet")
 
@@ -440,7 +441,7 @@ def test_cheap_edit_runs_in_guided(monkeypatch) -> None:
 def test_manual_gates_cheap_edit(monkeypatch) -> None:
     fake = _install(monkeypatch, "manual")
     ops = [{"op": "deleteRows", "rows": [1, 2]}]
-    out = asyncio.run(server.edit_sheet(name="buses", ops=ops))
+    out = asyncio.run(workbook_tools.edit_sheet(name="buses", ops=ops))
     assert out["status"] == "preview"
     assert not fake.called("patch_sheet")
 
@@ -448,7 +449,7 @@ def test_manual_gates_cheap_edit(monkeypatch) -> None:
 # ── guard: auto runs everything without confirm ────────────────────────────────
 def test_auto_skips_the_gate(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(server.import_dataset(country_iso="KR", dataset_ids=["osm_grid"]))
+    out = asyncio.run(importers_tools.import_dataset(country_iso="KR", dataset_ids=["osm_grid"]))
     assert out["status"] == "applied"
     assert fake.called("import_dataset")
 
@@ -465,7 +466,7 @@ def test_submit_solve_previews_without_confirm(monkeypatch) -> None:
 def test_add_generator_appends_row_under_guided(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")
     out = asyncio.run(
-        server.add_generator(
+        workbook_tools.add_generator(
             name="G1", bus="b", carrier="gas", p_nom=200, extra={"committable": True}
         )
     )
@@ -485,7 +486,7 @@ def test_add_generator_appends_row_under_guided(monkeypatch) -> None:
 
 def test_add_bus_previews_under_manual(monkeypatch) -> None:
     fake = _install(monkeypatch, "manual")
-    out = asyncio.run(server.add_bus(name="b", v_nom=380))
+    out = asyncio.run(workbook_tools.add_bus(name="b", v_nom=380))
     assert out["status"] == "preview"
     assert not fake.called("add_row")
 
@@ -494,7 +495,7 @@ def test_add_bus_previews_under_manual(monkeypatch) -> None:
 def test_add_component_generic_resolves_and_appends(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")
     out = asyncio.run(
-        server.add_component(
+        workbook_tools.add_component(
             component="Link",
             name="L1",
             attributes={"bus0": "a", "bus1": "b", "p_nom": 100},
@@ -508,7 +509,7 @@ def test_add_component_generic_resolves_and_appends(monkeypatch) -> None:
 
 def test_remove_component_gated_under_guided(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")  # remove is destructive -> not cheap
-    out = asyncio.run(server.remove_component(component="Generator", names=["G1"]))
+    out = asyncio.run(workbook_tools.remove_component(component="Generator", names=["G1"]))
     assert out["status"] == "preview"
     assert not fake.called("delete_components")
 
@@ -518,13 +519,13 @@ def test_remove_component_gated_under_guided(monkeypatch) -> None:
 # ══════════════════════════════════════════════════════════════════════════════
 def test_new_read_tools_pass_through(monkeypatch) -> None:
     fake = _install(monkeypatch, "manual")  # even under manual, reads never gate
-    assert asyncio.run(server.validate_model())["ok"] is True
+    assert asyncio.run(model_check_tools.validate_model())["ok"] is True
     assert asyncio.run(store_tools.get_run_series("run7", "generators-p"))["columns"] == ["gen1"]
     assert asyncio.run(session_tools.get_series_window("loads-p_set"))["columns"] == ["load1"]
     assert asyncio.run(session_tools.get_sheet_stats("generators"))["columns"]["p_nom"]["mean"] == 100.0
     assert asyncio.run(journal_tools.get_journal(limit=10))["version"] == 3
     assert asyncio.run(journal_tools.get_journal_diff(3))["id"] == 3
-    assert asyncio.run(server.get_master_meta())["years"] == [2030, 2040]
+    assert asyncio.run(master_tools.get_master_meta())["years"] == [2030, 2040]
     assert asyncio.run(extensions_tools.run_plugin_analysis("p1"))["data"] == {}
     assert asyncio.run(server.optimize_procurement(prices=[1.0, 2.0], load_mw=50))["mix"] == {}
     for name in ("validate_case", "get_run_series", "get_series_window",
@@ -544,7 +545,7 @@ def test_report_tools_pass_through(monkeypatch) -> None:
 
 def test_forge_query_previews_then_applies(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")  # bulk edit is non-cheap -> gated
-    pv = asyncio.run(server.forge_query(
+    pv = asyncio.run(forge_tools.forge_query(
         target="generators", attribute="marginal_cost",
         edit={"op": "multiply", "amount": 1.2},
         filters=[{"column": "carrier", "op": "eq", "value": "coal"}],
@@ -554,7 +555,7 @@ def test_forge_query_previews_then_applies(monkeypatch) -> None:
     assert ("forge_query", False, "generators") in fake.calls  # /preview
     assert ("forge_query", True, "generators") not in fake.calls  # /apply not hit
 
-    ap = asyncio.run(server.forge_query(
+    ap = asyncio.run(forge_tools.forge_query(
         target="generators", attribute="marginal_cost",
         edit={"op": "multiply", "amount": 1.2}, confirm=True,
     ))
@@ -587,8 +588,8 @@ def test_promote_and_derive_are_gated_transforms(monkeypatch) -> None:
     assert asyncio.run(store_tools.promote_run(run_name="run7"))["status"] == "preview"
     assert not fake.called("promote_run")
     assert asyncio.run(store_tools.promote_run(run_name="run7", confirm=True))["buses"] == 3
-    assert asyncio.run(server.derive_from_master(years=[2030]))["status"] == "preview"
-    assert asyncio.run(server.derive_from_master(years=[2030], confirm=True))["report"] == {}
+    assert asyncio.run(master_tools.derive_from_master(years=[2030]))["status"] == "preview"
+    assert asyncio.run(master_tools.derive_from_master(years=[2030], confirm=True))["report"] == {}
 
 
 # ── file export / import (workbook I/O) ─────────────────────────────────────────
@@ -613,7 +614,7 @@ def test_export_run_rejects_bad_kind(monkeypatch, tmp_path) -> None:
 def test_export_model_formats(monkeypatch, tmp_path) -> None:
     fake = _install(monkeypatch, "manual")
     dest = tmp_path / "net.nc"
-    out = asyncio.run(server.export_model(format="nc", dest=str(dest)))
+    out = asyncio.run(project_file_tools.export_model(format="nc", dest=str(dest)))
     assert out["status"] == "exported" and out["format"] == "netcdf"
     assert dest.exists()
     # netCDF/HDF5 go through build_network, which 400s without a discountRate —
@@ -622,22 +623,22 @@ def test_export_model_formats(monkeypatch, tmp_path) -> None:
     assert call[1] == "netcdf"
     assert call[3] == {}, "no scenario override → client fills the default"
     out2 = asyncio.run(
-        server.export_model(format="hdf5", dest=str(tmp_path / "n.h5"), discount_rate=0.07, carbon_price=50)
+        project_file_tools.export_model(format="hdf5", dest=str(tmp_path / "n.h5"), discount_rate=0.07, carbon_price=50)
     )
     assert out2["format"] == "hdf5"
     call2 = [c for c in fake.calls if c[0] == "export_model_file"][-1]
     assert call2[3] == {"discountRate": 0.07, "carbonPrice": 50}
-    assert "error" in asyncio.run(server.export_model(format="bogus", dest=str(tmp_path / "y")))
+    assert "error" in asyncio.run(project_file_tools.export_model(format="bogus", dest=str(tmp_path / "y")))
 
 
 def test_import_network_gates_then_replaces(monkeypatch, tmp_path) -> None:
     fake = _install(monkeypatch, "guided")
     src = tmp_path / "grid.nc"
     src.write_bytes(b"\x89HDF-or-nc")
-    pv = asyncio.run(server.import_network(path=str(src)))
+    pv = asyncio.run(pypsa_io_tools.import_network(path=str(src)))
     assert pv["status"] == "preview"
     assert not fake.called("import_network_file")
-    ap = asyncio.run(server.import_network(path=str(src), confirm=True))
+    ap = asyncio.run(pypsa_io_tools.import_network(path=str(src), confirm=True))
     assert ap["status"] == "applied" and ap["mode"] == "replace"
     assert fake.called("import_network_file")
     assert fake.called("save_model")  # replace → whole-model swap
@@ -647,7 +648,7 @@ def test_import_network_merge_uses_merge_sheets(monkeypatch, tmp_path) -> None:
     fake = _install(monkeypatch, "auto")  # auto skips the gate
     src = tmp_path / "grid.h5"
     src.write_bytes(b"\x89HDF")
-    out = asyncio.run(server.import_network(path=str(src), replace=False))
+    out = asyncio.run(pypsa_io_tools.import_network(path=str(src), replace=False))
     assert out["mode"] == "merge"
     assert fake.called("merge_sheets") and not fake.called("save_model")
 
@@ -656,22 +657,22 @@ def test_import_network_unknown_extension(monkeypatch, tmp_path) -> None:
     _install(monkeypatch, "auto")
     src = tmp_path / "grid.txt"
     src.write_bytes(b"nope")
-    assert "error" in asyncio.run(server.import_network(path=str(src)))
+    assert "error" in asyncio.run(pypsa_io_tools.import_network(path=str(src)))
 
 
 def test_import_network_missing_file(monkeypatch, tmp_path) -> None:
     _install(monkeypatch, "auto")
-    assert "error" in asyncio.run(server.import_network(path=str(tmp_path / "absent.nc")))
+    assert "error" in asyncio.run(pypsa_io_tools.import_network(path=str(tmp_path / "absent.nc")))
 
 
 def test_import_project_load_vs_persist(monkeypatch, tmp_path) -> None:
     fake = _install(monkeypatch, "auto")
     src = tmp_path / "proj.zip"
     src.write_bytes(b"PK\x03\x04")
-    loaded = asyncio.run(server.import_project(path=str(src)))
+    loaded = asyncio.run(project_file_tools.import_project(path=str(src)))
     assert loaded["status"] == "loaded"
     assert fake.called("save_model")  # loaded into the working model
-    stored = asyncio.run(server.import_project(path=str(src), persist=True))
+    stored = asyncio.run(project_file_tools.import_project(path=str(src), persist=True))
     assert stored["status"] == "stored" and stored["run"] == "imported_run"
 
 
@@ -700,7 +701,7 @@ def test_attach_profiles_applies_snapshot_axis(monkeypatch) -> None:
     # The endpoint returns `snapshots` beside `sheets`; dropping it leaves the new
     # profile spanning a window the snapshots sheet doesn't cover.
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(server.attach_renewable_profiles())
+    out = asyncio.run(importers_tools.attach_renewable_profiles())
     assert out["status"] == "applied" and out["snapshotCount"] == 2
     merged = next(c for c in fake.calls if c[0] == "merge_sheets")
     assert "snapshots" in merged[1], "snapshot axis must be merged with the sheets"
@@ -708,7 +709,7 @@ def test_attach_profiles_applies_snapshot_axis(monkeypatch) -> None:
 
 def test_attach_hydro_applies_snapshot_axis(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(server.attach_hydro_inflow())
+    out = asyncio.run(importers_tools.attach_hydro_inflow())
     assert out["snapshotCount"] == 2
     merged = next(c for c in fake.calls if c[0] == "merge_sheets")
     assert "snapshots" in merged[1]
@@ -716,14 +717,14 @@ def test_attach_hydro_applies_snapshot_axis(monkeypatch) -> None:
 
 def test_attach_profiles_source_selectable(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(server.attach_renewable_profiles(source="pvgis"))
+    asyncio.run(importers_tools.attach_renewable_profiles(source="pvgis"))
     call = next(c for c in fake.calls if c[0] == "attach_renewable_profiles")
     assert call[1]["source"] == "pvgis"
 
 
 def test_cluster_conflict_knobs_reach_the_api(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(server.cluster_network(
+    asyncio.run(forge_tools.cluster_network(
         n_clusters=3, resolve_conflicts=False, conflict_strategy="max",
     ))
     call = next(c for c in fake.calls if c[0] == "cluster_network")
@@ -750,7 +751,7 @@ def test_procurement_cvar_budget_reaches_the_api(monkeypatch) -> None:
 def test_ev_region_shares_reach_the_api(monkeypatch) -> None:
     # home/work shares ARE the inter-region shift the tool advertises.
     fake = _install(monkeypatch, "auto")
-    asyncio.run(server.ev_reshape_demand(
+    asyncio.run(demand_forecast_tools.ev_reshape_demand(
         fleet_size=1e6, home_shares={"north": 0.6}, work_shares={"south": 0.4},
         snapshot_weight=3.0,
     ))
@@ -762,7 +763,7 @@ def test_ev_region_shares_reach_the_api(monkeypatch) -> None:
 
 def test_driver_forecast_grow_sheets_and_weight(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(server.driver_forecast(
+    asyncio.run(demand_forecast_tools.driver_forecast(
         from_year=2024, to_year=2030, grow_sheets=["loads-p_set", "loads-p_min_pu"],
         snapshot_weight=3.0,
     ))
@@ -795,11 +796,11 @@ def test_project_file_tools(monkeypatch, tmp_path) -> None:
     fake.project_file_guide = project_file_guide
     monkeypatch.setenv("RAGNAROK_MCP_OUTPUT_DIR", str(tmp_path))
     dest = tmp_path / "out.db"
-    out = asyncio.run(server.build_project_file({"buses": [{"name": "b"}]}, dest=str(dest), app_state={"k": "v"}))
+    out = asyncio.run(project_file_tools.build_project_file({"buses": [{"name": "b"}]}, dest=str(dest), app_state={"k": "v"}))
     assert out["status"] == "built" and dest.read_bytes().startswith(b"SQLite format 3")
     assert fake.calls[-1][1]["appState"] == {"k": "v"}
     assert asyncio.run(settings_tools.get_app_state())["state"] == {"ragnarok:settings": "{}"}
     asyncio.run(settings_tools.set_app_state({"ui:x": "1"}, confirm=True))
     assert fake.calls[-1] == ("set_app_state", {"ui:x": "1"}, False)
-    guide = asyncio.run(server.describe_project_file())
+    guide = asyncio.run(project_file_tools.describe_project_file())
     assert guide["markdown"].startswith("# Project file format") and "build_project_file" in guide["tools"]

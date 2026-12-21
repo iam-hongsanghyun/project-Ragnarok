@@ -19,10 +19,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from mcp.types import ToolAnnotations
+
 from ...catalogue import declare_areas
 from ...server import (
     _MUT,
     _RO,
+    _autonomy,
     _gated_preview,
     _needs_confirm,
     _preview,
@@ -238,6 +241,134 @@ async def cluster_network_hac(
             "after": resp.get("after"), "busmap": resp.get("busmap"), "linemap": resp.get("linemap")}
 
 
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=False
+    ),
+    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (e.g. ['Generator','StorageUnit','Load']). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Applied to the session on confirm.",
+)
+async def cluster_network(
+    n_clusters: int = 0,
+    method: str = "modularity",
+    group_by_column: str | None = None,
+    aggregate_components: list[str] | None = None,
+    resolve_conflicts: bool | None = None,
+    conflict_strategy: str | None = None,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    args: dict[str, Any] = {
+        "method": method,
+        "groupByColumn": group_by_column,
+        "aggregateComponents": aggregate_components,
+        "resolveConflicts": resolve_conflicts,
+        "conflictStrategy": conflict_strategy,
+    }
+    if _needs_confirm(cheap=False) and not confirm:
+        eff = (
+            f"Cluster by column {group_by_column!r}."
+            if group_by_column
+            else f"Cluster network to {n_clusters} buses ({method})."
+        )
+        return _preview(eff, {"nClusters": n_clusters, **args})
+    resp = await client.cluster_network(n_clusters, **args)
+    await client.save_model(
+        resp["model"]
+    )  # cluster returns a full reduced model → replace
+    return {
+        "status": "applied",
+        "method": resp.get("method"),
+        "before": resp.get("before"),
+        "after": resp.get("after"),
+        "resolvedConflicts": resp.get("resolvedConflicts"),
+    }
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=False
+    ),
+    description=(
+        "Increase or decrease the total installed capacity of a carrier (e.g. all gas, wind or solar generators) to a target (MW), distributed across that "
+        "carrier's generators. method: 'proportional' (keep current ratios) | 'equal' | "
+        "'custom' (per-generator MW in `shares`, must sum to target_mw). mode: 'cap' "
+        "writes p_nom_max and marks units extendable — built capacity is bounded AT the "
+        "target; 'fix' writes p_nom and marks units non-extendable — installed capacity "
+        "EQUALS the target. Applied to the session on confirm."
+    ),
+)
+async def adjust_carrier_capacity(
+    carrier: str,
+    target_mw: float,
+    method: str = "proportional",
+    mode: str = "cap",
+    shares: dict[str, float] | None = None,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    args: dict[str, Any] = {
+        "carrier": carrier,
+        "targetMw": target_mw,
+        "method": method,
+        "mode": mode,
+        "shares": shares,
+    }
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Set {carrier!r} capacity to {target_mw:g} MW ({method}, mode={mode}).",
+            args,
+        )
+    resp = await client.scale_carrier_capacity(**args)
+    await client.save_model(resp["model"])  # transform returns a full model → replace
+    return {
+        "status": "applied",
+        "carrier": carrier,
+        "targetMw": target_mw,
+        "method": resp.get("method"),
+        "mode": resp.get("mode"),
+        "before": resp.get("before"),
+        "after": resp.get("after"),
+        "perUnit": resp.get("perUnit"),
+        "notes": resp.get("notes"),
+    }
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Bulk conditional edit — Ragnarok's Forge Query & Edit. Select a component "
+        "'target' sheet (e.g. 'generators') and an 'attribute' column; narrow rows "
+        "with ANDed 'filters' (each {column, op in eq|ne|contains|in|gt|lt|ge|le, "
+        "value or values, optional join {component, ref_column} for a one-hop link "
+        "e.g. filter generators by their bus's country); then 'edit' "
+        "{op in set|add|multiply|derive, amount, source_attr (derive), ...}. "
+        "temporal=true edits the '{target}-{attribute}' time-series sheet instead. "
+        "This is the ONLY way to do 'raise marginal_cost 20% on every coal generator' "
+        "in one call. Without confirm=true it returns a real preview (match count + "
+        "before/after sample + warnings); a non-empty 'warnings' means apply would fail. "
+        "confirm=true applies it."
+    ),
+)
+async def forge_query(
+    target: str,
+    attribute: str,
+    edit: dict[str, Any],
+    filters: list[dict[str, Any]] | None = None,
+    temporal: bool = False,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    req = {"target": target, "attribute": attribute, "edit": edit,
+           "filters": filters or [], "temporal": temporal}
+    # The forge /preview endpoint IS the human-readable confirmation (real match
+    # count + sample), so a gated call returns that instead of the generic stub.
+    if _needs_confirm(cheap=False) and not confirm:
+        preview = await client.forge_query(apply=False, req=req)
+        return {"status": "preview", "autonomy": _autonomy(),
+                "confirmHint": "Re-invoke with confirm=true to apply.", **preview}
+    return await client.forge_query(apply=True, req=req)
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "list_conversions": "composites",
@@ -250,4 +381,7 @@ declare_areas({
     "slice_model": "transforms",
     "merge_models": "transforms",
     "cluster_network_hac": "transforms",
+    "cluster_network": "transforms",
+    "adjust_carrier_capacity": "build",
+    "forge_query": "build",
 })

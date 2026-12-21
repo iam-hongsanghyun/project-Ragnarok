@@ -15,6 +15,7 @@ from typing import Any
 
 from backend.mcp import server
 from backend.mcp.tools.core import extensions as extensions_tools, settings as settings_tools
+from backend.mcp.tools.model import importers as importers_tools, project_file as project_file_tools
 from backend.mcp.tools.run import queue as queue_tools
 
 
@@ -90,9 +91,9 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 
 def test_load_example_gates_then_loads(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    assert asyncio.run(server.load_example("demo"))["status"] == "preview"
+    assert asyncio.run(project_file_tools.load_example("demo"))["status"] == "preview"
     assert not fake.called("load_example")
-    assert asyncio.run(server.load_example("demo", confirm=True))["status"] == "loaded"
+    assert asyncio.run(project_file_tools.load_example("demo", confirm=True))["status"] == "loaded"
     assert fake.last("load_example") == ("load_example", "demo")
 
 
@@ -140,9 +141,9 @@ def test_siting_scan_apply_gates_then_merges(monkeypatch) -> None:
 
 def test_pypsa_earth_apply_replace_vs_merge(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(server.pypsa_earth_apply("job"))
+    asyncio.run(importers_tools.pypsa_earth_apply("job"))
     assert fake.called("save_model") and not fake.called("apply_fragment")
-    asyncio.run(server.pypsa_earth_apply("job", replace=False))
+    asyncio.run(importers_tools.pypsa_earth_apply("job", replace=False))
     assert fake.called("apply_fragment")
 
 

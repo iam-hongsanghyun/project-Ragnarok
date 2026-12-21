@@ -18,6 +18,7 @@ import pytest
 from backend.app import main, model_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
+from backend.mcp.tools.model import model_check as model_check_tools
 from backend.mcp.tools.run import options as options_tools, scenarios as scenarios_tools
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(24)]
@@ -149,12 +150,12 @@ def test_submit_scenarios_checks_everything_before_queueing_anything(wired) -> N
 
 
 def test_validate_model_preflight_reports_the_guard_problems(wired, monkeypatch) -> None:
-    out = _run(server.validate_model())
+    out = _run(model_check_tools.validate_model())
     assert out["valid"] is True  # the sheet DSL parses, no scenario-level problems
     bad = json.loads(json.dumps(MODEL))
     bad["RAGNAROK_CustomDSL"] = [{"text": "gen(coal) 100"}]
     monkeypatch.setattr(model_store, "load_full_model", lambda sid: bad)
-    out = _run(server.validate_model())
+    out = _run(model_check_tools.validate_model())
     assert out["valid"] is False and any("syntax errors" in e for e in out["errors"])
 
 

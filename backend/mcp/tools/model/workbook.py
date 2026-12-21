@@ -15,10 +15,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from mcp.types import ToolAnnotations
+
 from ...catalogue import declare_areas
 from ...server import (
     _BUILD_ANN,
     _MUT,
+    _RO,
     _gated_preview,
     _needs_confirm,
     _preview,
@@ -86,8 +89,290 @@ async def set_maintenance(
     return await get_client().set_component(sheet, name, attrs)
 
 
+@mcp.tool(
+    annotations=_RO,
+    description="List every PyPSA component type Ragnarok supports (Bus, Generator, Line, Link, Transformer, StorageUnit, Store, Carrier, GlobalConstraint, …) with its sheet name and attribute count — the full registry, not a curated subset.",
+)
+async def list_components() -> Any:
+    comps = (await get_client().get_config()).get("schema", {}).get("components", {})
+    return [
+        {
+            "component": spec.get("component_name") or sheet,
+            "sheet": sheet,
+            "label": spec.get("label"),
+            "attributes": len(spec.get("attributes", []) or []),
+        }
+        for sheet, spec in comps.items()
+    ]
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="Describe a PyPSA component's full attribute schema (name, type, unit, default, required, description). Accepts a component name or sheet name (e.g. 'Generator' or 'generators'). Use before add_component/set_component to know valid attributes.",
+)
+async def describe_component(component: str) -> Any:
+    client = get_client()
+    sheet = await client.resolve_sheet(component)
+    spec = (await client.get_config())["schema"]["components"][sheet]
+    return {
+        "component": spec.get("component_name") or sheet,
+        "sheet": sheet,
+        "label": spec.get("label"),
+        "attributes": spec.get("attributes", []),
+    }
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=True,
+        idempotentHint=False,
+        openWorldHint=False,
+    ),
+    description="Edit a sheet in the working session. ops is a list applied in order: {op:'set',row,column,value}, {op:'addRow',values,index?}, {op:'deleteRows',rows:[...]}. Guarded when autonomy=manual.",
+)
+async def edit_sheet(
+    name: str, ops: list[dict[str, Any]], confirm: bool = False
+) -> Any:
+    client = get_client()
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Apply {len(ops)} edit op(s) to sheet {name!r}.",
+            {"name": name, "ops": ops},
+        )
+    return await client.patch_sheet(name, ops)
+
+
+def _row(fixed: dict[str, Any], extra: dict[str, Any] | None) -> dict[str, Any]:
+    """Component row from the named fields (drop None) + any passthrough extras."""
+    row = {k: v for k, v in fixed.items() if v is not None}
+    if extra:
+        row.update(extra)
+    return row
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Add a bus (node) to the working model. extra passes any other PyPSA bus attribute (e.g. v_mag_pu_set).",
+)
+async def add_bus(
+    name: str,
+    v_nom: float | None = None,
+    x: float | None = None,
+    y: float | None = None,
+    carrier: str | None = None,
+    extra: dict[str, Any] | None = None,
+    confirm: bool = False,
+) -> Any:
+    row = _row(
+        {"name": name, "v_nom": v_nom, "x": x, "y": y, "carrier": carrier}, extra
+    )
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Add bus {name!r}.", {"sheet": "buses", "row": row})
+    return await get_client().add_row("buses", row)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Add a generator on a bus. Set p_nom_extendable=true for capacity expansion. capital_cost is PyPSA's periodised cost per MW for the MODELLED HORIZON, used as is; to give an upfront price that PyPSA annuitises, pass overnight_cost, lifetime and discount_rate in extra (leave capital_cost blank). extra passes any other PyPSA generator attribute.",
+)
+async def add_generator(
+    name: str,
+    bus: str,
+    carrier: str | None = None,
+    p_nom: float | None = None,
+    marginal_cost: float | None = None,
+    p_nom_extendable: bool | None = None,
+    capital_cost: float | None = None,
+    efficiency: float | None = None,
+    extra: dict[str, Any] | None = None,
+    confirm: bool = False,
+) -> Any:
+    row = _row(
+        {
+            "name": name,
+            "bus": bus,
+            "carrier": carrier,
+            "p_nom": p_nom,
+            "marginal_cost": marginal_cost,
+            "p_nom_extendable": p_nom_extendable,
+            "capital_cost": capital_cost,
+            "efficiency": efficiency,
+        },
+        extra,
+    )
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Add generator {name!r} on bus {bus!r}.",
+            {"sheet": "generators", "row": row},
+        )
+    return await get_client().add_row("generators", row)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Add a load (electricity demand) on a bus. p_set is the static demand (MW); use a loads-p_set time series for time-varying demand.",
+)
+async def add_load(
+    name: str,
+    bus: str,
+    p_set: float | None = None,
+    carrier: str | None = None,
+    extra: dict[str, Any] | None = None,
+    confirm: bool = False,
+) -> Any:
+    row = _row({"name": name, "bus": bus, "p_set": p_set, "carrier": carrier}, extra)
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Add load {name!r} on bus {bus!r}.", {"sheet": "loads", "row": row}
+        )
+    return await get_client().add_row("loads", row)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Add an AC transmission line between two buses (bus0, bus1). s_nom = rating (MVA); set s_nom_extendable=true to size it. extra passes r/x/length etc.",
+)
+async def add_line(
+    name: str,
+    bus0: str,
+    bus1: str,
+    s_nom: float | None = None,
+    x: float | None = None,
+    r: float | None = None,
+    s_nom_extendable: bool | None = None,
+    capital_cost: float | None = None,
+    length: float | None = None,
+    extra: dict[str, Any] | None = None,
+    confirm: bool = False,
+) -> Any:
+    row = _row(
+        {
+            "name": name,
+            "bus0": bus0,
+            "bus1": bus1,
+            "s_nom": s_nom,
+            "x": x,
+            "r": r,
+            "s_nom_extendable": s_nom_extendable,
+            "capital_cost": capital_cost,
+            "length": length,
+        },
+        extra,
+    )
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Add line {name!r} ({bus0}–{bus1}).", {"sheet": "lines", "row": row}
+        )
+    return await get_client().add_row("lines", row)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Add a battery (BESS, 배터리), pumped hydro or other storage unit on a bus (basic StorageUnit row; for a battery with real characteristics see add_plant type bess). max_hours = energy/power ratio. capital_cost is PyPSA's per-horizon cost per MW of power, used as is; pass overnight_cost, lifetime and discount_rate in extra for PyPSA to annuitise. extra passes efficiency_store/dispatch, standing_loss, etc.",
+)
+async def add_storage(
+    name: str,
+    bus: str,
+    carrier: str | None = None,
+    p_nom: float | None = None,
+    max_hours: float | None = None,
+    efficiency_store: float | None = None,
+    efficiency_dispatch: float | None = None,
+    capital_cost: float | None = None,
+    p_nom_extendable: bool | None = None,
+    extra: dict[str, Any] | None = None,
+    confirm: bool = False,
+) -> Any:
+    row = _row(
+        {
+            "name": name,
+            "bus": bus,
+            "carrier": carrier,
+            "p_nom": p_nom,
+            "max_hours": max_hours,
+            "efficiency_store": efficiency_store,
+            "efficiency_dispatch": efficiency_dispatch,
+            "capital_cost": capital_cost,
+            "p_nom_extendable": p_nom_extendable,
+        },
+        extra,
+    )
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Add storage unit {name!r} on bus {bus!r}.",
+            {"sheet": "storage_units", "row": row},
+        )
+    return await get_client().add_row("storage_units", row)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Add ANY PyPSA component (generic constructor over the full registry). component = 'Generator'/'Link'/'Store'/'Transformer'/'Carrier'/… ; attributes = a dict of any valid attributes (see describe_component). For common types the typed add_* tools are handier.",
+)
+async def add_component(
+    component: str,
+    name: str,
+    attributes: dict[str, Any] | None = None,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    sheet = await client.resolve_sheet(component)
+    row = {"name": name, **(attributes or {})}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Add {component} {name!r}.", {"sheet": sheet, "row": row})
+    return await client.add_row(sheet, row)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Set attributes on an existing component (by name) — any component, any attributes. attributes = {attribute: value}.",
+)
+async def set_component(
+    component: str, name: str, attributes: dict[str, Any], confirm: bool = False
+) -> Any:
+    client = get_client()
+    sheet = await client.resolve_sheet(component)
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Set {list(attributes)} on {component} {name!r}.",
+            {"sheet": sheet, "name": name, "attributes": attributes},
+        )
+    return await client.set_component(sheet, name, attributes)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=False
+    ),
+    description="Remove components by name (any component type). names = list of names to delete.",
+)
+async def remove_component(
+    component: str, names: list[str], confirm: bool = False
+) -> Any:
+    client = get_client()
+    sheet = await client.resolve_sheet(component)
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            f"Delete {len(names)} {component}(s): {names}.",
+            {"sheet": sheet, "names": names},
+        )
+    return await client.delete_components(sheet, names)
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "merge_fragment": "data",
     "set_maintenance": "time_ops",
+    "list_components": "inspect",
+    "describe_component": "inspect",
+    "edit_sheet": "build",
+    "add_bus": "build",
+    "add_generator": "build",
+    "add_load": "build",
+    "add_line": "build",
+    "add_storage": "build",
+    "add_component": "build",
+    "set_component": "build",
+    "remove_component": "build",
 })
