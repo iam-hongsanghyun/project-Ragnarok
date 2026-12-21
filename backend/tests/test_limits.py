@@ -228,7 +228,7 @@ def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_demand_db_years(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.model.importers.demand_db import store
+    from backend.app.model.importers.demand_store import store
 
     monkeypatch.setenv("RAGNAROK_DEMAND_DB_DIR", str(tmp_path / "db"))
     ts = pd.DatetimeIndex(["2000-01-01", "2014-01-01"], tz="UTC")

@@ -1,6 +1,6 @@
 """Ragnarok demand database - self-hosted historical hourly load (TODO D2).
 
-Serves the snapshot built by ``python -m backend.app.model.importers.demand_db.refresh``: per-area
+Serves the snapshot built by ``python -m backend.app.model.importers.demand_store.refresh``: per-area
 parquet slices of hourly demand (MW, UTC, hour-beginning) from Open Power System Data (EU
 2015-2020), EIA Form-930 (US balancing authorities) and, where a token was configured at refresh
 time, ENTSO-E. No upstream call happens here - the point is offline / rate-limit-free access.
@@ -20,7 +20,7 @@ from typing import Any
 import pandas as pd
 
 from ...context import ImportContext
-from ...demand_db import catalogue, parsers, store
+from ...demand_store import catalogue, parsers, store
 from ...protocol import (
     ConvertOptions,
     Database,
@@ -35,7 +35,7 @@ from ...protocol import (
 
 _NO_SNAPSHOT = (
     "No demand snapshot has been built yet - run "
-    "`python -m backend.app.model.importers.demand_db.refresh` (see docs/backend.md, Demand database)."
+    "`python -m backend.app.model.importers.demand_store.refresh` (see docs/backend.md, Demand database)."
 )
 _FALLBACK_COUNTRIES = ["USA", "DEU", "FRA", "GBR"]
 

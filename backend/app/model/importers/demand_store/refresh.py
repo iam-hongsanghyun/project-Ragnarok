@@ -1,6 +1,6 @@
 """Refresh the self-hosted demand database (D2).
 
-    python -m backend.app.model.importers.demand_db.refresh [--countries DE FR GB_GBN ERCO ...]
+    python -m backend.app.model.importers.demand_store.refresh [--countries DE FR GB_GBN ERCO ...]
         [--years 2019 2020 | 2015-2020] [--sources opsd eia930 entsoe] [--dir PATH]
         [--force] [--dry-run] [--opsd-version 2020-10-06]
 
@@ -492,7 +492,7 @@ def _slice_line(s: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m backend.app.model.importers.demand_db.refresh", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog="python -m backend.app.model.importers.demand_store.refresh", description=__doc__.split("\n\n")[0])
     ap.add_argument("--countries", nargs="+", help="area / country codes (DE FR GB ERCO PJM ...); default all")
     ap.add_argument("--years", nargs="+", help="years or ranges, e.g. 2019 2021-2023; default: all for OPSD, last 3 for EIA/ENTSO-E")
     ap.add_argument("--sources", nargs="+", choices=ALL_SOURCES, help="default: opsd eia930 (+entsoe when a token is configured)")

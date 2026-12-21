@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.app.model.importers.demand_db import catalogue, parsers, refresh, store
+from backend.app.model.importers.demand_store import catalogue, parsers, refresh, store
 from backend.app.model.importers.databases import demand_db as importer
 from backend.app.model.importers.protocol import ConvertOptions
 

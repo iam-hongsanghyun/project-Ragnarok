@@ -2136,7 +2136,7 @@ sent in a request body (BYOK) overrides both for that one request only.
 ### 14.1 Demand database — `/api/demand-db/*` (D2)
 
 A Ragnarok-owned, offline snapshot of historical hourly load, so users pull demand without
-per-user API calls or keys. Code: `backend/app/model/importers/demand_db/` (catalogue, parsers, store,
+per-user API calls or keys. Code: `backend/app/model/importers/demand_store/` (catalogue, parsers, store,
 refresh CLI), the Data-view importer `importers/databases/demand_db/` (dataset id `demand_db`,
 category demand), the router `routers/demand_db.py`, and the MCP tools in
 `backend/mcp/tools_demand_db.py` (`list_demand_db`, `get_demand_db_slice`, gated
@@ -2166,10 +2166,10 @@ year bounds come from the manifest on every request, so a refresh needs no resta
 **Refresh.**
 
 ```bash
-python -m backend.app.model.importers.demand_db.refresh --countries DE FR GB --sources opsd
-python -m backend.app.model.importers.demand_db.refresh --countries ERCO PJM CISO --sources eia930 --years 2023
-python -m backend.app.model.importers.demand_db.refresh --countries DEU FRA --years 2021-2023 --sources entsoe   # needs a token
-python -m backend.app.model.importers.demand_db.refresh --dry-run        # print the plan, touch nothing
+python -m backend.app.model.importers.demand_store.refresh --countries DE FR GB --sources opsd
+python -m backend.app.model.importers.demand_store.refresh --countries ERCO PJM CISO --sources eia930 --years 2023
+python -m backend.app.model.importers.demand_store.refresh --countries DEU FRA --years 2021-2023 --sources entsoe   # needs a token
+python -m backend.app.model.importers.demand_store.refresh --dry-run        # print the plan, touch nothing
 ```
 
 `--countries` takes area codes (`DE`, `GB_GBN`, `ERCO`) or country codes (`DEU`, `GB` expands to
