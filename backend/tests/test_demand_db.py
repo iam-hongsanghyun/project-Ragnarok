@@ -19,9 +19,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.app.importers.demand_db import catalogue, parsers, refresh, store
-from backend.app.importers.databases import demand_db as importer
-from backend.app.importers.protocol import ConvertOptions
+from backend.app.model.importers.demand_db import catalogue, parsers, refresh, store
+from backend.app.model.importers.databases import demand_db as importer
+from backend.app.model.importers.protocol import ConvertOptions
 
 FIX = Path(__file__).parent / "fixtures" / "demand_db"
 OPSD_URL = "https://example.test/opsd.csv"
@@ -339,13 +339,13 @@ def _seed(db_dir):
 def _region(iso: str = "DEU"):
     from shapely.geometry import box
 
-    from backend.app.importers.protocol import Region
+    from backend.app.model.importers.protocol import Region
 
     return Region(iso, iso, box(5, 47, 15, 55))
 
 
 def test_registered_and_unavailable_until_a_snapshot_exists(db_dir):
-    from backend.app.importers.registry import available_databases, get_database
+    from backend.app.model.importers.registry import available_databases, get_database
 
     db = get_database("demand_db")
     meta = next(d for d in available_databases() if d["id"] == "demand_db")
@@ -362,7 +362,7 @@ def test_registered_and_unavailable_until_a_snapshot_exists(db_dir):
 
 
 def test_importer_returns_load_snapshots_and_provenance(db_dir):
-    from backend.app.importers.registry import get_database
+    from backend.app.model.importers.registry import get_database
 
     ref = _seed(db_dir)
     db = get_database("demand_db")
@@ -393,7 +393,7 @@ def test_importer_interpolates_interior_gaps_and_never_extends_the_window(db_dir
 
 
 def test_importer_explains_empty_year_window_and_unknown_country(db_dir):
-    from backend.app.importers.registry import get_database
+    from backend.app.model.importers.registry import get_database
 
     _seed(db_dir)
     db = get_database("demand_db")

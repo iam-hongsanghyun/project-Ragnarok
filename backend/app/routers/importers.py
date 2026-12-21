@@ -29,16 +29,16 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from ..importers import (
+from ..model.importers import (
     ConvertOptions,
     ImportContext,
     available_databases,
     available_sources,
     registered_databases,
 )
-from ..importers import region as region_mod
-from ..importers.combine import combine_fragments, combine_previews
-from ..importers.http import AsyncClientWrapper
+from ..model.importers import region as region_mod
+from ..model.importers.combine import combine_fragments, combine_previews
+from ..model.importers.http import AsyncClientWrapper
 
 
 router = APIRouter(prefix="/api/import", tags=["import"])
@@ -104,7 +104,7 @@ def list_starter_packs() -> dict[str, Any]:
 @router.get("/health")
 async def import_health(sources: str | None = None) -> dict[str, Any]:
     """Reachability of each upstream source (D1) — {source_id: {ok, status, …}}."""
-    from ..importers import health
+    from ..model.importers import health
 
     ids = [s.strip() for s in sources.split(",") if s.strip()] if sources else None
     return {"sources": await health.check_sources(ids)}
@@ -113,7 +113,7 @@ async def import_health(sources: str | None = None) -> dict[str, Any]:
 @router.get("/provenance")
 def import_provenance(limit: int = 50) -> dict[str, Any]:
     """Recent import events from the persistent provenance log (D1), newest first."""
-    from ..importers import provenance_log
+    from ..model.importers import provenance_log
 
     return {"imports": provenance_log.recent_imports(max(1, int(limit)))}
 
@@ -398,7 +398,7 @@ async def run_import(payload: ImportRunRequest) -> dict[str, Any]:
     )
     summary = combine_previews(fragment, previews)
     # D1 — persistent provenance log (best-effort; never blocks the import).
-    from ..importers import provenance_log
+    from ..model.importers import provenance_log
 
     provenance_log.record_import(fragment.provenance, source_id=source_id, dataset_ids=order)
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.importers.databases.openmeteo_renewable.inflow import (
+from backend.app.model.importers.databases.openmeteo_renewable.inflow import (
     build_inflow_rows,
     is_hydro_carrier,
     resolve_hydro_targets,

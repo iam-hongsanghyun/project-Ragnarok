@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ...data_root import data_root
+from ....data_root import data_root
 from . import catalogue
 
 SCHEMA_VERSION = 1

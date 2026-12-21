@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.importers.databases.fuel_prices import (
+from backend.app.model.importers.databases.fuel_prices import (
     MMBTU_PER_MWH,
     convert_fuel_prices,
 )
-from backend.app.importers.registry import registered_databases
+from backend.app.model.importers.registry import registered_databases
 
 
 def test_gas_mmbtu_to_mwh_thermal() -> None:

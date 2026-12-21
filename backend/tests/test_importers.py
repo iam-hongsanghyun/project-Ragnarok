@@ -8,14 +8,14 @@ each module, the voltage parser, and the MATPOWER parser.
 """
 from __future__ import annotations
 
-from backend.app.importers.registry import (
+from backend.app.model.importers.registry import (
     available_databases,
     available_sources,
     get_database,
     registered_databases,
 )
-from backend.app.importers.protocol import Database, WorkbookFragment
-from backend.app.importers.combine import combine_fragments, combine_previews
+from backend.app.model.importers.protocol import Database, WorkbookFragment
+from backend.app.model.importers.combine import combine_fragments, combine_previews
 
 
 def test_registry_lists_expected_modules():
@@ -48,7 +48,7 @@ def test_osm_and_entsoe_are_multi_dataset_sources():
 
 
 def test_osm_power_capacity_parser():
-    from backend.app.importers.databases import osm_powerplants as pp
+    from backend.app.model.importers.databases import osm_powerplants as pp
 
     assert pp._parse_power_mw("1300 MW") == 1300.0
     assert pp._parse_power_mw("2 GW") == 2000.0
@@ -62,7 +62,7 @@ def test_osm_power_capacity_parser():
 
 
 def test_entsoe_capacity_a68_parse():
-    from backend.app.importers.databases import entsoe_capacity as cap
+    from backend.app.model.importers.databases import entsoe_capacity as cap
 
     xml = (
         '<GL_MarketDocument xmlns="urn:x">'
@@ -95,8 +95,8 @@ def test_demand_sources_are_self_contained():
     standalone demand fetch is PyPSA-ready (a Load requires a bus)."""
     from shapely.geometry import box
 
-    from backend.app.importers.protocol import ConvertOptions, FetchResult, Region
-    from backend.app.importers.databases import eia_demand, entsoe_load
+    from backend.app.model.importers.protocol import ConvertOptions, FetchResult, Region
+    from backend.app.model.importers.databases import eia_demand, entsoe_load
 
     reg_us = Region("USA", "United States", box(-125, 25, -66, 49))
     eia_res = FetchResult(
@@ -190,7 +190,7 @@ def test_entsoe_declares_byok_and_eu_coverage():
 def test_entsoe_xml_parse_and_hourly_aggregation():
     """Parse a minimal GL_MarketDocument and confirm sub-hourly points fold
     onto the hourly grid by mean."""
-    from backend.app.importers.databases import entsoe_load as ent
+    from backend.app.model.importers.databases import entsoe_load as ent
 
     # Hourly (PT60M): positions 1..2 → 00:00, 01:00.
     hourly_xml = (
@@ -227,7 +227,7 @@ def test_entsoe_xml_parse_and_hourly_aggregation():
 
 def test_entsoe_acknowledgement_raises_reason():
     """An error document surfaces its Reason text, not a silent empty set."""
-    from backend.app.importers.databases import entsoe_load as ent
+    from backend.app.model.importers.databases import entsoe_load as ent
 
     ack = (
         '<Acknowledgement_MarketDocument xmlns="urn:x">'
@@ -348,7 +348,7 @@ def test_get_unknown_database_raises():
 
 
 def test_osm_voltage_parser():
-    from backend.app.importers.databases import osm
+    from backend.app.model.importers.databases import osm
 
     # The parser is the load-bearing OSM normaliser; spot-check the
     # documented edge cases. Locate it by name regardless of internal
@@ -370,7 +370,7 @@ def test_osm_voltage_parser():
 def test_kpg193_profile_window_resolution():
     """The hourly-profile window maps (start date, day count) to clamped
     1-based daily-file indices, never escaping the dataset bounds."""
-    from backend.app.importers.databases import kpg193
+    from backend.app.model.importers.databases import kpg193
 
     # Base date → file index 1.
     assert kpg193._resolve_profile_window(
@@ -396,7 +396,7 @@ def test_kpg193_profile_window_resolution():
 def test_kpg193_snapshot_label():
     """Snapshots are fixed-width ISO `YYYY-MM-DD HH:00` so a lexical sort is
     chronological (the frontend's fragment-merge relies on this)."""
-    from backend.app.importers.databases import kpg193
+    from backend.app.model.importers.databases import kpg193
 
     assert kpg193._snapshot_label(1, 1) == "2024-01-01 00:00"
     assert kpg193._snapshot_label(1, 24) == "2024-01-01 23:00"
@@ -408,7 +408,7 @@ def test_kpg193_snapshot_label():
 def test_kpg193_build_load_and_renewable_profiles():
     """The long-format daily CSVs pivot to wide per-snapshot rows, and a
     renewable series only attaches to generators that exist."""
-    from backend.app.importers.databases import kpg193
+    from backend.app.model.importers.databases import kpg193
 
     demand_csv = (
         "hour,bus_id,demandP,demandQ\n"
@@ -439,7 +439,7 @@ def test_kpg193_build_load_and_renewable_profiles():
 
 
 def test_kpg193_matpower_block_parser():
-    from backend.app.importers.databases import kpg193
+    from backend.app.model.importers.databases import kpg193
 
     extract_scalar = getattr(kpg193, "extract_scalar", None) or getattr(kpg193, "_extract_scalar", None)
     extract_block = getattr(kpg193, "extract_block_lines", None) or getattr(kpg193, "_extract_block_lines", None)
@@ -521,7 +521,7 @@ def test_server_recorded_secrets_roundtrip(tmp_path, monkeypatch) -> None:
 
 
 def test_ember_history_maps_fuels_and_converts_twh():
-    from backend.app.importers.databases.ember_history import map_fuel, rows_from_payload
+    from backend.app.model.importers.databases.ember_history import map_fuel, rows_from_payload
 
     assert map_fuel("Bioenergy") == "biomass"
     assert map_fuel("Other fossil") == "oil"
@@ -549,8 +549,8 @@ def test_location_model_threads_secrets_without_crashing(monkeypatch):
     from shapely.geometry import box
 
     from backend.app import starter_packs
-    from backend.app.importers.protocol import Region, WorkbookFragment
-    from backend.app.importers import region as region_mod
+    from backend.app.model.importers.protocol import Region, WorkbookFragment
+    from backend.app.model.importers import region as region_mod
     from backend.app.main import app
     from backend.app.routers import importers as imp_router
 

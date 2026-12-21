@@ -20,10 +20,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import limits
-from ..importers.databases.openmeteo_renewable.fetch import fetch_point
-from ..importers.databases.openmeteo_renewable.sources import SOURCES
-from ..importers.http import AsyncClientWrapper
-from ..importers.protocol import PreviewSummary
+from ..model.importers.databases.openmeteo_renewable.fetch import fetch_point
+from ..model.importers.databases.openmeteo_renewable.sources import SOURCES
+from ..model.importers.http import AsyncClientWrapper
+from ..model.importers.protocol import PreviewSummary
 from ..risk.siting import build_siting_fragment, sample_grid
 
 router = APIRouter(prefix="/api/siting", tags=["siting"])

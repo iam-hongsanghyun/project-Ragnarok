@@ -8,14 +8,14 @@ from __future__ import annotations
 import pytest
 from shapely.geometry import box
 
-from backend.app.importers.databases.openmeteo_renewable import build
-from backend.app.importers.databases.openmeteo_renewable.conversion import (
+from backend.app.model.importers.databases.openmeteo_renewable import build
+from backend.app.model.importers.databases.openmeteo_renewable.conversion import (
     combined_ghi,
     mean_cf,
     solar_cf,
     wind_cf,
 )
-from backend.app.importers.protocol import ConvertOptions, Database, FetchResult, Region
+from backend.app.model.importers.protocol import ConvertOptions, Database, FetchResult, Region
 
 
 def _point(lat: float = 35.0, lon: float = -110.0) -> dict:
@@ -137,7 +137,7 @@ def test_to_sheets_applies_utc_offset_to_snapshots() -> None:
 
 
 def test_providers_are_grouped_by_provider() -> None:
-    from backend.app.importers.databases.openmeteo_renewable import (
+    from backend.app.model.importers.databases.openmeteo_renewable import (
         build_nasa_power,
         build_pvgis,
     )
@@ -164,7 +164,7 @@ def test_module_conforms_to_database_protocol() -> None:
 
 # ── attach-to-fleet transform logic ─────────────────────────────────────────────
 def test_resolve_targets_uses_gen_then_bus_coord_and_skips_non_renewable() -> None:
-    from backend.app.importers.databases.openmeteo_renewable.attach import (
+    from backend.app.model.importers.databases.openmeteo_renewable.attach import (
         classify,
         resolve_targets,
     )
@@ -191,7 +191,7 @@ def test_resolve_targets_uses_gen_then_bus_coord_and_skips_non_renewable() -> No
 
 
 def test_build_profile_rows_attaches_cf_per_generator() -> None:
-    from backend.app.importers.databases.openmeteo_renewable.attach import (
+    from backend.app.model.importers.databases.openmeteo_renewable.attach import (
         build_profile_rows,
         point_key,
     )
@@ -209,7 +209,7 @@ def test_build_profile_rows_attaches_cf_per_generator() -> None:
 
 
 def test_merge_profile_rows_unions_by_snapshot_new_cols_win() -> None:
-    from backend.app.importers.databases.openmeteo_renewable.attach import merge_profile_rows
+    from backend.app.model.importers.databases.openmeteo_renewable.attach import merge_profile_rows
     existing = [{"snapshot": "2022-01-01 00:00", "wind_old": 0.5}]
     new = [
         {"snapshot": "2022-01-01 00:00", "solar1": 0.9},
@@ -233,7 +233,7 @@ class _FakeHttp:
 def test_pvgis_adapter_parses_time_ghi_wind() -> None:
     import asyncio
 
-    from backend.app.importers.databases.openmeteo_renewable.sources import pvgis
+    from backend.app.model.importers.databases.openmeteo_renewable.sources import pvgis
 
     payload = {"outputs": {"hourly": [
         {"time": "20180101:0010", "Gb(i)": 100.0, "Gd(i)": 50.0, "Gr(i)": 0.0, "WS10m": 10.0},
@@ -251,7 +251,7 @@ def test_pvgis_clamps_out_of_range_year_and_restamps() -> None:
     the requested window — instead of the raw 400 the API returns."""
     import asyncio
 
-    from backend.app.importers.databases.openmeteo_renewable.sources import pvgis
+    from backend.app.model.importers.databases.openmeteo_renewable.sources import pvgis
 
     # A real fetch would return 2020 data (the clamped year); re-stamp → 2022.
     payload = {"outputs": {"hourly": [
@@ -267,7 +267,7 @@ def test_pvgis_clamps_out_of_range_year_and_restamps() -> None:
 def test_nasa_power_adapter_parses_and_handles_missing() -> None:
     import asyncio
 
-    from backend.app.importers.databases.openmeteo_renewable.sources import nasa_power
+    from backend.app.model.importers.databases.openmeteo_renewable.sources import nasa_power
 
     payload = {"properties": {"parameter": {
         "ALLSKY_SFC_SW_DWN": {"2022010100": 800.0, "2022010101": -999.0},
@@ -280,7 +280,7 @@ def test_nasa_power_adapter_parses_and_handles_missing() -> None:
 
 
 def test_cache_snap_and_roundtrip(tmp_path, monkeypatch) -> None:
-    from backend.app.importers.databases.openmeteo_renewable import cache
+    from backend.app.model.importers.databases.openmeteo_renewable import cache
 
     # snap to the 0.1° grid so nearby points share an entry
     assert cache.snap(37.54) == 37.5
