@@ -15,7 +15,7 @@
  */
 import type { GridRow, WorkbookModel } from 'lib/types';
 import { numberValue, resolvedColor, stringValue } from 'lib/utils/helpers';
-import { PLANT_COLUMN, plantCards } from 'lib/build/plants';
+import { PLANT_COLUMN, plantCards } from 'features/model/plants/logic/plants';
 
 export const COMPOSITES_SHEET = 'RAGNAROK_Composites';
 

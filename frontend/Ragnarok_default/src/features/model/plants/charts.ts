@@ -6,7 +6,7 @@
 import type { EChartsCoreOption } from 'echarts/core';
 import { axisDataZoom, axisName, chartToolbox, darkTooltip, tickLabel } from 'lib/charts/options';
 import type { ChartTheme } from 'lib/charts/theme';
-import type { WaterfallStep } from 'lib/api/p2x';
+import type { WaterfallStep } from 'features/model/p2x/api';
 
 const fmt = (v: number, digits = 2): string =>
   Number.isFinite(v) ? v.toLocaleString(undefined, { maximumFractionDigits: digits }) : '—';

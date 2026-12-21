@@ -8,7 +8,7 @@
 import React from 'react';
 import type { GridRow } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
-import type { PlantField } from 'lib/api/plants';
+import type { PlantField } from 'features/model/plants/api';
 
 export type TableRow = Record<string, unknown>;
 

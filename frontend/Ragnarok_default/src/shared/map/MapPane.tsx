@@ -8,7 +8,7 @@ import { numberValue, stringValue, resolvedColor } from 'lib/utils/helpers';
 import { FitToBounds } from './FitToBounds';
 import { NoZoomAnimation } from './NoZoomAnimation';
 import { MapLegend } from './MapLegend';
-import { inPlant, plantMarkers } from 'lib/build/plants';
+import { inPlant, plantMarkers } from 'features/model/plants/logic/plants';
 
 type LayerKey = 'buses' | 'generators' | 'lines' | 'links' | 'transformers';
 

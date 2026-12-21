@@ -3,16 +3,16 @@
  * dispatch against the designated RES, H2 store state of charge, and the RFNBO compliance table. Every number is
  * computed by the backend (`/api/p2x/results/{run}`); this component only draws it.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React from 'react';
-import type { CheckRow, P2XResults } from 'lib/api/p2x';
-import { fetchP2XResults } from 'lib/api/p2x';
+import type { CheckRow, P2XResults } from 'features/model/p2x/api';
+import { fetchP2XResults } from 'features/model/p2x/api';
 import { fetchReportRuns } from 'features/studies/reporting/api';
 import type { ReportRunOption } from 'features/studies/reporting/logic/types';
 import { readChartTheme } from 'lib/charts/theme';
-import { useEChart } from '../../shared/echarts/useEChart';
-import { buildDispatchOption, buildSocOption, buildWaterfallOption } from './charts';
-import { pathwayPeriodsOf } from './pathway';
+import { useEChart } from 'shared/echarts/useEChart';
+import { buildDispatchOption, buildSocOption, buildWaterfallOption } from 'features/model/plants/charts';
+import { pathwayPeriodsOf } from 'features/model/plants/pathway';
 
 const fmt = (v: number | undefined | null, digits = 2): string =>
   v === undefined || v === null || !Number.isFinite(v) ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits });

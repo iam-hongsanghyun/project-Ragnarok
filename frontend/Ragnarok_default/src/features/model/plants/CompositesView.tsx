@@ -3,19 +3,19 @@
  * them, and their results. Everything is built into the core model through the plant change set (`onApplyPlantChange`); the
  * results read stored runs. No separate engine.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React from 'react';
-import { TopTab, ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
-import type { TopTabItem } from '../../shared/components/primitives';
+import { TopTab, ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
+import type { TopTabItem } from 'shared/components/primitives';
 import type { WorkbookModel } from 'lib/types';
-import { plantCards, type PlantCard, type PlantChange } from 'lib/build/plants';
+import { plantCards, type PlantCard, type PlantChange } from 'features/model/plants/logic/plants';
 import { CompositeForm } from './CompositeForm';
 import { CompositeTable } from './CompositeTable';
 import { PlaceForm } from './PlaceForm';
 import { ResultsSection } from './ResultsSection';
 import { RulesPanel } from './RulesPanel';
 import './composites.css';
-import './p2x.css';
+import 'features/model/p2x/p2x.css';
 
 type Section = 'model' | 'add' | 'place' | 'rules' | 'results';
 const SECTIONS: TopTabItem<Section>[] = [

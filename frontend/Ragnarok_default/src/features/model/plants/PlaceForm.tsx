@@ -6,8 +6,8 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import { plantCards, type PlantCard, type PlantChange } from 'lib/build/plants';
-import { previewPlace, type PlacePreview } from 'lib/api/plants';
+import { plantCards, type PlantCard, type PlantChange } from 'features/model/plants/logic/plants';
+import { previewPlace, type PlacePreview } from 'features/model/plants/api';
 import { stringValue } from 'lib/utils/helpers';
 import { isElectricCarrier } from 'lib/build/connections';
 

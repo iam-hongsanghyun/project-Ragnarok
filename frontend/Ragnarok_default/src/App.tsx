@@ -61,8 +61,8 @@ import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults
 import { canonicalizeOutputSeries, canonicalizeTemporalRows, createEmptyWorkbook, needsCostBasisMigration, normalizeInputDatesToIso, parseWorkbook, SCHEMA_SHEET } from 'lib/workbook/workbook';
 import { formatCostBasisMigration } from 'lib/settings/costBasisMigration';
 import { mergeWorkbookFragmentRemote } from 'lib/workbook/mergeFragment';
-import { applyPlantChange, type PlantChange } from 'lib/build/plants';
-import { previewDetach } from 'lib/api/plants';
+import { applyPlantChange, type PlantChange } from 'features/model/plants/logic/plants';
+import { previewDetach } from 'features/model/plants/api';
 import { exportAndDownloadLp } from 'lib/api/optimise';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, setCarrierColorOverrides, snapshotMaxFromWorkbook, stringValue } from 'lib/utils/helpers';
@@ -122,10 +122,10 @@ import { PhysicalRiskView, PhysicalRiskSubTab } from 'features/risk/physical_ris
 import { SitingView } from 'features/risk/siting/SitingView';
 import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import type { SitingHandoff } from 'features/risk/screening/logic/screening';
-import { CompositesView } from './modules/composites/CompositesView';
+import { CompositesView } from 'features/model/plants/CompositesView';
 import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
 import { ChainView } from './modules/chain/ChainView';
-import { CompositeEditModal } from './modules/composites/CompositeEditModal';
+import { CompositeEditModal } from 'features/model/plants/CompositeEditModal';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
 import { TrainingView } from './views/TrainingView';
 import { SpotlightOverlay } from './features/training/SpotlightOverlay';

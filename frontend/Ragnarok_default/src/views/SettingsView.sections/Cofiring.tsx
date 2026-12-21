@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { DEFAULT_SESSION_ID } from 'lib/api/session';
-import { fetchPlants, type PlantSummary } from 'lib/api/plants';
+import { fetchPlants, type PlantSummary } from 'features/model/plants/api';
 import {
   DEFAULT_COFIRING,
   type AdvancedSolveOptions,

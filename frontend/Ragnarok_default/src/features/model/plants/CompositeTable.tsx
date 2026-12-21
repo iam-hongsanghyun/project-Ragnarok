@@ -5,12 +5,12 @@
  */
 import React, { useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import { derivedLines, plantCards, type PlantCard, type PlantChange } from 'lib/build/plants';
+import { derivedLines, plantCards, type PlantCard, type PlantChange } from 'features/model/plants/logic/plants';
 import { connectionsOf, matchedGenerators, plantComponentRows, portPhrase } from 'lib/build/connections';
-import { previewDetach, previewPlantDelete } from 'lib/api/plants';
+import { previewDetach, previewPlantDelete } from 'features/model/plants/api';
 import { CompositeSyncBar } from './CompositeSyncBar';
 import { COMPOSITE_TEMPLATES_SHEET } from 'lib/workbook/workbook';
-import { useDialog } from '../../shared/components/Dialog';
+import { useDialog } from 'shared/components/Dialog';
 import { ConnectionSchematic } from './ConnectionSchematic';
 
 interface Props {

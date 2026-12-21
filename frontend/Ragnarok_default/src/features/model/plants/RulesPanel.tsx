@@ -4,8 +4,8 @@
  */
 import React from 'react';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import { plantCards, type PlantCard } from 'lib/build/plants';
-import { RfnboPanel } from './RfnboPanel';
+import { plantCards, type PlantCard } from 'features/model/plants/logic/plants';
+import { RfnboPanel } from 'features/model/p2x/RfnboPanel';
 
 interface Props { model: WorkbookModel; onEdit: (plant: PlantCard) => void }
 

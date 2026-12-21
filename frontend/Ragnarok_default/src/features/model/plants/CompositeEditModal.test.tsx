@@ -6,14 +6,14 @@ import React, { useState } from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'lib/types';
-import type { PlantChange } from 'lib/build/plants';
-import { fetchPlantTypes, previewPlantEdit, type PlantType } from 'lib/api/plants';
-import { OwnedRowsNote } from '../../views/ModelView.features/OwnedRowsNote';
+import type { PlantChange } from 'features/model/plants/logic/plants';
+import { fetchPlantTypes, previewPlantEdit, type PlantType } from 'features/model/plants/api';
+import { OwnedRowsNote } from 'views/ModelView.features/OwnedRowsNote';
 import { CompositeEditModal } from './CompositeEditModal';
-import { button, click, mount, settle, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, settle, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/plants');
-jest.mock('lib/api/p2x');
+jest.mock('features/model/plants/api');
+jest.mock('features/model/p2x/api');
 const mockTypes = jest.mocked(fetchPlantTypes);
 const mockEdit = jest.mocked(previewPlantEdit);
 

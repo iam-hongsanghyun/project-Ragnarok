@@ -21,8 +21,8 @@ import {
 import { ModelIssue } from 'features/model/model_check/useModelIssues';
 import { DateFormat } from '../features/settings/useSettings';
 import { FileToolbar, FileToolbarProps } from './ModelView.features/FileToolbar';
-import type { PlantChange } from 'lib/build/plants';
-import { CompositeSyncBar } from '../modules/composites/CompositeSyncBar';
+import type { PlantChange } from 'features/model/plants/logic/plants';
+import { CompositeSyncBar } from 'features/model/plants/CompositeSyncBar';
 import { OwnedRowsNote } from './ModelView.features/OwnedRowsNote';
 import { SheetTree } from './ModelView.features/SheetTree';
 import { NetworkPane } from '../features/sld/NetworkPane';

@@ -18,7 +18,7 @@ import { forgeModule } from 'features/model/forge/manifest';
 import { physicalRiskModule } from 'features/risk/physical_risk/manifest';
 import { screeningModule } from 'features/risk/screening/manifest';
 import { sitingModule } from 'features/risk/siting/manifest';
-import { compositesModule } from 'modules/composites/manifest';
+import { compositesModule } from 'features/model/plants/manifest';
 import { controlPanelModule } from 'features/modules/control_panel/manifest';
 import { chainModule } from 'modules/chain/manifest';
 import { postAnalysisModule } from 'modules/post-analysis/manifest';

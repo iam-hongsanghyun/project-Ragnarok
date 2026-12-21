@@ -4,8 +4,8 @@
  * the next solve that does not set its own `options.rfnboConfig`; the checks come from `/api/p2x/rfnbo/checks`.
  */
 import React from 'react';
-import type { CheckRow, RfnboChecks, RfnboConfig } from 'lib/api/p2x';
-import { fetchRfnboChecks, fetchRfnboConfig, saveRfnboConfig } from 'lib/api/p2x';
+import type { CheckRow, RfnboChecks, RfnboConfig } from 'features/model/p2x/api';
+import { fetchRfnboChecks, fetchRfnboConfig, saveRfnboConfig } from 'features/model/p2x/api';
 import type { WorkbookModel } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
 

@@ -11,7 +11,7 @@
  */
 import type { GridRow, WorkbookModel } from 'lib/types';
 import { numberValue, stringValue } from 'lib/utils/helpers';
-import { PLANT_COLUMN } from 'lib/build/plants';
+import { PLANT_COLUMN } from 'features/model/plants/logic/plants';
 
 export type Direction = 'in' | 'out' | 'both';
 export interface ComponentRow { sheet: string; name: string; row: Record<string, unknown> }

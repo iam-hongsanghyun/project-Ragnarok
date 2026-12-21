@@ -6,13 +6,13 @@ import React from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'lib/types';
-import type { PlantChange } from 'lib/build/plants';
-import { fetchPlantTypes, previewPlant, type PlantField, type PlantType } from 'lib/api/plants';
+import type { PlantChange } from 'features/model/plants/logic/plants';
+import { fetchPlantTypes, previewPlant, type PlantField, type PlantType } from 'features/model/plants/api';
 import { CompositeForm, specFromValues } from './CompositeForm';
-import { button, click, mount, settle, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, settle, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/plants');
-jest.mock('lib/api/p2x');
+jest.mock('features/model/plants/api');
+jest.mock('features/model/p2x/api');
 const mockTypes = jest.mocked(fetchPlantTypes);
 const mockPreview = jest.mocked(previewPlant);
 

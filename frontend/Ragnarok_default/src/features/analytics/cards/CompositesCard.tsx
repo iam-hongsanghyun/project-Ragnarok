@@ -6,7 +6,7 @@
  * co-firing, LCOH / product cost for a P2X chain, and a second table with the water balance of every dam of a hydro cascade. A value that does not apply to a composite is a dash.
  */
 import React from 'react';
-import { fetchPlantResults, type DamResult, type PlantResult } from 'lib/api/plants';
+import { fetchPlantResults, type DamResult, type PlantResult } from 'features/model/plants/api';
 import { useAsync } from '../../../shared/hooks/useAsync';
 
 interface Props {

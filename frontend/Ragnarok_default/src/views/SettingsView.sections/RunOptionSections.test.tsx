@@ -5,7 +5,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { getRunOptionFields } from 'lib/api/runOptions';
-import { fetchPlants } from 'lib/api/plants';
+import { fetchPlants } from 'features/model/plants/api';
 import type { SecurityConstrainedConfig, StochasticConfig, WorkbookModel } from 'lib/types';
 import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
 import { RiskTwoStageSection } from './RiskTwoStage';
@@ -17,7 +17,7 @@ import { advancedSolveToOptions } from 'lib/settings/advancedSolve';
 import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
 
 jest.mock('lib/api/runOptions');
-jest.mock('lib/api/plants');
+jest.mock('features/model/plants/api');
 const mockFields = jest.mocked(getRunOptionFields);
 const mockPlants = jest.mocked(fetchPlants);
 

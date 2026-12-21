@@ -4,11 +4,11 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { fetchPlantResults, type PlantResults } from 'lib/api/plants';
+import { fetchPlantResults, type PlantResults } from 'features/model/plants/api';
 import { CompositesCard } from './CompositesCard';
 import { mount, settle, type Mounted } from '../../../shared/testing/dom';
 
-jest.mock('lib/api/plants');
+jest.mock('features/model/plants/api');
 const mockResults = jest.mocked(fetchPlantResults);
 
 const base = { operatingCost: 0, fixedCost: 0, fuelCost: 0, warnings: [] as string[] };

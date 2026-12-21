@@ -8,14 +8,14 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import { derivedLines, type PlantCard, type PlantChange } from 'lib/build/plants';
+import { derivedLines, type PlantCard, type PlantChange } from 'features/model/plants/logic/plants';
 import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'lib/build/connections';
 import { stringValue } from 'lib/utils/helpers';
 import {
   fetchPlantTechnologies, fetchPlantTypes, previewPlant, previewPlantEdit,
   type PlantField, type PlantPreview, type PlantTechnologies, type PlantType,
-} from 'lib/api/plants';
-import { fetchTechnologies, type TechCatalogue, type TechEntry } from 'lib/api/p2x';
+} from 'features/model/plants/api';
+import { fetchTechnologies, type TechCatalogue, type TechEntry } from 'features/model/p2x/api';
 import { ConnectionSchematic } from './ConnectionSchematic';
 import { parseSeries, TableField, type TableRow } from './TableField';
 

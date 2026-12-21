@@ -19,7 +19,7 @@ const REGISTRY_SHEETS = new Set(['RAGNAROK_PLANTS', 'RAGNAROK_P2X', 'RAGNAROK_Co
 
 export interface PlantComponent { sheet: string; name: string; role: string; present: boolean }
 
-/** Derived values stored in a plant's registry row (part-load line, start costs); same shape as `PlantDerived` in `lib/api/plants.ts`. */
+/** Derived values stored in a plant's registry row (part-load line, start costs); same shape as `PlantDerived` in `features/model/plants/api.ts`. */
 export interface PlantDerivedValues {
   partLoad?: { route: string; noLoadFuelMw: number; incrementalHeatRate: number; incrementalEfficiency: number; fuelMinMw: number; fuelFullMw: number; etaMin: number; etaFull: number; minLoadPu: number; written?: { stand_by_cost: number; marginal_cost: number } };
   startCosts?: { hot: number; nativeStartUpCost: number; warm?: number; warmAfterHours?: number | null; cold?: number; coldAfterHours?: number | null };

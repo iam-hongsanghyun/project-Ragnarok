@@ -3,13 +3,13 @@
  * BESS cycles, H2 share and CO2 avoided, LCOH) and, for a P2X chain, the levelised-cost waterfall, RFNBO compliance and dispatch.
  * Both read the server (`/api/build/plant/results/{run}`, `/api/p2x/results/{run}`); nothing is computed here.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React from 'react';
 import type { WorkbookModel } from 'lib/types';
 import { fetchReportRuns } from 'features/studies/reporting/api';
 import type { ReportRunOption } from 'features/studies/reporting/logic/types';
-import { CompositesCard } from '../../features/analytics/cards/CompositesCard';
-import { P2XResultsPanel } from './P2XResultsPanel';
+import { CompositesCard } from 'features/analytics/cards/CompositesCard';
+import { P2XResultsPanel } from 'features/model/p2x/P2XResultsPanel';
 import { pathwayPeriodsOf } from './pathway';
 
 export function ResultsSection({ model, currencySymbol }: { model: WorkbookModel; currencySymbol?: string }) {

@@ -2,13 +2,13 @@
  * Build-plant HTTP client — `/api/build/plant*` (types, preview of add / edit / delete as a change set, results by plant).
  *
  * Stateless from the browser's side: it sends the static sheets it holds and gets a change set back
- * (`lib/build/plants.ts` -> `applyPlantChange` + the fragment merge). Nothing here computes a cost or a share.
+ * (`features/model/plants/logic/plants.ts` -> `applyPlantChange` + the fragment merge). Nothing here computes a cost or a share.
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'lib/api/session';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import type { PlantChange, PlantDerivedValues } from 'lib/build/plants';
-import type { TechEntry, TechParam } from 'lib/api/p2x';
+import type { PlantChange, PlantDerivedValues } from 'features/model/plants/logic/plants';
+import type { TechEntry, TechParam } from 'features/model/p2x/api';
 
 export type PlantFieldKind = 'number' | 'bool' | 'select' | 'text' | 'bus' | 'carrier' | 'json' | 'generators' | 'table' | 'row' | 'series';
 /** What a connection port is: the role of the bus, or `generators` (a list of existing generators). */

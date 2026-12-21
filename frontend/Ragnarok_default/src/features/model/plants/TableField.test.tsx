@@ -4,13 +4,13 @@
  */
 import React, { useState } from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import type { PlantField } from 'lib/api/plants';
+import type { PlantField } from 'features/model/plants/api';
 import { specFromValues } from './CompositeForm';
 import { parseSeries, TableField, type TableRow } from './TableField';
-import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, setValue, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/plants');
-jest.mock('lib/api/p2x');
+jest.mock('features/model/plants/api');
+jest.mock('features/model/p2x/api');
 
 const col = (key: string, label: string, kind: PlantField['kind'], extra: Partial<PlantField> = {}): PlantField => ({ key, label, kind, default: null, advanced: false, ...extra });
 const field = col('dams', 'Dams', 'table', { columns: [

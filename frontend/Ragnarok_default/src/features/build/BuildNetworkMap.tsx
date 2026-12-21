@@ -22,7 +22,7 @@ import type { Map as LeafletMap } from 'leaflet';
 import { GridRow, WorkbookModel } from 'lib/types';
 import { numberValue, stringValue, resolvedColor } from 'lib/utils/helpers';
 import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
-import { inPlant, plantMarkers } from 'lib/build/plants';
+import { inPlant, plantMarkers } from 'features/model/plants/logic/plants';
 
 const POINT_SHEETS = new Set(['generators', 'loads', 'storage_units', 'stores']);
 export const BRANCH_SHEETS = new Set(['lines', 'links', 'transformers']);

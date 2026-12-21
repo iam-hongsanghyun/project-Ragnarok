@@ -5,8 +5,8 @@
  */
 import React, { useEffect, useState } from 'react';
 import type { WorkbookModel } from 'lib/types';
-import type { PlantChange } from 'lib/build/plants';
-import { previewCompositeSync, type CompositeSync } from 'lib/api/plants';
+import type { PlantChange } from 'features/model/plants/logic/plants';
+import { previewCompositeSync, type CompositeSync } from 'features/model/plants/api';
 
 export function useCompositeSync(model: WorkbookModel): CompositeSync | null {
   const [sync, setSync] = useState<CompositeSync | null>(null);

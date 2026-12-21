@@ -6,12 +6,12 @@ import React from 'react';
 import { renderToStaticMarkup as staticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'lib/types';
-import type { PlantChange } from 'lib/build/plants';
-import { previewPlantDelete } from 'lib/api/plants';
+import type { PlantChange } from 'features/model/plants/logic/plants';
+import { previewPlantDelete } from 'features/model/plants/api';
 import { CompositeTable } from './CompositeTable';
-import { button, click, mount, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/plants');
+jest.mock('features/model/plants/api');
 const mockDelete = jest.mocked(previewPlantDelete);
 
 const reg = { plantId: 'c', type: 'ccgt', label: 'CCGT c', bus: 'KR-1', capacityMwEl: 400, extendable: false, spec: {},

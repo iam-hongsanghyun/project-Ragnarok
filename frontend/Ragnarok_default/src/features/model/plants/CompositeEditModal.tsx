@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { WorkbookModel } from 'lib/types';
-import { plantCards, type PlantChange } from 'lib/build/plants';
+import { plantCards, type PlantChange } from 'features/model/plants/logic/plants';
 import { CompositeForm } from './CompositeForm';
 import './composites.css';
 
