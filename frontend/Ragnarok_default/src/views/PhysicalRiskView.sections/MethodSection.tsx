@@ -213,7 +213,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
           <code> carbon_cost_i(t) = emissions_i x carbon_price(scenario, t)</code>, summed across assets and
           discounted to NPV at the portfolio's discount rate. The carbon price is the NGFS Phase 5 shadow price for
           the selected transition scenario, linearly interpolated between vendored trajectory anchors
-          (backend/app/physical_risk/transition.py).
+          (backend/app/risk/physical_risk/transition.py).
         </p>
       </div>
 
@@ -225,7 +225,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
           a <code>power_gen</code> profile, generation rebuilt through operational channels: dispatch penalty,
           forced-outage rate, capacity/water derate, heat efficiency loss). Debt-service coverage (DSCR) sets a
           credit rating from a cited DSCR-to-rating grid; the climate risk premium (CRP, in bps) is the credit-spread
-          difference between the two ratings (backend/app/physical_risk/finance.py). Only computed when the
+          difference between the two ratings (backend/app/risk/physical_risk/finance.py). Only computed when the
           portfolio's scenario carries a financial profile with CAPEX set (Finance tab).
         </p>
       </div>

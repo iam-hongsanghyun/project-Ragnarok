@@ -20,8 +20,8 @@ import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from ..importers.databases.openmeteo_renewable.conversion import mean_cf, solar_cf, wind_cf
-from ..importers.protocol import Provenance, WorkbookFragment
+from ...importers.databases.openmeteo_renewable.conversion import mean_cf, solar_cf, wind_cf
+from ...importers.protocol import Provenance, WorkbookFragment
 
 _EARTH_RADIUS_KM = 6371.0
 

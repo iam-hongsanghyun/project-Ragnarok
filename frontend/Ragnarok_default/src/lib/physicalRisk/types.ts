@@ -1,7 +1,7 @@
 /**
  * Physical Risk — shared TS types.
  *
- * Mirrors the backend contract byte-for-byte (`backend/app/physical_risk/
+ * Mirrors the backend contract byte-for-byte (`backend/app/risk/physical_risk/
  * entities.py` + `backend/app/routers/physical_risk.py`). Field names and
  * casing MUST match the Python Pydantic models exactly (FastAPI serialises
  * them camelCase-as-written, not snake_case) — do not rename on this side.

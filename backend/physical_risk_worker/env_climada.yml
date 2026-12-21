@@ -10,7 +10,7 @@
 # (or run scripts/setup_climada_worker.sh, which does exactly that.)
 #
 # The backend resolves the worker interpreter from RAGNAROK_CLIMADA_WORKER_ENV
-# (default .climada-env) — see backend/app/physical_risk/worker.py. No
+# (default .climada-env) — see backend/app/risk/physical_risk/worker.py. No
 # `conda activate` needed.
 #
 # climada (conda-forge) pulls in the full geospatial dependency set and covers the

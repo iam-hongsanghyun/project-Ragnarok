@@ -24,7 +24,7 @@ from ..importers.databases.openmeteo_renewable.fetch import fetch_point
 from ..importers.databases.openmeteo_renewable.sources import SOURCES
 from ..importers.http import AsyncClientWrapper
 from ..importers.protocol import PreviewSummary
-from ..siting import build_siting_fragment, sample_grid
+from ..risk.siting import build_siting_fragment, sample_grid
 
 router = APIRouter(prefix="/api/siting", tags=["siting"])
 

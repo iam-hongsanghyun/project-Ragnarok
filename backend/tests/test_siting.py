@@ -12,7 +12,7 @@ import math
 
 import pytest
 
-from backend.app.siting import (
+from backend.app.risk.siting import (
     build_siting_fragment,
     haversine_km,
     nearest_bus,

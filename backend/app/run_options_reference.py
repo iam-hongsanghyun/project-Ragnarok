@@ -372,7 +372,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
 _API_ONLY: list[RunOption] = [
     RunOption("options.assetSwapConfig.removeCarrier", "string", "Legacy single-carrier spelling of removeFilters (kept as an alias).", None, source="alias", reader="backend/app/company/asset_swap.py"),
     RunOption("options.merchantConfig.ownerColumn", "string", "Legacy home of ownerColumn for scenarios saved before options.ownerColumn existed.", None, source="alias", reader=_RESULTS),
-    RunOption("options.outageMcConfig.forRateUplift", "object", "Filled in by the backend from physicalRiskUplift at submit time; do not send.", None, source="api", reader="backend/app/physical_risk_uplift.py"),
+    RunOption("options.outageMcConfig.forRateUplift", "object", "Filled in by the backend from physicalRiskUplift at submit time; do not send.", None, source="api", reader="backend/app/risk/physical_risk/uplift.py"),
 ]
 
 _API_ONLY_PATH = {e.path for e in _API_ONLY}

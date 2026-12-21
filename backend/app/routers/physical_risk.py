@@ -5,7 +5,7 @@ Ragnarok. Transition (NGFS carbon cost) and finance (climate risk premium) are
 REAL ported math; the run kinds (physical, uncertainty, cost-benefit,
 supply-chain, calibration, forecast) are computed by the CLIMADA worker. A run it
 cannot do ends with status ``error`` and the reason, without numbers (see
-:mod:`backend.app.physical_risk.engine`).
+:mod:`backend.app.risk.physical_risk.engine`).
 
 Endpoints::
 
@@ -29,7 +29,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import limits, model_store
-from ..physical_risk.entities import (
+from ..risk.physical_risk.entities import (
     RUN_KINDS,
     MeasureSpec,
     PhysicalRunOutput,
@@ -37,11 +37,11 @@ from ..physical_risk.entities import (
     Run,
     Scenario,
 )
-from ..physical_risk.finance import FinanceResult, compute_finance
-from ..physical_risk.libraries import libraries_payload, load_libraries
-from ..physical_risk.seed import portfolio_from_model
-from ..physical_risk.store import store
-from ..physical_risk.transition import TransitionResult, compute_transition_risk
+from ..risk.physical_risk.finance import FinanceResult, compute_finance
+from ..risk.physical_risk.libraries import libraries_payload, load_libraries
+from ..risk.physical_risk.seed import portfolio_from_model
+from ..risk.physical_risk.store import store
+from ..risk.physical_risk.transition import TransitionResult, compute_transition_risk
 
 router = APIRouter(prefix="/api/physical-risk", tags=["physical-risk"])
 

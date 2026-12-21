@@ -2,9 +2,9 @@
 
 Bridges two features that otherwise don't know about each other:
 
-* the native physical-risk capability (:mod:`backend.app.physical_risk`) —
+* the native physical-risk capability (:mod:`backend.app.risk.physical_risk`) —
   portfolio sessions + completed damage runs. A run of kind ``"physical"``
-  carries a :class:`~backend.app.physical_risk.entities.PhysicalRunOutput`
+  carries a :class:`~backend.app.risk.physical_risk.entities.PhysicalRunOutput`
   with ``perils[].perAsset[].eai`` (expected annual impact, keyed by asset
   id, per peril);
 * the thermal forced-outage Monte Carlo (:mod:`backend.app.adequacy.outage_mc`)
@@ -73,7 +73,7 @@ from typing import Any
 
 _log = logging.getLogger("pypsa_gui.physical_risk_uplift")
 
-# The physical-risk run kind this coupling reads (see backend/app/physical_risk
+# The physical-risk run kind this coupling reads (see backend/app/risk/physical_risk
 # /entities.py::RUN_KINDS) — damage/impact results, not uncertainty/cost-benefit/etc.
 _PHYSICAL_RUN_KIND = "physical"
 
@@ -92,7 +92,7 @@ def compute_for_rate_uplift(
     """Compute per-generator FOR uplift fractions from a physical-risk run.
 
     Args:
-        store: a :class:`backend.app.physical_risk.store.PhysicalRiskStore`
+        store: a :class:`backend.app.risk.physical_risk.store.PhysicalRiskStore`
             (or a fake with the same ``get_session`` + ``latest_results``
             shape, for tests; the frozen-portfolio accessor
             ``latest_run_portfolio`` is used when present, see below).
@@ -260,7 +260,7 @@ def apply_physical_risk_uplift(options: dict[str, Any] | None) -> dict[str, Any]
     # Imported lazily so a circular/heavy import at module load time never
     # affects normal (non-uplift) solves, and so this module can be imported
     # for unit tests without pulling in the physical-risk package at all.
-    from .physical_risk.store import store as physical_risk_store
+    from .store import store as physical_risk_store
 
     uplift_by_name, note = compute_for_rate_uplift(physical_risk_store, session_id.strip())
     if uplift_by_name:

@@ -50,8 +50,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import numpy as np
 import pandas as pd
 
-from .. import limits
-from ..data_root import data_root
+from ... import limits
+from ...data_root import data_root
 
 #: Largest accepted upload (bytes).
 #: Gaps up to this many steps are interpolated under the ``interpolate`` policy.

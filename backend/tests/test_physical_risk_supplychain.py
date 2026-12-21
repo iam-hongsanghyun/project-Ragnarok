@@ -8,9 +8,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.app.physical_risk import worker
-from backend.app.physical_risk.entities import Portfolio
-from backend.app.physical_risk.libraries import load_libraries
+from backend.app.risk.physical_risk import worker
+from backend.app.risk.physical_risk.entities import Portfolio
+from backend.app.risk.physical_risk.libraries import load_libraries
 from backend.physical_risk_worker.supplychain import (
     compute_supplychain,
     indirect_loss,

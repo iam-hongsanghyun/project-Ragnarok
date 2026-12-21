@@ -887,7 +887,7 @@ async def _lifespan(_app: "FastAPI"):
                 w.cancel()
         # Stop the physical-risk run executor without waiting for an in-flight
         # CLIMADA job, so shutdown/reload during a run returns promptly.
-        from .physical_risk import store as _physical_risk_store
+        from .risk.physical_risk import store as _physical_risk_store
 
         _physical_risk_store.shutdown_executor()
 

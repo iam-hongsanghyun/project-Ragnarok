@@ -44,9 +44,9 @@ from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import fragment_merge, limits, model_store, run_store
-from ..screening import correlation as corr
-from ..screening import datasets as ds
-from ..screening.promote import build_promotion
+from ..risk.screening import correlation as corr
+from ..risk.screening import datasets as ds
+from ..risk.screening.promote import build_promotion
 
 router = APIRouter(prefix="/api/screening", tags=["screening"])
 
