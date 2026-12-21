@@ -1,6 +1,5 @@
 /**
- * Carbon-pricing and annual-budgets modules (backend/app/carbon_pricing, backend/app/annual_budgets): what each
- * sends PyPSA, previewed. The browser only displays the server's table; it computes nothing.
+ * Carbon-pricing module (backend/app/carbon_pricing): what it sends PyPSA, previewed. The browser only displays the server's table; it computes nothing.
  */
 import { API_BASE } from 'lib/constants';
 
@@ -21,23 +20,6 @@ export interface CarbonPreview { active: boolean; priceMin: number; priceMax: nu
 
 export function previewCarbonPrice(carbonPrice: number, carbonPriceSchedule: { year: number; price: number }[]): Promise<CarbonPreview> {
   return call<CarbonPreview>('/api/carbon-price/preview', { carbonPrice, carbonPriceSchedule });
-}
-
-export interface BudgetRow { component: string; name: string; attribute: string; annual: number }
-export interface BudgetTableRow extends BudgetRow { horizonYears: number; value: number; scope: string }
-export interface BudgetPreview { table: BudgetTableRow[]; notes: string[] }
-
-export function getAnnualBudgets(): Promise<{ sheet: string; rows: BudgetRow[] }> {
-  return call('/api/annual-budgets');
-}
-export function previewAnnualBudgets(): Promise<BudgetPreview> {
-  return call<BudgetPreview>('/api/annual-budgets/preview', {});
-}
-export function setAnnualBudget(row: BudgetRow): Promise<{ rows: BudgetRow[] }> {
-  return call('/api/annual-budgets/set', row);
-}
-export function applyAnnualBudgets(): Promise<BudgetPreview & { sheetsWritten: string[] }> {
-  return call('/api/annual-budgets/apply', {});
 }
 
 /** One schedule of the model's carbon library (`RAGNAROK_CarbonSchedules`). */

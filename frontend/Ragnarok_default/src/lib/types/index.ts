@@ -1,5 +1,5 @@
 
-import type { FuelCostsResult } from 'lib/api/fuelCosts';
+import type { FuelCostsResult } from 'features/modules/fuel_costs/api';
 // ── Sheet name types ──────────────────────────────────────────────────────────
 
 export type SheetName = string;

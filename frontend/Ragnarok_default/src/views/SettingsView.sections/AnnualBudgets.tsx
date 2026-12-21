@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   applyAnnualBudgets, previewAnnualBudgets, setAnnualBudget,
   type BudgetPreview, type BudgetRow,
-} from 'lib/api/policyModules';
+} from 'features/modules/annual_budgets/api';
 
 const TARGETS: { component: string; attribute: string; label: string }[] = [
   { component: 'generators', attribute: 'e_sum_max', label: 'Generator energy cap (e_sum_max, MWh per year)' },

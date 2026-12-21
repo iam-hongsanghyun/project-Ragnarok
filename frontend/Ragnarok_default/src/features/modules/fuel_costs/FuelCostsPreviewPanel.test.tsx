@@ -3,11 +3,11 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { previewFuelCosts, type FuelCostsPreview } from 'lib/api/fuelCosts';
+import { previewFuelCosts, type FuelCostsPreview } from 'features/modules/fuel_costs/api';
 import { FuelCostsPreviewPanel } from './FuelCostsPreviewPanel';
-import { button, click, mount, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/fuelCosts');
+jest.mock('features/modules/fuel_costs/api');
 const mockPreview = jest.mocked(previewFuelCosts);
 
 let mounted: Mounted | null = null;

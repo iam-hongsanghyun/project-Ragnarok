@@ -7,7 +7,7 @@
  */
 import React, { useState } from 'react';
 import type { CarbonPriceScheduleEntry, StochasticConfig } from 'lib/types';
-import { previewFuelCosts, type FuelCostsPreview } from 'lib/api/fuelCosts';
+import { previewFuelCosts, type FuelCostsPreview } from 'features/modules/fuel_costs/api';
 
 export interface FuelCostsPreviewPanelProps {
   carbonPrice: number;

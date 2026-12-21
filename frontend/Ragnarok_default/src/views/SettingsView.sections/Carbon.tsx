@@ -10,12 +10,12 @@ import { usePersistedSet } from '../../shared/hooks/usePersistedSet';
 import React, { useRef, useState } from 'react';
 import { CarbonPriceScheduleEntry, CarbonScheduleProfile, StochasticConfig } from 'lib/types';
 import { SETTINGS_CONFIG } from 'lib/constants';
-import { CarbonScheduleChart } from 'features/carbon/CarbonScheduleChart';
-import { CarbonScenarioPicker } from 'features/carbon/CarbonScenarioPicker';
+import { CarbonScheduleChart } from 'features/modules/carbon_pricing/CarbonScheduleChart';
+import { CarbonScenarioPicker } from 'features/modules/carbon_pricing/CarbonScenarioPicker';
 import { cloneSchedule, createCarbonProfileId } from 'lib/results/carbonLibrary';
 import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
-import { CarbonPreviewPanel } from 'features/carbon/CarbonPreviewPanel';
-import { FuelCostsPreviewPanel } from 'features/fuelCosts/FuelCostsPreviewPanel';
+import { CarbonPreviewPanel } from 'features/modules/carbon_pricing/CarbonPreviewPanel';
+import { FuelCostsPreviewPanel } from 'features/modules/fuel_costs/FuelCostsPreviewPanel';
 
 export interface CarbonSectionProps {
   carbonPrice: number;

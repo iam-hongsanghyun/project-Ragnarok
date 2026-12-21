@@ -9,7 +9,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import type { EvFleetConfig, EvFleetSpec, WorkbookModel } from 'lib/types';
-import { applyEvFleets, getEvFleetDefaults, previewEvFleets, type EvFleetDefaults, type EvFleetPreview } from 'lib/api/evFleet';
+import { applyEvFleets, getEvFleetDefaults, previewEvFleets, type EvFleetDefaults, type EvFleetPreview } from 'features/modules/ev_fleet/api';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 
 export interface EvFleetsSectionProps {

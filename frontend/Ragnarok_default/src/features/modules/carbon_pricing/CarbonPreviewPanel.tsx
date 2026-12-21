@@ -14,8 +14,8 @@ import {
   previewCarbonPrice,
   type CarbonPreview,
   type ServerCarbonSchedule,
-} from 'lib/api/policyModules';
-import { useAsync } from '../../shared/hooks/useAsync';
+} from 'features/modules/carbon_pricing/api';
+import { useAsync } from 'shared/hooks/useAsync';
 
 export interface CarbonPreviewPanelProps {
   carbonPrice: number;

@@ -3,11 +3,11 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { getServerCarbonSchedules, previewCarbonPrice } from 'lib/api/policyModules';
+import { getServerCarbonSchedules, previewCarbonPrice } from 'features/modules/carbon_pricing/api';
 import { CarbonPreviewPanel } from './CarbonPreviewPanel';
-import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, setValue, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/policyModules');
+jest.mock('features/modules/carbon_pricing/api');
 const mockSchedules = jest.mocked(getServerCarbonSchedules);
 const mockPreview = jest.mocked(previewCarbonPrice);
 
