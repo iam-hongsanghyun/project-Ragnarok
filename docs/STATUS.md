@@ -41,6 +41,8 @@ M 모듈 정리 → R 예비력 마무리 (2.2) → F 유연성 → G 업그레�
 | M4 | 화면 코드를 같은 이름으로 맞춤 | 빌드와 화면 테스트 |
 | M5 | 지도 밖 파일이 있으면 실패하는 테스트, 문서 갱신 | 일부러 어긋나게 두면 실패 |
 
+준비 단계(0.1~0.4)는 2026-12-22 완료: 경로 기준 `backend/paths.py`, 묶음 폴더의 훅 찾기, 옛 파일 31개 삭제, API·MCP 이름 감시 테스트.
+
 M2~M4는 한 번에 세션 하나만.
 
 옮긴 뒤에도 남길 옛 경로는 두 개: `backend/app/run_store.py` (예제 플러그인)와 `backend/app/sqlite_store.py` (`oep` 저장소의 `ragnarok_writer.py`가 `build_file`을 씀). `oep`는 PyPSA 없이 `backend.pypsa.pypsa_schema`와 `backend.pypsa.network.cost_basis`를 가짜 모듈로 바꿔 넣고 부르므로, 2.10에서 이 방식 그대로 불러지는지 확인함.
