@@ -758,7 +758,7 @@ how the chain behaves.
 | One run only | `options.chainConfig` *(new)* replaces the project's chain for that submit, as `options.controlSwitches` does |
 | `RAGNAROK_RunSettings` | two rows, `chain` (true/false) and `chainName`. The structure itself travels in `RAGNAROK_AppState` |
 
-This is how the Control Panel module works today (`ragnarok:control-panel:rules`, `backend/app/control_panel/`), and the
+This is how the Control Panel module works today (`ragnarok:control-panel:rules`, `backend/app/modules/control_panel/`), and the
 chain module copies that pattern.
 
 ### 3.4 Running one stage again
