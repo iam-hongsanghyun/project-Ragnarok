@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.adequacy.outage_mc import _is_variable_renewable
+from backend.app.studies.adequacy.outage_mc import _is_variable_renewable
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import pasa
 from backend.pypsa.chain.paths import Settings

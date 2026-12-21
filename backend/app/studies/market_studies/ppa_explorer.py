@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.app.market_studies.ppa import build_ppa
+from backend.app.studies.market_studies.ppa import build_ppa
 
 
 def _peak_block(

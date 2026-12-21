@@ -253,7 +253,7 @@ def test_piecewise_totals_are_statistics_opex_and_capex() -> None:
 def test_congestion_rent_equals_statistics_revenue_under_uneven_weights() -> None:
     import pypsa
 
-    from backend.app.market_studies.lmp_decomposition import build_lmp_decomposition
+    from backend.app.studies.market_studies.lmp_decomposition import build_lmp_decomposition
 
     n = pypsa.Network()
     n.set_snapshots(pd.date_range("2030-01-01", periods=3, freq="h"))

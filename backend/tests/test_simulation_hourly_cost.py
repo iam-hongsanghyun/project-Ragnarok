@@ -19,8 +19,8 @@ import pytest
 
 from backend.app import carbon_pricing as cp
 from backend.app import fuel_costs as fc
-from backend.app.market_studies.simulation import run_market_simulation
-from backend.app.market_studies.strategic import build_strategic_bidding
+from backend.app.studies.market_studies.simulation import run_market_simulation
+from backend.app.studies.market_studies.strategic import build_strategic_bidding
 from backend.pypsa.results import run_pypsa
 
 GAS = [60.0, 20.0]

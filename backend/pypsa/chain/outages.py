@@ -12,7 +12,7 @@ r"""Forced outages drawn as events, and the runs that obey them: the sheet ``RAG
 A run obeys the rows of one sample, named by its option ``outageSample``; without that option the sheet does nothing.
 
 Algorithm:
-    Per step, with the chain of :mod:`backend.app.adequacy.outage_mc`:
+    Per step, with the chain of :mod:`backend.app.studies.adequacy.outage_mc`:
 
     $$ p^{rep} = \min(1, w_t/\tau), \qquad p^{fail} = p^{rep}\,\frac{f}{1-f} $$
     ASCII: p_rep = min(1, dt/MTTR); p_fail = p_rep * f/(1-f); both scaled down together when p_fail > 1.

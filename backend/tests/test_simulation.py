@@ -9,7 +9,7 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.app.market_studies.simulation import (
+from backend.app.studies.market_studies.simulation import (
     _storage_schedule,
     run_market_simulation,
 )

@@ -1,4 +1,4 @@
-"""Tests for perspective-based reports (backend/app/reporting.py + router).
+"""Tests for perspective-based reports (backend/app/studies/reporting/ + router).
 
 Pins the reporting invariants: every figure in a report document traces
 verbatim to the stored run analytics (selection, never recomputation beyond
@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import reporting, run_store
+from backend.app import run_store
+from backend.app.studies import reporting
 
 
 @pytest.fixture()

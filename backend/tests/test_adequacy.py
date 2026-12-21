@@ -6,7 +6,7 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.app.adequacy.adequacy import (
+from backend.app.studies.adequacy.adequacy import (
     build_adequacy,
     compute_adequacy,
     ensemble_stats,
@@ -207,7 +207,7 @@ def test_adequacy_and_simulation_survive_pathway_snapshots() -> None:
 def test_the_default_adequacy_readout_can_be_switched_off() -> None:
     """options.adequacyReadout = false skips the LOLE / EENS readout (a study that excludes adequacy indices)."""
     from backend.app import module_hooks as mh
-    from backend.app.adequacy.hooks import _adequacy
+    from backend.app.studies.adequacy.hooks import _adequacy
 
     on = _adequacy(mh.RunContext(network=_tight_network(False), options={}))
     off = _adequacy(mh.RunContext(network=_tight_network(False), options={"adequacyReadout": False}))

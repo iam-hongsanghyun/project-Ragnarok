@@ -41,7 +41,7 @@ import numpy as np
 import pypsa
 from backend.app import carbon_pricing, limits
 
-from backend.app.adequacy.adequacy import electricity_buses, store_link_pairs
+from backend.app.studies.adequacy.adequacy import electricity_buses, store_link_pairs
 from pypsa.costs import annuity as _pypsa_annuity
 
 from backend.pypsa.results.market import HOURS_PER_YEAR, process_assets

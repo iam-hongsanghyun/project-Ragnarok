@@ -120,8 +120,8 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.adequacy.adequacy import compute_adequacy
-from backend.app.adequacy.outage_mc import _distribution, _eue_histogram
+from backend.app.studies.adequacy.adequacy import compute_adequacy
+from backend.app.studies.adequacy.outage_mc import _distribution, _eue_histogram
 
 _log = logging.getLogger("pypsa.solver")
 

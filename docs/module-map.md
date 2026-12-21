@@ -171,7 +171,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `project_template.py` | Small template project | `model/project_file/template.py` |
 | `project_workbook.py` | Reads and writes the project Excel file | `model/project_file/workbook.py` |
 | `pypsa_schema_builder.py` | Builds the component schema from PyPSA | `backend/pypsa/pypsa_schema_builder.py`: about PyPSA only, and the engine already imports it |
-| `reporting.py` | Report documents | `studies/reporting/` |
+| `reporting.py` | Report documents | `studies/reporting/__init__.py` (the code stays one file, like `procurement`) |
 | `reserves/` | Operating reserves | `modules/reserves/` |
 | `result_mappers.py` | Reads other tools' result layouts | `model/project_file/` |
 | `results_derived.py` | KPIs, comparison, asset tables | `studies/results/derived.py` |

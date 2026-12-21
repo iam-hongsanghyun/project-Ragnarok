@@ -157,7 +157,7 @@ def test_result_rows_of_a_study(client: TestClient) -> None:
 
 
 def test_worst_periods_are_all_listed_unless_limited() -> None:
-    from backend.app.adequacy.adequacy import build_adequacy
+    from backend.app.studies.adequacy.adequacy import build_adequacy
 
     n = pypsa.Network()
     n._objective = 0.0  # counts as solved
@@ -173,7 +173,7 @@ def test_worst_periods_are_all_listed_unless_limited() -> None:
 
 
 def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> None:
-    from backend.app.company.finance import (
+    from backend.app.studies.company.finance import (
         _DEFAULT_LIFETIME,
         _crf,
         _irr,

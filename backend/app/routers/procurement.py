@@ -1,7 +1,7 @@
 """``/api/procurement/*`` — power procurement portfolio optimizer (PP2).
 
 A stateless endpoint over the CVaR-constrained instrument-mix optimizer
-(:mod:`backend.app.procurement`). The browser posts the price series it already
+(:mod:`backend.app.studies.procurement`). The browser posts the price series it already
 holds (a completed run's system price, or an imported market-price series), a
 contract volume, and a menu of hedging instruments; the server bootstraps price
 scenarios and returns the optimal mix plus the cost-vs-risk efficient frontier.
@@ -18,7 +18,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ..procurement import generate_scenarios, optimize_portfolio
+from ..studies.procurement import generate_scenarios, optimize_portfolio
 
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 

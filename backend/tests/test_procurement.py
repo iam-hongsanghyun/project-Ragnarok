@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from backend.app.procurement import (
+from backend.app.studies.procurement import (
     empirical_cvar,
     generate_scenarios,
     optimize_portfolio,

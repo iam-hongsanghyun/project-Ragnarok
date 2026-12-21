@@ -17,9 +17,9 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.app.company.asset_swap import _emissions
-from backend.app.company.company import build_company_breakdown
-from backend.app.company.company_statement import build_company_statement
+from backend.app.studies.company.asset_swap import _emissions
+from backend.app.studies.company.company import build_company_breakdown
+from backend.app.studies.company.company_statement import build_company_statement
 from backend.pypsa.results.expansion import build_expansion_results
 from backend.pypsa.results.market import build_generator_economics
 from backend.pypsa.results.summaries import _pathway_period_summaries

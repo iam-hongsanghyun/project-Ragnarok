@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.company.finance import build_company_finance
+from backend.app.studies.company.finance import build_company_finance
 from backend.pypsa.results.market import build_generator_economics
 
 RTOL = 1e-9

@@ -15,7 +15,7 @@ import pytest
 
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
-from backend.app.market_studies.lmp_decomposition import build_lmp_decomposition
+from backend.app.studies.market_studies.lmp_decomposition import build_lmp_decomposition
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

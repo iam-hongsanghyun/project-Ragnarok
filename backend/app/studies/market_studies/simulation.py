@@ -610,7 +610,7 @@ def run_market_sim_study(
     strategic_cfg = config.get("strategic") or {}
     strategic = None
     if bool(strategic_cfg.get("enabled")) and model is not None:
-        from backend.app.market_studies.strategic import build_strategic_bidding
+        from backend.app.studies.market_studies.strategic import build_strategic_bidding
 
         strategic = build_strategic_bidding(
             network, model,

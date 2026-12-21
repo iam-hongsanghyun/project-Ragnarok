@@ -107,7 +107,7 @@ backend/
     log_capture.py       In-process log capture (Analytics → Log tab)
     startup_status.py    Startup progress reporting (GET /api/status)
     tab_modules.py       Third-party TAB-MODULE store (a whole tab; see docs/module.md)
-    reporting.py         Perspective-based report documents assembled from stored runs
+    studies/reporting/   Perspective-based report documents assembled from stored runs
     routers/
       session.py         /api/session/* — server-side working model (source of truth)
       plugins.py         /api/plugins/* — backend-plugin lifecycle + hooks
@@ -608,7 +608,7 @@ maintainable unit) and `_check_phase_shift_bounds` (`phase_shift_min <= phase_sh
 Results: `generators_t.maintenance` and `maintenance_start` are extracted by
 `full_outputs.py`; the analytics maintenance card reads them. `transformers-phase_shift_opt`
 holds the optimised angle, shown by the phase-shifter card. Adequacy uses `maintenance_pu`
-(`backend/app/adequacy/adequacy.py`). The power-flow study ignores the optimised angles and warns when a
+(`backend/app/studies/adequacy/adequacy.py`). The power-flow study ignores the optimised angles and warns when a
 phase-shifting transformer is present (`results/power_flow.py`).
 
 Force-LP is PyPSA's `linearized_unit_commitment` and does not relax `maintainable` (PyPSA has no switch for it), so a Force-LP run with a maintainable
@@ -938,12 +938,12 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
 | `p2x/rfnbo.py`, `plants/cofiring.py`, `plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
 | `fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
-| `emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results_derived` and `run_statistics` call these |
-| `market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
-| `company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
-| `adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
+| `emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `studies/results/derived.py` and `run_statistics` call these |
+| `studies/market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
+| `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
+| `studies/adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
-| `procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
+| `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
 | `demand/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
 | `forge_clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |
 
@@ -1895,9 +1895,9 @@ setting in the refusal or in the note.
 | Setting | Place | Over the limit |
 |---|---|---|
 | `limitSitingCandidates` | `POST /api/siting/scan` `gridPoints` | samples this many sites, note in `preview.notes` |
-| `limitEssSteps` | `company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
-| `limitBidSteps` | `market_studies/optimal_bid.py` | sweeps this many markups, note in `optimalBid.notes` |
-| `limitFinanceYears` | `company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
+| `limitEssSteps` | `studies/company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
+| `limitBidSteps` | `studies/market_studies/optimal_bid.py` | sweeps this many markups, note in `optimalBid.notes` |
+| `limitFinanceYears` | `studies/company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
 | `limitCompareRuns` | `GET /api/results/compare` | 400 |
 | `limitDemandYears` | `GET /api/demand-db/slice` | 400 |
 | `limitDatasetSites` | `POST /api/screening/validate`, `/datasets` | not valid / 422 |
@@ -1910,7 +1910,7 @@ setting in the refusal or in the note.
 | `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
 | `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |
 | `limitUploadMb` | screening dataset, plugin zip, plugin data file, module zip | 413 |
-| `limitRunFileMb` | stored-run cards that load the whole run (`results_derived._bundle`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
+| `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `studies/results/derived.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
 | `limitJournalEntries`, `limitJournalMb` | `journal.py` after each edit | the oldest entries, or their undo copies, are removed; `notes` of `GET /api/session/journal`. Blank keeps everything, so the undo copies grow on disk |
 | `limitUndoSteps` | the screen's Undo button | the oldest steps are forgotten |
 
