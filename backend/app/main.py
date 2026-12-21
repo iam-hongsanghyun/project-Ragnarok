@@ -1367,9 +1367,9 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     """Back-brief + trap findings, read from the model. Changes nothing.
 
     Answers "did I build what I meant?" from the workbook rather than from anyone's
-    account of it — see :mod:`backend.app.model_check.checks`.
+    account of it — see :mod:`backend.app.model.model_check.checks`.
     """
-    from backend.app.model_check.checks import check_model
+    from backend.app.model.model_check.checks import check_model
 
     # The resolved payload, not the payload itself: check_model reads the workbook's sheets.
     model = _resolve_payload_model(payload).model

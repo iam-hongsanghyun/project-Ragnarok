@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.model_check.checks import check_model
+from backend.app.model.model_check.checks import check_model
 
 
 def _codes(result: dict[str, Any]) -> set[str]:

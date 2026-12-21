@@ -871,7 +871,7 @@ def test_module_11_commitment_run_warns_that_its_prices_are_not_prices(tmp_path:
 
 def test_module_11_p_min_pu_without_commitment_is_flagged(tmp_path: Path) -> None:
     """The trap the module ends on: clearing the flag welds the unit on at 40 MW."""
-    from backend.app.model_check.checks import check_model
+    from backend.app.model.model_check.checks import check_model
 
     model = _m11(tmp_path)
     _coal(model).pop("committable")

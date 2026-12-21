@@ -942,7 +942,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `studies/market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
 | `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
 | `studies/adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
-| `model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
+| `model/model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
 | `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
 | `model/demand_forecast/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
 | `model/forge/clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |

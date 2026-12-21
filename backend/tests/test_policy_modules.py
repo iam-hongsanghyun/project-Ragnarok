@@ -15,7 +15,7 @@ import pytest
 
 from backend.app.modules import annual_budgets as ab
 from backend.app.modules import carbon_pricing as cp
-from backend.app.model_check.checks import check_model
+from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_network, build_stored_network
 from backend.pypsa.network import cost_basis as cb
 from backend.pypsa.results import run_pypsa

@@ -100,7 +100,7 @@ Each drops unset fields and passes any other PyPSA attribute via `extra`. They'r
 | `get_analytics(run)` | `GET /api/runs/{name}/analytics` (summary, carrier mix, cost, emissions, adequacy…) |
 | `get_derived(run, metric)` | `GET /api/runs/{name}/derived/{metric}` |
 | `run_plugin_analysis(id, config, runs)` | `POST /api/plugins/{id}/analyze` (X6 multi-run comparison) |
-| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/app/model_check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
+| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/app/model/model_check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
 
 ### 2.6 The rest of the GUI's reach
 Everything else a person can do from the web UI. Read tools run freely; writes

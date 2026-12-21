@@ -13,7 +13,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.model.forge import helpers as fh
-from backend.app.model_check.checks import check_model
+from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_components, build_network
 from backend.pypsa.network.placeholders import find_placeholders, is_placeholder
 
