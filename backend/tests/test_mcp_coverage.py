@@ -8,7 +8,7 @@ Four maps, each failing when a feature is added without a way for an agent to re
    tools through a recording transport.
 2. **Run options.** Every key registered in ``run_options_reference`` is served by ``describe_run_options`` (the tool reads
    ``GET /api/run-options``): the index lists its top-level key and a key lookup returns every field.
-3. **Modules.** Every ``backend/app/<module>/hooks.py`` is in ``MODULES`` with the tools that write its inputs and read its
+3. **Modules.** Every ``backend/app/<module>/hooks.py`` (or ``backend/app/<group>/<module>/hooks.py``) is in ``MODULES`` with the tools that write its inputs and read its
    preview / results; every study hook's payload key is in ``tools_studies.STUDIES``.
 4. **Server-side input checks of the fuel-costs write tools** live in ``test_fuel_costs_edit.py``.
 
@@ -234,8 +234,12 @@ def test_describe_run_options_tool_serves_the_reference() -> None:
 
 # ── 3. modules and studies ─────────────────────────────────────────────────────────────────────────
 def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
-    packages = {p.parent.name for p in _APP.glob("*/hooks.py")}
-    assert packages == set(MODULES), f"MODULES out of step with backend/app/*/hooks.py: missing {sorted(packages - set(MODULES))}, stale {sorted(set(MODULES) - packages)}"
+    # a module is <feature>/hooks.py or <group>/<feature>/hooks.py; MODULES is keyed by the feature folder name
+    hook_files = [*_APP.glob("*/hooks.py"), *_APP.glob("*/*/hooks.py")]
+    features = [p.parent.name for p in hook_files]
+    assert len(features) == len(set(features)), f"two modules share a feature folder name: {sorted(features)}"
+    packages = set(features)
+    assert packages == set(MODULES), f"MODULES out of step with backend/app/[<group>/]<feature>/hooks.py: missing {sorted(packages - set(MODULES))}, stale {sorted(set(MODULES) - packages)}"
     names = _tool_names()
     for module, tools in MODULES.items():
         assert tools["inputs"] and tools["reads"], module
