@@ -7,9 +7,10 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import change_events, events_bus, journal, model_store
+from backend.app.core.events import change_events, events_bus
+from backend.app import journal, model_store
 from backend.app import session_store as ss
-from backend.app.actor_context import ActorContextMiddleware
+from backend.app.core.events.actor_context import ActorContextMiddleware
 
 
 @pytest.fixture()

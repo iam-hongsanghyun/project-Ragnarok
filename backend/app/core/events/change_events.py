@@ -7,7 +7,7 @@ browser showed it only after a reload.
 
 :class:`ChangeEventsMiddleware` closes that gap in one place instead of in every endpoint: after any
 successful ``POST`` / ``PUT`` / ``PATCH`` / ``DELETE`` under ``/api/``, it publishes ``server.changed`` to
-every open session channel (:func:`backend.app.events_bus.publish_all`)::
+every open session channel (:func:`backend.app.core.events.events_bus.publish_all`)::
 
     {"area": "modules", "path": "/api/modules/install-path", "method": "POST", "actor": "mcp"}
 

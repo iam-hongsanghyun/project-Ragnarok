@@ -12,7 +12,7 @@ touching the ~15 call sites. Each successful mutation:
 3. publishes a ``session.version`` event so the GUI repaints live.
 
 Entries carry the actor (``user`` / ``mcp`` / ``agent``) and originating
-endpoint from :mod:`backend.app.actor_context`; multiple writes by one HTTP
+endpoint from :mod:`backend.app.core.events.actor_context`; multiple writes by one HTTP
 request share a ``requestId`` so the timeline can group them.
 
 Undo strategies (per entry ``kind``):
@@ -48,7 +48,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import actor_context, events_bus, limits, model_store
+from .core.events import actor_context, events_bus
+from . import limits, model_store
 from backend.app.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.journal")

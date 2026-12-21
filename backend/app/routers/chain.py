@@ -26,7 +26,8 @@ from pydantic import BaseModel
 from ...pypsa import maintenance_schedule
 from ...pypsa.chain import outages as outage_samples
 from ...pypsa.chain import paths, periods
-from .. import events_bus, model_store, run_settings
+from ..core.events import events_bus
+from .. import model_store, run_settings
 from ..run.store import run_store
 from ..run.chain import (
     capacities,

@@ -61,7 +61,7 @@ def of_run(options: dict[str, Any] | None, key: str) -> int | None:
 
 def of_request(key: str) -> int | None:
     """The limit of the session the running request names (``X-Ragnarok-Session``), for a route that takes no session."""
-    from . import actor_context
+    from .core.events import actor_context
 
     return of_session(actor_context.current().session_id or "default", key)
 

@@ -4,14 +4,14 @@ One EventSource per browser tab replaces model-state polling: the journal
 publishes ``session.version`` on every mutation (any actor), and the embedded
 agent will publish its chat/tool/approval events on the same channel. Replay
 after reconnect via the standard ``Last-Event-ID`` header (or ``lastEventId``
-query param for manual clients). See :mod:`backend.app.events_bus`.
+query param for manual clients). See :mod:`backend.app.core.events.events_bus`.
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, Header, Query
 from fastapi.responses import StreamingResponse
 
-from .. import events_bus
+from ..core.events import events_bus
 
 router = APIRouter(tags=["events"])
 

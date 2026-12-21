@@ -909,8 +909,8 @@ app.add_middleware(
 # session.version event (see backend/app/journal.py). Order matters: wrap
 # before any request can reach a mutating endpoint.
 from . import journal as _journal  # noqa: E402
-from .actor_context import ActorContextMiddleware  # noqa: E402
-from .change_events import ChangeEventsMiddleware  # noqa: E402
+from .core.events.actor_context import ActorContextMiddleware  # noqa: E402
+from .core.events.change_events import ChangeEventsMiddleware  # noqa: E402
 
 # Inside the actor middleware (added first = inner), so it can read who made the change.
 app.add_middleware(ChangeEventsMiddleware)

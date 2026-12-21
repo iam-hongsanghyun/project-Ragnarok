@@ -246,7 +246,7 @@ def put_app_state(payload: AppStatePayload) -> dict:
     if state is None:
         raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
     if payload.source != "browser":
-        from .. import events_bus
+        from ..core.events import events_bus
 
         events_bus.publish(payload.sessionId, "session.appState", {"keys": sorted(payload.state)})
     return {"state": state}
@@ -283,7 +283,8 @@ def get_run_settings(session_id: str = Query("default", alias="session_id")) -> 
 @router.put("/run-settings")
 def put_run_settings(payload: RunSettingsPayload) -> dict:
     """Write run settings into the project (validated; 400 names the valid input) and tell open browsers."""
-    from .. import events_bus, run_settings
+    from ..core.events import events_bus
+    from .. import run_settings
 
     state, labels, step, name = _run_settings_context(payload.sessionId)
     new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None)

@@ -1051,7 +1051,7 @@ Live, without a reload: the model and data (`session.version` from the journal),
 the project's settings (`session.appState`) and everything else an agent can
 change — tab modules, plugins, runs and the queue — through `server.changed`,
 which the backend publishes after every successful write
-(`backend/app/change_events.py`). A change in a session the tab is not showing
+(`backend/app/core/events/change_events.py`). A change in a session the tab is not showing
 raises a notice naming it.
 
 Connecting writes the tab's view settings (open section, panel sizes) into that

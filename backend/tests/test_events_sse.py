@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from backend.app import events_bus
+from backend.app.core.events import events_bus
 
 
 @pytest.fixture(autouse=True)
