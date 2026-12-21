@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from backend.app import model_store, session_store, sqlite_store
+from backend.app.core.session import model_store, session_store, sqlite_store
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "data" / "examples"
 AUTHOR_SESSION = "__example_author__"

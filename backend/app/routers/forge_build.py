@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from ..model.forge import helpers as fh
 from ..model.workbook import fragment_merge
-from .. import model_store
+from ..core.session import model_store
 
 router = APIRouter(tags=["forge-build"])
 

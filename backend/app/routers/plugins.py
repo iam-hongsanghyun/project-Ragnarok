@@ -45,7 +45,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ..core.settings import limits
-from .. import model_store
+from ..core.session import model_store
 from ..core.extensions import plugins
 
 router = APIRouter(prefix="/api/plugins", tags=["plugins"])

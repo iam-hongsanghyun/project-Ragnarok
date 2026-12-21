@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from ...timeseries import series_index_col, shift_snapshot_year
+from ...core.session.timeseries import series_index_col, shift_snapshot_year
 
 HOURS_PER_YEAR = 8760.0
 

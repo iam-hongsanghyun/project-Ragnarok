@@ -852,7 +852,7 @@ solve (POST /api/queue)
 **The trust boundary, stated plainly.** Everything in the Containment column is
 *behavioral* containment (what the framework persists, how errors surface). It
 is not a sandbox. A backend plugin runs as full Python inside the backend
-process: nothing stops it from importing `backend.app.model_store` and writing
+process: nothing stops it from importing `backend.app.core.session.model_store` and writing
 the session directly, blocking a worker thread forever, or exhausting memory —
 the containment above keeps *honest* plugins from corrupting state by accident,
 not hostile ones from doing harm. Likewise a frontend plugin is JavaScript
@@ -1119,7 +1119,7 @@ deployment needs.
 
 - **Backend owns the model — one SQLite file per project.** The working model
   is a server-side *session* stored as
-  `backend/data/session/<session_id>/project.db` (`backend/app/sqlite_store.py`,
+  `backend/data/session/<session_id>/project.db` (`backend/app/core/session/sqlite_store.py`,
   selected by `RAGNAROK_STORE`, default `sqlite`; copying the file = sharing the
   project). The frontend imports a model once (`POST /api/session/model`) and
   thereafter everything is a SQL query: a page of rows (`GET …/sheet/{name}`,

@@ -28,7 +28,7 @@ place on first read (:func:`_upgrade_layout`). Shared helpers (id/sheet guards,
 sheet classification, snapshot parsing, op application, config defaults) are
 reused from :mod:`session_store` so the two stores stay in lock-step.
 
-Selected via ``RAGNAROK_STORE=sqlite`` (see :func:`backend.app.model_store.active`).
+Selected via ``RAGNAROK_STORE=sqlite`` (see :func:`backend.app.core.session.model_store.active`).
 """
 from __future__ import annotations
 
@@ -46,8 +46,8 @@ from typing import Any, Iterator
 
 import pandas as pd
 
-from .core.settings import app_state as app_state_mod
-from .core.settings import run_settings as run_settings_mod
+from ..settings import app_state as app_state_mod
+from ..settings import run_settings as run_settings_mod
 from . import session_store as ss
 from . import timeseries
 
@@ -128,7 +128,7 @@ def section_of(name: str) -> str:
     ``ragnarok`` (a ``RAGNAROK_*`` app or module sheet) or ``other``."""
     if name.startswith("RAGNAROK_"):
         return "ragnarok"
-    from ..pypsa import pypsa_schema as ps
+    from ....pypsa import pypsa_schema as ps
 
     base = name.split("-", 1)[0]
     if name in ("snapshots", "network") or base in ps.component_sheets() or base in ps.non_component_sheets():
@@ -529,7 +529,7 @@ def _ingest_cost_basis(
 
     ``report`` is the migration report dict when something was converted or flagged, else ``None``.
     """
-    from ..pypsa.network import cost_basis as cb
+    from ....pypsa.network import cost_basis as cb
 
     version = cb.schema_version(model)
     if version is not None and version >= cb.CURRENT_SCHEMA_VERSION:
@@ -597,7 +597,7 @@ def _ensure_cost_basis(session_id: str) -> None:
     place, the report is stored in ``_kv`` (shown to the user once; see :func:`get_cost_basis_migration`)
     and one journal entry (with an undo snapshot) records it.
     """
-    from ..pypsa.network import cost_basis as cb
+    from ....pypsa.network import cost_basis as cb
 
     db = _db_path(session_id)
     if not db.exists():
@@ -615,7 +615,7 @@ def _ensure_cost_basis(session_id: str) -> None:
                 current = cb.schema_version(_read_one_sheet(conn, meta, cb.SCHEMA_SHEET))
             if current is not None and current >= cb.CURRENT_SCHEMA_VERSION:
                 return
-        from .core.journal import journal
+        from ..journal import journal
 
         with journal.migration_scope(session_id, "migrate the model to the current schema (PyPSA cost basis, annual budgets)") as scope:
             with _connect(session_id) as conn:

@@ -27,7 +27,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import model_store
+from ..core.session import model_store
 from ..run.scenarios import presets as sp
 
 router = APIRouter(prefix="/api/scenarios", tags=["scenarios"])

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException, UploadFile
 
-from backend.app import model_store, session_store
+from backend.app.core.session import model_store, session_store
 from backend.app.core.extensions import plugins
 from backend.app.routers import plugins as plugins_router
 

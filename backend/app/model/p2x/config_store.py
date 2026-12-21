@@ -42,7 +42,7 @@ def get_rfnbo_config(session_id: str) -> dict[str, Any] | None:
 
     They live in the project's app state; a per-session file written by an older build is read once and moved there.
     """
-    from backend.app import model_store
+    from backend.app.core.session import model_store
 
     state = model_store.get_app_state(session_id) if _SAFE.match(session_id or "") else None
     raw = (state or {}).get(APP_STATE_KEY)
@@ -66,7 +66,7 @@ def get_rfnbo_config(session_id: str) -> dict[str, Any] | None:
 
 def set_rfnbo_config(session_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
     """Validate (``normalise_config``) and store the settings in the project; returns the normalised dict."""
-    from backend.app import model_store
+    from backend.app.core.session import model_store
 
     if not _SAFE.match(session_id or ""):
         raise ValueError(f"Unsafe session id {session_id!r}.")

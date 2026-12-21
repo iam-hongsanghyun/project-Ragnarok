@@ -16,7 +16,7 @@ from backend.paths import BACKEND_DIR
 
 from fastapi import APIRouter, HTTPException, Query
 
-from .. import model_store, session_store, sqlite_store
+from ..core.session import model_store, session_store, sqlite_store
 
 logger = logging.getLogger(__name__)
 

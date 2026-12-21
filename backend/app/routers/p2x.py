@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from backend.app.model.p2x import rfnbo
 from ..model.workbook import fragment_merge
-from .. import model_store
+from ..core.session import model_store
 from ..run.store import run_store
 from ..model.p2x import chains, config_store, technologies
 from ..model.p2x import results as p2x_results

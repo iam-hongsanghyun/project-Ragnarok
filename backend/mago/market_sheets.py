@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from backend.app import model_store
+from backend.app.core.session import model_store
 
 Sheets = dict[str, list[dict[str, Any]]]
 

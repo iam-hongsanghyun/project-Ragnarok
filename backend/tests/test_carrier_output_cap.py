@@ -12,7 +12,8 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app import model_store, module_hooks, session_store
+from backend.app.core.session import model_store, session_store
+from backend.app import module_hooks
 from backend.app.modules.constraints import carrier_output_cap as coc
 from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_network

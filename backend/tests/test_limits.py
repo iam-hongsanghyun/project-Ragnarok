@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.core.settings import limits, run_settings
-from backend.app import model_store, session_store
-from backend.app.models import RunPayload
+from backend.app.core.session import model_store, session_store
+from backend.app.core.session.payloads import RunPayload
 from backend.pypsa.results import run_pypsa
 
 SID = "default"

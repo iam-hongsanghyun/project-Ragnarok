@@ -27,7 +27,7 @@ from ...pypsa.network import time_units
 from ...pypsa.network.force_lp import relax_maintenance
 from ...pypsa.rolling import make_noncyclic
 from ...pypsa.utils.weightings import set_weightings_from_spacing
-from .. import model_store
+from ..core.session import model_store
 from ..modules import demand_response
 from ..run.options.reference import RunOption, register_options
 

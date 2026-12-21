@@ -28,7 +28,7 @@ from backend.app.modules.constraints import (
     investment_periods,
     period_budgets,
 )
-from backend.app.timeseries import MODULE_SERIES_SHEETS
+from backend.app.core.session.timeseries import MODULE_SERIES_SHEETS
 from backend.pypsa import network_ops
 from backend.pypsa.chain import handoff, periods
 from backend.pypsa.chain.paths import SHEET

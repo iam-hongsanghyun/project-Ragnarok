@@ -15,7 +15,7 @@ from backend.app.modules import annual_budgets
 from backend.app.modules import carbon_pricing
 from backend.app.modules.constraints import investment_periods, period_budgets
 from backend.app.modules.emissions.accounting import carrier_emission_factors
-from backend.app.timeseries import is_series_sheet_name
+from backend.app.core.session.timeseries import is_series_sheet_name
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import paths, periods
 from backend.pypsa.network import build_components

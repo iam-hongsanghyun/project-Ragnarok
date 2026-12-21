@@ -3,7 +3,7 @@
 The browser keeps its settings (Settings, each module's options, plugin configs, the live
 run controls, view state) as ``localStorage`` key -> string pairs. A project carries all of
 them, verbatim, in the ``_app_state`` table of its ``project.db`` (see
-:mod:`backend.app.sqlite_store`), so opening the project restores the app exactly as it was
+:mod:`backend.app.core.session.sqlite_store`), so opening the project restores the app exactly as it was
 saved. Which keys travel is decided by the browser (``lib/appState``): secrets, caches and
 per-user learning progress stay out.
 

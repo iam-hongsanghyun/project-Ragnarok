@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app import model_store, session_store, sqlite_store
+from backend.app.core.session import model_store, session_store, sqlite_store
 from backend.app.main import _network_to_model_json
 
 AUTHOR_SESSION = "__example_author__"

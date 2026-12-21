@@ -56,7 +56,8 @@ def _cap_model() -> dict[str, list[dict[str, Any]]]:
 def client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from backend.app import main, session_store
+    from backend.app import main
+    from backend.app.core.session import session_store
     from backend.app.run.store import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")

@@ -426,7 +426,7 @@ def get_run_metrics(
 
 def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], list[dict[str, Any]], str]:
     """``(columns, rows, index_col)`` of one stored output sheet, one period when given."""
-    from .. import timeseries
+    from ..core.session import timeseries
 
     found = run_store.run_series_sheets(name, lambda s: s == sheet)  # that sheet alone, not the whole run
     if found is None:

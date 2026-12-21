@@ -25,7 +25,7 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from ..model.master import derive as model_derive
-from .. import model_store
+from ..core.session import model_store
 
 router = APIRouter(prefix="/api/session/master", tags=["master"])
 

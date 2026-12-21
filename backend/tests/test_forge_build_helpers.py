@@ -182,7 +182,7 @@ def test_revert_without_baseline_is_noop() -> None:
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    from backend.app import session_store
+    from backend.app.core.session import session_store
     from backend.app.main import app
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")

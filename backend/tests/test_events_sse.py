@@ -64,7 +64,7 @@ def test_sse_frame_format() -> None:
 
 def test_mutation_via_api_lands_on_event_stream(tmp_path, monkeypatch) -> None:
     """PATCH through the REST API → journal → bus: the event is in the ring."""
-    from backend.app import session_store as ss
+    from backend.app.core.session import session_store as ss
     from backend.app.main import app
     from fastapi.testclient import TestClient
 

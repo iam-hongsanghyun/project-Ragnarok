@@ -27,7 +27,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..core.settings import limits
-from .. import model_store
+from ..core.session import model_store
 from ..run.store import run_store
 from ..core.settings.data_root import data_root
 from ..run.options.reference import RunOption, register_options

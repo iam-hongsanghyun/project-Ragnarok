@@ -161,7 +161,7 @@ backend/
 
 ### 2.1 Request/response models
 
-**`RunPayload`** (`backend/app/models.py`) — the body for every solve, validate,
+**`RunPayload`** (`backend/app/core/session/payloads.py`) — the body for every solve, validate,
 and export/import endpoint.
 
 | Field | Type | Description |

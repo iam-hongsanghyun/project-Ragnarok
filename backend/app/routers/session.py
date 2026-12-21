@@ -3,7 +3,7 @@
 The frontend imports a model once (``POST /api/session/model``) and thereafter
 fetches only what it shows: a page of static rows (``GET .../sheet/{name}``) or a
 windowed, downsampled time-series slice (``GET .../series/{name}``). This keeps
-the browser a thin terminal — see :mod:`backend.app.session_store` for the store
+the browser a thin terminal — see :mod:`backend.app.core.session.session_store` for the store
 itself.
 
 Endpoints::
@@ -29,8 +29,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import model_store
-from ..models import SessionModelPayload
+from ..core.session import model_store
+from ..core.session.payloads import SessionModelPayload
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 #: ``GET /api/sessions`` - the sessions on this server (the browser's session picker, MCP ``list_sessions``).
@@ -181,7 +181,7 @@ def merge_static(payload: SessionModelPayload) -> dict:
     # model rather than failing the client's sync. A model with no network components (a fresh
     # editor holds only config sheets such as scenarios) is nothing to seed: answer the
     # empty-session shape ``{}`` and create nothing, so "is anything loaded?" stays false.
-    from ..session_store import _COMPONENT_SHEETS
+    from ..core.session.session_store import _COMPONENT_SHEETS
 
     if not any(isinstance(payload.model.get(sheet), list) and payload.model[sheet] for sheet in _COMPONENT_SHEETS):
         return {}
@@ -381,7 +381,7 @@ def get_sheet_stats(
     thousands of rows. Backs the input-analysis KPIs.
     """
     from ..core.settings import limits
-    from ..analysis import column_statistics
+    from ..core.session.sheet_stats import column_statistics
 
     page = model_store.get_sheet_page(session_id, name, offset=0, limit=10_000_000)
     if page is None:
@@ -405,7 +405,7 @@ def derive_sheet_series(
     """Analyser chart-series derived server-side (X2) — duration curve, daily
     profile, or grouped aggregate — so the browser renders instead of crunching
     the whole (possibly 8760-row) sheet."""
-    from .. import analysis
+    from ..core.session import sheet_stats as analysis
 
     page = model_store.get_sheet_page(session_id, name, offset=0, limit=10_000_000)
     if page is None:
@@ -526,7 +526,7 @@ class SnapshotRetarget(BaseModel):
 @router.post("/snapshots/retarget")
 def retarget_snapshots(payload: SnapshotRetarget) -> dict:
     """Retarget the session's snapshot window and reindex all temporal sheets."""
-    from .. import timeseries  # local import: keeps the module's import graph light
+    from ..core.session import timeseries  # local import: keeps the module's import graph light
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:
@@ -654,7 +654,7 @@ def ev_demand_snapshots(payload: EvDemand) -> dict:
 def driver_forecast_snapshots(payload: DriverForecast) -> dict:
     """Driver-based demand forecast (I3) — evolve the demand SHAPE, not just level."""
     from ..model.demand_forecast import drivers as demand_drivers
-    from .. import timeseries
+    from ..core.session import timeseries
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:
@@ -706,7 +706,7 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
 @router.post("/snapshots/forecast")
 def forecast_snapshots(payload: SnapshotForecast) -> dict:
     """Project the session's series to ``toYear`` with demand growth (T1(b))."""
-    from .. import timeseries
+    from ..core.session import timeseries
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:

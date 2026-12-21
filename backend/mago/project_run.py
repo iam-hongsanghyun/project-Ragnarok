@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.core.settings import app_state, run_settings
-from backend.app import sqlite_store
+from backend.app.core.session import sqlite_store
 from backend.app.run.store import run_store
 
 

@@ -12,7 +12,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import main, model_store
+from backend.app import main
+from backend.app.core.session import model_store
 from backend.app.run.scenarios import presets as sp
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]

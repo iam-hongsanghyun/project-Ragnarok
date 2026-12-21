@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app import session_store as legacy
-from backend.app import sqlite_store as sq
+from backend.app.core.session import session_store as legacy
+from backend.app.core.session import sqlite_store as sq
 
 
 def _model() -> dict:

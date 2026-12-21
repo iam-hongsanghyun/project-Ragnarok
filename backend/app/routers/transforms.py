@@ -30,7 +30,7 @@ from pypsa.clustering.spatial import (
 )
 import pandas.api.types  # noqa: F401  (ensures pd.api.types is importable)
 
-from .. import model_store
+from ..core.session import model_store
 from ..model.importers.databases.openmeteo_renewable.attach import (
     build_profile_rows,
     merge_profile_rows,

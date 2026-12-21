@@ -15,7 +15,8 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import main, model_store
+from backend.app import main
+from backend.app.core.session import model_store
 from backend.mcp import server, tools_runspec
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 

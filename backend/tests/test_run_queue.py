@@ -12,8 +12,9 @@ import os
 
 import pytest
 
-from backend.app import main, model_store, session_store
-from backend.app.models import RunPayload
+from backend.app import main
+from backend.app.core.session import model_store, session_store
+from backend.app.core.session.payloads import RunPayload
 
 
 @pytest.fixture(autouse=True)

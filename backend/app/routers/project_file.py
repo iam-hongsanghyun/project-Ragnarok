@@ -22,7 +22,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from .. import model_store, sqlite_store
+from ..core.session import model_store, sqlite_store
 
 logger = logging.getLogger(__name__)
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.analysis import (
+from backend.app.core.session.sheet_stats import (
     column_statistics,
     daily_profile,
     duration_curve,

@@ -142,7 +142,7 @@ def test_the_endpoint_checks_the_model_a_session_holds_and_an_inline_one() -> No
     on every call. Both ways a model reaches it are answered with the back-brief."""
     from fastapi.testclient import TestClient
 
-    from backend.app import model_store
+    from backend.app.core.session import model_store
     from backend.app.main import app
 
     c = TestClient(app)

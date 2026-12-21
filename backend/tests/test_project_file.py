@@ -10,8 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.core.settings import app_state
-from backend.app import model_store
-from backend.app import session_store as ss
+from backend.app.core.session import model_store
+from backend.app.core.session import session_store as ss
 
 
 def _model() -> dict:
@@ -84,7 +84,7 @@ def test_upload_refuses_a_non_project(client) -> None:
 
 def test_run_snapshot_carries_the_settings(client) -> None:
     from backend.app.main import _resolve_payload_model
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
 
     model_store.save_model("run", _model())
     model_store.set_app_state("run", _STATE)
@@ -107,7 +107,7 @@ def test_template_opens_and_runs_with_the_settings_it_states(client) -> None:
 
     from backend.app.model.project_file import workbook as project_workbook
     from backend.app.main import _resolve_payload_model
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
     from backend.pypsa.results import run_pypsa
 
     resp = client.get("/api/project-file/template?format=xlsx")

@@ -45,7 +45,7 @@ from pydantic import BaseModel, Field
 
 from ..model.workbook import fragment_merge
 from ..core.settings import limits
-from .. import model_store
+from ..core.session import model_store
 from ..run.store import run_store
 from ..risk.screening import correlation as corr
 from ..risk.screening import datasets as ds

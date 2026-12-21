@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import session_store
+from backend.app.core.session import session_store
 from backend.app.main import app
 
 client = TestClient(app)
@@ -94,7 +94,7 @@ def test_importing_a_profile_creates_the_absent_series_sheet(_session_dir: Path)
 def test_importing_a_profile_creates_it_on_the_legacy_store(
     _session_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from backend.app import model_store
+    from backend.app.core.session import model_store
 
     monkeypatch.setattr(model_store, "_impl", session_store)
     monkeypatch.setattr(model_store, "patch_sheet", session_store.patch_sheet)

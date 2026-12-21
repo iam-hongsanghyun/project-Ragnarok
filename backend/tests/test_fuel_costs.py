@@ -342,7 +342,7 @@ def test_hooks_are_registered_under_the_module() -> None:
 def test_preview_endpoint_reads_the_session_sheets_including_the_stored_series_sheet() -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app import model_store, timeseries
+    from backend.app.core.session import model_store, timeseries
     from backend.app.main import app
 
     assert timeseries.is_series_sheet_name(fc.SHEET_PRICES) and not timeseries.is_series_sheet_name(fc.SHEET_VOM)
@@ -552,7 +552,7 @@ def test_deterministic_path_does_not_touch_the_stochastic_machinery() -> None:
 def test_preview_endpoint_shows_per_scenario_mean_marginal_cost_when_stochastic() -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app import model_store
+    from backend.app.core.session import model_store
     from backend.app.main import app
 
     c = TestClient(app)

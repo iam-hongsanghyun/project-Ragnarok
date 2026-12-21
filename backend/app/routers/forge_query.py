@@ -19,7 +19,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..model.forge import resolver as fr
-from .. import model_store
+from ..core.session import model_store
 
 router = APIRouter(prefix="/api/forge", tags=["forge"])
 

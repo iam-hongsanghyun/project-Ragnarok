@@ -70,7 +70,8 @@ def test_run_passes_placeholders_to_pypsa_unchanged_and_the_forge_action_cleans_
 def client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from backend.app import main, session_store
+    from backend.app import main
+    from backend.app.core.session import session_store
     from backend.app.run.store import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
