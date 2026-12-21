@@ -9,7 +9,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import main, run_store, session_store
+from backend.app import main, session_store
+from backend.app.run.store import run_store
 from backend.app.routers import results_derived as rd_router
 from backend.mcp import server, tools_p2x
 from backend.mcp.client import Config, RagnarokClient

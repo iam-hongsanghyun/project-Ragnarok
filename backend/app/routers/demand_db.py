@@ -3,7 +3,7 @@
   GET /api/demand-db/coverage  - manifest view: sources (measure, licence), slices, years, hashes
   GET /api/demand-db/slice     - one series for a year window (compact column arrays)
 
-Reads only the local snapshot built by ``python -m backend.app.importers.demand_db.refresh``;
+Reads only the local snapshot built by ``python -m backend.app.model.importers.demand_store.refresh``;
 no upstream call is ever made here. Putting a slice into a model goes through the normal
 importer (``POST /api/import/run`` with dataset id ``demand_db``).
 """
@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from .. import limits
-from ..importers.demand_db import parsers, store
+from ..model.importers.demand_store import parsers, store
 
 router = APIRouter(prefix="/api/demand-db", tags=["demand-db"])
 

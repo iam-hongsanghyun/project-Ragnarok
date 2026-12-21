@@ -5,7 +5,7 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.app.model_check.diagnostics import diagnose_infeasibility, diagnosis_text
+from backend.app.model.model_check.diagnostics import diagnose_infeasibility, diagnosis_text
 
 
 def _net(peak: float, gas_cap: float, *, extendable_unbounded: bool = False,

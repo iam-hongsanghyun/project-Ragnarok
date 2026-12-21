@@ -20,8 +20,8 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
-from backend.app.emissions.accounting import primary_energy_emissions
+from backend.app.modules.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
+from backend.app.modules.emissions.accounting import primary_energy_emissions
 
 RTOL = 1e-9
 ATOL = 1e-6

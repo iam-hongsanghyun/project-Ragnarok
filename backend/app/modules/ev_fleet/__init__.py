@@ -7,7 +7,7 @@ V2G degradation cost as ``marginal_cost``), through an explicit apply step (:mod
 what the workbook holds; the storage analytics see the fleet like any storage unit, and the ``evFleets`` result block
 (:mod:`.results`) reports it as a fleet.
 
-The older :mod:`backend.app.ev_demand` only adds an uncontrolled charging load onto ``loads-p_set``; it has no battery
+The older :mod:`backend.app.model.demand_forecast.ev_movement` only adds an uncontrolled charging load onto ``loads-p_set``; it has no battery
 and nothing the optimisation can move.
 """
 from __future__ import annotations

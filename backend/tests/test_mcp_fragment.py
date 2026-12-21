@@ -1,4 +1,4 @@
-"""Tests for backend/app/fragment_merge.py — the single merge behind POST /api/session/merge-fragment
+"""Tests for backend/app/model/workbook/fragment_merge.py — the single merge behind POST /api/session/merge-fragment
 (used by the GUI and by MCP).
 
 The agent path has no browser, so an importer/siting/PyPSA-Earth fragment must
@@ -8,7 +8,7 @@ whole sheet), union carriers and snapshots, widen temporal sheets.
 
 from __future__ import annotations
 
-from backend.app.fragment_merge import PROVENANCE_SHEET, merge_fragment
+from backend.app.model.workbook.fragment_merge import PROVENANCE_SHEET, merge_fragment
 
 
 def _model() -> dict:

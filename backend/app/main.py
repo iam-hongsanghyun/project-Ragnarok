@@ -33,7 +33,9 @@ from .log_capture import (
     install as _install_log_capture,
 )
 from .models import ExportProjectPayload, RunPayload
-from . import model_store, module_hooks, parallel_parts, run_estimate, run_store, solve_progress
+from . import model_store, module_hooks
+from .run.store import run_store
+from .run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
 from ..pypsa.optimise_options import solver_label
@@ -148,7 +150,7 @@ def _solve_worker(
         solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
         started_at = datetime.now(timezone.utc).isoformat()
         if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
-            from .chain import runner as chain_runner
+            from .run.chain import runner as chain_runner
 
             payload.model, options, result, started_at = chain_runner.solve(backend.run, payload.model or {}, payload.scenario or {}, options)
         else:
@@ -1019,7 +1021,7 @@ from .routers import transforms as _transforms_router  # noqa: E402
 app.include_router(_transforms_router.router)
 
 # Forge "Query & Edit" — database-query-like bulk edits (filters + one-hop joins,
-# static or temporal attributes). Pure resolver in app/forge_resolver.py.
+# static or temporal attributes). Pure resolver in app/model/forge/resolver.py.
 from .routers import forge_query as _forge_query_router  # noqa: E402
 app.include_router(_forge_query_router.router)
 
@@ -1322,7 +1324,7 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
         )
     # WA4: the browser-only pre-run guards (empty window, DSL syntax, unresolved
     # carrier constraint), so a run from MCP/a script is stopped for the same reasons.
-    from . import run_guards
+    from .run.options import guards as run_guards
     problems = run_guards.run_input_problems(payload.model, payload.scenario, payload.options)
     if problems:
         raise HTTPException(
@@ -1337,7 +1339,7 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     report = validate_model(resolved)
     # The same pre-run guards a run is refused for (WA4), so validating first
     # tells an MCP client what submit would reject.
-    from . import run_guards
+    from .run.options import guards as run_guards
     problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options)
     if problems:
         report = {**report, "valid": False, "errors": [*(report.get("errors") or []), *problems]}
@@ -1367,9 +1369,9 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     """Back-brief + trap findings, read from the model. Changes nothing.
 
     Answers "did I build what I meant?" from the workbook rather than from anyone's
-    account of it — see :mod:`backend.app.model_check.checks`.
+    account of it — see :mod:`backend.app.model.model_check.checks`.
     """
-    from backend.app.model_check.checks import check_model
+    from backend.app.model.model_check.checks import check_model
 
     # The resolved payload, not the payload itself: check_model reads the workbook's sheets.
     model = _resolve_payload_model(payload).model
@@ -1962,7 +1964,7 @@ def export_project(payload: ExportProjectPayload) -> Response:
     lossless project zip (re-importable) and streams it back. (Stored runs use
     the richer ``GET /api/runs/{name}/package``, which has the full bundle.)
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     try:
         bundle = {
@@ -1994,7 +1996,7 @@ def export_workbook(payload: ExportProjectPayload) -> Response:
     ``bundle_to_workbook`` writes the input sheets plus the Ragnarok config
     sheets, with no result sheets.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     try:
         bundle = {
@@ -2101,7 +2103,7 @@ async def import_project_load(file: UploadFile) -> dict[str, Any]:
     ``.xlsx``; returns ``{model, scenario, options, result, runName, conversation,
     filename}``. ``result`` is ``{}`` whenever ``runName`` is set (read the run).
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_project.zip"
@@ -2172,7 +2174,7 @@ async def import_project(file: UploadFile) -> dict[str, Any]:
     instead — opening a file should NOT create a History entry. This endpoint
     remains for API clients that *want* the imported project persisted.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_project.zip"
@@ -2224,7 +2226,7 @@ async def import_result(file: UploadFile) -> dict[str, Any]:
     name. Distinct from :func:`import_project_load`, which only loads a project
     into the editor without persisting.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_result.xlsx"

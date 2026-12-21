@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import run_store
+from backend.app.run.store import run_store
 from backend.app.studies import reporting
 
 

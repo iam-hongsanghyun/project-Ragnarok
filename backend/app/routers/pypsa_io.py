@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from .. import model_store
 from ...pypsa.network import pandapower_env, pypsa_io
 from ..models import RunPayload
-from ..run_options_reference import RunOption, register_options
+from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["pypsa-io"])
 

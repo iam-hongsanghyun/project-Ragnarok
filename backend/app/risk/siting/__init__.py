@@ -8,7 +8,7 @@ Sites that end the solve at zero built capacity are rejected locations.
 
 This package holds the pure candidate maths (:mod:`.core`): grid sampling over
 a bounding box, nearest-bus assignment via haversine distance, and conversion
-of fetched per-site weather into a :class:`~backend.app.importers.protocol.
+of fetched per-site weather into a :class:`~backend.app.model.importers.protocol.
 WorkbookFragment` of extendable candidate assets. Weather fetching reuses the
 Open-Meteo importer's cached ``fetch_point`` (keyless, any coordinate); the
 HTTP surface is ``POST /api/siting/scan`` (see ``app/routers/siting.py``).

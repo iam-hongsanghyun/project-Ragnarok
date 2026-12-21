@@ -436,14 +436,14 @@ finishes. The concurrency setting is read from `GET /api/queue` and changed with
 
 A running job also carries `progress`, and a queued, staged or running one `estimate`:
 
-- `progress` (`backend/app/solve_progress.py`): `phase` (`building`, `solving`, `crossover`, `results`) plus what HiGHS
+- `progress` (`backend/app/run/progress/solve_progress.py`): `phase` (`building`, `solving`, `crossover`, `results`) plus what HiGHS
   last wrote to its log. The worker writes `progress.json` at phase changes and HiGHS writes `solver.log`, both in the
   job's queue folder; the endpoint reads them. Interior point gives `iteration`, `error` and `fraction` (decades of
   error closed toward 1e-8, not a share of the time), simplex `iteration`, a MILP `gap`, PDLP nothing. Rolling horizon
   gives `solveIndex` / `solveCount` and, from the third window, `remainingSeconds` at the average window time. A pathway
   run is one problem, so it has no per-period progress. `null` for backends that report nothing. On Windows HiGHS
   cannot open a log in a folder whose path has characters outside the system code page: such a job shows its phase only.
-- `estimate` (`backend/app/run_estimate.py`): median duration of up to 5 stored runs with the same solver, unit
+- `estimate` (`backend/app/run/progress/estimate.py`): median duration of up to 5 stored runs with the same solver, unit
   commitment and run modes and within 25 % in snapshots and in components. `null` when there are none; runs stored
   before `solveProfile` was recorded in the run meta do not count.
 
@@ -556,7 +556,7 @@ multiprocessing queue.
 | `lineLoading` | Peak `\|p0\| / s_nom_opt * 100` for lines, links, transformers (a peak ratio; `n.statistics.transmission` is net MWh and does not replace it) |
 | `meritOrder` | `build_merit_order` in `results/market.py` |
 | `co2Shadow` | `build_co2_shadow` in `market.py` |
-| `emissionsBreakdown` | `build_emissions_breakdown` in `backend/app/emissions/breakdown.py`, on PyPSA's `primary_energy` accounting (`primary_energy_emissions` in `backend/app/emissions/accounting.py`): generators `sum(w * p / efficiency) * co2_emissions` (signed, investment-period `years` weight in a multi-period solve), plus non-cyclic StorageUnits/Stores `co2_emissions * (initial - final stock)`. `totalTco2` equals the left-hand side of a `primary_energy` GlobalConstraint. **Link and Process flows are deliberately not counted**: PyPSA does not count them, and the fuel-supply generator already carries the fuel's emissions, so emissions stay at the fuel generator. Per-owner emissions (`companyBreakdown`, `companyStatement`) allocate the same terms to owners (`unassignedEmissionsTonnes` = untagged remainder), so they sum to the total. |
+| `emissionsBreakdown` | `build_emissions_breakdown` in `backend/app/modules/emissions/breakdown.py`, on PyPSA's `primary_energy` accounting (`primary_energy_emissions` in `backend/app/modules/emissions/accounting.py`): generators `sum(w * p / efficiency) * co2_emissions` (signed, investment-period `years` weight in a multi-period solve), plus non-cyclic StorageUnits/Stores `co2_emissions * (initial - final stock)`. `totalTco2` equals the left-hand side of a `primary_energy` GlobalConstraint. **Link and Process flows are deliberately not counted**: PyPSA does not count them, and the fuel-supply generator already carries the fuel's emissions, so emissions stay at the fuel generator. Per-owner emissions (`companyBreakdown`, `companyStatement`) allocate the same terms to owners (`unassignedEmissionsTonnes` = untagged remainder), so they sum to the total. |
 | `generatorEconomics` | `build_generator_economics` in `results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`results/finance.py`) takes Process owners through the same `process_assets` rule |
 | `expansionResults` | `build_expansion_results` in `results/expansion.py`: `capex_horizon` = `n.statistics.capex` over the modelled horizon, `capex_annual` = that / `n.nyears` (per year, the only conversion), plus `capex_expanded` / `capex_installed` (new vs sunk), `overnight_total`, `fom_total`, `capital_cost` = `c.capital_cost`; every field is read from PyPSA |
 | `pathway.summaries` | `_pathway_period_summaries` in `results/summaries.py` |
@@ -600,7 +600,7 @@ rather than the live editable model.
 ### 7.9 Run history
 
 History is stored on the server. Every successful solve is written to the run store
-(`backend/app/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
+(`backend/app/run/store/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
 GUI loads an entry's analytics on demand (`GET /api/runs/{name}/analytics`). It renames
 and deletes entries with `POST /api/runs/{name}/rename` and `DELETE /api/runs/{name}`.
 
@@ -743,9 +743,9 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 * The discount rate is a column. Settings → Discount rate is a Forge action ("Fill discount_rate") that writes
   it into the rows; nothing is filled in at run time.
 * **Modules that send PyPSA what it lacks** (the carbon price and yearly budgets are not PyPSA features):
-  * `backend/app/carbon_pricing/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
+  * `backend/app/modules/carbon_pricing/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
-  * `backend/app/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
+  * `backend/app/modules/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
     into the PyPSA column, visibly; Settings → Policy → Annual budgets.
   * `backend/app/modules/fuel_costs/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
     `generators_t.marginal_cost` / `links_t.marginal_cost` (`fuel / η + VOM`; a Link with a supplier carries `VOM × η`), run option `options.fuelCosts.enabled`;
@@ -978,20 +978,20 @@ aggregated by `src/modules/registry.ts`:
 | Training | `Training` |
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
-(`backend/app/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
+(`backend/app/model/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
 (buses, carriers, Links, `Process`es for the synthesis, ASU and CO2-capture steps, Stores, Loads and a `RAGNAROK_P2X` registry row) that goes through
 the same fragment merge as the Build conversions, so the core solve, run store and every analytics view
 see plain PyPSA components. RFNBO matching is one more `extra_functionality` fragment in the solve
-(`backend/app/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
-(`backend/app/p2x/results.py`) are a read of a stored run, like the report perspectives.
+(`backend/app/model/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
+(`backend/app/model/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
 **Where Build plants sit.** The plant-type picker in Build -> Generators (`features/build/PlantPicker.tsx`, `PlantList.tsx`) is
-presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/plants/`). A plant is a group of ordinary
+presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
-applies identically, so MCP (`tools_plants.py`) and the UI share the code. The P2X chain in the picker is built by `p2x/chains.py`. The gas + H2
-blend-share limit is one more `extra_functionality` fragment (`backend/app/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
-the results (`plants/results.py`) are a read of a stored run grouped by plant id.
+applies identically, so MCP (`tools_plants.py`) and the UI share the code. The P2X chain in the picker is built by `model/p2x/chains.py`. The gas + H2
+blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
+the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
 
 Users compose the workspace in **Settings → Modules**: toggling a module adds/removes
 its tab from the activity bar. The set persists in `AppSettings.enabledModules` as a

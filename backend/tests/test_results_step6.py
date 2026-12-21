@@ -12,8 +12,8 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app import forge_helpers as fh
-from backend.app.model_check.checks import check_model
+from backend.app.model.forge import helpers as fh
+from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_components, build_network
 from backend.pypsa.network.placeholders import find_placeholders, is_placeholder
 
@@ -70,7 +70,8 @@ def test_run_passes_placeholders_to_pypsa_unchanged_and_the_forge_action_cleans_
 def client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from backend.app import main, run_store, session_store
+    from backend.app import main, session_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -159,7 +160,7 @@ def sampled_run() -> dict[str, Any]:
 
 @pytest.fixture()
 def stored_sampled(client, tmp_path, monkeypatch, sampled_run) -> str:
-    from backend.app import run_store
+    from backend.app.run.store import run_store
     from backend.app.routers import results_derived as router
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -217,7 +218,7 @@ def test_asset_cards_and_kpis_read_the_statistics(client, stored_sampled) -> Non
 
 
 def test_old_run_without_weights_is_backfilled_from_pypsa_and_persisted(client, stored_sampled) -> None:
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     with run_store._connect(stored_sampled) as conn:
         analytics = run_store._kv_get(conn, "analytics")

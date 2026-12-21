@@ -24,7 +24,7 @@ from typing import Any
 
 import pandas as pd
 
-from ...app import carbon_pricing
+from ...app.modules import carbon_pricing
 from ..constants import carrier_color
 from ..network import build_stored_network
 from ..utils.series import weighted_sum
@@ -41,7 +41,7 @@ from .dispatch import (
     electricity_dispatch_by_carrier,
     system_price_series,
 )
-from backend.app.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
+from backend.app.modules.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
 from .expansion import build_expansion_results
 from .market import (
     build_applied_constraints,

@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from backend.app.importers import cache as icache
-from backend.app.importers import provenance_log as plog
-from backend.app.importers.protocol import Provenance
+from backend.app.model.importers import cache as icache
+from backend.app.model.importers import provenance_log as plog
+from backend.app.model.importers.protocol import Provenance
 
 
 @pytest.fixture(autouse=True)
@@ -88,7 +88,7 @@ def test_provenance_endpoint() -> None:
 def test_health_probe_classification(monkeypatch) -> None:
     import asyncio
 
-    from backend.app.importers import health
+    from backend.app.model.importers import health
 
     class _Resp:
         def __init__(self, status: int) -> None:
@@ -127,7 +127,7 @@ def test_health_endpoint_filters_sources(monkeypatch) -> None:
 
     from fastapi.testclient import TestClient
 
-    from backend.app.importers import health
+    from backend.app.model.importers import health
     from backend.app.main import app
 
     async def fake_check(ids=None):

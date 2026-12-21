@@ -213,7 +213,7 @@ def test_derive_rejects_empty_outputs() -> None:
 # ── Import wiring: a bare (reconstructed) workbook arrives with analytics ────
 
 def test_bare_workbook_import_gets_server_derived_analytics() -> None:
-    from backend.app import project_workbook as pw
+    from backend.app.model.project_file import workbook as pw
 
     model = _dispatch_model()
     fresh = run_pypsa(model, SCENARIO, dict(OPTIONS))
@@ -232,7 +232,7 @@ def test_bare_workbook_import_gets_server_derived_analytics() -> None:
 
 
 def test_fill_derived_analytics_leaves_pathway_bundles_untouched() -> None:
-    from backend.app.project_workbook import _fill_derived_analytics
+    from backend.app.model.project_file.workbook import _fill_derived_analytics
 
     bundle = {
         "model": _dispatch_model(),
@@ -246,7 +246,7 @@ def test_fill_derived_analytics_leaves_pathway_bundles_untouched() -> None:
 
 
 def test_fill_derived_analytics_respects_existing_summary() -> None:
-    from backend.app.project_workbook import _fill_derived_analytics
+    from backend.app.model.project_file.workbook import _fill_derived_analytics
 
     sentinel = [{"label": "Existing", "value": "1", "detail": ""}]
     bundle = {"model": {}, "scenario": {}, "options": {},

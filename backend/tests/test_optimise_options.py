@@ -436,7 +436,7 @@ def test_endpoints(api: TestClient, tmp_path: Any) -> None:
 
 def test_run_option_reference_documents_the_editor_fields() -> None:
     """The Settings editors read units and help from the reference: every nested field they render is documented."""
-    from backend.app.run_options_reference import documented_paths
+    from backend.app.run.options.reference import documented_paths
 
     paths = documented_paths()
     for p in ("options.riskPreference.alpha", "options.riskPreference.omega", "options.twoStage.enabled",

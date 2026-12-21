@@ -4,8 +4,8 @@ from __future__ import annotations
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.p2x import chains
-from backend.app.p2x import results as pr
+from backend.app.model.p2x import chains
+from backend.app.model.p2x import results as pr
 from backend.pypsa.results import run_pypsa
 from pypsa.costs import annuity as annuity_factor
 

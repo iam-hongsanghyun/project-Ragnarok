@@ -56,7 +56,8 @@ def _cap_model() -> dict[str, list[dict[str, Any]]]:
 def client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from backend.app import main, run_store, session_store
+    from backend.app import main, session_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -68,7 +69,7 @@ def _store(model: dict[str, Any]) -> str:
     import logging
     import warnings
 
-    from backend.app import run_store
+    from backend.app.run.store import run_store
     from backend.app.routers import results_derived as router
     from backend.pypsa.results import run_pypsa
 

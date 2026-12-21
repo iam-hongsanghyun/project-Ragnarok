@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from backend.app import run_options_reference as ref
+from backend.app.run.options import reference as ref
 from backend.app import run_settings as rs
-from backend.app import scenario_presets as sp
+from backend.app.run.scenarios import presets as sp
 from backend.mcp import tools_studies
 
 ROOT = Path(__file__).resolve().parents[2]

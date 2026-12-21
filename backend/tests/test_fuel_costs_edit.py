@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.modules import fuel_costs as fc
 from backend.app import model_store
-from backend.app.importers.databases.fuel_prices import (
+from backend.app.model.importers.databases.fuel_prices import (
     MMBTU_PER_MWH,
     native_unit,
     to_thermal,

@@ -11,7 +11,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from backend.app import app_state, run_settings, run_store, sqlite_store
+from backend.app import app_state, run_settings, sqlite_store
+from backend.app.run.store import run_store
 
 
 def settings_in_force(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any]) -> dict[str, str]:

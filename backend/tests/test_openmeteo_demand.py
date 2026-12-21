@@ -4,9 +4,9 @@ from __future__ import annotations
 import pytest
 from shapely.geometry import box
 
-from backend.app.importers.databases.openmeteo_demand import build
-from backend.app.importers.databases.openmeteo_demand.demand import demand_shape, scale_to_annual
-from backend.app.importers.protocol import ConvertOptions, Database, FetchResult, Region
+from backend.app.model.importers.databases.openmeteo_demand import build
+from backend.app.model.importers.databases.openmeteo_demand.demand import demand_shape, scale_to_annual
+from backend.app.model.importers.protocol import ConvertOptions, Database, FetchResult, Region
 
 
 def test_demand_shape_responds_to_temperature() -> None:

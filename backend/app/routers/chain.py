@@ -26,8 +26,9 @@ from pydantic import BaseModel
 from ...pypsa import maintenance_schedule
 from ...pypsa.chain import outages as outage_samples
 from ...pypsa.chain import paths, periods
-from .. import events_bus, model_store, run_settings, run_store
-from ..chain import (
+from .. import events_bus, model_store, run_settings
+from ..run.store import run_store
+from ..run.chain import (
     capacities,
     maintenance,
     outages,
@@ -37,9 +38,9 @@ from ..chain import (
     stages,
     templates,
 )
-from ..chain import definition as chain_definition
-from ..chain import settings as chain_settings
-from ..run_options_reference import RunOption, register_options
+from ..run.chain import definition as chain_definition
+from ..run.chain import settings as chain_settings
+from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["chain"])
 
@@ -47,15 +48,15 @@ register_options([
     RunOption(f"options.{chain_settings.OPTION_KEY}", "object", f"Chain-module settings for this run only, over the project's ({chain_settings.STATE_KEY}): "
               + "; ".join(f"{s.key} ({s.unit or ' | '.join(s.choices)}): {s.label}" for s in chain_settings.SPECS)
               + ". Used when the model holds plans (RAGNAROK_ChainPaths). The values a run used are kept with it.", None, None, None,
-              "backend/app/chain/settings.py", "api", "chain"),
+              "backend/app/run/chain/settings.py", "api", "chain"),
     RunOption(f"options.{stages.OPTION_KEY}", "object", "{\"kind\": \"invest\"} makes this run an LT run: extendable capacities are chosen on coarse blocks "
               "(chain settings ltStepHours, ltCommitment) and kept with the run (chainCapacities). {\"kind\": \"dispatch\"} makes it an MT run: the run window is solved once on "
               "coarse blocks (chain settings stepHours, commitment), and the run stores the plans of yearly limits and long storage, with prices, that "
               "a rolling run can follow (GET /api/chain/plan, then POST /api/chain/plan/apply). The project's workbook is not changed.", None, None, None,
-              "backend/app/chain/stages.py", "api", "chain"),
+              "backend/app/run/chain/stages.py", "api", "chain"),
     RunOption(f"options.{runner.OPTION_KEY}", "boolean|object", "Run LT, PASA, MT and ST as one: LT chooses extendable capacities, PASA dates maintenance, an MT run makes the plans, then a rolling run follows them, without "
               "changing the project. With options.pathwayConfig on, LT solves all investment periods together and PASA, MT and ST then run for each period as a year of its own. true = the chain definition of the project; or a definition {version, stages, links} (GET "
-              "/api/chain). A setting that a stage states goes over options.chainSettings.", None, None, None, "backend/app/chain/runner.py", "api", "chain"),
+              "/api/chain). A setting that a stage states goes over options.chainSettings.", None, None, None, "backend/app/run/chain/runner.py", "api", "chain"),
     RunOption(f"options.{outage_samples.OPTION_KEY}", "number", f"The run obeys the forced outages of this sample in the sheet {outage_samples.SHEET} (0 = the rows with "
               "the average loss). Run chain sets it when the chain setting outages is not off. Without it the sheet does nothing.", None, None, None,
               "backend/pypsa/chain/outages.py", "api", "chain"),

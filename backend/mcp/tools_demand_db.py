@@ -6,7 +6,7 @@ imports ``backend.app``.
 
 The database is an offline snapshot (Open Power System Data EU load to 2020-09, EIA-930 US
 balancing authorities, ENTSO-E where a token was used at refresh time) built by
-``python -m backend.app.importers.demand_db.refresh``. All series are MW, UTC, hour-beginning.
+``python -m backend.app.model.importers.demand_store.refresh``. All series are MW, UTC, hour-beginning.
 
 Tools:
 
@@ -34,7 +34,7 @@ _MAX_VALUES = 2000  # inline hourly values returned at most; stats always cover 
         "What the self-hosted hourly demand database holds: per series (key 'source/area', e.g. "
         "'opsd/DE', 'eia930/ERCO') the country, years, coverage, row count, retrieved date, licence and "
         "attribution, plus what each source measures. Units MW, time zone UTC, timestamps hour-beginning. "
-        "Offline snapshot: refreshed with `python -m backend.app.importers.demand_db.refresh`, never by "
+        "Offline snapshot: refreshed with `python -m backend.app.model.importers.demand_store.refresh`, never by "
         "this tool. Empty 'slices' means no snapshot has been built yet."
     ),
 )

@@ -100,7 +100,7 @@ Each drops unset fields and passes any other PyPSA attribute via `extra`. They'r
 | `get_analytics(run)` | `GET /api/runs/{name}/analytics` (summary, carrier mix, cost, emissions, adequacy…) |
 | `get_derived(run, metric)` | `GET /api/runs/{name}/derived/{metric}` |
 | `run_plugin_analysis(id, config, runs)` | `POST /api/plugins/{id}/analyze` (X6 multi-run comparison) |
-| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/app/model_check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
+| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/app/model/model_check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
 
 ### 2.6 The rest of the GUI's reach
 Everything else a person can do from the web UI. Read tools run freely; writes
@@ -125,7 +125,7 @@ gate like their peers (`confirm=true`).
 | `pypsa_earth_status` / `_configure` / `_build` / `_build_status` / `_stop` / `_apply(job, replace)` | `/api/pypsa-earth/*` |
 
 Fragments from `import_dataset`, `siting_scan` and `pypsa_earth_apply(replace=false)`
-merge through `POST /api/session/merge-fragment` (`backend/app/fragment_merge.py`,
+merge through `POST /api/session/merge-fragment` (`backend/app/model/workbook/fragment_merge.py`,
 the same implementation the GUI uses): rows are appended with name dedupe (never a whole-sheet
 replace), carriers and snapshots are unioned, temporal sheets are widened.
 `submit_solve` reports the run **its own** queue job stored (the queue item's

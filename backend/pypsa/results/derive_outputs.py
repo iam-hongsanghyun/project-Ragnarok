@@ -222,7 +222,7 @@ def mark_solved(network: Any) -> None:
 
     ``_objective`` assigned is PyPSA's ``is_solved``. A multi-period network also needs
     ``_multi_invest``: it is what makes PyPSA (and
-    :func:`backend.app.emissions.accounting.primary_energy_emissions`) apply the investment-period
+    :func:`backend.app.modules.emissions.accounting.primary_energy_emissions`) apply the investment-period
     ``years`` weighting, and a rebuilt network never ran ``optimize(multi_investment_periods=True)``.
     Without it a rebuilt pathway run reported 1/years of its emissions.
     """
@@ -276,7 +276,7 @@ def derive_results_from_outputs(
     from ..pathway import parse_pathway_config
     from ..rolling import parse_rolling_config
     from ..sampling import parse_sampling_config
-    from backend.app.stochastic.scenarios import parse_stochastic_config
+    from backend.app.modules.stochastic.scenarios import parse_stochastic_config
 
     scenario = dict(scenario or {})
     options = dict(options or {})

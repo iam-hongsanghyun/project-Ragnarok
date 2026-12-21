@@ -6,9 +6,9 @@ import asyncio
 import pytest
 from shapely.geometry import box
 
-from backend.app.importers.context import ImportContext
-from backend.app.importers.databases.renewables_ninja import RenewablesNinja, _series
-from backend.app.importers.protocol import ConvertOptions, FetchResult, Region
+from backend.app.model.importers.context import ImportContext
+from backend.app.model.importers.databases.renewables_ninja import RenewablesNinja, _series
+from backend.app.model.importers.protocol import ConvertOptions, FetchResult, Region
 
 
 def _region() -> Region:

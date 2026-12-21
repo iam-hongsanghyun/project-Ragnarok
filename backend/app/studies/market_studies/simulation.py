@@ -49,7 +49,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 from backend.pypsa.results.dispatch import _snapshot_label
 
 DEFAULT_VOLL = 3000.0  # €/MWh price applied to unserved energy

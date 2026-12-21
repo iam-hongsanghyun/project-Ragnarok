@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app import carbon_pricing as cp
+from backend.app.modules import carbon_pricing as cp
 from backend.app.modules import fuel_costs as fc
 from backend.app import module_hooks as mh
 from backend.app.modules.fuel_costs import hooks as fc_hooks
@@ -497,7 +497,7 @@ def test_a_marginal_cost_override_of_a_priced_unit_is_refused_but_an_unpriced_on
 
 
 def _cfg(options: dict[str, Any]) -> Any:
-    from backend.app.stochastic.scenarios import parse_stochastic_config
+    from backend.app.modules.stochastic.scenarios import parse_stochastic_config
 
     return parse_stochastic_config(options["stochasticConfig"])
 

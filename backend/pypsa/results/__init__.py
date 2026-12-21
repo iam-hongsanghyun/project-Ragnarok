@@ -29,10 +29,12 @@ from ..rolling import (
     WindowFailure,
 )
 from ..sampling import parse_sampling_config, sample_block_indices
-from ...app.stochastic import parse_stochastic_config
-from ...app import carbon_pricing, module_hooks, solve_progress
+from ...app.modules.stochastic import parse_stochastic_config
+from ...app.modules import carbon_pricing
+from ...app import module_hooks
+from ...app.run.progress import solve_progress
 from ...app import limits as run_limits
-from ...app.emissions import carrier_emission_factors, emission_totals_by_carrier
+from ...app.modules.emissions import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
 from ..network.ramp import extract_ramp_results
@@ -536,7 +538,7 @@ def run_pypsa(
     # solver (solver_name="highs"); solverType picks the method within HiGHS and
     # the default "auto" leaves it to HiGHS (the fast path, == a bare optimize).
     solver_options = merge_solver_options(_build_solver_options(options), oo, options)
-    # Queue progress (backend/app/solve_progress.py): the main solve logs into the job folder and each problem is
+    # Queue progress (backend/app/run/progress/solve_progress.py): the main solve logs into the job folder and each problem is
     # announced as it goes to the solver. Both are the plain values when no queue job is being reported.
     solve_options = solve_progress.with_solver_log(solver_options, oo.solver_name)
     extra_functionality = solve_progress.track_solves(extra_functionality)

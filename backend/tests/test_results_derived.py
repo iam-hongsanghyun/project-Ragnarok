@@ -210,7 +210,7 @@ def test_installed_capacity_prefers_solved_p_nom_opt() -> None:
 
 @pytest.fixture()
 def stored(tmp_path, monkeypatch):
-    from backend.app import run_store
+    from backend.app.run.store import run_store
     from backend.app.main import app
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -275,7 +275,7 @@ def test_asset_summary_totals_are_the_runs_statistics(stored_with_snapshots) -> 
 @pytest.fixture()
 def stored_with_snapshots(tmp_path, monkeypatch):
     """Two stored runs whose model carries a snapshots sheet, so a network can be rebuilt from them."""
-    from backend.app import run_store
+    from backend.app.run.store import run_store
     from backend.app.main import app
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")

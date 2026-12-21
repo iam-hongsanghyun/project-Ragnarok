@@ -11,15 +11,10 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import (
-    main,
-    model_store,
-    module_hooks,
-    run_store,
-    session_store,
-    solve_progress,
-)
-from backend.app.chain import definition, plans, report, settings
+from backend.app import main, model_store, module_hooks, session_store
+from backend.app.run.store import run_store
+from backend.app.run.progress import solve_progress
+from backend.app.run.chain import definition, plans, report, settings
 from backend.app.main import RunPayload, _resolve_payload_model, app
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import paths
@@ -181,7 +176,7 @@ def test_a_setting_of_a_stage_goes_over_the_projects_and_one_left_out_does_not()
 
 
 def test_st_again_takes_the_outages_of_a_new_definition_and_keeps_what_mt_ran_with() -> None:
-    from backend.app.chain import runner
+    from backend.app.run.chain import runner
 
     old, new = definition.standard(), definition.standard()
     old["stages"][3]["settings"] = {"outages": "samples", "outageSamples": 2.0}

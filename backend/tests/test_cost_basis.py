@@ -260,7 +260,7 @@ def test_d4_an_overnight_row_without_discount_rate_is_refused_not_filled_in() ->
 
 
 def test_d4_forge_fill_discount_rate_writes_the_column_visibly() -> None:
-    from backend.app import forge_helpers as fh
+    from backend.app.model.forge import helpers as fh
 
     model = {"generators": [{"name": "a", "overnight_cost": 100.0}, {"name": "b", "overnight_cost": 50.0, "discount_rate": 0.1},
                             {"name": "c", "capital_cost": 7.0}]}
@@ -429,7 +429,7 @@ def test_save_model_stamps_native_models_and_migrates_only_a_declared_old_workbo
 
 
 def test_a_project_workbook_round_trip_keeps_the_schema_stamp() -> None:
-    from backend.app import project_workbook
+    from backend.app.model.project_file import workbook as project_workbook
 
     model = cb.stamp({"generators": [{"name": "g", "overnight_cost": 1.0, "discount_rate": 0.05}]})
     data = project_workbook.bundle_to_workbook({"model": model, "scenario": {}, "options": {}, "result": {}})
@@ -530,7 +530,7 @@ def test_a_stamped_run_is_not_migrated_and_a_new_run_is_stamped(tmp_path: Path, 
     n, notes = build_stored_network(model, SCENARIO, {"buildVersion": 2})
     assert float(n.generators.at["w", "capital_cost"]) == 3000.0
 
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     meta = run_store.store_run(_gen_model(), SCENARIO, {}, {"summary": []})
@@ -541,7 +541,7 @@ def test_a_stamped_run_is_not_migrated_and_a_new_run_is_stamped(tmp_path: Path, 
 
 
 def test_run_options_reference_no_longer_documents_skip_capex_annuitisation() -> None:
-    from backend.app import run_options_reference as ref
+    from backend.app.run.options import reference as ref
 
     assert "options.skipCapexAnnuitisation" not in ref.documented_paths()
     assert "options.buildVersion" in ref.documented_paths()
@@ -550,7 +550,7 @@ def test_run_options_reference_no_longer_documents_skip_capex_annuitisation() ->
 # ═══ Module templates write PyPSA's own columns ═════════════════════════════════════════
 
 def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital_cost_blank() -> None:
-    from backend.app import forge_helpers as fh
+    from backend.app.model.forge import helpers as fh
 
     model = {"buses": [{"name": "elec", "carrier": "AC"}], "carriers": [{"name": "AC"}], "generators": [], "links": [],
              "snapshots": [{"snapshot": f"2030-01-01T{h:02d}:00"} for h in range(24)]}
@@ -564,7 +564,7 @@ def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital
 
 
 def test_plant_fom_cost_is_written_per_horizon_with_the_conversion_visible() -> None:
-    from backend.app.plants import catalog
+    from backend.app.model.plants import catalog
 
     snaps = [{"snapshot": f"2030-01-01T{h:02d}:00", "objective": 365.0} for h in range(24)]       # 24 x 365 h = one year
     model = {"buses": [{"name": "b", "carrier": "AC"}], "carriers": [{"name": "AC"}], "snapshots": snaps}
@@ -581,7 +581,7 @@ def test_plant_fom_cost_is_written_per_horizon_with_the_conversion_visible() -> 
 
 def test_p2x_and_plant_results_read_pypsas_fom_unscaled() -> None:
     """The stored run's fom_cost is charged per horizon by PyPSA: capacity x fom_cost, not x window years."""
-    from backend.app.p2x.results import _Run
+    from backend.app.model.p2x.results import _Run
 
     net = pypsa.Network()
     net.set_snapshots(pd.date_range("2030-01-01", periods=24, freq="h"))
@@ -599,7 +599,8 @@ def test_p2x_and_plant_results_read_pypsas_fom_unscaled() -> None:
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from fastapi.testclient import TestClient
 
-    from backend.app import main, run_store, session_store
+    from backend.app import main, session_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -608,7 +609,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def test_import_project_load_migrates_an_old_project_at_its_own_rate(client) -> None:
-    from backend.app import project_workbook
+    from backend.app.model.project_file import workbook as project_workbook
 
     old_model = _legacy_model()
     old_model["snapshots"] = [{"snapshot": "2030-01-01T00:00:00"}]
@@ -625,7 +626,7 @@ def test_import_project_load_migrates_an_old_project_at_its_own_rate(client) -> 
 
 
 def test_promoting_an_old_stored_run_migrates_it_at_the_runs_discount_rate(client) -> None:
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     model = {"buses": [{"name": "b"}], "generators": [{"name": "g", "bus": "b", "p_nom_extendable": True, "capital_cost": 42.0}]}
     meta = run_store.store_run(model, {"discountRate": 0.06}, {}, {"summary": []}, origin="xlsx_import")

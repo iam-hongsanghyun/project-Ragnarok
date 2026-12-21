@@ -31,15 +31,15 @@ from pypsa.clustering.spatial import (
 import pandas.api.types  # noqa: F401  (ensures pd.api.types is importable)
 
 from .. import model_store
-from ..importers.databases.openmeteo_renewable.attach import (
+from ..model.importers.databases.openmeteo_renewable.attach import (
     build_profile_rows,
     merge_profile_rows,
     point_key,
     resolve_targets,
 )
-from ..importers.databases.openmeteo_renewable.cache import snap
-from ..importers.databases.openmeteo_renewable.fetch import fetch_point
-from ..importers.http import AsyncClientWrapper
+from ..model.importers.databases.openmeteo_renewable.cache import snap
+from ..model.importers.databases.openmeteo_renewable.fetch import fetch_point
+from ..model.importers.http import AsyncClientWrapper
 from ...pypsa.network import build_components
 from ...pypsa.network.serialize import network_to_model, preserved_config_sheets
 
@@ -76,8 +76,8 @@ class ClusterRequest(BaseModel):
     options: dict[str, Any] | None = None
 
 
-# Clustering extras live in the Forge clustering module (backend/app/forge_clustering/extras.py).
-from ..forge_clustering.extras import (  # noqa: E402
+# Clustering extras live in the Forge clustering module (backend/app/model/forge/clustering/extras.py).
+from ..model.forge.clustering.extras import (  # noqa: E402
     _NUMERIC_STRATEGIES,
     _ONEPORT_ATTRS,
     _conflict_strategies,
@@ -627,7 +627,7 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
     storage units by coordinate (I4 remainder). Fetches once per unique 0.1°
     cell (cached forever — reanalysis archive), returns the COMPLETE merged
     ``storage_units-inflow`` sheet for a clean replace."""
-    from ..importers.databases.openmeteo_renewable.inflow import (
+    from ..model.importers.databases.openmeteo_renewable.inflow import (
         build_inflow_rows,
         fetch_discharge,
         resolve_hydro_targets,

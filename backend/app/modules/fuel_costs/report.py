@@ -33,7 +33,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ... import carbon_pricing
+from .. import carbon_pricing
 from .plan import (
     GENERATOR,
     LINK,

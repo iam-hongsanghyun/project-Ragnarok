@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from backend.app import model_store, module_hooks, session_store
 from backend.app.modules.constraints import carrier_output_cap as coc
-from backend.app.model_check.checks import check_model
+from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 
@@ -135,7 +135,7 @@ def test_model_check_warns_on_unknown_carrier_and_off_axis_snapshot() -> None:
 
 def test_sheet_is_registered_as_series() -> None:
     assert session_store.is_series_sheet(coc.SHEET) and model_store.is_series_sheet(coc.SHEET)
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     assert run_store._is_series_sheet(coc.SHEET)
 

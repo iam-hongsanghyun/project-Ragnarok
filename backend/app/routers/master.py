@@ -14,7 +14,7 @@ you **derive** working models from:
 Storage costs nothing new: both store backends are fully ``session_id``-keyed,
 so the master simply lives under ``<session>__master`` (one extra ``project.db``
 next to the session's own). Filtering itself is pure —
-:mod:`backend.app.model_derive`.
+:mod:`backend.app.model.master.derive`.
 """
 from __future__ import annotations
 
@@ -24,7 +24,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
-from .. import model_derive, model_store
+from ..model.master import derive as model_derive
+from .. import model_store
 
 router = APIRouter(prefix="/api/session/master", tags=["master"])
 
@@ -53,7 +54,7 @@ async def import_master(file: UploadFile, session_id: str = Query("default", ali
     The working model is NOT touched — importing a master only fills the slot
     the derive step reads from. Replaces any previous master.
     """
-    from .. import project_workbook
+    from ..model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "master.xlsx"
