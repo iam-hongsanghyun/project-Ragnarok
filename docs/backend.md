@@ -1963,7 +1963,8 @@ poll/reconnect fallback.
 
 ### MCP surface
 
-`backend/mcp/server.py` exposes the backend as MCP tools, and `backend/mcp/client.py`
+`backend/mcp/tools/<group>/<feature>.py` expose the backend as MCP tools, `backend/mcp/server.py` holds what they
+share (server object, confirm guard, file paths), and `backend/mcp/client.py`
 reaches the app purely over HTTP (`RAGNAROK_API_BASE`) — nothing in the tool surface
 requires being in-process, so an external IDE can drive the same contract the GUI uses.
 Coverage is the point: a capability reachable in the GUI but not as a tool is a gap, and

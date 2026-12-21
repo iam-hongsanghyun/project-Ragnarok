@@ -141,7 +141,7 @@ takes a format argument), when a run option is missing from `describe_run_option
 
 ### 2.7 MCP-only modelling and scenario tools
 
-The MCP server has 259 tools: those in `backend/mcp/server.py` (§2.1–§2.6 group most of them, not all) and those in
+The MCP server has 259 tools (§2.1–§2.6 group most of them, not all). They are in
 `backend/mcp/tools/<group>/<feature>.py`, with the group and feature names of `backend/app` ([module-map.md](module-map.md) §3.2). The file names in the headings below are relative to `backend/mcp/tools/`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (`studies/results.py`, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
 controls (Forge, the Solver section, the Scenarios panel). This table is a snapshot from 2026-10-28, read from the
 code: the tool name and module from the `@mcp.tool` decorator, the endpoints from the `RagnarokClient` method each
