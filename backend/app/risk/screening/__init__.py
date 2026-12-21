@@ -6,5 +6,5 @@ A module of its own (formerly the Screening step of Siting): :mod:`.datasets`
 between-region structure, complementarity, portfolio optimiser, clustering -
 pure functions) and :mod:`.promote` (selected sites -> generators with
 ``p_max_pu``). HTTP surface ``/api/screening/*`` (``app/routers/screening.py``).
-Promotion reuses the alignment maths of :mod:`backend.app.siting.core`.
+Promotion reuses the alignment maths of :mod:`backend.app.risk.siting.core`.
 """

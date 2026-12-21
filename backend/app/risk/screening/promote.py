@@ -6,7 +6,7 @@ model's snapshots, packed as a ``WorkbookFragment`` so the ONE existing merge
 path (``fragment_merge.merge_fragment``, served by ``POST
 /api/session/merge-fragment`` and the GUI's "Add to workbook") applies it.
 
-Alignment reuses :func:`backend.app.siting.core.align_cf_to_targets` — the same
+Alignment reuses :func:`backend.app.risk.siting.core.align_cf_to_targets` — the same
 rules as the siting scan: each dataset stamp (UTC) is shifted by ``utc_offset``
 to the model's clock, then a snapshot is matched by exact hour, by the same
 month-day-hour of another year, or by the hour-of-day mean. Every problem is
@@ -22,7 +22,7 @@ from typing import Any
 import pandas as pd
 
 from ...importers.protocol import Provenance, WorkbookFragment
-from ...siting.core import align_cf_to_targets, haversine_km
+from ..siting.core import align_cf_to_targets, haversine_km
 
 DEFAULT_P_NOM_MW = 100.0
 _NAME_SAFE = re.compile(r"[^A-Za-z0-9_]+")
