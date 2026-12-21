@@ -5,7 +5,7 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
-from backend.app import starter_packs
+from backend.app.model.importers import starter_packs
 
 
 def test_list_recipes_finds_kor() -> None:

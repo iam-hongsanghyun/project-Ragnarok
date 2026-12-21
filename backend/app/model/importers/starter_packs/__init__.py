@@ -1,6 +1,6 @@
 """Country starter-pack framework (W2).
 
-A starter pack is a **recipe** — ``starter_packs/<ISO3>/<year>/recipe.json`` —
+A starter pack is a **recipe** — ``recipes/<ISO3>/<year>/recipe.json`` —
 that names, per model slot (network, demand, renewable capacity, renewable
 profile, …), which importer dataset(s) assemble it and with what filters. The
 executor runs each step's importer(s) for the chosen country and folds every
@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-_RECIPES_DIR = Path(__file__).parent / "starter_packs"
+_RECIPES_DIR = Path(__file__).parent / "recipes"
 
 
 def _recipe_path(iso3: str, year: int | str) -> Path:

@@ -548,7 +548,7 @@ def test_location_model_threads_secrets_without_crashing(monkeypatch):
     from fastapi.testclient import TestClient
     from shapely.geometry import box
 
-    from backend.app import starter_packs
+    from backend.app.model.importers import starter_packs
     from backend.app.model.importers.protocol import Region, WorkbookFragment
     from backend.app.model.importers import region as region_mod
     from backend.app.main import app

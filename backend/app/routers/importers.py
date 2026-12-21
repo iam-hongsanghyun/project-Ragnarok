@@ -96,7 +96,7 @@ def list_databases() -> dict[str, Any]:
 @router.get("/starter-packs")
 def list_starter_packs() -> dict[str, Any]:
     """Available country starter-pack recipes (W2) — Country → Year → build."""
-    from .. import starter_packs
+    from ..model.importers import starter_packs
 
     return {"packs": starter_packs.list_recipes()}
 
@@ -126,7 +126,7 @@ async def build_location_model(iso3: str, payload: BuildSecretsPayload | None = 
     fleet, World Bank demand) for the country and folds them into one workbook —
     the "pick a location → runnable model" path, no API keys needed.
     """
-    from .. import starter_packs
+    from ..model.importers import starter_packs
 
     dbs = registered_databases()
     recipe = starter_packs.auto_recipe(iso3, dbs)
@@ -169,7 +169,7 @@ async def build_starter_pack(iso3: str, year: str, payload: BuildSecretsPayload 
     Runs each recipe step's importer(s) for the country and folds every fragment
     into one workbook — the "state a country + year, get a model" path.
     """
-    from .. import starter_packs
+    from ..model.importers import starter_packs
 
     recipe = starter_packs.load_recipe(iso3, year)
     if recipe is None:
