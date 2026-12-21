@@ -16,6 +16,7 @@ from typing import Any
 from backend.mcp import server
 from backend.mcp.tools.core import extensions as extensions_tools, settings as settings_tools
 from backend.mcp.tools.model import importers as importers_tools, project_file as project_file_tools
+from backend.mcp.tools.risk import siting as siting_tools
 from backend.mcp.tools.run import queue as queue_tools
 
 
@@ -124,7 +125,7 @@ def test_install_plugin_rejects_other_files(monkeypatch, tmp_path) -> None:
 
 def test_siting_scan_uses_model_buses_and_window(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    out = asyncio.run(server.siting_scan(bbox=[126, 37, 128, 38]))
+    out = asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38]))
     assert out["status"] == "scanned" and not fake.called("apply_fragment")
     req = fake.last("siting_scan")[1]
     assert req["buses"] == [{"name": "b1", "x": 127.0, "y": 37.5}]
@@ -133,9 +134,9 @@ def test_siting_scan_uses_model_buses_and_window(monkeypatch) -> None:
 
 def test_siting_scan_apply_gates_then_merges(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    assert asyncio.run(server.siting_scan(bbox=[126, 37, 128, 38], apply=True))["status"] == "preview"
+    assert asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38], apply=True))["status"] == "preview"
     assert not fake.called("siting_scan")
-    out = asyncio.run(server.siting_scan(bbox=[126, 37, 128, 38], apply=True, confirm=True))
+    out = asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38], apply=True, confirm=True))
     assert out["status"] == "applied" and fake.called("apply_fragment")
 
 

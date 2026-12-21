@@ -22,6 +22,7 @@ from backend.app.main import app
 from backend.app.risk.physical_risk import store as physical_risk_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.risk import physical_risk as physical_risk_tools
 from backend.mcp.tools.studies import results as results_tools
 from backend.tests import _fake_climada
 
@@ -80,7 +81,7 @@ def _load_model(client: RagnarokClient) -> None:
 # ── seed caches the session + returns assets ─────────────────────────────────
 def test_seed_caches_session_and_returns_assets(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    out = asyncio.run(server.physical_risk_seed(default_value_per_mw=1_000_000.0))
+    out = asyncio.run(physical_risk_tools.physical_risk_seed(default_value_per_mw=1_000_000.0))
     assert out["sessionId"], out
     assert out["assetCount"] == 2
     names = {a["name"] for a in out["sampleAssets"]}
@@ -89,20 +90,20 @@ def test_seed_caches_session_and_returns_assets(in_process_client: RagnarokClien
     assert in_process_client.physical_risk_session_id == out["sessionId"]
 
     # A tool with no session_id argument now resolves to the cached session.
-    pf = asyncio.run(server.physical_risk_get_portfolio())
+    pf = asyncio.run(physical_risk_tools.physical_risk_get_portfolio())
     assert pf["sessionId"] == out["sessionId"]
     assert len(pf["assets"]) == 2
 
 
 def test_get_portfolio_without_seed_errors(in_process_client: RagnarokClient) -> None:
-    out = asyncio.run(server.physical_risk_get_portfolio())
+    out = asyncio.run(physical_risk_tools.physical_risk_get_portfolio())
     assert "error" in out
     assert "physical_risk_seed" in out["error"]
 
 
 # ── libraries ────────────────────────────────────────────────────────────────
 def test_libraries_lists_perils_and_classes(in_process_client: RagnarokClient) -> None:
-    libs = asyncio.run(server.physical_risk_libraries())
+    libs = asyncio.run(physical_risk_tools.physical_risk_libraries())
     peril_ids = {p["id"] for p in libs["perils"]}
     assert {"tropical_cyclone", "river_flood", "wildfire", "earthquake"} <= peril_ids
     class_ids = {c["id"] for c in libs["vulnerabilityClasses"]}
@@ -112,10 +113,10 @@ def test_libraries_lists_perils_and_classes(in_process_client: RagnarokClient) -
 # ── set_scenario round-trips through GET + PUT ───────────────────────────────
 def test_set_scenario_round_trips(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(server.physical_risk_seed())
+    asyncio.run(physical_risk_tools.physical_risk_seed())
 
     out = asyncio.run(
-        server.physical_risk_set_scenario(
+        physical_risk_tools.physical_risk_set_scenario(
             perils=["river_flood", "wildfire"],
             climate="rcp85",
             horizon_year=2040,
@@ -128,7 +129,7 @@ def test_set_scenario_round_trips(in_process_client: RagnarokClient) -> None:
     assert scen["horizonYear"] == 2040
 
     # The change persisted: a fresh GET sees it.
-    pf = asyncio.run(server.physical_risk_get_portfolio())
+    pf = asyncio.run(physical_risk_tools.physical_risk_get_portfolio())
     assert pf["scenario"]["perils"] == ["river_flood", "wildfire"]
     assert pf["scenario"]["climate"] == "rcp85"
     assert pf["scenario"]["horizonYear"] == 2040
@@ -137,10 +138,10 @@ def test_set_scenario_round_trips(in_process_client: RagnarokClient) -> None:
 # ── run polls to done and returns a result (fake worker) ─────────────────────
 def test_run_polls_to_done(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(server.physical_risk_seed())
-    asyncio.run(server.physical_risk_set_scenario(perils=["tropical_cyclone", "river_flood"]))
+    asyncio.run(physical_risk_tools.physical_risk_seed())
+    asyncio.run(physical_risk_tools.physical_risk_set_scenario(perils=["tropical_cyclone", "river_flood"]))
 
-    out = asyncio.run(server.physical_risk_run(poll_seconds=30.0))
+    out = asyncio.run(physical_risk_tools.physical_risk_run(poll_seconds=30.0))
     assert out["status"] == "done", out
     assert out["runId"]
     result = out["result"]
@@ -150,16 +151,16 @@ def test_run_polls_to_done(in_process_client: RagnarokClient) -> None:
     assert result_perils == {"tropical_cyclone", "river_flood"}
 
     # The run is pollable by id via the dedicated tool.
-    again = asyncio.run(server.physical_risk_get_run(out["runId"]))
+    again = asyncio.run(physical_risk_tools.physical_risk_get_run(out["runId"]))
     assert again["status"] == "done"
 
 
 def test_run_perils_override_scenario(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(server.physical_risk_seed())
-    asyncio.run(server.physical_risk_set_scenario(perils=["tropical_cyclone"]))
+    asyncio.run(physical_risk_tools.physical_risk_seed())
+    asyncio.run(physical_risk_tools.physical_risk_set_scenario(perils=["tropical_cyclone"]))
 
-    out = asyncio.run(server.physical_risk_run(perils=["wildfire"], poll_seconds=30.0))
+    out = asyncio.run(physical_risk_tools.physical_risk_run(perils=["wildfire"], poll_seconds=30.0))
     assert out["status"] == "done", out
     result_perils = {block["peril"] for block in out["result"]["perils"]}
     assert result_perils == {"wildfire"}
@@ -170,13 +171,13 @@ def test_run_climada_cannot_do_returns_error_and_reason(
 ) -> None:
     _fake_climada.install(monkeypatch, failing=("tropical_cyclone",))
     _load_model(in_process_client)
-    asyncio.run(server.physical_risk_seed())
-    out = asyncio.run(server.physical_risk_run(perils=["tropical_cyclone"], poll_seconds=30.0))
+    asyncio.run(physical_risk_tools.physical_risk_seed())
+    out = asyncio.run(physical_risk_tools.physical_risk_run(perils=["tropical_cyclone"], poll_seconds=30.0))
     assert out["status"] == "error" and "result" not in out
     assert "hazard file missing" in out["error"]
-    again = asyncio.run(server.physical_risk_get_run(out["runId"]))
+    again = asyncio.run(physical_risk_tools.physical_risk_get_run(out["runId"]))
     assert again["status"] == "error" and again["result"] is None
-    report = asyncio.run(server.physical_risk_report())
+    report = asyncio.run(physical_risk_tools.physical_risk_report())
     assert report["results"]["physical"] is None
     assert "hazard file missing" in report["errors"]["physical"]
 

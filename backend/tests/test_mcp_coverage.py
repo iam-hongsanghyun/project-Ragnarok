@@ -160,7 +160,6 @@ def test_parameterised_paths_are_really_hit(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
     calls: list[Op] = []
     monkeypatch.setattr(server, "_client", _recording_client(calls))
-    from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
 
     async def go() -> None:
         for fmt in ("netcdf", "hdf5"):
