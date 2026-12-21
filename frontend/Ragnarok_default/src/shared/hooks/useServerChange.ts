@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef } from 'react';
 
-import { SERVER_CHANGED_EVENT, type ServerChangedEvent } from 'lib/sessionEvents';
+import { SERVER_CHANGED_EVENT, type ServerChangedEvent } from 'features/core/events/sessionEvents';
 
 export function useServerChange(
   areas: readonly string[],

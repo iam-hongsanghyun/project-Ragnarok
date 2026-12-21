@@ -7,7 +7,7 @@
  * sent as fractions; labels, units and help text come from the run-options reference.
  */
 import React from 'react';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import { fetchPlants, type PlantSummary } from 'features/model/plants/api';
 import {
   DEFAULT_COFIRING,
@@ -16,7 +16,7 @@ import {
   type CofiringOptions,
   type CofiringScope,
   type CofiringUnit,
-} from 'lib/settings/advancedSolve';
+} from 'features/core/settings/logic/advancedSolve';
 import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
 import { useAsync } from '../../shared/hooks/useAsync';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from './OptionRow';

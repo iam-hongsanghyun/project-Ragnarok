@@ -45,7 +45,7 @@ import {
   listDatasets,
 } from 'features/risk/screening/api';
 import { readChartTheme } from 'lib/charts/theme';
-import { headOf, readLimit } from 'lib/settings/limits';
+import { headOf, readLimit } from 'features/core/settings/logic/limits';
 import {
   ProfileView,
   ScreeningUnit,

@@ -24,7 +24,7 @@ import {
   fetchStartupStatus,
   loadConfigBundle,
   type StartupStatus,
-} from 'lib/api/config';
+} from 'features/core/settings/api/config';
 import {
   applyConfigBundle,
   type PypsaSchemaFile,

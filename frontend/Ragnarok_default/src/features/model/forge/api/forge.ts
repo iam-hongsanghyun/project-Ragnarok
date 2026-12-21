@@ -9,7 +9,7 @@ import type {
   QueryEditRequest,
   QueryPreview,
 } from 'features/model/forge/logic/queryEdit';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 async function post<T>(path: string, req: QueryEditRequest): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {

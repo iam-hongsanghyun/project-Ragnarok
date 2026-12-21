@@ -29,8 +29,8 @@ examples:
 
 - `lib/validation/issue.ts` defines `ModelIssue`; the hook
   `features/model/model_check/useModelIssues.ts` re-exports it.
-- `lib/settings/types.ts` defines `DateFormat` / `SolverType` /
-  `AppSettings`; `features/settings/useSettings.ts` re-exports them.
+- `features/core/settings/logic/types.ts` defines `DateFormat` / `SolverType` /
+  `AppSettings`; `features/core/settings/useSettings.ts` re-exports them.
 
 ## Subdirectories
 

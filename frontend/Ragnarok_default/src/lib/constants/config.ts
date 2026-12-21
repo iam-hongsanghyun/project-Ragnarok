@@ -1,6 +1,6 @@
 import appConfigJson from 'config/app_config.json';
 import currenciesJson from 'config/currencies.json';
-import type { DateFormat, SolveAcceptance, SolverType } from 'lib/settings/types';
+import type { DateFormat, SolveAcceptance, SolverType } from 'features/core/settings/logic/types';
 
 type AppConfig = typeof appConfigJson;
 

@@ -2,10 +2,10 @@
  * Solver section — HiGHS thread and algorithm settings.
  */
 import React from 'react';
-import { SolveAcceptance, SolverType } from '../../features/settings/useSettings';
+import { SolveAcceptance, SolverType } from 'features/core/settings/useSettings';
 import { SETTINGS_CONFIG } from 'lib/constants';
 import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
-import type { AdvancedSolveOptions, CrossoverMode } from 'lib/settings/advancedSolve';
+import type { AdvancedSolveOptions, CrossoverMode } from 'features/core/settings/logic/advancedSolve';
 import { EngineSection } from './Engine';
 import { SolverAdvanced } from './SolverAdvanced';
 import { RelaxMaintenancePanel } from 'features/model/temporal/RelaxMaintenancePanel';

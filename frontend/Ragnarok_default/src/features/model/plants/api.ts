@@ -5,7 +5,7 @@
  * (`features/model/plants/logic/plants.ts` -> `applyPlantChange` + the fragment merge). Nothing here computes a cost or a share.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import type { GridRow, WorkbookModel } from 'lib/types';
 import type { PlantChange, PlantDerivedValues } from 'features/model/plants/logic/plants';
 import type { TechEntry, TechParam } from 'features/model/p2x/api';

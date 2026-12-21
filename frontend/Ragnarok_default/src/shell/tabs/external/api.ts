@@ -9,7 +9,7 @@
  */
 import { zipSync, strToU8 } from 'fflate';
 import { API_BASE } from 'lib/constants';
-import { SESSION_HEADER } from 'lib/api/session';
+import { SESSION_HEADER } from 'features/core/session/api/session';
 import type { ExternalTabModule } from './types';
 
 export const MANIFEST_NAME = 'tabmodule.json';

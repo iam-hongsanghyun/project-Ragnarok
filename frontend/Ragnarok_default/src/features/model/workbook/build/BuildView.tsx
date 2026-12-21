@@ -21,7 +21,7 @@ import {
 } from 'lib/types';
 import { TablesPane } from '../grid/TablesPane';
 import { ModelIssue } from 'features/model/model_check/useModelIssues';
-import { DateFormat } from 'features/settings/useSettings';
+import { DateFormat } from 'features/core/settings/useSettings';
 import { stringValue } from 'lib/utils/helpers';
 import { parseCsvToGridRows } from 'lib/workbook/workbook';
 import { TABLE_GROUPS } from 'lib/constants';

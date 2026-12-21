@@ -6,7 +6,7 @@
  * the sheet like any other and only DISPLAYS the converted table the server returns.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 export const TIME_UNITS_SHEET = 'RAGNAROK_TimeUnits';
 

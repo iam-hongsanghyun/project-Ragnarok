@@ -12,7 +12,7 @@ import type { StochasticConfig } from 'lib/types';
 import {
   DEFAULT_RISK_PREFERENCE,
   type AdvancedSolveOptions,
-} from 'lib/settings/advancedSolve';
+} from 'features/core/settings/logic/advancedSolve';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from './OptionRow';
 
 export interface RiskTwoStageSectionProps {

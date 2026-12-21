@@ -15,12 +15,12 @@
  * DSL (shared across all scenarios), not the preset.
  */
 import type { ConstraintSpec, ScenarioPreset } from 'lib/types';
-import type { DateFormat, SolverType } from 'lib/settings/types';
-import type { AppSettings } from 'lib/settings/types';
+import type { DateFormat, SolverType } from 'features/core/settings/logic/types';
+import type { AppSettings } from 'features/core/settings/logic/types';
 import { getDefaultSelectedPeriod } from 'features/studies/results/logic/pathway';
 import { normalizeRollingConfig } from 'features/studies/results/logic/rolling';
 import { normalizeSamplingConfig } from 'features/studies/results/logic/sampling';
-import { advancedSolveToOptions, type AdvancedSolveOptions } from 'lib/settings/advancedSolve';
+import { advancedSolveToOptions, type AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
 
 export interface RunUiOptions {
   /** What runs the project: 'pypsa' or 'mago'. */

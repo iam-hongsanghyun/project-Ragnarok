@@ -2,8 +2,8 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { SETTINGS_CONFIG } from 'lib/constants';
-import { headOf, LIMIT_FIELDS, readLimit, withLimit } from 'lib/settings/limits';
-import { useSettings } from '../../features/settings/useSettings';
+import { headOf, LIMIT_FIELDS, readLimit, withLimit } from 'features/core/settings/logic/limits';
+import { useSettings } from 'features/core/settings/useSettings';
 import { setValue, mount, type Mounted } from '../../shared/testing/dom';
 import { LimitsSection } from './Limits';
 

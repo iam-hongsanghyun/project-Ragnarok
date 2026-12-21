@@ -8,7 +8,7 @@
 import React from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { ResizablePanels } from 'shell/ResizablePanels';
-import { LeftRail } from '../shared/components/primitives';
+import { LeftRail } from 'shared/components/primitives';
 import {
   AppliedConstraint,
   CarbonPriceScheduleEntry,
@@ -42,53 +42,53 @@ import {
   ValuePoint,
   WorkbookModel,
 } from 'lib/types';
-import { DateFormat, SolveAcceptance, SolverType } from '../features/settings/useSettings';
+import { DateFormat, SolveAcceptance, SolverType } from './useSettings';
 
 import { snapshotTimestamps } from 'features/studies/results/logic/snapshotWindow';
-import { ScenariosSection } from './SettingsView.sections/Scenarios';
+import { ScenariosSection } from 'views/SettingsView.sections/Scenarios';
 import type { BatchMode } from 'features/run/scenarios/ScenarioDiffTable';
-import { WindowSection } from './SettingsView.sections/Window';
+import { WindowSection } from 'views/SettingsView.sections/Window';
 import { workbookResolution } from 'features/studies/results/logic/resolution';
-import { CarbonSection } from './SettingsView.sections/Carbon';
-import { AnnualBudgetsSection } from './SettingsView.sections/AnnualBudgets';
-import { PlanningSection } from './SettingsView.sections/Planning';
-import { RollingSection } from './SettingsView.sections/Rolling';
-import { StochasticSection } from './SettingsView.sections/Stochastic/Stochastic';
-import { SclopfSection } from './SettingsView.sections/Sclopf';
-import { ReserveSection } from './SettingsView.sections/Reserve';
-import { OutageMcSection } from './SettingsView.sections/OutageMc';
-import { CorrelatedSamplingSection } from './SettingsView.sections/CorrelatedSampling';
-import { RampSection } from './SettingsView.sections/Ramp';
-import { ElccSection } from './SettingsView.sections/Elcc';
-import { ConvergenceSection } from './SettingsView.sections/Convergence';
-import { LmpDecompositionSection } from './SettingsView.sections/LmpDecomposition';
-import { PowerFlowSection } from './SettingsView.sections/PowerFlow';
-import { MarketSimulationSection } from './SettingsView.sections/MarketSimulation';
-import { ContingencySection } from './SettingsView.sections/Contingency';
-import { MgaSection } from './SettingsView.sections/Mga';
-import { MerchantSection } from './SettingsView.sections/Merchant';
-import { BiddingSection } from './SettingsView.sections/Bidding';
-import { AssetSwapSection } from './SettingsView.sections/AssetSwap';
-import { EssSection } from './SettingsView.sections/Ess';
-import { PpaSection } from './SettingsView.sections/Ppa';
-import { DemandResponseSection } from './SettingsView.sections/DemandResponse';
-import { EvFleetsSection } from './SettingsView.sections/EvFleets';
-import { DecisionsSection } from './SettingsView.sections/Decisions';
-import { ProcurementSection } from './SettingsView.sections/Procurement';
-import { CompanySection } from './SettingsView.sections/Company';
-import { StandardConstraintsSection, AdvancedConstraintsSection } from './SettingsView.sections/Constraints';
-import { AppearanceSection } from './SettingsView.sections/Appearance';
-import { ProjectDefaultsSection } from './SettingsView.sections/ProjectDefaults';
-import { SolverSection } from './SettingsView.sections/Solver';
-import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
-import type { Limits } from 'lib/settings/limits';
-import { LimitsSection } from './SettingsView.sections/Limits';
-import { ApiKeysSection } from './SettingsView.sections/ApiKeys';
-import { ModulesSection } from './SettingsView.sections/Modules';
-import { SessionsSection } from './SettingsView.sections/Sessions';
-import { RiskTwoStageSection } from './SettingsView.sections/RiskTwoStage';
-import { IterativeExpansionSection } from './SettingsView.sections/IterativeExpansion';
-import { CofiringSection } from './SettingsView.sections/Cofiring';
+import { CarbonSection } from 'views/SettingsView.sections/Carbon';
+import { AnnualBudgetsSection } from 'views/SettingsView.sections/AnnualBudgets';
+import { PlanningSection } from 'views/SettingsView.sections/Planning';
+import { RollingSection } from 'views/SettingsView.sections/Rolling';
+import { StochasticSection } from 'views/SettingsView.sections/Stochastic/Stochastic';
+import { SclopfSection } from 'views/SettingsView.sections/Sclopf';
+import { ReserveSection } from 'views/SettingsView.sections/Reserve';
+import { OutageMcSection } from 'views/SettingsView.sections/OutageMc';
+import { CorrelatedSamplingSection } from 'views/SettingsView.sections/CorrelatedSampling';
+import { RampSection } from 'views/SettingsView.sections/Ramp';
+import { ElccSection } from 'views/SettingsView.sections/Elcc';
+import { ConvergenceSection } from 'views/SettingsView.sections/Convergence';
+import { LmpDecompositionSection } from 'views/SettingsView.sections/LmpDecomposition';
+import { PowerFlowSection } from 'views/SettingsView.sections/PowerFlow';
+import { MarketSimulationSection } from 'views/SettingsView.sections/MarketSimulation';
+import { ContingencySection } from 'views/SettingsView.sections/Contingency';
+import { MgaSection } from 'views/SettingsView.sections/Mga';
+import { MerchantSection } from 'views/SettingsView.sections/Merchant';
+import { BiddingSection } from 'views/SettingsView.sections/Bidding';
+import { AssetSwapSection } from 'views/SettingsView.sections/AssetSwap';
+import { EssSection } from 'views/SettingsView.sections/Ess';
+import { PpaSection } from 'views/SettingsView.sections/Ppa';
+import { DemandResponseSection } from 'views/SettingsView.sections/DemandResponse';
+import { EvFleetsSection } from 'views/SettingsView.sections/EvFleets';
+import { DecisionsSection } from 'views/SettingsView.sections/Decisions';
+import { ProcurementSection } from 'views/SettingsView.sections/Procurement';
+import { CompanySection } from 'views/SettingsView.sections/Company';
+import { StandardConstraintsSection, AdvancedConstraintsSection } from 'views/SettingsView.sections/Constraints';
+import { AppearanceSection } from 'views/SettingsView.sections/Appearance';
+import { ProjectDefaultsSection } from 'views/SettingsView.sections/ProjectDefaults';
+import { SolverSection } from 'views/SettingsView.sections/Solver';
+import type { AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
+import type { Limits } from 'features/core/settings/logic/limits';
+import { LimitsSection } from 'views/SettingsView.sections/Limits';
+import { ApiKeysSection } from 'views/SettingsView.sections/ApiKeys';
+import { ModulesSection } from 'views/SettingsView.sections/Modules';
+import { SessionsSection } from 'views/SettingsView.sections/Sessions';
+import { RiskTwoStageSection } from 'views/SettingsView.sections/RiskTwoStage';
+import { IterativeExpansionSection } from 'views/SettingsView.sections/IterativeExpansion';
+import { CofiringSection } from 'views/SettingsView.sections/Cofiring';
 
 type SectionId =
   | 'scenarios'

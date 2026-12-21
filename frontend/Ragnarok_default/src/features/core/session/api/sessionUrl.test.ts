@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { sessionUrl, stopBackendSolves } from './session';
-import { stubFetch } from '../../shared/testing/dom';
+import { stubFetch } from 'shared/testing/dom';
 
 describe('sessionUrl', () => {
   const here = 'http://localhost:3000/?tab=Settings';

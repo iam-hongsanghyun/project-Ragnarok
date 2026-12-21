@@ -1,8 +1,8 @@
 /**
- * Limits section: one number box per limit (lib/settings/limits). Blank = no limit, and every box starts blank.
+ * Limits section: one number box per limit (features/core/settings/logic/limits). Blank = no limit, and every box starts blank.
  */
 import React from 'react';
-import { LIMIT_FIELDS, withLimit, type Limits } from 'lib/settings/limits';
+import { LIMIT_FIELDS, withLimit, type Limits } from 'features/core/settings/logic/limits';
 import { NullableNumberInput } from './OptionRow';
 
 export interface LimitsSectionProps {

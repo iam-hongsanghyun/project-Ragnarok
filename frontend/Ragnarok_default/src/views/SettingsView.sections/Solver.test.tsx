@@ -1,7 +1,7 @@
 /** The Crossover and Fixed limits as bounds controls. Crossover: on unless the project says otherwise, and an edit keeps the other advanced settings. */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
+import type { AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
 import { SolverSection } from './Solver';
 import { click, mount, type Mounted } from '../../shared/testing/dom';
 

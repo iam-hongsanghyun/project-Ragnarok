@@ -1,7 +1,7 @@
 /**
  * PyPSA built-in standard types catalogues.
  *
- * Populated at app boot from ``GET /api/config`` (see ``lib/api/config.ts``).
+ * Populated at app boot from ``GET /api/config`` (see ``features/core/settings/api/config.ts``).
  * The backend computes the catalogue live from
  * ``pypsa.Network().line_types`` / ``.transformer_types``, so the
  * frontend always sees whatever the installed PyPSA version ships.

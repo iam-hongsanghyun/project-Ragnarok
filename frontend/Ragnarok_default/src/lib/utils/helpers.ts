@@ -2,7 +2,7 @@ import type { LatLngBoundsExpression } from 'leaflet';
 import { getDefaultRowForSheet } from 'lib/constants';
 import { placeAbstractBuses } from 'lib/map/abstractPlacement';
 import { GridRow, Primitive, SheetName, WorkbookModel } from '../types';
-import type { DateFormat } from 'lib/settings/types';
+import type { DateFormat } from 'features/core/settings/logic/types';
 
 const DEFAULT_CARRIER_PALETTE = [
   '#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f',

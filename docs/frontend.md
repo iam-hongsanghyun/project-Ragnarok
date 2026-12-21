@@ -550,7 +550,7 @@ defined by `TABLE_GROUPS` from `constants/index.ts`.
 
 ### 4.3 SettingsView
 
-**File:** `views/SettingsView.tsx`
+**File:** `features/core/settings/SettingsView.tsx`
 
 Left section-nav + active section editor. The view owns one piece of local
 state: `section: SectionId`, persisted to `localStorage` via `usePersistedState`.
@@ -590,7 +590,7 @@ with initial sizes `[20, 80]`.
 | `Solver.tsx` | `solver` |
 | `Appearance.tsx` | `appearance` |
 | `ProjectDefaults.tsx` | `projectDefaults` |
-| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`lib/settings/limits.ts`), blank = no limit. The keys and labels match `backend/app/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`lib/api/session.ts`) names the session on a request without one |
+| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`features/core/settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`features/core/session/api/session.ts`) names the session on a request without one |
 
 `SettingsView` never calls `setModel` directly. All mutations go through the
 callbacks, which live in `App.tsx`.
@@ -1163,13 +1163,13 @@ model update:
 
 ### 5.10 Settings Hook
 
-**File:** `features/settings/useSettings.ts`
+**File:** `features/core/settings/useSettings.ts`
 
 #### `useSettings() -> [AppSettings, (patch: Partial<AppSettings>) => void]`
 
 Loads `AppSettings` from `localStorage` on mount and provides a stable
 `updateSettings` callback. Settings are persisted on every update, and travel
-with the project like every project setting (`lib/appState`,
+with the project like every project setting (`features/core/settings/logic`,
 [project-file.md](./project-file.md) §4).
 
 **`AppSettings` fields:**
@@ -1465,7 +1465,7 @@ sheet `RAGNAROK_CustomDSL` holding the raw multiline text.
 #### `usePersistedState<T>(key, initial) -> [T, (v: T) => void]`
 
 `useState` backed by `localStorage`. Survives view remounts and full page
-reloads, and is saved with the project (`lib/appState`). Uses `initial` on the first run and whenever stored JSON fails to
+reloads, and is saved with the project (`features/core/settings/logic`). Uses `initial` on the first run and whenever stored JSON fails to
 parse. Silently ignores quota errors.
 
 Used by `App.tsx` for `tab` (key `'ui:workspace-tab'`) and by `SettingsView`

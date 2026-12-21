@@ -18,7 +18,7 @@
  * `shared/hooks/useSessionSync`.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 export interface SessionVersionEvent {
   sessionId: string;

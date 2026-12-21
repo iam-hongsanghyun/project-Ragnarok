@@ -8,7 +8,7 @@
  * `features/risk/physical_risk/logic/configViews.ts`.
  */
 import { API_BASE } from 'lib/constants';
-import { SESSION_HEADER } from 'lib/api/session';
+import { SESSION_HEADER } from 'features/core/session/api/session';
 import { notifyRunSubmitted } from './runStatus';
 import { Run, Scenario } from './types';
 

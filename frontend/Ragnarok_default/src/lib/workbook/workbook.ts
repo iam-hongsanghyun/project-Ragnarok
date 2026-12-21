@@ -7,7 +7,7 @@ import {
   stripOutputStaticAttributes,
   PYPSA_COMPONENT_BY_SHEET,
 } from 'lib/constants/pypsa_schema';
-import type { AppSettings, DateFormat } from 'lib/settings/types';
+import type { AppSettings, DateFormat } from 'features/core/settings/logic/types';
 import { CustomConstraint, GridRow, Primitive, ProjectImportProvenance, ProjectRunState, RunResults, WorkbookModel } from '../types';
 import { inferDateOrder, normalizeDateWithOrder } from 'lib/utils/helpers';
 import { parseCsvText } from './csvText';

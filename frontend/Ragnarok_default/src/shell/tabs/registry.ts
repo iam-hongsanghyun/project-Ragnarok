@@ -21,7 +21,7 @@ import { sitingModule } from 'features/risk/siting/manifest';
 import { compositesModule } from 'features/model/plants/manifest';
 import { controlPanelModule } from 'features/modules/control_panel/manifest';
 import { chainModule } from 'features/run/chain/manifest';
-import { postAnalysisModule } from 'modules/post-analysis/manifest';
+import { postAnalysisModule } from 'features/core/settings/postAnalysisManifest';
 import { reportingModule } from 'features/studies/reporting/manifest';
 import { trainingModule } from 'features/core/training/manifest';
 

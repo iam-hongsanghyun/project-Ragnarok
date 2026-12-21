@@ -8,7 +8,7 @@
  */
 import React, { useState } from 'react';
 import type { CarbonPriceScheduleEntry } from 'lib/types';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import {
   getServerCarbonSchedules,
   previewCarbonPrice,

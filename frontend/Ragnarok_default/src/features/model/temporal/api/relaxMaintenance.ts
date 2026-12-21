@@ -6,7 +6,7 @@
  * It reads the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 async function post<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {

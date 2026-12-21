@@ -1,9 +1,9 @@
 /**
- * Settings type definitions — split from `features/settings/useSettings.ts`
+ * Settings type definitions — split from `features/core/settings/useSettings.ts`
  * so lib code (helpers, exporters, etc.) can reference the shape without
  * pulling in the React hook.
  *
- * The actual hook (`useSettings`) lives in `features/settings/useSettings.ts`
+ * The actual hook (`useSettings`) lives in `features/core/settings/useSettings.ts`
  * and re-exports these for back-compatibility.
  */
 

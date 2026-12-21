@@ -1,5 +1,5 @@
 import React, { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSettings } from './features/settings/useSettings';
+import { useSettings } from 'features/core/settings/useSettings';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
 
@@ -52,14 +52,14 @@ import {
 } from 'lib/types';
 import { isEmbedded, listenForShowRequests } from 'shell/embedHost';
 import { useSessionSync } from 'shared/hooks/useSessionSync';
-import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'lib/appState/appState';
-import { isAppLeaving, reloadPage } from 'lib/appState/reload';
-import { readLimit } from 'lib/settings/limits';
-import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'lib/sessionEvents';
+import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'features/core/settings/logic/appState';
+import { isAppLeaving, reloadPage } from 'features/core/settings/logic/reload';
+import { readLimit } from 'features/core/settings/logic/limits';
+import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'features/core/events/sessionEvents';
 import { useServerChange } from 'shared/hooks/useServerChange';
 import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults, RUN_WINDOW, SHEETS } from 'lib/constants';
 import { canonicalizeOutputSeries, canonicalizeTemporalRows, createEmptyWorkbook, needsCostBasisMigration, normalizeInputDatesToIso, parseWorkbook, SCHEMA_SHEET } from 'lib/workbook/workbook';
-import { formatCostBasisMigration } from 'lib/settings/costBasisMigration';
+import { formatCostBasisMigration } from 'features/core/settings/logic/costBasisMigration';
 import { mergeWorkbookFragmentRemote } from 'lib/workbook/mergeFragment';
 import { applyPlantChange, type PlantChange } from 'features/model/plants/logic/plants';
 import { previewDetach } from 'features/model/plants/api';
@@ -84,18 +84,18 @@ import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/log
 import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'features/run/scenarios/logic/scenarios';
 import { buildRunPayload } from 'features/run/scenarios/logic/buildRunPayload';
 import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrary } from 'features/run/scenarios/logic/carbonLibrary';
-import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'lib/storage/sessionStore';
+import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
 import { postSeasonalRating } from 'features/model/forge/api/seasonalRating';
 import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'features/model/forge/api/temporal';
 import { resampleOffset, strideNotice, workbookResolution } from 'features/studies/results/logic/resolution';
-import { ADOPTION_SETTLE_MS, mayPushStaticResync, sessionHasModel } from 'lib/api/sessionAdoption';
-import type { CostBasisMigration } from 'lib/api/session';
-import { acknowledgeCostBasisMigration, clearSessionModel, putSessionModel, putStaticModel, getSessionFullModel, getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts, DEFAULT_SESSION_ID } from 'lib/api/session';
-import type { SessionSheetMeta } from 'lib/api/session';
+import { ADOPTION_SETTLE_MS, mayPushStaticResync, sessionHasModel } from 'features/core/session/api/sessionAdoption';
+import type { CostBasisMigration } from 'features/core/session/api/session';
+import { acknowledgeCostBasisMigration, clearSessionModel, putSessionModel, putStaticModel, getSessionFullModel, getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts, DEFAULT_SESSION_ID } from 'features/core/session/api/session';
+import type { SessionSheetMeta } from 'features/core/session/api/session';
 import type { ClusterResult } from 'features/model/forge/logic/transforms';
 import { forgeQueryApply, forgeQueryPreview } from 'features/model/forge/api/forge';
 import type { QueryEditRequest } from 'features/model/forge/logic/queryEdit';
-import type { SheetEditOp } from 'lib/api/session';
+import type { SheetEditOp } from 'features/core/session/api/session';
 import { fetchRunOutputSeriesWindows } from 'features/run/store/api';
 import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from 'shared/hooks/useAsync';
@@ -106,7 +106,7 @@ import { MasterModelDialog } from 'features/model/master/MasterModelDialog';
 import { PypsaIoDialog } from 'features/model/pypsa_io/PypsaIoDialog';
 import { EXPORT_ENDPOINT, type PypsaExportKind } from 'features/model/pypsa_io/api';
 import type { DeriveReport } from 'features/model/master/api';
-import { SettingsView } from './views/SettingsView';
+import { SettingsView } from 'features/core/settings/SettingsView';
 import { PluginsView } from 'features/core/extensions/PluginsView';
 import { ModelView } from 'features/model/workbook/ModelView';
 import { HistoryView } from 'features/run/store/HistoryView';
@@ -1025,7 +1025,7 @@ function AppInner() {
     // A load replaces the working model: nothing before it may be undone.
     clearHistory();
     userLoadedRef.current = true;
-    // The browser's settings are about to become this project's (lib/appState): stop writing them until adopted.
+    // The browser's settings are about to become this project's (features/core/settings/logic): stop writing them until adopted.
     disarmAppStateCapture();
     // The backend session is the source of truth for the working model. Every
     // load path funnels through here, so mirror the model into the session once
@@ -2877,7 +2877,7 @@ function AppInner() {
       // A load, not an edit: nothing before it may be undone into the new model.
       clearHistory();
       userLoadedRef.current = true;
-      // This project's settings replace the browser's once it is in the session (lib/appState).
+      // This project's settings replace the browser's once it is in the session (features/core/settings/logic).
       disarmAppStateCapture();
       const restoredModel = structuredClone(entry.model);
       setModel(withoutAppStateSheet(restoredModel));

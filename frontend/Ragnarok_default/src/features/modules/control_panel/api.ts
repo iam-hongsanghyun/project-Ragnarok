@@ -7,7 +7,7 @@
  * own copy of the model. These calls only read the SESSION workbook to preview what a rule selects.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 /** The app-state key the rules live under (mirrors `backend/app/control_panel.STATE_KEY`). */
 export const CONTROL_PANEL_KEY = 'ragnarok:control-panel:rules';

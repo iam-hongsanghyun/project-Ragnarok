@@ -4,7 +4,7 @@
  * resolves it (`action`), which the UI offers as a button and never runs by itself.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 /** Finding `code`s this UI knows an action for; an unknown code is listed without a button. */
 export type ModelCheckActionId = 'set_weightings_from_spacing' | 'clean_placeholder_bounds';

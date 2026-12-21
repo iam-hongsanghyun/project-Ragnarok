@@ -2,11 +2,11 @@
  * Physical Risk — typed client for `/api/physical-risk/*`.
  *
  * Mirrors the fetch/error-handling shape used elsewhere (e.g.
- * `lib/api/session.ts`, `features/studies/procurement/api.ts`): `API_BASE` prefix, JSON
+ * `features/core/session/api/session.ts`, `features/studies/procurement/api.ts`): `API_BASE` prefix, JSON
  * body, and error detail extracted from the FastAPI `{detail}` envelope.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'lib/api/session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER } from 'features/core/session/api/session';
 import { notifyRunSubmitted } from './logic/runStatus';
 import { Libraries, Portfolio, Run, Scenario } from './logic/types';
 

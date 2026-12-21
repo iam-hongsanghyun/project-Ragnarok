@@ -5,7 +5,7 @@
  * gets the result back; nothing here writes the session.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import type { GridRow, WorkbookModel } from 'lib/types';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import type { SnapResult } from 'features/model/forge/logic/snap';

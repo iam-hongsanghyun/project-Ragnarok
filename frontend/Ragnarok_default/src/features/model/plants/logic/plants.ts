@@ -7,7 +7,7 @@
  */
 import type { GridRow, WorkbookModel } from 'lib/types';
 import { numberValue, stringValue } from 'lib/utils/helpers';
-import { isSeriesSheet } from 'lib/api/session';
+import { isSeriesSheet } from 'features/core/session/api/session';
 
 export const PLANT_SHEET = 'RAGNAROK_PLANTS';
 export const PLANT_COLUMN = 'plant';

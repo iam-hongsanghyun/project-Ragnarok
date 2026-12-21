@@ -8,7 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FilterSchema, PreviewSummary, Source } from 'features/model/importers/api/databases';
-import { getSecret } from 'lib/api/secrets';
+import { getSecret } from 'features/core/settings/api/secrets';
 import type { RunPart } from 'features/model/importers/logic/store';
 import { SearchableSelect } from 'shared/components/SearchableSelect';
 import { DateField } from './DateField';

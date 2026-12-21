@@ -1,9 +1,9 @@
 import { useState, useCallback } from 'react';
-import type { AppSettings } from 'lib/settings/types';
+import type { AppSettings } from 'features/core/settings/logic/types';
 import { SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'lib/constants';
 import { reconcileEnabledModules } from 'shell/tabs/registry';
 
-export type { DateFormat, SolveAcceptance, SolverType, AppSettings } from 'lib/settings/types';
+export type { DateFormat, SolveAcceptance, SolverType, AppSettings } from 'features/core/settings/logic/types';
 
 const STORAGE_KEY = SETTINGS_CONFIG.storageKey;
 

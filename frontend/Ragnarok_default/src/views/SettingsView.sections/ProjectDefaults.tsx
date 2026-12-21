@@ -3,7 +3,7 @@
  */
 import React, { useState } from 'react';
 import { fillDiscountRate } from 'features/model/forge/api/forgeBuild';
-import { DateFormat } from '../../features/settings/useSettings';
+import { DateFormat } from 'features/core/settings/useSettings';
 import { CURRENCIES, SETTINGS_CONFIG } from 'lib/constants';
 import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
 import { SearchableSelect } from '../../shared/components/SearchableSelect';

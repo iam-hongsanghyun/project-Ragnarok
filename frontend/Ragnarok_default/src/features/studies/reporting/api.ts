@@ -1,7 +1,7 @@
 /**
  * Reports API client — `/api/reports/*` plus the run list the picker needs.
  *
- * Same conventions as `lib/api/session.ts`: raw fetch, `API_BASE` prefix,
+ * Same conventions as `features/core/session/api/session.ts`: raw fetch, `API_BASE` prefix,
  * FastAPI `{detail}` error envelope surfaced as an Error message.
  */
 import { API_BASE } from 'lib/constants';

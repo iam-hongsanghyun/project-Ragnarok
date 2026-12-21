@@ -7,7 +7,7 @@
  * All read the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import type { EvFleetConfig } from 'lib/types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -1,7 +1,7 @@
 /**
  * Advanced solve options — solver choice, n.optimize switches and the piecewise
  * formulation list. Rendered at the bottom of the Solver section; every control
- * maps 1:1 to a run option (see lib/settings/advancedSolve.ts), so an untouched
+ * maps 1:1 to a run option (see features/core/settings/logic/advancedSolve.ts), so an untouched
  * panel changes nothing about the solve call.
  */
 import React, { useEffect, useState } from 'react';
@@ -10,7 +10,7 @@ import type {
   AdvancedSolveOptions,
   PiecewiseMethod,
   PiecewiseOption,
-} from 'lib/settings/advancedSolve';
+} from 'features/core/settings/logic/advancedSolve';
 
 interface SolverInfo { name: string; label: string; installed: boolean; iis: boolean }
 interface PiecewiseCurve { component: string; attribute: string }

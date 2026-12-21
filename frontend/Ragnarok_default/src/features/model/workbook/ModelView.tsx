@@ -19,7 +19,7 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { ModelIssue } from 'features/model/model_check/useModelIssues';
-import { DateFormat } from 'features/settings/useSettings';
+import { DateFormat } from 'features/core/settings/useSettings';
 import { FileToolbar, FileToolbarProps } from 'features/model/project_file/FileToolbar';
 import type { PlantChange } from 'features/model/plants/logic/plants';
 import { CompositeSyncBar } from 'features/model/plants/CompositeSyncBar';

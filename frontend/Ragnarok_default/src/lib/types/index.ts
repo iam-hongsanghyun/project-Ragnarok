@@ -1741,7 +1741,7 @@ export interface ProjectLoadResponse {
   filename?: string;
   /** An OLD project (no ragnarok_schema_version) whose overnight `capital_cost` the server moved to `overnight_cost`
    *  before returning `model`; null when nothing needed converting. */
-  costBasisMigration?: import('lib/api/session').CostBasisMigration | null;
+  costBasisMigration?: import('features/core/session/api/session').CostBasisMigration | null;
 }
 
 export interface GeneratorEconomicsEntry {

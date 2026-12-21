@@ -12,12 +12,12 @@ import { canonicalizeTemporalRows, parseCsvToGridRows } from 'lib/workbook/workb
 import { mergeSeriesRows } from 'lib/workbook/mergeSeriesRows';
 import { seedTemporalRows } from 'lib/workbook/temporalSeed';
 import { normalizeDateToIso } from 'lib/utils/helpers';
-import type { DateFormat } from 'features/settings/useSettings';
+import type { DateFormat } from 'features/core/settings/useSettings';
 import { PYPSA_STANDARD_LINE_TYPES, PYPSA_STANDARD_TRANSFORMER_TYPES } from 'lib/constants/pypsa_standard_types';
 import { InputAnalyser } from './InputAnalyser';
 import { ColumnStatsPanel } from './ColumnStatsPanel';
 import { DataGrid } from './DataGrid';
-import { getSheetPage, patchSheet, transformSeries, SeriesTransformOp } from 'lib/api/session';
+import { getSheetPage, patchSheet, transformSeries, SeriesTransformOp } from 'features/core/session/api/session';
 import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
 import { useDialog } from 'shared/components/Dialog';
 

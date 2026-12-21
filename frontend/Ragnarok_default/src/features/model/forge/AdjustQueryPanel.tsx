@@ -27,7 +27,7 @@ import {
   PYPSA_COMPONENTS,
   PypsaComponentSchema,
 } from 'lib/constants/pypsa_schema';
-import { getSheetDistinct } from 'lib/api/session';
+import { getSheetDistinct } from 'features/core/session/api/session';
 import {
   AddScope,
   AddSplit,

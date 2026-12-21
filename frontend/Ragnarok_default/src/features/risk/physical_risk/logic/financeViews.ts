@@ -19,7 +19,7 @@
  * shared TS shape.
  */
 import { API_BASE } from 'lib/constants';
-import { SESSION_HEADER } from 'lib/api/session';
+import { SESSION_HEADER } from 'features/core/session/api/session';
 import { notifyRunSubmitted } from './runStatus';
 import { RunStatus } from './types';
 import { FinanceAssessment, FinanceOutcome, FinancialProfile, FullPortfolio } from './configViews';

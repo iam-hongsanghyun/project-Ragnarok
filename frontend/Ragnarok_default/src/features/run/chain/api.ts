@@ -6,7 +6,7 @@
  * travels with the project (`_app_state`). The backend describes each setting and checks it again at submit.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 /** The app-state key the settings live under (mirrors `backend/app/chain/settings.STATE_KEY`). */
 export const CHAIN_SETTINGS_KEY = 'ragnarok:chain:settings';

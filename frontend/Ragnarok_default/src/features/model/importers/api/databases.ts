@@ -15,7 +15,7 @@
  */
 
 import { API_BASE } from 'lib/constants';
-import { collectSecretsFor } from 'lib/api/secrets';
+import { collectSecretsFor } from 'features/core/settings/api/secrets';
 
 export type FilterKind = 'number' | 'select' | 'multiselect' | 'range' | 'toggle' | 'date';
 

@@ -6,7 +6,7 @@
  * OVERNIGHT price in `capital_cost`, so the server moves it to `overnight_cost` once, when the workbook is
  * loaded. This turns the server's report into the text shown to the user.
  */
-import type { CostBasisMigration } from 'lib/api/session';
+import type { CostBasisMigration } from 'features/core/session/api/session';
 
 function money(v: number): string {
   return Math.round(v).toLocaleString('en-US');

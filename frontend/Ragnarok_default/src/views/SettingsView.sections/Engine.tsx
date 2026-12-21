@@ -6,7 +6,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE } from 'lib/constants';
-import { ensureMarket, type MarketSheets } from 'lib/api/session';
+import { ensureMarket, type MarketSheets } from 'features/core/session/api/session';
 
 interface EngineInfo { name: string; label: string }
 

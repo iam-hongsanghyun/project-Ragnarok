@@ -10,7 +10,7 @@
  * name: `meanCf` is a 0-1 capacity factor, `km` kilometres, `*Hours` hours).
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 
 const BASE = `${API_BASE}/api/screening`;

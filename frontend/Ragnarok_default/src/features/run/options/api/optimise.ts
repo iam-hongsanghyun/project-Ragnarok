@@ -5,7 +5,7 @@
  * `downloadExportedLp` then fetches that file so the browser saves it.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 export interface ExportLpInfo {
   /** Server path of the written file. */

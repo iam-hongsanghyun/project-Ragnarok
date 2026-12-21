@@ -7,13 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { getRunOptionFields } from 'features/run/options/api/runOptions';
 import { fetchPlants } from 'features/model/plants/api';
 import type { SecurityConstrainedConfig, StochasticConfig, WorkbookModel } from 'lib/types';
-import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
+import type { AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
 import { RiskTwoStageSection } from './RiskTwoStage';
 import { IterativeExpansionSection } from './IterativeExpansion';
 import { CofiringSection } from './Cofiring';
 import { SclopfSection } from './Sclopf';
 import { MarketSimulationSection } from './MarketSimulation';
-import { advancedSolveToOptions } from 'lib/settings/advancedSolve';
+import { advancedSolveToOptions } from 'features/core/settings/logic/advancedSolve';
 import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
 
 jest.mock('features/run/options/api/runOptions');

@@ -7,7 +7,7 @@ import { fetchDailyProfile, fetchDurationCurve, fetchGroupedAggregate } from 'fe
 import { useAsync } from 'shared/hooks/useAsync';
 import { axisName, buildDurationCurveOption, darkTooltip, fmtNum, tickLabel } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
-import { headOf } from 'lib/settings/limits';
+import { headOf } from 'features/core/settings/logic/limits';
 import { useEChart } from 'shared/echarts/useEChart';
 import { SearchableSelect } from 'shared/components/SearchableSelect';
 

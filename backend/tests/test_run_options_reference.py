@@ -206,7 +206,7 @@ def test_ui_run_defaults_equal_app_config_json() -> None:
 
 
 def test_enums_equal_the_frontend_unions() -> None:
-    settings = _read("lib/settings/types.ts")
+    settings = _read("features/core/settings/logic/types.ts")
     by_path = {e.path: e for e in ref.all_entries()}
     for ts_type, path in (("DateFormat", "options.dateFormat"), ("SolverType", "options.solverType"), ("SolveAcceptance", "options.solveAcceptance")):
         union = re.search(rf"export type {ts_type} = ([^;]+);", settings).group(1)

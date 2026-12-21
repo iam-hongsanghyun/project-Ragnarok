@@ -7,7 +7,7 @@
  * (`RAGNAROK_PYPSA_EARTH_DIR` — else `available` is false with setup guidance).
  */
 import { API_BASE } from 'lib/constants/config';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 
 export interface PypsaEarthAvailability {

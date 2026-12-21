@@ -4,7 +4,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import * as api from 'features/run/chain/api';
-import { APP_STATE_LIVE_EVENT } from 'lib/appState/appState';
+import { APP_STATE_LIVE_EVENT } from 'features/core/settings/logic/appState';
 import { ChainView } from './ChainView';
 import type { QueueJob } from 'lib/types';
 import { button, click, mount, setValue, type Mounted } from 'shared/testing/dom';

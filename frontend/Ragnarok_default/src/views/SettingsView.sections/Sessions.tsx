@@ -19,7 +19,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 
-import { goTo } from 'lib/appState/reload';
+import { goTo } from 'features/core/settings/logic/reload';
 import { API_BASE_FROM_ADDRESS } from 'lib/constants';
 import {
   DEFAULT_SESSION_ID,
@@ -35,7 +35,7 @@ import {
   type DataFolderInfo,
   type ServerBackend,
   type ServerSession,
-} from 'lib/api/session';
+} from 'features/core/session/api/session';
 import { useServerChange } from 'shared/hooks/useServerChange';
 
 function formatSaved(iso: string): string {

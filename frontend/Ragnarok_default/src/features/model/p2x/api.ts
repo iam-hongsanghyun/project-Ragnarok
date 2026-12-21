@@ -7,7 +7,7 @@
 import { API_BASE } from 'lib/constants';
 import type { WorkbookModel } from 'lib/types';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
-import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 export type P2XProduct = 'H2' | 'NH3' | 'MeOH' | 'eFuel';
 export const P2X_PRODUCTS: readonly P2XProduct[] = ['H2', 'NH3', 'MeOH', 'eFuel'];
