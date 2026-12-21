@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main, model_store
-from backend.app import scenario_presets as sp
+from backend.app.run.scenarios import presets as sp
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scenario_parity.json"
 CASES = json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"]

@@ -106,7 +106,7 @@ $$ P_i = \hat P_i \quad \forall i \in \text{extendable} $$
 ASCII: `P[i] = P_hat[i]` for every extendable asset i.
 
 - $\hat P_i$ is `p_nom_opt`, `s_nom_opt` or `e_nom_opt`, at full precision.
-- The mechanism exists: `apply_model_overrides` (`backend/app/scenario_overrides/`). It skips an unknown row without
+- The mechanism exists: `apply_model_overrides` (`backend/app/run/scenarios/overrides.py`). It skips an unknown row without
   a word, so the chain must first check that every name exists.
 - Investment-only global constraints (`tech_capacity_expansion_limit`, `transmission_expansion_cost_limit`,
   `transmission_volume_expansion_limit`) have no variables left. The chain drops them from MT and ST and says so.

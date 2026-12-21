@@ -3,7 +3,7 @@
 Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import
 line at the end of that file). Thin wrappers over the REST API via
 :class:`RagnarokClient`; the preset -> run-body logic lives in the backend
-(``backend/app/scenario_presets.py``), so the browser's batch runner and these tools
+(``backend/app/run/scenarios/presets.py``), so the browser's batch runner and these tools
 build identical runs.
 
 Tools (read-only unless noted):

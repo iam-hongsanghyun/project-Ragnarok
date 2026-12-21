@@ -2,7 +2,7 @@
 
 Read-only resolution over the session model's ``RAGNAROK_Scenarios`` /
 ``RAGNAROK_CarbonSchedules`` / ``RAGNAROK_CustomDSL`` sheets (logic in
-:mod:`backend.app.scenario_presets`). Nothing here queues a solve: ``POST
+:mod:`backend.app.run.scenarios.presets`). Nothing here queues a solve: ``POST
 /api/scenarios/resolve`` returns the exact ``{scenario, options}`` body the browser's
 batch runner would send to ``POST /api/queue``, so a client submits it itself.
 
@@ -28,7 +28,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from .. import model_store
-from .. import scenario_presets as sp
+from ..run.scenarios import presets as sp
 
 router = APIRouter(prefix="/api/scenarios", tags=["scenarios"])
 #: ``GET /api/run-options`` - the run-options reference (WA5), served from

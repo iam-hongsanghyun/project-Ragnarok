@@ -8,7 +8,7 @@ backend reader that consumes it - and the MCP ``describe_run_options`` tool serv
 
 One source of truth:
 
-* defaults come from :mod:`backend.app.scenario_presets` (the port of the preset defaults),
+* defaults come from :mod:`backend.app.run.scenarios.presets` (the port of the preset defaults),
 * the field tables below carry only what a default cannot say (type, unit, meaning),
 * ``backend/tests/test_run_options_reference.py`` fails when the frontend sends a key
   (``buildRunPayload.ts``, ``App.tsx`` batch ``runLabel``, the ``lib/types`` config
@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from . import scenario_presets as sp
+from .run.scenarios import presets as sp
 
 _RESULTS = "backend/pypsa/results/__init__.py (run_pypsa)"
 _NETWORK = "backend/pypsa/network/__init__.py (build_network)"
@@ -102,11 +102,11 @@ _SCALARS: list[RunOption] = [
     RunOption("options.carbonPriceSchedule[]", "object[]", "Year -> carbon price curve; overrides scenario.carbonPrice per snapshot (each snapshot takes its year's row; see backend/app/modules/carbon_pricing/config.py for the year-resolution rule). Fields: year, price.", [], reader="backend/app/modules/carbon_pricing/config.py"),
     RunOption("options.carbonPriceSchedule[].year", "integer", "Calendar year the price starts to apply.", None, "year", reader="modules/carbon_pricing/config.py"),
     RunOption("options.carbonPriceSchedule[].price", "number", "Carbon price in that year.", None, "currency/tCO2", reader="modules/carbon_pricing/config.py"),
-    RunOption("options.modelOverrides[]", "object[]", "Per-run model cell patches applied to the run's model snapshot at submit time (never to the session). Each sets sheet[name].column = value on an EXISTING row; unknown sheet/name rows are skipped.", None, reader="backend/app/scenario_overrides.py"),
-    RunOption("options.modelOverrides[].sheet", "string", "Sheet name, e.g. generators.", None, reader="scenario_overrides.py"),
-    RunOption("options.modelOverrides[].name", "string", "Row 'name' to patch.", None, reader="scenario_overrides.py"),
-    RunOption("options.modelOverrides[].column", "string", "Column (PyPSA attribute) to set, e.g. p_nom.", None, reader="scenario_overrides.py"),
-    RunOption("options.modelOverrides[].value", "number|string|boolean", "New cell value.", None, reader="scenario_overrides.py"),
+    RunOption("options.modelOverrides[]", "object[]", "Per-run model cell patches applied to the run's model snapshot at submit time (never to the session). Each sets sheet[name].column = value on an EXISTING row; unknown sheet/name rows are skipped.", None, reader="backend/app/run/scenarios/overrides.py"),
+    RunOption("options.modelOverrides[].sheet", "string", "Sheet name, e.g. generators.", None, reader="backend/app/run/scenarios/overrides.py"),
+    RunOption("options.modelOverrides[].name", "string", "Row 'name' to patch.", None, reader="backend/app/run/scenarios/overrides.py"),
+    RunOption("options.modelOverrides[].column", "string", "Column (PyPSA attribute) to set, e.g. p_nom.", None, reader="backend/app/run/scenarios/overrides.py"),
+    RunOption("options.modelOverrides[].value", "number|string|boolean", "New cell value.", None, reader="backend/app/run/scenarios/overrides.py"),
     RunOption("options.scenarioLabel", "string", "Label the stored run is tagged with (drives the Comparison pivot).", None, reader="backend/app/run_store.py, main.py (_queue_label)"),
     RunOption("options.runLabel", "string", "Leads the History run-name derivation; give each run of a batch a distinct one.", None, source="ui", reader="backend/app/run_store.py"),
     RunOption("options.filename", "string", "Source file name; part of the run-name derivation and the export header.", None, reader="backend/app/run_store.py, backend/app/model/project_file/workbook.py"),

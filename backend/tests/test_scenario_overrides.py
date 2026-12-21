@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import scenario_overrides as so
+from backend.app.run.scenarios import overrides as so
 from backend.app import session_store
 from backend.app.main import app
 

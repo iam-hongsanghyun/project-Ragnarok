@@ -1563,7 +1563,7 @@ window (`snapshotCount` wins, else `snapshotEnd - snapshotStart`), DSL text that
 parse, and an enabled `carrier_*` constraint whose carrier no generator uses. Each refuses
 the run with HTTP 400 and a sentence naming what to fix.
 
-**Scenario presets on the backend.** `backend/app/scenario_presets.py` ports the
+**Scenario presets on the backend.** `backend/app/run/scenarios/presets.py` ports the
 browser's preset, carbon-library and DSL-sheet logic; `/api/scenarios/*` serves it and the
 MCP tools `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios` use
 it. `backend/app/run_options_reference.py` documents every run key (`/api/run-options`,

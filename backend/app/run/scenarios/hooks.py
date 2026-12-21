@@ -5,7 +5,7 @@ from typing import Any
 
 from backend.app import module_hooks as mh
 
-from . import apply_model_overrides
+from .overrides import apply_model_overrides
 
 
 def _apply(data: dict[str, Any]) -> dict[str, Any]:
