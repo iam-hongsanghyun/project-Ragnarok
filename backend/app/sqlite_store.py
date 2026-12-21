@@ -615,7 +615,7 @@ def _ensure_cost_basis(session_id: str) -> None:
                 current = cb.schema_version(_read_one_sheet(conn, meta, cb.SCHEMA_SHEET))
             if current is not None and current >= cb.CURRENT_SCHEMA_VERSION:
                 return
-        from . import journal
+        from .core.journal import journal
 
         with journal.migration_scope(session_id, "migrate the model to the current schema (PyPSA cost basis, annual budgets)") as scope:
             with _connect(session_id) as conn:

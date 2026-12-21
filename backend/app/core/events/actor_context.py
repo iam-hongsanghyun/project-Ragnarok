@@ -2,7 +2,7 @@
 
 A tiny ASGI middleware stamps every HTTP request with a :class:`RequestContext`
 (held in a ``contextvars.ContextVar``, so it propagates into FastAPI's
-threadpool for sync endpoints). The journal (:mod:`backend.app.journal`) reads
+threadpool for sync endpoints). The journal (:mod:`backend.app.core.journal.journal`) reads
 it at mutation time to tag entries with an actor and to group multiple store
 writes made by one request.
 

@@ -326,7 +326,7 @@ def test_upload_size(client: TestClient) -> None:
 
 
 def test_journal_keeps_every_edit_and_the_whole_diff(client: TestClient) -> None:
-    from backend.app import journal
+    from backend.app.core.journal import journal
 
     for i in range(205):  # more than the old 200
         model_store.patch_sheet(SID, "generators", [{"op": "set", "row": 0, "column": "p_nom", "value": float(i)}])

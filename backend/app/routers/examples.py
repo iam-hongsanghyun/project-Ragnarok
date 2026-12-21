@@ -86,7 +86,7 @@ def load_example(example_id: str, session_id: str = Query("default", alias="sess
 
     # This copy bypasses the model_store facade, so journal it explicitly —
     # otherwise loading an example would be an invisible, un-undoable mutation.
-    from .. import journal
+    from ..core.journal import journal
 
     meta = journal.record_external_replace(
         session_id, f"load example {example_id!r}", _copy_db

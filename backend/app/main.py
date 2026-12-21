@@ -906,9 +906,9 @@ app.add_middleware(
 # Actor context (who is editing: user / mcp / agent) + the mutation journal.
 # The middleware stamps each request; wrap_model_store() installs the journal
 # on the store facade so every session mutation is recorded and published as a
-# session.version event (see backend/app/journal.py). Order matters: wrap
+# session.version event (see backend/app/core/journal/journal.py). Order matters: wrap
 # before any request can reach a mutating endpoint.
-from . import journal as _journal  # noqa: E402
+from .core.journal import journal as _journal  # noqa: E402
 from .core.events.actor_context import ActorContextMiddleware  # noqa: E402
 from .core.events.change_events import ChangeEventsMiddleware  # noqa: E402
 

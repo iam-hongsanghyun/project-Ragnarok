@@ -206,7 +206,7 @@ def get_meta(session_id: str = Query("default", alias="session_id")) -> dict:
     fallback. The empty-session shape stays ``{}``: "is anything loaded?" checks
     depend on it.
     """
-    from .. import journal
+    from ..core.journal import journal
 
     meta = model_store.get_meta(session_id)
     if meta is None:

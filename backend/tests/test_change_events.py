@@ -8,7 +8,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app.core.events import change_events, events_bus
-from backend.app import journal, model_store
+from backend.app.core.journal import journal
+from backend.app import model_store
 from backend.app import session_store as ss
 from backend.app.core.events.actor_context import ActorContextMiddleware
 

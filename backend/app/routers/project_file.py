@@ -67,7 +67,7 @@ async def upload(file: UploadFile = File(...), session_id: str = Query("default"
     if not model_store.USE_SQLITE:
         raise HTTPException(status_code=409, detail="Project files need the SQLite store (RAGNAROK_STORE=sqlite).")
     data = await file.read()
-    from .. import journal
+    from ..core.journal import journal
 
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "upload.db"
