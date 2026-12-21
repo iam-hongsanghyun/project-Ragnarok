@@ -3,7 +3,7 @@ and the Forge/Build helpers (WA8).
 
 Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import
 line at the end of that file). Thin wrappers over the REST API via
-:class:`RagnarokClient`; the maths lives in ``backend/app/results_derived.py`` and
+:class:`RagnarokClient`; the maths lives in ``backend/app/studies/results/derived.py`` and
 ``backend/app/forge_helpers.py``, so the UI and these tools return the same numbers.
 
 Read-only:

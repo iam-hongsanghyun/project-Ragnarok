@@ -30,8 +30,8 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 from collections.abc import Mapping, Sequence
 from typing import Any, Callable
-from ..pypsa.utils.shedding import is_shedding
-from .emissions import thermal_basis_factor
+from ....pypsa.utils.shedding import is_shedding
+from ...emissions import thermal_basis_factor
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]
@@ -1252,7 +1252,7 @@ def run_comparison_entry(name: str, analytics: dict[str, Any], topics: list[str]
 
     The ``statistics`` topic is not filled here: it needs the rebuilt networks of
     every run in one ``NetworkCollection`` and is attached by the router
-    (:func:`backend.app.run_collection.collection_statistics`, P39).
+    (:func:`backend.app.studies.results.collection.collection_statistics`, P39).
     """
     result = analytics.get("result") or {}
     info = installed_capacity(analytics.get("modelStatic"), (result.get("outputs") or {}).get("static"))

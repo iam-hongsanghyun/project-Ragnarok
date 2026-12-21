@@ -13,7 +13,7 @@
 run's investment period); omitted = the whole horizon. KPIs and companies read the
 period payload, assets and metrics slice the stored series to the period.
 
-The maths lives in :mod:`backend.app.results_derived` (a port of the TS the
+The maths lives in :mod:`backend.app.studies.results.derived` (a port of the TS the
 cards still use); these routes only load the stored run and call it.
 """
 
@@ -25,8 +25,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from .. import limits
-from .. import results_derived as rd
-from .. import run_collection
+from ..studies.results import derived as rd
+from ..studies.results import collection as run_collection
 from .. import run_store
 
 router = APIRouter(tags=["results-derived"])

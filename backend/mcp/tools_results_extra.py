@@ -2,7 +2,7 @@
 
 Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import
 line at the end of that file). Thin wrappers over the REST API via
-:class:`RagnarokClient`; the maths lives in ``backend/app/run_collection.py``.
+:class:`RagnarokClient`; the maths lives in ``backend/app/studies/results/collection.py``.
 
 Read-only:
 

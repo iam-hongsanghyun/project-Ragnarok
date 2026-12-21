@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import results_derived as rd
+from backend.app.studies.results import derived as rd
 from backend.app import run_store
 from backend.app.main import app
 from backend.app.routers import results_derived as rd_router

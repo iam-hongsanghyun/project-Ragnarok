@@ -1508,7 +1508,7 @@ def test_module_16_baseline_pathway_without_policy(tmp_path: Path) -> None:
 
 def test_module_16_period_views_mask_inactive_assets_and_weight_money(tmp_path: Path) -> None:
     """Steps 5-6: the period selector. Energy is summed, money is x the period's objective weight."""
-    from backend.app import results_derived as rd
+    from backend.app.studies.results import derived as rd
     from backend.pypsa.results import run_pypsa
     from backend.pypsa.results.derive_outputs import derive_results_from_outputs
 
@@ -1686,7 +1686,7 @@ def test_module_16_only_ratios_of_objective_weights_matter(tmp_path: Path) -> No
 
 def test_module_16_kpi_strip_strings_the_lessons_quote(tmp_path: Path) -> None:
     """What the KPI strip prints for each run the module has the learner make (whole run and per period)."""
-    from backend.app import results_derived as rd
+    from backend.app.studies.results import derived as rd
     from backend.pypsa.results import run_pypsa
     from backend.pypsa.results.derive_outputs import derive_results_from_outputs
 
@@ -1972,7 +1972,7 @@ def test_module_17_three_answers_to_what_is_a_battery_worth(tmp_path: Path) -> N
 
 def test_module_17_kpi_strip_strings_the_lessons_quote(tmp_path: Path) -> None:
     """What the KPI strip prints for the runs the module has the learner make."""
-    from backend.app import results_derived as rd
+    from backend.app.studies.results import derived as rd
     from backend.pypsa.results import run_pypsa
 
     def strip(example: str = "training_m17", options: dict | None = None, **battery: object) -> dict:
@@ -2157,7 +2157,7 @@ def _series(res: dict, sheet: str, name: str) -> list[float]:
 
 
 def _kpis(model: dict, res: dict) -> dict:
-    from backend.app import results_derived as rd
+    from backend.app.studies.results import derived as rd
 
     return rd.compute_kpis(res, model["carriers"], set(), "$", list)
 
@@ -2740,7 +2740,7 @@ def test_module_19_kpi_strip_strings_the_lessons_quote() -> None:
 def test_module_19_kpi_renewable_share_counts_cofired_output_as_non_renewable() -> None:
     """The cofire turbine is a Link whose carrier (CCGT) has no co2_emissions; its 10,181 MWh is converted
     fuel, so the share is solar / (solar + CCGT + oil) = 3,710 / 15,075, not the 92.1 % it read before."""
-    from backend.app import results_derived as rd
+    from backend.app.studies.results import derived as rd
 
     model, res, _ = _m19("warm")
     converted = rd._converted_carriers(model)
