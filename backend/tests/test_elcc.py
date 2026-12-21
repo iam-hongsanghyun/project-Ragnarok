@@ -12,8 +12,8 @@ import pytest
 
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
-from backend.app.adequacy.elcc import _elcc_for_carrier, _lole_of, build_elcc
-from backend.app.adequacy.outage_mc import sample_outage_masks
+from backend.app.studies.adequacy.elcc import _elcc_for_carrier, _lole_of, build_elcc
+from backend.app.studies.adequacy.outage_mc import sample_outage_masks
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

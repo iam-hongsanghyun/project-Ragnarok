@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from backend.app.adequacy.outage_rates import unit_outage_rates
+from backend.app.studies.adequacy.outage_rates import unit_outage_rates
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 

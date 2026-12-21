@@ -8,7 +8,7 @@ import pytest
 
 from backend.pypsa.network import build_network
 from backend.pypsa.network.serialize import network_to_model
-from backend.app.adequacy.adequacy import maintenance_available_pmax
+from backend.app.studies.adequacy.adequacy import maintenance_available_pmax
 from backend.pypsa.results.commitment import build_maintenance
 from backend.pypsa.results.full_outputs import build_full_outputs
 

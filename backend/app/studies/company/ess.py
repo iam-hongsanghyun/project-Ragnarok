@@ -47,7 +47,7 @@ import pandas as pd
 import pypsa
 
 from backend.app import limits
-from backend.app.adequacy.adequacy import electricity_buses
+from backend.app.studies.adequacy.adequacy import electricity_buses
 from backend.app.studies.company.finance import _crf, _irr, _npv, _payback
 from backend.pypsa.results.market import HOURS_PER_YEAR
 

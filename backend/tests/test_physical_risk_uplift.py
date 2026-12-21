@@ -1,7 +1,7 @@
 """Opt-in physical-risk -> forced-outage-rate uplift coupling.
 
 Two layers, tested independently (see backend/app/risk/physical_risk/uplift.py and
-backend/app/adequacy/outage_mc.py's "Opt-in physical-risk uplift" section):
+backend/app/studies/adequacy/outage_mc.py's "Opt-in physical-risk uplift" section):
 
 1. The app-layer injection function ``compute_for_rate_uplift`` /
    ``apply_physical_risk_uplift`` — given a physical-risk store + session id,
@@ -33,7 +33,7 @@ from backend.app.risk.physical_risk.uplift import (
 )
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
-from backend.app.adequacy.outage_mc import build_outage_mc
+from backend.app.studies.adequacy.outage_mc import build_outage_mc
 from backend.tests import _fake_climada
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
@@ -424,7 +424,7 @@ def test_uplift_clips_total_for_at_max() -> None:
     for_rates = np.array([0.5])
     mttr = np.array([24.0])
     weights = np.ones(2000)
-    from backend.app.adequacy.outage_mc import sample_outage_masks
+    from backend.app.studies.adequacy.outage_mc import sample_outage_masks
 
     # Directly exercise the clip semantics documented in build_outage_mc:
     # base 0.5 + uplift 0.9 -> clipped to 0.95 before being handed to the sampler.

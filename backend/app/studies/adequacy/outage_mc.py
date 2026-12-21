@@ -95,7 +95,7 @@ import pypsa
 
 from backend.pypsa.chain.outages import step_chances
 from backend.pypsa.constants import carrier_color
-from backend.app.adequacy.adequacy import (
+from backend.app.studies.adequacy.adequacy import (
     compute_adequacy,
     maintenance_available_pmax,
     extract_storage_fleet,
@@ -103,7 +103,7 @@ from backend.app.adequacy.adequacy import (
     generate_renewable_ensemble,
     storage_dispatch,
 )
-from backend.app.adequacy.outage_rates import unit_outage_rates
+from backend.app.studies.adequacy.outage_rates import unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 

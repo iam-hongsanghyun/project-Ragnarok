@@ -49,7 +49,7 @@ import numpy as np
 import pandas as pd
 
 from backend.app import module_hooks as mh
-from backend.app.adequacy.adequacy import (
+from backend.app.studies.adequacy.adequacy import (
     StorageFleet,
     compute_adequacy,
     extract_storage_fleet,
@@ -57,8 +57,8 @@ from backend.app.adequacy.adequacy import (
     storage_dispatch,
     store_link_pairs,
 )
-from backend.app.adequacy.elcc import _elcc_for_carrier
-from backend.app.adequacy.outage_mc import (
+from backend.app.studies.adequacy.elcc import _elcc_for_carrier
+from backend.app.studies.adequacy.outage_mc import (
     _is_variable_renewable,
     _per_member_metrics,
     sample_outage_masks,

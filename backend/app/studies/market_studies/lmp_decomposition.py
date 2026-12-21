@@ -100,7 +100,7 @@ import pandas as pd
 import pypsa
 
 from backend.app import limits
-from backend.app.adequacy.outage_mc import _snapshot_label
+from backend.app.studies.adequacy.outage_mc import _snapshot_label
 
 _log = logging.getLogger("pypsa.solver")
 

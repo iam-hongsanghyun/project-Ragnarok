@@ -107,9 +107,9 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.app.adequacy.adequacy import maintenance_available_pmax, StorageFleet, extract_storage_fleet, reservoir_inflow, storage_dispatch
-from backend.app.adequacy.outage_mc import _is_variable_renewable, _per_member_metrics, _snapshot_label, sample_outage_masks
-from backend.app.adequacy.outage_rates import unit_outage_rates
+from backend.app.studies.adequacy.adequacy import maintenance_available_pmax, StorageFleet, extract_storage_fleet, reservoir_inflow, storage_dispatch
+from backend.app.studies.adequacy.outage_mc import _is_variable_renewable, _per_member_metrics, _snapshot_label, sample_outage_masks
+from backend.app.studies.adequacy.outage_rates import unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 

@@ -608,7 +608,7 @@ maintainable unit) and `_check_phase_shift_bounds` (`phase_shift_min <= phase_sh
 Results: `generators_t.maintenance` and `maintenance_start` are extracted by
 `full_outputs.py`; the analytics maintenance card reads them. `transformers-phase_shift_opt`
 holds the optimised angle, shown by the phase-shifter card. Adequacy uses `maintenance_pu`
-(`backend/app/adequacy/adequacy.py`). The power-flow study ignores the optimised angles and warns when a
+(`backend/app/studies/adequacy/adequacy.py`). The power-flow study ignores the optimised angles and warns when a
 phase-shifting transformer is present (`results/power_flow.py`).
 
 Force-LP is PyPSA's `linearized_unit_commitment` and does not relax `maintainable` (PyPSA has no switch for it), so a Force-LP run with a maintainable
@@ -941,7 +941,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results_derived` and `run_statistics` call these |
 | `studies/market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
 | `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
-| `adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
+| `studies/adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
 | `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
 | `demand/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |

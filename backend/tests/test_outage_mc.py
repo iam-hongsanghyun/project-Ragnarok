@@ -13,7 +13,7 @@ import pytest
 
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
-from backend.app.adequacy.outage_mc import (
+from backend.app.studies.adequacy.outage_mc import (
     _distribution,
     _per_member_metrics,
     build_outage_mc,
@@ -249,7 +249,7 @@ def test_integration_distribution_shape_and_aggregate_consistency() -> None:
     gen_cap = float(n.generators.at["g0", "p_nom"])
     pmax = n.get_switchable_as_dense("Generator", "p_max_pu")["g0"].to_numpy()
     available = gen_cap * pmax[None, :] * mask[:, 0, :]
-    from backend.app.adequacy.adequacy import compute_adequacy
+    from backend.app.studies.adequacy.adequacy import compute_adequacy
 
     aggregate = compute_adequacy(available, load, weights, modeled_hours=float(weights.sum()))
     # Both sides are independently rounded to 3 decimals (_distribution and

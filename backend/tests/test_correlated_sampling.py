@@ -13,7 +13,7 @@ from scipy.stats import spearmanr
 
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
-from backend.app.adequacy.correlated_sampling import (
+from backend.app.studies.adequacy.correlated_sampling import (
     build_correlated_sampling,
     sample_driver_multipliers,
 )

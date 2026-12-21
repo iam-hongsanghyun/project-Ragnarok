@@ -253,7 +253,7 @@ $$ \min Z \quad \text{s.t.} \quad NL_d + \sum_g \mu_g P_g\, m_{g,d} \le Z, \qqua
 ASCII: `min Z; NL[d] + sum_g mu[g]*P[g]*m[g,d] <= Z; m[g,d] = starts in the last L[g] days; sum_d start[g,d] = n[g]`.
 
 $Z$ (MW) is the highest stress of the year. A start is allowed only if the whole outage fits in the year.
-`place_maintenance` (`backend/app/adequacy/convergence.py:337`) already solves this by a rule: largest unit first, each
+`place_maintenance` (`backend/app/studies/adequacy/convergence.py:337`) already solves this by a rule: largest unit first, each
 into the window with the lowest peak.
 
 *Can today's maintenance feature do it?* Only in part. There are two features, and neither is enough:
@@ -531,7 +531,7 @@ The chain is built in `backend/pypsa/`, on PyPSA's own objects. It is not a seco
 | Layer | What is there | Knows about |
 |---|---|---|
 | `backend/pypsa/chain/` *(new)* | one function per stage, the hand-offs, the path rule, and `optimize_chain(n, definition)` | `pypsa.Network` only |
-| `backend/pypsa/reliability.py` *(new)* | the number work that PASA needs, moved from `backend/app/adequacy/`: `sample_outage_masks`, `place_maintenance`, `storage_dispatch`, `compute_adequacy`. The study modules import it from there | arrays and `pypsa.Network` |
+| `backend/pypsa/reliability.py` *(new)* | the number work that PASA needs, moved from `backend/app/studies/adequacy/`: `sample_outage_masks`, `place_maintenance`, `storage_dispatch`, `compute_adequacy`. The study modules import it from there | arrays and `pypsa.Network` |
 | `backend/app/chain/` *(new)* | the definition and its check, templates, queue, stored runs, report, HTTP | the app |
 
 - Every solve is PyPSA's own call: `n.optimize(...)`, with the path rule in `extra_functionality`, `n.cluster.temporal`
@@ -908,7 +908,7 @@ The result holds only unit, start and weeks, for display (`convergence.py:578`).
 
 **7. Outage rates per unit were dropped. Fixed.** The network build keeps PyPSA's own columns only, so
 `forced_outage_rate` and `mean_time_to_repair` never reached the adequacy studies, and every unit got the global rate.
-`unit_outage_rates` (`backend/app/adequacy/outage_rates.py`) now reads them from the sheet for all three studies. A stated
+`unit_outage_rates` (`backend/app/studies/adequacy/outage_rates.py`) now reads them from the sheet for all three studies. A stated
 0 means "never fails". A value that cannot be a rate is named in the run notes.
 
 **8. A failed window did not stop a rolling run. Fixed.** Both loops logged a warning and went on from a storage level
@@ -961,7 +961,7 @@ state is at its starting value.
 
 | | |
 |---|---|
-| Files | `backend/pypsa/rolling.py`, `backend/pypsa/results/__init__.py`, `backend/app/adequacy/{outage_rates,outage_mc,elcc,convergence,hooks}.py` |
+| Files | `backend/pypsa/rolling.py`, `backend/pypsa/results/__init__.py`, `backend/app/studies/adequacy/{outage_rates,outage_mc,elcc,convergence,hooks}.py` |
 | Work | Points 4, 5, 7 and 8 of §4.2 |
 | Tests | `test_rolling_horizon.py`, `test_outage_rates.py`. The window loop gives the same result as PyPSA's own on a model with ramps and storage |
 
@@ -1103,7 +1103,7 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 
 | | |
 |---|---|
-| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/pypsa/chain/pasa.py` *(new)*, `backend/app/adequacy/*` (import from there), `backend/app/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
+| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/pypsa/chain/pasa.py` *(new)*, `backend/app/studies/adequacy/*` (import from there), `backend/app/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
 | Work | The rule with per-unit length, number and share on daily steps, and a second pass. The one-bus MILP as a choice. Sheet `RAGNAROK_MaintenanceSchedule` and its use in LT, MT and ST. Today the studies require `network.is_solved`; PASA must accept given capacities |
 | Classes and limits | The classes of §1.8 with the column `maintenance_source`, the sheet `RAGNAROK_MaintenanceRules`, the column `plant`, the MILP as a fallback, and the message that names units and limits |
 | Tests | A model without maintenance input: nothing placed, every series unchanged. A thermal unit with a stated need and two zero weeks: nothing added. Solar nights and a 23 h zero run: not maintenance. Each limit alone, against a case worked by hand. Two units of one plant never out together. A typed outage uses up the crew limit. A case the rule cannot solve and the MILP can. A case that cannot be met names the unit and the limit. Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |
