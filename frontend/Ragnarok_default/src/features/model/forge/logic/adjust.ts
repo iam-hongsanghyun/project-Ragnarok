@@ -15,7 +15,7 @@ import { GridRow, Primitive, WorkbookModel } from 'lib/types';
  * multiply by a percentage, add a delta, or set an absolute value.
  *
  * The logic is pure so it is unit-tested directly; the panel in
- * `ForgeView.features/AdjustPanel.tsx` is the thin UI around it.
+ * `features/model/forge/AdjustQueryPanel.tsx` is the thin UI around it.
  */
 
 export type AdjustAction = 'multiply' | 'add' | 'set';

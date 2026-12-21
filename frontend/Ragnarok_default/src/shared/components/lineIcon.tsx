@@ -3,7 +3,7 @@
  *
  * stroke = currentColor so the icon inherits the button's active/hover colour.
  * Used by the core entries in `shell/ActivityBar.tsx` and by every tab-module
- * manifest under `src/modules/` — one frame, so core and module icons render
+ * manifest in its feature folder — one frame, so core and module icons render
  * identically on the bar.
  */
 import React from 'react';

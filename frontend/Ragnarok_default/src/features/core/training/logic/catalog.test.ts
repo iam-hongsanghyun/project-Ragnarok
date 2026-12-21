@@ -189,7 +189,7 @@ describe('course modules', () => {
   // The ids a module offers must be bundled examples, or the learner gets a dead button.
   // The backend test checks that each bundled example lists; this checks the names agree.
   test('every example a module offers exists in backend/data/examples', () => {
-    const examples = path.resolve(__dirname, '../../../../../backend/data/examples');
+    const examples = path.resolve(__dirname, '../../../../../../../backend/data/examples');
     for (const s of steps) {
       const ids = [s.startOptions?.prebuiltExampleId, s.startOptions?.completeExampleId].filter(Boolean) as string[];
       for (const id of ids) {
@@ -202,7 +202,7 @@ describe('course modules', () => {
     // The deep-dive modules state figures solved from their own examples; the backend
     // checkpoint file must carry a test_module_N_* for each. Read it rather than trust it.
     const file = fs.readFileSync(
-      path.resolve(__dirname, '../../../../../backend/tests/test_training_checkpoints.py'), 'utf8');
+      path.resolve(__dirname, '../../../../../../../backend/tests/test_training_checkpoints.py'), 'utf8');
     for (const n of [16, 17, 18, 19]) expect(file).toMatch(new RegExp(`def test_module_${n}_`));
   });
 });

@@ -4,7 +4,7 @@
  * This surface is for naming and running scenarios: rename inline, add the
  * current run configuration as a new scenario, and run them all in order or
  * in parallel. Model values are edited in Model/Forge, not here. Thin
- * wrapper — the table lives in features/scenario.
+ * wrapper — the table lives in features/run/scenarios.
  */
 import React from 'react';
 import { ScenarioCatalog } from 'lib/types';

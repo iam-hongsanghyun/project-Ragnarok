@@ -2,8 +2,8 @@
  * Settings view — left section nav + active section editor.
  *
  * The view file is intentionally a thin shell: it owns layout + the
- * section enum, nothing else. Each section is one file under
- * `SettingsView.sections/`.
+ * section enum, nothing else. Each section is one file in the `sections/`
+ * folder of the feature it belongs to (`features/<group>/<feature>/sections/`).
  */
 import React from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';

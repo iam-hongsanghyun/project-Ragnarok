@@ -44,7 +44,7 @@ interface Entry {
 }
 
 // The always-present core entries. Module entries (Data, Forge, Physical Risk,
-// Siting, Post-analysis, Training) live in their manifests under src/modules/.
+// Siting, Post-analysis, Training) live in their manifests in their feature folders.
 const CORE_ENTRIES: Entry[] = [
   {
     id: 'Build', label: 'Build', hint: 'Assemble a model', order: 10,

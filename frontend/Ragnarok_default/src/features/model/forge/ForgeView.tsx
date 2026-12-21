@@ -9,7 +9,7 @@
  *      within a km buffer (sets bus / bus0 / bus1).
  *
  * The view is presentation + orchestration only; the numeric and spatial
- * logic lives in `lib/forge/*` so it is unit-tested independently.
+ * logic lives in `features/model/forge/logic/` so it is unit-tested independently.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendRunMeta, GridRow, WorkbookModel } from 'lib/types';
