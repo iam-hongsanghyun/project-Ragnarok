@@ -3,12 +3,12 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { applyDemandResponse, previewDemandResponse } from 'lib/api/operationsModules';
+import { applyDemandResponse, previewDemandResponse } from 'features/modules/demand_response/api';
 import type { DemandResponseConfig } from 'lib/types';
 import { DemandResponseApply } from './DemandResponseApply';
 import { button, click, mount, type Mounted } from '../../shared/testing/dom';
 
-jest.mock('lib/api/operationsModules');
+jest.mock('features/modules/demand_response/api');
 const mockPreview = jest.mocked(previewDemandResponse);
 const mockApply = jest.mocked(applyDemandResponse);
 

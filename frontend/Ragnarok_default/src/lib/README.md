@@ -28,7 +28,7 @@ TYPE into a lib file and have the UI module re-export it. Two existing
 examples:
 
 - `lib/validation/issue.ts` defines `ModelIssue`; the hook
-  `features/validation/useModelIssues.ts` re-exports it.
+  `features/model/model_check/useModelIssues.ts` re-exports it.
 - `lib/settings/types.ts` defines `DateFormat` / `SolverType` /
   `AppSettings`; `features/settings/useSettings.ts` re-exports them.
 

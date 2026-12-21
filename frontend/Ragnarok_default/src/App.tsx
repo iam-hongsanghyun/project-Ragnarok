@@ -145,7 +145,7 @@ import { ActivityBar } from 'shell/ActivityBar';
 import { isTabModule, parseEnabledModules, TAB_MODULES } from 'shell/tabs/registry';
 import { useExternalModules } from 'shell/tabs/external/useExternalModules';
 import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
-import { useModelIssues, sessionSeriesIssues } from './features/validation/useModelIssues';
+import { useModelIssues, sessionSeriesIssues } from 'features/model/model_check/useModelIssues';
 import { useFrontendPlugins, STORAGE_ERROR_EVENT } from './features/plugins/frontendPlugins';
 import { ToastProvider, useToast } from './shared/components/Toast';
 import { DialogProvider, useDialog } from './shared/components/Dialog';

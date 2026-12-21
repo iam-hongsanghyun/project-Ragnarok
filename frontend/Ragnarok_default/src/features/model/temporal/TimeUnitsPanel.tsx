@@ -13,7 +13,7 @@ import type { GridRow, Primitive, SheetName, WorkbookModel } from 'lib/types';
 import {
   TIME_UNITS_SHEET, getTimeUnits, previewTimeUnits,
   type TimeUnitPreviewRow, type TimeUnitsVocabulary,
-} from 'lib/api/timeUnits';
+} from 'features/model/temporal/api/timeUnits';
 
 export interface TimeUnitsPanelProps {
   model: WorkbookModel;

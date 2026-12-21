@@ -18,7 +18,7 @@ import {
   TsSheetName,
   WorkbookModel,
 } from 'lib/types';
-import { ModelIssue } from '../features/validation/useModelIssues';
+import { ModelIssue } from 'features/model/model_check/useModelIssues';
 import { DateFormat } from '../features/settings/useSettings';
 import { FileToolbar, FileToolbarProps } from './ModelView.features/FileToolbar';
 import type { PlantChange } from 'lib/build/plants';

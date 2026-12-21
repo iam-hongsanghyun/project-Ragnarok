@@ -16,7 +16,7 @@
  */
 import React from 'react';
 import { DataImportView } from './DataImportView';
-import { ModelCheckPanel } from 'features/validation/ModelCheckPanel';
+import { ModelCheckPanel } from 'features/model/model_check/ModelCheckPanel';
 import { WorkbookFragment } from 'features/model/importers/api/databases';
 import type { WorkbookModel } from 'lib/types';
 

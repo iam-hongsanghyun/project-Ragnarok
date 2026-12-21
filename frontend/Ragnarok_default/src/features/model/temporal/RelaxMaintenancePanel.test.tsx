@@ -3,11 +3,11 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { relaxMaintenance } from 'lib/api/operationsModules';
+import { relaxMaintenance } from 'features/model/temporal/api/relaxMaintenance';
 import { RelaxMaintenancePanel } from './RelaxMaintenancePanel';
-import { button, click, mount, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/operationsModules');
+jest.mock('features/model/temporal/api/relaxMaintenance');
 const mockRelax = jest.mocked(relaxMaintenance);
 
 let mounted: Mounted | null = null;

@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { SliceNetworkPanel } from './SliceNetworkPanel';
 import { MergeNetworkPanel, parseSkipList } from './MergeNetworkPanel';
-import { WriteSamplePanel, sampleInputError } from './WriteSamplePanel';
+import { WriteSamplePanel, sampleInputError } from 'features/model/temporal/WriteSamplePanel';
 import { defaultSamplingConfig } from 'features/studies/results/logic/sampling';
 import { button, click, mount, setValue, stubFetch, type Mounted } from '../../shared/testing/dom';
 

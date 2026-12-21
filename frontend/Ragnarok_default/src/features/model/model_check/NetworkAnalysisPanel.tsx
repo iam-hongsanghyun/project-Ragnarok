@@ -7,7 +7,7 @@
  *    each island needs its own slack and its own supply.
  *  - `POST /api/analysis/consistency`: PyPSA's `n.consistency_check` findings (errors and warnings).
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useState } from 'react';
 import {
   ANALYSIS_PARTS,

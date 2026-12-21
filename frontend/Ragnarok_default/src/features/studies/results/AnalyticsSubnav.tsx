@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { AnalyticsSubTab } from 'lib/types';
-import { ModelIssue } from 'features/validation/useModelIssues';
+import { ModelIssue } from 'features/model/model_check/useModelIssues';
 
 interface ValidationResult {
   valid: boolean;

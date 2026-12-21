@@ -6,7 +6,7 @@
  * which rows; this panel previews them (`apply: false` writes nothing) and writes only when asked.
  */
 import React, { useState } from 'react';
-import { relaxMaintenance, type RelaxMaintenanceResult } from 'lib/api/operationsModules';
+import { relaxMaintenance, type RelaxMaintenanceResult } from 'features/model/temporal/api/relaxMaintenance';
 
 export interface RelaxMaintenancePanelProps {
   /** Push the browser's working model to the session (the server reads the session). */

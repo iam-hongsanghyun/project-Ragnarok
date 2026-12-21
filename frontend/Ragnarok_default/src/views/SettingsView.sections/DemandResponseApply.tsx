@@ -12,7 +12,7 @@ import {
   applyDemandResponse,
   previewDemandResponse,
   type DemandResponsePreview,
-} from 'lib/api/operationsModules';
+} from 'features/modules/demand_response/api';
 
 export interface DemandResponseApplyProps {
   config: DemandResponseConfig;

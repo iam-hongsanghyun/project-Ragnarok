@@ -2,7 +2,7 @@ import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { GridRow, Primitive, SheetName, TableSel, TsSheetName, WorkbookModel } from 'lib/types';
-import { ModelIssue } from '../validation/useModelIssues';
+import { ModelIssue } from 'features/model/model_check/useModelIssues';
 import { getAddableAttributes, getProtectedColumns, TABLE_GROUPS } from 'lib/constants';
 import { getAttributeSchema, PypsaAttribute, TableGroup } from 'lib/constants/pypsa_schema';
 import { decorateHeader, getAttributeHint, groupColumns } from 'lib/constants/attributeHints';

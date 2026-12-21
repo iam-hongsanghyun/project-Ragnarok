@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { NetworkAnalysisPanel } from './NetworkAnalysisPanel';
-import { button, click, mount, setValue, stubFetch, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, setValue, stubFetch, type Mounted } from 'shared/testing/dom';
 
 let mounted: Mounted | null = null;
 afterEach(async () => { await mounted?.unmount(); mounted = null; });

@@ -9,7 +9,7 @@
  *  - `placeholder_bounds`: a finite 1e9+ bound stands for "no limit". Action: the preview-then-apply clean-up.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { runModelCheck, type ModelCheckFinding, type ModelCheckResult } from 'lib/api/modelCheck';
+import { runModelCheck, type ModelCheckFinding, type ModelCheckResult } from 'features/model/model_check/api';
 import { PlaceholderBoundsPanel } from './PlaceholderBoundsPanel';
 
 export interface ModelCheckPanelProps {

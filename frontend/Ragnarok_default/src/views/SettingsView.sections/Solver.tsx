@@ -8,7 +8,7 @@ import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
 import type { AdvancedSolveOptions, CrossoverMode } from 'lib/settings/advancedSolve';
 import { EngineSection } from './Engine';
 import { SolverAdvanced } from './SolverAdvanced';
-import { RelaxMaintenancePanel } from 'features/validation/RelaxMaintenancePanel';
+import { RelaxMaintenancePanel } from 'features/model/temporal/RelaxMaintenancePanel';
 
 const CROSSOVER_MODES: Array<{ value: CrossoverMode; label: string }> = [
   { value: 'on', label: 'On' },

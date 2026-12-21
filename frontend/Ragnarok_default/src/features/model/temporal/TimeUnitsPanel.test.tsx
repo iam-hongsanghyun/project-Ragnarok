@@ -5,11 +5,11 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'lib/types';
-import { getTimeUnits, previewTimeUnits, type TimeUnitsVocabulary } from 'lib/api/timeUnits';
+import { getTimeUnits, previewTimeUnits, type TimeUnitsVocabulary } from 'features/model/temporal/api/timeUnits';
 import { TimeUnitsPanel } from './TimeUnitsPanel';
-import { button, click, mount, settle, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, settle, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/timeUnits');
+jest.mock('features/model/temporal/api/timeUnits');
 const mockVocab = jest.mocked(getTimeUnits);
 const mockPreview = jest.mocked(previewTimeUnits);
 

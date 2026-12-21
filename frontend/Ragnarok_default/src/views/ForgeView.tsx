@@ -24,14 +24,14 @@ import { nonEmptySheets, roundFindings, snapFindings, type ForgeFinding } from '
 import { CostCurvePanel } from './ForgeView.features/CostCurvePanel';
 import { CapacityTargetPanel, type ScaleCarrierCapacityResult } from './ForgeView.features/CapacityTargetPanel';
 import { TemporalClusterPanel } from './ForgeView.features/TemporalClusterPanel';
-import { PlaceholderBoundsPanel } from '../features/validation/PlaceholderBoundsPanel';
+import { PlaceholderBoundsPanel } from 'features/model/model_check/PlaceholderBoundsPanel';
 import { HacOptions, DEFAULT_HAC, type HacOptionsValue } from './ForgeView.features/HacOptions';
-import { ModelCheckPanel } from '../features/validation/ModelCheckPanel';
+import { ModelCheckPanel } from 'features/model/model_check/ModelCheckPanel';
 import type { TemporalOptions, TemporalResult } from 'lib/api/temporal';
 import { SeasonalRatingPanel, type SeasonalRatingOptions, type SeasonalRatingResult } from './ForgeView.features/SeasonalRatingPanel';
 import { SliceNetworkPanel } from './ForgeView.features/SliceNetworkPanel';
 import { MergeNetworkPanel } from './ForgeView.features/MergeNetworkPanel';
-import { WriteSamplePanel } from './ForgeView.features/WriteSamplePanel';
+import { WriteSamplePanel } from 'features/model/temporal/WriteSamplePanel';
 import { AdjustQueryPanel } from './ForgeView.features/AdjustQueryPanel';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'lib/forge/queryEdit';
 

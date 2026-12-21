@@ -485,10 +485,10 @@ reset the model.
 | `onSessionSync` | `() => Promise<void> \| undefined` | Push the working model to the session (the time-units preview is computed by the server from the session); absent = no Time units button |
 
 **Time units drawer.** On the Generators, Links and Processes steps (`TIME_UNIT_SHEETS`) a **Time units (n)** button in the
-step guidance bar opens `features/build/TimeUnitsPanel.tsx`, a drawer that edits the `RAGNAROK_TimeUnits` sheet through the same
+step guidance bar opens `features/model/temporal/TimeUnitsPanel.tsx`, a drawer that edits the `RAGNAROK_TimeUnits` sheet through the same
 `onUpdateRow` / `onBulkPaste` / `onDeleteRow` handlers as any sheet (so edits are undoable and synced to the session by
 `patchSheet`). The vocabulary (components, ramp / time attributes, units) comes from `GET /api/time-units`
-(`lib/api/timeUnits.ts`), never from the browser; a row is added only with a non-negative value, so the sheet never holds a
+(`features/model/temporal/api/timeUnits.ts`), never from the browser; a row is added only with a non-negative value, so the sheet never holds a
 half-written row. **Preview per-snapshot values** pushes the model (`onSessionSync`) and calls `POST /api/time-units/preview`;
 the converted table (`stepHours`, `pypsaValue`, `blank`, `note`) is displayed as the server returned it and is dropped as soon as
 a row changes. The preview is at the workbook's own weightings; a run converts at its own step.
@@ -1108,7 +1108,7 @@ bounds fitting.
 
 ### 5.8b Model check and clean-ups
 
-`features/validation/ModelCheckPanel.tsx` runs `POST /api/model-check` (`lib/api/modelCheck.ts`) on the session's workbook
+`features/model/model_check/ModelCheckPanel.tsx` runs `POST /api/model-check` (`features/model/model_check/api.ts`) on the session's workbook
 (debounced when the model changes; **Check again**) and lists the warnings with their visible actions. It is mounted by the Data
 view (`DataView` passes `afterImport` to `DataImportView`, under the "added to the workbook" banner) and by the Forge view. A finding
 whose `code` the panel knows gets its button: `weighting_spacing` runs App's `handleSetWeightingsFromSpacing`;

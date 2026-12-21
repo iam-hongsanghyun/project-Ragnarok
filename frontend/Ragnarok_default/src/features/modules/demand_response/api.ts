@@ -1,10 +1,9 @@
 /**
- * Operations-module steps (backend/app/routers/operations_modules.py): visible workbook steps with a preview.
+ * Demand-response step (backend/app/routers/operations_modules.py): a visible workbook step with a preview.
  *
- *  - `POST /api/model/relax-maintenance`: `maintainable` False on every generator / link / process (the Force-LP companion).
  *  - `POST /api/demand-response/preview` and `/apply`: the `dr_*` rows the demand-response module writes.
  *
- * Both read the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
+ * It reads the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'lib/api/session';
@@ -22,16 +21,6 @@ async function post<T>(path: string, body: Record<string, unknown>): Promise<T> 
   }
   return resp.json() as Promise<T>;
 }
-
-export interface RelaxMaintenanceResult {
-  changed: { sheet: string; name: string }[];
-  sheetsWritten: string[];
-  applied: boolean;
-}
-
-/** `apply: false` previews: lists what would change and writes nothing. */
-export const relaxMaintenance = (apply: boolean) =>
-  post<RelaxMaintenanceResult>('/api/model/relax-maintenance', { apply });
 
 type SheetRows = Record<string, Record<string, unknown>[]>;
 

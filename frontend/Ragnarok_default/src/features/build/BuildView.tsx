@@ -20,7 +20,7 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { TablesPane } from '../input/TablesPane';
-import { ModelIssue } from '../validation/useModelIssues';
+import { ModelIssue } from 'features/model/model_check/useModelIssues';
 import { DateFormat } from '../settings/useSettings';
 import { stringValue } from 'lib/utils/helpers';
 import { parseCsvToGridRows } from 'lib/workbook/workbook';
@@ -31,7 +31,7 @@ import { BuildNetworkMap, BRANCH_SHEETS, isGeoSheet, LinkMode } from './BuildNet
 import { BuildAttributeForm } from './BuildAttributeForm';
 import { ConversionPicker } from './ConversionPicker';
 import { SnapshotBuilder } from './SnapshotBuilder';
-import { TimeUnitsPanel } from './TimeUnitsPanel';
+import { TimeUnitsPanel } from 'features/model/temporal/TimeUnitsPanel';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { ResizablePanels } from 'shell/ResizablePanels';
 import { ViewPaneHeader } from '../../shared/components/primitives';

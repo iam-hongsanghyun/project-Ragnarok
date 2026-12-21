@@ -6,7 +6,7 @@
  * returns the reduced workbook's size, the representation factor and the backend's notes; Apply replaces the working
  * model. Sample a workbook that already has the resolution you want (resolution is Temporal clustering's job).
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useState } from 'react';
 import { defaultSamplingConfig, normalizeSamplingConfig } from 'features/studies/results/logic/sampling';
 import { postSample, type SampleResult } from 'lib/api/networkOps';

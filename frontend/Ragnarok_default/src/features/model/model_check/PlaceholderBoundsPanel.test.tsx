@@ -5,7 +5,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { cleanPlaceholderBounds } from 'lib/api/forgeBuild';
 import { PlaceholderBoundsPanel } from './PlaceholderBoundsPanel';
-import { button, click, mount, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, type Mounted } from 'shared/testing/dom';
 
 jest.mock('lib/api/forgeBuild');
 const mockClean = jest.mocked(cleanPlaceholderBounds);

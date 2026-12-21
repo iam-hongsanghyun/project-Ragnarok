@@ -3,11 +3,11 @@
  */
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { runModelCheck, type ModelCheckResult } from 'lib/api/modelCheck';
+import { runModelCheck, type ModelCheckResult } from 'features/model/model_check/api';
 import { ModelCheckPanel } from './ModelCheckPanel';
-import { button, click, mount, settle, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, settle, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/modelCheck');
+jest.mock('features/model/model_check/api');
 jest.mock('lib/api/forgeBuild');
 const mockCheck = jest.mocked(runModelCheck);
 
