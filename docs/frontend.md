@@ -684,7 +684,7 @@ view falls back to `installed[0]`.
 ### 4.6 Screening to Siting hand-off
 
 `ScreeningPane` takes an optional `onOpenInSiting(handoff)`; its **Open in Siting** button (next to *Select all* in the site table,
-site level only) builds the hand-off with the pure `buildSitingHandoff(units)` in `lib/screening/screening.ts` and App stores it
+site level only) builds the hand-off with the pure `buildSitingHandoff(units)` in `features/risk/screening/logic/screening.ts` and App stores it
 (`sitingHandoff`) and switches to the Siting tab. A `SitingHandoff` is `{sites, bbox, technologies, withoutLocation}`: the located
 selected sites, their envelope grown by `HANDOFF_MARGIN_DEG` (0.25 degrees), the solar / wind technologies they use, and the ticked
 units left behind for lack of coordinates. `SitingView` applies it once per hand-off (candidate region = `bbox`, Solar / Wind

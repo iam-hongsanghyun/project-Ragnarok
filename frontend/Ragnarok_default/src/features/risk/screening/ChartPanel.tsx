@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
-import { useEChart } from '../../shared/echarts/useEChart';
+import { useEChart } from 'shared/echarts/useEChart';
 
 interface Props {
   option: EChartsCoreOption | null;

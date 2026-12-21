@@ -11,8 +11,8 @@
  * winning sites.
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from './session';
-import { PreviewSummary, WorkbookFragment } from './databases';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
+import { PreviewSummary, WorkbookFragment } from 'lib/api/databases';
 
 export interface SitingCandidate {
   id: number;

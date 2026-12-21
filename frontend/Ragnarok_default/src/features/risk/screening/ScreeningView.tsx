@@ -2,18 +2,18 @@
  * Screening view — a statistical pre-screen of solar and wind sites and of the
  * regions they sit in, on historical series the user uploads (correlation,
  * clustering, within- vs between-region structure, complementarity, portfolios).
- * A first-party tab module (`modules/screening/`); the panes live in
- * `features/screening/`. "Add selected sites to model" is the way back into the model
+ * A first-party tab module (`features/risk/screening/`); the panes live in
+ * `features/risk/screening/`. "Add selected sites to model" is the way back into the model
  * (the Data-view fragment merge); "Open in Siting" carries the selected sites to the Siting
  * tab as its candidate region and shortlist, and changes nothing in the model.
  */
 import React, { useMemo } from 'react';
-import { ViewPaneHeader } from '../shared/components/primitives';
+import { ViewPaneHeader } from 'shared/components/primitives';
 import { WorkbookModel } from 'lib/types';
 import { WorkbookFragment } from 'lib/api/databases';
-import { ScreeningPane } from '../features/screening/ScreeningPane';
-import type { SitingHandoff } from 'lib/screening/screening';
-import { connectableBusesOf, snapshotLabelsOf } from './SitingView';
+import { ScreeningPane } from './ScreeningPane';
+import type { SitingHandoff } from 'features/risk/screening/logic/screening';
+import { connectableBusesOf, snapshotLabelsOf } from 'features/risk/siting/SitingView';
 
 interface Props {
   model: WorkbookModel;

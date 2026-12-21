@@ -5,7 +5,7 @@
 import React from 'react';
 import { renderToStaticMarkup as staticMarkup } from 'react-dom/server';
 import { describe, test, expect } from '@jest/globals';
-import type { ValidationReport } from 'lib/api/screening';
+import type { ValidationReport } from 'features/risk/screening/api';
 import { ValidationReportView } from './UploadPanel';
 
 const toMarkup = (el: React.ReactElement): string => staticMarkup(el);

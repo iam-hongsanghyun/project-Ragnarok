@@ -11,7 +11,7 @@
  * server-side for this session (it survives reload). Reference series (model
  * load or a price) are uploaded the same way and used in the correlation step.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useState } from 'react';
 import {
   DatasetKind,
@@ -23,10 +23,10 @@ import {
   ValidationReport,
   uploadDataset,
   validateUpload,
-} from 'lib/api/screening';
-import { gapRows } from 'lib/screening/screening';
-import { useToast } from '../../shared/components/Toast';
-import { useDialog } from '../../shared/components/Dialog';
+} from 'features/risk/screening/api';
+import { gapRows } from 'features/risk/screening/logic/screening';
+import { useToast } from 'shared/components/Toast';
+import { useDialog } from 'shared/components/Dialog';
 
 const COMMON_ZONES = ['UTC', 'Asia/Seoul', 'Asia/Tokyo', 'Europe/London', 'Europe/Berlin', 'Europe/Madrid', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Australia/Sydney'];
 

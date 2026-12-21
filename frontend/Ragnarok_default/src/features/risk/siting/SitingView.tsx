@@ -16,22 +16,22 @@
  * Procurement), not a config panel.
  *
  * The statistical pre-screen of sites and regions on historical series is a module of
- * its own (the Screening tab, `modules/screening/`); this tab is only the
+ * its own (the Screening tab, `features/risk/screening/`); this tab is only the
  * expansion-based flow.
  */
-import { usePersistedState } from '../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useEffect, useMemo, useState } from 'react';
 import { LatLngBoundsExpression } from 'leaflet';
-import { ViewPaneHeader } from '../shared/components/primitives';
-import { useToast } from '../shared/components/Toast';
+import { ViewPaneHeader } from 'shared/components/primitives';
+import { useToast } from 'shared/components/Toast';
 import { ExpansionAsset, WorkbookModel } from 'lib/types';
 import { WorkbookFragment } from 'lib/api/databases';
-import { SitingCandidate, runSitingScan } from 'lib/api/siting';
+import { SitingCandidate, runSitingScan } from 'features/risk/siting/api';
 import { fetchRunAnalysis } from 'lib/api/resultsDerived';
-import { useAsync } from '../shared/hooks/useAsync';
+import { useAsync } from 'shared/hooks/useAsync';
 import { numberValue, stringValue } from 'lib/utils/helpers';
-import { Bbox, SitingMap } from '../features/siting/SitingMap';
-import type { SitingHandoff } from 'lib/screening/screening';
+import { Bbox, SitingMap } from './SitingMap';
+import type { SitingHandoff } from 'features/risk/screening/logic/screening';
 
 interface Props {
   model: WorkbookModel;

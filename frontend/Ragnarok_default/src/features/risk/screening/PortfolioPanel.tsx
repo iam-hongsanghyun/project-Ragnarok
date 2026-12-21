@@ -13,7 +13,7 @@
  * (hover, legend toggle, zoom). "Add selected sites to model" previews the
  * generators and the alignment of their profiles before anything is merged.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useEffect, useMemo, useState } from 'react';
 import { WorkbookFragment } from 'lib/api/databases';
 import {
@@ -25,7 +25,7 @@ import {
   fetchMetrics,
   fetchOptimise,
   promotePreview,
-} from 'lib/api/screening';
+} from 'features/risk/screening/api';
 import type { ChartTheme } from 'lib/charts/theme';
 import {
   buildDurationOption,
@@ -35,10 +35,10 @@ import {
   fmt,
   fmtPct,
   parseRegionCaps,
-} from 'lib/screening/screening';
-import { useAsync } from '../../shared/hooks/useAsync';
-import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
-import { useToast } from '../../shared/components/Toast';
+} from 'features/risk/screening/logic/screening';
+import { useAsync } from 'shared/hooks/useAsync';
+import { useDebouncedValue } from 'shared/hooks/useDebouncedValue';
+import { useToast } from 'shared/components/Toast';
 import { ChartPanel } from './ChartPanel';
 
 interface Props {

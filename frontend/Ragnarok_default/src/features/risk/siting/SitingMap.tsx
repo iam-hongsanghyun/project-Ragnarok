@@ -14,7 +14,7 @@ import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/m
 import { LatLngBoundsExpression } from 'leaflet';
 import { GridRow } from 'lib/types';
 import { numberValue, stringValue } from 'lib/utils/helpers';
-import { SitingCandidate } from 'lib/api/siting';
+import { SitingCandidate } from 'features/risk/siting/api';
 import { FitToBounds } from 'shared/map/FitToBounds';
 import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
 

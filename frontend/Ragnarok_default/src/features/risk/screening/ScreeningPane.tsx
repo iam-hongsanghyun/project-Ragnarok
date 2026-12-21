@@ -43,7 +43,7 @@ import {
   fetchRegions,
   getDataset,
   listDatasets,
-} from 'lib/api/screening';
+} from 'features/risk/screening/api';
 import { readChartTheme } from 'lib/charts/theme';
 import { headOf, readLimit } from 'lib/settings/limits';
 import {
@@ -66,10 +66,10 @@ import {
   reorderMatrix,
   siteToUnit,
   type SitingHandoff,
-} from 'lib/screening/screening';
-import { useAsync } from '../../shared/hooks/useAsync';
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
-import { useToast } from '../../shared/components/Toast';
+} from 'features/risk/screening/logic/screening';
+import { useAsync } from 'shared/hooks/useAsync';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import { useToast } from 'shared/components/Toast';
 import { ChartPanel } from './ChartPanel';
 import { MapColorMode, ScreeningMap } from './ScreeningMap';
 import { PortfolioPanel } from './PortfolioPanel';
