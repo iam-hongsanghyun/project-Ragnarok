@@ -74,37 +74,34 @@ an architecture overview (see `architecture.md`).
 frontend/Ragnarok_default/src/
   App.tsx                    Root component. Holds all shared state.
   index.tsx                  React entry point.
-  layout/
+  shell/                     App frame.
     ActivityBar.tsx          Five-tab vertical nav strip.
     ResizablePanels.tsx      Draggable split container, sizes persisted.
-  views/
-    BuildView.tsx            Guided model-building wizard (re-exports from features/build).
-    ModelView.tsx            Spreadsheet input editor.
-    SettingsView.tsx         Section-nav + per-section forms.
-    SettingsView.sections/   One file per settings section.
-    AnalyticsView.tsx        Results + validation dashboard.
-    AnalyticsView.features/  Sub-tab bodies, dashboard, subnav.
-    PluginsView.tsx          Plugin install/select rail + PluginDetail main area.
-    ModelView.features/      FileToolbar, SheetTree.
-  features/
-    build/                   BuildView, BuildNetworkMap, BuildDetailPane, steps.ts.
-    analytics/               AnalyticsPane, ComparisonPane, useMetricOptions.
-    run/                     RunDialog.
-    plugins/                 frontendPlugins.ts, PluginDetail, PluginPanel, BackendPluginDetail.
-    input/                   TablesPane, DataGrid, grid/range.ts, tsv.ts.
-    map/                     MapPane, BuildNetworkMap, FitToBounds, MapLegend.
-    validation/              ValidationPane, useModelIssues.
-    settings/                useSettings.
-    constraints/             GlobalConstraintsSection.
-    modules/                 ModuleManagerSection (ConfigFieldRow).
-  lib/
+    WelcomeView.tsx          Start screen.
+    tabs/                    registry.ts (list of module tabs), types.ts, external/ (installed tab modules).
+  features/<group>/<feature>/   One feature: its screen, API client and pure logic.
+                             Groups and names are the same as in the backend: see module-map.md.
+    *View.tsx, *Panel.tsx    Screens and panels.
+    manifest.tsx             Entry in the tab registry, for a feature with a module tab.
+    sections/                Its sections in Settings.
+    cards/                   Its cards in Analytics.
+    api.ts or api/           HTTP client (a folder when there are several files).
+    logic/                   Pure code: no React, no UI imports (lint rule in package.json).
+  features/core/             session, journal, events, settings, engines, server, extensions, training.
+  features/model/            workbook (build, grid, sld), forge, plants, p2x, importers, pypsa_io, project_file,
+                             master, model_check, temporal, piecewise.
+  features/modules/          carbon_pricing, annual_budgets, fuel_costs, emissions, constraints, reserves,
+                             demand_response, ev_fleet, stochastic, control_panel.
+  features/run/              queue, options, scenarios, chain, store.
+  features/studies/          results, reporting, adequacy, market_studies, company, procurement.
+  features/risk/             physical_risk, siting, screening.
+  lib/                       Pure code used by many features.
     types/index.ts           All shared TypeScript types and interfaces.
     utils/                   Utility modules (see Section 7).
-    api/                     HTTP clients, one module per backend area.
     constants/               Schema adapters, config (API_BASE, RUN_WINDOW, RUN_POLLING), sheets.
     workbook/                Workbook, CSV-folder and project parse / save.
-    results/                 RunResults derivation, analytics, pathway, rolling.
   shared/
+    map/                     MapPane, FitToBounds, MapLegend, NoZoomAnimation.
     components/Toast.tsx     Toast notification context + hook.
     hooks/                   Shared React hooks.
   config/                    Frontend-only JSON (app_config.json, currencies.json).
@@ -451,7 +448,7 @@ all data mutations are delegated to callbacks received as props from `App.tsx`.
 
 ### 4.1 BuildView
 
-**File:** `features/model/workbook/build/BuildView.tsx` (re-exported from the `views/` render path)
+**File:** `features/model/workbook/build/BuildView.tsx`
 
 Guided wizard for constructing a PyPSA model from scratch. Renders a horizontal
 step strip, a `TablesPane` scoped to the active step's sheet, a schema/issue
@@ -575,7 +572,7 @@ with initial sizes `[20, 80]`.
 | App | `projectDefaults` | Project defaults |
 | App | `limits` | Limits |
 
-**Section files under `views/SettingsView.sections/`:**
+**Section files, each in the `sections/` folder of its feature (`features/<group>/<feature>/sections/`):**
 
 | File | Section ID |
 |---|---|
@@ -584,7 +581,7 @@ with initial sizes `[20, 80]`.
 | `Carbon.tsx` | `carbon` |
 | `Planning.tsx` | `planning` |
 | `Rolling.tsx` | `rolling`; the Terminal SOC target switch and, when on, the **Terminal SOC penalty** field (blank = automatic: the backend's 2 x the highest marginal cost, floor 1; the key is dropped from `rollingConfig` when blank) |
-| `Stochastic/Stochastic.tsx` | `stochastic` |
+| `Stochastic.tsx` | `stochastic` |
 | `Sclopf.tsx` | `sclopf` |
 | `Constraints.tsx` | `constraints` and `constraintsAdvanced` (exports `StandardConstraintsSection` and `AdvancedConstraintsSection`) |
 | `Solver.tsx` | `solver` |
@@ -696,7 +693,7 @@ over the region, so the screened sites are context for the scan, not forced cand
 
 ### 5.1 Build Authoring
 
-**Files:** `features/build/`
+**Files:** `features/model/workbook/build/`
 
 #### `BuildNetworkMap`
 
@@ -743,7 +740,7 @@ schema-driven field inputs for the selected row.
 
 ### 5.2 Analytics Dashboard and Cards
 
-**Files:** `features/analytics/`, `views/AnalyticsView.features/Dashboard/`
+**Files:** `features/studies/results/`, `features/studies/results/Dashboard/`, and the `cards/` folder of each feature
 
 #### `AnalyticsPane`
 
@@ -1030,7 +1027,7 @@ backend upload; `module.json` + JS entry → frontend localStorage install.
 
 ### 5.7 Input Tables
 
-**Files:** `features/input/`
+**Files:** `features/model/workbook/grid/`
 
 #### `TablesPane`
 
@@ -1123,7 +1120,7 @@ sheets).
 
 ### 5.9 Validation
 
-**Files:** `features/validation/`
+**Files:** `features/model/model_check/`
 
 #### `ValidationPane`
 
