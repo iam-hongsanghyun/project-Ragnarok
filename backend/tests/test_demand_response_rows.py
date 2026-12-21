@@ -17,7 +17,7 @@ import pypsa
 import pytest
 
 from backend.app import carbon_pricing as cp
-from backend.app import demand_response as dr
+from backend.app.modules import demand_response as dr
 from backend.app import module_hooks as mh
 from backend.app.carbon_pricing import term as cp_term
 from backend.app.emissions import carrier_emission_factors
