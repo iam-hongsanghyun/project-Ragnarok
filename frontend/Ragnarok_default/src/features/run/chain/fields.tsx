@@ -1,6 +1,6 @@
 /** Input fields of the Chain tab. */
 import React from 'react';
-import type { ChainSetting, SettingValue } from 'lib/api/chain';
+import type { ChainSetting, SettingValue } from 'features/run/chain/api';
 
 /** Why `text` is not a valid value of `s`, or null. */
 export function settingProblem(s: Pick<ChainSetting, 'min' | 'below' | 'whole'>, text: string): string | null {

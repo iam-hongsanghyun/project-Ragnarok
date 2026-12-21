@@ -84,7 +84,7 @@ import { Dashboard, newId } from './Dashboard';
 import { Card, DashboardLayout, PivotChartConfig } from 'features/studies/results/logic/dashboard/types';
 import { useDashboardLayout } from './useDashboardLayout';
 import { PRESETS } from 'features/studies/results/logic/dashboard/presets';
-import { effectiveEndIndex, fullRunTimeline } from 'lib/api/runs';
+import { effectiveEndIndex, fullRunTimeline } from 'features/run/store/api';
 import { fetchRunAnalysis, type AssetKind } from 'features/studies/results/api/resultsDerived';
 import { useAsync } from 'shared/hooks/useAsync';
 import { PivotChartCard } from 'features/analytics/cards/PivotChartCard';

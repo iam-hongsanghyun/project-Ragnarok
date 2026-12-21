@@ -13,7 +13,7 @@ import { clamp, numberValue, stringValue } from 'lib/utils/helpers';
 import { aggregateMetricRows, buildDonutFromMetric, runSnapshotWeights } from 'features/studies/results/logic/analytics';
 import { curtailmentFor, withCurtailment } from 'features/studies/results/logic/curtailOverlay';
 import { EMPTY_METRIC_KEY } from 'lib/constants';
-import { effectiveEndIndex, fullRunTimeline } from 'lib/api/runs';
+import { effectiveEndIndex, fullRunTimeline } from 'features/run/store/api';
 import { exportChartToExcel } from 'lib/export/chart';
 import { useToast } from '../../../shared/components/Toast';
 import { DonutChart } from './DonutChart';

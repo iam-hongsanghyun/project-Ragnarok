@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { seriesRowsFromWindow } from './runs';
+import { seriesRowsFromWindow } from './api';
 
 // `seriesRowsFromWindow` normalises a stored-run series window into the row
 // shape the pivot and duals cards read: each row keyed by component name plus a

@@ -13,7 +13,7 @@
  */
 import { API_BASE } from 'lib/constants';
 import type { GridRow, RunResults } from 'lib/types';
-import type { DownsampleAgg, SeriesWindow } from './session';
+import type { DownsampleAgg, SeriesWindow } from 'lib/api/session';
 
 // Above any realistic snapshot count (≈ 100 years hourly) so the backend's
 // `downsample` no-ops and we get the series at FULL resolution. Downsampling

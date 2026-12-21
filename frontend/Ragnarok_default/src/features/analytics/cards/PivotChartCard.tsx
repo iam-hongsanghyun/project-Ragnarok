@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChartMode, RunResults, TimeframeOption, WorkbookModel } from 'lib/types';
 import { PivotChartConfig, PivotChartType, PivotFilter, PivotFilterOp } from 'features/studies/results/logic/dashboard/types';
 import { clamp, numberValue } from 'lib/utils/helpers';
-import { effectiveEndIndex, fullRunTimeline } from 'lib/api/runs';
+import { effectiveEndIndex, fullRunTimeline } from 'features/run/store/api';
 import { exportChartToExcel } from 'lib/export/chart';
 import { useToast } from '../../../shared/components/Toast';
 import { DonutChart } from './DonutChart';

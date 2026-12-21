@@ -7,7 +7,7 @@ import React from 'react';
 import {
   chainOfTemplate, checkChain, type ChainDefinition, type ChainLink, type ChainProblem, type ChainSeen, type ChainSettings, type ChainStage, type ChainTables,
   type SettingValue, type StageSetting,
-} from 'lib/api/chain';
+} from 'features/run/chain/api';
 import { addStage, changeKind, moveStage, possibleLinks, sameLink, withLink, withoutStages, withSetting } from './composition';
 import { NumberField } from './fields';
 

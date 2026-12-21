@@ -798,7 +798,7 @@ Displays the four sub-tab labels with optional issue or validation badges.
 
 ### 5.3 Run Dialog, Queue and History
 
-**Files:** `features/run/queue/RunDialog.tsx`, `features/run/queue/QueueView.tsx`, `views/HistoryView.tsx`
+**Files:** `features/run/queue/RunDialog.tsx`, `features/run/queue/QueueView.tsx`, `features/run/store/HistoryView.tsx`
 
 #### `RunDialog`
 
@@ -838,7 +838,7 @@ model into the session) and Delete (`DELETE /api/queue/{id}`). A concurrency con
 
 #### `HistoryView`
 
-The run history (`views/HistoryView.tsx`), fed by `backendRuns`. One row per stored run:
+The run history (`features/run/store/HistoryView.tsx`), fed by `backendRuns`. One row per stored run:
 a select checkbox, the label (click to rename), metadata, and View results, Download Excel,
 Export project and Delete actions, with bulk delete on the selection. Rows can be
 reordered by drag and drop (order kept in `localStorage`, key `ragnarok.history.manualOrder`).

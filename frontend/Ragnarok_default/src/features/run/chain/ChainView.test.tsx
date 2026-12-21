@@ -3,16 +3,16 @@
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import * as api from 'lib/api/chain';
+import * as api from 'features/run/chain/api';
 import { APP_STATE_LIVE_EVENT } from 'lib/appState/appState';
 import { ChainView } from './ChainView';
 import type { QueueJob } from 'lib/types';
-import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, setValue, type Mounted } from 'shared/testing/dom';
 
-jest.mock('lib/api/chain', () => {
+jest.mock('features/run/chain/api', () => {
   // A mock factory may not use the imported `jest`.
   const { jest: j } = require('@jest/globals');
-  return { ...j.requireActual('lib/api/chain'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
+  return { ...j.requireActual('features/run/chain/api'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
     buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
     getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), applyCapacities: j.fn() };
 });

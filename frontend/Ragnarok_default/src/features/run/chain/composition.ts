@@ -2,7 +2,7 @@
  * Changes to a chain definition on the screen. What a chain can be made of comes from the backend (`ChainTables`), and so
  * does the check: nothing here decides whether a chain can run.
  */
-import type { ChainDefinition, ChainLink, ChainSettings, ChainStage, ChainTables, LinkKind, SettingValue } from 'lib/api/chain';
+import type { ChainDefinition, ChainLink, ChainSettings, ChainStage, ChainTables, LinkKind, SettingValue } from 'features/run/chain/api';
 
 export const sameLink = (a: ChainLink, b: ChainLink) => a.from === b.from && a.to === b.to && a.quantity === b.quantity;
 

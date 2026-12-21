@@ -20,13 +20,13 @@
  * their labels, units, bounds and measured effects come from the backend.
  */
 import React from 'react';
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
-import { ViewPaneHeader, ViewPanel } from '../../shared/components/primitives';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
   placeMaintenance, planLinks, setMaintenance, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
   type AdequacyFigures, type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
-} from 'lib/api/chain';
+} from 'features/run/chain/api';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
 import { addStage, withoutStages, withSetting } from './composition';
