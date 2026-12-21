@@ -434,7 +434,7 @@ ASCII: `T_chain = T_LT + T_PASA + T_MT + ceil(K/c) * T_ST(c)`.
 
 ### 1.10 Operating reserves
 
-With the reserve option on (`reserveConfig`, `backend/app/reserves/`), LT, MT and every window of ST hold the reserve inside the solve, also in each
+With the reserve option on (`reserveConfig`, `backend/app/modules/reserves/`), LT, MT and every window of ST hold the reserve inside the solve, also in each
 year of a pathway. A share of load is taken from the mean load of the time step, so LT and MT do not see the requirement of a short peak. A unit in
 maintenance, on outage, switched off or outside its lifetime holds nothing; on average loss (LT, MT) it holds what is left of it. Each result has the
 requirement, the reserve held and its price per MW and hour. Not covered: PASA does not count the reserve, neither in the LOLE nor when it places

@@ -128,7 +128,7 @@ _BLOCK_INFO: dict[str, tuple[str, str]] = {
     "samplingConfig": ("Sampled snapshot blocks ('test run'): solve a reduced, re-weighted snapshot set that represents the full window.", "backend/pypsa/sampling.py"),
     "stochasticConfig": ("Two-stage stochastic planning: shared investment, per-scenario dispatch under weighted uncertainty overrides. Cannot be combined with custom constraints or reserve.", "backend/app/stochastic/scenarios.py"),
     "securityConstrainedConfig": ("SCLOPF - security-constrained optimal power flow (N-1 line outages inside the solve).", _RESULTS),
-    "reserveConfig": ("Operating-reserve co-optimisation: units keep headroom; a reserve price is reported next to the energy price. Not with stochastic.", "backend/app/reserves/reserves.py"),
+    "reserveConfig": ("Operating-reserve co-optimisation: units keep headroom; a reserve price is reported next to the energy price. Not with stochastic.", "backend/app/modules/reserves/reserves.py"),
     "outageMcConfig": ("Thermal forced-outage Monte Carlo: distribution of LOLE / EUE over synthetic years.", "backend/app/studies/adequacy/outage_mc.py"),
     "correlatedSamplingConfig": ("Correlated multi-driver Monte Carlo: one weather stress factor moves demand up and renewables/inflow down together.", "backend/app/studies/adequacy/correlated_sampling.py"),
     "rampConfig": ("Default ramp rate (fraction of p_nom per hour) for generators without their own, written into RAGNAROK_TimeUnits terms and converted for the run's weights; PyPSA's native ramp constraint enforces it (also under rolling horizon and stochastic).", "backend/pypsa/network/time_units.py (ramp_config_rows)"),
