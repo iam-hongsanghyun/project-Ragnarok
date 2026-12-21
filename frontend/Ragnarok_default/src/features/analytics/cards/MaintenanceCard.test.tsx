@@ -1,7 +1,7 @@
 import { describe, test, expect } from '@jest/globals';
 import { maintenanceSpans, segmentTotal } from './MaintenanceCard';
 import { phaseShiftPoints } from './PhaseShiftersCard';
-import { temporalInputError } from '../../../views/ForgeView.features/TemporalClusterPanel';
+import { temporalInputError } from 'features/model/forge/TemporalClusterPanel';
 
 describe('maintenance spans', () => {
   test('on-runs keep their start index', () => {

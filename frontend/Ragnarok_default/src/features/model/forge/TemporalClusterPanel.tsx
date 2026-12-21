@@ -8,9 +8,9 @@
  * network-reduction tool. This is THE way to change the resolution: the run never strides the snapshots. The Run dialog's
  * Resolution buttons call the same resample. "Set weightings from timestamp spacing" is the companion action.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useState } from 'react';
-import type { TemporalMethod, TemporalOptions, TemporalResult } from 'lib/api/temporal';
+import type { TemporalMethod, TemporalOptions, TemporalResult } from 'features/model/forge/api/temporal';
 import type { WorkbookModel } from 'lib/types';
 
 interface Props {

@@ -1,15 +1,15 @@
 /**
  * Client for the Forge "Query & Edit" engine (`/api/forge/query`). Preview is a
  * dry run (match count + before/after sample); apply writes through the session
- * store. Both take the full query spec built by `lib/forge/queryEdit`.
+ * store. Both take the full query spec built by `features/model/forge/logic/queryEdit`.
  */
 import { API_BASE } from 'lib/constants';
 import type {
   QueryApplyResult,
   QueryEditRequest,
   QueryPreview,
-} from 'lib/forge/queryEdit';
-import { DEFAULT_SESSION_ID } from './session';
+} from 'features/model/forge/logic/queryEdit';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
 
 async function post<T>(path: string, req: QueryEditRequest): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {

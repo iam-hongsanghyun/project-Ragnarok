@@ -4,7 +4,7 @@
  * model, so the caller pushes the working model first (`onSessionSync`).
  */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from './session';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
 import type { SamplingConfig, WorkbookModel } from 'lib/types';
 
 export const ANALYSIS_PARTS = ['subnetworks', 'ptdf', 'bodf', 'cycles', 'adjacency', 'incidence'] as const;

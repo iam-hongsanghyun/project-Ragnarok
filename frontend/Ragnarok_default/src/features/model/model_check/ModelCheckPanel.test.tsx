@@ -8,7 +8,7 @@ import { ModelCheckPanel } from './ModelCheckPanel';
 import { button, click, mount, settle, type Mounted } from 'shared/testing/dom';
 
 jest.mock('features/model/model_check/api');
-jest.mock('lib/api/forgeBuild');
+jest.mock('features/model/forge/api/forgeBuild');
 const mockCheck = jest.mocked(runModelCheck);
 
 const result: ModelCheckResult = {

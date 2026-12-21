@@ -1,6 +1,6 @@
 /** P18 — `POST /api/transform/seasonal-rating` (PyPSA `Lines.apply_seasonal_rating`). */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from './session';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
 import type { GridRow } from 'lib/types';
 
 export interface SeasonalRatingResponse {

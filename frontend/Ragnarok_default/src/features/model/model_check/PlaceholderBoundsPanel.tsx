@@ -7,7 +7,7 @@
  * tool and by the model-check finding of the same name.
  */
 import React, { useState } from 'react';
-import { cleanPlaceholderBounds, type CleanPlaceholderBoundsResult } from 'lib/api/forgeBuild';
+import { cleanPlaceholderBounds, type CleanPlaceholderBoundsResult } from 'features/model/forge/api/forgeBuild';
 
 export interface PlaceholderBoundsPanelProps {
   /** Push the browser's working model to the session (the server reads the session). */

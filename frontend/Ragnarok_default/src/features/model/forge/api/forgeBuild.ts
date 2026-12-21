@@ -8,8 +8,8 @@ import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'lib/api/session';
 import type { GridRow, WorkbookModel } from 'lib/types';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
-import type { SnapResult } from 'lib/forge/snap';
-import type { Adjustment } from 'lib/forge/adjust';
+import type { SnapResult } from 'features/model/forge/logic/snap';
+import type { Adjustment } from 'features/model/forge/logic/adjust';
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {

@@ -2,7 +2,7 @@
  * Project defaults section — date format, currency, discount rate, load shedding.
  */
 import React, { useState } from 'react';
-import { fillDiscountRate } from 'lib/api/forgeBuild';
+import { fillDiscountRate } from 'features/model/forge/api/forgeBuild';
 import { DateFormat } from '../../features/settings/useSettings';
 import { CURRENCIES, SETTINGS_CONFIG } from 'lib/constants';
 import { NumberDraftInput } from '../../shared/components/NumberDraftInput';

@@ -8,7 +8,7 @@
  * cost `MC = c₁ + 2c₂·p`) and, on Apply, `marginal_cost` (c₁) +
  * `marginal_cost_quadratic` (c₂) are written across every matched row.
  *
- * The fit + apply are pure/tested (`lib/forge/costcurve.ts`, `lib/forge/adjust.ts`);
+ * The fit + apply are pure/tested (`features/model/forge/logic/costcurve.ts`, `features/model/forge/logic/adjust.ts`);
  * this is the thin UI + the drag interaction.
  */
 import React, { useMemo, useRef } from 'react';
@@ -22,10 +22,10 @@ import {
   matchCount,
   rowMatches,
   uniqueValues,
-} from 'lib/forge/adjust';
-import { CurvePoint, fitQuadraticCost, marginalCostAt } from 'lib/forge/costcurve';
-import { PiecewiseCurveEditor } from './PiecewiseCurveEditor';
-import { adjustSheets } from 'lib/api/forgeBuild';
+} from 'features/model/forge/logic/adjust';
+import { CurvePoint, fitQuadraticCost, marginalCostAt } from 'features/model/forge/logic/costcurve';
+import { PiecewiseCurveEditor } from 'features/model/piecewise/PiecewiseCurveEditor';
+import { adjustSheets } from 'features/model/forge/api/forgeBuild';
 
 interface Props {
   model: WorkbookModel;

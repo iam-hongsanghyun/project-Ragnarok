@@ -1,6 +1,6 @@
 /** P35 — `POST /api/transform/temporal`: PyPSA native temporal clustering of the session model. */
 import { API_BASE } from 'lib/constants';
-import { DEFAULT_SESSION_ID } from './session';
+import { DEFAULT_SESSION_ID } from 'lib/api/session';
 import type { WorkbookModel } from 'lib/types';
 
 export type TemporalMethod = 'resample' | 'downsample' | 'segment';

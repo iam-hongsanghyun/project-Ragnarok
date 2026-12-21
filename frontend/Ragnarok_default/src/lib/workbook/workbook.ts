@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { PYPSA_SCHEMA_META, SHEETS, TS_SHEETS } from 'lib/constants';
-import { isPiecewiseSheet } from 'lib/forge/piecewise';
+import { isPiecewiseSheet } from 'features/model/piecewise/logic/piecewise';
 import {
   isInputTemporalSheet,
   normalizeSheetName,

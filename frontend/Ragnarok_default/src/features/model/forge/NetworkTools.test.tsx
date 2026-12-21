@@ -5,7 +5,7 @@ import { SliceNetworkPanel } from './SliceNetworkPanel';
 import { MergeNetworkPanel, parseSkipList } from './MergeNetworkPanel';
 import { WriteSamplePanel, sampleInputError } from 'features/model/temporal/WriteSamplePanel';
 import { defaultSamplingConfig } from 'features/studies/results/logic/sampling';
-import { button, click, mount, setValue, stubFetch, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, setValue, stubFetch, type Mounted } from 'shared/testing/dom';
 
 let mounted: Mounted | null = null;
 // Panel inputs persist in localStorage (saved with the project); isolate each test.

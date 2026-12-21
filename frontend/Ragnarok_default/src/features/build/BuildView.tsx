@@ -29,7 +29,7 @@ import { BUILD_STEPS, BuildStep, getStepIssues } from 'lib/build/steps';
 import { BuildDetailPane } from './BuildDetailPane';
 import { BuildNetworkMap, BRANCH_SHEETS, isGeoSheet, LinkMode } from './BuildNetworkMap';
 import { BuildAttributeForm } from './BuildAttributeForm';
-import { ConversionPicker } from './ConversionPicker';
+import { ConversionPicker } from 'features/model/forge/ConversionPicker';
 import { SnapshotBuilder } from './SnapshotBuilder';
 import { TimeUnitsPanel } from 'features/model/temporal/TimeUnitsPanel';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';

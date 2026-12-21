@@ -7,7 +7,7 @@
  */
 import React, { useMemo } from 'react';
 import type { GridRow } from 'lib/types';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
 
 export interface HacOptionsValue {
   /** Numeric bus columns forming the feature matrix. */

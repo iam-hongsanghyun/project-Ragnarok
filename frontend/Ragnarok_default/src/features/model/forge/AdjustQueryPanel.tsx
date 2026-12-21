@@ -43,7 +43,7 @@ import {
   QueryEditRequest,
   QueryFilterState,
   QueryPreview,
-} from 'lib/forge/queryEdit';
+} from 'features/model/forge/logic/queryEdit';
 
 interface Props {
   model: WorkbookModel;

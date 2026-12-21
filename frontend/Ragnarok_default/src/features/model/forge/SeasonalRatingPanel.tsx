@@ -6,7 +6,7 @@
  * rating, all other months the winter rating) and leaves `s_nom` unchanged. The
  * math runs in PyPSA — this is the thin UI. Needs datetime snapshots.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
 import type { WorkbookModel } from 'lib/types';
 

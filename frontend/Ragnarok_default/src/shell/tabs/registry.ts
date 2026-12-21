@@ -14,7 +14,7 @@
 import type { WorkspaceTab } from 'lib/types';
 import type { TabModuleDefinition, TabModuleId } from './types';
 import { dataModule } from 'features/model/importers/manifest';
-import { forgeModule } from 'modules/forge/manifest';
+import { forgeModule } from 'features/model/forge/manifest';
 import { physicalRiskModule } from 'features/risk/physical_risk/manifest';
 import { screeningModule } from 'features/risk/screening/manifest';
 import { sitingModule } from 'features/risk/siting/manifest';

@@ -4,7 +4,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { DEFAULT_HAC, HacOptions, numericBusColumns, type HacOptionsValue } from './HacOptions';
-import { mount, setValue, type Mounted } from '../../shared/testing/dom';
+import { mount, setValue, type Mounted } from 'shared/testing/dom';
 
 let mounted: Mounted | null = null;
 afterEach(async () => { await mounted?.unmount(); mounted = null; });

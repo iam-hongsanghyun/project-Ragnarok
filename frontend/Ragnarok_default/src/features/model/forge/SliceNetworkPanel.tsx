@@ -4,10 +4,10 @@
  * Keep a snapshot window (labels, both ends inclusive) and/or a set of buses together with every component fully
  * attached to them. Preview reports the effect on the session copy; Apply replaces the working model.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
 import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
-import { describeChange, postSlice, type TransformResult } from 'lib/api/networkOps';
+import { describeChange, postSlice, type TransformResult } from 'features/model/forge/api/networkOps';
 import type { GridRow, WorkbookModel } from 'lib/types';
 
 interface Props {

@@ -16,7 +16,7 @@ import {
   fetchConversionTemplates,
   type ConversionList,
   type ConversionOptions,
-} from 'lib/api/forgeBuild';
+} from 'features/model/forge/api/forgeBuild';
 
 interface Props {
   model: WorkbookModel;

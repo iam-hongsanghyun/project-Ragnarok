@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach } from '@jest/globals';
 import { forgeQueryApply } from './forge';
-import type { QueryEditRequest } from 'lib/forge/queryEdit';
+import type { QueryEditRequest } from 'features/model/forge/logic/queryEdit';
 
 describe('forge client targets the editor session', () => {
   let bodies: string[] = [];

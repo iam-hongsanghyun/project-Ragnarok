@@ -5,9 +5,9 @@
  * must be unique across the two (the backend answers 400 with the collision otherwise). Preview shows the merged
  * totals; Apply replaces the working model.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { describeChange, postMerge, type MergeRequest, type TransformResult } from 'lib/api/networkOps';
+import { describeChange, postMerge, type MergeRequest, type TransformResult } from 'features/model/forge/api/networkOps';
 import type { BackendRunMeta, WorkbookModel } from 'lib/types';
 
 interface Props {

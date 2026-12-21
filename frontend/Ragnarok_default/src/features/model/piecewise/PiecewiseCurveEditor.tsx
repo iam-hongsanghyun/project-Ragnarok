@@ -7,14 +7,14 @@
  * `<list>-<attribute>-pw` sheet for every matched component, replacing its scalar.
  *
  * All rules — strictly increasing x, start at 0, per-unit end at 1, fixed capacity for
- * per-unit axes, convex (LP) vs non-convex (MIP) — live in `lib/forge/piecewise.ts`
+ * per-unit axes, convex (LP) vs non-convex (MIP) — live in `features/model/piecewise/logic/piecewise.ts`
  * and mirror what the backend enforces, so Apply never produces a run-time 400.
  */
 import React, { useMemo } from 'react';
 import type { GridRow, WorkbookModel } from 'lib/types';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { SearchableSelect } from 'shared/components/SearchableSelect';
-import { AdjustFilter, columnsOf, rowMatches, uniqueValues } from 'lib/forge/adjust';
+import { AdjustFilter, columnsOf, rowMatches, uniqueValues } from 'features/model/forge/logic/adjust';
 import {
   Breakpoint,
   checkCurve,
@@ -26,8 +26,8 @@ import {
   portAttributes,
   priceAt,
   replaceCurves,
-} from 'lib/forge/piecewise';
-import { piecewiseCapableSheets, piecewiseSpecFor, piecewiseSpecsFor } from 'lib/forge/piecewiseSchema';
+} from 'features/model/piecewise/logic/piecewise';
+import { piecewiseCapableSheets, piecewiseSpecFor, piecewiseSpecsFor } from 'features/model/piecewise/logic/piecewiseSchema';
 
 interface Props {
   model: WorkbookModel;
