@@ -627,7 +627,7 @@ class EvDemand(BaseModel):
 @router.post("/snapshots/ev-demand")
 def ev_demand_snapshots(payload: EvDemand) -> dict:
     """Apply the EV-fleet demand reshaping to the demand series (M4)."""
-    from .. import ev_demand
+    from ..model.demand_forecast import ev_movement as ev_demand
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:
@@ -652,7 +652,8 @@ def ev_demand_snapshots(payload: EvDemand) -> dict:
 @router.post("/snapshots/driver-forecast")
 def driver_forecast_snapshots(payload: DriverForecast) -> dict:
     """Driver-based demand forecast (I3) — evolve the demand SHAPE, not just level."""
-    from .. import demand_drivers, timeseries
+    from ..model.demand_forecast import drivers as demand_drivers
+    from .. import timeseries
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.demand_drivers import driver_demand_forecast
+from backend.app.model.demand_forecast.drivers import driver_demand_forecast
 
 
 def _year_rows(year: int = 2023, days: int = 365, loads: dict[str, float] | None = None):

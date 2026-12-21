@@ -247,9 +247,9 @@ def slice_and_reduce(
     }
 
 
-# Demand growth / retargeting lives in the demand module (backend/app/demand/growth.py); re-exported here so
+# Demand growth / retargeting lives in the demand module (backend/app/model/demand_forecast/growth.py); re-exported here so
 # existing ``timeseries.growth_factor`` / ``timeseries.retarget_rows`` callers keep working (a documented shim).
-from backend.app.demand.growth import (  # noqa: E402,F401
+from backend.app.model.demand_forecast.growth import (  # noqa: E402,F401
     STAT_METHODS,
     annual_totals,
     estimate_growth_factor,

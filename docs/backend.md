@@ -944,7 +944,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `studies/adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
 | `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
-| `demand/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
+| `model/demand_forecast/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
 | `forge_clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |
 
 The old paths (`backend/pypsa/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,

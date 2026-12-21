@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.ev_demand import ev_demand_adjustment
+from backend.app.model.demand_forecast.ev_movement import ev_demand_adjustment
 
 
 def _day_rows(loads: dict[str, float]):
