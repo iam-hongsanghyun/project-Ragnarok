@@ -1,6 +1,6 @@
 """``/api/reports/*`` — perspective-based report documents from stored runs.
 
-Thin HTTP surface over :mod:`backend.app.reporting`: the assembler selects and
+Thin HTTP surface over :mod:`backend.app.studies.reporting`: the assembler selects and
 frames what the run already stores, so every endpoint here is read-only and
 deterministic given the run. The AI authoring layer (Bifrost) consumes these
 same documents via the MCP surface and writes prose around them — numbers only
@@ -18,7 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from .. import reporting
+from ..studies import reporting
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
