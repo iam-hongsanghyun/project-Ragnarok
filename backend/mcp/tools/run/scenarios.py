@@ -28,8 +28,8 @@ from ...server import (
     _preview,
     get_client,
     mcp,
-    submit_solve,
 )
+from .queue import submit_solve
 
 _DONE = ("done", "error", "cancelled")
 

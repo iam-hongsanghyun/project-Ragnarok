@@ -13,6 +13,7 @@ from typing import Any
 
 from backend.mcp import server
 from backend.mcp.server import mcp
+from backend.mcp.tools.run import queue as queue_tools, store as store_tools
 
 
 class FakeClient:
@@ -454,7 +455,7 @@ def test_auto_skips_the_gate(monkeypatch) -> None:
 # ── solve is gated too (preview under guided without confirm) ───────────────────
 def test_submit_solve_previews_without_confirm(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")
-    out = asyncio.run(server.submit_solve(scenario={"carbonPrice": 50}))
+    out = asyncio.run(queue_tools.submit_solve(scenario={"carbonPrice": 50}))
     assert out["status"] == "preview"
     assert not fake.called("submit_solve")
 
@@ -517,7 +518,7 @@ def test_remove_component_gated_under_guided(monkeypatch) -> None:
 def test_new_read_tools_pass_through(monkeypatch) -> None:
     fake = _install(monkeypatch, "manual")  # even under manual, reads never gate
     assert asyncio.run(server.validate_model())["ok"] is True
-    assert asyncio.run(server.get_run_series("run7", "generators-p"))["columns"] == ["gen1"]
+    assert asyncio.run(store_tools.get_run_series("run7", "generators-p"))["columns"] == ["gen1"]
     assert asyncio.run(server.get_series_window("loads-p_set"))["columns"] == ["load1"]
     assert asyncio.run(server.get_sheet_stats("generators"))["columns"]["p_nom"]["mean"] == 100.0
     assert asyncio.run(server.get_journal(limit=10))["version"] == 3
@@ -564,7 +565,7 @@ def test_cancel_solve_never_gates(monkeypatch) -> None:
     # A safety action: it must execute even under the strictest autonomy, with no
     # confirm parameter at all.
     fake = _install(monkeypatch, "manual")
-    out = asyncio.run(server.cancel_solve(item_id="job9"))
+    out = asyncio.run(queue_tools.cancel_solve(item_id="job9"))
     assert out["status"] == "cancelled"
     assert fake.called("cancel_queue_item")
 
@@ -572,19 +573,19 @@ def test_cancel_solve_never_gates(monkeypatch) -> None:
 def test_delete_run_always_gates(monkeypatch) -> None:
     # Permanent deletion gates even at auto (mirrors ALWAYS_GATED).
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(server.delete_run(name="run7"))
+    out = asyncio.run(store_tools.delete_run(name="run7"))
     assert out["status"] == "preview"
     assert not fake.called("delete_run")
-    out2 = asyncio.run(server.delete_run(name="run7", confirm=True))
+    out2 = asyncio.run(store_tools.delete_run(name="run7", confirm=True))
     assert out2["deleted"] is True
     assert fake.called("delete_run")
 
 
 def test_promote_and_derive_are_gated_transforms(monkeypatch) -> None:
     fake = _install(monkeypatch, "guided")
-    assert asyncio.run(server.promote_run(run_name="run7"))["status"] == "preview"
+    assert asyncio.run(store_tools.promote_run(run_name="run7"))["status"] == "preview"
     assert not fake.called("promote_run")
-    assert asyncio.run(server.promote_run(run_name="run7", confirm=True))["buses"] == 3
+    assert asyncio.run(store_tools.promote_run(run_name="run7", confirm=True))["buses"] == 3
     assert asyncio.run(server.derive_from_master(years=[2030]))["status"] == "preview"
     assert asyncio.run(server.derive_from_master(years=[2030], confirm=True))["report"] == {}
 
@@ -595,7 +596,7 @@ def test_export_run_writes_file_and_never_gates(monkeypatch, tmp_path) -> None:
     # even under manual, with no confirm.
     fake = _install(monkeypatch, "manual")
     dest = tmp_path / "run7.zip"
-    out = asyncio.run(server.export_run(run_name="run7", kind="package", dest=str(dest)))
+    out = asyncio.run(store_tools.export_run(run_name="run7", kind="package", dest=str(dest)))
     assert out["status"] == "exported"
     assert out["bytes"] > 0
     assert dest.read_bytes().startswith(b"PK")
@@ -604,7 +605,7 @@ def test_export_run_writes_file_and_never_gates(monkeypatch, tmp_path) -> None:
 
 def test_export_run_rejects_bad_kind(monkeypatch, tmp_path) -> None:
     _install(monkeypatch)
-    out = asyncio.run(server.export_run(run_name="r", kind="pdf", dest=str(tmp_path / "x")))
+    out = asyncio.run(store_tools.export_run(run_name="r", kind="pdf", dest=str(tmp_path / "x")))
     assert "error" in out
 
 

@@ -14,6 +14,7 @@ import zipfile
 from typing import Any
 
 from backend.mcp import server
+from backend.mcp.tools.run import queue as queue_tools
 
 
 class FakeClient:
@@ -146,7 +147,7 @@ def test_pypsa_earth_apply_replace_vs_merge(monkeypatch) -> None:
 
 def test_submit_solve_reports_its_own_run(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(server.submit_solve(timeout_s=10))
+    out = asyncio.run(queue_tools.submit_solve(timeout_s=10))
     assert out["runName"] == "mine"
     assert not fake.called("list_runs"), "must not guess the newest run"
 
@@ -154,6 +155,6 @@ def test_submit_solve_reports_its_own_run(monkeypatch) -> None:
 def test_submit_solve_unstored_result_is_not_misattributed(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
     fake.queue_job = {"id": "j1", "status": "done", "runName": None}
-    out = asyncio.run(server.submit_solve(timeout_s=10))
+    out = asyncio.run(queue_tools.submit_solve(timeout_s=10))
     assert "runName" not in out and "not stored" in out["note"]
     assert not fake.called("get_analytics")

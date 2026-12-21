@@ -18,7 +18,7 @@ import pytest
 from backend.app import main, model_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
-from backend.mcp.tools.run import scenarios as scenarios_tools
+from backend.mcp.tools.run import options as options_tools, scenarios as scenarios_tools
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(24)]
 
@@ -72,17 +72,17 @@ def _run(coro):
 
 
 def test_describe_run_options_returns_the_reference_and_capabilities(wired) -> None:
-    out = _run(server.describe_run_options())
+    out = _run(options_tools.describe_run_options())
     keys = {row["key"] for row in out["reference"]["index"]}
     assert {"options.pathwayConfig", "options.essConfig", "options.marketSimConfig", "scenario.customDsl"} <= keys
     assert "capabilities" in out
-    ess = _run(server.describe_run_options(key="options.essConfig"))
+    ess = _run(options_tools.describe_run_options(key="options.essConfig"))
     assert "capabilities" not in ess and any(f["path"].endswith("lifetimeYears") for f in ess["reference"]["fields"])
 
 
 def test_describe_run_options_unknown_key_is_an_actionable_error(wired) -> None:
     with pytest.raises(RagnarokAPIError) as exc:
-        _run(server.describe_run_options(key="options.nope"))
+        _run(options_tools.describe_run_options(key="options.nope"))
     assert "unknown run-option key" in exc.value.detail and "essConfig" in exc.value.detail
 
 

@@ -123,9 +123,6 @@ def _gated_preview(preview: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# Introspect / read-only — safe to call freely
-# ══════════════════════════════════════════════════════════════════════════════
 @mcp.tool(
     annotations=_RO,
     description="List the data-import sources Ragnarok knows, with their per-country datasets and filters.",
@@ -185,14 +182,6 @@ async def derive_series(
 
 @mcp.tool(
     annotations=_RO,
-    description="List stored solve runs (newest first) with their names and metadata.",
-)
-async def list_runs() -> Any:
-    return await get_client().list_runs()
-
-
-@mcp.tool(
-    annotations=_RO,
     description="Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than composing figures.",
 )
 async def get_analytics(run_name: str) -> Any:
@@ -236,14 +225,6 @@ async def get_derived(
 
 @mcp.tool(
     annotations=_RO,
-    description="The solve queue: jobs with their status (queued/running/done/error), solver, start / finish times and concurrency settings. A running job carries progress (phase: building | solving | crossover | results; method, iteration, error, MILP gap, fraction 0-1 = accuracy reached or rolling windows done, remainingSeconds for rolling; parts: the investment periods of a multi-year chain solved side by side, each with name, status waiting | running | done | error and its own progress, as many at once as set_queue_concurrency allows); a waiting or running one carries estimate (median seconds of similar stored runs, null without any). Use to watch a submitted solve.",
-)
-async def get_queue() -> Any:
-    return await get_client().get_queue()
-
-
-@mcp.tool(
-    annotations=_RO,
     description="List every PyPSA component type Ragnarok supports (Bus, Generator, Line, Link, Transformer, StorageUnit, Store, Carrier, GlobalConstraint, …) with its sheet name and attribute count — the full registry, not a curated subset.",
 )
 async def list_components() -> Any:
@@ -277,37 +258,12 @@ async def describe_component(component: str) -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Reference for EVERY key submit_solve's scenario/options accept: type, default, unit, allowed values, meaning and the backend reader, for ~75 top-level keys (snapshot window, solver, load shedding, carbon price schedule, modelOverrides, pathway, rolling, sampling, stochastic, SCLOPF, power flow, market simulation, contingency, MGA, merchant, bid strategy, asset swap, ESS, PPA, demand response, finance, reserve/outage/ramp/ELCC/convergence/LMP analytics, fuelCosts, carbonPricing, annualBudgets, rfnboConfig, cofiringConfig, piecewiseOptions, constraints, constraintSpecs, customDsl). Without 'key' returns a compact index plus the backend capability flags, simulation defaults, notes (DSL precedence, pre-run guards); with key (e.g. 'options.essConfig', 'scenario.constraints', 'options.solverType') returns every field of that key. To run a SAVED scenario use list_scenarios + submit_scenario instead of hand-building options.",
-)
-async def describe_run_options(key: str | None = None) -> Any:
-    client = get_client()
-    reference = await client.get_run_options_reference(key)
-    out: dict[str, Any] = {"reference": reference}
-    if not key:
-        cfg = await client.get_config()
-        out["capabilities"] = cfg.get("capabilities")
-        out["simulation_defaults"] = cfg.get("simulation_defaults")
-    return out
-
-
-@mcp.tool(
-    annotations=_RO,
     description="List installed plugins and their ids/config. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
 )
 async def list_plugins() -> Any:
     return await get_client().list_plugins()
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# Tab-modules — a whole Ragnarok TAB, not a plugin (docs/module.md).
-#
-# A plugin is a small extension (importer / panel / analytics hook). A MODULE is
-# big: its own tab, with the same reach a native tab has (read the model, submit
-# solves, read analytics). Built-in modules (Data, Forge, Physical Risk, Siting,
-# Post-analysis, Training) are compiled into the app and toggled in Settings →
-# Modules; these tools manage the THIRD-PARTY ones, which live on the server
-# under backend/data/modules/ so they belong to the project.
-# ══════════════════════════════════════════════════════════════════════════════
 @mcp.tool(
     annotations=_RO,
     description="Working folders: the folder (RAGNAROK_DATA_DIR) of the backend this agent talks to, this agent's session and the folder remembered for it, every session's remembered folder on this machine, and the folder a plain start of Ragnarok uses (backend/.env, else backend/data). A session's project, runs, queue and journal live in its working folder; set one with open_data_folder.",
@@ -478,12 +434,6 @@ async def remove_tab_module(module_id: str, confirm: bool = False) -> Any:
     return await get_client().remove_tab_module(module_id)
 
 
-# ── curated reference for the seven solve-mode reliability/market analytics ────
-# submit_solve already passes arbitrary `options` through unchanged, so these
-# ride the same solve — this tool is pure discovery: it tells an agent the
-# analytics exist, the option key that enables each, its main config fields, and
-# where its result lands in get_analytics(run). Field lists mirror the frontend
-# TS config interfaces (lib/types/index.ts); kept concise, not exhaustive.
 _ANALYTICS_REFERENCE: list[dict[str, Any]] = [
     {
         "optionKey": "reserveConfig",
@@ -598,9 +548,6 @@ async def describe_analytics() -> Any:
     }
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# Model edits — GATE (mutating). edit_sheet is a "cheap" in-session edit.
-# ══════════════════════════════════════════════════════════════════════════════
 @mcp.tool(
     annotations=ToolAnnotations(
         readOnlyHint=False,
@@ -836,12 +783,6 @@ async def adjust_carrier_capacity(
     }
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# Build from primitives — GATE (cheap in-session edits). Ergonomic component
-# constructors (pypsa-mcp-style) mapped to the shared Ragnarok session, so a
-# model built here is persisted, visible live in a GUI on the same session, and solvable via the
-# real queue with full analytics — one unified world.
-# ══════════════════════════════════════════════════════════════════════════════
 _BUILD_ANN = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, openWorldHint=False
 )
@@ -1024,7 +965,6 @@ async def set_snapshots(snapshots: list[str], confirm: bool = False) -> Any:
     return {"status": "applied", "snapshots": len(rows)}
 
 
-# ── generic component CRUD — the full registry, any component + any attribute ──
 @mcp.tool(
     annotations=_BUILD_ANN,
     description="Add ANY PyPSA component (generic constructor over the full registry). component = 'Generator'/'Link'/'Store'/'Transformer'/'Carrier'/… ; attributes = a dict of any valid attributes (see describe_component). For common types the typed add_* tools are handier.",
@@ -1136,9 +1076,6 @@ async def clear_session(confirm: bool = False) -> Any:
     return await client.clear_session()
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# Data-in / transforms — GATE (live network + persist). Not cheap.
-# ══════════════════════════════════════════════════════════════════════════════
 @mcp.tool(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
@@ -1310,113 +1247,6 @@ async def build_starter_pack(iso3: str, year: str, confirm: bool = False) -> Any
     }
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# Solve — GATE (minutes of compute). Submits to the queue (visible in the UI),
-# waits for completion, and returns the resulting run's analytics.
-# ══════════════════════════════════════════════════════════════════════════════
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False,
-        destructiveHint=False,
-        idempotentHint=False,
-        openWorldHint=False,
-    ),
-    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…). With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
-)
-async def submit_solve(
-    scenario: dict[str, Any] | None = None,
-    options: dict[str, Any] | None = None,
-    wait: bool = True,
-    timeout_s: int = 600,
-    confirm: bool = False,
-) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(
-            "Submit a solve (minutes of compute).",
-            {"scenario": scenario or {}, "options": options or {}},
-        )
-
-    return await follow_job(await client.submit_solve(scenario, options), wait=wait, timeout_s=timeout_s)
-
-
-async def follow_job(submitted: dict[str, Any], *, wait: bool, timeout_s: int) -> dict[str, Any]:
-    """The outcome of a queued job (``submitted`` = the queue's answer), after it ends or after ``timeout_s`` seconds."""
-    client = get_client()
-    job_id = submitted.get("id")
-    if not wait:
-        return {
-            "status": "submitted",
-            "jobId": job_id,
-            "queueStatus": submitted.get("status"),
-            "hint": "Poll get_queue for status; then get_analytics on the finished run.",
-        }
-
-    deadline = time.monotonic() + max(1, timeout_s)
-    final: dict[str, Any] | None = None
-    while time.monotonic() < deadline:
-        await asyncio.sleep(2.0)
-        queue = await client.get_queue()
-        job = next((j for j in queue.get("jobs", []) if j.get("id") == job_id), None)
-        if job is None:
-            continue
-        if job.get("status") in ("done", "error", "cancelled"):
-            final = job
-            break
-
-    if final is None:
-        return {
-            "status": "running",
-            "jobId": job_id,
-            "hint": f"Still solving after {timeout_s}s — poll get_queue, then get_analytics.",
-        }
-    if final.get("status") != "done":
-        return {
-            "status": final.get("status"),
-            "jobId": job_id,
-            "error": final.get("error"),
-        }
-
-    # The queue records the History name of the run THIS job stored. Fall back to
-    # "newest run" only for a backend too old to report it — never when it says
-    # the result failed to store, which would hand back another run's numbers.
-    if "runName" in final:
-        run_name = final.get("runName")
-    else:
-        run_name = _newest_run_name((await client.list_runs()).get("runs", []))
-    if not run_name:
-        return {
-            "status": "done",
-            "jobId": job_id,
-            "note": "Solve finished but its result was not stored in History — check get_server_log.",
-        }
-    analytics = await client.get_analytics(run_name)
-    return {
-        "status": "done",
-        "jobId": job_id,
-        "runName": run_name,
-        "analytics": analytics,
-    }
-
-
-def _newest_run_name(runs: list[dict[str, Any]]) -> str | None:
-    """Best-effort newest run: sort by a timestamp field if present, else take
-    the first (the list endpoint returns newest-first)."""
-    if not runs:
-        return None
-    for key in ("savedAt", "createdAt", "finishedAt", "timestamp", "mtime"):
-        if all(key in r for r in runs):
-            runs = sorted(runs, key=lambda r: r[key], reverse=True)
-            break
-    top = runs[0]
-    return top.get("name") or top.get("runName") or top.get("label")
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# Pre-flight, deep reads, bulk edit, run/queue control, journal, plugins, master,
-# procurement — the capabilities a human has in the GUI that the tool catalog was
-# missing. Read tools flow freely; mutating ones gate like their peers.
-# ══════════════════════════════════════════════════════════════════════════════
 @mcp.tool(
     annotations=_RO,
     description="Validate the working model WITHOUT solving — a cheap structural check (missing buses, dangling references, bad snapshots). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail.",
@@ -1466,22 +1296,6 @@ async def get_series_window(
     agg: str = "mean",
 ) -> Any:
     return await get_client().get_series_window(name, start, end, columns, max_points, agg)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="A windowed, downsampled slice of a stored run's OUTPUT time-series sheet — per-generator dispatch, line loading, storage state-of-charge, per-bus LMPs, anything get_analytics/get_derived only aggregate. Use for asset-level questions after a solve ('was the battery ever empty?', 'which line was congested in week 3?'). columns comma-separated; max_points caps size; agg mean|min|max|sum.",
-)
-async def get_run_series(
-    run_name: str,
-    sheet: str,
-    start: int = 0,
-    end: int | None = None,
-    columns: str | None = None,
-    max_points: int | None = None,
-    agg: str = "mean",
-) -> Any:
-    return await get_client().get_run_series(run_name, sheet, start, end, columns, max_points, agg)
 
 
 @mcp.tool(
@@ -1559,7 +1373,6 @@ async def optimize_procurement(
     return await get_client().optimize_procurement(req)
 
 
-# ── mutating: bulk edit, model swaps, run/queue control (gated like peers) ─────
 @mcp.tool(
     annotations=_MUT,
     description=(
@@ -1594,17 +1407,6 @@ async def forge_query(
         return {"status": "preview", "autonomy": _autonomy(),
                 "confirmHint": "Re-invoke with confirm=true to apply.", **preview}
     return await client.forge_query(apply=True, req=req)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Load a stored run's input model back into the working session as the editable model — the History 'Import project' fast path. Use it to iterate on a past run ('take last month's run and add 2 GW of storage'). REPLACES the current working model. Guarded (it discards the current model).",
-)
-async def promote_run(run_name: str, confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Replace the working model with stored run {run_name!r}.", {"run": run_name})
-    return await client.promote_run(run_name)
 
 
 @mcp.tool(
@@ -1674,70 +1476,6 @@ async def revert_session(to_version: int, confirm: bool = False) -> Any:
     return await client.revert_session(to_version)
 
 
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
-    description="Cancel or stop a queued or running solve (kill it) — a SAFETY action, never gated, so you can always stop a job you started. The queue row is kept (rerun_queue_item re-runs it); use delete_queue_item to remove it. item_id comes from get_queue.",
-)
-async def cancel_solve(item_id: str) -> Any:
-    return await get_client().cancel_queue_item(item_id)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Re-run a staged, finished or cancelled queue item in place — the SAME card flips back to queued and its retained model re-solves (no duplicate). Starts minutes of compute, so it is guarded. item_id from get_queue.",
-)
-async def rerun_queue_item(item_id: str, confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Re-run queue item {item_id} (starts a solve).", {"itemId": item_id})
-    return await client.rerun_queue_item(item_id)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Delete a queue item and its retained model payload (prune the queue). Does NOT delete History entries from completed runs — use delete_run for those. item_id from get_queue.",
-)
-async def delete_queue_item(item_id: str, confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Delete queue item {item_id} and its payload.", {"itemId": item_id})
-    return await client.delete_queue_item(item_id)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Set the maximum number of concurrent solves (1 = serial). Clamped to the machine's CPU count. Lowering it never kills running jobs. Raise it to push your own queued work through faster.",
-)
-async def set_queue_concurrency(value: int, confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Set solve concurrency to {value}.", {"value": value})
-    return await client.set_queue_concurrency(value)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Rename a stored run (its file, identity and display labels together) — tidy the machine-named runs your solves produce. 409 if the new name is taken.",
-)
-async def rename_run(name: str, new_name: str, confirm: bool = False) -> Any:
-    client = get_client()
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Rename run {name!r} to {new_name!r}.", {"name": name, "newName": new_name})
-    return await client.rename_run(name, new_name)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Delete a stored run from History (bundle + meta). Destructive and always gated — prune failed experiments only when you are sure. Use get_run_series / get_analytics to inspect a run before deleting.",
-)
-async def delete_run(name: str, confirm: bool = False) -> Any:
-    client = get_client()
-    # Always gate a permanent deletion, even at auto (mirrors ALWAYS_GATED intent).
-    if not confirm:
-        return _preview(f"Permanently delete stored run {name!r}.", {"name": name})
-    return await client.delete_run(name)
-
-
 # ══════════════════════════════════════════════════════════════════════════════
 # File export / import — the workbook I/O family (xlsx · package · netCDF · HDF5 ·
 # project). The GUI's Save/Export/Import buttons; the tool catalog previously had
@@ -1770,28 +1508,6 @@ def _resolve_in(path: str) -> Path:
     """Resolve an import source path (relative → under _FILE_DIR)."""
     p = Path(path).expanduser()
     return p if p.is_absolute() else _FILE_DIR / p
-
-
-@mcp.tool(
-    annotations=_EXPORT_ANN,
-    description="Export a STORED run to a file on disk. kind='package' writes a re-importable Ragnarok Project .zip (canonical bundle + readable xlsx + this session's chat); kind='xlsx' writes just the workbook, with 'parts' a comma-separated subset of metadata,model,result. 'dest' overrides the output path (a directory or trailing / gets a default filename). Returns the written path and byte size. Does not change the model.",
-)
-async def export_run(
-    run_name: str,
-    kind: str = "package",
-    parts: str = "metadata,model,result",
-    dest: str | None = None,
-) -> Any:
-    kind = kind.lower()
-    if kind not in ("xlsx", "package"):
-        return {"error": "kind must be 'xlsx' or 'package'."}
-    data, suggested = await get_client().download_run(
-        run_name, kind=kind, parts=parts if kind == "xlsx" else None
-    )
-    default = suggested or f"{run_name}.{'zip' if kind == 'package' else 'xlsx'}"
-    out = _resolve_out(dest, default)
-    out.write_bytes(data)
-    return {"status": "exported", "path": str(out), "bytes": len(data), "kind": kind, "run": run_name}
 
 
 @mcp.tool(
@@ -2023,25 +1739,6 @@ async def export_workbook(dest: str | None = None) -> Any:
 
 
 @mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
-    description="Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, or a bare results .xlsx from another tool whose analytics are derived from its outputs. The working model is untouched; open the run with get_analytics. Re-call with confirm=true to apply.",
-)
-async def import_result(path: str, confirm: bool = False) -> Any:
-    src = _resolve_in(path)
-    if not src.exists():
-        return {"error": f"file not found: {src}"}
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Store {src.name} as a History run.", {"path": str(src)})
-    out = await get_client().import_result_file(src.read_bytes(), src.name)
-    return {"status": "stored", "run": out.get("name"), "meta": out.get("meta")}
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# Server, examples, importer catalog, secrets, master model, plugins, siting and
-# PyPSA-Earth — the rest of the GUI's reach, so an agent can do everything a
-# person can from the web UI.
-# ══════════════════════════════════════════════════════════════════════════════
-@mcp.tool(
     annotations=_RO,
     description="Which Ragnarok this is and whether it is ready: health checks (store, queue, solver, disk), warm-up status, checkout root + data dir, optimisation backends and build id. Call first when something looks wrong.",
 )
@@ -2139,24 +1836,6 @@ async def delete_import_secret(name: str, confirm: bool = False) -> Any:
 )
 async def get_distinct_values(sheet: str, column: str, master: bool = False) -> Any:
     return await get_client().distinct_values(sheet, column, master=master)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="One page of a STORED run's input model sheet (what that run solved), e.g. to compare it with the working model.",
-)
-async def get_run_model_sheet(run_name: str, sheet: str, offset: int = 0, limit: int = 200) -> Any:
-    return await get_client().get_run_model_sheet(run_name, sheet, offset, limit)
-
-
-@mcp.tool(
-    annotations=_MUT,
-    description="Load a queue item's model snapshot back into the working model (to tweak and re-run as a new entry); returns the scenario and run options it was queued with. Replaces the working model. Re-call with confirm=true to apply.",
-)
-async def load_queue_item(item_id: str, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Load queue item {item_id!r} into the working model (replaces it).", {"item_id": item_id})
-    return await get_client().import_queue_item(item_id)
 
 
 @mcp.tool(
@@ -2465,14 +2144,6 @@ async def pypsa_earth_apply(job_id: str, replace: bool = True, confirm: bool = F
     return {"status": "applied", "mode": "replace" if replace else "merge", "counts": counts}
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# Physical risk — climate-damage subsystem with its OWN server-minted session id
-# (distinct from the model session). Seed a portfolio from the current model,
-# tune its scenario, run the CLIMADA analysis, and
-# read transition / finance / report results. Non-destructive to the model: no
-# tool here edits the working network, so they run without the confirm gate; the
-# run tool is open-world since it may drive the real CLIMADA worker.
-# ══════════════════════════════════════════════════════════════════════════════
 # Side-effecting on the physical-risk store but NOT destructive to the model.
 _PR_WRITE_ANN = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, openWorldHint=False
@@ -2687,15 +2358,12 @@ declare_areas({
     "get_world_state": "inspect",
     "get_sheet_page": "inspect",
     "derive_series": "inspect",
-    "list_runs": "results",
     "get_analytics": "results",
     "list_report_perspectives": "results",
     "get_report": "results",
     "get_derived": "results",
-    "get_queue": "run",
     "list_components": "inspect",
     "describe_component": "inspect",
-    "describe_run_options": "run",
     "list_plugins": "plugins",
     "list_tab_modules": "plugins",
     "install_tab_module": "plugins",
@@ -2731,31 +2399,21 @@ declare_areas({
     "import_dataset": "data",
     "one_click_model": "data",
     "build_starter_pack": "data",
-    "submit_solve": "run",
     "validate_model": "inspect",
     "check_model": "inspect",
     "get_sheet_stats": "inspect",
     "get_series_window": "inspect",
-    "get_run_series": "results",
     "get_journal": "session",
     "get_journal_diff": "session",
     "get_master_meta": "files",
     "run_plugin_analysis": "plugins",
     "optimize_procurement": "studies",
     "forge_query": "build",
-    "promote_run": "run",
     "derive_from_master": "transforms",
     "run_plugin_transform": "plugins",
     "run_plugin_contribute": "plugins",
     "undo_journal_entry": "session",
     "revert_session": "session",
-    "cancel_solve": "run",
-    "rerun_queue_item": "run",
-    "delete_queue_item": "run",
-    "set_queue_concurrency": "run",
-    "rename_run": "run",
-    "delete_run": "run",
-    "export_run": "files",
     "export_model": "files",
     "import_network": "files",
     "import_project": "files",
@@ -2769,7 +2427,6 @@ declare_areas({
     "set_run_settings": "run",
     "ensure_market": "run",
     "export_workbook": "files",
-    "import_result": "files",
     "get_server_info": "session",
     "get_server_log": "session",
     "reload_config": "session",
@@ -2783,8 +2440,6 @@ declare_areas({
     "set_import_secret": "data",
     "delete_import_secret": "data",
     "get_distinct_values": "inspect",
-    "get_run_model_sheet": "results",
-    "load_queue_item": "run",
     "import_master": "files",
     "clear_master": "files",
     "get_plugin": "plugins",
@@ -2838,7 +2493,7 @@ from .tools.modules import (  # noqa: F401
     fuel_costs,
 )
 from .tools.risk import screening  # noqa: F401
-from .tools.run import chain, options, scenarios  # noqa: F401
+from .tools.run import chain, options, queue, scenarios, store  # noqa: F401
 from .tools.studies import company, results  # noqa: F401
 
 
