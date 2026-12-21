@@ -16,8 +16,8 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app import app_state
-from backend.app import control_panel as cp
-from backend.app.control_panel import hooks
+from backend.app.modules import control_panel as cp
+from backend.app.modules.control_panel import hooks
 from backend.pypsa.network import time_units as tu
 from backend.pypsa.results import run_pypsa
 

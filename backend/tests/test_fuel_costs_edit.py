@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import fuel_costs as fc
+from backend.app.modules import fuel_costs as fc
 from backend.app import model_store
 from backend.app.importers.databases.fuel_prices import (
     MMBTU_PER_MWH,

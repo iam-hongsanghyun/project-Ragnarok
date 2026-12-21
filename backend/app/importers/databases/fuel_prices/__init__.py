@@ -6,7 +6,7 @@ doing the unit conversion so users stop hand-typing €/MWh from $/MMBtu, $/tonn
 and $/bbl. Each enabled fuel lands as one carrier row with ``fuel_cost_thermal``
 (currency/MWh thermal) plus the raw price / unit / conversion for provenance.
 Nothing here (and nothing in the merge step) writes a generator ``marginal_cost``:
-``fuel_cost_thermal`` is an INPUT of the fuel-costs module (``backend/app/fuel_costs``),
+``fuel_cost_thermal`` is an INPUT of the fuel-costs module (``backend/app/modules/fuel_costs``),
 which at run time sets each unit's marginal cost to ``fuel / efficiency + VOM`` (a
 constant series; a ``RAGNAROK_FuelPrices`` column for the carrier supersedes it); a
 carbon price (currency/tCO₂) is carried through for the run's carbon setting.

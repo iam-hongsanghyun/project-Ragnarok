@@ -210,7 +210,7 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
         raise ValueError(f"reserveConfig.reserveDurationHours must be > 0, got {cfg.get('reserveDurationHours')!r}.")
     selector = str(cfg.get("providerSelector") or "").strip()
     if selector:
-        from backend.app.constraints.carrier_output_cap import parse_group
+        from backend.app.modules.constraints.carrier_output_cap import parse_group
 
         try:
             parsed = parse_group(selector)
@@ -256,7 +256,7 @@ def requirement_series(
 
 def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, model: dict[str, Any] | None) -> list[str]:
     """``eligible`` restricted to the generators ``selector`` names (generators sheet columns, else the bus's)."""
-    from backend.app.constraints.carrier_output_cap import group_members, model_frames
+    from backend.app.modules.constraints.carrier_output_cap import group_members, model_frames
 
     gens, buses = model_frames(model, n)
     named = set(group_members(selector, gens, buses))
@@ -265,7 +265,7 @@ def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, mode
 
 def _sheet_column(n: pypsa.Network, model: dict[str, Any] | None, column: str, names: list[str]) -> pd.Series:
     """A generators-sheet column PyPSA does not keep (``reserve_min_load_pu`` ...), as floats by generator (NaN: blank)."""
-    from backend.app.constraints.carrier_output_cap import model_frames
+    from backend.app.modules.constraints.carrier_output_cap import model_frames
 
     gens, _ = model_frames(model, n)
     if column not in gens:

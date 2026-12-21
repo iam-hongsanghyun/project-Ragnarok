@@ -4,7 +4,7 @@
  * switched off, the run solves its own copy of the model without those attributes. The workbook keeps every value.
  *
  * The rules are a project setting (`CONTROL_PANEL_KEY` in localStorage, saved in the project's `_app_state`); the backend
- * applies them at submit time (backend/app/control_panel). This view only edits the list and previews it.
+ * applies them at submit time (backend/app/modules/control_panel). This view only edits the list and previews it.
  */
 import React from 'react';
 import { usePersistedState } from '../../shared/hooks/usePersistedState';

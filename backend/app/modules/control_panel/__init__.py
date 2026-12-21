@@ -33,8 +33,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from ...pypsa import pypsa_schema
-from ...pypsa.network import time_units
+from ....pypsa import pypsa_schema
+from ....pypsa.network import time_units
 
 #: The app-state key the browser writes (a ``ragnarok:`` key, so it travels with the project).
 STATE_KEY = "ragnarok:control-panel:rules"

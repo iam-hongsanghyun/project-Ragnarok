@@ -1,5 +1,5 @@
 /**
- * Fuel-costs module (backend/app/fuel_costs): the marginal-cost series a run would send, previewed. The browser only
+ * Fuel-costs module (backend/app/modules/fuel_costs): the marginal-cost series a run would send, previewed. The browser only
  * displays the server's table; it computes nothing.
  */
 import { API_BASE } from 'lib/constants';

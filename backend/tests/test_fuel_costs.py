@@ -20,9 +20,9 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app import carbon_pricing as cp
-from backend.app import fuel_costs as fc
+from backend.app.modules import fuel_costs as fc
 from backend.app import module_hooks as mh
-from backend.app.fuel_costs import hooks as fc_hooks
+from backend.app.modules.fuel_costs import hooks as fc_hooks
 from backend.pypsa.network import build_network
 
 COAL_P = [20.0, 20.0, 40.0, 40.0]

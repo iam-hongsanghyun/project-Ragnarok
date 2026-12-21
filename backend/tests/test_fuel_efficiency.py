@@ -18,7 +18,7 @@ import pytest
 from backend.app import carbon_pricing as cp
 from backend.app.carbon_pricing import parse_carbon_price_config
 from backend.pypsa.network import build_network
-from backend.app.constraints.custom_constraints import apply_custom_constraints
+from backend.app.modules.constraints.custom_constraints import apply_custom_constraints
 from backend.app.emissions.breakdown import build_emissions_breakdown
 from backend.app.emissions.accounting import per_generator_emission_factor
 

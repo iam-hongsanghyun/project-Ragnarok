@@ -174,7 +174,7 @@ def apply_scenarios(network: pypsa.Network, config: StochasticConfig) -> None:
         ``{sheet: loads, attribute: p_set, scope: all, op: multiply, value: 0.8}``
       - **Fuel price × 2** for gas (the fuel term only, not the VOM):
         ``{sheet: carriers, attribute: fuel_price, scope: name, scope_value: gas, op: multiply, value: 2}`` - read by the
-        fuel-costs module (``backend/app/fuel_costs``), which writes each scenario's ``fuel / efficiency + VOM``. Without that
+        fuel-costs module (``backend/app/modules/fuel_costs``), which writes each scenario's ``fuel / efficiency + VOM``. Without that
         module's inputs a plain generator cost is scaled instead:
         ``{sheet: generators, attribute: marginal_cost, scope: carrier, scope_value: gas, op: multiply, value: 2}``
         (refused, HTTP 400, for a unit the fuel-costs module prices: it writes that cost itself).

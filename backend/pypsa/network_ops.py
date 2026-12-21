@@ -47,8 +47,8 @@ def _to_model(
     ``time_axis`` says how the snapshots changed, so a module's own temporal sheet stays aligned: ``same`` (structural
     transform), ``filter`` (a slice / merge keeps a subset of the labels) or ``blocks`` (a temporal reduction).
     """
-    from ..app import fuel_costs
-    from ..app.constraints import carrier_output_cap as coc
+    from ..app.modules import fuel_costs
+    from ..app.modules.constraints import carrier_output_cap as coc
 
     reduced = network_to_model(network)
     for sheet, rows in preserved_config_sheets(source).items():

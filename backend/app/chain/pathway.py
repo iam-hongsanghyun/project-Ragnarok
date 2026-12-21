@@ -12,7 +12,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app import annual_budgets, carbon_pricing
-from backend.app.constraints import investment_periods, period_budgets
+from backend.app.modules.constraints import investment_periods, period_budgets
 from backend.app.emissions.accounting import carrier_emission_factors
 from backend.app.timeseries import is_series_sheet_name
 from backend.pypsa import maintenance_schedule as ms
@@ -69,7 +69,7 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     ``investment``: cost of the sized assets active in it, fixed cost included (currency per year modelled); ``fixedCost``: the part of it that the cost table of
     a pathway run does not show. ``limits`` / ``energy``: every limit of this year; ``budgets`` / ``custom``:
-    :func:`backend.app.constraints.investment_periods.divide`. Each of ``rows`` also gets ``periods``, those in which the asset exists.
+    :func:`backend.app.modules.constraints.investment_periods.divide`. Each of ``rows`` also gets ``periods``, those in which the asset exists.
     """
     from backend.pypsa.results.expansion import build_expansion_results
 

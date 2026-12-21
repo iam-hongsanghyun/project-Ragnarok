@@ -17,7 +17,7 @@ import pytest
 
 from backend.app import run_store
 from backend.app.chain import definition
-from backend.app.reserves import extract_reserve_results, hooks
+from backend.app.modules.reserves import extract_reserve_results, hooks
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages
 from backend.tests.test_chain_invest import _capacity, _lt, _sized, _total

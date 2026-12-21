@@ -17,7 +17,7 @@ You receive a concrete implementation brief from the leader. Your job is to writ
 **Key file locations:**
 - Backend network build: `backend/pypsa/network/*.py`
 - Backend results: `backend/pypsa/results/*.py`
-- Backend constraints: `backend/app/constraints/custom_constraints.py`
+- Backend constraints: `backend/app/modules/constraints/custom_constraints.py`
 - Frontend types: `src/types/index.ts`
 - Frontend run dialog: `src/features/run/RunDialog.tsx`
 - Frontend results dashboard: `src/features/analytics/ResultsDashboard.tsx` (primary) and `src/components/charts/ResultsDashboard.tsx` (legacy, keep in sync)

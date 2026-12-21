@@ -1,7 +1,7 @@
 /**
  * Parse the human-friendly constraint code box into a structured JSON spec
  * (the wire format the frontend sends to the backend). Mirrors the backend
- * parser in backend/app/constraints/constraint_dsl.py — keep the two in sync.
+ * parser in backend/app/modules/constraints/constraint_dsl.py — keep the two in sync.
  *
  * Grammar (one constraint per line; `#` comments; blank lines ignored):
  *   line     := linexpr ("<="|">="|"==") linexpr

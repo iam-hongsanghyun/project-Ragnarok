@@ -40,7 +40,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app import module_hooks as mh
-from backend.app.constraints.period_budgets import is_lt
+from backend.app.modules.constraints.period_budgets import is_lt
 from backend.pypsa.chain import periods
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 

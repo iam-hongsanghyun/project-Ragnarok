@@ -11,8 +11,8 @@ import pytest
 from fastapi import HTTPException
 
 from backend.pypsa.network import build_network
-from backend.app.constraints.constraint_dsl import apply_dsl_constraints
-from backend.app.constraints.custom_constraints import apply_custom_constraints
+from backend.app.modules.constraints.constraint_dsl import apply_dsl_constraints
+from backend.app.modules.constraints.custom_constraints import apply_custom_constraints
 
 logging.disable(logging.WARNING)
 
@@ -109,7 +109,7 @@ def test_structured_and_dsl_budgets_never_exceed_the_cap_with_overlap() -> None:
 
 
 def test_window_fraction_counts_only_committed_rows() -> None:
-    from backend.app.constraints.custom_constraints import build_model_context
+    from backend.app.modules.constraints.custom_constraints import build_model_context
 
     n, _ = build_network(
         _dispatch_model(8), {}, {"rollingConfig": {"enabled": True, "horizonSnapshots": 4, "overlapSnapshots": 2}}

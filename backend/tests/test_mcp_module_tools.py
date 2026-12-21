@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import fuel_costs as fc
+from backend.app.modules import fuel_costs as fc
 from backend.app import model_store
 from backend.app.main import app
 from backend.mcp import (

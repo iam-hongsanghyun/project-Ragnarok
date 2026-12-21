@@ -2,7 +2,7 @@
 
 The rules live in the project's app state under ``ragnarok:control-panel:rules`` (the browser writes that key; these
 endpoints read it, preview it against the session model and let an agent set it). Applying them happens at submit
-time, in the module's ``submit`` hook (``backend/app/control_panel/hooks.py``); nothing here edits the workbook.
+time, in the module's ``submit`` hook (``backend/app/modules/control_panel/hooks.py``); nothing here edits the workbook.
 
 * ``GET  /api/control-panel``          - the project's rules, the attribute groups, the components of the model with
   their input attributes and columns, and a preview of every rule.
@@ -19,7 +19,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa import pypsa_schema
-from .. import control_panel as cp
+from ..modules import control_panel as cp
 from .. import events_bus, model_store
 from ..run_options_reference import RunOption, register_options
 
@@ -29,10 +29,10 @@ register_options([
     RunOption(f"options.{cp.OPTION_KEY}", "array", "Control-panel switch rules for this run only, replacing the project's "
               "(ragnarok:control-panel:rules). Each {id, component, attributes, column, values, on}; a rule with on=false sets "
               "the attributes of the matched rows to PyPSA's default in the run's copy of the model.", None, None, None,
-              "backend/app/control_panel/__init__.py", "api", "control-panel"),
+              "backend/app/modules/control_panel/__init__.py", "api", "control-panel"),
     RunOption(f"options.{cp.APPLIED_KEY}", "array", "Written by the control-panel submit hook: what each switched-off rule "
               "changed (matched names, cells, series columns, time-unit rows). Kept with the run; read into its notes.",
-              None, None, None, "backend/app/control_panel/hooks.py", "api", "control-panel"),
+              None, None, None, "backend/app/modules/control_panel/hooks.py", "api", "control-panel"),
 ])
 
 
