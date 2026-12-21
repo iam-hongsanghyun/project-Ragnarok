@@ -8,7 +8,7 @@ import React from 'react';
 import type { WorkbookModel } from 'lib/types';
 import { fetchReportRuns } from 'features/studies/reporting/api';
 import type { ReportRunOption } from 'features/studies/reporting/logic/types';
-import { CompositesCard } from 'features/analytics/cards/CompositesCard';
+import { CompositesCard } from 'features/model/plants/cards/CompositesCard';
 import { P2XResultsPanel } from 'features/model/p2x/P2XResultsPanel';
 import { pathwayPeriodsOf } from './pathway';
 
