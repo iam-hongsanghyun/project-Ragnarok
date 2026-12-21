@@ -448,6 +448,147 @@ async def get_study_result(run_name: str, study: str, period: int | None = None,
     return out
 
 
+@mcp.tool(
+    annotations=_RO,
+    description="Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than composing figures.",
+)
+async def get_analytics(run_name: str) -> Any:
+    return await get_client().get_analytics(run_name)
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="A specific derived metric for a stored run: hourly dispatch by carrier (dispatch_by_carrier), duration curve, generation series. Windowed + downsampled.",
+)
+async def get_derived(
+    run_name: str,
+    metric: str,
+    start: int = 0,
+    end: int | None = None,
+    max_points: int | None = None,
+) -> Any:
+    params: dict[str, Any] = {"start": start}
+    if end is not None:
+        params["end"] = end
+    if max_points is not None:
+        params["maxPoints"] = max_points
+    return await get_client().get_derived(run_name, metric, **params)
+
+
+_ANALYTICS_REFERENCE: list[dict[str, Any]] = [
+    {
+        "optionKey": "reserveConfig",
+        "resultKey": "reserve",
+        "purpose": "Operating-reserve co-optimization — units keep headroom to cover a contingency; surfaces a reserve price alongside the energy price.",
+        "config": {
+            "enabled": "bool",
+            "requirementType": "'fraction' | 'largestUnit' | 'both'",
+            "fraction": "share of demand held as spinning reserve (0.1 = 10%)",
+            "providers": "'all' | 'thermal' (thermal excludes variable renewables)",
+            "reserveCost": "currency/MW added to the objective (usually 0)",
+        },
+    },
+    {
+        "optionKey": "outageMcConfig",
+        "resultKey": "outageMc",
+        "purpose": "Thermal forced-outage Monte Carlo — samples random up/down states (EFOR + repair time) across synthetic years; reports the LOLE / EUE distribution.",
+        "config": {
+            "enabled": "bool",
+            "nMembers": "Monte-Carlo samples (synthetic years)",
+            "seed": "int",
+            "forcedOutageRate": "EFOR fallback when a generator has no explicit rate",
+            "mttrHours": "mean time to repair, hours",
+            "includeRenewableEnsemble": "bool",
+            "physicalRiskUplift": "bool — raise each generator's FOR by its Physical Risk portfolio damage ratio before sampling",
+            "physicalRiskSessionId": "Physical Risk session id to source the damage ratios from (see the physical_risk_* tools)",
+        },
+    },
+    {
+        "optionKey": "rampConfig",
+        "resultKey": "ramp",
+        "purpose": "Default ramp rate (fraction of p_nom per HOUR) for units without their own: written into RAGNAROK_TimeUnits terms, converted for the run's weights (min(1, rate x hours per snapshot)) and enforced by PyPSA's native ramp constraint (also across rolling windows).",
+        "config": {
+            "enabled": "bool",
+            "rampLimitUp": "max upward ramp, fraction of p_nom per hour (0.5 = 50%/h)",
+            "rampLimitDown": "max downward ramp, fraction of p_nom per hour",
+            "appliesTo": "'all' | 'thermal' (thermal excludes variable renewables)",
+        },
+    },
+    {
+        "optionKey": "correlatedSamplingConfig",
+        "resultKey": "correlatedSampling",
+        "purpose": "Correlated multi-driver Monte Carlo — a common weather stress pushes demand up while renewable output and hydro inflow drop together (cold-calm event).",
+        "config": {
+            "enabled": "bool",
+            "nMembers": "Monte-Carlo samples (synthetic years)",
+            "seed": "int",
+            "loadSensitivity": "demand sensitivity to the common stress factor",
+            "renewableSensitivity": "renewable-output sensitivity to the stress factor",
+            "inflowSensitivity": "hydro-inflow sensitivity to the stress factor",
+            "loadStd": "idiosyncratic demand noise, std dev",
+            "renewableStd": "idiosyncratic renewable noise, std dev",
+            "inflowStd": "idiosyncratic hydro-inflow noise, std dev",
+        },
+    },
+    {
+        "optionKey": "elccConfig",
+        "resultKey": "elcc",
+        "purpose": "Effective Load-Carrying Capability (capacity credit) — the firm MW each resource can replace at equal reliability (LOLE), by binary search on the outage-inclusive LOLE.",
+        "config": {
+            "enabled": "bool",
+            "nMembers": "Monte-Carlo samples for the outage-inclusive LOLE",
+            "seed": "int",
+            "forcedOutageRate": "EFOR fallback when a generator has no explicit rate",
+            "mttrHours": "mean time to repair, hours",
+            "carriers": "carriers to evaluate; empty = auto (variable renewables + storage)",
+        },
+    },
+    {
+        "optionKey": "convergenceConfig",
+        "resultKey": "convergenceSampling",
+        "purpose": "Convergence-controlled sampling — draws the forced-outage Monte Carlo in batches until the target metric's standard error falls below a tolerance; optional maintenance placement.",
+        "config": {
+            "enabled": "bool",
+            "targetMetric": "'eue' | 'lole'",
+            "tolerance": "relative standard error at which sampling stops",
+            "batchSize": "samples drawn per batch",
+            "maxMembers": "hard cap on total samples even if not converged",
+            "seed": "int",
+            "forcedOutageRate": "EFOR fallback when a generator has no explicit rate",
+            "mttrHours": "mean time to repair, hours",
+            "maintenanceEnabled": "bool — schedule planned outages into low-load windows",
+            "maintenanceWeeks": "length of each planned maintenance outage, weeks",
+            "maintenanceCarriers": "carriers to schedule maintenance for; empty = auto",
+        },
+    },
+    {
+        "optionKey": "lmpDecompositionConfig",
+        "resultKey": "lmpDecomposition",
+        "purpose": "LMP decomposition — splits each bus's locational marginal price into energy vs congestion components and reports congestion rent per line/link. Post-process only; does not change the solve.",
+        "config": {
+            "enabled": "bool",
+            "referenceMode": "'load-weighted' | 'min' | 'bus'",
+            "referenceBus": "bus used as the energy-price reference (only when referenceMode == 'bus')",
+        },
+    },
+]
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="Reliability and adequacy (loss of load, LOLE, EENS) and market analytics: the seven solve-mode reliability/market analytics (reserves, forced-outage Monte Carlo, ramping, correlated sampling, ELCC, convergence sampling, LMP decomposition): for each, the options.* key that enables it, its purpose, key config fields, and where its result lands in get_analytics(run). Enable them via submit_solve's options; no separate call.",
+)
+async def describe_analytics() -> Any:
+    return {
+        "note": (
+            "Enable any of these by passing options.<optionKey> = {enabled: true, ...} "
+            "to submit_solve, then read get_analytics(run).<resultKey>. submit_solve "
+            "already forwards arbitrary options unchanged, so no extra step is needed."
+        ),
+        "analytics": _ANALYTICS_REFERENCE,
+    }
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "compare_runs": "results",
@@ -461,4 +602,7 @@ declare_areas({
     "get_run_analysis": "results",
     "describe_studies": "studies",
     "get_study_result": "studies",
+    "get_analytics": "results",
+    "get_derived": "results",
+    "describe_analytics": "studies",
 })

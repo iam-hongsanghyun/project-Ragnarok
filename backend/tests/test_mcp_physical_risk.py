@@ -22,6 +22,7 @@ from backend.app.main import app
 from backend.app.risk.physical_risk import store as physical_risk_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.studies import results as results_tools
 from backend.tests import _fake_climada
 
 
@@ -182,7 +183,7 @@ def test_run_climada_cannot_do_returns_error_and_reason(
 
 # ── describe_analytics lists all seven optionKey -> resultKey pairs ──────────
 def test_describe_analytics_lists_all_seven() -> None:
-    out = asyncio.run(server.describe_analytics())
+    out = asyncio.run(results_tools.describe_analytics())
     assert "options.<optionKey>" in out["note"]
     pairs = {a["optionKey"]: a["resultKey"] for a in out["analytics"]}
     assert pairs == {

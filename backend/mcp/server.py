@@ -108,204 +108,9 @@ def _gated_preview(preview: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@mcp.tool(
-    annotations=_RO,
-    description="Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than composing figures.",
-)
-async def get_analytics(run_name: str) -> Any:
-    return await get_client().get_analytics(run_name)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="List the report perspectives (policy maker, investor, PPA buyer, lender, procurement) with their audience and section outline. A perspective defines which sections a report contains and the key question each answers.",
-)
-async def list_report_perspectives() -> Any:
-    return await get_client().list_report_perspectives()
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Assemble the deterministic report document for a stored run under a perspective (run_name may be 'latest'). Sections carry KPI, chart, table and templated-narrative blocks read verbatim from the stored solve payload. When authoring prose around a report, keep every figure exactly as this document states it — write narrative, never numbers.",
-)
-async def get_report(run_name: str, perspective: str) -> Any:
-    return await get_client().get_report(run_name, perspective)
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="A specific derived metric for a stored run: hourly dispatch by carrier (dispatch_by_carrier), duration curve, generation series. Windowed + downsampled.",
-)
-async def get_derived(
-    run_name: str,
-    metric: str,
-    start: int = 0,
-    end: int | None = None,
-    max_points: int | None = None,
-) -> Any:
-    params: dict[str, Any] = {"start": start}
-    if end is not None:
-        params["end"] = end
-    if max_points is not None:
-        params["maxPoints"] = max_points
-    return await get_client().get_derived(run_name, metric, **params)
-
-
-_ANALYTICS_REFERENCE: list[dict[str, Any]] = [
-    {
-        "optionKey": "reserveConfig",
-        "resultKey": "reserve",
-        "purpose": "Operating-reserve co-optimization — units keep headroom to cover a contingency; surfaces a reserve price alongside the energy price.",
-        "config": {
-            "enabled": "bool",
-            "requirementType": "'fraction' | 'largestUnit' | 'both'",
-            "fraction": "share of demand held as spinning reserve (0.1 = 10%)",
-            "providers": "'all' | 'thermal' (thermal excludes variable renewables)",
-            "reserveCost": "currency/MW added to the objective (usually 0)",
-        },
-    },
-    {
-        "optionKey": "outageMcConfig",
-        "resultKey": "outageMc",
-        "purpose": "Thermal forced-outage Monte Carlo — samples random up/down states (EFOR + repair time) across synthetic years; reports the LOLE / EUE distribution.",
-        "config": {
-            "enabled": "bool",
-            "nMembers": "Monte-Carlo samples (synthetic years)",
-            "seed": "int",
-            "forcedOutageRate": "EFOR fallback when a generator has no explicit rate",
-            "mttrHours": "mean time to repair, hours",
-            "includeRenewableEnsemble": "bool",
-            "physicalRiskUplift": "bool — raise each generator's FOR by its Physical Risk portfolio damage ratio before sampling",
-            "physicalRiskSessionId": "Physical Risk session id to source the damage ratios from (see the physical_risk_* tools)",
-        },
-    },
-    {
-        "optionKey": "rampConfig",
-        "resultKey": "ramp",
-        "purpose": "Default ramp rate (fraction of p_nom per HOUR) for units without their own: written into RAGNAROK_TimeUnits terms, converted for the run's weights (min(1, rate x hours per snapshot)) and enforced by PyPSA's native ramp constraint (also across rolling windows).",
-        "config": {
-            "enabled": "bool",
-            "rampLimitUp": "max upward ramp, fraction of p_nom per hour (0.5 = 50%/h)",
-            "rampLimitDown": "max downward ramp, fraction of p_nom per hour",
-            "appliesTo": "'all' | 'thermal' (thermal excludes variable renewables)",
-        },
-    },
-    {
-        "optionKey": "correlatedSamplingConfig",
-        "resultKey": "correlatedSampling",
-        "purpose": "Correlated multi-driver Monte Carlo — a common weather stress pushes demand up while renewable output and hydro inflow drop together (cold-calm event).",
-        "config": {
-            "enabled": "bool",
-            "nMembers": "Monte-Carlo samples (synthetic years)",
-            "seed": "int",
-            "loadSensitivity": "demand sensitivity to the common stress factor",
-            "renewableSensitivity": "renewable-output sensitivity to the stress factor",
-            "inflowSensitivity": "hydro-inflow sensitivity to the stress factor",
-            "loadStd": "idiosyncratic demand noise, std dev",
-            "renewableStd": "idiosyncratic renewable noise, std dev",
-            "inflowStd": "idiosyncratic hydro-inflow noise, std dev",
-        },
-    },
-    {
-        "optionKey": "elccConfig",
-        "resultKey": "elcc",
-        "purpose": "Effective Load-Carrying Capability (capacity credit) — the firm MW each resource can replace at equal reliability (LOLE), by binary search on the outage-inclusive LOLE.",
-        "config": {
-            "enabled": "bool",
-            "nMembers": "Monte-Carlo samples for the outage-inclusive LOLE",
-            "seed": "int",
-            "forcedOutageRate": "EFOR fallback when a generator has no explicit rate",
-            "mttrHours": "mean time to repair, hours",
-            "carriers": "carriers to evaluate; empty = auto (variable renewables + storage)",
-        },
-    },
-    {
-        "optionKey": "convergenceConfig",
-        "resultKey": "convergenceSampling",
-        "purpose": "Convergence-controlled sampling — draws the forced-outage Monte Carlo in batches until the target metric's standard error falls below a tolerance; optional maintenance placement.",
-        "config": {
-            "enabled": "bool",
-            "targetMetric": "'eue' | 'lole'",
-            "tolerance": "relative standard error at which sampling stops",
-            "batchSize": "samples drawn per batch",
-            "maxMembers": "hard cap on total samples even if not converged",
-            "seed": "int",
-            "forcedOutageRate": "EFOR fallback when a generator has no explicit rate",
-            "mttrHours": "mean time to repair, hours",
-            "maintenanceEnabled": "bool — schedule planned outages into low-load windows",
-            "maintenanceWeeks": "length of each planned maintenance outage, weeks",
-            "maintenanceCarriers": "carriers to schedule maintenance for; empty = auto",
-        },
-    },
-    {
-        "optionKey": "lmpDecompositionConfig",
-        "resultKey": "lmpDecomposition",
-        "purpose": "LMP decomposition — splits each bus's locational marginal price into energy vs congestion components and reports congestion rent per line/link. Post-process only; does not change the solve.",
-        "config": {
-            "enabled": "bool",
-            "referenceMode": "'load-weighted' | 'min' | 'bus'",
-            "referenceBus": "bus used as the energy-price reference (only when referenceMode == 'bus')",
-        },
-    },
-]
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Reliability and adequacy (loss of load, LOLE, EENS) and market analytics: the seven solve-mode reliability/market analytics (reserves, forced-outage Monte Carlo, ramping, correlated sampling, ELCC, convergence sampling, LMP decomposition): for each, the options.* key that enables it, its purpose, key config fields, and where its result lands in get_analytics(run). Enable them via submit_solve's options; no separate call.",
-)
-async def describe_analytics() -> Any:
-    return {
-        "note": (
-            "Enable any of these by passing options.<optionKey> = {enabled: true, ...} "
-            "to submit_solve, then read get_analytics(run).<resultKey>. submit_solve "
-            "already forwards arbitrary options unchanged, so no extra step is needed."
-        ),
-        "analytics": _ANALYTICS_REFERENCE,
-    }
-
-
 _BUILD_ANN = ToolAnnotations(
     readOnlyHint=False, destructiveHint=False, openWorldHint=False
 )
-
-
-@mcp.tool(
-    annotations=_RO,
-    description="Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus the cost-vs-risk efficient frontier. Stateless — supply prices (hourly currency/MWh; e.g. from get_run_series on a system-price sheet) and loadMw (flat MW or hourly series). Each instrument is a dict, e.g. ppa={'enabled':true,'strike':60,'maxMw':100}. alpha is the CVaR tail level in [0.5,1). Set cvar_budget to solve the actual CVaR-CONSTRAINED optimum (least expected cost subject to tail risk ≤ budget); omit it and you get the min-CVaR portfolio plus the frontier. bootstrap/block_hours control the block-bootstrap scenario generator (sample count and block length).",
-)
-async def optimize_procurement(
-    prices: list[float],
-    load_mw: float | list[float],
-    ppa: dict[str, Any] | None = None,
-    forward: dict[str, Any] | None = None,
-    retail: dict[str, Any] | None = None,
-    alpha: float = 0.95,
-    cvar_budget: float | None = None,
-    bootstrap: int | None = None,
-    block_hours: int | None = None,
-    stress: list[dict[str, Any]] | None = None,
-    frontier_points: int = 8,
-    currency: str = "€",
-) -> Any:
-    req: dict[str, Any] = {
-        "prices": prices,
-        "loadMw": load_mw,
-        "alpha": alpha,
-        "frontierPoints": frontier_points,
-        "currency": currency,
-    }
-    for key, val in (
-        ("cvarBudget", cvar_budget),
-        ("bootstrap", bootstrap),
-        ("blockHours", block_hours),
-    ):
-        if val is not None:
-            req[key] = val
-    for key, val in (("ppa", ppa), ("forward", forward), ("retail", retail), ("stress", stress)):
-        if val is not None:
-            req[key] = val
-    return await get_client().optimize_procurement(req)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -634,12 +439,6 @@ async def physical_risk_report(session_id: str | None = None) -> Any:
 
 # ── tool areas (single source of truth for tool_catalogue, the routing instructions and the docs) ──
 declare_areas({
-    "get_analytics": "results",
-    "list_report_perspectives": "results",
-    "get_report": "results",
-    "get_derived": "results",
-    "describe_analytics": "studies",
-    "optimize_procurement": "studies",
     "siting_scan": "siting",
     "physical_risk_libraries": "physical_risk",
     "physical_risk_seed": "physical_risk",
@@ -680,7 +479,7 @@ from .tools.modules import (  # noqa: F401
 )
 from .tools.risk import screening  # noqa: F401
 from .tools.run import chain, options, queue, scenarios, store  # noqa: F401
-from .tools.studies import company, results  # noqa: F401
+from .tools.studies import company, procurement, reporting, results  # noqa: F401
 
 
 def _put_in_list_order() -> None:
