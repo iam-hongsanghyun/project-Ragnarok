@@ -558,7 +558,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 8 | Code outside the app uses these paths | `example_plugins/ragnarok-region-analyzer` imports `backend.app.run_store`. `docs/plugin.md` names `backend.pypsa.network`, `backend.pypsa.network.serialize` and `main._network_to_model_json`. Plugins a user installed may do the same. | Keep those paths working |
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |
 | 10 | Installed tab modules | `tab_modules.py:46` finds them by counting folders. On the screen, `registry.ts` and `registry.test.ts` pin the tabs | Risk 2, and keep tab ids |
-| 11 | Route order | The first matching route answers. `/api/scenarios/dsl` and `/carbon-schedules` must come before `/api/scenarios/{id}`. The web client must be last. | Keep those routes in one file. Step 0.4 adds a test of the route list |
+| 11 | Route order | The first matching route answers. `/api/scenarios/dsl` and `/carbon-schedules` must come before `/api/scenarios/{id}`. The web client must be last. | Keep those routes in one file. Step 0.4, done: `test_route_list.py` compares the route list (method, address, matching order) and the MCP tool names with `tests/fixtures/route_list.json`, and checks these orders. Note: FastAPI 0.165 keeps included routers nested, so `app.routes` alone does not list the routes; the test uses `fastapi.routing.iter_route_contexts` |
 | 12 | MCP checks read one folder only | `_mcp_reach.py:113` reads `backend/mcp/*.py`. `test_mcp_settings_reach.py:46` reads `server.py` as text. 21 test files import `tools_*` files. | Step 3.5 |
 | 13 | Connector | `connector/server/index.js` starts `python -m backend.mcp` and reads both requirements files. `scripts/connector_manifest.py` and `scripts/gen_mcp_catalogue_doc.py` import `backend.mcp.server`. `test_connector_bundle.py` checks the tool list. | Keep these paths. `backend.mcp` must not import `backend.app` |
 | 14 | Scripts and mago | `scripts/restamp_examples.py` (also imports a router), `backend/scripts/make_examples.py`, `migrate_example_cost_basis.py`, `backend/mago/project_run.py`, `market_sheets.py` | Change in the same step. They are rarely run, so check that each one imports |
@@ -570,7 +570,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 20 | The built web app | `build/` in the repository is what server mode shows | Rebuild once at the end of M4 |
 | 21 | Paths in text | `docs/*.md`, comments, `.claude/agents`, `.codex/agents` | One docs step at the end of each stage |
 
-I found no Python path in the saved data, so old projects should open as before. Step 0.4 should include one test that opens an example project.
+I found no Python path in the saved data, so old projects should open as before. Step 0.4 includes one test that opens the `three_bus` example through the API and validates it.
 
 ## 6. Order of moves
 
@@ -588,7 +588,7 @@ Rules for every step:
 | 0.1 | One constant for the repository and backend folders, used in the 18 places of risk 2 | `test_run_store.py`, `test_session_store.py`, and those for physical risk, plugins and tab modules |
 | 0.2 | Hook discovery and its tests accept `<group>/<feature>/hooks.py` as well as `<feature>/hooks.py` | hook and MCP coverage tests |
 | 0.3 | Move `_preserved_config_sheets` out of the router, so the engine imports no route. Delete the 31 shims and correct the tests that use them | those 39 test files |
-| 0.4 | New test: the list of routes (method, address, order) and MCP tool names is unchanged | itself |
+| 0.4 | New test: the list of routes (method, address, order) and MCP tool names is unchanged. The stored list is taken after 0.3: 278 routes (279 before, less the dead `GET /api/backends`) and 259 tools | itself |
 
 ### Stage M2: backend code (routes stay in `routers/`)
 
