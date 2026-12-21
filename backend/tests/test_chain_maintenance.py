@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app.chain import maintenance as mt
-from backend.app.chain import settings as chain_settings
+from backend.app.run.chain import maintenance as mt
+from backend.app.run.chain import settings as chain_settings
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import pasa
 from backend.pypsa.network import build_network

@@ -10,7 +10,7 @@ the run's own copy of the model; the project's workbook is not touched:
 
 LT leaves every capacity free that the model leaves free (:mod:`.adequacy_loop` may ask for firm capacity, ``firm``), and ignores maintenance that has no dates yet; :mod:`.capacities` keeps what it
 chose. After MT :func:`make_plan` stores the plan with the run, as ``result.chainPlan``. Writing it into the project is a separate
-step of the user (:func:`backend.app.chain.plans.apply_rows`).
+step of the user (:func:`backend.app.run.chain.plans.apply_rows`).
 """
 from __future__ import annotations
 

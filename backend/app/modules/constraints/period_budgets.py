@@ -68,7 +68,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app import module_hooks as mh
-from backend.app.chain import settings as chain_settings
+from backend.app.run.chain import settings as chain_settings
 from backend.app.modules.emissions.accounting import (
     carrier_emission_factors,
     thermal_basis_factor,

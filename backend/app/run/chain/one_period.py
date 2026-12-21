@@ -1,4 +1,4 @@
-"""The process of one investment period of a chain (:func:`.runner._each_period`): ``python -m backend.app.chain.one_period <folder>``."""
+"""The process of one investment period of a chain (:func:`.runner._each_period`): ``python -m backend.app.run.chain.one_period <folder>``."""
 from __future__ import annotations
 
 import sys
@@ -7,7 +7,7 @@ from typing import Any
 
 from backend.app import main, run_store
 from backend.app.run.progress import parallel_parts
-from backend.app.chain import runner
+from backend.app.run.chain import runner
 
 
 def solve(request: dict[str, Any]) -> Any:

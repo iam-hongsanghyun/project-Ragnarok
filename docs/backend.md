@@ -616,7 +616,7 @@ unit is refused with the visible workbook step that writes `maintainable = False
 
 **Fixed dates.** `backend/pypsa/maintenance_schedule.py` applies the sheet `RAGNAROK_MaintenanceSchedule` in `build_network`, before
 the Force-LP check: `p_max_pu` and `p_min_pu` times the share left in each snapshot (in part for a coarse one), and `maintainable` off for the
-units of the sheet. `backend/app/chain/maintenance.py` makes the dates (`POST /api/chain/maintenance/place`, `apply: false` previews;
+units of the sheet. `backend/app/run/chain/maintenance.py` makes the dates (`POST /api/chain/maintenance/place`, `apply: false` previews;
 `GET` / `POST /api/chain/maintenance` for the two sheets) with the rule and the MILP of `backend/pypsa/chain/pasa.py`.
 
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
@@ -930,7 +930,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 
 | Module package | Contents | Note |
 |---|---|---|
-| `chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
+| `run/chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
 | `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill (`includeStorageUnits`); the `reserve` block | `options.reserveConfig` |
 | `modules/constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
 | `modules/stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
@@ -1512,7 +1512,7 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   (`modules/constraints/hooks.py`). DSL lines keep a flat share per window.
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
   ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/pypsa/chain/paths.py`). Storage plans are added by
-  `backend/app/chain/hooks.py`.
+  `backend/app/run/chain/hooks.py`.
 * **Chain over investment periods**: LT applies the rows, and each single year gets its part (`modules/constraints/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
 * **Refused** (400): other pathway runs, stochastic, power-flow, contingency; a row that cannot be read.
 * **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to

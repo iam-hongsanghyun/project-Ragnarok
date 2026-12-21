@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from backend.app import events_bus, model_store, module_hooks
-from backend.app.chain import definition, stages, templates
+from backend.app.run.chain import definition, stages, templates
 from backend.pypsa import rolling
 from backend.tests.test_chain_paths import SCENARIO, _model
 from backend.tests.test_chain_run import BASE, client, store  # noqa: F401 - fixture

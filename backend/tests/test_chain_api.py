@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app import app_state, model_store, session_store
-from backend.app.chain import plans, settings
+from backend.app.run.chain import plans, settings
 from backend.app.main import app
 from backend.pypsa.chain import paths
 from backend.tests.test_chain_paths import (

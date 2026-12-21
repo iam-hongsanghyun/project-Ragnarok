@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import model_store, run_store
 from backend.app.run.progress import parallel_parts
-from backend.app.chain import adequacy_loop, pathway, report, settings
+from backend.app.run.chain import adequacy_loop, pathway, report, settings
 from backend.app.main import app
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import paths, periods
@@ -432,7 +432,7 @@ def test_maintenance_is_placed_in_each_year_where_the_unit_exists(store: Path) -
     ({"lt": False}, "Extendable: generators base.*chain with LT"),
 ])
 def test_what_cannot_be_taken_apart_is_refused(change: dict[str, Any], message: str) -> None:
-    from backend.app.chain import runner
+    from backend.app.run.chain import runner
 
     chain = _without_lt() if change.get("lt") is False else _chain()
     options = {**BASE, "pathwayConfig": TWO, "chainRun": chain, **{k: v for k, v in change.items() if k in ("chainSettings", "pathwayConfig")}}

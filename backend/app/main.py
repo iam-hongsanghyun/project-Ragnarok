@@ -149,7 +149,7 @@ def _solve_worker(
         solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
         started_at = datetime.now(timezone.utc).isoformat()
         if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
-            from .chain import runner as chain_runner
+            from .run.chain import runner as chain_runner
 
             payload.model, options, result, started_at = chain_runner.solve(backend.run, payload.model or {}, payload.scenario or {}, options)
         else:

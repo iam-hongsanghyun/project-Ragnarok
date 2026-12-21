@@ -321,7 +321,7 @@ def _each_period(
     names = [str(g["period"]) for g in chosen["periods"]]
     job = parallel_parts.folder() if last and not in_order else None
     if job is not None:
-        seen = parallel_parts.run(job, {name: functools.partial(request, i) for i, name in enumerate(names)}, "backend.app.chain.one_period")
+        seen = parallel_parts.run(job, {name: functools.partial(request, i) for i, name in enumerate(names)}, "backend.app.run.chain.one_period")
     else:
         seen = {}
         for i, name in enumerate(names):
