@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { getRunOptionFields } from 'lib/api/runOptions';
+import { getRunOptionFields } from 'features/run/options/api/runOptions';
 import { fetchPlants } from 'features/model/plants/api';
 import type { SecurityConstrainedConfig, StochasticConfig, WorkbookModel } from 'lib/types';
 import type { AdvancedSolveOptions } from 'lib/settings/advancedSolve';
@@ -16,7 +16,7 @@ import { MarketSimulationSection } from './MarketSimulation';
 import { advancedSolveToOptions } from 'lib/settings/advancedSolve';
 import { button, click, mount, setValue, type Mounted } from '../../shared/testing/dom';
 
-jest.mock('lib/api/runOptions');
+jest.mock('features/run/options/api/runOptions');
 jest.mock('features/model/plants/api');
 const mockFields = jest.mocked(getRunOptionFields);
 const mockPlants = jest.mocked(fetchPlants);

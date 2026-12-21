@@ -46,7 +46,7 @@ import { DateFormat, SolveAcceptance, SolverType } from '../features/settings/us
 
 import { snapshotTimestamps } from 'features/studies/results/logic/snapshotWindow';
 import { ScenariosSection } from './SettingsView.sections/Scenarios';
-import type { BatchMode } from '../features/scenario/ScenarioDiffTable';
+import type { BatchMode } from 'features/run/scenarios/ScenarioDiffTable';
 import { WindowSection } from './SettingsView.sections/Window';
 import { workbookResolution } from 'features/studies/results/logic/resolution';
 import { CarbonSection } from './SettingsView.sections/Carbon';

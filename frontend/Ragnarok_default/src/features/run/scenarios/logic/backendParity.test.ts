@@ -10,8 +10,8 @@
 import { describe, it, expect } from '@jest/globals';
 import * as fs from 'fs';
 import * as path from 'path';
-import { readScenarioCatalogFromModel } from 'lib/results/scenarios';
-import { readCarbonLibraryFromModel } from 'lib/results/carbonLibrary';
+import { readScenarioCatalogFromModel } from 'features/run/scenarios/logic/scenarios';
+import { readCarbonLibraryFromModel } from 'features/run/scenarios/logic/carbonLibrary';
 import { generatorCarriers, readCustomDslFromModel } from 'features/modules/constraints/logic/custom';
 import { parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
 import type { ConstraintSpec, WorkbookModel } from 'lib/types';

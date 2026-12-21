@@ -30,7 +30,7 @@ import {
   SecurityConstrainedConfig,
   StochasticConfig,
   WorkbookModel,
-} from '../types';
+} from 'lib/types';
 import { defaultPathwayConfig } from 'features/studies/results/logic/pathway';
 import { defaultRollingConfig, normalizeRollingConfig } from 'features/studies/results/logic/rolling';
 import { cloneSamplingConfig, defaultSamplingConfig } from 'features/studies/results/logic/sampling';

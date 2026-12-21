@@ -9,7 +9,7 @@ import {
   GridRow,
   Primitive,
   WorkbookModel,
-} from '../types';
+} from 'lib/types';
 
 export const CARBON_LIBRARY_SHEET = 'RAGNAROK_CarbonSchedules';
 

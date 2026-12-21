@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { ScenarioCatalog } from 'lib/types';
-import { BatchMode, ScenarioDiffTable } from '../../features/scenario/ScenarioDiffTable';
+import { BatchMode, ScenarioDiffTable } from 'features/run/scenarios/ScenarioDiffTable';
 
 export interface ScenariosSectionProps {
   scenarioCatalog: ScenarioCatalog;

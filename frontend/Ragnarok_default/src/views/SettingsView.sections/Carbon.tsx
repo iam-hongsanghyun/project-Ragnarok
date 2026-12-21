@@ -3,7 +3,7 @@
  * with a searchable scenario library. One dropdown drives everything: the
  * selected scenario is loaded on the chart (editable) and applied to the run;
  * ticked scenarios are overlaid for comparison. The library persists with the
- * project (see lib/results/carbonLibrary).
+ * project (see features/run/scenarios/logic/carbonLibrary).
  */
 import { usePersistedState } from '../../shared/hooks/usePersistedState';
 import { usePersistedSet } from '../../shared/hooks/usePersistedSet';
@@ -12,7 +12,7 @@ import { CarbonPriceScheduleEntry, CarbonScheduleProfile, StochasticConfig } fro
 import { SETTINGS_CONFIG } from 'lib/constants';
 import { CarbonScheduleChart } from 'features/modules/carbon_pricing/CarbonScheduleChart';
 import { CarbonScenarioPicker } from 'features/modules/carbon_pricing/CarbonScenarioPicker';
-import { cloneSchedule, createCarbonProfileId } from 'lib/results/carbonLibrary';
+import { cloneSchedule, createCarbonProfileId } from 'features/run/scenarios/logic/carbonLibrary';
 import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
 import { CarbonPreviewPanel } from 'features/modules/carbon_pricing/CarbonPreviewPanel';
 import { FuelCostsPreviewPanel } from 'features/modules/fuel_costs/FuelCostsPreviewPanel';

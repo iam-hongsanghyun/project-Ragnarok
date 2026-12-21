@@ -16,7 +16,7 @@ import {
 import { defaultPathwayConfig } from 'features/studies/results/logic/pathway';
 import { defaultRollingConfig } from 'features/studies/results/logic/rolling';
 import { defaultSamplingConfig } from 'features/studies/results/logic/sampling';
-import { WorkbookModel } from '../types';
+import { WorkbookModel } from 'lib/types';
 
 function presetInput() {
   return {

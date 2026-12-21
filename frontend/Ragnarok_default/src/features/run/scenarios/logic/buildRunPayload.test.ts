@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { buildScenarioPreset } from 'lib/results/scenarios';
+import { buildScenarioPreset } from 'features/run/scenarios/logic/scenarios';
 import { defaultPathwayConfig } from 'features/studies/results/logic/pathway';
 import { defaultRollingConfig } from 'features/studies/results/logic/rolling';
 import { buildRunPayload, RunUiOptions } from './buildRunPayload';

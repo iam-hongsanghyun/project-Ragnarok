@@ -13,8 +13,8 @@ import { inferDateOrder, normalizeDateWithOrder } from 'lib/utils/helpers';
 import { parseCsvText } from './csvText';
 import { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'features/studies/results/logic/pathway';
 import { ROLLING_CONFIG_SHEET } from 'features/studies/results/logic/rolling';
-import { SCENARIO_SHEET } from 'lib/results/scenarios';
-import { CARBON_LIBRARY_SHEET } from 'lib/results/carbonLibrary';
+import { SCENARIO_SHEET } from 'features/run/scenarios/logic/scenarios';
+import { CARBON_LIBRARY_SHEET } from 'features/run/scenarios/logic/carbonLibrary';
 
 export const RESULT_META_SHEET = 'RAGNAROK_ResultMeta';
 export const PLUGIN_ANALYTICS_SHEET = 'RAGNAROK_PluginAnalytics';

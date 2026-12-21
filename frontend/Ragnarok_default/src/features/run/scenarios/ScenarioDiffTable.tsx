@@ -9,15 +9,15 @@
  * Scenario") and are read-only here. Model values are edited in Model/Forge,
  * not per scenario. Results are compared in Analytics.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
-import { usePersistedSet } from '../../shared/hooks/usePersistedSet';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import { usePersistedSet } from 'shared/hooks/usePersistedSet';
 import React, { useMemo, useState } from 'react';
 import type { ScenarioCatalog, ScenarioPreset } from 'lib/types';
 import {
   cellValue,
   flattenScenario,
   scenarioDiffColumns,
-} from './scenarioFields';
+} from './logic/scenarioFields';
 
 export type BatchMode = 'sequential' | 'parallel';
 
