@@ -1,6 +1,6 @@
 """Async run-manager + disk-persistence tests for the physical-risk store.
 
-Design under test (backend/app/physical_risk/store.py):
+Design under test (backend/app/risk/physical_risk/store.py):
 
 * ``submit_run`` returns a ``queued`` snapshot and dispatches execution to a
   background thread; ``poll_run`` is a PURE read (no compute in the request
@@ -23,15 +23,15 @@ from typing import Any
 
 import pytest
 
-from backend.app.physical_risk import store as store_module
-from backend.app.physical_risk.entities import (
+from backend.app.risk.physical_risk import store as store_module
+from backend.app.risk.physical_risk.entities import (
     Asset,
     PhysicalRunOutput,
     Portfolio,
     Scenario,
 )
-from backend.app.physical_risk.store import PhysicalRiskStore
-from backend.app.physical_risk_uplift import compute_for_rate_uplift
+from backend.app.risk.physical_risk.store import PhysicalRiskStore
+from backend.app.risk.physical_risk.uplift import compute_for_rate_uplift
 from backend.tests import _fake_climada
 
 _TC_FACTOR = _fake_climada.FACTOR["tropical_cyclone"]

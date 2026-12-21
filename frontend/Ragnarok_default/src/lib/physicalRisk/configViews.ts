@@ -4,7 +4,7 @@
  * `lib/physicalRisk/types`.
  *
  * `GET /api/physical-risk/libraries` actually returns a much richer payload
- * than that type declares (see `backend/app/physical_risk/libraries/__init__.py
+ * than that type declares (see `backend/app/risk/physical_risk/libraries/__init__.py
  * ::libraries_payload`) — perils, scenarios, sectors, vulnerabilityClasses,
  * impactFunctions, ngfsScenarios, financeChannels, dataSources. Rather than
  * touching the shared `types.ts` (out of scope / owned by another agent), this
@@ -12,7 +12,7 @@
  * mirror the backend's camelCase payload byte-for-byte — do not rename.
  *
  * Also carries the `ScenarioConfig` / `VulnerabilityOverride` portfolio-scenario
- * shapes from `backend/app/physical_risk/entities.py` (the checked-in
+ * shapes from `backend/app/risk/physical_risk/entities.py` (the checked-in
  * `Portfolio` type only has `sessionId` + `assets`; the live Portfolio also
  * carries a `scenario` field) and the `/report` bundle shape.
  */
@@ -20,7 +20,7 @@ import { API_BASE } from 'lib/constants';
 import { ReportKind } from './runStatus';
 import { Portfolio } from './types';
 
-// ── scenario config (backend/app/physical_risk/entities.py::ScenarioConfig) ──
+// ── scenario config (backend/app/risk/physical_risk/entities.py::ScenarioConfig) ──
 
 export interface VulnerabilityOverride {
   tcVHalf?: number | null;
@@ -70,7 +70,7 @@ export interface FullPortfolio extends Portfolio {
   scenario: ScenarioConfig;
 }
 
-// ── libraries payload (backend/app/physical_risk/libraries/__init__.py) ──────
+// ── libraries payload (backend/app/risk/physical_risk/libraries/__init__.py) ──────
 
 export interface PerilLibraryEntry {
   id: string;

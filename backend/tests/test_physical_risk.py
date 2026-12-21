@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import session_store
 from backend.app.main import app
-from backend.app.physical_risk import store as physical_risk_store
+from backend.app.risk.physical_risk import store as physical_risk_store
 from backend.tests import _fake_climada
 
 client = TestClient(app)
@@ -176,7 +176,7 @@ def test_submit_run_without_perils_is_400(_session_dir: Path) -> None:
 
 def test_seed_negative_p_nom_clamps_value_not_crash() -> None:
     """A negative p_nom must yield a 0 value (Asset.value ge=0), never a 500."""
-    from backend.app.physical_risk.seed import portfolio_from_model
+    from backend.app.risk.physical_risk.seed import portfolio_from_model
 
     model = {
         "buses": [{"name": "B1", "x": 127.0, "y": 37.5}],
@@ -189,7 +189,7 @@ def test_seed_negative_p_nom_clamps_value_not_crash() -> None:
 
 def test_seed_projected_or_nonfinite_coords_are_skipped_and_flagged() -> None:
     """Out-of-range (projected CRS) or NaN bus coords must skip+flag, not 500."""
-    from backend.app.physical_risk.seed import portfolio_from_model
+    from backend.app.risk.physical_risk.seed import portfolio_from_model
 
     model = {
         "buses": [

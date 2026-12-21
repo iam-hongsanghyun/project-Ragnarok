@@ -1,13 +1,13 @@
 """Opt-in physical-risk -> forced-outage-rate uplift coupling.
 
-Two layers, tested independently (see backend/app/physical_risk_uplift.py and
+Two layers, tested independently (see backend/app/risk/physical_risk/uplift.py and
 backend/app/adequacy/outage_mc.py's "Opt-in physical-risk uplift" section):
 
 1. The app-layer injection function ``compute_for_rate_uplift`` /
    ``apply_physical_risk_uplift`` — given a physical-risk store + session id,
    compute ``{generator_name: uplift_fraction}`` from the session's latest
    completed run. Exercised here against the REAL
-   ``backend.app.physical_risk.store.PhysicalRiskStore`` (submit + poll a run
+   ``backend.app.risk.physical_risk.store.PhysicalRiskStore`` (submit + poll a run
    for real) so the test breaks if the Phase-0 store shape drifts.
 2. The pypsa-layer application in ``build_outage_mc`` — given
    ``outageMcConfig.forRateUplift``, the matching generator's effective FOR
@@ -21,11 +21,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from backend.app.physical_risk import store as physical_risk_store
-from backend.app.physical_risk.entities import Portfolio, Scenario
-from backend.app.physical_risk.entities import Asset as PhysicalRiskAsset
-from backend.app.physical_risk.store import PhysicalRiskStore
-from backend.app.physical_risk_uplift import (
+from backend.app.risk.physical_risk import store as physical_risk_store
+from backend.app.risk.physical_risk.entities import Portfolio, Scenario
+from backend.app.risk.physical_risk.entities import Asset as PhysicalRiskAsset
+from backend.app.risk.physical_risk.store import PhysicalRiskStore
+from backend.app.risk.physical_risk.uplift import (
     _PHYSICAL_RUN_KIND,
     _UPLIFT_CAP,
     apply_physical_risk_uplift,
@@ -258,9 +258,9 @@ def test_apply_injects_for_rate_uplift_when_enabled(monkeypatch: pytest.MonkeyPa
         asset_name="g0", asset_value=1_000_000.0, perils=["tropical_cyclone"],
     )
     # apply_physical_risk_uplift imports the real singleton lazily from
-    # backend.app.physical_risk.store — patch that module's `store` name so
+    # backend.app.risk.physical_risk.store — patch that module's `store` name so
     # the injection entry point sees our populated store.
-    import backend.app.physical_risk.store as store_module
+    import backend.app.risk.physical_risk.store as store_module
 
     monkeypatch.setattr(store_module, "store", store)
 

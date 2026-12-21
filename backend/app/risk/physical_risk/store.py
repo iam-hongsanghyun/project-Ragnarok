@@ -6,7 +6,7 @@ properties broke once the real CLIMADA worker attached (runs take minutes, so
 one running job would freeze every other physical-risk request, including
 polls of other runs) and on backend restarts (portfolios and results vanished,
 silently starving the outage-uplift injection in
-:mod:`backend.app.physical_risk_uplift`).
+:mod:`backend.app.risk.physical_risk.uplift`).
 
 This version keeps the same public surface (``create_session`` /
 ``get_session`` / ``save_session`` / ``submit_run`` / ``poll_run`` /

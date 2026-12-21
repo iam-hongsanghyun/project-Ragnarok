@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import session_store
 from backend.app.main import app
-from backend.app.physical_risk import store as physical_risk_store
+from backend.app.risk.physical_risk import store as physical_risk_store
 from backend.tests import _fake_climada
 
 client = TestClient(app)

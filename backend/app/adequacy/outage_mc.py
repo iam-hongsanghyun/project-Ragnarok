@@ -42,7 +42,7 @@ Algorithm:
 
 **Opt-in physical-risk uplift (damage-ratio-as-availability-loss).** When
 ``options["outageMcConfig"]["forRateUplift"]`` is present (injected by the
-app-layer coupling in ``backend/app/physical_risk_uplift.py`` from a Physical
+app-layer coupling in ``backend/app/risk/physical_risk/uplift.py`` from a Physical
 Risk portfolio's climate-damage run — see that module for the eai/value
 derivation), each matching thermal generator's resolved FOR is raised by its
 uplift fraction before sampling, clipped so the total never reaches certain
@@ -124,7 +124,7 @@ _N_HISTOGRAM_BINS = 12
 # Ceiling on the *total* (base + physical-risk uplift) forced-outage rate —
 # a generator is never modelled as permanently unavailable, however large the
 # upstream damage-ratio uplift (itself already capped at 0.5 — see
-# backend/app/physical_risk_uplift.py).
+# backend/app/risk/physical_risk/uplift.py).
 _MAX_TOTAL_FOR = 0.95
 
 

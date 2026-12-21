@@ -3,7 +3,7 @@
 A FAKE worker (a shim ``<env>/bin/python`` that execs a tiny script reading
 ``request.json`` and writing a canned ``result.json``) stands in for the real
 CLIMADA env, so these tests exercise the full subprocess seam of
-``backend/app/physical_risk/worker.py``: snake_case request translation,
+``backend/app/risk/physical_risk/worker.py``: snake_case request translation,
 camelCase result parsing, and the error a timeout, a failure or a missing env
 ends with.
 """
@@ -18,9 +18,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from backend.app.physical_risk import engine
-from backend.app.physical_risk import worker as pr_worker
-from backend.app.physical_risk.entities import (
+from backend.app.risk.physical_risk import engine
+from backend.app.risk.physical_risk import worker as pr_worker
+from backend.app.risk.physical_risk.entities import (
     Asset,
     CostBenefitResult,
     MeasureSpec,

@@ -19,7 +19,7 @@ import pytest
 
 from backend.app import session_store
 from backend.app.main import app
-from backend.app.physical_risk import store as physical_risk_store
+from backend.app.risk.physical_risk import store as physical_risk_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.tests import _fake_climada

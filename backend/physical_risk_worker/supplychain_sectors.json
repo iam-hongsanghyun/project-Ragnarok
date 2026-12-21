@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "description": "Portfolio sector (backend/app/physical_risk/libraries/sectors.json) to the sector names of each input-output table. Several names: the loss is split over them by their output in the asset's country. Names are compared without leading and trailing spaces.",
+    "description": "Portfolio sector (backend/app/risk/physical_risk/libraries/sectors.json) to the sector names of each input-output table. Several names: the loss is split over them by their output in the asset's country. Names are compared without leading and trailing spaces.",
     "sources": {
       "WIOD16": "Sector names of the WIOD 2016 release (ISIC Rev. 4), read from the parsed table.",
       "OECD23": "Sector names climada_petals gives the OECD ICIO 2023 table (ICIO23_sectors_mapping).",
