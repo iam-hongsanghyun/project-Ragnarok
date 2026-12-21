@@ -4,9 +4,9 @@
 import React from 'react';
 import { SolveAcceptance, SolverType } from 'features/core/settings/useSettings';
 import { SETTINGS_CONFIG } from 'lib/constants';
-import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 import type { AdvancedSolveOptions, CrossoverMode } from 'features/core/settings/logic/advancedSolve';
-import { EngineSection } from './Engine';
+import { EngineSection } from 'features/core/engines/sections/Engine';
 import { SolverAdvanced } from './SolverAdvanced';
 import { RelaxMaintenancePanel } from 'features/model/temporal/RelaxMaintenancePanel';
 

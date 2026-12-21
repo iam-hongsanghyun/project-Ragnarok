@@ -9,8 +9,8 @@ import {
   StochasticConfig,
   WorkbookModel,
 } from 'lib/types';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
-import { useOptionFields } from './OptionRow';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
+import { useOptionFields } from 'features/core/settings/sections/OptionRow';
 
 export interface SclopfSectionProps {
   sclopfConfig: SecurityConstrainedConfig;

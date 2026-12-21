@@ -1195,7 +1195,7 @@ value, unit, enabled toggle). Used by `SettingsView` for the Standard
 Constraints section.
 
 The same section also holds the native `global_constraints` sheet editor
-(`views/SettingsView.sections/Constraints/GlobalConstraintsTableEditor.tsx`) and the
+(`features/modules/constraints/sections/Constraints/GlobalConstraintsTableEditor.tsx`) and the
 carrier growth-limit editor (`.../Constraints/CarrierGrowthEditor.tsx`). The
 growth editor edits `max_growth` (MW of new capacity per investment period) and
 `max_relative_growth` (ratio) on the `carriers` sheet; empty means unlimited. Both

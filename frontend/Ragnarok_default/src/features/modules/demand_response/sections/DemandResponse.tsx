@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { DemandResponseConfig, WorkbookModel } from 'lib/types';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
 import { DemandResponseApply } from './DemandResponseApply';
 
 export interface DemandResponseSectionProps {

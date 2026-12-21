@@ -64,7 +64,6 @@
                     "features/*/*/*",
                     "!features/*/*/logic",
                     "!features/*/*/api",
-                    "views/*",
                     "shell/*",
                     "shared/components/*",
                     "shared/hooks/*"

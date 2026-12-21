@@ -13,7 +13,7 @@ import {
   type IterativeExpansionOptions,
   type LinkUnitOption,
 } from 'features/core/settings/logic/advancedSolve';
-import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from './OptionRow';
+import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'features/core/settings/sections/OptionRow';
 
 export interface IterativeExpansionSectionProps {
   advancedSolve?: AdvancedSolveOptions;

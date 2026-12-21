@@ -13,8 +13,8 @@ import { GridRow, Primitive } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
 import { globalConstraintHints, TYPE_DESCRIPTION, type ConstraintHintContext } from 'features/modules/constraints/logic/globalConstraintHints';
 import { getOrderedInputAttributes } from 'lib/constants/pypsa_schema';
-import { SearchableSelect } from '../../../shared/components/SearchableSelect';
-import { NumberDraftInput } from '../../../shared/components/NumberDraftInput';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 
 // PyPSA's five recognised constraint types — offered as suggestions only.
 const TYPE_SUGGESTIONS = [

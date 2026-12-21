@@ -6,8 +6,8 @@
  */
 import React from 'react';
 import { PathwayConfig, SamplingConfig } from 'lib/types';
-import { DualRangeSlider } from '../../shared/components/DualRangeSlider';
-import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
+import { DualRangeSlider } from 'shared/components/DualRangeSlider';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 import { computeSamplingPreview } from 'features/studies/results/logic/sampling';
 import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'features/studies/results/logic/resolution';
 import {

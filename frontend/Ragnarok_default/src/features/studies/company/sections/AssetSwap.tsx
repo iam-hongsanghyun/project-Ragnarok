@@ -18,8 +18,8 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
 
 export interface AssetSwapSectionProps {
   assetSwapConfig: AssetSwapConfig;

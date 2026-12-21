@@ -11,7 +11,7 @@
  * Distinct from the Settings sections around it: it does not gate the next
  * solve — it calls the procurement optimizer directly and shows the answer now.
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React from 'react';
 import { ValuePoint } from 'lib/types';
 import {

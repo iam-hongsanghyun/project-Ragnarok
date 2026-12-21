@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
 import { SolverSection } from './Solver';
-import { click, mount, type Mounted } from '../../shared/testing/dom';
+import { click, mount, type Mounted } from 'shared/testing/dom';
 
 const noop = () => undefined;
 let mounted: Mounted | null = null;

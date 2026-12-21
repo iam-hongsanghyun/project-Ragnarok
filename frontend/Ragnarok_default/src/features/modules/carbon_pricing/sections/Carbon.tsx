@@ -5,15 +5,15 @@
  * ticked scenarios are overlaid for comparison. The library persists with the
  * project (see features/run/scenarios/logic/carbonLibrary).
  */
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
-import { usePersistedSet } from '../../shared/hooks/usePersistedSet';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import { usePersistedSet } from 'shared/hooks/usePersistedSet';
 import React, { useRef, useState } from 'react';
 import { CarbonPriceScheduleEntry, CarbonScheduleProfile, StochasticConfig } from 'lib/types';
 import { SETTINGS_CONFIG } from 'lib/constants';
 import { CarbonScheduleChart } from 'features/modules/carbon_pricing/CarbonScheduleChart';
 import { CarbonScenarioPicker } from 'features/modules/carbon_pricing/CarbonScenarioPicker';
 import { cloneSchedule, createCarbonProfileId } from 'features/run/scenarios/logic/carbonLibrary';
-import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 import { CarbonPreviewPanel } from 'features/modules/carbon_pricing/CarbonPreviewPanel';
 import { FuelCostsPreviewPanel } from 'features/modules/fuel_costs/FuelCostsPreviewPanel';
 

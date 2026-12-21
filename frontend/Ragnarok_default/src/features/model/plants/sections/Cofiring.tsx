@@ -17,9 +17,9 @@ import {
   type CofiringScope,
   type CofiringUnit,
 } from 'features/core/settings/logic/advancedSolve';
-import { SearchableMultiSelect } from '../../shared/components/SearchableMultiSelect';
-import { useAsync } from '../../shared/hooks/useAsync';
-import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from './OptionRow';
+import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
+import { useAsync } from 'shared/hooks/useAsync';
+import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'features/core/settings/sections/OptionRow';
 
 /** Registry type of the plants this block constrains (`backend/app/plants/cofiring.py: network_plants`). */
 const COFIRING_PLANT_TYPE = 'cofiring_network';

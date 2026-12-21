@@ -9,8 +9,8 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { PYPSA_COMPONENTS } from 'lib/constants/pypsa_schema';
-import { SearchableSelect } from '../../../shared/components/SearchableSelect';
-import { NumberDraftInput } from '../../../shared/components/NumberDraftInput';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 
 /**
  * Attributes PyPSA >= 1.4 requires to be identical across scenarios (topology and

@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { getRunOptionFields, type RunOptionField, type RunOptionFields } from 'features/run/options/api/runOptions';
-import { useAsync } from '../../shared/hooks/useAsync';
+import { useAsync } from 'shared/hooks/useAsync';
 
 /** The reference's fields for one key, by path; `{}` until loaded or when the reference is unreachable. */
 export function useOptionFields(key: string): RunOptionFields {

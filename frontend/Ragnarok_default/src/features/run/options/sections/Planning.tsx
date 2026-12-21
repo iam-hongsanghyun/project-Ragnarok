@@ -3,8 +3,8 @@
  */
 import React from 'react';
 import { PathwayConfig } from 'lib/types';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
-import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 
 export interface PlanningSectionProps {
   pathwayConfig: PathwayConfig;

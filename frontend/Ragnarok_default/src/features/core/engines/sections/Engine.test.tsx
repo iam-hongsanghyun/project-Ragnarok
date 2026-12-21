@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { EngineSection } from './Engine';
-import { click, mount, type Mounted } from '../../shared/testing/dom';
+import { click, mount, type Mounted } from 'shared/testing/dom';
 
 const market = {
   RAGNAROK_MarketRules: [{ rule: 'offer_at_cost', values: null, source: "assumed: Ragnarok's default" }],
