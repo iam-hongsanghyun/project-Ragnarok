@@ -55,7 +55,7 @@ def clear_result_mappers() -> None:
 def _plugin_mappers() -> list[ResultMapper]:
     """Backend plugins exposing the result-mapper hook pair."""
     try:
-        from . import plugins
+        from ... import plugins
     except Exception:  # noqa: BLE001 — mapper lookup must never break imports
         return []
     out: list[ResultMapper] = []

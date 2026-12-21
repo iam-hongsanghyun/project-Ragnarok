@@ -19,7 +19,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.pypsa_schema_builder import build_pypsa_schema
-from backend.app.project_workbook import bundle_to_workbook, workbook_to_bundle
+from backend.app.model.project_file.workbook import bundle_to_workbook, workbook_to_bundle
 from backend.pypsa.network import build_network
 from backend.pypsa.network.piecewise import (
     curve_shape,

@@ -1962,7 +1962,7 @@ def export_project(payload: ExportProjectPayload) -> Response:
     lossless project zip (re-importable) and streams it back. (Stored runs use
     the richer ``GET /api/runs/{name}/package``, which has the full bundle.)
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     try:
         bundle = {
@@ -1994,7 +1994,7 @@ def export_workbook(payload: ExportProjectPayload) -> Response:
     ``bundle_to_workbook`` writes the input sheets plus the Ragnarok config
     sheets, with no result sheets.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     try:
         bundle = {
@@ -2101,7 +2101,7 @@ async def import_project_load(file: UploadFile) -> dict[str, Any]:
     ``.xlsx``; returns ``{model, scenario, options, result, runName, conversation,
     filename}``. ``result`` is ``{}`` whenever ``runName`` is set (read the run).
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_project.zip"
@@ -2172,7 +2172,7 @@ async def import_project(file: UploadFile) -> dict[str, Any]:
     instead — opening a file should NOT create a History entry. This endpoint
     remains for API clients that *want* the imported project persisted.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_project.zip"
@@ -2224,7 +2224,7 @@ async def import_result(file: UploadFile) -> dict[str, Any]:
     name. Distinct from :func:`import_project_load`, which only loads a project
     into the editor without persisting.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_result.xlsx"

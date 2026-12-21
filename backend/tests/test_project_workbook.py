@@ -1,4 +1,4 @@
-"""Round-trip tests for the lossless project workbook (project_workbook.py).
+"""Round-trip tests for the lossless project workbook (backend/app/model/project_file/workbook.py).
 
 A run bundle rendered to xlsx and parsed back must preserve the model inputs,
 the solved outputs (static + series), and the result metadata — so an exported
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app import project_workbook as pw
+from backend.app.model.project_file import workbook as pw
 
 
 def _sample_bundle() -> dict[str, Any]:

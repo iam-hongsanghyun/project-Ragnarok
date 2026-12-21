@@ -42,9 +42,9 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from ..pypsa import pypsa_schema as ps
-from ..pypsa.network.cost_basis import SCHEMA_SHEET
-from ..pypsa.optimise_options import solver_label
+from ....pypsa import pypsa_schema as ps
+from ....pypsa.network.cost_basis import SCHEMA_SHEET
+from ....pypsa.optimise_options import solver_label
 
 logger = logging.getLogger("pypsa_gui.project_workbook")
 
@@ -876,7 +876,7 @@ def _fill_derived_analytics(bundle: dict[str, Any]) -> dict[str, Any]:
     if has_summary or not isinstance(outputs, dict) or not outputs.get("series"):
         return bundle
     try:
-        from ..pypsa.results.derive_outputs import derive_results_from_outputs
+        from ....pypsa.results.derive_outputs import derive_results_from_outputs
 
         derived = derive_results_from_outputs(
             bundle.get("model") or {},

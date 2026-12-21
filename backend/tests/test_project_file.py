@@ -104,7 +104,7 @@ def test_template_opens_and_runs_with_the_settings_it_states(client) -> None:
     rolling 744 h windows, and the hydro plant's January (40 000 MWh) and February (30 000 MWh) budgets hold."""
     import pandas as pd
 
-    from backend.app import project_workbook
+    from backend.app.model.project_file import workbook as project_workbook
     from backend.app.main import _resolve_payload_model
     from backend.app.models import RunPayload
     from backend.pypsa.results import run_pypsa

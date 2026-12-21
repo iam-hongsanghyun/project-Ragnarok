@@ -429,7 +429,7 @@ def test_save_model_stamps_native_models_and_migrates_only_a_declared_old_workbo
 
 
 def test_a_project_workbook_round_trip_keeps_the_schema_stamp() -> None:
-    from backend.app import project_workbook
+    from backend.app.model.project_file import workbook as project_workbook
 
     model = cb.stamp({"generators": [{"name": "g", "overnight_cost": 1.0, "discount_rate": 0.05}]})
     data = project_workbook.bundle_to_workbook({"model": model, "scenario": {}, "options": {}, "result": {}})
@@ -608,7 +608,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def test_import_project_load_migrates_an_old_project_at_its_own_rate(client) -> None:
-    from backend.app import project_workbook
+    from backend.app.model.project_file import workbook as project_workbook
 
     old_model = _legacy_model()
     old_model["snapshots"] = [{"snapshot": "2030-01-01T00:00:00"}]

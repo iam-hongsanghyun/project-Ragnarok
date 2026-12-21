@@ -2059,7 +2059,7 @@ screen's `/api/status` poll).
 
 ## 13. Project workbook
 
-**Module:** `backend/app/project_workbook.py` — lossless, round-trippable
+**Module:** `backend/app/model/project_file/workbook.py` — lossless, round-trippable
 project xlsx read/write. It produces the **exact layout** the frontend's
 `buildProjectWorkbook` / `parseProjectWorkbook` use, so server- and
 client-written workbooks are interchangeable. The input/output column

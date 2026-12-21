@@ -1313,7 +1313,7 @@ def run_to_xlsx(
     if bundle is None:
         return None
     try:
-        from . import project_workbook
+        from .model.project_file import workbook as project_workbook
 
         return project_workbook.bundle_to_workbook(
             bundle,
@@ -1363,7 +1363,7 @@ def run_to_package(name: str) -> bytes | None:
         meta = build_run_meta(name, bundle, 0)
     meta_bytes = json.dumps(meta).encode("utf-8")
     try:
-        from . import project_workbook
+        from .model.project_file import workbook as project_workbook
 
         xlsx_bytes: bytes | None = project_workbook.bundle_to_workbook(bundle)
     except Exception:  # noqa: BLE001
