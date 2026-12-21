@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ModuleConfigField, ModuleConfigTableColumn, ModuleConfigVisibleWhen, ModuleDescriptor, ModuleHostInventory, PluginFileValue, WorkbookModel } from 'lib/types';
 import { optionsFromRows, resolveOptionsFrom, ResolvedOption } from 'lib/plugins/options';
-import { usePluginOptionsResolver } from '../../shared/hooks/pluginOptionsContext';
-import { NumberDraftInput } from '../../shared/components/NumberDraftInput';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
-import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
+import { usePluginOptionsResolver } from 'shared/hooks/pluginOptionsContext';
+import { NumberDraftInput } from 'shared/components/NumberDraftInput';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { useDebouncedValue } from 'shared/hooks/useDebouncedValue';
 
 /** Resolved option list for a field/column: dynamic source wins, static is the fallback. */
 function resolveStaticOrDynamic(

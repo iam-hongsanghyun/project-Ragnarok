@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { AppSettings } from 'lib/settings/types';
 import { SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'lib/constants';
-import { reconcileEnabledModules } from '../../modules/registry';
+import { reconcileEnabledModules } from 'shell/tabs/registry';
 
 export type { DateFormat, SolveAcceptance, SolverType, AppSettings } from 'lib/settings/types';
 

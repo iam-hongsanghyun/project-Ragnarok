@@ -24,9 +24,9 @@ import {
   resolvedColor,
   stringValue,
 } from 'lib/utils/helpers';
-import { FitToBounds } from '../map/FitToBounds';
-import { NoZoomAnimation } from '../map/NoZoomAnimation';
-import { MapLegend, SmpLegend } from '../map/MapLegend';
+import { FitToBounds } from 'shared/map/FitToBounds';
+import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
+import { MapLegend, SmpLegend } from 'shared/map/MapLegend';
 import { MapDetailCard } from './MapDetailCard';
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';
 

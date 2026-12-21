@@ -1,7 +1,7 @@
 /** Chain tab-module — the yearly plans a rolling run follows, and how closely it follows them. */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const chainModule: TabModuleDefinition = {
   id: 'Chain',

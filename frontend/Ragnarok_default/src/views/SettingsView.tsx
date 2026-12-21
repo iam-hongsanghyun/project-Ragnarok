@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
-import { ResizablePanels } from '../layout/ResizablePanels';
+import { ResizablePanels } from 'shell/ResizablePanels';
 import { LeftRail } from '../shared/components/primitives';
 import {
   AppliedConstraint,
@@ -354,12 +354,12 @@ export interface SettingsViewProps {
   onCarrierColorChange: (rowIndex: number, color: string) => void;
   onCarrierReorder: (fromIndex: number, toIndex: number) => void;
   /** Settings → Modules: which module tabs are on the activity bar (csv of
-   *  TabModuleIds — see src/modules/registry). Core tabs are not listed. */
+   *  TabModuleIds — see src/shell/tabs/registry). Core tabs are not listed. */
   enabledModules: string;
   onEnabledModulesChange: (csv: string) => void;
   /** External tab-modules (installed from a directory/.zip) — see
-   *  src/modules/external. */
-  externalModules: import('../modules/external/useExternalModules').ExternalModulesApi;
+   *  src/shell/tabs/external. */
+  externalModules: import('shell/tabs/external/useExternalModules').ExternalModulesApi;
 }
 
 export function SettingsView(props: SettingsViewProps) {

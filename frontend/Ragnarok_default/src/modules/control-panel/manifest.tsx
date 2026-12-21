@@ -1,7 +1,7 @@
 /** Control-panel tab-module — switch constraints such as ramp limits off for a filtered set of components, values kept. */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const controlPanelModule: TabModuleDefinition = {
   id: 'ControlPanel',

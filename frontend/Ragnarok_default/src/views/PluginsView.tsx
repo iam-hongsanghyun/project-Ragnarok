@@ -18,7 +18,7 @@ import { useServerChange } from 'shared/hooks/useServerChange';
 import { BackendPluginManifest, installBackendPlugin, listBackendPlugins, uninstallBackendPlugin } from 'lib/api/plugins';
 import type { SessionMeta } from 'lib/api/session';
 import { useToast } from '../shared/components/Toast';
-import { ResizablePanels } from '../layout/ResizablePanels';
+import { ResizablePanels } from 'shell/ResizablePanels';
 import { LeftRail } from '../shared/components/primitives';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 

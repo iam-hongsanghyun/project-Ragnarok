@@ -13,8 +13,8 @@ import { CircleMarker, GeoJSON, MapContainer, Polyline, TileLayer, Tooltip } fro
 import { LatLngBoundsExpression } from 'leaflet';
 import type { RegionRow } from 'lib/api/screening';
 import { correlationColor, fmt, fmtPct } from 'lib/screening/screening';
-import { FitToBounds } from '../map/FitToBounds';
-import { NoZoomAnimation } from '../map/NoZoomAnimation';
+import { FitToBounds } from 'shared/map/FitToBounds';
+import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
 import type { MapColorMode } from './ScreeningMap';
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';
 

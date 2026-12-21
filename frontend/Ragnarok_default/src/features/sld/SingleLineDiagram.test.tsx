@@ -9,7 +9,7 @@ import { NetworkPane } from './NetworkPane';
 import { mount, type Mounted } from '../../shared/testing/dom';
 import { act } from 'react';
 
-jest.mock('../map/MapPane', () => ({ MapPane: () => <div data-testid="map-pane" /> }));
+jest.mock('shared/map/MapPane', () => ({ MapPane: () => <div data-testid="map-pane" /> }));
 
 const model = {
   buses: [{ name: 'N400', v_nom: 400, carrier: 'AC' }, { name: 'N220', v_nom: 220, carrier: 'AC' }],

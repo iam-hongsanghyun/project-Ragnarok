@@ -9,7 +9,7 @@ import {
   PluginPanelLayout,
   WorkbookModel,
 } from 'lib/types';
-import { ConfigFieldRow } from '../modules/ModuleManagerSection';
+import { ConfigFieldRow } from 'features/core/extensions/ModuleManagerSection';
 import { PluginChart } from './PluginChart';
 import { isPluginChartSpec } from 'lib/plugins/chartSpec';
 import { splitOutputLayout } from 'lib/plugins/layout';

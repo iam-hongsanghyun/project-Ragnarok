@@ -27,7 +27,7 @@ import { OwnedRowsNote } from './ModelView.features/OwnedRowsNote';
 import { SheetTree } from './ModelView.features/SheetTree';
 import { NetworkPane } from '../features/sld/NetworkPane';
 import { TablesPane } from '../features/input/TablesPane';
-import { ResizablePanels } from '../layout/ResizablePanels';
+import { ResizablePanels } from 'shell/ResizablePanels';
 
 export interface ModelViewProps extends FileToolbarProps {
   model: WorkbookModel;

@@ -7,14 +7,14 @@
  *
  * CORE tabs (Build, Model, Market & Policy, Settings, Analytics, History,
  * Plugins) are declared here and always present. MODULE tabs come from the
- * tab-module registry (`src/modules/registry`) and render only when enabled in
+ * tab-module registry (`src/shell/tabs/registry`) and render only when enabled in
  * Settings → Modules — `enabledModules` decides. The two interleave by each
  * entry's `order`, so toggling a module never reshuffles its neighbours.
  */
 import React from 'react';
 import { WorkspaceTab } from 'lib/types';
-import { TAB_MODULES } from '../modules/registry';
-import type { TabModuleId } from '../modules/types';
+import { TAB_MODULES } from './tabs/registry';
+import type { TabModuleId } from './tabs/types';
 import { lineIcon } from 'shared/components/lineIcon';
 
 interface ValidationResult {

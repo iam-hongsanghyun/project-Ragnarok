@@ -2,7 +2,7 @@
  * Modules section — compose the workspace: which module tabs are on the bar.
  *
  * Two halves:
- *  • BUILT-IN modules (src/modules/registry) — compiled in, toggled here.
+ *  • BUILT-IN modules (src/shell/tabs/registry) — compiled in, toggled here.
  *  • EXTERNAL modules — third-party tabs added from a directory or .zip
  *    (a `tabmodule.json` manifest + a CommonJS entry exporting mount(el, ctx)).
  *
@@ -12,10 +12,10 @@
  * extension system with its own tab; a module is a whole tab.
  */
 import React, { useRef, useState } from 'react';
-import { TAB_MODULES, parseEnabledModules, serializeEnabledModules } from '../../modules/registry';
-import type { TabModuleId } from '../../modules/types';
-import type { ExternalModulesApi } from '../../modules/external/useExternalModules';
-import { MANIFEST_NAME } from '../../modules/external/api';
+import { TAB_MODULES, parseEnabledModules, serializeEnabledModules } from 'shell/tabs/registry';
+import type { TabModuleId } from 'shell/tabs/types';
+import type { ExternalModulesApi } from 'shell/tabs/external/useExternalModules';
+import { MANIFEST_NAME } from 'shell/tabs/external/api';
 
 export interface ModulesSectionProps {
   /** The csv persisted in AppSettings.enabledModules. */

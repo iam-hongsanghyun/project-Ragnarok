@@ -1,7 +1,7 @@
 /** Siting tab-module — where to build (location optimisation). */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const sitingModule: TabModuleDefinition = {
   id: 'Siting',

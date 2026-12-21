@@ -21,7 +21,7 @@
  * Anything unrecognised is ignored silently: a page that logs loudly about
  * unknown postMessages is noisy in any app that shares the channel.
  */
-import type { WorkspaceTab } from './types';
+import type { WorkspaceTab } from 'lib/types';
 
 /** Tabs an embedder may navigate to. External module ids are deliberately absent:
  *  a host should not be able to mount a third-party tab. */

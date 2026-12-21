@@ -22,7 +22,7 @@ import {
   resolveCurrentStepId,
 } from 'lib/training/progress';
 import { LeftRail, ViewPanel } from 'shared/components/primitives';
-import { ResizablePanels } from '../layout/ResizablePanels';
+import { ResizablePanels } from 'shell/ResizablePanels';
 import { TutorialCatalog } from './TrainingView.features/TutorialCatalog';
 import { TutorialRunner } from './TrainingView.features/TutorialRunner';
 import type { ModelSummary } from './TrainingView.features/StartStateBanner';

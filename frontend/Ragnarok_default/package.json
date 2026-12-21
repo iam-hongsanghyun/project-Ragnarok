@@ -45,7 +45,9 @@
       {
         "files": [
           "src/lib/**/*.ts",
-          "src/lib/**/*.tsx"
+          "src/lib/**/*.tsx",
+          "src/features/**/logic/**/*.ts",
+          "src/features/**/logic/**/*.tsx"
         ],
         "rules": {
           "no-restricted-imports": [
@@ -59,13 +61,15 @@
                     "react-leaflet",
                     "react-calendar",
                     "react-responsive-carousel",
-                    "features/*",
+                    "features/*/*/*",
+                    "!features/*/*/logic",
+                    "!features/*/*/api",
                     "views/*",
-                    "layout/*",
+                    "shell/*",
                     "shared/components/*",
                     "shared/hooks/*"
                   ],
-                  "message": "src/lib/ is the pure-logic layer and must not import UI / React code. Move the type to lib/ instead. (Type-only Leaflet imports are allowed for geometry type names.)"
+                  "message": "src/lib/ and features/<group>/<feature>/logic/ are the pure-logic layer and must not import UI / React code. Move the type to lib/ or logic/ instead. (Type-only Leaflet imports are allowed for geometry type names.)"
                 }
               ]
             }

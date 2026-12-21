@@ -50,7 +50,7 @@ import {
   QueueJob,
   ProjectLoadResponse,
 } from 'lib/types';
-import { isEmbedded, listenForShowRequests } from 'lib/embedHost';
+import { isEmbedded, listenForShowRequests } from 'shell/embedHost';
 import { useSessionSync } from 'shared/hooks/useSessionSync';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'lib/appState/appState';
 import { isAppLeaving, reloadPage } from 'lib/appState/reload';
@@ -101,7 +101,7 @@ import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'lib/api/resul
 import { useAsync } from 'shared/hooks/useAsync';
 import { loadExample } from 'lib/api/examples';
 import { buildStarterPack } from 'lib/api/starterPacks';
-import { RunDialog } from './features/run/RunDialog';
+import { RunDialog } from 'features/run/queue/RunDialog';
 import { MasterModelDialog } from './views/ModelView.features/MasterModelDialog';
 import { PypsaIoDialog } from './views/ModelView.features/PypsaIoDialog';
 import { EXPORT_ENDPOINT, type PypsaExportKind } from 'lib/api/pypsaIo';
@@ -115,7 +115,7 @@ import { QueueView } from './views/QueueView';
 import { ViewPaneHeader } from './shared/components/primitives';
 import { BuildView } from './features/build/BuildView';
 import { DataView } from './views/DataView';
-import { WelcomeView } from './views/WelcomeView';
+import { WelcomeView } from 'shell/WelcomeView';
 import { ForgeView } from './views/ForgeView';
 import { AnalyticsView } from './views/AnalyticsView';
 import { PhysicalRiskView, PhysicalRiskSubTab } from './views/PhysicalRiskView';
@@ -141,10 +141,10 @@ import {
   resolveCurrentStepId,
   setGuideStop,
 } from 'lib/training/progress';
-import { ActivityBar } from './layout/ActivityBar';
-import { isTabModule, parseEnabledModules, TAB_MODULES } from './modules/registry';
-import { useExternalModules } from './modules/external/useExternalModules';
-import { ExternalModuleHost } from './modules/external/ExternalModuleHost';
+import { ActivityBar } from 'shell/ActivityBar';
+import { isTabModule, parseEnabledModules, TAB_MODULES } from 'shell/tabs/registry';
+import { useExternalModules } from 'shell/tabs/external/useExternalModules';
+import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
 import { useModelIssues, sessionSeriesIssues } from './features/validation/useModelIssues';
 import { useFrontendPlugins, STORAGE_ERROR_EVENT } from './features/plugins/frontendPlugins';
 import { ToastProvider, useToast } from './shared/components/Toast';
@@ -447,7 +447,7 @@ function AppInner() {
   // An embedding host (Bifrost's Ragnarok tab) asking us to show something. The
   // agent can then point at the map instead of describing where to look. The
   // listener validates origin and whitelists the tab; `select` is data the view
-  // interprets, never a selector or a URL. See lib/embedHost.
+  // interprets, never a selector or a URL. See shell/embedHost.
   useEffect(() => {
     if (!isEmbedded()) return undefined;
     return listenForShowRequests(({ tab: dest, select, view }) => {

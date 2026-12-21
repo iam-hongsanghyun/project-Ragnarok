@@ -5,8 +5,8 @@ import { LatLngBoundsExpression, divIcon } from 'leaflet';
 import { PluginChartSpec } from 'lib/types';
 import { chartSpecToMapEdges, chartSpecToMapNodes, MapNodePoint } from 'lib/plugins/chartSpec';
 import { carrierColor } from 'lib/utils/helpers';
-import { FitToBounds } from '../map/FitToBounds';
-import { NoZoomAnimation } from '../map/NoZoomAnimation';
+import { FitToBounds } from 'shared/map/FitToBounds';
+import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
 
 /** Build an inline SVG pie for a node's mix (full circle when one/zero slices). */
 function piePieSvg(node: MapNodePoint, r: number): string {

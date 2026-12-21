@@ -1,4 +1,4 @@
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from '../hooks/usePersistedState';
 import React from 'react';
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip } from 'react-leaflet';
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';

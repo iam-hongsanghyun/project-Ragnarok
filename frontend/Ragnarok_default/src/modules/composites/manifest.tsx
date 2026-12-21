@@ -1,7 +1,7 @@
 /** Composites tab-module — multi-component assets (BESS, CCGT / OCGT, gas + H2 co-firing, Power-to-X) and how they connect. */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const compositesModule: TabModuleDefinition = {
   id: 'Composites',

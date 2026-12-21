@@ -1,7 +1,7 @@
 /** Reporting tab-module — perspective-based report documents from stored runs. */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const reportingModule: TabModuleDefinition = {
   id: 'Reporting',

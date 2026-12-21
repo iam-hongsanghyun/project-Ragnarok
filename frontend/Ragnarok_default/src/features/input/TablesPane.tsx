@@ -6,7 +6,7 @@ import { ModelIssue } from '../validation/useModelIssues';
 import { getAddableAttributes, getProtectedColumns, TABLE_GROUPS } from 'lib/constants';
 import { getAttributeSchema, PypsaAttribute, TableGroup } from 'lib/constants/pypsa_schema';
 import { decorateHeader, getAttributeHint, groupColumns } from 'lib/constants/attributeHints';
-import { ResizablePanels } from '../../layout/ResizablePanels';
+import { ResizablePanels } from 'shell/ResizablePanels';
 import { getColumns, getTsFirstCol, stringValue } from 'lib/utils/helpers';
 import { canonicalizeTemporalRows, parseCsvToGridRows } from 'lib/workbook/workbook';
 import { mergeSeriesRows } from 'lib/workbook/mergeSeriesRows';

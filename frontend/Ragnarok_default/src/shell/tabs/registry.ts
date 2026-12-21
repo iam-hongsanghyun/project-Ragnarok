@@ -9,21 +9,21 @@
  * the app before modules existed — so old settings and old project files keep
  * every tab.
  *
- * Module ≠ plugin: see `src/modules/types.ts`.
+ * Module ≠ plugin: see `src/shell/tabs/types.ts`.
  */
 import type { WorkspaceTab } from 'lib/types';
 import type { TabModuleDefinition, TabModuleId } from './types';
-import { dataModule } from './data/manifest';
-import { forgeModule } from './forge/manifest';
-import { physicalRiskModule } from './physical-risk/manifest';
-import { screeningModule } from './screening/manifest';
-import { sitingModule } from './siting/manifest';
-import { compositesModule } from './composites/manifest';
-import { controlPanelModule } from './control-panel/manifest';
-import { chainModule } from './chain/manifest';
-import { postAnalysisModule } from './post-analysis/manifest';
-import { reportingModule } from './reporting/manifest';
-import { trainingModule } from './training/manifest';
+import { dataModule } from 'modules/data/manifest';
+import { forgeModule } from 'modules/forge/manifest';
+import { physicalRiskModule } from 'modules/physical-risk/manifest';
+import { screeningModule } from 'modules/screening/manifest';
+import { sitingModule } from 'modules/siting/manifest';
+import { compositesModule } from 'modules/composites/manifest';
+import { controlPanelModule } from 'modules/control-panel/manifest';
+import { chainModule } from 'modules/chain/manifest';
+import { postAnalysisModule } from 'modules/post-analysis/manifest';
+import { reportingModule } from 'modules/reporting/manifest';
+import { trainingModule } from 'modules/training/manifest';
 
 /** Every registered module, in activity-bar order. */
 export const TAB_MODULES: readonly TabModuleDefinition[] = [

@@ -402,7 +402,7 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 ### 3.1 ActivityBar
 
-**File:** `layout/ActivityBar.tsx`
+**File:** `shell/ActivityBar.tsx`
 
 Vertical far-left strip with five view buttons: Build (B), Model (M),
 Settings (S), Analytics (A), Plugins (P). Each button shows a single-letter
@@ -422,7 +422,7 @@ or the total error + warning count when false.
 
 ### 3.2 ResizablePanels
 
-**File:** `layout/ResizablePanels.tsx`
+**File:** `shell/ResizablePanels.tsx`
 
 Flexbox split container with draggable gutters between child panels. Panel
 sizes are stored as percentages and persisted to `localStorage` under the key
@@ -798,7 +798,7 @@ Displays the four sub-tab labels with optional issue or validation badges.
 
 ### 5.3 Run Dialog, Queue and History
 
-**Files:** `features/run/RunDialog.tsx`, `views/QueueView.tsx`, `views/HistoryView.tsx`
+**Files:** `features/run/queue/RunDialog.tsx`, `views/QueueView.tsx`, `views/HistoryView.tsx`
 
 #### `RunDialog`
 
@@ -999,7 +999,7 @@ Description / Input / Output inner tabs.
 
 Renders one plugin config field row. Supports types: `text`, `number`,
 `boolean` toggle, `select`, `file` picker, `action` button. Exported from
-`features/modules/ModuleManagerSection.tsx` for reuse in both `PluginPanel`
+`features/core/extensions/ModuleManagerSection.tsx` for reuse in both `PluginPanel`
 and `PluginDetail`.
 
 ### 5.6b BackendPluginDetail
@@ -1069,7 +1069,7 @@ clipboard paste. Highlights cells with model issues.
 
 ### 5.8 Map Components
 
-**Files:** `features/map/`
+**Files:** `shared/map/`
 
 #### `MapPane`
 

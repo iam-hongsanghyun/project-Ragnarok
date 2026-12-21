@@ -1,7 +1,7 @@
 /** Data tab-module — import external data (APIs, starter packs, files). */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const dataModule: TabModuleDefinition = {
   id: 'Data',

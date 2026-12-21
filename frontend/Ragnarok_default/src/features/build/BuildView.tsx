@@ -33,7 +33,7 @@ import { ConversionPicker } from './ConversionPicker';
 import { SnapshotBuilder } from './SnapshotBuilder';
 import { TimeUnitsPanel } from './TimeUnitsPanel';
 import type { WorkbookFragment } from 'lib/api/databases';
-import { ResizablePanels } from '../../layout/ResizablePanels';
+import { ResizablePanels } from 'shell/ResizablePanels';
 import { ViewPaneHeader } from '../../shared/components/primitives';
 import { useDialog } from '../../shared/components/Dialog';
 

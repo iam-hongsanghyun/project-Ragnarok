@@ -23,7 +23,7 @@ export interface SettingsDefaultsConfig {
   loadSheddingCost: number;
   discountRate: number;
   queuePollSeconds: number;
-  /** Comma-separated TabModuleIds (see src/modules/registry). */
+  /** Comma-separated TabModuleIds (see src/shell/tabs/registry). */
   enabledModules: string;
   seenModules?: string;
 }

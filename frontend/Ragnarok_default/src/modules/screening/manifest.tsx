@@ -1,7 +1,7 @@
 /** Screening tab-module — statistical pre-screen of sites and regions on historical series. */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const screeningModule: TabModuleDefinition = {
   id: 'Screening',

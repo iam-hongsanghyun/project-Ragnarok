@@ -1,7 +1,7 @@
 /** Physical Risk tab-module — climate exposure of the asset fleet. */
 import React from 'react';
 import { lineIcon } from 'shared/components/lineIcon';
-import type { TabModuleDefinition } from '../types';
+import type { TabModuleDefinition } from 'shell/tabs/types';
 
 export const physicalRiskModule: TabModuleDefinition = {
   id: 'PhysicalRisk',

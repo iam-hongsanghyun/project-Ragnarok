@@ -15,8 +15,8 @@ import { LatLngBoundsExpression } from 'leaflet';
 import { GridRow } from 'lib/types';
 import { numberValue, stringValue } from 'lib/utils/helpers';
 import { SitingCandidate } from 'lib/api/siting';
-import { FitToBounds } from '../map/FitToBounds';
-import { NoZoomAnimation } from '../map/NoZoomAnimation';
+import { FitToBounds } from 'shared/map/FitToBounds';
+import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
 
 export type Bbox = [number, number, number, number]; // [minLon, minLat, maxLon, maxLat]
 

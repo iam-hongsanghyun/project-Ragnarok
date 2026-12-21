@@ -29,7 +29,7 @@ import {
   listCountries,
   listSources,
 } from 'lib/api/databases';
-import { ResizablePanels } from '../../layout/ResizablePanels';
+import { ResizablePanels } from 'shell/ResizablePanels';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { CategoryDatabaseList } from './CategoryDatabaseList';
 import { FilterPanel, SourceEntry } from './FilterPanel';

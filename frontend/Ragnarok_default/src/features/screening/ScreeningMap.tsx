@@ -11,8 +11,8 @@ import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip } from 'react-
 import { LatLngBoundsExpression } from 'leaflet';
 import type { ScreeningSite } from 'lib/api/screening';
 import { correlationColor, fmt, fmtPct } from 'lib/screening/screening';
-import { FitToBounds } from '../map/FitToBounds';
-import { NoZoomAnimation } from '../map/NoZoomAnimation';
+import { FitToBounds } from 'shared/map/FitToBounds';
+import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';
 
 export type MapColorMode = 'technology' | 'cluster' | 'correlation';

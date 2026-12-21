@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import type { LatLngBoundsExpression } from 'leaflet';
 import type { GridRow, WorkbookModel } from 'lib/types';
-import { MapPane } from '../map/MapPane';
+import { MapPane } from 'shared/map/MapPane';
 import { SingleLineDiagram } from './SingleLineDiagram';
 import './sld.css';
 

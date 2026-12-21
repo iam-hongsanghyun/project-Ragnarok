@@ -4,7 +4,7 @@
  * Ported from climaterisk's `components/ResultsMap.tsx` (risk-colored circle
  * markers sized/colored by EAI) merged with `MapView.tsx`'s facility markers,
  * onto Ragnarok's own map conventions — read from
- * `src/features/map/MapPane.tsx` (tile layer URL/attribution, `NoZoomAnimation`,
+ * `src/shared/map/MapPane.tsx` (tile layer URL/attribution, `NoZoomAnimation`,
  * `FitToBounds`, `.map-frame`/`.leaflet-map`/`.map-legend` classes) rather than
  * climaterisk's maplibre-gl styling. This is its own component (not a MapPane
  * edit) since the data shape (portfolio assets + per-peril EAI) is entirely
@@ -14,8 +14,8 @@ import React, { useMemo } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip } from 'react-leaflet';
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';
 import { LatLngBoundsExpression } from 'leaflet';
-import { FitToBounds } from '../map/FitToBounds';
-import { NoZoomAnimation } from '../map/NoZoomAnimation';
+import { FitToBounds } from 'shared/map/FitToBounds';
+import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
 import { Asset } from 'lib/physicalRisk/types';
 import { AssetTotalEai } from 'lib/physicalRisk/mapAdaptation';
 

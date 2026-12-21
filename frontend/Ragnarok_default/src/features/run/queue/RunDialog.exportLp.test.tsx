@@ -4,7 +4,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { RunDialog, type RunDialogProps } from './RunDialog';
-import { button, click, mount, type Mounted } from '../../shared/testing/dom';
+import { button, click, mount, type Mounted } from 'shared/testing/dom';
 
 let mounted: Mounted | null = null;
 afterEach(async () => { await mounted?.unmount(); mounted = null; });
