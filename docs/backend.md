@@ -1196,7 +1196,7 @@ Walks every component in the schema and extracts all output attributes.
 }
 ```
 
-Only attributes with `status="output"` in the runtime schema (`backend/app/pypsa_schema_builder.py`) are extracted.
+Only attributes with `status="output"` in the runtime schema (`backend/pypsa/pypsa_schema_builder.py`) are extracted.
 `static_or_series` output attributes are recorded as series. NaN values are
 omitted. Multi-investment results include a `period` key alongside `snapshot`
 in each series row.
@@ -1654,7 +1654,7 @@ Deleted: Ragnarok no longer annuitises anything. Use `pypsa.costs.annuity(discou
 ### `backend/pypsa/pypsa_schema.py`
 
 Schema accessors over the runtime schema. `load_pypsa_schema()` calls
-`backend/app/pypsa_schema_builder.build_pypsa_schema()`, which reads the installed PyPSA,
+`backend/pypsa/pypsa_schema_builder.build_pypsa_schema()`, which reads the installed PyPSA,
 and is cached with `lru_cache(maxsize=1)`. The frontend gets the same schema from
 `GET /api/config`, so a PyPSA upgrade changes both sides without code changes.
 `network_import_policy.json` is the one curated file.

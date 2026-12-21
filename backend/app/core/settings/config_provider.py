@@ -175,7 +175,7 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     # Local imports to avoid circular deps at module-import time.
     from ..engines.registry import available_backends
     from .config import load_system_defaults
-    from ...pypsa_schema_builder import build_pypsa_schema, build_standard_types
+    from ....pypsa.pypsa_schema_builder import build_pypsa_schema, build_standard_types
 
     def tick(key: str) -> None:
         if progress is not None:

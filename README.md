@@ -11,7 +11,7 @@ Ragnarok is a local React + FastAPI application built on [PyPSA](https://pypsa.o
   - a full results workbook (Export Result)
   - PyPSA-native formats: CSV folder, netCDF, HDF5 (in the GUI); Excel and CSV folder through PyPSA itself, and MATPOWER import, through the API and MCP
 
-The component schema is read at backend startup from the installed PyPSA package by [backend/app/pypsa_schema_builder.py](backend/app/pypsa_schema_builder.py) and served to the frontend by `GET /api/config`. Nothing is fetched from GitHub at build time, and no schema JSON is checked in. The PyPSA version is pinned in [backend/requirements.txt](backend/requirements.txt). The authoritative PyPSA references for this README are:
+The component schema is read at backend startup from the installed PyPSA package by [backend/pypsa/pypsa_schema_builder.py](backend/pypsa/pypsa_schema_builder.py) and served to the frontend by `GET /api/config`. Nothing is fetched from GitHub at build time, and no schema JSON is checked in. The PyPSA version is pinned in [backend/requirements.txt](backend/requirements.txt). The authoritative PyPSA references for this README are:
 
 - [PyPSA Components](https://docs.pypsa.org/latest/user-guide/components/)
 - [PyPSA Import and Export](https://docs.pypsa.org/latest/user-guide/import-export/)
@@ -86,7 +86,7 @@ Time-series chart x-axis labels adapt to the visible span: `HH:MM` (≤ 24 h), `
 Backend:
 
 - [backend/app/main.py](backend/app/main.py): FastAPI app and run queue (`POST /api/queue`)
-- [backend/app/pypsa_schema_builder.py](backend/app/pypsa_schema_builder.py): builds the component schema and standard types from the installed PyPSA
+- [backend/pypsa/pypsa_schema_builder.py](backend/pypsa/pypsa_schema_builder.py): builds the component schema and standard types from the installed PyPSA
 - [backend/app/run/options/reference.py](backend/app/run/options/reference.py): documents every run-option key (`GET /api/run-options`)
 - [backend/app/core/engines/](backend/app/core/engines): pluggable backend seam — `Backend` protocol, registry, and the PyPSA reference adapter (run selected by `options.backend`)
 - [backend/pypsa/network/__init__.py](backend/pypsa/network/__init__.py): schema-driven network builder
@@ -179,7 +179,7 @@ optimization envelope is broader than the workflow Ragnarok currently exposes.
 |---|---|---|
 | Excel workbook import (`Network.import_from_excel`) | `Partial` | The GUI parses Excel workbooks into its own in-memory model. The backend also imports through PyPSA itself (`POST /api/import/pypsa-excel`, MCP `import_pypsa_native`). |
 | Excel workbook export (`Network.export_to_excel`) | `Partial` | `Save` exports inputs only. `Export Project` exports input + solved outputs plus Ragnarok metadata sheets, but not the backend-solved network artifact itself. The backend also exports through PyPSA (`POST /api/export/pypsa-excel`). |
-| Component schema from the installed PyPSA | `Full` | Read at backend startup by [backend/app/pypsa_schema_builder.py](backend/app/pypsa_schema_builder.py) and served by `GET /api/config`. No checked-in copy. |
+| Component schema from the installed PyPSA | `Full` | Read at backend startup by [backend/pypsa/pypsa_schema_builder.py](backend/pypsa/pypsa_schema_builder.py) and served by `GET /api/config`. No checked-in copy. |
 | Piecewise-linear cost and efficiency curves (PyPSA 1.3+) | `Full` | `<list>-<attr>-pw` sheets, Forge → Marginal cost curve → Piecewise breakpoints, `options.piecewiseOptions` for the formulation (LP, incremental, SOS2). See [docs/backend.md](docs/backend.md) §5.7. |
 | Temporal clustering (`n.cluster.temporal`) | `Full` | Forge → Temporal clustering (resample, downsample, segment) and MCP `temporal_cluster`. |
 | Spatial clustering (k-means, modularity, HAC) | `Full` | Forge → Reduce / cluster network, plus MCP `cluster_network_hac` for hierarchical clustering. |

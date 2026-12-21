@@ -281,7 +281,7 @@ def build_pypsa_schema() -> dict[str, Any]:
         "meta": {
             "source": "installed pypsa package",
             "pypsa_version": _pypsa_version(),
-            "generator": "backend/app/pypsa_schema_builder.py",
+            "generator": "backend/pypsa/pypsa_schema_builder.py",
             "note": (
                 "Built at backend startup from "
                 "<site-packages>/pypsa/data/component_attrs/*.csv. Always in "
@@ -322,7 +322,7 @@ def build_standard_types() -> dict[str, Any]:
         "meta": {
             "source": "pypsa.Network().line_types / .transformer_types",
             "pypsa_version": _pypsa_version(),
-            "generator": "backend/app/pypsa_schema_builder.py",
+            "generator": "backend/pypsa/pypsa_schema_builder.py",
             "note": (
                 "Built at backend startup from the live PyPSA Network's "
                 "default type catalogues. Always in sync with the installed "
