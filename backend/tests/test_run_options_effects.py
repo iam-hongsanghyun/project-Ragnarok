@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from backend.app.config import load_system_defaults
 from backend.pypsa.network import build_network
-from backend.pypsa.network.constraint_dsl import apply_dsl_constraints
+from backend.app.constraints.constraint_dsl import apply_dsl_constraints
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

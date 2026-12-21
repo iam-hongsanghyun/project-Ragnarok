@@ -13,7 +13,7 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.pypsa.results.strategic import build_strategic_bidding
+from backend.app.market_studies.strategic import build_strategic_bidding
 
 SIM_CFG = {"pricing": "uniform", "voll": 3000}
 

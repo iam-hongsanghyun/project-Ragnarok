@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from backend.app import session_store
 from backend.app.main import app
 from backend.pypsa.network import build_network
-from backend.pypsa.network.constraint_checks import (
+from backend.app.constraints.constraint_checks import (
     check_global_constraints,
     check_growth_limits,
     consistency_report,

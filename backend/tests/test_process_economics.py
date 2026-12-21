@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.pypsa.results.finance import build_company_finance
+from backend.app.company.finance import build_company_finance
 from backend.pypsa.results.market import build_generator_economics
 
 RTOL = 1e-9
@@ -86,7 +86,7 @@ def test_company_finance_includes_process_owner() -> None:
 
 def test_emissions_stay_at_fuel_generator() -> None:
     """The Process neither adds nor removes emissions; the gas generator carries them all."""
-    from backend.pypsa.utils.emissions import primary_energy_emissions
+    from backend.app.emissions.accounting import primary_energy_emissions
 
     n = _solved()
     pe = primary_energy_emissions(n)

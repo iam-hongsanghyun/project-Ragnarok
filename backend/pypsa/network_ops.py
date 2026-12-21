@@ -22,7 +22,7 @@ from fastapi import HTTPException
 from backend.app import limits
 
 from .network import build_components
-from .network.serialize import network_to_model
+from .network.serialize import network_to_model, preserved_config_sheets
 
 TEMPORAL_METHODS = ("resample", "downsample", "segment")
 ANALYSIS_PARTS = ("subnetworks", "ptdf", "bodf", "cycles", "adjacency", "incidence")
@@ -49,10 +49,9 @@ def _to_model(
     """
     from ..app import fuel_costs
     from ..app.constraints import carrier_output_cap as coc
-    from ..app.routers.transforms import _preserved_config_sheets
 
     reduced = network_to_model(network)
-    for sheet, rows in _preserved_config_sheets(source).items():
+    for sheet, rows in preserved_config_sheets(source).items():
         reduced.setdefault(sheet, rows)
     for sheet in coc.SHEETS:
         if time_axis != "same" and reduced.get(sheet):

@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from backend.pypsa.network import build_network
-from backend.pypsa.network.demand_response import build_demand_response, build_price_elastic
+from backend.app.demand_response.shift import build_demand_response, build_price_elastic
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 OPTIONS = {"snapshotStart": 0, "snapshotCount": 2, "snapshotWeight": 1.0}

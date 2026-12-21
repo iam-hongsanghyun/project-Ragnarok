@@ -14,7 +14,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.pypsa.results import run_pypsa
-from backend.pypsa.stochastic import is_scenario_invariant
+from backend.app.stochastic.scenarios import is_scenario_invariant
 
 
 def _model() -> dict[str, list[dict[str, Any]]]:

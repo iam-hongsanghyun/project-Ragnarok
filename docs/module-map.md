@@ -274,7 +274,7 @@ The engine stays at its path. "Core" means the build or the solve imports the fi
 | `results/derive_outputs.py`, `derived_series.py`, `from_outputs.py`, `run_statistics.py`, `statistics_query.py` | Reading a stored run | no | stay; used by several features |
 | `utils/__init__.py`, `coerce.py`, `series.py`, `shedding.py`, `weightings.py`, `workbook.py` | Small helpers | yes | stay |
 
-These **31 files are old shims**. Each only points to a module that already moved. Delete them (question 4):
+These **31 files were old shims**. Each only pointed to a module that had already moved. Step 0.3 deleted them (question 4):
 
 - `model_check.py`, `stochastic.py`, `utils/emissions.py`
 - `network/`: `cofiring.py`, `constraint_checks.py`, `constraint_dsl.py`, `custom_constraints.py`, `demand_response.py`, `reserves.py`, `rfnbo.py`
@@ -288,7 +288,7 @@ That list stays, with new paths. The test checks only those two files. Other eng
 - `network/validators.py` imports `constraints` and `models`.
 - `network/cost_basis.py` imports `annual_budgets`.
 
-The import from a router is the wrong way round. Step 0.3 fixes it.
+The import from a router was the wrong way round. Step 0.3 moved `_preserved_config_sheets` to the engine as `backend.pypsa.network.serialize.preserved_config_sheets`, beside `network_to_model`; the router imports it from there, and no engine file imports a route.
 
 ### 2.4 `backend/mcp`
 
@@ -541,7 +541,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | `routers/operations_modules.py`, `policy_modules.py`, `optimise.py`, and the matching `tools_*.py` | Named after a work stage, not a feature | Split by feature |
 | `siting_*` tools in `tools_screening.py` | Screening tools with the old siting name | Move the file, keep the names |
 | P2X and plants | Two backend features, one Composites tab. `plants` uses `p2x`. | Keep two folders (question 7) |
-| 31 shims in `backend/pypsa` | Left from an earlier move. No production code uses them; 39 test files still do. | Delete |
+| 31 shims in `backend/pypsa` | Left from an earlier move. No production code imported them; 39 test files did. Production code did name 19 of their file paths as text: the `reader` of run options (`run_options_reference.py`, and `_CF`/`_RF` in `routers/plants.py` and `routers/p2x.py`), which `describe_run_options` shows | Deleted in step 0.3; tests and those texts now name the real modules |
 | `lib/physicalRisk/api.ts` | An API client outside `lib/api` | Fixed by the M4 move |
 
 ## 5. What makes a move risky

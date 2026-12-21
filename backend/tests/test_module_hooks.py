@@ -4,7 +4,7 @@ Boundary guards (run on every pytest invocation):
 
 * core -> module direction: the two core pipeline files may import only the allowlisted ``backend.app`` packages,
   each row justified; a stale row (no longer imported) also fails;
-* no production code imports a compatibility shim (the shims exist for external code and old tests);
+* no production code imports a compatibility shim, and the engine (``backend/pypsa``) holds none;
 * no module imports the core pipeline root (``backend.pypsa.results`` / ``run_pypsa``);
 * the registered surface is pinned by an anchor hash, so adding or moving a hook is a deliberate edit here;
 * the host boots and solves with zero modules registered, and one module failing to load is reported and skipped.
@@ -332,8 +332,7 @@ def test_the_core_pipeline_names_no_module_result_key() -> None:
 
 
 def test_no_production_code_imports_a_compatibility_shim() -> None:
-    shims = _shim_modules()
-    assert shims, "the S7 moves leave documented shims"
+    shims = _shim_modules()  # may be empty: step 0.3 of the module map deleted the old engine shims
     offenders = []
     for p in _production_files():
         if "Compatibility shim" in p.read_text(encoding="utf-8")[:300]:
@@ -342,6 +341,11 @@ def test_no_production_code_imports_a_compatibility_shim() -> None:
         if hit:
             offenders.append((str(p.relative_to(ROOT)), sorted(hit)))
     assert not offenders, f"import the real module, not the shim: {offenders}"
+
+
+def test_the_engine_holds_no_compatibility_shim() -> None:
+    engine = {m for m in _shim_modules() if m.startswith("backend.pypsa.")}
+    assert not engine, f"module map step 0.3 deleted the engine shims; import the real module instead of adding {sorted(engine)}"
 
 
 def test_no_module_imports_the_core_pipeline_root() -> None:

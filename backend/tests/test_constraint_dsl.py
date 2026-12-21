@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.pypsa.network.constraint_dsl import (
+from backend.app.constraints.constraint_dsl import (
     DslParseError,
     _spec_to_parsed,
     parse_dsl,

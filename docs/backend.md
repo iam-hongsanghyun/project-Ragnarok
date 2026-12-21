@@ -129,7 +129,6 @@ backend/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
     rolling.py           RollingHorizonConfig, parse_rolling_config
-    stochastic.py        shim -> app/stochastic/ (see 5.14)
     (app/carbon_pricing/  carbon-pricing module: config.py price series, term.py objective term + results; app/annual_budgets/  annual-budgets module;
      app/fuel_costs/  fuel-costs module: inputs.py sheets, plan.py marginal-cost series, report.py breakdown + LCOE)
     constants.py         Carrier/generator colour utilities
@@ -139,13 +138,11 @@ backend/
       components.py      Bulk-add helpers (_ordered_component_sheets, _apply_ts_sheet, …)
       network_sheet.py   _apply_network_sheet, _peak_load_per_bus
       snapshots.py       _snapshots_index, _apply_pathway_config
-      (custom_constraints / constraint_dsl / reserves / rfnbo / cofiring / demand_response: shims -> the modules of 5.14)
       load_shedding.py   add_load_shedding
       validators.py      validate_model
     results/
       __init__.py        run_pypsa — the complete solve-and-extract pipeline
       dispatch.py        dispatch_by_carrier, build_dispatch_series, build_storage_series
-      (merchant, adequacy, company, ... study files: shims -> app/market_studies, app/company, app/adequacy)
       expansion.py       build_expansion_results
       full_outputs.py    build_full_outputs
       market.py          build_merit_order, build_co2_shadow, build_applied_constraints
@@ -928,7 +925,7 @@ module by name. A module that fails to import is skipped and listed in `module_h
 Rules (kept in the module docstring of `module_hooks.py`): order comes from the declared `order` and the hook id, never import order; a second claim on a hook id or a
 result key is an error at declaration; every declared `payload_keys` entry is present in the payload (`None` when the study did not run); a module sees only
 `RunContext`. `module_hooks.registered()` returns the declared surface as data; `test_module_hooks.py` pins its hash (a change is a deliberate edit), enforces the
-core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim.
+core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/pypsa`).
 A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools_studies.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
 
 | Module package | Contents | Note |
@@ -951,8 +948,8 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `forge_clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |
 
 The old paths (`backend/pypsa/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,
-`stochastic.py`, `model_check.py`, `utils/emissions.py`, `results/{emissions,diagnostics}.py`) are one-line `sys.modules` shims onto the new modules, kept for plugins, MCP and
-older tests; new code imports the real module. Not moved: `forge_helpers.py` (already a visible Forge module), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
+`stochastic.py`, `model_check.py`, `utils/emissions.py`, `results/{emissions,diagnostics}.py`) were one-line `sys.modules` shims onto the new modules; they were
+deleted in module-map step 0.3 (2026-12-22). Import the real module. Not moved: `forge_helpers.py` (already a visible Forge module), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
 
 **Constraint kinds PyPSA expresses** are routed to native `global_constraints` rows by the `constraints` module (§8.5): carrier energy limits and the load-shed cap
 (`operational_limit`), carrier capacity limits (`tech_capacity_expansion_limit`) and a bare DSL `emissions` cap (`primary_energy`), each only when the native row is
@@ -1264,7 +1261,7 @@ Rolling cannot be combined with stochastic or SCLOPF.
 
 ### 7.3 Stochastic
 
-**Module:** `backend/app/stochastic/scenarios.py` (hooks in `stochastic/hooks.py`; `backend/pypsa/stochastic.py` is a shim)
+**Module:** `backend/app/stochastic/scenarios.py` (hooks in `stochastic/hooks.py`)
 
 **Data classes (all frozen):**
 

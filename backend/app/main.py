@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .backends import BackendError, available_backends, get_backend
+from .backends import BackendError, get_backend
 from .log_capture import (
     clear_buffer as _log_clear,
     get_snapshot as _log_snapshot,
@@ -1134,19 +1134,6 @@ app.include_router(_scenarios_router.router)
 app.include_router(_scenarios_router.options_router)
 
 
-@app.get("/api/backends")
-def get_backends() -> dict[str, Any]:
-    """List the available optimisation backends and their capabilities.
-
-    Kept as its own focused endpoint in addition to the
-    ``GET /api/config`` bundle (which carries the same data under
-    ``capabilities``) — the run dialog calls this directly when the
-    user opens it, since capability flags can change without a schema
-    rebuild and the cheap probe avoids a full bundle round-trip.
-    """
-    return {"backends": available_backends(), "default": "pypsa"}
-
-
 @app.get("/api/log")
 def get_log() -> dict[str, Any]:
     """Snapshot of the in-process log ring buffer.
@@ -1380,7 +1367,7 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     """Back-brief + trap findings, read from the model. Changes nothing.
 
     Answers "did I build what I meant?" from the workbook rather than from anyone's
-    account of it — see :mod:`backend.pypsa.model_check`.
+    account of it — see :mod:`backend.app.model_check.checks`.
     """
     from backend.app.model_check.checks import check_model
 

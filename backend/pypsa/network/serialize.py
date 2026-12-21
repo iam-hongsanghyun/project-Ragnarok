@@ -170,3 +170,43 @@ def network_to_model(network: pypsa.Network) -> dict[str, list[dict[str, Any]]]:
     # this a netCDF/HDF5 import silently turns every curve into a scalar cost.
     model.update(network_piecewise_rows(network))
     return model
+
+
+def preserved_config_sheets(
+    model: dict[str, list[dict[str, Any]]],
+) -> dict[str, list[dict[str, Any]]]:
+    """Non-PyPSA sheets a reduction must carry over untouched.
+
+    ``network_to_model`` emits only ``snapshots``, ``network`` and schema-known
+    component sheets, so every Ragnarok config sheet (``RAGNAROK_Pathway``,
+    ``RAGNAROK_PathwayPeriods``, ``RAGNAROK_Sampling``, ``RAGNAROK_Rolling``,
+    ``RAGNAROK_Scenarios``, ``RAGNAROK_CustomDSL``,
+    ``RAGNAROK_CarbonSchedules``, …) would vanish from the reduced model — and
+    the frontend applies that model over the session, so the loss is permanent.
+    Dropping them takes a multi-period plan back to single period, discards
+    representative-snapshot weighting and custom-DSL expansion constraints, and
+    replaces the scenario catalogue with a synthetic base case.
+
+    ``network`` and ``snapshots`` are handled by
+    the transform router (``_restore_workbook_only_columns``) instead — the serialiser always emits
+    both, so a ``setdefault`` here could never take the source version.
+
+    Other component sheets and their ``<component>-<attr>`` time-series are NOT
+    preserved — the reduction owns those. A carried-over config sheet may still
+    reference a component the reduction merged away (e.g. a scenario override on
+    a bus that no longer exists); those references are resolved by name at run
+    time and simply no longer match, which is strictly better than losing the
+    whole configuration.
+    """
+    known = set(component_sheets())
+    out: dict[str, list[dict[str, Any]]] = {}
+    for sheet, rows in model.items():
+        if not isinstance(rows, list) or not rows:
+            continue
+        if sheet in known:
+            continue
+        component, _, attribute = sheet.partition("-")
+        if attribute and component in known:
+            continue
+        out[sheet] = rows
+    return out

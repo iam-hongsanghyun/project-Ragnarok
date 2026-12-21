@@ -86,7 +86,7 @@ def test_ess_analytical_arbitrage_and_cycle_metrics() -> None:
     Each cheap hour buys 10 MWh at 20; the next dear hour sells 10 * 0.81 = 8.1 MWh
     at 150. Four cycles: the LP result is pinned against these hand figures.
     """
-    from backend.pypsa.results.ess import build_ess_business_case
+    from backend.app.company.ess import build_ess_business_case
 
     out = build_ess_business_case(_solved_base(), **_ARGS)
     assert out is not None
@@ -105,8 +105,8 @@ def test_ess_analytical_arbitrage_and_cycle_metrics() -> None:
 
 
 def test_ess_costs_lifetime_and_standing_loss_inputs() -> None:
-    from backend.pypsa.results.ess import build_ess_business_case
-    from backend.pypsa.results.finance import _crf
+    from backend.app.company.ess import build_ess_business_case
+    from backend.app.company.finance import _crf
 
     base = _solved_base()
     ref = build_ess_business_case(base, **_ARGS)
@@ -129,7 +129,7 @@ def test_ess_costs_lifetime_and_standing_loss_inputs() -> None:
 
 
 def test_ess_business_case_runs_on_a_pathway_network() -> None:
-    from backend.pypsa.results.ess import build_ess_business_case
+    from backend.app.company.ess import build_ess_business_case
 
     out = build_ess_business_case(_solved_base(pathway=True), **_ARGS)
     assert out is not None and out["pathway"] is True
@@ -143,7 +143,7 @@ def test_ess_business_case_runs_on_a_pathway_network() -> None:
 def test_ess_auto_bus_is_an_electricity_bus() -> None:
     import pypsa
 
-    from backend.pypsa.results.ess import _electricity_candidates
+    from backend.app.company.ess import _electricity_candidates
 
     n = pypsa.Network()
     n.add("Bus", "ac", carrier="AC")
@@ -153,7 +153,7 @@ def test_ess_auto_bus_is_an_electricity_bus() -> None:
 
 
 def test_ess_cost_kwargs_maps_new_keys_and_ignores_missing() -> None:
-    from backend.pypsa.results.ess import ess_cost_kwargs
+    from backend.app.company.ess import ess_cost_kwargs
 
     assert ess_cost_kwargs({}) == {
         "capital_cost_per_mwh": 0.0, "fixed_om_per_mw_year": 0.0, "variable_cost_per_mwh": 0.0,

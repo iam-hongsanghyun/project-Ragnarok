@@ -22,13 +22,13 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.pypsa.results.bid_strategy import build_bid_strategy
+from backend.app.market_studies.bid_strategy import build_bid_strategy
 from backend.pypsa.results.market import build_merit_order
-from backend.pypsa.results.optimal_bid import build_optimal_bid
-from backend.pypsa.results.ppa_explorer import _peak_block
-from backend.pypsa.results.price_formation import build_price_formation
-from backend.pypsa.results.simulation import run_market_simulation
-from backend.pypsa.results.strategic import _strategy_config, build_strategic_bidding
+from backend.app.market_studies.optimal_bid import build_optimal_bid
+from backend.app.market_studies.ppa_explorer import _peak_block
+from backend.app.market_studies.price_formation import build_price_formation
+from backend.app.market_studies.simulation import run_market_simulation
+from backend.app.market_studies.strategic import _strategy_config, build_strategic_bidding
 
 
 # ── 1. Markup sweeps with time-varying marginal cost ──────────────────────────

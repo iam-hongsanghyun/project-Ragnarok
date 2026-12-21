@@ -17,13 +17,13 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.pypsa.results.asset_swap import _emissions
-from backend.pypsa.results.company import build_company_breakdown
-from backend.pypsa.results.company_statement import build_company_statement
+from backend.app.company.asset_swap import _emissions
+from backend.app.company.company import build_company_breakdown
+from backend.app.company.company_statement import build_company_statement
 from backend.pypsa.results.expansion import build_expansion_results
 from backend.pypsa.results.market import build_generator_economics
 from backend.pypsa.results.summaries import _pathway_period_summaries
-from backend.pypsa.utils.emissions import primary_energy_emissions
+from backend.app.emissions.accounting import primary_energy_emissions
 
 RTOL = 1e-9
 ATOL = 1e-6

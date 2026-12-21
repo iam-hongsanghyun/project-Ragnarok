@@ -9,7 +9,7 @@
 
 No separate engine: the chain is ordinary PyPSA components merged through the same fragment
 merge as the Build conversions, and the RFNBO constraint is added in ``extra_functionality``
-(``backend/pypsa/network/rfnbo.py``). The RFNBO run options are registered here so
+(``backend/app/p2x/rfnbo.py``). The RFNBO run options are registered here so
 ``describe_run_options`` documents them.
 """
 
@@ -28,7 +28,7 @@ from ..run_options_reference import RunOption, register_options
 
 router = APIRouter(tags=["p2x"])
 
-_RF = "backend/pypsa/network/rfnbo.py"
+_RF = "backend/app/p2x/rfnbo.py"
 
 
 def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None, unit: str | None = None) -> RunOption:
