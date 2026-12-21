@@ -743,7 +743,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 * The discount rate is a column. Settings → Discount rate is a Forge action ("Fill discount_rate") that writes
   it into the rows; nothing is filled in at run time.
 * **Modules that send PyPSA what it lacks** (the carbon price and yearly budgets are not PyPSA features):
-  * `backend/app/carbon_pricing/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
+  * `backend/app/modules/carbon_pricing/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
   * `backend/app/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
     into the PyPSA column, visibly; Settings → Policy → Annual budgets.

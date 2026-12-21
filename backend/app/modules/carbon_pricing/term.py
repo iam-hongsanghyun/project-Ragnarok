@@ -41,7 +41,7 @@ import pandas as pd
 import pypsa
 import xarray as xr
 
-from ..modules.emissions import carrier_emission_factors
+from ..emissions import carrier_emission_factors
 from .config import (
     PLAN_KEY,
     CarbonPriceConfig,
@@ -260,7 +260,7 @@ def effective_marginal_cost(network: pypsa.Network) -> pd.DataFrame:
     """Per-snapshot cost of one MWh of each generator: PyPSA's ``marginal_cost`` (with the solved
     piecewise-curve cost) plus the carbon adder. What dispatch is priced at; for merit order,
     finance and the bidding studies."""
-    from ...pypsa.network.piecewise import overlay_piecewise_marginal_cost
+    from ....pypsa.network.piecewise import overlay_piecewise_marginal_cost
 
     mc = overlay_piecewise_marginal_cost(network, network.get_switchable_as_dense("Generator", "marginal_cost"))
     return add_adder(network, mc)

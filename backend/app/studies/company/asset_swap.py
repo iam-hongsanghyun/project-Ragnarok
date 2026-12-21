@@ -29,7 +29,7 @@ from typing import Any
 
 import pypsa
 
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 from pypsa.costs import annuity as _pypsa_annuity
 
 from backend.app.modules.emissions.accounting import primary_energy_emissions

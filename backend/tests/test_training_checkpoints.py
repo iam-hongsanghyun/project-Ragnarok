@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 from backend.app import sqlite_store
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 from backend.pypsa.network import build_network
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "data" / "examples"

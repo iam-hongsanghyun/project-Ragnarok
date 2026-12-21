@@ -49,7 +49,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 
 from backend.app.modules.emissions.accounting import primary_energy_emissions
 from backend.app.studies.company.finance import _crf, storage_assets

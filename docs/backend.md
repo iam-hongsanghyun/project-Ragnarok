@@ -129,7 +129,7 @@ backend/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
     rolling.py           RollingHorizonConfig, parse_rolling_config
-    (app/carbon_pricing/  carbon-pricing module: config.py price series, term.py objective term + results; app/annual_budgets/  annual-budgets module;
+    (app/modules/carbon_pricing/  carbon-pricing module: config.py price series, term.py objective term + results; app/annual_budgets/  annual-budgets module;
      app/modules/fuel_costs/  fuel-costs module: inputs.py sheets, plan.py marginal-cost series, report.py breakdown + LCOE)
     constants.py         Carrier/generator colour utilities
     pypsa_schema.py      Schema accessors (runtime schema from pypsa_schema_builder.py; network_import_policy.json)
@@ -1334,7 +1334,7 @@ The `securityConstrained` key in the result dict reports `enabled: true` and
 
 ### 7.5 Carbon price
 
-**Module:** `backend/app/carbon_pricing/` (`config.py`, `term.py`). PyPSA has no native carbon price (its CO2 instrument is the
+**Module:** `backend/app/modules/carbon_pricing/` (`config.py`, `term.py`). PyPSA has no native carbon price (its CO2 instrument is the
 `primary_energy` GlobalConstraint), so the module sends one: the price is **one extra term of the objective**, added by
 `extra_functionality` (`carbon_pricing.extra_functionality`, called first inside `run_pypsa`'s closure and by every study that
 solves a copy). `marginal_cost` stays what the workbook states, so `n.statistics.opex` is the fuel cost.

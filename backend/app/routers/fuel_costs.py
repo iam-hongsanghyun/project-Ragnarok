@@ -21,7 +21,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa.network import build_components
-from .. import carbon_pricing, limits, model_store
+from ..modules import carbon_pricing
+from .. import limits, model_store
 from ..modules import fuel_costs
 from ..modules.fuel_costs import edit as fuel_edit
 from ..run_options_reference import RunOption, register_options

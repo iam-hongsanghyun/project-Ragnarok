@@ -33,7 +33,7 @@ import pypsa
 from fastapi import HTTPException
 from pypsa.constants import RE_INVARIANT_ATTRS
 
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 from backend.pypsa.utils.coerce import number
 from backend.pypsa.utils.shedding import is_shedding
 

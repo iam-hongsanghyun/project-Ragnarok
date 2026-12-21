@@ -15,16 +15,17 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa.network import build_components
-from .. import annual_budgets, carbon_pricing, model_store
+from .. import annual_budgets, model_store
+from ..modules import carbon_pricing
 from ..run_options_reference import RunOption, register_options
 
 router = APIRouter(tags=["policy-modules"])
 
 register_options([
     RunOption("options.carbonPricing", "object", "Carbon-pricing module switch. The price itself is scenario.carbonPrice / options.carbonPriceSchedule.", None,
-              None, None, "backend/app/carbon_pricing", "api", "carbonPricing"),
+              None, None, "backend/app/modules/carbon_pricing", "api", "carbonPricing"),
     RunOption("options.carbonPricing.enabled", "boolean", "false keeps the price inputs but sends PyPSA no carbon term (compare a run with and without the price).", True,
-              None, None, "backend/app/carbon_pricing/config.py (config_from_run)", "api", "carbonPricing"),
+              None, None, "backend/app/modules/carbon_pricing/config.py (config_from_run)", "api", "carbonPricing"),
     RunOption("options.annualBudgets", "object", "Annual-budgets module switch. The annual values live in the model sheet RAGNAROK_AnnualBudgets "
               "(component, name, attribute, annual); the module writes annual x sum(w)/8760 into e_sum_min/e_sum_max and the GlobalConstraint constant.", None,
               None, None, "backend/app/annual_budgets", "api", "annualBudgets"),

@@ -20,7 +20,7 @@ from typing import Any
 
 import pandas as pd
 
-from ...pypsa.utils.coerce import number
+from ....pypsa.utils.coerce import number
 
 #: ``network.meta`` key under which a built network carries the price it was built for.
 PLAN_KEY = "ragnarok_carbon_price"

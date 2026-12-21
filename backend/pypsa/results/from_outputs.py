@@ -24,7 +24,7 @@ from typing import Any
 
 import pandas as pd
 
-from ...app import carbon_pricing
+from ...app.modules import carbon_pricing
 from ..constants import carrier_color
 from ..network import build_stored_network
 from ..utils.series import weighted_sum

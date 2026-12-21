@@ -24,7 +24,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ...app import carbon_pricing
+from ...app.modules import carbon_pricing
 from ...app.modules.emissions import carrier_emission_factors, primary_energy_emissions
 from ..utils.shedding import is_shedding
 from .dispatch import curtailment_mw_by_generator

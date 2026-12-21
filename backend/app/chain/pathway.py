@@ -11,7 +11,8 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app import annual_budgets, carbon_pricing
+from backend.app import annual_budgets
+from backend.app.modules import carbon_pricing
 from backend.app.modules.constraints import investment_periods, period_budgets
 from backend.app.modules.emissions.accounting import carrier_emission_factors
 from backend.app.timeseries import is_series_sheet_name

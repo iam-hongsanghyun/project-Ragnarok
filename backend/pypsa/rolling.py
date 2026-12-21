@@ -279,7 +279,7 @@ def operating_cost_range(network: Any) -> tuple[float, float | None]:
         return 0.0, None
     cost = gens["marginal_cost"].astype(float)
     try:  # the cost actually charged: a series (or the fuel-costs module's fuel / efficiency + VOM) replaces the static column
-        from ..app.carbon_pricing import adder_frame
+        from ..app.modules.carbon_pricing import adder_frame
 
         dense = network.get_switchable_as_dense("Generator", "marginal_cost")
         if dense.shape[1]:
