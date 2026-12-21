@@ -21,8 +21,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa.network import build_components
-from .. import carbon_pricing, fuel_costs, limits, model_store
-from ..fuel_costs import edit as fuel_edit
+from .. import carbon_pricing, limits, model_store
+from ..modules import fuel_costs
+from ..modules.fuel_costs import edit as fuel_edit
 from ..run_options_reference import RunOption, register_options
 from ..stochastic.scenarios import apply_scenarios, parse_stochastic_config
 
@@ -33,10 +34,10 @@ register_options([
               "column per fuel carrier), RAGNAROK_VariableOM (component, name | carrier, vom in currency/MWh_el) and the carriers column "
               "fuel_cost_thermal (a constant price). At run time marginal_cost = fuel price / efficiency + VOM is written as a time series "
               "(Link with a priced supply Generator on bus0: fuel on the supplier, VOM x efficiency on the Link). Carbon is not in it. Stochastic runs: per-scenario prices from RAGNAROK_FuelPriceScenarios (scenario, carrier, snapshot, price | multiplier) or stochastic override rows (sheet carriers, attribute fuel_price).", None,
-              None, None, "backend/app/fuel_costs", "api", "fuelCosts"),
+              None, None, "backend/app/modules/fuel_costs", "api", "fuelCosts"),
     RunOption("options.fuelCosts.enabled", "boolean", "false leaves every marginal_cost as the workbook states it. Absent: on exactly when the model has "
               "a price sheet, a VOM sheet or a carrier fuel_cost_thermal (a model with none is untouched).", None,
-              None, None, "backend/app/fuel_costs/inputs.py (is_enabled)", "api", "fuelCosts"),
+              None, None, "backend/app/modules/fuel_costs/inputs.py (is_enabled)", "api", "fuelCosts"),
 ])
 
 

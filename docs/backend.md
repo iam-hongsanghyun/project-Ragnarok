@@ -130,7 +130,7 @@ backend/
     pathway.py           PathwayConfig, parse_pathway_config
     rolling.py           RollingHorizonConfig, parse_rolling_config
     (app/carbon_pricing/  carbon-pricing module: config.py price series, term.py objective term + results; app/annual_budgets/  annual-budgets module;
-     app/fuel_costs/  fuel-costs module: inputs.py sheets, plan.py marginal-cost series, report.py breakdown + LCOE)
+     app/modules/fuel_costs/  fuel-costs module: inputs.py sheets, plan.py marginal-cost series, report.py breakdown + LCOE)
     constants.py         Carrier/generator colour utilities
     pypsa_schema.py      Schema accessors (runtime schema from pypsa_schema_builder.py; network_import_policy.json)
     network/
@@ -937,7 +937,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `modules/demand_response/` | shiftable and price-elastic rewiring (DR bus + Link + Store), `demandResponse` / `priceElastic` blocks | a declared, reported build step; `rows.py` writes the `dr_*` components into the workbook as visible rows (`/api/demand-response/apply`) |
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
 | `p2x/rfnbo.py`, `plants/cofiring.py`, `plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
-| `fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
+| `modules/fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
 | `emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `studies/results/derived.py` and `run_statistics` call these |
 | `studies/market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
 | `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
@@ -958,7 +958,7 @@ provably the same constraint; the kinds PyPSA has no type for (intensity, shares
 
 ### 5.15 `fuel_costs` — fuel price series as time-varying marginal cost
 
-**Module:** `backend/app/fuel_costs/`. PyPSA's `marginal_cost` is one number per unit, a fuel price is a series per carrier, and a thermal unit pays
+**Module:** `backend/app/modules/fuel_costs/`. PyPSA's `marginal_cost` is one number per unit, a fuel price is a series per carrier, and a thermal unit pays
 `fuel / efficiency` per MWh of electricity. The module owns that translation, visibly: inputs are model sheets, the written values are in the run notes and the
 `fuelCosts` result. Carbon is **not** in it (the carbon-pricing module adds it to the objective, §7.5) and the system marginal price is an **output**
 (`buses_t.marginal_price`); nothing here writes either.
@@ -968,7 +968,7 @@ that snapshot, the unit keeps the workbook's marginal cost there and the notes s
 constant series for a carrier with no column in the sheet; `RAGNAROK_VariableOM` (static rows `component` Generator | Link, `name` or `carrier`, `vom` in currency/MWh of electric
 output; a name row beats a carrier row; no row = 0 and the notes list the units).
 
-**Editing the inputs** (`backend/app/fuel_costs/edit.py`, routes in `routers/fuel_costs.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
+**Editing the inputs** (`backend/app/modules/fuel_costs/edit.py`, routes in `routers/fuel_costs.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
 see; `POST /api/fuel-costs/{price,vom,scenario-price}/{set,remove}` write one input each and re-read the result with `read_price_sheet` / `read_vom` / `read_price_scenarios`, so a row a run would refuse is a 400 here with the valid
 choices. A constant goes to `carriers.fuel_cost_thermal`, a series to a column of `RAGNAROK_FuelPrices` (stored through `merge_series_sheets`, snapshots must be on the model's axis and take the `snapshots` sheet's spelling);
 a constant for a carrier that already has a series is refused (the series would win silently). `unit` converts from the fuel's native unit with the fuel-price importer's factors (`importers/databases/fuel_prices`: gas MMBtu,

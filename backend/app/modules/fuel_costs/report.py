@@ -33,7 +33,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from .. import carbon_pricing
+from ... import carbon_pricing
 from .plan import (
     GENERATOR,
     LINK,
@@ -146,7 +146,7 @@ def _output_mw(network: pypsa.Network, unit: AppliedUnit, scenario: str | None =
 
 def _fixed_costs(network: pypsa.Network, scenario: str | None = None) -> pd.DataFrame:
     """``(component, name)`` -> capex / fom over the horizon; in a stochastic network the ``scenario`` slice of PyPSA's table."""
-    from ...pypsa.results.stat_metrics import fixed_cost_table
+    from ....pypsa.results.stat_metrics import fixed_cost_table
 
     try:
         table = fixed_cost_table(network, ["Generator", "Link"])
