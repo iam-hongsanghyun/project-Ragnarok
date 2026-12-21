@@ -41,7 +41,7 @@ import pandas as pd
 import pypsa
 import xarray as xr
 
-from ..emissions import carrier_emission_factors
+from ..modules.emissions import carrier_emission_factors
 from .config import (
     PLAN_KEY,
     CarbonPriceConfig,
@@ -82,7 +82,7 @@ def emission_factors(
 ) -> pd.Series:
     """``co2_emissions`` of each generator's carrier (tCO2/MWh of fuel), indexed by generator name.
 
-    The carrier factors come from the one shared source, :func:`backend.app.emissions.carrier_emission_factors`
+    The carrier factors come from the one shared source, :func:`backend.app.modules.emissions.carrier_emission_factors`
     (the map a run also puts on ``RunContext.emissions_factors``); pass that map as ``carrier_factors`` when it is
     at hand, otherwise it is read from ``network`` with the same function. A blank or non-numeric factor counts as 0.
     """
@@ -179,7 +179,7 @@ def extra_functionality(
     A no-op when the network carries no price. Call it once per model (PyPSA does, from
     ``extra_functionality``): a second call would add the term twice. ``carrier_factors`` is the run's
     shared carrier map (``RunContext.emissions_factors``, from
-    :func:`backend.app.emissions.carrier_emission_factors`); without it the same function reads ``n``.
+    :func:`backend.app.modules.emissions.carrier_emission_factors`); without it the same function reads ``n``.
     """
     cfg = plan_of(n)
     if cfg is None or not cfg.is_active:

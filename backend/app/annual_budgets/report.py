@@ -7,7 +7,7 @@ asks PyPSA what the budgeted quantity came to, so the results can show budget, a
   ``generators`` snapshot weighting, the weighting ``e_sum`` itself uses). PyPSA stores no dual for ``e_sum``, so
   ``dual`` is ``None``.
 * a ``primary_energy`` GlobalConstraint on ``co2_emissions``: the constraint's left-hand side,
-  :func:`backend.app.emissions.primary_energy_emissions` (``E = sum w y p/eta ef``, the same terms PyPSA builds;
+  :func:`backend.app.modules.emissions.primary_energy_emissions` (``E = sum w y p/eta ef``, the same terms PyPSA builds;
   in a pathway with ``investment_period`` only that period's rows). ``dual`` is ``global_constraints.mu``.
 * any other target (an ``operational_limit`` or a primary-energy limit on another attribute): ``achieved`` is
   ``None`` and the row says so; nothing is estimated.
@@ -20,7 +20,7 @@ from typing import Any
 import pypsa
 
 from ...pypsa.results.stat_metrics import asset_statistic, combine_periods
-from ..emissions import primary_energy_emissions
+from ..modules.emissions import primary_energy_emissions
 
 #: ``achieved`` is binding when it is within this relative distance of the written horizon value.
 BINDING_RTOL = 1e-4

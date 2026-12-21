@@ -259,7 +259,7 @@ def test_168h_co2_cap_binds_at_annual_times_hours_over_8760() -> None:
     n, _ = _solve(_co2_cap_model(168, 1_000_000.0, load=400.0))
     cap = 1_000_000.0 * 168 / 8760
     assert float(n.global_constraints.at["cap", "constant"]) == pytest.approx(cap, rel=1e-12)
-    from backend.app.emissions.accounting import primary_energy_emissions
+    from backend.app.modules.emissions.accounting import primary_energy_emissions
 
     assert primary_energy_emissions(n).total == pytest.approx(cap, rel=1e-6)
     raw = _co2_cap_model(168, 1_000_000.0, load=400.0)
@@ -270,7 +270,7 @@ def test_168h_co2_cap_binds_at_annual_times_hours_over_8760() -> None:
 
 
 def test_four_hourly_co2_cap_gives_the_same_tonnes_as_the_hourly_model() -> None:
-    from backend.app.emissions.accounting import primary_energy_emissions
+    from backend.app.modules.emissions.accounting import primary_energy_emissions
 
     coarse, _ = _solve(_co2_cap_model(42, 1_000_000.0, weight=4.0, step_h=4, load=400.0))
     fine, _ = _solve(_co2_cap_model(168, 1_000_000.0, load=400.0))
@@ -381,7 +381,7 @@ def test_rolling_horizon_whole_horizon_energy_stays_within_the_budget() -> None:
 def test_rolling_horizon_with_a_global_constraint_budget_is_tracked() -> None:
     """A CO2 cap from an annual budget used to refuse rolling horizon; now the cap is tracked per window and the run
     emits exactly the horizon cap, as the single solve does."""
-    from backend.app.emissions.accounting import primary_energy_emissions  # noqa: F401  (same accounting as the single solve)
+    from backend.app.modules.emissions.accounting import primary_energy_emissions  # noqa: F401  (same accounting as the single solve)
 
     m = _co2_cap_model(24, 1_000_000.0, load=400.0)
     cap = 1_000_000.0 * 24 / 8760

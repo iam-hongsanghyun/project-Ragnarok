@@ -13,7 +13,7 @@ from fastapi import HTTPException
 
 from backend.app import annual_budgets, carbon_pricing
 from backend.app.modules.constraints import investment_periods, period_budgets
-from backend.app.emissions.accounting import carrier_emission_factors
+from backend.app.modules.emissions.accounting import carrier_emission_factors
 from backend.app.timeseries import is_series_sheet_name
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import paths, periods

@@ -33,7 +33,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
     "backend/pypsa/results/__init__.py": {
         "module_hooks": "the hook runner: the one door every module goes through",
         "carbon_pricing": "reads the carbon term back (cost breakdown) and refuses carbon price + CVaR",
-        "emissions": "summary KPIs read the module's primary_energy totals and the carrier factor map",
+        "modules/emissions": "summary KPIs read the module's primary_energy totals and the carrier factor map",
         "stochastic": "parse_stochastic_config: stochastic is a native solve mode, its parser lives with the module",
         "limits": "run settings, not a module: the limits the user set on a run's results",
         "solve_progress": "run infrastructure, not a module: announces the phases of a queued solve and its solver log",

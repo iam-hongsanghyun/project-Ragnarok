@@ -19,8 +19,8 @@ from backend.app import carbon_pricing as cp
 from backend.app.carbon_pricing import parse_carbon_price_config
 from backend.pypsa.network import build_network
 from backend.app.modules.constraints.custom_constraints import apply_custom_constraints
-from backend.app.emissions.breakdown import build_emissions_breakdown
-from backend.app.emissions.accounting import per_generator_emission_factor
+from backend.app.modules.emissions.breakdown import build_emissions_breakdown
+from backend.app.modules.emissions.accounting import per_generator_emission_factor
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 OPTIONS_4H = {"snapshotStart": 0, "snapshotCount": 4, "snapshotWeight": 1.0}

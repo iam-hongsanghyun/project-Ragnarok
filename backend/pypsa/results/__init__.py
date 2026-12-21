@@ -32,7 +32,7 @@ from ..sampling import parse_sampling_config, sample_block_indices
 from ...app.stochastic import parse_stochastic_config
 from ...app import carbon_pricing, module_hooks, solve_progress
 from ...app import limits as run_limits
-from ...app.emissions import carrier_emission_factors, emission_totals_by_carrier
+from ...app.modules.emissions import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
 from ..network.ramp import extract_ramp_results
