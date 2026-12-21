@@ -1,12 +1,9 @@
-"""Run-spec tools: saved scenarios, the carbon library and the DSL sheet (WA3-WA6).
+"""Scenario tools: saved scenarios, the carbon library and the runs made from them (WA3-WA6).
 
-Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import
-line at the end of that file). Thin wrappers over the REST API via
-:class:`RagnarokClient`; the preset -> run-body logic lives in the backend
-(``backend/app/run/scenarios/presets.py``), so the browser's batch runner and these tools
-build identical runs.
+Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-Tools (read-only unless noted):
+The preset -> run-body logic lives in the backend (``backend/app/run/scenarios/presets.py``), so the browser's
+batch runner and these tools build identical runs.
 
 * ``list_scenarios``     - saved presets, the carbon library, the DSL sheet status.
 * ``describe_scenario``  - one preset in full plus the exact run body it resolves to.
@@ -14,23 +11,25 @@ Tools (read-only unless noted):
 * ``submit_scenarios``   - WRITE/GATE: queue several (or all) saved scenarios as a batch.
 * ``save_scenario``      - WRITE: create or update a preset (fields merge over the stored one).
 * ``set_active_scenario`` / ``delete_scenario`` - WRITE: pick or remove a preset.
-* ``set_custom_dsl``     - WRITE: replace the model's custom-constraint DSL sheet.
 """
-
 from __future__ import annotations
 
 import asyncio
 import time
 from typing import Any
 
-from mcp.types import ToolAnnotations
-
-from .catalogue import declare_areas
-from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp, submit_solve
-
-_SUBMIT = ToolAnnotations(
-    readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
+from ...catalogue import declare_areas
+from ...server import (
+    _EDIT,
+    _MUT,
+    _RO,
+    _SUBMIT,
+    _needs_confirm,
+    _preview,
+    get_client,
+    mcp,
 )
+from .queue import submit_solve
 
 _DONE = ("done", "error", "cancelled")
 
@@ -215,11 +214,6 @@ async def submit_scenarios(
     return out
 
 
-_EDIT = ToolAnnotations(
-    readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
-)
-
-
 @mcp.tool(
     annotations=_EDIT,
     description=(
@@ -266,22 +260,6 @@ async def delete_scenario(scenario_id: str, confirm: bool = False) -> Any:
     return await get_client().delete_scenario(scenario_id)
 
 
-@mcp.tool(
-    annotations=_EDIT,
-    description=(
-        "Add custom constraints, e.g. a CO2 emissions cap or a generation limit per carrier: replace the model's custom-constraint DSL sheet (RAGNAROK_CustomDSL) — one constraint per line, e.g. "
-        "'gen(\"gas\") <= 120' or 'emissions() <= 5000'. Lines are parsed with the solver's own parser and the "
-        "save is refused if any line does not parse (allow_errors=true saves anyway; such a sheet then blocks "
-        "runs that use it). An empty text clears the sheet. The sheet applies to runs that carry no "
-        "constraintSpecs/customDsl of their own."
-    ),
-)
-async def set_custom_dsl(text: str, allow_errors: bool = False, confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview("Replace the custom-constraint DSL sheet.", {"text": text, "allow_errors": allow_errors})
-    return await get_client().set_custom_dsl(text, allow_errors=allow_errors)
-
-
 # Tool areas (see catalogue.py).
 declare_areas({
     "list_scenarios": "run",
@@ -291,5 +269,4 @@ declare_areas({
     "save_scenario": "run",
     "set_active_scenario": "run",
     "delete_scenario": "run",
-    "set_custom_dsl": "policy",
 })

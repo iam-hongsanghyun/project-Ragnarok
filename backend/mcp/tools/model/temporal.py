@@ -1,8 +1,10 @@
-"""Temporal and operations module tools (core cleanup steps 4 and 5).
+"""Temporal tools: snapshots, weightings, time units, sampling and the preparation of a rolling run.
 
-Thin wrappers over ``/api/time-units*``, ``/api/model/*`` and ``/api/transform/sample``; nothing here imports ``backend.app``.
+Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
+
 Each write is a visible workbook step: the tool says what it changed.
 
+* ``set_snapshots`` / ``retarget_snapshots`` - WRITE: the snapshot axis of the working model.
 * ``get_time_units``              - read-only: the ``RAGNAROK_TimeUnits`` rows (ramps / UC times in hours or per hour).
 * ``preview_time_units``          - read-only: the per-snapshot values a run with these options would write for PyPSA.
 * ``set_time_units``              - WRITE (cheap): upsert rows (e.g. min_up_time 4 hours, ramp_limit_up 0.02 per_minute).
@@ -10,16 +12,24 @@ Each write is a visible workbook step: the tool says what it changed.
 * ``sample_workbook``             - WRITE (gated, confirm=true): test-run sampling written into the workbook.
 * ``make_noncyclic_for_rolling``  - WRITE (gated, confirm=true): cyclic storage flags false (rolling refuses cyclic storage).
 * ``relax_maintenance``           - WRITE (gated, confirm=true): maintainable = false (Force-LP refuses maintainable units).
-* ``get_demand_response``         - read-only: the ``dr_*`` rows the demand-response module would write, and those it wrote.
-* ``apply_demand_response``       - WRITE (gated, confirm=true): write those rows into the workbook (a disabled config removes them).
 """
 from __future__ import annotations
 
 from typing import Any
 
-from .catalogue import declare_areas
-from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
-from .tools_runspec import _EDIT
+from mcp.types import ToolAnnotations
+
+from ...catalogue import declare_areas
+from ...server import (
+    _BUILD_ANN,
+    _EDIT,
+    _MUT,
+    _RO,
+    _needs_confirm,
+    _preview,
+    get_client,
+    mcp,
+)
 
 
 async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -92,30 +102,40 @@ async def relax_maintenance(confirm: bool = False) -> Any:
     return await _post("/api/model/relax-maintenance", {})
 
 
-_DR_CONFIG = (
-    "config = options.demandResponseConfig: {enabled, shiftFraction (0-1 of each load's peak), maxShiftHours, elasticEnabled, elasticFraction, wtpMax, "
-    "loads (names; empty = all)}. "
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=False
+    ),
+    description="Change the time step / resolution (시간 단위, e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. fill: 'tile' (cycle) or 'pad' (repeat last). Dates like '2030-01-01'.",
 )
-
-
-@mcp.tool(annotations=_RO, description=(
-    "Demand response as workbook rows: what the module would write for a config (shiftable load: bus dr_<load>, link drlink_<load> from the parent bus with "
-    "p_nom = peak + buffer, cyclic store drstore_<load> with e_nom = buffer x hours, the load moved onto dr_<load>; price-elastic: generators "
-    "load_shedding_elastic_<load>_<k> with a stepped willingness to pay) and the dr_* rows the workbook already has. " + _DR_CONFIG + "Read-only."))
-async def get_demand_response(config: dict[str, Any] | None = None, pathway_config: dict[str, Any] | None = None) -> Any:
-    return await _post("/api/demand-response/preview", {"config": config, "pathwayConfig": pathway_config})
-
-
-@mcp.tool(annotations=_MUT, description=(
-    "Write the demand-response module's rows into the working model (buses / links / stores / loads / generators / carriers), replacing its previous dr_* "
-    "rows; the run then builds what the workbook holds. A config with enabled and elasticEnabled false removes the rows (loads back on their bus). "
-    + _DR_CONFIG + "Without confirm=true it returns the preview."))
-async def apply_demand_response(config: dict[str, Any] | None = None, pathway_config: dict[str, Any] | None = None, confirm: bool = False) -> Any:
-    body = {"config": config, "pathwayConfig": pathway_config}
+async def retarget_snapshots(
+    start: str,
+    end: str,
+    step_hours: float = 1.0,
+    fill: str = "tile",
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
     if _needs_confirm(cheap=False) and not confirm:
-        prev = await _post("/api/demand-response/preview", body)
-        return _preview("Write the demand-response rows into the model.", prev)
-    return await _post("/api/demand-response/apply", body)
+        return _preview(
+            f"Retarget snapshots to [{start}, {end}] @ {step_hours}h (fill={fill}).",
+            {"start": start, "end": end, "stepHours": step_hours, "fill": fill},
+        )
+    return await client.retarget_snapshots(start, end, step_hours, fill)
+
+
+@mcp.tool(
+    annotations=_BUILD_ANN,
+    description="Set the model's snapshots (time steps) from an explicit list of timestamps, e.g. ['2030-01-01 00:00','2030-01-01 01:00']. Replaces the snapshots sheet. For a dated range + series reindexing use retarget_snapshots instead.",
+)
+async def set_snapshots(snapshots: list[str], confirm: bool = False) -> Any:
+    rows = [{"snapshot": s} for s in snapshots]
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Set {len(rows)} snapshot(s).", {"sheet": "snapshots", "count": len(rows)}
+        )
+    await get_client().merge_sheets({"snapshots": rows})
+    return {"status": "applied", "snapshots": len(rows)}
 
 
 # Tool areas (see catalogue.py).
@@ -127,6 +147,6 @@ declare_areas({
     "sample_workbook": "transforms",
     "make_noncyclic_for_rolling": "time_ops",
     "relax_maintenance": "time_ops",
-    "get_demand_response": "policy",
-    "apply_demand_response": "policy",
+    "retarget_snapshots": "time_ops",
+    "set_snapshots": "time_ops",
 })

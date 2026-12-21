@@ -7,8 +7,8 @@ Everything is derived from :mod:`backend.mcp.catalogue` and the live tool list, 
 
 from __future__ import annotations
 
-from .catalogue import AREAS, declare_areas, render_catalogue
-from .server import _RO, mcp
+from ..catalogue import AREAS, declare_areas, render_catalogue
+from ..server import _RO, mcp
 
 
 @mcp.tool(

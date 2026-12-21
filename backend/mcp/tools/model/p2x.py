@@ -1,7 +1,6 @@
 """P2X (power-to-X) tools: technology data, chain builder, LCOH / LCOA / LCOM results.
 
-Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import line at the end of
-that file). Thin wrappers over the REST API (``/api/p2x/*``) through the :class:`RagnarokClient`;
+Registered on the shared ``mcp`` object from :mod:`backend.mcp.server`. Thin wrappers over the REST API (``/api/p2x/*``) through the :class:`RagnarokClient`;
 nothing here imports ``backend.app``.
 
 Tools:
@@ -25,9 +24,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .catalogue import declare_areas
-from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
-from .tools_runspec import _EDIT
+from ...catalogue import declare_areas
+from ...server import _EDIT, _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 _SPEC_HELP = (
     "spec keys (all optional): chainId, anchorBus, discountRate (fraction), products (subset of H2, NH3, MeOH, eFuel), h2Bus, "

@@ -120,7 +120,7 @@ def test_a_renamed_mt_run_is_found_and_a_deleted_one_is_said(store: Path) -> Non
 
 
 def test_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
-    from backend.mcp import tools_chain
+    from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
     assert client.get("/api/chain/runs").json() == {"runs": []} and client.get("/api/chain/runs/compare").status_code == 404
@@ -144,14 +144,14 @@ def test_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None
         assert submitted["queued"] and submitted["status"] == "queued"
         return {"status": "done", "jobId": submitted["id"], "runName": run}
 
-    monkeypatch.setattr(tools_chain, "get_client", Direct)
-    monkeypatch.setattr(tools_chain, "follow_job", follow)
+    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(chain_tools, "follow_job", follow)
 
     async def go() -> None:
-        assert [r["run"] for r in (await tools_chain.list_chain_runs())["runs"]] == [run]
-        seen = await tools_chain.get_chain_run()
+        assert [r["run"] for r in (await chain_tools.list_chain_runs())["runs"]] == [run]
+        seen = await chain_tools.get_chain_run()
         assert seen["run"] == run and seen["thresholds"]["gapWarnPct"] == 0 and len(seen["warnings"]) >= 1
-        done = await tools_chain.rerun_chain_st(run, chain_settings={"band": 0.5}, confirm=True)
+        done = await chain_tools.rerun_chain_st(run, chain_settings={"band": 0.5}, confirm=True)
         assert done["status"] == "done" and done["run"] == run
 
     asyncio.run(go())

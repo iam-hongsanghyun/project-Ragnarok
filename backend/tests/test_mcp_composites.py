@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 
 from backend.app import main, session_store
 from backend.app.run.store import run_store
-from backend.mcp import server, tools_plants
+from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import plants as plants_tools
 
 from ._plants_fixtures import grid
 
@@ -58,29 +59,29 @@ def test_template_lifecycle_and_place_on_several_buses(wired: tuple[RagnarokClie
     _, http = wired
 
     async def go() -> None:
-        await tools_plants.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
+        await plants_tools.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
         # save: preview first, then apply
-        prev = await tools_plants.save_composite_template("unit1")
+        prev = await plants_tools.save_composite_template("unit1")
         assert prev["status"] == "preview" and prev["wouldSend"]["template"] == "unit1_template"
         assert _rows(http, "RAGNAROK_CompositeTemplates") == []
-        saved = await tools_plants.save_composite_template("unit1", confirm=True)
+        saved = await plants_tools.save_composite_template("unit1", confirm=True)
         assert saved["applied"] is True and saved["template"] == "unit1_template"
-        listed = await tools_plants.list_composite_templates()
+        listed = await plants_tools.list_composite_templates()
         assert listed["total"] == 1 and listed["templates"][0]["type"] == "ccgt" and listed["templates"][0]["spec"]["pNom"] == 100
         assert "bus" not in listed["templates"][0]["spec"] and "plantId" not in listed["templates"][0]["spec"]
         # re-saving replaces rather than duplicates
-        again = await tools_plants.save_composite_template("unit1", confirm=True)
-        assert again["replaced"] is True and (await tools_plants.list_composite_templates())["total"] == 1
+        again = await plants_tools.save_composite_template("unit1", confirm=True)
+        assert again["replaced"] is True and (await plants_tools.list_composite_templates())["total"] == 1
         # place the template on two buses
-        prev = await tools_plants.place_composite(["KR-1", "KR-2"], template="unit1_template")
+        prev = await plants_tools.place_composite(["KR-1", "KR-2"], template="unit1_template")
         assert prev["status"] == "preview" and prev["wouldSend"]["plantIds"] == ["unit1_KR_1", "unit1_KR_2"]
-        placed = await tools_plants.place_composite(["KR-1", "KR-2"], template="unit1_template", confirm=True)
+        placed = await plants_tools.place_composite(["KR-1", "KR-2"], template="unit1_template", confirm=True)
         assert placed["applied"] is True and placed["plantIds"] == ["unit1_KR_1", "unit1_KR_2"]
         assert {r["name"] for r in _rows(http, "RAGNAROK_Composites")} >= {"unit1", "unit1_KR_1", "unit1_KR_2"}
         # delete the template; the placed composites stay
-        assert (await tools_plants.delete_composite_template("unit1_template"))["status"] == "preview"
-        assert (await tools_plants.delete_composite_template("unit1_template", confirm=True))["applied"] is True
-        assert (await tools_plants.list_composite_templates())["total"] == 0
+        assert (await plants_tools.delete_composite_template("unit1_template"))["status"] == "preview"
+        assert (await plants_tools.delete_composite_template("unit1_template", confirm=True))["applied"] is True
+        assert (await plants_tools.list_composite_templates())["total"] == 0
         assert "unit1_KR_1" in {r["name"] for r in _rows(http, "RAGNAROK_Composites")}
 
     asyncio.run(go())
@@ -90,10 +91,10 @@ def test_place_from_existing_composite_and_explicit_type(wired: tuple[RagnarokCl
     _, http = wired
 
     async def go() -> None:
-        await tools_plants.add_plant("bess", {"plantId": "bat", "bus": "grid", "pNom": 10}, confirm=True)
-        by_copy = await tools_plants.place_composite(["KR-1"], from_plant="bat", confirm=True)
+        await plants_tools.add_plant("bess", {"plantId": "bat", "bus": "grid", "pNom": 10}, confirm=True)
+        by_copy = await plants_tools.place_composite(["KR-1"], from_plant="bat", confirm=True)
         assert by_copy["plantIds"] == ["bat_KR_1"]
-        by_type = await tools_plants.place_composite(["KR-2"], type="ocgt", spec={"pNom": 50}, prefix="peaker", confirm=True)
+        by_type = await plants_tools.place_composite(["KR-2"], type="ocgt", spec={"pNom": 50}, prefix="peaker", confirm=True)
         assert by_type["plantIds"] == ["peaker_KR_2"]
         assert {"bat_KR_1", "peaker_KR_2"} <= {r["name"] for r in _rows(http, "RAGNAROK_Composites")}
 
@@ -109,7 +110,7 @@ def test_place_errors_are_recoverable_sentences(wired: tuple[RagnarokClient, Tes
             ({"buses": [], "type": "ccgt"}, "at least one bus"),
         ):
             with pytest.raises(Exception, match=needle):
-                await tools_plants.place_composite(**kwargs, confirm=True)
+                await plants_tools.place_composite(**kwargs, confirm=True)
 
     asyncio.run(go())
 
@@ -118,16 +119,16 @@ def test_detach_then_unknown_composite_error(wired: tuple[RagnarokClient, TestCl
     _, http = wired
 
     async def go() -> None:
-        await tools_plants.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
-        prev = await tools_plants.detach_composite("unit1")
+        await plants_tools.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
+        prev = await plants_tools.detach_composite("unit1")
         assert prev["status"] == "preview" and prev["wouldSend"]["released"] >= 1
         assert "unit1" in {r["name"] for r in _rows(http, "RAGNAROK_Composites")}
-        done = await tools_plants.detach_composite("unit1", confirm=True)
+        done = await plants_tools.detach_composite("unit1", confirm=True)
         assert done["applied"] is True
         assert "unit1" not in {r["name"] for r in _rows(http, "RAGNAROK_Composites")}
         assert any(r["name"] == "unit1" for r in _rows(http, "links")), "children stay as plain rows"
         with pytest.raises(Exception, match="No composite 'unit1'"):
-            await tools_plants.detach_composite("unit1", confirm=True)
+            await plants_tools.detach_composite("unit1", confirm=True)
 
     asyncio.run(go())
 
@@ -135,9 +136,9 @@ def test_detach_then_unknown_composite_error(wired: tuple[RagnarokClient, TestCl
 def test_save_and_delete_template_errors(wired: tuple[RagnarokClient, TestClient]) -> None:
     async def go() -> None:
         with pytest.raises(Exception, match="No editable composite 'nope'"):
-            await tools_plants.save_composite_template("nope", confirm=True)
+            await plants_tools.save_composite_template("nope", confirm=True)
         with pytest.raises(Exception, match="saved templates: none"):
-            await tools_plants.delete_composite_template("nope", confirm=True)
+            await plants_tools.delete_composite_template("nope", confirm=True)
 
     asyncio.run(go())
 
@@ -146,14 +147,14 @@ def test_sync_composites_follows_an_edited_sheet_row(wired: tuple[RagnarokClient
     client, http = wired
 
     async def go() -> None:
-        await tools_plants.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
-        assert (await tools_plants.sync_composites(confirm=True))["plantIds"] == []          # untouched sheet: nothing to do
+        await plants_tools.add_plant("ccgt", {"plantId": "unit1", "bus": "grid", "pNom": 100}, confirm=True)
+        assert (await plants_tools.sync_composites(confirm=True))["plantIds"] == []          # untouched sheet: nothing to do
         model = await client.load_full_model()
         next(r for r in model["RAGNAROK_Composites"] if r["name"] == "unit1")["p_nom"] = 150
         await client.save_model(model)
-        prev = await tools_plants.sync_composites()
+        prev = await plants_tools.sync_composites()
         assert prev["status"] == "preview" and prev["wouldSend"]["plantIds"] == ["unit1"]
-        done = await tools_plants.sync_composites(confirm=True)
+        done = await plants_tools.sync_composites(confirm=True)
         assert done["applied"] is True and done["plantIds"] == ["unit1"]
         link = next(r for r in _rows(http, "links") if r["name"] == "unit1")
         assert link["p_nom"] == pytest.approx(150 / link["efficiency"])

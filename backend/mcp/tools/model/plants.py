@@ -1,6 +1,6 @@
 """Build plant tools: a plant-type catalogue, add / edit / remove one plant as a unit, and results grouped by plant.
 
-Registered on the shared ``mcp`` object from :mod:`backend.mcp.server` (one import line at the end of that file). Thin
+Registered on the shared ``mcp`` object from :mod:`backend.mcp.server`. Thin
 wrappers over ``/api/build/plant*`` through the :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
 Tools:
@@ -25,8 +25,8 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import quote
 
-from .catalogue import declare_areas
-from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from ...catalogue import declare_areas
+from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
 async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:

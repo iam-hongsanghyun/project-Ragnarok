@@ -195,7 +195,7 @@ def test_a_run_that_cannot_make_a_plan_is_refused(options: dict[str, Any]) -> No
 
 
 def test_from_the_project_to_the_plan_and_back_over_http_and_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.mcp import tools_chain
+    from backend.mcp.tools.run import chain as chain_tools
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -223,20 +223,20 @@ def test_from_the_project_to_the_plan_and_back_over_http_and_mcp(tmp_path: Path,
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(tools_chain, "get_client", Direct)
-    monkeypatch.setattr(tools_chain, "submit_solve", solve)
+    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(chain_tools, "submit_solve", solve)
 
     async def go() -> None:
-        made = await tools_chain.build_chain_paths(confirm=True)
+        made = await chain_tools.build_chain_paths(confirm=True)
         assert asked["chainStage"] == {"kind": "dispatch"}
         assert {p["name"] for p in made["paths"]} == {"C-e_sum_max", "R"} and made["stepHours"] == 4
         assert paths.SHEET not in model_store.load_full_model("default")  # nothing written yet
-        assert (await tools_chain.get_built_chain_paths())["run"] == made["run"]
-        await tools_chain.set_chain_path("yearly_limits", "C-e_sum_max", rows=[{"time": END, "value": 9_000, "price": 1}], band=0.4, confirm=True)
-        await tools_chain.apply_chain_paths(made["run"], names=["C-e_sum_max"], confirm=True)
-        (plan,) = (await tools_chain.get_chain_paths())["paths"]
+        assert (await chain_tools.get_built_chain_paths())["run"] == made["run"]
+        await chain_tools.set_chain_path("yearly_limits", "C-e_sum_max", rows=[{"time": END, "value": 9_000, "price": 1}], band=0.4, confirm=True)
+        await chain_tools.apply_chain_paths(made["run"], names=["C-e_sum_max"], confirm=True)
+        (plan,) = (await chain_tools.get_chain_paths())["paths"]
         assert (plan["name"], plan["band"], plan["points"]) == ("C-e_sum_max", 0.4, 10)  # new points, its own band kept
-        done = await tools_chain.apply_chain_paths(made["run"], confirm=True)
+        done = await chain_tools.apply_chain_paths(made["run"], confirm=True)
         assert len(done["paths"]) == 2 and done["warning"] is None
 
     asyncio.run(go())

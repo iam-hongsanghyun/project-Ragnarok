@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .catalogue import declare_areas
-from .server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from ...catalogue import declare_areas
+from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 _CONFIG = (
     "config = {fleets: [{name, bus, vehicles, batteryKWh (per vehicle), chargerKW (per vehicle, grid side), dailyKWh (driving energy per vehicle "

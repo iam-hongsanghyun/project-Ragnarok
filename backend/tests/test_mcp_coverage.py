@@ -9,7 +9,7 @@ Four maps, each failing when a feature is added without a way for an agent to re
 2. **Run options.** Every key registered in ``run_options_reference`` is served by ``describe_run_options`` (the tool reads
    ``GET /api/run-options``): the index lists its top-level key and a key lookup returns every field.
 3. **Modules.** Every ``backend/app/<module>/hooks.py`` (or ``backend/app/<group>/<module>/hooks.py``) is in ``MODULES`` with the tools that write its inputs and read its
-   preview / results; every study hook's payload key is in ``tools_studies.STUDIES``.
+   preview / results; every study hook's payload key is in ``STUDIES`` (``backend/mcp/tools/studies/results.py``).
 4. **Server-side input checks of the fuel-costs write tools** live in ``test_fuel_costs_edit.py``.
 
 ``-s`` prints the coverage numbers.
@@ -27,9 +27,11 @@ import pytest
 from backend.app import module_hooks as mh
 from backend.app.run.options import reference as ref
 from backend.app.main import app
-from backend.mcp import server, tools_studies
+from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.server import mcp
+from backend.mcp.tools.model import project_file as project_file_tools, pypsa_io as pypsa_io_tools
+from backend.mcp.tools.studies import results as results_tools
 from backend.tests import _mcp_reach as reach
 
 Op = tuple[str, str]
@@ -158,21 +160,20 @@ def test_parameterised_paths_are_really_hit(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
     calls: list[Op] = []
     monkeypatch.setattr(server, "_client", _recording_client(calls))
-    from backend.mcp import tools_components
 
     async def go() -> None:
         for fmt in ("netcdf", "hdf5"):
-            await server.export_model(format=fmt, dest=str(tmp_path / f"m.{fmt}"))
+            await project_file_tools.export_model(format=fmt, dest=str(tmp_path / f"m.{fmt}"))
         for kind in ("excel", "csv"):
-            await tools_components.export_pypsa_native(kind=kind, dest=str(tmp_path / f"p.{kind}"))
+            await pypsa_io_tools.export_pypsa_native(kind=kind, dest=str(tmp_path / f"p.{kind}"))
         for suffix in (".nc", ".h5"):
             f = tmp_path / f"in{suffix}"
             f.write_bytes(b"x")
-            await server.import_network(path=str(f), confirm=True)
+            await pypsa_io_tools.import_network(path=str(f), confirm=True)
         for kind, suffix in (("pypsa-excel", ".xlsx"), ("pypsa-csv", ".zip"), ("matpower", ".m"), ("pandapower", ".json")):
             f = tmp_path / f"in{suffix}"
             f.write_bytes(b"x")
-            await tools_components.import_pypsa_native(path=str(f), kind=kind, confirm=True)
+            await pypsa_io_tools.import_pypsa_native(path=str(f), kind=kind, confirm=True)
 
     asyncio.run(go())
     hit = set(calls)
@@ -221,7 +222,7 @@ def test_every_registered_run_option_is_served_by_describe_run_options() -> None
 
 def test_module_run_options_are_documented_in_the_reference() -> None:
     known = ref.top_level_keys()["options"]
-    for study in tools_studies.STUDIES:
+    for study in results_tools.STUDIES:
         key = study["optionKey"]
         if key:
             assert key in known, f"study {study['id']} names options.{key}, which describe_run_options does not document"
@@ -249,13 +250,13 @@ def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
 
 def test_every_study_hook_payload_key_is_readable_through_get_study_result() -> None:
     declared = set(mh.declared_payload_keys())
-    listed = {k for s in tools_studies.STUDIES for k in s["resultKeys"]}
-    assert declared <= listed, f"study payload keys with no entry in tools_studies.STUDIES: {sorted(declared - listed)}"
+    listed = {k for s in results_tools.STUDIES for k in s["resultKeys"]}
+    assert declared <= listed, f"study payload keys with no entry in STUDIES (backend/mcp/tools/studies/results.py): {sorted(declared - listed)}"
     hook_ids = {h["id"] for h in mh.registered().get("study", [])} | {h["id"] for h in mh.registered().get("post_solve", []) if h["payloadKeys"]}
-    for s in tools_studies.STUDIES:
+    for s in results_tools.STUDIES:
         if s["hook"] is not None:
             assert s["hook"] in hook_ids, f"STUDIES entry {s['id']} names hook {s['hook']!r}, which is not registered"
-    assert len({s["id"] for s in tools_studies.STUDIES}) == len(tools_studies.STUDIES)
+    assert len({s["id"] for s in results_tools.STUDIES}) == len(results_tools.STUDIES)
 
 
 def test_get_study_result_reads_one_study_and_caps_long_lists(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -268,14 +269,14 @@ def test_get_study_result_reads_one_study_and_caps_long_lists(monkeypatch: pytes
             return {"result": {"reserve": {"price": 4.0}}}
 
     monkeypatch.setattr(server, "_client", Fake())
-    got = asyncio.run(tools_studies.get_study_result("r", "outage-mc", max_rows=10))
+    got = asyncio.run(results_tools.get_study_result("r", "outage-mc", max_rows=10))
     assert got["ran"] is True and len(got["result"]["outageMc"]["members"]) == 10 and got["result"]["outageMc"]["lole"] == 3.2
     assert "outageMc.members (500 items)" in got["truncated"] and "max_rows" in got["truncated"]
-    assert asyncio.run(tools_studies.get_study_result("r", "adequacy"))["ran"] is False
-    assert asyncio.run(tools_studies.get_study_result("r", "reserves", period=2))["result"] == {"reserve": {"price": 4.0}}
-    bad = asyncio.run(tools_studies.get_study_result("r", "power"))
+    assert asyncio.run(results_tools.get_study_result("r", "adequacy"))["ran"] is False
+    assert asyncio.run(results_tools.get_study_result("r", "reserves", period=2))["result"] == {"reserve": {"price": 4.0}}
+    bad = asyncio.run(results_tools.get_study_result("r", "power"))
     assert bad["error"].startswith('unknown study "power"; valid: adequacy, reserves')
-    assert "optionKey" in asyncio.run(tools_studies.describe_studies("elcc"))["studies"][0]
+    assert "optionKey" in asyncio.run(results_tools.describe_studies("elcc"))["studies"][0]
 
 
 def test_the_operation_check_has_teeth() -> None:
