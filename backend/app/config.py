@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from pathlib import Path
+from backend.paths import BACKEND_DIR
 
 # backend/config sits one level above backend/app/
-_CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
+_CONFIG_DIR = BACKEND_DIR / "config"
 
 
 @lru_cache(maxsize=None)

@@ -13,7 +13,7 @@ import pytest
 
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
-from backend.pypsa.results.convergence import (
+from backend.app.adequacy.convergence import (
     _maintenance_window_length,
     _running_se,
     build_convergence,

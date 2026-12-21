@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from backend.pypsa.network import build_network
-from backend.pypsa.network.custom_constraints import apply_custom_constraints
+from backend.app.constraints.custom_constraints import apply_custom_constraints
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 OPTIONS = {"snapshotStart": 0, "snapshotCount": 6, "snapshotWeight": 1.0}

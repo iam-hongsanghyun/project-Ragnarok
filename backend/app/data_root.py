@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from backend.paths import BACKEND_DIR
 
-CHECKOUT_DATA = Path(__file__).resolve().parents[1] / "data"
+CHECKOUT_DATA = BACKEND_DIR / "data"
 
 
 def data_root() -> Path:

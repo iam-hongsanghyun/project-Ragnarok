@@ -22,13 +22,14 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from backend.paths import REPO_ROOT
 from typing import Any
 
 from . import solve_progress
 
 SLOTS_FILE = "slots.json"
 REQUEST, RESULT, ERROR = "request.pkl", "result.pkl", "error.txt"
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _POLL_SECONDS = 0.2
 _log = logging.getLogger("pypsa_gui.queue")
 

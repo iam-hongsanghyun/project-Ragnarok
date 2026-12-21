@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from backend.pypsa.network import build_network
-from backend.pypsa.results.emissions import build_emissions_breakdown
+from backend.app.emissions.breakdown import build_emissions_breakdown
 from backend.pypsa.results.energy_balance import build_energy_balance
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}

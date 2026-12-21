@@ -35,7 +35,7 @@ from ..run_options_reference import RunOption, register_options
 
 router = APIRouter(tags=["plants"])
 
-_CF = "backend/pypsa/network/cofiring.py"
+_CF = "backend/app/plants/cofiring.py"
 
 
 def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None, unit: str | None = None) -> RunOption:

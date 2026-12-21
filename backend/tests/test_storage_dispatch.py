@@ -14,7 +14,7 @@ import numpy as np
 import pypsa
 import pytest
 
-from backend.pypsa.results.adequacy import (
+from backend.app.adequacy.adequacy import (
     StorageFleet,
     build_adequacy,
     electricity_buses,
@@ -22,8 +22,8 @@ from backend.pypsa.results.adequacy import (
     reservoir_inflow,
     storage_dispatch,
 )
-from backend.pypsa.results.elcc import build_elcc
-from backend.pypsa.results.outage_mc import build_outage_mc
+from backend.app.adequacy.elcc import build_elcc
+from backend.app.adequacy.outage_mc import build_outage_mc
 
 logging.disable(logging.CRITICAL)
 

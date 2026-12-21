@@ -32,7 +32,7 @@ def build_emissions_breakdown(
         $$E = \\sum_g \\sum_t w_t\\,y_{p(t)}\\,\\frac{p_g(t)}{\\eta_g(t)}\\,ef_{c(g)}
             + \\sum_{s\\,\\text{non-cyclic}} ef_{c(s)}\\,(e^0_s - e^T_s)$$
         ASCII: E = sum_g sum_t w*y*p/eta*ef + sum_s ef*(e_initial - e_final).
-        Same accounting as :func:`backend.pypsa.utils.emissions.primary_energy_emissions`,
+        Same accounting as :func:`backend.app.emissions.accounting.primary_energy_emissions`,
         so ``total_tco2`` equals the left-hand side of a ``primary_energy``
         GlobalConstraint solved on the same network (tCO₂).
 

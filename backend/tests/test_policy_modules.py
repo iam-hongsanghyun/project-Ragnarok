@@ -15,7 +15,7 @@ import pytest
 
 from backend.app import annual_budgets as ab
 from backend.app import carbon_pricing as cp
-from backend.pypsa.model_check import check_model
+from backend.app.model_check.checks import check_model
 from backend.pypsa.network import build_network, build_stored_network
 from backend.pypsa.network import cost_basis as cb
 from backend.pypsa.results import run_pypsa
@@ -259,7 +259,7 @@ def test_168h_co2_cap_binds_at_annual_times_hours_over_8760() -> None:
     n, _ = _solve(_co2_cap_model(168, 1_000_000.0, load=400.0))
     cap = 1_000_000.0 * 168 / 8760
     assert float(n.global_constraints.at["cap", "constant"]) == pytest.approx(cap, rel=1e-12)
-    from backend.pypsa.utils.emissions import primary_energy_emissions
+    from backend.app.emissions.accounting import primary_energy_emissions
 
     assert primary_energy_emissions(n).total == pytest.approx(cap, rel=1e-6)
     raw = _co2_cap_model(168, 1_000_000.0, load=400.0)
@@ -270,7 +270,7 @@ def test_168h_co2_cap_binds_at_annual_times_hours_over_8760() -> None:
 
 
 def test_four_hourly_co2_cap_gives_the_same_tonnes_as_the_hourly_model() -> None:
-    from backend.pypsa.utils.emissions import primary_energy_emissions
+    from backend.app.emissions.accounting import primary_energy_emissions
 
     coarse, _ = _solve(_co2_cap_model(42, 1_000_000.0, weight=4.0, step_h=4, load=400.0))
     fine, _ = _solve(_co2_cap_model(168, 1_000_000.0, load=400.0))
@@ -306,7 +306,7 @@ def test_module_16_style_caps_are_not_touched() -> None:
 def test_nothing_else_scales_a_cap_the_dsl_emissions_atom_is_a_whole_run_literal() -> None:
     """Confirmed by reading: custom_constraints / constraint_dsl only apportion a literal across ROLLING windows
     (window_fraction = committed hours / run hours = 1 outside rolling); they never scale to the horizon."""
-    from backend.pypsa.network.custom_constraints import build_model_context
+    from backend.app.constraints.custom_constraints import build_model_context
 
     m = _hourly(24)
     n, _ = build_network(m, {}, {})
@@ -381,7 +381,7 @@ def test_rolling_horizon_whole_horizon_energy_stays_within_the_budget() -> None:
 def test_rolling_horizon_with_a_global_constraint_budget_is_tracked() -> None:
     """A CO2 cap from an annual budget used to refuse rolling horizon; now the cap is tracked per window and the run
     emits exactly the horizon cap, as the single solve does."""
-    from backend.pypsa.utils.emissions import primary_energy_emissions  # noqa: F401  (same accounting as the single solve)
+    from backend.app.emissions.accounting import primary_energy_emissions  # noqa: F401  (same accounting as the single solve)
 
     m = _co2_cap_model(24, 1_000_000.0, load=400.0)
     cap = 1_000_000.0 * 24 / 8760

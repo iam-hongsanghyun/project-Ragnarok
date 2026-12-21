@@ -274,7 +274,7 @@ The engine stays at its path. "Core" means the build or the solve imports the fi
 | `results/derive_outputs.py`, `derived_series.py`, `from_outputs.py`, `run_statistics.py`, `statistics_query.py` | Reading a stored run | no | stay; used by several features |
 | `utils/__init__.py`, `coerce.py`, `series.py`, `shedding.py`, `weightings.py`, `workbook.py` | Small helpers | yes | stay |
 
-These **31 files are old shims**. Each only points to a module that already moved. Delete them (question 4):
+These **31 files were old shims**. Each only pointed to a module that had already moved. Step 0.3 deleted them (question 4):
 
 - `model_check.py`, `stochastic.py`, `utils/emissions.py`
 - `network/`: `cofiring.py`, `constraint_checks.py`, `constraint_dsl.py`, `custom_constraints.py`, `demand_response.py`, `reserves.py`, `rfnbo.py`
@@ -288,7 +288,7 @@ That list stays, with new paths. The test checks only those two files. Other eng
 - `network/validators.py` imports `constraints` and `models`.
 - `network/cost_basis.py` imports `annual_budgets`.
 
-The import from a router is the wrong way round. Step 0.3 fixes it.
+The import from a router was the wrong way round. Step 0.3 moved `_preserved_config_sheets` to the engine as `backend.pypsa.network.serialize.preserved_config_sheets`, beside `network_to_model`; the router imports it from there, and no engine file imports a route.
 
 ### 2.4 `backend/mcp`
 
@@ -541,24 +541,24 @@ They are switched on through run options and read through `get_study_result`. Th
 | `routers/operations_modules.py`, `policy_modules.py`, `optimise.py`, and the matching `tools_*.py` | Named after a work stage, not a feature | Split by feature |
 | `siting_*` tools in `tools_screening.py` | Screening tools with the old siting name | Move the file, keep the names |
 | P2X and plants | Two backend features, one Composites tab. `plants` uses `p2x`. | Keep two folders (question 7) |
-| 31 shims in `backend/pypsa` | Left from an earlier move. No production code uses them; 39 test files still do. | Delete |
+| 31 shims in `backend/pypsa` | Left from an earlier move. No production code imported them; 39 test files did. Production code did name 19 of their file paths as text: the `reader` of run options (`run_options_reference.py`, and `_CF`/`_RF` in `routers/plants.py` and `routers/p2x.py`), which `describe_run_options` shows | Deleted in step 0.3; tests and those texts now name the real modules |
 | `lib/physicalRisk/api.ts` | An API client outside `lib/api` | Fixed by the M4 move |
 
 ## 5. What makes a move risky
 
 | # | Risk | Where | What to do |
 |---|---|---|---|
-| 1 | **Modules silently disappear.** Hook discovery looks only one folder deep. A module moved into a group is not found, and the run goes on without it. | `module_hooks.py:191`; tests `test_module_hooks.py` (two `*/hooks.py` searches) and `test_mcp_coverage.py:237` | Step 0.2: search two levels. The pinned hook list in `test_module_hooks.py` must stay the same; it catches this. |
-| 2 | **Data written to the wrong folder.** Files find the repository by counting folders up. One level deeper gives a wrong place and no error: runs and sessions would look lost. | `Path(__file__)...parents[N]` in `backends_registry.py` (2), `config.py`, `config_provider.py`, `data_root.py`, `parallel_parts.py`, `physical_risk/store.py`, `physical_risk/worker.py`, `plugins.py`, `run_store.py`, `secrets_store.py`, `session_store.py`, `tab_modules.py`, `routers/examples.py`, `routers/project_file.py`, `routers/pypsa_earth.py` (2) | Step 0.1: one shared constant for the repository and backend folders |
+| 1 | **Modules silently disappear.** Hook discovery looks only one folder deep. A module moved into a group is not found, and the run goes on without it. | `module_hooks.py:191`; tests `test_module_hooks.py` (two `*/hooks.py` searches) and `test_mcp_coverage.py:237` | Step 0.2, done: discovery finds `<feature>/hooks.py` and `<group>/<feature>/hooks.py`; a `hooks.py` it cannot reach is logged as a warning and listed in `module_hooks.diagnostics()`, which the hook test requires empty. The pinned hook list (`REGISTERED_SURFACE_ANCHOR`) must stay the same; it catches a module that is reached but registers nothing. |
+| 2 | **Data written to the wrong folder.** Files find the repository by counting folders up. One level deeper gives a wrong place and no error: runs and sessions would look lost. | `Path(__file__)...parents[N]` in `backends_registry.py` (2), `config.py`, `config_provider.py`, `data_root.py`, `main.py`, `parallel_parts.py`, `physical_risk/store.py`, `physical_risk/worker.py`, `plugins.py`, `run_store.py`, `secrets_store.py`, `session_store.py`, `tab_modules.py`, `routers/examples.py`, `routers/project_file.py`, `routers/pypsa_earth.py` (2): 18 places | Step 0.1, done: `backend/paths.py` holds `REPO_ROOT` and `BACKEND_DIR`; `test_paths.py` fails if `backend/app` counts parent folders again |
 | 3 | **Tests that stop testing.** 77 test files use `backend.app.main`; at least 7 of them replace parts of it with `setattr`. If the code leaves `main.py` and `main` only re-exports it, the replacement no longer takes effect. | `backend/tests` | Change those tests to the new module in the same step |
 | 4 | Imports by text | `backend.app.main:app` in `run.ps1`, `run.command`, `serve.ps1`, `serve.command`, `.claude/launch.json`, `backends_registry.py:40` and `:322`, `mcp/autostart.py:229` and `:376`. `backend.app.chain.one_period` in `chain/runner.py:329`. `backend.app.pypsa_schema_builder` in `frontend/.../scripts/generate-support-matrix.mjs:114` | `main.py` stays. Change the other two in the step that moves them |
-| 5 | Core rule reads a fixed position in the path | `test_module_hooks.py`: `m.split(".")[2]` would give the group, not the module | Step 0.2 |
+| 5 | Core rule reads a fixed position in the path | `test_module_hooks.py`: `m.split(".")[2]` would give the group, not the module | Step 0.2, done: `_feature_of` gives `group/feature` for a grouped module, so step 2.4 writes the allowlist rows as `modules/carbon_pricing` and so on |
 | 6 | Data files beside the code | `ev_fleet/defaults.json`, `plants/technologies.json`, `p2x/technologies.json`, `physical_risk/libraries/`, `importers/databases/osm/line_types.json`, `importers/databases/wri_gppd/carrier_map.json`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
 | 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | Goes away when the queue leaves `main.py` (step 3.2) |
 | 8 | Code outside the app uses these paths | `example_plugins/ragnarok-region-analyzer` imports `backend.app.run_store`. `docs/plugin.md` names `backend.pypsa.network`, `backend.pypsa.network.serialize` and `main._network_to_model_json`. Plugins a user installed may do the same. | Keep those paths working |
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |
 | 10 | Installed tab modules | `tab_modules.py:46` finds them by counting folders. On the screen, `registry.ts` and `registry.test.ts` pin the tabs | Risk 2, and keep tab ids |
-| 11 | Route order | The first matching route answers. `/api/scenarios/dsl` and `/carbon-schedules` must come before `/api/scenarios/{id}`. The web client must be last. | Keep those routes in one file. Step 0.4 adds a test of the route list |
+| 11 | Route order | The first matching route answers. `/api/scenarios/dsl` and `/carbon-schedules` must come before `/api/scenarios/{id}`. The web client must be last. | Keep those routes in one file. Step 0.4, done: `test_route_list.py` compares the route list (method, address, matching order) and the MCP tool names with `tests/fixtures/route_list.json`, and checks these orders. Note: FastAPI 0.165 keeps included routers nested, so `app.routes` alone does not list the routes; the test uses `fastapi.routing.iter_route_contexts` |
 | 12 | MCP checks read one folder only | `_mcp_reach.py:113` reads `backend/mcp/*.py`. `test_mcp_settings_reach.py:46` reads `server.py` as text. 21 test files import `tools_*` files. | Step 3.5 |
 | 13 | Connector | `connector/server/index.js` starts `python -m backend.mcp` and reads both requirements files. `scripts/connector_manifest.py` and `scripts/gen_mcp_catalogue_doc.py` import `backend.mcp.server`. `test_connector_bundle.py` checks the tool list. | Keep these paths. `backend.mcp` must not import `backend.app` |
 | 14 | Scripts and mago | `scripts/restamp_examples.py` (also imports a router), `backend/scripts/make_examples.py`, `migrate_example_cost_basis.py`, `backend/mago/project_run.py`, `market_sheets.py` | Change in the same step. They are rarely run, so check that each one imports |
@@ -570,7 +570,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 20 | The built web app | `build/` in the repository is what server mode shows | Rebuild once at the end of M4 |
 | 21 | Paths in text | `docs/*.md`, comments, `.claude/agents`, `.codex/agents` | One docs step at the end of each stage |
 
-I found no Python path in the saved data, so old projects should open as before. Step 0.4 should include one test that opens an example project.
+I found no Python path in the saved data, so old projects should open as before. Step 0.4 includes one test that opens the `three_bus` example through the API and validates it.
 
 ## 6. Order of moves
 
@@ -585,10 +585,10 @@ Rules for every step:
 
 | Step | Work | Related tests |
 |---|---|---|
-| 0.1 | One constant for the repository and backend folders, used in the 17 places of risk 2 | `test_run_store.py`, `test_session_store.py`, and those for physical risk, plugins and tab modules |
+| 0.1 | One constant for the repository and backend folders, used in the 18 places of risk 2 | `test_run_store.py`, `test_session_store.py`, and those for physical risk, plugins and tab modules |
 | 0.2 | Hook discovery and its tests accept `<group>/<feature>/hooks.py` as well as `<feature>/hooks.py` | hook and MCP coverage tests |
 | 0.3 | Move `_preserved_config_sheets` out of the router, so the engine imports no route. Delete the 31 shims and correct the tests that use them | those 39 test files |
-| 0.4 | New test: the list of routes (method, address, order) and MCP tool names is unchanged | itself |
+| 0.4 | New test: the list of routes (method, address, order) and MCP tool names is unchanged. The stored list is taken after 0.3: 278 routes (279 before, less the dead `GET /api/backends`) and 259 tools | itself |
 
 ### Stage M2: backend code (routes stay in `routers/`)
 

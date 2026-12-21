@@ -6,7 +6,7 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.pypsa.results.adequacy import (
+from backend.app.adequacy.adequacy import (
     build_adequacy,
     compute_adequacy,
     ensemble_stats,

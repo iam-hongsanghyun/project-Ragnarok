@@ -673,7 +673,7 @@ def test_reduction_keeps_the_full_time_axis_despite_a_run_window() -> None:
 def test_reduction_restores_shape_geometry_with_a_remapped_bus() -> None:
     """PyPSA's clustering drops the `Shape` component; put it back, remapped.
 
-    `shapes` IS a schema component, so `_preserved_config_sheets` excludes it by
+    `shapes` IS a schema component, so `preserved_config_sheets` excludes it by
     design — the geometry needs its own restoration.
     """
     model = _path_model(4)

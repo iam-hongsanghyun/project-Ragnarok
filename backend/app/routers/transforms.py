@@ -41,8 +41,7 @@ from ..importers.databases.openmeteo_renewable.cache import snap
 from ..importers.databases.openmeteo_renewable.fetch import fetch_point
 from ..importers.http import AsyncClientWrapper
 from ...pypsa.network import build_components
-from ...pypsa.network.serialize import network_to_model
-from ...pypsa.pypsa_schema import component_sheets
+from ...pypsa.network.serialize import network_to_model, preserved_config_sheets
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 
@@ -87,46 +86,6 @@ from ..forge_clustering.extras import (  # noqa: E402
     _component_strategies,
     _merge_parallel_links,
 )
-
-
-def _preserved_config_sheets(
-    model: dict[str, list[dict[str, Any]]],
-) -> dict[str, list[dict[str, Any]]]:
-    """Non-PyPSA sheets a reduction must carry over untouched.
-
-    ``network_to_model`` emits only ``snapshots``, ``network`` and schema-known
-    component sheets, so every Ragnarok config sheet (``RAGNAROK_Pathway``,
-    ``RAGNAROK_PathwayPeriods``, ``RAGNAROK_Sampling``, ``RAGNAROK_Rolling``,
-    ``RAGNAROK_Scenarios``, ``RAGNAROK_CustomDSL``,
-    ``RAGNAROK_CarbonSchedules``, …) would vanish from the reduced model — and
-    the frontend applies that model over the session, so the loss is permanent.
-    Dropping them takes a multi-period plan back to single period, discards
-    representative-snapshot weighting and custom-DSL expansion constraints, and
-    replaces the scenario catalogue with a synthetic base case.
-
-``network`` and ``snapshots`` are handled by
-    :func:`_restore_workbook_only_columns` instead — the serialiser always emits
-    both, so a ``setdefault`` here could never take the source version.
-
-    Other component sheets and their ``<component>-<attr>`` time-series are NOT
-    preserved — the reduction owns those. A carried-over config sheet may still
-    reference a component the reduction merged away (e.g. a scenario override on
-    a bus that no longer exists); those references are resolved by name at run
-    time and simply no longer match, which is strictly better than losing the
-    whole configuration.
-    """
-    known = set(component_sheets())
-    out: dict[str, list[dict[str, Any]]] = {}
-    for sheet, rows in model.items():
-        if not isinstance(rows, list) or not rows:
-            continue
-        if sheet in known:
-            continue
-        component, _, attribute = sheet.partition("-")
-        if attribute and component in known:
-            continue
-        out[sheet] = rows
-    return out
 
 
 def _restore_workbook_only_columns(
@@ -190,7 +149,7 @@ def _restore_shapes(
     PyPSA's ``cluster_by_busmap`` drops the ``Shape`` component outright — the
     clustered network comes back with zero shape rows — so the user's region
     geometry, which nothing else in the model can reconstruct, disappeared on every
-    reduction. ``_preserved_config_sheets`` cannot cover it either: ``shapes`` IS a
+    reduction. ``preserved_config_sheets`` (in ``backend.pypsa.network.serialize``) cannot cover it either: ``shapes`` IS a
     schema component, so it is excluded there by design. Rows are copied back
     verbatim with a bus-referencing ``idx`` remapped through the busmap, so it names
     the cluster the bus merged into instead of a bus that no longer exists.
@@ -455,7 +414,7 @@ def cluster_model(
     # custom DSL, carbon schedules) across the network round-trip — the
     # serialiser only knows PyPSA components. `setdefault` so anything the
     # serialiser did produce still wins.
-    for sheet, rows in _preserved_config_sheets(model).items():
+    for sheet, rows in preserved_config_sheets(model).items():
         reduced.setdefault(sheet, rows)
     _restore_shapes(reduced, model, busmap)
     _restore_workbook_only_columns(reduced, model)

@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from backend.paths import REPO_ROOT
 from typing import Any
 
 from .. import limits
@@ -56,8 +57,7 @@ from .libraries import _ENERGY_CLASS_BASE, load_libraries
 
 logger = logging.getLogger(__name__)
 
-# Repo root: backend/app/physical_risk/worker.py -> parents[3].
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 # The worker package's import root (spawn cwd): backend/ contains physical_risk_worker/.
 _WORKER_IMPORT_ROOT = _REPO_ROOT / "backend"
 _WORKER_MODULE = "physical_risk_worker.run_job"

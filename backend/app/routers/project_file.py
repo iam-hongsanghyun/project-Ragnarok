@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
+from backend.paths import REPO_ROOT
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
@@ -28,7 +29,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/project-file", tags=["project-file"])
 
 _MEDIA = "application/vnd.sqlite3"
-_GUIDE = Path(__file__).resolve().parents[3] / "docs" / "project-file.md"
+_GUIDE = REPO_ROOT / "docs" / "project-file.md"
 
 
 def _file_response(path: Path, name: str) -> Response:

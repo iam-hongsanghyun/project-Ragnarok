@@ -51,6 +51,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from backend.paths import BACKEND_DIR
 from types import ModuleType
 from typing import Any, Callable
 from backend.app.data_root import data_root
@@ -64,7 +65,7 @@ logger = logging.getLogger("pypsa_gui.plugins")
 # (no hardcoded path leaks into callers — they always go through this constant).
 BACKEND_PLUGINS_DIR = Path(
     os.environ.get("RAGNAROK_BACKEND_PLUGINS_DIR")
-    or (Path(__file__).resolve().parents[1] / "data" / "plugins")
+    or (BACKEND_DIR / "data" / "plugins")
 )
 
 # Per-plugin SERVER-SIDE scratch dir for uploaded data files (e.g. a dashboard

@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from backend.app.routers import operations_modules as ops
-from backend.pypsa.model_check import check_model
+from backend.app.model_check.checks import check_model
 from backend.pypsa.network import build_network
 from backend.pypsa.network_ops import temporal_cluster
 from backend.pypsa.utils.weightings import set_weightings_from_spacing, spacing_weights

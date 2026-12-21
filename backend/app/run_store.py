@@ -29,6 +29,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from backend.paths import REPO_ROOT
 from typing import Any, Callable, Iterator
 
 import pandas as pd
@@ -40,10 +41,8 @@ from ..pypsa.utils.shedding import is_shedding
 
 logger = logging.getLogger("pypsa_gui.run_store")
 
-# Resolve the runs directory relative to the repository root. ``__file__`` is
-# ``backend/app/run_store.py`` so ``parents[2]`` is the repo root, mirroring
-# the path resolution used by the test conftest and other backend modules.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+# The repository root, from backend.paths (shared by every backend module).
+_REPO_ROOT = REPO_ROOT
 RUNS_DIR = data_root() / "runs"
 
 # A run name is ``{scenario}_{timestamp}`` (e.g. ``이런젠장_2026-06-07T14-30-00``).

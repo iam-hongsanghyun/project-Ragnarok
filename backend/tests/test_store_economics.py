@@ -13,10 +13,10 @@ import numpy as np
 import pypsa
 import pytest
 
-from backend.pypsa.results.company import build_company_breakdown
-from backend.pypsa.results.company_statement import build_company_statement
-from backend.pypsa.results.finance import _crf, build_company_finance
-from backend.pypsa.results.merchant import build_merchant
+from backend.app.company.company import build_company_breakdown
+from backend.app.company.company_statement import build_company_statement
+from backend.app.company.finance import _crf, build_company_finance
+from backend.app.market_studies.merchant import build_merchant
 
 logging.disable(logging.CRITICAL)
 LOAD = [60, 200, 60, 200, 60, 200, 60, 200]

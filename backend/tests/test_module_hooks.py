@@ -4,7 +4,7 @@ Boundary guards (run on every pytest invocation):
 
 * core -> module direction: the two core pipeline files may import only the allowlisted ``backend.app`` packages,
   each row justified; a stale row (no longer imported) also fails;
-* no production code imports a compatibility shim (the shims exist for external code and old tests);
+* no production code imports a compatibility shim, and the engine (``backend/pypsa``) holds none;
 * no module imports the core pipeline root (``backend.pypsa.results`` / ``run_pypsa``);
 * the registered surface is pinned by an anchor hash, so adding or moving a hook is a deliberate edit here;
 * the host boots and solves with zero modules registered, and one module failing to load is reported and skipped.
@@ -77,6 +77,25 @@ def _imported_modules(path: Path) -> set[str]:
     return out
 
 
+#: The groups of the module map (docs/module-map.md): ``backend.app.<group>.<feature>``.
+GROUPS = ("core", "model", "modules", "run", "studies", "risk")
+
+
+def _feature_of(dotted: str) -> str | None:
+    """The ``backend.app`` feature a dotted import names: ``feature`` or ``group/feature`` (None for the package)."""
+    parts = dotted.split(".")
+    if len(parts) < 3:
+        return None
+    if parts[2] in GROUPS and len(parts) >= 4:
+        return f"{parts[2]}/{parts[3]}"
+    return parts[2]
+
+
+def _hooks_files(app_dir: Path) -> list[Path]:
+    """Every ``<feature>/hooks.py`` and ``<group>/<feature>/hooks.py`` under ``app_dir``."""
+    return sorted([*app_dir.glob("*/hooks.py"), *app_dir.glob("*/*/hooks.py")])
+
+
 def _production_files() -> list[Path]:
     return [p for p in (ROOT / "backend").rglob("*.py") if "/tests/" not in p.as_posix() and "__pycache__" not in str(p)]
 
@@ -133,7 +152,9 @@ def test_discovery_loads_every_module_without_a_hardcoded_list() -> None:
     assert mh.diagnostics() == []
     import backend.app as app_pkg
 
-    expected = {p.parent.name for p in Path(app_pkg.__path__[0]).glob("*/hooks.py")}
+    app_dir = Path(app_pkg.__path__[0])
+    expected = {p.parent.relative_to(app_dir).as_posix() for p in _hooks_files(app_dir)}
+    assert {key for key, _ in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
     registered_modules = {h["module"] for hooks in mh.registered().values() for h in hooks}
     # every directory that ships a hooks.py contributed at least one hook (module ids are the declared names)
     assert len(registered_modules) >= len(expected) - 1  # physical_risk registers under "physical-risk"
@@ -161,6 +182,97 @@ def test_a_module_that_fails_to_import_is_reported_and_skipped(tmp_path: Path) -
         app_pkg.__path__.remove(str(tmp_path))
         sys.modules.pop("backend.app.zz_broken_module", None)
         sys.modules.pop("backend.app.zz_broken_module.hooks", None)
+
+
+def _write_package(path: Path, hooks_source: str | None = None) -> None:
+    path.mkdir(parents=True)
+    (path / "__init__.py").write_text("")
+    if hooks_source is not None:
+        (path / "hooks.py").write_text(hooks_source)
+
+
+def _rescan_with(tmp_path: Path) -> None:
+    """Rescan discovery with ``tmp_path`` as an extra ``backend.app`` folder (the caller restores the registry)."""
+    mh._loaded = False  # the real modules are cached in sys.modules; only the temporary ones run
+    mh._diagnostics.clear()
+    mh.load_modules()
+
+
+def _forget(prefix: str) -> None:
+    for name in [m for m in sys.modules if m == prefix or m.startswith(prefix + ".")]:
+        sys.modules.pop(name, None)
+
+
+def test_a_module_inside_a_group_is_discovered_and_its_hooks_run(tmp_path: Path) -> None:
+    import backend.app as app_pkg
+
+    group = tmp_path / "zz_group"
+    _write_package(group)
+    _write_package(
+        group / "zz_feature",
+        "from backend.app import module_hooks as mh\n"
+        "mh.register('study', 'zz-grouped-probe', lambda ctx: {'zzGrouped': 1}, module='zz-grouped',\n"
+        "            payload_keys=('zzGrouped',))\n",
+    )
+    _write_package(tmp_path / "zz_flat", "from backend.app import module_hooks as mh\n"
+                   "mh.register('guard', 'zz-flat-probe', lambda ctx: None, module='zz-flat')\n")
+    app_pkg.__path__.append(str(tmp_path))
+    try:
+        keys = dict(mh.hook_modules())
+        assert keys["zz_group/zz_feature"] == "backend.app.zz_group.zz_feature.hooks"
+        assert keys["zz_flat"] == "backend.app.zz_flat.hooks"
+        assert "zz_group" not in keys  # a group without hooks of its own is not a module
+        with mh.isolated(empty=True):  # only the temporary modules register: the real ones are already imported
+            _rescan_with(tmp_path)
+            assert mh.diagnostics() == []
+            assert "zz-grouped-probe" in {h.hook_id for h in mh.hooks("study")}
+            assert "zz-flat-probe" in {h.hook_id for h in mh.hooks("guard")}
+            assert mh.run_studies(mh.RunContext())["zzGrouped"] == 1
+    finally:
+        app_pkg.__path__.remove(str(tmp_path))
+        _forget("backend.app.zz_group")
+        _forget("backend.app.zz_flat")
+
+
+def test_hooks_that_discovery_cannot_reach_are_reported_not_silently_skipped(tmp_path: Path) -> None:
+    import backend.app as app_pkg
+
+    deep = tmp_path / "zz_deep" / "group" / "feature"
+    _write_package(tmp_path / "zz_deep")
+    _write_package(tmp_path / "zz_deep" / "group")
+    _write_package(deep, "raise RuntimeError('a module three folders deep must not be imported')\n")
+    no_init = tmp_path / "zz_noinit" / "feature"
+    no_init.mkdir(parents=True)  # a group folder without __init__.py: not a package, so not importable
+    (no_init / "__init__.py").write_text("")
+    (no_init / "hooks.py").write_text("raise RuntimeError('not importable')\n")
+    app_pkg.__path__.append(str(tmp_path))
+    try:
+        with mh.isolated(empty=False):
+            _rescan_with(tmp_path)
+            reported = {d["module"]: d["error"] for d in mh.diagnostics()}
+            assert "zz_deep/group/feature/hooks.py" in reported
+            assert "zz_noinit/feature/hooks.py" in reported
+            assert all("not found by discovery" in reported[k] for k in reported if k.startswith("zz_"))
+            mh._diagnostics.clear()
+    finally:
+        app_pkg.__path__.remove(str(tmp_path))
+        _forget("backend.app.zz_deep")
+        _forget("backend.app.zz_noinit")
+
+
+@pytest.mark.parametrize(
+    ("dotted", "feature"),
+    [
+        ("backend.app.carbon_pricing", "carbon_pricing"),
+        ("backend.app.carbon_pricing.objective", "carbon_pricing"),
+        ("backend.app.modules.carbon_pricing", "modules/carbon_pricing"),
+        ("backend.app.modules.carbon_pricing.objective.term", "modules/carbon_pricing"),
+        ("backend.app.core.hooks", "core/hooks"),
+        ("backend.app", None),
+    ],
+)
+def test_the_core_rule_reads_the_feature_at_either_depth(dotted: str, feature: str | None) -> None:
+    assert _feature_of(dotted) == feature
 
 
 # ── the host runs with zero modules ──────────────────────────────────────────
@@ -204,10 +316,8 @@ def test_a_module_that_contributes_a_study_appears_in_the_payload_through_discov
 
 @pytest.mark.parametrize("core_file", CORE_FILES)
 def test_core_imports_only_allowlisted_modules_and_no_row_is_stale(core_file: str) -> None:
-    imported = {
-        ".".join(m.split(".")[:3]) for m in _imported_modules(ROOT / core_file) if m.startswith("backend.app.")
-    }
-    imported = {m.split(".")[2] for m in imported if len(m.split(".")) >= 3}
+    imported = {_feature_of(m) for m in _imported_modules(ROOT / core_file) if m.startswith("backend.app.")}
+    imported.discard(None)
     allowed = set(CORE_TO_MODULE_ALLOWLIST[core_file])
     assert imported <= allowed, f"{core_file} imports module(s) not on the allowlist: {sorted(imported - allowed)}"
     assert allowed <= imported, f"stale allowlist row(s) for {core_file}: {sorted(allowed - imported)}"
@@ -222,8 +332,7 @@ def test_the_core_pipeline_names_no_module_result_key() -> None:
 
 
 def test_no_production_code_imports_a_compatibility_shim() -> None:
-    shims = _shim_modules()
-    assert shims, "the S7 moves leave documented shims"
+    shims = _shim_modules()  # may be empty: step 0.3 of the module map deleted the old engine shims
     offenders = []
     for p in _production_files():
         if "Compatibility shim" in p.read_text(encoding="utf-8")[:300]:
@@ -234,9 +343,14 @@ def test_no_production_code_imports_a_compatibility_shim() -> None:
     assert not offenders, f"import the real module, not the shim: {offenders}"
 
 
+def test_the_engine_holds_no_compatibility_shim() -> None:
+    engine = {m for m in _shim_modules() if m.startswith("backend.pypsa.")}
+    assert not engine, f"module map step 0.3 deleted the engine shims; import the real module instead of adding {sorted(engine)}"
+
+
 def test_no_module_imports_the_core_pipeline_root() -> None:
     offenders = []
-    for hooks_file in (ROOT / "backend/app").glob("*/hooks.py"):
+    for hooks_file in _hooks_files(ROOT / "backend/app"):
         for p in hooks_file.parent.rglob("*.py"):
             for m in _imported_modules(p):
                 if m == "backend.pypsa.results" or m.startswith("backend.pypsa.results.run_pypsa"):

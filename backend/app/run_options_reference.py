@@ -68,8 +68,8 @@ def register_options(entries: list[RunOption]) -> None:
 
 _SCENARIO: list[RunOption] = [
     RunOption("scenario.carbonPrice", "number", "Flat carbon price, handled by the carbon-pricing module: PyPSA gets price x carriers.co2_emissions / efficiency x output as an extra term of the OBJECTIVE (marginal_cost is left as the workbook states it, so n.statistics.opex is the fuel cost and the carbon cost is that term). Ignored per snapshot when options.carbonPriceSchedule has a row for that snapshot's year.", 0, "currency/tCO2", reader="backend/app/carbon_pricing (config_from_run, extra_functionality)", required=True),
-    RunOption("scenario.discountRate", "number", "The project discount rate: used by the finance outputs (NPV/IRR) and written into the workbook by Forge -> Fill discount rate. It no longer converts any cost at run time: PyPSA annuitises each overnight_cost row with the row's own discount_rate.", 0.05, "fraction/year (0.05 = 5%)", reader="backend/pypsa/results/finance.py; Forge fill_discount_rate"),
-    RunOption("scenario.constraints[]", "object[]", "Standard constraint table rows; only rows with enabled=true are applied (a missing 'enabled' means off). Fields below.", [], reader="backend/pypsa/network/custom_constraints.py (apply_custom_constraints)"),
+    RunOption("scenario.discountRate", "number", "The project discount rate: used by the finance outputs (NPV/IRR) and written into the workbook by Forge -> Fill discount rate. It no longer converts any cost at run time: PyPSA annuitises each overnight_cost row with the row's own discount_rate.", 0.05, "fraction/year (0.05 = 5%)", reader="backend/app/company/finance.py; Forge fill_discount_rate"),
+    RunOption("scenario.constraints[]", "object[]", "Standard constraint table rows; only rows with enabled=true are applied (a missing 'enabled' means off). Fields below.", [], reader="backend/app/constraints/custom_constraints.py (apply_custom_constraints)"),
     RunOption("scenario.constraints[].enabled", "boolean", "Apply this row.", False, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].metric", "string", "Which constraint (see 'metrics' in the reference for units and whether a carrier is needed).", None, allowed=sorted(["co2_cap", "max_load_shed", "carrier_max_gen", "carrier_min_gen", "carrier_max_share", "carrier_min_share", "carrier_max_cf", "carrier_min_cf", "carrier_max_cap", "carrier_min_cap", "carrier_max_cap_share", "carrier_min_cap_share"]), reader="custom_constraints.py"),
     RunOption("scenario.constraints[].carrier", "string", "Generator carrier the constraint binds to; EXACT, case-sensitive match against generators.carrier (not the carriers sheet). Required for carrier_* metrics. An enabled row whose carrier no generator uses REFUSES the run.", "", reader="custom_constraints.py; pre-run guard backend/app/run_guards.py"),
@@ -77,12 +77,12 @@ _SCENARIO: list[RunOption] = [
     RunOption("scenario.constraints[].label", "string", "Display label used in solver notes.", None, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].id", "string", "Row id (UI only).", None, source="ui", reader="not read by the solver"),
     RunOption("scenario.constraints[].unit", "string", "Display unit (UI only).", None, source="ui", reader="not read by the solver"),
-    RunOption("scenario.constraintSpecs[]", "object[]", "Structured custom constraints (the compiled form of the text DSL). When this key is PRESENT (even []) it is used and the text DSL / DSL sheet is not. One spec = lhs terms, sense, rhs terms.", None, reader="backend/pypsa/network/constraint_dsl.py (apply_constraint_specs)"),
+    RunOption("scenario.constraintSpecs[]", "object[]", "Structured custom constraints (the compiled form of the text DSL). When this key is PRESENT (even []) it is used and the text DSL / DSL sheet is not. One spec = lhs terms, sense, rhs terms.", None, reader="backend/app/constraints/constraint_dsl.py (apply_constraint_specs)"),
     RunOption("scenario.constraintSpecs[].id", "string", "Spec text/label (shown in solver notes).", None, reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].sense", "string", "Comparator.", None, allowed=["<=", ">=", "=="], reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].lhs[]", "object[]", "Left-hand terms. Fields: coef (number), kind (gen|cap|cf|emissions|load_shed|const), carrier (legacy single selector), column + values[] (generator column in the set; column omitted with values = the carrier column).", None, reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].rhs[]", "object[]", "Right-hand terms, same shape as lhs[].", None, reader="constraint_dsl.py"),
-    RunOption("scenario.customDsl", "string", "Constraint DSL as text, one line per constraint, '#' comments (e.g. 'gen(coal) <= 1000', 'cap(solar & wind) >= 500'). Used when constraintSpecs is absent. If BOTH are absent the model's RAGNAROK_CustomDSL sheet text is used (precedence: constraintSpecs > customDsl > sheet). Lines that do not parse REFUSE the run.", None, reader="backend/pypsa/network/constraint_dsl.py (apply_dsl_constraints); precedence in backend/app/run_guards.py", source="api"),
+    RunOption("scenario.customDsl", "string", "Constraint DSL as text, one line per constraint, '#' comments (e.g. 'gen(coal) <= 1000', 'cap(solar & wind) >= 500'). Used when constraintSpecs is absent. If BOTH are absent the model's RAGNAROK_CustomDSL sheet text is used (precedence: constraintSpecs > customDsl > sheet). Lines that do not parse REFUSE the run.", None, reader="backend/app/constraints/constraint_dsl.py (apply_dsl_constraints); precedence in backend/app/run_guards.py", source="api"),
     RunOption("scenario.label", "string", "Fallback run label for the queue card when options.runLabel/scenarioLabel are absent.", None, source="api", reader="backend/app/main.py (_queue_label)"),
 ]
 
@@ -98,7 +98,7 @@ _SCALARS: list[RunOption] = [
     RunOption("options.enableLoadShedding", "boolean", "Call PyPSA's n.optimize.add_load_shedding: one generator per bus (\"<bus> load shedding\", carrier LoadShedding) at loadSheddingCost, sized by the system peak of static and time-series loads, so an infeasible-by-capacity model solves instead of failing.", False, reader="backend/pypsa/network/load_shedding.py"),
     RunOption("options.adequacyReadout", "boolean", "The default resource-adequacy readout every run carries (renewable ensemble vs load: LOLE / EENS, payload key `adequacy`). false skips it - a study whose scope excludes formal adequacy indices, or one that only needs the dispatch, then neither computes nor stores them. The opt-in Monte Carlo studies (outageMcConfig, elccConfig, ...) are separate and stay off unless enabled.", True, reader="backend/app/adequacy/hooks.py"),
     RunOption("options.loadSheddingCost", "number", "Value of lost load for the shedding generators.", 1000, "currency/MWh", reader="backend/pypsa/network/load_shedding.py"),
-    RunOption("options.ownerColumn", "string", "Name of the generators/storage column holding the owner/company tag, used by company, merchant, bid-strategy, PPA and asset-swap analyses.", "owner", reader=_RESULTS + ", backend/pypsa/results/company.py"),
+    RunOption("options.ownerColumn", "string", "Name of the generators/storage column holding the owner/company tag, used by company, merchant, bid-strategy, PPA and asset-swap analyses.", "owner", reader=_RESULTS + ", backend/app/company/company.py"),
     RunOption("options.carbonPriceSchedule[]", "object[]", "Year -> carbon price curve; overrides scenario.carbonPrice per snapshot (each snapshot takes its year's row; see backend/app/carbon_pricing/config.py for the year-resolution rule). Fields: year, price.", [], reader="backend/app/carbon_pricing/config.py"),
     RunOption("options.carbonPriceSchedule[].year", "integer", "Calendar year the price starts to apply.", None, "year", reader="carbon_pricing/config.py"),
     RunOption("options.carbonPriceSchedule[].price", "number", "Carbon price in that year.", None, "currency/tCO2", reader="carbon_pricing/config.py"),
@@ -126,26 +126,26 @@ _BLOCK_INFO: dict[str, tuple[str, str]] = {
     "pathwayConfig": ("Multi-year investment pathway (PyPSA investment periods): capacity is optimised across periods, each weighted. Needs a 'period' column on every snapshots row (snapshotMappingMode explicit_period_column) and enabled=true.", "backend/pypsa/pathway.py (parse_pathway_config), network/validators.py"),
     "rollingConfig": ("Rolling-horizon dispatch: PyPSA solves overlapping windows in sequence, carrying storage state, dispatch and commitment across them. Window and overlap are given in HOURS and converted with the weights the run uses. Cyclic storage is refused (visible step: POST /api/model/make-noncyclic).", "backend/pypsa/rolling.py"),
     "samplingConfig": ("Sampled snapshot blocks ('test run'): solve a reduced, re-weighted snapshot set that represents the full window.", "backend/pypsa/sampling.py"),
-    "stochasticConfig": ("Two-stage stochastic planning: shared investment, per-scenario dispatch under weighted uncertainty overrides. Cannot be combined with custom constraints or reserve.", "backend/pypsa/stochastic.py"),
+    "stochasticConfig": ("Two-stage stochastic planning: shared investment, per-scenario dispatch under weighted uncertainty overrides. Cannot be combined with custom constraints or reserve.", "backend/app/stochastic/scenarios.py"),
     "securityConstrainedConfig": ("SCLOPF - security-constrained optimal power flow (N-1 line outages inside the solve).", _RESULTS),
-    "reserveConfig": ("Operating-reserve co-optimisation: units keep headroom; a reserve price is reported next to the energy price. Not with stochastic.", "backend/pypsa/network/reserves.py"),
-    "outageMcConfig": ("Thermal forced-outage Monte Carlo: distribution of LOLE / EUE over synthetic years.", "backend/pypsa/results/outage_mc.py"),
-    "correlatedSamplingConfig": ("Correlated multi-driver Monte Carlo: one weather stress factor moves demand up and renewables/inflow down together.", "backend/pypsa/results/correlated_sampling.py"),
+    "reserveConfig": ("Operating-reserve co-optimisation: units keep headroom; a reserve price is reported next to the energy price. Not with stochastic.", "backend/app/reserves/reserves.py"),
+    "outageMcConfig": ("Thermal forced-outage Monte Carlo: distribution of LOLE / EUE over synthetic years.", "backend/app/adequacy/outage_mc.py"),
+    "correlatedSamplingConfig": ("Correlated multi-driver Monte Carlo: one weather stress factor moves demand up and renewables/inflow down together.", "backend/app/adequacy/correlated_sampling.py"),
     "rampConfig": ("Default ramp rate (fraction of p_nom per hour) for generators without their own, written into RAGNAROK_TimeUnits terms and converted for the run's weights; PyPSA's native ramp constraint enforces it (also under rolling horizon and stochastic).", "backend/pypsa/network/time_units.py (ramp_config_rows)"),
-    "elccConfig": ("Effective load-carrying capability (capacity credit) of wind/solar/storage via outage-inclusive LOLE.", "backend/pypsa/results/elcc.py"),
-    "convergenceConfig": ("Convergence-controlled outage sampling: draw batches until the target metric's standard error is below tolerance; optional maintenance placement.", "backend/pypsa/results/convergence.py"),
-    "lmpDecompositionConfig": ("Split each bus's LMP into energy + congestion and report congestion rent. Post-process, does not change the solve.", "backend/pypsa/results/lmp_decomposition.py"),
+    "elccConfig": ("Effective load-carrying capability (capacity credit) of wind/solar/storage via outage-inclusive LOLE.", "backend/app/adequacy/elcc.py"),
+    "convergenceConfig": ("Convergence-controlled outage sampling: draw batches until the target metric's standard error is below tolerance; optional maintenance placement.", "backend/app/adequacy/convergence.py"),
+    "lmpDecompositionConfig": ("Split each bus's LMP into energy + congestion and report congestion rent. Post-process, does not change the solve.", "backend/app/market_studies/lmp_decomposition.py"),
     "powerFlowConfig": ("Power-flow study mode: solve network physics (lpf / pf) instead of an LP.", "backend/pypsa/results/power_flow.py"),
     "marketSimConfig": ("Rule-based merit-order market clearing on one zone (not an optimisation).", "backend/pypsa/results/market.py, strategic.py"),
     "contingencyConfig": ("N-1 contingency study: branch loading under each single outage.", "backend/pypsa/results/contingency.py"),
     "mgaConfig": ("Modelling-to-generate-alternatives: map the near-optimal capacity space around the cost optimum.", "backend/pypsa/results/mga.py"),
-    "merchantConfig": ("Merchant / price-taker analysis: one owner's profit against a price signal.", "backend/pypsa/results/merchant.py"),
-    "bidStrategyConfig": ("Bid-strategy simulator (fixed markup) and optimal-bid sweep for one owner.", "backend/pypsa/results/bid_strategy.py, optimal_bid.py"),
-    "assetSwapConfig": ("Asset-swap / repowering what-if: retire matched generators, add a replacement, compare before/after.", "backend/pypsa/results/asset_swap.py"),
-    "essConfig": ("ESS business case: sweep battery sizes against arbitrage on the run's prices; NPV / IRR / payback per size.", "backend/pypsa/results/ess.py"),
-    "ppaConfig": ("PPA contract valuation: fixed-price CfD vs the run's LMP, both sides.", "backend/pypsa/results/ppa.py"),
+    "merchantConfig": ("Merchant / price-taker analysis: one owner's profit against a price signal.", "backend/app/market_studies/merchant.py"),
+    "bidStrategyConfig": ("Bid-strategy simulator (fixed markup) and optimal-bid sweep for one owner.", "backend/app/market_studies/bid_strategy.py, optimal_bid.py"),
+    "assetSwapConfig": ("Asset-swap / repowering what-if: retire matched generators, add a replacement, compare before/after.", "backend/app/company/asset_swap.py"),
+    "essConfig": ("ESS business case: sweep battery sizes against arbitrage on the run's prices; NPV / IRR / payback per size.", "backend/app/company/ess.py"),
+    "ppaConfig": ("PPA contract valuation: fixed-price CfD vs the run's LMP, both sides.", "backend/app/market_studies/ppa.py"),
     "demandResponseConfig": ("Demand response: shiftable load (energy conserved) and optional price-elastic demand. The visible step POST /api/demand-response/apply writes the dr_* rows into the workbook and the run builds them; a workbook without those rows is rewired at build time (legacy, said in the notes).", "backend/app/demand_response"),
-    "financeConfig": ("Optional debt assumptions for the company-finance DSCR. gearing 0 = all equity.", "backend/pypsa/results/finance.py"),
+    "financeConfig": ("Optional debt assumptions for the company-finance DSCR. gearing 0 = all equity.", "backend/app/company/finance.py"),
 }
 
 _N = "number"
@@ -370,7 +370,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
 
 #: Fields the backend accepts that the browser never sends (aliases, API-only extras).
 _API_ONLY: list[RunOption] = [
-    RunOption("options.assetSwapConfig.removeCarrier", "string", "Legacy single-carrier spelling of removeFilters (kept as an alias).", None, source="alias", reader="backend/pypsa/results/asset_swap.py"),
+    RunOption("options.assetSwapConfig.removeCarrier", "string", "Legacy single-carrier spelling of removeFilters (kept as an alias).", None, source="alias", reader="backend/app/company/asset_swap.py"),
     RunOption("options.merchantConfig.ownerColumn", "string", "Legacy home of ownerColumn for scenarios saved before options.ownerColumn existed.", None, source="alias", reader=_RESULTS),
     RunOption("options.outageMcConfig.forRateUplift", "object", "Filled in by the backend from physicalRiskUplift at submit time; do not send.", None, source="api", reader="backend/app/physical_risk_uplift.py"),
 ]
