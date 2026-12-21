@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from .. import startup_status
+from ..core.server import startup_status
 from ..config_provider import load_bundle, reset_cache
 
 

@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from .core.engines import BackendError, get_backend
-from .log_capture import (
+from .core.server.log_capture import (
     clear_buffer as _log_clear,
     get_snapshot as _log_snapshot,
     install as _install_log_capture,
@@ -849,7 +849,7 @@ async def _queue_pump() -> None:
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 
 from contextlib import asynccontextmanager  # noqa: E402
-from . import startup_status  # noqa: E402
+from .core.server import startup_status  # noqa: E402
 
 
 @asynccontextmanager
@@ -863,7 +863,7 @@ async def _lifespan(_app: "FastAPI"):
     """
     _load_queue_from_disk()
     # Announce this backend so a browser on another one can find it (Settings -> Sessions).
-    from . import backends_registry as _backends_registry
+    from .core.server import running_backends as _backends_registry
 
     _backends_registry.register_self()
     task = asyncio.ensure_future(startup_status.warm())

@@ -122,7 +122,7 @@ def test_sessions_route() -> None:
 
 
 def test_own_port_reads_uvicorn_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app import backends_registry as br
+    from backend.app.core.server import running_backends as br
 
     monkeypatch.delenv("RAGNAROK_PORT", raising=False)
     assert br.own_port(["uvicorn", "backend.app.main:app", "--port", "52185"]) == 52185
@@ -136,7 +136,7 @@ def test_registry_keeps_live_backends_and_drops_dead_ones(tmp_path, monkeypatch:
     import json
     import os
 
-    from backend.app import backends_registry as br
+    from backend.app.core.server import running_backends as br
 
     monkeypatch.setenv("RAGNAROK_REGISTRY_DIR", str(tmp_path / "reg"))
     monkeypatch.setenv("RAGNAROK_PORT", "8123")
@@ -152,7 +152,7 @@ def test_registry_keeps_live_backends_and_drops_dead_ones(tmp_path, monkeypatch:
 
 
 def test_resolve_folder_rejects_what_cannot_be_a_working_folder(tmp_path) -> None:
-    from backend.app import backends_registry as br
+    from backend.app.core.server import running_backends as br
 
     assert br.resolve_folder(str(tmp_path / "new")) == (tmp_path / "new").resolve()
     for bad in ("", "relative/path", str(tmp_path / "missing" / "deeper")):
@@ -165,7 +165,7 @@ def test_resolve_folder_rejects_what_cannot_be_a_working_folder(tmp_path) -> Non
 
 def test_default_folder_is_written_to_and_removed_from_the_env_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend import env_file
-    from backend.app import backends_registry as br
+    from backend.app.core.server import running_backends as br
 
     env = tmp_path / ".env"
     env.write_text("RAGNAROK_QUEUE_CONCURRENCY=2\nRAGNAROK_DATA_DIR=/old\n")
@@ -181,7 +181,7 @@ def test_stop_backend_refuses_one_ragnarok_did_not_start(tmp_path, monkeypatch: 
     import json
     import os
 
-    from backend.app import backends_registry as br
+    from backend.app.core.server import running_backends as br
 
     monkeypatch.setenv("RAGNAROK_REGISTRY_DIR", str(tmp_path / "reg"))
     (tmp_path / "reg").mkdir()
@@ -195,7 +195,7 @@ def test_stop_backend_refuses_one_ragnarok_did_not_start(tmp_path, monkeypatch: 
 def test_pick_folder_returns_the_chosen_folder_or_none(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     import subprocess
 
-    from backend.app import backends_registry as br
+    from backend.app.core.server import running_backends as br
 
     monkeypatch.setattr(br.sys, "platform", "darwin")
     seen: list[list[str]] = []

@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from .config_provider import BUILD_STEPS, load_bundle
+from ...config_provider import BUILD_STEPS, load_bundle
 
 
 # ── State ────────────────────────────────────────────────────────────────────
