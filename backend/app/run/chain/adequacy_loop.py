@@ -48,7 +48,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.studies.adequacy.adequacy import (
     StorageFleet,
     compute_adequacy,

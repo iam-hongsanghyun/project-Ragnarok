@@ -11,7 +11,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import main, module_hooks
+from backend.app import main
+from backend.app.core.hook_registry import module_hooks
 from backend.app.core.session import model_store, session_store
 from backend.app.run.store import run_store
 from backend.app.run.progress import solve_progress

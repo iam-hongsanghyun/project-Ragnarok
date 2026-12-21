@@ -21,7 +21,7 @@ from fastapi import HTTPException
 
 from backend.app.modules import carbon_pricing as cp
 from backend.app.modules import fuel_costs as fc
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.fuel_costs import hooks as fc_hooks
 from backend.pypsa.network import build_network
 

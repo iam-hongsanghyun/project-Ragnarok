@@ -37,7 +37,7 @@ backend/app/
     journal/              history of edits, diff and undo
     events/               live messages to open screens, and who made a change
     settings/             saved app settings, run settings, limits, config files, data folder, secrets
-    hooks/                the hook registry: how a feature plugs into a run
+    hook_registry/        the hook registry: how a feature plugs into a run
     engines/              choice of solve engine (PyPSA, mago)
     server/               health, start-up status, log, other backends on this machine
     extensions/           plugins and installed tab modules
@@ -160,7 +160,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `model_derive.py` | Cuts a working model from the master | `model/master/derive.py` |
 | `model_store.py` | Chooses the session store | `core/session/` |
 | `models.py` | Request shapes: run and export payload | `core/session/payloads.py` |
-| `module_hooks.py` | Hook registry and discovery | `core/hooks/` |
+| `module_hooks.py` | Hook registry and discovery | `core/hook_registry/`: a package called `core/hooks` would be read by discovery as the hooks of a module `core` |
 | `p2x/` | Power-to-X | `model/p2x/` |
 | `parallel_parts.py` | Solves parts of one run side by side | `run/progress/` |
 | `physical_risk/` | Climate risk | `risk/physical_risk/` |

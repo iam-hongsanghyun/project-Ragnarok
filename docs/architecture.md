@@ -760,7 +760,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
     identified by carrier (`utils/shedding.py`, legacy names still read).
 * **Everything else PyPSA lacks is a module behind the hook registry (step 7)**: `run_pypsa` is build, optimise, store. Operating reserves, custom constraints and the DSL,
   RFNBO and co-firing matching, stochastic overrides and collapse, demand response, the market studies (simulation, merchant, bidding, PPA, LMP split), the company views, the adequacy
-  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<module>/` and plug in through `backend/app/module_hooks.py`: a declared constraint
+  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<module>/` and plug in through `backend/app/core/hook_registry/module_hooks.py`: a declared constraint
   contribution, a build step, or a study that reads the solved network. The core imports no module by name and the host runs with zero modules. The hook kinds, the module list and
   the guards that keep the boundary are in `docs/backend.md` §5.14 (one home for the contract).
 * Workbook schema version: the model sheet `RAGNAROK_Schema` (`ragnarok_schema_version`). Schema 1 (implicit)

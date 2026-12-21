@@ -10,7 +10,7 @@ import pytest
 
 from backend.app.core.events import events_bus
 from backend.app.core.session import model_store
-from backend.app import module_hooks
+from backend.app.core.hook_registry import module_hooks
 from backend.app.run.chain import definition, stages, templates
 from backend.pypsa import rolling
 from backend.tests.test_chain_paths import SCENARIO, _model

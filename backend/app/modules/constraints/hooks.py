@@ -1,10 +1,10 @@
-"""Constraints module hooks (see :mod:`backend.app.module_hooks`)."""
+"""Constraints module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.pypsa.chain import periods
 from backend.pypsa.utils.shedding import shedding_names
 

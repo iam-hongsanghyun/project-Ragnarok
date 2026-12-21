@@ -38,7 +38,7 @@ from fastapi import HTTPException
 from backend.app.core.settings import app_state
 from backend.app.run.store import run_store
 from backend.app.run.progress import parallel_parts, estimate as run_estimate, solve_progress
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.chain import periods

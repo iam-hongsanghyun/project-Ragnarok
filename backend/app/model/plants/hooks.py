@@ -1,4 +1,4 @@
-"""Plants module hooks (see :mod:`backend.app.module_hooks`): co-firing blend-share limits, hot / warm / cold start costs, hydro cascades."""
+"""Plants module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`): co-firing blend-share limits, hot / warm / cold start costs, hydro cascades."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 MODULE = "plants"
 

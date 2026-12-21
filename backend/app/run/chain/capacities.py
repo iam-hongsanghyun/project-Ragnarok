@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.pypsa.chain.periods import NOMINAL
 from backend.pypsa.results.expansion import build_expansion_results
 from backend.pypsa.results.pathway_periods import is_pathway

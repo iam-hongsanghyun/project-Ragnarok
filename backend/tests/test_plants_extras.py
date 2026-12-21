@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
 from backend.app.model.workbook import fragment_merge
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.model.plants import catalog, registry
 from backend.app.model.plants import partload as pl
 from backend.app.model.plants import startcosts as sc

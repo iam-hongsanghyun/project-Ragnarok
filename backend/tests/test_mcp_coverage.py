@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.run.options import reference as ref
 from backend.app.main import app
 from backend.mcp import server, tools_studies

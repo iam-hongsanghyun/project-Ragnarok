@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.constraints import hooks as chooks
 from backend.app.modules.constraints import native_routing
 from backend.app.modules.emissions.accounting import carrier_emission_factors

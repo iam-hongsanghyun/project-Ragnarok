@@ -265,7 +265,7 @@ def _budget_network() -> pypsa.Network:
 
 
 def _contribution(n: pypsa.Network) -> Callable[[Any, Any], None]:
-    from backend.app import module_hooks as mh
+    from backend.app.core.hook_registry import module_hooks as mh
     from backend.app.modules.constraints import period_budgets
 
     contribute = period_budgets.prepare(mh.RunContext(model=_model(ROWS), scenario={}, notes=[], network=n))

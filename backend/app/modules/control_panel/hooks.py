@@ -1,4 +1,4 @@
-"""Control-panel module hooks (see :mod:`backend.app.module_hooks`).
+"""Control-panel module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`).
 
 * ``submit`` - apply the switched-off rules to the run's model snapshot. The rules come from ``options.controlSwitches``
   when the submitter states them, else from the project's app state (which rides in the snapshot as its
@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.core.settings import app_state
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 from . import APPLIED_KEY, OPTION_KEY, STATE_KEY, apply_rules, describe, parse_rules
 

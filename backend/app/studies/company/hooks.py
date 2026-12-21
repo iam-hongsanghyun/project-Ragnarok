@@ -1,4 +1,4 @@
-"""Company module hooks (see :mod:`backend.app.module_hooks`)."""
+"""Company module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 from typing import Any
@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.core.settings import limits
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 MODULE = "company"
 _MODES = "rolling horizon, stochastic, security-constrained, sampled-block, power-flow, or contingency modes."

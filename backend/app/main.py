@@ -34,7 +34,7 @@ from .core.server.log_capture import (
 )
 from .core.session.payloads import ExportProjectPayload, RunPayload
 from .core.session import model_store
-from . import module_hooks
+from .core.hook_registry import module_hooks
 from .run.store import run_store
 from .run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from ..pypsa.network import validate_model
@@ -1296,7 +1296,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
         sc_defaults, opt_defaults = run_settings.payload_defaults(model_store.get_app_state(payload.sessionId))
         data["scenario"] = {**sc_defaults, **(data.get("scenario") or {})}
         data["options"] = {**opt_defaults, **(data.get("options") or {})}
-    # Module submit hooks (backend/app/module_hooks.py, kind "submit"), in declared order: the scenario cell
+    # Module submit hooks (backend/app/core/hook_registry/module_hooks.py, kind "submit"), in declared order: the scenario cell
     # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
     # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.

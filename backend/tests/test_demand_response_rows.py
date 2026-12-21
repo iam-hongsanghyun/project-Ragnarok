@@ -18,7 +18,7 @@ import pytest
 
 from backend.app.modules import carbon_pricing as cp
 from backend.app.modules import demand_response as dr
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.carbon_pricing import term as cp_term
 from backend.app.modules.emissions import carrier_emission_factors
 from backend.app.routers import operations_modules as ops

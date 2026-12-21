@@ -907,7 +907,7 @@ and its workbook is migrated in memory. Delete both compat paths together with t
 
 The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module package `backend/app/<module>/` that either hands PyPSA a *declared*
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
-`backend/app/module_hooks.py`; the core discovers those files by scanning `backend/app` (a subpackage with a `hooks` submodule is a module) and never imports a
+`backend/app/core/hook_registry/module_hooks.py`; the core discovers those files by scanning `backend/app` (a subpackage with a `hooks` submodule is a module) and never imports a
 module by name. A module that fails to import is skipped and listed in `module_hooks.diagnostics()`; with **zero** modules a run still builds, solves and stores
 (no constraints, no study blocks; `test_module_hooks.py`).
 
