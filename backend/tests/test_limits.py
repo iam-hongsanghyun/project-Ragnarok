@@ -302,7 +302,7 @@ def test_procurement_bootstrap_has_no_cap(client: TestClient) -> None:
 
 
 def test_statistics_times_and_the_header_names_the_session(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     meta = run_store.store_run(_model(), {"discountRate": 0.07}, {}, _solve({}))

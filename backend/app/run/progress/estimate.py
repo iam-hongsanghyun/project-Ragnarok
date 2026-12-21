@@ -13,7 +13,7 @@ import math
 from statistics import median
 from typing import Any
 
-from ... import run_store
+from ..store import run_store
 
 logger = logging.getLogger("pypsa_gui.progress")
 

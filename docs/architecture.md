@@ -600,7 +600,7 @@ rather than the live editable model.
 ### 7.9 Run history
 
 History is stored on the server. Every successful solve is written to the run store
-(`backend/app/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
+(`backend/app/run/store/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
 GUI loads an entry's analytics on demand (`GET /api/runs/{name}/analytics`). It renames
 and deletes entries with `POST /api/runs/{name}/rename` and `DELETE /api/runs/{name}`.
 

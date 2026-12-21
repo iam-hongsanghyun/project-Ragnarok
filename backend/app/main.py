@@ -33,7 +33,8 @@ from .log_capture import (
     install as _install_log_capture,
 )
 from .models import ExportProjectPayload, RunPayload
-from . import model_store, module_hooks, run_store
+from . import model_store, module_hooks
+from .run.store import run_store
 from .run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json

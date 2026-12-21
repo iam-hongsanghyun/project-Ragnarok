@@ -1203,7 +1203,7 @@ in each series row.
 
 The frontend uses `outputs` as the `assetDetails` cache for per-asset drilldown
 and export-project. The solve pipeline itself keeps no state between runs; the
-completed bundle is persisted by the run store (`app/run_store.py`) for
+completed bundle is persisted by the run store (`app/run/store/run_store.py`) for
 History / "View result".
 
 ---

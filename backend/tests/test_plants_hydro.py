@@ -13,7 +13,8 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from numpy.testing import assert_allclose
 
-from backend.app import main, run_store, session_store
+from backend.app import main, session_store
+from backend.app.run.store import run_store
 from backend.app.model.plants import catalog, registry
 from backend.app.model.plants.results import plant_results
 from backend.mcp import server, tools_plants

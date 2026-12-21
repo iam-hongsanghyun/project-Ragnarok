@@ -14,7 +14,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import model_store, module_hooks, run_store, session_store
+from backend.app import model_store, module_hooks, session_store
+from backend.app.run.store import run_store
 from backend.app.run.chain import settings, stages
 from backend.app.main import RunPayload, _resolve_payload_model, app
 from backend.app.model.plants.hydro import WATER_BUS_UNIT

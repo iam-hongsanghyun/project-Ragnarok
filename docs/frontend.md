@@ -332,7 +332,7 @@ A scenario batch posts one `POST /api/queue` per scenario, each with its own `ru
 ### 2.11 Stored-Run (History) Handlers
 
 The server is the single source of truth for run history: every successful solve is stored
-(`backend/app/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
+(`backend/app/run/store/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
 browser keeps no history array of its own.
 
 | Handler | Signature | Effect |

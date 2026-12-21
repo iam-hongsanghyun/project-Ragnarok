@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from backend.app.run.progress import estimate as run_estimate
-from backend.app import run_store
+from backend.app.run.store import run_store
 
 MODEL = {
     "buses": [{"name": f"b{i}"} for i in range(10)],

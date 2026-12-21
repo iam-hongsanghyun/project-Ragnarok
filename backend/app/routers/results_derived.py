@@ -27,7 +27,7 @@ from fastapi import APIRouter, HTTPException, Query
 from .. import limits
 from ..studies.results import derived as rd
 from ..studies.results import collection as run_collection
-from .. import run_store
+from ..run.store import run_store
 
 router = APIRouter(tags=["results-derived"])
 

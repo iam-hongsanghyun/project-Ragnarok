@@ -30,7 +30,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import run_store
+from backend.app.run.store import run_store
 from backend.pypsa.chain import paths, periods
 
 from . import figures, pathway, runner, stages

@@ -221,7 +221,7 @@ def test_complete_standalone_xlsx_embeds_the_bundle() -> None:
     without the embedded bundle it was always rebuilt lossily from the sheets.
     A PARTIAL export must NOT embed it, or the deselected parts come back.
     """
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     bundle = _sample_bundle()
     full = pw.bundle_to_workbook(bundle, include_meta=True, include_model=True,

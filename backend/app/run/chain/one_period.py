@@ -5,7 +5,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from backend.app import main, run_store
+from backend.app import main
+from backend.app.run.store import run_store
 from backend.app.run.progress import parallel_parts
 from backend.app.run.chain import runner
 

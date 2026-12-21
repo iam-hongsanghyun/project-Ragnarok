@@ -26,7 +26,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .. import limits, model_store, run_store
+from .. import limits, model_store
+from ..run.store import run_store
 from ..data_root import data_root
 from ..run.options.reference import RunOption, register_options
 from ...pypsa import network_ops

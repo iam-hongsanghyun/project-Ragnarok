@@ -530,7 +530,7 @@ def test_a_stamped_run_is_not_migrated_and_a_new_run_is_stamped(tmp_path: Path, 
     n, notes = build_stored_network(model, SCENARIO, {"buildVersion": 2})
     assert float(n.generators.at["w", "capital_cost"]) == 3000.0
 
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     meta = run_store.store_run(_gen_model(), SCENARIO, {}, {"summary": []})
@@ -599,7 +599,8 @@ def test_p2x_and_plant_results_read_pypsas_fom_unscaled() -> None:
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from fastapi.testclient import TestClient
 
-    from backend.app import main, run_store, session_store
+    from backend.app import main, session_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -625,7 +626,7 @@ def test_import_project_load_migrates_an_old_project_at_its_own_rate(client) -> 
 
 
 def test_promoting_an_old_stored_run_migrates_it_at_the_runs_discount_rate(client) -> None:
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     model = {"buses": [{"name": "b"}], "generators": [{"name": "g", "bus": "b", "p_nom_extendable": True, "capital_cost": 42.0}]}
     meta = run_store.store_run(model, {"discountRate": 0.06}, {}, {"summary": []}, origin="xlsx_import")

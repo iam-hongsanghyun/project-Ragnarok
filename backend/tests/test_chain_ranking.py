@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app import run_store
+from backend.app.run.store import run_store
 from backend.app.run.chain import outages as chain_outages
 from backend.app.run.chain import ranking, report, settings
 from backend.pypsa.chain import outages

@@ -31,7 +31,7 @@ import pypsa
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import run_store
+from backend.app.run.store import run_store
 from backend.app.main import app
 from backend.app.routers import results_derived as rd_router
 from backend.pypsa.network import build_network

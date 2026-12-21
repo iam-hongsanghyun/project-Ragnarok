@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app import run_store
+from backend.app.run.store import run_store
 from backend.app.run.chain import adequacy_loop, definition, report, settings
 from backend.tests.test_chain_invest import START, _sized
 from backend.tests.test_chain_paths import _model
