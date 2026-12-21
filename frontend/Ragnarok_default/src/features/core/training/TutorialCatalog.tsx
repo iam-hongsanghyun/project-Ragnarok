@@ -5,9 +5,9 @@
  * and how far through it you already are. Selecting a card starts the runner.
  */
 import React from 'react';
-import { Tutorial, TutorialProgress } from 'lib/training/types';
-import { tutorialsByLevel } from 'lib/training/catalog';
-import { percentComplete } from 'lib/training/progress';
+import { Tutorial, TutorialProgress } from 'features/core/training/logic/types';
+import { tutorialsByLevel } from 'features/core/training/logic/catalog';
+import { percentComplete } from 'features/core/training/logic/progress';
 
 interface Props {
   tutorials: Tutorial[];

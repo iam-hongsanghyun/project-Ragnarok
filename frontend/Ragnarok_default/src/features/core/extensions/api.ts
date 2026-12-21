@@ -13,7 +13,7 @@
  */
 import { API_BASE } from 'lib/constants';
 import type { ModuleConfigSchema } from 'lib/types';
-import { DEFAULT_SESSION_ID, SESSION_HEADER, type SessionMeta } from './session';
+import { DEFAULT_SESSION_ID, SESSION_HEADER, type SessionMeta } from 'lib/api/session';
 
 export type BackendHook = 'transform' | 'contribute' | 'analyze';
 

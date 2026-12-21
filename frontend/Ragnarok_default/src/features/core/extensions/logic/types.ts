@@ -1,5 +1,5 @@
 /**
- * Plugin type definitions — split from `features/plugins/frontendPlugins.ts`
+ * Plugin type definitions — split from `features/core/extensions/frontendPlugins.ts`
  * so lib code (runtime, manifest helpers) can reference the shape without
  * pulling in the React hook that manages plugin install state.
  */

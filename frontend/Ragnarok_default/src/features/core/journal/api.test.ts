@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, jest } from '@jest/globals';
-import { fetchJournal, revertJournal, undoJournalEntry } from './journal';
+import { fetchJournal, revertJournal, undoJournalEntry } from './api';
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });

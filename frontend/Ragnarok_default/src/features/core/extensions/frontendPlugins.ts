@@ -12,9 +12,9 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { unzipSync, strFromU8 } from 'fflate';
-import type { InstalledPlugin } from 'lib/plugins/types';
+import type { InstalledPlugin } from 'features/core/extensions/logic/types';
 
-export type { InstalledPlugin } from 'lib/plugins/types';
+export type { InstalledPlugin } from 'features/core/extensions/logic/types';
 
 const STORE_KEY = 'ragnarok:fe-plugins:installed';
 const CONFIG_KEY = 'ragnarok:fe-plugins:configs';

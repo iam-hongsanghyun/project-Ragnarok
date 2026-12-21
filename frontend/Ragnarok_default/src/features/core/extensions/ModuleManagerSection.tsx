@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ModuleConfigField, ModuleConfigTableColumn, ModuleConfigVisibleWhen, ModuleDescriptor, ModuleHostInventory, PluginFileValue, WorkbookModel } from 'lib/types';
-import { optionsFromRows, resolveOptionsFrom, ResolvedOption } from 'lib/plugins/options';
+import { optionsFromRows, resolveOptionsFrom, ResolvedOption } from 'features/core/extensions/logic/options';
 import { usePluginOptionsResolver } from 'shared/hooks/pluginOptionsContext';
 import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 import { SearchableSelect } from 'shared/components/SearchableSelect';

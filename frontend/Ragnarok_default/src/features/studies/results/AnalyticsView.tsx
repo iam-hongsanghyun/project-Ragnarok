@@ -29,7 +29,7 @@ import { ValidationPane } from 'features/model/model_check/ValidationPane';
 import { AnalyticsPane, EmptyAnalytics } from './AnalyticsPane';
 import { ComparisonPane } from './ComparisonPane';
 import { AnalyticsSubnav } from './AnalyticsSubnav';
-import { LogPane } from 'features/log/LogPane';
+import { LogPane } from 'features/core/server/LogPane';
 import { ViewPaneHeader } from 'shared/components/primitives';
 
 interface ValidationResult {

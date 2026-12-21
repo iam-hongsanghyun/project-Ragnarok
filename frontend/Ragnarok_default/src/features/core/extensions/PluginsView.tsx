@@ -11,15 +11,15 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { WorkbookModel } from 'lib/types';
-import { FrontendPluginHost, peekPackageKind } from '../features/plugins/frontendPlugins';
-import { PluginDetail } from '../features/plugins/PluginDetail';
-import { BackendPluginDetail } from '../features/plugins/BackendPluginDetail';
+import { FrontendPluginHost, peekPackageKind } from './frontendPlugins';
+import { PluginDetail } from './PluginDetail';
+import { BackendPluginDetail } from './BackendPluginDetail';
 import { useServerChange } from 'shared/hooks/useServerChange';
-import { BackendPluginManifest, installBackendPlugin, listBackendPlugins, uninstallBackendPlugin } from 'lib/api/plugins';
+import { BackendPluginManifest, installBackendPlugin, listBackendPlugins, uninstallBackendPlugin } from 'features/core/extensions/api';
 import type { SessionMeta } from 'lib/api/session';
-import { useToast } from '../shared/components/Toast';
+import { useToast } from 'shared/components/Toast';
 import { ResizablePanels } from 'shell/ResizablePanels';
-import { LeftRail } from '../shared/components/primitives';
+import { LeftRail } from 'shared/components/primitives';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 
 interface Props {

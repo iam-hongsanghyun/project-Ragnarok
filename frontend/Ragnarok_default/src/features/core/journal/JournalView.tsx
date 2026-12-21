@@ -16,9 +16,9 @@ import {
   fetchJournalDiff,
   revertJournal,
   undoJournalEntry,
-} from 'lib/api/journal';
+} from 'features/core/journal/api';
 import { formatRelTime } from 'lib/utils/formatRelTime';
-import { useToast } from '../shared/components/Toast';
+import { useToast } from 'shared/components/Toast';
 
 const PAGE = 50;
 

@@ -21,10 +21,10 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { FrontendPluginHost, InstalledPlugin } from './frontendPlugins';
-import { loadPluginModule, pluginCapabilities } from 'lib/plugins/runtime';
-import { isPluginChartSpec } from 'lib/plugins/chartSpec';
+import { loadPluginModule, pluginCapabilities } from 'features/core/extensions/logic/runtime';
+import { isPluginChartSpec } from 'features/core/extensions/logic/chartSpec';
 import { PluginPanel } from './PluginPanel';
-import { useToast } from '../../shared/components/Toast';
+import { useToast } from 'shared/components/Toast';
 
 export interface PluginDetailProps {
   host: FrontendPluginHost;

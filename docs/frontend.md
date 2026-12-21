@@ -651,7 +651,7 @@ in-browser derivation.
 
 ### 4.5 PluginsView
 
-**File:** `views/PluginsView.tsx`
+**File:** `features/core/extensions/PluginsView.tsx`
 
 Two-column layout (via `ResizablePanels`, initial sizes `[22, 78]`): a left
 rail for install and plugin selection, and a `PluginDetail` main area. The
@@ -864,7 +864,7 @@ matrix scrolls sideways (`.cmp-scroll`) with each column at least 220 px wide.
 
 ### 5.4 Plugin Host: frontendPlugins and the runtime
 
-**Files:** `features/plugins/frontendPlugins.ts`, `lib/plugins/runtime.ts`
+**Files:** `features/core/extensions/frontendPlugins.ts`, `features/core/extensions/logic/runtime.ts`
 
 #### `useFrontendPlugins() -> FrontendPluginHost`
 
@@ -904,7 +904,7 @@ immediately.
 | `manifest` | `Record<string, unknown>` | Full parsed `module.json` |
 | `files` | `Record<string, string>` | Text files from the package keyed by relative path |
 
-#### `lib/plugins/runtime.ts`
+#### `features/core/extensions/logic/runtime.ts`
 
 Provides the in-browser CommonJS evaluator for plugin entry files.
 
@@ -937,7 +937,7 @@ interface PluginModule {
 
 ### 5.5 PluginDetail
 
-**File:** `features/plugins/PluginDetail.tsx`
+**File:** `features/core/extensions/PluginDetail.tsx`
 
 Detail pane for one installed plugin. Renders config fields, run actions, and
 analyze output.
@@ -974,7 +974,7 @@ plugin servers; this component is advisory only.
 
 ### 5.6 PluginPanel
 
-**File:** `features/plugins/PluginPanel.tsx`
+**File:** `features/core/extensions/PluginPanel.tsx`
 
 Panel area for one or more plugins with a manifest config schema. Renders
 Description / Input / Output inner tabs.
@@ -1004,13 +1004,13 @@ and `PluginDetail`.
 
 ### 5.6b BackendPluginDetail
 
-**Files:** `features/plugins/BackendPluginDetail.tsx`, `lib/api/plugins.ts`
+**Files:** `features/core/extensions/BackendPluginDetail.tsx`, `features/core/extensions/api.ts`
 
 Detail pane for one **backend** (server-side) plugin — the counterpart of
 `PluginDetail` for plugins installed into the Ragnarok backend (see
 [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)). It renders the
 same `PluginPanel` config GUI from the manifest's `config` schema, but every
-hook runs on the server via `lib/api/plugins.ts`:
+hook runs on the server via `features/core/extensions/api.ts`:
 
 - A `transform`/`contribute` action POSTs to `/api/plugins/{plugin_id}/transform` (or `/contribute`); the
   backend writes the result into the session and the parent rehydrates the

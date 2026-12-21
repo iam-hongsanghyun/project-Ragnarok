@@ -6,8 +6,8 @@
  * model it starts from.
  */
 import React, { useState } from 'react';
-import { StepStartOptions, TutorialStartChoice } from 'lib/training/types';
-import { useDialog } from '../../shared/components/Dialog';
+import { StepStartOptions, TutorialStartChoice } from 'features/core/training/logic/types';
+import { useDialog } from 'shared/components/Dialog';
 
 export interface ModelSummary {
   filename: string;

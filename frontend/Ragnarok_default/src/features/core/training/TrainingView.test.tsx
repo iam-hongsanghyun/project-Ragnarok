@@ -9,11 +9,11 @@
 import React, { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { TrainingView } from './TrainingView';
-import { button, click, mount, type Mounted } from '../shared/testing/dom';
-import { usePersistedState } from '../shared/hooks/usePersistedState';
-import { TUTORIALS, modulesWithSteps, resumeTarget } from 'lib/training/catalog';
-import { emptyProgress } from 'lib/training/progress';
-import type { TutorialProgress } from 'lib/training/types';
+import { button, click, mount, type Mounted } from 'shared/testing/dom';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import { TUTORIALS, modulesWithSteps, resumeTarget } from 'features/core/training/logic/catalog';
+import { emptyProgress } from 'features/core/training/logic/progress';
+import type { TutorialProgress } from 'features/core/training/logic/types';
 
 const course = TUTORIALS[0];
 const modules = modulesWithSteps(course);

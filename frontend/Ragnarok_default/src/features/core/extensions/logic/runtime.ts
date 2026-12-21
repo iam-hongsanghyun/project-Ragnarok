@@ -19,7 +19,7 @@
  * it never calls the Ragnarok backend.
  */
 import { GridRow, WorkbookModel } from 'lib/types';
-import type { InstalledPlugin } from 'lib/plugins/types';
+import type { InstalledPlugin } from 'features/core/extensions/logic/types';
 
 export interface PluginContribution {
   sheets?: Record<string, GridRow[]>;

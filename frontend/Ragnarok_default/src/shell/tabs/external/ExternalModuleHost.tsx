@@ -2,7 +2,7 @@
  * External tab-module host — mounts a module's entry into the workspace.
  *
  * The entry file is evaluated as CommonJS (same trusted-local-code stance as
- * `lib/plugins/runtime.ts`) and its `mount(el, ctx)` renders the tab. The
+ * `features/core/extensions/logic/runtime.ts`) and its `mount(el, ctx)` renders the tab. The
  * module owns everything inside `el`; Ragnarok owns everything outside it. A
  * throwing module renders an error card instead of taking the app down.
  */

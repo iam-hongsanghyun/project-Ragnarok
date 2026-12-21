@@ -1,4 +1,4 @@
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
 import {
   ModuleConfigField,
@@ -11,8 +11,8 @@ import {
 } from 'lib/types';
 import { ConfigFieldRow } from 'features/core/extensions/ModuleManagerSection';
 import { PluginChart } from './PluginChart';
-import { isPluginChartSpec } from 'lib/plugins/chartSpec';
-import { splitOutputLayout } from 'lib/plugins/layout';
+import { isPluginChartSpec } from 'features/core/extensions/logic/chartSpec';
+import { splitOutputLayout } from 'features/core/extensions/logic/layout';
 
 type PluginInnerTab = 'description' | 'input' | 'output';
 

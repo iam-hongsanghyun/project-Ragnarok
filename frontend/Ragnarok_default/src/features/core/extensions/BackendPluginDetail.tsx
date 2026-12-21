@@ -32,18 +32,18 @@ import {
   runBackendAction,
   runBackendHook,
   uploadPluginFile,
-} from 'lib/api/plugins';
+} from 'features/core/extensions/api';
 import { fetchReportRuns } from 'features/studies/reporting/api';
 import type { ReportRunOption } from 'features/studies/reporting/logic/types';
 import type { SessionMeta } from 'lib/api/session';
-import type { PluginOptionsResolver } from 'lib/plugins/options';
-import { PluginOptionsContext } from '../../shared/hooks/pluginOptionsContext';
-import { useDebouncedValue } from '../../shared/hooks/useDebouncedValue';
-import { usePersistedState } from '../../shared/hooks/usePersistedState';
+import type { PluginOptionsResolver } from 'features/core/extensions/logic/options';
+import { PluginOptionsContext } from 'shared/hooks/pluginOptionsContext';
+import { useDebouncedValue } from 'shared/hooks/useDebouncedValue';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { inferPluginUi } from './PluginDetail';
 import { PluginPanel } from './PluginPanel';
-import { SearchableSelect } from '../../shared/components/SearchableSelect';
-import { useToast } from '../../shared/components/Toast';
+import { SearchableSelect } from 'shared/components/SearchableSelect';
+import { useToast } from 'shared/components/Toast';
 
 interface Props {
   manifest: BackendPluginManifest;

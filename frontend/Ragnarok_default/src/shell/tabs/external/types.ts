@@ -21,7 +21,7 @@
  * working model (`GET {apiBase}/api/session/...`), submit runs
  * (`POST {apiBase}/api/queue`) and read analytics (`GET {apiBase}/api/runs/...`).
  *
- * Plugins (`lib/plugins/`, the Plugins tab) are the SMALL extension system —
+ * Plugins (`features/core/extensions/logic/`, the Plugins tab) are the SMALL extension system —
  * panels and hooks. The two vocabularies stay disjoint: different manifest
  * name (tabmodule.json vs module.json), different stores, different tabs.
  */

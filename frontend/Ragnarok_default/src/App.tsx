@@ -107,10 +107,10 @@ import { PypsaIoDialog } from 'features/model/pypsa_io/PypsaIoDialog';
 import { EXPORT_ENDPOINT, type PypsaExportKind } from 'features/model/pypsa_io/api';
 import type { DeriveReport } from 'features/model/master/api';
 import { SettingsView } from './views/SettingsView';
-import { PluginsView } from './views/PluginsView';
+import { PluginsView } from 'features/core/extensions/PluginsView';
 import { ModelView } from 'features/model/workbook/ModelView';
 import { HistoryView } from 'features/run/store/HistoryView';
-import { JournalView } from './views/JournalView';
+import { JournalView } from 'features/core/journal/JournalView';
 import { QueueView } from 'features/run/queue/QueueView';
 import { ViewPaneHeader } from './shared/components/primitives';
 import { BuildView } from 'features/model/workbook/build/BuildView';
@@ -127,26 +127,26 @@ import { ControlPanelView } from 'features/modules/control_panel/ControlPanelVie
 import { ChainView } from 'features/run/chain/ChainView';
 import { CompositeEditModal } from 'features/model/plants/CompositeEditModal';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
-import { TrainingView } from './views/TrainingView';
-import { SpotlightOverlay } from './features/training/SpotlightOverlay';
-import { TourHost } from './features/tour/TourHost';
-import { hasNetwork } from './features/tour/engine';
-import { TourButton } from './features/tour/TourButton';
-import type { Spotlight, TutorialProgress } from 'lib/training/types';
-import { findTutorial, positionInModule, resumeTarget } from 'lib/training/catalog';
+import { TrainingView } from 'features/core/training/TrainingView';
+import { SpotlightOverlay } from 'features/core/training/SpotlightOverlay';
+import { TourHost } from 'features/core/training/tour/TourHost';
+import { hasNetwork } from 'features/core/training/tour/engine';
+import { TourButton } from 'features/core/training/tour/TourButton';
+import type { Spotlight, TutorialProgress } from 'features/core/training/logic/types';
+import { findTutorial, positionInModule, resumeTarget } from 'features/core/training/logic/catalog';
 import {
   clearGuideStop,
   emptyProgress,
   guideStopFor,
   resolveCurrentStepId,
   setGuideStop,
-} from 'lib/training/progress';
+} from 'features/core/training/logic/progress';
 import { ActivityBar } from 'shell/ActivityBar';
 import { isTabModule, parseEnabledModules, TAB_MODULES } from 'shell/tabs/registry';
 import { useExternalModules } from 'shell/tabs/external/useExternalModules';
 import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
 import { useModelIssues, sessionSeriesIssues } from 'features/model/model_check/useModelIssues';
-import { useFrontendPlugins, STORAGE_ERROR_EVENT } from './features/plugins/frontendPlugins';
+import { useFrontendPlugins, STORAGE_ERROR_EVENT } from 'features/core/extensions/frontendPlugins';
 import { ToastProvider, useToast } from './shared/components/Toast';
 import { DialogProvider, useDialog } from './shared/components/Dialog';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';
@@ -4836,7 +4836,7 @@ function AppInner() {
         />
       )}
 
-      {/* Guided tour: offers itself on first run, driven by features/tour/steps.ts. */}
+      {/* Guided tour: offers itself on first run, driven by features/core/training/tour/steps.ts. */}
       <TourHost
         ctx={{
           tab, hasModel: hasNetwork(model), runDialogOpen,

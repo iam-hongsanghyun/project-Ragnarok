@@ -3,7 +3,7 @@ import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip } from
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';
 import { LatLngBoundsExpression, divIcon } from 'leaflet';
 import { PluginChartSpec } from 'lib/types';
-import { chartSpecToMapEdges, chartSpecToMapNodes, MapNodePoint } from 'lib/plugins/chartSpec';
+import { chartSpecToMapEdges, chartSpecToMapNodes, MapNodePoint } from 'features/core/extensions/logic/chartSpec';
 import { carrierColor } from 'lib/utils/helpers';
 import { FitToBounds } from 'shared/map/FitToBounds';
 import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';

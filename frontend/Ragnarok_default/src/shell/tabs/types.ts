@@ -4,7 +4,7 @@
  * A MODULE is a built-in Ragnarok tab that is not required for the core
  * modelling loop (edit workbook → run → read results) and can therefore be
  * switched off per workspace from Settings → Modules. A module is NOT a
- * plugin: plugins (`features/plugins/`, the Plugins tab) are third-party
+ * plugin: plugins (`features/core/extensions/`, the Plugins tab) are third-party
  * extensions loaded at runtime; modules are first-party code compiled into
  * the app and merely toggled. Keep the two vocabularies disjoint.
  *
