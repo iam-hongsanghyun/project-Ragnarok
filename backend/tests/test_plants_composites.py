@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from backend.app import fragment_merge
+from backend.app.model.workbook import fragment_merge
 from backend.app.plants import catalog, registry
 from backend.app.plants.catalog import COMPOSITES_SHEET
 

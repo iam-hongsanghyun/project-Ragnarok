@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app import fragment_merge
+from backend.app.model.workbook import fragment_merge
 from backend.app.p2x import chains
 from backend.app.p2x import technologies as tech
 from backend.app.p2x import rfnbo as rf

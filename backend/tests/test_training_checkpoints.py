@@ -2214,7 +2214,7 @@ def test_module_18_start_grid_prices_every_hour_at_gas() -> None:
 
 def test_module_18_the_plant_picker_builds_the_chain_the_checkpoint_holds() -> None:
     """Step 3: P2X chain, solver-sized, tank, 30 MW offtake, solar and wind designated: what Apply merges."""
-    from backend.app import fragment_merge
+    from backend.app.model.workbook import fragment_merge
     from backend.app.plants import catalog
 
     start = _m18_model("training_m18_start")
@@ -2412,7 +2412,7 @@ def _m19_start() -> dict:
 
 @functools.lru_cache(maxsize=None)
 def _m19_model_json(step: str, pipeline_mw: float = 50.0, min_down_h: float | None = None) -> str:
-    from backend.app import fragment_merge
+    from backend.app.model.workbook import fragment_merge
     from backend.app.plants import catalog, registry
 
     if step == "ccgt":

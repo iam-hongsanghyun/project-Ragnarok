@@ -5,7 +5,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app import fragment_merge
+from backend.app.model.workbook import fragment_merge
 from backend.app.p2x.chains import build_chain
 
 Model = dict[str, list[dict[str, Any]]]

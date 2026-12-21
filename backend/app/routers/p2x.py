@@ -21,7 +21,8 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.app.p2x import rfnbo
-from .. import fragment_merge, model_store, run_store
+from ..model.workbook import fragment_merge
+from .. import model_store, run_store
 from ..p2x import chains, config_store, technologies
 from ..p2x import results as p2x_results
 from ..run_options_reference import RunOption, register_options

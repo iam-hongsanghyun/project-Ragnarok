@@ -25,7 +25,7 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from .. import fragment_merge
+from ..model.workbook import fragment_merge
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]

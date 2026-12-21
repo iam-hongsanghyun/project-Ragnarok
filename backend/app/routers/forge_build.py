@@ -3,7 +3,7 @@
 ``/api/forge/snap``, ``/api/forge/adjust``, ``/api/forge/adjust/revert``,
 ``/api/build/conversions``, ``/api/build/conversion`` and
 ``/api/session/merge-fragment`` wrap the pure modules
-:mod:`backend.app.model.forge.helpers` and :mod:`backend.app.fragment_merge`, so the
+:mod:`backend.app.model.forge.helpers` and :mod:`backend.app.model.workbook.fragment_merge`, so the
 GUI and the MCP server run the same code. Each endpoint takes its data from the
 body when given (``rows`` / ``model``) and otherwise from the session, and
 mutates the session only when ``apply`` is true.
@@ -17,7 +17,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ..model.forge import helpers as fh
-from .. import fragment_merge, model_store
+from ..model.workbook import fragment_merge
+from .. import model_store
 
 router = APIRouter(tags=["forge-build"])
 

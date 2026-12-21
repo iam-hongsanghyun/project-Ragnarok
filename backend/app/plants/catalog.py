@@ -361,7 +361,7 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
 
     Returns:
         ``{plantId, type, label, fragment, registry, summary, warnings, spec, technologies}`` (``technologies`` = the technology-data keys the build read: ``plants`` and ``p2x``); ``fragment`` merges through
-        :func:`backend.app.fragment_merge.merge_fragment` and already contains the registry row.
+        :func:`backend.app.model.workbook.fragment_merge.merge_fragment` and already contains the registry row.
 
     Raises:
         PlantError: unknown type, bad bus, name clash, invalid numbers.
@@ -535,7 +535,7 @@ def sheet_patches(model: dict[str, list[dict[str, Any]]]) -> dict[str, dict[str,
 
 def _combine(model_fragments: list[dict[str, Any]]) -> dict[str, Any]:
     """One fragment from several (rows merged by name, like the fragment merge does)."""
-    from .. import fragment_merge
+    from ..model.workbook import fragment_merge
 
     acc: dict[str, list[dict[str, Any]]] = {}
     for frag in model_fragments:
@@ -598,7 +598,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
     """
     import re
 
-    from .. import fragment_merge
+    from ..model.workbook import fragment_merge
 
     _refuse_unplaceable(type_id)
     if not buses or len(set(buses)) != len(buses):
