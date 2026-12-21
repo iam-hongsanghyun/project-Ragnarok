@@ -17,11 +17,11 @@ from __future__ import annotations
 import json
 import os
 import re
-from pathlib import Path
+from backend.paths import REPO_ROOT
 
 _SERVER_SECRET_PREFIX = "RAGNAROK_SECRET_"
 SECRET_NAME_RE = re.compile(r"^[a-z0-9_]{1,64}$")
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 SECRETS_PATH = _REPO_ROOT / "backend" / "data" / "secrets.json"
 
 

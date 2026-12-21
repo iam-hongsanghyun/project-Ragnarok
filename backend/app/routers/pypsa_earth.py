@@ -34,6 +34,7 @@ import subprocess
 import uuid
 from collections import deque
 from pathlib import Path
+from backend.paths import REPO_ROOT
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -88,13 +89,13 @@ def _save_override(dir_str: str) -> None:
 def _auto_dir() -> Path | None:
     """The default in-project location the setup script installs into
     (``<repo>/pypsa-earth``) — auto-detected so no configure step is needed."""
-    return _valid_workflow_dir(str(Path(__file__).resolve().parents[3] / "pypsa-earth"))
+    return _valid_workflow_dir(str(REPO_ROOT / "pypsa-earth"))
 
 
 def _suggested_dirs() -> list[str]:
     """Valid pypsa-earth checkouts found in common locations, offered as
     one-click choices when nothing is configured yet."""
-    root = Path(__file__).resolve().parents[3]
+    root = REPO_ROOT
     home = Path.home()
     candidates = [
         root / "pypsa-earth", root.parent / "pypsa-earth",

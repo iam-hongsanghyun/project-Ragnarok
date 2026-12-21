@@ -27,6 +27,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from backend.paths import BACKEND_DIR, REPO_ROOT
 from typing import Any
 
 import httpx
@@ -259,7 +260,7 @@ def discover() -> list[dict[str, Any]]:
 
 # ── working folders: open one (a backend on it), stop one, the default for the next start ──────────────────
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _START_TIMEOUT_S = 60.0
 
 
@@ -371,7 +372,7 @@ def default_folder() -> dict[str, Any]:
     saved = ""
     if ENV_FILE.is_file():
         saved = parse_env_text(ENV_FILE.read_text(encoding="utf-8")).get("RAGNAROK_DATA_DIR", "")
-    return {"default": saved or str(Path(__file__).resolve().parents[1] / "data"), "savedInEnvFile": bool(saved),
+    return {"default": saved or str(BACKEND_DIR / "data"), "savedInEnvFile": bool(saved),
             "current": str(data_root()), "envFile": str(ENV_FILE)}
 
 

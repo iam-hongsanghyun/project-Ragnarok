@@ -18,6 +18,7 @@ from typing import Any
 
 import tempfile
 from pathlib import Path
+from backend.paths import REPO_ROOT
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -201,7 +202,7 @@ def _solve_worker(
 # the user explicitly deletes them.
 
 _queue_logger = logging.getLogger("pypsa_gui.queue")
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = REPO_ROOT
 _QUEUE_DIR = data_root() / "queue"
 _QUEUE_PAYLOAD = "payload.json"
 _QUEUE_META = "meta.json"

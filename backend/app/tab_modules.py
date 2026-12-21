@@ -32,6 +32,7 @@ import os
 import re
 import shutil
 from pathlib import Path
+from backend.paths import BACKEND_DIR
 from typing import Any
 
 logger = logging.getLogger("pypsa_gui.tab_modules")
@@ -43,7 +44,7 @@ _STATE_FILE = ".state.json"
 # runtime content), overridable so a deployment can mount modules anywhere.
 TAB_MODULES_DIR = Path(
     os.environ.get("RAGNAROK_TAB_MODULES_DIR")
-    or (Path(__file__).resolve().parents[1] / "data" / "modules")
+    or (BACKEND_DIR / "data" / "modules")
 )
 
 # Ids that a third-party module may never take: they would shadow a core tab or

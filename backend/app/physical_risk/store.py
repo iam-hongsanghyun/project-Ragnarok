@@ -54,6 +54,7 @@ import threading
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from backend.paths import REPO_ROOT
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -64,8 +65,7 @@ from backend.app.data_root import data_root
 
 logger = logging.getLogger(__name__)
 
-# ``__file__`` is backend/app/physical_risk/store.py -> parents[3] is the repo root.
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+_REPO_ROOT = REPO_ROOT
 
 
 def _default_data_dir() -> Path:

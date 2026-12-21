@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import shutil
-from pathlib import Path
+from backend.paths import BACKEND_DIR
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api/examples", tags=["examples"])
 # derived from the runtime data dir: RAGNAROK_DATA_DIR relocates session/ and
 # runs/ (a hosted or shared data dir), and the examples ship with the code, not
 # with the user's data — deriving it from SESSION_DIR hid them all.
-EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "data" / "examples"
+EXAMPLES_DIR = BACKEND_DIR / "data" / "examples"
 # `_kv` key holding {label, description, order} inside each example's project.db.
 EXAMPLE_KV_KEY = "example"
 

@@ -38,6 +38,7 @@ import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from backend.paths import REPO_ROOT
 from typing import Any
 
 import pandas as pd
@@ -48,9 +49,8 @@ from backend.app.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.session_store")
 
-# ``__file__`` is ``backend/app/session_store.py`` → ``parents[2]`` is the repo
-# root, mirroring run_store.RUNS_DIR.
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+# The repository root, from backend.paths (shared by every backend module).
+_REPO_ROOT = REPO_ROOT
 SESSION_DIR = data_root() / "session"
 
 # session_id is used as a directory name — guard against path traversal exactly

@@ -26,6 +26,7 @@ import importlib.metadata
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from backend.paths import BACKEND_DIR
 from typing import Any, Callable
 
 ProgressCallback = Callable[[str, str], None]
@@ -37,12 +38,11 @@ ProgressCallback = Callable[[str, str], None]
 def _backend_config_dir() -> Path:
     """``backend/data/config/`` resolved from this file's location.
 
-    ``backend/app/config_provider.py`` → ``app`` → ``backend`` → ``data/config``,
-    so ``parents[1]`` is the backend root. Hosts only the configs that
+    ``backend.paths.BACKEND_DIR`` / ``data/config``. Hosts only the configs that
     aren't derivable from the installed ``pypsa`` package — currently
     just ``network_import_policy.json`` (curated rule table).
     """
-    return Path(__file__).resolve().parents[1] / "data" / "config"
+    return BACKEND_DIR / "data" / "config"
 
 
 def _network_import_policy_path() -> Path:

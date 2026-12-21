@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from backend.app.data_root import data_root
 
-# backend/data/cache/openmeteo — parents[4] is the backend/ root.
+# backend/data/cache/openmeteo (or the working folder's cache), from data_root().
 _DEFAULT_DIR = data_root() / "cache" / "openmeteo"
 
 # Coordinate snap grid (degrees). 0.1° ≈ 11 km; ERA5 is ~0.25° native.
