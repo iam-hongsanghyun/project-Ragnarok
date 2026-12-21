@@ -25,7 +25,7 @@ import httpx
 import pytest
 
 from backend.app import module_hooks as mh
-from backend.app import run_options_reference as ref
+from backend.app.run.options import reference as ref
 from backend.app.main import app
 from backend.mcp import server, tools_studies
 from backend.mcp.client import Config, RagnarokClient

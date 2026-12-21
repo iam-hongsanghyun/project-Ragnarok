@@ -541,7 +541,7 @@ def test_a_stamped_run_is_not_migrated_and_a_new_run_is_stamped(tmp_path: Path, 
 
 
 def test_run_options_reference_no_longer_documents_skip_capex_annuitisation() -> None:
-    from backend.app import run_options_reference as ref
+    from backend.app.run.options import reference as ref
 
     assert "options.skipCapexAnnuitisation" not in ref.documented_paths()
     assert "options.buildVersion" in ref.documented_paths()

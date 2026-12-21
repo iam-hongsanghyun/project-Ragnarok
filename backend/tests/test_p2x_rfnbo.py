@@ -14,7 +14,7 @@ import pytest
 from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
-from backend.app.run_options_reference import documented_paths
+from backend.app.run.options.reference import documented_paths
 from backend.app.model.p2x import rfnbo as rf
 from backend.pypsa.results import run_pypsa
 

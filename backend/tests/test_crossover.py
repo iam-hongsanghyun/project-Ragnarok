@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from backend.app import main as _app  # noqa: F401 - importing the app registers every router's run options
 from backend.app import run_settings as rs
-from backend.app.run_options_reference import all_entries
+from backend.app.run.options.reference import all_entries
 from backend.pypsa.optimise_options import (
     crossover_note,
     merge_solver_options,

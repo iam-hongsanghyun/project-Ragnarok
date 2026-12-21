@@ -31,7 +31,7 @@ from backend.app.model.plants import cofiring
 from .. import model_store, run_store
 from ..model.plants import catalog, hydro, registry, technologies
 from ..model.plants import results as plant_results
-from ..run_options_reference import RunOption, register_options
+from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["plants"])
 

@@ -122,7 +122,7 @@ def _dsl_fallback(data: dict[str, Any]) -> dict[str, Any]:
 
     Resolved at submit time so the queued snapshot carries the text it will solve with.
     """
-    from backend.app import run_guards
+    from backend.app.run.options import guards as run_guards
 
     data["scenario"] = run_guards.apply_model_dsl_fallback(data.get("model"), data.get("scenario"))
     return data

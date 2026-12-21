@@ -1550,7 +1550,7 @@ Used when `scenario["constraintSpecs"]` is absent. Parses the text line by line;
 `#` starts a comment; blank lines are ignored. Bad lines fail the solve (HTTP 400).
 
 **Which DSL a run uses (precedence).** At submit time (`_resolve_payload_model`,
-`backend/app/run_guards.py`): `scenario.constraintSpecs` when the key is present (even
+`backend/app/run/options/guards.py`): `scenario.constraintSpecs` when the key is present (even
 `[]`), else `scenario.customDsl` when present (even `""`), else the text of the model's
 `RAGNAROK_CustomDSL` sheet (first row, column `text`), which is copied into
 `scenario.customDsl` so the queued snapshot carries it. The browser always sends
@@ -1566,7 +1566,7 @@ the run with HTTP 400 and a sentence naming what to fix.
 **Scenario presets on the backend.** `backend/app/run/scenarios/presets.py` ports the
 browser's preset, carbon-library and DSL-sheet logic; `/api/scenarios/*` serves it and the
 MCP tools `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios` use
-it. `backend/app/run_options_reference.py` documents every run key (`/api/run-options`,
+it. `backend/app/run/options/reference.py` documents every run key (`/api/run-options`,
 MCP `describe_run_options`). `backend/tests/fixtures/scenario_parity.json` is shared
 with the frontend's `backendParity.test.ts` so the two implementations stay equal.
 

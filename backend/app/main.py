@@ -1322,7 +1322,7 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
         )
     # WA4: the browser-only pre-run guards (empty window, DSL syntax, unresolved
     # carrier constraint), so a run from MCP/a script is stopped for the same reasons.
-    from . import run_guards
+    from .run.options import guards as run_guards
     problems = run_guards.run_input_problems(payload.model, payload.scenario, payload.options)
     if problems:
         raise HTTPException(
@@ -1337,7 +1337,7 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     report = validate_model(resolved)
     # The same pre-run guards a run is refused for (WA4), so validating first
     # tells an MCP client what submit would reject.
-    from . import run_guards
+    from .run.options import guards as run_guards
     problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options)
     if problems:
         report = {**report, "valid": False, "errors": [*(report.get("errors") or []), *problems]}

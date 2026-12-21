@@ -39,7 +39,7 @@ from ..chain import (
 )
 from ..chain import definition as chain_definition
 from ..chain import settings as chain_settings
-from ..run_options_reference import RunOption, register_options
+from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["chain"])
 

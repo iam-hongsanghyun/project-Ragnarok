@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from .run.scenarios import presets as sp
+from ..scenarios import presets as sp
 
 _RESULTS = "backend/pypsa/results/__init__.py (run_pypsa)"
 _NETWORK = "backend/pypsa/network/__init__.py (build_network)"
@@ -72,7 +72,7 @@ _SCENARIO: list[RunOption] = [
     RunOption("scenario.constraints[]", "object[]", "Standard constraint table rows; only rows with enabled=true are applied (a missing 'enabled' means off). Fields below.", [], reader="backend/app/modules/constraints/custom_constraints.py (apply_custom_constraints)"),
     RunOption("scenario.constraints[].enabled", "boolean", "Apply this row.", False, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].metric", "string", "Which constraint (see 'metrics' in the reference for units and whether a carrier is needed).", None, allowed=sorted(["co2_cap", "max_load_shed", "carrier_max_gen", "carrier_min_gen", "carrier_max_share", "carrier_min_share", "carrier_max_cf", "carrier_min_cf", "carrier_max_cap", "carrier_min_cap", "carrier_max_cap_share", "carrier_min_cap_share"]), reader="custom_constraints.py"),
-    RunOption("scenario.constraints[].carrier", "string", "Generator carrier the constraint binds to; EXACT, case-sensitive match against generators.carrier (not the carriers sheet). Required for carrier_* metrics. An enabled row whose carrier no generator uses REFUSES the run.", "", reader="custom_constraints.py; pre-run guard backend/app/run_guards.py"),
+    RunOption("scenario.constraints[].carrier", "string", "Generator carrier the constraint binds to; EXACT, case-sensitive match against generators.carrier (not the carriers sheet). Required for carrier_* metrics. An enabled row whose carrier no generator uses REFUSES the run.", "", reader="custom_constraints.py; pre-run guard backend/app/run/options/guards.py"),
     RunOption("scenario.constraints[].value", "number", "Limit, in the metric's unit (MWh, MW, %, tCO2/MWh).", None, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].label", "string", "Display label used in solver notes.", None, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].id", "string", "Row id (UI only).", None, source="ui", reader="not read by the solver"),
@@ -82,7 +82,7 @@ _SCENARIO: list[RunOption] = [
     RunOption("scenario.constraintSpecs[].sense", "string", "Comparator.", None, allowed=["<=", ">=", "=="], reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].lhs[]", "object[]", "Left-hand terms. Fields: coef (number), kind (gen|cap|cf|emissions|load_shed|const), carrier (legacy single selector), column + values[] (generator column in the set; column omitted with values = the carrier column).", None, reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].rhs[]", "object[]", "Right-hand terms, same shape as lhs[].", None, reader="constraint_dsl.py"),
-    RunOption("scenario.customDsl", "string", "Constraint DSL as text, one line per constraint, '#' comments (e.g. 'gen(coal) <= 1000', 'cap(solar & wind) >= 500'). Used when constraintSpecs is absent. If BOTH are absent the model's RAGNAROK_CustomDSL sheet text is used (precedence: constraintSpecs > customDsl > sheet). Lines that do not parse REFUSE the run.", None, reader="backend/app/modules/constraints/constraint_dsl.py (apply_dsl_constraints); precedence in backend/app/run_guards.py", source="api"),
+    RunOption("scenario.customDsl", "string", "Constraint DSL as text, one line per constraint, '#' comments (e.g. 'gen(coal) <= 1000', 'cap(solar & wind) >= 500'). Used when constraintSpecs is absent. If BOTH are absent the model's RAGNAROK_CustomDSL sheet text is used (precedence: constraintSpecs > customDsl > sheet). Lines that do not parse REFUSE the run.", None, reader="backend/app/modules/constraints/constraint_dsl.py (apply_dsl_constraints); precedence in backend/app/run/options/guards.py", source="api"),
     RunOption("scenario.label", "string", "Fallback run label for the queue card when options.runLabel/scenarioLabel are absent.", None, source="api", reader="backend/app/main.py (_queue_label)"),
 ]
 

@@ -38,7 +38,7 @@ All documentation lives in [docs/](./docs/) (start at the [docs index](./docs/RE
 
 Reference that is generated at run time, not copied into these docs:
 
-- `GET /api/run-options` (MCP `describe_run_options`): every run-option key, its type, default, unit and reader. Source: [backend/app/run_options_reference.py](backend/app/run_options_reference.py).
+- `GET /api/run-options` (MCP `describe_run_options`): every run-option key, its type, default, unit and reader. Source: [backend/app/run/options/reference.py](backend/app/run/options/reference.py).
 - `GET /api/config`: the component schema, standard line and transformer types, and capabilities the frontend boots from.
 
 ## Scope
@@ -87,7 +87,7 @@ Backend:
 
 - [backend/app/main.py](backend/app/main.py): FastAPI app and run queue (`POST /api/queue`)
 - [backend/app/pypsa_schema_builder.py](backend/app/pypsa_schema_builder.py): builds the component schema and standard types from the installed PyPSA
-- [backend/app/run_options_reference.py](backend/app/run_options_reference.py): documents every run-option key (`GET /api/run-options`)
+- [backend/app/run/options/reference.py](backend/app/run/options/reference.py): documents every run-option key (`GET /api/run-options`)
 - [backend/app/backends/](backend/app/backends): pluggable backend seam — `Backend` protocol, registry, and the PyPSA reference adapter (run selected by `options.backend`)
 - [backend/pypsa/network/__init__.py](backend/pypsa/network/__init__.py): schema-driven network builder
 - [backend/pypsa/results/__init__.py](backend/pypsa/results/__init__.py): solve + analytics result assembly

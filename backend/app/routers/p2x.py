@@ -25,7 +25,7 @@ from ..model.workbook import fragment_merge
 from .. import model_store, run_store
 from ..model.p2x import chains, config_store, technologies
 from ..model.p2x import results as p2x_results
-from ..run_options_reference import RunOption, register_options
+from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["p2x"])
 

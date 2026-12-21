@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from .run.scenarios.presets import (
+from ..scenarios.presets import (
     generator_carriers,
     parse_constraint_dsl,
     read_custom_dsl,

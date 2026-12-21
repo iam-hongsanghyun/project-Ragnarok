@@ -32,7 +32,7 @@ from ..run.scenarios import presets as sp
 
 router = APIRouter(prefix="/api/scenarios", tags=["scenarios"])
 #: ``GET /api/run-options`` - the run-options reference (WA5), served from
-#: :mod:`backend.app.run_options_reference`. Registered beside the scenarios router.
+#: :mod:`backend.app.run.options.reference`. Registered beside the scenarios router.
 options_router = APIRouter(prefix="/api/run-options", tags=["scenarios"])
 
 
@@ -156,7 +156,7 @@ def get_scenario(scenario_id: str, session_id: str = Query("default")) -> dict[s
 
 @router.post("/resolve")
 def resolve(body: ResolveBody) -> dict[str, Any]:
-    from ..run_options_reference import validate_options_patch
+    from ..run.options.reference import validate_options_patch
     from ..run_settings import settings_options
 
     problems = validate_options_patch(body.optionsPatch or {})
@@ -179,7 +179,7 @@ def resolve(body: ResolveBody) -> dict[str, Any]:
 @options_router.get("")
 def run_options_reference(key: str | None = Query(None)) -> dict[str, Any]:
     """Index of every run key (no ``key``) or every field of one key, e.g. ``options.essConfig``."""
-    from .. import run_options_reference as ref
+    from ..run.options import reference as ref
 
     try:
         return ref.build_reference(key)

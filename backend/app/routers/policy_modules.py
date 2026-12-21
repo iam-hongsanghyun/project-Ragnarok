@@ -18,7 +18,7 @@ from ...pypsa.network import build_components
 from ..modules import annual_budgets
 from .. import model_store
 from ..modules import carbon_pricing
-from ..run_options_reference import RunOption, register_options
+from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["policy-modules"])
 
