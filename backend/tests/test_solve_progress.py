@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import solve_progress
+from backend.app.run.progress import solve_progress
 from backend.pypsa.results import run_pypsa
 
 LOGS = Path(__file__).parent / "fixtures" / "highs_logs"

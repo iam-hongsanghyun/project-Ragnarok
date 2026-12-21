@@ -16,7 +16,7 @@ With ``adequacyLoop`` = ``on``, LT and PASA take turns until the LOLE target is 
 is stored; ``chainRun.adequacy`` has the figures of every pass. In a pathway the loop runs before the periods are taken apart (:func:`_to_target`).
 
 In a multi-year pathway, LT is one pathway run over every investment period. Each period is then a year of its own (:mod:`.pathway`): PASA, MT and ST,
-each in a process of its own as far as the Queue's parallel-runs setting allows (:mod:`backend.app.parallel_parts`), else one after the other. A period
+each in a process of its own as far as the Queue's parallel-runs setting allows (:mod:`backend.app.run.progress.parallel_parts`), else one after the other. A period
 that fails does not stop the others. With ``carryLimits`` or ``carryStorage`` a period hands something to the next: they are then solved in order, and
 one that fails ends the chain. Every period has its own MT and ST run in History, under the same ``id``; ``chainRun.period`` says which one it is and
 what it counts for (``chainRun.received``: what it got from the period before), ``chainRun.periods`` has the figures of LT for all of them. The last period is the run the queue item names.
@@ -35,13 +35,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import (
-    app_state,
-    parallel_parts,
-    run_estimate,
-    run_store,
-    solve_progress,
-)
+from backend.app import app_state, run_store
+from backend.app.run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from backend.app import module_hooks as mh
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages as samples

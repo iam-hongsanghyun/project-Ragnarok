@@ -16,7 +16,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import model_store, parallel_parts, run_store
+from backend.app import model_store, run_store
+from backend.app.run.progress import parallel_parts
 from backend.app.chain import adequacy_loop, pathway, report, settings
 from backend.app.main import app
 from backend.pypsa import maintenance_schedule as ms

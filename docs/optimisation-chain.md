@@ -1018,7 +1018,7 @@ built.
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/app/chain/templates.py`, `backend/app/chain/coordinator.py`, `backend/app/chain/report.py`, `routers/chain.py`, `backend/mcp/tools_chain.py` *(all new)*. `main.py` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run_options_reference.py`, Queue and History (one item per chain) |
+| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/app/chain/templates.py`, `backend/app/chain/coordinator.py`, `backend/app/chain/report.py`, `routers/chain.py`, `backend/mcp/tools_chain.py` *(all new)*. `main.py` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run/options/reference.py`, Queue and History (one item per chain) |
 | Work | Read paths and prices from the solved MT network in a `study` hook. Build the ST model in the worker. Report the gap |
 | Tests | One test per row of the check table in §3.3. Every template passes the check. A kind that is not built yet is refused as such. Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps its chains after save and open |
 | Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h. Measured below |
@@ -1251,7 +1251,7 @@ What the text below left open:
   | 3 | 2.71 | 2.83 | 545.8 / 743.0 |
 
   From a new seed: 2.41 (standard error 0.39) and 3.32 (0.44), so both are at the target within the error.
-- **Periods side by side (U5)**: the run stays one item of the Queue. After LT its worker starts one process per period (`backend/app/parallel_parts.py`,
+- **Periods side by side (U5)**: the run stays one item of the Queue. After LT its worker starts one process per period (`backend/app/run/progress/parallel_parts.py`,
   `chain/one_period.py`). The Queue's parallel-runs setting is the limit for everything: the queue gives a running chain the slots that are free, before
   it starts waiting runs, and takes them back as periods finish. With the setting at 1 the periods run one after the other in the one process. Each period
   uses the cores a run of the Queue gets. The result is the sequential one, and the Queue and MCP `get_queue` (`progress.parts`) show every period.

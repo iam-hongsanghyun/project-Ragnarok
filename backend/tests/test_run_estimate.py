@@ -1,9 +1,10 @@
-"""Approximate run duration from comparable stored runs (backend/app/run_estimate.py)."""
+"""Approximate run duration from comparable stored runs (backend/app/run/progress/estimate.py)."""
 from __future__ import annotations
 
 import pytest
 
-from backend.app import run_estimate, run_store
+from backend.app.run.progress import estimate as run_estimate
+from backend.app import run_store
 
 MODEL = {
     "buses": [{"name": f"b{i}"} for i in range(10)],

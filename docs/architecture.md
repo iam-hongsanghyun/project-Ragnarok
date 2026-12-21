@@ -436,14 +436,14 @@ finishes. The concurrency setting is read from `GET /api/queue` and changed with
 
 A running job also carries `progress`, and a queued, staged or running one `estimate`:
 
-- `progress` (`backend/app/solve_progress.py`): `phase` (`building`, `solving`, `crossover`, `results`) plus what HiGHS
+- `progress` (`backend/app/run/progress/solve_progress.py`): `phase` (`building`, `solving`, `crossover`, `results`) plus what HiGHS
   last wrote to its log. The worker writes `progress.json` at phase changes and HiGHS writes `solver.log`, both in the
   job's queue folder; the endpoint reads them. Interior point gives `iteration`, `error` and `fraction` (decades of
   error closed toward 1e-8, not a share of the time), simplex `iteration`, a MILP `gap`, PDLP nothing. Rolling horizon
   gives `solveIndex` / `solveCount` and, from the third window, `remainingSeconds` at the average window time. A pathway
   run is one problem, so it has no per-period progress. `null` for backends that report nothing. On Windows HiGHS
   cannot open a log in a folder whose path has characters outside the system code page: such a job shows its phase only.
-- `estimate` (`backend/app/run_estimate.py`): median duration of up to 5 stored runs with the same solver, unit
+- `estimate` (`backend/app/run/progress/estimate.py`): median duration of up to 5 stored runs with the same solver, unit
   commitment and run modes and within 25 % in snapshots and in components. `null` when there are none; runs stored
   before `solveProfile` was recorded in the run meta do not count.
 
