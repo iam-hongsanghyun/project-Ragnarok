@@ -20,8 +20,8 @@ from numpy.testing import assert_allclose
 
 from backend.app import model_store, session_store
 from backend.app.routers import screening as screening_router
-from backend.app.screening import datasets as ds
-from backend.app.screening.promote import build_promotion, generator_name
+from backend.app.risk.screening import datasets as ds
+from backend.app.risk.screening.promote import build_promotion, generator_name
 
 HOURS = 24 * 30  # a month keeps the suite fast
 

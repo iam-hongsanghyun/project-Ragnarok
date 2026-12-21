@@ -2208,7 +2208,7 @@ network). The live OPSD check is marked `integration`: `RAGNAROK_INTEGRATION=1 p
 
 A statistical pre-screen of solar and wind sites, and of the regions they sit in, on uploaded historical
 series, before the expansion-based siting (`POST /api/siting/scan`, the Siting tab). A tab module of its own
-(frontend `src/modules/screening/`). Code: `backend/app/screening/` (`datasets.py` parse / validate / store,
+(frontend `src/modules/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
 `correlation.py` the statistics, `promote.py` the generator fragment; alignment reuses
 `siting/core.py::align_cf_to_targets`), router `backend/app/routers/screening.py`, MCP tools
 `backend/mcp/tools_screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).

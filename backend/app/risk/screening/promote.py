@@ -21,8 +21,8 @@ from typing import Any
 
 import pandas as pd
 
-from ..importers.protocol import Provenance, WorkbookFragment
-from ..siting.core import align_cf_to_targets, haversine_km
+from ...importers.protocol import Provenance, WorkbookFragment
+from ...siting.core import align_cf_to_targets, haversine_km
 
 DEFAULT_P_NOM_MW = 100.0
 _NAME_SAFE = re.compile(r"[^A-Za-z0-9_]+")
