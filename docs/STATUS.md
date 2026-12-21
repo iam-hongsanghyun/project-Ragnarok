@@ -43,6 +43,8 @@ M 모듈 정리 → R 예비력 마무리 (2.2) → F 유연성 → G 업그레�
 
 M2~M4는 한 번에 세션 하나만.
 
+옮긴 뒤에도 남길 옛 경로는 두 개: `backend/app/run_store.py` (예제 플러그인)와 `backend/app/sqlite_store.py` (`oep` 저장소의 `ragnarok_writer.py`가 `build_file`을 씀). `oep`는 PyPSA 없이 `backend.pypsa.pypsa_schema`와 `backend.pypsa.network.cost_basis`를 가짜 모듈로 바꿔 넣고 부르므로, 2.10에서 이 방식 그대로 불러지는지 확인함.
+
 **F 유연성 프레임워크** (수요 모듈 안에 만듦).
 
 | # | 항목 | 확인 |
