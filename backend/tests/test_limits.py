@@ -173,7 +173,7 @@ def test_worst_periods_are_all_listed_unless_limited() -> None:
 
 
 def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> None:
-    from backend.app.company.finance import (
+    from backend.app.studies.company.finance import (
         _DEFAULT_LIFETIME,
         _crf,
         _irr,

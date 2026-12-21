@@ -940,7 +940,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
 | `emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results_derived` and `run_statistics` call these |
 | `market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
-| `company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
+| `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
 | `adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
 | `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
@@ -1895,9 +1895,9 @@ setting in the refusal or in the note.
 | Setting | Place | Over the limit |
 |---|---|---|
 | `limitSitingCandidates` | `POST /api/siting/scan` `gridPoints` | samples this many sites, note in `preview.notes` |
-| `limitEssSteps` | `company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
+| `limitEssSteps` | `studies/company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
 | `limitBidSteps` | `market_studies/optimal_bid.py` | sweeps this many markups, note in `optimalBid.notes` |
-| `limitFinanceYears` | `company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
+| `limitFinanceYears` | `studies/company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
 | `limitCompareRuns` | `GET /api/results/compare` | 400 |
 | `limitDemandYears` | `GET /api/demand-db/slice` | 400 |
 | `limitDatasetSites` | `POST /api/screening/validate`, `/datasets` | not valid / 422 |

@@ -31,7 +31,7 @@ import pypsa
 
 from backend.app import carbon_pricing
 from backend.app.adequacy.adequacy import electricity_buses, store_link_pairs
-from backend.app.company.finance import storage_assets
+from backend.app.studies.company.finance import storage_assets
 from backend.pypsa.results.market import freeze_expansion
 from backend.pypsa.results.stat_metrics import fixed_cost_of, fixed_cost_table
 
