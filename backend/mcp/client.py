@@ -693,8 +693,11 @@ class RagnarokClient:
         perils: list[str] | None = None,
         scenario: dict[str, Any] | None = None,
         samples: int | None = None,
+        **kind_options: Any,
     ) -> Any:
+        """``kind_options``: measures, peril, discountRate (cost-benefit), mriotType, mriotYear (supply-chain)."""
         body: dict[str, Any] = {"kind": kind, **({} if samples is None else {"nSamples": samples})}
+        body.update({k: v for k, v in kind_options.items() if v is not None})
         if perils is not None:
             body["perils"] = perils
         if scenario is not None:
@@ -704,12 +707,16 @@ class RagnarokClient:
     async def physical_risk_get_run(self, sid: str, rid: str) -> Any:
         return await self._get(f"/api/physical-risk/session/{sid}/run/{rid}")
 
-    async def physical_risk_transition(self, sid: str) -> Any:
-        return await self._post(f"/api/physical-risk/session/{sid}/transition", {})
-
-    async def physical_risk_finance(self, sid: str, run_id: str) -> Any:
+    async def physical_risk_transition(
+        self, sid: str, scenario: str | None = None, discount_rate: float | None = None
+    ) -> Any:
         return await self._post(
-            f"/api/physical-risk/session/{sid}/finance", {"runId": run_id}
+            f"/api/physical-risk/session/{sid}/transition", _clean({"scenario": scenario, "discountRate": discount_rate}) or {}
+        )
+
+    async def physical_risk_finance(self, sid: str, run_id: str, transition_cost: float | None = None) -> Any:
+        return await self._post(
+            f"/api/physical-risk/session/{sid}/finance", _clean({"runId": run_id, "transitionCost": transition_cost})
         )
 
     async def physical_risk_report(self, sid: str) -> Any:

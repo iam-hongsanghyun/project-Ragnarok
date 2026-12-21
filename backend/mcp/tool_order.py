@@ -133,6 +133,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "physical_risk_seed",
     "physical_risk_get_portfolio",
     "physical_risk_set_scenario",
+    "physical_risk_edit_assets",
     "physical_risk_run",
     "physical_risk_get_run",
     "physical_risk_transition",
