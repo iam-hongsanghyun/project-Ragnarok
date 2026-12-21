@@ -19,7 +19,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import limits
+from ..core.settings import limits
 from ..model.importers.databases.openmeteo_renewable.fetch import fetch_point
 from ..model.importers.databases.openmeteo_renewable.sources import SOURCES
 from ..model.importers.http import AsyncClientWrapper

@@ -40,7 +40,7 @@ from typing import Any
 import numpy as np
 import pypsa
 from backend.app.modules import carbon_pricing
-from backend.app import limits
+from backend.app.core.settings import limits
 
 from backend.app.studies.adequacy.adequacy import electricity_buses, store_link_pairs
 from pypsa.costs import annuity as _pypsa_annuity

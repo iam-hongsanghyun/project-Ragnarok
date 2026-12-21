@@ -1,4 +1,4 @@
-"""Smoke tests for backend/app/config_provider.py.
+"""Smoke tests for backend/app/core/settings/config_provider.py.
 
 Verifies that the three shared JSON configs load from backend/data/config/
 (not the frontend directory the legacy code reached into), and that the
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from backend.app.config_provider import (
+from backend.app.core.settings.config_provider import (
     ConfigBundle,
     _backend_config_dir,
     _build_id,

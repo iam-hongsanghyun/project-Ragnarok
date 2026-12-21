@@ -1,7 +1,7 @@
 """Run settings as one readable table: the ``RAGNAROK_RunSettings`` sheet, ``/api/session/run-settings`` and the MCP
 ``get_run_settings`` / ``set_run_settings`` tools all speak it.
 
-The values themselves live in the project's app state (:mod:`backend.app.app_state`): the Settings object
+The values themselves live in the project's app state (:mod:`backend.app.core.settings.app_state`): the Settings object
 (``project_ragnarok_settings``) and the live run controls (``ragnarok:session:controls``), the same strings the
 browser keeps. This module only maps between those and a ``setting -> value`` table a person can fill in a
 workbook (the project template) or an agent can set, so a file opens and runs with exactly the settings it states.
@@ -19,8 +19,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import app_state
-from backend.app.limits import LIMITS
+from backend.app.core.settings import app_state
+from backend.app.core.settings.limits import LIMITS
 
 SHEET = "RAGNAROK_RunSettings"
 SETTINGS_KEY = "project_ragnarok_settings"

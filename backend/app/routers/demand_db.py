@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from .. import limits
+from ..core.settings import limits
 from ..model.importers.demand_store import parsers, store
 
 router = APIRouter(prefix="/api/demand-db", tags=["demand-db"])

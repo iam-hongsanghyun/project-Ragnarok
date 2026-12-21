@@ -35,7 +35,7 @@ from typing import Any, Callable, Iterator
 import pandas as pd
 
 from ... import timeseries
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 from ....pypsa.optimise_options import solver_label
 from ....pypsa.utils.shedding import is_shedding
 

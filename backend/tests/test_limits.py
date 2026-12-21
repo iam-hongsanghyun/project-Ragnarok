@@ -1,4 +1,4 @@
-"""Settings -> Limits (:mod:`backend.app.limits`): blank lets any size through, a number applies and the message or note
+"""Settings -> Limits (:mod:`backend.app.core.settings.limits`): blank lets any size through, a number applies and the message or note
 names the setting, and the values travel with the project."""
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ import pypsa
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import limits, model_store, run_settings, session_store
+from backend.app.core.settings import limits, run_settings
+from backend.app import model_store, session_store
 from backend.app.models import RunPayload
 from backend.pypsa.results import run_pypsa
 

@@ -49,8 +49,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..events import actor_context, events_bus
-from ... import limits, model_store
-from backend.app.data_root import data_root
+from ..settings import limits
+from ... import model_store
+from backend.app.core.settings.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.journal")
 

@@ -33,7 +33,7 @@ from ...app.modules.stochastic import parse_stochastic_config
 from ...app.modules import carbon_pricing
 from ...app import module_hooks
 from ...app.run.progress import solve_progress
-from ...app import limits as run_limits
+from ...app.core.settings import limits as run_limits
 from ...app.modules.emissions import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum

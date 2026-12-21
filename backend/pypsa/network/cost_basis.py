@@ -36,7 +36,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from ...app.config import load_system_defaults
+from ...app.core.settings.config import load_system_defaults
 
 SCHEMA_SHEET = "RAGNAROK_Schema"
 SCHEMA_KEY = "ragnarok_schema_version"

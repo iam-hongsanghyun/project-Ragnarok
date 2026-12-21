@@ -39,7 +39,7 @@ from .run.progress import parallel_parts, estimate as run_estimate, solve_progre
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
 from ..pypsa.optimise_options import solver_label
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 # xlsx MIME used by the run export endpoint below.
 _XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -1185,9 +1185,9 @@ def _model_with_session_series(
     out = _session_series_only(model, session_id)
     if session_id and app_state_sheet_missing(out):
         try:
-            from . import app_state
+            from .core.settings import app_state
 
-            from . import run_settings
+            from .core.settings import run_settings
 
             state = model_store.get_app_state(session_id)
             if state:
@@ -1201,7 +1201,7 @@ def _model_with_session_series(
 
 
 def app_state_sheet_missing(model: dict[str, Any]) -> bool:
-    from . import app_state
+    from .core.settings import app_state
 
     return not model.get(app_state.SHEET)
 
@@ -1276,7 +1276,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
             )
         # The run keeps the settings it was solved with: the project's app state rides in the
         # snapshot as its RAGNAROK_AppState sheet (the network build skips RAGNAROK_* sheets).
-        from . import app_state
+        from .core.settings import app_state
 
         state = model_store.get_app_state(payload.sessionId)
         if state:
@@ -1290,7 +1290,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     if payload.sessionId and payload.model is None:
         # A run that does not state a setting takes the project's own (run_settings.payload_defaults): an agent's
         # submit_solve or a script runs the project exactly as its settings say. What the submitter states wins.
-        from . import run_settings
+        from .core.settings import run_settings
 
         sc_defaults, opt_defaults = run_settings.payload_defaults(model_store.get_app_state(payload.sessionId))
         data["scenario"] = {**sc_defaults, **(data.get("scenario") or {})}

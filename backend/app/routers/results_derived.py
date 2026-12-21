@@ -24,7 +24,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from .. import limits
+from ..core.settings import limits
 from ..studies.results import derived as rd
 from ..studies.results import collection as run_collection
 from ..run.store import run_store

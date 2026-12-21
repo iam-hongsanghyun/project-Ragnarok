@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import app_state
+from backend.app.core.settings import app_state
 from backend.pypsa.chain.paths import METHODS, SHEET, Settings
 
 STATE_KEY = "ragnarok:chain:settings"

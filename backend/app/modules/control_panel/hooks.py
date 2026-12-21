@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import app_state
+from backend.app.core.settings import app_state
 from backend.app import module_hooks as mh
 
 from . import APPLIED_KEY, OPTION_KEY, STATE_KEY, apply_rules, describe, parse_rules

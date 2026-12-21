@@ -61,7 +61,7 @@ from pydantic import BaseModel, Field
 
 from .engine import run_kind
 from .entities import PhysicalRunOutput, Portfolio, Run, RunStatus, Scenario, SupplyChainResult
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 logger = logging.getLogger(__name__)
 

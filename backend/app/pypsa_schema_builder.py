@@ -24,7 +24,7 @@ Two related builders live alongside:
   ships in ``pypsa.Network().line_types`` / ``.transformer_types``.
 
 Both are pure, deterministic functions over the installed package. The
-runtime config bundle in ``backend/app/config_provider.py`` calls each
+runtime config bundle in ``backend/app/core/settings/config_provider.py`` calls each
 once at startup and caches the result for the life of the process.
 """
 from __future__ import annotations

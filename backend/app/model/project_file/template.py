@@ -14,7 +14,7 @@ from typing import Any
 
 import pandas as pd
 
-from ... import run_settings
+from ...core.settings import run_settings
 
 README_SHEET = "README"
 

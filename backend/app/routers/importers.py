@@ -51,13 +51,13 @@ router = APIRouter(prefix="/api/import", tags=["import"])
 #    endpoints below, and win over env. A key sent in a request body (BYOK)
 #    overrides both for that one request.
 # Server-side API keys (env + stored layers) live in the shared secrets store
-# (backend/app/secrets_store.py), which the MCP surface and any agent auth read
+# (backend/app/core/settings/secrets_store.py), which the MCP surface and any agent auth read
 # too. This router used to carry its own copy of the same logic against the same
 # file — two implementations of one store, so a key written through one path was
 # only coincidentally visible to the other. Re-exported under the historical
 # local names so the call sites below are unchanged. A key sent in a request body
 # (BYOK) still overrides both for that one request.
-from ..secrets_store import (  # noqa: E402 — keep the historical local names
+from ..core.settings.secrets_store import (  # noqa: E402 — keep the historical local names
     SECRET_NAME_RE as _SECRET_NAME_RE,
     SECRETS_PATH,
     _SERVER_SECRET_PREFIX,

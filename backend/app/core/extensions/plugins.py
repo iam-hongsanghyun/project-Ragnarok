@@ -54,7 +54,7 @@ from pathlib import Path
 from backend.paths import BACKEND_DIR
 from types import ModuleType
 from typing import Any, Callable
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.plugins")
 

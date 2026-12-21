@@ -1679,7 +1679,7 @@ and is cached with `lru_cache(maxsize=1)`. The frontend gets the same schema fro
 
 ### `backend/config/system_defaults.json`
 
-Read and cached by `load_system_defaults()` in `backend/app/config.py`
+Read and cached by `load_system_defaults()` in `backend/app/core/settings/config.py`
 (`lru_cache(maxsize=None)`). Loaded once per process.
 
 | Section | Key | Default | Description |
@@ -2318,7 +2318,7 @@ level, region upload, old-folder migration, promotion), `test_mcp_screening.py`.
 ## 15. Boot config — `/api/config`
 
 **Module:** `backend/app/routers/config.py`, an isolated wrapper around
-`backend/app/config_provider.py`. The bundle is dynamic — the PyPSA schema and
+`backend/app/core/settings/config_provider.py`. The bundle is dynamic — the PyPSA schema and
 standard types are computed live from the installed package, capabilities come
 from the live backend registry — and memoised for the life of the process.
 

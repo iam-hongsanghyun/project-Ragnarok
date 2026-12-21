@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from backend.app import limits
+from backend.app.core.settings import limits
 from backend.app import module_hooks as mh
 
 from . import (

@@ -44,8 +44,8 @@ from typing import Any
 import pandas as pd
 
 from . import timeseries
-from .config import load_system_defaults
-from backend.app.data_root import data_root
+from .core.settings.config import load_system_defaults
+from backend.app.core.settings.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.session_store")
 

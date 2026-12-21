@@ -590,7 +590,7 @@ with initial sizes `[20, 80]`.
 | `Solver.tsx` | `solver` |
 | `Appearance.tsx` | `appearance` |
 | `ProjectDefaults.tsx` | `projectDefaults` |
-| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`lib/settings/limits.ts`), blank = no limit. The keys and labels match `backend/app/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`lib/api/session.ts`) names the session on a request without one |
+| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`lib/settings/limits.ts`), blank = no limit. The keys and labels match `backend/app/core/settings/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`lib/api/session.ts`) names the session on a request without one |
 
 `SettingsView` never calls `setModel` directly. All mutations go through the
 callbacks, which live in `App.tsx`.

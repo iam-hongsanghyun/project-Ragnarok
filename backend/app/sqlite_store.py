@@ -46,8 +46,8 @@ from typing import Any, Iterator
 
 import pandas as pd
 
-from . import app_state as app_state_mod
-from . import run_settings as run_settings_mod
+from .core.settings import app_state as app_state_mod
+from .core.settings import run_settings as run_settings_mod
 from . import session_store as ss
 from . import timeseries
 

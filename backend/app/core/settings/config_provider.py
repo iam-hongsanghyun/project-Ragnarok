@@ -11,7 +11,7 @@ on:
 
 Frontend-only configs (``app_config.json``, ``currencies.json``) stay on
 the frontend; backend-only configs (rate-limit knobs, cache TTLs, log
-buffer sizes) stay in ``backend/app/config.py`` and never reach the
+buffer sizes) stay in ``backend/app/core/settings/config.py`` and never reach the
 client.
 
 The bundle is loaded once at process startup and held in module scope.
@@ -173,9 +173,9 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     memoises the result.
     """
     # Local imports to avoid circular deps at module-import time.
-    from .core.engines.registry import available_backends
+    from ..engines.registry import available_backends
     from .config import load_system_defaults
-    from .pypsa_schema_builder import build_pypsa_schema, build_standard_types
+    from ...pypsa_schema_builder import build_pypsa_schema, build_standard_types
 
     def tick(key: str) -> None:
         if progress is not None:

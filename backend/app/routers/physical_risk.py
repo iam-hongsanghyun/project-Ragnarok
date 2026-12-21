@@ -28,7 +28,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import limits, model_store
+from ..core.settings import limits
+from .. import model_store
 from ..risk.physical_risk.entities import (
     RUN_KINDS,
     MeasureSpec,

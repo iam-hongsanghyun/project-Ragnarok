@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from backend.app.config_provider import reset_cache
+from backend.app.core.settings.config_provider import reset_cache
 from backend.app.main import app
 
 

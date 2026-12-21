@@ -19,7 +19,7 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.app import limits
+from backend.app.core.settings import limits
 
 from .network import build_components
 from .network.serialize import network_to_model, preserved_config_sheets

@@ -35,7 +35,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import app_state
+from backend.app.core.settings import app_state
 from backend.app.run.store import run_store
 from backend.app.run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from backend.app import module_hooks as mh

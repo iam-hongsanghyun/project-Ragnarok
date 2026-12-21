@@ -261,7 +261,7 @@ class RunSettingsPayload(BaseModel):
 
 
 def _run_settings_context(session_id: str) -> tuple[dict[str, str], list[str], float, str]:
-    from .. import run_settings
+    from ..core.settings import run_settings
 
     state = model_store.get_app_state(session_id)
     if state is None:
@@ -274,7 +274,7 @@ def _run_settings_context(session_id: str) -> tuple[dict[str, str], list[str], f
 @router.get("/run-settings")
 def get_run_settings(session_id: str = Query("default", alias="session_id")) -> dict:
     """The project's run settings as one table (``docs/project-file.md`` §8): what the run uses when it is started."""
-    from .. import run_settings
+    from ..core.settings import run_settings
 
     state, labels, _step, _name = _run_settings_context(session_id)
     return {"settings": run_settings.table(state, labels), "sheet": run_settings.SHEET}
@@ -284,7 +284,7 @@ def get_run_settings(session_id: str = Query("default", alias="session_id")) -> 
 def put_run_settings(payload: RunSettingsPayload) -> dict:
     """Write run settings into the project (validated; 400 names the valid input) and tell open browsers."""
     from ..core.events import events_bus
-    from .. import run_settings
+    from ..core.settings import run_settings
 
     state, labels, step, name = _run_settings_context(payload.sessionId)
     new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None)
@@ -380,7 +380,7 @@ def get_sheet_stats(
     the store and crunched here, so the browser fetches only the summary — never
     thousands of rows. Backs the input-analysis KPIs.
     """
-    from .. import limits
+    from ..core.settings import limits
     from ..analysis import column_statistics
 
     page = model_store.get_sheet_page(session_id, name, offset=0, limit=10_000_000)

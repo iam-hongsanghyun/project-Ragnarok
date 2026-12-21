@@ -11,7 +11,7 @@ browser (``user``). The MCP client sends ``mcp`` (or ``agent`` when driven by
 the embedded agent), see :mod:`backend.mcp.client`. ``X-Ragnarok-Conversation``
 optionally carries the embedded-agent conversation id so chat tool-calls can be
 joined to their journal entries. ``X-Ragnarok-Session`` names the session whose
-settings apply to a route that takes no session itself (:func:`backend.app.limits.of_request`).
+settings apply to a route that takes no session itself (:func:`backend.app.core.settings.limits.of_request`).
 """
 from __future__ import annotations
 

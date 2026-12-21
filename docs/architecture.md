@@ -113,7 +113,7 @@ pypsa_gui/
 │   │       ├── coerce.py            number(), text(), bool_value() — safe type coercion
 │   │       ├── workbook.py          workbook_rows(), apply_scaled_static_attributes()
 │   │       └── series.py            weighted_sum() and pandas series helpers
-│   ├── config/                      JSON config consumed by backend/app/config.py
+│   ├── config/                      JSON config consumed by backend/app/core/settings/config.py
 │   └── tests/                       pytest suite
 │
 └── frontend/

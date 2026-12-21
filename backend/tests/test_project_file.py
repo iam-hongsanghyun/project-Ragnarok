@@ -9,7 +9,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import app_state, model_store
+from backend.app.core.settings import app_state
+from backend.app import model_store
 from backend.app import session_store as ss
 
 
@@ -147,7 +148,7 @@ def test_run_settings_round_trip_and_validation(client) -> None:
     table = {r["setting"]: r["value"] for r in ok.json()["settings"]}
     assert table["windowStart"] == "2030-01-01T01:00:00" and table["windowEnd"] == "2030-01-01T02:00:00"
     assert table["carbonPrice"] == 30 and table["rolling"] is True
-    from backend.app import run_settings
+    from backend.app.core.settings import run_settings
 
     scenario, options = run_settings.payload_defaults(model_store.get_app_state("rs"))
     assert options["snapshotStart"] == 1 and options["snapshotEnd"] == 3 and scenario["carbonPrice"] == 30

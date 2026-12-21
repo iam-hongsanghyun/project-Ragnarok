@@ -20,7 +20,7 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app import app_state
+from backend.app.core.settings import app_state
 from backend.app.modules import control_panel
 from backend.app import module_hooks as mh
 from backend.app.modules.constraints import (

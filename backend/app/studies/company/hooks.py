@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import limits
+from backend.app.core.settings import limits
 from backend.app import module_hooks as mh
 
 MODULE = "company"

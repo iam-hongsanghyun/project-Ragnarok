@@ -19,7 +19,7 @@ from __future__ import annotations
 import pandas as pd
 import pypsa
 
-from ...app.config import load_system_defaults
+from ...app.core.settings.config import load_system_defaults
 from ..utils.shedding import SUFFIX, shed_carrier
 
 
