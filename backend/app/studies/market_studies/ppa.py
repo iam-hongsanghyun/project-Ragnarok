@@ -16,7 +16,7 @@ from typing import Any
 
 import pypsa
 
-from backend.app.market_studies.bid_strategy import _owner_generators
+from backend.app.studies.market_studies.bid_strategy import _owner_generators
 
 _log = logging.getLogger("pypsa.solver")
 

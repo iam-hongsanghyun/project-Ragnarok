@@ -35,7 +35,7 @@ from backend.app.studies.company.asset_swap import build_asset_swap
 from backend.app.studies.company.company_statement import build_company_statement
 from backend.app.studies.company.ess import build_ess_business_case
 from backend.app.studies.company.finance import _irr, build_company_finance
-from backend.app.market_studies.merchant import build_merchant
+from backend.app.studies.market_studies.merchant import build_merchant
 
 H_HALF_YEAR = 4380.0  # 2 snapshots × 2190 h → annualise = 8760/4380 = 2
 
