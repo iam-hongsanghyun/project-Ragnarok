@@ -306,7 +306,7 @@ def test_module_16_style_caps_are_not_touched() -> None:
 def test_nothing_else_scales_a_cap_the_dsl_emissions_atom_is_a_whole_run_literal() -> None:
     """Confirmed by reading: custom_constraints / constraint_dsl only apportion a literal across ROLLING windows
     (window_fraction = committed hours / run hours = 1 outside rolling); they never scale to the horizon."""
-    from backend.app.constraints.custom_constraints import build_model_context
+    from backend.app.modules.constraints.custom_constraints import build_model_context
 
     m = _hourly(24)
     n, _ = build_network(m, {}, {})
@@ -367,7 +367,7 @@ def test_horizon_values_are_in_the_results_and_the_workbook_apply_writes_them() 
 
 def test_rolling_horizon_whole_horizon_energy_stays_within_the_budget() -> None:
     """Applied in full to each of 3 windows, a 400 MWh budget would allow up to 1200. The run turns the horizon total
-    into a period budget tracked window by window (constraints/period_budgets.py): each window gets what is left."""
+    into a period budget tracked window by window (modules/constraints/period_budgets.py): each window gets what is left."""
     annual = 400.0 * 8760 / 24                                  # 400 MWh over this 24 h horizon
     m = _budget_model(24, annual)
     opts = {"enableLoadShedding": False, "rollingConfig": {"enabled": True, "horizonSnapshots": 8, "overlapSnapshots": 0}}

@@ -48,7 +48,7 @@ def _to_model(
     transform), ``filter`` (a slice / merge keeps a subset of the labels) or ``blocks`` (a temporal reduction).
     """
     from ..app.modules import fuel_costs
-    from ..app.constraints import carrier_output_cap as coc
+    from ..app.modules.constraints import carrier_output_cap as coc
 
     reduced = network_to_model(network)
     for sheet, rows in preserved_config_sheets(source).items():

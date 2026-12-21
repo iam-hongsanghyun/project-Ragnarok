@@ -30,7 +30,7 @@ from .. import limits, model_store, run_store
 from ..data_root import data_root
 from ..run_options_reference import RunOption, register_options
 from ...pypsa import network_ops
-from backend.app.constraints.constraint_checks import consistency_report
+from backend.app.modules.constraints.constraint_checks import consistency_report
 from ...pypsa.optimise_options import optimise_option_catalogue, parse_optimise_options
 
 router = APIRouter(tags=["optimise"])

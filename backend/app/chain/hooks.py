@@ -1,6 +1,6 @@
 """Chain module hooks (see :mod:`backend.app.module_hooks`): storage plans in a rolling run, and what became of every plan.
 
-Plans of limits are applied by the constraints module, which holds the limits (``constraints/period_budgets.py``).
+Plans of limits are applied by the constraints module, which holds the limits (``modules/constraints/period_budgets.py``).
 """
 from __future__ import annotations
 

@@ -862,7 +862,7 @@ Points 4, 5, 7 and 8 are **fixed in step 0**. They were reproduced first, and th
 were read in the code and stay open.
 
 **1. A yearly limit under rolling is kept, but badly spread.** The limit itself is safe:
-`carry_whole_run_limits` (`backend/app/constraints/period_budgets.py:268`) tracks CO2 caps and energy sums over the
+`carry_whole_run_limits` (`backend/app/modules/constraints/period_budgets.py:268`) tracks CO2 caps and energy sums over the
 windows. But each window's share is what is left, times its share of the remaining *hours*
 (`period_budgets.py:390`). A winter-peaking system gets no more budget in January than in May.
 
@@ -969,7 +969,7 @@ state is at its starting value.
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/paths.py` (the rule), `backend/pypsa/chain/handoff.py` (a plan from a solved network), `backend/app/chain/hooks.py` (storage plans, run notes), `constraints/period_budgets.py` (a budget with a plan follows it), `constraints/hooks.py` (plain energy caps become budgets) |
+| Files | `backend/pypsa/chain/paths.py` (the rule), `backend/pypsa/chain/handoff.py` (a plan from a solved network), `backend/app/chain/hooks.py` (storage plans, run notes), `modules/constraints/period_budgets.py` (a budget with a plan follows it), `modules/constraints/hooks.py` (plain energy caps become budgets) |
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`, and optional `method` and `band`, which are one per name. Linear in between. `stages.py` moves to step a2, where the first stage is needed |
 | Tests | `test_chain_paths.py`: models A and B exact for all three methods, a price where `price` drifts and `target` holds, a straight path gives today's result, model S on its own full-solve plan |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` (`docs/project-file.md` §8) |
@@ -980,7 +980,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/app/chain/stages.py`, `backend/pypsa/chain/handoff.py`, `constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
+| Files | `backend/app/chain/stages.py`, `backend/pypsa/chain/handoff.py`, `modules/constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
 | Work | An ordinary run with `options.chainStage`: coarse blocks (`stepHours`), commitment off or relaxed, capacities fixed. It stores its plans; *Apply* writes them to `RAGNAROK_ChainPaths` |
 | Points | One per day. A plan that turns in the middle of a day is therefore rounded off |
 | Ramps | $\rho' = \min(1, k\rho)$ for blocks $k$ times as long. ASCII: `ramp = min(1, k*ramp)`. Looser than the truth, so no possible plan is lost |
@@ -1217,7 +1217,7 @@ What the text below left open:
 - **Without an LT stage** (U8): nothing is extendable (else refused), the capacities are those of the model, and a limit over all periods is divided
   by years alone, $B_p = B\,y_p / \sum_q y_q$ (ASCII: `B[p] = B * y[p] / sum(y)`), so $L_p$ is the same in every year. `e_sum_max` / `e_sum_min` are divided equally over the periods in
   which the generator exists. A `>=` limit also asks its part of a period in which nothing can meet it. The result says how limits were divided; there is no LT cost to compare with.
-- **Other limits (U3)**, in `backend/app/constraints/investment_periods.py`. LT applies all of them, and each single year gets its own part. A run note names every
+- **Other limits (U3)**, in `backend/app/modules/constraints/investment_periods.py`. LT applies all of them, and each single year gets its own part. A run note names every
   part, and every limit that a year does not have.
   - `RAGNAROK_PeriodBudgets`: a row belongs to the periods whose snapshots lie in its dates; the optional column `investment_period` (one year, or several with
     commas) narrows them, for periods that share dates. One period: the value is for the modelled year and is passed on as it is. Several: one limit over all

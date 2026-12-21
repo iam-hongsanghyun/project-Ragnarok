@@ -42,7 +42,7 @@ from dataclasses import dataclass
 
 import pypsa
 
-from backend.app.constraints.custom_constraints import (
+from backend.app.modules.constraints.custom_constraints import (
     ConstraintSkipped,
     ModelContext,
     build_model_context,

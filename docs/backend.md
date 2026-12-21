@@ -932,7 +932,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 |---|---|---|
 | `chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
 | `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill (`includeStorageUnits`); the `reserve` block | `options.reserveConfig` |
-| `constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
+| `modules/constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
 | `stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
 | `modules/demand_response/` | shiftable and price-elastic rewiring (DR bus + Link + Store), `demandResponse` / `priceElastic` blocks | a declared, reported build step; `rows.py` writes the `dr_*` components into the workbook as visible rows (`/api/demand-response/apply`) |
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
@@ -1251,7 +1251,7 @@ window fails the run is an error.
 
 Refused with a 400 (nothing is switched off silently): capacity expansion, cyclic storage (step *Make non-cyclic for
 rolling*), and `maintainable` units, which PyPSA would put into maintenance once per window (step *Relax maintenance*).
-CO2 caps, `e_sum` limits and period budgets are tracked over the windows (`constraints/period_budgets.py`).
+CO2 caps, `e_sum` limits and period budgets are tracked over the windows (`modules/constraints/period_budgets.py`).
 
 **End of the run.** `terminalSoc` (default off) asks the last window to end with the starting storage level, at a
 penalty for every MWh short. The automatic penalty is `min(2 x dearest real cost, 0.9 x discharge efficiency x VOLL)`:
@@ -1434,7 +1434,7 @@ Supported metrics:
 | `carrier_max_cf` | Σ(carrier dispatch) <= (value/100)·capacity·hours | Handles extendable capacity via `Generator-p_nom` linopy variable. |
 | `carrier_min_cf` | Σ(carrier dispatch) >= (value/100)·capacity·hours | Same capacity handling as max. |
 
-### 8.5 Native routing (`constraints/native_routing.py`)
+### 8.5 Native routing (`modules/constraints/native_routing.py`)
 
 `_prepare` of the constraints hook (once per run, on the built network, before the solve) reduces every enabled structured constraint, `constraintSpecs` entry or DSL
 line (same precedence as the linopy path) to `atom(carrier) <sense> K` (one atom, any coefficient, constants on either side) and writes it as
@@ -1460,7 +1460,7 @@ not routed. `build_applied_constraints` reads `mu` for routed rows and the linop
 `emissions` cap is a CO2 `GlobalConstraint`, so `co2Shadow` (which looks at global constraints first) now reports it (in kt, as for any CO2 budget); before it reported
 only `co2_cap` intensity rows. Test: `test_native_constraint_routing.py` (each routed kind solved both ways: equal objective and equal dual, to 1e-9).
 
-### 8.6 Per-snapshot carrier output cap (`constraints/carrier_output_cap.py`)
+### 8.6 Per-snapshot carrier output cap (`modules/constraints/carrier_output_cap.py`)
 
 The same module reads `RAGNAROK_CarrierOutputFloor`, the same shape with a lower bound (sum >= floor, linopy name
 `carrier_output_floor_<column>`, dual source `carrier_output_floor`). In either sheet a column is a carrier name or a
@@ -1494,7 +1494,7 @@ ASCII: `sum(Generator-p[g, t] for g with carrier c) <= cap[c, t]`. It is a **fle
 Tests: `backend/tests/test_carrier_output_cap.py` (analytical, parity with a hand-written `extra_functionality` at rtol 1e-9, rolling window count, refused
 modes, Forge alignment, model check, plugin delivery then a run).
 
-#### Period budgets (`RAGNAROK_PeriodBudgets`, `constraints/period_budgets.py`)
+#### Period budgets (`RAGNAROK_PeriodBudgets`, `modules/constraints/period_budgets.py`)
 
 Energy or emission limits over a period - a month (`period = YYYY-MM`), a year (`YYYY`) or any `start`/`end` range - on a carrier, a list of
 generators, or (emissions) every generator; sense `<=`, `>=` or `==`; the value is the period TOTAL (MWh or tCO2). The column contract and the
@@ -1509,11 +1509,11 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   `e_sum_max` / `e_sum_min` become whole-run budgets under the same rule and are removed from the PyPSA tables (said in the run notes). Other
   global constraints and capacity expansion are still refused under rolling.
 * **Custom constraints under rolling**: `carrier_max_gen`, `carrier_min_gen` and `max_load_shed` become whole-run budgets too
-  (`constraints/hooks.py`). DSL lines keep a flat share per window.
+  (`modules/constraints/hooks.py`). DSL lines keep a flat share per window.
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
   ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/pypsa/chain/paths.py`). Storage plans are added by
   `backend/app/chain/hooks.py`.
-* **Chain over investment periods**: LT applies the rows, and each single year gets its part (`constraints/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
+* **Chain over investment periods**: LT applies the rows, and each single year gets its part (`modules/constraints/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
 * **Refused** (400): other pathway runs, stochastic, power-flow, contingency; a row that cannot be read.
 * **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
   linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a

@@ -159,7 +159,7 @@ def _check_carrier_output_cap(model: dict[str, Any], out: list[dict[str, Any]]) 
     a selector none matches), or a snapshot label off the axis, binds nothing."""
     import pandas as pd
 
-    from backend.app.constraints.carrier_output_cap import SHEETS, group_members, model_frames
+    from backend.app.modules.constraints.carrier_output_cap import SHEETS, group_members, model_frames
 
     gens, buses_ = model_frames(model)
     buses = buses_ if buses_ is not None else pd.DataFrame()

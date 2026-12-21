@@ -1,7 +1,7 @@
 /**
  * Type-specific guidance for PyPSA `global_constraints` rows and carrier growth
  * limits (P27). Mirrors the server's `validate_model` checks
- * (`backend/app/constraints/constraint_checks.py`) so the editor can flag a row the
+ * (`backend/app/modules/constraints/constraint_checks.py`) so the editor can flag a row the
  * moment it is typed instead of at solve time.
  */
 import type { GridRow } from 'lib/types';

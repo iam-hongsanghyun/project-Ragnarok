@@ -786,7 +786,7 @@ The Constraints workspace tab exposes a text-based DSL. Before submission, the f
 compiles the DSL text into a `constraintSpecs` JSON array via `dslToSpecs()` in
 `src/lib/constraints/dsl.ts`. The `constraintSpecs` array is sent inside
 `scenario.constraintSpecs` in the `RunPayload`. The backend applies them via
-`apply_constraint_specs()` in `backend/app/constraints/constraint_dsl.py` inside
+`apply_constraint_specs()` in `backend/app/modules/constraints/constraint_dsl.py` inside
 `extra_functionality`. Older payloads that still contain raw DSL text in
 `scenario.customDsl` are accepted as a fallback; the backend prefers `constraintSpecs`
 when both are present.

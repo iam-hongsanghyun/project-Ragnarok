@@ -32,7 +32,7 @@ U6은 됨: 체인 설정 `carryLimits`, `carryStorage`(둘 다 처음에는 꺼�
 U8은 됨: `pathway.by_years`가 LT 없이 기간별 한도를 연수로 나누고, 용량은 모델에 적힌 값을 씀. 테스트는 `test_chain_periods.py`.
 확장 가능한 자산이 있으면 실행을 거부하고 LT가 있는 체인을 쓰라고 안내함.
 
-U3은 됨: 기간 예산, carrier 출력 상한·하한, 합계형 사용자 제약을 LT와 각 해가 모두 지키고, 여러 기간에 걸친 것은 LT 사용량으로 나눔 (`constraints/investment_periods.py`).
+U3은 됨: 기간 예산, carrier 출력 상한·하한, 합계형 사용자 제약을 LT와 각 해가 모두 지키고, 여러 기간에 걸친 것은 LT 사용량으로 나눔 (`modules/constraints/investment_periods.py`).
 비율형 사용자 제약(CO2 집약도, 비중, 이용률)만 기간이 둘 이상일 때 이름을 들어 거부함. 테스트는 `test_chain_periods.py`.
 
 **U1 결과 (2026-12-17).** 2기간 모델 S(기간마다 30일, `pathway_s`)를 시간별 전체 풀이와 비교함. 실제 격차는 LT 1시간 간격 0.019 %, 4시간 0.316 %, 6시간 0.501 %이고 보고 격차(0.019, 0.967, 1.397 %)를 넘지 않음.

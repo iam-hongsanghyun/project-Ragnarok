@@ -178,7 +178,7 @@ def apply_to_network(
         _frame(network, t["component"]).loc[t["name"], t["attribute"]] = t["value"]
     if rolling:
         # PyPSA's rolling-horizon helper would apply e_sum and GlobalConstraint constants to EACH window. The run
-        # turns them into period budgets tracked window by window (constraints/period_budgets.py) before solving.
+        # turns them into period budgets tracked window by window (modules/constraints/period_budgets.py) before solving.
         for t in table:
             t["scope"] += "; tracked per rolling window from what is left of the budget"
             t["tracked"] = True

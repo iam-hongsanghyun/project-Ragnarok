@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 
 from backend.app import module_hooks as mh
-from backend.app.constraints import hooks as chooks
-from backend.app.constraints import native_routing
+from backend.app.modules.constraints import hooks as chooks
+from backend.app.modules.constraints import native_routing
 from backend.app.emissions.accounting import carrier_emission_factors
 from backend.pypsa.network import build_network
 from backend.pypsa.results.market import build_applied_constraints
