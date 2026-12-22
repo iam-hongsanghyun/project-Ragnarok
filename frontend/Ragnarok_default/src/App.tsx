@@ -4,23 +4,12 @@ import 'react-calendar/dist/Calendar.css';
 import { STORAGE_ERROR_EVENT, useFrontendPlugins } from 'features/core/extensions/frontendPlugins';
 import { PluginsView } from 'features/core/extensions/PluginsView';
 import { JournalView } from 'features/core/journal/JournalView';
-import {
-  clearSessionModel,
-  DEFAULT_SESSION_ID,
-  getSessionFullModel,
-  getSessionMeta,
-  isSeriesSheet,
-  putSessionModel,
-  putStaticModel,
-  seriesSheetCounts,
-} from 'features/core/session/api/session';
-import type { CostBasisMigration } from 'features/core/session/api/session';
+import { clearSessionModel, DEFAULT_SESSION_ID, getSessionFullModel, getSessionMeta, putSessionModel, putStaticModel } from 'features/core/session/api/session';
 import { clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
 import { useModelLoad } from 'features/core/session/useModelLoad';
 import { useOutsideChanges } from 'features/core/session/useOutsideChanges';
 import { useSessionRestore } from 'features/core/session/useSessionRestore';
 import { useWorkingModel } from 'features/core/session/useWorkingModel';
-import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'features/core/settings/logic/appState';
 import { isAppLeaving, reloadPage } from 'features/core/settings/logic/reload';
 import { SettingsView } from 'features/core/settings/SettingsView';
 import { useSettings } from 'features/core/settings/useSettings';
@@ -48,7 +37,7 @@ import { countComponentRows, withSessionSeries } from 'features/model/workbook/l
 import { ModelView } from 'features/model/workbook/ModelView';
 import { useModelFacts } from 'features/model/workbook/useModelFacts';
 import { useSheetEdits } from 'features/model/workbook/useSheetEdits';
-import { generatorCarriers, readCustomDslFromModel, sameConstraintSet, unresolvedCarrierConstraints } from 'features/modules/constraints/logic/custom';
+import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'features/modules/constraints/logic/custom';
 import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
 import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
 import { AnalyticsView } from 'features/results/AnalyticsView';
@@ -65,12 +54,12 @@ import { normalizeSamplingConfig } from 'features/run/options/logic/sampling';
 import { QueueView } from 'features/run/queue/QueueView';
 import { RunDialog } from 'features/run/queue/RunDialog';
 import { buildRunPayload } from 'features/run/scenarios/logic/buildRunPayload';
-import { readCarbonLibraryFromModel } from 'features/run/scenarios/logic/carbonLibrary';
-import { readScenarioCatalogFromModel } from 'features/run/scenarios/logic/scenarios';
 import { useConfigSheets } from 'features/run/scenarios/useConfigSheets';
 import { useRunControls } from 'features/run/scenarios/useRunControls';
 import { useScenarios } from 'features/run/scenarios/useScenarios';
 import { HistoryView } from 'features/run/store/HistoryView';
+import { useOpenRun } from 'features/run/store/useOpenRun';
+import { useStoredRuns } from 'features/run/store/useStoredRuns';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
 import { resumeTarget } from 'features/training/logic/catalog';
 import { emptyProgress } from 'features/training/logic/progress';
@@ -82,9 +71,7 @@ import { TrainingView } from 'features/training/TrainingView';
 import { useTraining } from 'features/training/useTraining';
 import { API_BASE, SHEETS } from 'lib/constants';
 import {
-  BackendRunMeta,
   BrowserFileHandle,
-  CarbonPriceScheduleEntry,
   ConstraintSpec,
   CustomConstraint,
   GridRow,
@@ -95,7 +82,7 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { snapshotMaxFromWorkbook } from 'lib/utils/helpers';
-import { canonicalizeOutputSeries, createEmptyWorkbook, normalizeInputDatesToIso, parseWorkbook } from 'lib/workbook/workbook';
+import { createEmptyWorkbook, normalizeInputDatesToIso, parseWorkbook } from 'lib/workbook/workbook';
 import { DialogProvider, useDialog } from 'shared/components/Dialog';
 import { ViewPaneHeader } from 'shared/components/primitives';
 import { ToastProvider, useToast } from 'shared/components/Toast';
@@ -125,8 +112,8 @@ function AppInner() {
   } = training;
   const workingModel = useWorkingModel({ settings, tab });
   const {
-    model, setModel, clearHistory, requestStaticResync, trackModelPush, modelPushesInFlight, modelPushRef, userLoadedRef, sessionBootChecked,
-    prepareModelForBackend, sessionSeriesCounts, setSessionSeriesCounts, refreshSeriesCounts, handleSessionSync,
+    model, setModel, requestStaticResync, modelPushesInFlight, modelPushRef, sessionBootChecked, prepareModelForBackend, sessionSeriesCounts,
+    refreshSeriesCounts, handleSessionSync,
   } = workingModel;
   const runControls = useRunControls({ settings, updateSettings });
   const {
@@ -142,14 +129,14 @@ function AppInner() {
   } = runControls;
   const scenarios = useScenarios({ settings, runControls, setStatus });
   const {
-    scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, loadedScenarioLabelRef, filename, setFilename, applyProjectConfigFromModel,
-    handleSelectScenario, handleDuplicateScenario, handleUpdateActiveScenarioFromCurrent, handleDeleteScenario, handleRenameScenario,
-    handleScenarioNotesChange, handleAddScenarioFromConsole,
+    scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, filename, setFilename, applyProjectConfigFromModel, handleSelectScenario,
+    handleDuplicateScenario, handleUpdateActiveScenarioFromCurrent, handleDeleteScenario, handleRenameScenario, handleScenarioNotesChange,
+    handleAddScenarioFromConsole,
   } = scenarios;
   const shownRun = useShownRun({ settings, workingModel, runControls });
   const {
-    analyticsSubTab, setAnalyticsSubTab, results, setResults, setResultsModel, analyticsFocus, setAnalyticsFocus, chartSections, setChartSections,
-    activeRunName, setActiveRunName, setNeededRunWindows, setNeededAssetKinds, validateResult, setValidateResult, analyticsModel, analyticsBounds,
+    analyticsSubTab, setAnalyticsSubTab, results, analyticsFocus, setAnalyticsFocus, chartSections, setChartSections, activeRunName,
+    setActiveRunName, setNeededRunWindows, setNeededAssetKinds, validateResult, setValidateResult, analyticsModel, analyticsBounds,
     analyticsBusIndex, selectedPeriod, periodStatus, displayResults, systemDispatchRows, systemDispatchSeries, storageRows,
   } = shownRun;
   const modelLoad = useModelLoad({ settings, workingModel, runControls, scenarios, shownRun });
@@ -165,6 +152,14 @@ function AppInner() {
   const {
     updateRowValue, bulkPaste, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
   } = useSheetEdits({ settings, workingModel, composites, views, setStatus });
+  const storedRuns = useStoredRuns({ tab, shownRun, setStatus });
+  const {
+    backendRuns, refreshBackendRuns, convertingImports, runActivity, handleRenameBackendRun, handleDownloadBackendXlsx, handleExportBackendProject,
+    handleDeleteBackendRuns,
+  } = storedRuns;
+  const {
+    resultImportInputRef, handleRestoreRun, handleOpenBackendRun, handleViewSelectedRuns, handleImportResultXlsx,
+  } = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
 
   const [physicalRiskSubTab, setPhysicalRiskSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
   // History top-tab sub-navigation: the live run Queue, or the persisted run History.
@@ -173,27 +168,6 @@ function AppInner() {
   // and derive a filtered working model from it.
   const [masterDialogOpen, setMasterDialogOpen] = useState(false);
   const [pypsaIoOpen, setPypsaIoOpen] = useState(false);
-  const [backendRuns, setBackendRuns] = useState<BackendRunMeta[]>([]);
-  // Filenames of external result imports currently being converted to History
-  // entries. Importing a full-year result takes tens of seconds (parse + derive
-  // analytics + build the run db), so History shows a "Converting…" placeholder
-  // row per in-flight import until the real entry lands.
-  const [convertingImports, setConvertingImports] = useState<string[]>([]);
-  // Per-stored-run in-flight activity (run name → label like "Importing" /
-  // "Exporting" / "Deleting"), so each History row shows a spinner + label while
-  // an action on it is running — the way the Queue shows "Running".
-  const [runActivity, setRunActivity] = useState<Record<string, string>>({});
-  const setRunBusy = useCallback((name: string, label: string | null) => {
-    setRunActivity((current) => {
-      if (label === null) {
-        if (!(name in current)) return current;
-        const next = { ...current };
-        delete next[name];
-        return next;
-      }
-      return { ...current, [name]: label };
-    });
-  }, []);
   const [fileHandle, setFileHandle] = useState<BrowserFileHandle | null>(null);
   const [jumpTo, setJumpTo] = useState<{ sheet: string; rowIndex: number } | null>(null);
   // Server-side run queue. Runs are enqueued and execute up to `queueConcurrency`
@@ -539,15 +513,10 @@ function AppInner() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const projectImportInputRef = useRef<HTMLInputElement | null>(null);
-  const resultImportInputRef = useRef<HTMLInputElement | null>(null);
 
   // No workbook is auto-loaded — the user must explicitly Open a file or
   // Import Project. This avoids surprising the user with someone else's data
   // and keeps assumptions out of the empty starting state.
-
-  // Run history lives entirely on the backend (the single source of truth) —
-  // see `refreshBackendRuns` / `backendRuns` below. There is no browser-side
-  // history store anymore.
 
   const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -676,62 +645,6 @@ function AppInner() {
       showToast(msg, 'error');
     } finally {
       if (event.target) event.target.value = '';
-    }
-  };
-
-  const handleImportResultXlsx = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    if (event.target) event.target.value = '';
-    if (files.length === 0) return;
-    // Show a "Converting…" placeholder per file in History immediately — the
-    // backend parse + analytics derivation + db build takes tens of seconds for
-    // a full-year result, and a silent wait reads as "nothing happened".
-    setConvertingImports((prev) => [...prev, ...files.map((f) => f.name)]);
-
-    // Import each result-bearing file as a persistent History entry. Accepts a
-    // Ragnarok project .zip / embedded-bundle .xlsx (full model + results
-    // round-trip verbatim) OR a bare results .xlsx (analytics derived from the
-    // stored outputs). Unlike Import Project (which only loads into the editor),
-    // this writes to the run store, so each entry is permanent. Files are
-    // imported sequentially so one slow conversion can't stall the others'
-    // placeholders; a per-file failure is reported but doesn't abort the batch.
-    let lastImported: string | null = null;
-    let ok = 0;
-    for (const file of files) {
-      setStatus(`Converting ${file.name}…`);
-      try {
-        const form = new FormData();
-        form.append('file', file);
-        const resp = await fetch(`${API_BASE}/api/import/result`, { method: 'POST', body: form });
-        if (!resp.ok) {
-          throw new Error((await resp.text()) || `Import failed (HTTP ${resp.status})`);
-        }
-        const { name } = (await resp.json()) as { name?: string };
-        if (name) lastImported = name;
-        ok += 1;
-        showToast(`Result imported (${file.name})`, 'success');
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Result import failed.';
-        setStatus(`${file.name}: ${msg}`);
-        showToast(`${file.name}: ${msg}`, 'error');
-      } finally {
-        setConvertingImports((prev) => prev.filter((n) => n !== file.name));
-      }
-    }
-
-    await refreshBackendRuns();
-    // Open the last successfully imported run so the user lands on a result.
-    if (lastImported) {
-      await handleOpenBackendRun(lastImported);
-      setTab('Analytics');
-      setAnalyticsSubTab('Result');
-    }
-    if (ok > 0) {
-      setStatus(
-        files.length === 1
-          ? `Imported result: ${files[0].name} — stored in History.`
-          : `Imported ${ok} of ${files.length} results — stored in History.`,
-      );
     }
   };
 
@@ -1104,205 +1017,6 @@ function AppInner() {
     }
   };
 
-  // The subset of a fetched backend bundle that `handleRestoreRun` needs to
-  // load a stored run back into the viewer. Built in `handleOpenBackendRun`.
-  type RestorableRun = {
-    label: string;
-    results: RunResults;
-    model?: WorkbookModel;
-    carbonPrice: number;
-    discountRate?: number;
-    /** Year -> price schedule the run solved with (absent = scalar only). */
-    carbonPriceSchedule?: CarbonPriceScheduleEntry[];
-    snapshotStart: number;
-    snapshotEnd: number;
-    snapshotWeight: number;
-  };
-
-  const handleRestoreRun = (entry: RestorableRun, opts?: { loadIntoEditor?: boolean; sessionAlreadyLoaded?: boolean }) => {
-    // Older persisted entries may predate canonicalisation — re-canonicalise
-    // the restored outputs in place so display/derivation see ISO-`T` + leading
-    // `snapshot` consistently.
-    if (entry.results.outputs?.series) {
-      canonicalizeOutputSeries(entry.results.outputs.series, settings.dateFormat);
-    }
-    setResults(entry.results);
-    // Pin analytics to the topology that produced this run. Legacy entries
-    // (saved before per-run topology snapshots) carry no model → fall back to
-    // the live model, preserving prior behaviour.
-    setResultsModel(entry.model ?? null);
-    // VIEW vs IMPORT. Plain "View results" must NOT clone the run's model into
-    // the live editable state: that structuredClone (a full workbook) plus the
-    // pushHistory() it triggers is the dominant browser-memory sink — viewing
-    // several runs stacks many independent full-model copies on the undo stack.
-    // Viewing only needs `resultsModel` (set above, by reference) to pin the
-    // analytics topology. The heavy load-into-editor happens solely on explicit
-    // "Import project" (loadIntoEditor), which is the path for edit + re-run.
-    if (entry.model && opts?.loadIntoEditor) {
-      // A load, not an edit: nothing before it may be undone into the new model.
-      clearHistory();
-      userLoadedRef.current = true;
-      // This project's settings replace the browser's once it is in the session (features/core/settings/logic).
-      disarmAppStateCapture();
-      const restoredModel = structuredClone(entry.model);
-      setModel(withoutAppStateSheet(restoredModel));
-      // The session is the source of truth and runs submit by sessionId — push
-      // the FULL restored model (incl. its time-series; a static merge would
-      // leave the previous model's series in place and the next run would solve
-      // a chimera). SKIP when the session ALREADY holds this model server-side
-      // (the History "Import project" fast path promoted it DB→session, and
-      // `entry.model` here is only the static topology) — re-pushing would wipe
-      // the series.
-      if (!opts?.sessionAlreadyLoaded) {
-        // The full model goes to the server WITH its settings sheets (RAGNAROK_AppState / RunSettings), which the
-        // server folds into the project's settings; then the browser adopts them.
-        void trackModelPush(putSessionModel(restoredModel, { filename: entry.label ?? '' }).then((meta) => {
-          void adoptProjectAppState();
-          return meta;
-        }).catch((error: unknown) => {
-          void adoptProjectAppState();
-          throw error;
-        }));
-      } else {
-        void adoptProjectAppState();
-      }
-      // Make the Model tree list the imported temporal sheets. When we pushed the
-      // FULL model (project-file import) its series rows are right here, so count
-      // them directly (race-free). When the session was already promoted
-      // server-side (History "Import project"), `restoredModel` is static-only —
-      // read the counts from the authoritative session meta instead. Without this
-      // the tree showed no `*_t` sheets after a project/history import.
-      if (!opts?.sessionAlreadyLoaded) {
-        const counts: Record<string, number> = {};
-        for (const [sheetName, rows] of Object.entries(restoredModel)) {
-          if (isSeriesSheet(sheetName) && Array.isArray(rows) && rows.length > 0) counts[sheetName] = rows.length;
-        }
-        setSessionSeriesCounts(counts);
-      } else {
-        void getSessionMeta()
-          .then((meta) => setSessionSeriesCounts(seriesSheetCounts(meta)))
-          .catch(() => { /* tree just won't list series */ });
-      }
-      const snapshotMax = snapshotMaxFromWorkbook(restoredModel.snapshots);
-      setMaxSnapshots(snapshotMax);
-      // A stored window of 0 / missing (plain PyPSA workbook, older bundle) means
-      // "no window recorded", NOT "solve zero snapshots": default to the whole axis.
-      const storedEnd = entry.snapshotEnd > 0 ? Math.min(entry.snapshotEnd, snapshotMax) : snapshotMax;
-      setSnapshotStart(Math.max(0, Math.min(entry.snapshotStart, storedEnd - 1)));
-      setSnapshotEnd(storedEnd);
-    }
-    // RF5: these are the EDITOR's run settings (what the next solve uses). Plain
-    // "View result" must leave them alone — the displayed result is pinned by
-    // its own pathway periods above — so they are applied only
-    // when the run is loaded into the editor.
-    if (opts?.loadIntoEditor) {
-      setSnapshotWeight(entry.snapshotWeight);
-      setCarbonPrice(entry.carbonPrice);
-      if (entry.discountRate !== undefined) updateSettings({ discountRate: entry.discountRate });
-      setPathwayConfig((current) => entry.results.pathway?.enabled ? ({
-        ...current,
-        enabled: true,
-        planningMode: 'pathway',
-        periods: entry.results.pathway?.summaries?.map((row) => ({
-          period: row.period,
-          objectiveWeight: row.objectiveWeight,
-          yearsWeight: row.yearsWeight,
-        })) ?? current.periods,
-        selectedPeriod: entry.results.pathway?.selectedPeriod ?? current.selectedPeriod,
-      }) : {
-        ...current,
-        enabled: false,
-        planningMode: 'single_period',
-        selectedPeriod: null,
-      });
-      setRollingConfig((current) => entry.results.rolling ? normalizeRollingConfig({
-        ...current,
-        enabled: entry.results.rolling?.enabled ?? current.enabled,
-        horizonSnapshots: entry.results.rolling?.horizonSnapshots ?? current.horizonSnapshots,
-        overlapSnapshots: entry.results.rolling?.overlapSnapshots ?? current.overlapSnapshots,
-        stepSnapshots: entry.results.rolling?.stepSnapshots ?? current.stepSnapshots,
-      }) : {
-        ...current,
-        enabled: false,
-      });
-      if (Array.isArray(entry.carbonPriceSchedule)) {
-        setCarbonPriceSchedule(entry.carbonPriceSchedule.map((row) => ({ ...row })));
-      }
-    }
-    // Stay on whatever view/sub-tab the user is currently on — do not yank them
-    // to a default Result pane. Any stale asset focus that the restored results
-    // don't contain is dropped by the focus-reset effect above.
-    showToast(
-      opts?.loadIntoEditor ? `Imported ${entry.label} into the editor` : `Viewing ${entry.label}`,
-      'success',
-    );
-  };
-
-  // ── Backend-stored runs ─────────────────────────────────────────────────
-  // Every successful solve is persisted server-side (the backend is the single
-  // source of truth for run history). These handlers list, open, download, and
-  // delete those runs; `backendRuns` powers both the History tab and Analytics
-  // → Comparison.
-  const runsValidatedRef = useRef(false);
-  const refreshBackendRuns = useCallback(async (): Promise<BackendRunMeta[]> => {
-    try {
-      const resp = await fetch(`${API_BASE}/api/runs`);
-      if (!resp.ok) return [];
-      const data = await resp.json();
-      const runs: BackendRunMeta[] = Array.isArray(data.runs) ? data.runs : [];
-      setBackendRuns(runs);
-      // A restored active run that no longer exists in History falls back to none
-      // (checked once, on the first successful listing of this page lifetime).
-      if (!runsValidatedRef.current) {
-        runsValidatedRef.current = true;
-        setActiveRunName((current) => (current && !runs.some((r) => r.name === current) ? null : current));
-      }
-      return runs;
-    } catch {
-      // Backend unreachable — leave the list as-is.
-      return [];
-    }
-  }, [setActiveRunName]);
-
-  useEffect(() => {
-    void refreshBackendRuns();
-  }, [refreshBackendRuns]);
-
-  // Rename a stored run in place (History row label → input). The backend
-  // renames the .db, identity, and display labels together; here we patch the
-  // list with the returned meta and follow the active-run pointer so the open
-  // result viewer / package download keep working under the new name.
-  const handleRenameBackendRun = useCallback(async (name: string, newNameRaw: string) => {
-    const newName = newNameRaw.trim();
-    if (!newName || newName === name) return;
-    try {
-      const resp = await fetch(`${API_BASE}/api/runs/${encodeURIComponent(name)}/rename`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newName }),
-      });
-      if (!resp.ok) {
-        const detail = await resp.json().catch(() => null) as { detail?: string } | null;
-        throw new Error(detail?.detail || `Rename failed (status ${resp.status}).`);
-      }
-      const meta = (await resp.json()) as BackendRunMeta;
-      setBackendRuns((prev) => prev.map((m) => (m.name === name ? meta : m)));
-      setActiveRunName((current) => (current === name ? meta.name : current));
-      showToast(`Renamed run to ${meta.name}`, 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Rename failed.', 'error');
-    }
-  }, [showToast, setActiveRunName]);
-
-  // Auto-refresh the History list while the History tab is open, so a run that
-  // finishes elsewhere (or an import) appears without a browser reload. Polling
-  // only runs while the tab is visible to avoid needless backend chatter.
-  useEffect(() => {
-    if (tab !== 'History') return;
-    const timer = setInterval(() => void refreshBackendRuns(), 5000);
-    return () => clearInterval(timer);
-  }, [tab, refreshBackendRuns]);
-
   // ── Run queue polling ──────────────────────────────────────────────────────
   // Always poll the queue (regardless of tab) so a completion notification fires
   // wherever the user is. On each tick: refresh the visible (queued/running)
@@ -1534,227 +1248,6 @@ function AppInner() {
     resetForNewModel, refreshSeriesCounts, setSnapshotStart, setSnapshotEnd, setSnapshotWeight, setCarbonPrice, setConstraints, setTab, showToast,
     updateSettings,
   ]);
-
-  const handleOpenBackendRun = async (
-    name: string,
-    opts?: { restoreConstraints?: boolean; asProject?: boolean },
-  ) => {
-    if (opts?.asProject) setRunBusy(name, 'Importing');
-    try {
-      if (opts?.asProject) {
-        // FAST IMPORT. Promote the run into the session SERVER-SIDE (model copied
-        // db→session, no full year of series through the browser), then rehydrate
-        // the editor static-only and fetch the LIGHT analytics for the results.
-        // The series page into the grid on demand, exactly like a fresh load.
-        setStatus(`Importing ${name}…`);
-        showToast(`Importing ${name} — this can take a moment for a full run.`, 'info');
-        const promoteResp = await fetch(`${API_BASE}/api/runs/${encodeURIComponent(name)}/promote`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID }),
-        });
-        if (!promoteResp.ok) {
-          showToast('Stored run could not be imported.', 'error');
-          return;
-        }
-        const promoted = (await promoteResp.json()) as {
-          meta?: { costBasisMigration?: CostBasisMigration };
-          scenario?: { constraints?: CustomConstraint[]; carbonPrice?: number; discountRate?: number; label?: string };
-          snapshotStart?: number; snapshotEnd?: number; snapshotWeight?: number; filename?: string;
-        };
-        const aResp = await fetch(`${API_BASE}/api/runs/${encodeURIComponent(name)}/analytics`);
-        const light = aResp.ok ? await aResp.json() : {};
-        // The project's active scenario's run-mode configs (stochastic, SCLOPF, ...)
-        // before the run's own recorded values, which win where they overlap.
-        applyProjectConfigFromModel((light.modelStatic ?? {}) as WorkbookModel);
-        handleRestoreRun(
-          {
-            label: light.label || promoted.filename || name,
-            results: (light.result ?? {}) as RunResults,
-            // Static topology only — the editor pages the series on demand; the
-            // FULL model already lives in the session (promoted above).
-            model: light.modelStatic ?? {},
-            carbonPrice: light.scenario?.carbonPrice ?? promoted.scenario?.carbonPrice ?? 0,
-            discountRate: light.scenario?.discountRate ?? promoted.scenario?.discountRate,
-            carbonPriceSchedule: light.options?.carbonPriceSchedule ?? light.scenario?.carbonPriceSchedule,
-            snapshotStart: promoted.snapshotStart ?? light.options?.snapshotStart ?? 0,
-            snapshotEnd: promoted.snapshotEnd ?? light.options?.snapshotEnd ?? 0,
-            snapshotWeight: promoted.snapshotWeight ?? light.options?.snapshotWeight ?? 1,
-          },
-          { loadIntoEditor: true, sessionAlreadyLoaded: true },
-        );
-        setActiveRunName(name);
-        // handleRestoreRun swaps the MODEL but — unlike every other load path —
-        // never runs resetForNewModel, so the model-derived state below would
-        // keep describing the PREVIOUS project: the topbar kept the old filename
-        // and the DSL box / scenario list / carrier library stayed stale. Adopt
-        // them from the imported project here.
-        const importedStatic = (light.modelStatic ?? {}) as WorkbookModel;
-        setFilename(promoted.filename || name);
-        setCustomDsl(readCustomDslFromModel(importedStatic));
-        setCarbonLibrary(readCarbonLibraryFromModel(importedStatic));
-        const importedCatalog = readScenarioCatalogFromModel(importedStatic);
-        if (importedCatalog.scenarios.length > 0) {
-          loadedScenarioLabelRef.current = importedCatalog.scenarios.find((s) => s.id === importedCatalog.activeScenarioId)?.label?.trim() ?? null;
-          setScenarioCatalog(importedCatalog);
-        }
-        // Constraints LAST: this is the run's own record of what it solved, so it
-        // wins over the catalog's copy that setScenarioCatalog may imply.
-        const importedConstraints = promoted.scenario?.constraints;
-        if (Array.isArray(importedConstraints)) setConstraints(importedConstraints);
-        // Replace the "Importing …" notice; it used to sit there forever on
-        // success, which reads as a hung import.
-        setStatus(`Imported ${promoted.filename || name} — loaded into the editor.`);
-        // List the session's temporal sheets in the Model tree (they're not in
-        // the static model; selecting one pages its rows from the session).
-        // Kept last — it awaits, and nothing above should wait on the network.
-        await refreshSeriesCounts();
-        // A run stored before the cost basis was stamped was migrated as it became the working model.
-        await presentCostBasisMigration(promoted.meta?.costBasisMigration, { refresh: true });
-        return;
-      }
-
-      // VIEW is light: the analytics endpoint omits the input model and the
-      // heavy per-component output series (charts get the small carrier-level
-      // series + KPIs inline).
-      const resp = await fetch(`${API_BASE}/api/runs/${encodeURIComponent(name)}/analytics`);
-      if (!resp.ok) {
-        showToast('Stored run could not be opened.', 'error');
-        return;
-      }
-      const bundle = await resp.json();
-      const result: RunResults = bundle.result;
-      handleRestoreRun({
-        label: bundle.label || name,
-        results: result,
-        model: bundle.modelStatic,
-        carbonPrice: bundle.scenario?.carbonPrice ?? 0,
-        discountRate: bundle.scenario?.discountRate,
-        carbonPriceSchedule: bundle.options?.carbonPriceSchedule ?? bundle.scenario?.carbonPriceSchedule,
-        snapshotStart: bundle.snapshotStart ?? bundle.options?.snapshotStart ?? 0,
-        snapshotEnd: bundle.snapshotEnd ?? bundle.options?.snapshotEnd ?? 0,
-        snapshotWeight: bundle.snapshotWeight ?? bundle.options?.snapshotWeight ?? 1,
-      }, { loadIntoEditor: false });
-      // Mark this stored run as the active one so Comparison highlights it.
-      setActiveRunName(name);
-      if (opts?.restoreConstraints && Array.isArray(bundle.scenario?.constraints)) {
-        setConstraints(bundle.scenario.constraints);
-      }
-      // Intentionally do NOT switch tabs here — opening a run leaves the user
-      // exactly where they are.
-    } catch {
-      showToast('Stored run could not be opened.', 'error');
-    } finally {
-      if (opts?.asProject) setRunBusy(name, null);
-    }
-  };
-
-  // History toolbar "View result": one selected run → its Result pane; several →
-  // the Comparison pane (which reads the lightweight run metas, so it stays
-  // cheap). Navigation lives here so History rows can stay action-free.
-  const handleViewSelectedRuns = (names: string[]) => {
-    if (names.length === 0) return;
-    if (names.length === 1) {
-      void handleOpenBackendRun(names[0]);
-      setTab('Analytics');
-      setAnalyticsSubTab('Result');
-    } else {
-      void handleOpenBackendRun(names[0]);
-      setTab('Analytics');
-      setAnalyticsSubTab('Comparison');
-    }
-  };
-
-  // Run an export as a BACKGROUND JOB: POST to create it, poll until the build
-  // finishes (a full-year workbook can take minutes), then stream the download
-  // — the backend deletes the artefact once the bytes are sent. The browser
-  // never hangs on a pending download, and progress is surfaced via toasts.
-  const runExportJob = async (
-    name: string,
-    kind: 'xlsx' | 'package',
-    parts?: string[],
-  ): Promise<void> => {
-    const label = kind === 'package' ? 'project (.zip)' : 'workbook (.xlsx)';
-    setRunBusy(name, 'Exporting');
-    try {
-      const createResp = await fetch(`${API_BASE}/api/exports`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, kind, parts }),
-      });
-      if (!createResp.ok) {
-        throw new Error((await createResp.text()) || `Export failed (HTTP ${createResp.status}).`);
-      }
-      const { jobId } = (await createResp.json()) as { jobId: string };
-      setStatus(`Building ${label}…`);
-      showToast(`Building ${label} — this can take a moment for a full run.`, 'info');
-
-      // Poll for completion. Generous ceiling for a full-year Result export.
-      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-      const deadline = Date.now() + 10 * 60 * 1000;
-      for (;;) {
-        await sleep(800);
-        const stResp = await fetch(`${API_BASE}/api/exports/${encodeURIComponent(jobId)}`);
-        if (!stResp.ok) throw new Error('Export job expired before it finished.');
-        const job = (await stResp.json()) as { status: string; error?: string };
-        if (job.status === 'ready') break;
-        if (job.status === 'error') throw new Error(job.error || 'Export build failed.');
-        if (Date.now() > deadline) throw new Error('Export timed out while building.');
-      }
-
-      // Ready: trigger the download via a programmatic <a download> click. The
-      // GET streams the file and the backend deletes it afterwards. (A bare
-      // window.open here would be popup-blocked — it runs after the async poll,
-      // outside the original click's gesture context.)
-      const a = document.createElement('a');
-      a.href = `${API_BASE}/api/exports/${encodeURIComponent(jobId)}/download`;
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setStatus(`${label} ready — downloading.`);
-      showToast(`${label} ready`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Export failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    } finally {
-      setRunBusy(name, null);
-    }
-  };
-
-  // Explicit Excel export — the ONLY path that creates a workbook (the backend
-  // never auto-writes xlsx). `parts` mirrors the Export dialog's checkboxes.
-  // Export one or more stored runs as Excel workbooks. Runs are built and
-  // downloaded sequentially so a multi-select doesn't fire N concurrent export
-  // jobs at the backend (or N simultaneous browser downloads).
-  const handleDownloadBackendXlsx = (names: string[], parts?: string[]) => {
-    void (async () => {
-      for (const name of names) await runExportJob(name, 'xlsx', parts);
-    })();
-  };
-
-  // Export one or more stored runs as full Ragnarok Project packages (.zip of
-  // all three files: bundle JSON + meta JSON + readable xlsx). Sequential, same
-  // rationale as the xlsx path above.
-  const handleExportBackendProject = (names: string[]) => {
-    void (async () => {
-      for (const name of names) await runExportJob(name, 'package');
-    })();
-  };
-
-  const handleDeleteBackendRuns = async (names: string[]) => {
-    // Delete all selected, then refresh once.
-    names.forEach((name) => setRunBusy(name, 'Deleting'));
-    await Promise.all(
-      names.map((name) =>
-        fetch(`${API_BASE}/api/runs/${encodeURIComponent(name)}`, { method: 'DELETE' }).catch(() => undefined),
-      ),
-    );
-    names.forEach((name) => setRunBusy(name, null));
-    setActiveRunName((current) => (current && names.includes(current) ? null : current));
-    void refreshBackendRuns();
-  };
 
   /**
    * The input workbook's bytes, built by the BACKEND from the session.

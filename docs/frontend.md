@@ -138,6 +138,8 @@ hooks it needs, and passes the values to the views as props.
 | `features/model/importers/useImportedFragments` | Merges imported data into the working model and the session. |
 | `features/model/plants/useComposites` | Adds, edits and removes composites and conversions, and holds which one is open. |
 | `features/model/workbook/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
+| `features/run/store/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
+| `features/run/store/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
 
 ### 2.1 State Overview
 
