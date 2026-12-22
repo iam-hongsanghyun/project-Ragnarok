@@ -3,10 +3,10 @@ import { LatLngBoundsExpression } from 'leaflet';
 import {
   AnalyticsFocus, AnalyticsSubTab, ChartSectionConfig, GridRow, PathwayConfig, RunResults, TimeSeriesRow, TimeSeriesSeries, WorkbookModel,
 } from 'lib/types';
-import { AnalyticsDashboard } from './Dashboard/AnalyticsDashboard';
-import type { AssetKind } from 'features/studies/results/api/resultsDerived';
-import { buildResultPreset } from 'features/studies/results/logic/dashboard/resultPreset';
-import { PRESETS } from 'features/studies/results/logic/dashboard/presets';
+import { AnalyticsDashboard } from './AnalyticsDashboard';
+import type { AssetKind } from 'features/results/api/resultsDerived';
+import { buildResultPreset } from 'features/results/logic/dashboard/resultPreset';
+import { PRESETS } from 'features/results/logic/dashboard/presets';
 
 interface Props {
   results: RunResults;

@@ -21,7 +21,7 @@ import React, { useMemo, useState } from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import type { EChartsCoreOption } from 'echarts/core';
 import { MixItem, SummaryItem } from 'lib/types';
-import type { ComparisonEntry, ComparisonTopicId, LabelledValue } from 'features/studies/results/api/resultsDerived';
+import type { ComparisonEntry, ComparisonTopicId, LabelledValue } from 'features/results/api/resultsDerived';
 import { carrierColor } from 'lib/utils/helpers';
 import { readChartTheme } from 'lib/charts/theme';
 import { buildDonutOption, buildExpansionOption, buildTimeSeriesOption, fmtNum } from 'lib/charts/options';

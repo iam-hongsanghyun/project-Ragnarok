@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { buildScatterOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
 import { useEChart } from 'shared/echarts/useEChart';
-import { PivotScatterResult } from 'features/studies/results/logic/pivot';
+import { PivotScatterResult } from 'features/results/logic/pivot';
 
 /** Renders a pivot scatter — one point per component (or group): X vs Y. */
 export function ScatterPlotCard({

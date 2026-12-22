@@ -69,7 +69,7 @@ import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, 
 import { filenameForScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
-import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'features/studies/results/logic/analytics';
+import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'features/results/logic/analytics';
 import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/run/options/logic/pathway';
 import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/run/options/logic/rolling';
 import { defaultSamplingConfig, normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'features/run/options/logic/sampling';
@@ -97,7 +97,7 @@ import { forgeQueryApply, forgeQueryPreview } from 'features/model/forge/api/for
 import type { QueryEditRequest } from 'features/model/forge/logic/queryEdit';
 import type { SheetEditOp } from 'features/core/session/api/session';
 import { fetchRunOutputSeriesWindows } from 'features/run/store/api';
-import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'features/studies/results/api/resultsDerived';
+import { fetchRunAssetKind, fetchRunPeriod, type AssetKind } from 'features/results/api/resultsDerived';
 import { useAsync } from 'shared/hooks/useAsync';
 import { loadExample } from 'features/model/project_file/api';
 import { buildStarterPack } from 'features/model/importers/api/starterPacks';
@@ -117,7 +117,7 @@ import { BuildView } from 'features/model/workbook/build/BuildView';
 import { DataView } from 'features/model/importers/DataView';
 import { WelcomeView } from 'shell/WelcomeView';
 import { ForgeView } from 'features/model/forge/ForgeView';
-import { AnalyticsView } from 'features/studies/results/AnalyticsView';
+import { AnalyticsView } from 'features/results/AnalyticsView';
 import { PhysicalRiskView, PhysicalRiskSubTab } from 'features/risk/physical_risk/PhysicalRiskView';
 import { SitingView } from 'features/risk/siting/SitingView';
 import { ScreeningView } from 'features/risk/screening/ScreeningView';

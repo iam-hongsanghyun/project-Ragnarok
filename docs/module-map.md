@@ -94,6 +94,7 @@ backend/pypsa/                             engine. Stays, without its 31 old shi
 backend/mcp/tools/<group>/<feature>.py     MCP tools of one feature
 frontend/Ragnarok_default/src/
   features/<group>/<feature>/              screen, API client and pure logic of one feature
+  features/training/, features/results/    two groups that are one feature each, without a subfolder
   shell/                                   app frame: menus of the top bar, panels, welcome screen; tabs/ is the tab registry
   shared/                                  UI parts used by many features
   lib/                                     pure code used by many features
@@ -326,7 +327,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 
 | Current folder | What it does | Target |
 |---|---|---|
-| `features/analytics` | Analytics screen, comparison, maps | `F/studies/results`; its `cards/` split, see 2.9 |
+| `features/analytics` | Analytics screen, comparison, maps | `F/results`: `dashboard/`, `cards/`, `comparison/`; split of the cards, see 2.9 |
 | `features/build` | Build screen | `F/model/workbook/build`; `TimeUnitsPanel` to `F/model/temporal`; `ConversionPicker` to `F/model/forge` |
 | `features/carbon` | Carbon price preview and schedule | `F/modules/carbon_pricing` |
 | `features/constraints` | Constraint editors | `F/modules/constraints` |
@@ -354,7 +355,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 
 | Current | Target |
 |---|---|
-| `AnalyticsView.tsx`, `AnalyticsView.features` | `F/studies/results` |
+| `AnalyticsView.tsx`, `AnalyticsView.features` | `F/results` |
 | `DataView.tsx` | `F/model/importers` |
 | `ForgeView.tsx`, `ForgeView.features` | `F/model/forge`; `PiecewiseCurveEditor` to `F/model/piecewise`; `WriteSamplePanel` to `F/model/temporal` |
 | `HistoryView.tsx`, `HistoryView.test.ts` | `F/run/store` |
@@ -399,13 +400,13 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `lib/appState` | `F/core/settings/logic` |
 | `lib/build` | `F/model/workbook/logic`; `plants.ts` to `F/model/plants/logic` |
 | `lib/constraints` | `F/modules/constraints/logic` |
-| `lib/dashboard` | `F/studies/results/logic/dashboard` |
+| `lib/dashboard` | `F/results/logic/dashboard` |
 | `lib/data` | `F/model/importers/logic` |
 | `lib/forge` | `F/model/forge/logic`; `piecewise*.ts` to `F/model/piecewise/logic` |
 | `lib/physicalRisk` | `F/risk/physical_risk/logic`; its `api.ts` to `F/risk/physical_risk/api.ts` |
 | `lib/plugins` | `F/core/extensions/logic` |
 | `lib/reporting` | `F/studies/reporting/logic` |
-| `lib/results` | `F/studies/results/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
+| `lib/results` | `F/results/logic`; `pathway.ts`, `rolling.ts`, `sampling.ts`, `resolution.ts`, `snapshotWindow.ts` to `F/run/options/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
 | `lib/screening` | `F/risk/screening/logic` |
 | `lib/settings` | `F/core/settings/logic` |
 | `lib/storage` | `F/core/session/logic` |
@@ -431,7 +432,7 @@ Files of `lib/api` (a test file goes with its source). One file becomes `api.ts`
 | `F/modules/...` | `controlPanel.ts`, `evFleet.ts`, `fuelCosts.ts` each to its feature; `policyModules.ts` split into `carbon_pricing` and `annual_budgets` |
 | `F/run/chain`, `F/run/store` | `chain.ts`, `runs.ts` |
 | `F/run/options` | `runOptions.ts`, `optimise.ts` |
-| `F/studies/results` | `derivedSeries.ts`, `resultsDerived.ts`, `statistics.ts` |
+| `F/results` | `derivedSeries.ts`, `resultsDerived.ts`, `statistics.ts` |
 | `F/studies/reporting`, `F/studies/procurement` | `reports.ts`, `procurement.ts` |
 | `F/risk/screening`, `F/risk/siting` | `screening.ts`, `siting.ts` |
 
@@ -466,7 +467,7 @@ Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `sty
 | `F/studies/company` | `CompanyBreakdownCard`, `CompanyComparisonCard`, `CompanyFinanceCard`, `CompanyStatementCard`, `AssetSwapCard`, `EssCard`, `TransitionRiskCard` |
 | `F/modules/...` | `AnnualBudgetsCard`, `EmissionsBreakdownCard`, `EvFleetsCard`, `ReserveCard`, `StochasticScenariosCard`, each to its feature; `DemandResponseCard` and `PriceElasticCard` to `demand_response` |
 | `F/model/plants`, `F/model/piecewise` | `CompositesCard`, `PiecewiseCard` |
-| `F/studies/results/cards` | every other card |
+| `F/results/cards` | every other card |
 
 ## 3. main.py and the MCP tools
 

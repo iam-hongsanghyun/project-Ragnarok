@@ -10,7 +10,7 @@
  * as runs, so they take the same route.
  */
 import React from 'react';
-import { CompanyComparison, CompanyRow, fetchRunCompanies } from 'features/studies/results/api/resultsDerived';
+import { CompanyComparison, CompanyRow, fetchRunCompanies } from 'features/results/api/resultsDerived';
 import { useAsync } from 'shared/hooks/useAsync';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 

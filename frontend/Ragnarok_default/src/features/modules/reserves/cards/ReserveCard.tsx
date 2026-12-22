@@ -9,7 +9,7 @@ import { ReserveResult } from 'lib/types';
 import { buildTimeSeriesOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
 import { useEChart } from 'shared/echarts/useEChart';
-import { DonutChart } from 'features/studies/results/cards/DonutChart';
+import { DonutChart } from 'features/results/cards/DonutChart';
 
 interface Props {
   data: ReserveResult;

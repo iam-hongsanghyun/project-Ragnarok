@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ChartMode, TimeSeriesRow, TimeSeriesSeries } from 'lib/types';
 import { numberValue, isoDate, isoTime } from 'lib/utils/helpers';
-import { effectiveSpanMs } from 'features/studies/results/logic/analytics';
+import { effectiveSpanMs } from 'features/results/logic/analytics';
 import { buildTimeSeriesOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
 import { useEChart } from 'shared/echarts/useEChart';

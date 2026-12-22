@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnalyticsFocus, RunResults } from 'lib/types';
-import { AssetItem, AssetKind, fetchRunAssets } from 'features/studies/results/api/resultsDerived';
+import { AssetItem, AssetKind, fetchRunAssets } from 'features/results/api/resultsDerived';
 import { carrierColor } from 'lib/utils/helpers';
 import { useAsync } from 'shared/hooks/useAsync';
 

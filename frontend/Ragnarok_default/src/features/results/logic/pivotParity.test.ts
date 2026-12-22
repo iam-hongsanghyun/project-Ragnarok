@@ -9,7 +9,7 @@ import path from 'path';
 import { beforeAll, describe, expect, test } from '@jest/globals';
 import type { RunResults, WorkbookModel } from 'lib/types';
 import { applyConfigBundle, PypsaComponentSchema } from 'lib/constants/pypsa_schema';
-import { PivotChartConfig } from 'features/studies/results/logic/dashboard/types';
+import { PivotChartConfig } from 'features/results/logic/dashboard/types';
 import {
   buildPivotCategoryMulti,
   buildPivotDailyProfile,

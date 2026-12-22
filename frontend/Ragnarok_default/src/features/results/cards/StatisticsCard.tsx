@@ -13,7 +13,7 @@
 import React, { useState } from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { StatisticsQueryResponse, StatisticsResult } from 'lib/types';
-import { postStatisticsQuery, splitList } from 'features/studies/results/api/statistics';
+import { postStatisticsQuery, splitList } from 'features/results/api/statistics';
 import { carrierColor } from 'lib/utils/helpers';
 
 function fmt(v: number | null): string {

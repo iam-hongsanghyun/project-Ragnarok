@@ -10,7 +10,7 @@
  * no browser-side history rail anymore.
  */
 import React from 'react';
-import type { AssetKind } from 'features/studies/results/api/resultsDerived';
+import type { AssetKind } from 'features/results/api/resultsDerived';
 import { LatLngBoundsExpression } from 'leaflet';
 import {
   AnalyticsFocus,
@@ -26,8 +26,8 @@ import {
 } from 'lib/types';
 import { ModelIssue } from 'features/model/model_check/useModelIssues';
 import { ValidationPane } from 'features/model/model_check/ValidationPane';
-import { AnalyticsPane, EmptyAnalytics } from './AnalyticsPane';
-import { ComparisonPane } from './ComparisonPane';
+import { AnalyticsPane, EmptyAnalytics } from './dashboard/AnalyticsPane';
+import { ComparisonPane } from './comparison/ComparisonPane';
 import { AnalyticsSubnav } from './AnalyticsSubnav';
 import { LogPane } from 'features/core/server/LogPane';
 import { ViewPaneHeader } from 'shared/components/primitives';

@@ -97,7 +97,8 @@ frontend/Ragnarok_default/src/
   features/modules/          carbon_pricing, annual_budgets, fuel_costs, emissions, constraints, reserves,
                              demand_response, ev_fleet, stochastic, control_panel.
   features/run/              queue, options (also pathway, rolling, sampling, resolution, window), scenarios, chain, store.
-  features/studies/          results, reporting, adequacy, market_studies, company, procurement.
+  features/studies/          reporting, adequacy, market_studies, company, procurement.
+  features/results/          The results screen: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
   features/risk/             physical_risk, siting, screening.
   lib/                       Pure code used by many features.
     types/index.ts           All shared TypeScript types and interfaces.
@@ -602,7 +603,7 @@ callbacks, which live in `App.tsx`.
 
 ### 4.4 AnalyticsView
 
-**File:** `features/studies/results/AnalyticsView.tsx`
+**File:** `features/results/AnalyticsView.tsx`
 
 Results and validation dashboard with five sub-tabs: Validation, Result,
 Analytics, Comparison and Log. The view owns no local state; sub-tab routing is
@@ -637,7 +638,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`shared/hooks/useAsync.ts`,
-client in `features/studies/results/api/resultsDerived.ts`, router `backend/app/routers/results_derived.py`):
+client in `features/results/api/resultsDerived.ts`, router `backend/app/routers/results_derived.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -748,7 +749,7 @@ schema-driven field inputs for the selected row.
 
 ### 5.2 Analytics Dashboard and Cards
 
-**Files:** `features/studies/results/`, `features/studies/results/Dashboard/`, and the `cards/` folder of each feature
+**Files:** `features/results/`, and the `cards/` folder of each feature
 
 #### `AnalyticsPane`
 
@@ -860,7 +861,7 @@ View selected opens one run's Result or, for two or more, the Comparison sub-tab
 
 #### `ComparisonPane`
 
-Analytics > Comparison (`features/studies/results/ComparisonPane.tsx`). The user picks two or more stored
+Analytics > Comparison (`features/results/comparison/ComparisonPane.tsx`). The user picks two or more stored
 runs (Settings > Limits can limit how many); one request, `GET /api/results/compare`, returns a column per run for the shown topics
 (key metrics, generation mix, installed capacity, cost, emissions, capacity expansion,
 generation over time). `ComparisonMatrix` draws one row per topic with a shared legend and
@@ -1407,7 +1408,7 @@ Utility functions for chart data preparation and aggregation.
 
 ### 7.6 resultsDerived.ts
 
-Clients of the server's result routes (`features/studies/results/api/resultsDerived.ts`); the browser renders
+Clients of the server's result routes (`features/results/api/resultsDerived.ts`); the browser renders
 what they return and derives none of it.
 
 | Function | Route | Notes |
@@ -1427,7 +1428,7 @@ what they return and derives none of it.
 `RunResults.assetDetails` holds the server's per-asset records for the cards that still read
 them (the map's nodal prices and the load analysis). The dashboard reports the kinds its layout
 needs (`onNeedAssets`); `App.tsx` loads them with `fetchRunAssetKind` for the selected period
-and `emptyAssetDetails()` (`features/studies/results/logic/analytics.ts`) is the value until they arrive. Per-asset
+and `emptyAssetDetails()` (`features/results/logic/analytics.ts`) is the value until they arrive. Per-asset
 charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
 ### 7.8 constraintDsl.ts
