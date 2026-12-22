@@ -56,7 +56,7 @@ def _co2_limits(network: Any, state: dict[str, Any], prices: limits.LimitPrices 
     """CO2 limits of the run: PyPSA's own ``primary_energy`` rows, and those a rolling run tracks as budgets."""
     out = limits.rows(network, state, prices, None)
     gc = network.global_constraints
-    own = gc[(gc["type"] == "primary_energy") & (gc["carrier_attribute"] == "co2_emissions")] if len(gc) else gc
+    own = gc[(gc["type"] == "primary_energy") & (gc["carrier_attribute"] == "co2_emissions") & (gc["sense"] != ">=")] if len(gc) else gc
     if not len(own):
         return out
     pe, (hours, years) = primary_energy_emissions(network, factors), accounting_weights(network)

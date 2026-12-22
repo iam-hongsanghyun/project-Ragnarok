@@ -12,12 +12,19 @@ from typing import Any
 import numpy as np
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from backend.app.core.hook_registry import module_hooks
+from backend.app.core.session import model_store, session_store
+from backend.app.main import app
 from backend.app.modules.emissions import pollutants
+from backend.app.results.assets.details import derive_asset_details
 from backend.app.run.chain import plans
 from backend.pypsa.chain import paths
 from backend.pypsa.results import run_pypsa
+from backend.pypsa.results.from_outputs import derive_imported_result
+from backend.pypsa.results.run_statistics import run_statistics
+from backend.pypsa.results.statistics_query import network_from_outputs
 from backend.tests import test_co2_only_baseline as co2
 
 H = 8760.0
@@ -93,6 +100,19 @@ def test_a_yearly_limit_gives_the_dispatch_and_the_shadow_price_by_hand() -> Non
     close(row["shadowPrice"], 7500.0)
     assert row["binding"] and row["year"] == 2030
     assert block(result)["cost"] == 0.0
+
+
+def test_a_run_that_solves_twice_reports_the_price_of_the_last_solve() -> None:
+    [row] = block(run(two({"limit": 0.003 * 100 * H}), twoStage={"enabled": True}))["limits"]
+    close(row["shadowPrice"], 7500.0)
+    assert row["windows"] == []
+
+
+def test_unit_commitment_has_no_shadow_price() -> None:
+    model = two({"limit": 0.003 * 100 * H})
+    model["generators"][0].update(committable=True, p_min_pu=0.1)
+    [row] = block(run(model))["limits"]
+    assert row["shadowPrice"] is None and row["binding"]
 
 
 def test_a_limit_that_is_not_reached_costs_nothing() -> None:
@@ -307,3 +327,75 @@ def test_a_pathway_keeps_one_limit_per_period_and_its_price_in_money_of_the_peri
     close(second["shadowPrice"], 7400.0)  # the price of 100 already does a part
     close(block(result)["tonnes"], 0.4 * H * 10 + 0.2 * H * 5)
     close(block(result)["cost"], 100 * 0.2 * H * 0.5)
+
+
+# ── API ──────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def api(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path)
+    model_store.save_model("p", {k: v for k, v in two().items() if k not in pollutants.SHEETS})
+    return TestClient(app)
+
+
+def _set(api: TestClient, status: int = 200, **body: Any) -> dict[str, Any]:
+    reply = api.post("/api/pollutants/set", json={"sessionId": "p", **body})
+    assert reply.status_code == status, reply.text
+    return reply.json()
+
+
+def test_api_changes_one_row_at_a_time_and_shows_what_a_run_uses(api: TestClient) -> None:
+    empty = api.get("/api/pollutants", params={"session_id": "p"}).json()
+    assert empty["pollutants"] == [] and empty["problem"] is None and "kg/MWh_fuel" in empty["units"]
+    _set(api, pollutants=[{"name": "SOx", "limit": H}], factors=[FACTORS[0]])
+    out = _set(api, pollutants=[{"name": "SOx", "price": 5}], abatement=[{"equipment": "s", "carrier": "coal", "pollutant": "SOx", "removal": 0.9}])
+    assert out["pollutants"] == [{"name": "SOx", "limit": H, "price": 5}]
+    [seen] = api.post("/api/pollutants/preview", json={"sessionId": "p"}).json()["pollutants"]
+    assert seen["notCounted"] == ["gas"] and seen["generators"][0]["name"] == "coal"
+    close(seen["generators"][0]["kgPerMwh"], 0.5)
+    close(seen["generators"][0]["removedKgPerMwh"], 4.5)
+    close(seen["horizonLimits"][0]["tonnes"], H)
+    assert _set(api, abatement=[{"equipment": "s", "carrier": "coal", "pollutant": "SOx", "remove": True}])["abatement"] == []
+    assert _set(api, replace=True, pollutants=[], factors=[])["pollutants"] == []
+
+
+@pytest.mark.parametrize("body, reason", [
+    ({"factors": [{**FACTORS[0], "carrier": "cole"}]}, "no carrier 'cole'"),
+    ({"factors": [{**FACTORS[0], "unit": "lb/MWh"}]}, "is not known"),
+    ({"factors": [{"pollutant": "SOx", "carrier": "gas", "remove": True}]}, "to remove"),
+])
+def test_api_refuses_a_wrong_row_and_writes_nothing(api: TestClient, body: dict[str, Any], reason: str) -> None:
+    before = _set(api, pollutants=[{"name": "SOx"}], factors=[])
+    assert reason in _set(api, 400, **body)["detail"]
+    after = api.get("/api/pollutants", params={"session_id": "p"}).json()
+    assert after["factors"] == before["factors"] == []
+
+
+# ── a stored run read again, and the company statement ───────────────────────
+
+
+def test_a_run_read_back_from_its_outputs_gives_the_same_figures() -> None:
+    scrubber = [{"equipment": "s", "carrier": "coal", "pollutant": "SOx", "removal": 0.5, "variable_cost": 3.0, "efficiency_loss": 0.04}]
+    model, scenario = two({"price": 500.0, "limit": 0.0025 * 100 * H}, RAGNAROK_Abatement=scrubber), {**SCENARIO, "carbonPrice": 10.0}
+    options = {"enableLoadShedding": False}
+    first = run_pypsa(model, scenario, options)
+    again = derive_imported_result(model, scenario, options, first["outputs"])
+    for name in ("CO2", "SOx"):
+        a, b = block(first, name), block(again, name)
+        for key in ("tonnes", "removed", "cost"):
+            close(b[key], a[key])
+    assert block(again)["limits"][0]["shadowPrice"] is None and block(again)["limits"][0]["binding"]  # stored outputs have no dual
+    stats = run_statistics(network_from_outputs(model, scenario, options, first["outputs"]))["generators"]
+    assert sum(g["pollutantCost"] for g in stats.values()) == pytest.approx(block(first)["cost"] + first["pollutants"]["abatement"][0]["cost"])
+    assert sum(g["emissionsTco2"] for g in stats.values()) == pytest.approx(block(first, "CO2")["tonnes"])
+    detail = derive_asset_details(model, first["outputs"])["generators"]["coal"]
+    series = sum(p["emissions"] for p in detail["emissionsSeries"]) * H
+    assert series == pytest.approx(next(g["tonnes"] for g in block(first, "CO2")["byGenerator"] if g["name"] == "coal"))
+
+
+def test_the_company_statement_has_the_charges_as_a_cost_of_the_owner() -> None:
+    result = run(two({"price": 100.0}))
+    owner = next(c for c in result["companyStatement"]["companies"] if c["company"] == "A")
+    close(owner["pollutantCost"], 100 * 0.005 * 100 * H)
+    close(owner["variableCost"], owner["pollutantCost"] + owner["fuelVomCost"] + owner["carbonCost"])

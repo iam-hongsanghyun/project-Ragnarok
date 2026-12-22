@@ -313,6 +313,15 @@ def _losses(rules: Rules | None, generators: pd.DataFrame) -> dict[str, float]:
     return out
 
 
+def check_targets(rules: Rules, carriers: set[str], generators: set[str], used: set[str]) -> None:
+    """Raise ``ValueError`` for rows that name a carrier (in ``carriers`` or ``used`` by a generator) or a generator the model does not have."""
+    known = {"carrier": carriers | used, "generator": generators}
+    missing = [f"{sheet}: no {r.target} '{r.of}' in the model" for sheet, rows in ((SHEET_FACTORS, rules.factors), (SHEET_ABATEMENT, rules.equipment))
+               for r in rows if r.of not in known[r.target]]
+    if missing:
+        raise ValueError("; ".join(dict.fromkeys(missing)))
+
+
 def make_plan(network: pypsa.Network, rules: Rules) -> dict[str, Any]:
     """The rules resolved to generator names, as plain data for ``network.meta``.
 
@@ -325,13 +334,7 @@ def make_plan(network: pypsa.Network, rules: Rules) -> dict[str, Any]:
     """
     gens = first_scenario(network.generators)
     gens = gens.drop(index=[g for g in shedding_names(gens) if g in gens.index])
-    carriers = {str(c) for c in first_scenario(network.carriers).index} | set(gens["carrier"].astype(str))
-    known = {"carrier": carriers, "generator": {str(g) for g in gens.index}}
-    missing = [f"{sheet}: no {r.target} '{r.of}' in the model" for sheet, rows in ((SHEET_FACTORS, rules.factors), (SHEET_ABATEMENT, rules.equipment))
-               for r in rows if r.of not in known[r.target]]
-    if missing:
-        raise ValueError("; ".join(dict.fromkeys(missing)))
-
+    check_targets(rules, {str(c) for c in first_scenario(network.carriers).index}, {str(g) for g in gens.index}, set(gens["carrier"].astype(str)))
     loss = _losses(rules, gens)
     keep: dict[str, dict[str, float]] = {p.name: {} for p in rules.pollutants}
     fitted: dict[tuple[str, str, str], list[str]] = {}

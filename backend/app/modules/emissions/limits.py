@@ -95,6 +95,8 @@ class LimitPrices:
         return self._duals
 
     def watch(self, model: Any, snapshots: Any) -> None:
+        if self._open is not None and self._open[1].equals(snapshots):
+            self._open = None  # the same hours solved again (two-stage, iterative expansion): the last solve counts
         self.collect()
         self._open = (model, snapshots)
 

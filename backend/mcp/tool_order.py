@@ -245,6 +245,8 @@ TOOL_ORDER: tuple[str, ...] = (
     "get_annual_budgets",
     "set_annual_budget",
     "apply_annual_budgets",
+    "get_pollutants",
+    "set_pollutants",
     "get_time_units",
     "preview_time_units",
     "set_time_units",

@@ -262,6 +262,8 @@ from .modules.carbon_pricing import routes as _carbon_pricing_routes  # noqa: E4
 app.include_router(_carbon_pricing_routes.router)
 from .modules.annual_budgets import routes as _annual_budgets_routes  # noqa: E402
 app.include_router(_annual_budgets_routes.router)
+from .modules.emissions import routes as _pollutants_routes  # noqa: E402  (SOx, NOx, dust: factors, prices, limits, abatement)
+app.include_router(_pollutants_routes.router)
 from .modules.fuel_costs import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
 from .model.temporal import routes as _temporal_routes  # noqa: E402
