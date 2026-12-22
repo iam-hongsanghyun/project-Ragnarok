@@ -174,7 +174,7 @@ def read(frames: Any, plan: Plan, rows: slice) -> Series:
     """The stored series of ``plan`` in ``rows`` (zeros where a run has none). ``frames``: ``links_t`` or a mapping like it."""
 
     def one(attr: str) -> np.ndarray:
-        frame = frames.get(attr)
+        frame = frames[attr] if attr in frames else None  # noqa: SIM401  (a stored run fills in a frame on access, which .get does not do)
         if frame is None or plan.link not in frame:
             return np.zeros(len(range(*rows.indices(size))))
         return frame[plan.link].to_numpy(dtype=float)[rows]

@@ -179,7 +179,7 @@ configuration in real time; once it has left its plan, it is free. A chain that 
 With relaxed on/off decisions (`forceLp`, LT) $z$ and $y$ are shares, so the cost is a lower bound. Without on/off decisions at all, as in the MT stage of the
 chain, the configurations are not used: the plant is a plain one at its rated efficiency, and the run says so.
 
-PyPSA's maintenance acts on the fuel $p_t$. Full maintenance switches the plant off; a share takes that share of its largest fuel input, not of its output.
+Maintenance takes its share $\mu$ (`maintenance_pu`) from the output, $G_t + \mu a_t \overline P\,[\text{in maintenance at } t] \le a_t \overline P u_t$, beside PyPSA's own limit on the fuel $p_t$. Full maintenance switches the plant off.
 
 **Refused before the run**, with the reason: a plant whose size the run chooses (outputs are MW); near-optimal alternatives, bid strategy, asset swap, merchant analysis, market simulation with
 the auction, and stochastic scenarios (they solve the network again without these rows); multi-year pathways and sampled blocks (their snapshots are not adjacent); the security-constrained
