@@ -608,7 +608,7 @@ company statement and economics read the realised average (`overlay_piecewise_ma
 the breakdown sums to the objective.
 
 **API / MCP.** `GET /api/piecewise/catalog`, `POST /api/piecewise/check`, `POST /api/piecewise/options/check`
-(`backend/app/routers/piecewise.py`); MCP tools `describe_piecewise`, `get_piecewise_curve`,
+(`backend/app/model/piecewise/routes.py`); MCP tools `describe_piecewise`, `get_piecewise_curve`,
 `set_piecewise_curve`, `clear_piecewise_curve`, `check_piecewise_options`.
 
 ---

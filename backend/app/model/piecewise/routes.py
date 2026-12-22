@@ -14,13 +14,13 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from ...pypsa.network.piecewise import (
+from ....pypsa.network.piecewise import (
     curve_shape,
     parse_piecewise_options,
     piecewise_catalog,
     rows_to_frame,
 )
-from ..run.options.reference import RunOption, register_options
+from ...run.options.reference import RunOption, register_options
 
 router = APIRouter(prefix="/api/piecewise", tags=["piecewise"])
 

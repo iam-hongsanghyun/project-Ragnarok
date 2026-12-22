@@ -1079,7 +1079,7 @@ app.include_router(_pypsa_earth_router.router)
 # over a price series. A decision surface on top of prices, not a solve option.
 from .routers import procurement as _procurement_router  # noqa: E402
 app.include_router(_procurement_router.router)
-from .routers import piecewise as _piecewise_router  # noqa: E402
+from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 
 # PyPSA-native Excel/CSV/MATPOWER/pandapower I/O + seasonal-rating transform (P18, P41-P43).
