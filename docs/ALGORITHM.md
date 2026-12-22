@@ -230,3 +230,63 @@ $a$ = 0.5 / 0.5 kg = 0.001 t/MWh.
 - Price: the order turns at $20 + 0.005\pi = 50 + 0.001\pi$, $\pi$ = 7,500 per t. At 7,000 coal runs, at 8,000 gas.
 - Limit of 0.3 t per hour: 50 MW each, and $\lambda = (50-20)/(0.005-0.001)$ = 7,500 per t.
 - Equipment on coal with $r$ = 0.9, $v$ = 3, $\ell$ = 0.04: $\eta'$ = 0.384, $a$ = 0.1 × 0.002 / 0.384 = 0.00052 t/MWh, CO2 0.34 / 0.384 t/MWh. At 8,000 per t coal runs again.
+
+## Fuel contracts and take-or-pay
+
+Code: `backend/app/modules/fuel_costs/` (`contracts.py`, `contract_solve.py`). Input: the sheet `RAGNAROK_FuelContracts` ([project-file.md](project-file.md)).
+Tests: `backend/tests/test_fuel_contracts.py`, `backend/tests/test_no_contract_baseline.py`. All prices and quantities come from the user.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $p_{g,t}$, $\eta_{g,t}$ | electric output and efficiency of unit $g$; a Link counts its input, which is the fuel | MW, per unit |
+| $q_{k,t}$ | fuel taken from contract $k$ (variable) | MW of fuel |
+| $u_{k,Y}$ | take-or-pay quantity not used in year $Y$ (variable) | MWh of fuel |
+| $\pi_t$ | market price of the fuel | currency per MWh of fuel |
+| $c_k$, $r_k$, $c^u_k$ | `price`, `transport`, `unused_price` (blank: $c_k$) | currency per MWh of fuel |
+| $Q_k$, $T_k$ | `quantity`, `take_or_pay` | MWh of fuel per year |
+| $w_t$, $H_Y$ | hours of the snapshot; hours of the run in year $Y$, $H_Y = \sum_{t \in Y} w_t$ | h |
+| $\omega_Y$ | objective weight of the investment period, 1 outside pathways | - |
+
+**Objective.** Before, all fuel $f$ costs its market price: $\pi_t / \eta_{g,t}$ is part of `marginal_cost`. That stays, and the contracts add the difference
+for the fuel they deliver and the payment for what is not used:
+
+$$ \text{before: } \min \sum_{g,t} w_t \omega_Y \frac{\pi_t}{\eta_{g,t}} p_{g,t} + \dots \qquad \text{after: } \min \sum_{g,t} w_t \omega_Y \frac{\pi_t}{\eta_{g,t}} p_{g,t} + \sum_{k,t} w_t \omega_Y (c_k + r_k - \pi_t)\, q_{k,t} + \sum_{k,Y} \omega_Y c^u_k u_{k,Y} + \dots $$
+
+ASCII: `before sum w*omega*pi/eta*p;  after ... + sum w*omega*(c + r - pi)*q + sum omega*cu*u`
+
+**Rules.** Contract fuel is fuel that is burnt; with `beyond` = `none` it is all of it:
+
+$$ \sum_{k \in f} q_{k,t} \le \sum_{g \in f} \frac{p_{g,t}}{\eta_{g,t}}, \qquad \sum_{t \in Y} w_t q_{k,t} \le Q_k \frac{H_Y}{8760} \;(\mu), \qquad u_{k,Y} \ge T_k \frac{H_Y}{8760} - \sum_{t \in Y} w_t q_{k,t} \;(\nu), \qquad q, u \ge 0 $$
+
+ASCII: `sum_k q <= sum p/eta;  sum_Y w*q <= Q*H/8760;  u >= T*H/8760 - sum_Y w*q`
+
+$-\mu/\omega_Y$ is what one more MWh of contract fuel would save, $\nu/\omega_Y$ what one MWh of take-or-pay less would save. A run with unit commitment has neither.
+Without contracts nothing is added to the problem.
+
+**Several contracts of one fuel** are a price by quantity: the cheapest is used first. A price that falls once a quantity is passed has no linear form and cannot be
+stated. Unused fuel is not carried into the next year.
+
+**Rolling windows.** A window with $h$ hours of year $Y$, of which $h_{left}$ are still open, and $U$ taken before it, gets
+
+$$ \sum_{t \in window} w_t q_{k,t} \le \left(Q_k \tfrac{H_Y}{8760} - U\right) \frac{h}{h_{left}}, \qquad u \ge \left(T_k \tfrac{H_Y}{8760} - U\right) \frac{h}{h_{left}} - \sum_{t \in window} w_t q_{k,t} $$
+
+ASCII: `use <= (Q' - U)*h/h_left;  u >= (T' - U)*h/h_left - use`
+
+The windows together never pass the maximum, and the payment is computed once, from what the whole year used. Shares by hours are not optimal when fuel is burnt
+unevenly: contract fuel can stay unused that one solve would use, and the run notes say so.
+
+**Chain.** The MT run gives a plan for each quantity, named `<contract> maximum <year>` and `<contract> take <year>`. The windows of ST follow it as they follow any
+yearly limit (`backend/pypsa/chain/paths.py`), and may never pass the maximum. A duty that MT leaves partly unused is planned as MT uses it. Each single year of a
+pathway gets the rows that hold in it.
+
+**Refused, with the reason:** a fuel without a market price, a unit whose fuel cost is not known apart (piecewise costs, `stand_by_cost`), and near-optimal
+alternatives, bid strategy, asset swap, merchant, market simulation, stochastic scenarios, power flow and contingency analysis.
+
+**Reported.** Costs of single units and companies stay at the market price of the fuel. The cost breakdown has the lines "Fuel contracts, difference from the market
+price" and "Take-or-pay payments", so its sum is the cost of the run.
+
+Checked by hand: load 100 MW in one hour that stands for 8760 h, `coal` 40 per MWh, `gas` $\eta$ = 0.5 with market price 30, so 60 per MWh.
+
+- $c$ = 15, $Q$ = 100 MW × 8760 h: contract gas costs 30 per MWh and gives 50 MW, coal the other 50. $-\mu$ = 0.5 × 40 − 15 = 5.
+- $c$ = 25, $T$ = 100 MW × 8760 h, gas unit of 30 MW: 60 MW of fuel used, 40 not. The payment is 25 × 40 × 8760, and $\nu$ = 25.
+- The same with a gas unit of 150 MW and $c^u$ = 10: the duty is used exactly, 50 MW of gas, and $\nu$ = 25 − 0.5 × 40 = 5. With $c^u$ = 3 no gas runs and all of $T$ is paid for.

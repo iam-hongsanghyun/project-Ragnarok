@@ -1032,6 +1032,10 @@ $$ \mathrm{LCOE}_u = \frac{K_u + F_u + \sum_t w_t\,q_{u,t}\,(c^{fuel} + v_u + c^
 ASCII: `LCOE = (capex + fom + sum_t w*q*(fuel + vom + carbon + other)) / sum_t w*q`, with `capex` + `fom` from `stat_metrics.fixed_cost_table` (PyPSA's `n.statistics.capex` / `.fom` over the
 horizon) and `w` the objective weighting; a unit with no generation has `lcoe = null`; a supplier (MWh thermal) has none. Forge slice / temporal reduction keep the price sheet aligned (`fuel_costs.inputs.realign`).
 The fuel-price importer no longer writes generator `marginal_cost` at merge time (`fragment_merge`, `mergeFragment.ts`): it only unions `fuel_cost_thermal` into the carriers.
+**Fuel contracts** (`contracts.py`, `contract_solve.py`; sheet `RAGNAROK_FuelContracts`). Yearly quantity, contract price, transport and take-or-pay per fuel. Hooks: `fuel-contracts`
+(constraints, order 34, before the period budgets), `fuel-contract-costs` (post_solve, 42), `fuel-contracts` (study). Result block `fuelContracts`, not rebuilt for an imported result, because the stored
+series do not hold the split. Routes `GET /api/fuel-costs/contracts`, `POST /api/fuel-costs/contracts/set`; MCP `get_fuel_contracts`, `set_fuel_contracts`. Equations: [ALGORITHM.md](ALGORITHM.md#fuel-contracts-and-take-or-pay).
+
 **Stochastic runs.** The module is computed AFTER the scenarios exist: the `fuel-costs` build step (order 20) does nothing in a stochastic run; `fuel-costs-stochastic` (order 95, after `stochastic-overrides`
 at 90) writes `(scenario, name)` series, so scenario `S` gets `mc_S = fuel_S(t) / eta_S(t) + VOM` with `eta_S` that scenario's efficiency after its overrides (static or series) and its own workbook cost where a unit is left
 alone. The deterministic path is unchanged. Scenario fuel prices, applied in this order to the base series (`RAGNAROK_FuelPrices` / `fuel_cost_thermal`):
