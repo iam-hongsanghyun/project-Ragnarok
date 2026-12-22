@@ -34,7 +34,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from . import handoff, sddp, water_cuts
+from . import handoff, sddp
 from .paths import CUTS, STORAGE, end_instants, storage_unit
 
 #: Parts of the names of rows that may be left out where they reach over a border.
@@ -249,7 +249,7 @@ def solve(
         "gapPercent": 100.0 * (sim.mean - result.bounds[-1]) / abs(result.bounds[-1]) if result.bounds[-1] else None,
         "exact": sim.exact, "paths": len(sim.cost), "missed": sim.missed, "bounds": result.bounds, "forward": result.forward, "checks": result.checks,
         "stages": problem.stages, "borders": [{"time": t.isoformat(), "inside": bool(x)} for t, x in zip(borders, inside, strict=True)],
-        "states": max((len(s) for s in problem.states), default=0), "levelStates": max(counts, default=0), "leftOut": int(len(problem.left_out)),
+        "states": max((len(s) for s in problem.states), default=0), "levelStates": max(counts, default=0), "leftOut": len(problem.left_out),
         "outcomes": [{"name": name, "probability": float(p)} for (name, _, _), p in zip(outcomes, chance, strict=True)],
         "cuts": kept, "solves": result.solves, "seconds": round(time.perf_counter() - began, 3), "storages": storages,
     }

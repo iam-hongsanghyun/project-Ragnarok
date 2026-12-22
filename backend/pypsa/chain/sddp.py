@@ -452,7 +452,7 @@ class Sddp:
                 state = states[k - 1][p] if k else np.array([])
                 if last is None or last[0] != j or not np.array_equal(last[1], state):
                     last = (j, state, self._solve(k, j, state))
-                total, _, x, dual = last[2]
+                _, _, x, dual = last[2]
                 own = x[:s.nx]
                 cost[p] += float(self.lps[0].c[self.columns[k]] @ own)
                 missed[p] += float(x[s.leave:s.theta].sum())

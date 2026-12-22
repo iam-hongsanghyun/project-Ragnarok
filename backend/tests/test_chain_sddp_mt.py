@@ -338,7 +338,7 @@ def test_a_chain_needs_the_levels_to_reach_st() -> None:
 
 def test_the_plans_and_cuts_go_into_the_project_and_a_run_of_it_follows_them(store: Path) -> None:  # noqa: F811
     model = _lake()
-    signal, outcome = _work(store, model, chainSettings={"stepHours": 4, **SDDP})
+    _, outcome = _work(store, model, chainSettings={"stepHours": 4, **SDDP})
     model_store.save_model("default", model)
     mt = run_store.get_run(outcome["runName"])["options"]["chainRun"]["mtRun"]
     preview = client.post("/api/chain/plan/apply", json={"run": mt, "apply": False}).json()
