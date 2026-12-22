@@ -91,7 +91,7 @@ def test_list_scenarios(wired) -> None:
     out = _run(scenarios_tools.list_scenarios())
     assert [s["id"] for s in out["scenarios"]] == ["s-base", "s-carbon", "s-dup", "s-typo"]
     assert out["activeScenarioId"] == "s-base"
-    assert out["carbonSchedules"] == [{"id": "ngfs", "name": "NGFS", "years": [2030]}]
+    assert out["carbonSchedules"] == [{"id": "ngfs", "name": "NGFS", "years": [2030], "schedule": [{"year": 2030, "price": 50}]}]
     assert out["dsl"]["lineCount"] == 1 and out["dsl"]["errors"] == [] and out["dsl"]["generatorCarriers"] == ["coal"]
 
 

@@ -644,6 +644,8 @@ class RagnarokClient:
         self,
         scenario: dict[str, Any] | None = None,
         options: dict[str, Any] | None = None,
+        *,
+        staged: bool = False,
     ) -> Any:
         body: dict[str, Any] = {
             "sessionId": self.session_id,
@@ -651,6 +653,8 @@ class RagnarokClient:
         }
         if options is not None:
             body["options"] = options
+        if staged:  # parked in the queue until it is started
+            return await self._request("POST", "/api/queue", params={"staged": "true"}, json=body)
         return await self._post("/api/queue", body)
 
     # ── physical-risk — a SEPARATE, server-minted session id (not the model one) ──
@@ -1150,6 +1154,10 @@ class RagnarokClient:
         return await self._post(
             "/api/validate", self._sid_body({"scenario": scenario, "options": options})
         )
+
+    async def set_static_sheets(self, sheets: dict[str, list[dict[str, Any]]]) -> Any:
+        """Replace whole static sheets of the working model; every other sheet and every time series stays."""
+        return await self._post("/api/session/model/static", self._sid_body({"model": sheets}))
 
     async def save_scenario(
         self, scenario_id: str, fields: dict[str, Any], *, activate: bool = False
