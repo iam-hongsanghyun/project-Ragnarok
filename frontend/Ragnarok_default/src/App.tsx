@@ -41,14 +41,13 @@ import { useWorkingModelIssues } from 'features/model/model_check/useWorkingMode
 import { previewDetach } from 'features/model/plants/api';
 import { CompositeEditModal } from 'features/model/plants/CompositeEditModal';
 import { CompositesView } from 'features/model/plants/CompositesView';
-import { applyPlantChange, PlantChange } from 'features/model/plants/logic/plants';
+import { useComposites } from 'features/model/plants/useComposites';
 import { loadExample } from 'features/model/project_file/api';
 import { downloadBytes, projectBaseName, XLSX_MEDIA_TYPE } from 'features/model/project_file/files';
 import { EXPORT_ENDPOINT, PypsaExportKind } from 'features/model/pypsa_io/api';
 import { PypsaIoDialog } from 'features/model/pypsa_io/PypsaIoDialog';
 import { BuildView } from 'features/model/workbook/build/BuildView';
-import { mergeWorkbookFragmentRemote } from 'features/model/workbook/logic/mergeFragment';
-import { countComponentRows, stripSeriesSheets, withSessionSeries } from 'features/model/workbook/logic/sheets';
+import { countComponentRows, withSessionSeries } from 'features/model/workbook/logic/sheets';
 import { ModelView } from 'features/model/workbook/ModelView';
 import { useModelFacts } from 'features/model/workbook/useModelFacts';
 import { generatorCarriers, readCustomDslFromModel, sameConstraintSet, unresolvedCarrierConstraints } from 'features/modules/constraints/logic/custom';
@@ -166,11 +165,9 @@ function AppInner() {
   const { bounds, busIndex, carbonCheck, merchantOwners, modelCarriers, modelBuses } = useModelFacts({ workingModel, runControls });
   const { modelIssues } = useWorkingModelIssues({ workingModel });
   const { handleApplyImportedFragment, handleLoadStarterPack } = useImportedFragments({ workingModel, setStatus, setTab });
-
-  /** A composite the Build map asked to open in the Composites tab. */
-  const [compositeFocus, setCompositeFocus] = useState<string | null>(null);
-  /** A composite whose edit form is open in a popup over the current tab. */
-  const [compositePopup, setCompositePopup] = useState<string | null>(null);
+  const {
+    compositeFocus, setCompositeFocus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange,
+  } = useComposites({ workingModel, setStatus });
 
   const [physicalRiskSubTab, setPhysicalRiskSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
   // History top-tab sub-navigation: the live run Queue, or the persisted run History.
@@ -998,94 +995,6 @@ function AppInner() {
       showToast(msg, 'error');
     }
   };
-
-  // Build → add a sector-coupling conversion technology (CCGT / electrolyser /
-  // heat pump / …): merge the pure-built fragment (Link + carrier bus + carriers
-  // + fuel supply) into the working model via the same path the importers use.
-  const handleApplyConversion = useCallback(
-    async (fragment: WorkbookFragment, label: string) => {
-      let merged: WorkbookModel;
-      try {
-        merged = await mergeWorkbookFragmentRemote(modelRef.current, fragment);
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : 'unknown error';
-        setStatus(`Could not add ${label}: ${msg}`);
-        showToast(`Could not add ${label}: ${msg}`, 'error');
-        return;
-      }
-      pushHistory();
-      setModel(merged);
-      requestStaticResync();
-      const counts = Object.entries(fragment.sheets)
-        .map(([sheet, rows]) => `${rows.length} ${sheet}`)
-        .join(', ');
-      const msg = `Added ${label}${counts ? ` (${counts})` : ''}`;
-      setStatus(msg);
-      showToast(msg, 'success');
-    },
-    [pushHistory, setModel, requestStaticResync, showToast, modelRef],
-  );
-
-  // Build → plants: add, edit (re-derive) or delete ONE plant. The backend returns a change set
-  // (rows to remove, shared rows to release, a fragment to merge); apply it as a single undoable edit.
-  const handleApplyPlantChange = useCallback(
-    async (change: PlantChange, label: string) => {
-      const frag = change.fragment;
-      // A hydro cascade's inflow series: the browser mirror holds no time series, so the session's rows are read, changed and written back
-      // (as an import does), and the step is not undoable - undoing only the static half would leave the series behind.
-      const seriesSheets = Array.from(new Set([...Object.keys(change.remove ?? {}), ...Object.keys(frag?.sheets ?? {})])).filter(isSeriesSheet);
-      const existingSeries: Record<string, GridRow[]> = {};
-      if (seriesSheets.length > 0) {
-        try {
-          const held = seriesSheetCounts(await getSessionMeta());
-          for (const sheet of seriesSheets) {
-            if (held[sheet]) existingSeries[sheet] = (await getSheetPage(sheet, { offset: 0, limit: 1_000_000 })).rows;
-          }
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : 'unknown error';
-          setStatus(`${label} failed: the time series could not be read (${msg})`);
-          showToast(`${label} failed: the time series could not be read (${msg}), so nothing was changed.`, 'error');
-          throw error;
-        }
-      }
-      let next: WorkbookModel = applyPlantChange({ ...modelRef.current, ...existingSeries }, change);
-      if (frag && Object.keys(frag.sheets).length > 0) {
-        try {
-          next = await mergeWorkbookFragmentRemote(next, frag as unknown as WorkbookFragment);
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : 'unknown error';
-          setStatus(`${label} failed: ${msg}`);
-          showToast(`${label} failed: ${msg}`, 'error');
-          throw error;
-        }
-      }
-      if (seriesSheets.length > 0) {
-        try {
-          for (const sheet of seriesSheets) {
-            const previous = existingSeries[sheet]?.length ?? 0;
-            await patchSheet(sheet, [
-              ...(previous ? [{ op: 'deleteRows' as const, rows: Array.from({ length: previous }, (_, i) => i) }] : []),
-              ...((next[sheet] as GridRow[] | undefined) ?? []).map((r) => ({ op: 'addRow' as const, values: r as Record<string, unknown> })),
-            ]);
-          }
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : 'unknown error';
-          showToast(`${label} failed: the inflow series could not be saved (${msg}).`, 'error');
-          throw error;
-        }
-        clearHistory();
-        setModel(stripSeriesSheets(next));
-        void refreshSeriesCounts();
-      } else {
-        pushHistory();
-        setModel(next);
-      }
-      requestStaticResync();
-      setStatus(label);
-      showToast(label, 'success');
-    },
-    [modelRef, requestStaticResync, showToast, clearHistory, setModel, refreshSeriesCounts, pushHistory],
-  );
 
   // Forge → attach Open-Meteo renewable profiles to the existing fleet by
   // coordinate. Sync static sheets first (the backend resolves each generator's
