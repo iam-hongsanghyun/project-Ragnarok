@@ -162,7 +162,8 @@ def _apply_ts_sheet(
     valid_cols = [c for c in data.columns if c in static_frame.index]
     if not valid_cols:
         return no_gap
-    data = data[valid_cols].apply(pd.to_numeric, errors="coerce")
+    # A sheet of whole numbers would stay int64, and an average (temporal clustering) does not fit in that.
+    data = data[valid_cols].apply(pd.to_numeric, errors="coerce").astype(float)
     if isinstance(network.snapshots, pd.MultiIndex):
         if "period" in df.columns:
             periods = df["period"].apply(lambda v: int(number(v))).tolist()
