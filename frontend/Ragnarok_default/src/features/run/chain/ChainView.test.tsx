@@ -67,7 +67,7 @@ const sheets = (patch: Partial<api.MaintenanceInfo> = {}): api.MaintenanceInfo =
 });
 
 const inflow = (patch: Partial<api.InflowScenarios> = {}): api.InflowScenarios => ({
-  rows: [], sources: ['model', 'year', 'series'], used: [], problem: 'no scenario is stated', inflow: [], years: [2030], assets: [], columns: [], leftover: [], series: 'RAGNAROK_InflowSeries', ...patch,
+  rows: [], sources: ['model', 'year', 'series'], used: [], problem: null, inflow: [], years: [2030], assets: [], columns: [], leftover: [], series: 'RAGNAROK_InflowSeries', ...patch,
 });
 
 let mounted: Mounted | null = null;
@@ -715,22 +715,23 @@ describe('water values from inflow scenarios', () => {
   it('keeps the setting in the project and stays quiet about missing scenarios while it is off', async () => {
     mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, { ...method, key: 'inflowScenarios', label: 'Several inflows', startingValue: 'off', choices: ['off', 'on'], group: 'water' }] }));
     const root = await show();
-    expect(root.textContent).not.toContain('no scenario is stated');
+    expect(root.textContent).not.toContain('No inflow scenario is stated');
     await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Several inflows"]'), 'on');
     expect(stored()).toEqual({ inflowScenarios: 'on' });
-    expect(root.textContent).toContain('A run would stop. no scenario is stated');
+    expect(root.textContent).toContain('A run would stop. No inflow scenario is stated');
   });
 
   it('shows the probabilities and the water, and writes rows, years and series through the backend', async () => {
     const rows = [{ name: 'dry', source: 'model', probability: 1, factor: 0.5 }, { name: 'own', source: 'series', probability: 3 }];
     mocked.getInflowScenarios.mockResolvedValue(inflow({
       rows, used: [{ name: 'dry', probability: 0.25 }, { name: 'own', probability: 0.75 }], years: [2029, 2030], leftover: ['old'], problem: null,
-      inflow: [{ name: 'R', unit: 'MWh', model: 12000, scenarios: { dry: 6000, own: 12000 } }],
+      inflow: [{ name: 'R', period: 2030, unit: 'MWh', model: 12000, scenarios: { dry: 6000, own: 12000 } }, { name: 'R', period: 2040, unit: 'MWh', model: 9000, scenarios: { dry: 4500 } }],
     }));
     mocked.setInflowScenarios.mockResolvedValue(inflow());
     const root = await show();
     expect(root.textContent).toContain('dry (25 %)');
     expect(root.textContent).toContain('6,000');
+    expect(root.textContent).toContain('R (2040)9,0004,500-');
     calls.length = 0;
     await setValue(field(root, 'Inflow scenarios 1: Factor'), '0.7');
     await click(button(root, 'Save inflow scenarios'));

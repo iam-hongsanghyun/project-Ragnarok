@@ -90,6 +90,30 @@ def _sample_labels(labels: set[str], limit: int = 3) -> str:
     return shown if len(ordered) <= limit else f"{shown}, … (+{len(ordered) - limit} more)"
 
 
+def scenario_inflow(model: dict[str, Any], sheet: str, off_axis: set[str], axis: set[str]) -> set[str]:
+    """The labels of ``off_axis`` that an inflow scenario with source ``year`` reads (``RAGNAROK_InflowScenarios``).
+
+    Such a scenario takes the inflow of another calendar year from the same sheet, so rows outside the time axis have a use there. A window that
+    ends in a later year than it starts reads as many years on from the year of the scenario."""
+    if sheet != "storage_units-inflow":
+        return set()
+    on_axis = [t.year for t in map(_instant, axis) if t is not None]
+    span = max(on_axis) - min(on_axis) if on_axis else 0
+    years: set[int] = set()
+    for row in model.get("RAGNAROK_InflowScenarios") or []:
+        year = number(row.get("year"), None)
+        if str(row.get("source") or "").strip().lower() == "year" and year is not None and math.isfinite(year):
+            years.update(range(int(year), int(year) + span + 1))
+    return {label for label in off_axis if (t := _instant(label)) is not None and t.year in years}
+
+
+def _instant(label: str) -> pd.Timestamp | None:
+    try:
+        return pd.Timestamp(label)
+    except (ValueError, TypeError):
+        return None
+
+
 def _snapshot_axis(snapshot_rows: list[dict[str, Any]]) -> set[str]:
     """The model's shared time axis, normalised. Empty when there is none."""
     axis = {_norm_snapshot(_snapshot_label(row)) for row in snapshot_rows}
@@ -228,6 +252,9 @@ def _check_ts_sheets(
             sheet_axis.discard("")
             off_axis = sheet_axis - snapshot_axis
             uncovered = snapshot_axis - sheet_axis
+            if used := scenario_inflow(model, sheet, off_axis, snapshot_axis):
+                off_axis -= used
+                notes.append(f"{sheet}: {len(used)} snapshot label(s) of other years are read by inflow scenarios only.")
             if off_axis:
                 errors.append(
                     f"{sheet}: {len(off_axis)} snapshot label(s) are not in the `snapshots` "

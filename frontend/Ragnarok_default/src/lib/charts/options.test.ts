@@ -92,6 +92,15 @@ describe('buildTimeSeriesOption', () => {
     expect(bar.series[0].type).toBe('bar');
   });
 
+  test('leaves room for the axis name, and keeps the first and last label of a line inside', () => {
+    const of = (mode: 'line' | 'bar', yAxisTitle?: string) => buildTimeSeriesOption({
+      xLabels: rows.map((r) => r.label), rows, series, mode, stacked: false, yAxisTitle, showAxisLabels: true, xLabelAngle: 0, theme,
+    }) as { grid: { left: number }; xAxis: { axisLabel: { alignMinLabel?: string; alignMaxLabel?: string } } };
+    expect(of('line', '$/1000 m3').grid.left).toBeGreaterThan(of('line').grid.left + 20);
+    expect(of('line').xAxis.axisLabel).toMatchObject({ alignMinLabel: 'left', alignMaxLabel: 'right' });
+    expect(of('bar').xAxis.axisLabel.alignMaxLabel).toBeUndefined();
+  });
+
   test('does not overflow the call stack on a large many-series dataset', () => {
     // Regression: a per-asset chart (e.g. storage fleet, one series per unit)
     // over a long run flattens to >10⁵ points. `Math.max(1, ...values.flat())`

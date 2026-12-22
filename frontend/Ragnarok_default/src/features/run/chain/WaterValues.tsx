@@ -77,13 +77,14 @@ export function InflowScenariosPanel({ version, on, busy, settings, onSave }: {
             </div>
           ))}
           {info.problem && (info.rows.length > 0 || on) && <p className={on ? 'chain-error' : 'chain-warning'} role={on ? 'alert' : 'status'}>{on ? 'A run would stop. ' : ''}{info.problem}</p>}
+          {on && !info.problem && info.rows.length === 0 && <p className="chain-error" role="alert">A run would stop. No inflow scenario is stated: add one, or switch the setting off.</p>}
           {info.used.length > 0 && info.inflow.length > 0 && (
             <table className="chain-table">
               <thead><tr><th>Inflow in the run window</th><th>Model</th>{info.used.map((s) => <th key={s.name}>{s.name} ({share(s.probability)})</th>)}<th>Unit</th></tr></thead>
               <tbody>
                 {info.inflow.map((r) => (
-                  <tr key={r.name}>
-                    <td>{r.name}</td><td>{grouped(r.model)}</td>
+                  <tr key={`${r.name}/${r.period ?? ''}`}>
+                    <td>{r.name}{r.period != null && ` (${r.period})`}</td><td>{grouped(r.model)}</td>
                     {info.used.map((s) => <td key={s.name}>{s.name in r.scenarios ? grouped(r.scenarios[s.name]) : '-'}</td>)}
                     <td className="chain-muted">{r.unit}</td>
                   </tr>

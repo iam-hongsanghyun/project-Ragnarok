@@ -358,34 +358,39 @@ def check(model: dict[str, Any], options: dict[str, Any]) -> None:
 def about(model: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
     """The scenarios as stated, what a run would refuse, and how much water each has in the run window.
 
-    ``inflow``: ``[{name, unit, model, scenarios: {name: amount}}]`` in MWh or thousand m3. ``years``: calendar years the model has inflow for that could be a
-    scenario of this run window.
+    ``inflow``: ``[{name, period, unit, model, scenarios: {name: amount}}]`` in MWh or thousand m3, for each investment period (``None`` without a
+    pathway). ``years``: calendar years the model has inflow for in every period, which could be a scenario of this run window.
     """
     out: dict[str, Any] = {"rows": stated(model), "sources": list(SOURCES), "used": [], "problem": None, "inflow": [], "years": [], "columns": _columns(model), "leftover": leftover(model),
                            "assets": []}
     try:
-        _, one, run = _year_models(model, options)[0]
-        inflows = Inflows(one, run)
-        out["assets"] = [{"name": n, "unit": inflows.assets[n].unit} for n in inflows.names]
-        hours = np.asarray((end_instants(run) - run) / pd.Timedelta(hours=1), dtype=float)
+        parts = [(period, Inflows(one, run)) for period, one, run in _year_models(model, options)]
+        first = parts[0][1]
+        out["assets"] = [{"name": n, "unit": first.assets[n].unit} for n in first.names]
 
-        def amount(frame: pd.DataFrame, name: str) -> float:
+        def amount(inflows: Inflows, frame: pd.DataFrame, name: str) -> float:
+            hours = np.asarray((end_instants(inflows.run) - inflows.run) / pd.Timedelta(hours=1), dtype=float)
             return float(np.nansum(frame[name].to_numpy(dtype=float) * hours))
 
-        for year in sorted({int(y) for sheet in inflows.sheets.values() for y in sheet.index.year}):
+        for year in sorted({int(y) for sheet in first.sheets.values() for y in sheet.index.year}):
             try:
-                inflows.of(Scenario("", 1.0, "year", year=year))
+                for _, inflows in parts:
+                    inflows.of(Scenario("", 1.0, "year", year=year))
                 out["years"].append(year)
             except HTTPException:
                 continue
-        rows = [{"name": n, "unit": "MWh" if inflows.assets[n].sheet == UNIT_SERIES else WATER_BUS_UNIT, "model": amount(inflows.base, n), "scenarios": {}} for n in inflows.names]
-        out["inflow"] = rows
+        out["inflow"] = [{"name": n, "period": period, "unit": "MWh" if inflows.assets[n].sheet == UNIT_SERIES else WATER_BUS_UNIT,
+                           "model": amount(inflows, inflows.base, n), "scenarios": {}} for period, inflows in parts for n in inflows.names]
         if out["rows"]:
-            for s in read(one):
+            for s in read(model):
                 out["used"].append({"name": s.name, "probability": s.probability})
-                frame = inflows.of(s)
-                for r in rows:
-                    r["scenarios"][s.name] = amount(frame, r["name"])
+                for period, inflows in parts:
+                    try:
+                        frame = inflows.of(s)
+                    except HTTPException:  # said by the check below
+                        continue
+                    for r in (r for r in out["inflow"] if r["period"] == period):
+                        r["scenarios"][s.name] = amount(inflows, frame, r["name"])
             check(model, options)
     except HTTPException as exc:
         out["problem"] = exc.detail

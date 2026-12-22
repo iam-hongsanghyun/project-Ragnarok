@@ -1,7 +1,8 @@
 """Forced outages of a chain: which units fail and how often, read from the workbook and the chain settings.
 
 * Dispatchable generators (everything but wind and solar), with the columns ``forced_outage_rate`` and ``mean_time_to_repair``; a blank
-  cell takes ``defaultOutageRate`` / ``defaultRepairHours``.
+  cell takes ``defaultOutageRate`` / ``defaultRepairHours``. The inflow and the outlet of a hydro cascade are water, not units: only a rate
+  they state themselves counts.
 * Links only when they state a ``forced_outage_rate`` or a ``partial_outage_rate``. One that states only the second is never out in full.
 * ``partial_outage_rate``, ``partial_outage_capacity_pu``, ``partial_outage_repair_hours``: a third state, partly out (:mod:`.outage_rates` of the
   adequacy studies). Blank = none.
@@ -17,6 +18,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.model.plants.hydro import WATER_BUS_UNIT
 from backend.app.studies.adequacy.outage_mc import _is_variable_renewable
 from backend.app.studies.adequacy.outage_rates import PARTIAL_COLUMNS, RATE_COLUMN, PartialOutages, partial_outages, stated, unit_outage_rates
 from backend.pypsa.chain import outages as samples
@@ -28,6 +30,12 @@ from backend.pypsa.utils.shedding import is_shedding
 from .capacities import is_on
 
 SIZE_COLUMN = "outage_unit_mw"
+
+
+def _water(model: dict[str, Any], names: list[str]) -> set[str]:
+    """The generators among ``names`` that give or take water of a hydro cascade."""
+    buses = {str(b.get("name")) for b in model.get("buses") or [] if isinstance(b, dict) and b.get("unit") == WATER_BUS_UNIT}
+    return {str(r.get("name")) for r in model.get("generators") or [] if isinstance(r, dict) and str(r.get("bus")) in buses} & set(names) if buses else set()
 
 
 def _names(model: dict[str, Any], sheet: str) -> list[str]:
@@ -44,9 +52,10 @@ def units(model: dict[str, Any], settings: Settings) -> list[samples.Unit]:
     try:
         for sheet in samples.COMPONENTS:
             names = _names(model, sheet)
-            if sheet == "links":
+            own = set(names) if sheet == "links" else _water(model, names)  # these fail only when they say so
+            if own:
                 named = [stated(model, sheet, column, names) for column in (RATE_COLUMN, *PARTIAL_COLUMNS)]
-                names = [n for n in names if not all(pd.isna(s[n]) for s in named)]
+                names = [n for n in names if n not in own or not all(pd.isna(s[n]) for s in named)]
             if not names:
                 continue
             rates, repairs = unit_outage_rates(

@@ -69,6 +69,7 @@ export function DayAheadCard({ data, currencySymbol = '$' }: { data: DayAheadRes
         <p className="econ-note">
           With the actual values these limits could not be kept over their window:{' '}
           {data.missedLimits.map((m) => `${m.limit} missed by ${num(m.amount, 1)} at ${m.time}`).join(', ')}. Amounts are in the unit of the limit.
+          The price in such an hour holds the price of lost load for the limit, so it can be far above any offer or below 0.
         </p>
       )}
       <div className="econ-body">

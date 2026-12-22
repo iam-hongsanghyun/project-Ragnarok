@@ -119,6 +119,7 @@ class Pivot:
         self.carriers = model.get("carriers") or []
         self.attributes = {a["attribute"]: a for a in component.get("attributes") or []}
         self.rows: dict[str, Row] = {_text(r.get("name")): r for r in model.get(spec.sheet) or [] if _text(r.get("name"))}
+        self.added: dict[str, Row] = (outputs.get("added") or {}).get(component.get("list_name")) or {}
         self.columns = {key for row in self.rows.values() for key in row}
         self.weights, self.fallback_hours, self.period = weights, fallback_hours, period
         self._check()
@@ -203,7 +204,7 @@ class Pivot:
         for row in rows:
             for column in row:
                 if column not in out and column not in _INDEX_KEYS:
-                    static = self.rows.get(column) or {}
+                    static = self.rows.get(column) or self.added.get(column) or {}
                     out[column] = key(static, column) if self._keeps(static) else None
         return {c: k for c, k in out.items() if k is not None}
 

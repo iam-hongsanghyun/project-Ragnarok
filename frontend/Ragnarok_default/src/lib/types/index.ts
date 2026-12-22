@@ -2272,9 +2272,11 @@ export interface RunResults {
    *  aggregate, kept in the light analytics bundle. */
   storageSocSeries?: SeriesPoint[];
   generatorDispatchSeries: SeriesPoint[];
-  /** Compact per-generator dispatched energy (MWh) — backend aggregate that
-   *  powers the "Dispatch by unit" donut without shipping the per-snapshot
-   *  series. Present on light (View) loads; the full series is fetched windowed. */
+  /** Dispatched energy (MWh) of each unit in the dispatch by carrier, with load shedding, demand reductions and
+   *  conversion links: the "Dispatch by unit" donut. Both add up to the same total. The per-snapshot series is
+   *  fetched windowed. */
+  dispatchByUnit?: Array<{ name: string; value: number; carrier?: string; color?: string; period?: number | null }>;
+  /** Dispatched energy (MWh) of each generator that supplies: no load shedding or demand reduction. */
   generatorEnergy?: Array<{ name: string; value: number; carrier?: string; color?: string; curtailmentMwh?: number | null; period?: number | null }>;
   systemPriceSeries: ValuePoint[];
   systemEmissionsSeries: ValuePoint[];
@@ -2448,6 +2450,8 @@ export interface RunResults {
      *  refetch the full bundle to client-derive analytics. Absent on a full
      *  bundle, where `series` itself is populated. */
     seriesSheets?: string[];
+    /** Carrier and buses of the components that the run added itself, by list name: the model has no rows for them. */
+    added?: Record<string, Record<string, Record<string, Primitive>>>;
   };
 }
 

@@ -84,6 +84,8 @@ def test_an_offer_is_in_the_price_next_to_the_margin(pricing: str) -> None:
     asked = 2 * (20 * 5) + 2 * (held[1]["a"] * 5 + held[1]["b"] * 30)
     paid = 2 * 20 * 45 + 2 * 20 * reserve_price(r)[1]
     assert got == pytest.approx(asked if pricing == "payAsBid" else paid)
+    # The reserve result says the same as the settlement, per unit.
+    assert {g["name"]: g["meanReservePriceRevenue"] for g in r["reserve"]["byGenerator"]} == {u["name"]: u["revenue"] for u in r["auction"]["reserves"][0]["units"]}
 
 
 def test_missing_reserve_costs_its_shortfall_price_and_raises_the_energy_price() -> None:
@@ -242,7 +244,7 @@ def test_a_run_reports_the_reserve_as_an_optimised_run_does() -> None:
         assert [r["value"] for r in got["reserve"][key]] == pytest.approx([r["value"] for r in lp["reserve"][key]]), key
     assert [float(r["a"]) for r in got["outputs"]["series"]["generators-r"]] == [20.0, 20.0]
     assert by_name(got["marketSimulation"]["participants"], "participant")["A"]["revenue"] == pytest.approx(2 * (80 * 50 + 20 * 40))
-    assert any("Reserve Reserve (up): average price" in x for x in got["narrative"])
+    assert any("Reserve product Reserve (up): average price" in x for x in got["narrative"])
     stack = solve(plain(), ONLY_A, engine="stack")
     assert "reserve" not in stack and any("holds no operating reserve" in x for x in stack["narrative"])
     assert [r["value"] for r in stack["systemPriceSeries"]] == [10.0, 10.0]

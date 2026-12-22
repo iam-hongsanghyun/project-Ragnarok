@@ -7,8 +7,9 @@ import pandas as pd
 import pypsa
 
 from backend.app.modules.emissions.accounting import primary_energy_emissions
+from ..constants import carrier_color
 from ..utils.series import safe_series
-from .pathway_periods import snapshot_active_mask
+from .pathway_periods import is_pathway, periods as pathway_periods, snapshot_active_mask
 from ..utils.shedding import is_shedding
 
 
@@ -256,6 +257,49 @@ def electricity_dispatch_by_carrier(
     return result
 
 
+def electricity_dispatch_by_unit(
+    network: pypsa.Network,
+    generator_dispatch_frame: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, str]]:
+    """:func:`electricity_dispatch_by_carrier` before it is summed by carrier, so both add up to the same energy.
+
+    Every generator on an electricity bus, with load shedding and demand reductions, and every Link or Process that
+    converts into electricity.
+
+    Returns:
+        MW per snapshot, one column per unit; and the carrier of each column. A Link or Process with the name of another
+        unit gets its component added, ``name (Link)``.
+    """
+    elec_buses = _electricity_bus_names(network)
+    gens = network.generators
+    carriers = {
+        str(g): str(gens.at[g, "carrier"]) if "carrier" in gens.columns else "" for g in generator_dispatch_frame.columns
+        if g in gens.index and ("bus" not in gens.columns or str(gens.at[g, "bus"]) in elec_buses)
+    }
+    units = {str(g): generator_dispatch_frame[g] for g in generator_dispatch_frame.columns if str(g) in carriers}
+    _add_conversion_link_injections(network, elec_buses, units, carriers)
+    return pd.DataFrame(units, index=network.snapshots), carriers
+
+
+def unit_dispatch_energy(network: pypsa.Network, units: pd.DataFrame, carriers: dict[str, str]) -> list[dict[str, Any]]:
+    """MWh of each unit of :func:`electricity_dispatch_by_unit`, largest first; in a pathway run also one row per unit and ``period``."""
+    weights = network.snapshot_weightings["generators"].reindex(network.snapshots).fillna(1.0)
+    energy = units.clip(lower=0.0).mul(weights, axis=0)
+
+    def rows(totals: pd.Series, **more: Any) -> list[dict[str, Any]]:
+        return [
+            {"name": str(name), "value": float(v), "carrier": carriers.get(str(name), ""), "color": carrier_color(network, carriers.get(str(name), "")), **more}
+            for name, v in totals.sort_values(ascending=False, kind="stable").items() if v > 0.0
+        ]
+
+    out = rows(energy.sum(axis=0))
+    if is_pathway(network):
+        level = network.snapshots.get_level_values("period")
+        for p in pathway_periods(network):
+            out += rows(energy[level == p].sum(axis=0), period=int(p))
+    return out
+
+
 def carrier_supply_mwh(network: pypsa.Network) -> dict[str, float]:
     """Energy supplied into the electricity buses per carrier (MWh), from ``n.statistics.supply``.
 
@@ -325,9 +369,10 @@ def _add_conversion_link_injections(
     network: pypsa.Network,
     elec_buses: set[str],
     result: dict[str, pd.Series],
+    units: dict[str, str] | None = None,
 ) -> None:
     """Fold each conversion Link's electricity output into ``result`` under the
-    Link's carrier.
+    Link's carrier. With ``units`` (unit -> carrier, extended here) each Link has a key of its own instead.
 
     Output ports are discovered dynamically — ``bus1`` plus every ``bus{N}``
     column PyPSA registered (CHP heat/power co-products and the like), the same
@@ -367,6 +412,9 @@ def _add_conversion_link_injections(
             inflow = p0[link].reindex(snapshots).fillna(0.0).clip(lower=0.0)
             carrier = str(links.at[link, "carrier"]) if "carrier" in links.columns else ""
             key = carrier or str(link)
+            if units is not None:
+                key = str(link) if str(link) not in units else f"{link} ({comp})"
+                units[key] = carrier
             for port in ports:
                 bus_col = f"bus{port}"
                 if bus_col not in links.columns:
@@ -393,7 +441,7 @@ def build_dispatch_series(
     network: pypsa.Network,
     by_carrier: dict[str, pd.Series],
     load_dispatch: pd.Series,
-    generator_dispatch_frame: pd.DataFrame,
+    unit_dispatch: pd.DataFrame,
 ) -> tuple[list[dict], list[dict]]:
     # Vectorised: pull whole columns to Python lists once (C-level `tolist()`),
     # then build the sparse per-snapshot dicts from those — instead of a
@@ -405,8 +453,8 @@ def build_dispatch_series(
     carrier_cols = [str(c) for c in carrier_df.columns]
     carrier_rows = carrier_df.to_numpy().tolist()
     load_vals = load_dispatch.reindex(snapshots).to_numpy().tolist()
-    gen_cols = [str(g) for g in generator_dispatch_frame.columns]
-    gen_rows = generator_dispatch_frame.reindex(index=snapshots).clip(lower=0.0).to_numpy().tolist()
+    gen_cols = [str(g) for g in unit_dispatch.columns]
+    gen_rows = unit_dispatch.reindex(index=snapshots).clip(lower=0.0).to_numpy().tolist()
 
     dispatch_series: list[dict] = []
     generator_dispatch_series: list[dict] = []

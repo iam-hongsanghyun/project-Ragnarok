@@ -515,6 +515,22 @@ def _attach_snapshot_weights(light_result: dict[str, Any], bundle: dict[str, Any
     return True
 
 
+def _attach_dispatch_by_unit(light_result: dict[str, Any], bundle: dict[str, Any]) -> bool:
+    """Backfill ``dispatchByUnit`` (MWh of every unit in the dispatch by carrier) on a run stored before the field existed.
+
+    ``[]`` when the run stores no output series; key presence marks "already derived"."""
+    if "dispatchByUnit" in light_result:
+        return False
+    network = _stored_network(bundle)
+    if network is None:
+        light_result["dispatchByUnit"] = []
+        return True
+    from ....pypsa.results.dispatch import electricity_dispatch_by_unit, unit_dispatch_energy
+
+    light_result["dispatchByUnit"] = unit_dispatch_energy(network, *electricity_dispatch_by_unit(network, network.generators_t.p))
+    return True
+
+
 def _attach_curtailment(light_result: dict[str, Any], bundle: dict[str, Any]) -> bool:
     """Backfill ``curtailmentSeries`` + per-generator ``curtailmentMwh`` on a
     light result that predates the solve-time fields. Returns True if changed.
@@ -562,6 +578,7 @@ def _light_analytics(bundle: dict[str, Any]) -> dict[str, Any]:
         _attach_curtailment(light_result, bundle)
         _attach_storage_soc(light_result, bundle)
         _attach_snapshot_weights(light_result, bundle)
+        _attach_dispatch_by_unit(light_result, bundle)
         # The dominant payload (tens of MB) — only needed for the per-unit
         # time-series view, which fetches it windowed on demand.
         light_result["generatorDispatchSeries"] = None
@@ -1058,13 +1075,14 @@ def get_run_analytics(name: str) -> dict[str, Any] | None:
             stored_result = analytics.get("result")
             if isinstance(stored_result, dict) and (
                 "curtailmentSeries" not in stored_result or "storageSocSeries" not in stored_result
-                or "snapshotWeights" not in (stored_result.get("runMeta") or {})
+                or "snapshotWeights" not in (stored_result.get("runMeta") or {}) or "dispatchByUnit" not in stored_result
             ):
                 bundle = get_run(name)
                 if bundle is not None:
                     changed = _attach_curtailment(stored_result, bundle)
                     changed = _attach_storage_soc(stored_result, bundle) or changed
                     changed = _attach_snapshot_weights(stored_result, bundle) or changed
+                    changed = _attach_dispatch_by_unit(stored_result, bundle) or changed
                     if changed:
                         try:
                             with _connect(name) as conn:

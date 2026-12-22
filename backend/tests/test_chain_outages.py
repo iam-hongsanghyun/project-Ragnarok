@@ -25,6 +25,7 @@ from backend.app.run.chain import outages as chain_outages
 from backend.app.main import app
 from backend.pypsa.chain import outages
 from backend.pypsa.results import run_pypsa
+from backend.tests._plants_fixtures import add_plant
 from backend.tests.test_chain_paths import SCENARIO, _cost, _energy, _model
 from backend.tests.test_chain_report import _solve_again
 from backend.tests.test_chain_run import BASE, STEP4, _work, store  # noqa: F401 - store is a fixture
@@ -73,6 +74,19 @@ def test_units_come_from_the_columns_then_the_settings() -> None:
     model["links"][1]["forced_outage_rate"] = 5
     with pytest.raises(HTTPException, match="links hv: forced_outage_rate = 5"):
         chain_outages.units(model, s)
+
+
+def test_the_water_of_a_hydro_cascade_is_no_unit_that_fails(store: Path) -> None:  # noqa: F811
+    """The inflow is a fixed output: with the average outage loss taken off its size, MT had no solution."""
+    model = _model()
+    dam = {"name": "dam", "bus": model["buses"][0]["name"], "turbineMw": 20, "energyPerWaterKwhM3": 1.0, "inflowM3s": 2.0, "reservoirM3": 1e5}
+    model = add_plant(model, "hydro_cascade", {"plantId": "c", "dams": [dam]})[0]
+    s = settings.to_settings({"defaultOutageRate": 0.05})
+    assert not [u.name for u in chain_outages.units(model, s) if u.name.startswith("c_")]
+    name = _work(store, model, chainSettings={**ON, "outages": "average", "defaultOutageRate": 0.05})[1]["runName"]
+    assert max(float(r["c_dam_inflow"]) for r in run_store.get_run(name)["result"]["outputs"]["series"]["generators-p"]) == pytest.approx(7.2)
+    next(g for g in model["generators"] if g["name"] == "c_dam_inflow")["forced_outage_rate"] = 0.1
+    assert [u.rate for u in chain_outages.units(model, s) if u.name == "c_dam_inflow"] == [0.1]
 
 
 # ── a trip under a ramp limit ────────────────────────────────────────────────

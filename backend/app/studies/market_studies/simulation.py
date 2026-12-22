@@ -555,17 +555,22 @@ def _present(network: pypsa.Network) -> pypsa.Network:
     return out
 
 
-def _energy(network: pypsa.Network, units: list[dict[str, Any]]) -> dict[str, Any]:
-    """Energy sold by carrier and by unit (MWh), in the form of a solved run: the headline figures and energy cards read it."""
+def _energy(network: pypsa.Network, units: list[dict[str, Any]], unserved_mwh: float) -> dict[str, Any]:
+    """Energy sold by carrier and by unit (MWh), in the form of a solved run: the headline figures and energy cards read it.
+
+    ``dispatchByUnit`` also has the unserved load, as the dispatch by carrier does."""
     by_carrier: dict[str, float] = {}
     for unit in units:
         by_carrier[unit["carrier"]] = by_carrier.get(unit["carrier"], 0.0) + unit["energyMWh"]
+    sold = [
+        {"name": u["name"], "value": u["energyMWh"], "carrier": u["carrier"], "color": carrier_color(network, u["carrier"]), "curtailmentMwh": None}
+        for u in units if u["energyMWh"] > 0
+    ]
+    lost = [{"name": "unserved", "value": unserved_mwh, "carrier": "unserved", "color": carrier_color(network, "unserved")}] if unserved_mwh > 0 else []
     return {
         "carrierMix": [{"label": c, "value": v, "color": carrier_color(network, c)} for c, v in sorted(by_carrier.items(), key=lambda x: -x[1]) if v > 0],
-        "generatorEnergy": [
-            {"name": u["name"], "value": u["energyMWh"], "carrier": u["carrier"], "color": carrier_color(network, u["carrier"]), "curtailmentMwh": None}
-            for u in units if u["energyMWh"] > 0
-        ],
+        "generatorEnergy": sold,
+        "dispatchByUnit": [*sold, *lost],
     }
 
 
@@ -654,7 +659,7 @@ def run_market_sim_study(
         where = {"single": "one zone without network limits", "zones": f"{len(found['zones'])} zones", "nodes": f"{len(found['zones'])} nodes"}
         narrative.append(f"Auction: offers accepted for the largest welfare, {where[found['settings']['network']]}, {found['auctions']} auction(s), {sim['pricing']} settlement.")
         for r in found["reserves"]:
-            narrative.append(f"Reserve {r['name']} ({r['direction']}): average price {currency}{r['avgPrice']:,.2f} per MW and hour, "
+            narrative.append(f"Reserve product {r['name']} ({r['direction']}): average price {currency}{r['avgPrice']:,.2f} per MW and hour, "
                              f"{currency}{r['payment']:,.0f} paid by the load" + (f", {r['missingMWh']:,.1f} MWh missing." if r["missingMWh"] > 0 else "."))
         losing = [b["name"] for b in found["blocks"] if b["status"] == "loss"]
         if losing:
@@ -699,7 +704,7 @@ def run_market_sim_study(
 
     return {
         **EMPTY_OPTIMISE_FIELDS,
-        **_energy(network, sim["units"]),
+        **_energy(network, sim["units"], sim["summary"]["unservedMWh"]),
         "dispatchSeries": sim["dispatchSeries"],
         "systemPriceSeries": sim["priceSeries"],
         "meritOrder": build_merit_order(network),
@@ -728,5 +733,5 @@ def run_market_sim_study(
             "studyMode": "marketSim",
             "averageSystemPrice": average,
         },
-        "outputs": build_full_outputs(whole),
+        "outputs": build_full_outputs(whole, model),
     }

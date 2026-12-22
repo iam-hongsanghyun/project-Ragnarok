@@ -229,6 +229,9 @@ def test_a_block_that_loses_is_marked_dropped_or_paid() -> None:
     marked = run_auction(n, cfg(makeWhole=True), rows)
     block = marked["auction"]["blocks"][0]
     assert (prices(marked), block["status"], block["surplus"]) == ([20.0], "loss", pytest.approx(-1000.0))
+    own = run_auction(n, {**cfg(), "pricing": "payAsBid"}, rows)  # paid its own offer: no loss
+    assert [(b["status"], b["surplus"]) for b in own["auction"]["blocks"]] == [("accepted", 0.0)]
+    assert by_name(own["units"])["c"]["revenue"] == 2000.0
     assert by_name(marked["units"])["c"]["makeWhole"] == pytest.approx(1000.0)
     assert marked["auction"]["settlement"]["makeWholePerMWh"] == pytest.approx(10.0)
     assert marked["summary"]["totalCost"] == pytest.approx(100 * 20 + 1000)
@@ -503,7 +506,10 @@ def test_load_shedding_of_the_optimisation_is_no_seller(engine: str) -> None:
     m = workbook()
     m["loads"][1]["p_set"] = 350.0
     m["generators"][1]["p_nom"] = 50
-    market = solve(m, {}, market={"engine": engine}, enableLoadShedding=True, loadSheddingCost=1000)["marketSimulation"]
+    result = solve(m, {}, market={"engine": engine}, enableLoadShedding=True, loadSheddingCost=1000)
+    market = result["marketSimulation"]
+    assert {u["name"]: u["value"] for u in result["dispatchByUnit"]} == {"coal": 600.0, "gas": 100.0, "unserved": 100.0}
+    assert sum(sum(row["values"].values()) for row in result["dispatchSeries"]) == 800.0
     assert [u["name"] for u in market["units"]] == ["coal", "gas"]
     assert market["summary"]["unservedMWh"] == 100.0 and market["summary"]["peakPrice"] == 3000.0
 

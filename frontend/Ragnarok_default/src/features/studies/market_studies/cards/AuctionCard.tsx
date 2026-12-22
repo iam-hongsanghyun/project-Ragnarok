@@ -55,7 +55,7 @@ export function AuctionCard({ data }: { data: MarketSimulationResult }) {
                 <td>{r.name}</td><td>{r.direction === 'up' ? 'Up' : 'Down'}</td><td className="sg-table__num">{num(r.avgPrice)}</td><td className="sg-table__num">{num(r.maxPrice)}</td>
                 <td className="sg-table__num">{num(r.requiredMWh)}</td><td className="sg-table__num">{num(r.heldMWh)}</td>
                 <td className={`sg-table__num${r.missingMWh > 0 ? ' econ-negative' : ''}`}>{num(r.missingMWh)}</td><td className="sg-table__num">{num(r.payment)}</td>
-                <td>{r.units.map((u) => `${u.name} (${num(u.heldMWh)}, ${num(u.revenue)})`).join('; ')}</td>
+                <td className="auction-holders">{r.units.map((u) => `${u.name} (${num(u.heldMWh)}, ${num(u.revenue)})`).join('; ')}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -78,11 +78,13 @@ export function AuctionCard({ data }: { data: MarketSimulationResult }) {
         </div>
       )}
       {a.settings.network === 'zones' && (
-        <InteractiveTimeSeriesCard
-          title="Zone prices" description="" mode="line" stacked={false} yAxisTitle={`${c}/MWh`}
-          data={a.zonePrices.map((p) => ({ label: p.label, timestamp: p.timestamp, ...Object.fromEntries(a.zones.map((z, i) => [`zone${i}`, p.values[z.zone]])) }))}
-          series={a.zones.map((z, i) => ({ key: `zone${i}`, label: z.zone, color: DEFAULT_CARRIER_PALETTE[i % DEFAULT_CARRIER_PALETTE.length] }))}
-        />
+        <div className="auction-chart">
+          <InteractiveTimeSeriesCard
+            title="Zone prices" description="" mode="line" stacked={false} yAxisTitle={`${c}/MWh`}
+            data={a.zonePrices.map((p) => ({ label: p.label, timestamp: p.timestamp, ...Object.fromEntries(a.zones.map((z, i) => [`zone${i}`, p.values[z.zone]])) }))}
+            series={a.zones.map((z, i) => ({ key: `zone${i}`, label: z.zone, color: DEFAULT_CARRIER_PALETTE[i % DEFAULT_CARRIER_PALETTE.length] }))}
+          />
+        </div>
       )}
       {a.connections.length > 0 && (
         <div className="rows-scroll">

@@ -71,6 +71,9 @@ class FakeClient:
         self.calls.append(("submit_solve", scenario, options))
         return {"id": "job1", "status": "queued"}
 
+    async def has_component(self, sheet: str, name: str) -> bool:
+        return False
+
     async def add_row(self, sheet: str, values: dict) -> dict:
         self.calls.append(("add_row", sheet, values))
         return {"rows": 1}

@@ -31,7 +31,7 @@ OPTIONS = {"currencySymbol": "$", "ownerColumn": "owner", "buildVersion": 2}   #
 PARITY_FIELDS = [
     "summary", "dispatchSeries", "curtailmentSeries", "generatorDispatchSeries",
     "systemPriceSeries", "systemEmissionsSeries", "storageSeries",
-    "storageSocSeries", "nodalPriceSeries", "carrierMix", "generatorEnergy",
+    "storageSocSeries", "nodalPriceSeries", "carrierMix", "generatorEnergy", "dispatchByUnit",
     "costBreakdown", "nodalBalance", "lineLoading", "expansionResults",
     "meritOrder", "co2Shadow", "appliedConstraints", "generatorEconomics",
     "emissionsBreakdown", "energyBalance", "companies", "companyFinance",

@@ -6,7 +6,7 @@ A model built here is persisted, visible live in a GUI on the same session, and 
 
 * ``list_components`` / ``describe_component`` - read-only: every PyPSA component type and its full attribute schema.
 * ``edit_sheet``      - WRITE (cheap): in-session edits of one sheet.
-* ``add_bus`` / ``add_generator`` / ``add_load`` / ``add_line`` / ``add_storage`` - WRITE (cheap): typed constructors.
+* ``add_bus`` / ``add_generator`` / ``add_load`` / ``add_line`` / ``add_storage`` - WRITE (cheap): typed constructors; a name the sheet already has is refused.
 * ``add_component`` / ``set_component`` / ``remove_component`` - WRITE: any component, any attribute.
 * ``merge_fragment``  - WRITE (gated): merge an importer / siting / PyPSA-Earth fragment into the working model.
 * ``set_maintenance`` - WRITE (cheap): maintainable / duration / events / pu on a Generator, Link or Process.
@@ -167,6 +167,19 @@ def _row(fixed: dict[str, Any], extra: dict[str, Any] | None) -> dict[str, Any]:
     return row
 
 
+async def _add(kind: str, sheet: str, row: dict[str, Any], effect: str, confirm: bool) -> Any:
+    """Preview or append one component row. A name the sheet already has is refused either way: PyPSA keeps one row per name."""
+    client = get_client()
+    name = str(row.get("name") or "")
+    if await client.has_component(sheet, name):
+        return {
+            "error": f"{sheet} already has a row named {name!r}; nothing was added. Change that row with set_component('{kind}', {name!r}, ...), or choose another name.",
+        }
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(effect, {"sheet": sheet, "row": row})
+    return await client.add_row(sheet, row)
+
+
 @mcp.tool(
     annotations=_BUILD_ANN,
     description="Add a bus (node) to the working model. extra passes any other PyPSA bus attribute (e.g. v_mag_pu_set).",
@@ -183,9 +196,7 @@ async def add_bus(
     row = _row(
         {"name": name, "v_nom": v_nom, "x": x, "y": y, "carrier": carrier}, extra
     )
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Add bus {name!r}.", {"sheet": "buses", "row": row})
-    return await get_client().add_row("buses", row)
+    return await _add("Bus", "buses", row, f"Add bus {name!r}.", confirm)
 
 
 @mcp.tool(
@@ -217,12 +228,7 @@ async def add_generator(
         },
         extra,
     )
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(
-            f"Add generator {name!r} on bus {bus!r}.",
-            {"sheet": "generators", "row": row},
-        )
-    return await get_client().add_row("generators", row)
+    return await _add("Generator", "generators", row, f"Add generator {name!r} on bus {bus!r}.", confirm)
 
 
 @mcp.tool(
@@ -238,11 +244,7 @@ async def add_load(
     confirm: bool = False,
 ) -> Any:
     row = _row({"name": name, "bus": bus, "p_set": p_set, "carrier": carrier}, extra)
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(
-            f"Add load {name!r} on bus {bus!r}.", {"sheet": "loads", "row": row}
-        )
-    return await get_client().add_row("loads", row)
+    return await _add("Load", "loads", row, f"Add load {name!r} on bus {bus!r}.", confirm)
 
 
 @mcp.tool(
@@ -276,11 +278,7 @@ async def add_line(
         },
         extra,
     )
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(
-            f"Add line {name!r} ({bus0}–{bus1}).", {"sheet": "lines", "row": row}
-        )
-    return await get_client().add_row("lines", row)
+    return await _add("Line", "lines", row, f"Add line {name!r} ({bus0}–{bus1}).", confirm)
 
 
 @mcp.tool(
@@ -314,12 +312,7 @@ async def add_storage(
         },
         extra,
     )
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(
-            f"Add storage unit {name!r} on bus {bus!r}.",
-            {"sheet": "storage_units", "row": row},
-        )
-    return await get_client().add_row("storage_units", row)
+    return await _add("StorageUnit", "storage_units", row, f"Add storage unit {name!r} on bus {bus!r}.", confirm)
 
 
 @mcp.tool(
@@ -332,12 +325,9 @@ async def add_component(
     attributes: dict[str, Any] | None = None,
     confirm: bool = False,
 ) -> Any:
-    client = get_client()
-    sheet = await client.resolve_sheet(component)
+    sheet = await get_client().resolve_sheet(component)
     row = {"name": name, **(attributes or {})}
-    if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Add {component} {name!r}.", {"sheet": sheet, "row": row})
-    return await client.add_row(sheet, row)
+    return await _add(component, sheet, row, f"Add {component} {name!r}.", confirm)
 
 
 @mcp.tool(

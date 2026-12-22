@@ -605,7 +605,8 @@ export interface InflowScenarios {
   used: { name: string; probability: number }[];
   /** What a run would refuse. */
   problem: string | null;
-  inflow: { name: string; unit: string; model: number; scenarios: Record<string, number> }[];
+  /** One row per asset and investment period; `period` is null without a pathway. */
+  inflow: { name: string; period?: number | null; unit: string; model: number; scenarios: Record<string, number> }[];
   /** Calendar years of the inflow in the model that can be a scenario of the run window. */
   years: number[];
   assets: { name: string; unit: string }[];

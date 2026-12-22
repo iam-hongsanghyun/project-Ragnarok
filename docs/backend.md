@@ -2057,9 +2057,10 @@ meta sidecar + Parquet series) migrate into their `.db` on first access
 
 The **light analytics** bundle drops the input model, the per-component output
 series, and the heavy per-snapshot `generatorDispatchSeries`, and adds
-`modelStatic` (topology for the network map) and `generatorEnergy` (a compact
-per-generator energy aggregate for the "Dispatch by unit" donut, summed from
-the dispatch series for older runs that predate the server-side field).
+`modelStatic` (topology for the network map), `generatorEnergy` (energy of each
+generator, for the analysis tables) and `dispatchByUnit` (energy of every unit in
+the dispatch by carrier, for the "Dispatch by unit" donut); both are derived from
+the stored series for older runs that predate the server-side fields.
 
 Every public function is defensive — a storage failure is logged and never
 propagates into the solve.

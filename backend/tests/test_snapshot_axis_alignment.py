@@ -98,3 +98,24 @@ def test_non_datetime_labels_fall_back_to_the_count_check() -> None:
     )
     msgs = _for_sheet(report["errors"]) + _for_sheet(report["warnings"])
     assert any("snapshots have no row" in m or "Row count" in m for m in msgs), msgs
+
+
+def test_inflow_of_another_year_is_allowed_when_a_scenario_reads_it() -> None:
+    """An inflow scenario with source year reads rows outside the time axis; the rows of any other year are still an error."""
+    from backend.app.model.model_check.checks import check_model
+
+    model = _model([{"snapshot": s, "L": 10.0} for s in SNAPS])
+    model["storage_units"] = [{"name": "R", "bus": "b", "p_nom": 10.0, "max_hours": 100.0}]
+    model["storage_units-inflow"] = [{"snapshot": s.replace("2030", y), "R": 1.0} for y in ("2028", "2029", "2030") for s in SNAPS]
+    scenarios = [{"name": "dry", "source": "year", "year": 2028}, {"name": "wet", "source": "Year", "year": "2029"}]
+
+    def off_axis(rows: list[dict[str, Any]]) -> tuple[list[str], bool]:
+        stated = {**model, "RAGNAROK_InflowScenarios": rows}
+        report = validate_model(RunPayload(model=stated, scenario={"discountRate": 0.05}, options={}))
+        found = any(f["code"] == "snapshot_off_axis" for f in check_model(stated)["findings"])
+        return [e for e in report["errors"] if "storage_units-inflow" in e], found
+
+    assert off_axis(scenarios) == ([], False)
+    (error,), warned = off_axis(scenarios[:1])
+    assert "4 snapshot label(s)" in error and "2029-01-01" in error and warned
+    assert off_axis([])[1]

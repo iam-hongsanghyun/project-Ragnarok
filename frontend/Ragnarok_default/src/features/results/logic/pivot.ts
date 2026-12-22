@@ -257,6 +257,7 @@ export function buildPivotSeries(
   const rawUnit = getAttributeSchema(config.sheet, config.valueAttribute)?.unit ?? '';
   const dims = indexByName(model[config.sheet] ?? []);
   const compList = getComponentSchema(config.sheet)?.list_name ?? config.sheet;
+  const added = results?.outputs?.added?.[compList] ?? {};
 
   // Static / input attributes have no time axis → a single "Total" row. No
   // integration happens here (there's no snapshot weight to apply), so the
@@ -303,7 +304,7 @@ export function buildPivotSeries(
     const ts = stringValue(srow.snapshot ?? srow.name ?? srow.datetime);
     const groups = new Map<string, number[]>();
     for (const col of componentColumns(srow)) {
-      const dim = dims[col] ?? {};
+      const dim = dims[col] ?? added[col] ?? {};
       if (!passComponentFilters(dim, config.filters)) continue;
       const v = numberValue(srow[col]);
       if (!passValueFilters(v, config.filters)) continue;
@@ -461,6 +462,7 @@ export function buildPivotMix(
   const unit = integratedUnit(rawUnit, kind === 'series' && config.aggregate === 'sum');
   const dims = indexByName(model[config.sheet] ?? []);
   const compList = getComponentSchema(config.sheet)?.list_name ?? config.sheet;
+  const added = results?.outputs?.added?.[compList] ?? {};
   const groups = new Map<string, number[]>();
 
   if (kind === 'series') {
@@ -473,7 +475,7 @@ export function buildPivotMix(
     const integrate = config.aggregate === 'sum';
     seriesRows.slice(start, end + 1).forEach((srow, i) => {
       for (const col of componentColumns(srow)) {
-        const dim = dims[col] ?? {};
+        const dim = dims[col] ?? added[col] ?? {};
         if (!passComponentFilters(dim, config.filters)) continue;
         const v = numberValue(srow[col]);
         if (!passValueFilters(v, config.filters)) continue;
@@ -530,6 +532,7 @@ export function buildPivotCategory(
   const unit = integratedUnit(rawUnit, kind === 'series' && config.aggregate === 'sum');
   const dims = indexByName(model[config.sheet] ?? []);
   const compList = getComponentSchema(config.sheet)?.list_name ?? config.sheet;
+  const added = results?.outputs?.added?.[compList] ?? {};
 
   const catField = config.groupBy[0] ?? null;       // first dim → category axis
   const serFields = config.groupBy.slice(1);          // remaining dims → stack/cluster series
@@ -549,7 +552,7 @@ export function buildPivotCategory(
     const integrate = config.aggregate === 'sum';
     seriesRows.slice(start, end + 1).forEach((srow, i) => {
       for (const col of componentColumns(srow)) {
-        const dim = dims[col] ?? {};
+        const dim = dims[col] ?? added[col] ?? {};
         if (!passComponentFilters(dim, config.filters)) continue;
         const v = numberValue(srow[col]);
         if (!passValueFilters(v, config.filters)) continue;
