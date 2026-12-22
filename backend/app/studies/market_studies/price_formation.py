@@ -21,7 +21,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 from backend.pypsa.results.dispatch import electricity_bus_scope, system_price_series
 
 _log = logging.getLogger("pypsa.solver")

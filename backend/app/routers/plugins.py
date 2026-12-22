@@ -28,7 +28,7 @@ Security: install accepts a .zip of runnable Python that the backend imports —
 i.e. remote code execution by design. Acceptable single-user/local; for a
 multi-user remote deployment this must be gated behind auth/sandboxing.
 
-See :mod:`backend.app.plugins` for the registry/loader and the plugin contract.
+See :mod:`backend.app.core.extensions.plugins` for the registry/loader and the plugin contract.
 """
 from __future__ import annotations
 
@@ -44,7 +44,9 @@ from typing import Any
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from .. import limits, model_store, plugins
+from ..core.settings import limits
+from ..core.session import model_store
+from ..core.extensions import plugins
 
 router = APIRouter(prefix="/api/plugins", tags=["plugins"])
 
@@ -355,7 +357,7 @@ def analyze_plugin(plugin_id: str, body: AnalyzeRequest) -> dict[str, Any]:
     """Run the plugin's ``analyze(result, config)`` and return its output."""
     resolved_runs: list[dict[str, Any]] = []
     if body.runs:
-        from .. import run_store
+        from ..run.store import run_store
 
         cap = limits.of_request("limitCompareRuns")
         if cap is not None and len(body.runs) > cap:

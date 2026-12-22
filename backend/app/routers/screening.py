@@ -29,7 +29,7 @@ shapes are those of the site level, with region names where site names were
   POST   /promote                  preview or apply: selected sites -> generators + p_max_pu
 
 The number of sites and the longest lag are limited only by the user's Settings > Limits
-(:mod:`backend.app.limits`); chart series are down-sampled to ``MAX_CHART_POINTS``.
+(:mod:`backend.app.core.settings.limits`); chart series are down-sampled to ``MAX_CHART_POINTS``.
 """
 from __future__ import annotations
 
@@ -43,7 +43,10 @@ import pandas as pd
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from .. import fragment_merge, limits, model_store, run_store
+from ..model.workbook import fragment_merge
+from ..core.settings import limits
+from ..core.session import model_store
+from ..run.store import run_store
 from ..risk.screening import correlation as corr
 from ..risk.screening import datasets as ds
 from ..risk.screening.promote import build_promotion

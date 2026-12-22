@@ -1,10 +1,10 @@
-"""Constraints module hooks (see :mod:`backend.app.module_hooks`)."""
+"""Constraints module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.pypsa.chain import periods
 from backend.pypsa.utils.shedding import shedding_names
 
@@ -122,7 +122,7 @@ def _dsl_fallback(data: dict[str, Any]) -> dict[str, Any]:
 
     Resolved at submit time so the queued snapshot carries the text it will solve with.
     """
-    from backend.app import run_guards
+    from backend.app.run.options import guards as run_guards
 
     data["scenario"] = run_guards.apply_model_dsl_fallback(data.get("model"), data.get("scenario"))
     return data

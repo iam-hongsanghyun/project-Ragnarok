@@ -329,7 +329,7 @@ A scenario batch posts one `POST /api/queue` per scenario, each with its own `ru
 ### 2.11 Stored-Run (History) Handlers
 
 The server is the single source of truth for run history: every successful solve is stored
-(`backend/app/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
+(`backend/app/run/store/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
 browser keeps no history array of its own.
 
 | Handler | Signature | Effect |
@@ -587,7 +587,7 @@ with initial sizes `[20, 80]`.
 | `Solver.tsx` | `solver` |
 | `Appearance.tsx` | `appearance` |
 | `ProjectDefaults.tsx` | `projectDefaults` |
-| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`features/core/settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`features/core/session/api/session.ts`) names the session on a request without one |
+| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`features/core/settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/core/settings/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`features/core/session/api/session.ts`) names the session on a request without one |
 
 `SettingsView` never calls `setModel` directly. All mutations go through the
 callbacks, which live in `App.tsx`.

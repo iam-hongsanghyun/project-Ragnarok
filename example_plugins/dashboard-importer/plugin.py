@@ -6,7 +6,7 @@ The same build engine that previously ran in the plugin's own HTTP server
 straight into the session â€” it never enters the browser, which is what made the
 frontend version slow once a model file was uploaded.
 
-Hooks (see `backend/app/plugins.py` for the contract):
+Hooks (see `backend/app/core/extensions/plugins.py` for the contract):
 * ``transform(model, config)`` builds the workbook and replaces the session model,
   delegating to the engine's ``transform(model, scenario, options)`` with the
   config under ``options["moduleConfig"]`` exactly as the old `/build` server did.
@@ -278,7 +278,7 @@ def clearReallocation(config: dict[str, Any]) -> dict[str, Any]:  # noqa: N802 â
 
 
 def options(name: str, config: dict[str, Any], ctx: Any) -> list[dict[str, Any]]:
-    """On-demand dropdown rows for a backend-plugin select (see backend/app/plugins.py).
+    """On-demand dropdown rows for a backend-plugin select (see backend/app/core/extensions/plugins.py).
 
     ``name`` is the option-set id from the manifest (e.g. ``/demand_values``);
     ``config`` is the current form state (incl. the chosen ``model_file``); ``ctx``

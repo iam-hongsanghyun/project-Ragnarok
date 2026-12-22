@@ -29,16 +29,16 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from ..importers import (
+from ..model.importers import (
     ConvertOptions,
     ImportContext,
     available_databases,
     available_sources,
     registered_databases,
 )
-from ..importers import region as region_mod
-from ..importers.combine import combine_fragments, combine_previews
-from ..importers.http import AsyncClientWrapper
+from ..model.importers import region as region_mod
+from ..model.importers.combine import combine_fragments, combine_previews
+from ..model.importers.http import AsyncClientWrapper
 
 
 router = APIRouter(prefix="/api/import", tags=["import"])
@@ -51,13 +51,13 @@ router = APIRouter(prefix="/api/import", tags=["import"])
 #    endpoints below, and win over env. A key sent in a request body (BYOK)
 #    overrides both for that one request.
 # Server-side API keys (env + stored layers) live in the shared secrets store
-# (backend/app/secrets_store.py), which the MCP surface and any agent auth read
+# (backend/app/core/settings/secrets_store.py), which the MCP surface and any agent auth read
 # too. This router used to carry its own copy of the same logic against the same
 # file — two implementations of one store, so a key written through one path was
 # only coincidentally visible to the other. Re-exported under the historical
 # local names so the call sites below are unchanged. A key sent in a request body
 # (BYOK) still overrides both for that one request.
-from ..secrets_store import (  # noqa: E402 — keep the historical local names
+from ..core.settings.secrets_store import (  # noqa: E402 — keep the historical local names
     SECRET_NAME_RE as _SECRET_NAME_RE,
     SECRETS_PATH,
     _SERVER_SECRET_PREFIX,
@@ -96,7 +96,7 @@ def list_databases() -> dict[str, Any]:
 @router.get("/starter-packs")
 def list_starter_packs() -> dict[str, Any]:
     """Available country starter-pack recipes (W2) — Country → Year → build."""
-    from .. import starter_packs
+    from ..model.importers import starter_packs
 
     return {"packs": starter_packs.list_recipes()}
 
@@ -104,7 +104,7 @@ def list_starter_packs() -> dict[str, Any]:
 @router.get("/health")
 async def import_health(sources: str | None = None) -> dict[str, Any]:
     """Reachability of each upstream source (D1) — {source_id: {ok, status, …}}."""
-    from ..importers import health
+    from ..model.importers import health
 
     ids = [s.strip() for s in sources.split(",") if s.strip()] if sources else None
     return {"sources": await health.check_sources(ids)}
@@ -113,7 +113,7 @@ async def import_health(sources: str | None = None) -> dict[str, Any]:
 @router.get("/provenance")
 def import_provenance(limit: int = 50) -> dict[str, Any]:
     """Recent import events from the persistent provenance log (D1), newest first."""
-    from ..importers import provenance_log
+    from ..model.importers import provenance_log
 
     return {"imports": provenance_log.recent_imports(max(1, int(limit)))}
 
@@ -126,7 +126,7 @@ async def build_location_model(iso3: str, payload: BuildSecretsPayload | None = 
     fleet, World Bank demand) for the country and folds them into one workbook —
     the "pick a location → runnable model" path, no API keys needed.
     """
-    from .. import starter_packs
+    from ..model.importers import starter_packs
 
     dbs = registered_databases()
     recipe = starter_packs.auto_recipe(iso3, dbs)
@@ -169,7 +169,7 @@ async def build_starter_pack(iso3: str, year: str, payload: BuildSecretsPayload 
     Runs each recipe step's importer(s) for the country and folds every fragment
     into one workbook — the "state a country + year, get a model" path.
     """
-    from .. import starter_packs
+    from ..model.importers import starter_packs
 
     recipe = starter_packs.load_recipe(iso3, year)
     if recipe is None:
@@ -398,7 +398,7 @@ async def run_import(payload: ImportRunRequest) -> dict[str, Any]:
     )
     summary = combine_previews(fragment, previews)
     # D1 — persistent provenance log (best-effort; never blocks the import).
-    from ..importers import provenance_log
+    from ..model.importers import provenance_log
 
     provenance_log.record_import(fragment.provenance, source_id=source_id, dataset_ids=order)
 

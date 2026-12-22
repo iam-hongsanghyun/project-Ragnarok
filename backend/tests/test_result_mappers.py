@@ -7,8 +7,8 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from backend.app import project_workbook as pw
-from backend.app.result_mappers import (
+from backend.app.model.project_file import workbook as pw
+from backend.app.model.project_file.result_mappers import (
     ResultMapper,
     clear_result_mappers,
     find_result_mapper,
@@ -83,7 +83,7 @@ def test_unrecognised_sheets_land_as_raw_not_in_model() -> None:
 def test_plugin_hook_mappers_participate(tmp_path, monkeypatch) -> None:
     import json as _json
 
-    from backend.app import plugins
+    from backend.app.core.extensions import plugins
 
     d = tmp_path / "plugins" / "acme-mapper"
     d.mkdir(parents=True)

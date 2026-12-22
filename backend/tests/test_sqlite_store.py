@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app import session_store as legacy
-from backend.app import sqlite_store as sq
+from backend.app.core.session import session_store as legacy
+from backend.app.core.session import sqlite_store as sq
 
 
 def _model() -> dict:
@@ -307,7 +307,7 @@ def test_layout_sections_and_catalog(_dir) -> None:
 
 
 def test_app_state_sheet_is_split_out_and_carried_over(_dir) -> None:
-    from backend.app import app_state
+    from backend.app.core.settings import app_state
 
     state = {"ragnarok:settings": '{"enabledModules": "Data"}', "big": "x" * 70_000}
     sq.save_model("sql", {**_model(), app_state.SHEET: app_state.to_rows(state)})

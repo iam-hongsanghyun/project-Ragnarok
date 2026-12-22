@@ -1,4 +1,4 @@
-"""Market-studies module hooks (see :mod:`backend.app.module_hooks`)."""
+"""Market-studies module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 import logging
@@ -6,8 +6,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import limits
-from backend.app import module_hooks as mh
+from backend.app.core.settings import limits
+from backend.app.core.hook_registry import module_hooks as mh
 
 _log = logging.getLogger(__name__)
 MODULE = "market-studies"
@@ -38,7 +38,7 @@ def _guard_bid(ctx: mh.RunContext) -> None:
 def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
     """Strategic bidding re-solves a scratch copy that carries the carbon price in ``marginal_cost``, which a
     piecewise curve would ignore (the MGA half of this rule stays with the MGA core path)."""
-    from backend.app import carbon_pricing
+    from backend.app.modules import carbon_pricing
 
     plan = carbon_pricing.plan_of(ctx.network)
     if plan is None or not plan.is_active:

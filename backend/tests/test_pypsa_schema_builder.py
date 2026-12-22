@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.pypsa_schema_builder import (
+from backend.pypsa.pypsa_schema_builder import (
     _is_piecewise,
     _normalize_storage,
     build_pypsa_schema,

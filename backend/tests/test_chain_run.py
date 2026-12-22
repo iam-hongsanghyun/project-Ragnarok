@@ -11,15 +11,12 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import (
-    main,
-    model_store,
-    module_hooks,
-    run_store,
-    session_store,
-    solve_progress,
-)
-from backend.app.chain import definition, plans, report, settings
+from backend.app import main
+from backend.app.core.hook_registry import module_hooks
+from backend.app.core.session import model_store, session_store
+from backend.app.run.store import run_store
+from backend.app.run.progress import solve_progress
+from backend.app.run.chain import definition, plans, report, settings
 from backend.app.main import RunPayload, _resolve_payload_model, app
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import paths
@@ -181,7 +178,7 @@ def test_a_setting_of_a_stage_goes_over_the_projects_and_one_left_out_does_not()
 
 
 def test_st_again_takes_the_outages_of_a_new_definition_and_keeps_what_mt_ran_with() -> None:
-    from backend.app.chain import runner
+    from backend.app.run.chain import runner
 
     old, new = definition.standard(), definition.standard()
     old["stages"][3]["settings"] = {"outages": "samples", "outageSamples": 2.0}
@@ -220,7 +217,7 @@ def test_a_chain_that_would_stop_later_is_refused_at_submit(change: Any, says: s
 
 
 def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.mcp import tools_chain
+    from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
     asked: dict[str, Any] = {}
@@ -240,20 +237,20 @@ def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatc
         asked.update(kwargs)
         return {"status": "done"}
 
-    monkeypatch.setattr(tools_chain, "get_client", Direct)
-    monkeypatch.setattr(tools_chain, "submit_solve", solve)
+    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(chain_tools, "submit_solve", solve)
     chain = _chain({"windowHours": 100, "overlapHours": 0}, {"quantity": "yearly_limits", "band": 0.5})
 
     async def go() -> None:
-        assert (await tools_chain.get_chain_definition())["isStandard"]
-        await tools_chain.set_chain_definition(chain, confirm=True)
-        assert (await tools_chain.get_chain_definition())["definition"] == definition.check(chain)
-        seen = await tools_chain.preview_chain(options=dict(BASE))
+        assert (await chain_tools.get_chain_definition())["isStandard"]
+        await chain_tools.set_chain_definition(chain, confirm=True)
+        assert (await chain_tools.get_chain_definition())["definition"] == definition.check(chain)
+        seen = await chain_tools.preview_chain(options=dict(BASE))
         assert seen["canRun"] and seen["st"]["windowHours"] == 100 and seen["mt"]["stepHours"] == 4 and seen["canPlan"]["yearly_limits"] == 1
         assert seen["definition"] == definition.check(chain)
-        refused = await tools_chain.preview_chain(options={**BASE, "stochasticConfig": {"enabled": True}})
+        refused = await chain_tools.preview_chain(options={**BASE, "stochasticConfig": {"enabled": True}})
         assert not refused["canRun"] and "stochastic" in refused["problem"]
-        await tools_chain.submit_chain(confirm=True)
+        await chain_tools.submit_chain(confirm=True)
         assert asked["options"] == {"chainRun": True}
 
     asyncio.run(go())

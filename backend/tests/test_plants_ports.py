@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from backend.app.plants import catalog
-from backend.app.plants.registry import PlantError
+from backend.app.model.plants import catalog
+from backend.app.model.plants.registry import PlantError
 
 from ._plants_fixtures import grid
 

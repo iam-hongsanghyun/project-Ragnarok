@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.timeseries import transform_rows
+from backend.app.core.session.timeseries import transform_rows
 
 
 def _rows() -> list[dict]:

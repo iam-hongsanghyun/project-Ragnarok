@@ -3,7 +3,7 @@
 The reference is the single place an MCP client learns every run key, so it must not
 lag the browser. These tests parse the TypeScript *textually* (no node needed) and
 fail when the frontend sends a key, or a config interface carries a field, that
-``backend/app/run_options_reference.py`` does not document, or when a documented
+``backend/app/run/options/reference.py`` does not document, or when a documented
 default drifts from the frontend's ``default*Config()`` functions.
 """
 from __future__ import annotations
@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import run_options_reference as ref
+from backend.app.run.options import reference as ref
 from backend.app import main as _app  # noqa: F401 - importing the app imports every router, which registers its options
-from backend.app import scenario_presets as sp
+from backend.app.run.scenarios import presets as sp
 
 SRC = Path(__file__).resolve().parents[2] / "frontend" / "Ragnarok_default" / "src"
 

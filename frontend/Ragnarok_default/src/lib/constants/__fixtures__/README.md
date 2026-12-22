@@ -1,7 +1,7 @@
 # Test fixtures
 
 Snapshots of the PyPSA schema + standard-types catalogues, captured from
-the live backend builder (`backend/app/pypsa_schema_builder.py`) at
+the live backend builder (`backend/pypsa/pypsa_schema_builder.py`) at
 commit time. **For Jest only.** Production code fetches the same shape
 from `GET /api/config` at app boot — see `features/core/settings/api/config.ts` and the
 `<ConfigBootstrap>` wrapper in `src/index.tsx`.
@@ -11,7 +11,7 @@ To refresh after a PyPSA upgrade:
 ```bash
 .venv-pypsa/bin/python -c "
 import json
-from backend.app.pypsa_schema_builder import build_pypsa_schema, build_standard_types
+from backend.pypsa.pypsa_schema_builder import build_pypsa_schema, build_standard_types
 out = 'frontend/Ragnarok_default/src/lib/constants/__fixtures__'
 with open(out + '/pypsa_schema.fixture.json', 'w') as f:
     json.dump(build_pypsa_schema(), f, indent=2)

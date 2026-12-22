@@ -6,7 +6,7 @@ PyPSA's ``marginal_cost`` is one number per unit; a fuel price is a time series 
 ``build_step`` hook) it writes ``generators_t.marginal_cost`` / ``links_t.marginal_cost`` and says so in the run notes;
 its results (a ``study`` hook) show each unit's fuel / VOM / carbon split and an ex-post LCOE.
 
-Carbon stays with :mod:`backend.app.carbon_pricing` (an objective term, never in ``marginal_cost``) and the system
+Carbon stays with :mod:`backend.app.modules.carbon_pricing` (an objective term, never in ``marginal_cost``) and the system
 marginal price is an OUTPUT (``buses_t.marginal_price``): nothing here writes either. See :mod:`.plan` for the
 formulation and the Link convention, :mod:`.inputs` for the sheets, :mod:`.report` for the breakdown and LCOE.
 """

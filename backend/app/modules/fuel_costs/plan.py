@@ -53,7 +53,7 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from ... import limits
+from ...core.settings import limits
 from .inputs import (
     PriceSet,
     VomTable,
@@ -65,7 +65,7 @@ from .inputs import (
     stochastic_price_changes,
 )
 
-#: Bus carriers that mean electricity (mirrors ``backend/app/plants/thermal._AC``).
+#: Bus carriers that mean electricity (mirrors ``backend/app/model/plants/thermal._AC``).
 ELECTRIC_BUS_CARRIERS = frozenset({"", "ac", "dc", "electricity", "elec", "power"})
 GENERATOR, LINK = "Generator", "Link"
 #: Roles of a unit.

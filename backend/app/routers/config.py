@@ -2,7 +2,7 @@
 
 Isolated module: knows nothing about importers, solver runs, or any
 other backend concern. Just hands back the shared `ConfigBundle` that
-``backend/app/config_provider.py`` produces — which itself is dynamic
+``backend/app/core/settings/config_provider.py`` produces — which itself is dynamic
 (PyPSA schema computed live from the installed package, capabilities
 pulled from the live backend registry).
 
@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from .. import startup_status
-from ..config_provider import load_bundle, reset_cache
+from ..core.server import startup_status
+from ..core.settings.config_provider import load_bundle, reset_cache
 
 
 router = APIRouter(prefix="/api/config", tags=["config"])

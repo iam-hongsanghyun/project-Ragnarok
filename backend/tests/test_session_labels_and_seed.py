@@ -9,7 +9,7 @@ MODEL = {"buses": [{"name": "b1"}], "generators": [{"name": "g1", "bus": "b1", "
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    from backend.app import session_store
+    from backend.app.core.session import session_store
     from backend.app.main import app
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
@@ -30,7 +30,7 @@ def test_merge_fragment_apply_keeps_filename_and_scenario(client) -> None:
 
 
 def test_transform_endpoints_share_the_label_keeping_resave(client) -> None:
-    from backend.app import model_store
+    from backend.app.core.session import model_store
 
     sid = "t-resave"
     client.post("/api/session/model", json={"model": MODEL, "sessionId": sid, "filename": "keep.xlsx"})

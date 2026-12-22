@@ -1,4 +1,4 @@
-"""Tests for the backend plugin framework (backend/app/plugins.py + router).
+"""Tests for the backend plugin framework (backend/app/core/extensions/plugins.py + router).
 
 Covers discovery + hard isolation, the unified hook runners (transform /
 contribute / analyze), and the install (upload .zip) / uninstall lifecycle
@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException, UploadFile
 
-from backend.app import model_store, plugins, session_store
+from backend.app.core.session import model_store, session_store
+from backend.app.core.extensions import plugins
 from backend.app.routers import plugins as plugins_router
 
 GOOD = "def transform(model, config):\n    return {'buses': [{'name': 'b'}]}\n"
@@ -427,7 +428,7 @@ def test_region_analyzer_analyzes_stored_run(_plugins_dir, tmp_path, monkeypatch
     aggregates it into chart specs — including the flow MAP with located nodes
     and a net-flow edge. Numbers are checked against hand computation:
     energy = sum(max(p, 0)) * weight, net flow = signed sum of p0 * weight."""
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
 
@@ -509,7 +510,7 @@ def test_region_analyzer_groups_new_bus_via_model_province(_plugins_dir, tmp_pat
     BUS_PROVINCE dict, so any new bus (e.g. "999", or a plant-named bus) fell to
     per-bus / UNMAPPED even when it carried a perfectly good province.
     """
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     _install_example("ragnarok-region-analyzer.zip")
@@ -547,7 +548,7 @@ def test_region_analyzer_groups_new_bus_via_model_province(_plugins_dir, tmp_pat
 def test_region_analyzer_curtailment_by_region(_plugins_dir, tmp_path, monkeypatch) -> None:
     """Per-generator curtailment folds onto each generator's region, with a
     total and a per-region table."""
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     _install_example("ragnarok-region-analyzer.zip")

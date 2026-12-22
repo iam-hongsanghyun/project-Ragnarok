@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE_FILES = (
@@ -31,18 +31,18 @@ CORE_FILES = (
 #: core file -> backend.app packages it may import, with the reason (a stale row fails the test).
 CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
     "backend/pypsa/results/__init__.py": {
-        "module_hooks": "the hook runner: the one door every module goes through",
-        "carbon_pricing": "reads the carbon term back (cost breakdown) and refuses carbon price + CVaR",
-        "emissions": "summary KPIs read the module's primary_energy totals and the carrier factor map",
-        "stochastic": "parse_stochastic_config: stochastic is a native solve mode, its parser lives with the module",
-        "limits": "run settings, not a module: the limits the user set on a run's results",
-        "solve_progress": "run infrastructure, not a module: announces the phases of a queued solve and its solver log",
+        "core/hook_registry": "the hook runner: the one door every module goes through",
+        "modules/carbon_pricing": "reads the carbon term back (cost breakdown) and refuses carbon price + CVaR",
+        "modules/emissions": "summary KPIs read the module's primary_energy totals and the carrier factor map",
+        "modules/stochastic": "parse_stochastic_config: stochastic is a native solve mode, its parser lives with the module",
+        "core/settings": "run settings, not a module: the limits the user set on a run's results",
+        "run/progress": "run infrastructure, not a module: announces the phases of a queued solve and its solver log",
     },
     "backend/pypsa/network/__init__.py": {
-        "module_hooks": "runs the build_step hooks",
-        "carbon_pricing": "records the carbon plan on the network (the objective term is added at solve time)",
-        "annual_budgets": "writes the per-year budgets into PyPSA as horizon totals at build time",
-        "stochastic": "parse_stochastic_config (see above)",
+        "core/hook_registry": "runs the build_step hooks",
+        "modules/carbon_pricing": "records the carbon plan on the network (the objective term is added at solve time)",
+        "modules/annual_budgets": "writes the per-year budgets into PyPSA as horizon totals at build time",
+        "modules/stochastic": "parse_stochastic_config (see above)",
     },
 }
 
@@ -82,12 +82,13 @@ GROUPS = ("core", "model", "modules", "run", "studies", "risk")
 
 
 def _feature_of(dotted: str) -> str | None:
-    """The ``backend.app`` feature a dotted import names: ``feature`` or ``group/feature`` (None for the package)."""
+    """The ``backend.app`` feature a dotted import names: ``feature`` or ``group/feature`` (None for the package or a group:
+    ``from ..app.modules import carbon_pricing`` also yields the full name, which is the one that counts)."""
     parts = dotted.split(".")
     if len(parts) < 3:
         return None
-    if parts[2] in GROUPS and len(parts) >= 4:
-        return f"{parts[2]}/{parts[3]}"
+    if parts[2] in GROUPS:
+        return f"{parts[2]}/{parts[3]}" if len(parts) >= 4 else None
     return parts[2]
 
 
@@ -210,11 +211,11 @@ def test_a_module_inside_a_group_is_discovered_and_its_hooks_run(tmp_path: Path)
     _write_package(group)
     _write_package(
         group / "zz_feature",
-        "from backend.app import module_hooks as mh\n"
+        "from backend.app.core.hook_registry import module_hooks as mh\n"
         "mh.register('study', 'zz-grouped-probe', lambda ctx: {'zzGrouped': 1}, module='zz-grouped',\n"
         "            payload_keys=('zzGrouped',))\n",
     )
-    _write_package(tmp_path / "zz_flat", "from backend.app import module_hooks as mh\n"
+    _write_package(tmp_path / "zz_flat", "from backend.app.core.hook_registry import module_hooks as mh\n"
                    "mh.register('guard', 'zz-flat-probe', lambda ctx: None, module='zz-flat')\n")
     app_pkg.__path__.append(str(tmp_path))
     try:
@@ -263,12 +264,13 @@ def test_hooks_that_discovery_cannot_reach_are_reported_not_silently_skipped(tmp
 @pytest.mark.parametrize(
     ("dotted", "feature"),
     [
-        ("backend.app.carbon_pricing", "carbon_pricing"),
-        ("backend.app.carbon_pricing.objective", "carbon_pricing"),
+        ("backend.app.some_feature", "some_feature"),
+        ("backend.app.some_feature.part", "some_feature"),
         ("backend.app.modules.carbon_pricing", "modules/carbon_pricing"),
         ("backend.app.modules.carbon_pricing.objective.term", "modules/carbon_pricing"),
         ("backend.app.core.hooks", "core/hooks"),
         ("backend.app", None),
+        ("backend.app.modules", None),
     ],
 )
 def test_the_core_rule_reads_the_feature_at_either_depth(dotted: str, feature: str | None) -> None:

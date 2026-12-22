@@ -1,4 +1,4 @@
-"""Master model + derive-by-filter (backend/app/model_derive.py + routers/master.py).
+"""Master model + derive-by-filter (backend/app/model/master/derive.py + routers/master.py).
 
 Pure-function tests cover year selection, generic attribute filters, vintage
 (build_year/lifetime) exclusion, bus/carrier cascades, and both exclusion modes
@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import model_derive, model_store, session_store
+from backend.app.model.master import derive as model_derive
+from backend.app.core.session import model_store, session_store
 from backend.app.main import app
 from backend.app.routers.master import master_id
 

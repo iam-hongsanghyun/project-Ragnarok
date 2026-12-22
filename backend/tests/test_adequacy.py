@@ -206,7 +206,7 @@ def test_adequacy_and_simulation_survive_pathway_snapshots() -> None:
 
 def test_the_default_adequacy_readout_can_be_switched_off() -> None:
     """options.adequacyReadout = false skips the LOLE / EENS readout (a study that excludes adequacy indices)."""
-    from backend.app import module_hooks as mh
+    from backend.app.core.hook_registry import module_hooks as mh
     from backend.app.studies.adequacy.hooks import _adequacy
 
     on = _adequacy(mh.RunContext(network=_tight_network(False), options={}))

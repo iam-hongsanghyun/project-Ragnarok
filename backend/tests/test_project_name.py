@@ -9,10 +9,12 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import app_state, model_store, session_store, sqlite_store
+from backend.app.core.settings import app_state
+from backend.app.core.session import model_store, session_store, sqlite_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import project_file as project_file_tools
 
 SID = "named"
 CONTROLS = app_state.CONTROLS_KEY
@@ -46,7 +48,7 @@ def test_workbook_import_brings_its_name_and_an_edit_keeps_it(client, monkeypatc
 
     monkeypatch.setattr(client, "import_project_file", parsed)
     (server._FILE_DIR / "new_project.xlsx").write_bytes(b"x")
-    asyncio.run(server.import_project("new_project.xlsx"))
+    asyncio.run(project_file_tools.import_project("new_project.xlsx"))
     assert _name() == "new_project.xlsx"
 
     asyncio.run(client.merge_sheets({"carriers": [{"name": "gas"}]}))
@@ -56,7 +58,7 @@ def test_workbook_import_brings_its_name_and_an_edit_keeps_it(client, monkeypatc
 def test_project_file_without_a_name_takes_the_file_name(client, tmp_path) -> None:
     state = {CONTROLS: json.dumps({"filename": "saved_as", "snapshotEnd": 1})}
     sqlite_store.build_file(_model("new"), tmp_path / "unnamed.db", app_state=state)
-    out = asyncio.run(server.import_project("unnamed.db"))
+    out = asyncio.run(project_file_tools.import_project("unnamed.db"))
     assert out["filename"] == _name() == "unnamed.db"
     assert json.loads(model_store.get_app_state(SID)[CONTROLS])["filename"] == "unnamed.db"
 

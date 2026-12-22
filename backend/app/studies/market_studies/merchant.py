@@ -29,7 +29,7 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 from backend.app.studies.adequacy.adequacy import electricity_buses, store_link_pairs
 from backend.app.studies.company.finance import storage_assets
 from backend.pypsa.results.market import freeze_expansion

@@ -79,11 +79,18 @@ pypsa_gui/
 ├── backend/
 │   ├── app/                         engine-agnostic FastAPI host (no PyPSA imports)
 │   │   ├── main.py                  FastAPI app, run lifecycle, file-converter endpoints
-│   │   ├── models.py                RunPayload request/response models
-│   │   ├── config.py                loads backend/config/*.json (system defaults)
-│   │   └── backends/                pluggable-backend seam
-│   │       ├── base.py              Backend protocol + BackendError
-│   │       └── registry.py          get_backend / available_backends / register_backend
+│   │   ├── routers/                 API routes
+│   │   ├── core/                    what every feature needs
+│   │   │   ├── session/             working model: stores, series windows, RunPayload (payloads.py)
+│   │   │   ├── settings/            saved settings, limits, config files, data folder, secrets
+│   │   │   ├── hook_registry/       how a feature plugs into a run (module_hooks.py)
+│   │   │   ├── engines/             pluggable-backend seam: base.py (Backend protocol), registry.py
+│   │   │   └── journal/ events/ server/ extensions/
+│   │   ├── model/                   build and edit the model (forge, plants, p2x, importers, …)
+│   │   ├── modules/                 change what the solve does (carbon pricing, reserves, constraints, …)
+│   │   ├── run/                     send, follow and keep runs (scenarios, options, progress, chain, store)
+│   │   ├── studies/                 read a solved run (results, adequacy, market studies, company, …)
+│   │   └── risk/                    physical risk, siting, screening
 │   ├── pypsa/                       PyPSA reference engine (the only backend today)
 │   │   ├── adapter.py               PypsaBackend — implements the Backend protocol
 │   │   ├── network/                 build_network() — assembles pypsa.Network from the model
@@ -113,7 +120,7 @@ pypsa_gui/
 │   │       ├── coerce.py            number(), text(), bool_value() — safe type coercion
 │   │       ├── workbook.py          workbook_rows(), apply_scaled_static_attributes()
 │   │       └── series.py            weighted_sum() and pandas series helpers
-│   ├── config/                      JSON config consumed by backend/app/config.py
+│   ├── config/                      JSON config consumed by backend/app/core/settings/config.py
 │   └── tests/                       pytest suite
 │
 └── frontend/
@@ -135,6 +142,9 @@ pypsa_gui/
             ├── modules/             tab modules (data, forge, siting, training, …)
             └── shared/              components, hooks, and echarts helpers
 ```
+
+One feature is one folder, `backend/app/<group>/<feature>/`. The full list is in
+[`module-map.md`](module-map.md).
 
 Per-module function reference for the backend is in
 [`backend.md`](backend.md). Frontend component reference is in
@@ -171,7 +181,7 @@ The rules:
 | Frontend-plugin JS <-> Ragnarok frontend | Yes — frontend plugins run in the browser and call frontend APIs |
 | Ragnarok frontend <-> Ragnarok backend | Yes — the only path to the solver and the session |
 | Frontend plugin <-> Ragnarok backend | No — a frontend plugin needing server-side computation runs its own local server |
-| Backend plugin <-> Ragnarok backend | In-process — installed via `/api/plugins/install`, dispatched through `backend/app/plugins.py` |
+| Backend plugin <-> Ragnarok backend | In-process — installed via `/api/plugins/install`, dispatched through `backend/app/core/extensions/plugins.py` |
 
 The **solve pipeline** is plugin-agnostic: `{sessionId, scenario, options}` arrives
 at `POST /api/queue` and no plugin code executes at any solve stage. Backend
@@ -436,14 +446,14 @@ finishes. The concurrency setting is read from `GET /api/queue` and changed with
 
 A running job also carries `progress`, and a queued, staged or running one `estimate`:
 
-- `progress` (`backend/app/solve_progress.py`): `phase` (`building`, `solving`, `crossover`, `results`) plus what HiGHS
+- `progress` (`backend/app/run/progress/solve_progress.py`): `phase` (`building`, `solving`, `crossover`, `results`) plus what HiGHS
   last wrote to its log. The worker writes `progress.json` at phase changes and HiGHS writes `solver.log`, both in the
   job's queue folder; the endpoint reads them. Interior point gives `iteration`, `error` and `fraction` (decades of
   error closed toward 1e-8, not a share of the time), simplex `iteration`, a MILP `gap`, PDLP nothing. Rolling horizon
   gives `solveIndex` / `solveCount` and, from the third window, `remainingSeconds` at the average window time. A pathway
   run is one problem, so it has no per-period progress. `null` for backends that report nothing. On Windows HiGHS
   cannot open a log in a folder whose path has characters outside the system code page: such a job shows its phase only.
-- `estimate` (`backend/app/run_estimate.py`): median duration of up to 5 stored runs with the same solver, unit
+- `estimate` (`backend/app/run/progress/estimate.py`): median duration of up to 5 stored runs with the same solver, unit
   commitment and run modes and within 25 % in snapshots and in components. `null` when there are none; runs stored
   before `solveProfile` was recorded in the run meta do not count.
 
@@ -556,7 +566,7 @@ multiprocessing queue.
 | `lineLoading` | Peak `\|p0\| / s_nom_opt * 100` for lines, links, transformers (a peak ratio; `n.statistics.transmission` is net MWh and does not replace it) |
 | `meritOrder` | `build_merit_order` in `results/market.py` |
 | `co2Shadow` | `build_co2_shadow` in `market.py` |
-| `emissionsBreakdown` | `build_emissions_breakdown` in `backend/app/emissions/breakdown.py`, on PyPSA's `primary_energy` accounting (`primary_energy_emissions` in `backend/app/emissions/accounting.py`): generators `sum(w * p / efficiency) * co2_emissions` (signed, investment-period `years` weight in a multi-period solve), plus non-cyclic StorageUnits/Stores `co2_emissions * (initial - final stock)`. `totalTco2` equals the left-hand side of a `primary_energy` GlobalConstraint. **Link and Process flows are deliberately not counted**: PyPSA does not count them, and the fuel-supply generator already carries the fuel's emissions, so emissions stay at the fuel generator. Per-owner emissions (`companyBreakdown`, `companyStatement`) allocate the same terms to owners (`unassignedEmissionsTonnes` = untagged remainder), so they sum to the total. |
+| `emissionsBreakdown` | `build_emissions_breakdown` in `backend/app/modules/emissions/breakdown.py`, on PyPSA's `primary_energy` accounting (`primary_energy_emissions` in `backend/app/modules/emissions/accounting.py`): generators `sum(w * p / efficiency) * co2_emissions` (signed, investment-period `years` weight in a multi-period solve), plus non-cyclic StorageUnits/Stores `co2_emissions * (initial - final stock)`. `totalTco2` equals the left-hand side of a `primary_energy` GlobalConstraint. **Link and Process flows are deliberately not counted**: PyPSA does not count them, and the fuel-supply generator already carries the fuel's emissions, so emissions stay at the fuel generator. Per-owner emissions (`companyBreakdown`, `companyStatement`) allocate the same terms to owners (`unassignedEmissionsTonnes` = untagged remainder), so they sum to the total. |
 | `generatorEconomics` | `build_generator_economics` in `results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`results/finance.py`) takes Process owners through the same `process_assets` rule |
 | `expansionResults` | `build_expansion_results` in `results/expansion.py`: `capex_horizon` = `n.statistics.capex` over the modelled horizon, `capex_annual` = that / `n.nyears` (per year, the only conversion), plus `capex_expanded` / `capex_installed` (new vs sunk), `overnight_total`, `fom_total`, `capital_cost` = `c.capital_cost`; every field is read from PyPSA |
 | `pathway.summaries` | `_pathway_period_summaries` in `results/summaries.py` |
@@ -600,7 +610,7 @@ rather than the live editable model.
 ### 7.9 Run history
 
 History is stored on the server. Every successful solve is written to the run store
-(`backend/app/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
+(`backend/app/run/store/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
 GUI loads an entry's analytics on demand (`GET /api/runs/{name}/analytics`). It renames
 and deletes entries with `POST /api/runs/{name}/rename` and `DELETE /api/runs/{name}`.
 
@@ -743,9 +753,9 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 * The discount rate is a column. Settings → Discount rate is a Forge action ("Fill discount_rate") that writes
   it into the rows; nothing is filled in at run time.
 * **Modules that send PyPSA what it lacks** (the carbon price and yearly budgets are not PyPSA features):
-  * `backend/app/carbon_pricing/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
+  * `backend/app/modules/carbon_pricing/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
-  * `backend/app/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
+  * `backend/app/modules/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
     into the PyPSA column, visibly; Settings → Policy → Annual budgets.
   * `backend/app/modules/fuel_costs/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
     `generators_t.marginal_cost` / `links_t.marginal_cost` (`fuel / η + VOM`; a Link with a supplier carries `VOM × η`), run option `options.fuelCosts.enabled`;
@@ -760,7 +770,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
     identified by carrier (`utils/shedding.py`, legacy names still read).
 * **Everything else PyPSA lacks is a module behind the hook registry (step 7)**: `run_pypsa` is build, optimise, store. Operating reserves, custom constraints and the DSL,
   RFNBO and co-firing matching, stochastic overrides and collapse, demand response, the market studies (simulation, merchant, bidding, PPA, LMP split), the company views, the adequacy
-  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<module>/` and plug in through `backend/app/module_hooks.py`: a declared constraint
+  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<group>/<module>/` and plug in through `backend/app/core/hook_registry/module_hooks.py`: a declared constraint
   contribution, a build step, or a study that reads the solved network. The core imports no module by name and the host runs with zero modules. The hook kinds, the module list and
   the guards that keep the boundary are in `docs/backend.md` §5.14 (one home for the contract).
 * Workbook schema version: the model sheet `RAGNAROK_Schema` (`ragnarok_schema_version`). Schema 1 (implicit)
@@ -852,7 +862,7 @@ solve (POST /api/queue)
 **The trust boundary, stated plainly.** Everything in the Containment column is
 *behavioral* containment (what the framework persists, how errors surface). It
 is not a sandbox. A backend plugin runs as full Python inside the backend
-process: nothing stops it from importing `backend.app.model_store` and writing
+process: nothing stops it from importing `backend.app.core.session.model_store` and writing
 the session directly, blocking a worker thread forever, or exhausting memory —
 the containment above keeps *honest* plugins from corrupting state by accident,
 not hostile ones from doing harm. Likewise a frontend plugin is JavaScript
@@ -906,7 +916,7 @@ block, showing the exact `plugins.env` entry the user needs to add.
 A backend plugin is a `.zip` of Python (`manifest.json` + `plugin.py`, plus any
 vendored modules) installed by upload into `backend/data/plugins/` (gitignored)
 and run **inside the backend process** via `/api/plugins/*`
-(`backend/app/plugins.py` is the framework; `backend/app/routers/plugins.py` is
+(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/routers/plugins.py` is
 the router). It may import the bundled PyPSA source directly. Its
 `transform`/`contribute` hooks write into the server-side session, so the model
 never enters the browser — the right kind for heavy builds and the thin-client
@@ -978,20 +988,20 @@ aggregated by `src/modules/registry.ts`:
 | Training | `Training` |
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
-(`backend/app/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
+(`backend/app/model/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
 (buses, carriers, Links, `Process`es for the synthesis, ASU and CO2-capture steps, Stores, Loads and a `RAGNAROK_P2X` registry row) that goes through
 the same fragment merge as the Build conversions, so the core solve, run store and every analytics view
 see plain PyPSA components. RFNBO matching is one more `extra_functionality` fragment in the solve
-(`backend/app/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
-(`backend/app/p2x/results.py`) are a read of a stored run, like the report perspectives.
+(`backend/app/model/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
+(`backend/app/model/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
 **Where Build plants sit.** The plant-type picker in Build -> Generators (`features/build/PlantPicker.tsx`, `PlantList.tsx`) is
-presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/plants/`). A plant is a group of ordinary
+presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
-applies identically, so MCP (`tools_plants.py`) and the UI share the code. The P2X chain in the picker is built by `p2x/chains.py`. The gas + H2
-blend-share limit is one more `extra_functionality` fragment (`backend/app/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
-the results (`plants/results.py`) are a read of a stored run grouped by plant id.
+applies identically, so MCP (`backend/mcp/tools/model/plants.py`) and the UI share the code. The P2X chain in the picker is built by `model/p2x/chains.py`. The gas + H2
+blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
+the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
 
 Users compose the workspace in **Settings → Modules**: toggling a module adds/removes
 its tab from the activity bar. The set persists in `AppSettings.enabledModules` as a
@@ -1011,7 +1021,7 @@ External modules are added by the user from a directory or `.zip`: a
 `tabmodule.json` manifest plus a CommonJS entry exporting `mount(el, ctx)`, where
 `ctx` carries the backend API base and session id — the same reach a native tab has
 (read the model, submit runs, read analytics). Packages are stored SERVER-side
-(`backend/data/modules/`, `app/tab_modules.py` + `/api/modules/*`) because a module
+(`backend/data/modules/`, `app/core/extensions/tab_modules.py` + `/api/modules/*`) because a module
 is project content: `localStorage` is cleared both by "Clear cache" and by the
 build-id reset that fires on every app update, which would silently uninstall it.
 The same operations are exposed over MCP (`list_tab_modules`,
@@ -1119,7 +1129,7 @@ deployment needs.
 
 - **Backend owns the model — one SQLite file per project.** The working model
   is a server-side *session* stored as
-  `backend/data/session/<session_id>/project.db` (`backend/app/sqlite_store.py`,
+  `backend/data/session/<session_id>/project.db` (`backend/app/core/session/sqlite_store.py`,
   selected by `RAGNAROK_STORE`, default `sqlite`; copying the file = sharing the
   project). The frontend imports a model once (`POST /api/session/model`) and
   thereafter everything is a SQL query: a page of rows (`GET …/sheet/{name}`,

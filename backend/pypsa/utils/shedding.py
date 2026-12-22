@@ -20,7 +20,7 @@ SUFFIX = " load shedding"
 
 
 def shed_carrier() -> str:
-    from ...app.config import load_system_defaults
+    from ...app.core.settings.config import load_system_defaults
 
     return str(load_system_defaults().get("load_shedding", {}).get("carrier") or SHED_CARRIER)
 

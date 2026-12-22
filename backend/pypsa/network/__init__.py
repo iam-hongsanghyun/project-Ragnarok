@@ -25,13 +25,13 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from ...app.carbon_pricing import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
-from ...app import annual_budgets
+from ...app.modules.carbon_pricing import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
+from ...app.modules import annual_budgets
 from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
 from ..sampling import apply_test_run_sampling, parse_sampling_config
-from ...app import module_hooks
-from ...app.stochastic import parse_stochastic_config
+from ...app.core.hook_registry import module_hooks
+from ...app.modules.stochastic import parse_stochastic_config
 from ..pypsa_schema import (
     input_static_attributes,
     input_temporal_attributes,
@@ -518,8 +518,8 @@ def build_network(
     # ── Carbon price: declared, not converted ────────────────────────────────
     # The price is NOT written into marginal_cost. The network records the price it was built for
     # (network.meta) and the carbon-pricing module adds `price x emissions` to the objective in
-    # `extra_functionality` (backend/app/carbon_pricing). `*_sum_min/max` pass through as PyPSA's
-    # whole-horizon totals; the annual-budgets module writes them (backend/app/annual_budgets).
+    # `extra_functionality` (backend/app/modules/carbon_pricing). `*_sum_min/max` pass through as PyPSA's
+    # whole-horizon totals; the annual-budgets module writes them (backend/app/modules/annual_budgets).
     carbon_config = carbon_config_from_run(scenario, options)
     set_carbon_plan(network, carbon_config)
     notes.extend(carbon_notes(network, carbon_config, currency))
@@ -585,7 +585,7 @@ def build_network(
 
     # ── Module build steps — demand response (shiftable / price-elastic load rewiring) and the stochastic
     # scenario overrides. They run after every deterministic setup is in place so the scenario dimension
-    # can broadcast over the final values. See backend/app/module_hooks.py (kind "build_step").
+    # can broadcast over the final values. See backend/app/core/hook_registry/module_hooks.py (kind "build_step").
     module_hooks.run_build_steps(
         module_hooks.RunContext(
             model=model, scenario=scenario, options=options, notes=notes, network=network, currency=currency,

@@ -9,8 +9,8 @@ import time
 
 from fastapi.testclient import TestClient
 
-from backend.app import startup_status
-from backend.app.config_provider import BUILD_STEPS
+from backend.app.core.server import startup_status
+from backend.app.core.settings.config_provider import BUILD_STEPS
 from backend.app.main import app
 
 

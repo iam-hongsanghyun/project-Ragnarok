@@ -12,7 +12,7 @@ def _backend_config_dir() -> Path:
     Today this is only ``network_import_policy.json`` (hand-curated and
     not derivable from PyPSA). The PyPSA schema and standard-type
     catalogues are built directly from the installed ``pypsa`` package
-    at runtime — see ``backend/app/pypsa_schema_builder.py`` — so there
+    at runtime — see ``backend/pypsa/pypsa_schema_builder.py`` — so there
     is no JSON file involved for those.
     """
     return Path(__file__).resolve().parents[1] / "data" / "config"
@@ -26,12 +26,12 @@ def _network_import_policy_path() -> Path:
 def load_pypsa_schema() -> dict[str, Any]:
     """Return the PyPSA component schema computed from the installed package.
 
-    Sole source of truth: ``backend/app/pypsa_schema_builder.build_pypsa_schema``.
+    Sole source of truth: ``backend/pypsa/pypsa_schema_builder.build_pypsa_schema``.
     Bumping PyPSA automatically bumps the schema the next time the
     backend boots. Cached for the life of the process; call
     ``reset_cache()`` (or restart) to refresh.
     """
-    from backend.app.pypsa_schema_builder import build_pypsa_schema
+    from backend.pypsa.pypsa_schema_builder import build_pypsa_schema
 
     return build_pypsa_schema()
 

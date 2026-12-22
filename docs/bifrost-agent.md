@@ -100,7 +100,7 @@ Each drops unset fields and passes any other PyPSA attribute via `extra`. They'r
 | `get_analytics(run)` | `GET /api/runs/{name}/analytics` (summary, carrier mix, cost, emissions, adequacy…) |
 | `get_derived(run, metric)` | `GET /api/runs/{name}/derived/{metric}` |
 | `run_plugin_analysis(id, config, runs)` | `POST /api/plugins/{id}/analyze` (X6 multi-run comparison) |
-| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/app/model_check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
+| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/app/model/model_check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
 
 ### 2.6 The rest of the GUI's reach
 Everything else a person can do from the web UI. Read tools run freely; writes
@@ -125,7 +125,7 @@ gate like their peers (`confirm=true`).
 | `pypsa_earth_status` / `_configure` / `_build` / `_build_status` / `_stop` / `_apply(job, replace)` | `/api/pypsa-earth/*` |
 
 Fragments from `import_dataset`, `siting_scan` and `pypsa_earth_apply(replace=false)`
-merge through `POST /api/session/merge-fragment` (`backend/app/fragment_merge.py`,
+merge through `POST /api/session/merge-fragment` (`backend/app/model/workbook/fragment_merge.py`,
 the same implementation the GUI uses): rows are appended with name dedupe (never a whole-sheet
 replace), carriers and snapshots are unioned, temporal sheets are widened.
 `submit_solve` reports the run **its own** queue job stored (the queue item's
@@ -141,14 +141,14 @@ takes a format argument), when a run option is missing from `describe_run_option
 
 ### 2.7 MCP-only modelling and scenario tools
 
-The MCP server has 259 tools: those in `backend/mcp/server.py` (§2.1–§2.6 group most of them, not all) and those in
-`backend/mcp/tools_*.py`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (tools_results_extra.py, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
+The MCP server has 259 tools (§2.1–§2.6 group most of them, not all). They are in
+`backend/mcp/tools/<group>/<feature>.py`, with the group and feature names of `backend/app` ([module-map.md](module-map.md) §3.2). The file names in the headings below are relative to `backend/mcp/tools/`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (`studies/results.py`, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
 controls (Forge, the Solver section, the Scenarios panel). This table is a snapshot from 2026-10-28, read from the
 code: the tool name and module from the `@mcp.tool` decorator, the endpoints from the `RagnarokClient` method each
 tool calls, the gate from the `confirm` argument, and the purpose from the first sentence of the description. The
 MCP `list_tools` call returns the full descriptions, and `describe_run_options` documents every run-option key.
 
-**Scenario authoring and run specs (`tools_runspec.py`)**
+**Scenario authoring and run specs (`run/scenarios.py`, `modules/constraints.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -161,7 +161,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `delete_scenario` | — | confirm | Remove a saved scenario preset from the model (stored runs are untouched) |
 | `set_custom_dsl` | `PUT /api/scenarios/dsl` | confirm | Replace the model's custom-constraint DSL sheet (RAGNAROK_CustomDSL) — one constraint per line, e.g. 'gen("gas") <= 120' or 'emissions() <= 5000' |
 
-**Result metrics (`tools_results_extra.py`)**
+**Result metrics (`studies/results.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -169,7 +169,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `get_period_results` | `GET /api/runs/{name}/period/{period}` | — | The result payload of ONE investment period of a pathway run, from that period's slice of `n.statistics` (inactive assets masked, money x the period's objective weight, energy summed); compact sections by default, `fields` for others. Returns `{run, period, result}`. `get_kpis`, `compare_companies`, `get_asset_details` and `get_metric_options` take the same `period` |
 | `get_run_analysis` | `GET /api/runs/{name}/analysis/{topic}` | — | The Analytics-card metrics the browser no longer computes (P28), by `topic`: `load-analysis` (system peak / energy, load factor, coincidence, per-bus shares), `carrier-performance` (nameplate / generated MW, energy, shares, `n.statistics` capacity factor and curtailment, totals), `transition-risk` (company net margin while the carbon price rises; `base_year`, `years`, `base_price`, `escalation_pct`, `stranded_threshold`, `demand_growth_pct`, `fuel_growth_pct`), `duration-curve` (`source` price or load, ranked descending) and `totals` (sums over result rows). `period` picks a pathway investment period. Mean nodal price per bus is `get_asset_details(kind='buses')` field `averageSmp` |
 
-**Analysis and Forge edits (`tools_analysis.py`)**
+**Analysis and Forge edits (`studies/results.py`, `studies/company.py`, `model/forge.py`, `model/workbook.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -184,7 +184,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `add_conversion` | `POST /api/build/conversion` | confirm | Build: add one conversion technology to the working model - the Link plus any missing carrier bus, carriers and (for gas-fed templates) a fuel-supply generator, reusing existing ones. … |
 | `merge_fragment` | `POST /api/session/merge-fragment` | confirm | Merge a WorkbookFragment (from import_dataset, siting_scan or PyPSA-Earth) into the working model with the GUI's 'Add to workbook' rules: rows are appended with name dedupe (never a … |
 
-**Optimisation options, network analysis and transforms (`tools_optimise.py`)**
+**Optimisation options, network analysis and transforms (`run/options.py`, `model/forge.py`, `model/model_check.py`, `modules/constraints.py`, `studies/results.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -199,7 +199,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `cluster_network_hac` | `POST /api/transform/cluster`; `POST /api/session/model` | confirm | Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward\|complete\|average\|single, affinity … |
 | `set_carrier_growth_limit` | `POST /api/forge/query/apply` | confirm | Set a carrier's PyPSA growth limits on the carriers sheet: max_growth (MW of NEW capacity per investment period) and/or max_relative_growth (ratio) |
 
-**Component coverage and PyPSA-native I/O (`tools_components.py`)**
+**Component coverage and PyPSA-native I/O (`model/pypsa_io.py`, `model/forge.py`, `model/workbook.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -209,7 +209,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `export_pypsa_native` | `POST /api/export/pypsa-excel`; `POST /api/export/pypsa-csv` | — | Export the CURRENT working model as a PyPSA-native Excel workbook (kind='excel', Network.export_to_excel) or a zip of a PyPSA CSV folder (kind='csv', export_to_csv_folder). … |
 | `pypsa_io_capabilities` | `GET /api/import/pypsa-io/capabilities` | — | Which PyPSA-native import/export paths the backend offers, the netCDF export option keys, and whether the optional pandapower library is installed |
 
-**Piecewise curves (`tools_piecewise.py`)**
+**Piecewise curves (`model/piecewise.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -219,7 +219,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `clear_piecewise_curve` | `GET /api/piecewise/catalog`; `PATCH /api/session/sheet/{name}` | confirm | Remove the piecewise curve of one component (the scalar cost / efficiency applies again). attribute omitted = every curve of that component |
 | `check_piecewise_options` | `POST /api/piecewise/options/check` | — | Validate and normalise the piecewise run option |
 
-**Self-hosted demand database (`tools_demand_db.py`, D2)**
+**Self-hosted demand database (`model/importers.py`, D2)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -227,7 +227,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `get_demand_db_slice` | `GET /api/demand-db/slice` | — | One series for `year_from..year_to` (by `series` or `country`): full-window stats (hours, TWh, peak/mean MW) plus up to `max_values` hourly values |
 | `import_demand_db` | `POST /api/import/run` (`demand_db`); `POST /api/session/merge-fragment` | confirm | Put a series into the working model as a national bus, a Load and an hourly `loads-p_set` with snapshots; reads the local snapshot only, no network or key |
 
-**Screening module (`tools_screening.py`, tool names keep the `siting_` prefix)** — read-only unless marked confirm; routes under `/api/screening/*`, see [backend.md](backend.md) §14.2. The statistic tools take `level='region'` (regions aggregated from a site dataset, or a region dataset) with `weighting`, `site_weights`, `by_technology`, `technology`.
+**Screening module (`risk/screening.py`, tool names keep the `siting_` prefix)** — read-only unless marked confirm; routes under `/api/screening/*`, see [backend.md](backend.md) §14.2. The statistic tools take `level='region'` (regions aggregated from a site dataset, or a region dataset) with `weighting`, `site_weights`, `by_technology`, `technology`.
 
 | Tool | Gate | What it does |
 |---|---|---|
@@ -238,7 +238,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `siting_region_series`, `siting_region_structure` | — | Region series in use (members, weights, centroid); within- vs between-region correlation and site-vs-region table |
 | `promote_siting_sites` | confirm | Add selected sites as generators with `p_max_pu` aligned to the model's snapshots |
 
-**P2X and plants (`tools_p2x.py`, `tools_plants.py`)**
+**P2X and plants (`model/p2x.py`, `model/plants.py`)**
 
 | Tool | Gate | What it does |
 |---|---|---|
@@ -247,7 +247,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `list_plant_types`, `get_plant_results` | — | Plant types and defaults; per-plant generation, CF, starts, H2 share and CO2 avoided |
 | `add_plant`, `edit_plant`, `remove_plant` | confirm | Add, re-derive or remove a whole plant (Generator, BESS, CCGT/OCGT, co-firing, P2X chain) |
 
-**Fuel costs, annual budgets and the other policy modules (`tools_policy_modules.py`)** — inputs are the model's own sheets; see [backend.md](backend.md) for the formulation.
+**Fuel costs, annual budgets and the other policy modules (`modules/fuel_costs.py`, `modules/annual_budgets.py`, `modules/carbon_pricing.py`)** — inputs are the model's own sheets; see [backend.md](backend.md) for the formulation.
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -257,7 +257,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `set_fuel_price_scenario` | `POST /api/fuel-costs/scenario-price/set` \| `/scenario-price/remove` | cheap | One `RAGNAROK_FuelPriceScenarios` row (scenario, carrier, snapshot, price \| multiplier) |
 | `get_annual_budgets(run_name)` | `GET /api/annual-budgets`; `GET /api/runs/{name}/annual-budgets` | — | The budget rows and horizon values; with `run_name`, what a stored run applied against what it achieved |
 
-**Studies and coverage gaps (`tools_studies.py`, `tools_results_extra.py`, `tools_plants.py`, `tools_p2x.py`, `tools_analysis.py`)**
+**Studies and coverage gaps (`studies/results.py`, `model/plants.py`, `model/p2x.py`, `model/model_check.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -268,7 +268,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `set_rfnbo_config` | `PUT /api/p2x/rfnbo/config` | cheap | Store the session's RFNBO settings (what a run without `options.rfnboConfig` uses) |
 | `fill_discount_rate`, `clean_placeholder_bounds` | `POST /api/forge/fill-discount-rate`, `/clean-placeholder-bounds` | confirm | The Forge fixes `check_model` points to; the server's own count-only dry run is the preview |
 
-**Operations and temporal modules (`tools_operations_modules.py`)** — PyPSA counts ramps, UC times and rolling windows per snapshot; these tools keep the user's hours and per-hour rates visible and write the per-snapshot values at solve time with the run's weights. See [backend.md](backend.md) §5.13.
+**Operations and temporal modules (`model/temporal.py`)** — PyPSA counts ramps, UC times and rolling windows per snapshot; these tools keep the user's hours and per-hour rates visible and write the per-snapshot values at solve time with the run's weights. See [backend.md](backend.md) §5.13.
 
 | Tool | Gate | What it does |
 |---|---|---|
@@ -849,7 +849,7 @@ A new **Assistant** tab (activity bar), consistent with the existing view shell:
 
 | Phase | Deliverable | Leans on |
 |---|---|---|
-| **0 · MCP prototype** ✅ *shipped* | An MCP server (`backend/mcp/`) — 259 tools spanning the full surface (§2.7 lists the ones in `tools_*.py`): introspect + **schema** (`list_components`/`describe_component`/`describe_run_options` over the live PyPSA registry) · data-in · edit · **generic component CRUD** (`add_component`/`set_component`/`remove_component` cover every PyPSA component + attribute) + typed `add_*` conveniences · series transforms · solve (all modes via free-form scenario/options) · analyse · plugins. Drivable from any MCP client with any model. See §10 to connect a client. | existing API |
+| **0 · MCP prototype** ✅ *shipped* | An MCP server (`backend/mcp/`) — 259 tools spanning the full surface (§2.7 lists the ones added after the first set): introspect + **schema** (`list_components`/`describe_component`/`describe_run_options` over the live PyPSA registry) · data-in · edit · **generic component CRUD** (`add_component`/`set_component`/`remove_component` cover every PyPSA component + attribute) + typed `add_*` conveniences · series transforms · solve (all modes via free-form scenario/options) · analyse · plugins. Drivable from any MCP client with any model. See §10 to connect a client. | existing API |
 | **1 · Embedded agent (L1 shell)** | `LLMProvider` abstraction + Claude API adapter + the plan/act/observe loop + a minimal Assistant chat tab (stream + tool cards). Happy path: "build KOR, solve, report." | Phase 0 tools |
 | **2 · Guardrails & grounding** | confirmation gates, budgets, world-state summarisation, schema retrieval tools, exemplars. | pypsa_schema_builder |
 | **3 · Verification loop** | validate-before-solve, Q2 repair loop, Ember/adequacy sanity, cited report generator. | Q2, I7, A2 |
@@ -1051,7 +1051,7 @@ Live, without a reload: the model and data (`session.version` from the journal),
 the project's settings (`session.appState`) and everything else an agent can
 change — tab modules, plugins, runs and the queue — through `server.changed`,
 which the backend publishes after every successful write
-(`backend/app/change_events.py`). A change in a session the tab is not showing
+(`backend/app/core/events/change_events.py`). A change in a session the tab is not showing
 raises a notice naming it.
 
 Connecting writes the tab's view settings (open section, panel sizes) into that

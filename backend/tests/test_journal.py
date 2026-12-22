@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app import journal, model_store
-from backend.app import session_store as ss
+from backend.app.core.journal import journal
+from backend.app.core.session import model_store
+from backend.app.core.session import session_store as ss
 
 SID = "jtest"
 

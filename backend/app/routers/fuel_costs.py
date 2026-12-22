@@ -21,11 +21,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ...pypsa.network import build_components
-from .. import carbon_pricing, limits, model_store
+from ..modules import carbon_pricing
+from ..core.settings import limits
+from ..core.session import model_store
 from ..modules import fuel_costs
 from ..modules.fuel_costs import edit as fuel_edit
-from ..run_options_reference import RunOption, register_options
-from ..stochastic.scenarios import apply_scenarios, parse_stochastic_config
+from ..run.options.reference import RunOption, register_options
+from ..modules.stochastic.scenarios import apply_scenarios, parse_stochastic_config
 
 router = APIRouter(tags=["fuel-costs"])
 

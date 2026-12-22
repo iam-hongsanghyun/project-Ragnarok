@@ -4,7 +4,7 @@ Algorithm (hand checks):
     s = x L_H / (x L_H + (1-x) L_G);  simple mc = ((1-s) c_g + s c_h)/eta + VOM;  carrier co2 = (1-s) e_g;
     hourly cap: h_t <= s_max (h_t + g_t) for every t; period cap: sum w h <= s_max sum w (h + g);
     avoided = e_g * sum w h  (same fuel energy burnt as 100 % gas).
-ASCII: see the formulas in backend/app/plants/cofiring.py and backend/app/plants/thermal.py.
+ASCII: see the formulas in backend/app/model/plants/cofiring.py and backend/app/model/plants/thermal.py.
 """
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ import pytest
 from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
-from backend.app.plants import results as pr
-from backend.app.plants import technologies as tech
-from backend.app.plants import cofiring as cf
+from backend.app.model.plants import results as pr
+from backend.app.model.plants import technologies as tech
+from backend.app.model.plants import cofiring as cf
 from backend.pypsa.results import run_pypsa
 
 from ._plants_fixtures import SCENARIO, add_plant, bundle, grid, series, with_h2_window

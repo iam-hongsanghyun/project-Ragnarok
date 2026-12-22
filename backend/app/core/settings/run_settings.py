@@ -1,0 +1,535 @@
+"""Run settings as one readable table: the ``RAGNAROK_RunSettings`` sheet, ``/api/session/run-settings`` and the MCP
+``get_run_settings`` / ``set_run_settings`` tools all speak it.
+
+The values themselves live in the project's app state (:mod:`backend.app.core.settings.app_state`): the Settings object
+(``project_ragnarok_settings``) and the live run controls (``ragnarok:session:controls``), the same strings the
+browser keeps. This module only maps between those and a ``setting -> value`` table a person can fill in a
+workbook (the project template) or an agent can set, so a file opens and runs with exactly the settings it states.
+
+A ``RAGNAROK_RunSettings`` sheet in a model sent to the server is applied on top of the project's app state and
+taken out of the model (:func:`split_from_model`); an exported workbook writes the sheet back from the app state,
+so an edited workbook round-trips.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import HTTPException
+
+from backend.app.core.settings import app_state
+from backend.app.core.settings.limits import LIMITS
+
+SHEET = "RAGNAROK_RunSettings"
+SETTINGS_KEY = "project_ragnarok_settings"
+CONTROLS_KEY = app_state.CONTROLS_KEY
+
+
+@dataclass(frozen=True)
+class Spec:
+    key: str
+    kind: str  # "number" | "bool" | "text" | "choice" | "snapshot" | "object" (a dict / list, or its JSON text)
+    unit: str
+    default: Any
+    description: str
+    choices: tuple[str, ...] = ()
+
+
+SPECS: tuple[Spec, ...] = (
+    Spec("backend", "choice", "", "pypsa", "Engine: pypsa (cost optimisation) or mago (agent-based power market; its rules are the sheets "
+         "RAGNAROK_MarketRules and RAGNAROK_MarketParameters, written with assumed values when the project has none).", ("pypsa", "mago")),
+    Spec("windowStart", "snapshot", "snapshot label", None,
+         "First snapshot the run solves (a label from the snapshots sheet). Blank = the first snapshot."),
+    Spec("windowEnd", "snapshot", "snapshot label", None,
+         "Last snapshot the run solves, inclusive. Blank = the last snapshot."),
+    Spec("carbonPrice", "number", "currency/tCO2", 0.0, "Carbon price added to emitting generators' cost."),
+    Spec("discountRate", "number", "fraction", 0.05, "Discount rate used to annualise overnight cost."),
+    Spec("loadShedding", "bool", "true/false", True, "Allow unserved load at the load-shedding cost."),
+    Spec("loadSheddingCost", "number", "currency/MWh", 10000.0, "Value of lost load."),
+    Spec("forceLp", "bool", "true/false", False, "Solve unit-commitment models as an LP relaxation."),
+    Spec("dryRun", "bool", "true/false", False, "Build and check the model without solving."),
+    Spec("rolling", "bool", "true/false", False,
+         "Rolling horizon: solve window by window. Period limits are carried over between windows "
+         "(RAGNAROK_PeriodBudgets, CO2 caps, e_sum)."),
+    Spec("rollingWindowHours", "number", "h", 168.0, "Length of one rolling window."),
+    Spec("rollingOverlapHours", "number", "h", 24.0, "Hours each window overlaps the next (re-solved by the next)."),
+    Spec("rollingTerminalSoc", "bool", "true/false", False, "Ask the last window to end with the starting storage level."),
+    Spec("rollingWindowMode", "choice", "", "hours", "Rolling windows: fixed hours (window / overlap) or one per calendar month starting on the 1st.", ("hours", "month")),
+    Spec("rollingLookaheadDays", "number", "days", 0.0, "Calendar-month windows: days of the next month each window also solves (re-solved by the next)."),
+    Spec("solverType", "choice", "", "auto", "HiGHS method.", ("auto", "simplex", "ipm", "pdlp", "hipo")),
+    Spec("solverName", "text", "", "highs",
+         "Solver: highs, tz-highs (HiGHS with a faster HiPO) or another installed one (describe_optimise_options lists them)."),
+    Spec("crossover", "choice", "", "on",
+         "HiGHS / TZ-HiGHS crossover after an interior-point solve (solverType ipm or hipo; no effect on simplex). on = always, "
+         "ends on a vertex solution; off = skipped, faster on large models, dispatch and prices can be a mix between equally "
+         "cheap optima; auto = only when interior point ends without proving optimality.", ("on", "off", "auto")),
+    Spec("solverThreads", "number", "threads", 0, "Solver threads; 0 = let HiGHS decide."),
+    Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
+         ("lenient", "strict")),
+    Spec("objectiveAutoScale", "bool", "true/false", False, "Let HiGHS auto-scale a wide-ranging objective."),
+    Spec("fixedLimitsAsBounds", "bool", "true/false", False,
+         "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: less solver memory "
+         "on large models (19.2 -> 10.7 GB on one full-year model), no speed gain; where several optima cost the same it may "
+         "return another one. Single LP solve only; other runs ignore it."),
+    Spec("transmissionLosses", "bool", "true/false", False, "Approximate line / link losses (adds constraints per branch)."),
+    Spec("linearizedUnitCommitment", "bool", "true/false", False, "Relax committable binaries to an LP."),
+    Spec("committableBigM", "number", "MW", None, "Big-M for units both committable and extendable; 0 = PyPSA's default."),
+    Spec("cycleBasisMethod", "choice", "", "bfs-refined", "Cycle basis of Kirchhoff's voltage law.", ("bfs-refined", "paton")),
+    Spec("adequacyReadout", "bool", "true/false", True, "Every run also reports LOLE and EENS from its renewable profiles; false leaves that out."),
+    Spec("computeInfeasibilities", "bool", "true/false", False, "On an infeasible solve, report the conflicting constraints where the solver can."),
+    Spec("twoStage", "bool", "true/false", False, "Size capacities on the LP relaxation, fix them, re-solve the dispatch."),
+    Spec("riskPreference", "object", "fractions", None, "CVaR in stochastic mode: {alpha, omega}. {} = risk-neutral."),
+    Spec("iterativeExpansion", "object", "", None,
+         "Iterative transmission expansion: {enabled, msqThreshold, minIterations, maxIterations, lineUnitSize (MVA), lineThreshold, "
+         "fractionalLastUnitSize, links: [{link, unitSize (MW), threshold}]}. {} = off."),
+    Spec("cofiringConfig", "object", "shares as fractions", None,
+         "Gas + H2 co-firing limits: {enabled, plants, minShare, maxShare, unit: energy|vol, scope: hourly|period, perPlant}. "
+         "{} = the limits stored with each plant."),
+    Spec("piecewiseOptions", "object", "", None,
+         "Formulation per piecewise curve: [{component, attribute, method: auto|lp|incremental|sos2, name, sign}]. [] = PyPSA's choice."),
+    Spec("queuePollSeconds", "number", "s", None, "How often the Queue screen refreshes while a run is active."),
+    Spec("currencyCode", "text", "ISO 4217", "USD", "Currency of every cost in the model."),
+    Spec("currencySymbol", "text", "", "$", "Symbol shown with costs."),
+    Spec("enabledModules", "text", "comma list", None,
+         "Module tabs shown (e.g. Data,Forge,Screening). Blank = every module."),
+    Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
+    *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
+)
+BY_KEY = {s.key: s for s in SPECS}
+
+# Settings-object fields (the rest are run controls).
+_SETTINGS_FIELDS = {
+    "backend": "backend",
+    "discountRate": "discountRate", "loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost",
+    "solverType": "solverType", "solverThreads": "solverThreads", "solveAcceptance": "solveAcceptance",
+    "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
+    "enabledModules": "enabledModules", "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
+}
+# Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
+ADVANCED_FIELDS = (
+    "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
+    "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions", "adequacyReadout",
+)
+_OBJECT_KEYS: dict[str, frozenset[str]] = {
+    "riskPreference": frozenset({"alpha", "omega"}),
+    "iterativeExpansion": frozenset({"enabled", "msqThreshold", "minIterations", "maxIterations", "lineUnitSize",
+                                     "lineThreshold", "fractionalLastUnitSize", "links"}),
+    "cofiringConfig": frozenset({"enabled", "plants", "minShare", "maxShare", "unit", "scope", "perPlant"}),
+    "piecewiseOptions": frozenset({"component", "attribute", "method", "name", "sign"}),
+}
+# What the screen fills in for a partly stated object (frontend lib/settings/advancedSolve.ts DEFAULT_*).
+_OBJECT_DEFAULTS: dict[str, dict[str, Any]] = {
+    "riskPreference": {"alpha": 0.95, "omega": 0.5},
+    "iterativeExpansion": {"enabled": True, "msqThreshold": 0.05, "minIterations": 1, "maxIterations": 10,
+                           "fractionalLastUnitSize": False, "links": []},
+    "cofiringConfig": {"enabled": True, "plants": [], "minShare": None, "maxShare": None, "unit": "energy",
+                       "scope": "hourly", "perPlant": {}},
+}
+# Fields the live scenario in the controls also carries (it is applied first on load, so it must agree).
+_SCENARIO_FIELDS = {
+    "discountRate": "discountRate", "loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost",
+    "carbonPrice": "carbonPrice", "forceLp": "forceLp",
+}
+
+
+def _json(state: dict[str, str], key: str) -> dict[str, Any]:
+    try:
+        value = json.loads(state.get(key) or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _blank(v: Any) -> bool:
+    return v is None or (isinstance(v, str) and not v.strip()) or (isinstance(v, float) and math.isnan(v))
+
+
+def _coerce_object(key: str, value: Any) -> Any:
+    """An object setting from a dict / list or its JSON text; every key must be one the setting has."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: not valid JSON.") from None
+    wanted = list if key == "piecewiseOptions" else dict
+    if not isinstance(value, wanted):
+        raise HTTPException(status_code=400, detail=f"Run setting {key}: give a {'list' if wanted is list else 'object'}. {BY_KEY[key].description}")
+    for item in value if wanted is list else [value]:
+        unknown = sorted(set(item) - _OBJECT_KEYS[key]) if isinstance(item, dict) else ["(not an object)"]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: unknown field(s) {', '.join(unknown)}; "
+                                f"valid: {', '.join(sorted(_OBJECT_KEYS[key]))}.")
+    if value and key in _OBJECT_DEFAULTS:
+        value = {**_OBJECT_DEFAULTS[key], **value}
+    options = advanced_options({key: value})
+    if options:
+        from backend.pypsa.optimise_options import parse_optimise_options
+
+        parse_optimise_options(options, require_installed=False)  # raises a 400 naming a value out of range
+    return value
+
+
+def coerce(key: str, value: Any) -> Any:
+    """``value`` as the setting's type. Raises ``HTTPException(400)`` naming the valid input."""
+    spec = BY_KEY.get(key)
+    if spec is None:
+        raise HTTPException(status_code=400, detail=f"Unknown run setting {key!r}. Known: {', '.join(BY_KEY)}.")
+    if _blank(value):
+        return None
+    if spec.kind == "object":
+        return _coerce_object(key, value)
+    if key == "solverName":
+        from backend.pypsa.optimise_options import parse_optimise_options
+
+        name = str(value).strip().lower()
+        parse_optimise_options({"solverName": name})  # raises a 400 for an unknown or not installed solver
+        return name
+    if spec.kind == "bool":
+        if isinstance(value, bool):
+            return value
+        text = str(value).strip().lower()
+        if text in ("true", "1", "yes", "y", "on", "1.0"):
+            return True
+        if text in ("false", "0", "no", "n", "off", "0.0"):
+            return False
+        raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not true/false.")
+    if spec.kind == "number":
+        try:
+            x = float(value)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not a number ({spec.unit}).") from None
+        if not math.isfinite(x) or x < 0:
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: must be a finite number >= 0 ({spec.unit}).")
+        if key in LIMITS and x != int(x):
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: give a whole number ({spec.unit}), or 0 for no limit.")
+        return int(x) if key == "solverThreads" or key in LIMITS else x
+    if spec.kind == "choice":
+        text = str(value).strip().lower()
+        if text not in spec.choices:
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not one of {', '.join(spec.choices)}.")
+        return text
+    return str(value).strip()
+
+
+def _label_index(labels: list[str], value: str, key: str) -> int:
+    import pandas as pd
+
+    from backend.pypsa.network.snapshots import parse_snapshot_labels
+
+    if value in labels:
+        return labels.index(value)
+    try:
+        target = parse_snapshot_labels([value])[0]
+        parsed = parse_snapshot_labels(labels)
+        hits = [i for i, t in enumerate(parsed) if pd.Timestamp(t) == pd.Timestamp(target)]
+        if hits:
+            return hits[0]
+    except (ValueError, TypeError):
+        pass
+    raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not a snapshot of this model "
+                        f"(first {labels[0] if labels else '-'}, last {labels[-1] if labels else '-'}).")
+
+
+def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[str, Any]:
+    """The current value of every setting (``None`` = not set: the app default applies)."""
+    state = state or {}
+    settings, controls = _json(state, SETTINGS_KEY), _json(state, CONTROLS_KEY)
+    rolling = controls.get("rollingConfig") if isinstance(controls.get("rollingConfig"), dict) else {}
+    advanced = settings.get("advancedSolve") if isinstance(settings.get("advancedSolve"), dict) else {}
+    limits = settings.get("limits") if isinstance(settings.get("limits"), dict) else {}
+    labels = labels or []
+    out: dict[str, Any] = {}
+    for spec in SPECS:
+        k = spec.key
+        if k in LIMITS:
+            out[k] = limits.get(k)
+        elif k in ADVANCED_FIELDS:
+            out[k] = advanced.get(k)
+        elif k in _SETTINGS_FIELDS:
+            out[k] = settings.get(_SETTINGS_FIELDS[k])
+        elif k == "windowStart":
+            i = controls.get("snapshotStart")
+            out[k] = labels[i] if isinstance(i, int) and 0 <= i < len(labels) else None
+        elif k == "windowEnd":
+            i = controls.get("snapshotEnd")
+            out[k] = labels[i - 1] if isinstance(i, int) and 0 < i <= len(labels) else None
+        elif k == "rolling":
+            out[k] = rolling.get("enabled")
+        elif k == "rollingWindowHours":
+            out[k] = rolling.get("horizonHours")
+        elif k == "rollingOverlapHours":
+            out[k] = rolling.get("overlapHours")
+        elif k == "rollingTerminalSoc":
+            out[k] = rolling.get("terminalSoc")
+        elif k == "rollingWindowMode":
+            out[k] = rolling.get("window") or "hours"
+        elif k == "rollingLookaheadDays":
+            out[k] = rolling.get("lookaheadDays")
+        else:
+            out[k] = controls.get(k)
+    return out
+
+
+def apply(
+    state: dict[str, str] | None,
+    values: dict[str, Any],
+    *,
+    labels: list[str] | None = None,
+    step_hours: float = 1.0,
+    filename: str | None = None,
+) -> dict[str, str]:
+    """``state`` with ``values`` written into it (a ``None`` value leaves that setting as it is). Validates first."""
+    clean = {k: coerce(k, v) for k, v in values.items()}
+    out = dict(state or {})
+    settings, controls = _json(out, SETTINGS_KEY), _json(out, CONTROLS_KEY)
+    scenario = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else None
+    rolling = dict(controls.get("rollingConfig") or {}) if isinstance(controls.get("rollingConfig"), dict) else {}
+    labels = labels or []
+    touched_settings = touched_controls = False
+    for k, v in clean.items():
+        if v is None:
+            continue
+        if k in LIMITS:
+            limits = dict(settings.get("limits") or {}) if isinstance(settings.get("limits"), dict) else {}
+            limits.pop(k, None)
+            if v:  # 0 = no limit: kept out of the settings, as a blank box is
+                limits[k] = v
+            settings["limits"] = limits
+            touched_settings = True
+        elif k in ADVANCED_FIELDS:
+            advanced = dict(settings.get("advancedSolve") or {}) if isinstance(settings.get("advancedSolve"), dict) else {}
+            off = v in ({}, [], 0) and BY_KEY[k].default is not True
+            if off or (v is True and BY_KEY[k].default is True):  # the starting value: the screen keeps it out of the settings
+                advanced.pop(k, None)
+            else:
+                advanced[k] = v
+            settings["advancedSolve"] = advanced
+            touched_settings = True
+        elif k in _SETTINGS_FIELDS:
+            settings[_SETTINGS_FIELDS[k]] = v
+            touched_settings = True
+        elif k in ("windowStart", "windowEnd"):
+            if not labels:
+                raise HTTPException(status_code=400, detail=f"Run setting {k}: the model has no snapshots yet.")
+            i = _label_index(labels, str(v), k)
+            controls["snapshotStart" if k == "windowStart" else "snapshotEnd"] = i if k == "windowStart" else i + 1
+            if scenario is not None:
+                scenario["snapshotStart" if k == "windowStart" else "snapshotEnd"] = i if k == "windowStart" else i + 1
+            touched_controls = True
+        elif k.startswith("rolling"):
+            field = {"rolling": "enabled", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours",
+                     "rollingTerminalSoc": "terminalSoc", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays"}[k]
+            rolling[field] = v
+            touched_controls = True
+        else:
+            controls[k] = v
+            touched_controls = True
+        if scenario is not None and k in _SCENARIO_FIELDS:
+            scenario[_SCENARIO_FIELDS[k]] = v
+    if rolling:
+        step = step_hours if step_hours > 0 else 1.0
+        horizon_h = float(rolling.get("horizonHours") or rolling.get("horizonSnapshots", 168) * step)
+        overlap_h = float(rolling.get("overlapHours") if rolling.get("overlapHours") is not None else rolling.get("overlapSnapshots", 24) * step)
+        if overlap_h >= horizon_h:
+            raise HTTPException(status_code=400, detail="Run setting rollingOverlapHours must be shorter than rollingWindowHours.")
+        rolling.setdefault("enabled", False)
+        rolling["horizonHours"], rolling["overlapHours"] = horizon_h, overlap_h
+        rolling["horizonSnapshots"] = max(1, math.ceil(horizon_h / step))
+        rolling["overlapSnapshots"] = min(rolling["horizonSnapshots"] - 1, math.ceil(overlap_h / step))
+        rolling["stepSnapshots"] = rolling["horizonSnapshots"] - rolling["overlapSnapshots"]
+        controls["rollingConfig"] = rolling
+        if scenario is not None:
+            scenario["rollingConfig"] = dict(rolling)
+    if touched_controls or rolling:
+        if filename:
+            controls["filename"] = filename  # the run window belongs to THIS model (the boot restore checks it)
+        controls.setdefault("carbonPrice", 0.0)
+        controls.setdefault("carbonPriceSchedule", [])
+        controls.setdefault("snapshotStart", 0)
+        controls.setdefault("snapshotEnd", len(labels))
+        controls.setdefault("snapshotWeight", 1)
+        controls.setdefault("forceLp", False)
+        controls["savedAt"] = int(controls.get("savedAt") or 0) + 1
+        if scenario is not None:
+            controls["scenario"] = scenario
+        out[CONTROLS_KEY] = json.dumps(controls)
+    if touched_settings:
+        out[SETTINGS_KEY] = json.dumps(settings)
+    return out
+
+
+def table(state: dict[str, str] | None, labels: list[str] | None = None) -> list[dict[str, Any]]:
+    """Every setting with its current value, unit, default, choices and meaning (the API / MCP shape)."""
+    current = read(state, labels)
+    return [
+        {"setting": s.key, "value": current.get(s.key), "unit": s.unit, "default": s.default,
+         "choices": list(s.choices), "description": s.description}
+        for s in SPECS
+    ]
+
+
+def sheet_rows(state: dict[str, str] | None, labels: list[str] | None = None) -> list[dict[str, Any]]:
+    """The ``RAGNAROK_RunSettings`` sheet: a row per setting, the value blank where the app default applies."""
+    return [
+        {"setting": r["setting"], "unit": r["unit"],
+         "value": "" if r["value"] is None else json.dumps(r["value"]) if isinstance(r["value"], (dict, list)) else r["value"],
+         "description": r["description"] + (f" Choices: {', '.join(r['choices'])}." if r["choices"] else "")}
+        for r in table(state, labels)
+    ]
+
+
+def from_rows(rows: list[Any]) -> dict[str, Any]:
+    """The sheet's ``setting -> value`` pairs (unit / description columns are ignored)."""
+    out: dict[str, Any] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("setting") or "").strip()
+        if key:
+            out[key] = row.get("value")
+    return out
+
+
+def split_from_model(model: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """``(model without the sheet, its values or None)``."""
+    if SHEET not in model:
+        return model, None
+    rest = {k: v for k, v in model.items() if k != SHEET}
+    rows = model.get(SHEET)
+    return rest, from_rows(rows if isinstance(rows, list) else [])
+
+
+def snapshot_labels(model: dict[str, Any]) -> list[str]:
+    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
+    return [str(r.get("snapshot") or r.get("name") or r.get("datetime") or "") for r in rows if isinstance(r, dict)]
+
+
+def step_hours_of(model: dict[str, Any]) -> float:
+    """Hours one snapshot stands for: the ``generators`` (else ``objective``) weighting of the first snapshot, else the
+    spacing of the first two labels, else 1."""
+    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
+    if rows and isinstance(rows[0], dict):
+        for col in ("generators", "objective"):
+            try:
+                v = float(rows[0].get(col))
+                if math.isfinite(v) and v > 0:
+                    return v
+            except (TypeError, ValueError):
+                pass
+    labels = snapshot_labels(model)
+    if len(labels) >= 2:
+        try:
+            import pandas as pd
+
+            from backend.pypsa.network.snapshots import parse_snapshot_labels
+
+            t = parse_snapshot_labels(labels[:2])
+            hours = (pd.Timestamp(t[1]) - pd.Timestamp(t[0])).total_seconds() / 3600.0
+            if hours > 0:
+                return hours
+        except (ValueError, TypeError):
+            pass
+    return 1.0
+
+
+# Run-option keys the live scenario carries under the same name (frontend buildRunPayload).
+_SCENARIO_OPTION_KEYS = (
+    "snapshotStart", "snapshotEnd", "forceLp", "enableLoadShedding", "loadSheddingCost", "pathwayConfig", "rollingConfig",
+    "samplingConfig", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "outageMcConfig",
+    "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig",
+    "powerFlowConfig", "marketSimConfig", "contingencyConfig", "mgaConfig", "merchantConfig", "bidStrategyConfig",
+    "assetSwapConfig", "essConfig", "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig",
+    "carbonPriceSchedule",
+)
+_SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "currencySymbol",
+                         "dateFormat")
+
+
+def advanced_options(adv: Any) -> dict[str, Any]:
+    """Run options of the Settings object's ``advancedSolve``: port of the screen's ``advancedSolveToOptions``
+    (frontend ``lib/settings/advancedSolve.ts``). An unset option adds nothing."""
+    if not isinstance(adv, dict):
+        return {}
+    out: dict[str, Any] = {}
+    if adv.get("solverName") and adv["solverName"] != "highs":
+        out["solverName"] = adv["solverName"]
+    if adv.get("crossover") and adv["crossover"] != "on":
+        out["crossover"] = adv["crossover"]
+    for k in ("fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
+        if adv.get(k):
+            out[k] = True
+    if adv.get("adequacyReadout") is False:
+        out["adequacyReadout"] = False
+    if (adv.get("committableBigM") or 0) > 0:
+        out["committableBigM"] = adv["committableBigM"]
+    if adv.get("cycleBasisMethod") and adv["cycleBasisMethod"] != "bfs-refined":
+        out["cycleBasisMethod"] = adv["cycleBasisMethod"]
+    piecewise = [
+        {"component": p["component"], "attribute": p["attribute"], "method": p.get("method") or "auto",
+         **({"name": p["name"]} if p.get("name") else {}), **({"sign": p["sign"]} if p.get("sign") else {})}
+        for p in adv.get("piecewiseOptions") or [] if p.get("component") and p.get("attribute")
+    ]
+    if piecewise:
+        out["piecewiseOptions"] = piecewise
+    if adv.get("riskPreference"):
+        out["riskPreference"] = {k: adv["riskPreference"].get(k) for k in ("alpha", "omega")}
+    if adv.get("twoStage"):
+        out["twoStage"] = {"enabled": True}
+    it = adv.get("iterativeExpansion") or {}
+    if it.get("enabled"):
+        block = {k: it[k] for k in ("enabled", "msqThreshold", "minIterations", "maxIterations", "fractionalLastUnitSize",
+                                    "lineThreshold") if it.get(k) is not None}
+        if (it.get("lineUnitSize") or 0) > 0:
+            block["lineUnitSize"] = it["lineUnitSize"]
+        links = [x for x in it.get("links") or [] if x.get("link") and (x.get("unitSize") or 0) > 0]
+        if links:
+            block["linkUnitSize"] = {x["link"]: x["unitSize"] for x in links}
+        thresholds = {x["link"]: x["threshold"] for x in links if x.get("threshold") is not None}
+        if thresholds:
+            block["linkThreshold"] = thresholds
+        out["iterativeExpansion"] = block
+    if adv.get("cofiringConfig"):  # even disabled: it overrides the limits stored with each plant
+        out["cofiringConfig"] = adv["cofiringConfig"]
+    return out
+
+
+def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
+    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, limits)."""
+    settings = _json(state or {}, SETTINGS_KEY)
+    return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
+            **({"limits": settings["limits"]} if settings.get("limits") else {}),
+            **advanced_options(settings.get("advancedSolve"))}
+
+
+def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(scenario, options)`` of a run from the project's own settings: what the GUI would send if Run were pressed.
+
+    A run submitted without them (an agent's ``submit_solve``, a script) is completed from these, key by key, so a
+    project runs with the settings it carries; anything the submitter states wins.
+    """
+    state = state or {}
+    settings, controls = _json(state, SETTINGS_KEY), _json(state, CONTROLS_KEY)
+    live = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else {}
+    options: dict[str, Any] = {k: live[k] for k in _SCENARIO_OPTION_KEYS if k in live}
+    for k in ("snapshotStart", "snapshotEnd", "forceLp", "rollingConfig", "samplingConfig", "pathwayConfig",
+              "carbonPriceSchedule", "dryRun"):
+        if k in controls:
+            options[k] = controls[k]
+    if "enableLoadShedding" in settings:
+        options["enableLoadShedding"] = settings["enableLoadShedding"]
+    if "loadSheddingCost" in settings:
+        options["loadSheddingCost"] = settings["loadSheddingCost"]
+    options.update(settings_options(state))
+    if isinstance(options.get("snapshotStart"), int) and isinstance(options.get("snapshotEnd"), int):
+        options["snapshotCount"] = options["snapshotEnd"] - options["snapshotStart"]
+    scenario: dict[str, Any] = {}
+    if "carbonPrice" in controls or "carbonPrice" in live:
+        scenario["carbonPrice"] = controls.get("carbonPrice", live.get("carbonPrice"))
+    if "discountRate" in settings or "discountRate" in live:
+        scenario["discountRate"] = settings.get("discountRate", live.get("discountRate"))
+    constraints = controls.get("constraints", live.get("constraints"))
+    if isinstance(constraints, list):
+        scenario["constraints"] = [c for c in constraints if isinstance(c, dict) and c.get("enabled", True)]
+    return scenario, options

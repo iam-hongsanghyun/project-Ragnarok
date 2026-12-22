@@ -15,9 +15,10 @@ from typing import Any
 
 import pytest
 
-from backend.mcp import catalogue, server, tools_catalogue
+from backend.mcp import catalogue, server
 from backend.mcp.catalogue import AREAS, TOOL_AREA, render_catalogue, render_doc_block, tools_by_area
 from backend.mcp.server import mcp
+from backend.mcp.tools import catalogue as catalogue_tools
 
 _ROOT = Path(__file__).resolve().parents[2]
 _CASES = json.loads(
@@ -78,10 +79,10 @@ def test_tool_catalogue_is_read_only_and_listed() -> None:
 
 
 def test_tool_catalogue_overview_and_area() -> None:
-    overview = asyncio.run(tools_catalogue.tool_catalogue())
+    overview = asyncio.run(catalogue_tools.tool_catalogue())
     for area in AREAS:
         assert f"- {area} (" in overview
-    comp = asyncio.run(tools_catalogue.tool_catalogue("composites"))
+    comp = asyncio.run(catalogue_tools.tool_catalogue("composites"))
     assert (
         "add_plant" in comp and "[W+confirm]" in comp and "[R] list_plant_types" in comp
     )
@@ -89,7 +90,7 @@ def test_tool_catalogue_overview_and_area() -> None:
 
 
 def test_tool_catalogue_unknown_area_is_an_actionable_sentence() -> None:
-    out = asyncio.run(tools_catalogue.tool_catalogue("power"))
+    out = asyncio.run(catalogue_tools.tool_catalogue("power"))
     assert out.startswith('error: unknown area "power"; valid: inspect, data')
 
 

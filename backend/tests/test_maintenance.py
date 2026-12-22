@@ -62,7 +62,7 @@ def test_relax_maintenance_endpoint_previews_without_writing_then_applies(tmp_pa
     """``apply: false`` lists the rows and leaves the session workbook alone; the default still writes (MCP relies on it)."""
     from fastapi.testclient import TestClient
 
-    from backend.app import session_store
+    from backend.app.core.session import session_store
     from backend.app.main import app
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")

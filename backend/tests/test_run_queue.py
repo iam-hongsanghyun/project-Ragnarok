@@ -12,8 +12,9 @@ import os
 
 import pytest
 
-from backend.app import main, model_store, session_store
-from backend.app.models import RunPayload
+from backend.app import main
+from backend.app.core.session import model_store, session_store
+from backend.app.core.session.payloads import RunPayload
 
 
 @pytest.fixture(autouse=True)
@@ -393,7 +394,7 @@ def test_run_queue_item_finalizer_frees_slot_on_dispatch_failure(monkeypatch) ->
 
 
 def test_running_job_shows_progress_and_every_active_job_an_estimate(monkeypatch) -> None:
-    from backend.app import run_estimate, solve_progress
+    from backend.app.run.progress import estimate as run_estimate, solve_progress
 
     monkeypatch.setattr(run_estimate, "_history", lambda: [(item.summary["solveProfile"], 720.0, "2026-01-01")])
     r = asyncio.run(main.enqueue_run(_payload("A")))
@@ -411,7 +412,7 @@ def test_running_job_shows_progress_and_every_active_job_an_estimate(monkeypatch
 
 
 def test_free_slots_go_to_the_periods_of_a_chain() -> None:
-    from backend.app.parallel_parts import share
+    from backend.app.run.progress.parallel_parts import share
 
     assert share(4, [(1, 1), (1, 5)]) == [1, 3]  # one ordinary run, one chain with five periods left
     assert share(4, [(1, 5), (1, 5)]) == [3, 1]
@@ -422,7 +423,7 @@ def test_free_slots_go_to_the_periods_of_a_chain() -> None:
 def test_pump_counts_the_periods_of_a_chain(monkeypatch) -> None:
     import json
 
-    from backend.app import parallel_parts, solve_progress
+    from backend.app.run.progress import parallel_parts, solve_progress
 
     monkeypatch.setattr(main, "_queue_concurrency", 3)
     chain, other = [main._find_queue_item(asyncio.run(main.enqueue_run(_payload(n)))["id"]) for n in ("A", "B")]
@@ -444,7 +445,7 @@ def test_pump_counts_the_periods_of_a_chain(monkeypatch) -> None:
 
 
 def test_finalizer_removes_progress_files() -> None:
-    from backend.app import solve_progress
+    from backend.app.run.progress import solve_progress
 
     r = asyncio.run(main.enqueue_run(_payload("A")))
     item = main._find_queue_item(r["id"])
@@ -461,7 +462,7 @@ def test_a_part_ends_with_the_run_that_started_it() -> None:
     import subprocess
     import sys
 
-    code = "import threading, time; from backend.app import parallel_parts as p; threading.Thread(target=p._stop_with_parent).start(); print('up', flush=True); time.sleep(60)"
+    code = "import threading, time; from backend.app.run.progress import parallel_parts as p; threading.Thread(target=p._stop_with_parent).start(); print('up', flush=True); time.sleep(60)"
     proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=main._REPO_ROOT)
     assert proc.stdout.readline().strip() == b"up"
     proc.stdin.close()

@@ -9,8 +9,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import app_state, model_store
-from backend.app import session_store as ss
+from backend.app.core.settings import app_state
+from backend.app.core.session import model_store
+from backend.app.core.session import session_store as ss
 
 
 def _model() -> dict:
@@ -83,7 +84,7 @@ def test_upload_refuses_a_non_project(client) -> None:
 
 def test_run_snapshot_carries_the_settings(client) -> None:
     from backend.app.main import _resolve_payload_model
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
 
     model_store.save_model("run", _model())
     model_store.set_app_state("run", _STATE)
@@ -104,9 +105,9 @@ def test_template_opens_and_runs_with_the_settings_it_states(client) -> None:
     rolling 744 h windows, and the hydro plant's January (40 000 MWh) and February (30 000 MWh) budgets hold."""
     import pandas as pd
 
-    from backend.app import project_workbook
+    from backend.app.model.project_file import workbook as project_workbook
     from backend.app.main import _resolve_payload_model
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
     from backend.pypsa.results import run_pypsa
 
     resp = client.get("/api/project-file/template?format=xlsx")
@@ -147,7 +148,7 @@ def test_run_settings_round_trip_and_validation(client) -> None:
     table = {r["setting"]: r["value"] for r in ok.json()["settings"]}
     assert table["windowStart"] == "2030-01-01T01:00:00" and table["windowEnd"] == "2030-01-01T02:00:00"
     assert table["carbonPrice"] == 30 and table["rolling"] is True
-    from backend.app import run_settings
+    from backend.app.core.settings import run_settings
 
     scenario, options = run_settings.payload_defaults(model_store.get_app_state("rs"))
     assert options["snapshotStart"] == 1 and options["snapshotEnd"] == 3 and scenario["carbonPrice"] == 30
@@ -164,7 +165,7 @@ def test_run_settings_round_trip_and_validation(client) -> None:
 
 
 def test_rfnbo_settings_live_in_the_project(client, tmp_path, monkeypatch) -> None:
-    from backend.app.p2x import config_store
+    from backend.app.model.p2x import config_store
 
     model_store.save_model("p2x", _model())
     norm = config_store.set_rfnbo_config("p2x", {"enabled": True})

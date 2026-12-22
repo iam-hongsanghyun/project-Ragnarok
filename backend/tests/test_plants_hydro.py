@@ -13,11 +13,14 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from numpy.testing import assert_allclose
 
-from backend.app import main, run_store, session_store
-from backend.app.plants import catalog, registry
-from backend.app.plants.results import plant_results
-from backend.mcp import server, tools_plants
+from backend.app import main
+from backend.app.core.session import session_store
+from backend.app.run.store import run_store
+from backend.app.model.plants import catalog, registry
+from backend.app.model.plants.results import plant_results
+from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import plants as plants_tools
 from backend.pypsa.results import run_pypsa
 
 from ._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
@@ -211,15 +214,15 @@ def test_cascade_through_the_session_and_mcp(tmp_path, monkeypatch: pytest.Monke
         got = api.get(f"/api/session/sheet/{name}", params={"session_id": sid})
         return [] if got.status_code == 404 else got.json()["rows"]
 
-    types = asyncio.run(tools_plants.list_plant_types())["types"]
+    types = asyncio.run(plants_tools.list_plant_types())["types"]
     fields = {f["key"]: f for f in next(t for t in types if t["id"] == "hydro_cascade")["fields"]}
     assert {"turbineMw", "inflowM3s", "travelTimeH", "releaseBeforeM3s"} <= {c["key"] for c in fields["dams"]["columns"]}
 
     dam = {"turbineMw": 50, "energyPerWaterKwhM3": 1.0}
     spec = {"plantId": "c", "bus": "grid", "dams": [{**dam, "name": "up", "downstream": "low", "travelTimeH": 2, "inflowM3s": list(range(8))}, {**dam, "name": "low"}]}
-    asyncio.run(tools_plants.add_plant("hydro_cascade", spec, confirm=True))
+    asyncio.run(plants_tools.add_plant("hydro_cascade", spec, confirm=True))
     assert_allclose([r["c_up_inflow"] for r in sheet("generators-p_set")], np.arange(8) * 3.6, rtol=1e-9)
-    asyncio.run(tools_plants.edit_plant("c", {"dams": {"up": {"reservoirM3": 1e5}, "side": {**dam, "downstream": "low", "inflowM3s": 2.0}}}, confirm=True))
+    asyncio.run(plants_tools.edit_plant("c", {"dams": {"up": {"reservoirM3": 1e5}, "side": {**dam, "downstream": "low", "inflowM3s": 2.0}}}, confirm=True))
     assert {"c_up_reservoir"} == {r["name"] for r in sheet("stores")} and "c_side_turbine" in {r["name"] for r in sheet("links")}
     assert_allclose([r["c_up_inflow"] for r in sheet("generators-p_set")], np.arange(8) * 3.6, rtol=1e-9)      # the series outlives the edit
     assert api.post("/api/build/plant/place", json={"sessionId": sid, "fromPlant": "c", "buses": ["grid"]}).status_code == 400
@@ -230,5 +233,5 @@ def test_cascade_through_the_session_and_mcp(tmp_path, monkeypatch: pytest.Monke
     assert out.status_code == 200, out.text
     for name in ("c_up_inflow", "c_low_inflow"):
         assert_allclose([r[name] for r in out.json()["fragment"]["sheets"]["generators-p_set"]], np.arange(8) * 3.6, rtol=1e-9)
-    asyncio.run(tools_plants.remove_plant("c", confirm=True))
+    asyncio.run(plants_tools.remove_plant("c", confirm=True))
     assert not sheet("links") and not sheet("generators-p_set") and [b["name"] for b in sheet("buses")] == ["grid"]

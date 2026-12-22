@@ -46,7 +46,7 @@ Ragnarok otherwise builds from a workbook.
 1. Frontend submits a **build request** (country/region + a small config subset:
    horizon, renewable carriers, clustering) — a new long-running endpoint, *not*
    `/api/import/run`. Reuse the existing background-progress pattern
-   (`backend/app/startup_status.py` — phase/detail/ready snapshots polled by the
+   (`backend/app/core/server/startup_status.py` — phase/detail/ready snapshots polled by the
    frontend) for status.
 2. Backend runs the PyPSA-Earth Snakemake workflow for that config in its own
    environment (cutouts cached on disk and reused across requests).

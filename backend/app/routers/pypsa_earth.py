@@ -39,7 +39,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 router = APIRouter(prefix="/api/pypsa-earth", tags=["pypsa-earth"])
 log = logging.getLogger(__name__)
@@ -410,7 +410,7 @@ def _run_workflow_and_ingest(env: Path, req: BuildRequest, job_id: str) -> dict[
             "or press Stop on it first."
         )
 
-    from ..importers.region import iso2_for
+    from ..model.importers.region import iso2_for
 
     iso2 = iso2_for(req.countryIso)
     if not iso2:

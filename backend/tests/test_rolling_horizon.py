@@ -164,7 +164,7 @@ def test_terminal_soc_is_soft_when_load_needs_the_energy() -> None:
 
 
 def test_terminal_soc_options_registered() -> None:
-    from backend.app import run_options_reference as ref
+    from backend.app.run.options import reference as ref
     from backend.app.routers import optimise  # noqa: F401  (registers the options)
 
     paths = ref.documented_paths()

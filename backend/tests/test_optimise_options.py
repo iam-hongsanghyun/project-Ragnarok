@@ -11,7 +11,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import session_store
+from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.pypsa.network import build_network
 from backend.app.modules.constraints.constraint_checks import (
@@ -436,7 +436,7 @@ def test_endpoints(api: TestClient, tmp_path: Any) -> None:
 
 def test_run_option_reference_documents_the_editor_fields() -> None:
     """The Settings editors read units and help from the reference: every nested field they render is documented."""
-    from backend.app.run_options_reference import documented_paths
+    from backend.app.run.options.reference import documented_paths
 
     paths = documented_paths()
     for p in ("options.riskPreference.alpha", "options.riskPreference.omega", "options.twoStage.enabled",

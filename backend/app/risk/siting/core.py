@@ -9,7 +9,7 @@ capacity-expansion solve then *is* the siting optimisation: the LP builds
 capacity only where resource quality beats capex + grid-access cost.
 
 Weather → capacity-factor conversion is shared with the Open-Meteo importer
-(:mod:`backend.app.importers.databases.openmeteo_renewable.conversion`), so a
+(:mod:`backend.app.model.importers.databases.openmeteo_renewable.conversion`), so a
 siting scan and a plain renewable import produce identical CF series for the
 same coordinate.
 """
@@ -20,8 +20,8 @@ import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from ...importers.databases.openmeteo_renewable.conversion import mean_cf, solar_cf, wind_cf
-from ...importers.protocol import Provenance, WorkbookFragment
+from ...model.importers.databases.openmeteo_renewable.conversion import mean_cf, solar_cf, wind_cf
+from ...model.importers.protocol import Provenance, WorkbookFragment
 
 _EARTH_RADIUS_KM = 6371.0
 

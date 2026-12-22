@@ -5,7 +5,7 @@ from typing import Any
 
 import pandas as pd
 
-from ...app.models import RunPayload
+from ...app.core.session.payloads import RunPayload
 from ..pathway import parse_pathway_config
 from ..pypsa_schema import (
     component_schema,

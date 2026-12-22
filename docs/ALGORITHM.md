@@ -5,7 +5,7 @@ other modules are described in [backend.md](./backend.md) and in the docstrings 
 
 ## Hydro cascade (dams on one river)
 
-Code: `backend/app/plants/hydro.py` (rows), `hydro_solve.py` (solve time), `results.py` (`_cascade`). Tests: `backend/tests/test_plants_hydro.py`.
+Code: `backend/app/model/plants/hydro.py` (rows), `hydro_solve.py` (solve time), `results.py` (`_cascade`). Tests: `backend/tests/test_plants_hydro.py`.
 
 Sets: dams $d$; $U(d)$ the dams that flow directly into $d$; snapshots $t$ with length $w_t$ (h).
 

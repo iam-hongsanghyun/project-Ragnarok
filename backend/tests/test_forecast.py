@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import session_store, timeseries
+from backend.app.core.session import session_store, timeseries
 from backend.app.main import app
 
 client = TestClient(app)

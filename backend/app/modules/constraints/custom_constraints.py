@@ -6,7 +6,7 @@ from typing import Any
 import pypsa
 from fastapi import HTTPException
 
-from backend.app.emissions.accounting import per_generator_emission_factor
+from backend.app.modules.emissions.accounting import per_generator_emission_factor
 from backend.pypsa.utils.shedding import shedding_names
 
 

@@ -1,7 +1,7 @@
 # Module map
 
-This is the plan for where every file goes (stage M1). Nothing has moved yet.
-The user approves this map before any move starts.
+This map says where every file goes. It was approved on 2026-12-22. The backend code has moved (stage M2, steps 2.1 to 2.11);
+the API routes and the MCP tools move in M3.
 
 Stages: **M1** this map, **M2** backend code, **M3** API routes and MCP tools, **M4** screen, **M5** a test that guards the map.
 
@@ -37,7 +37,7 @@ backend/app/
     journal/              history of edits, diff and undo
     events/               live messages to open screens, and who made a change
     settings/             saved app settings, run settings, limits, config files, data folder, secrets
-    hooks/                the hook registry: how a feature plugs into a run
+    hook_registry/        the hook registry: how a feature plugs into a run
     engines/              choice of solve engine (PyPSA, mago)
     server/               health, start-up status, log, other backends on this machine
     extensions/           plugins and installed tab modules
@@ -113,6 +113,8 @@ frontend/Ragnarok_default/src/
 
 ## 2. Every file and its target
 
+Sections 2.1 and 2.3 are done, with the exceptions named in the tables. The first column names the old place.
+
 Targets under `backend/app` are written without that prefix: `core/session/` means `backend/app/core/session/`.
 A folder moves with everything in it unless the table says otherwise.
 
@@ -160,7 +162,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `model_derive.py` | Cuts a working model from the master | `model/master/derive.py` |
 | `model_store.py` | Chooses the session store | `core/session/` |
 | `models.py` | Request shapes: run and export payload | `core/session/payloads.py` |
-| `module_hooks.py` | Hook registry and discovery | `core/hooks/` |
+| `module_hooks.py` | Hook registry and discovery | `core/hook_registry/`: a package called `core/hooks` would be read by discovery as the hooks of a module `core` |
 | `p2x/` | Power-to-X | `model/p2x/` |
 | `parallel_parts.py` | Solves parts of one run side by side | `run/progress/` |
 | `physical_risk/` | Climate risk | `risk/physical_risk/` |
@@ -181,7 +183,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `run_guards.py` | Refuses a run that cannot work | `run/options/guards.py` |
 | `run_options_reference.py` | List of every run option | `run/options/reference.py` |
 | `run_settings.py` | Run settings sheet and tools | `core/settings/` |
-| `run_store.py` | Stored runs | `run/store/`, plus a one-line shim at the old path (question 4) |
+| `run_store.py` | Stored runs | `run/store/`, plus a forwarding file at the old path (question 4) |
 | `scenario_overrides/` | Cell changes per scenario | `run/scenarios/overrides.py` and `run/scenarios/hooks.py` |
 | `scenario_presets.py` | Scenarios, carbon library, constraint sheet | `run/scenarios/presets.py` |
 | `screening/` | Statistics of sites | `risk/screening/` |
@@ -189,7 +191,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `session_store.py` | Working model in files | `core/session/` |
 | `siting/` | Location optimisation | `risk/siting/` |
 | `solve_progress.py` | Phase and solver progress | `run/progress/` |
-| `sqlite_store.py` | Working model in `project.db` | `core/session/` |
+| `sqlite_store.py` | Working model in `project.db` | `core/session/`, plus a forwarding file at the old path (question 4) |
 | `starter_packs.py` | Reads the starter-pack recipes | `model/importers/starter_packs/__init__.py` |
 | `starter_packs/` | The recipes (data only: `KOR`) | `model/importers/starter_packs/recipes/` |
 | `startup_status.py` | What the server does before it is ready | `core/server/` |
@@ -297,11 +299,12 @@ The import from a router was the wrong way round. Step 0.3 moved `_preserved_con
 | `__init__.py`, `__main__.py` | Start of the MCP server | stay |
 | `autostart.py` | Starts the backend when it is not running | stays |
 | `catalogue.py` | Areas and recipes of the tools | stays |
+| `tool_order.py` | New in step 3.5: the order in which the server lists the tools, so that it does not depend on the files | stays |
 | `client.py` | HTTP client (1,346 lines) | stays as one file |
 | `requirements-mcp.txt` | Light install list | stays: the connector names this path |
-| `server.py` | Shared server object, guard, and 131 tools (2,840 lines) | stays, shrinks to the shared parts; see 3.2 |
+| `server.py` | Shared server object, client, annotations, confirm guard, file paths, imports of the tool files. Held 131 tools (2,840 lines) before step 3.6 | stays; see 3.2 |
 | `tools_catalogue.py` | The `tool_catalogue` tool | `tools/catalogue.py` |
-| `tools_analysis.py`, `tools_chain.py`, `tools_components.py`, `tools_control_panel.py`, `tools_demand_db.py`, `tools_ev_fleet.py`, `tools_operations_modules.py`, `tools_optimise.py`, `tools_p2x.py`, `tools_piecewise.py`, `tools_plants.py`, `tools_policy_modules.py`, `tools_results_extra.py`, `tools_runspec.py`, `tools_screening.py`, `tools_studies.py` | Tools by topic | `tools/<group>/<feature>.py`; see 3.2 |
+| `tools_analysis.py`, `tools_chain.py`, `tools_components.py`, `tools_control_panel.py`, `tools_demand_db.py`, `tools_ev_fleet.py`, `tools_operations_modules.py`, `tools_optimise.py`, `tools_p2x.py`, `tools_piecewise.py`, `tools_plants.py`, `tools_policy_modules.py`, `tools_results_extra.py`, `tools_runspec.py`, `tools_screening.py`, `tools_studies.py` | Tools by topic. Gone since step 3.5 | `tools/<group>/<feature>.py`; see 3.2 |
 
 Not in this plan: `backend/mago`, `backend/physical_risk_worker`, `backend/scripts`, `backend/config`, `backend/data` and `backend/tests` stay where they are. Only their imports change.
 
@@ -488,7 +491,7 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 
 ### 3.2 MCP tools
 
-Targets are under `backend/mcp/tools/`. The second column is what is in `server.py` today. The third is what comes from the `tools_*.py` files.
+Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second column is what came from `server.py`. The third is what came from the `tools_*.py` files.
 
 | Target | From `server.py` | From other files |
 |---|---|---|
@@ -534,7 +537,13 @@ Targets are under `backend/mcp/tools/`. The second column is what is in `server.
 Reserves, stochastic, emissions, adequacy and market studies have no tools of their own.
 They are switched on through run options and read through `get_study_result`. That does not change.
 
-`server.py` keeps the shared server object, the client, the confirm guard and the imports of the tool files. Each tool file declares its own area, as `tools_*.py` files do today.
+`server.py` keeps the shared server object, the client, the annotations, the confirm guard, the file paths and the imports of the tool files. A new tool file needs one import there. Each tool file declares its own area.
+
+- The order of the tool list is written in `tool_order.py`. A new tool that it does not name is listed last.
+- A tool file may use another one: `run/chain` and `run/scenarios` take `submit_solve` (and `follow_job`) from `run/queue`.
+- `tools/__init__.py` loads `server.py`, so any tool file can be imported first.
+- Tests set the client with `monkeypatch.setattr(server, "_client", ...)`, which works for all tool files. Replacing `get_client` works only for the tool file it is replaced in.
+- The descriptions and docstrings of the tools are as before. Backend paths in them are corrected when the backend moves are complete.
 
 ## 4. Split and duplicated features
 
@@ -563,7 +572,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 1 | **Modules silently disappear.** Hook discovery looks only one folder deep. A module moved into a group is not found, and the run goes on without it. | `module_hooks.py:191`; tests `test_module_hooks.py` (two `*/hooks.py` searches) and `test_mcp_coverage.py:237` | Step 0.2, done: discovery finds `<feature>/hooks.py` and `<group>/<feature>/hooks.py`; a `hooks.py` it cannot reach is logged as a warning and listed in `module_hooks.diagnostics()`, which the hook test requires empty. The pinned hook list (`REGISTERED_SURFACE_ANCHOR`) must stay the same; it catches a module that is reached but registers nothing. |
 | 2 | **Data written to the wrong folder.** Files find the repository by counting folders up. One level deeper gives a wrong place and no error: runs and sessions would look lost. | `Path(__file__)...parents[N]` in `backends_registry.py` (2), `config.py`, `config_provider.py`, `data_root.py`, `main.py`, `parallel_parts.py`, `physical_risk/store.py`, `physical_risk/worker.py`, `plugins.py`, `run_store.py`, `secrets_store.py`, `session_store.py`, `tab_modules.py`, `routers/examples.py`, `routers/project_file.py`, `routers/pypsa_earth.py` (2): 18 places | Step 0.1, done: `backend/paths.py` holds `REPO_ROOT` and `BACKEND_DIR`; `test_paths.py` fails if `backend/app` counts parent folders again |
 | 3 | **Tests that stop testing.** 77 test files use `backend.app.main`; at least 7 of them replace parts of it with `setattr`. If the code leaves `main.py` and `main` only re-exports it, the replacement no longer takes effect. | `backend/tests` | Change those tests to the new module in the same step |
-| 4 | Imports by text | `backend.app.main:app` in `run.ps1`, `run.command`, `serve.ps1`, `serve.command`, `.claude/launch.json`, `backends_registry.py:40` and `:322`, `mcp/autostart.py:229` and `:376`. `backend.app.chain.one_period` in `chain/runner.py:329`. `backend.app.pypsa_schema_builder` in `frontend/.../scripts/generate-support-matrix.mjs:114` | `main.py` stays. Change the other two in the step that moves them |
+| 4 | Imports by text | `backend.app.main:app` in `run.ps1`, `run.command`, `serve.ps1`, `serve.command`, `.claude/launch.json`, `backends_registry.py:40` and `:322`, `mcp/autostart.py:229` and `:376`. `backend.app.chain.one_period` in `chain/runner.py:329`. `backend.app.pypsa_schema_builder` in `frontend/.../scripts/generate-support-matrix.mjs:114` | `main.py` stays. `one_period` is changed (2.8). The schema builder is now `backend.pypsa.pypsa_schema_builder` (2.10); the `.mjs` script is changed with the screen files |
 | 5 | Core rule reads a fixed position in the path | `test_module_hooks.py`: `m.split(".")[2]` would give the group, not the module | Step 0.2, done: `_feature_of` gives `group/feature` for a grouped module, so step 2.4 writes the allowlist rows as `modules/carbon_pricing` and so on |
 | 6 | Data files beside the code | `ev_fleet/defaults.json`, `plants/technologies.json`, `p2x/technologies.json`, `physical_risk/libraries/`, `importers/databases/osm/line_types.json`, `importers/databases/wri_gppd/carrier_map.json`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
 | 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | Goes away when the queue leaves `main.py` (step 3.2) |
@@ -571,7 +580,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |
 | 10 | Installed tab modules | `tab_modules.py:46` finds them by counting folders. On the screen, `registry.ts` and `registry.test.ts` pin the tabs | Risk 2, and keep tab ids |
 | 11 | Route order | The first matching route answers. `/api/scenarios/dsl` and `/carbon-schedules` must come before `/api/scenarios/{id}`. The web client must be last. | Keep those routes in one file. Step 0.4, done: `test_route_list.py` compares the route list (method, address, matching order) and the MCP tool names with `tests/fixtures/route_list.json`, and checks these orders. Note: FastAPI 0.165 keeps included routers nested, so `app.routes` alone does not list the routes; the test uses `fastapi.routing.iter_route_contexts` |
-| 12 | MCP checks read one folder only | `_mcp_reach.py:113` reads `backend/mcp/*.py`. `test_mcp_settings_reach.py:46` reads `server.py` as text. 21 test files import `tools_*` files. | Step 3.5 |
+| 12 | MCP checks read one folder only | `_mcp_reach.py` read `backend/mcp/*.py`. `test_mcp_settings_reach.py` read `server.py` as text. 22 test files imported `tools_*` files. | Steps 3.5 and 3.6, done: `_mcp_reach.py` reads the subfolders and follows names that one tool file imports from another |
 | 13 | Connector | `connector/server/index.js` starts `python -m backend.mcp` and reads both requirements files. `scripts/connector_manifest.py` and `scripts/gen_mcp_catalogue_doc.py` import `backend.mcp.server`. `test_connector_bundle.py` checks the tool list. | Keep these paths. `backend.mcp` must not import `backend.app` |
 | 14 | Scripts and mago | `scripts/restamp_examples.py` (also imports a router), `backend/scripts/make_examples.py`, `migrate_example_cost_basis.py`, `backend/mago/project_run.py`, `market_sheets.py` | Change in the same step. They are rarely run, so check that each one imports |
 | 15 | Runs in progress | Workers import the code by module name while a run is going. Side-by-side parts pass data that names the classes. | Merge a move only when the queue is empty |
@@ -589,7 +598,7 @@ I found no Python path in the saved data, so old projects should open as before.
 Rules for every step:
 
 - One step, one commit. Move files with `git mv`. Change no behaviour.
-- Change all imports in the same step, also in tests and scripts. Leave no shim, except the one in question 4.
+- Change all imports in the same step, also in tests and scripts. Leave no shim, except the two in question 4.
 - **Guard tests**: `test_module_hooks.py`, `test_mcp_coverage.py`, the route-list test of step 0.4, and `python -c "import backend.app.main"`.
 - **Related tests**: the test files that name the moved module. Find them by searching `backend/tests` for the old name. Do not run the whole suite.
 
@@ -604,6 +613,8 @@ Rules for every step:
 
 ### Stage M2: backend code (routes stay in `routers/`)
 
+Done on 2026-12-22, all steps. The feature tests run once, after the last step.
+
 | Step | Move | Note |
 |---|---|---|
 | 2.1 | `risk`: screening, siting, physical risk with uplift | Few users, a good first try |
@@ -615,7 +626,7 @@ Rules for every step:
 | 2.7 | `model`, part 3: importers with starter packs, project file | Longest list of data files |
 | 2.8 | `run`: scenarios, options, progress, chain, store | Change the text path of `one_period`. Alone |
 | 2.9 | `core`: extensions, engines, server, events, journal | |
-| 2.10 | `core`: settings, session, hooks; `pypsa_schema_builder.py` to the engine | Used almost everywhere (`model_store` in 30 app files and 33 tests). Last and alone |
+| 2.10 | `core`: settings, session, hook registry; `pypsa_schema_builder.py` to the engine | Used almost everywhere (`model_store` in 30 app files and 33 tests). Last and alone |
 | 2.11 | Docs: new paths in `architecture.md`, `backend.md`, `module.md` | |
 
 Steps with several features are done one feature per commit.
@@ -628,8 +639,8 @@ Steps with several features are done one feature per commit.
 | 3.2 | Queue, worker and submit code out of `main.py` | The hardest step: 77 test files. Alone |
 | 3.3 | The other routes out of `main.py` | One feature per commit |
 | 3.4 | Split the mixed routers | One router per commit |
-| 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | |
-| 3.6 | MCP: move the tools out of `server.py`, one group per commit | Check the connector tool list and the catalogue doc |
+| 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | Done |
+| 3.6 | MCP: move the tools out of `server.py`, one group per commit | Done. Name, description, schema, marks and order of the 259 tools compared after each commit |
 | 3.7 | Docs | |
 
 ### Stage M4: screen
@@ -653,13 +664,13 @@ A test that fails when:
 - `backend/mcp` imports `backend.app`;
 - `core` imports another group, or one group imports another without a line in a short allowed list.
 
-Today's imports between groups, to start that list:
+Imports between groups after M2, to start that list:
 
 | From | To | Reason |
 |---|---|---|
 | `core/session` | `model/demand_forecast` | `timeseries.py` uses demand growth. Better: move that function; then `core` imports no group |
 | `studies` | `modules` | company, market studies and results use carbon price and emissions |
-| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, constraints, outage sampling |
+| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
 | `run/scenarios` | `modules/constraints` | constraint sheet |
 | `run/store` | `model/project_file` | Excel export |
 | `modules/constraints` | `run/options`, `run/chain` | guards, budgets across windows |
@@ -687,7 +698,7 @@ The tool can be used after every step. It is safe to stop between any two.
 | 1 | MCP tools: inside the feature folder, or in `backend/mcp` with the same folder names? | **`backend/mcp`, same names.** Inside the feature folder, the MCP server cannot start on a remote setup without installing the whole backend. |
 | 2 | Screen code: inside the backend feature folder, or in `frontend` with the same names? | **`frontend`, same names.** The screen build reads only its own `src`. |
 | 3 | Keep `backend/pypsa` as one engine package? | **Yes.** Then piecewise curves, time units and the chain rules stay partly in the engine. Turning them into hooks would change behaviour, so it is later work, not a move. |
-| 4 | Old import paths: keep small forwarding files? | **Only one**, for `backend/app/run_store.py`, because an example plugin imports it. Delete the 31 old ones. Do you have plugins of your own that import `backend.app...`? If so, those paths are kept too. |
+| 4 | Old import paths: keep small forwarding files? | **Two**: `backend/app/run_store.py`, because an example plugin imports it, and `backend/app/sqlite_store.py`, because a script in the `oep` repository calls its `build_file`. Delete the 31 old ones. Do you have plugins of your own that import `backend.app...`? If so, those paths are kept too. |
 | 5 | `ev_demand.py`: with the demand forecast, or with the EV fleet? | **Demand forecast.** It edits the demand series and shares no code with the fleet. If you look for everything about EVs in one place, choose the fleet. |
 | 6 | Delete the `GET /api/backends` code in `main.py` that never runs? | **Yes.** The address keeps working as now. |
 | 7 | Plants and P2X: two folders, or one called `composites` like the tab? | **Two.** P2X has its own rules and results. The Composites tab goes with plants. |

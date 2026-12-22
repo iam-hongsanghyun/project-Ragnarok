@@ -76,7 +76,7 @@ def test_legacy_names_still_read_as_shedding() -> None:
 
 def test_a_stored_run_with_the_old_names_rebuilds_and_analytics_exclude_them() -> None:
     """A run stored before build version 4 has ``load_shedding_<bus>`` outputs; the compat reader keeps them out of supply."""
-    from backend.app.emissions.breakdown import build_emissions_breakdown  # noqa: F401  (the emissions module imports)
+    from backend.app.modules.emissions.breakdown import build_emissions_breakdown  # noqa: F401  (the emissions module imports)
     from backend.pypsa.utils.shedding import is_shedding as reader
 
     stored = {"load_shedding_b": [0.0, 12.0], "G": [300.0, 300.0]}

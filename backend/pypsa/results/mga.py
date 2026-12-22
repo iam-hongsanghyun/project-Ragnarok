@@ -20,7 +20,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ...app import carbon_pricing
+from ...app.modules import carbon_pricing
 
 _log = logging.getLogger("pypsa.solver")
 

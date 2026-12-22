@@ -18,8 +18,8 @@ import pypsa
 import pytest
 from fastapi import HTTPException
 
-from backend.app.pypsa_schema_builder import build_pypsa_schema
-from backend.app.project_workbook import bundle_to_workbook, workbook_to_bundle
+from backend.pypsa.pypsa_schema_builder import build_pypsa_schema
+from backend.app.model.project_file.workbook import bundle_to_workbook, workbook_to_bundle
 from backend.pypsa.network import build_network
 from backend.pypsa.network.piecewise import (
     curve_shape,
@@ -262,7 +262,7 @@ def test_unknown_component_rows_are_dropped_with_a_note() -> None:
 
 
 def test_carbon_price_is_an_objective_term_independent_of_the_curve() -> None:
-    from backend.app import carbon_pricing as cp
+    from backend.app.modules import carbon_pricing as cp
 
     model = _model(CONVEX)
     model["carriers"] = [{"name": "gas", "co2_emissions": 0.2}]
@@ -277,7 +277,7 @@ def test_carbon_price_is_an_objective_term_independent_of_the_curve() -> None:
 
 
 def test_carbon_schedule_that_varies_works_with_a_curve() -> None:
-    from backend.app import carbon_pricing as cp
+    from backend.app.modules import carbon_pricing as cp
 
     model = _model(CONVEX)
     model["carriers"] = [{"name": "gas", "co2_emissions": 0.2}]
@@ -396,7 +396,7 @@ def test_schema_publishes_the_curves_each_component_accepts() -> None:
 
 
 def test_session_store_keeps_pw_sheets_static(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app import model_store, session_store
+    from backend.app.core.session import model_store, session_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     sheet = "generators-marginal_cost-pw"

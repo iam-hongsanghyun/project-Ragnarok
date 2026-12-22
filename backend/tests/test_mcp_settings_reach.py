@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from backend.app import run_options_reference as ref
-from backend.app import run_settings as rs
-from backend.app import scenario_presets as sp
-from backend.mcp import tools_studies
+from backend.app.run.options import reference as ref
+from backend.app.core.settings import run_settings as rs
+from backend.app.run.scenarios import presets as sp
+from backend.mcp.tools.studies import results as results_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
@@ -43,7 +43,7 @@ def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
 
 
 def test_settings_tool_text_names_every_setting() -> None:
-    text = next(line for line in (ROOT / "backend/mcp/server.py").read_text(encoding="utf-8").splitlines()
+    text = next(line for line in (ROOT / "backend/mcp/tools/core/settings.py").read_text(encoding="utf-8").splitlines()
                 if "run settings as one table" in line)
     missing = [k for k in rs.BY_KEY if not re.search(rf"\b{k}\b", text.replace("windowStart/windowEnd", "windowStart windowEnd"))]
     assert not missing
@@ -95,7 +95,7 @@ def test_a_saved_scenario_resolves_with_the_projects_solver_settings(monkeypatch
 
 
 def test_every_registered_backend_and_its_settings_are_documented() -> None:
-    from backend.app.backends import available_backends
+    from backend.app.core.engines import available_backends
 
     names = [b["name"] for b in available_backends()]
     allowed = next(e for e in ref.all_entries() if e.path == "options.backend").allowed
@@ -114,5 +114,5 @@ _OTHER_TOOLS = {
 @needs_frontend
 def test_every_result_the_screen_shows_is_readable_by_an_agent() -> None:
     shown = _interface("lib/types/index.ts", "RunResults")
-    listed = {k for s in tools_studies.STUDIES for k in s["resultKeys"]}
+    listed = {k for s in results_tools.STUDIES for k in s["resultKeys"]}
     assert not shown - listed - _OTHER_TOOLS
