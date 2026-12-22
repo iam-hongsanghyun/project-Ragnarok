@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.core.settings import limits
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.pypsa.chain import paths
 
 from . import (
     SHEET_PRICE_SCENARIOS,
@@ -77,7 +78,7 @@ def _guard_contracts(ctx: mh.RunContext) -> None:
 
 def _build_contracts(ctx: mh.RunContext, plan: Any) -> None:
     try:
-        found = contracts.terms(ctx.network, plan, contracts.read(ctx.model))
+        found = contract_solve.go_on(contracts.terms(ctx.network, plan, contracts.read(ctx.model)), paths.handed_over(ctx.options, contract_solve.HAND_OVER))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if found:

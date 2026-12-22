@@ -634,6 +634,18 @@ ASCII: `B' = max(0, B - use before t0); E'[s,0] = E[s,t0]`
 A limit over the whole run that is not tracked but spread by hours (carrier shares, energy terms of the constraint language) counts with the share of the hours that is left,
 as it does in a window.
 
+Limits that a module keeps itself are handed over by the module (`STATE_HAND_OVER` and `handed_over` in `backend/pypsa/chain/paths.py`): flexible demand
+(`backend/app/modules/demand_response/flex_rest.py`) and fuel contracts (`contract_solve.py`). For the period $k$ of a flexible demand that holds $t_0$, and for a contract $c$ in the year of $t_0$:
+
+$$ E'_k = E_k - U_k, \quad N'_k = N - n_k, \quad D' = D - (t_0 - a), \quad R' = R - (t_0 - b), \qquad Q'_c = \max(0, Q_c - F_c), \quad T'_c = \max(0, T_c - F_c) $$
+
+ASCII: `E'[k] = E[k] - U[k]; N'[k] = N - n[k]; D' = D - (t0-a); R' = R - (t0-b); Q'[c] = max(0, Q[c]-F[c]); T'[c] = max(0, T[c]-F[c])`
+
+$E$, $U$: energy of the period and what was done before $t_0$ (MWh; for `serve` with what was given up); $N$, $n$: most calls, calls begun; $D$, $R$: longest call and rest (h); $a$, $b$: start of the call that lasts
+at $t_0$, end of the last call; $Q$, $T$, $F$: maximum, take-or-pay and fuel taken (MWh of fuel). Later periods keep their full amounts, and periods given in hours keep their borders. The buffer of a `shift`
+starts at its level $e_{t_0}$, and its base keeps the bounds from the lowest and highest level of the period, $-\min e \le b_k \le E - \max e$. Not handed over: the power of a resource in the last snapshot before $t_0$, so
+the first step of the new MT has no limit from the rate of change. The plans of contracts are made again with the others. Tests: `backend/tests/test_chain_update_state.py`.
+
 **New plan.** With $\hat A'_k$ the plan of the new MT, which starts at 0 for a limit:
 
 $$ \hat A_k(t) \leftarrow \sum_{t'<t_0} w_{t'} \sum_g a_{k,g}\,p_{g,t'} + \hat A'_k(t) \ \text{(limit)}, \qquad \hat A_s(t) \leftarrow \hat A'_s(t) \ \text{(storage)}, \qquad t > t_0 $$

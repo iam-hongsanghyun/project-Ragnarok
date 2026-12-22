@@ -44,6 +44,7 @@ from .flex import (
     per_hours,
 )
 from .flex_calls import Calls, count
+from .flex_rest import Rest
 from .flex_windows import Move, Site, objective_weights
 
 LOAD_BUS, LOAD_LINK, LOAD_STORE = "dr_", "drlink_", "drstore_"
@@ -91,7 +92,7 @@ def add_unserved(network: pypsa.Network, name: str, bus: str, p_nom: float, cost
 class _Axis:
     """The snapshots of the run: their instants, investment periods and length in hours."""
 
-    def __init__(self, network: pypsa.Network, coarse: bool = False) -> None:
+    def __init__(self, network: pypsa.Network, coarse: bool = False, rest: dict[str, Rest] | None = None) -> None:
         snapshots = network.snapshots
         self.snapshots = snapshots
         multi = isinstance(snapshots, pd.MultiIndex)
@@ -104,6 +105,11 @@ class _Axis:
         self.counted = network.snapshot_weightings["generators"].reindex(snapshots).to_numpy(float)
         #: The snapshots are block means (LT and MT of a chain): one that holds the start of a window belongs to it.
         self.coarse = coarse
+        self._rest = rest
+
+    def rest(self, r: FlexResource) -> Rest | None:
+        """What a run before this one left of ``r``; ``None`` when this run starts from nothing."""
+        return None if self._rest is None or r.kind == SITE else self._rest.get(r.name, Rest())
 
     def values(self, r: FlexResource, fixed: float | None, by_hour: HourValues, what: str) -> np.ndarray:
         """The limit in MW on each snapshot: the hourly value, else the fixed one."""
@@ -119,7 +125,7 @@ class _Axis:
         """True on the snapshots from ``start`` to ``end``, both included."""
         who = f"Flexible demand {r.name!r}"
         #: One amount of energy for the whole window has to fit into the run. The energy of a period does not, nor does a load that moves.
-        whole = (r.energy_mwh is not None or r.max_calls is not None) and not r.per and r.kind != SHIFT
+        whole = (r.energy_mwh is not None or r.max_calls is not None) and not r.per and r.kind != SHIFT and self._rest is None
         inside = np.ones(len(self.instants), dtype=bool)
         bounds: dict[str, int] = {}
         for column in ("start", "end"):
@@ -164,6 +170,11 @@ class _Axis:
 
         Without ``per`` the window is one period of any length (hours ``nan``); a ``shift`` then closes in every investment period.
         """
+        if (rest := self.rest(r)) is not None:
+            held = np.where(inside, rest.groups(self.instants, self.hours), -1)
+            found = list(dict.fromkeys(held[held >= 0].tolist()))
+            return (np.array([found.index(k) if k >= 0 else -1 for k in held], dtype=int), [math.nan] * len(found),
+                    [str(self.instants[int(np.flatnonzero(held == k)[0])]) for k in found])
         keys: list[Any] = []
         length = per_hours(r.per) if r.per else None
         if r.per and not self.dated and length is None:
@@ -219,8 +230,11 @@ def _limits(axis: _Axis, r: FlexResource) -> tuple[np.ndarray, np.ndarray]:
     return low, high
 
 
-def _totals(r: FlexResource, group: np.ndarray, hours: list[float], counted: np.ndarray) -> np.ndarray:
-    """MWh of each period: ``energy_mwh``, and of a period that the run or the window covers in part, the same part of it."""
+def _totals(axis: _Axis, r: FlexResource, group: np.ndarray, hours: list[float], counted: np.ndarray) -> np.ndarray:
+    """MWh of each period: ``energy_mwh``, and of a period that the run or the window covers in part, the same part of it. What is left of it,
+    when a run before this one did a part."""
+    if (rest := axis.rest(r)) is not None:
+        return rest.energies(np.where(axis.window(r), rest.groups(axis.instants, axis.hours), -1), axis.instants)
     energy = float(r.energy_mwh or 0.0)
     return np.array([energy * (1.0 if math.isnan(h) else float(counted[group == k].sum()) / h) for k, h in enumerate(hours)])
 
@@ -263,18 +277,19 @@ def _refuse_existing(network: pypsa.Network, r: FlexResource, names: dict[str, s
 # ── build ───────────────────────────────────────────────────────────────────────────
 
 def apply(network: pypsa.Network, resources: list[FlexResource], notes: list[str], *, windows: bool = False, coarse: bool = False,
-          relaxed: bool = False) -> list[Move]:
+          relaxed: bool = False, rest: dict[str, Rest] | None = None) -> list[Move]:
     """Add the components of every resource. Raises ``ValueError`` when one contradicts the network or itself.
 
     ``windows``: the run is solved in windows, so whole-run conditions of PyPSA (a cyclic store, ``e_sum_max``) are not used.
     ``coarse``: the snapshots are block means of a chain stage.
     ``relaxed``: limits on calls without on/off variables (chain stages, Force LP).
+    ``rest``: what a run before this one left of each resource (:mod:`.flex_rest`); one that is not named has finished.
     Returns what the solve needs to know (:mod:`.flex_windows`). The resources as built are kept in ``network.meta``.
     """
     if not resources:
         return []
     check_places(resources, network.loads.index, network.buses.index)
-    axis = _Axis(network, coarse)
+    axis = _Axis(network, coarse, rest)
     if UNSERVED_CARRIER not in network.carriers.index and any(r.cost is not None and r.kind in (REDUCE, SERVE) for r in resources):
         network.add("Carrier", UNSERVED_CARRIER)
     built: list[dict[str, Any]] = []
@@ -286,6 +301,9 @@ def apply(network: pypsa.Network, resources: list[FlexResource], notes: list[str
             _add_on_load(network, axis, load, [r for r in resources if r.load == load and r.kind != SITE], node, notes, windows, relaxed or coarse, built, moves)
     for r in resources:
         if r.kind == SERVE:
+            if (left := axis.rest(r)) is not None and sum(left.energy) <= _TOL * max(1.0, left.level):
+                notes.append(f"Flexible demand {r.name}: its work is done before this run starts.")
+                continue
             node = _add_sites(network, axis, r.name, r.bus, sites[r.name], notes, built) if r.name in sites else []
             _add_serve(network, axis, r, node, notes, built, moves)
     if built:
@@ -368,9 +386,9 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         if r.energy_mwh is None:
             continue
         group, hours, labels = groups[r.name]
-        for k, most_energy in enumerate(_totals(r, group, hours, axis.counted)):
+        for k, most_energy in enumerate(_totals(axis, r, group, hours, axis.counted)):
             planned = float(low[group == k] @ axis.counted[group == k])
-            if planned > most_energy + _TOL:
+            if planned > most_energy + _TOL * max(1.0, planned):
                 raise ValueError(f"Flexible demand {r.name!r}: the lower limit alone reduces {planned:g} MWh{_in(r, labels, k)}, more than energy_mwh ({most_energy:g}).")
     least = sum((limits[r.name][0] for r in reduce), np.zeros(len(demand)))
     most = np.minimum(sum((limits[r.name][1] for r in reduce), np.zeros(len(demand))), demand)
@@ -425,8 +443,8 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         move = Move(r.name, REDUCE, low, np.minimum(high, demand), group, ("Generator", generator), ramp=ramp, calls=c)
         if c is not None:
             _note_calls(axis, r, c, group, notes)
-        if r.energy_mwh is not None and (windows or r.per):
-            move.totals = _totals(r, group, hours, axis.counted)
+        if r.energy_mwh is not None and (windows or r.per or axis.rest(r) is not None):
+            move.totals = _totals(axis, r, group, hours, axis.counted)
         elif r.energy_mwh is not None:
             network.generators.at[generator, "e_sum_max"] = r.energy_mwh
         moves.append(move)
@@ -443,6 +461,9 @@ def _calls(axis: _Axis, r: FlexResource, demand: np.ndarray, limits: tuple[np.nd
     who = f"Flexible demand {r.name!r}"
     low, high = limits
     inside = groups[0] >= 0
+    rest = axis.rest(r) or Rest()
+    if rest.resting:  # no call may start yet
+        high = np.where(np.cumsum(axis.hours) <= rest.resting + _TOL, 0.0, high)
     if not moves_too:  # the load can only be reduced by what it uses; a buffer could take more
         high = np.minimum(high, demand)
     levels = None
@@ -458,7 +479,8 @@ def _calls(axis: _Axis, r: FlexResource, demand: np.ndarray, limits: tuple[np.nd
     if not relaxed and r.max_call_h is not None and r.max_call_h < step - _TOL:
         raise ValueError(f"{who}: the longest call ({r.max_call_h:g} h) is shorter than a snapshot ({step:g} h). Use shorter snapshots, or a longer call.")
     ramp = None if r.ramp_mw_per_h is None or relaxed else r.ramp_mw_per_h * step
-    c = Calls(low, high, axis.hours, axis.stretches(), levels, None if r.max_calls is None else int(r.max_calls), r.min_call_h or 0.0, r.max_call_h, r.rest_h or 0.0, ramp, relaxed)
+    c = Calls(low, high, axis.hours, axis.stretches(), levels, None if r.max_calls is None else int(r.max_calls), r.min_call_h or 0.0, r.max_call_h, r.rest_h or 0.0, ramp, relaxed,
+              rest.begun, rest.going_on, rest.hours_left)
     if relaxed:
         return c
     if c.longest is not None and (long := next((k for t, k in enumerate(c.lasts) if k and c.end[t + k - 1] - c.begin[t] > c.longest + _TOL), None)):
@@ -503,7 +525,8 @@ def _add_shift(network: pypsa.Network, axis: _Axis, r: FlexResource, load: str, 
                 relief=most - least if (most > least).any() else None, move_cost=float(r.cost or 0.0),
                 ramp=_set_limits(network, "links", link, p_nom, low, high, r.ramp_mw_per_h, free))
     store = add_shift_store(network, load, reach)
-    if not (windows or r.per or r.start or r.end):
+    rest = axis.rest(r)
+    if not (windows or r.per or r.start or r.end or rest is not None):
         if isinstance(network.snapshots, pd.MultiIndex):  # nothing is carried from one investment period to the next
             network.stores.at[store, "e_cyclic_per_period"] = True
         return move
@@ -511,6 +534,8 @@ def _add_shift(network: pypsa.Network, axis: _Axis, r: FlexResource, load: str, 
     closes = ~inside | (group != np.append(group[1:], -1))
     move.level_low, move.level_high, move.reach = np.where(closes, 0.0, -reach), np.where(closes, 0.0, reach), reach
     network.stores.at[store, "e_cyclic"] = False
+    if rest is not None:
+        network.stores.at[store, "e_initial"], move.past = rest.level, rest.past
     network.stores_t.e_min_pu[store] = pd.Series(move.level_low / reach, index=network.snapshots)
     network.stores_t.e_max_pu[store] = pd.Series(move.level_high / reach, index=network.snapshots)
     return move
@@ -524,14 +549,16 @@ def _check_shift(axis: _Axis, r: FlexResource, load: str, demand: np.ndarray, li
     if high.max() <= 0:
         raise ValueError(f"{who}: the upper limit is 0 in every hour.")
     group, _, labels = groups
+    ahead = 0.0 if (rest := axis.rest(r)) is None else rest.level  # drawn before the run for use in it, below 0 the other way round
     for k in range(len(labels)):
         at = group == k
         period = next((p for p, own in zip(axis.periods, at) if own), None)
         where = _in(r, labels, k) or (f" in {period}" if period is not None else "")
-        need, reach = float((demand - most)[at] @ axis.hours[at]), float(high[at] @ axis.hours[at])
+        held = ahead if k == 0 else 0.0
+        need, reach = float((demand - most)[at] @ axis.hours[at]) - held, float(high[at] @ axis.hours[at])
         if reach < need * (1 - 1e-9) - _TOL:
             raise ValueError(f"{who}: the upper limit lets the load {load!r} draw {reach:g} MWh{where}, but it needs {need:g} MWh.")
-        room, forced = float((demand - least)[at] @ axis.hours[at]), float(low[at] @ axis.hours[at])
+        room, forced = float((demand - least)[at] @ axis.hours[at]) - held, float(low[at] @ axis.hours[at])
         if forced > room * (1 + 1e-9) + _TOL:
             raise ValueError(f"{who}: the lower limit makes the load {load!r} draw {forced:g} MWh{where}, but it uses only {room:g} MWh.")
     inside = group >= 0
@@ -553,10 +580,13 @@ def _add_serve(network: pypsa.Network, axis: _Axis, r: FlexResource, sites: list
         notes.append(f"Flexible demand {r.name}: nothing to do in this run, because its window lies outside it.")
         return
     low, high = _through_sites(axis, who + " with its sites", low, high, sites)
-    energy = _totals(r, group, hours, axis.hours)
+    rest = axis.rest(r)
+    energy, before = _totals(axis, r, group, hours, axis.hours), 0.0 if rest is None else rest.level
     for k, needed in enumerate(energy):
         at = group == k
         reach, forced = float(high[at] @ axis.hours[at]), float(low[at] @ axis.hours[at])
+        if rest is not None and reach < needed <= reach + _TOL * max(1.0, before + needed):  # the tolerance of the solver before
+            needed = energy[k] = reach
         if forced > needed * (1 + 1e-9) + _TOL:
             raise ValueError(f"{who}: the lower limit draws {forced:g} MWh {_in(r, labels, k).strip() or 'in its window'}, more than energy_mwh ({needed:g}).")
         if r.cost is None and reach < needed * (1 - 1e-9) - _TOL:
@@ -572,7 +602,7 @@ def _add_serve(network: pypsa.Network, axis: _Axis, r: FlexResource, sites: list
     move = Move(r.name, SERVE, low, high, group, ("Link", link), store=store, demand=np.zeros(len(low)), relief=None if r.cost is None else np.full(len(low), np.inf), sites=sites,
                 ramp=_set_limits(network, "links", link, p_nom, low, high, r.ramp_mw_per_h))
     # The store only fills: nothing on its bus takes energy out. At the end of each period it has to hold the work of all periods so far.
-    after = np.cumsum(energy)
+    after = before + np.cumsum(energy)
     total = float(after[-1])
     floor, ceiling = np.zeros(len(group)), np.full(len(group), total)
     last = -1
@@ -582,7 +612,7 @@ def _add_serve(network: pypsa.Network, axis: _Axis, r: FlexResource, sites: list
         ceiling[last + 1:own[-1] + 1] = after[k]
         last = own[-1]
     move.level_low, move.level_high = floor, ceiling
-    network.add("Store", store, bus=bus, e_nom=total, e_initial=0.0, e_cyclic=False, marginal_cost=0.0)
+    network.add("Store", store, bus=bus, e_nom=total, e_initial=before, e_cyclic=False, marginal_cost=0.0)
     network.stores_t.e_min_pu[store] = pd.Series(floor / total, index=network.snapshots)
     if len(energy) > 1:
         network.stores_t.e_max_pu[store] = pd.Series(ceiling / total, index=network.snapshots)

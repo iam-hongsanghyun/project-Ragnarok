@@ -462,7 +462,7 @@ The chain results add the missing reserve over the products. PASA adds the requi
 
 MT makes its plan once, on the average outage loss. When many units fail, that plan is wrong, and `hard` then sheds load although something is left of the
 limit. With `mtUpdate` on, ST stops before a window, MT is solved again from there to the end of the run, and the windows after it follow the new plan. The new MT
-starts with the storage levels ST has, with what is left of every limit, and with the units that are out.
+starts with the storage levels ST has, with what is left of every limit, and with the units that are out. Flexible demand and fuel contracts count what they have done so far.
 
 | `mtUpdate` | When |
 |---|---|

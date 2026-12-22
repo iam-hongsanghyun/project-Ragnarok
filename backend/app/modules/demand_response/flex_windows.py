@@ -69,6 +69,8 @@ class Move:
     demand: np.ndarray = field(default_factory=lambda: np.zeros(0))
     #: ``shift`` whose store counts from the demand: most energy between the most ahead and the most behind (MWh).
     reach: float | None = None
+    #: The lowest and highest level its first period had in a run before this one (MWh).
+    past: tuple[float, float] | None = None
     #: ``reduce``: most energy of each period (MWh).
     totals: np.ndarray | None = None
     #: Largest change of power from the snapshot before (MW), infinite where there is none; ``None`` without a rate of change.
@@ -134,6 +136,8 @@ def _reach(n: pypsa.Network, move: Move, at: np.ndarray) -> None:
         before = np.flatnonzero(move.group[:at[0]] == k)
         if before.size:
             lowest, highest = max(lowest, -float(past[before].min())), min(highest, highest - float(past[before].max()))
+        if move.past is not None and k == 0:
+            lowest, highest = max(lowest, -move.past[0]), min(highest, float(move.reach or 0.0) - move.past[1])
         base = n.model.add_variables(lower=min(lowest, highest), upper=highest, name=f"{PREFIX}-base-{move.name}-{k}")
         inside = level.isel(snapshot=np.flatnonzero(move.group[at] == k))
         n.model.add_constraints(inside + base >= 0, name=f"{PREFIX}-behind-{move.name}-{k}")

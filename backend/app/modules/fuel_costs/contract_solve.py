@@ -22,6 +22,7 @@ from __future__ import annotations
 import functools
 import math
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -37,6 +38,8 @@ from .contracts import NONE, SHEET, Term, fuel_use
 from .plan import FuelPlan
 
 UNIT = "MWh_fuel"
+#: Name under which the chain hands the state of the contracts to a new MT over the rest of a rolling run.
+HAND_OVER = "fuel-contracts"
 TAKE = "fuel_contract_take"
 _MAX, _DUTY = "fuel_contract_max_", "fuel_contract_duty_"
 DEFINITION = (
@@ -93,6 +96,18 @@ class ContractRun:
         if before is not None:
             keep[before:] = False
         return float((self._column(i) * self.hours)[keep].sum())
+
+    def _used_before(self, i: int, row: int) -> float:
+        self.collect()
+        return self.used(i, row)
+
+    def left(self, row: int) -> dict[str, float]:
+        """What is left of each maximum and duty before the snapshot ``row`` (MWh of fuel), by its name in plans."""
+        self.collect()
+        return {
+            t.label(what): max(0.0, total - self.used(i, row))
+            for i, t in enumerate(self.terms) for what, total in (("maximum", t.quantity), ("take", t.take or None)) if total is not None
+        }
 
     # ── the problem ──────────────────────────────────────────────────────────
 
@@ -202,6 +217,8 @@ class ContractRun:
             plan = chain_paths.check_limit(plan, sense="<=" if what == "maximum" else ">=", total=total, unit=UNIT,
                                            start=self.n.snapshots[rows[0]], end=self._year_end(i, ends))
             self.paths[i, what] = plan
+            ctx.state.setdefault(chain_paths.STATE_PLANS, {})[plan.kind, plan.name] = plan
+            ctx.state.setdefault(chain_paths.STATE_USE, {})[plan.name] = functools.partial(self._used_before, i)
             ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(self._deviation, i=i, plan=plan, ends=ends))
         alone = [name for name, (i, what, _) in named.items() if (i, what) not in self.paths]
         if alone:
@@ -331,7 +348,15 @@ def refuse(detail: str) -> HTTPException:
     return HTTPException(status_code=400, detail=f"{SHEET}: {detail}")
 
 
+def go_on(found: list[Term], left: dict[str, float] | None) -> list[Term]:
+    """The terms of a run that goes on from another one: with what that run left of them."""
+    if left is None:
+        return found
+    return [replace(t, quantity=None if t.quantity is None else left.get(t.label("maximum"), t.quantity), take=left.get(t.label("take"), t.take)) for t in found]
+
+
 def prepare(run: ContractRun, ctx: Any) -> Callable[[Any, Any], None]:
     run.follow(ctx)
     ctx.state.setdefault(chain_paths.STATE_PLAN_MAKERS, []).append(run.plan_rows)
+    ctx.state.setdefault(chain_paths.STATE_HAND_OVER, {})[HAND_OVER] = run.left
     return run.contribute

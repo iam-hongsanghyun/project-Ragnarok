@@ -8,8 +8,9 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.pypsa.chain import paths
 
-from . import flex, flex_network, flex_windows
+from . import flex, flex_network, flex_rest, flex_windows
 from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
 from .shift import (
     apply_demand_response,
@@ -98,7 +99,8 @@ def _in_windows(ctx: mh.RunContext) -> bool:
 
 def _flex_apply(ctx: mh.RunContext, network: Any, notes: list[str]) -> list[flex_windows.Move]:
     return flex_network.apply(network, flex.read(ctx.model), notes, windows=_in_windows(ctx), coarse=bool((ctx.options or {}).get("chainStage")),
-                              relaxed=any(ctx.options.get(k) for k in ("forceLp", "linearizedUnitCommitment")))
+                              relaxed=any(ctx.options.get(k) for k in ("forceLp", "linearizedUnitCommitment")),
+                              rest=flex_rest.read(paths.handed_over(ctx.options, flex_rest.NAME)))
 
 
 def _flex_build(ctx: mh.RunContext) -> None:
@@ -125,6 +127,7 @@ def _flex_constraints(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     if not moves:
         return None
     ctx.state[STATE_MOVES] = moves
+    ctx.state.setdefault(paths.STATE_HAND_OVER, {})[flex_rest.NAME] = functools.partial(flex_rest.so_far, ctx.network, moves)
     return functools.partial(flex_windows.contribute, moves=moves)
 
 
