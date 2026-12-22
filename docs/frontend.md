@@ -140,6 +140,7 @@ hooks it needs, and passes the values to the views as props.
 | `features/model/workbook/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
 | `features/run/store/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
 | `features/run/store/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
+| `features/run/queue/useRunQueue` | The queue on the backend: polling, notices when a run ends, and the actions on its rows. |
 
 ### 2.1 State Overview
 
