@@ -662,7 +662,7 @@ Both formats require a backend round-trip because the browser has no native pars
 **Imported results are stored runs**
 
 Every result-bearing import (`POST /api/import/project/load`, `/api/import/result`,
-`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`main.py`): the
+`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`run/store/import_results.py`): the
 bundle's analytics are kept verbatim when it carries them, else derived from its outputs
 (`derive_results_from_outputs`, then `derive_imported_result`, then the raw outputs), and
 the run goes through `run_store.store_run`. Why a stored run and not a stateless "derive

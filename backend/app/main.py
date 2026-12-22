@@ -1,12 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
-import shutil
 import time
 import uuid
-from dataclasses import dataclass, field
 from typing import Any
 
 import tempfile
@@ -24,12 +21,11 @@ from .core.server.log_capture import (
 from .core.session.payloads import ExportProjectPayload, RunPayload
 from .core.session import model_store
 from .run.store import run_store
+from .run.store.export_jobs import _EXPORT_PARTS, _ExportJob, _discard_export_job, _export_jobs, _export_sweeper, _run_export_job
+from .run.store.import_results import _bundle_has_results, _content_hash, _store_bundle_as_run
+from .run.store.media_types import _XLSX_MEDIA_TYPE, _ZIP_MEDIA_TYPE
 from .run.queue import files as queue_files, queue as run_queue, submit
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json  # noqa: F401  (docs/plugin.md names it here)
-from backend.app.core.settings.data_root import data_root
-
-# xlsx MIME used by the run export endpoint below.
-_XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 # Attach the in-process log handler at import time so the entire uvicorn
 # startup sequence and all subsequent records flow into the ring buffer.
@@ -61,7 +57,6 @@ class _SuppressPollLogs(logging.Filter):
 
 
 logging.getLogger("uvicorn.access").addFilter(_SuppressPollLogs())
-
 
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
@@ -475,116 +470,6 @@ def promote_run_to_session(name: str, body: PromoteRunRequest) -> dict[str, Any]
     }
 
 
-_ZIP_MEDIA_TYPE = "application/zip"
-
-
-# ── Async export jobs ─────────────────────────────────────────────────────────
-# Building a full-year workbook is CPU-bound and can take minutes. Doing it
-# inside the download request blocks the event loop and leaves the browser
-# hanging on a pending download with no feedback (and risks proxy timeouts).
-#
-# Instead: POST /api/exports kicks off a background build (run off-thread so the
-# loop keeps serving), the client polls GET /api/exports/{id} for status, and
-# GET /api/exports/{id}/download streams the finished file from disk and deletes
-# it afterwards. A TTL sweeper reaps artefacts the client never collected.
-_export_logger = logging.getLogger("pypsa_gui.exports")
-_EXPORTS_DIR = data_root() / "exports"
-_EXPORT_TTL_SECONDS = 30 * 60  # reap built-but-uncollected artefacts after 30 min
-_EXPORT_PARTS = ("metadata", "model", "result")
-
-
-@dataclass
-class _ExportJob:
-    id: str
-    run_name: str
-    kind: str  # 'xlsx' | 'package'
-    parts: tuple[str, ...]  # for xlsx; ignored for package
-    filename: str
-    status: str = "pending"  # pending | running | ready | error
-    error: str | None = None
-    size: int = 0
-    created_at: str = ""
-    created_mono: float = 0.0
-    file_path: Path | None = field(default=None, repr=False)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "runName": self.run_name,
-            "kind": self.kind,
-            "parts": list(self.parts),
-            "filename": self.filename,
-            "status": self.status,
-            "error": self.error,
-            "size": self.size,
-            "createdAt": self.created_at,
-        }
-
-
-_export_jobs: dict[str, _ExportJob] = {}
-
-
-def _build_export_artifact(job: _ExportJob) -> None:
-    """Build the export bytes and write them under the job's dir (off-thread)."""
-    if job.kind == "package":
-        data = run_store.run_to_package(job.run_name)
-    else:
-        data = run_store.run_to_xlsx(
-            job.run_name,
-            include_meta="metadata" in job.parts,
-            include_model="model" in job.parts,
-            include_result="result" in job.parts,
-        )
-    if data is None:
-        raise RuntimeError("Stored run not found or produced no data.")
-    out_dir = _EXPORTS_DIR / job.id
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / job.filename
-    path.write_bytes(data)
-    job.file_path = path
-    job.size = len(data)
-
-
-async def _run_export_job(job: _ExportJob) -> None:
-    """Drive one export build to completion without blocking the event loop."""
-    job.status = "running"
-    try:
-        await asyncio.to_thread(_build_export_artifact, job)
-        job.status = "ready"
-        _export_logger.info("Export %s ready: %s (%d bytes)", job.id, job.filename, job.size)
-    except Exception as exc:  # noqa: BLE001 — surfaced to the client as a failed job
-        job.status = "error"
-        job.error = str(exc)
-        _export_logger.exception("Export %s failed", job.id)
-
-
-def _discard_export_job(job_id: str) -> None:
-    """Remove a job from the registry and delete its on-disk artefact."""
-    _export_jobs.pop(job_id, None)
-    shutil.rmtree(_EXPORTS_DIR / job_id, ignore_errors=True)
-
-
-async def _export_sweeper() -> None:
-    """Reap export artefacts the client never downloaded (older than the TTL)."""
-    # Clear anything left on disk from a previous backend process at startup.
-    shutil.rmtree(_EXPORTS_DIR, ignore_errors=True)
-    while True:
-        try:
-            now = time.monotonic()
-            stale = [
-                jid for jid, job in _export_jobs.items()
-                if now - job.created_mono > _EXPORT_TTL_SECONDS
-            ]
-            for jid in stale:
-                _export_logger.info("Reaping stale export %s", jid)
-                _discard_export_job(jid)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            _export_logger.exception("Export sweeper iteration failed")
-        await asyncio.sleep(300)
-
-
 @app.post("/api/exports")
 async def create_export_job(payload: dict[str, Any]) -> dict[str, Any]:
     """Start a background export build; returns ``{jobId}`` for status polling.
@@ -718,72 +603,6 @@ def export_workbook(payload: ExportProjectPayload) -> Response:
         media_type=_XLSX_MEDIA_TYPE,
         headers={"Content-Disposition": 'attachment; filename="ragnarok_case.xlsx"'},
     )
-
-
-def _content_hash(raw: bytes) -> str:
-    """SHA-256 of an uploaded file: importing the same bytes again returns the existing run."""
-    return hashlib.sha256(raw).hexdigest()
-
-
-def _store_bundle_as_run(
-    bundle: dict[str, Any], filename: str, origin: str = "xlsx_import", content_hash: str | None = None
-) -> dict[str, Any] | None:
-    """Persist an imported bundle (model + results) as a stored run; return its meta.
-
-    The one place an imported result becomes a run, so every server route (KPIs,
-    companies, assets, metrics, period views, statistics, comparison) and History
-    work on it exactly as on a solved run and the browser never derives a metric.
-
-    * A Ragnarok project package already carries the derived analytics (summary,
-      carrierMix, ...): kept verbatim.
-    * A bare results workbook / network arrives with raw outputs only; the analytics
-      are DERIVED from them (network rebuilt, outputs injected, the same extraction
-      helpers a solve uses). Best-effort: on failure the raw outputs are still
-      stored (openable, just sparser).
-
-    ``content_hash`` (SHA-256 of the uploaded file) de-duplicates: a file already
-    imported returns its existing run's meta and stores nothing.
-    """
-    if content_hash:
-        existing = run_store.find_run_by_content_hash(content_hash)
-        if existing is not None:
-            return existing
-    model = bundle.get("model") or {}
-    scenario = bundle.get("scenario") or {}
-    options = bundle.get("options") or {}
-    options.setdefault("filename", filename)
-    result = bundle.get("result") or {}
-    outputs = result.get("outputs") or bundle.get("outputs") or {}
-    has_derived = isinstance(result.get("summary"), list) and bool(result.get("summary"))
-    if not has_derived and (outputs.get("series") or outputs.get("static")):
-        from ..pypsa.results.derive_outputs import derive_results_from_outputs
-        from ..pypsa.results.from_outputs import derive_imported_result
-
-        log = logging.getLogger("pypsa_gui.import")
-        # The full re-extraction first (pathway-capable, identical to a solve's
-        # payload); the older injection-based derivation next (it also supplies a
-        # default discount rate for extendable assets of a rate-less file).
-        for derive in (
-            lambda: derive_results_from_outputs(model, outputs, scenario, options),
-            lambda: derive_imported_result(model, scenario, options, outputs),
-        ):
-            try:
-                derived = derive()
-                result = {**result, **derived, "outputs": outputs}
-                break
-            except Exception:  # noqa: BLE001
-                log.exception("Analytics derivation failed for imported result %s", filename)
-        else:
-            log.error("Could not derive analytics for imported result %s; storing raw outputs", filename)
-            result = {**result, "outputs": outputs}
-    return run_store.store_run(model, scenario, options, result, origin=origin, content_hash=content_hash)
-
-
-def _bundle_has_results(bundle: dict[str, Any]) -> bool:
-    """Whether an imported bundle carries solved results (outputs or a derived summary)."""
-    result = bundle.get("result") or {}
-    outputs = result.get("outputs") or {}
-    return bool(result.get("summary")) or bool(outputs.get("series") or outputs.get("static"))
 
 
 @app.post("/api/import/project/load")
