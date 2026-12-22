@@ -580,10 +580,11 @@ AREAS: dict[str, Area] = {
             "studies",
             "Reliability, market and company studies",
             "Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, "
-            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging.",
-            ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement"),
+            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging. "
+            "Auction clearing with block offers, zones and settlement.",
+            ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement", "set_auction_inputs"),
             "study adequacy reliability lole eens reserve outage monte carlo elcc lmp congestion price formation merchant bid ppa "
-            "ess asset swap company finance npv irr stochastic mga near-optimal procurement hedge cvar "
+            "ess asset swap company finance npv irr stochastic mga near-optimal procurement hedge cvar auction clearing block bid zone settlement make-whole 경매 클리어링 블록 호가 구역 정산 "
             "신뢰도 예비력 공급 충분성 조달 시장 연구 분석",
             (
                 (
@@ -620,6 +621,16 @@ AREAS: dict[str, Area] = {
                 (
                     "hedge power procurement",
                     ("optimize_procurement",),
+                ),
+                (
+                    "clear a day-ahead auction with block offers and zones",
+                    (
+                        "get_auction_inputs",
+                        "set_auction_inputs(confirm=true)",
+                        "set_run_settings(confirm=true)",
+                        "submit_solve(confirm=true)",
+                        "get_study_result(study=market-simulation)",
+                    ),
                 ),
             ),
         ),
