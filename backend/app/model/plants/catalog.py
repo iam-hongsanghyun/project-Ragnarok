@@ -19,7 +19,7 @@ from pypsa.costs import annuity as _pypsa_annuity
 
 from ....pypsa.network.cost_basis import horizon_years
 from ..p2x import chains as p2x_chains
-from . import hydro
+from . import configurations, hydro
 from . import technologies as tech
 from .registry import (
     PLANT_COLUMN,
@@ -45,12 +45,14 @@ REGISTRY_SHEET = "RAGNAROK_PLANTS"
 
 
 def _f(key: str, label: str, kind: str, default: Any, *, unit: str | None = None, advanced: bool = False, help: str | None = None,
-       options: list[Any] | None = None, minimum: float | None = None, port: str | None = None, blank: str | None = None, columns: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+       options: list[Any] | None = None, minimum: float | None = None, port: str | None = None, blank: str | None = None, columns: list[dict[str, Any]] | None = None,
+       of: str | None = None, also: list[str] | None = None) -> dict[str, Any]:
     """A spec field. ``port`` marks a connection: the role of the bus (``electricity`` / ``gas`` / ``h2`` / ``product``) or ``generators`` (a
     list of existing generators); ``blank`` says in words what leaving it empty does (the UI shows it as the empty option); ``columns`` are the fields of one row of a ``table`` field. In a row, ``row`` is the name of
-    another row of the table and ``series`` a number or a time series."""
+    another row of the table and ``series`` a number or a time series. ``of`` names the table field whose rows a ``row`` field picks from (default its own table),
+    ``also`` further values it offers; a field outside a table that has ``of`` belongs to that table and matters only when it has rows."""
     out: dict[str, Any] = {"key": key, "label": label, "kind": kind, "default": default, "advanced": advanced}
-    for k, v in (("unit", unit), ("help", help), ("options", options), ("min", minimum), ("port", port), ("blank", blank), ("columns", columns)):
+    for k, v in (("unit", unit), ("help", help), ("options", options), ("min", minimum), ("port", port), ("blank", blank), ("columns", columns), ("of", of), ("also", also)):
         if v is not None:
             out[k] = v
     return out
@@ -121,6 +123,44 @@ _BLEND_NETWORK = [
     _f("blendScope", "Applies", "select", "hourly", options=["hourly", "period"], help="hourly = every snapshot; period = the weighted total over the run."),
 ]
 
+_CONFIGURATION = [
+    _f("name", "Configuration", "text", "", help="Any name, e.g. what runs in it. 'off' is the plant standing still."),
+    _f("gasTurbines", "Gas turbines running", "number", None, minimum=0, blank="not stated", help="Shown in the results; the solve does not read it."),
+    _f("steamTurbines", "Steam turbines running", "number", None, minimum=0, blank="not stated", help="Shown in the results; the solve does not read it."),
+    _f("minMw", "Minimum output", "number", None, unit="MW", minimum=0, help="Lowest net electric output of the whole plant in this configuration."),
+    _f("maxMw", "Maximum output", "number", None, unit="MW", minimum=0, help="Highest net electric output of the whole plant in this configuration. The largest one is the capacity of the plant."),
+    _f("efficiency", "Efficiency at maximum output", "number", None, unit="per unit (LHV)", minimum=0, help="Give this or the heat rate, not both."),
+    _f("heatRateGjPerMwh", "or heat rate at maximum output", "number", None, unit="GJ/MWh (LHV)", minimum=0, help="3.6 / efficiency."),
+    _f("minLoadEfficiency", "Efficiency at minimum output", "number", None, unit="per unit (LHV)", minimum=0, blank="the same at every load",
+       help="With the efficiency at maximum output it gives a straight fuel line (fuel at no load + fuel per MWh). Give this or the heat rate, not both."),
+    _f("minLoadHeatRateGjPerMwh", "or heat rate at minimum output", "number", None, unit="GJ/MWh (LHV)", minimum=0, blank="the same at every load"),
+    _f("vom", "Variable O&M", "number", None, unit="currency/MWh", minimum=0, blank="that of the plant", help="Per MWh of electricity. Blank = the plant's variable O&M (technology data, or your VOM table)."),
+    _f("minUpHours", "Minimum time in it", "number", None, unit="h", minimum=0, blank="0", help="Hours the plant stays in this configuration once it is there. Rounded up to whole snapshots."),
+    _f("minDownHours", "Minimum time away from it", "number", None, unit="h", minimum=0, blank="0", help="Hours before the plant can return to it. Rounded up to whole snapshots."),
+    _f("rampMwPerMin", "Ramp", "number", None, unit="MW/min", minimum=0, blank="technology ramp rate x capacity", help="Limits the change of the plant's output between two snapshots, also over a switch."),
+]
+_TRANSITION = [
+    _f("from", "From", "row", None, of="configurations", also=[configurations.OFF], blank="choose"),
+    _f("to", "To", "row", None, of="configurations", also=[configurations.OFF], blank="choose"),
+    _f("cost", "Cost", "number", None, unit="currency per transition", minimum=0, blank="0", help="Charged when the transition begins, without the fuel below."),
+    _f("fuelMwhTh", "Fuel", "number", None, unit="MWh_th per transition", minimum=0, blank="0", help="Burned on top of the fuel for the output, spread evenly over the time of the transition."),
+    _f("hours", "Time", "number", None, unit="h", minimum=0, blank="0: at once", help="Between leaving one configuration and being in the next. Rounded up to whole snapshots."),
+    _f("outputMw", "Output during it", "number", None, unit="MW", minimum=0, blank="lower of the two minimum outputs; 0 for a start or shutdown",
+       help="Constant output while the transition is under way. Needs a time above 0."),
+]
+_CONFIGURATIONS = [
+    _f("configurations", "Operating configurations", "table", [], columns=_CONFIGURATION,
+       help="One row per way the plant can run, e.g. one gas turbine alone, one with the steam turbine, two with it. At most one is on at a time. None = one plant with one output range, as above. "
+            "With configurations the capacity is their largest maximum output, and minimum load, rated efficiency and start-up cost of the plant are not used."),
+    _f("transitions", "Transitions", "table", [], columns=_TRANSITION, help="Only the transitions stated here can happen. A start goes from off, a shutdown to off."),
+    _f("startConfiguration", "Configuration before the start", "row", None, of="configurations", also=[configurations.OFF], blank="free: the solver chooses, without cost",
+       help="Where the plant is when the run begins."),
+    _f("availabilityBasis", "Reduced availability (outage, rating)", "select", configurations.BASES[0], options=list(configurations.BASES), of="configurations",
+       help="plant: it limits the output of the plant, and a smaller configuration stays whole. configuration: it scales the maximum output of every configuration."),
+    _f("configurationReserve", "May hold operating reserve", "bool", False, of="configurations",
+       help="Lets the plant hold the reserve products of the run, up to the range of the configuration it is in. Off: it holds none, like other gas turbines modelled as Links."),
+]
+
 _DAM = [
     _f("name", "Dam", "text", "", help="Letters, digits and underscores; the rows are named <plant>_<dam>_reservoir, _turbine, _spill, _river, _inflow."),
     _f("downstream", "Downstream dam", "row", None, blank="last dam (water leaves the system)",
@@ -172,7 +212,7 @@ TYPES: dict[str, dict[str, Any]] = {
                         _f("params", "Parameter overrides", "json", {}, advanced=True)]},
     "ccgt": {"label": "CCGT (gas combined cycle)", "technology": "ccgt",
              "description": "Gas combined-cycle plant as a gas-to-electricity Link with DEA / technology-data cost and operating characteristics.",
-             "fields": [*_common("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_THERMAL]},
+             "fields": [*_common("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_THERMAL, *_CONFIGURATIONS]},
     "ocgt": {"label": "OCGT (gas peaker)", "technology": "ocgt",
              "description": "Open-cycle gas turbine: cheaper, lower efficiency, fast start.", "fields": [*_common("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_THERMAL]},
     "cofiring_simple": {"label": "Gas + H2 co-firing (simple)", "technology": "ccgt | ocgt",
@@ -181,7 +221,7 @@ TYPES: dict[str, dict[str, Any]] = {
                         "fields": [*_common("Electricity bus (power out)", "The electricity bus the generator delivers to. Blank = the first electricity bus."), *_BLEND_SIMPLE, *_THERMAL]},
     "cofiring_network": {"label": "Gas + H2 co-firing (fuel network)", "technology": "ccgt | ocgt",
                          "description": "Gas bus and H2 bus feed a turbine-fuel bus; the solver chooses the blend within the limits (blend-share constraint).",
-                         "fields": [*_common("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_BLEND_NETWORK, *_THERMAL]},
+                         "fields": [*_common("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_BLEND_NETWORK, *_THERMAL, *_CONFIGURATIONS]},
     "p2x": {"label": "P2X chain", "technology": "p2x (P2X technologies file)",
             "description": "Electrolyser, H2 storage and (optionally) ammonia / methanol / e-fuel synthesis with an offtake, from the P2X technology data.",
             "fields": [*_common("Electricity bus (electrolyser input)", "The electricity bus the electrolyser (and any compressor or synthesis) draws from. Blank = the first electricity bus."),
@@ -373,6 +413,10 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     for key in _STORED_WHEN_SET:       # fields added later: stored only when chosen, so older plants re-derive unchanged
         if spec.get(key) in (None, "", []):
             spec.pop(key, None)
+    if type_id in configurations.TYPES:
+        configurations.drop_unused(spec)
+        if configurations.is_stated(spec):
+            spec["pNom"] = configurations.capacity_of(spec)       # the size the composites table shows
     unknown = sorted(set(spec_in or {}) - keys)
     pid = check_plant_id(plant_id or spec.get("plantId") or next_plant_id(type_id, model), model)
     bus = spec.get("bus") or default_ac_bus(model)
@@ -453,6 +497,8 @@ def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dic
     patch = dict(patch or {})
     if reg["type"] == hydro.TYPE_ID and "dams" in patch:
         patch["dams"] = hydro.patch_dams(reg["spec"].get("dams"), patch["dams"])
+    if reg["type"] in configurations.TYPES:
+        configurations.patch_tables(reg["spec"], patch)
     spec = merge_spec(reg["spec"], patch)
     built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model)
     return {**change, "fragment": built["fragment"], "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
@@ -637,7 +683,11 @@ def detach_change(model: dict[str, list[dict[str, Any]]], plant_id: str) -> dict
     from .registry import registry_map
 
     warnings = []
-    if (registry_map(model).get(plant_id) or {}).get("type") == hydro.TYPE_ID:
+    reg = registry_map(model).get(plant_id) or {}
+    if not (reg.get("configurations") or {"plain": True})["plain"]:
+        warnings.append("As a plain row the plant loses its configurations and transitions: it runs with the capacity and efficiency of the whole plant, and "
+                        "without a start-up cost or ramp.")
+    if reg.get("type") == hydro.TYPE_ID:
         warnings.append("As plain rows the cascade keeps its travel times, but no longer its end volumes, its release before the start, or the water "
                         "under way between the windows of a rolling run: those are read from the plant.")
     return {"plantId": plant_id, "remove": remove, "release": release, "fragment": None, "kept": {"buses": [], "carriers": []}, "warnings": warnings}

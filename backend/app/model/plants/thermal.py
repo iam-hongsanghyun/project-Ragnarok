@@ -35,6 +35,7 @@ from typing import Any
 from backend.app.model.plants import cofiring as cf
 
 from ....pypsa.network.cost_basis import horizon_years
+from . import configurations as cc
 from . import partload as pl
 from . import startcosts as sc
 from . import technologies as tech
@@ -98,7 +99,7 @@ def uc_fields(P: dict[str, float], p_el_mw: float, committable: bool, extendable
 
 
 def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committable: bool, extendable: bool,
-                   spec: dict[str, Any] | None = None, p_min_pu: float | None = None) -> None:
+                   spec: dict[str, Any] | None = None, p_min_pu: float | None = None, found: dict[str, Any] | None = None) -> None:
     """Queue the ``RAGNAROK_TimeUnits`` rows of a committable thermal unit: HOURS and a rate PER MINUTE, never snapshots.
 
     ``min_up_time`` / ``min_down_time`` in hours; ``up_time_before`` = the minimum up time (the unit is not forced to
@@ -110,6 +111,9 @@ def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committ
     ``p_min_pu / minutes`` per minute. The time-units module converts them with the run's step ``w`` (``min(1, rate x w)``, never below
     ``p_min_pu``); PyPSA bounds the output of the start (shut-down) snapshot with it, so it only bites when the step is longer than
     the minutes stated; at a shorter step the bound equals the minimum load and the module's run note says so.
+
+    ``found``: the plant's configurations (:mod:`.configurations`). Their ramps are rows of their own on the electric output, so none is written here, and a
+    plant that is off before the run starts as off.
     """
     if not committable or extendable:
         return
@@ -120,6 +124,11 @@ def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committ
         {"component": sheet, "name": name, "attribute": "ramp_limit_up", "value": round(P["ramp_rate"] / 100.0, 9), "unit": "per_minute"},
         {"component": sheet, "name": name, "attribute": "ramp_limit_down", "value": round(P["ramp_rate"] / 100.0, 9), "unit": "per_minute"},
     ]
+    if found and not found["plain"]:
+        rows = rows[:3]
+    if found and found["start"] == cc.OFF:       # off for long enough; PyPSA reads a unit as off before the run from a down time above 0
+        rows[2] = {**rows[2], "value": 0.0}
+        rows.append({**rows[1], "attribute": "down_time_before", "value": max(P["min_down_time"], 1.0)})
     pmin = P["min_load"] if p_min_pu is None else p_min_pu
     for key, attr in (("startUpMinutes", "ramp_limit_start_up"), ("shutDownMinutes", "ramp_limit_shut_down")):
         minutes = _maybe((spec or {}).get(key))
@@ -131,6 +140,10 @@ def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committ
         ctx.warnings.append(f"{attr} {name} = p_min_pu {pmin:.6g} / {minutes:g} min = {pmin / minutes:.6g} of p_nom per minute (RAGNAROK_TimeUnits): PyPSA's native "
                             "start / shut-down limit; it bounds the output of the start (shut-down) snapshot only, and is never set below the minimum load.")
     ctx.sheets[TIME_UNITS_SHEET].extend(rows)
+    if found and not found["plain"]:
+        ctx.warnings.append(f"The plant as a whole keeps its minimum up / down time of {P['min_up_time']:g} h / {P['min_down_time']:g} h (technology data or parameter "
+                            "overrides); those of the configurations hold on top.")
+        return
     ctx.warnings.append(
         f"Time units (RAGNAROK_TimeUnits): minimum up / down time {P['min_up_time']:g} h / {P['min_down_time']:g} h and a ramp of {P['ramp_rate']:g} %/min are stored in hours "
         "and per minute; every run converts them with its own snapshot weights (ramp = min(1, rate per hour x hours per snapshot), times = ceil(hours / step)), so the plant "
@@ -238,6 +251,34 @@ def _turbine_params(spec: dict[str, Any], kind: str) -> dict[str, float]:
     return out
 
 
+def _configured(spec: dict[str, Any], P: dict[str, float], ctx: Ctx) -> tuple[dict[str, Any] | None, dict[str, float], dict[str, Any], float]:
+    """``(configurations, parameters, spec, shutdown cost)`` of a plant; the first is ``None`` and the rest as given when it states none.
+
+    One configuration without rows of its own becomes the plain plant. Otherwise the Link carries the rated point of the whole plant, and its start-up cost
+    is 0 because the start transitions have theirs (:mod:`.configurations_solve`).
+    """
+    found = cc.resolve(spec, P, ctx.warnings)
+    if found is None:
+        return None, P, spec, 0.0
+    if found["plain"]:
+        return (found, *cc.plain_parameters(found, P, spec))
+    lowest = min((m["fuelAtMinMw"] for m in found["modes"] if m["fuelAtMinMw"] > 0), default=0.0)
+    P = {**P, "efficiency": found["capacityMw"] / found["fuelNominalMw"], "min_load": lowest / found["fuelNominalMw"], "start_up_cost": 0.0}
+    return found, P, {**spec, "committable": True, "pNom": found["capacityMw"]}, 0.0
+
+
+def _finish_configured(found: dict[str, Any] | None, link: dict[str, Any], extras: dict[str, Any], stop_cost: float) -> None:
+    """The rated point with all digits (the solve compares it with the configurations), and the configurations for the registry and the preview."""
+    if found is None:
+        return
+    if found["plain"]:
+        if stop_cost:
+            link["shut_down_cost"] = stop_cost
+    else:
+        link.update({"p_nom": found["fuelNominalMw"], "efficiency": found["capacityMw"] / found["fuelNominalMw"]})
+    extras["configurations"] = found
+
+
 def _size(spec: dict[str, Any]) -> tuple[bool, float, float | None]:
     ext = bool(spec.get("extendable"))
     return ext, num(spec.get("pNom")), opt(spec.get("pNomMax"))
@@ -296,6 +337,7 @@ def _gas_supply(ctx: Ctx, spec: dict[str, Any], P: dict[str, float], ac_bus: str
 def build_gas_turbine(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r: float) -> dict[str, Any]:
     """CCGT or OCGT as a Link from the gas bus to the AC bus (a committable Link when asked and fixed in size)."""
     P = _turbine_params(spec, kind)
+    found, P, spec, stop_cost = _configured(spec, P, ctx)
     eta = P["efficiency"]
     ext, p_el, p_max = _size(spec)
     gas_bus, info = _gas_supply(ctx, spec, P, ac_bus)
@@ -313,8 +355,9 @@ def build_gas_turbine(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r:
         link["p_nom"] = round(p_el / eta, 6)
     link.update(uc_fields(P, p_el, bool(spec.get("committable")), ext, ctx.warnings))
     extras = uc_extras(ctx, spec, "links", link, P, p_el, eta, eta)
+    _finish_configured(found, link, extras, stop_cost)
     ctx.add("links", link, f"{carrier} turbine", **extras)
-    add_time_units(ctx, "links", link["name"], P, bool(link.get("committable")), ext, spec, link.get("p_min_pu"))
+    add_time_units(ctx, "links", link["name"], P, bool(link.get("committable")), ext, spec, link.get("p_min_pu"), found)
     return {"main": {"sheet": "links", "name": link["name"]}, "parameters": P, "efficiency": eta, "gasBus": gas_bus,
             "fuel": info, "turbineCarrier": carrier, "capacityMwEl": None if ext else p_el, "feeders": None,
             "powerSeries": ("links", "p1"), "fuelSeries": ("links", "p0"), "committable": bool(link.get("committable")), **extras}
@@ -385,7 +428,11 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
     ref_share = 0.0
     if blend["maxShare"] is not None:
         ref_share = cf.share_to_energy(blend["maxShare"], blend["unit"], K["h2_lhv_mj_per_nm3"], K["ch4_lhv_mj_per_nm3"])
+    found, P, spec, stop_cost = _configured(spec, P, ctx)
     eta, cap_factor, derate = _derated(spec, P, ref_share, ctx.warnings)
+    if found and derate["applied"]:
+        raise PlantError("The H2 derate changes one efficiency and one capacity, and a plant with configurations has several. State them per configuration for the "
+                         "blend you mean, and leave the derate at 0.")
     if derate["applied"] and blend["maxShare"] is None:
         ctx.warnings.append("The H2 derate is applied at the maximum blend share, but no maximum share is set: it has no effect.")
     ext, p_el, p_max = _size(spec)
@@ -425,8 +472,9 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
         link["p_nom"] = round(p_el * cap_factor / eta, 6)
     link.update(uc_fields(P, p_el * cap_factor, bool(spec.get("committable")), ext, ctx.warnings))
     extras = uc_extras(ctx, spec, "links", link, P, p_el * cap_factor, eta, P["efficiency"])
+    _finish_configured(found, link, extras, stop_cost)
     ctx.add("links", link, f"{carrier} turbine (fuel bus -> AC)", **extras)
-    add_time_units(ctx, "links", link["name"], P, bool(link.get("committable")), ext, spec, link.get("p_min_pu"))
+    add_time_units(ctx, "links", link["name"], P, bool(link.get("committable")), ext, spec, link.get("p_min_pu"), found)
     return {**extras, "main": {"sheet": "links", "name": link["name"]}, "parameters": P, "efficiency": eta, "turbineCarrier": carrier,
             "gasBus": gas_bus, "h2Bus": h2_bus, "fuelBus": fuel_bus, "h2BusCreated": h2_created, "fuel": {**ginfo, "h2Price": price_h2},
             "feeders": {"gas": gas_feed["name"], "h2": h2_feed["name"]}, "blend": blend,

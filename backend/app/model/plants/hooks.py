@@ -1,4 +1,5 @@
-"""Plants module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`): co-firing blend-share limits, hot / warm / cold start costs, hydro cascades."""
+"""Plants module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`): co-firing blend-share limits, hot / warm / cold start costs, hydro cascades,
+operating configurations."""
 from __future__ import annotations
 
 import functools
@@ -8,6 +9,8 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.app.modules.reserves import products
+from backend.pypsa import day_ahead
 from backend.pypsa.chain import paths
 
 MODULE = "plants"
@@ -143,3 +146,92 @@ def _finish_cascade(ctx: mh.RunContext) -> dict[str, Any]:
 
 
 mh.register("post_solve", "plants-hydro-cascade", _finish_cascade, module=MODULE, order=62)
+
+
+#: Name under which a rolling run hands over the configuration each plant is in.
+_CONFIGURATIONS = "plant_configurations"
+
+
+def _configuration_plans(ctx: mh.RunContext) -> list[Any]:
+    from . import configurations_solve
+
+    try:
+        return configurations_solve.resolve_plans(ctx.model or {}, paths.handed_over(ctx.options, _CONFIGURATIONS))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _guard_configurations(ctx: mh.RunContext) -> None:
+    """Refuse the runs in which the rows of the configurations would be left out, or would not mean what they say."""
+    plans = _configuration_plans(ctx)
+    if not plans:
+        return
+    named = ", ".join(p.plant for p in plans)
+    if studies := [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]:
+        raise HTTPException(status_code=400, detail=(
+            f"Operating configurations ({named}) cannot be combined with {', '.join(studies)}: it solves the network again without the rows of the configurations, "
+            "so the plant would run as one unit with one efficiency. Switch it off, or clear the configurations of the plant."))
+    why = {
+        "sampled-block": "the snapshots of a sample are not adjacent in time, so a transition, a minimum time or a ramp would run over a gap. Turn the test-run sampling off",
+        "security-constrained": "the outage of a line is checked with rows that PyPSA adds from the Link's rated efficiency. Turn the security-constrained solve off",
+        "stochastic": "a plant would need its own configurations in every scenario. Turn the scenarios off",
+        "power-flow": "a power flow takes the dispatch as given and decides no configuration. Run an optimisation",
+        "contingency": "a contingency analysis takes the dispatch as given and decides no configuration. Run an optimisation",
+    }
+    reasons = [why[m] for m in ctx.incompatible_modes if m in why]
+    if ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
+        reasons.append("the years of a pathway are not adjacent in time, so a transition would run from one into the next. Run one year at a time")
+    if reasons:
+        raise HTTPException(status_code=400, detail=f"Operating configurations ({named}): {'; '.join(reasons)}, or clear the configurations of the plant.")
+
+
+mh.register("guard", "plants-configurations", _guard_configurations, module=MODULE, order=60)
+
+
+def _prepare_configurations(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
+    """The configurations of combined-cycle plants: state, output, fuel, ramps and cost, and the reserve they hold."""
+    from . import configurations_solve as solve
+
+    plans = _configuration_plans(ctx)
+    if not plans:
+        return None
+    _guard_configurations(ctx)
+    built: dict[str, Any] = {}  # the plants of the solve at hand
+
+    def contribute(n: Any, snapshots: Any) -> None:
+        runner = ctx.state.get(day_ahead.STATE_RUNNER)
+        planned = runner.out.plan if runner is not None and day_ahead.META_SHARE in n.meta else None
+        try:
+            built.clear()
+            built.update(solve.apply_constraints(n, plans, snapshots, ctx.notes, planned))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if any(p.found["reserve"] for p in plans):
+        provider = functools.partial(solve.provide_reserve, built=built)
+        provider.is_plant = True  # type: ignore[attr-defined]
+        ctx.state.setdefault(products.STATE_PROVIDERS, []).append(provider)
+    ctx.state.setdefault(paths.STATE_HAND_OVER, {})[_CONFIGURATIONS] = functools.partial(solve.state_at, ctx.network, plans)
+    ctx.state.setdefault(day_ahead.STATE_KEEP, []).append(lambda start, end: solve.restore_output(ctx.network, plans, slice(start, end)))
+    ctx.state.setdefault(day_ahead.STATE_COSTS, []).append(lambda n, planned: sum(solve.costs(n, plans).values()))
+    return contribute
+
+
+mh.register("constraints", "plants-configurations", _prepare_configurations, module=MODULE, order=39)  # before the reserves (40), which ask who can hold
+
+
+def _finish_configurations(ctx: mh.RunContext) -> dict[str, Any]:
+    """The output into the stored flows, and what the configurations added to the objective into the cost breakdown."""
+    from . import configurations_solve as solve
+
+    plans = _configuration_plans(ctx)
+    if plans:
+        solve.restore_output(ctx.network, plans)
+        paid = solve.costs(ctx.network, plans)
+        for key, label in (("transitions", "Transitions between plant configurations"), ("vom", "Variable O&M by plant configuration (difference to the plant's own)")):
+            if abs(paid[key]) > 1e-9:
+                ctx.objective_terms.append({"label": label, "value": paid[key]})
+    return {}
+
+
+mh.register("post_solve", "plants-configurations", _finish_configurations, module=MODULE, order=60)

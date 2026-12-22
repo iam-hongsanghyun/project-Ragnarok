@@ -61,7 +61,9 @@ FIELDS = ("name", "direction", "requirementType", "fraction", "requirementMw", "
 #: ``ctx.state`` key: other modules that hold reserve, as ``fn(n, snapshots, products, notes) -> {index of the product: [variables in MW]}``.
 #: They run after the rows of their own module are in the model. Their variables are named ``<Component>-<attr of the product>`` + :data:`OTHERS`.
 STATE_PROVIDERS = "reserveProviders"
+#: A provider that is no flexible demand has an attribute ``is_plant`` and names its variables with :data:`PLANTS` instead.
 OTHERS = "_flex"
+PLANTS = "_plant"
 DIRECTIONS = ("up", "down")
 FIRST_NAME = "Reserve"
 
@@ -175,7 +177,7 @@ def ask(n: pypsa.Network, snapshots: Any, reserve_cfg: dict[str, Any], notes: li
     for provider in providers:
         for index, variables in provider(n, snapshots, products, notes).items():
             out.setdefault(index, []).extend(variables)
-    if not providers and (named := [p.name for p in products if str(p.cfg.get("flexDemandNames") or "").strip() and p.cfg.get("includeFlexDemand")]):
+    if all(getattr(p, "is_plant", False) for p in providers) and (named := [p.name for p in products if str(p.cfg.get("flexDemandNames") or "").strip() and p.cfg.get("includeFlexDemand")]):
         raise ValueError(f"{', '.join(named)}: flexDemandNames names flexible demand, but this run has none.")
     return out
 
