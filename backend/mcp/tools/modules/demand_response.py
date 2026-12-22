@@ -50,7 +50,8 @@ async def apply_demand_response(config: dict[str, Any] | None = None, pathway_co
 
 _FLEX = (
     "A resource is one flexible demand: kind 'shift' (a load is served in full, its draw from the grid moves in time), 'reduce' (part of a load is not served, "
-    "e.g. lifts off, slower inference; several rows on one load make a stepped curve) or 'serve' (work at a bus that needs an amount of energy by a deadline, e.g. a training job). "
+    "e.g. lifts off, slower inference; several rows on one load make a stepped curve), 'serve' (work at a bus that needs an amount of energy by a deadline, e.g. a training job) or "
+    "'site' (one place where a load or a serve resource may draw; the sites of one demand share it in every hour, e.g. a cluster of data centres, EVs that charge in several places). "
 )
 
 
@@ -64,20 +65,22 @@ async def list_flex_demand() -> Any:
 
 @mcp.tool(annotations=_MUT, description=(
     "Add a flexible demand resource to the project, or replace the one of the same name (유연 수요 자원 추가, 변경). " + _FLEX +
-    "p_min_mw / p_max_mw: limits in MW of the draw from the grid (shift, serve) or of the reduction (reduce); p_max_mw is needed, as a number or as p_max_series. "
+    "p_min_mw / p_max_mw: limits in MW of the draw from the grid (shift, serve, site) or of the reduction (reduce); p_max_mw is needed, as a number or as p_max_series. "
     "energy_mwh: shift = most energy ahead or behind (needed), serve = energy the work needs (needed), reduce = most reduced (blank = no limit). "
     "per: the energy counts in each day, week, month, year or number of hours such as 36h (production pace, daily quota); for shift what moved is settled at the end of each; blank = the whole run. "
     "start / end: first and last snapshot it may act in, end is the deadline (blank = the whole run). ramp_mw_per_h: largest change of power, both ways. "
-    "cost per MWh: reduce = of a reduced MWh (needed), serve = of a MWh not served by the deadline (blank = all must be served), shift = of a MWh moved (blank = free). "
+    "cost per MWh: reduce = of a reduced MWh (needed), serve = of a MWh not served by the deadline (blank = all must be served), shift = of a MWh moved (blank = free), site = of a MWh drawn there (blank = 0). "
+    "site: load = the load or serve resource it draws for, bus = where it draws, factor = MWh drawn per MWh served (loss, overhead; blank = 1), no energy_mwh or per; "
+    "the sites replace the demand's own bus, so list that bus as a site too if it may draw there. "
     "p_min_series / p_max_series: MW by hour, one number per snapshot in order; [] removes them, omitted keeps them. The run builds the resource by itself, there is no apply step. "
     "Without confirm=true it returns a preview."))
 async def set_flex_demand(
     name: str, kind: str, load: str | None = None, bus: str | None = None, p_min_mw: float | None = None, p_max_mw: float | None = None,
     energy_mwh: float | None = None, per: str | None = None, start: str | None = None, end: str | None = None, ramp_mw_per_h: float | None = None, cost: float | None = None,
-    p_min_series: list[float | None] | None = None, p_max_series: list[float | None] | None = None, confirm: bool = False,
+    factor: float | None = None, p_min_series: list[float | None] | None = None, p_max_series: list[float | None] | None = None, confirm: bool = False,
 ) -> Any:
     row = {"name": name, "kind": kind, "load": load, "bus": bus, "p_min_mw": p_min_mw, "p_max_mw": p_max_mw, "energy_mwh": energy_mwh,
-           "per": per, "start": start, "end": end, "ramp_mw_per_h": ramp_mw_per_h, "cost": cost}
+           "per": per, "start": start, "end": end, "ramp_mw_per_h": ramp_mw_per_h, "cost": cost, "factor": factor}
     row = {k: v for k, v in row.items() if v is not None}
     if _needs_confirm(cheap=True) and not confirm:
         return _preview("Add or replace this flexible demand resource.", {

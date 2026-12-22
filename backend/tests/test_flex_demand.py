@@ -254,6 +254,13 @@ def test_set_preview_and_remove_a_resource(session: str) -> None:
     assert [r["name"] for r in shown["components"]["generators"]] == ["load_shedding_elastic_cut"]
     assert shown["components"]["generators"][0]["e_sum_max"] == 40
 
+    site = {"name": "hall", "kind": "site", "load": "L", "bus": "b", "p_max_mw": 250, "factor": 1.25, "cost": 2}
+    assert routes_flex.flex_demand_set(routes_flex.FlexDemandSet(sessionId=session, resource=site))["resources"][1]["factor"] == 1.25
+    link = routes_flex.flex_demand_preview(routes_flex.FlexDemandPreview(sessionId=session))["components"]["links"][0]
+    assert {k: link[k] for k in ("name", "bus0", "bus1", "efficiency", "marginal_cost")} == {
+        "name": "flexsite_hall", "bus0": "b", "bus1": "flexnode_L", "efficiency": 0.8, "marginal_cost": 2.0}
+    routes_flex.flex_demand_remove(routes_flex.FlexDemandRemove(sessionId=session, name="hall"))
+
     with pytest.raises(HTTPException, match="3 hourly values for 4 snapshots"):
         routes_flex.flex_demand_set(routes_flex.FlexDemandSet(sessionId=session, resource=CUT, pMinSeries=[1, 1, 1]))
     with pytest.raises(HTTPException, match="No flexible demand resource is called 'x'"):

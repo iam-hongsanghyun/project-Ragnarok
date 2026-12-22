@@ -35,6 +35,18 @@ _DIM = "flex_t"
 
 
 @dataclass
+class Site:
+    """One place where a demand can draw. Arrays have one entry per snapshot of the run (MW at the grid)."""
+
+    link: str
+    low: np.ndarray
+    high: np.ndarray
+    #: MWh drawn per MWh served.
+    factor: float
+    ramp: np.ndarray | None = None
+
+
+@dataclass
 class Move:
     """A resource as the solve sees it. Arrays have one entry per snapshot of the run; power in MW, energy in MWh."""
 
@@ -44,8 +56,9 @@ class Move:
     high: np.ndarray
     #: Period of each snapshot, -1 outside the window of the resource.
     group: np.ndarray
-    #: Component that holds the power: ``("Link", name)`` or ``("Generator", name)``.
-    power: tuple[str, str]
+    #: Component that holds the power: ``("Link", name)`` or ``("Generator", name)``. ``None``: a load at several sites that does not
+    #: move in time, whose draw lies between ``low`` and ``high`` in each hour by itself.
+    power: tuple[str, str] | None
     store: str = ""
     #: Bounds of the store's level; empty for a resource without a store.
     level_low: np.ndarray = field(default_factory=lambda: np.zeros(0))
@@ -63,6 +76,8 @@ class Move:
     relief: np.ndarray | None = None
     #: Cost per MWh moved (``shift``).
     move_cost: float = 0.0
+    #: Places the power comes from; empty when it comes from the bus. Their limits are part of ``low`` and ``high`` already.
+    sites: list[Site] = field(default_factory=list)
 
 
 def objective_weights(n: pypsa.Network, snapshots: pd.Index) -> np.ndarray:
@@ -135,6 +150,7 @@ def _totals(n: pypsa.Network, move: Move, at: np.ndarray) -> None:
     ASCII: sum_{t in k and W} w*r <= F_W + (E - U - F_W - F_later) * H_W / (H_W + H_later), with U the energy committed before the window,
     F the energy of the lower limit and H the hours in which the resource can act.
     """
+    assert move.power is not None  # a reduction is a generator
     power = _var(n, f"{move.power[0]}-p", move.power[1])
     hours = n.snapshot_weightings["generators"].to_numpy(float)
     done = n.generators_t.p[move.power[1]].to_numpy(float) if move.power[1] in n.generators_t.p.columns else np.zeros(len(hours))
@@ -157,9 +173,10 @@ def _totals(n: pypsa.Network, move: Move, at: np.ndarray) -> None:
 
 def _rest_of_run(n: pypsa.Network, move: Move, last: int) -> None:
     """The copy of the resource after the window (module docstring), as far as the window can influence it: to the end of the period it
-    stops in, or with a rate of change to the end of the run."""
+    stops in, or with a rate of change (of its own or of a site) to the end of the run."""
     total = len(n.snapshots)
-    if move.ramp is None:
+    sites = [s for s in move.sites if s.ramp is not None]
+    if move.ramp is None and not sites:
         if not move.store or move.group[last] < 0 or last + 1 >= total or move.group[last + 1] != move.group[last]:
             return
         end = int(np.flatnonzero(move.group == move.group[last])[-1])
@@ -169,6 +186,12 @@ def _rest_of_run(n: pypsa.Network, move: Move, last: int) -> None:
     s = slice(last, end + 1)
     m, tag = n.model, f"{PREFIX}-later-{move.name}"
 
+    def limited_change(variable: Any, ramp: np.ndarray, name: str) -> None:
+        change, step = 1.0 * variable - previous(variable), xr.DataArray(np.where(np.isfinite(ramp[s]), ramp[s], 0.0), coords=[t])
+        limited = not_first & xr.DataArray(np.isfinite(ramp[s]), coords=[t])
+        m.add_constraints(change <= step, name=f"{name}-up", mask=limited)
+        m.add_constraints(change >= -step, name=f"{name}-down", mask=limited)
+
     def previous(variable: Any) -> Any:
         return variable.to_linexpr().shift({_DIM: 1}).fillna(0)
 
@@ -176,13 +199,21 @@ def _rest_of_run(n: pypsa.Network, move: Move, last: int) -> None:
     not_first = xr.DataArray(np.arange(len(t)) > 0, coords=[t])
     free = np.where(not_first, 0.0, np.inf)
     power = m.add_variables(lower=xr.DataArray(move.low[s] - free, coords=[t]), upper=xr.DataArray(move.high[s] + free, coords=[t]), name=f"{tag}-p")
-    here = _var(n, f"{move.power[0]}-p", move.power[1]).isel(snapshot=-1, drop=True)
-    m.add_constraints(power.isel({_DIM: 0}, drop=True) - here == 0, name=f"{tag}-p_start")
+    if move.power is not None:
+        here = _var(n, f"{move.power[0]}-p", move.power[1]).isel(snapshot=-1, drop=True)
+        m.add_constraints(power.isel({_DIM: 0}, drop=True) - here == 0, name=f"{tag}-p_start")
     if move.ramp is not None:
-        change, step = 1.0 * power - previous(power), xr.DataArray(np.where(np.isfinite(move.ramp[s]), move.ramp[s], 0.0), coords=[t])
-        limited = not_first & xr.DataArray(np.isfinite(move.ramp[s]), coords=[t])
-        m.add_constraints(change <= step, name=f"{tag}-up", mask=limited)
-        m.add_constraints(change >= -step, name=f"{tag}-down", mask=limited)
+        limited_change(power, move.ramp, tag)
+    if sites:  # without a rate of change at a site, `low` and `high` say all there is to say about them
+        served = 0.0 * power
+        for i, site in enumerate(move.sites):
+            draw = m.add_variables(lower=xr.DataArray(site.low[s] - free, coords=[t]), upper=xr.DataArray(site.high[s] + free, coords=[t]), name=f"{tag}-site{i}")
+            now = _var(n, "Link-p", site.link).isel(snapshot=-1, drop=True)
+            m.add_constraints(draw.isel({_DIM: 0}, drop=True) - now == 0, name=f"{tag}-site{i}_start")
+            if site.ramp is not None:
+                limited_change(draw, site.ramp, f"{tag}-site{i}")
+            served = served + draw / site.factor
+        m.add_constraints(served - power == 0, name=f"{tag}-sites", mask=not_first)
     if not move.store:
         return
     level = m.add_variables(lower=xr.DataArray(move.level_low[s] - free, coords=[t]), upper=xr.DataArray(move.level_high[s] + free, coords=[t]), name=f"{tag}-e")

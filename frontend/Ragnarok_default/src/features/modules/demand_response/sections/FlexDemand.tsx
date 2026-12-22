@@ -2,8 +2,8 @@
  * Flexible demand resources: list, add, change, remove and preview.
  *
  * A resource is a row of the project sheet RAGNAROK_FlexDemand (docs/flexible-demand.md): a load whose draw moves in time
- * (shift), a part of a load that may be reduced at a cost (reduce), or work that needs an amount of energy by a deadline
- * (serve). The server checks and stores it (`/api/flex-demand`), and every run builds it; there is no apply step.
+ * (shift), a part of a load that may be reduced at a cost (reduce), work that needs an amount of energy by a deadline
+ * (serve), or a place where one of these may draw (site). The server checks and stores it (`/api/flex-demand`), and every run builds it; there is no apply step.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -19,45 +19,50 @@ export interface FlexDemandProps {
   onSessionReload: () => Promise<void>;
 }
 
-type NumberColumn = 'p_min_mw' | 'p_max_mw' | 'energy_mwh' | 'ramp_mw_per_h' | 'cost';
+type NumberColumn = 'p_min_mw' | 'p_max_mw' | 'energy_mwh' | 'ramp_mw_per_h' | 'cost' | 'factor';
 type TextColumn = 'per' | 'start' | 'end';
-type Draft = { name: string; kind: FlexKind; place: string } & Record<NumberColumn | TextColumn, string>;
+/** `place`: the load, or the bus of `serve`; for a site what it draws for. `site`: the bus of a site. */
+type Draft = { name: string; kind: FlexKind; place: string; site: string } & Record<NumberColumn | TextColumn, string>;
 type Hourly = { text: string; remove: boolean };
 
 const KINDS: { id: FlexKind; label: string; hint: string }[] = [
   { id: 'shift', label: 'Shift', hint: 'The load is served in full; when it draws from the grid can move.' },
   { id: 'reduce', label: 'Reduce', hint: 'A part of the load may be left out at a cost, such as lifts off or slower inference. Several rows on one load make steps.' },
   { id: 'serve', label: 'Serve by a deadline', hint: 'Work at a bus that needs an amount of energy, such as a training job.' },
+  { id: 'site', label: 'Site', hint: 'A place where a load or work may draw, such as one of several data centres. The sites of one demand share it in every hour and replace its own bus. List that bus too if it may draw there.' },
 ];
 
-const FIELDS: { key: NumberColumn; label: string; hint: Record<FlexKind, string> }[] = [
-  { key: 'p_max_mw', label: 'Upper power limit (MW)', hint: { shift: 'Most the load may draw from the grid.', reduce: 'Most that may be reduced at once.', serve: 'Most the work may draw.' } },
-  { key: 'p_min_mw', label: 'Lower power limit (MW)', hint: { shift: 'Least the load draws. Blank = 0.', reduce: 'Reduction that always happens. Blank = 0.', serve: 'Least the work draws in its window. Blank = 0.' } },
-  { key: 'energy_mwh', label: 'Energy (MWh)', hint: { shift: 'Most energy that can be ahead or behind.', reduce: 'Most that is reduced in the run, or in each period. Blank = no limit.', serve: 'Energy the work needs, or needs in each period.' } },
-  { key: 'cost', label: 'Cost (per MWh)', hint: { shift: 'Per MWh moved. Blank = free.', reduce: 'Per MWh reduced.', serve: 'Per MWh not served by the deadline. Blank = all of it must be served.' } },
-  { key: 'ramp_mw_per_h', label: 'Rate of change (MW per hour)', hint: { shift: 'Up and down. Blank = no limit.', reduce: 'Up and down. Blank = no limit.', serve: 'Up and down. Blank = no limit.' } },
+const FIELDS: { key: NumberColumn; label: string; hint: Record<FlexKind, string | null> }[] = [
+  { key: 'p_max_mw', label: 'Upper power limit (MW)', hint: { shift: 'Most the load may draw from the grid.', reduce: 'Most that may be reduced at once.', serve: 'Most the work may draw.', site: 'Most that is drawn here, loss included.' } },
+  { key: 'p_min_mw', label: 'Lower power limit (MW)', hint: { shift: 'Least the load draws. Blank = 0.', reduce: 'Reduction that always happens. Blank = 0.', serve: 'Least the work draws in its window. Blank = 0.', site: 'Least that is drawn here. Blank = 0.' } },
+  { key: 'energy_mwh', label: 'Energy (MWh)', hint: { shift: 'Most energy that can be ahead or behind.', reduce: 'Most that is reduced in the run, or in each period. Blank = no limit.', serve: 'Energy the work needs, or needs in each period.', site: null } },
+  { key: 'cost', label: 'Cost (per MWh)', hint: { shift: 'Per MWh moved. Blank = free.', reduce: 'Per MWh reduced.', serve: 'Per MWh not served by the deadline. Blank = all of it must be served.', site: 'Per MWh drawn here, on top of the price of power. Blank = 0.' } },
+  { key: 'ramp_mw_per_h', label: 'Rate of change (MW per hour)', hint: { shift: 'Up and down. Blank = no limit.', reduce: 'Up and down. Blank = no limit.', serve: 'Up and down. Blank = no limit.', site: 'Up and down. Blank = no limit.' } },
+  { key: 'factor', label: 'Drawn per MWh served', hint: { shift: null, reduce: null, serve: null, site: 'Loss or overhead: 1.2 draws a fifth more than it serves. Blank = 1.' } },
 ];
 
-const EMPTY: Draft = { name: '', kind: 'reduce', place: '', p_min_mw: '', p_max_mw: '', energy_mwh: '', ramp_mw_per_h: '', cost: '', per: '', start: '', end: '' };
+const EMPTY: Draft = { name: '', kind: 'reduce', place: '', site: '', p_min_mw: '', p_max_mw: '', energy_mwh: '', ramp_mw_per_h: '', cost: '', factor: '', per: '', start: '', end: '' };
 const KEEP: Hourly = { text: '', remove: false };
 const shown = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 
 const toDraft = (r: FlexResourceRow): Draft => ({
-  name: r.name, kind: r.kind, place: shown(r.kind === 'serve' ? r.bus : r.load), p_min_mw: shown(r.p_min_mw), p_max_mw: shown(r.p_max_mw),
-  energy_mwh: shown(r.energy_mwh), ramp_mw_per_h: shown(r.ramp_mw_per_h), cost: shown(r.cost), per: shown(r.per), start: shown(r.start), end: shown(r.end),
+  name: r.name, kind: r.kind, place: shown(r.kind === 'serve' ? r.bus : r.load), site: shown(r.kind === 'site' ? r.bus : ''), p_min_mw: shown(r.p_min_mw), p_max_mw: shown(r.p_max_mw),
+  energy_mwh: shown(r.energy_mwh), ramp_mw_per_h: shown(r.ramp_mw_per_h), cost: shown(r.cost), factor: shown(r.factor), per: shown(r.per), start: shown(r.start), end: shown(r.end),
 });
 
-const PER_HINT: Record<FlexKind, string> = {
+const PER_HINT: Record<FlexKind, string | null> = {
   shift: 'What moved is settled at the end of each period. Blank = at the end of the run.',
   reduce: 'The energy above counts for each period. Blank = for the whole run.',
   serve: 'The energy above is needed in each period, as in a factory with a daily output. Blank = once.',
+  site: null,
 };
 
-/** The row the server stores. Blank fields are left out. */
+/** The row the server stores. Blank fields and those the kind does not use are left out. */
 export function toRow(d: Draft): FlexResourceRow {
   const row: FlexResourceRow = { name: d.name.trim(), kind: d.kind, [d.kind === 'serve' ? 'bus' : 'load']: d.place };
-  for (const f of FIELDS) if (d[f.key].trim() !== '') row[f.key] = Number(d[f.key]);
-  for (const k of ['per', 'start', 'end'] as const) if (d[k].trim() !== '') row[k] = d[k].trim();
+  if (d.kind === 'site') row.bus = d.site;
+  for (const f of FIELDS) if (f.hint[d.kind] !== null && d[f.key].trim() !== '') row[f.key] = Number(d[f.key]);
+  for (const k of ['per', 'start', 'end'] as const) if ((k !== 'per' || PER_HINT[d.kind] !== null) && d[k].trim() !== '') row[k] = d[k].trim();
   return row;
 }
 
@@ -111,7 +116,9 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
   const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
 
   const stored = list?.resources.find((r) => r.name === editing);
-  const places = (draft?.kind === 'serve' ? list?.buses : list?.loads) ?? [];
+  const buses = list?.buses ?? [];
+  const work = (list?.resources ?? []).filter((r) => r.kind === 'serve').map((r) => r.name);
+  const places = draft?.kind === 'serve' ? buses : draft?.kind === 'site' ? [...(list?.loads ?? []), ...work] : list?.loads ?? [];
 
   return (
     <div className="flex-demand" data-tour="flex-demand">
@@ -120,20 +127,20 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
         <h3>Flexible demand resources</h3>
         <p>
           Demand that responds with its own limits: a load that moves in time, a part that can be left out at a cost, or work that has to be
-          done by a deadline. Resources are kept in the project (sheet RAGNAROK_FlexDemand) and every run builds them, so there is nothing to
+          done by a deadline. Each can be spread over several sites. Resources are kept in the project (sheet RAGNAROK_FlexDemand) and every run builds them, so there is nothing to
           apply. They work beside the settings above; one load moves by one of the two.
         </p>
       </header>
       {list && list.resources.length > 0 && (
         <div className="rows-scroll"><table className="sg-table">
-          <thead><tr><th>Name</th><th>Kind</th><th>Load or bus</th><th>Limits (MW)</th><th>Energy (MWh)</th><th>Window</th><th>Rate (MW/h)</th><th>Cost (per MWh)</th><th /></tr></thead>
+          <thead><tr><th>Name</th><th>Kind</th><th>Load or bus</th><th>Limits (MW)</th><th>Energy (MWh)</th><th>Window</th><th>Rate (MW/h)</th><th>Cost (per MWh)</th><th>Drawn per MWh served</th><th /></tr></thead>
           <tbody>
             {list.resources.map((r, i) => (
               <tr key={`${r.name}-${i}`}>
-                <td>{shown(r.name)}</td><td>{shown(r.kind)}</td><td>{shown(r.kind === 'serve' ? r.bus : r.load)}</td>
+                <td>{shown(r.name)}</td><td>{shown(r.kind)}</td><td>{r.kind === 'site' ? `${shown(r.bus)} for ${shown(r.load)}` : shown(r.kind === 'serve' ? r.bus : r.load)}</td>
                 <td>{r.hourlyMin ? 'hourly' : shown(r.p_min_mw ?? 0)} to {r.hourlyMax ? 'hourly' : shown(r.p_max_mw)}</td>
                 <td>{shown(r.energy_mwh)}{r.per ? ` per ${r.per}` : ''}</td><td>{r.start || r.end ? `${shown(r.start) || 'start'} to ${shown(r.end) || 'end'}` : ''}</td>
-                <td>{shown(r.ramp_mw_per_h)}</td><td>{shown(r.cost)}</td>
+                <td>{shown(r.ramp_mw_per_h)}</td><td>{shown(r.cost)}</td><td>{shown(r.factor)}</td>
                 <td>
                   <button type="button" className="tb-btn" disabled={busy} onClick={() => open(toDraft(r), r.name)}>Change</button>
                   <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => void write(() => removeFlexDemand(r.name))}>Remove</button>
@@ -160,32 +167,41 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
             <label className="sg-setting-label">Kind</label>
             <select className="sg-select" aria-label="Kind" value={draft.kind} onChange={(e) => {
               const kind = e.target.value as FlexKind;
-              set({ kind, place: (kind === 'serve') === (draft.kind === 'serve') ? draft.place : '' });
+              set({ kind, place: (kind === 'serve') === (draft.kind === 'serve') && !(draft.kind === 'site' && work.includes(draft.place)) ? draft.place : '' });
             }}>
               {KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
             </select>
             <p className="sg-setting-hint">{KINDS.find((k) => k.id === draft.kind)?.hint}</p>
           </div>
           <div className="sg-setting-row">
-            <label className="sg-setting-label">{draft.kind === 'serve' ? 'Bus' : 'Load'}</label>
+            <label className="sg-setting-label">{draft.kind === 'serve' ? 'Bus' : draft.kind === 'site' ? 'Draws for' : 'Load'}</label>
             <select className="sg-select" aria-label="Load or bus" value={draft.place} onChange={(e) => set({ place: e.target.value })}>
               {!places.includes(draft.place) && <option value={draft.place}>{draft.place || 'Pick one'}</option>}
               {places.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </div>
-          {FIELDS.map((f) => (
+          {draft.kind === 'site' && (
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Bus of the site</label>
+              <select className="sg-select" aria-label="Bus of the site" value={draft.site} onChange={(e) => set({ site: e.target.value })}>
+                {!buses.includes(draft.site) && <option value={draft.site}>{draft.site || 'Pick one'}</option>}
+                {buses.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </div>
+          )}
+          {FIELDS.filter((f) => f.hint[draft.kind] !== null).map((f) => (
             <div className="sg-setting-row" key={f.key}>
               <label className="sg-setting-label">{f.label}</label>
               <input type="number" min={0} step="any" className="sg-num-input" aria-label={f.label} value={draft[f.key]} onChange={(e) => set({ [f.key]: e.target.value })} />
               <p className="sg-setting-hint">{f.hint[draft.kind]}</p>
             </div>
           ))}
-          <div className="sg-setting-row">
+          {PER_HINT[draft.kind] !== null && <div className="sg-setting-row">
             <label className="sg-setting-label">Energy counts per</label>
             <input className="sg-text-input" aria-label="Energy counts per" list="flex-demand-periods" placeholder="whole run" value={draft.per} onChange={(e) => set({ per: e.target.value })} />
             <datalist id="flex-demand-periods">{['day', 'week', 'month', 'year', '12h'].map((p) => <option key={p} value={p} />)}</datalist>
             <p className="sg-setting-hint">day, week, month, year, or a number of hours such as 36h. {PER_HINT[draft.kind]}</p>
-          </div>
+          </div>}
           {(['start', 'end'] as const).map((k) => (
             <div className="sg-setting-row" key={k}>
               <label className="sg-setting-label">{k === 'start' ? 'First snapshot' : 'Last snapshot (deadline)'}</label>
@@ -204,7 +220,7 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
             </div>
           ))}
           <div className="forge-actions">
-            <button type="button" className="run-button" disabled={busy || !draft.name.trim() || !draft.place} onClick={() => void save()}>Save resource</button>
+            <button type="button" className="run-button" disabled={busy || !draft.name.trim() || !draft.place || (draft.kind === 'site' && !draft.site)} onClick={() => void save()}>Save resource</button>
             <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => setDraft(null)}>Cancel</button>
           </div>
         </div>

@@ -197,6 +197,17 @@ def test_investment_periods_keep_their_own_totals() -> None:
     assert [p["energyMWh"] for p in _resource(got, "cut")["periods"]] == [40, 40]
 
 
+def test_sampled_days_keep_the_daily_totals() -> None:
+    """One day of two is solved. In it the work needs its 120 MWh and the reduction may use its 60 MWh; both stand for two days in the totals."""
+    pace = {"name": "plant", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 120, "per": "day"}
+    cut = {**CUT, "energy_mwh": 60, "per": "day", "cost": 5}
+    m = _days([10, 20, 30, 40] * 2, pace, cut)
+    got = _run(m, samplingConfig={"enabled": True, "mode": "gap", "blockSize": 4, "gapSnapshots": 4})
+    assert _series(got, "links-p0", "flexlink_plant") == [20, 0, 0, 0]
+    assert _series(got, "generators-p", "load_shedding_elastic_cut") == [0, 0, 0, 10]
+    assert _resource(got, "plant")["energyMWh"] == 240 and _resource(got, "cut")["energyMWh"] == 120
+
+
 @pytest.mark.parametrize(("row", "reason"), [
     ({**JOB, "start": None, "end": None, "p_min_mw": 0, "per": "day", "energy_mwh": 800}, "can draw 80 MWh in the day from 2030-01-01 00:00:00, but it needs 133.333"),
     ({**CUT, "per": "day", "p_min_mw": 20, "energy_mwh": 100}, "reduces 80 MWh in the day from"),

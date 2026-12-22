@@ -25,12 +25,12 @@ SHEET = "RAGNAROK_FlexDemand"
 SHEET_MIN = "RAGNAROK_FlexDemandMin"
 SHEET_MAX = "RAGNAROK_FlexDemandMax"
 
-SHIFT, REDUCE, SERVE = "shift", "reduce", "serve"
-KINDS = (SHIFT, REDUCE, SERVE)
+SHIFT, REDUCE, SERVE, SITE = "shift", "reduce", "serve", "site"
+KINDS = (SHIFT, REDUCE, SERVE, SITE)
 
 TEXT_COLUMNS = ("name", "kind", "load", "bus", "per", "start", "end")
-NUMBER_COLUMNS = ("p_min_mw", "p_max_mw", "energy_mwh", "ramp_mw_per_h", "cost")
-COLUMNS = ("name", "kind", "load", "bus", "p_min_mw", "p_max_mw", "energy_mwh", "per", "start", "end", "ramp_mw_per_h", "cost")
+NUMBER_COLUMNS = ("p_min_mw", "p_max_mw", "energy_mwh", "ramp_mw_per_h", "cost", "factor")
+COLUMNS = ("name", "kind", "load", "bus", "p_min_mw", "p_max_mw", "energy_mwh", "per", "start", "end", "ramp_mw_per_h", "cost", "factor")
 
 #: Periods of the calendar that ``per`` can name; any other length is given in hours, as ``36h``.
 CALENDAR = ("day", "week", "month", "year")
@@ -58,13 +58,14 @@ class FlexResource:
     end: str = ""
     ramp_mw_per_h: float | None = None
     cost: float | None = None
+    factor: float | None = None
     p_min_by_hour: HourValues = field(default_factory=dict, compare=False)
     p_max_by_hour: HourValues = field(default_factory=dict, compare=False)
 
     @property
     def place(self) -> str:
         """The load or bus it belongs to."""
-        return self.bus if self.kind == SERVE else self.load
+        return self.bus if self.kind in (SERVE, SITE) else self.load
 
 
 def blank(value: Any) -> bool:
@@ -137,9 +138,11 @@ def check(r: FlexResource) -> None:
     if r.kind not in KINDS:
         raise ValueError(f"{who}: kind {r.kind!r} is not one of {', '.join(KINDS)}.")
     needed, other = ("bus", "load") if r.kind == SERVE else ("load", "bus")
+    if r.kind == SITE and not (r.load and r.bus):
+        raise ValueError(f"{who}: a site needs the column load (the load or the serve resource it draws for) and the column bus (where it draws).")
     if not getattr(r, needed):
         raise ValueError(f"{who}: a {r.kind} resource needs the column {needed}.")
-    if getattr(r, other):
+    if r.kind != SITE and getattr(r, other):
         raise ValueError(f"{who}: a {r.kind} resource belongs to a {needed}; clear the column {other} ({getattr(r, other)!r}).")
     for column in NUMBER_COLUMNS:
         value = getattr(r, column)
@@ -152,7 +155,13 @@ def check(r: FlexResource) -> None:
         raise ValueError(f"{who}: the upper power limit p_max_mw is needed, as a number or as a column of {SHEET_MAX}.")
     if r.p_min_mw is not None and r.p_max_mw is not None and not r.p_min_by_hour and not r.p_max_by_hour and r.p_min_mw > r.p_max_mw:
         raise ValueError(f"{who}: the lower limit ({r.p_min_mw:g} MW) is above the upper limit ({r.p_max_mw:g} MW).")
-    if r.kind != REDUCE and not r.energy_mwh:
+    if r.kind == SITE and (r.energy_mwh is not None or r.per):
+        raise ValueError(f"{who}: energy_mwh and per belong to the demand and not to a site. Put them in the shift, reduce or serve row of {r.load!r}.")
+    if r.kind != SITE and r.factor is not None:
+        raise ValueError(f"{who}: factor belongs to a site (MWh drawn there per MWh served); clear it for a {r.kind} resource.")
+    if r.factor == 0:
+        raise ValueError(f"{who}: factor is 0. It is the MWh drawn per MWh served: 1 without loss, 1.2 for a fifth more.")
+    if r.kind in (SHIFT, SERVE) and not r.energy_mwh:
         meaning = "how much energy can be ahead or behind" if r.kind == SHIFT else "how much energy the work needs"
         raise ValueError(f"{who}: energy_mwh above 0 is needed ({meaning}).")
     if r.kind == REDUCE and r.cost is None:
@@ -219,9 +228,19 @@ def read(model: Model | None) -> list[FlexResource]:
 
 
 def check_places(resources: Iterable[FlexResource], loads: Iterable[str], buses: Iterable[str]) -> None:
-    """Every resource names a load or bus that exists. Raises ``ValueError``."""
+    """Every resource names a load or bus that exists, and a site a load or ``serve`` resource. Raises ``ValueError``."""
+    resources = list(resources)
     known = {"load": set(map(str, loads)), "bus": set(map(str, buses))}
+    work = {r.name for r in resources if r.kind == SERVE}
     for r in resources:
+        if r.kind == SITE:
+            if r.load in known["load"] and r.load in work:
+                raise ValueError(f"Flexible demand {r.name!r}: {r.load!r} is a load and also a serve resource, so the site cannot tell which it draws for. Rename the resource.")
+            if r.load not in known["load"] | work:
+                raise ValueError(f"Flexible demand {r.name!r}: {r.load!r} is neither a load of the model nor a serve resource.")
+            if r.bus not in known["bus"]:
+                raise ValueError(f"Flexible demand {r.name!r}: the bus {r.bus!r} is not in the model.")
+            continue
         what = "bus" if r.kind == SERVE else "load"
         if r.place not in known[what]:
             raise ValueError(f"Flexible demand {r.name!r}: the {what} {r.place!r} is not in the model.")

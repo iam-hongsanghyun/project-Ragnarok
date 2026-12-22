@@ -6,7 +6,7 @@
 import React from 'react';
 import type { FlexDemandResult } from 'lib/types';
 
-const DONE = { shift: 'moved', reduce: 'reduced', serve: 'served' } as const;
+const DONE = { shift: 'moved', reduce: 'reduced', serve: 'served', site: 'drawn' } as const;
 const number = (v: number | null) => (v === null ? '' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
 
 type Resource = FlexDemandResult['resources'][number];
@@ -33,7 +33,8 @@ export function FlexDemandCard({ data, currencySymbol }: { data: FlexDemandResul
           <tbody>
             {data.resources.map((r) => (
               <tr key={r.name}>
-                <td>{r.name}</td><td>{r.place}</td><td className="num">{number(r.energyMWh)} {DONE[r.kind]}</td><td className="num">{perPeriod(r)}</td><td className="num">{number(r.unservedMWh)}</td>
+                <td>{r.name}</td><td>{r.serves ? `${r.place} for ${r.serves}` : r.place}</td>
+                <td className="num">{number(r.energyMWh)} {DONE[r.kind]}{r.servedMWh !== undefined && r.servedMWh !== r.energyMWh ? `, ${number(r.servedMWh)} served` : ''}</td><td className="num">{perPeriod(r)}</td><td className="num">{number(r.unservedMWh)}</td>
                 <td className="num">{number(r.peakMW)}</td><td className="num">{number(r.cost)}</td>
               </tr>
             ))}
@@ -41,8 +42,8 @@ export function FlexDemandCard({ data, currencySymbol }: { data: FlexDemandResul
         </table>
       </div>
       <p className="econ-note">
-        Highest power is the draw from the grid, and for a reduction the reduction itself. Cost is the price of energy that was moved, reduced or not
-        served by the deadline; the energy that is drawn is paid at the bus like any demand.
+        Highest power is the draw from the grid, and for a reduction the reduction itself. Cost is the price of energy that was moved, reduced, not
+        served by the deadline, or drawn at a site; the energy that is drawn is paid at the bus like any demand.
       </p>
     </div>
   );

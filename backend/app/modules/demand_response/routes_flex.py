@@ -119,7 +119,7 @@ def preview_components(model: dict[str, Any], pathway: dict[str, Any] | None = N
     flex_network.apply(net, resources, notes)
     built = [{k: v for k, v in b.items() if k != "group"} for b in net.meta.get(flex_network.META_KEY) or []]
     columns = {
-        "buses": ("carrier",), "links": ("bus0", "bus1", "p_nom", "ramp_limit_up"), "stores": ("bus", "e_nom", "e_cyclic"),
+        "buses": ("carrier",), "links": ("bus0", "bus1", "p_nom", "efficiency", "marginal_cost", "ramp_limit_up"), "stores": ("bus", "e_nom", "e_cyclic"),
         "generators": ("bus", "p_nom", "marginal_cost", "e_sum_max", "ramp_limit_up"),
     }
     components: dict[str, list[dict[str, Any]]] = {}
