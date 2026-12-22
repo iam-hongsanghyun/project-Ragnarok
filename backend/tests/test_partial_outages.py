@@ -117,7 +117,7 @@ def test_without_a_partial_rate_every_number_is_the_one_of_before(off: dict[str,
     model["generators"][0] |= off
     system = adequacy_loop.System(model, WINDOW, _settings())
     np.testing.assert_allclose([*system.lole(), _eue(system)], [2459.939, 16.038144656698073, 108849.13200000001], rtol=1e-12)
-    unserved, _, _ = ranking.measure(model, WINDOW, _settings(), 4)
+    unserved, *_ = ranking.measure(model, WINDOW, _settings(), 4)
     np.testing.assert_allclose(unserved, [118785.6, 90403.2, 110200.8, 94432.8], rtol=1e-12)
 
 

@@ -80,6 +80,9 @@ class Settings:
 
     For PASA: ``pasa_reserve`` (``off`` or ``on``), whether the operating reserve is kept free when it measures and places.
 
+    ``pasa_network`` (``off``, ``column`` or ``auto``), whether it counts the transmission limits between regions: the values of
+    ``pasa_region_column`` of the sheet buses, or ``pasa_regions`` regions made from the network.
+
     For forced outages: ``outages`` (``off``, ``average`` or ``samples``), ``outage_samples`` ST runs with outages drawn from
     ``outage_seed``, ``outage_pick``, which samples those are (``first``, or chosen by PASA's ranking: ``middle`` or ``groups``),
     ``default_outage_rate`` (share of time) and ``default_repair_hours`` (h) of a unit that states none, and
@@ -115,6 +118,9 @@ class Settings:
     place_method: str = "rule"
     place_seconds: float = 60.0
     pasa_reserve: str = "off"
+    pasa_network: str = "off"
+    pasa_region_column: str = ""
+    pasa_regions: float = 5.0
     outages: str = "off"
     outage_samples: float = 10.0
     outage_pick: str = "first"

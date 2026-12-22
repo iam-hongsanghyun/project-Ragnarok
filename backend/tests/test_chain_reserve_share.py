@@ -158,7 +158,7 @@ def test_generation_freed_by_storage_charges_other_storage() -> None:
 def test_the_ranking_counts_what_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
     given = _states()[-1:] + _states()[:1]
     monkeypatch.setattr(outages, "shares_out", lambda *_, sample, **__: given[sample - 1])
-    unserved, margin, reserve = ranking.measure(_model(), _asks("fixed", requirementMw=30), _set(), 2)
+    unserved, margin, reserve, _ = ranking.measure(_model(), _asks("fixed", requirementMw=30), _set(), 2)
     assert unserved == pytest.approx([70 * 8760, 0]) and margin == pytest.approx([-70, 70])
     assert reserve == {"counted": True, "peakMw": 30.0, "note": "PASA kept the operating reserve free, up to 30 MW."}
 

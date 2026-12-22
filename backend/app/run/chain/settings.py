@@ -31,8 +31,9 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "loop": LT builds until PASA measures the target; "periods": what an investment period hands to the next
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "network": regions of PASA; "loop": LT builds until PASA measures the target; "periods": what an investment period hands to the next
     whole: bool = False  # only whole numbers
+    text: bool = False  # any text
 
 
 SPECS: tuple[Spec, ...] = (
@@ -104,6 +105,17 @@ SPECS: tuple[Spec, ...] = (
          "hold; its largest unit counts with its rating also while it is out. Does nothing when the run holds no reserve.",
          "On is stricter: LOLE rises, and LT builds more to reach the same target.",
          choices=("off", "on"), group="pasa"),
+    Spec("pasaNetwork", "pasa_network", "", "Transmission limits in PASA",
+         "off: power can go anywhere, as on one bus. column: the buses form regions by a column of the sheet buses. auto: PASA makes the regions, so that the weakest ties "
+         "lie between them. With regions, LOLE, unserved energy and the ranking of outage samples count what the lines, transformers and links between them can carry; power inside "
+         "a region is not limited. Voltage angles and losses of the sender are left out, so the shortfall is a lower estimate. The placement of maintenance does not use it.",
+         "On is stricter: LOLE stays the same or rises.",
+         choices=("off", "column", "auto"), group="network"),
+    Spec("pasaRegionColumn", "pasa_region_column", "column of buses", "Column that names the region",
+         "Used with column: one region for each value, such as a province or a price zone.", group="network", text=True),
+    Spec("pasaRegions", "pasa_regions", "regions", "Number of regions",
+         "Used with auto. Buses are joined, the strongest tie first, until this many regions are left. n regions have 2^n - 1 cuts, and each is worked out for every sample and "
+         "snapshot: one more region doubles the time.", low=1.0, group="network", whole=True),
     Spec("outages", "outages", "", "Forced outages in Run chain",
          "off: no unit ever fails. average: every unit is smaller by its outage rate, all the time. samples: units fail at drawn times, and ST is "
          "solved once for each sample; LT and MT use the average, since they must not know when a unit fails. Dispatchable generators fail, and "
@@ -114,7 +126,7 @@ SPECS: tuple[Spec, ...] = (
          "One sample is an example, not an average.", low=1.0, group="outages", whole=True),
     Spec("outagePick", "outage_pick", "", "Which outage samples ST solves",
          "first: the first ones drawn. middle, groups: PASA draws more of them (loleSamples), ranks them by unserved energy and then by the smallest "
-         "reserve margin, with the system as one bus, and cuts the ranking into as many equal groups as ST has runs. middle: the sample in the middle "
+         "reserve margin, with the system as one bus or as regions (pasaNetwork), and cuts the ranking into as many equal groups as ST has runs. middle: the sample in the middle "
          "of each group; with one run, the middle of the ranking. groups: one at random from each group, which keeps the mean fair.",
          choices=("first", "middle", "groups"), group="outages"),
     Spec("outageSeed", "outage_seed", "", "Random seed of the outages",
@@ -177,6 +189,10 @@ def clean(values: Any) -> dict[str, Any]:
                 raise HTTPException(status_code=400, detail=f"Chain setting {key}: {raw!r} is not one of {', '.join(spec.choices)}.")
             out[key] = text
             continue
+        if spec.text:
+            if str(raw).strip():
+                out[key] = str(raw).strip()
+            continue
         try:
             value = math.nan if isinstance(raw, bool) else float(raw)
         except (TypeError, ValueError):
@@ -238,8 +254,8 @@ def row(s: Spec, values: dict[str, Any]) -> dict[str, Any]:
     start = getattr(Settings(), s.field, None) if s.key in BY_KEY else None
     return {
         "key": s.key, "label": s.label, "value": values.get(s.key, start), "startingValue": start, "isSet": s.key in values,
-        "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices), "group": s.group, "whole": s.whole,
-        "min": None if s.choices else s.low, "below": None if s.choices or math.isinf(s.high) else s.high,
+        "unit": s.unit, "meaning": s.meaning, "effect": s.effect, "choices": list(s.choices), "group": s.group, "whole": s.whole, "text": s.text,
+        "min": None if s.choices or s.text else s.low, "below": None if s.choices or s.text or math.isinf(s.high) else s.high,
     }
 
 

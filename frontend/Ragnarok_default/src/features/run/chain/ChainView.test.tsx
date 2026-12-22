@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import * as api from 'features/run/chain/api';
 import { APP_STATE_LIVE_EVENT } from 'features/core/settings/logic/appState';
 import { ChainView } from './ChainView';
+import { NetworkResult } from './PasaRegions';
 import type { QueueJob } from 'lib/types';
 import { button, click, mount, setValue, type Mounted } from 'shared/testing/dom';
 
@@ -14,7 +15,7 @@ jest.mock('features/run/chain/api', () => {
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('features/run/chain/api'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
     buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
-    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), setPartialOutages: j.fn(), applyCapacities: j.fn() };
+    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), setPartialOutages: j.fn(), getPasaRegions: j.fn(), applyCapacities: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -641,6 +642,48 @@ describe('partial outages', () => {
     await click(button(root, 'Save partial outages'));
     expect(mocked.setPartialOutages).toHaveBeenCalledWith([{ ...row, partial_outage_capacity_pu: '0.6' }]);
     expect(calls).toEqual(['sync', 'refresh']);
+  });
+});
+
+describe('transmission limits in PASA', () => {
+  const regions: api.PasaRegions = {
+    method: 'column', column: 'zone', cuts: 3, note: '2 regions, 3 cut(s).',
+    regions: [{ name: 'north', buses: ['n1', 'n2'], peakLoadMw: 50, capacityMw: 150, storageMw: 0 }, { name: 'south', buses: ['s1'], peakLoadMw: 100, capacityMw: 60, storageMw: 5 }],
+    ties: [{ from: 'north', to: 'south', mw: 80, backMw: 30, assets: ['tie'] }],
+  };
+  const network: api.PasaNetwork = {
+    ...regions, regions: regions.regions.map((r, i) => ({ ...r, lole: i * 876, unservedMwh: i * 17520 })), oneBusLole: 0.25,
+    binding: [{ regions: ['south'], all: false, lole: 876, unservedMwh: 17520, importMw: 80, assets: ['tie'] }, { regions: ['north', 'south'], all: true, lole: 1, unservedMwh: 2, importMw: null, assets: [] }],
+  };
+  const specs: api.ChainSetting[] = [
+    { ...method, key: 'pasaNetwork', label: 'Limits', value: 'off', startingValue: 'off', choices: ['off', 'column', 'auto'], group: 'network' },
+    { ...method, key: 'pasaRegionColumn', label: 'Region column', value: '', startingValue: '', choices: [], text: true, group: 'network' },
+    { ...band, key: 'pasaRegions', label: 'Number of regions', value: 5, startingValue: 5, effect: '', min: 1, below: null, whole: true, group: 'network' },
+  ];
+
+  it('shows the setting that counts, keeps it in the project and reads the regions with it', async () => {
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, ...specs] }));
+    mocked.getPasaRegions.mockResolvedValue(regions);
+    const root = await show();
+    expect([field(root, 'Region column'), field(root, 'Number of regions')]).toEqual([null, null]);
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Limits"]'), 'auto');
+    expect([field(root, 'Region column'), !!field(root, 'Number of regions')]).toEqual([null, true]);
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Limits"]'), 'column');
+    await enter(field(root, 'Region column'), 'zone');
+    expect(stored()).toEqual({ pasaNetwork: 'column', pasaRegionColumn: 'zone' });
+    calls.length = 0;
+    await click(button(root, 'Show regions'));
+    expect(calls).toEqual(['sync']);
+    expect(mocked.getPasaRegions).toHaveBeenLastCalledWith({ pasaNetwork: 'column', pasaRegionColumn: 'zone' });
+    for (const text of ['2 regions, 3 cut(s).', 'n1, n2', 'north to south']) expect(root.textContent).toContain(text);
+    mocked.getPasaRegions.mockRejectedValue(new Error('no values in a column'));
+    await click(button(root, 'Show regions'));
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('no values in a column');
+  });
+
+  it('shows the unserved load of each region and what limits supply', async () => {
+    const root = (mounted = await mount(<NetworkResult network={network} period={2040} />)).container;
+    for (const text of ['2040: 2 regions, 3 cut(s).', 'LOLE would be 0.25 h per year', '17,520', '876', 'The whole system: no tie limits']) expect(root.textContent).toContain(text);
   });
 });
 

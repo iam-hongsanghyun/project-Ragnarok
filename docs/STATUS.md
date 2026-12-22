@@ -106,7 +106,7 @@ R3에서 남은 문제. G4(예비력 여러 상품)가 이 위에 만들어지�
 | 5 | G5 | 실행 중 MT 계획 갱신 (완료: 체인 설정 `mtUpdate` = `off`(시작값)·`every`·`deviation`·`both`. Chain 탭과 MCP `set_chain_settings`로 입력, 갱신 시각과 이유는 `chainUpdates`. 모델 S 측정값은 6절. 식은 [ALGORITHM.md](ALGORITHM.md#plans-made-again-during-a-rolling-run)) | 중간 |
 | 6 | G10 | 경매 클리어링 엔진 (블록 호가, 구역, 정산) | 중간~큼 |
 | 7 | G6 | 하루 전 / 실시간 실행 | 큼 |
-| 8 | G7 | PASA의 송전 제약 | 중간~큼 |
+| 8 | G7 | PASA의 송전 제약 (완료): 체인 설정 `pasaNetwork`(시작값 `off`, `column`은 모선 열, `auto`는 자동), `pasaRegionColumn`, `pasaRegions`. LOLE, 공급 부족량, 모자란 확정 용량, 용량 가치, 고장 표본 순위가 지역 사이 용량을 셈. 결과에 지역별 부족량과 걸린 절단. Chain 탭의 Transmission limits in PASA와 MCP `get_pasa_regions`. 정비 배치는 한 모선 그대로. 식은 [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa) | 중간~큼 |
 | 9 | G8 | 물 가치 (1단계 시나리오 평균, 2단계 SDDP) | 중간, 큼 |
 | 필요할 때 | G9 | 복합화력 운전 구성 전환 | 중간 |
 

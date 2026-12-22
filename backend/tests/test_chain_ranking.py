@@ -40,11 +40,11 @@ def test_the_ranking_of_a_case_by_hand(monkeypatch: pytest.MonkeyPatch) -> None:
     """MWh short: none out 0; a out 1 h: 20; c out 1 h: 40; a out 2 h: 40. The last two tie, and c out has the smaller margin (-40 < -20)."""
     given = [{}, {A: np.array([0, 1, 0, 0])}, {A: np.array([0, 1, 1, 0])}, {C: np.array([0, 0, 1, 0])}, {}]
     monkeypatch.setattr(outages, "shares_out", lambda *_, sample, **__: given[sample - 1])
-    unserved, margin, _ = ranking.measure(_model(), {}, _settings(), 5)
+    unserved, margin, *_ = ranking.measure(_model(), {}, _settings(), 5)
     assert unserved == pytest.approx(np.array([0, 20, 40, 40, 0]) * 8760 / 4)
     assert margin == pytest.approx([40, -20, -20, -40, 40])
     assert list(ranking.order(unserved, margin) + 1) == [4, 3, 2, 1, 5]  # equal samples in the order of their numbers
-    one, ranked, _ = ranking.choose(_model(), {}, _settings(outagePick="middle", outageSamples=1, loleSamples=5))
+    one, ranked, *_ = ranking.choose(_model(), {}, _settings(outagePick="middle", outageSamples=1, loleSamples=5))
     assert ranked == 5 and one == [{"sample": 2, "rank": 3, "unservedMwh": pytest.approx(20 * 8760 / 4), "marginMw": pytest.approx(-20)}]
 
 
@@ -52,7 +52,7 @@ def test_storage_fills_the_shortfall_but_not_the_margin(monkeypatch: pytest.Monk
     given = [{A: np.array([0, 0, 1, 0])}, {C: np.array([0, 0, 1, 0])}]
     monkeypatch.setattr(outages, "shares_out", lambda *_, sample, **__: given[sample - 1])
     battery = {"name": "s", "bus": "b", "carrier": "battery", "p_nom": 50.0, "max_hours": 4.0, "state_of_charge_initial": 200.0}
-    unserved, margin, _ = ranking.measure(_model(storage_units=[battery]), {}, _settings(), 2)
+    unserved, margin, *_ = ranking.measure(_model(storage_units=[battery]), {}, _settings(), 2)
     assert list(unserved) == [0, 0] and margin == pytest.approx([-20, -40])
     assert list(ranking.order(unserved, margin)) == [1, 0]
 
@@ -70,12 +70,12 @@ def test_the_places_of_each_rule() -> None:
 
 def test_first_is_the_first_samples_without_a_ranking(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ranking, "measure", lambda *_: pytest.fail("ranked"))
-    picked, ranked, _ = ranking.choose(_model(), {}, _settings(outageSamples=3, loleSamples=1))
+    picked, ranked, *_ = ranking.choose(_model(), {}, _settings(outageSamples=3, loleSamples=1))
     assert [p["sample"] for p in picked] == [1, 2, 3] and ranked == 0 and {p["rank"] for p in picked} == {None}
 
 
 def test_groups_stay_equal_and_too_few_samples_are_refused() -> None:
-    picked, ranked, _ = ranking.choose(_model(50), {}, _settings(outagePick="groups", outageSamples=3, loleSamples=11))
+    picked, ranked, *_ = ranking.choose(_model(50), {}, _settings(outagePick="groups", outageSamples=3, loleSamples=11))
     assert ranked == 9 and len({p["sample"] for p in picked}) == 3 and max(p["sample"] for p in picked) <= 9
     with pytest.raises(HTTPException, match="Raise loleSamples"):
         ranking.check(_settings(outagePick="middle", outageSamples=3, loleSamples=2))

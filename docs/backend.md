@@ -646,6 +646,10 @@ units of the sheet. `backend/app/run/chain/maintenance.py` makes the dates (`POS
 **Partial outages.** `backend/app/studies/adequacy/partial_outages.py` checks the columns `partial_outage_*` before every run and serves `GET` / `POST
 /api/chain/partial-outages`; `outage_rates.py` reads them for every sampler.
 
+**Regions of PASA.** `backend/app/run/chain/pasa_network.py` puts the buses into regions and reads what the lines, transformers and links between them carry
+(`POST /api/chain/pasa-regions` shows them); `backend/app/studies/adequacy/region_cuts.py` works out every cut, with storage and the operating reserve.
+Equations: [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa).
+
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
 
 A use-case surface over the core model; no separate engine. Code: `backend/app/model/p2x/`

@@ -9,7 +9,7 @@ import {
   type SettingValue, type StageSetting,
 } from 'features/run/chain/api';
 import { addStage, changeKind, moveStage, possibleLinks, sameLink, withLink, withoutStages, withSetting } from './composition';
-import { NumberField } from './fields';
+import { NumberField, TextField } from './fields';
 
 /** The backend's check of the chain on the screen, again after every change. */
 export function useChainCheck(definition: ChainDefinition): { seen: ChainSeen | null; failed: string | null } {
@@ -49,7 +49,9 @@ function StageField({ stage, spec, stated, onChange }: {
             {spec.choices.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         )
-        : <NumberField label={label} value={own} bounds={spec} placeholder={fallback} onCommit={onChange} />}
+        : spec.text
+          ? <TextField label={label} value={own} placeholder={fallback} onCommit={onChange} />
+          : <NumberField label={label} value={own} bounds={spec} placeholder={fallback} onCommit={onChange} />}
     </label>
   );
 }

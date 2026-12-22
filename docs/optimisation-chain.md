@@ -343,7 +343,8 @@ ASCII: `LOLE = 8760/H * sum_t w[t] * share of samples with G < L; dR = smallest 
 
 `compute_adequacy` gives LOLE. `_elcc_for_carrier` already searches for a firm MW amount by bisection, and the same
 search gives $\Delta R$. Storage goes through `storage_dispatch`, reservoir inflow and spill included. PASA sees the system as **one bus**, as the adequacy
-module does today, so it cannot see a shortfall behind a line. ST can. With `pasaReserve` on, $G_{n,t}$ is what is left after the operating reserve (1.10).
+module does today, so it cannot see a shortfall behind a line. ST can. The setting `pasaNetwork` puts the buses into regions and counts what can pass between them
+([ALGORITHM.md](./ALGORITHM.md#transmission-limits-in-pasa)). With `pasaReserve` on, $G_{n,t}$ is what is left after the operating reserve (1.10).
 
 ### 1.9 Forced outages in the dispatch
 
@@ -379,7 +380,7 @@ because each one is a full ST run.
 | **1** (standard) | the sample in the middle of the ranking | One realistic year for dispatch and prices. **An example, not an average** |
 | **10** (detailed) | the ranking cut into 10 equal groups, one drawn at random from each | Averages and a range |
 
-Samples are ranked by unserved energy in PASA's one-bus test, and then by the smallest reserve margin. Because the
+Samples are ranked by unserved energy in PASA's one-bus test (with `pasaNetwork`, the test on regions), and then by the smallest reserve margin. Because the
 groups are equal, the plain mean over the $K$ runs is a fair estimate of the mean over all years:
 
 $$ \bar X = \frac1K \sum_{k=1}^{K} X_k, \qquad SE \approx \frac{s_X}{\sqrt K} $$
@@ -783,6 +784,8 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `largeUnitWarnPct` | Single unit that triggers a warning | module | % of peak load | 10 | built (module) |
 | `zeroRunHours` | Run of zeros in `p_max_pu` that is read as maintenance | `adequacy` stage; each unit with `maintenance_source` | h | 24 | c |
 | `pasaReserve` | Keep the operating reserve free in LOLE, ranking and maintenance: `off` or `on` | module; `adequacy` stage | - | `off` | built (module) |
+| `pasaNetwork` | Transmission limits in LOLE and ranking: `off`, `column` (regions from a column of `buses`) or `auto` | module; `adequacy` stage | - | `off` | built (module) |
+| `pasaRegionColumn`, `pasaRegions` | The column; the number of regions for `auto`. $n$ regions have $2^n-1$ cuts | module; `adequacy` stage | -, number | blank, 5 | built (module) |
 | `minGapDays` | Least time between two outages of one unit | `adequacy` stage; `gap` rows of `RAGNAROK_MaintenanceRules` | days | 0 (no limit) | c |
 | `unitsOutPerPlant` | Units of one `plant` out together | `adequacy` stage; `group` rows | number | 1 | c |
 | `crewMaxUnits`, `crewMaxMw` | Units or MW out at the same time | `crew` rows | number, MW | none | c |
@@ -1423,7 +1426,7 @@ change**, not rules.
 | MT runs too cleanly: no starts, no minimum load | ST uses more fuel and CO2 than planned | The band allows it at a price, the yearly limit stays hard. The report shows by how much |
 | Budget used up before December | Shed load at the end of the year | Flag the first window off the path, offer to solve MT again |
 | MT prices jump or are not unique | ST follows a poor price | The path still holds it. This is why D2 is not a pure price |
-| PASA sees one bus | Local shortages missed | ST shows them. A zonal PASA is a later topic |
+| PASA sees one bus | Local shortages missed | `pasaNetwork` counts the limits between regions. Limits inside a region show only in ST |
 | One outage sample taken for the truth | One lucky or bad year drives a decision | The report calls it an example. Averages only with more samples |
 | Ten samples miss the rare bad year | Cost of extreme events too low | LOLE and EUE come from 200 samples. Highest value shown, no P95 claimed |
 | ST knows the outages in its window | Costs slightly too low | Said in the report. Shorter windows reduce it |
