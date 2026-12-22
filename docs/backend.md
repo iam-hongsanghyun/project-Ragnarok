@@ -654,6 +654,11 @@ Equations: [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa).
 (`ctx.solve_other`, `options.chainStage.scenario`); `backend/pypsa/chain/water_values.py` takes the mean and the spread. They are stored in `chainPlan.water` of the MT run.
 `GET` / `POST /api/chain/inflow-scenarios` and `GET /api/chain/water-values` serve them. Equations: [ALGORITHM.md](ALGORITHM.md#water-values-from-inflow-scenarios).
 
+**SDDP.** With `inflowScenarios` = `sddp`, `stages.py` reads the LP of every scenario from its solver model and gives them to `backend/pypsa/chain/sddp_model.py`, which cuts them into stages for
+`sddp.py` (forward and backward passes with HiGHS, no knowledge of PyPSA). The plan of MT then has `chainPlan.cuts` (rows of `RAGNAROK_WaterCuts`) and `chainPlan.sddp` (convergence, values and levels).
+`water_cuts.py` checks the sheet before a run and adds the future cost to each window of ST. Equations:
+[ALGORITHM.md](ALGORITHM.md#water-values-when-the-next-inflow-is-not-known-sddp).
+
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
 
 A use-case surface over the core model; no separate engine. Code: `backend/app/model/p2x/`

@@ -1,7 +1,7 @@
 # Algorithms
 
 The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade, the
-operating reserve, outages with a partial state, plans made again during a run, water values from inflow scenarios, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
+operating reserve, outages with a partial state, plans made again during a run, water values from inflow scenarios and by SDDP, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
 
 ## Hydro cascade (dams on one river)
 
@@ -898,7 +898,7 @@ ASCII: `inflow[a,k,t] = f[k] * (inflow[a,t] | inflow[a, same date of year Y[k]] 
 **What it leaves out.**
 
 - Each scenario knows its whole future from the first hour. No scenario keeps water back because the future is unknown, so the value of waiting is missing and $\bar\lambda$ is
-  usually too low. Stochastic dual dynamic programming (stage 2 of G8) would count it.
+  usually too low. The next section (`inflowScenarios` = `sddp`) counts it.
 - Each value belongs to the level of its own scenario, not to the level ST has. `mtUpdate` starts every scenario from the level of ST again.
 - Run-of-river plants without storage (`p_max_pu`) keep the profile of the model in every scenario, and so do load, wind and solar.
 
@@ -920,6 +920,98 @@ ASCII: `inflow[a,k,t] = f[k] * (inflow[a,t] | inflow[a, same date of year Y[k]] 
 Checked by hand: load 100 MW for 100 h, then 200 MW; D at 30/MWh (100 MW), diesel at 200/MWh, a reservoir of 100 MW with all its inflow in the first 100 h. With 8,000 MWh one more
 MWh saves diesel (200), with 12,000 MWh D (30), with 22,000 MWh it is spilled (0). At 25, 50 and 25 %: $\bar\lambda = 65$, $\sigma = \sqrt{6225} = 78.9$. ST with 12,000 MWh and the
 method `price` then runs D in the first window and keeps the water: 600,000. In a cascade of two dams with 1 kWh/m3 each and gas at 50/MWh, 1000 m3 are worth $2 \cdot 50 = 100$.
+
+## Water values when the next inflow is not known (SDDP)
+
+Code: `backend/pypsa/chain/sddp.py` (the method), `sddp_model.py` (from MT to stages and back), `water_cuts.py` (how ST uses the answer), `backend/app/run/chain/stages.py`.
+Tests: `backend/tests/test_chain_sddp.py`, `test_chain_sddp_mt.py`. Setting `inflowScenarios` = `sddp`, off to start with; `on` is the mean of the section above and is unchanged.
+
+**What is known when.** The run is cut into stages of `sddpStageHours` (168 to start). The inflow of a stage is that of one of the stated scenarios for those dates. It is known when the
+stage begins; the inflow of later stages is not. From one stage to the next, with $\pi_j$ the probability of scenario $j$ and $\rho$ = `sddpPersistence`:
+
+$$ P_{ij} = \rho\,[i = j] + (1 - \rho)\,\pi_j $$
+
+ASCII: `P[i,j] = rho*(1 if i == j else 0) + (1 - rho)*p[j]`
+
+$\rho = 0$ (the start) draws each stage anew, and a dry week says nothing about the next. Towards 1 a dry year stays dry. In every stage the chance of scenario $j$ is $\pi_j$, whatever $\rho$ is.
+Neither is right for every river, so it is a setting. The inflow is always one of the stated ones: nothing is fitted to past data.
+
+**The problem.** Stages $k = 1 \dots K$. With the levels $\hat y$ it gets and outcome $j$, a stage costs
+
+$$ Q_k(\hat y, j) = \min_{x,\,y^{in},\,\theta}\ c_k^\top x + M^\top |y^{in} - \hat y| + \theta, \qquad A_k x + B_k y^{in} \lesseqgtr b_{k,j},\quad l_{k,j} \le x \le u_{k,j},\quad y = E_k x + F_k y^{in} $$
+
+$$ \theta \ \ge\ \alpha_c + g_c^\top y \quad \forall c \in \mathcal C_{k,j}, \qquad \mathcal Q_{k,i}(y) = \sum_j P_{ij}\, Q_{k+1}(y, j) \ \ge\ \max_c\,(\alpha_c + g_c^\top y) $$
+
+ASCII: `Q[k](y0,j) = min c x + M*|yin - y0| + theta, A x + B yin <=> b[k,j], y = E x + F yin, theta >= alpha + g*y for each cut; sum_j P[i,j]*Q[k+1](y,j) >= max over cuts of (alpha + g*y)`
+
+A cut comes from solving stage $k+1$ at a level $\hat y$ for every outcome, with $\lambda_j$ the dual of $y^{in} = \hat y$:
+
+$$ g = \sum_j P_{ij}\,\lambda_j, \qquad \alpha = \sum_j P_{ij}\,\big(Q_{k+1}(\hat y, j) - \lambda_j^\top \hat y\big) $$
+
+ASCII: `g = sum_j P[i,j]*lambda[j]; alpha = sum_j P[i,j]*(Q[k+1](y0,j) - lambda[j]*y0)`
+
+**Iterations.** Each draws `sddpSamples` paths of outcomes (`numpy.random.default_rng(sddpSeed)`), solves the stages forward along them, then goes back from the last stage and adds
+a cut at every level it saw. The lower bound of the expected cost is $\underline z = \sum_j \pi_j Q_1(j)$. When it has risen by no more than `sddpTolerancePct` over `sddpStableIterations`,
+`sddpSimulations` paths are simulated and give the mean cost with its interval, $\bar z \pm z_\gamma\, s/\sqrt n$. It ends when
+
+$$ \frac{\bar z - z_\gamma\, s/\sqrt n - \underline z}{|\underline z|} \le \texttt{tolerance} $$
+
+ASCII: `(mean - z*sd/sqrt(n) - bound)/|bound| <= tolerance`
+
+and otherwise at `sddpIterations`, which the result then says. When there are no more possible paths than `sddpSimulations`, all are solved with their probabilities, and the mean is exact.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $x, c$ | decisions of a stage in MT, and their costs | MW, MWh; currency per unit |
+| $y, \hat y$ | states a stage hands on: levels, use of limits, water under way | MWh or 1000 m3; the unit of the limit |
+| $Q_k, \theta$ | cost of a stage and all later ones; cost of the later ones | currency |
+| $\alpha_c, g_c$ | height and slope of cut $c$; $-g$ is the value of one more stored unit | currency; currency per unit |
+| $M$ | price of leaving a level that has no solution: `sddpPenalty` times the highest cost in the problem | currency per unit |
+| $\underline z, \bar z, s, n$ | lower bound; mean, standard deviation and number of simulated paths | currency; - |
+| $P_{ij}, \pi_j, \rho$ | chance of outcome $j$ after $i$; probability of a scenario; persistence | - |
+
+**What a stage keeps from MT.** Everything: its LP is a part of the LP that MT solved, with the network, reserves, flexible demand and relaxed unit commitment. A row that reaches over a
+border makes a state, so every storage, every yearly limit and the water on its way between two dams is handed on without an approximation. The release of an upper dam reaches the lower one in the
+stage it arrives in. Two kinds of rows are left out at a border, and hold within a stage: ramp limits and minimum up and down times of relaxed units. `sddp.leftOut` counts them.
+
+**Why the cuts are valid.** Each $Q_k$ is the optimal cost of an LP as a function of its right side, so it is convex, and a dual solution gives a line below it. A problem with whole numbers, SOS sets
+or squared costs is refused. MT never has whole-number commitment (`off` or `relaxed`), and ST may have it: the cuts are linear rows there.
+
+**What ST does with it.** The cuts are the sheet `RAGNAROK_WaterCuts`. A storage plan with the method `cuts` has no target level and no price: the window pays for what comes later, at the levels $E$ it ends with,
+
+$$ F_{T,q}(E) = \max_c \Big(\alpha_c - \sum_s v_{c,s}\,(E_s - \hat E_{c,s})\Big), \qquad \min\ \dots + \sum_{T \in \{T_1, T_2\}} w_T \sum_q p_q\, F_{T,q}(E) $$
+
+ASCII: `F(E) = max over cuts of (cost[c] - sum_s value[c,s]*(E[s] - level[c,s])); objective += sum_T w[T]*sum_q p[q]*F[T,q](E)`
+
+with $T_1 \le e \le T_2$ the borders next to the end $e$ of the window (look-ahead included) and $w_{T_1} = (T_2 - e)/(T_2 - T_1)$. $q$ runs over the scenario of the stage before; with $\rho = 0$
+there is one. With `sddpWindowEnds` = `on` every window end is a border itself, so nothing is weighted. The inflow of the stage goes on over such a border. Where the run ends, nothing is added, as in MT.
+
+- *Value cap:* $v$ is at most `priceCapShare` times what the unit saves by avoiding load shedding, as for the method `price`. The line then turns around its own level.
+- *Other methods:* a link or a plan that states `target`, `hard` or `price` keeps it, with the mean level and the mean value of the simulated paths. In the cuts that storage counts at its planned level.
+- *Other states:* a battery, the use of a limit and the water in a river count at their simulated mean. The water under way at the end of a window is not counted by ST.
+- *Yearly limits:* their plans are those of the mean over the scenarios, as with `on`.
+- *Made again during ST* (`mtUpdate`): SDDP runs again from the levels of ST, with the inflow of the model in the first stage up to the end of the coming window.
+- *Investment periods:* each is solved as its own year and has its own cuts.
+- *Refused before the run:* no scenario, a run of one stage or less, a cyclic storage, squared costs, a chain that does not pass on the storage levels.
+
+**What it leaves out.** The scenario of a stage is known for the whole stage, so with long stages the value of waiting is a bit low. Only the inflow is uncertain; load, wind and prices are those of the model. ST itself
+runs on the inflow of the model. The expected cost counts equally for all paths (no weight on bad years).
+
+Checked by hand: the load of 100 MW for 100 h, then 200 MW, D at 30/MWh (100 MW), diesel at 200/MWh, a reservoir of 100 MW that holds 12,000 MWh, and its inflow in the second half either
+22,000 MWh (75 %) or none (25 %). When each scenario knows its future, water in the first half is worth 30 in the dry one and 0 in the other: 7.5. SDDP gives 30. ST with the mean burns the water and, in the dry year, costs 1,900,000. With the cuts it runs D first and
+costs 540,000. Against the whole scenario tree as one LP (three outcomes, five stages, two reservoirs, a battery and a yearly limit, $\rho$ = 0 and 0.6; and two dams in a line with 0 and 5 h travel time)
+the bound and the exact mean agree within 0.1 %, and no cut lies above the true cost of what comes later.
+
+**Time.** Weekly stages of 4 h steps, three scenarios, four samples, the starting tolerance of 1 %, on a desktop computer, SDDP alone:
+
+| Reservoirs | Stages | Iterations | LPs solved | Seconds |
+|---|---|---|---|---|
+| 1 | 4 / 13 / 26 / 52 | 6 / 6 / 9 / 9 | 413 / 3,026 / 7,641 / 15,810 | 0.3 / 1.6 / 4.4 / 9.5 |
+| 2 / 4 / 8 | 13 | 8 / 15 / 18 | 3,378 / 4,681 / 5,296 | 3.2 / 8.2 / 23 |
+
+It grows in proportion to the stages, and a bit faster than in proportion to the reservoirs, which need more iterations. A larger network makes each LP slower. The scenarios themselves are solved once each before it.
+
+M. V. F. Pereira and L. M. V. G. Pinto (1991), Multi-stage stochastic optimization applied to energy planning. *Mathematical Programming* 52, 359-375.
 
 ## Auction clearing
 
