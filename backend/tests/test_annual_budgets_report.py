@@ -71,7 +71,7 @@ def _store(model: dict[str, Any]) -> str:
     import warnings
 
     from backend.app.run.store import run_store
-    from backend.app.results import stored_run
+    from backend.app.results.stored_run import stored_run
     from backend.pypsa.results import run_pypsa
 
     logging.disable(logging.CRITICAL)

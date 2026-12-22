@@ -156,13 +156,14 @@ from .model.workbook import routes as _workbook_routes  # noqa: E402
 from .modules.annual_budgets import routes_run as _annual_budgets_run_routes  # noqa: E402
 from .studies.company import routes as _company_routes  # noqa: E402
 from .results import routes as _results_routes  # noqa: E402
+from .results.stored_run import routes as _stored_run_routes  # noqa: E402
 app.include_router(_forge_routes.snap_router)
 app.include_router(_model_check_routes.repair_router)
 app.include_router(_forge_routes.router)
 app.include_router(_workbook_routes.router)
 app.include_router(_results_routes.comparison_router)
 app.include_router(_company_routes.router)
-app.include_router(_results_routes.period_router)
+app.include_router(_stored_run_routes.period_router)
 app.include_router(_annual_budgets_run_routes.router)
 app.include_router(_results_routes.asset_router)
 
@@ -301,9 +302,9 @@ app.include_router(_queue_router.router)
 # Stored runs: History, results, exports and imports.
 from .run.store import routes as _run_store_routes  # noqa: E402
 app.include_router(_run_store_routes.router)
-app.include_router(_results_routes.analytics_router)
+app.include_router(_stored_run_routes.analytics_router)
 app.include_router(_run_store_routes.series_router)
-app.include_router(_results_routes.derived_metric_router)
+app.include_router(_stored_run_routes.derived_metric_router)
 app.include_router(_run_store_routes.manage_router)
 
 # Project workbook, and runs and networks as files.

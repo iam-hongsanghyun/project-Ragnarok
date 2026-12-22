@@ -21,7 +21,7 @@ from backend.app.results import derived as rd
 from backend.app.run.store import run_store
 from backend.app.main import app
 from backend.app.core.settings import limits
-from backend.app.results import stored_run
+from backend.app.results.stored_run import stored_run
 from backend.pypsa.results.statistics_query import network_from_outputs
 from backend.tests.test_p28_period_views import OPTIONS, SCENARIO, solved  # noqa: F401  (fixture)
 
