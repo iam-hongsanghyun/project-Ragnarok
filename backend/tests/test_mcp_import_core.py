@@ -13,8 +13,11 @@ from backend.app import session_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
-from backend.mcp.tools.core import session as session_tools, settings as settings_tools
-from backend.mcp.tools.model import importers as importers_tools, project_file as project_file_tools, pypsa_io as pypsa_io_tools
+from backend.mcp.tools.core import session as session_tools
+from backend.mcp.tools.core import settings as settings_tools
+from backend.mcp.tools.model import importers as importers_tools
+from backend.mcp.tools.model import project_file as project_file_tools
+from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
 from backend.mcp.tools.run import live as live_tools
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]
