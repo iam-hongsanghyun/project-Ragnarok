@@ -45,19 +45,18 @@ Only pure code that several features use. Code of one feature goes to
 |---|---|
 | `charts/` | shared chart options |
 | `constants/` | static catalogues (PyPSA schema, standard line/transformer types, currencies, capabilities) |
-| `export/` | chart & results exporters |
-| `input/` | TSV / range parsers |
 | `map/` | map helpers |
 | `types/` | top-level shared types (WorkbookModel, GridRow, …) |
 | `utils/` | small helpers + formatters |
 | `validation/` | ModelIssue shape |
-| `workbook/` | workbook construction, merging, CSV-folder I/O |
+| `workbook/` | the workbook as a model: read, write, dates, CSV text |
 
 ## Where the rest lives
 
 | dir | contents |
 |---|---|
 | `features/<group>/<feature>/` | screen, API client and logic of one feature; groups and names as in `docs/module-map.md` |
+| `features/training/`, `features/results/` | groups that are one feature: the course and tour, the results screen |
 | `shell/` | app frame: menus of the top bar, resizable panels, welcome screen, tab registry |
 | `shared/components/`, `shared/hooks/`, `shared/map/` | UI parts used by many features |
 | `App.tsx`, `index.tsx`, `*.css` | entry + global styles |

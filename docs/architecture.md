@@ -130,17 +130,14 @@ pypsa_gui/
         ├── public/                  CRA static root (index.html)
         ├── scripts/                 build and docs generators (build.mjs, generate-support-matrix.mjs)
         └── src/
-            ├── App.tsx              Root component: state, event handlers, run flow
+            ├── App.tsx              Root component: calls the hooks of the features, wires them to the views
             ├── index.tsx            ReactDOM entry point
             ├── index.css            All CSS (scoped by component prefix)
             ├── config/              frontend-only JSON (app_config.json, currencies.json)
-            ├── lib/                 api clients, schema adapters and constants, workbook I/O,
-            │                          results, forge, utils, and types (lib/types/index.ts)
-            ├── shell/               Top bar menus, panels, tab registry
-            ├── views/               top-level tab views (Model, Forge, Analytics, Settings, …)
-            ├── features/            feature folders: build, input, map, analytics, run,
-            │                          scenario, settings, validation, plugins, …
-            ├── modules/             tab modules (data, forge, siting, training, …)
+            ├── lib/                 pure code used by many features: schema adapters and constants,
+            │                          workbook I/O, utils, types (lib/types/index.ts)
+            ├── shell/               top bar, panels, welcome screen, tab registry
+            ├── features/            <group>/<feature>/: screens, hooks, API client and logic of one feature
             └── shared/              components, hooks, and echarts helpers
 ```
 
@@ -335,7 +332,7 @@ outputs, map marker availability), see [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
 
 ### 7.1 Opening a workbook
 
-Entry point: `handleOpenWorkbook` in `App.tsx`.
+Entry point: `handleOpenWorkbook` in `features/model/project_file/useWorkbookFile.ts`.
 
 1. On Chromium, `showOpenFilePicker` returns a `FileSystemFileHandle`. On other
    browsers the hidden `<input type="file">` fires `handleImport` instead.
@@ -365,7 +362,7 @@ own branch.
 ### 7.2 Editing the model
 
 All model state lives in a single `model: WorkbookModel` React state value in
-`App.tsx`. Every mutation produces a new object; nothing is mutated in place.
+`features/core/session/useWorkingModel.ts`. Every mutation produces a new object; nothing is mutated in place.
 
 `pushHistory()` snapshots the current model onto `undoStack` (capped at 50 entries).
 `undo()` / `redo()` pop from the respective stacks. Keyboard shortcuts (`Ctrl/Cmd+Z`,
@@ -410,7 +407,7 @@ re-render loops.
 
 #### Options assembly (frontend)
 
-`handleRunModel` in `App.tsx` assembles:
+`handleRunModel` in `features/run/queue/useRunSubmit.ts` assembles:
 
 - `scenario`: `{ constraints: enabled[], constraintSpecs: compiledSpec[],
   customDsl: string, carbonPrice, discountRate }`. `constraintSpecs` is the compiled
@@ -594,7 +591,7 @@ demand, reserve position, peak price, system emissions, transmission stress.
 
 ### 7.8 Rendering results in the frontend
 
-**`displayResults` memo** in `App.tsx` is the single transformation point from raw
+**`displayResults` memo** in `features/results/useShownRun.ts` is the single transformation point from raw
 `results` to display-ready data.
 
 - The stored run's analytics payload is the base. The browser computes no metric.
@@ -617,8 +614,8 @@ and deletes entries with `POST /api/runs/{name}/rename` and `DELETE /api/runs/{n
 
 ### 7.10 Export and import pipelines
 
-All exports that produce a file use `saveFileWithPicker` in `App.tsx`, which opens
-`showSaveFilePicker` (Chromium) or falls back to a programmatic `<a>` download.
+Workbook and LP exports open `showSaveFilePicker` (Chromium) or fall back to a programmatic `<a>`
+download; the other exports use the download (`features/model/project_file/files.ts`).
 
 **Export Project (inputs + outputs as one xlsx)**
 
@@ -641,7 +638,7 @@ every result category: `OUT_Summary`, `OUT_Dispatch`, `OUT_GenDispatch`,
 **Export / Import CSV Folder**
 
 Each sheet is written as a separate CSV into a zip archive via `exportModelAsCsvFolderZip`
-in `src/lib/workbook/csvFolder.ts`.
+in `src/features/model/workbook/logic/csvFolder.ts`.
 
 **Export / Import netCDF and HDF5**
 
@@ -1028,7 +1025,7 @@ is project content: `localStorage` is cleared both by "Clear cache" and by the
 build-id reset that fires on every app update, which would silently uninstall it.
 The same operations are exposed over MCP (`list_tab_modules`,
 `install_tab_module`, `set_tab_module_enabled`, `remove_tab_module`). See
-[module.md](./module.md) for the full contract, and `src/modules/external/` for the
+[module.md](./module.md) for the full contract, and `src/shell/tabs/external/` for the
 client, host and manager.
 
 Direction of travel: tabs consume App state today (prop-drilled); the plan is to move

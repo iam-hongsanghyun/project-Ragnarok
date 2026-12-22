@@ -103,6 +103,7 @@ backend/pypsa/                             engine. Stays, without its 31 old shi
 backend/mcp/tools/<group>/<feature>.py     MCP tools of one feature
 frontend/Ragnarok_default/src/
   features/<group>/<feature>/              screen, API client and pure logic of one feature
+  features/training/, features/results/    two groups that are one feature each, without a subfolder
   shell/                                   app frame: menus of the top bar, panels, welcome screen; tabs/ is the tab registry
   shared/                                  UI parts used by many features
   lib/                                     pure code used by many features
@@ -336,7 +337,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 
 | Current folder | What it does | Target |
 |---|---|---|
-| `features/analytics` | Analytics screen, comparison, maps | `F/studies/results`; its `cards/` split, see 2.9 |
+| `features/analytics` | Analytics screen, comparison, maps | `F/results`: `dashboard/`, `cards/`, `comparison/`; split of the cards, see 2.9 |
 | `features/build` | Build screen | `F/model/workbook/build`; `TimeUnitsPanel` to `F/model/temporal`; `ConversionPicker` to `F/model/forge` |
 | `features/carbon` | Carbon price preview and schedule | `F/modules/carbon_pricing` |
 | `features/constraints` | Constraint editors | `F/modules/constraints` |
@@ -354,17 +355,17 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `features/settings` | Settings hook | `F/core/settings` |
 | `features/siting` | Siting map | `F/risk/siting` |
 | `features/sld` | Single-line diagram | `F/model/workbook/sld` |
-| `features/tour` | Guided tour | `F/core/training/tour` |
-| `features/training` | Highlight overlay | `F/core/training` |
+| `features/tour` | Guided tour | `F/training/tour` |
+| `features/training` | Highlight overlay | `F/training` |
 | `features/validation` | Model check panels | `F/model/model_check`; `RelaxMaintenancePanel` to `F/model/temporal` |
 
-`F/core/training` exists only on the screen. Training has no backend code.
+`F/training` exists only on the screen. It is a group of its own: it teaches the app and is not part of its foundation. Training has no backend code.
 
 ### 2.6 Screen: `views`
 
 | Current | Target |
 |---|---|
-| `AnalyticsView.tsx`, `AnalyticsView.features` | `F/studies/results` |
+| `AnalyticsView.tsx`, `AnalyticsView.features` | `F/results` |
 | `DataView.tsx` | `F/model/importers` |
 | `ForgeView.tsx`, `ForgeView.features` | `F/model/forge`; `PiecewiseCurveEditor` to `F/model/piecewise`; `WriteSamplePanel` to `F/model/temporal` |
 | `HistoryView.tsx`, `HistoryView.test.ts` | `F/run/store` |
@@ -377,7 +378,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `ScreeningView.tsx` | `F/risk/screening` |
 | `SettingsView.tsx`, `SettingsView.sections` | `F/core/settings`; sections split, see 2.9 |
 | `SitingView.tsx` | `F/risk/siting` |
-| `TrainingView.tsx`, `TrainingView.test.tsx`, `TrainingView.features` | `F/core/training` |
+| `TrainingView.tsx`, `TrainingView.test.tsx`, `TrainingView.features` | `F/training` |
 | `WelcomeView.tsx` | `shell/` |
 
 ### 2.7 Screen: `modules`
@@ -393,7 +394,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `physical-risk`, `screening`, `siting` | Tab entry only | `F/risk/physical_risk`, `F/risk/screening`, `F/risk/siting` |
 | `post-analysis` | Tab entry only: shows the analysis sections of Settings | `F/core/settings/postAnalysisManifest.tsx` |
 | `reporting` | Tab entry only | `F/studies/reporting` |
-| `training` | Tab entry only | `F/core/training` |
+| `training` | Tab entry only | `F/training` |
 
 ### 2.8 Screen: `lib`
 
@@ -404,22 +405,23 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `lib/README.md` | stays; update (it still names `lib/importers`, which is gone) |
 | `lib/embedHost.ts` | `shell/` |
 | `lib/sessionEvents.ts` | `F/core/events` |
-| `lib/charts`, `lib/constants`, `lib/export`, `lib/input`, `lib/map`, `lib/types`, `lib/utils`, `lib/validation`, `lib/workbook` | stay |
+| `lib/charts`, `lib/constants`, `lib/map`, `lib/types`, `lib/utils`, `lib/validation`, `lib/workbook` | stay, without the files that one feature uses: `attributeHints`, `csvFolder`, `mergeFragment`, `mergeSeriesRows`, `temporalSeed` to `F/model/workbook/logic`; `scenarioFilename` to `F/run/scenarios/logic` |
+| `lib/export`, `lib/input` | `exportChart.ts` (was `chart.ts`) to `F/results/logic`; `range.ts`, `tsv.ts` to `F/model/workbook/logic` |
 | `lib/api` | split by feature, next table |
 | `lib/appState` | `F/core/settings/logic` |
 | `lib/build` | `F/model/workbook/logic`; `plants.ts` to `F/model/plants/logic` |
 | `lib/constraints` | `F/modules/constraints/logic` |
-| `lib/dashboard` | `F/studies/results/logic/dashboard` |
+| `lib/dashboard` | `F/results/logic/dashboard` |
 | `lib/data` | `F/model/importers/logic` |
 | `lib/forge` | `F/model/forge/logic`; `piecewise*.ts` to `F/model/piecewise/logic` |
 | `lib/physicalRisk` | `F/risk/physical_risk/logic`; its `api.ts` to `F/risk/physical_risk/api.ts` |
 | `lib/plugins` | `F/core/extensions/logic` |
 | `lib/reporting` | `F/studies/reporting/logic` |
-| `lib/results` | `F/studies/results/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
+| `lib/results` | `F/results/logic`; `pathway.ts`, `rolling.ts`, `sampling.ts`, `resolution.ts`, `snapshotWindow.ts` to `F/run/options/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
 | `lib/screening` | `F/risk/screening/logic` |
 | `lib/settings` | `F/core/settings/logic` |
 | `lib/storage` | `F/core/session/logic` |
-| `lib/training` | `F/core/training/logic` |
+| `lib/training` | `F/training/logic` |
 
 Files of `lib/api` (a test file goes with its source). One file becomes `api.ts` in the feature folder; several go to `api/`:
 
@@ -441,12 +443,12 @@ Files of `lib/api` (a test file goes with its source). One file becomes `api.ts`
 | `F/modules/...` | `controlPanel.ts`, `evFleet.ts`, `fuelCosts.ts` each to its feature; `policyModules.ts` split into `carbon_pricing` and `annual_budgets` |
 | `F/run/chain`, `F/run/store` | `chain.ts`, `runs.ts` |
 | `F/run/options` | `runOptions.ts`, `optimise.ts` |
-| `F/studies/results` | `derivedSeries.ts`, `resultsDerived.ts`, `statistics.ts` |
+| `F/results` | `derivedSeries.ts`, `resultsDerived.ts`, `statistics.ts` |
 | `F/studies/reporting`, `F/studies/procurement` | `reports.ts`, `procurement.ts` |
 | `F/risk/screening`, `F/risk/siting` | `screening.ts`, `siting.ts` |
 
-Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `styles/`, `App.tsx`, `index.tsx` and `ConfigBootstrap.tsx` stay.
-`App.tsx` has 4,880 lines and hands data to every screen. Moving files does not make it smaller. That is a separate job.
+Outside the four folders: `layout/` goes to `shell/`. From `shared/`, `MapPane` goes to `F/model/workbook/sld`, `RunProgressStatus` to `F/run/queue`, `SummaryCards` to `F/studies/reporting`, `pluginOptionsContext` to `F/core/extensions`, `useSessionSync` to `F/core/session`, `ErrorBoundary` and `RagnarokLogo` to `shell/`. The rest of `shared/`, `config/`, `styles/`, `App.tsx`, `index.tsx` and `ConfigBootstrap.tsx` stay.
+`App.tsx` had 4,880 lines. The state and handlers of each feature are now in hooks (`use*.ts`) in the feature's folder; `App.tsx` calls them and hands the values to the screens (about 700 lines). The list is in `docs/frontend.md`, section 2.
 
 ### 2.9 Settings sections and analytics cards
 
@@ -476,7 +478,7 @@ Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `sty
 | `F/studies/company` | `CompanyBreakdownCard`, `CompanyComparisonCard`, `CompanyFinanceCard`, `CompanyStatementCard`, `AssetSwapCard`, `EssCard`, `TransitionRiskCard` |
 | `F/modules/...` | `AnnualBudgetsCard`, `EmissionsBreakdownCard`, `EvFleetsCard`, `ReserveCard`, `StochasticScenariosCard`, each to its feature; `DemandResponseCard` and `PriceElasticCard` to `demand_response` |
 | `F/model/plants`, `F/model/piecewise` | `CompositesCard`, `PiecewiseCard` |
-| `F/studies/results/cards` | every other card |
+| `F/results/cards` | every other card |
 
 ## 3. main.py and the MCP tools
 

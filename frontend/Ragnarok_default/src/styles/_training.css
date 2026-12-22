@@ -966,7 +966,7 @@
 .training-start-state__prebuilt input { margin-top: 2px; }
 .training-start-state__prebuilt em { color: var(--muted); font-style: normal; }
 
-/* ── Guided tour (src/features/core/training/tour) ──
+/* ── Guided tour (src/features/training/tour) ──
    Reuses the .spotlight-* ring and callout above. Only what the tour adds is here. */
 .tour-layer { z-index: var(--z-tour); }
 

@@ -11,8 +11,8 @@ import type { AppSettings, DateFormat } from 'features/core/settings/logic/types
 import { CustomConstraint, GridRow, Primitive, ProjectImportProvenance, ProjectRunState, RunResults, WorkbookModel } from '../types';
 import { inferDateOrder, normalizeDateWithOrder } from 'lib/utils/helpers';
 import { parseCsvText } from './csvText';
-import { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'features/studies/results/logic/pathway';
-import { ROLLING_CONFIG_SHEET } from 'features/studies/results/logic/rolling';
+import { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'features/run/options/logic/pathway';
+import { ROLLING_CONFIG_SHEET } from 'features/run/options/logic/rolling';
 import { SCENARIO_SHEET } from 'features/run/scenarios/logic/scenarios';
 import { CARBON_LIBRARY_SHEET } from 'features/run/scenarios/logic/carbonLibrary';
 

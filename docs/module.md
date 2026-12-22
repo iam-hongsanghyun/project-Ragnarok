@@ -285,14 +285,14 @@ plugin inventory.
 
 To ship a module in the app itself:
 
-1. Create `src/modules/<id>/manifest.tsx` exporting a `TabModuleDefinition`
+1. Create `src/features/<group>/<id>/manifest.tsx` exporting a `TabModuleDefinition`
    (`id`, `label`, `hint`, `description`, `icon` via `lineIcon`, `area`, `order`).
-2. Register it in the `TAB_MODULES` array in `src/modules/registry.ts`.
-3. Add the id to `TabModuleId` in `src/modules/types.ts` and to
+2. Register it in the `TAB_MODULES` array in `src/shell/tabs/registry.ts`.
+3. Add the id to `TabModuleId` in `src/shell/tabs/types.ts` and to
    `settings.defaults.enabledModules` in `src/config/app_config.json`.
 4. Render the tab in `App.tsx` gated on `enabledModules.has('<id>')`.
 
-`src/modules/registry.test.ts` pins the core/module split — add the id there
+`src/shell/tabs/registry.test.ts` pins the core/module split — add the id there
 too, which is what stops a tab silently changing sides.
 
 ## 10. Limits and roadmap

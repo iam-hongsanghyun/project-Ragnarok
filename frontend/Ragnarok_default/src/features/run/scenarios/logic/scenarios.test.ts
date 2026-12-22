@@ -13,9 +13,9 @@ import {
   writeScenarioCatalogToModel,
   SCENARIO_SHEET,
 } from './scenarios';
-import { defaultPathwayConfig } from 'features/studies/results/logic/pathway';
-import { defaultRollingConfig } from 'features/studies/results/logic/rolling';
-import { defaultSamplingConfig } from 'features/studies/results/logic/sampling';
+import { defaultPathwayConfig } from 'features/run/options/logic/pathway';
+import { defaultRollingConfig } from 'features/run/options/logic/rolling';
+import { defaultSamplingConfig } from 'features/run/options/logic/sampling';
 import { WorkbookModel } from 'lib/types';
 
 function presetInput() {

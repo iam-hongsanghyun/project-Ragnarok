@@ -269,6 +269,9 @@
   background: var(--surface);
   flex-shrink: 0;
   min-height: 40px;
+  /* When even the shortest right side does not fit beside the areas, it goes to a second row, never over them. */
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 
 .topbar-left {
@@ -367,8 +370,10 @@
 .topbar-status {
   font-size: var(--fs-xs);
   color: var(--muted);
-  /* Gives way before the file name does. */
-  flex: 0 1000 auto;
+  /* Asks for no room of its own; takes what the file name leaves. */
+  flex: 1 1 auto;
+  width: 0;
+  max-width: max-content;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -401,8 +406,11 @@
 }
 
 .topbar-file {
-  flex: 0 1 auto;
-  min-width: 64px;
+  /* Asks for 64px and grows to the whole name before the status gets any room. */
+  flex: 1000 1 auto;
+  width: 64px;
+  max-width: max-content;
+  min-width: 40px;
   font-size: var(--fs-sm);
   color: var(--text);
 }
@@ -2513,22 +2521,6 @@ path.leaflet-interactive:focus {
   .run-settings-grid {
     grid-template-columns: 1fr;
   }
-}
-
-/* The top bar in a narrow window: details go first, then names become icons; the areas always keep their names. */
-@media (max-width: 1100px) {
-  .topbar-run-meta { display: none; }
-  .nav-entry--single .nav-entry-name { display: none; }
-  .nav-entry--single .nav-entry-icon { display: inline-flex; }
-  .nav-entry--single { padding: 0 6px; }
-}
-@media (max-width: 860px) {
-  .topbar { gap: 6px; }
-  .topbar-brand-name { display: none; }
-  .nav-entry { padding: 0 7px; }
-}
-@media (max-width: 680px) {
-  .topbar { flex-wrap: wrap; row-gap: 4px; }
 }
 
 @media (max-width: 720px) {
@@ -6021,7 +6013,7 @@ th:hover .col-delete-btn {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .topbar-right > *:not(.topbar-status):not(.topbar-file) { flex-shrink: 0; }
@@ -6494,7 +6486,7 @@ th:hover .col-delete-btn {
   font-weight: 600;
 }
 
-/* Top-level error-boundary fallback (see shared/components/ErrorBoundary). */
+/* Top-level error-boundary fallback (see shell/ErrorBoundary). */
 .app-crash {
   display: flex;
   align-items: center;
@@ -7099,10 +7091,13 @@ th:hover .col-delete-btn {
   white-space: nowrap;
   cursor: pointer;
 }
-.nav-entry:hover,
 .nav-entry.is-open {
   background: var(--bg-hover);
   color: var(--text);
+}
+/* Only with a mouse: after a tap the touched area would keep the hover background. */
+@media (hover: hover) {
+  .nav-entry:hover { background: var(--bg-hover); color: var(--text); }
 }
 .nav-entry.is-active {
   background: var(--brand-soft);
@@ -7116,7 +7111,8 @@ th:hover .col-delete-btn {
   outline-offset: -2px;
 }
 .nav-entry-view { font-weight: 500; }
-.nav-entry-icon { display: none; }
+.nav-entry-icon,
+.tour-button-short { display: none; }
 
 .nav-badge {
   display: inline-flex;
@@ -7173,6 +7169,29 @@ th:hover .col-delete-btn {
 .popup-menu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .popup-menu-name { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: 600; }
 .popup-menu-hint { font-size: var(--fs-xs); line-height: 1.35; color: var(--muted); }
+
+/* The top bar in a narrow window: details go first, then names become icons; the areas always keep their names.
+   Stays below the rules it changes. */
+@media (max-width: 1100px) {
+  .topbar-run-meta { display: none; }
+  .nav-entry--single .nav-entry-name { display: none; }
+  .nav-entry--single .nav-entry-icon { display: inline-flex; }
+  .nav-entry--single { padding: 0 6px; }
+}
+@media (max-width: 860px) {
+  .topbar { gap: 6px; }
+  .topbar-brand-name { display: none; }
+  .nav-entry { padding: 0 7px; }
+  .tour-button-long { display: none; }
+  .tour-button-short { display: inline; }
+}
+@media (max-width: 680px) {
+  .topbar-status { display: none; }
+  .topbar-right { flex-wrap: wrap; gap: 4px; }
+}
+@media (max-width: 560px) {
+  .nav-entry-view { display: none; }
+}
 
 /* ── Settings input alignment (one rule, applied to everything) ──── */
 

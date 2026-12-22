@@ -8,7 +8,7 @@
  */
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { defaultSamplingConfig, normalizeSamplingConfig } from 'features/studies/results/logic/sampling';
+import { defaultSamplingConfig, normalizeSamplingConfig } from 'features/run/options/logic/sampling';
 import { postSample, type SampleResult } from 'features/model/forge/api/networkOps';
 import type { SamplingConfig, WorkbookModel } from 'lib/types';
 

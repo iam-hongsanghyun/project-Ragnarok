@@ -5,12 +5,12 @@ import { GridRow, Primitive, SheetName, TableSel, TsSheetName, WorkbookModel } f
 import { ModelIssue } from 'features/model/model_check/useModelIssues';
 import { getAddableAttributes, getProtectedColumns, TABLE_GROUPS } from 'lib/constants';
 import { getAttributeSchema, PypsaAttribute, TableGroup } from 'lib/constants/pypsa_schema';
-import { decorateHeader, getAttributeHint, groupColumns } from 'lib/constants/attributeHints';
+import { decorateHeader, getAttributeHint, groupColumns } from 'features/model/workbook/logic/attributeHints';
 import { ResizablePanels } from 'shell/ResizablePanels';
 import { getColumns, getTsFirstCol, stringValue } from 'lib/utils/helpers';
 import { canonicalizeTemporalRows, parseCsvToGridRows } from 'lib/workbook/workbook';
-import { mergeSeriesRows } from 'lib/workbook/mergeSeriesRows';
-import { seedTemporalRows } from 'lib/workbook/temporalSeed';
+import { mergeSeriesRows } from 'features/model/workbook/logic/mergeSeriesRows';
+import { seedTemporalRows } from 'features/model/workbook/logic/temporalSeed';
 import { normalizeDateToIso } from 'lib/utils/helpers';
 import type { DateFormat } from 'features/core/settings/useSettings';
 import { PYPSA_STANDARD_LINE_TYPES, PYPSA_STANDARD_TRANSFORMER_TYPES } from 'lib/constants/pypsa_standard_types';

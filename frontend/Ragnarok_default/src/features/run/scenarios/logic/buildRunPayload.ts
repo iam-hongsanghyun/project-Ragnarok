@@ -2,7 +2,7 @@
  * Pure builder for a run's `{scenario, options}` body from a ScenarioPreset.
  *
  * This is the de-Reactified form of the block that used to live inline in
- * `App.tsx`'s `handleRunModel` — it read ~25 pieces of live React state. Sourcing
+ * `handleRunModel` (`run/queue/useRunSubmit.ts`) — it read ~25 pieces of live React state. Sourcing
  * every scenario field off a `preset` argument instead lets a BATCH build one
  * payload per scenario (each with its own settings + model overrides) without
  * touching the user's live controls. For the single-run path the caller passes
@@ -17,9 +17,9 @@
 import type { ConstraintSpec, ScenarioPreset } from 'lib/types';
 import type { DateFormat, SolverType } from 'features/core/settings/logic/types';
 import type { AppSettings } from 'features/core/settings/logic/types';
-import { getDefaultSelectedPeriod } from 'features/studies/results/logic/pathway';
-import { normalizeRollingConfig } from 'features/studies/results/logic/rolling';
-import { normalizeSamplingConfig } from 'features/studies/results/logic/sampling';
+import { getDefaultSelectedPeriod } from 'features/run/options/logic/pathway';
+import { normalizeRollingConfig } from 'features/run/options/logic/rolling';
+import { normalizeSamplingConfig } from 'features/run/options/logic/sampling';
 import { advancedSolveToOptions, type AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
 
 export interface RunUiOptions {

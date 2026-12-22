@@ -4,7 +4,7 @@
  * Ported from climaterisk's `components/ResultsMap.tsx` (risk-colored circle
  * markers sized/colored by EAI) merged with `MapView.tsx`'s facility markers,
  * onto Ragnarok's own map conventions — read from
- * `src/shared/map/MapPane.tsx` (tile layer URL/attribution, `NoZoomAnimation`,
+ * `src/features/model/workbook/sld/MapPane.tsx` (tile layer URL/attribution, `NoZoomAnimation`,
  * `FitToBounds`, `.map-frame`/`.leaflet-map`/`.map-legend` classes) rather than
  * climaterisk's maplibre-gl styling. This is its own component (not a MapPane
  * edit) since the data shape (portfolio assets + per-peril EAI) is entirely

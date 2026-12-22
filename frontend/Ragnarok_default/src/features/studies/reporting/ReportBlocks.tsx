@@ -17,7 +17,7 @@ import {
 import { readChartTheme } from 'lib/charts/theme';
 import type { ChartTheme } from 'lib/charts/theme';
 import type { ReportBlock, ReportChart } from 'features/studies/reporting/logic/types';
-import { SummaryCards } from 'shared/components/SummaryCards';
+import { SummaryCards } from 'features/studies/reporting/SummaryCards';
 import { useEChart } from 'shared/echarts/useEChart';
 
 function seriesColor(theme: ChartTheme, explicit: string | null | undefined, index: number): string {

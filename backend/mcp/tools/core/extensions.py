@@ -28,7 +28,7 @@ async def list_plugins() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="List third-party tab-modules installed on the server: id, label, activity-bar order, whether the tab is shown, and the package's files. A tab-module is a whole tab (see install_tab_module); plugins are separate — use list_plugins.",
+    description="List third-party tab-modules installed on the server: id, label, area and order in the top menu, whether the tab is shown, and the package's files. A tab-module is a whole tab (see install_tab_module); plugins are separate — use list_plugins.",
 )
 async def list_tab_modules() -> Any:
     modules = await get_client().list_tab_modules()
@@ -41,6 +41,7 @@ async def list_tab_modules() -> Any:
             "id": manifest.get("id"),
             "label": manifest.get("label"),
             "description": manifest.get("description"),
+            "area": manifest.get("area"),
             "order": manifest.get("order"),
             "entry": manifest.get("entry"),
             "enabled": m.get("enabled"),
@@ -59,7 +60,8 @@ async def list_tab_modules() -> Any:
     ),
     description=(
         "Install a third-party tab-module from a DIRECTORY on this machine — it becomes a new tab in the web UI. "
-        "The directory needs `tabmodule.json` ({id, label, hint?, description?, order?, entry?}) and a CommonJS entry "
+        "The directory needs `tabmodule.json` ({id, label, hint?, description?, area?, order?, entry?}; area = the top menu that "
+        "holds the tab: model, setup, results or risk, anything else goes under More) and a CommonJS entry "
         "file exporting `mount(el, ctx)`; ctx gives {apiBase, sessionId}, i.e. the whole Ragnarok HTTP API, so the "
         "module can read the model, submit solves and read analytics like a native tab. Installing the same id again "
         "updates it in place and keeps its shown/hidden state. Ids that collide with a core tab or a built-in module "
@@ -77,7 +79,7 @@ async def install_tab_module(path: str, confirm: bool = False) -> Any:
         "label": manifest.get("label"),
         "enabled": (installed or {}).get("enabled"),
         "files": sorted(((installed or {}).get("files") or {}).keys()),
-        "hint": "The tab appears on the activity bar; reload the browser tab if it is already open.",
+        "hint": "The tab appears in the top menu of its area (More when it names none); reload the browser tab if it is already open.",
     }
 
 

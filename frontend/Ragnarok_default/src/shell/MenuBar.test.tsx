@@ -9,9 +9,9 @@ import { groupViews } from './tabs/areas';
 import { parseEnabledModules } from './tabs/registry';
 import { viewsOnOffer } from './tabs/viewsOnOffer';
 
-let contentRenders = 0;
+let contentDraws = 0;
 function Content({ tab, setTab }: { tab: WorkspaceTab; setTab: (t: WorkspaceTab) => void }) {
-  contentRenders += 1;
+  contentDraws += 1;
   return <main><output>{tab}</output><button id="jump" type="button" onClick={() => setTab('Siting')}>jump</button></main>;
 }
 function Pointer({ at }: { at: string }) { usePointAtView(`[data-tour="${at}"]`); return null; }
@@ -92,11 +92,11 @@ describe('with the pointer', () => {
 
   it('draws the menu outside the bar and does not render the content again', async () => {
     await show();
-    const drawn = contentRenders;
+    const drawn = contentDraws;
     await click(area('model'));
     expect(q('nav [role="menu"]')).toBeNull();
     await click(area('model'));
-    expect(contentRenders).toBe(drawn);
+    expect(contentDraws).toBe(drawn);
   });
 });
 
@@ -144,6 +144,52 @@ describe('with the keyboard', () => {
     expect(document.activeElement).toBe(view('market'));
     await key('ArrowLeft');
     expect(document.activeElement).toBe(view('data'));
+  });
+});
+
+describe('after a menu closed', () => {
+  const marked = () => document.querySelectorAll('.is-open, [aria-expanded="true"], [aria-controls]').length;
+  it('no area keeps the look of an open one, however the menu was closed', async () => {
+    await show({ start: 'Build' });
+    await click(area('risk'));
+    expect(marked()).toBe(1);
+    await key('Escape');
+    expect(marked()).toBe(0);
+    await click(area('model'));
+    await send(area('risk')!, pointer('pointerover'));
+    expect(marked()).toBe(1);
+    await click(area('risk'));
+    expect(marked()).toBe(0);
+    await click(area('risk'));
+    await send(q('main')!, pointer('pointerdown'));
+    expect(marked()).toBe(0);
+    await click(area('risk'));
+    await act(async () => { window.dispatchEvent(new Event('blur')); }); // a press in the page around an embedded frame
+    expect(marked()).toBe(0);
+    expect(document.querySelectorAll('[role="menubar"] .is-active').length).toBe(1);
+  });
+});
+
+describe('the rest of the keys', () => {
+  it('opens upwards on the last view, chooses with a click key, and Tab leaves the menu', async () => {
+    await show();
+    await focus(area('results'));
+    await key('ArrowUp');
+    expect(document.activeElement).toBe(view('history'));
+    await key('ArrowUp');
+    expect(document.activeElement).toBe(view('reporting'));
+    await key('Tab');
+    expect(openMenu()).toBeNull();
+    expect(document.activeElement).toBe(area('results'));
+    await key(' ');
+    expect(document.activeElement).toBe(view('analytics'));
+    // Enter on a focused button is a click in the browser; the menu must not swallow the key.
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await send(view('analytics')!, enter);
+    expect(enter.defaultPrevented).toBe(false);
+    await click(view('analytics'));
+    expect(tab()).toBe('Analytics');
+    expect(document.activeElement).toBe(area('results'));
   });
 });
 

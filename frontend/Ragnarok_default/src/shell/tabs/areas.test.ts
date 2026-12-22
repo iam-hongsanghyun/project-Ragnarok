@@ -1,6 +1,6 @@
 /** The rules of the top bar's areas: what goes where, and which areas show. */
 import { describe, expect, it } from '@jest/globals';
-import { TUTORIALS } from 'features/core/training/logic/catalog';
+import { TUTORIALS } from 'features/training/logic/catalog';
 import { areaOfManifest, groupViews, type ViewEntry } from './areas';
 import { TAB_MODULES, parseEnabledModules } from './registry';
 import { viewsOnOffer } from './viewsOnOffer';

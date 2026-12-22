@@ -6,7 +6,7 @@
  *   1. once when the pane mounts (so opening the tab shows everything up to
  *      now — startup logs, all prior requests, the last solve transcript);
  *   2. when the rest of the app dispatches the `ragnarok:log-refresh`
- *      custom DOM event — fired by App.tsx after a solve completes and
+ *      custom DOM event — fired by `useRunQueue` after a solve completes and
  *      after file imports/exports settle;
  *   3. on user click of the Refresh button.
  *
@@ -43,7 +43,7 @@ interface LogResponse {
 }
 
 /**
- * Custom DOM event name. App.tsx dispatches this whenever a backend event
+ * Custom DOM event name. `useRunQueue` dispatches this whenever a backend event
  * the user would care about has finished — primarily run completion and
  * file imports/exports. The pane re-fetches on every dispatch.
  */
