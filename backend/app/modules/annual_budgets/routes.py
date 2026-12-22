@@ -1,7 +1,5 @@
-"""Carbon-pricing and annual-budgets modules: what they send PyPSA, previewed, and the budget sheet edited.
+"""Annual budgets: the budget sheet read, previewed, edited and applied.
 
-* ``POST /api/carbon-price/preview`` - per emitting generator the adder the module's objective term charges
-  (price x co2_emissions / efficiency), for a scalar or scheduled price. Read-only.
 * ``GET  /api/annual-budgets`` - the RAGNAROK_AnnualBudgets rows of the session.
 * ``POST /api/annual-budgets/preview`` - the horizon values the module would write for the workbook's own horizon.
 * ``POST /api/annual-budgets/set`` - add / replace one row (annual value).
@@ -14,19 +12,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ...pypsa.network import build_components
-from ..modules import annual_budgets
-from ..core.session import model_store
-from ..modules import carbon_pricing
-from ..run.options.reference import RunOption, register_options
+from ....pypsa.network import build_components
+from ...core.session import model_store
+from ...run.options.reference import RunOption, register_options
+from .. import annual_budgets
 
 router = APIRouter(tags=["policy-modules"])
 
 register_options([
-    RunOption("options.carbonPricing", "object", "Carbon-pricing module switch. The price itself is scenario.carbonPrice / options.carbonPriceSchedule.", None,
-              None, None, "backend/app/modules/carbon_pricing", "api", "carbonPricing"),
-    RunOption("options.carbonPricing.enabled", "boolean", "false keeps the price inputs but sends PyPSA no carbon term (compare a run with and without the price).", True,
-              None, None, "backend/app/modules/carbon_pricing/config.py (config_from_run)", "api", "carbonPricing"),
     RunOption("options.annualBudgets", "object", "Annual-budgets module switch. The annual values live in the model sheet RAGNAROK_AnnualBudgets "
               "(component, name, attribute, annual); the module writes annual x sum(w)/8760 into e_sum_min/e_sum_max and the GlobalConstraint constant.", None,
               None, None, "backend/app/modules/annual_budgets", "api", "annualBudgets"),
@@ -40,31 +33,6 @@ def _model(session_id: str) -> dict[str, Any]:
     if not model:
         raise HTTPException(status_code=400, detail=f"No model loaded in session {session_id!r}.")
     return model
-
-
-class CarbonPreview(BaseModel):
-    sessionId: str = "default"
-    carbonPrice: float = 0.0
-    carbonPriceSchedule: list[dict[str, Any]] | None = None
-
-
-@router.post("/api/carbon-price/preview")
-def carbon_preview(body: CarbonPreview) -> dict[str, Any]:
-    model = _model(body.sessionId)
-    cfg = carbon_pricing.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule)
-    net, _ = build_components(model, {})
-    carbon_pricing.set_plan(net, cfg)
-    adder = carbon_pricing.adder_frame(net)
-    ef = carbon_pricing.emission_factors(net)
-    rows = []
-    for col in adder.columns:
-        name = str(col[-1] if isinstance(col, tuple) else col)
-        rows.append({"generator": name, "carrier": str(net.generators.at[name, "carrier"]), "co2PerMWhFuel": float(ef[name]),
-                     "adderMean": float(adder[col].mean()), "adderMax": float(adder[col].max())})
-    prices = carbon_pricing.price_series(cfg, net.snapshots)
-    return {"active": cfg.is_active, "priceMin": float(prices.min()) if len(prices) else 0.0,
-            "priceMax": float(prices.max()) if len(prices) else 0.0, "generators": rows,
-            "basis": "objective += price x co2_emissions / efficiency x output; marginal_cost is not changed"}
 
 
 @router.get("/api/annual-budgets")

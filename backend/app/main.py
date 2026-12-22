@@ -226,8 +226,10 @@ from .model.p2x import routes as _p2x_router  # noqa: E402
 app.include_router(_p2x_router.router)
 # Build plants (picker: generator, BESS, CCGT, OCGT, gas + H2 co-firing, P2X chain): one endpoint per action.
 from .model.plants import routes as _plants_router  # noqa: E402
-from .routers import policy_modules as _policy_modules_router  # noqa: E402
-app.include_router(_policy_modules_router.router)
+from .modules.carbon_pricing import routes as _carbon_pricing_routes  # noqa: E402
+app.include_router(_carbon_pricing_routes.router)
+from .modules.annual_budgets import routes as _annual_budgets_routes  # noqa: E402
+app.include_router(_annual_budgets_routes.router)
 from .modules.fuel_costs import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
 from .model.temporal import routes as _temporal_routes  # noqa: E402

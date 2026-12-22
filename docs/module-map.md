@@ -226,7 +226,7 @@ Each file becomes `routes.py` in its feature folder. Four files hold several fea
 | `piecewise.py` | `model/piecewise/` |
 | `plants.py` | `model/plants/` |
 | `plugins.py` | `core/extensions/routes_plugins.py` |
-| `policy_modules.py` | **split**: carbon price to `modules/carbon_pricing/`; annual budgets to `modules/annual_budgets/` |
+| `policy_modules.py` | **Done.** **split**: carbon price to `modules/carbon_pricing/`; annual budgets to `modules/annual_budgets/` |
 | `procurement.py` | `studies/procurement/` |
 | `project_file.py` | `model/project_file/` |
 | `pypsa_earth.py` | `model/importers/routes_pypsa_earth.py` |
