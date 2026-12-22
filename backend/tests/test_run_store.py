@@ -188,7 +188,7 @@ def test_solve_worker_always_stores(_runs_dir: Path, monkeypatch: pytest.MonkeyP
     import queue as _queue
 
     from backend.app import main
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
 
     result = _sample_result()
 

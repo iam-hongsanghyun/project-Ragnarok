@@ -26,7 +26,7 @@ workspace shows, and for writing your own module.
 
 ---
 
-> **Backend half.** A module may also carry server-side code in `backend/app/<module>/`, plugged into a run through
+> **Backend half.** A module may also carry server-side code in `backend/app/<group>/<module>/` (groups: [module-map.md](./module-map.md)), plugged into a run through
 > declared hooks (constraint contributions, build steps, studies) rather than imports from the core. The hook kinds
 > and the guards are in [backend.md §5.14](./backend.md#514-backend-modules-and-the-hook-registry-core-cleanup-step-7).
 

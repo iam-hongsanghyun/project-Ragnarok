@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...pypsa.adapter import PypsaBackend
+from ....pypsa.adapter import PypsaBackend
 from .base import Backend, BackendError
 
 DEFAULT_BACKEND = "pypsa"
@@ -31,7 +31,7 @@ try:
 except ImportError:  # pragma: no cover - only when mago is not installed
     _mago = None
 if _mago is not None:
-    from ...mago.adapter import MagoBackend
+    from ....mago.adapter import MagoBackend
 
     register_backend(MagoBackend())
 

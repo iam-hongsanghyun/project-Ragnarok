@@ -24,7 +24,7 @@ import pytest
 from fastapi import HTTPException
 from pypsa.costs import annuity
 
-from backend.app import sqlite_store
+from backend.app.core.session import sqlite_store
 from backend.pypsa.network import build_components, build_network, build_stored_network
 from backend.pypsa.network import cost_basis as cb
 
@@ -156,7 +156,7 @@ def test_d20_build_components_snaps_no_placeholder_and_keeps_v_ang_min() -> None
 def test_d20_netcdf_export_is_one_to_one() -> None:
     """The export builds with build_components: the costs and the e_sum caps are the workbook's own."""
     from backend.app.main import _model_payload_to_network
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
 
     model = _gen_model(capital_cost=1000.0)
     model["generators"][1]["e_sum_max"] = 1000.0
@@ -599,7 +599,8 @@ def test_p2x_and_plant_results_read_pypsas_fom_unscaled() -> None:
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     from fastapi.testclient import TestClient
 
-    from backend.app import main, session_store
+    from backend.app import main
+    from backend.app.core.session import session_store
     from backend.app.run.store import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")

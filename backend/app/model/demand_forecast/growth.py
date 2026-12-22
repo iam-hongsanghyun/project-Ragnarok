@@ -91,7 +91,7 @@ def annual_totals(rows_by_sheet: dict[str, list[dict[str, Any]]]) -> dict[int, f
     for rows in rows_by_sheet.values():
         if not rows:
             continue
-        from backend.app.timeseries import series_index_col  # lazy: timeseries re-exports this module
+        from backend.app.core.session.timeseries import series_index_col  # lazy: timeseries re-exports this module
         index_col = series_index_col(list(rows[0].keys()))
         for r in rows:
             try:

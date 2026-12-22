@@ -1,4 +1,4 @@
-"""P2X module hooks (see :mod:`backend.app.module_hooks`): RFNBO matching and the session RFNBO settings."""
+"""P2X module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`): RFNBO matching and the session RFNBO settings."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 MODULE = "p2x"
 

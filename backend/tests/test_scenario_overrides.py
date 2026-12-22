@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.run.scenarios import overrides as so
-from backend.app import session_store
+from backend.app.core.session import session_store
 from backend.app.main import app
 
 client = TestClient(app)

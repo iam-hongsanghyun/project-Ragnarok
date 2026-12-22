@@ -44,8 +44,8 @@ from typing import Any
 import pandas as pd
 
 from . import timeseries
-from .config import load_system_defaults
-from backend.app.data_root import data_root
+from ..settings.config import load_system_defaults
+from backend.app.core.settings.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.session_store")
 
@@ -202,7 +202,7 @@ def save_model(
     """
     if not _is_safe_id(session_id):
         raise ValueError(f"Unsafe session id: {session_id!r}")
-    from ..pypsa.network import cost_basis as _cb
+    from ....pypsa.network import cost_basis as _cb
 
     if _cb.schema_version(model) is None:
         model = _cb.stamp(dict(model))  # same stamp the SQLite store writes (this store does not migrate)
@@ -294,7 +294,7 @@ def merge_static_model(session_id: str, model: dict[str, list[dict[str, Any]]]) 
 def merge_series_sheets(session_id: str, model: dict[str, list[dict[str, Any]]]) -> dict[str, Any] | None:
     """Write (replace) whole SERIES sheets of ``model`` into the session (Parquet); static sheets are untouched.
 
-    See :func:`backend.app.sqlite_store.merge_series_sheets`: the path for a temporal sheet that arrives as a fragment.
+    See :func:`backend.app.core.session.sqlite_store.merge_series_sheets`: the path for a temporal sheet that arrives as a fragment.
     """
     if not _is_safe_id(session_id):
         return None

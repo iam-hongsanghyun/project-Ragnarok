@@ -27,7 +27,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import model_store
+from ..core.session import model_store
 from ..run.scenarios import presets as sp
 
 router = APIRouter(prefix="/api/scenarios", tags=["scenarios"])
@@ -157,7 +157,7 @@ def get_scenario(scenario_id: str, session_id: str = Query("default")) -> dict[s
 @router.post("/resolve")
 def resolve(body: ResolveBody) -> dict[str, Any]:
     from ..run.options.reference import validate_options_patch
-    from ..run_settings import settings_options
+    from ..core.settings.run_settings import settings_options
 
     problems = validate_options_patch(body.optionsPatch or {})
     if problems:

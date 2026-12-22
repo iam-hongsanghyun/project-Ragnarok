@@ -20,15 +20,15 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app import app_state
+from backend.app.core.settings import app_state
 from backend.app.modules import control_panel
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.constraints import (
     carrier_output_cap,
     investment_periods,
     period_budgets,
 )
-from backend.app.timeseries import MODULE_SERIES_SHEETS
+from backend.app.core.session.timeseries import MODULE_SERIES_SHEETS
 from backend.pypsa import network_ops
 from backend.pypsa.chain import handoff, periods
 from backend.pypsa.chain.paths import SHEET

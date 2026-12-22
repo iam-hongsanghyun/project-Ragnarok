@@ -2,7 +2,7 @@
 
 Every mutation of the working model — from the GUI, the MCP server, or the
 embedded agent — lands here by wrapping the five mutators of the
-:mod:`backend.app.model_store` facade at startup (:func:`wrap_model_store`).
+:mod:`backend.app.core.session.model_store` facade at startup (:func:`wrap_model_store`).
 All writers call the facade by attribute access, so coverage is total without
 touching the ~15 call sites. Each successful mutation:
 
@@ -12,7 +12,7 @@ touching the ~15 call sites. Each successful mutation:
 3. publishes a ``session.version`` event so the GUI repaints live.
 
 Entries carry the actor (``user`` / ``mcp`` / ``agent``) and originating
-endpoint from :mod:`backend.app.actor_context`; multiple writes by one HTTP
+endpoint from :mod:`backend.app.core.events.actor_context`; multiple writes by one HTTP
 request share a ``requestId`` so the timeline can group them.
 
 Undo strategies (per entry ``kind``):
@@ -48,8 +48,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import actor_context, events_bus, limits, model_store
-from backend.app.data_root import data_root
+from ..events import actor_context, events_bus
+from ..settings import limits
+from ..session import model_store
+from backend.app.core.settings.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.journal")
 
@@ -197,7 +199,7 @@ def _load_sheet_snapshot(session_id: str, entry_id: int, fname: str) -> list[dic
 
 
 def _session_db_path(session_id: str) -> Path:
-    from . import session_store as ss
+    from ..session import session_store as ss
     return ss.SESSION_DIR / session_id / "project.db"
 
 
@@ -220,7 +222,7 @@ def _snapshot_model(session_id: str, entry_id: int) -> dict[str, Any] | None:
         finally:
             src.close()
         return {"strategy": "model-snapshot", "snapshotRef": "project.db"}
-    from . import session_store as ss
+    from ..session import session_store as ss
     src_dir = ss.SESSION_DIR / session_id
     if not src_dir.exists():
         return None
@@ -230,7 +232,7 @@ def _snapshot_model(session_id: str, entry_id: int) -> dict[str, Any] | None:
 
 
 def _restore_model(session_id: str, entry_id: int, ref: str) -> None:
-    from . import session_store as ss
+    from ..session import session_store as ss
     dest_dir = ss.SESSION_DIR / session_id
     if model_store.USE_SQLITE:
         src = _snapshot_dir(session_id, entry_id) / ref

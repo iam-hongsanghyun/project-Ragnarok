@@ -30,7 +30,7 @@ from ...app.modules import annual_budgets
 from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
 from ..sampling import apply_test_run_sampling, parse_sampling_config
-from ...app import module_hooks
+from ...app.core.hook_registry import module_hooks
 from ...app.modules.stochastic import parse_stochastic_config
 from ..pypsa_schema import (
     input_static_attributes,
@@ -585,7 +585,7 @@ def build_network(
 
     # ── Module build steps — demand response (shiftable / price-elastic load rewiring) and the stochastic
     # scenario overrides. They run after every deterministic setup is in place so the scenario dimension
-    # can broadcast over the final values. See backend/app/module_hooks.py (kind "build_step").
+    # can broadcast over the final values. See backend/app/core/hook_registry/module_hooks.py (kind "build_step").
     module_hooks.run_build_steps(
         module_hooks.RunContext(
             model=model, scenario=scenario, options=options, notes=notes, network=network, currency=currency,

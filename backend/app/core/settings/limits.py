@@ -1,7 +1,7 @@
 """The user's limits (Settings -> Limits): how much work one request or study may do.
 
 Every limit is a user setting of the project and starts blank, which means no limit. The values are the ``limits``
-object of the Settings object (``project_ragnarok_settings``, :mod:`backend.app.run_settings`), under the keys of
+object of the Settings object (``project_ragnarok_settings``, :mod:`backend.app.core.settings.run_settings`), under the keys of
 :data:`LIMITS`; an agent reads and writes them as run settings. A request reads its session's value (:func:`of_session`; a
 route without a session in its body reads the one in the request header, :func:`of_request`);
 a study inside a solve reads the run's options (:func:`of_run`), filled from the same setting when the run is submitted.
@@ -49,7 +49,8 @@ def clean(limits: Any, key: str) -> int | None:
 
 def of_session(session_id: str, key: str) -> int | None:
     """The limit as the session's project holds it."""
-    from . import model_store, run_settings
+    from ..session import model_store
+    from . import run_settings
 
     return clean(run_settings.read(model_store.get_app_state(session_id)), key)
 
@@ -61,7 +62,7 @@ def of_run(options: dict[str, Any] | None, key: str) -> int | None:
 
 def of_request(key: str) -> int | None:
     """The limit of the session the running request names (``X-Ragnarok-Session``), for a route that takes no session."""
-    from . import actor_context
+    from ..events import actor_context
 
     return of_session(actor_context.current().session_id or "default", key)
 

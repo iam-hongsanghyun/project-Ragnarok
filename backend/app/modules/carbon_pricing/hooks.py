@@ -1,9 +1,9 @@
-"""Carbon-pricing module hooks (see :mod:`backend.app.module_hooks`)."""
+"""Carbon-pricing module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 from functools import partial
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 from . import extra_functionality
 

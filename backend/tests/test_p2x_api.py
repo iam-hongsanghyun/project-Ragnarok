@@ -9,7 +9,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import main, session_store
+from backend.app import main
+from backend.app.core.session import session_store
 from backend.app.run.store import run_store
 from backend.app.routers import results_derived as rd_router
 from backend.mcp import server
@@ -25,7 +26,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path / "data"))
-    from backend.app import data_root  # noqa: F401  (the store reads the env at call time)
+    from backend.app.core.settings import data_root  # noqa: F401  (the store reads the env at call time)
 
     rd_router._BUNDLE_CACHE.clear()
     return TestClient(main.app)

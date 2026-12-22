@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import sqlite_store
+from backend.app.core.session import sqlite_store
 from backend.app.modules import carbon_pricing
 from backend.pypsa.network import build_network
 
@@ -1029,7 +1029,7 @@ def _projected(example_id: str, tmp_path: Path, kind: str) -> dict:
     which is exactly how Forge reaches them — so drive them the same way rather
     than reimplementing the maths the assertions are meant to check.
     """
-    from backend.app import model_store, session_store
+    from backend.app.core.session import model_store, session_store
     from backend.app.routers import session as session_router
 
     session_id = f"m13_{kind}"

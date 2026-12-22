@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from backend.app.modules import fuel_costs as fc
-from backend.app import model_store
+from backend.app.core.session import model_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient

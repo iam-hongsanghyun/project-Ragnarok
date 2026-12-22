@@ -1,13 +1,13 @@
 """Actor-context middleware tests (Bifrost Phase 1)."""
 from __future__ import annotations
 
-from backend.app import actor_context
+from backend.app.core.events import actor_context
 
 
 def _app_with_probe():
     from fastapi import FastAPI
 
-    from backend.app.actor_context import ActorContextMiddleware
+    from backend.app.core.events.actor_context import ActorContextMiddleware
 
     app = FastAPI()
     app.add_middleware(ActorContextMiddleware)

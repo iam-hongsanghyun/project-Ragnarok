@@ -1,11 +1,11 @@
-"""Adequacy module hooks (see :mod:`backend.app.module_hooks`)."""
+"""Adequacy module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 import logging
 from typing import Any
 
-from backend.app import limits
-from backend.app import module_hooks as mh
+from backend.app.core.settings import limits
+from backend.app.core.hook_registry import module_hooks as mh
 
 _log = logging.getLogger(__name__)
 MODULE = "adequacy"

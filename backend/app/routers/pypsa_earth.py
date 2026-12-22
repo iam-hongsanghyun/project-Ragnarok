@@ -39,7 +39,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 router = APIRouter(prefix="/api/pypsa-earth", tags=["pypsa-earth"])
 log = logging.getLogger(__name__)

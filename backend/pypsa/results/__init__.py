@@ -31,9 +31,9 @@ from ..rolling import (
 from ..sampling import parse_sampling_config, sample_block_indices
 from ...app.modules.stochastic import parse_stochastic_config
 from ...app.modules import carbon_pricing
-from ...app import module_hooks
+from ...app.core.hook_registry import module_hooks
 from ...app.run.progress import solve_progress
-from ...app import limits as run_limits
+from ...app.core.settings import limits as run_limits
 from ...app.modules.emissions import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
@@ -449,7 +449,7 @@ def run_pypsa(
             "security-constrained, sampled-block, power-flow, or contingency modes.",
         )
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
-    # path and refuse the modes that skip or reshape it - see backend/app/module_hooks.py (kind "guard").
+    # path and refuse the modes that skip or reshape it - see backend/app/core/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(
         model=model, scenario=scenario, options=options, notes=[], currency=str(options.get("currencySymbol", "$")),
         owner_column=owner_column, oo=oo, io_api=_SOLVER_IO_API, pathway=pathway, rolling=rolling,
@@ -510,7 +510,7 @@ def run_pypsa(
             pf_options=powerflow_cfg,  # P34: xTol / useSeed / distributeSlack / slackWeights / skipPre
         )
     # A module may take over the run instead of an LP solve (the rule-based market simulation): same delegation
-    # pattern as the power-flow study. See backend/app/module_hooks.py (kind "replace_solve").
+    # pattern as the power-flow study. See backend/app/core/hook_registry/module_hooks.py (kind "replace_solve").
     replaced = module_hooks.run_replace_solve(ctx)
     if replaced is not None:
         return replaced
@@ -528,7 +528,7 @@ def run_pypsa(
     # Everything PyPSA lacks that adds to the LP is a module's declared constraint contribution (carbon price,
     # annual budgets, custom constraints / DSL, operating reserves, RFNBO matching, co-firing ...): each module
     # resolves its plan here (a bad plan is a 400 before the solve) and the composed ``extra_functionality`` is
-    # the one hook PyPSA calls, once per optimised window. See backend/app/module_hooks.py (kind "constraints").
+    # the one hook PyPSA calls, once per optimised window. See backend/app/core/hook_registry/module_hooks.py (kind "constraints").
     extra_functionality = module_hooks.compose_constraints(ctx)
 
     # Currency symbol for formatted output strings
@@ -972,7 +972,7 @@ def _build_solved_payload(
     # solver this machine lacks still opens.
     oo = parse_optimise_options(options, require_installed=False)
 
-    # Modules read the solved network through one context (backend/app/module_hooks.py). ``post_solve`` hooks run
+    # Modules read the solved network through one context (backend/app/core/hook_registry/module_hooks.py). ``post_solve`` hooks run
     # first - the stochastic module collapses the scenario-indexed solution to a representative scenario so the
     # single-scenario extraction below keeps working unchanged - then the core reads the network, then the
     # ``study`` hooks (market studies, company views, adequacy Monte Carlo, reserves ...) add their result blocks.
@@ -1060,7 +1060,7 @@ def _build_solved_payload(
 
     # Carriers used only by the injected load-shedding backstop are not real
     # generation: exclude them from energy mix and emission totals so shed
-    # (unserved) load is never counted as supply or as emissions. emissions.py
+    # (unserved) load is never counted as supply or as emissions. modules/emissions/breakdown.py
     # makes the same exclusion by the ``load_shedding_`` name prefix.
     shed_carriers = set(
         network.generators.loc[
@@ -1483,7 +1483,7 @@ def _build_solved_payload(
 
     # Study modules (market studies, company views, adequacy Monte Carlo, operating reserves, emissions
     # breakdown, demand-response outcome): each reads the solved network and returns its payload keys; every
-    # declared key is present (None when the study did not run). See backend/app/module_hooks.py (kind "study").
+    # declared key is present (None when the study did not run). See backend/app/core/hook_registry/module_hooks.py (kind "study").
     module_payload.update(module_hooks.run_studies(ctx))
 
     # ``outputs`` is built last and is already finite-only (see full_outputs).

@@ -84,7 +84,7 @@ Two plugin kinds exist, with different relationships to the backend:
 * **Frontend plugins** run in the browser; they contribute rows and constraints
   to `model` and `scenario` *before* the payload is sent here. The **solve
   pipeline** has no plugin hooks — no plugin code executes at any solve stage.
-* **Backend plugins** (`app/plugins.py` + `app/routers/plugins.py`) are
+* **Backend plugins** (`app/core/extensions/plugins.py` + `app/routers/plugins.py`) are
   3rd-party Python packages installed at runtime into `backend/data/plugins/`
   and run **in the backend process** via `/api/plugins/*`, writing into the
   server-side session. See [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)
@@ -92,22 +92,46 @@ Two plugin kinds exist, with different relationships to the backend:
 
 ```
 backend/
-  app/
+  app/                   Engine-agnostic host. One feature = one folder: app/<group>/<feature>/
     main.py              FastAPI app, job store, solve/validate/export endpoints
-    config.py            Loads backend/config/system_defaults.json
-    config_provider.py   Config lookups for the /api/config surface
-    models.py            RunPayload Pydantic model
-    model_store.py       Session-storage facade (sqlite default, legacy json/parquet)
-    sqlite_store.py      SQLite session store (one project.db per session)
-    session_store.py     Legacy JSON+Parquet session store
-    run_store.py         Persisted solved-run results
-    plugins.py           Backend-plugin framework: discovery, registry, hook runners
-    timeseries.py        Shared time-series windowing/downsampling for the thin-client API
-    project_workbook.py  Lossless project-workbook (.xlsx) read/write for sessions
-    log_capture.py       In-process log capture (Analytics → Log tab)
-    startup_status.py    Startup progress reporting (GET /api/status)
-    tab_modules.py       Third-party TAB-MODULE store (a whole tab; see docs/module.md)
-    studies/reporting/   Perspective-based report documents assembled from stored runs
+    run_store.py         Forwarding file: the old path of app/run/store/run_store.py, for plugins
+    sqlite_store.py      Forwarding file: the old path of app/core/session/sqlite_store.py, for outside scripts
+    core/                What every feature needs
+      session/
+        payloads.py        RunPayload Pydantic model
+        model_store.py     Session-storage facade (sqlite default, legacy json/parquet)
+        sqlite_store.py    SQLite session store (one project.db per session)
+        session_store.py   Legacy JSON+Parquet session store
+        timeseries.py      Shared time-series windowing/downsampling for the thin-client API
+        sheet_stats.py     Column statistics and series derivations of one sheet
+      settings/
+        config.py          Loads backend/config/system_defaults.json
+        config_provider.py Config lookups for the /api/config surface
+        app_state.py       Every saved setting as key and text
+        run_settings.py, limits.py, data_root.py, secrets_store.py
+      journal/journal.py   Edit history, diff and undo
+      events/              events_bus.py, change_events.py, actor_context.py
+      hook_registry/module_hooks.py  Hook registry and discovery (§5.14)
+      engines/
+        base.py            Backend Protocol + BackendError
+        registry.py        register_backend / get_backend / available_backends
+      server/
+        log_capture.py     In-process log capture (Analytics → Log tab)
+        startup_status.py  Startup progress reporting (GET /api/status)
+        running_backends.py  Other Ragnarok servers on this machine
+      extensions/
+        plugins.py         Backend-plugin framework: discovery, registry, hook runners
+        tab_modules.py     Third-party TAB-MODULE store (a whole tab; see docs/module.md)
+    model/               Build and edit the model: workbook/ forge/ master/ plants/ p2x/ importers/
+                         demand_forecast/ model_check/
+      project_file/workbook.py  Lossless project-workbook (.xlsx) read/write for sessions
+    modules/             Change what the solve does: carbon_pricing/ annual_budgets/ fuel_costs/ emissions/
+                         constraints/ reserves/ demand_response/ ev_fleet/ stochastic/ control_panel/
+    run/                 Send, follow and keep runs: scenarios/ options/ progress/ chain/
+      store/run_store.py Persisted solved-run results
+    studies/             Read a solved run: results/ adequacy/ market_studies/ company/ procurement/
+      reporting/         Perspective-based report documents assembled from stored runs
+    risk/                physical_risk/ siting/ screening/
     routers/
       session.py         /api/session/* — server-side working model (source of truth)
       plugins.py         /api/plugins/* — backend-plugin lifecycle + hooks
@@ -116,10 +140,6 @@ backend/
       demand_db.py       /api/demand-db/* — self-hosted hourly demand snapshot (coverage, slice)
       config.py          /api/config — the boot bundle the frontend fetches at startup
       reports.py         /api/reports/* — report documents (policy maker, investor, …)
-    importers/           importer implementations used by routers/importers.py
-    backends/
-      base.py            Backend Protocol + BackendError
-      registry.py        register_backend / get_backend / available_backends
   mago/
     adapter.py           MagoBackend - options.backend = "mago": the project handed to mago's power pack, its run stored
     project_run.py       the run's model and settings written as a project.db; the pack's run .db read back
@@ -129,9 +149,8 @@ backend/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
     rolling.py           RollingHorizonConfig, parse_rolling_config
-    (app/modules/carbon_pricing/  carbon-pricing module: config.py price series, term.py objective term + results; app/modules/annual_budgets/  annual-budgets module;
-     app/modules/fuel_costs/  fuel-costs module: inputs.py sheets, plan.py marginal-cost series, report.py breakdown + LCOE)
     constants.py         Carrier/generator colour utilities
+    pypsa_schema_builder.py  Component schema read from the installed PyPSA
     pypsa_schema.py      Schema accessors (runtime schema from pypsa_schema_builder.py; network_import_policy.json)
     network/
       __init__.py        build_network, re-exports validate_model
@@ -155,13 +174,20 @@ backend/
     system_defaults.json  Simulation defaults, session paging, VOLL defaults
 ```
 
+**Groups.** `core` is what every feature needs, `model` builds and edits the model, `modules` change what the solve does, `run` sends and keeps
+runs, `studies` read a solved run, `risk` holds climate risk and siting. The routes are still in `routers/`. Every folder and its reason:
+[module-map.md](./module-map.md). Below, a path such as `model/plants/results.py` is under `backend/app/`.
+
+**Forwarding files.** `backend/app/run_store.py` and `backend/app/sqlite_store.py` hand out the real module under its old path, for plugins and
+scripts outside this repository. Code in this repository imports the real module; `test_module_hooks.py` fails otherwise.
+
 ---
 
 ## 2. HTTP API
 
 ### 2.1 Request/response models
 
-**`RunPayload`** (`backend/app/models.py`) — the body for every solve, validate,
+**`RunPayload`** (`backend/app/core/session/payloads.py`) — the body for every solve, validate,
 and export/import endpoint.
 
 | Field | Type | Description |
@@ -271,7 +297,7 @@ payloads; see `_QueueItem` in `backend/app/main.py`.
 
 ## 3. Backend registry and adapter
 
-`backend/app/backends/registry.py` maps `options["backend"]` strings to
+`backend/app/core/engines/registry.py` maps `options["backend"]` strings to
 adapter instances.
 
 | Function | Description |
@@ -301,7 +327,7 @@ rules' names are the pack's. A project without them gets the rows of
 (`POST /api/session/market`; MCP `ensure_market`), set with `set_run_settings({backend: "mago"})`, or run.
 The engine is the setting `backend` of the project.
 
-Each adapter satisfies the `Backend` protocol defined in `backend/app/backends/base.py`:
+Each adapter satisfies the `Backend` protocol defined in `backend/app/core/engines/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
 
 `PypsaBackend.capabilities()` returns:
@@ -905,15 +931,15 @@ and its workbook is migrated in memory. Delete both compat paths together with t
 
 ### 5.14 Backend modules and the hook registry (core cleanup step 7)
 
-The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module package `backend/app/<module>/` that either hands PyPSA a *declared*
+The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module package `backend/app/<group>/<module>/` that either hands PyPSA a *declared*
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
-`backend/app/module_hooks.py`; the core discovers those files by scanning `backend/app` (a subpackage with a `hooks` submodule is a module) and never imports a
+`backend/app/core/hook_registry/module_hooks.py`; the core discovers those files by scanning `backend/app` two levels deep (`<group>/<module>/hooks.py`; `<module>/hooks.py` is also found) and never imports a
 module by name. A module that fails to import is skipped and listed in `module_hooks.diagnostics()`; with **zero** modules a run still builds, solves and stores
 (no constraints, no study blocks; `test_module_hooks.py`).
 
 | Hook kind | Signature | Called | Used by |
 |---|---|---|---|
-| `submit` | `fn(data) -> data` | `_resolve_payload_model`, before the run is queued | `scenario_overrides` (cell overrides), `constraints` (DSL precedence), `physical_risk` (outage uplift), `p2x` (the project's RFNBO settings) |
+| `submit` | `fn(data) -> data` | `_resolve_payload_model`, before the run is queued | `scenarios` (cell overrides), `constraints` (DSL precedence), `physical_risk` (outage uplift), `p2x` (the project's RFNBO settings) |
 | `guard` | `fn(ctx)` | `run_pypsa`, before the build | `constraints` (carrier output cap, period budgets), `fuel_costs` (a priced unit without efficiency; a stochastic `marginal_cost` override of a priced unit), `market_studies` (merchant, bid strategy), `company` (asset swap, ESS): refuse modes that skip or reshape the solve (HTTP 400) |
 | `build_step` | `fn(ctx)` | inside `build_network`, after load shedding | `demand_response` (rewiring), `fuel_costs` (fuel-priced marginal-cost series, order 20; per-scenario series after the broadcast, order 95), `stochastic` (scenario overrides, order 90), `constraints` (rolling: whole-run limits -> tracked period budgets, order 90), `market_studies` (bid + carbon price + piecewise refusal) |
 | `constraints` | `prepare(ctx) -> fn(n, snapshots) \| None` | once before the solve (a bad plan is a 400); the returned contributions are composed into the one `extra_functionality` | `carbon_pricing`, `annual_budgets`, `constraints`, `reserves`, `p2x` (RFNBO), `plants` (co-firing, start-cost tiers) |
@@ -925,8 +951,8 @@ module by name. A module that fails to import is skipped and listed in `module_h
 Rules (kept in the module docstring of `module_hooks.py`): order comes from the declared `order` and the hook id, never import order; a second claim on a hook id or a
 result key is an error at declaration; every declared `payload_keys` entry is present in the payload (`None` when the study did not run); a module sees only
 `RunContext`. `module_hooks.registered()` returns the declared surface as data; `test_module_hooks.py` pins its hash (a change is a deliberate edit), enforces the
-core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/pypsa`).
-A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/studies/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
+core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/pypsa`; two are kept in `backend/app` for code outside this repository, §1).
+A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/studies/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
 
 | Module package | Contents | Note |
 |---|---|---|
@@ -949,7 +975,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 
 The old paths (`backend/pypsa/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,
 `stochastic.py`, `model_check.py`, `utils/emissions.py`, `results/{emissions,diagnostics}.py`) were one-line `sys.modules` shims onto the new modules; they were
-deleted in module-map step 0.3 (2026-12-22). Import the real module. Not moved: `forge_helpers.py` (already a visible Forge module), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
+deleted in module-map step 0.3 (2026-12-22). Import the real module. Not hooks: `model/forge/helpers.py` (a visible Forge action), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
 
 **Constraint kinds PyPSA expresses** are routed to native `global_constraints` rows by the `constraints` module (§8.5): carrier energy limits and the load-shed cap
 (`operational_limit`), carrier capacity limits (`tech_capacity_expansion_limit`) and a bare DSL `emissions` cap (`primary_energy`), each only when the native row is
@@ -971,7 +997,7 @@ output; a name row beats a carrier row; no row = 0 and the notes list the units)
 **Editing the inputs** (`backend/app/modules/fuel_costs/edit.py`, routes in `routers/fuel_costs.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
 see; `POST /api/fuel-costs/{price,vom,scenario-price}/{set,remove}` write one input each and re-read the result with `read_price_sheet` / `read_vom` / `read_price_scenarios`, so a row a run would refuse is a 400 here with the valid
 choices. A constant goes to `carriers.fuel_cost_thermal`, a series to a column of `RAGNAROK_FuelPrices` (stored through `merge_series_sheets`, snapshots must be on the model's axis and take the `snapshots` sheet's spelling);
-a constant for a carrier that already has a series is refused (the series would win silently). `unit` converts from the fuel's native unit with the fuel-price importer's factors (`importers/databases/fuel_prices`: gas MMBtu,
+a constant for a carrier that already has a series is refused (the series would win silently). `unit` converts from the fuel's native unit with the fuel-price importer's factors (`model/importers/databases/fuel_prices`: gas MMBtu,
 coal / biomass tonne, oil bbl) to currency/MWh_thermal. Unknown carriers, units and component names are 400s that list the valid ones.
 
 **Run-time rule** (`build_step` hook `fuel-costs`, order 20; switch `options.fuelCosts.enabled`, default on only when the model has a price sheet, a VOM sheet or a carrier
@@ -1196,7 +1222,7 @@ Walks every component in the schema and extracts all output attributes.
 }
 ```
 
-Only attributes with `status="output"` in the runtime schema (`backend/app/pypsa_schema_builder.py`) are extracted.
+Only attributes with `status="output"` in the runtime schema (`backend/pypsa/pypsa_schema_builder.py`) are extracted.
 `static_or_series` output attributes are recorded as series. NaN values are
 omitted. Multi-investment results include a `period` key alongside `snapshot`
 in each series row.
@@ -1654,7 +1680,7 @@ Deleted: Ragnarok no longer annuitises anything. Use `pypsa.costs.annuity(discou
 ### `backend/pypsa/pypsa_schema.py`
 
 Schema accessors over the runtime schema. `load_pypsa_schema()` calls
-`backend/app/pypsa_schema_builder.build_pypsa_schema()`, which reads the installed PyPSA,
+`backend/pypsa/pypsa_schema_builder.build_pypsa_schema()`, which reads the installed PyPSA,
 and is cached with `lru_cache(maxsize=1)`. The frontend gets the same schema from
 `GET /api/config`, so a PyPSA upgrade changes both sides without code changes.
 `network_import_policy.json` is the one curated file.
@@ -1679,7 +1705,7 @@ and is cached with `lru_cache(maxsize=1)`. The frontend gets the same schema fro
 
 ### `backend/config/system_defaults.json`
 
-Read and cached by `load_system_defaults()` in `backend/app/config.py`
+Read and cached by `load_system_defaults()` in `backend/app/core/settings/config.py`
 (`lru_cache(maxsize=None)`). Loaded once per process.
 
 | Section | Key | Default | Description |
@@ -1732,6 +1758,8 @@ reader is defensive: a missing or cleared session returns `None` rather than
 raising.
 
 ### 11.1 `model_store.py` — storage facade
+
+Files of 11.1 to 11.4 are in `backend/app/core/session/`.
 
 All app code (routers, run/queue, plugins) imports `model_store`, never a
 concrete store. The engine is selected once at import time from the
@@ -1883,6 +1911,8 @@ Backend plugins write into the same session via their own router (see
 
 ## 11.7 `limits.py` — the user's limits
 
+File: `backend/app/core/settings/limits.py`.
+
 How much work one request or study may do is the user's setting (**Settings > Limits**), never a number in the code.
 Every limit starts blank, and blank means no limit. The values are the `limits` object of the Settings object in
 `_app_state`; they are also run settings (`GET` / `PUT /api/session/run-settings`, the `RAGNAROK_RunSettings` sheet, MCP
@@ -1927,14 +1957,14 @@ Three pieces that exist so a mutation can come from something other than a human
 a keyboard and still be accountable. An agent driving the model is only acceptable if
 every edit is attributable, inspectable and reversible.
 
-### `actor_context.py`
+### `core/events/actor_context.py`
 
 `ActorContextMiddleware` stamps each request with who is editing — `user` (a browser
 with no actor header), `mcp` (a tool call over the MCP server) or `agent`. The value
 rides in a context var, so the journal can record it without every endpoint having to
 pass it down.
 
-### `journal.py` + `routers/journal.py`
+### `core/journal/journal.py` + `routers/journal.py`
 
 `wrap_model_store()` wraps the **store facade** (not the endpoints), so every session
 mutation is journalled wherever it originates — a browser edit, an importer, an MCP
@@ -1954,7 +1984,7 @@ state. Tests must not write there: `conftest.py` has an autouse fixture pointing
 `RAGNAROK_JOURNAL_DIR` at the test's tmp dir, because the journal wraps the facade at
 app import and would otherwise append to the repo from any test that touches a session.
 
-### `events_bus.py` + `routers/events.py`
+### `core/events/events_bus.py` + `routers/events.py`
 
 An SSE stream (`GET /api/events`) carrying `session.version` events, so a client sees
 an out-of-band change without polling — which is what a second actor editing the same
@@ -1973,6 +2003,8 @@ Coverage is the point: a capability reachable in the GUI but not as a tool is a 
 ## 12. Run store (History)
 
 ### 12.1 `run_store.py`
+
+File: `backend/app/run/store/run_store.py`.
 
 Every successful solve is persisted automatically: the solve worker hands the
 finished bundle (`{model, scenario, options, result}`) to `store_run`, which
@@ -2138,7 +2170,7 @@ sent in a request body (BYOK) overrides both for that one request only.
 
 A Ragnarok-owned, offline snapshot of historical hourly load, so users pull demand without
 per-user API calls or keys. Code: `backend/app/model/importers/demand_store/` (catalogue, parsers, store,
-refresh CLI), the Data-view importer `importers/databases/demand_db/` (dataset id `demand_db`,
+refresh CLI), the Data-view importer `model/importers/databases/demand_db/` (dataset id `demand_db`,
 category demand), the router `routers/demand_db.py`, and the MCP tools in
 `backend/mcp/tools/model/importers.py` (`list_demand_db`, `get_demand_db_slice`, gated
 `import_demand_db`; see [bifrost-agent.md](./bifrost-agent.md) §2.7).
@@ -2211,7 +2243,7 @@ A statistical pre-screen of solar and wind sites, and of the regions they sit in
 series, before the expansion-based siting (`POST /api/siting/scan`, the Siting tab). A tab module of its own
 (frontend `src/modules/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
 `correlation.py` the statistics, `promote.py` the generator fragment; alignment reuses
-`siting/core.py::align_cf_to_targets`), router `backend/app/routers/screening.py`, MCP tools
+`risk/siting/core.py::align_cf_to_targets`), router `backend/app/routers/screening.py`, MCP tools
 `backend/mcp/tools/risk/screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
 
 **Dataset store.** A dataset is not model sheets. It lives per session under
@@ -2300,7 +2332,7 @@ average-linkage (scipy) on $D=1-r$ with optimal leaf ordering. `scipy` is in `re
 snapshots, provenance) and returns it with an alignment report. Each site attaches to the nearest bus with
 coordinates (or `busOverrides`); `pNomMw` defaults to the site capacity, else 100 MW; `extendable` makes
 zero-capacity candidates (`p_nom_max`, `capitalCost`). Profiles go through
-`siting/core.py::align_cf_to_targets` (UTC shifted by `utcOffset`, then exact hour, the same month-day-hour
+`risk/siting/core.py::align_cf_to_targets` (UTC shifted by `utcOffset`, then exact hour, the same month-day-hour
 of another year, or the hour-of-day mean); `report` lists per site the exact / calendar / hour-mean / unmatched
 counts and `warnings` (no overlap, non-hourly dataset or model, name clashes, an empty model). The GUI keeps the
 fragment and merges it itself (the Data-view path); `apply=true` (API, MCP) merges server-side through
@@ -2319,7 +2351,7 @@ level, region upload, old-folder migration, promotion), `test_mcp_screening.py`.
 ## 15. Boot config — `/api/config`
 
 **Module:** `backend/app/routers/config.py`, an isolated wrapper around
-`backend/app/config_provider.py`. The bundle is dynamic — the PyPSA schema and
+`backend/app/core/settings/config_provider.py`. The bundle is dynamic — the PyPSA schema and
 standard types are computed live from the installed package, capabilities come
 from the live backend registry — and memoised for the life of the process.
 
@@ -2346,7 +2378,7 @@ from the live backend registry — and memoised for the life of the process.
 
 A **tab-module** is a whole Ragnarok tab (see [module.md](./module.md)); a
 **plugin** (`/api/plugins/*`) is a small extension. Third-party modules are
-stored on the server by `app/tab_modules.py`:
+stored on the server by `app/core/extensions/tab_modules.py`:
 
 ```
 backend/data/modules/<id>/tabmodule.json   manifest (id, label, hint, description, order, entry)

@@ -1,5 +1,5 @@
 """
-emissions.py — per-generator and per-carrier emission breakdowns.
+breakdown.py — per-generator and per-carrier emission breakdowns.
 
 Returned after optimisation; does not require a second solve.
 All values are in tCO₂e for totals and kg CO₂e/MWh for intensity.

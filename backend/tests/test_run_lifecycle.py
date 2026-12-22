@@ -13,7 +13,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app import main
-from backend.app.models import RunPayload
+from backend.app.core.session.payloads import RunPayload
 
 
 def _valid_model() -> dict:
@@ -93,7 +93,7 @@ def test_examples_dir_is_the_checkouts_bundled_data_not_the_data_root() -> None:
 
 
 def test_examples_still_listed_when_the_data_dir_is_relocated(tmp_path, monkeypatch) -> None:
-    from backend.app import session_store
+    from backend.app.core.session import session_store
     from backend.app.routers import examples
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "elsewhere" / "session")

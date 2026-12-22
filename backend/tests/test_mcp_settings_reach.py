@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.run.options import reference as ref
-from backend.app import run_settings as rs
+from backend.app.core.settings import run_settings as rs
 from backend.app.run.scenarios import presets as sp
 from backend.mcp.tools.studies import results as results_tools
 
@@ -95,7 +95,7 @@ def test_a_saved_scenario_resolves_with_the_projects_solver_settings(monkeypatch
 
 
 def test_every_registered_backend_and_its_settings_are_documented() -> None:
-    from backend.app.backends import available_backends
+    from backend.app.core.engines import available_backends
 
     names = [b["name"] for b in available_backends()]
     allowed = next(e for e in ref.all_entries() if e.path == "options.backend").allowed

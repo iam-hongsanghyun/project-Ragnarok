@@ -1,7 +1,7 @@
-"""Model-check module hooks (see :mod:`backend.app.module_hooks`)."""
+"""Model-check module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 from .diagnostics import diagnose_infeasibility, diagnosis_text
 

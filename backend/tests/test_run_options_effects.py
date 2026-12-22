@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.config import load_system_defaults
+from backend.app.core.settings.config import load_system_defaults
 from backend.pypsa.network import build_network
 from backend.app.modules.constraints.constraint_dsl import apply_dsl_constraints
 

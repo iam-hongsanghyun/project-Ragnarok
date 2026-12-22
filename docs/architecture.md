@@ -79,11 +79,18 @@ pypsa_gui/
 ├── backend/
 │   ├── app/                         engine-agnostic FastAPI host (no PyPSA imports)
 │   │   ├── main.py                  FastAPI app, run lifecycle, file-converter endpoints
-│   │   ├── models.py                RunPayload request/response models
-│   │   ├── config.py                loads backend/config/*.json (system defaults)
-│   │   └── backends/                pluggable-backend seam
-│   │       ├── base.py              Backend protocol + BackendError
-│   │       └── registry.py          get_backend / available_backends / register_backend
+│   │   ├── routers/                 API routes
+│   │   ├── core/                    what every feature needs
+│   │   │   ├── session/             working model: stores, series windows, RunPayload (payloads.py)
+│   │   │   ├── settings/            saved settings, limits, config files, data folder, secrets
+│   │   │   ├── hook_registry/       how a feature plugs into a run (module_hooks.py)
+│   │   │   ├── engines/             pluggable-backend seam: base.py (Backend protocol), registry.py
+│   │   │   └── journal/ events/ server/ extensions/
+│   │   ├── model/                   build and edit the model (forge, plants, p2x, importers, …)
+│   │   ├── modules/                 change what the solve does (carbon pricing, reserves, constraints, …)
+│   │   ├── run/                     send, follow and keep runs (scenarios, options, progress, chain, store)
+│   │   ├── studies/                 read a solved run (results, adequacy, market studies, company, …)
+│   │   └── risk/                    physical risk, siting, screening
 │   ├── pypsa/                       PyPSA reference engine (the only backend today)
 │   │   ├── adapter.py               PypsaBackend — implements the Backend protocol
 │   │   ├── network/                 build_network() — assembles pypsa.Network from the model
@@ -113,7 +120,7 @@ pypsa_gui/
 │   │       ├── coerce.py            number(), text(), bool_value() — safe type coercion
 │   │       ├── workbook.py          workbook_rows(), apply_scaled_static_attributes()
 │   │       └── series.py            weighted_sum() and pandas series helpers
-│   ├── config/                      JSON config consumed by backend/app/config.py
+│   ├── config/                      JSON config consumed by backend/app/core/settings/config.py
 │   └── tests/                       pytest suite
 │
 └── frontend/
@@ -135,6 +142,9 @@ pypsa_gui/
             ├── modules/             tab modules (data, forge, siting, training, …)
             └── shared/              components, hooks, and echarts helpers
 ```
+
+One feature is one folder, `backend/app/<group>/<feature>/`. The full list is in
+[`module-map.md`](module-map.md).
 
 Per-module function reference for the backend is in
 [`backend.md`](backend.md). Frontend component reference is in
@@ -171,7 +181,7 @@ The rules:
 | Frontend-plugin JS <-> Ragnarok frontend | Yes — frontend plugins run in the browser and call frontend APIs |
 | Ragnarok frontend <-> Ragnarok backend | Yes — the only path to the solver and the session |
 | Frontend plugin <-> Ragnarok backend | No — a frontend plugin needing server-side computation runs its own local server |
-| Backend plugin <-> Ragnarok backend | In-process — installed via `/api/plugins/install`, dispatched through `backend/app/plugins.py` |
+| Backend plugin <-> Ragnarok backend | In-process — installed via `/api/plugins/install`, dispatched through `backend/app/core/extensions/plugins.py` |
 
 The **solve pipeline** is plugin-agnostic: `{sessionId, scenario, options}` arrives
 at `POST /api/queue` and no plugin code executes at any solve stage. Backend
@@ -760,7 +770,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
     identified by carrier (`utils/shedding.py`, legacy names still read).
 * **Everything else PyPSA lacks is a module behind the hook registry (step 7)**: `run_pypsa` is build, optimise, store. Operating reserves, custom constraints and the DSL,
   RFNBO and co-firing matching, stochastic overrides and collapse, demand response, the market studies (simulation, merchant, bidding, PPA, LMP split), the company views, the adequacy
-  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<module>/` and plug in through `backend/app/module_hooks.py`: a declared constraint
+  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<group>/<module>/` and plug in through `backend/app/core/hook_registry/module_hooks.py`: a declared constraint
   contribution, a build step, or a study that reads the solved network. The core imports no module by name and the host runs with zero modules. The hook kinds, the module list and
   the guards that keep the boundary are in `docs/backend.md` §5.14 (one home for the contract).
 * Workbook schema version: the model sheet `RAGNAROK_Schema` (`ragnarok_schema_version`). Schema 1 (implicit)
@@ -852,7 +862,7 @@ solve (POST /api/queue)
 **The trust boundary, stated plainly.** Everything in the Containment column is
 *behavioral* containment (what the framework persists, how errors surface). It
 is not a sandbox. A backend plugin runs as full Python inside the backend
-process: nothing stops it from importing `backend.app.model_store` and writing
+process: nothing stops it from importing `backend.app.core.session.model_store` and writing
 the session directly, blocking a worker thread forever, or exhausting memory —
 the containment above keeps *honest* plugins from corrupting state by accident,
 not hostile ones from doing harm. Likewise a frontend plugin is JavaScript
@@ -906,7 +916,7 @@ block, showing the exact `plugins.env` entry the user needs to add.
 A backend plugin is a `.zip` of Python (`manifest.json` + `plugin.py`, plus any
 vendored modules) installed by upload into `backend/data/plugins/` (gitignored)
 and run **inside the backend process** via `/api/plugins/*`
-(`backend/app/plugins.py` is the framework; `backend/app/routers/plugins.py` is
+(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/routers/plugins.py` is
 the router). It may import the bundled PyPSA source directly. Its
 `transform`/`contribute` hooks write into the server-side session, so the model
 never enters the browser — the right kind for heavy builds and the thin-client
@@ -1011,7 +1021,7 @@ External modules are added by the user from a directory or `.zip`: a
 `tabmodule.json` manifest plus a CommonJS entry exporting `mount(el, ctx)`, where
 `ctx` carries the backend API base and session id — the same reach a native tab has
 (read the model, submit runs, read analytics). Packages are stored SERVER-side
-(`backend/data/modules/`, `app/tab_modules.py` + `/api/modules/*`) because a module
+(`backend/data/modules/`, `app/core/extensions/tab_modules.py` + `/api/modules/*`) because a module
 is project content: `localStorage` is cleared both by "Clear cache" and by the
 build-id reset that fires on every app update, which would silently uninstall it.
 The same operations are exposed over MCP (`list_tab_modules`,
@@ -1119,7 +1129,7 @@ deployment needs.
 
 - **Backend owns the model — one SQLite file per project.** The working model
   is a server-side *session* stored as
-  `backend/data/session/<session_id>/project.db` (`backend/app/sqlite_store.py`,
+  `backend/data/session/<session_id>/project.db` (`backend/app/core/session/sqlite_store.py`,
   selected by `RAGNAROK_STORE`, default `sqlite`; copying the file = sharing the
   project). The frontend imports a model once (`POST /api/session/model`) and
   thereafter everything is a SQL query: a page of rows (`GET …/sheet/{name}`,

@@ -10,7 +10,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import app_state, model_store, session_store
+from backend.app.core.settings import app_state
+from backend.app.core.session import model_store, session_store
 from backend.app.run.chain import plans, settings
 from backend.app.main import app
 from backend.pypsa.chain import paths

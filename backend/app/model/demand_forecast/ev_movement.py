@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...timeseries import series_index_col
+from ...core.session.timeseries import series_index_col
 
 HOURS_PER_DAY = 24.0
 

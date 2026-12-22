@@ -32,8 +32,8 @@ from typing import Any
 
 import httpx
 
-from .data_root import data_root
-from .model_store import component_counts
+from ..settings.data_root import data_root
+from ..session.model_store import component_counts
 
 logger = logging.getLogger("pypsa_gui.backends_registry")
 

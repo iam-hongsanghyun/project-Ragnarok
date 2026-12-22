@@ -22,7 +22,8 @@ from pydantic import BaseModel
 
 from ...pypsa.network import build_components
 from ..modules import carbon_pricing
-from .. import limits, model_store
+from ..core.settings import limits
+from ..core.session import model_store
 from ..modules import fuel_costs
 from ..modules.fuel_costs import edit as fuel_edit
 from ..run.options.reference import RunOption, register_options

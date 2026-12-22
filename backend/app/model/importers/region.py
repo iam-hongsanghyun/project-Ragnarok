@@ -19,7 +19,7 @@ from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 
 from .protocol import Region
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 
 _DEFAULT_URL = (

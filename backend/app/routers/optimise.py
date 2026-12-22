@@ -26,9 +26,10 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .. import limits, model_store
+from ..core.settings import limits
+from ..core.session import model_store
 from ..run.store import run_store
-from ..data_root import data_root
+from ..core.settings.data_root import data_root
 from ..run.options.reference import RunOption, register_options
 from ...pypsa import network_ops
 from backend.app.modules.constraints.constraint_checks import consistency_report
@@ -116,7 +117,7 @@ class _SessionBody(BaseModel):
 @router.get("/api/optimise/options")
 def optimise_options() -> dict[str, Any]:
     """Installed engines and solvers (with capability flags) and every ``n.optimize`` option key."""
-    from ..backends import available_backends
+    from ..core.engines import available_backends
 
     return {**optimise_option_catalogue(), "backends": available_backends()}
 

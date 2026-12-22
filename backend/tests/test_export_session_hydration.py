@@ -20,8 +20,9 @@ from typing import Any
 
 import pytest
 
-from backend.app import main, model_store, session_store
-from backend.app.models import ExportProjectPayload, RunPayload
+from backend.app import main
+from backend.app.core.session import model_store, session_store
+from backend.app.core.session.payloads import ExportProjectPayload, RunPayload
 
 SNAPS = ["2030-01-01T00:00:00", "2030-01-01T01:00:00"]
 

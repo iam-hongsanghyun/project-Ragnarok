@@ -513,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
     base = args.dir or store.root()
     token = None
     try:
-        from ....secrets_store import server_secrets
+        from ....core.settings.secrets_store import server_secrets
 
         token = server_secrets().get("entsoe_key") or None
     except Exception:  # noqa: BLE001 - the secrets store is optional for this CLI

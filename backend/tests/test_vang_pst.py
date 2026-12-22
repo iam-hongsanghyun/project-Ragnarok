@@ -41,7 +41,7 @@ def test_v_ang_max_enforced_and_matches_native():
 
 def test_v_ang_min_goes_to_pypsa_as_written_and_the_validator_warns():
     """D14: the build no longer clears a finite v_ang_min; PyPSA warns about it, so does the validator."""
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
     from backend.pypsa.network import validate_model
 
     model = network_to_model(_ring())

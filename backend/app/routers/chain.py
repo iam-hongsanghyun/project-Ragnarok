@@ -26,7 +26,9 @@ from pydantic import BaseModel
 from ...pypsa import maintenance_schedule
 from ...pypsa.chain import outages as outage_samples
 from ...pypsa.chain import paths, periods
-from .. import events_bus, model_store, run_settings
+from ..core.events import events_bus
+from ..core.session import model_store
+from ..core.settings import run_settings
 from ..run.store import run_store
 from ..run.chain import (
     capacities,
@@ -267,7 +269,7 @@ def chain_definition_set(body: DefinitionBody) -> dict[str, Any]:
 def chain_preview(body: PreviewBody) -> dict[str, Any]:
     """What a submit would do, without solving: the same hooks and the same checks."""
     from .. import main  # the queue's own path to a run; main imports this router
-    from ..models import RunPayload
+    from ..core.session.payloads import RunPayload
 
     model = _model(body.sessionId)
     found = plans.candidates(model)
@@ -313,7 +315,7 @@ def chain_run_compare(run: str | None = None, session_id: str = "default") -> di
 def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
     """Queue the ST stage of a stored chain again. Its submit hooks have already changed the stored model, so they do not run twice."""
     from .. import main  # the queue; main imports this router
-    from ..models import RunPayload
+    from ..core.session.payloads import RunPayload
 
     data = report.st_again(body.run, body.definition, body.settings)
     payload = RunPayload(**data)

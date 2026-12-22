@@ -21,9 +21,9 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from .. import model_store
+from ..core.session import model_store
 from ...pypsa.network import pandapower_env, pypsa_io
-from ..models import RunPayload
+from ..core.session.payloads import RunPayload
 from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["pypsa-io"])

@@ -18,7 +18,7 @@ import pypsa
 import pytest
 from fastapi import HTTPException
 
-from backend.app.pypsa_schema_builder import build_pypsa_schema
+from backend.pypsa.pypsa_schema_builder import build_pypsa_schema
 from backend.app.model.project_file.workbook import bundle_to_workbook, workbook_to_bundle
 from backend.pypsa.network import build_network
 from backend.pypsa.network.piecewise import (
@@ -396,7 +396,7 @@ def test_schema_publishes_the_curves_each_component_accepts() -> None:
 
 
 def test_session_store_keeps_pw_sheets_static(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app import model_store, session_store
+    from backend.app.core.session import model_store, session_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     sheet = "generators-marginal_cost-pw"

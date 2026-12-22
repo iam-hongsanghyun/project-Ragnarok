@@ -17,7 +17,7 @@ from typing import Any
 import pypsa
 
 from backend.app.modules import carbon_pricing
-from backend.app import limits
+from backend.app.core.settings import limits
 from backend.app.studies.market_studies.bid_strategy import _apply_offer, _owner_generators, _profit, _true_marginal_cost
 
 _log = logging.getLogger("pypsa.solver")

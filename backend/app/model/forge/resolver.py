@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ...timeseries import series_index_col
+from ...core.session.timeseries import series_index_col
 
 # Bus-reference columns a one-hop join may traverse (mirrors ``_BUS_REFS`` in
 # routers/transforms.py). These are the natural ``target → buses`` links.

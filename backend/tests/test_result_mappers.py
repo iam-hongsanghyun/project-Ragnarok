@@ -83,7 +83,7 @@ def test_unrecognised_sheets_land_as_raw_not_in_model() -> None:
 def test_plugin_hook_mappers_participate(tmp_path, monkeypatch) -> None:
     import json as _json
 
-    from backend.app import plugins
+    from backend.app.core.extensions import plugins
 
     d = tmp_path / "plugins" / "acme-mapper"
     d.mkdir(parents=True)

@@ -20,7 +20,8 @@ from pydantic import BaseModel
 
 from ...pypsa import pypsa_schema
 from ..modules import control_panel as cp
-from .. import events_bus, model_store
+from ..core.events import events_bus
+from ..core.session import model_store
 from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["control-panel"])

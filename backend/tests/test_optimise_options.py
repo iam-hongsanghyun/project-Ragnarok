@@ -11,7 +11,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import session_store
+from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.pypsa.network import build_network
 from backend.app.modules.constraints.constraint_checks import (

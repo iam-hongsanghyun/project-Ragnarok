@@ -101,7 +101,7 @@ def test_an_example_project_opens(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     """Saved projects name no Python path, so a bundled example opens through the API as before."""
     from fastapi.testclient import TestClient
 
-    from backend.app import session_store
+    from backend.app.core.session import session_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     client = TestClient(app)

@@ -2,14 +2,14 @@
 
 Read side backs the Assistant timeline; write side is undo/revert. All heavy
 diff payloads are fetched lazily per entry (`/{id}/diff`) so listing 50 entries
-never ships 50 sheet diffs. See :mod:`backend.app.journal` for semantics.
+never ships 50 sheet diffs. See :mod:`backend.app.core.journal.journal` for semantics.
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import journal
+from ..core.journal import journal
 
 router = APIRouter(prefix="/api/session/journal", tags=["journal"])
 

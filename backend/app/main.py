@@ -26,20 +26,21 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .backends import BackendError, get_backend
-from .log_capture import (
+from .core.engines import BackendError, get_backend
+from .core.server.log_capture import (
     clear_buffer as _log_clear,
     get_snapshot as _log_snapshot,
     install as _install_log_capture,
 )
-from .models import ExportProjectPayload, RunPayload
-from . import model_store, module_hooks
+from .core.session.payloads import ExportProjectPayload, RunPayload
+from .core.session import model_store
+from .core.hook_registry import module_hooks
 from .run.store import run_store
 from .run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
 from ..pypsa.optimise_options import solver_label
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 # xlsx MIME used by the run export endpoint below.
 _XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -849,7 +850,7 @@ async def _queue_pump() -> None:
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 
 from contextlib import asynccontextmanager  # noqa: E402
-from . import startup_status  # noqa: E402
+from .core.server import startup_status  # noqa: E402
 
 
 @asynccontextmanager
@@ -863,7 +864,7 @@ async def _lifespan(_app: "FastAPI"):
     """
     _load_queue_from_disk()
     # Announce this backend so a browser on another one can find it (Settings -> Sessions).
-    from . import backends_registry as _backends_registry
+    from .core.server import running_backends as _backends_registry
 
     _backends_registry.register_self()
     task = asyncio.ensure_future(startup_status.warm())
@@ -906,11 +907,11 @@ app.add_middleware(
 # Actor context (who is editing: user / mcp / agent) + the mutation journal.
 # The middleware stamps each request; wrap_model_store() installs the journal
 # on the store facade so every session mutation is recorded and published as a
-# session.version event (see backend/app/journal.py). Order matters: wrap
+# session.version event (see backend/app/core/journal/journal.py). Order matters: wrap
 # before any request can reach a mutating endpoint.
-from . import journal as _journal  # noqa: E402
-from .actor_context import ActorContextMiddleware  # noqa: E402
-from .change_events import ChangeEventsMiddleware  # noqa: E402
+from .core.journal import journal as _journal  # noqa: E402
+from .core.events.actor_context import ActorContextMiddleware  # noqa: E402
+from .core.events.change_events import ChangeEventsMiddleware  # noqa: E402
 
 # Inside the actor middleware (added first = inner), so it can read who made the change.
 app.add_middleware(ChangeEventsMiddleware)
@@ -929,7 +930,7 @@ def health() -> dict[str, Any]:
     """
     import importlib.util as _ilu
 
-    from . import plugins as _plugins
+    from .core.extensions import plugins as _plugins
 
     checks: dict[str, Any] = {}
     problems: list[str] = []
@@ -1185,9 +1186,9 @@ def _model_with_session_series(
     out = _session_series_only(model, session_id)
     if session_id and app_state_sheet_missing(out):
         try:
-            from . import app_state
+            from .core.settings import app_state
 
-            from . import run_settings
+            from .core.settings import run_settings
 
             state = model_store.get_app_state(session_id)
             if state:
@@ -1201,7 +1202,7 @@ def _model_with_session_series(
 
 
 def app_state_sheet_missing(model: dict[str, Any]) -> bool:
-    from . import app_state
+    from .core.settings import app_state
 
     return not model.get(app_state.SHEET)
 
@@ -1276,7 +1277,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
             )
         # The run keeps the settings it was solved with: the project's app state rides in the
         # snapshot as its RAGNAROK_AppState sheet (the network build skips RAGNAROK_* sheets).
-        from . import app_state
+        from .core.settings import app_state
 
         state = model_store.get_app_state(payload.sessionId)
         if state:
@@ -1290,12 +1291,12 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     if payload.sessionId and payload.model is None:
         # A run that does not state a setting takes the project's own (run_settings.payload_defaults): an agent's
         # submit_solve or a script runs the project exactly as its settings say. What the submitter states wins.
-        from . import run_settings
+        from .core.settings import run_settings
 
         sc_defaults, opt_defaults = run_settings.payload_defaults(model_store.get_app_state(payload.sessionId))
         data["scenario"] = {**sc_defaults, **(data.get("scenario") or {})}
         data["options"] = {**opt_defaults, **(data.get("options") or {})}
-    # Module submit hooks (backend/app/module_hooks.py, kind "submit"), in declared order: the scenario cell
+    # Module submit hooks (backend/app/core/hook_registry/module_hooks.py, kind "submit"), in declared order: the scenario cell
     # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
     # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.

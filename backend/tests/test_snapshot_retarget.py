@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import session_store
+from backend.app.core.session import session_store
 from backend.app.main import app
-from backend.app.timeseries import (
+from backend.app.core.session.timeseries import (
     generate_snapshots,
     growth_factor,
     retarget_rows,

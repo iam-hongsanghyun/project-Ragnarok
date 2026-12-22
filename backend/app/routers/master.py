@@ -25,7 +25,7 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from ..model.master import derive as model_derive
-from .. import model_store
+from ..core.session import model_store
 
 router = APIRouter(prefix="/api/session/master", tags=["master"])
 
@@ -108,7 +108,7 @@ class DeriveRequest(BaseModel):
     ``active = False`` (PyPSA skips them in the solve, rows stay);
     ``remove`` hard-deletes them. Components outside their
     ``build_year``/``lifetime`` window for every selected year are always
-    excluded (see :func:`model_derive.derive_model`).
+    excluded (see :func:`backend.app.model.master.derive.derive_model`).
     """
 
     years: list[int] | None = None

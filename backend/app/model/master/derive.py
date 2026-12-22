@@ -31,8 +31,8 @@ import math
 import re
 from typing import Any, Literal
 
-from ... import timeseries
-from ...session_store import is_series_sheet
+from ...core.session import timeseries
+from ...core.session.session_store import is_series_sheet
 
 # Columns that reference a bus on any component sheet (bus, bus0, bus1, …).
 _BUS_COL = re.compile(r"^bus\d*$")

@@ -54,7 +54,7 @@ from pathlib import Path
 from backend.paths import BACKEND_DIR
 from types import ModuleType
 from typing import Any, Callable
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 logger = logging.getLogger("pypsa_gui.plugins")
 
@@ -502,13 +502,13 @@ class PluginContext:
 
     def distinct(self, sheet: str, column: str) -> list[str]:
         """Sorted distinct non-empty values of a column in a session sheet."""
-        from . import model_store
+        from ..session import model_store
 
         return model_store.distinct_values(self.session_id, sheet, column) or []
 
     def sheet_page(self, sheet: str, offset: int = 0, limit: int | None = None) -> dict[str, Any] | None:
         """One page of a session sheet's rows (or None if absent)."""
-        from . import model_store
+        from ..session import model_store
 
         return model_store.get_sheet_page(self.session_id, sheet, offset=offset, limit=limit)
 

@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.model.master import derive as model_derive
-from backend.app import model_store, session_store
+from backend.app.core.session import model_store, session_store
 from backend.app.main import app
 from backend.app.routers.master import master_id
 

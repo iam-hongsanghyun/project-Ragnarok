@@ -13,7 +13,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import main, model_store
+from backend.app import main
+from backend.app.core.session import model_store
 from backend.app.run.scenarios import presets as sp
 
 FIXTURE = Path(__file__).parent / "fixtures" / "scenario_parity.json"
@@ -203,7 +204,7 @@ def test_run_options_endpoint(api: TestClient) -> None:
 
 def test_a_resolved_scenario_passes_the_run_guards(api: TestClient) -> None:
     """submit path: resolve -> _resolve_payload_model -> _refuse_invalid_model (no queue)."""
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
 
     body = api.post("/api/scenarios/resolve", json={"sessionId": "s", "scenarioId": "scenario-base"}).json()
     model = _model_with_valid_dsl()

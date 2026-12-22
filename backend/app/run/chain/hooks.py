@@ -1,4 +1,4 @@
-"""Chain module hooks (see :mod:`backend.app.module_hooks`): storage plans in a rolling run, and what became of every plan.
+"""Chain module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`): storage plans in a rolling run, and what became of every plan.
 
 Plans of limits are applied by the constraints module, which holds the limits (``modules/constraints/period_budgets.py``).
 """
@@ -12,7 +12,7 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.pypsa.chain import paths
 from backend.pypsa.rolling import operating_cost_range
 

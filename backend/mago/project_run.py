@@ -11,7 +11,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from backend.app import app_state, run_settings, sqlite_store
+from backend.app.core.settings import app_state, run_settings
+from backend.app.core.session import sqlite_store
 from backend.app.run.store import run_store
 
 
