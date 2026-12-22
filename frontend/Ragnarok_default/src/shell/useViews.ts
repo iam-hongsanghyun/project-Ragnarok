@@ -15,9 +15,9 @@ const KNOWN_CORE_TABS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Deep link: `?view=model` (any case) opens that left-bar view on load. Matches
+ * Deep link: `?view=model` (any case) opens that view on load. Matches
  * a tab id case-insensitively; an unknown id yields 'Welcome' (and the bounce
- * effect in App also rejects disabled/unknown tabs). Navigation only: nothing
+ * effect in `useViews` also rejects disabled/unknown tabs). Navigation only: nothing
  * here clears or reloads the session's model.
  */
 function initialTabFromUrl(): WorkspaceTab {

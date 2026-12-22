@@ -475,7 +475,8 @@ Siting (Physical Risk, Siting, Screening). Training, Plugins and Settings have a
 - `data-tour="nav-<view>"` names the entry of a view, `area-<area>` that of an area. While a tour step or a walkthrough
   stop points at a view (`usePointAtView`), the menu that holds it stays open.
 - `FileMenu` is the file name with Clear and Clear cache below it.
-- In a narrow window the status text shortens first, then the file name; Training, Plugins and Settings become icons.
+- In a narrow window the status text shortens first, then the file name; Training, Plugins and Settings become icons
+  and the tour button reads "Tour". What still does not fit goes to a second row, never over the areas.
   The areas keep their names.
 
 ### 3.2 ResizablePanels
