@@ -366,7 +366,7 @@ def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
 def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.risk.physical_risk import worker
     from backend.app.risk.physical_risk.entities import Portfolio, Scenario
-    from backend.app.routers import physical_risk as router
+    from backend.app.risk.physical_risk import routes as router
 
     seen: dict[str, Any] = {}
     real = router.store.submit_run

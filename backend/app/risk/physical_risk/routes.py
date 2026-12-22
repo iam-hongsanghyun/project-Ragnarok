@@ -28,9 +28,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ..core.settings import limits
-from ..core.session import model_store
-from ..risk.physical_risk.entities import (
+from ...core.settings import limits
+from ...core.session import model_store
+from .entities import (
     RUN_KINDS,
     MeasureSpec,
     PhysicalRunOutput,
@@ -38,11 +38,11 @@ from ..risk.physical_risk.entities import (
     Run,
     Scenario,
 )
-from ..risk.physical_risk.finance import FinanceResult, compute_finance
-from ..risk.physical_risk.libraries import libraries_payload, load_libraries
-from ..risk.physical_risk.seed import portfolio_from_model
-from ..risk.physical_risk.store import store
-from ..risk.physical_risk.transition import TransitionResult, compute_transition_risk
+from .finance import FinanceResult, compute_finance
+from .libraries import libraries_payload, load_libraries
+from .seed import portfolio_from_model
+from .store import store
+from .transition import TransitionResult, compute_transition_risk
 
 router = APIRouter(prefix="/api/physical-risk", tags=["physical-risk"])
 
