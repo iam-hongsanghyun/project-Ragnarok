@@ -64,6 +64,7 @@ export type CardKind =
   | 'convergence'
   | 'lmp-decomposition'
   | 'emissions-breakdown'
+  | 'pollutants'
   | 'capacity-expansion'
   | 'capacity-by-period'
   | 'pathway-overview'
@@ -340,6 +341,10 @@ export interface EmissionsBreakdownCardData extends CardBase {
   kind: 'emissions-breakdown';
 }
 
+export interface PollutantsCardData extends CardBase {
+  kind: 'pollutants';
+}
+
 export interface CapacityExpansionCardData extends CardBase {
   kind: 'capacity-expansion';
 }
@@ -426,6 +431,7 @@ export type Card =
   | ConvergenceCardData
   | LmpDecompositionCardData
   | EmissionsBreakdownCardData
+  | PollutantsCardData
   | CapacityExpansionCardData
   | CapacityByPeriodCardData
   | PathwayOverviewCardData

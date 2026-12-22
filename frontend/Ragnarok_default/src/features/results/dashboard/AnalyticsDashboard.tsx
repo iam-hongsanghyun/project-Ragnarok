@@ -70,6 +70,7 @@ import { RampCard } from 'features/results/cards/RampCard';
 import { ElccCard } from 'features/studies/adequacy/cards/ElccCard';
 import { ConvergenceCard } from 'features/studies/adequacy/cards/ConvergenceCard';
 import { LmpDecompositionCard } from 'features/studies/market_studies/cards/LmpDecompositionCard';
+import { PollutantsCard } from 'features/modules/emissions/cards/PollutantsCard';
 import { EmissionsBreakdownCard } from 'features/modules/emissions/cards/EmissionsBreakdownCard';
 import { CapacityExpansionCard } from 'features/results/cards/CapacityExpansionCard';
 import { CapacityByPeriodCard } from 'features/results/cards/CapacityByPeriodCard';
@@ -643,6 +644,10 @@ export function AnalyticsDashboard({
           return results.emissionsBreakdown
             ? <EmissionsBreakdownCard data={results.emissionsBreakdown} totals={totals.data?.emissions ?? null} instanceId={card.id} />
             : <p className="dashboard-cell-missing">No emissions breakdown available.</p>;
+        case 'pollutants':
+          return results.pollutants
+            ? <PollutantsCard data={results.pollutants} currencySymbol={currencySymbol} instanceId={card.id} />
+            : <p className="dashboard-cell-missing">This run has no pollutant rules (Market &amp; Policy, SOx, NOx and dust).</p>;
         case 'capacity-expansion':
           return results.expansionResults && results.expansionResults.length > 0
             ? <CapacityExpansionCard assets={results.expansionResults} currencySymbol={currencySymbol} totals={totals.data?.expansion ?? null} />
@@ -743,6 +748,7 @@ export function AnalyticsDashboard({
       case 'convergence': return 'Convergence sampling (batched Monte Carlo + maintenance)';
       case 'lmp-decomposition': return 'LMP decomposition (energy vs congestion)';
       case 'emissions-breakdown': return 'Emissions by generator / carrier';
+      case 'pollutants': return 'SOx, NOx, dust and CO2: emissions, cost, limits';
       case 'capacity-expansion': return 'Capacity expansion';
       case 'capacity-by-period': return 'Capacity by period';
       case 'pathway-overview': return 'Pathway: all periods';

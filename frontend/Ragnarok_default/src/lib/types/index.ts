@@ -1113,6 +1113,8 @@ export interface CompanyStatementEntry {
   revenue: number;
   energyMWh: number;
   carbonCost: number;
+  /** Other pollutants and abatement equipment; absent in runs stored before they existed. */
+  pollutantCost?: number;
   fuelVomCost: number;
   variableCost: number;
   grossMargin: number;
@@ -1577,7 +1579,7 @@ export interface GeneratorDetail {
   curtailmentSeries: Array<{ label: string; timestamp: string; curtailment: number }>;
   /** PyPSA's weighted totals of this generator (n.statistics under the run's snapshot weightings); absent when the
    *  run stores no outputs to ask PyPSA about. The `summary` Energy / Operating cost / Emissions lines show them. */
-  totals?: { energyMwh: number; operatingCost: number; carbonCost: number; emissionsTco2: number; curtailmentMwh: number };
+  totals?: { energyMwh: number; operatingCost: number; carbonCost: number; pollutantCost?: number; emissionsTco2: number; curtailmentMwh: number };
 }
 
 export interface BusDetail {
@@ -1675,6 +1677,35 @@ export interface CarrierEmission {
 export interface EmissionsBreakdown {
   byGenerator: GeneratorEmission[];
   byCarrier: CarrierEmission[];
+}
+
+/** One pollutant of a run (backend/app/modules/emissions/report.py). Masses in tonnes, cost in the currency of the run. */
+export interface PollutantResult {
+  name: string;
+  tonnes: number;
+  /** Tonnes taken out by abatement equipment. */
+  removed: number;
+  cost: number;
+  byGenerator: { name: string; carrier: string; bus: string; tonnes: number; removed: number; cost: number; energyMwh: number; kgPerMwh: number | null }[];
+  byCarrier: { carrier: string; tonnes: number; removed: number; cost: number; energyMwh: number }[];
+  /** Generators without a factor, so of unknown emission; null for CO2. */
+  notCounted: { name: string; carrier: string }[] | null;
+  limits: {
+    name: string; year: number | null; limit: number; used: number; binding: boolean;
+    /** Currency per t; null when the run has no single price (rolling windows, unit commitment). */
+    shadowPrice: number | null;
+    windows: { start: string; end: string; price: number }[];
+  }[];
+}
+
+export interface PollutantResults {
+  definition: string;
+  /** CO2 first. */
+  pollutants: PollutantResult[];
+  abatement: {
+    equipment: string; carrier?: string; generator?: string; generators: string[]; removal: Record<string, number>;
+    variableCost: number | null; efficiencyLoss: number | null; energyMwh: number; cost: number;
+  }[];
 }
 
 // ── Per-carrier energy balance (M1 — sector coupling) ──────────────────────────
@@ -2112,6 +2143,8 @@ export interface RunResults {
   ppaExplorer?: PpaExplorerResult;
   appliedConstraints?: AppliedConstraint[];
   emissionsBreakdown?: EmissionsBreakdown;
+  /** Null without pollutant rules in the model. */
+  pollutants?: PollutantResults | null;
   energyBalance?: EnergyBalanceResult;
   demandResponse?: DemandResponseResult;
   priceElastic?: PriceElasticResult;
