@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import session_store
+from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient

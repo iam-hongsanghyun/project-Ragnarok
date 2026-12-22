@@ -7,7 +7,8 @@ from typing import Any
 
 import pytest
 
-from backend.app import run_settings, scenario_presets
+from backend.app.core.settings import run_settings
+from backend.app.run.scenarios import presets as scenario_presets
 from backend.mcp import server
 from backend.mcp.tools.model import model_check as model_check_tools
 from backend.mcp.tools.modules import carbon_pricing as carbon_tools
