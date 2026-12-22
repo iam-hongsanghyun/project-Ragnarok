@@ -52,9 +52,10 @@ def run_contingency(
     requested = config.get("snapshot")
     outage_subset = None
     if config.get("branchOutages"):
-        from ..optimise_options import parse_branch_outages
+        from ..optimise_options import parse_branch_outages, refuse_unknown_branches
 
         outage_subset = parse_branch_outages(config["branchOutages"])
+        refuse_unknown_branches(outage_subset or (), set(network.passive_branches().index))
     # Evaluate at peak demand — the snapshot most likely to expose an overload.
     if requested not in (None, "", "peak"):
         if isinstance(requested, int) or (isinstance(requested, str) and requested.isdigit()):

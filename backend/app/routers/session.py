@@ -263,12 +263,12 @@ class RunSettingsPayload(BaseModel):
 
 
 def _run_settings_context(session_id: str) -> tuple[dict[str, str], dict[str, Any], float, str]:
-    from ..core.settings import run_settings
+    from ..core.settings import run_modes, run_settings
 
     state = model_store.get_app_state(session_id)
     if state is None:
         raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
-    static = model_store.load_full_model(session_id, static_only=True) or {}
+    static = run_modes.session_model(session_id)
     meta = model_store.get_meta(session_id) or {}
     return state, static, run_settings.step_hours_of(static), str(meta.get("filename") or "")
 

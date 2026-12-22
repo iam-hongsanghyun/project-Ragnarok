@@ -121,6 +121,64 @@ def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, mo
     assert client.put("/api/session/run-settings", json={"sessionId": "modes2", "values": {"carbonPrice": 5}}).status_code == 200
 
 
+GRID = {
+    "snapshots": [{"snapshot": "2030-01-01T00:00:00"}, {"snapshot": "2030-01-01T01:00:00"}],
+    "buses": [{"name": "a"}, {"name": "b"}],
+    "lines": [{"name": "L1", "bus0": "a", "bus1": "b", "x": 0.1, "s_nom": 100}],
+    "transformers": [{"name": "T1", "bus0": "a", "bus1": "b", "x": 0.1, "s_nom": 100}],
+    "generators": [{"name": "g", "bus": "a", "p_nom": 100, "marginal_cost": 10}],
+    "loads": [{"name": "l", "bus": "b", "p_set": 50}],
+}
+CURVE = {"generators-marginal_cost-pw": [{"name": "g", "p_pu": 0, "marginal_cost": 10}, {"name": "g", "p_pu": 1, "marginal_cost": 20}]}
+
+
+def run_reason(model: dict[str, Any], opts: dict[str, Any]) -> str:
+    """The reason the run itself gives."""
+    from backend.pypsa.results import run_pypsa
+
+    with pytest.raises(HTTPException) as err:
+        run_pypsa(model, {}, opts)
+    return str(err.value.detail)
+
+
+def test_a_curve_with_stochastic_scenarios_is_refused_with_the_reason_of_the_run() -> None:
+    model = {**GRID, **CURVE}
+    reason = run_reason(model, {"stochasticConfig": rs.run_modes.merged("stochasticConfig", None, STOCHASTIC)})
+    assert "Piecewise curves" in reason
+    refused_with_model({"stochasticConfig": STOCHASTIC}, model, reason)
+    rs.apply({}, {"stochasticConfig": STOCHASTIC}, model=GRID)
+    rs.apply({}, {"stochasticConfig": STOCHASTIC}, model={**GRID, "generators-marginal_cost-pw": []})
+
+
+def refused_with_model(values: dict[str, Any], model: dict[str, Any], reason: str) -> None:
+    with pytest.raises(HTTPException) as err:
+        rs.apply({}, values, model=model)
+    assert reason in err.value.detail
+
+
+@pytest.mark.parametrize("block", ["securityConstrainedConfig", "contingencyConfig"])
+def test_a_wrong_branch_name_is_refused_with_the_reason_of_the_run(block: str) -> None:
+    named = {"enabled": True, "branchOutages": ["L1", "Transformer:T1", "L9", "Transformer:T9"]}
+    reason = run_reason(GRID, {block: named})
+    assert "Line:L9, Transformer:T9" in reason
+    assert rs.run_modes.problems({}, {block: named}, GRID) == [{"setting": block, "reason": reason}]
+    assert rs.run_modes.problems({}, {block: {**named, "branchOutages": ["L1", "Transformer:T1"]}}, GRID) == []
+    if block in rs.run_modes.MODE_KEYS:
+        refused_with_model({block: named}, GRID, reason)
+
+
+def test_rolling_is_checked_against_the_modes_that_are_on() -> None:
+    state = rs.apply({}, {"stochasticConfig": STOCHASTIC}, model=GRID)
+    with pytest.raises(HTTPException, match="rolling horizon"):
+        rs.apply(state, {"rolling": True}, model=GRID)
+    rs.apply(state, {"rollingWindowHours": 48}, model=GRID)  # off: only stored
+
+
+def test_a_fault_of_the_model_does_not_stop_a_mode() -> None:
+    broken = {**GRID, "loads": [], "generators": [{"name": "g", "bus": "nowhere"}]}
+    rs.apply({}, {"stochasticConfig": STOCHASTIC}, model=broken)
+
+
 def test_reset_puts_every_setting_back() -> None:
     labels = ["a", "b", "c"]
     fresh = rs.apply({}, {}, labels=labels, reset=list(rs.BY_KEY))

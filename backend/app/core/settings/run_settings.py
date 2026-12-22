@@ -347,7 +347,8 @@ def apply(
     """``state`` with ``values`` written into it (a ``None`` value leaves that setting as it is). Validates first.
 
     ``reset`` names settings to put back to blank or their default; a value stated for the same setting wins.
-    ``model`` (its static sheets) lets a pathway's periods be checked against the snapshots."""
+    ``model`` (:func:`.run_modes.session_model`) lets a run mode, or rolling horizon, be checked against it as a run does;
+    without it (a workbook being opened) only what the settings alone show is refused."""
     clean = {k: coerce(k, v) for k, v in values.items()}
     stated = {k for k, v in clean.items() if v is not None}
     defaults, blanks = _reset([n for n in reset or [] if n not in stated], labels or [])
@@ -438,6 +439,8 @@ def apply(
         out[CONTROLS_KEY] = json.dumps(controls)
     if touched_settings:
         out[SETTINGS_KEY] = json.dumps(settings)
+    if model is not None and rolling.get("enabled") and any(k.startswith("rolling") and v is not None for k, v in clean.items()):
+        modes["rollingConfig"] = rolling
     if modes:
         run_modes.check(modes, *payload_defaults(out), model)
     return out
