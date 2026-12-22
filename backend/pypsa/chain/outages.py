@@ -17,13 +17,23 @@ Algorithm:
     $$ p^{rep} = \min(1, w_t/\tau), \qquad p^{fail} = p^{rep}\,\frac{f}{1-f} $$
     ASCII: p_rep = min(1, dt/MTTR); p_fail = p_rep * f/(1-f); both scaled down together when p_fail > 1.
 
+    A unit with a partial state is up, partly out or out. It goes from up to either state and from each back to up, never from one to the other:
+
+    $$ p^{rep}_o = \min(1, w_t/\tau_o),\quad p^{rep}_q = \min(1, w_t/\tau_q),\quad
+       p^{fail}_o = p^{rep}_o\frac{f}{1-f-q},\quad p^{fail}_q = p^{rep}_q\frac{q}{1-f-q} $$
+    ASCII: p_fail_o = p_rep_o * f/(1-f-q); p_fail_q = p_rep_q * q/(1-f-q); all four scaled down together when p_fail_o + p_fail_q > 1.
+
+    The long-run shares of time are then ``f`` out, ``q`` partly out and ``1-f-q`` up. With ``q = 0`` this is the chain above, on the same
+    random numbers. The part of the unit that is out is 1 when it is out and :math:`1-a` when it is partly out.
+
     The run multiplies ``p_max_pu`` and ``p_min_pu`` by what is left:
 
     $$ \bar p_{g,t} \leftarrow \bar p_{g,t}\,(1 - o_{g,t}) $$
     ASCII: p_max_pu[g,t] *= 1 - out[g,t]; p_min_pu the same.
 
     :math:`w_t`: length of step ``t`` (h), :math:`\tau`: mean time to repair (h), :math:`f`: forced outage rate (share of time),
-    :math:`o_{g,t}`: share of the row that is out (per unit).
+    :math:`o_{g,t}`: share of the row that is out (per unit), :math:`q`: partial outage rate (share of time), :math:`a`: capacity that is left
+    in the partial state (per unit), :math:`\tau_o, \tau_q`: mean length of a full and of a partial outage (h).
 
     ``ramp_limit_down`` is blank in every step in which :math:`o` rises. With the limit, the solver would lower the unit before the
     trip, as if it were known. PyPSA links the first step of a rolling window to the last output before it, so this holds there too.
@@ -35,6 +45,7 @@ drawn again alone, and another unit in the model does not change the outages of 
 from __future__ import annotations
 
 import hashlib
+import itertools
 from dataclasses import dataclass
 from typing import Any
 
@@ -50,6 +61,8 @@ OPTION_KEY = "outageSample"
 COMPONENTS = ("generators", "links")
 #: Sample number of the rows that hold the average loss.
 AVERAGE = 0
+#: States of a unit.
+UP, OUT, PARTIAL = 0, 1, 2
 _EPS = 1e-9
 
 
@@ -63,6 +76,9 @@ class Unit:
         rate: forced outage rate, share of time, 0 <= rate < 1.
         repair_hours: mean length of an outage (h).
         count: units in this row that fail independently, at least 1.
+        partial_rate: share of time in the partial state, 0 = the unit has none; ``rate + partial_rate < 1``.
+        partial_capacity: share of the capacity that is left in the partial state, above 0 and below 1.
+        partial_repair_hours: mean length of a partial outage (h).
     """
 
     component: str
@@ -70,6 +86,19 @@ class Unit:
     rate: float
     repair_hours: float
     count: int = 1
+    partial_rate: float = 0.0
+    partial_capacity: float = 1.0
+    partial_repair_hours: float = 1.0
+
+    @property
+    def fails(self) -> bool:
+        """Whether it can be out, in whole or in part."""
+        return self.rate > 0 or self.partial_rate > 0
+
+    @property
+    def mean_out(self) -> float:
+        r"""Mean share of the capacity that is out: $f + q\,(1-a)$. ASCII: f + q*(1-a)"""
+        return self.rate + self.partial_rate * (1.0 - self.partial_capacity)
 
 
 def step_chances(rates: np.ndarray, repair_hours: np.ndarray, hours: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -80,11 +109,40 @@ def step_chances(rates: np.ndarray, repair_hours: np.ndarray, hours: np.ndarray)
         repair_hours: ``(G,)`` mean time to repair (h), above 0.
         hours: ``(T,)`` length of each step (h).
     """
-    repair = np.clip(hours[None, :] / repair_hours[:, None], 0.0, 1.0)
-    fail = repair * (rates / (1.0 - rates))[:, None]
-    # Scaling both keeps fail/repair, and with it the long-run share of time out, at the rate. Clipping fail alone would understate it.
-    over = np.maximum(1.0, fail)
-    return repair / over, fail / over
+    none = np.zeros(len(rates))
+    return state_chances(rates, repair_hours, none, none + 1.0, hours)[:2]
+
+
+def state_chances(
+    rates: np.ndarray, repair_hours: np.ndarray, partial_rates: np.ndarray, partial_repair_hours: np.ndarray, hours: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Chance per step of leaving and of entering each state of a unit: ``(repair, fail, partial repair, partial fail)``, each ``(units, steps)``.
+
+    Args:
+        rates: ``(G,)`` share of time out.
+        repair_hours: ``(G,)`` mean length of a full outage (h), above 0.
+        partial_rates: ``(G,)`` share of time partly out; ``rates + partial_rates < 1``.
+        partial_repair_hours: ``(G,)`` mean length of a partial outage (h), above 0.
+        hours: ``(T,)`` length of each step (h).
+    """
+    up = 1.0 - rates - partial_rates
+    repair, partial_repair = (np.clip(hours[None, :] / h[:, None], 0.0, 1.0) for h in (repair_hours, partial_repair_hours))
+    fail, partial_fail = repair * (rates / up)[:, None], partial_repair * (partial_rates / up)[:, None]
+    # Scaling all keeps fail/repair, and with it the long-run share of time in each state. Clipping fail alone would understate it.
+    over = np.maximum(1.0, fail + partial_fail)
+    return repair / over, fail / over, partial_repair / over, partial_fail / over
+
+
+def first_state(draw: np.ndarray, rates: np.ndarray, partial_rates: np.ndarray) -> np.ndarray:
+    """The state at the start, from uniform numbers ``draw``: each state as often as its long-run share of time."""
+    return np.where(draw < rates, OUT, np.where(draw < rates + partial_rates, PARTIAL, UP))
+
+
+def next_state(state: np.ndarray, draw: np.ndarray, chances: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]) -> np.ndarray:
+    """One step of every unit. ``chances``: :func:`state_chances` of this step."""
+    repair, fail, partial_repair, partial_fail = chances
+    failing = np.where(draw < fail, OUT, np.where(draw < fail + partial_fail, PARTIAL, UP))
+    return np.where(state == UP, failing, np.where(draw < np.where(state == OUT, repair, partial_repair), UP, state))
 
 
 def _stream(seed: int, sample: int, component: str, name: str) -> np.random.Generator:
@@ -93,16 +151,25 @@ def _stream(seed: int, sample: int, component: str, name: str) -> np.random.Gene
 
 
 def _states(units: list[Unit], times: pd.DatetimeIndex, seed: int, sample: int) -> tuple[list[Unit], np.ndarray]:
-    """``(owner, out)``: for each single unit its row of the model, and ``(units, steps)`` whether it is out."""
-    failing = [u for u in units if u.rate > 0]
+    """``(owner, out)``: for each single unit its row of the model, and ``(units, steps)`` the share of it that is out."""
+    failing = [u for u in units if u.fails]
     if not failing or not len(times):
         return [], np.zeros((0, len(times)), dtype=bool)
     start, end = ms.spans(times)
     hours = np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
     owner = [u for u in failing for _ in range(u.count)]
     chance = np.vstack([_stream(seed, sample, u.component, u.name).random((u.count, len(times))) for u in failing])
-    rates = np.array([u.rate for u in owner])
-    repair, fail = step_chances(rates, np.array([u.repair_hours for u in owner]), hours)
+    rates, repair_hours = np.array([u.rate for u in owner]), np.array([u.repair_hours for u in owner])
+    if any(u.partial_rate > 0 for u in failing):
+        partial = np.array([u.partial_rate for u in owner])
+        chances = state_chances(rates, repair_hours, partial, np.array([u.partial_repair_hours for u in owner]), hours)
+        state = np.empty(chance.shape, dtype=np.int8)
+        state[:, 0] = first_state(chance[:, 0], rates, partial)
+        for t in range(1, len(times)):
+            state[:, t] = next_state(state[:, t - 1], chance[:, t], tuple(c[:, t] for c in chances))
+        lost = np.array([1.0 - u.partial_capacity for u in owner])
+        return owner, np.where(state == OUT, 1.0, np.where(state == PARTIAL, lost[:, None], 0.0))
+    repair, fail = step_chances(rates, repair_hours, hours)
     out = np.empty(chance.shape, dtype=bool)
     out[:, 0] = chance[:, 0] < rates  # in the long-run state from the start
     for t in range(1, len(times)):
@@ -140,19 +207,19 @@ def draw(units: list[Unit], times: pd.DatetimeIndex, *, seed: int, sample: int) 
     start, end = ms.spans(times)
     rows = []
     for u, line in zip(owner, out):
-        edge = np.diff(np.concatenate(([0], line.astype(int), [0])))
-        for a, b in zip(np.flatnonzero(edge == 1), np.flatnonzero(edge == -1)):
+        edges = np.concatenate(([0], np.flatnonzero(np.diff(line)) + 1, [len(line)]))
+        for a, b in ((a, b) for a, b in itertools.pairwise(edges) if line[a]):
             rows.append({
                 "sample": sample, "component": u.component, "name": u.name, "start": start[a].isoformat(), "end": end[b - 1].isoformat(),
-                "share_out": 1.0 / u.count,
+                "share_out": float(line[a]) / u.count,
             })
     return rows
 
 
 def average_rows(units: list[Unit]) -> list[dict[str, Any]]:
-    """Each unit reduced by its rate in the whole run: what LT and MT see, which must not know when a unit fails."""
+    """Each unit reduced by its mean loss (:attr:`Unit.mean_out`) in the whole run: what LT and MT see, which must not know when a unit fails."""
     return [
-        {"sample": AVERAGE, "component": u.component, "name": u.name, "start": None, "end": None, "share_out": u.rate} for u in units if u.rate > 0
+        {"sample": AVERAGE, "component": u.component, "name": u.name, "start": None, "end": None, "share_out": u.mean_out} for u in units if u.fails
     ]
 
 

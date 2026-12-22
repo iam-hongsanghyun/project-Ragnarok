@@ -223,3 +223,44 @@ that hour as a shortfall and is then stricter than ST. The reliability studies a
 
 Checked by hand: 80, 60 and 60 MW, the first two out 10 % and 20 % of the time, load 100 MW. Without reserve only both out is short: LOLE 175.2 h, EUE 7,008 MWh per
 year. With `largestUnit` (80 MW) every outage is short: $P = 0.28$, LOLE 2,452.8 h, EUE $8760\,(0.08 \cdot 60 + 0.18 \cdot 40 + 0.02 \cdot 100) = 122{,}640$ MWh.
+
+## Forced outages with a partial state
+
+Code: `backend/pypsa/chain/outages.py` (`state_chances`, `first_state`, `next_state`), `sample_outage_masks` in `backend/app/studies/adequacy/outage_mc.py`.
+Data: columns of `generators` and `links`. Tests: `backend/tests/test_partial_outages.py`. A unit is up, partly out or out. It goes from up to either state and from
+each back to up, never from one outage state to the other.
+
+| Symbol | Meaning | Column | Unit |
+|---|---|---|---|
+| $f$ | share of time out in full | `forced_outage_rate` | per unit |
+| $q$ | share of time partly out; blank or 0 = no partial state | `partial_outage_rate` | per unit |
+| $a$ | capacity that is left when partly out, $0 < a < 1$ | `partial_outage_capacity_pu` | per unit |
+| $\tau_o$, $\tau_q$ | mean length of a full and of a partial outage; $\tau_q$ blank = $\tau_o$ | `mean_time_to_repair`, `partial_outage_repair_hours` | h |
+| $w_t$ | length of step $t$ | | h |
+| $o_t$ | share of the unit that is out: 0 up, $1-a$ partly out, 1 out | | per unit |
+
+**Step.** The chances of leaving and of entering each state in one step are
+
+$$ p^{rep}_o = \min(1, w_t/\tau_o), \quad p^{rep}_q = \min(1, w_t/\tau_q), \qquad
+   p^{fail}_o = p^{rep}_o\,\frac{f}{1-f-q}, \quad p^{fail}_q = p^{rep}_q\,\frac{q}{1-f-q} $$
+
+ASCII: `rep_o = min(1, w/tau_o); rep_q = min(1, w/tau_q); fail_o = rep_o*f/(1-f-q); fail_q = rep_q*q/(1-f-q)`
+
+If $p^{fail}_o + p^{fail}_q > 1$, all four are divided by that sum. In balance as much enters a state as leaves it, $\pi_{up}\,p^{fail}_o = \pi_o\,p^{rep}_o$ and
+$\pi_{up}\,p^{fail}_q = \pi_q\,p^{rep}_q$, so $\pi_o = f$, $\pi_q = q$, $\pi_{up} = 1-f-q$. The first step is drawn from these shares. It needs $f + q < 1$.
+With $q = 0$ the formulas and the random numbers are those of the chain with two states, and every result is the one of before.
+
+**Use.** A run and PASA multiply $\overline p_{g,t}$ and $\underline p_{g,t}$ by $1 - o_{g,t}$. A row of several units (`outage_unit_mw`) takes the mean of its units,
+which fail one by one. LT, MT and the setting `outages` = `average`, which must not know when a unit fails, use the mean loss, and so does the credit of a MW:
+
+$$ \bar o = f + q\,(1-a) $$
+
+ASCII: `mean out = f + q*(1-a)`
+
+The minimum output falls with the capacity in the partial state, as in a planned outage of a part. The ranking of samples in PASA and ST use the same drawn events. The
+LOLE of the LT-PASA loop uses the same steps with its own seed, as before. The outage studies after a solve (Monte Carlo, ELCC, convergence) use the same
+states for generators; they do not sample links. The physical-risk uplift raises $f$ to at most $0.95 - q$. A partial state that cannot be read, is incomplete, adds
+up to $f + q \ge 1$ or belongs to wind, solar or another component stops the run with the reason.
+
+Checked by hand: a 100 MW unit with $f = 0.1$, $q = 0.2$, $a = 0.5$, one of 60 MW with $f = 0.2$, load 100 MW. The pair is short by 50 MW in 0.04 of the time, 40 MW
+in 0.08 and 100 MW in 0.02: LOLE $8760 \cdot 0.14 = 1{,}226.4$ h and EUE $8760 \cdot 7.2 = 63{,}072$ MWh per year.

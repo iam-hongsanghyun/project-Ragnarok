@@ -7,6 +7,8 @@ from typing import Any
 from backend.app.core.settings import limits
 from backend.app.core.hook_registry import module_hooks as mh
 
+from .partial_outages import guard as _guard_partial_outages
+
 _log = logging.getLogger(__name__)
 MODULE = "adequacy"
 
@@ -53,6 +55,7 @@ def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_na
     return run
 
 
+mh.register("guard", "partial-outages", _guard_partial_outages, module=MODULE, order=33)
 mh.register("study", "adequacy", _adequacy, module=MODULE, order=180, payload_keys=("adequacy",))
 # Thermal forced-outage Monte Carlo: outage-aware LOLE/EUE with a distribution across members.
 mh.register("study", "outage-mc", _optional_mc("outageMcConfig", "outageMc", "build_outage_mc", "outage_mc",

@@ -109,7 +109,7 @@ import pypsa
 
 from backend.app.studies.adequacy.adequacy import maintenance_available_pmax, StorageFleet, extract_storage_fleet, reservoir_inflow, storage_dispatch
 from backend.app.studies.adequacy.outage_mc import _is_variable_renewable, _per_member_metrics, _snapshot_label, sample_outage_masks
-from backend.app.studies.adequacy.outage_rates import unit_outage_rates
+from backend.app.studies.adequacy.outage_rates import PartialOutages, partial_outages, unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -176,6 +176,7 @@ def run_convergence_sampling(
     seed: int,
     modeled_hours: float,
     planned_mask: np.ndarray | None = None,
+    partial: PartialOutages | None = None,
     storage_fleet: StorageFleet | None = None,
 ) -> dict[str, Any]:
     """Draw the Markov forced-outage sampler in batches until SE stabilises.
@@ -203,6 +204,7 @@ def run_convergence_sampling(
             logical AND with each batch's sampled forced-outage mask before
             computing available generation — i.e. a unit is available only
             if it is neither on forced outage nor on planned maintenance.
+        partial: The partial state of the units; ``None`` = up and out only.
         storage_fleet: Optional storage resources; each batch's shortfall is
             served by the shared SOC-limited ``adequacy.storage_dispatch``.
 
@@ -255,10 +257,10 @@ def run_convergence_sampling(
         this_batch = min(batch_size, remaining)
         batch_seed = seed + batch_index
         mask = sample_outage_masks(
-            for_rates, mttr_hours, weights, n_members=this_batch, seed=batch_seed
+            for_rates, mttr_hours, weights, n_members=this_batch, seed=batch_seed, partial=partial
         )  # (m, G, T)
         if planned_mask is not None and planned_mask.size:
-            mask = mask & planned_mask[None, :, :]
+            mask = mask & planned_mask[None, :, :] if partial is None else mask * planned_mask[None, :, :]
 
         available = np.einsum("g,tg,mgt->mt", thermal_cap, thermal_pmax, mask)
         available = available + renewable_floor[None, :]
@@ -505,6 +507,7 @@ def build_convergence(
     for_rates, mttr_hours = unit_outage_rates(
         network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
     )
+    partial = partial_outages(network, model, thermal_names, for_rates, mttr_hours)
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
     load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
@@ -616,7 +619,7 @@ def build_convergence(
         for_rates, mttr_hours, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric=target_metric, tolerance=tolerance, batch_size=batch_size,
         max_members=max_members, seed=seed, modeled_hours=modeled_hours,
-        planned_mask=planned_mask, storage_fleet=storage_fleet,
+        planned_mask=planned_mask, storage_fleet=storage_fleet, partial=partial,
     )
 
     summary = [

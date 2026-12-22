@@ -291,7 +291,9 @@ each value of that column). Only the placement reads it. The optional component 
 **`RAGNAROK_OutageSamples`**: one row per forced outage. `sample` (from 1; 0 = the average loss), `component` (`generators`, `links`), `name`,
 `start` and `end` (instants, `end` not included; both blank = the whole run), `share_out`. *Run chain* writes it into its own runs. A run obeys the rows of
 one sample, named by the run option `outageSample`; without it the sheet does nothing. The rates come from the optional columns
-`forced_outage_rate` (share of time), `mean_time_to_repair` (h) and `outage_unit_mw` (MW of one unit, for a row that stands for several).
+`forced_outage_rate` (share of time), `mean_time_to_repair` (h) and `outage_unit_mw` (MW of one unit, for a row that stands for several). A third state, partly out: `partial_outage_rate` (share of time, below 1
+together with `forced_outage_rate`), `partial_outage_capacity_pu` (share of the capacity left, above 0 and below 1) and `partial_outage_repair_hours` (h; blank =
+`mean_time_to_repair`). On `generators` (not wind or solar) and `links`; anything that cannot be used stops the run.
 
 **`RAGNAROK_ChainPaths`**: a plan for a rolling run, one row per point in time. A rolling window cannot see the rest of
 the year; the plan tells it how much of a limit to use, or how much energy to keep. A single solve does not use it.

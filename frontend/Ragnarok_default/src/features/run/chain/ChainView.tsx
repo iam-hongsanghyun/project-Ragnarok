@@ -24,7 +24,7 @@ import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
-  placeMaintenance, planLinks, setMaintenance, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
+  placeMaintenance, planLinks, setMaintenance, setPartialOutages, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
   type AdequacyFigures, type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
 } from 'features/run/chain/api';
 import type { QueueJob } from 'lib/types';
@@ -33,6 +33,7 @@ import { addStage, withoutStages, withSetting } from './composition';
 import { Compose, useChainCheck } from './Compose';
 import { NumberField } from './fields';
 import { Maintenance, OutageTable } from './Maintenance';
+import { PartialOutages } from './PartialOutages';
 import './chain.css';
 
 const KIND_LABELS: Record<PathKind, string> = { yearly_limits: 'Yearly limit', storage_level: 'Storage level' };
@@ -361,7 +362,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
               <p className="chain-note">
                 Dispatchable generators fail, and links that state a rate. The columns <code>forced_outage_rate</code> (share of time),{' '}
                 <code>mean_time_to_repair</code> (h) and <code>outage_unit_mw</code> (size of one unit, for a row that stands for several) set
-                one unit. LT and MT always use the average, since they must not know when a unit fails.
+                one unit; <em>Partial outages</em> below adds a state in which a part is left. LT and MT always use the average, since they must not know when a unit fails.
               </p>
               <SettingsTable specs={shown(usedSpecs)} stated={values} onChange={change} />
             </>
@@ -400,7 +401,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
           {!!preview.free?.length && preview.lt && ` LT chooses the capacity of ${preview.free.length} asset(s) on ${preview.lt.ltStepHours} h steps.`}
           {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
-          {preview.outages && preview.outages.mode !== 'off' && ` ${preview.outages.units.length} unit(s) can fail.`}
+          {preview.outages && preview.outages.mode !== 'off' && ` ${preview.outages.units.length} unit(s) can fail${preview.outages.units.some((u) => u.partialRate) ? `, ${preview.outages.units.filter((u) => u.partialRate).length} of them also in part` : ''}.`}
           {preview.adequacy?.adequacyLoop === 'on' && ` LT is solved at most ${preview.adequacy.maxRounds} more time(s) to reach a LOLE of ${preview.adequacy.loleTarget} h per year.`}
         </p>
       )}
@@ -549,7 +550,7 @@ const PICKED: Record<OutagePick, string> = {
 /** Mean, standard error and range over the outage samples, then each sample. */
 function Outages({ outages, currency }: { outages: ChainOutages; currency: string }) {
   if (outages.mode === 'average') {
-    return <p className="chain-note">Forced outages: {outages.units.length} unit(s) were smaller by their outage rate in the whole run. No unit failed at a certain time.</p>;
+    return <p className="chain-note">Forced outages: {outages.units.length} unit(s) were smaller by their mean outage loss in the whole run. No unit failed at a certain time.</p>;
   }
   const { spread, samples } = outages;
   const ranked = !!outages.ranked;
@@ -871,6 +872,8 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
               settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'pasa')} stated={stated} onChange={setSetting} />}
               onApply={() => change(() => placeMaintenance(stated).then(() => ({})))}
               onSave={(sheets) => change(() => setMaintenance(sheets).then(() => ({})))} />
+
+            <PartialOutages version={info} busy={busy} onSave={(rows) => change(() => setPartialOutages(rows).then(() => ({})))} />
 
             <section className="chain-section">
               <div className="chain-row">

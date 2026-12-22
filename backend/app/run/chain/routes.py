@@ -43,6 +43,7 @@ from . import (
 )
 from . import definition as chain_definition
 from . import settings as chain_settings
+from ...studies.adequacy import partial_outages
 from ..options.reference import RunOption, register_options
 
 router = APIRouter(tags=["chain"])
@@ -127,6 +128,13 @@ class MaintenanceBody(_Body):
 
     schedule: list[dict[str, Any]] | None = None
     rules: list[dict[str, Any]] | None = None
+
+
+class PartialOutagesBody(_Body):
+    """``rows``: all partial outages of the project; a unit that is not named has none."""
+
+    rows: list[dict[str, Any]]
+    apply: bool = True
 
 
 class CapacitiesBody(_Body):
@@ -374,6 +382,34 @@ def chain_maintenance_set(body: MaintenanceBody) -> dict[str, Any]:
     if sheets:
         model_store.merge_static_model(body.sessionId, sheets)
     return _maintenance({**model, **sheets})
+
+
+def _partial_outages(model: dict[str, Any], rates: list[float]) -> dict[str, Any]:
+    problem = None
+    try:
+        partial_outages.check(model, rates)
+    except ValueError as exc:
+        problem = str(exc)
+    return {"rows": partial_outages.described(model), "problem": problem}
+
+
+@router.get("/api/chain/partial-outages")
+def chain_partial_outages(session_id: str = "default") -> dict[str, Any]:
+    """The units that can be partly out, and what a run would refuse."""
+    return _partial_outages(_model(session_id), [chain_settings.to_settings(_settings(session_id)).default_outage_rate])
+
+
+@router.post("/api/chain/partial-outages")
+def chain_partial_outages_set(body: PartialOutagesBody) -> dict[str, Any]:
+    """Make ``rows`` the partial outages of the project. They are columns of the sheets ``generators`` and ``links``."""
+    model = _model(body.sessionId)
+    try:
+        sheets = partial_outages.write(model, body.rows)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Partial outages: {exc}") from None
+    if sheets and body.apply:
+        model_store.merge_static_model(body.sessionId, sheets)
+    return {**_partial_outages({**model, **sheets}, [chain_settings.to_settings(_settings(body.sessionId)).default_outage_rate]), "applied": body.apply}
 
 
 @router.post("/api/chain/maintenance/place")
