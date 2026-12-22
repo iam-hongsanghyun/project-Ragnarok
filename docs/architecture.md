@@ -396,7 +396,7 @@ re-render loops.
 2. `handleRunModel` deep-clones the model and ISO-normalises timestamps via
    `prepareModelForBackend`, then posts `{ model, scenario, options }` to
    `POST /api/validate`.
-3. `backend/app/main.py`'s `validate_case` handler calls `validate_model(payload)` from
+3. `validate_case` in `backend/app/model/model_check/routes.py` calls `validate_model(payload)` from
    `backend/pypsa/network/validators.py`.
 4. `validate_model` performs schema-driven checks without building a `pypsa.Network`:
    unknown sheets, duplicate names, required fields, bus references, numeric sanity,

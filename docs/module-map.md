@@ -478,7 +478,7 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 |---|---|
 | `core/server` | **Done**, with `client_dist.py` (where the built web client is). `/api/health`, `/api/status`, `/api/identity`, `/api/log` (get, delete) |
 | nowhere: delete | `GET /api/backends`. This one never runs, see section 4 |
-| `model/model_check` | `/api/validate`, `/api/model-check` |
+| `model/model_check` | **Done.** `/api/validate`, `/api/model-check` |
 | `run/queue` | `/api/queue` (get, post), `/api/queue/concurrency`, `/api/queue/{item_id}` (delete) and its `cancel`, `rerun`, `import` |
 | `run/queue` (code) | **Done.** `files.py`: what is on disk (names, payload, outcome), shared by the queue and the worker. `queue.py`: queue items, pump, orphan watch. `worker.py`: `_solve_worker`, `log_to_terminal`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
 | `run/store` | `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |

@@ -25,7 +25,6 @@ from .core.session.payloads import ExportProjectPayload, RunPayload
 from .core.session import model_store
 from .run.store import run_store
 from .run.queue import files as queue_files, queue as run_queue, submit
-from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json  # noqa: F401  (docs/plugin.md names it here)
 from backend.app.core.settings.data_root import data_root
 
@@ -278,36 +277,10 @@ app.include_router(_scenarios_router.options_router)
 app.include_router(_server_routes.log_router)
 
 
-@app.post("/api/validate")
-def validate_case(payload: RunPayload) -> dict[str, Any]:
-    resolved = submit._resolve_payload_model(payload)
-    report = validate_model(resolved)
-    # The same pre-run guards a run is refused for (WA4), so validating first
-    # tells an MCP client what submit would reject.
-    from .run.options import guards as run_guards
-    problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options)
-    if problems:
-        report = {**report, "valid": False, "errors": [*(report.get("errors") or []), *problems]}
-    return report
-
-
+from .model.model_check import routes as _model_check_routes  # noqa: E402
+app.include_router(_model_check_routes.validate_router)
 app.include_router(_server_routes.identity_router)
-
-
-@app.post("/api/model-check")
-def model_check_case(payload: RunPayload) -> dict[str, Any]:
-    """Back-brief + trap findings, read from the model. Changes nothing.
-
-    Answers "did I build what I meant?" from the workbook rather than from anyone's
-    account of it — see :mod:`backend.app.model.model_check.checks`.
-    """
-    from backend.app.model.model_check.checks import check_model
-
-    # The resolved payload, not the payload itself: check_model reads the workbook's sheets.
-    model = submit._resolve_payload_model(payload).model
-    if not isinstance(model, dict):
-        raise HTTPException(status_code=400, detail="The model to check is not a workbook of sheets.")
-    return check_model(model)
+app.include_router(_model_check_routes.model_check_router)
 
 
 # The run queue: submit, follow, cancel, rerun.
