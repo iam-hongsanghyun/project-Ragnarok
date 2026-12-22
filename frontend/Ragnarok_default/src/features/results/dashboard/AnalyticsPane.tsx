@@ -6,6 +6,7 @@ import {
 import { AnalyticsDashboard } from './AnalyticsDashboard';
 import type { AssetKind } from 'features/results/api/resultsDerived';
 import { buildResultPreset } from 'features/results/logic/dashboard/resultPreset';
+import { cardKinds } from './useDashboardLayout';
 import { PRESETS } from 'features/results/logic/dashboard/presets';
 
 interface Props {
@@ -69,6 +70,7 @@ export function AnalyticsPane({
   const resultStorageKey = results.powerFlow || results.contingency
     ? `${RESULT_STORAGE_KEY}:network`
     : results.marketSimulation ? `${RESULT_STORAGE_KEY}:market` : RESULT_STORAGE_KEY;
+  const resultLayout = subTab === 'Result' ? buildResultPreset(results, model) : null;
   return (
     <div className="pane analytics-pane">
       {results.pathway?.enabled && results.pathway.periods.length > 0 && (() => {
@@ -114,7 +116,8 @@ export function AnalyticsPane({
        * Analytics so Reset restores a real dashboard, not a blank pane). */}
       {(subTab === 'Result' || subTab === 'Analytics') && (
         <AnalyticsDashboard
-          key={`${subTab}|${subTab === 'Result' ? resultStorageKey : ''}` /* force remount when sub-tab or layout kind changes so the hook re-reads its storage */}
+          /* A new dashboard for another tab, layout kind, run or set of cards: the hook reads its storage when it mounts. */
+          key={resultLayout ? `Result|${resultStorageKey}|${runName ?? ''}|${cardKinds(resultLayout).join()}` : subTab}
           results={results}
           model={model}
           bounds={bounds}
@@ -129,7 +132,8 @@ export function AnalyticsPane({
            * uses a slot per preset kind, as the network-study and market
            * presets are different layouts from the standard one. */
           storageKey={subTab === 'Result' ? resultStorageKey : ANALYTICS_STORAGE_KEY}
-          initialLayout={subTab === 'Result' ? buildResultPreset(results, model) : PRESETS[0].build()}
+          initialLayout={resultLayout ?? PRESETS[0].build()}
+          followRun={!!resultLayout}
           showPresets={subTab === 'Analytics'}
           onNeedSeries={onNeedSeries}
           onNeedAssets={onNeedAssets}

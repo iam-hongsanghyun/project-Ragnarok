@@ -29,7 +29,7 @@ export function useForgeActions({
   const { model, prepareModelForBackend } = workingModel;
   const { snapshotWeight } = runControls;
   const { setActiveRunName } = shownRun;
-  const { resetForNewModel, reloadSessionModel } = modelLoad;
+  const { resetForNewModel, reloadSessionModel, refreshStaticFromSession } = modelLoad;
   const { handleApplyImportedFragment } = importedFragments;
 
   // Forge → network clustering. Sync the working model to the session (same as a
@@ -152,12 +152,12 @@ export function useForgeActions({
       const result = await forgeQueryApply(req);
       // The edit is written SERVER-SIDE (patch_sheet / transform_series), so
       // reload the model FROM the session — never push the stale browser model
-      // back (that would clobber the edit). reloadSessionModel also relearns the
+      // back (that would clobber the edit). refreshStaticFromSession also relearns the
       // series counts for the temporal path.
-      await reloadSessionModel();
+      await refreshStaticFromSession();
       return result;
     },
-    [model, prepareModelForBackend, reloadSessionModel],
+    [model, prepareModelForBackend, refreshStaticFromSession],
   );
 
   // Forge → T1(a) snapshot-window retarget. Sync static edits, retarget on the
@@ -226,11 +226,11 @@ export function useForgeActions({
       });
       if (!resp.ok) throw new Error((await resp.text()) || `EV demand failed (HTTP ${resp.status})`);
       const data = await resp.json();
-      await reloadSessionModel();
+      await refreshStaticFromSession();
       showToast(`EV fleet added ${Math.round(data.addedMwh).toLocaleString()} MWh of charging load`, 'success');
       return data as { rows: number; addedMwh: number; homeMwh: number; workMwh: number };
     },
-    [model, prepareModelForBackend, reloadSessionModel, showToast, snapshotWeight],
+    [model, prepareModelForBackend, refreshStaticFromSession, showToast, snapshotWeight],
   );
 
   // Forge session-side transforms (slice, merge, written sample) return a whole model: a full replace, like clustering.

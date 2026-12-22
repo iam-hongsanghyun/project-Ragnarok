@@ -75,8 +75,7 @@ async def list_flex_demand() -> Any:
     "Limits on calls, reduce only (a call = a stretch of hours with a reduction): max_calls (in the run, or in each per), min_call_h / max_call_h = shortest / longest call in hours, "
     "rest_h = least hours between two calls, levels = the only reductions it can make, '10, 20' in MW or '10%, 20%' of the load (slow-down steps; p_max_mw may then stay blank). They need p_min_mw above 0 "
     "(the least while a call lasts) or levels, and use on/off variables, so the run is slower and has no reliable prices; LT and MT of a chain and Force LP relax them. "
-    "p_min_series / p_max_series: MW by hour, one number per snapshot in order; [] removes them, omitted keeps them. The run builds the resource by itself, there is no apply step. "
-    "Without confirm=true it returns a preview."))
+    "p_min_series / p_max_series: MW by hour, one number per snapshot in order; [] removes them, omitted keeps them. The run builds the resource by itself, there is no apply step."))
 async def set_flex_demand(
     name: str, kind: str, load: str | None = None, bus: str | None = None, p_min_mw: float | None = None, p_max_mw: float | None = None,
     energy_mwh: float | None = None, per: str | None = None, start: str | None = None, end: str | None = None, ramp_mw_per_h: float | None = None, cost: float | None = None,
@@ -95,7 +94,7 @@ async def set_flex_demand(
 
 
 @mcp.tool(annotations=_MUT, description=(
-    "Remove a flexible demand resource from the project by name (유연 수요 자원 삭제), with its hourly limits. The load itself stays. Without confirm=true it returns a preview."))
+    "Remove a flexible demand resource from the project by name (유연 수요 자원 삭제), with its hourly limits. The load itself stays."))
 async def remove_flex_demand(name: str, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
         return _preview("Remove this flexible demand resource.", {"name": name})

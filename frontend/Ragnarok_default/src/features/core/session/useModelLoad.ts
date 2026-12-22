@@ -19,7 +19,7 @@ import { ScenarioCatalog, WorkbookModel } from 'lib/types';
 import { snapshotMaxFromWorkbook } from 'lib/utils/helpers';
 import { needsCostBasisMigration, normalizeInputDatesToIso } from 'lib/workbook/workbook';
 import { useDialog } from 'shared/components/Dialog';
-import { acknowledgeCostBasisMigration, getSessionFullModel, isSeriesSheet, putSessionModel } from './api/session';
+import { acknowledgeCostBasisMigration, getSessionFullModel, getSessionMeta, isSeriesSheet, putSessionModel } from './api/session';
 import type { CostBasisMigration } from './api/session';
 import type { WorkingModel } from './useWorkingModel';
 
@@ -42,7 +42,7 @@ export function useModelLoad({
     mgaConfig, merchantConfig, ownerColumn, financeConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig,
     carbonPriceSchedule, setCarbonLibrary, applyScenarioConfigs,
   } = runControls;
-  const { setScenarioCatalog, loadedScenarioLabelRef, setFilename } = scenarios;
+  const { setScenarioCatalog, loadedScenarioLabelRef, setFilename, projectNameRef } = scenarios;
   const { setResults, setResultsModel, setAnalyticsFocus, setChartSections, setHydratedRunSeries, setValidateResult } = shownRun;
 
   // ── Cost-basis migration notice ─────────────────────────────────────────
@@ -241,13 +241,21 @@ export function useModelLoad({
     loadedScenarioLabelRef.current = activeScenarioToApply?.label?.trim() ?? null;
     setScenarioCatalog(catalogToApply);
     setFilename(builtFilename);
+    projectNameRef.current = builtFilename;
+    if (isRestore) {
+      // A project file or an example is opened under the name of the file; the session may hold it under its own.
+      void (async () => {
+        const meta = await getSessionMeta().catch(() => null);
+        if (meta?.filename) projectNameRef.current = meta.filename;
+      })();
+    }
   }, [
     clearHistory, userLoadedRef, settings.dateFormat, settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost, setCustomDsl,
     setCarbonLibrary, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setSessionSeriesCounts, setModel, setResults, setResultsModel,
     setHydratedRunSeries, setValidateResult, snapshotWeight, carbonPrice, carbonPriceSchedule, forceLp, constraints, stochasticConfig, sclopfConfig,
     dayAheadConfig, reserveConfig, outageMcConfig, correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig,
     marketSimConfig, contingencyConfig, mgaConfig, merchantConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig,
-    ownerColumn, financeConfig, loadedScenarioLabelRef, setScenarioCatalog, setFilename, trackModelPush, presentCostBasisMigration, setChartSections,
+    ownerColumn, financeConfig, loadedScenarioLabelRef, setScenarioCatalog, setFilename, projectNameRef, trackModelPush, presentCostBasisMigration, setChartSections,
     setAnalyticsFocus, applyScenarioConfigs, setPathwayConfig, setRollingConfig, setSamplingConfig,
   ]);
 
@@ -255,8 +263,8 @@ export function useModelLoad({
   // rehydrate static sheets (incl. snapshots) WITHOUT re-pushing (that would
   // clobber the server's series), and relearn the session's temporal sheets.
   const reloadSessionModel = useCallback(async () => {
-    const saved = await getSessionFullModel({ staticOnly: true }).catch(() => null);
-    if (saved) resetForNewModel(saved, undefined, { pushToSession: false, keepRunModes: true });
+    const [saved, meta] = await Promise.all([getSessionFullModel({ staticOnly: true }).catch(() => null), getSessionMeta().catch(() => null)]);
+    if (saved) resetForNewModel(saved, meta?.filename ?? undefined, { pushToSession: false, keepRunModes: true });
     void refreshSettingProblems();
     await refreshSeriesCounts();
   }, [resetForNewModel, refreshSeriesCounts]);
@@ -267,7 +275,7 @@ export function useModelLoad({
   // resetForNewModel and the loser's controls winning at random.
 
   // Refresh the browser's static mirror after someone ELSE edited the session (an
-  // agent over MCP): swap in the new static sheets but KEEP everything the edit
+  // agent over MCP, or the server for a section that saves its rows itself): swap in the new static sheets but KEEP everything the edit
   // did not touch - results, run window, run-mode configs, scenarios - instead of
   // treating it as a new model load. The run window follows the axis only when it
   // covered the whole old axis.
@@ -292,6 +300,7 @@ export function useModelLoad({
     }
     setCustomDsl(readCustomDslFromModel(saved));
     setCarbonLibrary(readCarbonLibraryFromModel(saved));
+    void refreshSettingProblems();
     await refreshSeriesCounts();
   }, [
     settings.dateFormat, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setModel, clearHistory, userLoadedRef, setCustomDsl, setCarbonLibrary,

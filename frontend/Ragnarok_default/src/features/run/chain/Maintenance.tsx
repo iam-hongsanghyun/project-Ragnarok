@@ -52,7 +52,7 @@ export function RowsEditor({ title, columns, rows, blank, busy, onSave }: {
                         </select>
                       )
                       : (
-                        <input className="chain-cell" aria-label={`${title} ${i + 1}: ${c.label}`} title={c.hint} value={String(row[c.key] ?? '')}
+                        <input type="text" className="chain-cell" aria-label={`${title} ${i + 1}: ${c.label}`} title={c.hint} value={String(row[c.key] ?? '')}
                           onChange={(e) => set(i, c.key, e.target.value)} />
                       )}
                   </td>

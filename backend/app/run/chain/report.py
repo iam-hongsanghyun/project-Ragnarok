@@ -141,6 +141,17 @@ def _periods(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[st
     }
 
 
+def _no_solution(drawn: dict[str, Any], shedding: bool) -> str:
+    """What to do about outage samples without a solution. ``shedding``: the run could shed load, so capacity is not what it lacked."""
+    return (
+        f"ST has no solution in outage sample {', '.join(map(str, drawn['failed']))} ({len(drawn['failed'])} of the {len(drawn['samples'])} solved), "
+        "so there is no mean and no range. "
+        + ("Load shedding is on, so missing capacity is not the cause. Look for a limit that cannot be kept while units are out, such as a yearly limit, "
+           "a minimum output or a ramp limit." if shedding else
+           "Switch load shedding on: a sample then shows what is missing, and its cost.")
+    )
+
+
 def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     """MT and ST of the chain that ``run`` (its ST run) belongs to, with the deviations from the plans and the warnings."""
     bundle, chain = _bundle(run)
@@ -161,12 +172,7 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     hint = reserve_hint((bundle.get("options") or {}).get("reserveConfig"))
     warnings = []
     if drawn and drawn["failed"]:
-        warnings.append(
-            f"ST has no solution in outage sample {', '.join(map(str, drawn['failed']))} ({len(drawn['failed'])} of the {len(drawn['samples'])} solved), "
-            "so there is no mean and no range. "
-            "Switch load shedding on: a sample then shows what is missing, and its cost."
-            + (f" {hint}" if hint else "")
-        )
+        warnings.append(_no_solution(drawn, bool((bundle.get("options") or {}).get("enableLoadShedding"))) + (f" {hint}" if hint else ""))
     large = {u["name"]: u for found in (drawn, chain.get("adequacy")) for u in (found or {}).get("large") or []}
     for u in large.values():
         warnings.append(
@@ -221,7 +227,7 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     stage = ((mt_bundle or {}).get("options") or {}).get(stages.OPTION_KEY) or {}
     return {
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
-        "currency": options.get("currencySymbol") or "", "st": st,
+        "currency": options.get("currencySymbol") or "$", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
         "gapPercent": gap, "plans": follow, "lt": sized, "periods": years, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn,
         "updates": (bundle.get("result") or {}).get(mt_update.UPDATES_KEY), "water": values, "warnings": warnings, "canRerun": mt is not None,

@@ -26,7 +26,7 @@ export function useSessionRestore({
     setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig, setRollingConfig, samplingConfig,
     setSamplingConfig, carbonPriceSchedule, setCarbonPriceSchedule, captureCurrentScenario, applyScenarioConfigs,
   } = runControls;
-  const { filename } = scenarios;
+  const { filename, projectNameRef } = scenarios;
   const { resetForNewModel, presentCostBasisMigration } = modelLoad;
 
   // ── Session persistence (IndexedDB) ─────────────────────────────────────
@@ -134,7 +134,8 @@ export function useSessionRestore({
     if (!sessionRestoredRef.current) return undefined;
     const id = window.setTimeout(() => {
       void saveSessionControls({
-        sessionId: DEFAULT_SESSION_ID, filename, carbonPrice, carbonPriceSchedule,
+        // The project's own name: the restore above, and the server, take these controls only for the project they were set on.
+        sessionId: DEFAULT_SESSION_ID, filename: projectNameRef.current || filename, carbonPrice, carbonPriceSchedule,
         snapshotStart, snapshotEnd, snapshotWeight, forceLp, dryRun,
         constraints, rollingConfig, samplingConfig, pathwayConfig,
         scenario: captureCurrentScenario(),

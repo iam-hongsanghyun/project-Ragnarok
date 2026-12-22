@@ -37,7 +37,8 @@ Algorithm:
 
     ``ramp_limit_down`` is blank in every step in which :math:`o` rises. With the limit, the solver would lower the unit before the
     trip, as if it were known. PyPSA links the first step of a rolling window to the last output before it, so this holds there too.
-    The limit on the way up stays: after a repair the unit climbs at its normal rate.
+    The limit on the way up stays: after a repair the unit climbs at its normal rate. Only the first step after the repair may reach the
+    minimum output of the unit, also when that is more than the limit (:func:`backend.pypsa.maintenance_schedule.reachable_ramps`).
 
 **Random numbers.** Each unit has its own stream per sample, from the seed, the sample number and the unit's name. One sample can be
 drawn again alone, and another unit in the model does not change the outages of the rest.

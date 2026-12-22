@@ -171,6 +171,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |
 | `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
 | `risk/screening` | `model/workbook`, `run/store` | adds chosen sites to the model; reads a stored run |
+| `run/chain` | `model/plants` | plans and inflow scenarios of dams in a cascade read the plants of the model |
 | `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
 | `run/day_ahead` | `modules/carbon_pricing`, `modules/reserves` | the cost and the reserve payments of both stages |
 | `run/scenarios` | `modules/constraints` | constraint sheet |

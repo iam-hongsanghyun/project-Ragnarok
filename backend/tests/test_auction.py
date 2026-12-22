@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.session import model_store, session_store
 from backend.app.main import app
+from backend.app.results.kpis.kpis import compute_kpis
 from backend.app.run.scenarios import presets
 from backend.app.studies.market_studies import auction_engine as engine
 from backend.app.studies.market_studies import auction_inputs
@@ -487,9 +488,24 @@ def test_a_run_clears_the_zones_with_fuel_costs_and_owners() -> None:
     assert market["auction"]["settlement"]["congestionRent"] == 6000.0
     assert by_name(market["participants"], "participant")["A"]["profit"] == 0.0
     assert r["runMeta"]["studyMode"] == "marketSim" and any("2 zones" in n for n in r["narrative"])
+    # 150 MW of coal and 100 MW of gas in both hours: the headline figures of the result page
+    figures = compute_kpis(r, workbook()["carriers"])
+    assert {m["label"]: m["value"] for m in r["carrierMix"]} == {"coal": 300.0, "gas": 200.0} == {g["carrier"]: g["value"] for g in r["generatorEnergy"]}
+    assert (figures["dispatchMwh"], figures["peakLoadMw"], figures["loadFactor"], round(figures["avgPrice"], 2)) == (500.0, 250.0, 1.0, 44.0)
     stack = solve(workbook(), {}, market={"engine": "stack"})
     assert stack["marketSimulation"]["auction"] is None
     assert stack["marketSimulation"]["summary"]["avgPrice"] == solve(workbook(), {})["marketSimulation"]["summary"]["avgPrice"] == 20.0
+
+
+@pytest.mark.parametrize("engine", ["stack", "auction"])
+def test_load_shedding_of_the_optimisation_is_no_seller(engine: str) -> None:
+    """400 MW of load, 300 + 50 MW of units: 50 MW are unserved at the value of lost load, whatever load shedding costs."""
+    m = workbook()
+    m["loads"][1]["p_set"] = 350.0
+    m["generators"][1]["p_nom"] = 50
+    market = solve(m, {}, market={"engine": engine}, enableLoadShedding=True, loadSheddingCost=1000)["marketSimulation"]
+    assert [u["name"] for u in market["units"]] == ["coal", "gas"]
+    assert market["summary"]["unservedMWh"] == 100.0 and market["summary"]["peakPrice"] == 3000.0
 
 
 def test_the_stack_says_that_it_does_not_read_the_rows() -> None:

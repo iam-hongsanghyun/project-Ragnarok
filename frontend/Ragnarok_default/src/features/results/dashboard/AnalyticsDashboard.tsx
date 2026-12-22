@@ -227,6 +227,8 @@ interface Props {
   storageKey?: string | null;
   /** Initial layout if nothing is stored yet. */
   initialLayout?: DashboardLayout;
+  /** `initialLayout` is made for the opened run (see `useDashboardLayout`). */
+  followRun?: boolean;
   /** Show the Presets ▾ picker. Off for the curated Result tab. */
   showPresets?: boolean;
   /** Report, per output-series sheet, the MAX number of snapshots the current
@@ -247,13 +249,14 @@ export function AnalyticsDashboard({
   analyticsFocus, onFocusChange,
   storageKey,
   initialLayout = DEFAULT_LAYOUT,
+  followRun = false,
   showPresets = true,
   onNeedSeries,
   onNeedAssets,
   runName,
 }: Props) {
   const { layout, setLayout, editing, setEditing, resetToDefault } =
-    useDashboardLayout(initialLayout, storageKey);
+    useDashboardLayout(initialLayout, storageKey, followRun);
   const { alert: alertDialog } = useDialog();
   // The pathway investment period the displayed result is evaluated for (server payload).
   const selectedPeriod = results.pathway?.enabled ? results.pathway.selectedPeriod ?? null : null;

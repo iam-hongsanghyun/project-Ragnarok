@@ -174,7 +174,7 @@ Each of these columns is added with its step and not before.
 
 | For | How | Where |
 |---|---|---|
-| the buyer | the power bill of the resources without and with their flexibility, at one price for all places and at the price of each bus; at spot, with a PPA, and with a price for energy that is not matched in its hour | Settings, Procurement strategy, *Value of flexible demand*; MCP `value_flexible_demand`; `POST /api/procurement/flexibility` |
+| the buyer | the power bill of the resources without and with their flexibility, at one price for all places and at the price of each bus; at spot, with a PPA, and with a price for energy that is not matched in its hour | Results, Post-analysis, Procurement strategy, *Value of flexible demand*; MCP `value_flexible_demand`; `POST /api/procurement/flexibility` |
 | the system | the difference in total cost between two runs, one of them with *Flexible demand stands still* (`flexDemandFixed`) | Settings, Solver, Advanced; MCP `set_run_settings`; then as above, with the second run to compare with |
 
 Without flexibility means: loads are served as they come, `serve` work is done as soon as its limits allow, nothing is reduced that does not have to be, and a demand with sites draws at its own bus, or at

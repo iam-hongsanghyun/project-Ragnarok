@@ -8,6 +8,8 @@ import { button, click, mount, setValue, settle, type Mounted } from 'shared/tes
 import { FlexDemand, hourlyValues } from './FlexDemand';
 
 jest.mock('features/modules/demand_response/api');
+let foreignChange: () => void = () => undefined;
+jest.mock('features/core/session/useSessionSync', () => ({ useSessionSync: (handler: () => void) => { foreignChange = handler; } }));
 const list = jest.mocked(listFlexDemand);
 const save = jest.mocked(setFlexDemand);
 const remove = jest.mocked(removeFlexDemand);
@@ -131,6 +133,14 @@ describe('FlexDemand', () => {
     expect(root.textContent).toContain('drlink_office');
     await click(button(root, 'Remove'));
     expect(remove).toHaveBeenCalledWith('lifts');
+  });
+
+  it('reads the list again when an agent changed the project', async () => {
+    const root = await show();
+    list.mockResolvedValue(stored({ resources: [cut, { ...cut, name: 'pumps' }] }));
+    foreignChange();
+    await settle();
+    expect(root.textContent).toContain('pumps');
   });
 
   it('reads hourly values: blank keeps, the box removes, text is refused', () => {

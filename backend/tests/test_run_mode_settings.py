@@ -236,3 +236,15 @@ def test_day_ahead_is_saved_and_checked_as_a_run_checks_it() -> None:
     assert options(state)["dayAheadConfig"] == {**presets.default_day_ahead_config(), "enabled": True, "loadErrorPct": 3.5}
     kept = rs.apply(state, {"dayAheadConfig": {"lookaheadHours": 6}})
     assert rs.read(kept)["dayAheadConfig"]["loadErrorPct"] == 3.5 and rs.read(kept)["dayAheadConfig"]["lookaheadHours"] == 6
+
+
+def test_the_auction_is_saved_field_by_field_and_checked() -> None:
+    """The tool ``set_auction_inputs`` tells an agent to switch the auction on here."""
+    state = rs.apply({}, {"marketSimConfig": {"enabled": True, "engine": "auction", "auction": {"network": "zones", "hours": 48}}})
+    state = rs.apply(state, {"marketSimConfig": {"auction": {"ramps": True}}})
+    block = options(state)["marketSimConfig"]
+    assert block["engine"] == "auction"
+    assert block["auction"] == {**presets.default_auction_config(), "network": "zones", "hours": 48, "ramps": True}
+    refused({}, {"marketSimConfig": {"auction": {"network": "planets"}}}, "auction.network", "zones")
+    refused({}, {"marketSimConfig": {"auction": {"hour": 24}}}, "auction.hour", "hours")
+    assert options(rs.apply(state, {"marketSimConfig": {}}))["marketSimConfig"]["enabled"] is False

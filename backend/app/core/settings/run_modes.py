@@ -1,4 +1,4 @@
-"""Run-mode blocks as run settings: pathway, stochastic, reserve, storage (ESS) and security (N-1).
+"""Run-mode blocks as run settings: pathway, stochastic, reserve, day-ahead, market simulation, storage (ESS) and security (N-1).
 
 A block is checked when it is written through ``PUT /api/session/run-settings`` (:mod:`.run_settings`), with what the
 run itself uses: the run-options reference for field names and types, the parsers and guards of the run for the rest.
@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from backend.app.run.scenarios import presets
 
 #: Settings that are a whole run-mode block, named as in a run's options.
-MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "essConfig", "securityConstrainedConfig")
+MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "marketSimConfig", "essConfig", "securityConstrainedConfig")
 
 
 def default(key: str) -> dict[str, Any]:
@@ -66,6 +66,8 @@ def _check_fields(key: str, block: dict[str, Any], *, unknown_too: bool = True) 
             if here[name].endswith("[]"):
                 for i, child in enumerate(value):
                     walk(child, here[name] + ".", f"{where}{name}[{i}].")
+            elif entry.type == "object" and any(p.startswith(here[name] + ".") for p in fields):  # a block of settings, not a table by name
+                walk(value, here[name] + ".", f"{where}{name}.")
 
     walk(block, "", "")
 
@@ -84,10 +86,14 @@ def coerce(key: str, value: Any) -> dict[str, Any]:
 
 
 def merged(key: str, stored: Any, stated: dict[str, Any]) -> dict[str, Any]:
-    """The stored block with the stated fields written over it (a list is replaced whole); ``{}`` = the mode off."""
+    """The stored block with the stated fields written over it (a list is replaced whole, a block in the block field by field); ``{}`` = the mode off."""
     if not stated:
         return default(key)
-    block = {**default(key), **(stored if isinstance(stored, dict) else {}), **stated}
+    before = {**default(key), **(stored if isinstance(stored, dict) else {})}
+    block = {**before, **stated}
+    for part in ("auction", "strategic") if key == "marketSimConfig" else ():
+        if stated.get(part):
+            block[part] = {**(before.get(part) or {}), **stated[part]}
     if key == "pathwayConfig":
         # The run reads either field as "on", so the one that was not stated follows the other.
         if "enabled" not in stated and "planningMode" in stated:

@@ -12,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.modules.demand_response import flex
+from backend.app.run.chain import figures
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_flex_demand import CUT, JOB, MOVE, PRICES, SNAPS, _model
@@ -63,6 +64,14 @@ def test_a_period_that_the_run_covers_in_part_needs_that_part() -> None:
     pace = {"name": "plant", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 120, "per": "day"}
     got = _run(_days([10, 20, 30, 40, 70, 60], pace))
     assert _series(got, "links-p0", "flexlink_plant") == [20, 0, 0, 0, 0, 10]
+
+
+def test_a_paid_reduction_is_not_called_load_shedding() -> None:
+    """120 MWh reduced at 5 is 600: a cost of its own, and nothing is shed."""
+    got = _run(_days([10, 20, 40, 30], {**CUT, "energy_mwh": 60, "per": "12h", "cost": 5}))
+    assert _cost(got, "Demand reduction") == 600 and _cost(got, "Load shedding") == 0
+    assert figures.of_result(got)["sheddingCost"] == 0
+    assert "Load shedding totalled 0.00 MWh in the run." in got["narrative"]
 
 
 def test_a_reduction_total_counts_in_each_period_of_any_length() -> None:
