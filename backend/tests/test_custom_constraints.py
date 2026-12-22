@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 
 from backend.pypsa.network import build_network
 from backend.app.modules.constraints.custom_constraints import apply_custom_constraints
@@ -81,3 +82,11 @@ def test_carrier_max_gen_budget_apportioned_across_windows():
         horizon=3, overlap=0, solver_name="highs", extra_functionality=_ef(cons)
     )
     assert float(n.generators_t.p["G_gas"].sum()) <= 300.0 + 1e-6
+
+
+def test_an_unknown_metric_stops_the_run():
+    """An enabled constraint that is not understood must not be left out with a note."""
+    n, _ = build_network(_flat_model(), SCENARIO, OPTIONS)
+    cons = [{"enabled": True, "metric": "carrier_max_cff", "carrier": "gas", "value": 30.0, "label": "g"}]
+    with pytest.raises(HTTPException, match="unknown metric 'carrier_max_cff'"):
+        n.optimize(solver_name="highs", extra_functionality=_ef(cons))

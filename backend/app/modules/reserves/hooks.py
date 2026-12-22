@@ -48,7 +48,15 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     solved = ctx.state[STATE_SOLVED] = SolvedReserve()
 
     def contribute(n: Any, snapshots: Any) -> None:
-        apply_reserve_constraints(n, reserve_cfg, snapshots, ctx.notes, model=ctx.model, solved=solved)
+        try:
+            apply_reserve_constraints(n, reserve_cfg, snapshots, ctx.notes, model=ctx.model, solved=solved)
+        except HTTPException:
+            raise
+        except Exception as exc:  # any cause: a run is never solved without the reserve it was asked to hold
+            raise HTTPException(
+                status_code=400,
+                detail=f"The operating reserve could not be added, so the run was stopped rather than solved without it: {exc}",
+            ) from exc
 
     return contribute
 

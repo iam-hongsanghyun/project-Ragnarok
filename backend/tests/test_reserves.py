@@ -16,8 +16,13 @@ Pins:
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
+import pytest
+from fastapi import HTTPException
+
+from backend.app.modules.reserves import reserves
 from backend.pypsa.results import run_pypsa
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
@@ -279,7 +284,6 @@ def test_largest_unit_uses_installed_capacity_not_pnom_max() -> None:
 # ── 7. reserve + stochastic is rejected with a clear error (review fix) ───────
 
 def test_reserve_with_stochastic_is_rejected() -> None:
-    import pytest
     model = _two_gen_model(load_mw=60.0)
     options = {
         "snapshotStart": 0, "snapshotEnd": 2, "snapshotWeight": 1,
@@ -420,7 +424,6 @@ def test_storage_reserve_is_bounded_by_stored_energy() -> None:
 
 
 def test_bad_reserve_plan_is_refused() -> None:
-    import pytest
 
     model = _two_gen_model(load_mw=90.0)
     for bad in (
@@ -434,3 +437,31 @@ def test_bad_reserve_plan_is_refused() -> None:
         with pytest.raises(Exception) as exc:
             run_pypsa(model, SCENARIO, {"reserveConfig": {"enabled": True, **bad}})
         assert "reserveconfig" in str(getattr(exc.value, "detail", exc.value)).lower(), bad
+
+
+# ── 9. A reserve that cannot be added stops the run ──────────────────────────
+
+
+@pytest.mark.parametrize("options", [{}, {"rollingConfig": {"enabled": True, "horizonSnapshots": 1, "overlapSnapshots": 0}}])
+def test_an_error_while_the_reserve_is_added_stops_the_run(monkeypatch: pytest.MonkeyPatch, options: dict[str, Any]) -> None:
+    def boom(*args: Any) -> None:
+        raise RuntimeError("caused on purpose")
+
+    monkeypatch.setattr(reserves, "requirement_series", boom)
+    with pytest.raises(HTTPException, match="could not be added.*stopped rather than solved without it: caused on purpose"):
+        run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, {**_fixed(), **options})
+
+
+@pytest.mark.parametrize(("config", "column", "why"), [
+    ({"providerSelector": "carrier=nuclear"}, {}, "no generator of this run can hold it"),
+    ({}, {"reserve_max_pu": -0.1}, "reserve_max_pu must be >= 0 for peaker"),
+    ({}, {"reserve_max_pu": "ten"}, "reserve_max_pu is not a number for peaker"),
+    ({"spinning": True, "minStableLoad": 0.5}, {"reserve_min_load_pu": 1.5}, "reserve_min_load_pu must be in (0, 1) for peaker"),
+    ({"fraction": "a tenth"}, {}, "must be numbers"),
+    ({"reserveCost": -1}, {}, "reserveCost must be a finite number >= 0"),
+])
+def test_a_reserve_rule_that_cannot_be_obeyed_stops_the_run(config: dict[str, Any], column: dict[str, Any], why: str) -> None:
+    model = _two_gen_model(load_mw=90.0)
+    model["generators"][1].update(column)
+    with pytest.raises(HTTPException, match=re.escape(why)):
+        run_pypsa(model, SCENARIO, _fixed(**config))

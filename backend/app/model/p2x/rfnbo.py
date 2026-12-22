@@ -104,6 +104,16 @@ def normalise_config(raw: dict[str, Any] | None) -> dict[str, Any]:
 # ── registry / model helpers (rows in, rows out) ─────────────────────────────────
 
 
+def refuse_unreadable_rows(model: dict[str, list[dict[str, Any]]]) -> None:
+    """A run must not lose RFNBO matching because its registry row cannot be read: ``ValueError`` with the row numbers."""
+    bad = [i for i, r in enumerate(model.get(REGISTRY_SHEET) or [], start=1)
+           if any(v is not None and v == v and str(v).strip() for v in r.values()) and not registry_chains({REGISTRY_SHEET: [r]})]
+    if not bad:
+        return
+    raise ValueError(f"{REGISTRY_SHEET}: row(s) {', '.join(map(str, bad))} cannot be read (json with a chainId), so RFNBO matching could be lost. "
+                     "Repair or delete the row(s).")
+
+
 def registry_chains(model: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """Parsed ``RAGNAROK_P2X`` registry rows (one dict per chain; bad rows skipped)."""
     out: list[dict[str, Any]] = []
@@ -288,6 +298,7 @@ def resolve_plan(model: dict[str, list[dict[str, Any]]], raw_cfg: dict[str, Any]
     cfg = normalise_config(raw_cfg)
     if not cfg["enabled"]:
         return None
+    refuse_unreadable_rows(model)
     sets = resolve_sets(model, cfg)
     if not sets["electrolysers"]:
         raise ValueError("RFNBO matching is on but the model has no electrolyser (a P2X chain, a Link with carrier 'electrolysis', "

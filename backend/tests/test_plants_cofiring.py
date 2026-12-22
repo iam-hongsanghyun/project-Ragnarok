@@ -208,3 +208,16 @@ def test_fuel_is_valued_at_the_supplier_cost_when_a_committable_unit_makes_the_r
     h, g = _flows(res, b)
     assert_allclose(plant["fuelCost"], g.sum() * 30.0 + h.sum() * 10.0, rtol=1e-6)
     assert "supplier" in plant["fuelCostBasis"]
+
+
+@pytest.mark.parametrize("module", ["cofiring", "rfnbo"])
+def test_a_registry_row_that_cannot_be_read_stops_the_run(module: str) -> None:
+    """The limit it may hold would be lost. A blank row, and a row the run does not use, stop nothing."""
+    from backend.app.model.p2x import rfnbo
+
+    part, on = (cf, None) if module == "cofiring" else (rfnbo, {"enabled": True})
+    blank = {"name": None, "json": float("nan")}
+    with pytest.raises(ValueError, match="row\\(s\\) 2 cannot be read"):
+        part.resolve_plan({part.REGISTRY_SHEET: [blank, {"name": "x", "json": "{broken"}]}, on)
+    assert part.resolve_plan({part.REGISTRY_SHEET: [{"name": "x", "json": "{broken"}]}, {"enabled": False}) is None
+    assert cf.resolve_plan({cf.REGISTRY_SHEET: [blank]}, None) is None

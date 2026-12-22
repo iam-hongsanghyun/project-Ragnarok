@@ -3,14 +3,14 @@ import { DEFAULT_SESSION_ID, putStaticModel } from 'features/core/session/api/se
 import type { WorkingModel } from 'features/core/session/useWorkingModel';
 import type { AppSettings } from 'features/core/settings/logic/types';
 import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'features/modules/constraints/logic/custom';
-import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
+import { dslRunProblem, dslToSpecs } from 'features/modules/constraints/logic/dsl';
 import type { ShownRun } from 'features/results/useShownRun';
 import { exportAndDownloadLp } from 'features/run/options/api/optimise';
 import { buildRunPayload } from 'features/run/scenarios/logic/buildRunPayload';
 import type { RunControls } from 'features/run/scenarios/useRunControls';
 import type { Scenarios } from 'features/run/scenarios/useScenarios';
 import { API_BASE } from 'lib/constants';
-import { ConstraintSpec, ScenarioPreset } from 'lib/types';
+import { ScenarioPreset } from 'lib/types';
 import { useToast } from 'shared/components/Toast';
 import type { RunQueue } from './useRunQueue';
 
@@ -87,11 +87,15 @@ export function useRunSubmit({
       );
       return;
     }
+    const dslProblem = dslRunProblem(customDsl);
+    if (dslProblem) {
+      showToast(dslProblem, 'error');
+      return;
+    }
     setBatchBusy(true);
     try {
       // Custom-DSL constraints are shared across all scenarios (per-model).
-      const constraintSpecs = parseConstraintDsl(customDsl)
-        .map((line) => line.spec).filter((s): s is ConstraintSpec => !!s);
+      const constraintSpecs = dslToSpecs(customDsl);
       const modelForRun = prepareModelForBackend(model);
       setModel(modelForRun);
       await putStaticModel(modelForRun);
@@ -181,18 +185,13 @@ export function useRunSubmit({
       showToast(msg, 'error');
       return;
     }
-    // Parse the constraint DSL with per-line errors: invalid lines are NOT
-    // applied, and that must never be silent — warn loudly before the run so
-    // "constraint I typed had a typo" can't masquerade as a clean result.
-    const dslLines = parseConstraintDsl(customDsl);
-    const dslErrors = dslLines.filter((line) => line.error);
-    if (dslErrors.length > 0) {
-      const first = dslErrors[0];
-      showToast(
-        `${dslErrors.length} custom-constraint line(s) have syntax errors and are NOT applied `
-        + `(line ${first.lineNo}: ${first.error}). Fix them in Market & Policy → Advanced Constraints.`,
-        'error',
-      );
+    // A constraint line with a typo stops the run: solved without it, the result
+    // would look clean and leave out what the user asked for.
+    const dslProblem = dslRunProblem(customDsl);
+    if (dslProblem) {
+      setStatus(dslProblem);
+      showToast(dslProblem, 'error');
+      return;
     }
     // A carrier constraint only binds when its carrier matches a GENERATOR's
     // carrier — the solver resolves `generators.carrier` and silently skips the
@@ -216,7 +215,7 @@ export function useRunSubmit({
     // Build the run body from a preset snapshot of the LIVE controls, via the
     // same pure builder the batch runner uses (so single + batch runs are
     // identical). captureCurrentScenario() is the inverse of applyScenarioPreset.
-    const constraintSpecs = dslLines.map((line) => line.spec).filter((s): s is ConstraintSpec => !!s);
+    const constraintSpecs = dslToSpecs(customDsl);
     const { scenario, options } = buildRunPayload(
       captureCurrentScenario(),
       {
@@ -319,7 +318,9 @@ export function useRunSubmit({
     setExportLpBusy(true);
     try {
       if (!(await modelPushRef.current)) throw new Error('The model has not reached the backend session. Reload the model and retry.');
-      const constraintSpecs = parseConstraintDsl(customDsl).map((line) => line.spec).filter((s): s is ConstraintSpec => !!s);
+      const dslProblem = dslRunProblem(customDsl);
+      if (dslProblem) throw new Error(dslProblem);
+      const constraintSpecs = dslToSpecs(customDsl);
       const { scenario, options } = buildRunPayload(
         captureCurrentScenario(),
         {

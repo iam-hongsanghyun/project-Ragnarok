@@ -159,6 +159,15 @@ export function parseConstraintDsl(text: string): ParsedConstraintLine[] {
   return out;
 }
 
+/** Why a run with this text must not start, or null: a line left out would loosen the problem without a word. */
+export function dslRunProblem(text: string): string | null {
+  const wrong = parseConstraintDsl(text).filter((line) => line.error);
+  if (wrong.length === 0) return null;
+  return `Run blocked - ${wrong.length} custom-constraint line(s) cannot be read `
+    + `(${wrong.map((line) => `line ${line.lineNo}: ${line.error}`).join('; ')}). `
+    + 'Fix or delete them in Market & Policy → Advanced Constraints.';
+}
+
 /** Convenience: just the valid specs (drops lines with parse errors). */
 export function dslToSpecs(text: string): ConstraintSpec[] {
   return parseConstraintDsl(text)

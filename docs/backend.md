@@ -932,8 +932,12 @@ and its workbook is migrated in memory. Delete both compat paths together with t
 The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module package `backend/app/<group>/<module>/` that either hands PyPSA a *declared*
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
 `backend/app/core/hook_registry/module_hooks.py`; the core discovers those files by scanning `backend/app` two levels deep (`<group>/<module>/hooks.py`; `<module>/hooks.py` is also found) and never imports a
-module by name. A module that fails to import is skipped and listed in `module_hooks.diagnostics()`; with **zero** modules a run still builds, solves and stores
-(no constraints, no study blocks; `test_module_hooks.py`).
+module by name. A module that fails to import is listed in `module_hooks.diagnostics()`, and while that list is not empty `run_guards` refuses every run (HTTP 500 with the module and its
+error): its constraints would be missing without a word. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
+
+**A constraint that cannot be added stops the run.** What the user turned on is either in the solve or the run fails with the reason; a run note is not enough. The reason is the exception's
+text (`HTTPException` detail), which the worker writes to `outcome.json`: the Queue card, the Chain view, and MCP `get_queue` show it. So: a reserve that cannot be built,
+a custom constraint with an unknown metric, an unreadable `RAGNAROK_PLANTS` or `RAGNAROK_P2X` row, and a DSL line that cannot be read (refused on the screen before the run is sent) all stop.
 
 | Hook kind | Signature | Called | Used by |
 |---|---|---|---|

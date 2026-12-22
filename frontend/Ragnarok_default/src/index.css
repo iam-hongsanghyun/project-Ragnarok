@@ -3113,6 +3113,8 @@ path.leaflet-interactive:focus {
   font-size: var(--fs-md);
 }
 .history-chain { padding: 8px 6px 2px; font-size: var(--fs-sm); color: var(--muted); }
+/* Why a queued run failed: its own line under the row, in full. */
+.queue-error { flex: 1 0 100%; margin: 0; color: var(--danger); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .history-row:hover { background: var(--bg-hover, rgba(15, 118, 110, 0.04)); }
 .history-row.is-selected { background: rgba(15, 118, 110, 0.08); }
 

@@ -17,7 +17,7 @@ import pytest
 
 from backend.app.run.store import run_store
 from backend.app.run.chain import definition
-from backend.app.modules.reserves import extract_reserve_results, hooks
+from backend.app.modules.reserves import extract_reserve_results, hooks, reserves
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages
 from backend.tests.test_chain_invest import _capacity, _lt, _sized, _total
@@ -205,3 +205,16 @@ def test_storage_holds_the_reserve_in_every_stage_of_a_pathway(store: Path) -> N
     for run in runs.values():
         _table(run["result"])
     assert _capacity(runs["lt", None]["result"])["peak"] == pytest.approx(0.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("chain", [True, None])
+def test_an_error_while_the_reserve_is_added_fails_the_job_with_the_reason(store: Path, monkeypatch: pytest.MonkeyPatch, chain: Any) -> None:  # noqa: F811
+    """What the queue card and the MCP queue tool show is ``error`` of this outcome. Nothing is stored in History."""
+    def boom(*args: Any) -> None:
+        raise RuntimeError("caused on purpose")
+
+    monkeypatch.setattr(reserves, "requirement_series", boom)
+    signal, outcome = _work(store, _fleet(), chain, reserveConfig=RESERVE, **WINDOWS)
+    assert signal == "err" and outcome["status"] == "error"
+    assert "stopped rather than solved without it: caused on purpose" in outcome["error"]
+    assert ("MT: " in outcome["error"]) == bool(chain) and run_store.list_runs() == []

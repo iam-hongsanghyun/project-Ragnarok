@@ -41,8 +41,10 @@ Contract rules (kept here once; ``docs/module.md`` links to this file):
 
 * Ordering comes from the declared ``order`` and the hook id (stable tiebreak), never import order.
 * A second claim on the same (kind, hook id) or on the same payload key is a declare-time error.
-* One module failing to import is reported in :func:`diagnostics` and skipped; the host runs with zero modules
-  (a run then builds, solves and stores, with no constraints and no study payload).
+* One module failing to import is reported in :func:`diagnostics` and skipped, so the app still starts and models can
+  be edited. A run is refused until it loads (:func:`run_guards`): solved without it, the run would silently leave out
+  what the module adds. The host runs with zero modules (a run then builds, solves and stores, with no constraints and
+  no study payload).
 * The hooks only see :class:`RunContext`; a module must not reach into the core's private helpers.
 """
 from __future__ import annotations
@@ -55,6 +57,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from fastapi import HTTPException
 
 _log = logging.getLogger(__name__)
 
@@ -302,7 +306,15 @@ def run_submit(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_guards(ctx: RunContext) -> None:
-    """Run every ``guard`` hook (before the build); a refusal raises ``HTTPException`` from the hook."""
+    """Run every ``guard`` hook (before the build); a refusal raises ``HTTPException`` from the hook.
+
+    Refuses the run itself when a module did not load: its constraints would be missing from the problem."""
+    if broken := diagnostics():
+        raise HTTPException(
+            status_code=500,
+            detail="The run was stopped because a module did not load, and what it adds would be left out: "
+                   + "; ".join(f"{d['module']} ({d['error']})" for d in broken),
+        )
     for h in hooks("guard"):
         h.fn(ctx)
 

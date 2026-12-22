@@ -194,6 +194,7 @@ function QueueRow({
         </button>
       )}
       <button className="tb-btn" onClick={onDelete}>Delete</button>
+      {job.status === 'error' && job.error && <p className="queue-error" role="alert">{job.error}</p>}
     </div>
   );
 }

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 
@@ -181,6 +182,8 @@ def test_a_module_that_fails_to_import_is_reported_and_skipped(tmp_path: Path) -
             found = [d for d in mh.diagnostics() if d["module"] == "zz_broken_module"]
             assert found and "boom at import" in found[0]["error"]
             assert mh.hooks("study")  # the other modules still registered
+            with pytest.raises(HTTPException, match="zz_broken_module.*boom at import"):  # but no run leaves it out in silence
+                mh.run_guards(mh.RunContext())
             mh._diagnostics.clear()
     finally:
         app_pkg.__path__.remove(str(tmp_path))

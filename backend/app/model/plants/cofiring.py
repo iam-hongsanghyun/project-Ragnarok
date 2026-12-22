@@ -104,6 +104,16 @@ def normalise_config(raw: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def refuse_unreadable_rows(model: dict[str, list[dict[str, Any]]]) -> None:
+    """A run must not lose a co-firing limit because its registry row cannot be read: ``ValueError`` with the row numbers."""
+    bad = [i for i, r in enumerate(model.get(REGISTRY_SHEET) or [], start=1)
+           if any(v is not None and v == v and str(v).strip() for v in r.values()) and not registry_plants({REGISTRY_SHEET: [r]})]
+    if not bad:
+        return
+    raise ValueError(f"{REGISTRY_SHEET}: row(s) {', '.join(map(str, bad))} cannot be read (json with a plantId), so a co-firing limit could be lost. "
+                     "Repair or delete the row(s).")
+
+
 def registry_plants(model: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """Parsed ``RAGNAROK_PLANTS`` rows (bad rows skipped)."""
     out = []
@@ -128,6 +138,8 @@ def resolve_plan(model: dict[str, list[dict[str, Any]]], raw_cfg: dict[str, Any]
     Raises:
         ValueError: a limit is set but names no fuel-network plant, or a plant's feeder Links are missing.
     """
+    if raw_cfg is None or normalise_config(raw_cfg)["enabled"]:
+        refuse_unreadable_rows(model)
     plants = network_plants(model)
     links = {str(r.get("name")) for r in model.get("links") or []}
     items: list[dict[str, Any]] = []
