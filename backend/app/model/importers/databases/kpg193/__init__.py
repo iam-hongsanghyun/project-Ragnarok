@@ -6,19 +6,22 @@ translation — the algorithm is preserved exactly; only the runtime
 plumbing changes (``ctx.http`` instead of ``fetch``, stdlib ``csv``
 instead of PapaParse).
 
-The fetch step DISCOVERS the available versions and renewable years from
-the GitHub Contents API at request time — no hardcoded paths — so as
-upstream adds new versions (``kpg193_v2_0``, …) or new renewable
-snapshots (2023, 2024, …) they show up automatically. The user can pin a
-specific version / year via the filters; the default ``latest`` lets the
-discovery pick the newest available.
+Everything is read at one PINNED commit (``REPO_COMMIT``), so a file that the
+source renames or removes later cannot break a build. The pin is the last commit
+that has KPG193 v1.5, the dataset this parser was written for. Upstream ``main``
+has v2.0.0 instead: other file names, one directory per year, no
+``bus_location.csv``, and pumped storage in the hydro files with ratios below
+zero. That is other data, not a rename, so moving the pin there needs parser work.
+
+The versions and renewable years are still listed from the GitHub Contents API,
+at the pinned commit.
 
 Two GitHub URL forms are in use:
 
   • Contents API (JSON listing):
-      https://api.github.com/repos/agm-center/kpg-testgrid/contents/<path>
+      https://api.github.com/repos/agm-center/kpg-193/contents/<path>?ref=<commit>
   • Raw file:
-      https://raw.githubusercontent.com/agm-center/kpg-testgrid/main/<path>
+      https://raw.githubusercontent.com/agm-center/kpg-193/<commit>/<path>
 """
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from ...context import ImportContext
+from ...http import UpstreamNotFound
 from ...protocol import (
     ConvertOptions,
     Database,
@@ -47,8 +51,11 @@ from ...protocol import (
 # ── Upstream repo ─────────────────────────────────────────────────────────────
 
 REPO_OWNER = "agm-center"
-REPO_NAME = "kpg-testgrid"
-REPO_BRANCH = "main"
+REPO_NAME = "kpg-193"  # called "kpg-testgrid" before v2.0
+REPO_COMMIT = "7d0bc9f5ba588aea2bf0e0fefb1eff134a3d4544"  # 2026-04-03, the last commit with v1.5
+#: What the pinned commit holds; the source-health check asks for these files.
+PINNED_VERSION_DIR = "kpg193_v1_5"
+PINNED_RENEWABLE_YEAR = 2022
 
 # The four KPG193 datasets (network / renewable capacity / demand profile /
 # renewable profile) are grouped under one source so the UI presents them as
@@ -74,14 +81,29 @@ PROFILE_FETCH_CONCURRENCY = 6  # polite parallelism against raw.githubuserconten
 
 def _contents_url(path: str = "") -> str:
     base = f"https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/contents"
-    return f"{base}/{path}" if path else base
+    return f"{base}/{path}?ref={REPO_COMMIT}" if path else f"{base}?ref={REPO_COMMIT}"
 
 
 def _raw_url(path: str) -> str:
     return (
         f"https://raw.githubusercontent.com/{REPO_OWNER}/{REPO_NAME}/"
-        f"{REPO_BRANCH}/{path}"
+        f"{REPO_COMMIT}/{path}"
     )
+
+
+def _not_found(path: str) -> UpstreamNotFound:
+    return UpstreamNotFound(
+        f"KPG193: {path or 'the file list'} was not found in github.com/{REPO_OWNER}/{REPO_NAME} "
+        f"at commit {REPO_COMMIT[:8]}. The source was moved, renamed or removed."
+    )
+
+
+async def fetch_text(ctx: ImportContext, path: str) -> str:
+    """One file of the source. A file that is not there raises with its name."""
+    try:
+        return await ctx.http.get_text(_raw_url(path))
+    except UpstreamNotFound:
+        raise _not_found(path) from None
 
 
 # ── MATPOWER column schemas (mirror parse.ts / build_kpg193_pypsa.py) ────────
@@ -278,7 +300,10 @@ class _VersionKey:
 
 
 async def _list_contents(ctx: ImportContext, path: str = "") -> list[dict[str, Any]]:
-    body = await ctx.http.get_json(_contents_url(path))
+    try:
+        body = await ctx.http.get_json(_contents_url(path))
+    except UpstreamNotFound:
+        raise _not_found(path) from None
     if not isinstance(body, list):
         msg = ""
         if isinstance(body, dict):
@@ -350,6 +375,11 @@ async def _resolve_version_dir(
             )
         version_dir = match
 
+    return _version_paths(version_dir)
+
+
+def _version_paths(version_dir: str) -> dict[str, str]:
+    """The network paths of a version directory."""
     version_tag = re.sub(r"^kpg193_", "", version_dir)
     # The MATPOWER .m file is named KPG193_ver<tag>.m using the tag form
     # without the leading "v" (e.g. "KPG193_ver1_5.m").
@@ -391,6 +421,18 @@ def _capacity_paths(version_dir: str, renewable_year: int) -> dict[str, str]:
         "wind_path": f"{base}/wind_generators_{renewable_year}.csv",
         "hydro_path": f"{base}/hydro_generators_{renewable_year}.csv",
     }
+
+
+def required_file_urls() -> list[str]:
+    """One file of each kind the four datasets read (source-health check)."""
+    network = _version_paths(PINNED_VERSION_DIR)
+    return [_raw_url(p) for p in (
+        network["matpower_path"],
+        network["bus_location_path"],
+        *_capacity_paths(PINNED_VERSION_DIR, PINNED_RENEWABLE_YEAR).values(),
+        _profile_demand_path(PINNED_VERSION_DIR, 1),
+        _profile_renewables_path(PINNED_VERSION_DIR, 1),
+    )]
 
 
 # ── Bus location CSV (port of convert.ts parseBusLocation) ───────────────────
@@ -542,16 +584,14 @@ def _parse_profile_csv(csv_text: str) -> list[dict[str, str]]:
 
 async def _fetch_profile_texts(
     ctx: ImportContext, paths: list[str]
-) -> list[str | None]:
-    """Fetch many raw CSVs concurrently (bounded). Missing files → ``None``."""
+) -> list[str]:
+    """Fetch many raw CSVs concurrently (bounded). A file that fails ends the import:
+    a day left out would look like a complete profile."""
     sem = asyncio.Semaphore(PROFILE_FETCH_CONCURRENCY)
 
-    async def _one(path: str) -> str | None:
+    async def _one(path: str) -> str:
         async with sem:
-            try:
-                return await ctx.http.get_text(_raw_url(path))
-            except Exception:
-                return None
+            return await fetch_text(ctx, path)
 
     return await asyncio.gather(*[_one(p) for p in paths])
 
@@ -890,12 +930,11 @@ VERSION_FILTER = Filter(
     label="Dataset version",
     kind="select",
     default="latest",
-    options=[{"value": "latest", "label": "latest (discover at fetch time)"}],
+    options=[{"value": "latest", "label": "latest at the fixed commit"}],
     description=(
-        'Which kpg193_v* directory in the repo to use. "latest" picks the '
-        "highest-numbered version found in the repo via the GitHub Contents "
-        'API; you can pin a specific value (e.g. "v1_5", "v2_0") to freeze. '
-        "The preview note shows which version was actually used."
+        "Which kpg193_v* directory of the source to use. The source is read at a "
+        'fixed commit that has v1.5, so "latest" gives v1_5. '
+        "The preview note shows which version was used."
     ),
 )
 
@@ -904,7 +943,7 @@ RENEWABLE_YEAR_FILTER = Filter(
     label="Renewable capacity year",
     kind="select",
     default="latest",
-    options=[{"value": "latest", "label": "latest (discover at fetch time)"}],
+    options=[{"value": "latest", "label": "latest at the fixed commit"}],
     description=(
         "Which year of the renewables_capacity/"
         "{solar,wind,hydro}_generators_<year>.csv files to use. "
@@ -953,17 +992,16 @@ META = DatabaseMeta(
     source_label=KPG193_SOURCE_LABEL,
     category="transmission",
     subcategory="Reference network",
-    license="See agm-center/kpg-testgrid (academic / research use)",
-    homepage="https://github.com/agm-center/kpg-testgrid",
-    version_hint="latest (discovered)",
+    license="See agm-center/kpg-193 (academic / research use)",
+    homepage="https://github.com/agm-center/kpg-193",
+    version_hint="v1.5 (fixed commit)",
     description=(
         "Static transmission network for the Republic of Korea power system "
         "from the MATPOWER case: 193 buses, ~360 lines, transformers, ~300 "
         "thermal generators with cost + commitment parameters, per-bus loads, "
         "and (optionally) HVDC links. The renewable capacities and the hourly "
         "demand / renewable profiles are separate KPG193 datasets — import "
-        "each from its own entry. Versions are discovered from the repo at "
-        "fetch time."
+        "each from its own entry."
     ),
     targets=[
         "buses", "generators", "lines", "transformers", "links",
@@ -1001,8 +1039,8 @@ class Kpg193:
         paths = await _resolve_version_dir(ctx, filters)
         include_dc_links = filters.get("include_dc_links") is not False
 
-        mat_text = await ctx.http.get_text(_raw_url(paths["matpower_path"]))
-        loc_text = await ctx.http.get_text(_raw_url(paths["bus_location_path"]))
+        mat_text = await fetch_text(ctx, paths["matpower_path"])
+        loc_text = await fetch_text(ctx, paths["bus_location_path"])
 
         base_mva = float(extract_scalar(mat_text, "baseMVA"))
         bus_rows = parse_matrix(

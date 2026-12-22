@@ -23,6 +23,10 @@ DEFAULT_TIMEOUT = 180.0
 DEFAULT_RETRIES = 3
 
 
+class UpstreamNotFound(RuntimeError):
+    """The upstream answered 404 or 410: it has no such file or address."""
+
+
 def _mask(text: str, secrets: list[str]) -> str:
     out = text
     for s in secrets:
@@ -70,7 +74,8 @@ class AsyncClientWrapper:
             except httpx.HTTPStatusError as exc:
                 last = exc
                 # 4xx (other than the retryable above) are terminal.
-                raise RuntimeError(
+                kind = UpstreamNotFound if exc.response.status_code in (404, 410) else RuntimeError
+                raise kind(
                     _mask(
                         f"HTTP {exc.response.status_code} for "
                         f"{_mask(url, self._secrets)}",

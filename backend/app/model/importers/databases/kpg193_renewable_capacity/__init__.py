@@ -34,9 +34,9 @@ from ..kpg193 import (
     _build_renewable_generators,
     _capacity_paths,
     _parse_renewable_csv,
-    _raw_url,
     _resolve_renewable_year,
     _resolve_version_dir,
+    fetch_text,
 )
 
 META = DatabaseMeta(
@@ -48,15 +48,14 @@ META = DatabaseMeta(
     depends_on=["kpg193_network"],
     category="generation",
     subcategory="Renewable capacity",
-    license="See agm-center/kpg-testgrid (academic / research use)",
-    homepage="https://github.com/agm-center/kpg-testgrid",
-    version_hint="latest (discovered)",
+    license="See agm-center/kpg-193 (academic / research use)",
+    homepage="https://github.com/agm-center/kpg-193",
+    version_hint="v1.5 (fixed commit)",
     description=(
         "Per-bus solar / wind / hydro nameplate capacity, from the "
         "renewables_capacity CSVs. Emits PyPSA Generator rows "
         "(gen_<carrier>_<bus>) on the network's buses, alongside the thermal "
-        "fleet. Pick the capacity year; versions and years are discovered from "
-        "the repo."
+        "fleet."
     ),
     targets=["generators", "carriers"],
     available=True,
@@ -64,14 +63,6 @@ META = DatabaseMeta(
     requires_secrets=[],
     filters=[VERSION_FILTER, RENEWABLE_YEAR_FILTER],
 )
-
-
-async def _fetch_optional(ctx: ImportContext, path: str) -> str | None:
-    """Renewable CSV may be absent for a (version, carrier) tuple."""
-    try:
-        return await ctx.http.get_text(_raw_url(path))
-    except Exception:
-        return None
 
 
 class Kpg193RenewableCapacity:
@@ -88,9 +79,7 @@ class Kpg193RenewableCapacity:
         renewables: list[dict[str, Any]] = []
         for carrier, key in (("solar", "solar_path"), ("wind", "wind_path"),
                              ("hydro", "hydro_path")):
-            text = await _fetch_optional(ctx, caps[key])
-            if text:
-                renewables.extend(_parse_renewable_csv(text, carrier))
+            renewables.extend(_parse_renewable_csv(await fetch_text(ctx, caps[key]), carrier))
 
         generators = _build_renewable_generators(renewables)
         carriers_present = sorted(

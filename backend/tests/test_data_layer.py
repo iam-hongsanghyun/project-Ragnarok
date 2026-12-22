@@ -115,6 +115,7 @@ def test_health_probe_classification(monkeypatch) -> None:
         "up": "https://x/ok", "keyed": "https://x/auth",
         "err": "https://x/broken", "dead": "https://x/down",
     })
+    monkeypatch.setattr(health, "REQUIRED_FILES", {})
     out = asyncio.run(health.check_sources())
     assert out["up"]["ok"] is True and out["up"]["status"] == 200
     assert out["keyed"]["ok"] is True and out["keyed"]["status"] == 401   # up, needs key
