@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 
@@ -50,7 +51,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "2c168e5fcf75fb012293aaa2df3998b791e80a504877f6737e05fda62a75abfa"
+REGISTERED_SURFACE_ANCHOR = "643d45b4aeee07b778a00b9403fa0fea63e0df5e412916d08120a48badd840e5"
 
 
 def _anchor() -> str:
@@ -181,6 +182,8 @@ def test_a_module_that_fails_to_import_is_reported_and_skipped(tmp_path: Path) -
             found = [d for d in mh.diagnostics() if d["module"] == "zz_broken_module"]
             assert found and "boom at import" in found[0]["error"]
             assert mh.hooks("study")  # the other modules still registered
+            with pytest.raises(HTTPException, match="zz_broken_module.*boom at import"):  # but no run leaves it out in silence
+                mh.run_guards(mh.RunContext())
             mh._diagnostics.clear()
     finally:
         app_pkg.__path__.remove(str(tmp_path))

@@ -274,8 +274,8 @@ def _rolling_suspect_note(network: Any) -> str | None:
     )
 
 
-def _window_failure_note(failure: WindowFailure, windows: list[dict[str, Any]]) -> str:
-    """Say which rolling window has no solution and what of the run is usable."""
+def _window_failure_note(failure: WindowFailure, windows: list[dict[str, Any]], hint: str = "") -> str:
+    """Say which rolling window has no solution, what of the run is usable, and which rule of a module may be the cause (``hint``)."""
     w = windows[failure.index]
     return (
         f"Rolling horizon stopped at window {failure.index + 1} of {len(windows)} "
@@ -287,6 +287,7 @@ def _window_failure_note(failure: WindowFailure, windows: list[dict[str, Any]]) 
             if failure.index else "It is the first window, so the run has no results."
         )
         + " Check the limits and the available capacity in this window, or turn on load shedding to see where supply is short."
+        + (f" {hint}" if hint else "")
     )
 
 
@@ -561,7 +562,7 @@ def run_pypsa(
                 _w["status"] = "solved" if _failure is None or _i < _failure.index else "failed" if _i == _failure.index else "notSolved"
             if _failure is not None:
                 first_window_failed = _failure.index == 0
-                rolling_suspect = _window_failure_note(_failure, rolling_windows)
+                rolling_suspect = _window_failure_note(_failure, rolling_windows, module_hooks.run_hints(ctx))
             else:
                 # Every window was accepted; an interior-point window may still hold an all-zero point.
                 rolling_suspect = _rolling_suspect_note(network)
@@ -706,6 +707,8 @@ def run_pypsa(
                         _iis = ""
                     if _iis:
                         solver_note += f"\nSolver IIS:\n{_iis}"
+                    if hint := module_hooks.run_hints(ctx):
+                        solver_note += f"\n{hint}"
                 raise HTTPException(
                     status_code=400,
                     detail=(
@@ -755,6 +758,9 @@ def run_pypsa(
                     "check for placeholder 1e12 / inf values in p_nom_max, e_sum_min, "
                     "e_sum_max, or for conflicting constraints." + strict_hint
                 )
+            # A solve the solver accepted (Strict mode) or found unbounded lacks no solution; a window note has the hint already.
+            if solve_status.lower() != "ok" and solve_condition != "unbounded" and (hint := module_hooks.run_hints(ctx)) and hint not in detail:
+                detail += f"\n{hint}"
             raise HTTPException(status_code=500, detail=detail)
         # The interior-point explanation below does not apply to the rolling
         # "warning" condition — that one already carries its own specific note.

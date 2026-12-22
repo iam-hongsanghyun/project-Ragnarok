@@ -34,6 +34,8 @@ it is out, so a target below that may stay out of reach; the results name these 
 **Investment periods.** One LT run serves every period, so each period that misses the target has its own :math:`R` and credits, and its sum runs over
 the assets of :math:`F` that exist in it (:func:`search`).
 
+**Operating reserve.** With ``pasaReserve`` on, :math:`G_{n,t}` is what is left after the reserve (:mod:`.reserve_share`).
+
 **One bus.** PASA sees the electric system without its network, so it cannot see a shortfall behind a line. ST can.
 """
 from __future__ import annotations
@@ -51,6 +53,7 @@ import pandas as pd
 from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.studies.adequacy.adequacy import (
     StorageFleet,
+    StorageReserve,
     compute_adequacy,
     extract_storage_fleet,
     reservoir_inflow,
@@ -68,7 +71,7 @@ from backend.pypsa.chain.paths import Settings
 from backend.pypsa.network import build_components
 from backend.pypsa.utils.shedding import is_shedding
 
-from . import maintenance, outages
+from . import maintenance, outages, reserve_share
 from .capacities import NOMINAL
 
 ROW = "chain-firm-capacity"
@@ -133,7 +136,13 @@ class System:
         loads = n.loads.index[n.loads["bus"].isin(electric) & n.loads["active"].astype(bool)]
         self.load = n.get_switchable_as_dense("Load", "p_set")[loads].sum(axis=1).to_numpy(dtype=float)
         self.fleet = extract_storage_fleet(n)
+        #: The operating reserve that is taken from the power for load.
+        self.share = reserve_share.of(n, model, options, settings)
+        #: MW kept free, (T,). An hour without load has none to lose.
+        self.reserve = None if self.share.mw is None else np.where(self.load > 0, self.share.mw, 0.0)
         self.generation = self._generation(shares) if drawn is None else self._given(shares, drawn)
+        if self.reserve is not None:
+            self.generation = self.generation - self.reserve
         self.available = self._with_storage(self.generation, self.fleet)
 
     @property
@@ -174,7 +183,19 @@ class System:
         return out
 
     def _with_storage(self, generation: np.ndarray, fleet: StorageFleet) -> np.ndarray:
-        return generation + storage_dispatch(generation, self.load, self.hours, fleet) if len(fleet) else generation
+        """Power for load (MW). With a reserve, ``generation`` is what is left after it, and the result is not below 0."""
+        total = generation + self._storage(generation, fleet) if len(fleet) else generation
+        return total if self.reserve is None else np.maximum(total, 0.0)
+
+    def _storage(self, generation: np.ndarray, fleet: StorageFleet) -> np.ndarray:
+        """What storage adds, ``(N, T)`` (MW)."""
+        held = None
+        if self.reserve is not None and self.share.storage:
+            units = self.network.storage_units
+            # Storage units come first in a fleet, so a store of the same name is not taken for one.
+            holds = np.array([name in units.index and bool(units.at[name, "active"]) and fleet.names.index(name) == i for i, name in enumerate(fleet.names)], dtype=bool)
+            held = StorageReserve(self.reserve, holds, self.share.hours) if holds.any() else None
+        return storage_dispatch(generation, self.load, self.hours, fleet, held)
 
     def _lole(self, available: np.ndarray) -> float:
         return float(compute_adequacy(available, self.load, self.weights)["lole"])
@@ -188,7 +209,7 @@ class System:
         """Smallest firm MW, at most ``block``, that brings LOLE to ``lole`` or below."""
         return _elcc_for_carrier(
             self.generation, self.load, self.weights, float(self.weights.sum()), block, lole, tolerance_hours=0.0,
-            storage_fn=(lambda g: storage_dispatch(g, self.load, self.hours, self.fleet)) if len(self.fleet) else None, **search,
+            storage_fn=(lambda g: self._storage(g, self.fleet)) if len(self.fleet) else None, **search,
         )
 
     def shortfall(self, target: float) -> float:
@@ -359,6 +380,7 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
     systems = made.system if isinstance(made.system, dict) else {None: made.system}
     report = {
         "status": status, "met": all(f["lole"] <= target for f in final.values()), "target": target, "lole": max(f["lole"] for f in final.values()),
+        "reserve": max((s.share.about() for s in systems.values()), key=lambda r: r["peakMw"]),
         "used": used + 1, "samples": int(settings.lole_samples), "seed": int(settings.lole_seed), "peakLoadMw": max(s.peak for s in systems.values()),
     }
     if None in final:

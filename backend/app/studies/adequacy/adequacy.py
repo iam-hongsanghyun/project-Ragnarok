@@ -457,11 +457,27 @@ def extract_storage_fleet(network: pypsa.Network) -> StorageFleet:
     )
 
 
+@dataclass(frozen=True)
+class StorageReserve:
+    """Operating reserve that storage may hold (see :func:`storage_dispatch`).
+
+    Attributes:
+        mw: (T,) reserve asked for (MW), already taken from the generation that the kernel is given.
+        holds: (S,) the units of the fleet that may hold it.
+        hours: hours the reserve must last (h).
+    """
+
+    mw: np.ndarray
+    holds: np.ndarray
+    hours: float
+
+
 def storage_dispatch(
     generation: np.ndarray,
     load: np.ndarray,
     weights: np.ndarray,
     fleet: StorageFleet,
+    reserve: StorageReserve | None = None,
 ) -> np.ndarray:
     """SOC-limited greedy shortfall shaving — the one storage model of every reliability study.
 
@@ -473,9 +489,10 @@ def storage_dispatch(
         load: (T,) demand (MW).
         weights: (T,) hours each snapshot represents.
         fleet: storage resources (see ``extract_storage_fleet``).
+        reserve: operating reserve that units may hold from standstill; ``None`` = they hold none.
 
     Returns:
-        (M, T) grid-side storage discharge (MW); add it to ``generation``.
+        (M, T) grid-side storage discharge (MW), plus the reserve held by storage; add it to ``generation``.
 
     Algorithm:
         Per member, snapshots in order, units in order. With deficit
@@ -504,6 +521,15 @@ def storage_dispatch(
         ASCII: e = max(e*(1-loss)^w + i*w, 0); d = min(deficit, pmax_d, e*eta_d/w);
         e -= d*w/eta_d; c = min(surplus, pmax_c, max(E-e,0)/(eta_c*w)); e += c*eta_c*w;
         s = max(e-E,0)/w; e -= s*w (the first i*w and the last line only for units with inflow).
+
+        With ``reserve`` $R_t$ (MW), ``generation`` is $G_t-R_t$ and each snapshot has three steps. Units first cover the load
+        that generation alone leaves, $\\max(L_t-G_t,0)$. Units in ``holds`` then hold reserve in the power and energy that are left;
+        this uses no energy ($H$ hours the reserve must last):
+            $$ h=\\min\\big(R_t-\\textstyle\\sum h,\\ \\bar p^{d}_t-d,\\ e\\,\\eta_d/H\\big) $$
+        Generation holds the rest, $R_t-\\sum h$, and what it then leaves uncovered is $D_t$ (or $S_t$) above, with $\\bar p^d_t-d-h$ and
+        $e-hH/\\eta_d$ as limits of the discharge.
+        ASCII: d1 = min(max(L-G,0), pmax_d, e*eta_d/w); h = min(R - sum h, pmax_d - d1, e*eta_d/H); then d and c as above for
+        L + (R - sum h) - G - d1, with pmax_d - d1 - h and e - h*H/eta_d.
     """
     gen = np.atleast_2d(np.asarray(generation, dtype=float))
     M, T = gen.shape
@@ -530,19 +556,26 @@ def storage_dispatch(
             soc *= ((1.0 - fleet.standing_loss) ** w)[:, None]
         if inflow is not None and len(fed):
             soc[fed] = np.clip(soc[fed] + (inflow[fed, t] * w)[:, None], 0.0, None)
-        if not has_deficit[t] and not has_surplus[t]:
+        if not has_deficit[t] and not has_surplus[t] and (reserve is None or reserve.mw[t] <= 0):
             if len(fed):
                 soc[fed] = np.minimum(soc[fed], fleet.energy_mwh[fed, None])  # spill
             continue
         need = deficit[:, t].copy()
         spare = surplus[:, t].copy()
+        short, over = has_deficit[t], has_surplus[t]
+        power, locked = fleet.discharge_mw[:, t], np.zeros(S)
+        if reserve is not None and reserve.mw[t] > 0:
+            power, locked = _hold_reserve(net[:, t], soc, out[:, t], power, eta_d, w, float(reserve.mw[t]), reserve)
+            left = net[:, t] - out[:, t]
+            need, spare = np.clip(left, 0.0, None), np.clip(-left, 0.0, None)
+            short, over = need.any(), spare.any()
         for s in range(S):
-            if has_deficit[t]:
-                d = np.minimum(need, np.minimum(fleet.discharge_mw[s, t], soc[s] * eta_d[s] / w))
+            if short:
+                d = np.minimum(need, np.minimum(power[s], (soc[s] - locked[s]) * eta_d[s] / w))
                 soc[s] -= d * w / eta_d[s]
                 need -= d
                 out[:, t] += d
-            if has_surplus[t] and fleet.charge_mw[s] > 0:
+            if over and fleet.charge_mw[s] > 0:
                 room = np.clip(fleet.energy_mwh[s] - soc[s], 0.0, None)
                 c = np.minimum(spare, np.minimum(fleet.charge_mw[s], room / (eta_c[s] * w)))
                 soc[s] += c * eta_c[s] * w
@@ -550,6 +583,38 @@ def storage_dispatch(
         if len(fed):
             soc[fed] = np.minimum(soc[fed], fleet.energy_mwh[fed, None])  # spill
     return out
+
+
+def _hold_reserve(
+    net: np.ndarray, soc: np.ndarray, out: np.ndarray, power: np.ndarray, eta_d: np.ndarray, w: float, asked: float, reserve: StorageReserve,
+) -> tuple[np.ndarray, np.ndarray]:
+    """The first two steps of :func:`storage_dispatch` with a reserve, in one snapshot. Changes ``soc`` (S, M) and ``out`` (M,).
+
+    Args:
+        net: (M,) load less generation, the generation without the reserve (MW).
+        power: (S,) highest discharge (MW).
+        asked: reserve asked for (MW).
+
+    Returns:
+        ``(power, energy)`` that is left for the discharge and that the reserve keeps, both (S, M), in MW and in the unit of ``soc``.
+    """
+    free = np.tile(power[:, None], (1, len(net)))
+    locked = np.zeros_like(soc)
+    need = np.clip(net - asked, 0.0, None)
+    for s in range(len(power)):
+        d = np.minimum(need, np.minimum(free[s], soc[s] * eta_d[s] / w))
+        soc[s] -= d * w / eta_d[s]
+        need -= d
+        free[s] -= d
+        out += d
+    left = np.full(len(net), asked)
+    for s in np.flatnonzero(reserve.holds):
+        h = np.clip(np.minimum(left, np.minimum(free[s], soc[s] * eta_d[s] / reserve.hours)), 0.0, None)
+        left -= h
+        free[s] -= h
+        locked[s] = h * reserve.hours / eta_d[s]
+        out += h
+    return np.clip(free, 0.0, None), np.minimum(locked, soc)
 
 
 def compute_adequacy(

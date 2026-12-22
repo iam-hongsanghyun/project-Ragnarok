@@ -39,6 +39,12 @@ describe('QueueView progress', () => {
     expect(out).toContain('about 3m left');
   });
 
+  it('says why a run failed', () => {
+    const error = 'The operating reserve could not be added, so the run was stopped rather than solved without it: boom';
+    expect(html({ status: 'error', error })).toContain(error);
+    expect(html({ status: 'done', error: null })).not.toContain('queue-error');
+  });
+
   it('shows neither on a finished job, nor when a job reports nothing', () => {
     expect(html({ status: 'done', finishedAt: '2026-12-15T10:12:00Z', estimate, progress: null })).not.toMatch(/progressbar|similar runs/);
     expect(html({ progress: null, estimate: null })).not.toMatch(/progressbar|similar runs/);

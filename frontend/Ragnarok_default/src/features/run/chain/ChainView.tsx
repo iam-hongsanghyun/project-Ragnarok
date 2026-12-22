@@ -307,7 +307,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
   // The number of samples PASA draws also sets how many are ranked for ST.
   const usedSpecs = [
     ...outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || RATE_KEYS.includes(s.key))),
-    ...(ranks ? loopSpecs.filter((s) => s.key === 'loleSamples') : []),
+    ...(ranks ? loopSpecs.filter((s) => ['loleSamples', 'pasaReserve'].includes(s.key)) : []),
   ];
   const loop = valueOf('adequacyLoop') === 'on';
   const hasStages = (['invest', 'adequacy'] as const).every((kind) => definition.stages.some((s) => s.kind === kind));
@@ -409,17 +409,21 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
 }
 
 const FIGURES: { key: keyof ChainFigures; label: string; unit: (currency: string) => string }[] = [
-  { key: 'cost', label: 'Cost, load shedding included', unit: (c) => c },
+  { key: 'cost', label: 'Cost, load shedding and missing reserve included', unit: (c) => c },
   { key: 'sheddingCost', label: 'Cost of load shedding', unit: (c) => c },
   { key: 'shedMwh', label: 'Load shed', unit: () => 'MWh' },
   { key: 'emissionsTco2', label: 'Emissions', unit: () => 'tCO2' },
   { key: 'averagePrice', label: 'Average price', unit: (c) => `${c}/MWh` },
 ];
+const RESERVE_SHORT: (typeof FIGURES)[number] = { key: 'reserveShortMwh', label: 'Reserve missing', unit: () => 'MWh' };
+/** The rows to show: missing reserve only where a run could have any. */
+const figuresFor = (...runs: ({ reserveShortMwh?: unknown } | null | undefined)[]) => (runs.some((r) => r?.reserveShortMwh != null) ? [...FIGURES, RESERVE_SHORT] : FIGURES);
 const grouped = (n: number | null | undefined) => (n == null ? 'not known' : Number(n.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
 /** Every investment period of a pathway, and their weighted total. */
 function Years({ years, currency, run, onShow }: { years: ChainPeriods; currency: string; run: string; onShow: (run: string) => void }) {
   const cell = (n: number | null) => (n == null ? 'no result' : grouped(n));
+  const reserve = years.rows.some((y) => y.reserveShortMwh != null);
   return (
     <>
       <h4>Investment periods</h4>
@@ -428,17 +432,17 @@ function Years({ years, currency, run, onShow }: { years: ChainPeriods; currency
         {years.total != null && years.atMostPercent != null && ` LT alone costs ${grouped(years.ltCost)} ${currency}, which no full solve can beat, so the total is at most ${Math.max(0, years.atMostPercent).toFixed(2)} % above the best possible cost.`}
       </p>
       <table className="chain-table">
-        <thead><tr><th>Period</th><th>Years</th><th>Weight</th><th>Investment</th><th>MT cost</th><th>ST cost</th><th>ST against MT</th><th>Load shed (MWh)</th><th>Investment and ST</th><th>Details</th></tr></thead>
+        <thead><tr><th>Period</th><th>Years</th><th>Weight</th><th>Investment</th><th>MT cost</th><th>ST cost</th><th>ST against MT</th><th>Load shed (MWh)</th>{reserve && <th>Reserve missing (MWh)</th>}<th>Investment and ST</th><th>Details</th></tr></thead>
         <tbody>
           {years.rows.map((y) => (
             <tr key={y.period}>
               <td><strong>{y.period}</strong></td><td>{grouped(y.years)}</td><td>{grouped(y.weight)}</td><td>{grouped(y.investment)}</td>
               <td>{cell(y.mtCost)}</td><td>{cell(y.cost)}</td><td>{y.gapPercent == null ? '' : `${y.gapPercent >= 0 ? '+' : ''}${y.gapPercent.toFixed(2)} %`}</td>
-              <td>{cell(y.shedMwh)}</td><td>{cell(y.yearCost)}</td>
+              <td>{cell(y.shedMwh)}</td>{reserve && <td>{cell(y.reserveShortMwh ?? null)}</td>}<td>{cell(y.yearCost)}</td>
               <td>{y.run === run ? 'shown below' : y.run && <button type="button" className="ghost-button sm" onClick={() => onShow(y.run!)}>Show {y.period}</button>}</td>
             </tr>
           ))}
-          <tr><td colSpan={8}><strong>Total, weighted</strong></td><td><strong>{cell(years.total)}</strong></td><td /></tr>
+          <tr><td colSpan={reserve ? 9 : 8}><strong>Total, weighted</strong></td><td><strong>{cell(years.total)}</strong></td><td /></tr>
         </tbody>
       </table>
     </>
@@ -457,6 +461,7 @@ function Capacities({ lt, periods, toTarget, currency, busy, onApply }: { lt: Ch
         Investment and fixed cost {grouped(lt.investment)} {currency}, for {periods ? `one year of ${periods.period}` : 'the run window'}. MT and ST do not hold it.
         {lt.chainCost != null && ` With it ${periods ? 'this year' : 'the chain'} costs ${grouped(lt.chainCost)} ${currency}.`}
         {lt.atMostPercent != null && ` LT alone costs ${grouped(lt.cost)} ${currency}, which no full solve can beat, so the chain is at most ${Math.max(0, lt.atMostPercent).toFixed(2)} % above the best possible cost${toTarget ? ' of a system with the same firm capacity and maintenance dates' : ''}.`}
+        {lt.reserveShortMwh != null && ` LT leaves ${grouped(lt.reserveShortMwh)} MWh of reserve missing.`}
       </p>
       <table className="chain-table">
         <thead><tr><th>Asset</th><th>Carrier</th><th>Before</th>{periods ? periods.rows.map((y) => <th key={y.period}>In {y.period}</th>) : <th>Chosen</th>}<th>Unit</th></tr></thead>
@@ -499,7 +504,7 @@ function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: s
       <p className="chain-note">
         LOLE {years ? years.map((y) => `${grouped(y.lole)} in ${y.period}`).join(', ') : grouped(adequacy.lole)} h per year, target {grouped(adequacy.target)}{years && ' in every period'}, after {adequacy.passes.length} pass(es) of LT and PASA. {(years && ENDED_YEARS[adequacy.status]) ?? ENDED[adequacy.status]}
         {missed.length > 0 && ` Missing: ${missed.map((y) => `${grouped(y.shortfallMw)} MW of firm capacity in ${y.period}`).join(', ')}.`}
-        {' '}It is measured on the capacities below, with {adequacy.samples} outage sample(s), seed {adequacy.seed}.
+        {' '}It is measured on the capacities below, with {adequacy.samples} outage sample(s), seed {adequacy.seed}.{adequacy.reserve && ` ${adequacy.reserve.note}`}
       </p>
       <table className="chain-table">
         <thead>
@@ -548,6 +553,7 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
   }
   const { spread, samples } = outages;
   const ranked = !!outages.ranked;
+  const figures = figuresFor(spread, ...samples);
   const cell = (n: number | null | undefined) => (n == null ? '-' : grouped(n));
   return (
     <>
@@ -556,7 +562,7 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
         <table className="chain-table">
           <thead><tr><th /><th>Mean</th><th>Standard error</th><th>Lowest</th><th>Highest</th><th>Unit</th></tr></thead>
           <tbody>
-            {FIGURES.map((f) => {
+            {figures.map((f) => {
               const s = spread[f.key];
               return (
                 <tr key={f.label}>
@@ -575,20 +581,20 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
       </p>
       <p className="chain-note">
         {ranked
-          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, with the system as one bus. {PICKED[outages.pick ?? 'first']}</>
+          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, with the system as one bus. {PICKED[outages.pick ?? 'first']}{outages.reserve && ` ${outages.reserve.note}`}</>
           : PICKED.first}
       </p>
       <details className="chain-note">
         <summary>Every sample (seed {outages.seed})</summary>
         <table className="chain-table">
-          <thead><tr><th>Sample</th>{ranked && <><th>Rank (1 = hardest)</th><th>Unserved in PASA (MWh per year)</th><th>Smallest reserve margin (MW)</th></>}<th>Outages</th>{FIGURES.map((f) => <th key={f.label}>{f.label} ({f.unit(currency)})</th>)}</tr></thead>
+          <thead><tr><th>Sample</th>{ranked && <><th>Rank (1 = hardest)</th><th>Unserved in PASA (MWh per year)</th><th>Smallest reserve margin (MW)</th></>}<th>Outages</th>{figures.map((f) => <th key={f.label}>{f.label} ({f.unit(currency)})</th>)}</tr></thead>
           <tbody>
             {samples.map((s) => (
               <tr key={s.sample}>
                 <td>{s.sample}{s.failedWindow ? `: no solution in window ${s.failedWindow}` : ''}</td>
                 {ranked && <><td>{cell(s.rank)}</td><td>{cell(s.unservedMwh)}</td><td>{cell(s.marginMw)}</td></>}
                 <td>{s.outages}</td>
-                {FIGURES.map((f) => <td key={f.label}>{s.failedWindow ? '-' : cell(s[f.key])}</td>)}
+                {figures.map((f) => <td key={f.label}>{s.failedWindow ? '-' : cell(s[f.key])}</td>)}
               </tr>
             ))}
           </tbody>
@@ -663,7 +669,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
           <table className="chain-table">
             <thead><tr><th /><th>MT{seen.mt?.stepHours ? ` (${seen.mt.stepHours} h steps)` : ''}</th><th>ST{seen.outages?.shown ? ` (outage sample ${seen.outages.shown})` : ''}</th><th>Unit</th></tr></thead>
             <tbody>
-              {FIGURES.map((f) => (
+              {figuresFor(seen.mt, seen.st).map((f) => (
                 <tr key={f.label}>
                   <td>{f.label}</td>
                   <td>{seen.mt ? grouped(seen.mt[f.key]) : 'no MT run'}</td>
@@ -701,6 +707,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
           {seen.maintenance && (
             <details className="chain-note">
               <summary>PASA placed {seen.maintenance.placed} outage(s) in this run</summary>
+              {seen.maintenance.reserve && <p>{seen.maintenance.reserve.note}</p>}
               <OutageTable units={seen.maintenance.units} />
             </details>
           )}
@@ -844,7 +851,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
         {info && (
           <>
-            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
+            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop' || s.key === 'pasaReserve')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
               onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />

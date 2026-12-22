@@ -115,7 +115,9 @@ def test_periods_side_by_side_give_the_sequential_result(store: Path) -> None:  
     assert two["periods"]["total"] == pytest.approx(one["periods"]["total"], rel=1e-9)
     for a, b in zip(one["periods"]["rows"], two["periods"]["rows"]):
         assert a["run"] != b["run"]
-        assert {k: v for k, v in b.items() if k not in ("run", "mtRun")} == pytest.approx({k: v for k, v in a.items() if k not in ("run", "mtRun")}, rel=1e-9)
+        assert {k for k, v in a.items() if v is None} == {k for k, v in b.items() if v is None}  # approx cannot compare None
+        old, new = ({k: v for k, v in row.items() if v is not None and k not in ("run", "mtRun")} for row in (a, b))
+        assert new == pytest.approx(old, rel=1e-9)
         first, second = run_store.get_run(a["run"]), run_store.get_run(b["run"])
         assert first["model"] == second["model"]
         own = ("id", "mtRun", "capacities")

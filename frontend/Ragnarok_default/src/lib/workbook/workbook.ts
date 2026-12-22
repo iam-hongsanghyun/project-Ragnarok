@@ -592,15 +592,19 @@ function outputStaticAttrSet(sheet: string): Set<string> {
   );
 }
 
-/** Schema-driven set of output series attributes per component sheet. */
+/** Hourly results a module adds to a PyPSA component: r = operating reserve held (MW). Same as MODULE_SERIES in pypsa_schema.py. */
+const MODULE_OUTPUT_SERIES: Record<string, string[]> = { generators: ['r'], storage_units: ['r'] };
+
+/** Set of output series attributes per component sheet: those of the schema and those of the modules. */
 function outputSeriesAttrSet(sheet: string): Set<string> {
   const comp = PYPSA_COMPONENT_BY_SHEET[sheet];
   if (!comp) return new Set();
-  return new Set(
-    comp.attributes
+  return new Set([
+    ...comp.attributes
       .filter((a) => a.status === 'output' && a.storage !== 'static')
       .map((a) => a.attribute),
-  );
+    ...(MODULE_OUTPUT_SERIES[sheet] ?? []),
+  ]);
 }
 
 export function buildProjectWorkbook(

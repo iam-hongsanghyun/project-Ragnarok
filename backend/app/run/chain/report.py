@@ -5,7 +5,7 @@ Everything is read from the two stored runs. The gap compares a coarse solve wit
 $$ g = 100\,\frac{C_{ST} - C_{MT}}{\lvert C_{MT} \rvert} $$
 ASCII: gap = 100 * (C_ST - C_MT) / |C_MT|
 
-:math:`C`: cost of the run window (currency), load shedding included. MT has long time steps and may leave out unit commitment,
+:math:`C`: cost of the run window (currency), load shedding and the penalty of missing reserve included. MT has long time steps and may leave out unit commitment,
 so it is usually the cheaper one; the gap holds that and the loss from the windows, and is not the distance of ST to the optimum.
 
 With LT in the chain there is such a distance. LT's problem is the full one with fewer rules and averaged hours, so its cost is not above
@@ -30,6 +30,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.modules.reserves import infeasible_hint as reserve_hint
 from backend.app.run.store import run_store
 from backend.pypsa.chain import paths, periods
 
@@ -99,9 +100,11 @@ def _year(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[str, 
     mt_name = mt_run(chain)
     mt_bundle = run_store.get_run_analytics(mt_name) if mt_name else None
     mt_cost = figures.of_result(mt_bundle.get("result") or {})["cost"] if mt_bundle else None
-    cost, shed, emitted = (spread[k] and spread[k]["mean"] for k in ("cost", "shedMwh", "emissionsTco2")) if spread else (st["cost"], st["shedMwh"], st["emissionsTco2"])
+    keys = ("cost", "shedMwh", "emissionsTco2", "reserveShortMwh")
+    cost, shed, emitted, missing = (spread[k] and spread[k]["mean"] for k in keys) if spread else (st[k] for k in keys)
     return {
         "run": run, "mtRun": mt_name, "cost": None if failed else cost, "shedMwh": None if failed else shed, "emissionsTco2": None if failed else emitted,
+        "reserveShortMwh": None if failed else missing,
         "mtCost": mt_cost, "gapPercent": None if failed or mt_cost is None else _percent(cost - mt_cost, mt_cost),
     }
 
@@ -117,7 +120,7 @@ def _periods(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[st
             newest.setdefault(link.get("period"), str(meta["name"]))
     newest[chain["period"]["period"]] = run
     rows = []
-    empty = dict.fromkeys(("run", "mtRun", "cost", "shedMwh", "emissionsTco2", "mtCost", "gapPercent"))
+    empty = dict.fromkeys(("run", "mtRun", "cost", "shedMwh", "emissionsTco2", "reserveShortMwh", "mtCost", "gapPercent"))
     for p in chain["periods"]:
         name = newest.get(p["period"])
         seen = empty if name is None else _year(name, *((bundle, chain) if name == run else _bundle(name)))
@@ -154,12 +157,14 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     cost, shed = (spread["cost"]["mean"], spread["shedMwh"]["mean"]) if spread else (st["cost"], st["shedMwh"])
     gap = _percent(cost - mt["cost"], mt["cost"]) if mt and not failed else None
     sized = _sized(chain, None if failed else cost)
+    hint = reserve_hint((bundle.get("options") or {}).get("reserveConfig"))
     warnings = []
     if drawn and drawn["failed"]:
         warnings.append(
             f"ST has no solution in outage sample {', '.join(map(str, drawn['failed']))} ({len(drawn['failed'])} of the {len(drawn['samples'])} solved), "
             "so there is no mean and no range. "
             "Switch load shedding on: a sample then shows what is missing, and its cost."
+            + (f" {hint}" if hint else "")
         )
     large = {u["name"]: u for found in (drawn, chain.get("adequacy")) for u in (found or {}).get("large") or []}
     for u in large.values():
@@ -174,12 +179,18 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
             + ("LT chose the capacities and does not see peaks shorter than its time step, rolling windows, or maintenance without dates: use a "
                "shorter time step of the LT run. " if sized else "")
             + "Load shedding shows how much is missing."
+            + (f" {hint}" if hint else "")
         )
     if sized and (shed or (mt or {}).get("shedMwh")):
         warnings.append(
             "Load is shed on the capacities LT chose. LT does not see peaks shorter than its time step, rolling windows, or maintenance without dates. "
             "Use a shorter time step of the LT run, or give maintenance its dates before the run."
         )
+    missing = {"LT": (sized or {}).get("reserveShortMwh"), "MT": (mt or {}).get("reserveShortMwh"),
+               "ST": spread["reserveShortMwh"] and spread["reserveShortMwh"]["mean"] if spread else st["reserveShortMwh"]}
+    if any(missing.values()):
+        warnings.append("Operating reserve is missing, at the shortfall price: "
+                        + ", ".join(f"{stage} {mwh:,.6g} MWh" for stage, mwh in missing.items() if mwh is not None) + ".")
     years = _periods(run, bundle, chain)
     lacking = [str(y["period"]) for y in (years or {}).get("rows") or [] if y["yearCost"] is None and y["run"] != run]
     if lacking:

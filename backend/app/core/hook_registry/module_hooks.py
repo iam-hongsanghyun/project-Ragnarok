@@ -32,6 +32,9 @@ Hook kinds, in the order a run reaches them:
 ``diagnose``
     ``fn(ctx) -> {"headline": str, "text": str} | None`` when a solve came back unusable (infeasible, or load
     unserved): explain WHY from the built network. The first hook that answers wins; the core words the error.
+``hint``
+    ``fn(ctx) -> str | None`` when a solve, or a window of a rolling run, has no solution: a rule of this module that
+    may be the cause and the setting that relaxes it. Read from the options alone; every hook's sentence is shown.
 ``study``
     ``fn(ctx) -> dict`` after the core has read the solved network: a study whose result keys join the
     payload. Every declared ``payload_keys`` entry is present in the payload (``None`` when the study did
@@ -41,8 +44,10 @@ Contract rules (kept here once; ``docs/module.md`` links to this file):
 
 * Ordering comes from the declared ``order`` and the hook id (stable tiebreak), never import order.
 * A second claim on the same (kind, hook id) or on the same payload key is a declare-time error.
-* One module failing to import is reported in :func:`diagnostics` and skipped; the host runs with zero modules
-  (a run then builds, solves and stores, with no constraints and no study payload).
+* One module failing to import is reported in :func:`diagnostics` and skipped, so the app still starts and models can
+  be edited. A run is refused until it loads (:func:`run_guards`): solved without it, the run would silently leave out
+  what the module adds. The host runs with zero modules (a run then builds, solves and stores, with no constraints and
+  no study payload).
 * The hooks only see :class:`RunContext`; a module must not reach into the core's private helpers.
 """
 from __future__ import annotations
@@ -56,9 +61,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from fastapi import HTTPException
+
 _log = logging.getLogger(__name__)
 
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose")
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint")
 
 
 class HookConflict(ValueError):
@@ -302,7 +309,15 @@ def run_submit(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_guards(ctx: RunContext) -> None:
-    """Run every ``guard`` hook (before the build); a refusal raises ``HTTPException`` from the hook."""
+    """Run every ``guard`` hook (before the build); a refusal raises ``HTTPException`` from the hook.
+
+    Refuses the run itself when a module did not load: its constraints would be missing from the problem."""
+    if broken := diagnostics():
+        raise HTTPException(
+            status_code=500,
+            detail="The run was stopped because a module did not load, and what it adds would be left out: "
+                   + "; ".join(f"{d['module']} ({d['error']})" for d in broken),
+        )
     for h in hooks("guard"):
         h.fn(ctx)
 
@@ -364,3 +379,8 @@ def run_diagnose(ctx: RunContext) -> dict[str, str] | None:
         if diag:
             return diag
     return None
+
+
+def run_hints(ctx: RunContext) -> str:
+    """What every ``hint`` hook says about a solve without a solution, as one text (empty when none has anything to say)."""
+    return " ".join(text for h in hooks("hint") if (text := h.fn(ctx)))

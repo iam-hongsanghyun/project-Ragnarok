@@ -207,12 +207,14 @@ export interface ReserveConfig {
   spinning?: boolean;
   /** Minimum stable load m in (0, 1) for the spinning rule; column reserve_min_load_pu overrides it per generator. */
   minStableLoad?: number;
-  /** Fixed-size storage units hold reserve from standstill, within their headroom and stored energy. */
+  /** Storage units hold reserve from standstill, within their headroom and stored energy. */
   includeStorageUnits?: boolean;
   /** Hours a storage unit must be able to sustain its reserve (default 1). */
   reserveDurationHours?: number;
-  /** Currency/MW added to the objective (usually 0). */
+  /** Currency per MW and hour of reserve held, added to the objective (usually 0). */
   reserveCost: number;
+  /** Penalty for missing reserve, currency per MW and hour. Absent or null: the requirement must hold. */
+  shortfallPrice?: number | null;
 }
 
 /** Thermal forced-outage Monte-Carlo reliability run — samples random generator
@@ -1212,6 +1214,13 @@ export interface ReserveResult {
   byGenerator: ReserveGeneratorEntry[];
   summary: { label: string; value: string; detail?: string }[];
   scarcityHours: number;
+  /** The penalty price of the run; null (and no figures below) when the requirement had to hold. Absent in older runs. */
+  shortfallPrice?: number | null;
+  /** Missing reserve (MW) per snapshot. */
+  shortfallMwSeries?: ValuePoint[];
+  shortfallMwh?: number | null;
+  shortfallHours?: number | null;
+  shortfallCost?: number | null;
   note: string | null;
 }
 

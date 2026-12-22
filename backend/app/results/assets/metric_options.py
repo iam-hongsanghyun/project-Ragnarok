@@ -13,9 +13,9 @@ GROUP_BYS = ("carrier", "asset")
 
 # Output sheets each focus reads (``OUTPUT_SHEETS_FOR_FOCUS`` in features/run/store/api.ts).
 FOCUS_SHEETS: dict[str, list[str]] = {
-    "generator": ["generators-p"],
+    "generator": ["generators-p", "generators-r"],
     "bus": ["generators-p", "buses-marginal_price", "buses-v_mag_pu", "buses-v_ang"],
-    "storageUnit": ["storage_units-p", "storage_units-state_of_charge"],
+    "storageUnit": ["storage_units-p", "storage_units-state_of_charge", "storage_units-r"],
     "store": ["stores-e", "stores-p"],
     "branch": ["lines-p0", "lines-p1", "links-p0", "links-p1", "transformers-p0", "transformers-p1"],
     "process": ["processes-p0", "processes-p1"],
@@ -43,6 +43,13 @@ def _col_rows(points: list[Row], *fields: str) -> list[Row]:
     return [{"label": p["label"], "timestamp": p["timestamp"], **{f: p.get(f) for f in fields}} for p in points]
 
 
+def _reserve_option(detail: Row) -> list[Row]:
+    """Operating reserve held; no metric for an asset that held none."""
+    points = detail.get("reserveSeries")
+    return [_opt("reserve", "Reserve held", "MW", _col_rows(points, "reserve"),
+                 [{"key": "reserve", "label": "Reserve MW", "color": "#7c3aed"}], "mean")] if points else []
+
+
 def _single_asset_options(details: dict[str, dict[str, Any]], focus: str, key: str, currency: str, carriers: list[Row]) -> list[Row]:
     d = details.get(FOCUS_KINDS[focus], {}).get(key)
     if not d:
@@ -54,6 +61,7 @@ def _single_asset_options(details: dict[str, dict[str, Any]], focus: str, key: s
             _opt("available", "Available output", "MW", _col_rows(d["availableSeries"], "available"), [{"key": "available", "label": "Available MW", "color": "#0f766e"}], "mean"),
             _opt("curtailment", "Curtailment", "MW", _col_rows(d["curtailmentSeries"], "curtailment"), [{"key": "curtailment", "label": "Curtailment MW", "color": "#f59e0b"}], "mean"),
             _opt("emissions", "Emissions", "tCO2e", _col_rows(d["emissionsSeries"], "emissions"), [{"key": "emissions", "label": "Emissions tCO2e", "color": "#16a34a"}], "sum"),
+            *_reserve_option(d),
         ]
     if focus == "bus":
         net = d["netSeries"]
@@ -80,6 +88,7 @@ def _single_asset_options(details: dict[str, dict[str, Any]], focus: str, key: s
             _opt("storage_power", "Storage power", "MW", power_rows,
                  [{"key": "charge", "label": "Charge MW", "color": "#0ea5e9"}, {"key": "discharge", "label": "Discharge MW", "color": "#f97316"}], "mean", True),
             _opt("state", "State of charge", "MWh", _col_rows(d["stateSeries"], "state"), [{"key": "state", "label": "State MWh", "color": "#14b8a6"}], "mean"),
+            *_reserve_option(d),
         ]
     if focus == "store":
         return [
@@ -205,6 +214,9 @@ def build_metric_options(
         for field, label, unit, reducer, attr in _GEN_FIELDS:
             rows, series = _generator_group_rows(gens, names, field, attr, group_by, carriers)
             out.append(_opt(field, label, unit, rows, series, reducer, group_by == "carrier"))
+        if holders := [n for n in names if gens[n].get("reserveSeries")]:
+            rows, series = _generator_group_rows(gens, holders, "reserve", "reserveSeries", group_by, carriers)
+            out.append(_opt("reserve", "Reserve held", "MW", rows, series, "mean", group_by == "carrier"))
         return out
     if focus in ("storageUnit", "store"):
         group = details.get(kind, {})

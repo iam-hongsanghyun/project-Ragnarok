@@ -51,6 +51,7 @@ function RequirementChart({ data }: { data: ReserveResult }) {
       timestamp: p.label,
       requirement: p.value,
       provided: data.providedMwSeries[i]?.value ?? 0,
+      missing: data.shortfallMwSeries?.[i]?.value ?? 0,
     }));
     return buildTimeSeriesOption({
       xLabels: rows.map((r) => r.label),
@@ -58,6 +59,7 @@ function RequirementChart({ data }: { data: ReserveResult }) {
       series: [
         { key: 'requirement', label: 'Requirement (MW)', color: 'var(--danger, #dc2626)' },
         { key: 'provided', label: 'Provided (MW)', color: 'var(--brand, #0f766e)' },
+        ...(data.shortfallMwSeries?.length ? [{ key: 'missing', label: 'Missing (MW)', color: 'var(--warn, #d97706)' }] : []),
       ],
       mode: 'line',
       stacked: false,
@@ -66,7 +68,7 @@ function RequirementChart({ data }: { data: ReserveResult }) {
       xLabelAngle: 0,
       theme: readChartTheme(),
     });
-  }, [data.requirementMwSeries, data.providedMwSeries]);
+  }, [data.requirementMwSeries, data.providedMwSeries, data.shortfallMwSeries]);
   const hostRef = useEChart<HTMLDivElement>(option);
 
   if (!data.requirementMwSeries.length) {
@@ -135,6 +137,15 @@ export function ReserveCard({ data, currencySymbol = '$' }: Props) {
         </div>
       )}
 
+      {data.byGenerator.length > 0 && (
+        <p className="econ-note">Reserve by hour: add a chart of a generator or storage unit and choose the metric Reserve held.</p>
+      )}
+      {!!data.shortfallMwh && (
+        <p className="econ-note" role="status">
+          Reserve is missing: {data.shortfallMwh.toLocaleString()} MWh over {(data.shortfallHours ?? 0).toLocaleString()} h. At the shortfall
+          price of {currencySymbol}{(data.shortfallPrice ?? 0).toLocaleString()} per MW and hour that costs {currencySymbol}{Math.round(data.shortfallCost ?? 0).toLocaleString()}.
+        </p>
+      )}
       {data.scarcityHours > 0 && (
         <p className="econ-note">
           Reserve requirement was binding (scarcity) in {data.scarcityHours} snapshot(s).

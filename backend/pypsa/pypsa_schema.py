@@ -5,6 +5,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+#: Hourly results that are not PyPSA attributes: a module's variable ``<Component>-<attr>``, which PyPSA writes to
+#: ``n.<list_name>_t.<attr>``. ``r``: operating reserve held (MW). Only assets with a value other than 0 are stored.
+MODULE_SERIES: dict[str, tuple[str, ...]] = {"generators": ("r",), "storage_units": ("r",)}
+
 
 def _backend_config_dir() -> Path:
     """Directory holding curated rule tables the backend owns.

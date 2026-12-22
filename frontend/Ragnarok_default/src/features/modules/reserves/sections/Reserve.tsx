@@ -2,30 +2,20 @@
  * Operating-reserve section — spinning-reserve co-optimization.
  */
 import React from 'react';
-import {
-  PathwayConfig,
-  ReserveConfig,
-  RollingHorizonConfig,
-  StochasticConfig,
-} from 'lib/types';
+import { ReserveConfig, StochasticConfig } from 'lib/types';
 
 export interface ReserveSectionProps {
   reserveConfig: ReserveConfig;
   onReserveConfigChange: (config: ReserveConfig) => void;
-  rollingConfig: RollingHorizonConfig;
   stochasticConfig: StochasticConfig;
-  pathwayConfig: PathwayConfig;
 }
 
 export function ReserveSection(props: ReserveSectionProps) {
   const cfg = props.reserveConfig;
   const set = (patch: Partial<ReserveConfig>) => props.onReserveConfigChange({ ...cfg, ...patch });
 
-  const blocked = props.rollingConfig.enabled || props.stochasticConfig.enabled || props.pathwayConfig.enabled;
-  const blockReason =
-    props.rollingConfig.enabled ? 'rolling horizon' :
-    props.stochasticConfig.enabled ? 'stochastic mode' :
-    props.pathwayConfig.enabled ? 'pathway mode' : '';
+  // The run holds the reserve in rolling windows and in every investment period; scenarios it refuses.
+  const blocked = props.stochasticConfig.enabled;
 
   const showFraction = cfg.requirementType === 'fraction' || cfg.requirementType === 'both';
   const isFixed = cfg.requirementType === 'fixed';
@@ -54,7 +44,7 @@ export function ReserveSection(props: ReserveSectionProps) {
           <button
             className={`tb-btn sg-solver-btn${cfg.enabled ? '' : ' tb-btn--muted'}`}
             disabled={blocked}
-            title={blocked ? `Disable ${blockReason} to enable operating reserve` : undefined}
+            title={blocked ? 'Disable stochastic mode to enable operating reserve' : undefined}
             onClick={() => set({ enabled: true })}
           >
             On
@@ -62,7 +52,7 @@ export function ReserveSection(props: ReserveSectionProps) {
         </div>
         {blocked && (
           <p className="sg-setting-hint" style={{ color: 'var(--danger, #dc2626)' }}>
-            <strong>Disable {blockReason} to enable operating reserve.</strong>
+            <strong>Disable stochastic mode to enable operating reserve.</strong>
           </p>
         )}
       </div>
@@ -100,9 +90,9 @@ export function ReserveSection(props: ReserveSectionProps) {
             </div>
             <p className="sg-setting-hint">
               {cfg.requirementType === 'largestUnit'
-                ? 'Reserve must cover the largest installed unit — the classic N-1 spinning-reserve rule.'
+                ? 'Reserve must cover the largest unit, with the capacity this run builds — the classic N-1 rule. A generator row counts as one unit.'
                 : cfg.requirementType === 'both'
-                  ? 'Reserve is the demand fraction plus the largest installed unit.'
+                  ? 'Reserve is the demand fraction plus the largest unit, with the capacity this run builds.'
                   : isFixed
                     ? 'Reserve held is the MW below at every snapshot (a grid code figure).'
                     : 'Reserve held is a fixed share of system demand at every snapshot.'}
@@ -241,7 +231,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             </div>
             <p className="sg-setting-hint">
               {storage
-                ? 'Fixed-size storage units hold reserve from standstill, within their discharge headroom and stored energy.'
+                ? 'Storage units hold reserve from standstill, within their discharge headroom and stored energy, also those whose size the run chooses.'
                 : 'Only generators hold reserve.'}
             </p>
           </div>
@@ -262,7 +252,26 @@ export function ReserveSection(props: ReserveSectionProps) {
           )}
 
           <div className="sg-setting-row">
-            <label className="sg-setting-label">Reserve cost ({'$'}/MW)</label>
+            <label className="sg-setting-label" htmlFor="reserve-shortfall-price">Shortfall price (per MW and hour)</label>
+            <input
+              id="reserve-shortfall-price"
+              type="number"
+              className="sg-number-input"
+              min={0}
+              step={100}
+              placeholder="must hold"
+              value={cfg.shortfallPrice ?? ''}
+              onChange={(e) => set({ shortfallPrice: e.target.value === '' ? null : Number(e.target.value) })}
+            />
+            <p className="sg-setting-hint">
+              {cfg.shortfallPrice == null
+                ? 'Blank: the reserve must be held in every snapshot. A run that cannot hold it has no solution, also with load shedding on.'
+                : 'Reserve may be missing at this price, and the results show when and how much. Above 0. Below the cost of load shedding, reserve is given up before load is shed.'}
+            </p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Reserve cost (per MW and hour)</label>
             <input
               type="number"
               className="sg-number-input"
@@ -271,7 +280,7 @@ export function ReserveSection(props: ReserveSectionProps) {
               value={cfg.reserveCost}
               onChange={(e) => set({ reserveCost: Math.max(0, Number(e.target.value) || 0) })}
             />
-            <p className="sg-setting-hint">Advanced: added to the objective per MW of reserve held. Usually 0.</p>
+            <p className="sg-setting-hint">Advanced: added to the objective per MW of reserve held for one hour. Usually 0.</p>
           </div>
         </>
       )}

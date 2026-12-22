@@ -107,10 +107,7 @@ def build_model_context(
     full_weights = n.snapshot_weightings["generators"]
     weights = full_weights
     if snapshots is not None:
-        try:
-            weights = full_weights.loc[snapshots]
-        except Exception:
-            weights = full_weights
+        weights = full_weights.loc[snapshots]
     shed_gens = shedding_names(n.generators)
     modelled = modelled_generators(gen_p, dim)
     supply_gens = [g for g in n.generators.index if g not in set(shed_gens) and g in modelled]
@@ -388,7 +385,7 @@ def apply_custom_constraints(
                     notes.append(f"Constraint '{label}': {carrier} capacity share ≥ {value}% added.")
 
             else:
-                notes.append(f"Constraint '{label}': unknown metric '{metric}' — skipped.")
+                raise ValueError(f"unknown metric '{metric}'")
 
         except ConstraintSkipped as exc:
             notes.append(f"Constraint '{label}' could not be added: {exc}")

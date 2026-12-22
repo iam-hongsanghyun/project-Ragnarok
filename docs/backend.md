@@ -932,8 +932,12 @@ and its workbook is migrated in memory. Delete both compat paths together with t
 The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module package `backend/app/<group>/<module>/` that either hands PyPSA a *declared*
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
 `backend/app/core/hook_registry/module_hooks.py`; the core discovers those files by scanning `backend/app` two levels deep (`<group>/<module>/hooks.py`; `<module>/hooks.py` is also found) and never imports a
-module by name. A module that fails to import is skipped and listed in `module_hooks.diagnostics()`; with **zero** modules a run still builds, solves and stores
-(no constraints, no study blocks; `test_module_hooks.py`).
+module by name. A module that fails to import is listed in `module_hooks.diagnostics()`, and while that list is not empty `run_guards` refuses every run (HTTP 500 with the module and its
+error): its constraints would be missing without a word. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
+
+**A constraint that cannot be added stops the run.** What the user turned on is either in the solve or the run fails with the reason; a run note is not enough. The reason is the exception's
+text (`HTTPException` detail), which the worker writes to `outcome.json`: the Queue card, the Chain view, and MCP `get_queue` show it. So: a reserve that cannot be built,
+a custom constraint with an unknown metric, an unreadable `RAGNAROK_PLANTS` or `RAGNAROK_P2X` row, and a DSL line that cannot be read (refused on the screen before the run is sent) all stop.
 
 | Hook kind | Signature | Called | Used by |
 |---|---|---|---|
@@ -942,8 +946,9 @@ module by name. A module that fails to import is skipped and listed in `module_h
 | `build_step` | `fn(ctx)` | inside `build_network`, after load shedding | `demand_response` (rewiring), `fuel_costs` (fuel-priced marginal-cost series, order 20; per-scenario series after the broadcast, order 95), `stochastic` (scenario overrides, order 90), `constraints` (rolling: whole-run limits -> tracked period budgets, order 90), `market_studies` (bid + carbon price + piecewise refusal) |
 | `constraints` | `prepare(ctx) -> fn(n, snapshots) \| None` | once before the solve (a bad plan is a 400); the returned contributions are composed into the one `extra_functionality` | `carbon_pricing`, `annual_budgets`, `constraints`, `reserves`, `p2x` (RFNBO), `plants` (co-firing, start-cost tiers) |
 | `replace_solve` | `fn(ctx) -> payload \| None` | after the build; a payload ends the run | `market_studies` (rule-based market simulation) |
-| `post_solve` | `fn(ctx) -> {key: value}` | right after the solve, before the core reads the network; a module that added its own objective term appends `{label, value}` (the term at the solution) to `ctx.objective_terms`, which the cost breakdown lists | `stochastic` (collapse to a representative scenario, duals divided by the scenario probability), `plants` (start-cost tier surcharge) |
+| `post_solve` | `fn(ctx) -> {key: value}` | right after the solve, before the core reads the network; a module that added its own objective term appends `{label, value}` (the term at the solution) to `ctx.objective_terms`, which the cost breakdown lists | `stochastic` (collapse to a representative scenario, duals divided by the scenario probability), `plants` (start-cost tier surcharge), `reserves` (shortfall penalty, holding cost) |
 | `diagnose` | `fn(ctx) -> {headline, text} \| None` | when a solve is unusable | `model_check` (infeasibility diagnosis) |
+| `hint` | `fn(ctx) -> str \| None` | when a solve or a rolling window has no solution; every hook's sentence is shown | `reserves` (no shortfall price: the reserve may be the cause) |
 | `study` | `fn(ctx) -> {key: value}` | after the core has read the network | `fuel_costs` (`fuelCosts`), `market_studies`, `company`, `adequacy`, `reserves`, `emissions`, `demand_response` |
 
 Rules (kept in the module docstring of `module_hooks.py`): order comes from the declared `order` and the hook id, never import order; a second claim on a hook id or a
@@ -955,7 +960,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | Module package | Contents | Note |
 |---|---|---|
 | `run/chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
-| `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill (`includeStorageUnits`); the `reserve` block | `options.reserveConfig` |
+| `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit with the capacity the run chooses, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill, also those the run sizes (`includeStorageUnits`); missing reserve at a penalty (`shortfallPrice`; blank = the requirement must hold); the `reserve` block; reserve by unit and hour in the output series `generators-r`, `storage_units-r`. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve) | `options.reserveConfig` |
 | `modules/constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
 | `modules/stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
 | `modules/demand_response/` | shiftable and price-elastic rewiring (DR bus + Link + Store), `demandResponse` / `priceElastic` blocks | a declared, reported build step; `rows.py` writes the `dr_*` components into the workbook as visible rows (`/api/demand-response/apply`) |

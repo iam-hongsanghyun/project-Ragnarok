@@ -30,6 +30,15 @@ Algorithm:
         ``fixed`` (``requirementMw`` alone, e.g. a grid code's reserve in MW). ``requirementMw`` > 0 is added to the
         other types too.
 
+    Largest unit while the run chooses capacities (an extendable generator that may hold reserve): the term is a
+    variable, one per group k of snapshots with the same units (an investment period), and the problem stays linear:
+        $$ L_k \\ge P^{fix}_k, \\qquad L_k \\ge P_g \\;\\; \\forall g \\in G_k, \\qquad
+           \\sum_g r_{g,t} - L_{k(t)} \\ge \\text{fraction} \\cdot \\text{load}_t + R^{fix} $$
+        ASCII: L[k] >= Pfix[k];  L[k] >= P[g] for g in G[k];  sum_g r[g,t] - L[k(t)] >= fraction*load[t] + requirementMw
+        Units: MW. Pfix: the largest unit of fixed size; G_k: the units sized here that exist in k. L only raises the
+        requirement, so the solve keeps it at the maximum wherever reserve has a price; the reported requirement uses the
+        maximum itself. Without such a unit the term is the constant ``largest_unit_mw``. A row counts as one unit.
+
     Spinning rule (``spinning: true``) - only a unit that is generating can hold reserve. Without it an idle unit
     "holds" its whole rating, so in an LP the requirement binds only at peak. With an on/off share
     $u_{g,t} \\in [0, 1]$, a minimum stable load $m_g$ and $P_{g,t} = p_{nom,g} \\cdot pmax_{g,t}$:
@@ -42,6 +51,9 @@ Algorithm:
         A committable generator has PyPSA's own status variable, so its headroom becomes
         $$ p_{g,t} + r_{g,t} \\le p_{nom,g} \\cdot pmax_{g,t} \\cdot status_{g,t} $$
         ASCII: p[g,t] + r[g,t] <= p_nom[g] * p_max_pu[g,t] * status[g,t]
+        If this run also chooses its size, the product is not linear; PyPSA's own big-M form is used, next to the headroom
+        of an extendable unit: p[g,t] + r[g,t] <= M[g] * status[g,t]. For a modular unit, status counts modules:
+        p[g,t] + r[g,t] <= p_nom_mod[g] * p_max_pu[g,t] * status[g,t].
 
     Per-unit ceiling - generators sheet column ``reserve_max_pu`` (what a unit can ramp within the response time):
         $$ r_{g,t} \\le \\rho^{max}_g \\, p_{nom,g} $$
@@ -50,20 +62,28 @@ Algorithm:
     Activity: a unit that is switched off (``active``) or outside its lifetime in an investment period holds no
     reserve and is not the largest unit there. ``p_max_pu`` above is multiplied by that 0/1 activity.
 
-    Storage units (``includeStorageUnits: true``, fixed size only) hold reserve from standstill:
+    Storage units (``includeStorageUnits: true``) hold reserve from standstill (p_nom: the capacity variable when the run
+    chooses the size):
         $$ p^{dis}_{s,t} + r_{s,t} \\le p_{nom,s} \\cdot pmax_{s,t}, \\qquad
            r_{s,t} \\cdot h / \\eta^{dis}_s \\le soc_{s,t} $$
         ASCII: p_dispatch[s,t] + r[s,t] <= p_nom[s] * p_max_pu[s,t];  r[s,t] * h / efficiency_dispatch[s] <= soc[s,t]
         Units: h = ``reserveDurationHours`` (hours the reserve must be sustained, default 1); soc in MWh.
         The spinning rule does not apply to them (pumped hydro starts within the response time).
 
+    Shortfall (``shortfallPrice`` given; blank = the requirement above, which must hold):
+        $$ \\sum_g r_{g,t} + s_t \\ge R_t, \\quad s_t \\ge 0, \\qquad
+           \\text{penalty} = \\pi^{s} \\sum_t w_t \\, \\omega_{y(t)} \\, s_t $$
+        ASCII: sum_g r[g,t] + s[t] >= R[t], s[t] >= 0;  penalty = shortfallPrice * sum_t w[t] * omega[period of t] * s[t]
+        Units: s in MW; shortfallPrice in currency per MW and hour; w_t in hours; omega: objective weight of the
+        investment period (1 without periods). So the reserve price is never above ``shortfallPrice``, and equals it
+        where reserve is short.
+
     Optional reserve cost term added to the objective (only when
     ``reserveCost > 0`` — the default is 0, in which case the reserve price
     is purely the headroom constraint's shadow cost):
-        $$ \\text{extra cost} = \\text{reserveCost} \\cdot \\sum_{g,t} w_t \\cdot r_{g,t} $$
-        ASCII: extra_cost = reserveCost * sum_{g,t} weight_t * r[g,t]
-        Units: reserveCost in currency/MW; w_t dimensionless (snapshot weight,
-        hours); extra_cost in currency.
+        $$ \\text{extra cost} = \\text{reserveCost} \\cdot \\sum_{g,t} w_t \\, \\omega_{y(t)} \\, r_{g,t} $$
+        ASCII: extra_cost = reserveCost * sum_{g,t} w[t] * omega[period of t] * r[g,t]
+        Units: reserveCost in currency per MW and hour; extra_cost in currency.
 
 Eligibility: ``eligible = supply_gens - shed_gens`` (never let the
 load-shedding backstop provide reserve), further restricted to
@@ -98,6 +118,7 @@ empty rather than raising.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -115,6 +136,12 @@ _log = logging.getLogger("pypsa.solver")
 _VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
 
 _EPS = 1e-6
+
+#: The shortfall variable (MW by snapshot). No dash in the name: PyPSA stores ``<Component>-<attr>`` variables only, so
+#: :class:`SolvedReserve` reads it.
+SHORTFALL = "reserve_shortfall"
+#: The largest unit (MW by group of snapshots) while the run chooses capacities.
+LARGEST = "reserve_largest_unit"
 
 
 def _snapshot_label(snapshot: Any) -> str:
@@ -149,19 +176,36 @@ def _eligible_generators(
     return eligible
 
 
-def _largest_installed_unit(n: pypsa.Network, eligible: list[str], snapshots: Any) -> pd.Series:
-    """Largest INSTALLED unit (``p_nom``, MW) among the eligible generators active at each snapshot — the N-1
-    "largest unit" reserve target.
+def _largest_unit(n: pypsa.Network, snapshots: Any, sizes: pd.Series) -> pd.Series:
+    """The largest of ``sizes`` (MW by generator) among the generators active at each snapshot, 0 when none is."""
+    names = list(sizes.index)
+    return (_activity(n, "generators", snapshots, names) * sizes.astype(float).fillna(0.0)).max(axis=1).fillna(0.0)
 
-    Keyed to installed capacity (a build-time constant) rather than an
-    extendable unit's ``p_nom_max`` (buildable ceiling, which can balloon the
-    requirement toward infeasibility) or the post-solve ``p_nom_opt`` (a
-    variable, unknown when the constraint is built). Using the same constant in
-    the constraint and the reported series guarantees they never diverge; for a
-    fixed fleet (``p_nom == p_nom_opt``) it is exact. Expansion beyond ``p_nom``
-    is not tracked by the N-1 target in v1.
-    """
-    return (_activity(n, "generators", snapshots, eligible) * n.generators["p_nom"].reindex(eligible).fillna(0.0)).max(axis=1)
+
+@dataclass(frozen=True)
+class _SizedUnits:
+    """The part of the ``largestUnit`` term that this solve decides: units whose capacity is a variable.
+
+    Snapshots with the same units and the same fixed term form a group (an investment period), which needs one variable."""
+
+    names: list[str]  # extendable generators that may hold reserve
+    group: np.ndarray  # group of each snapshot
+    fixed: np.ndarray  # MW of the largest fixed unit, by group
+    active: np.ndarray  # (group x name): the unit exists there
+
+    @classmethod
+    def of(cls, n: pypsa.Network, snapshots: Any, names: list[str], fixed: pd.Series) -> _SizedUnits | None:
+        """``None`` when no such unit is active in these snapshots: the term is then the constant ``fixed``."""
+        active = _activity(n, "generators", snapshots, names).to_numpy() if names else np.zeros((len(snapshots), 0))
+        if not active.any():
+            return None
+        rows, group = np.unique(np.column_stack([fixed.to_numpy(dtype=float), active]), axis=0, return_inverse=True)
+        return cls(names, group.reshape(-1), rows[:, 0], rows[:, 1:] > 0.0)
+
+    def largest(self, capacity: np.ndarray) -> np.ndarray:
+        """The term (MW) at each snapshot, for the ``capacity`` the solve chose (MW by name)."""
+        chosen = np.where(self.active, np.nan_to_num(capacity, nan=0.0), 0.0).max(axis=1)
+        return np.maximum(self.fixed, chosen)[self.group]
 
 
 def _activity(n: pypsa.Network, component: str, snapshots: Any, names: list[str]) -> pd.DataFrame:
@@ -179,11 +223,33 @@ def _number(cfg: dict[str, Any], key: str, default: float) -> float:
     return default if value is None or value == "" else float(value)
 
 
+def shortfall_price(cfg: dict[str, Any] | None) -> float | None:
+    """The penalty of missing reserve (currency per MW and hour), or ``None``: the requirement must hold."""
+    value = (cfg or {}).get("shortfallPrice")
+    return None if value is None or str(value).strip() == "" else float(value)
+
+
+def infeasible_hint(cfg: dict[str, Any] | None) -> str | None:
+    """What to say when a run with this reserve block has no solution, or ``None`` when the reserve cannot be the cause."""
+    if not bool((cfg or {}).get("enabled")) or shortfall_price(cfg) is not None:
+        return None
+    return ("The operating reserve may be the cause: it must be held in every snapshot, and load shedding holds none. "
+            "Set a shortfall price in the reserve settings (reserveConfig.shortfallPrice) to see when and how much reserve is missing.")
+
+
+def _objective_weights(n: pypsa.Network, snapshots: Any) -> pd.Series:
+    """``w_t * omega_y`` of each snapshot: its hours in the objective times the weight of its investment period."""
+    weight = n.snapshot_weightings["objective"].reindex(snapshots).astype(float)
+    if isinstance(snapshots, pd.MultiIndex):
+        weight = weight.mul(n.investment_period_weightings["objective"], level=0)
+    return weight
+
+
 def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
     """Refuse a reserve plan that cannot be honoured as written (``ValueError``; the hook turns it into a 400).
 
     A reserve rule that is mis-read must stop the run, not loosen it: an unknown requirement type, a negative or
-    non-numeric ``requirementMw``, ``fixed`` with no MW, a spinning rule with no minimum stable load in (0, 1), a
+    non-numeric number, ``fixed`` with no MW, a spinning rule with no minimum stable load in (0, 1), a
     malformed ``providerSelector``, or a non-positive ``reserveDurationHours``.
     """
     cfg = reserve_cfg or {}
@@ -195,10 +261,19 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
     try:
         req_mw = _number(cfg, "requirementMw", 0.0)
         hours = _number(cfg, "reserveDurationHours", 1.0)
+        fraction = _number(cfg, "fraction", 0.1)
+        cost = _number(cfg, "reserveCost", 0.0)
+        penalty = shortfall_price(cfg)
         m = cfg.get("minStableLoad")
         m = None if m is None or m == "" else float(m)
     except (TypeError, ValueError):
-        raise ValueError("reserveConfig: requirementMw, minStableLoad and reserveDurationHours must be numbers.") from None
+        raise ValueError("reserveConfig: fraction, requirementMw, minStableLoad, reserveDurationHours, reserveCost and shortfallPrice must be numbers.") from None
+    for key, value in (("fraction", fraction), ("reserveCost", cost)):
+        if not np.isfinite(value) or value < 0:
+            raise ValueError(f"reserveConfig.{key} must be a finite number >= 0, got {cfg.get(key)!r}.")
+    if penalty is not None and (not np.isfinite(penalty) or penalty <= 0):
+        raise ValueError(f"reserveConfig.shortfallPrice must be above 0 (currency per MW and hour), got {cfg.get('shortfallPrice')!r}. "
+                         "Leave it blank when the reserve must always be held.")
     if not np.isfinite(req_mw) or req_mw < 0:
         raise ValueError(f"reserveConfig.requirementMw must be a finite MW >= 0, got {cfg.get('requirementMw')!r}.")
     if rtype == "fixed" and req_mw <= 0:
@@ -224,11 +299,12 @@ def requirement_series(
     n: pypsa.Network,
     reserve_cfg: dict[str, Any],
     snapshots: Any,
-    eligible: list[str],
-) -> tuple[pd.Series, list[str]]:
-    """The reserve requirement R_t (MW) on ``snapshots`` and the words for each term.
+    sizes: pd.Series,
+) -> tuple[pd.Series, pd.Series, list[str]]:
+    """The reserve requirement R_t (MW) on ``snapshots``, the largest unit in it, and the words for the other terms.
 
-    R_t = [fraction * load_t] + [largest eligible unit] + [requirementMw] - see the module docstring.
+    R_t = [fraction * load_t] + [largest unit] + [requirementMw] - see the module docstring. ``sizes``: capacity (MW) of
+    the generators that may hold reserve; those the solve still has to size are left out.
     """
     cfg = reserve_cfg or {}
     rtype = str(cfg.get("requirementType", "fraction") or "fraction")
@@ -244,14 +320,11 @@ def requirement_series(
         load_t = n.get_switchable_as_dense("Load", "p_set").reindex(snapshots).sum(axis=1).fillna(0.0)
         requirement = requirement + fraction * load_t
         parts.append(f"{fraction:.1%} of load")
-    if use_largest_unit and eligible:
-        largest_unit_mw = _largest_installed_unit(n, eligible, snapshots)
-        requirement = requirement + largest_unit_mw
-        parts.append(f"largest unit ({largest_unit_mw.max():.4g} MW)")
+    largest = _largest_unit(n, snapshots, sizes) if use_largest_unit and len(sizes) else pd.Series(0.0, index=snapshots)
     if req_mw > 0:
         requirement = requirement + req_mw
         parts.append(f"{req_mw:,.6g} MW fixed")
-    return requirement, parts
+    return requirement + largest, largest, parts
 
 
 def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, model: dict[str, Any] | None) -> list[str]:
@@ -263,14 +336,55 @@ def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, mode
     return [g for g in eligible if g in named]
 
 
+def providers_of_network(n: pypsa.Network, reserve_cfg: dict[str, Any], model: dict[str, Any] | None = None) -> list[str]:
+    """The generators that ``reserve_cfg`` lets hold reserve, read without a solve. ``model``: the workbook rows, for ``providerSelector``."""
+    gens = n.generators
+    eligible = _eligible_generators(n, list(gens.index), shedding_names(gens), str(reserve_cfg.get("providers") or "all"))
+    if selector := str(reserve_cfg.get("providerSelector") or "").strip():
+        eligible = _select_providers(n, eligible, selector, model)
+    return eligible
+
+
+def requirement_of_network(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any, model: dict[str, Any] | None = None,
+                           sizes: pd.Series | None = None) -> pd.Series:
+    """The reserve requirement (MW) of a network whose capacities are known: what a run with ``reserve_cfg`` asks for.
+
+    Args:
+        n: the network; it needs no solve.
+        reserve_cfg: ``reserveConfig``.
+        snapshots: the snapshots to state it for.
+        model: the workbook rows, for ``providerSelector``.
+        sizes: capacity (MW) of every generator; ``None``: ``p_nom``. A unit counts with its rating while it exists, also when it is out.
+    """
+    sizes = n.generators["p_nom"] if sizes is None else sizes
+    return requirement_series(n, reserve_cfg, snapshots, sizes[providers_of_network(n, reserve_cfg, model)])[0]
+
+
+def _storage_providers(n: pypsa.Network) -> list[str]:
+    """Storage units that can hold reserve: with a size above 0, or one that this solve chooses, and variables in ``n.model``."""
+    if not len(n.storage_units) or "StorageUnit-p_dispatch" not in n.model.variables:
+        return []
+    su = n.storage_units
+    p_dis = n.model["StorageUnit-p_dispatch"]
+    built = set(p_dis.indexes[next(d for d in p_dis.dims if d != "snapshot")])
+    return [s for s in su.index if s in built and (bool(su["p_nom_extendable"].get(s, False)) or float(su["p_nom"].get(s, 0.0) or 0.0) > 0.0)]
+
+
 def _sheet_column(n: pypsa.Network, model: dict[str, Any] | None, column: str, names: list[str]) -> pd.Series:
-    """A generators-sheet column PyPSA does not keep (``reserve_min_load_pu`` ...), as floats by generator (NaN: blank)."""
+    """A generators-sheet column PyPSA does not keep (``reserve_min_load_pu`` ...), as floats by generator (NaN: blank).
+
+    A cell that is not blank and not a number is a ``ValueError``: read as blank, it would drop a limit without a word."""
     from backend.app.modules.constraints.carrier_output_cap import model_frames
 
     gens, _ = model_frames(model, n)
     if column not in gens:
         return pd.Series(np.nan, index=names, dtype=float)
-    return pd.to_numeric(gens[column], errors="coerce").reindex(names).astype(float)
+    cells = gens[column].reindex(names)
+    values = pd.to_numeric(cells, errors="coerce").astype(float)
+    text = [g for g in names if pd.isna(values[g]) and not pd.isna(cells[g]) and str(cells[g]).strip()]
+    if text:
+        raise ValueError(f"{column} is not a number for " + ", ".join(f"{g} ({cells[g]!r})" for g in text))
+    return values
 
 
 def _dense(frame: pd.DataFrame, names: list[str], like: Any) -> Any:
@@ -286,31 +400,54 @@ def _dense(frame: pd.DataFrame, names: list[str], like: Any) -> Any:
 
 
 class SolvedReserve:
-    """What the solve used and found, kept across the windows of a rolling run: requirement, providers, and the requirement's dual.
+    """What the solve used and found, kept across the windows of a rolling run: requirement, providers, shortfall, and the requirement's dual.
 
     ``n.model`` holds the last window only, so :meth:`collect` is called when the next one is built and once at the end.
     """
 
     def __init__(self) -> None:
-        self._open: tuple[Any, Any] | None = None  # (snapshots, linopy model) whose dual is not read yet
+        self._open: tuple[Any, Any, _SizedUnits | None] | None = None  # snapshots and linopy model whose solution is not read yet
         self._values: dict[Any, float] = {}
         self._need: dict[Any, float] = {}
+        self._short: dict[Any, float] = {}
         self.providers: list[str] = []  # generators that could hold the reserve
+        self.used = False  # the reserve is in at least one solve
 
-    def watch(self, snapshots: Any, model: Any, requirement: pd.Series, providers: list[str]) -> None:
-        """A model was built for ``snapshots`` with this ``requirement`` (MW); its dual exists after the solve."""
+    def watch(self, snapshots: Any, model: Any, requirement: pd.Series, providers: list[str], sized: _SizedUnits | None = None) -> None:
+        """A model was built for ``snapshots`` with this ``requirement`` (MW); its dual exists after the solve.
+
+        With ``sized``, the requirement holds the largest fixed unit, and the solve adds what it builds above that."""
         self.collect()
         self._need.update(zip(snapshots, requirement.astype(float)))
         self.providers = providers
-        self._open = (snapshots, model)
+        self.used = True
+        self._open = (snapshots, model, sized)
 
     def collect(self) -> None:
-        """Read the dual of the watched model and let go of the model. Later solves of a snapshot replace earlier ones."""
+        """Read the dual and the shortfall of the watched model and let go of the model. Later solves of a snapshot replace earlier ones."""
         if self._open is None:
             return
-        (snapshots, model), self._open = self._open, None
+        (snapshots, model, sized), self._open = self._open, None
         for t in snapshots:
             self._values.pop(t, None)
+            self._short.pop(t, None)
+        if sized is not None:
+            try:
+                p_nom = model.variables["Generator-p_nom"].solution
+                chosen = p_nom.sel({p_nom.dims[0]: sized.names}).values.astype(float)
+            except Exception:  # noqa: BLE001 - a failed window has no solution
+                return
+            above = sized.largest(chosen) - sized.fixed[sized.group]
+            for t, mw in zip(snapshots, above):
+                self._need[t] += float(mw)
+        if SHORTFALL in model.variables:
+            try:
+                short = np.asarray(model.variables[SHORTFALL].solution.values, dtype=float)
+            except Exception:  # noqa: BLE001 - a failed window has no solution
+                return
+            self._short.update((t, float(v)) for t, v in zip(snapshots, short) if not np.isnan(v))
+        if len(model.binaries) or len(model.integers):  # no dual exists; HiGHS hands back zeros, which are not prices
+            return
         try:
             dual = np.asarray(model.constraints["reserve_requirement"].dual.values, dtype=float)
         except Exception:  # noqa: BLE001 - a MILP, a failed window, or no reserve in this solve: no dual
@@ -318,15 +455,19 @@ class SolvedReserve:
         self._values.update((t, float(v)) for t, v in zip(snapshots, dual) if not np.isnan(v))
 
     def requirement(self, snapshots: Any) -> pd.Series:
-        """The requirement (MW) as the solve had it; 0 where nothing was solved."""
+        """The requirement (MW) as the solve had it, with the capacity it chose; 0 where nothing was solved."""
+        self.collect()
         return pd.Series([self._need.get(t, 0.0) for t in snapshots], index=snapshots, dtype=float)
+
+    def shortfall(self, snapshots: Any) -> pd.Series:
+        """The reserve that was missing (MW); 0 where nothing was solved or the requirement had to hold."""
+        self.collect()
+        return pd.Series([self._short.get(t, 0.0) for t in snapshots], index=snapshots, dtype=float)
 
     def prices(self, n: pypsa.Network) -> pd.Series:
         """Price per MW and hour on the snapshots that have a dual (the module docstring has the equation)."""
         self.collect()
-        weight = n.snapshot_weightings["objective"].astype(float)
-        if isinstance(n.snapshots, pd.MultiIndex):
-            weight = weight.mul(n.investment_period_weightings["objective"], level=0)
+        weight = _objective_weights(n, n.snapshots)
         dual = pd.Series([self._values.get(t, np.nan) for t in n.snapshots], index=n.snapshots, dtype=float)
         return (dual / weight.where(weight > 0)).dropna()
 
@@ -349,235 +490,271 @@ def apply_reserve_constraints(
 
     ``solved`` keeps the requirement and the price of every window.
 
-    Never raises: any failure is caught and reported via ``notes`` so it
-    cannot take down the solve.
+    Raises when the reserve cannot be added as asked. The hook turns that into a
+    failed run: a run is never solved without the reserve it was asked to hold.
     """
     if not reserve_cfg or not bool(reserve_cfg.get("enabled")):
         return
 
-    try:
-        providers = str(reserve_cfg.get("providers", "all") or "all")
-        reserve_cost = float(reserve_cfg.get("reserveCost", 0.0) or 0.0)
-        selector = str(reserve_cfg.get("providerSelector") or "").strip()
-        spinning = bool(reserve_cfg.get("spinning"))
-        include_storage = bool(reserve_cfg.get("includeStorageUnits"))
+    providers = str(reserve_cfg.get("providers", "all") or "all")
+    reserve_cost = _number(reserve_cfg, "reserveCost", 0.0)
+    selector = str(reserve_cfg.get("providerSelector") or "").strip()
+    spinning = bool(reserve_cfg.get("spinning"))
+    include_storage = bool(reserve_cfg.get("includeStorageUnits"))
+    penalty = shortfall_price(reserve_cfg)
 
-        gens = n.generators
-        shed_gens = shedding_names(gens)
-        supply_gens = [g for g in gens.index if g not in set(shed_gens)]
-        eligible = _eligible_generators(n, supply_gens, shed_gens, providers)
-        if selector:
-            eligible = _select_providers(n, eligible, selector, model)
+    gens = n.generators
+    shed_gens = shedding_names(gens)
+    supply_gens = [g for g in gens.index if g not in set(shed_gens)]
+    eligible = _eligible_generators(n, supply_gens, shed_gens, providers)
+    if selector:
+        eligible = _select_providers(n, eligible, selector, model)
 
-        gen_p = n.model["Generator-p"]
-        dim = [d for d in gen_p.dims if d != "snapshot"][0]
-        # PyPSA gives a unit that is never active in this run no variables.
-        built = set(gen_p.indexes[dim])
-        eligible = [g for g in eligible if g in built]
+    gen_p = n.model["Generator-p"]
+    dim = [d for d in gen_p.dims if d != "snapshot"][0]
+    # PyPSA gives a unit that is never active in this run no variables. With a shortfall price such a run is short of all
+    # its reserve; a rule that names no generator at all is a mistake with any price.
+    built = set(gen_p.indexes[dim])
+    named, eligible = eligible, [g for g in eligible if g in built]
+    storage = _storage_providers(n) if include_storage else []
 
-        if not eligible:
-            notes.append(
-                "Operating reserve: no reserve-eligible generators found — skipped."
-            )
-            return
-
-        # Committable generators carry PyPSA's own status variable: with the spinning rule their headroom is
-        # p + r <= p_nom * p_max_pu * status, so an offline unit holds no reserve.
-        committable: list[str] = []
-        status_var = None
-        if spinning and "committable" in gens.columns and "Generator-status" in n.model.variables:
-            status_var = n.model["Generator-status"]
-            status_names = set(status_var.indexes[next(d for d in status_var.dims if d != "snapshot")])
-            committable = [g for g in eligible if bool(gens["committable"].get(g, False)) and g in status_names]
-
-        # p_max_pu per (snapshot, generator) — get_switchable_as_dense resolves
-        # static + time-varying inputs uniformly (every generator gets a
-        # column, static default already filled in), same source
-        # apply_custom_constraints uses.
-        p_max_pu = n.get_switchable_as_dense("Generator", "p_max_pu").reindex(
-            index=snapshots, columns=eligible
-        ) * _activity(n, "generators", snapshots, eligible)
-
-        extendable_col = gens["p_nom_extendable"] if "p_nom_extendable" in gens.columns else pd.Series(False, index=gens.index)
-        extendable = [g for g in eligible if bool(extendable_col.get(g, False))]
-        fixed = [g for g in eligible if g not in extendable and g not in committable]
-
-        r = n.model.add_variables(
-            lower=0,
-            coords=gen_p.sel({dim: eligible}).labels.coords,
-            name="Generator-r",
+    if not eligible and ((selector and not named) or (not storage and (penalty is None or not named))):
+        raise ValueError(
+            f"no generator {'or storage unit ' if include_storage else ''}of this run can hold it"
+            + (f" (providerSelector {selector!r}, providers {providers!r})" if selector else f" (providers {providers!r})")
         )
 
-        # ── Headroom: p + r <= available capacity ───────────────────────────
-        if fixed:
-            p_nom_fixed = gens.loc[fixed, "p_nom"].fillna(0.0)
-            headroom_rhs_fixed = _dense(p_max_pu[fixed] * p_nom_fixed, fixed, gen_p)
-            lhs_fixed = gen_p.sel({dim: fixed}) + r.sel({dim: fixed})
-            n.model.add_constraints(
-                lhs_fixed <= headroom_rhs_fixed, name="reserve_headroom_fixed"
-            )
+    # Committable generators carry PyPSA's own status variable: with the spinning rule their headroom is
+    # p + r <= p_nom * p_max_pu * status, so an offline unit holds no reserve.
+    committable: list[str] = []
+    status_var = None
+    if spinning and "committable" in gens.columns and "Generator-status" in n.model.variables:
+        status_var = n.model["Generator-status"]
+        status_names = set(status_var.indexes[next(d for d in status_var.dims if d != "snapshot")])
+        committable = [g for g in eligible if bool(gens["committable"].get(g, False)) and g in status_names]
+    modular = [g for g in committable if float(gens["p_nom_mod"].get(g, 0.0) or 0.0) > 0.0]
 
-        cap_var = None
-        cap_dim = None
-        if extendable:
-            try:
-                cap_var = n.model["Generator-p_nom"]
-                cap_dim = cap_var.dims[0]
-            except Exception:
-                cap_var = None
-                cap_dim = None
-            if cap_var is not None and cap_dim is not None:
-                pmax_extendable = _dense(p_max_pu[extendable], extendable, gen_p)
-                lhs_ext = (
-                    gen_p.sel({dim: extendable})
-                    + r.sel({dim: extendable})
-                    - cap_var.sel({cap_dim: extendable}) * pmax_extendable
-                )
-                n.model.add_constraints(lhs_ext <= 0, name="reserve_headroom_extendable")
-            else:
-                # No extendable capacity variable available (shouldn't happen
-                # if p_nom_extendable is set) — fall back to the static p_nom
-                # so the constraint still bounds reserve provision.
-                p_nom_ext_static = gens.loc[extendable, "p_nom"].fillna(0.0)
-                headroom_rhs_ext = _dense(p_max_pu[extendable] * p_nom_ext_static, extendable, gen_p)
-                lhs_ext = gen_p.sel({dim: extendable}) + r.sel({dim: extendable})
-                n.model.add_constraints(
-                    lhs_ext <= headroom_rhs_ext, name="reserve_headroom_extendable"
-                )
+    # p_max_pu per (snapshot, generator) — get_switchable_as_dense resolves
+    # static + time-varying inputs uniformly (every generator gets a
+    # column, static default already filled in), same source
+    # apply_custom_constraints uses.
+    p_max_pu = n.get_switchable_as_dense("Generator", "p_max_pu").reindex(
+        index=snapshots, columns=eligible
+    ) * _activity(n, "generators", snapshots, eligible)
 
-        if committable and status_var is not None:
-            sdim = next(d for d in status_var.dims if d != "snapshot")
-            avail = _dense(p_max_pu[committable] * gens.loc[committable, "p_nom"].fillna(0.0), committable, status_var)
-            lhs_com = (
-                gen_p.sel({dim: committable})
-                + r.sel({dim: committable})
-                - status_var.sel({sdim: committable}) * avail
-            )
-            n.model.add_constraints(lhs_com <= 0, name="reserve_headroom_committable")
+    extendable_col = gens["p_nom_extendable"] if "p_nom_extendable" in gens.columns else pd.Series(False, index=gens.index)
+    extendable = [g for g in eligible if bool(extendable_col.get(g, False))]
+    fixed = [g for g in eligible if g not in extendable and g not in committable]
 
-        # ── Spinning rule: r <= (1 - m) / m * p for a generator with no status variable ──
-        spinning_note = ""
-        if spinning:
-            m_default = _number(reserve_cfg, "minStableLoad", float("nan"))
-            linear = [g for g in eligible if g not in committable]
-            if linear:
-                m_own = _sheet_column(n, model, MIN_LOAD_COLUMN, linear)
-                m_g = m_own.where((m_own > 0.0) & (m_own < 1.0), m_default)
-                if m_g.isna().any() or not ((m_g > 0.0) & (m_g < 1.0)).all():
-                    raise ValueError("spinning rule: no minimum stable load in (0, 1) for "
-                                     + ", ".join(m_g.index[~((m_g > 0.0) & (m_g < 1.0))].astype(str)))
-                import xarray as xr
+    r = n.model.add_variables(
+        lower=0,
+        coords=gen_p.sel({dim: eligible}).labels.coords,
+        name="Generator-r",
+    ) if eligible else None
 
-                rho = xr.DataArray(((1.0 - m_g) / m_g).to_numpy(dtype=float), coords=[linear], dims=[dim])
-                n.model.add_constraints(
-                    r.sel({dim: linear}) - gen_p.sel({dim: linear}) * rho <= 0, name="reserve_spinning"
-                )
-                own_n = int(((m_own > 0.0) & (m_own < 1.0)).sum())
-                spinning_note = (f" Spinning rule: r <= (1 - m) / m x p, m = {m_default:g}"
-                                 + (f" ({own_n} generator(s) with their own {MIN_LOAD_COLUMN})" if own_n else "")
-                                 + (f"; {len(committable)} committable generator(s) on their status variable" if committable else "")
-                                 + ".")
-            elif committable:
-                spinning_note = f" Spinning rule: {len(committable)} committable generator(s) on their status variable."
-
-        # ── Per-unit ceiling: r <= reserve_max_pu * p_nom (generators sheet column) ──
-        r_max = _sheet_column(n, model, MAX_RESERVE_COLUMN, eligible)
-        capped = [g for g in eligible if np.isfinite(r_max.get(g, np.nan)) and r_max[g] >= 0.0]
-        if capped:
-            import xarray as xr
-
-            free = [g for g in capped if g in extendable and cap_var is not None]
-            static = [g for g in capped if g not in free]
-            if static:
-                ceiling = xr.DataArray((r_max[static] * gens.loc[static, "p_nom"].fillna(0.0)).to_numpy(dtype=float),
-                                       coords=[static], dims=[dim])
-                n.model.add_constraints(r.sel({dim: static}) <= ceiling, name="reserve_unit_ceiling")
-            if free:
-                share = xr.DataArray(r_max[free].to_numpy(dtype=float), coords=[free], dims=[cap_dim])
-                n.model.add_constraints(r.sel({dim: free}) - cap_var.sel({cap_dim: free}) * share <= 0,
-                                        name="reserve_unit_ceiling_extendable")
-
-        # ── Storage units: reserve from standstill, bounded by discharge headroom and stored energy ──
-        storage: list[str] = []
-        r_storage = None
-        if include_storage and len(n.storage_units) and "StorageUnit-p_dispatch" in n.model.variables:
-            su = n.storage_units
-            su_ext = su["p_nom_extendable"] if "p_nom_extendable" in su.columns else pd.Series(False, index=su.index)
-            with_variables = set(n.model["StorageUnit-p_dispatch"].indexes[
-                next(d for d in n.model["StorageUnit-p_dispatch"].dims if d != "snapshot")])
-            storage = [s for s in su.index if s in with_variables and not bool(su_ext.get(s, False)) and float(su["p_nom"].get(s, 0.0) or 0.0) > 0.0]
-        if storage:
-            import xarray as xr
-
-            p_dis = n.model["StorageUnit-p_dispatch"]
-            soc = n.model["StorageUnit-state_of_charge"]
-            sudim = next(d for d in p_dis.dims if d != "snapshot")
-            hours = _number(reserve_cfg, "reserveDurationHours", 1.0)
-            su_avail = _dense(
-                n.get_switchable_as_dense("StorageUnit", "p_max_pu").reindex(index=snapshots, columns=storage)
-                * n.storage_units.loc[storage, "p_nom"].fillna(0.0) * _activity(n, "storage_units", snapshots, storage),
-                storage, p_dis,
-            )
-            eta = n.storage_units.loc[storage, "efficiency_dispatch"].fillna(1.0).clip(lower=1e-6)
-            per_mw = xr.DataArray((hours / eta).to_numpy(dtype=float), coords=[storage], dims=[sudim])
-            r_storage = n.model.add_variables(
-                lower=0, coords=p_dis.sel({sudim: storage}).labels.coords, name="StorageUnit-r"
-            )
-            n.model.add_constraints(
-                p_dis.sel({sudim: storage}) + r_storage <= su_avail, name="reserve_headroom_storage"
-            )
-            n.model.add_constraints(
-                r_storage * per_mw - soc.sel({sudim: storage}) <= 0, name="reserve_energy_storage"
-            )
-
-        # ── Requirement: sum_g r[g,t] >= R_t ─────────────────────────────────
-        requirement, parts = requirement_series(n, reserve_cfg, snapshots, eligible)
-
-        if float(requirement.abs().sum()) <= _EPS:
-            notes.append(
-                "Operating reserve: requirement evaluates to zero at every "
-                "snapshot (no load and no eligible capacity) — reserve "
-                "variable added but the requirement constraint is a no-op."
-            )
-
-        total_r = r.sum(dim)
-        if r_storage is not None:
-            total_r = total_r + r_storage.sum(next(d for d in r_storage.dims if d != "snapshot"))
-        per_snapshot = gen_p.labels.isel({dim: 0}, drop=True)
+    # ── Headroom: p + r <= available capacity ───────────────────────────
+    if fixed:
+        p_nom_fixed = gens.loc[fixed, "p_nom"].fillna(0.0)
+        headroom_rhs_fixed = _dense(p_max_pu[fixed] * p_nom_fixed, fixed, gen_p)
+        lhs_fixed = gen_p.sel({dim: fixed}) + r.sel({dim: fixed})
         n.model.add_constraints(
-            total_r >= per_snapshot.copy(data=requirement.to_numpy(dtype=float)), name="reserve_requirement"
+            lhs_fixed <= headroom_rhs_fixed, name="reserve_headroom_fixed"
         )
-        if solved is not None:
-            solved.watch(snapshots, n.model, requirement, eligible)
 
-        if reserve_cost > 0:
-            weights = per_snapshot.copy(
-                data=n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy(dtype=float))
-            held = (r * weights).sum()
-            if r_storage is not None:
-                held = held + (r_storage * weights).sum()
-            n.model.objective.expression = n.model.objective.expression + reserve_cost * held
+    cap_var = None
+    cap_dim = None
+    if extendable:
+        cap_var = n.model["Generator-p_nom"]
+        cap_dim = cap_var.dims[0]
+        lhs_ext = (
+            gen_p.sel({dim: extendable})
+            + r.sel({dim: extendable})
+            - cap_var.sel({cap_dim: extendable}) * _dense(p_max_pu[extendable], extendable, gen_p)
+        )
+        n.model.add_constraints(lhs_ext <= 0, name="reserve_headroom_extendable")
 
-        providers_note = "all supply generators" if providers != "thermal" else "thermal generators only"
-        if selector:
-            providers_note += f" matching {selector}"
+    if committable and status_var is not None:
+        sdim = next(d for d in status_var.dims if d != "snapshot")
+        # MW that one unit of status frees: the rating; one module of a modular unit; for a unit whose size is chosen here,
+        # PyPSA's own big-M, with the size itself bounded by reserve_headroom_extendable.
+        per_status = p_max_pu[committable] * gens.loc[committable, "p_nom"].fillna(0.0)
+        for g in modular:
+            per_status[g] = p_max_pu[g] * float(gens["p_nom_mod"][g])
+        if chosen := [g for g in committable if g in extendable and g not in modular]:
+            c = n.components["generators"]
+            big_m = c.get_committable_big_m_values(names=pd.Index(chosen, name="name"), max_pu=c.get_bounds_pu(attr="p")[1],
+                                                   committable_big_m=n._committable_big_m)
+            for g in chosen:
+                per_status[g] = float(big_m.sel(name=g))
+        avail = _dense(per_status, committable, status_var)
+        lhs_com = (
+            gen_p.sel({dim: committable})
+            + r.sel({dim: committable})
+            - status_var.sel({sdim: committable}) * avail
+        )
+        n.model.add_constraints(lhs_com <= 0, name="reserve_headroom_committable")
+
+    # ── Spinning rule: r <= (1 - m) / m * p for a generator with no status variable ──
+    spinning_note = ""
+    if spinning:
+        m_default = _number(reserve_cfg, "minStableLoad", float("nan"))
+        linear = [g for g in eligible if g not in committable]
+        if linear:
+            m_own = _sheet_column(n, model, MIN_LOAD_COLUMN, linear)
+            wrong = m_own[(m_own < 0.0) | (m_own >= 1.0)]  # blank or 0: the default
+            if len(wrong):
+                raise ValueError(f"{MIN_LOAD_COLUMN} must be in (0, 1) for " + ", ".join(f"{g} ({v:g})" for g, v in wrong.items()))
+            m_g = m_own.where((m_own > 0.0) & (m_own < 1.0), m_default)
+            if m_g.isna().any() or not ((m_g > 0.0) & (m_g < 1.0)).all():
+                raise ValueError("spinning rule: no minimum stable load in (0, 1) for "
+                                 + ", ".join(m_g.index[~((m_g > 0.0) & (m_g < 1.0))].astype(str)))
+            import xarray as xr
+
+            rho = xr.DataArray(((1.0 - m_g) / m_g).to_numpy(dtype=float), coords=[linear], dims=[dim])
+            n.model.add_constraints(
+                r.sel({dim: linear}) - gen_p.sel({dim: linear}) * rho <= 0, name="reserve_spinning"
+            )
+            own_n = int(((m_own > 0.0) & (m_own < 1.0)).sum())
+            spinning_note = (f" Spinning rule: r <= (1 - m) / m x p, m = {m_default:g}"
+                             + (f" ({own_n} generator(s) with their own {MIN_LOAD_COLUMN})" if own_n else "")
+                             + (f"; {len(committable)} committable generator(s) on their status variable" if committable else "")
+                             + ".")
+        elif committable:
+            spinning_note = f" Spinning rule: {len(committable)} committable generator(s) on their status variable."
+
+    # ── Per-unit ceiling: r <= reserve_max_pu * p_nom (generators sheet column) ──
+    r_max = _sheet_column(n, model, MAX_RESERVE_COLUMN, eligible)
+    if (r_max < 0.0).any():
+        raise ValueError(f"{MAX_RESERVE_COLUMN} must be >= 0 for " + ", ".join(f"{g} ({v:g})" for g, v in r_max[r_max < 0.0].items()))
+    capped = [g for g in eligible if np.isfinite(r_max.get(g, np.nan))]
+    if capped:
+        import xarray as xr
+
+        free = [g for g in capped if g in extendable and cap_var is not None]
+        static = [g for g in capped if g not in free]
+        if static:
+            ceiling = xr.DataArray((r_max[static] * gens.loc[static, "p_nom"].fillna(0.0)).to_numpy(dtype=float),
+                                   coords=[static], dims=[dim])
+            n.model.add_constraints(r.sel({dim: static}) <= ceiling, name="reserve_unit_ceiling")
+        if free:
+            share = xr.DataArray(r_max[free].to_numpy(dtype=float), coords=[free], dims=[cap_dim])
+            n.model.add_constraints(r.sel({dim: free}) - cap_var.sel({cap_dim: free}) * share <= 0,
+                                    name="reserve_unit_ceiling_extendable")
+
+    # ── Storage units: reserve from standstill, bounded by discharge headroom and stored energy ──
+    r_storage = None
+    if storage:
+        import xarray as xr
+
+        p_dis = n.model["StorageUnit-p_dispatch"]
+        soc = n.model["StorageUnit-state_of_charge"]
+        sudim = next(d for d in p_dis.dims if d != "snapshot")
+        hours = _number(reserve_cfg, "reserveDurationHours", 1.0)
+        su_avail = _dense(
+            n.get_switchable_as_dense("StorageUnit", "p_max_pu").reindex(index=snapshots, columns=storage)
+            * _activity(n, "storage_units", snapshots, storage),
+            storage, p_dis,
+        )
+        eta = n.storage_units.loc[storage, "efficiency_dispatch"].fillna(1.0).clip(lower=1e-6)
+        per_mw = xr.DataArray((hours / eta).to_numpy(dtype=float), coords=[storage], dims=[sudim])
+        r_storage = n.model.add_variables(
+            lower=0, coords=p_dis.sel({sudim: storage}).labels.coords, name="StorageUnit-r"
+        )
+        used = p_dis.sel({sudim: storage}) + r_storage
+        su_free = [s for s in storage if bool(n.storage_units["p_nom_extendable"].get(s, False))]
+        if su_fixed := [s for s in storage if s not in su_free]:
+            rated = xr.DataArray(n.storage_units.loc[su_fixed, "p_nom"].fillna(0.0).to_numpy(dtype=float), coords=[su_fixed], dims=[sudim])
+            n.model.add_constraints(used.sel({sudim: su_fixed}) <= su_avail.sel({sudim: su_fixed}) * rated, name="reserve_headroom_storage")
+        if su_free:
+            su_cap = n.model["StorageUnit-p_nom"]
+            n.model.add_constraints(used.sel({sudim: su_free}) - su_cap.sel({su_cap.dims[0]: su_free}) * su_avail.sel({sudim: su_free}) <= 0,
+                                    name="reserve_headroom_storage_extendable")
+        n.model.add_constraints(
+            r_storage * per_mw - soc.sel({sudim: storage}) <= 0, name="reserve_energy_storage"
+        )
+
+    # ── Requirement: sum_g r[g,t] >= R_t ─────────────────────────────────
+    known = [g for g in eligible if g not in extendable]
+    requirement, largest, parts = requirement_series(n, reserve_cfg, snapshots, gens.loc[known, "p_nom"])
+    sized = None
+    if str(reserve_cfg.get("requirementType")) in ("largestUnit", "both"):
+        sized = _SizedUnits.of(n, snapshots, extendable, largest)
+        parts.append("largest unit (the capacity this run chooses"
+                     + (f", at least {largest.max():.4g} MW)" if largest.max() > 0 else ")") if sized else f"largest unit ({largest.max():.4g} MW)")
+
+    if sized is None and float(requirement.abs().sum()) <= _EPS:
         notes.append(
-            f"Operating reserve co-optimized: requirement = {' + '.join(parts) or '0 MW'}, "
-            f"providers = {providers_note} ({len(eligible)} eligible"
-            + (f", {len(storage)} storage unit(s)" if storage else "")
-            + ")."
-            + spinning_note
-            + (f" {len(capped)} generator(s) capped by {MAX_RESERVE_COLUMN}." if capped else "")
-            + (f" Reserve cost {reserve_cost:g}/MW added to the objective." if reserve_cost > 0 else "")
+            "Operating reserve: requirement evaluates to zero at every "
+            "snapshot (no load and no eligible capacity) — reserve "
+            "variable added but the requirement constraint is a no-op."
         )
-    except Exception as exc:  # never let reserve co-optimization break the solve
-        notes.append(f"Operating reserve could not be added: {exc}")
+
+    per_snapshot = gen_p.labels.isel({dim: 0}, drop=True)
+    held = []
+    if r is not None:
+        held.append(r.sum(dim))
+    if r_storage is not None:
+        held.append(r_storage.sum(next(d for d in r_storage.dims if d != "snapshot")))
+    weights = per_snapshot.copy(data=_objective_weights(n, snapshots).to_numpy(dtype=float))
+    total_r = sum(held[1:], held[0]) if held else None
+    if reserve_cost > 0 and total_r is not None:
+        n.model.objective.expression = n.model.objective.expression + reserve_cost * (total_r * weights).sum()
+    if penalty is not None:
+        short = n.model.add_variables(lower=0, coords=per_snapshot.coords, name=SHORTFALL)
+        total_r = 1.0 * short if total_r is None else total_r + short
+        n.model.objective.expression = n.model.objective.expression + penalty * (short * weights).sum()
+    if sized is None:
+        rhs = requirement
+    else:
+        # L[k] >= the largest fixed unit (its lower bound) and >= every capacity this run chooses; sum r - L[k(t)] >= the rest.
+        import xarray as xr
+
+        groups = pd.RangeIndex(len(sized.fixed), name="reserve_group")
+        unit = n.model.add_variables(lower=xr.DataArray(sized.fixed, coords=[groups]), name=LARGEST)
+        n.model.add_constraints(unit - cap_var.sel({cap_dim: extendable}) >= 0, name="reserve_largest_unit_chosen",
+                                mask=xr.DataArray(sized.active, coords=[groups, pd.Index(extendable, name=cap_dim)]))
+        member = xr.DataArray((sized.group[:, None] == groups.to_numpy()[None, :]).astype(float),
+                              coords={**per_snapshot.coords, "reserve_group": groups}, dims=["snapshot", "reserve_group"])
+        total_r = total_r - (unit * member).sum("reserve_group")
+        rhs = requirement - largest
+    n.model.add_constraints(
+        total_r >= per_snapshot.copy(data=rhs.to_numpy(dtype=float)), name="reserve_requirement"
+    )
+    if solved is not None:
+        solved.watch(snapshots, n.model, requirement, eligible, sized)
+
+    providers_note = "all supply generators" if providers != "thermal" else "thermal generators only"
+    if selector:
+        providers_note += f" matching {selector}"
+    notes.append(
+        f"Operating reserve co-optimized: requirement = {' + '.join(parts) or '0 MW'}, "
+        f"providers = {providers_note} ({len(eligible)} eligible"
+        + (f", {len(storage)} storage unit(s)" if storage else "")
+        + ")."
+        + spinning_note
+        + (f" {len(capped)} generator(s) capped by {MAX_RESERVE_COLUMN}." if capped else "")
+        + (f" Missing reserve costs {penalty:g} per MW and hour." if penalty is not None else "")
+        + (f" Reserve cost {reserve_cost:g} per MW and hour added to the objective." if reserve_cost > 0 else "")
+    )
+
+
+def objective_terms(n: pypsa.Network, reserve_cfg: dict[str, Any], solved: SolvedReserve) -> list[dict[str, Any]]:
+    """What the reserve added to the objective, at the solution (currency): the shortfall penalty and the holding cost."""
+    weights = _objective_weights(n, n.snapshots)
+    terms = []
+    if (penalty := shortfall_price(reserve_cfg)) is not None:
+        terms.append({"label": "Reserve shortfall", "value": penalty * float((solved.shortfall(n.snapshots) * weights).sum())})
+    if (cost := _number(reserve_cfg, "reserveCost", 0.0)) > 0:
+        held = sum(float(t["r"].sum(axis=1).mul(weights).sum()) for t in (n.generators_t, n.storage_units_t) if "r" in t)
+        terms.append({"label": "Reserve holding cost", "value": cost * held})
+    return terms
 
 
 def extract_reserve_results(
     n: pypsa.Network,
     reserve_cfg: dict[str, Any],
     solved: SolvedReserve | None = None,
+    model: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Read back the reserve variable, requirement and price after the solve.
 
@@ -601,6 +778,11 @@ def extract_reserve_results(
         "byGenerator": [],
         "summary": [],
         "scarcityHours": 0,
+        "shortfallPrice": None,
+        "shortfallMwSeries": [],
+        "shortfallMwh": None,
+        "shortfallHours": None,
+        "shortfallCost": None,
         "note": None,
     }
     if not enabled:
@@ -615,7 +797,9 @@ def extract_reserve_results(
         # scratch, so a later window's extra_functionality call never sees an
         # earlier window's solved Generator-r).
         r_t = getattr(n.generators_t, "r", None)
-        if r_t is None or r_t.empty:
+        if solved is not None and solved.used:  # every reserve may be missing, or held by storage alone
+            r_t = pd.DataFrame(index=n.snapshots) if r_t is None else r_t
+        elif r_t is None or r_t.empty:
             base["note"] = "Operating reserve was enabled but not added to the solve (see run notes)."
             return base
 
@@ -632,9 +816,18 @@ def extract_reserve_results(
 
         # PyPSA gives ``generators_t.r`` a column for every generator, so who could hold reserve is asked from the solve.
         gens = n.generators
-        eligible = solved.providers if solved is not None else gen_names
-        requirement = (solved.requirement(snapshots) if solved is not None
-                       else requirement_series(n, reserve_cfg or {}, snapshots, eligible)[0])
+        if solved is not None:
+            eligible, requirement = solved.providers, solved.requirement(snapshots)
+        else:  # a stored result: the capacities are the chosen ones
+            sizes = gens["p_nom_opt"].where(gens["p_nom_extendable"].astype(bool), gens["p_nom"])
+            eligible = providers_of_network(n, reserve_cfg, model)
+            requirement = requirement_of_network(n, reserve_cfg, snapshots, model, sizes)
+
+        price_of_missing = shortfall_price(reserve_cfg)
+        short = None
+        if price_of_missing is not None:
+            short = solved.shortfall(snapshots) if solved is not None else (requirement - provided_total).clip(lower=0.0)
+            short = short.where(short > _EPS * requirement.clip(lower=1.0), 0.0)  # below that: solver noise
 
         requirement_mw_series = [
             {"label": lbl, "value": float(requirement.iloc[i])} for i, lbl in enumerate(labels)
@@ -742,6 +935,25 @@ def extract_reserve_results(
             },
         ]
 
+        shortfall: dict[str, Any] = {}
+        if short is not None and price_of_missing is not None:
+            hours = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0)
+            shortfall = {
+                "shortfallPrice": price_of_missing,
+                "shortfallMwSeries": [{"label": lbl, "value": float(short.iloc[i])} for i, lbl in enumerate(labels)],
+                "shortfallMwh": float((short * hours).sum()),
+                "shortfallHours": float(hours[short > 0.0].sum()),
+                "shortfallCost": price_of_missing * float((short * _objective_weights(n, snapshots)).sum()),
+            }
+            summary.append(
+                {
+                    "label": "Reserve shortfall",
+                    "value": f"{shortfall['shortfallMwh']:,.1f} MWh",
+                    "detail": f"{shortfall['shortfallHours']:,.6g} h, up to {float(short.max()):,.1f} MW, "
+                              f"penalty price {price_of_missing:,.6g} per MW and hour",
+                }
+            )
+
         note = None
         if price_values is None:
             note = (
@@ -765,6 +977,8 @@ def extract_reserve_results(
             "byGenerator": by_generator,
             "summary": summary,
             "scarcityHours": scarcity_hours,
+            **{k: base[k] for k in base if k.startswith("shortfall")},
+            **shortfall,
             "note": note,
         }
     except Exception as exc:

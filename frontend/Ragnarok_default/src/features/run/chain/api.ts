@@ -116,7 +116,16 @@ export interface MaintenanceUnit {
   outages: SheetRow[];
 }
 
+/** Whether PASA kept the operating reserve free, and at most how much of it (MW). */
+export interface PasaReserve {
+  counted: boolean;
+  peakMw: number;
+  note: string;
+}
+
 export interface PlacedMaintenance {
+  /** Missing in plans made before PASA could count the reserve. */
+  reserve?: PasaReserve;
   units: MaintenanceUnit[];
   placed: number;
   method: string;
@@ -193,12 +202,14 @@ export interface ChainRunRow {
 }
 
 export interface ChainFigures {
-  /** Load shedding included. */
+  /** Load shedding and the penalty of missing reserve included. */
   cost: number;
   sheddingCost: number;
   shedMwh: number;
   emissionsTco2: number | null;
   averagePrice: number | null;
+  /** Reserve that was missing at the shortfall price; null when no reserve could be missing. */
+  reserveShortMwh?: number | null;
 }
 
 /** One figure over the outage samples. `standardError` is null for one sample. */
@@ -228,6 +239,8 @@ export interface ChainOutages {
   pick?: OutagePick;
   /** Samples PASA ranked; 0 = none. */
   ranked?: number;
+  /** Null when nothing was ranked. */
+  reserve?: PasaReserve | null;
   /** The sample whose result is stored as the ST run: cost nearest the mean. */
   shown?: number;
   /** Samples without a solution. */
@@ -255,6 +268,8 @@ export interface AdequacyPass extends Partial<AdequacyFigures> {
 }
 
 export interface ChainAdequacy {
+  /** Missing in runs made before PASA could count the reserve. */
+  reserve?: PasaReserve;
   /** `tolerance`: what is missing is close enough. `rounds`: the limit of LT runs was reached. `fixed`: nothing is extendable. */
   status: 'met' | 'tolerance' | 'rounds' | 'fixed';
   met: boolean;
@@ -301,6 +316,7 @@ export interface ChainPeriod {
   cost: number | null;
   shedMwh: number | null;
   emissionsTco2: number | null;
+  reserveShortMwh?: number | null;
   mtCost: number | null;
   gapPercent: number | null;
   /** Investment and ST cost of one year. */
@@ -324,6 +340,7 @@ export interface ChainPeriods {
 export interface ChosenCapacities {
   run: string | null;
   cost?: number;
+  reserveShortMwh?: number | null;
   stepHours: number | null;
   commitment: string | null;
   capacities: ChosenCapacity[];

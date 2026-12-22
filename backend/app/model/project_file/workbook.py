@@ -113,7 +113,7 @@ def _output_series_attrs(sheet: str) -> set[str]:
     comp = ps.component_schema(sheet)
     if comp is None:
         return set()
-    return set(comp.get("output_attributes", [])) & set(comp.get("temporal_attributes", []))
+    return (set(comp.get("output_attributes", [])) & set(comp.get("temporal_attributes", []))) | set(ps.MODULE_SERIES.get(sheet, ()))
 
 
 def _chunks(text: str) -> list[str]:

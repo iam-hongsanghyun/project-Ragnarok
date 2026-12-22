@@ -324,10 +324,18 @@ def _wants(names: set[str] | None, name: str) -> bool:
     return names is None or name in names
 
 
+def _reserve_points(c: _Ctx, rows: list[Row] | None, name: str) -> list[dict[str, Any]]:
+    """Operating reserve held (MW) by snapshot; empty when the asset held none."""
+    if not rows or not any(name in row for row in rows):
+        return []
+    return [{"label": c.labels[i], "timestamp": stamp, "reserve": _series_value(rows, i, name)} for i, stamp in enumerate(c.snapshots)]
+
+
 def _build_generators(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
     gen_static = _index_by_name(c.model.get("generators"))
     carrier_static = _index_by_name(c.model.get("carriers"))
     p_series = c.series.get("generators-p")
+    r_series = c.series.get("generators-r")
     p_max_pu_idx = InputIndex(c.model.get("generators-p_max_pu"), c.averaging)
     totals: dict[str, Any] = c.stats.get("generators") or {}
     out: dict[str, Any] = {}
@@ -378,6 +386,7 @@ def _build_generators(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
             "summary": summary,
             "outputSeries": output_s, "emissionsSeries": emis_s,
             "availableSeries": avail_s, "curtailmentSeries": curt_s,
+            "reserveSeries": _reserve_points(c, r_series, name),
         }
         if total is not None:
             detail["totals"] = {k: number_value(v) for k, v in total.items()}
@@ -470,6 +479,7 @@ def _build_storage_units(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
     static_in = _index_by_name(c.model.get("storage_units"))
     p_series = c.series.get("storage_units-p")
     soc_series = c.series.get("storage_units-state_of_charge")
+    r_series = c.series.get("storage_units-r")
     out: dict[str, Any] = {}
     for name, row in static_in.items():
         if not _wants(names, name):
@@ -499,6 +509,7 @@ def _build_storage_units(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
             ],
             "dispatchSeries": dispatch, "chargeSeries": charge,
             "dischargeSeries": discharge, "stateSeries": state,
+            "reserveSeries": _reserve_points(c, r_series, name),
         }
     return out
 

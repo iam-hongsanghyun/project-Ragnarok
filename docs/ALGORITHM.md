@@ -1,7 +1,7 @@
 # Algorithms
 
-The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade; the
-other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
+The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade and the
+operating reserve; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
 
 ## Hydro cascade (dams on one river)
 
@@ -76,3 +76,150 @@ ASCII: `e[d, last snapshot] >= E_end[d]`. With a rolling horizon it applies only
 
 **Refused.** A travel time needs snapshots of equal length in sequence, so uneven snapshot weightings and sampled blocks are refused with a travel time.
 Stochastic runs are refused with an end volume or a release before the start.
+
+## Operating reserve
+
+Code: `backend/app/modules/reserves/reserves.py`. Settings: `reserveConfig`. Tests: `backend/tests/test_reserves.py`, `backend/tests/test_chain_reserves.py`.
+The reserve is held inside the solve, on one bus for the whole system, in every mode that solves with PyPSA except stochastic scenarios.
+
+Sets: generators $g$ and storage units $s$ that may hold reserve; snapshots $t$; $y(t)$ the investment period of $t$.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $p_{g,t}$, $p^{dis}_{s,t}$ | output, discharge | MW |
+| $r_{g,t}$, $r_{s,t}$ | reserve held | MW |
+| $R_t$ | reserve asked for | MW |
+| $z_t$ | reserve that is missing | MW |
+| $D_t$ | load of the system | MW |
+| $\alpha$ | `fraction`, share of load | per unit |
+| $R^{fix}$ | `requirementMw` | MW |
+| $L$, $L_k$ | largest unit that may hold reserve; in group $k$ of snapshots | MW |
+| $P_g$, $P_s$ | capacity | MW |
+| $\overline p_{g,t}$ | `p_max_pu`, 0 while the unit is switched off or does not exist | per unit |
+| $w_t$ | length of the snapshot in the objective | h |
+| $\omega_y$ | objective weight of the investment period, 1 without periods | - |
+| $\pi^{z}$ | `shortfallPrice` | currency per MW and hour |
+| $\pi^{r}$ | `reserveCost` | currency per MW and hour |
+
+**Requirement**
+
+$$ \sum_g r_{g,t} + \sum_s r_{s,t} + z_t \ge R_t, \qquad R_t = \alpha D_t + L + R^{fix}, \qquad r, z \ge 0 $$
+
+ASCII: `sum_g r[g,t] + sum_s r[s,t] + z[t] >= R[t];  R[t] = alpha*D[t] + L + Rfix`
+
+`requirementType` chooses the terms: `fraction`, `largestUnit`, `both`, or `fixed` ($R^{fix}$ alone). $R^{fix}$ is added in every type.
+
+**Largest unit while capacities are chosen (LT).** The largest unit is then a result of the solve, $L = \max_g P_g$ with $P_g$ a variable. A maximum that only
+raises a requirement can be written with linear rows. $k$ is a group of snapshots in which the same units exist (an investment period), $P^{fix}_k$ the
+largest unit there whose size is given, $G_k$ the units there that the run sizes:
+
+$$ L_k \ge P^{fix}_k, \qquad L_k \ge P_g \;\; \forall g \in G_k, \qquad \sum_g r_{g,t} + \sum_s r_{s,t} + z_t - L_{k(t)} \ge \alpha D_t + R^{fix} $$
+
+ASCII: `L[k] >= Pfix[k];  L[k] >= P[g] for g in G[k];  sum_g r[g,t] + sum_s r[s,t] + z[t] - L[k(t)] >= alpha*D[t] + Rfix`
+
+A larger $L_k$ only asks for more, so it lies at the maximum wherever reserve costs something. Where reserve is free it may lie above; the result therefore
+reports $\max(P^{fix}_k, \max_g P_g)$, and the reserve held is never below that. LT hands its capacities to MT and ST, where the term is the constant
+$L = \max_g P_g$: the same number. This adds one variable and at most $|G_k|$ rows per group, not per hour. With $G_k$ empty the term is a constant and the
+problem is the one of before. A row counts as one unit: a row that stands for several (`outage_unit_mw`) is still taken whole.
+
+Checked by hand from an empty system: energy needs 200 MW of base. The reserve needs $P_b + P_p - 200 \ge \max(P_b, P_p)$, so the peak plant is as large as base,
+200 MW, and LT, MT and ST all ask for 200 MW.
+
+**Who can hold it**
+
+$$ p_{g,t} + r_{g,t} \le P_g\, \overline p_{g,t} $$
+
+ASCII: `p[g,t] + r[g,t] <= P[g]*pmax[g,t]`
+
+$P_g$ is a variable for a unit that the run sizes. A committable unit under the spinning rule holds reserve on its status $u_{g,t}$:
+$p + r \le P_g\, \overline p\, u$ for a given size, $p + r \le P^{mod}_g\, \overline p\, u$ for a modular unit ($u$ counts modules), and for a size chosen here
+$p + r \le M_g u$ next to the row above, with PyPSA's own $M_g$.
+ASCII: `p + r <= P*pmax*u;  p + r <= Pmod*pmax*u;  p + r <= M*u`
+
+Storage units (`includeStorageUnits`), $h$ = `reserveDurationHours` (h), $\eta_s$ discharge efficiency (per unit), $e_{s,t}$ stored energy (MWh):
+
+$$ p^{dis}_{s,t} + r_{s,t} \le P_s\, \overline p_{s,t}, \qquad r_{s,t}\, h / \eta_s \le e_{s,t} $$
+
+ASCII: `pdis[s,t] + r[s,t] <= P[s]*pmax[s,t];  r[s,t]*h/eta[s] <= e[s,t]`
+
+$P_s$ is a variable for a unit that LT sizes. Batteries modelled as a store with two links hold none. The spinning rule for other units and the ceiling per
+unit are in the docstring of the module.
+
+$r_{g,t}$ and $r_{s,t}$ are stored with the run by the hour: output series `generators-r` and `storage_units-r` (MW), for the assets that held any.
+
+**Missing reserve.** With `shortfallPrice`, the objective gets the penalty
+
+$$ C^{z} = \pi^{z} \sum_t w_t\, \omega_{y(t)}\, z_t $$
+
+ASCII: `Cz = price * sum_t w[t]*omega[y(t)]*z[t]`
+
+With the setting blank, $z$ does not exist and the requirement must hold: the problem is the same as before the setting was added. A run that cannot hold it
+then has no solution. Load shedding holds no reserve itself: it helps only as far as it lets units run lower, so it does not help when $R_t$ is above the
+capacity of all units that may hold reserve. The error names the reserve as a possible cause.
+
+**Reserve price.** $\lambda_t$ is the dual of the requirement (currency per MW):
+
+$$ \pi_t = \frac{\lambda_t}{w_t\, \omega_{y(t)}} $$
+
+ASCII: `price[t] = dual[t] / (w[t]*omega[y(t)])`
+
+$z_t$ has the cost $\pi^{z} w_t \omega_{y(t)}$, so $\pi_t \le \pi^{z}$, and $\pi_t = \pi^{z}$ where $z_t > 0$. A run with unit commitment has no duals and so no price; $z_t$ is
+still known. If $\pi^{z}$ is below the cost of load shedding less the running cost of a unit, reserve is given up before load is shed.
+
+**Holding cost.** `reserveCost` adds $\pi^{r} \sum_t w_t\, \omega_{y(t)} \left(\sum_g r_{g,t} + \sum_s r_{s,t}\right)$. ASCII: `pi_r * sum_t w[t]*omega[y(t)]*(sum_g r[g,t] + sum_s r[s,t])`.
+
+Both terms are in the cost breakdown (*Reserve shortfall*, *Reserve holding cost*), so they are part of the cost that LT, MT and ST are compared by. The
+result states the missing reserve by snapshot (MW), and its energy (MWh), hours and cost.
+
+Checked by hand: 200 MW of units, load 90 MW, 130 MW asked: 20 MW are missing and the price is $\pi^{z}$. In a chain, a MW of peak plant for the reserve costs 500
+and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missing in LT, MT and ST; above it LT builds, and none is missing.
+
+### Operating reserve in PASA
+
+Code: `backend/app/run/chain/reserve_share.py`, `storage_dispatch` in `backend/app/studies/adequacy/adequacy.py`. Setting: `pasaReserve` (`off` to start, `on`).
+Tests: `backend/tests/test_chain_reserve_share.py`. With the setting off, with the reserve option off or with $R_t = 0$, PASA gives the numbers it gave before.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $R_t$ | reserve asked for, the same function as in a run (`requirement_of_network`); 0 where $L_t = 0$ | MW |
+| $L_t$ | load | MW |
+| $G_{n,t}$ | power available in outage sample $n$, planned outages taken off, without storage | MW |
+| $S_{n,t}$ | discharge of storage, and the reserve it holds | MW |
+| $A_{n,t}$ | power left for load | MW |
+| $NL_d$ | highest net load of day $d$ | MW |
+| $w_t$ | snapshot weight, $H(T)$ their sum | h |
+| $H$ | `reserveDurationHours` | h |
+
+$$ A_{n,t} = \max(G_{n,t} + S_{n,t} - R_t,\ 0) $$
+
+$$ LOLE = \frac{8760}{H(T)}\sum_t w_t \frac1N \sum_n \mathbb 1[A_{n,t} < L_t], \qquad
+   EUE = \frac{8760}{H(T)}\sum_t w_t \frac1N \sum_n \max(L_t - A_{n,t},\ 0) $$
+
+ASCII: `A = max(G + S - R, 0);  LOLE = 8760/H * sum_t w*share(A < L);  EUE = 8760/H * sum_t w*mean(max(L - A, 0))` (h per year, MWh per year)
+
+The missing firm capacity $\Delta R$, the capacity credits and the ranking of outage samples use the same $A$; the smallest margin of the ranking is
+$\min_t(G_{n,t} - R_t - L_t)$. The placement of maintenance levels, per day $d$,
+
+$$ NL_d = \max_{t \in d}\ (L_t - \text{wind and solar}_t + R_t) $$
+
+ASCII: `NL[d] = max over t in d of (load - wind and solar + R)`. The highest daily peaks that a plan reports then include the reserve.
+
+**The largest unit while units are out.** $L$ in $R_t$ is the largest rating (`p_nom`) among the units that may hold reserve and exist at $t$. It does not
+fall while that unit is in maintenance or has failed. This is what LT, MT and ST ask for, so all stages use one number, and the reserve stays whole during an
+outage. It is the stricter choice: the outage that the reserve is kept for has already happened, and PASA still asks for the full amount. A row counts as one
+unit, also with `outage_unit_mw`. If the only unit LT can size is also the largest unit, more of it raises $R_t$ as well, and the target may stay out of reach.
+
+**Storage.** With `includeStorageUnits`, a storage unit first discharges for load that generation cannot serve, then holds reserve from standstill, which uses
+no energy:
+
+$$ h_{s,t} = \min\big(R_t - \textstyle\sum h,\ \bar p_{s,t} - d_{s,t},\ e_{s,t}\,\eta_s / H\big) $$
+
+ASCII: `h = min(R - sum h, pmax - d, e*eta/H)` ($d$ discharge in MW, $e$ stored energy in MWh). Generation holds what is left, and storage may discharge for that
+with the power and energy that hold no reserve. Without the option, storage serves load only.
+
+**Not checked.** PASA has no dispatch, so it does not check who can hold the reserve (provider choice sets only the size of the largest unit; spinning, minimum
+load and `reserve_max_pu` have no effect). With a shortfall price below that of load shedding, ST gives up reserve before load; PASA with the setting on counts
+that hour as a shortfall and is then stricter than ST. The reliability studies after a solve do not use the setting.
+
+Checked by hand: 80, 60 and 60 MW, the first two out 10 % and 20 % of the time, load 100 MW. Without reserve only both out is short: LOLE 175.2 h, EUE 7,008 MWh per
+year. With `largestUnit` (80 MW) every outage is short: $P = 0.28$, LOLE 2,452.8 h, EUE $8760\,(0.08 \cdot 60 + 0.18 \cdot 40 + 0.02 \cdot 100) = 122{,}640$ MWh.

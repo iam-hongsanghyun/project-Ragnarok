@@ -149,7 +149,7 @@ export function Maintenance({ version, settings, values, busy, sync, onApply, on
           <div className="chain-row">
             <span>
               {plan.placed} outage(s) placed. Highest daily peak, with what is out: {round(plan.peakBefore)} MW before, {round(plan.peakAfter)} MW after. Nothing is
-              written yet.
+              written yet.{plan.reserve && ` ${plan.reserve.note}`}
             </span>
             <button type="button" className="primary-button sm" disabled={off || !plan.rows.length} onClick={() => void onApply()}>Apply dates</button>
             <button type="button" className="ghost-button sm" onClick={() => setPlan(null)}>Cancel</button>

@@ -1,7 +1,12 @@
 import { describe, it, expect } from '@jest/globals';
-import { dslToSpecs, parseConstraintDsl } from './dsl';
+import { dslRunProblem, dslToSpecs, parseConstraintDsl } from './dsl';
 
 describe('constraintDsl parser (mirrors backend)', () => {
+  it('a line that cannot be read stops the run, and is named', () => {
+    expect(dslRunProblem('gen(coal) <= 1000\n# a note\n')).toBeNull();
+    expect(dslRunProblem('gen(coal) <= 1000\ngen(gas)')).toContain('line 2: missing comparator');
+  });
+
   it('parses a carrier cap into a structured spec', () => {
     const specs = dslToSpecs('gen(coal) <= 1000');
     expect(specs).toHaveLength(1);
