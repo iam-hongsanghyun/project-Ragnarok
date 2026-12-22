@@ -235,7 +235,7 @@ Each file becomes `routes.py` in its feature folder. Four files hold several fea
 | `results_derived.py` | **Done.** `studies/results/`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
 | `scenarios.py` | **Done.** `run/scenarios/`; `/api/run-options` to `run/options/` |
 | `screening.py` | `risk/screening/` |
-| `session.py` | `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |
+| `session.py` | **Done.** `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |
 | `siting.py` | `risk/siting/` |
 | `tab_modules.py` | `core/extensions/routes_tab_modules.py` |
 | `transforms.py` | `model/forge/`; renewable profiles and hydro inflow to `model/importers/` (their code is in `importers/databases/openmeteo_renewable`) |

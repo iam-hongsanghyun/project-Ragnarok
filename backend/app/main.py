@@ -166,9 +166,21 @@ app.include_router(_results_routes.asset_router)
 
 # Server-side working model ("session"). The backend is the source of truth for
 # the model; the frontend imports once and then fetches pages/windows on demand.
-from .routers import session as _session_router  # noqa: E402
-app.include_router(_session_router.router)
-app.include_router(_session_router.sessions_router)
+from .core.session import routes as _session_routes  # noqa: E402
+from .core.settings import routes_project as _project_settings_routes  # noqa: E402
+from .core.engines import routes as _engine_routes  # noqa: E402
+from .core.server import routes_backends as _backends_routes  # noqa: E402
+from .model.temporal import routes as _temporal_routes  # noqa: E402
+from .model.demand_forecast import routes as _demand_forecast_routes  # noqa: E402
+app.include_router(_session_routes.router)
+app.include_router(_project_settings_routes.router)
+app.include_router(_engine_routes.router)
+app.include_router(_session_routes.sheets_router)
+app.include_router(_temporal_routes.snapshots_router)
+app.include_router(_demand_forecast_routes.router)
+app.include_router(_session_routes.clear_router)
+app.include_router(_backends_routes.router)
+app.include_router(_session_routes.sessions_router)
 
 # Mutation journal (timeline / diffs / undo) + the live SSE event stream that
 # replaces model polling in the GUI. Both are what lets an AGENT edit the model
@@ -239,7 +251,6 @@ app.include_router(_carbon_pricing_routes.router)
 app.include_router(_annual_budgets_routes.router)
 from .modules.fuel_costs import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
-from .model.temporal import routes as _temporal_routes  # noqa: E402
 app.include_router(_temporal_routes.router)
 from .modules.demand_response import routes as _demand_response_routes  # noqa: E402
 app.include_router(_demand_response_routes.router)

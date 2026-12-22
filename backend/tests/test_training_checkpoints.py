@@ -1030,7 +1030,7 @@ def _projected(example_id: str, tmp_path: Path, kind: str) -> dict:
     than reimplementing the maths the assertions are meant to check.
     """
     from backend.app.core.session import model_store, session_store
-    from backend.app.routers import session as session_router
+    from backend.app.model.demand_forecast import routes as demand_forecast_routes
 
     session_id = f"m13_{kind}"
     original = session_store.SESSION_DIR
@@ -1040,11 +1040,11 @@ def _projected(example_id: str, tmp_path: Path, kind: str) -> dict:
     try:
         model_store.save_model(session_id, _model_from_example(example_id, tmp_path))
         if kind == "cagr":
-            session_router.forecast_snapshots(session_router.SnapshotForecast(
+            demand_forecast_routes.forecast_snapshots(demand_forecast_routes.SnapshotForecast(
                 fromYear=2030, toYear=2040, growthPct=2.0, method="cagr",
                 sessionId=session_id))
         else:
-            session_router.driver_forecast_snapshots(session_router.DriverForecast(
+            demand_forecast_routes.driver_forecast_snapshots(demand_forecast_routes.DriverForecast(
                 fromYear=2030, toYear=2040, popGrowthPct=0.0, gdpGrowthPct=0.0,
                 gdpElasticity=0.5, heatAddedGWh=120.0, evAddedGWh=106.0,
                 sessionId=session_id))
