@@ -490,6 +490,30 @@ def split_from_model(model: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
     return rest, from_rows(rows if isinstance(rows, list) else [])
 
 
+def window_for_model(
+    state: dict[str, str], labels: list[str], *, filename: str, previous_filename: str, previous_labels: list[str]
+) -> dict[str, str]:
+    """``state`` for a model that takes the place of another one in the same session.
+
+    The run window counts snapshots of one model. It stays when the new model is the same project (the same file name;
+    without a name, the same snapshot labels) and still has those snapshots. Otherwise it is taken out, and a run without
+    a window solves the whole model. Every other setting stays, and so does the name the controls were set on.
+    """
+    controls = _json(state, CONTROLS_KEY)
+    start, end = controls.get("snapshotStart"), controls.get("snapshotEnd")
+    if start is None and end is None:
+        return state
+    owner = str(controls.get("filename") or previous_filename or "")
+    same = filename == owner if filename and owner else labels == previous_labels
+    if same and isinstance(start, int) and isinstance(end, int) and 0 <= start < end <= len(labels):
+        return state
+    window = ("snapshotStart", "snapshotEnd", "snapshotCount")
+    controls = {k: v for k, v in controls.items() if k not in window}
+    if isinstance(controls.get("scenario"), dict):
+        controls["scenario"] = {k: v for k, v in controls["scenario"].items() if k not in window}
+    return {**state, CONTROLS_KEY: json.dumps(controls)}
+
+
 def snapshot_labels(model: dict[str, Any]) -> list[str]:
     rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
     return [str(r.get("snapshot") or r.get("name") or r.get("datetime") or "") for r in rows if isinstance(r, dict)]

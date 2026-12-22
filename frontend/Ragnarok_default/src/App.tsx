@@ -84,7 +84,7 @@ import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/log
 import { buildScenarioPreset, defaultScenarioCatalog, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'features/run/scenarios/logic/scenarios';
 import { buildRunPayload } from 'features/run/scenarios/logic/buildRunPayload';
 import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrary } from 'features/run/scenarios/logic/carbonLibrary';
-import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
+import { nameFromControls, windowOfControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
 import { postSeasonalRating } from 'features/model/forge/api/seasonalRating';
 import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'features/model/forge/api/temporal';
 import { resampleOffset, strideNotice, workbookResolution } from 'features/studies/results/logic/resolution';
@@ -1801,11 +1801,11 @@ function AppInner() {
               // The persisted scenario carries EVERY run-mode config (stochastic,
               // SCLOPF, reserve, ramp, MGA, ESS, ...), which the fields below do
               // not. Apply it first; the explicit fields then win where they overlap.
-              if (controls.scenario) {
-                applyScenarioConfigs(controls.scenario, snapshotMaxFromWorkbook(savedModel.snapshots));
-              }
-              setSnapshotStart(controls.snapshotStart);
-              setSnapshotEnd(controls.snapshotEnd);
+              const modelSnapshots = snapshotMaxFromWorkbook(savedModel.snapshots);
+              const runWindow = windowOfControls(controls, modelSnapshots);
+              if (controls.scenario) applyScenarioConfigs({ ...controls.scenario, ...runWindow }, modelSnapshots);
+              setSnapshotStart(runWindow.snapshotStart);
+              setSnapshotEnd(runWindow.snapshotEnd);
             }
             setForceLp(controls.forceLp);
             if (typeof controls.dryRun === 'boolean') setDryRun(controls.dryRun);

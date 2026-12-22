@@ -63,6 +63,13 @@ export function nameFromControls(controls: SessionControls | null, sessionId: st
   return (controls?.sessionId === sessionId && controls.filename) || undefined;
 }
 
+/** The run window saved with the controls; without one (another project's model took the session) the whole model. */
+export function windowOfControls(controls: SessionControls, modelSnapshots: number): { snapshotStart: number; snapshotEnd: number } {
+  const { snapshotStart, snapshotEnd } = controls as Partial<SessionControls>;
+  if (typeof snapshotStart !== 'number' || typeof snapshotEnd !== 'number') return { snapshotStart: 0, snapshotEnd: modelSnapshots };
+  return { snapshotStart, snapshotEnd };
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
