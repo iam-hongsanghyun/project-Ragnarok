@@ -49,8 +49,8 @@ SPECS: tuple[Spec, ...] = (
          "Last snapshot the run solves, inclusive. Blank = the last snapshot."),
     Spec("carbonPrice", "number", "currency/tCO2", 0.0, "Carbon price added to emitting generators' cost."),
     Spec("discountRate", "number", "fraction", 0.05, "Discount rate used to annualise overnight cost."),
-    Spec("loadShedding", "bool", "true/false", True, "Allow unserved load at the load-shedding cost."),
-    Spec("loadSheddingCost", "number", "currency/MWh", 10000.0, "Value of lost load."),
+    Spec("loadShedding", "bool", "true/false", False, "Allow unserved load at the load-shedding cost."),
+    Spec("loadSheddingCost", "number", "currency/MWh", 2000.0, "Value of lost load."),
     Spec("forceLp", "bool", "true/false", False, "Solve unit-commitment models as an LP relaxation."),
     Spec("dryRun", "bool", "true/false", False, "Build and check the model without solving."),
     Spec("rolling", "bool", "true/false", False,
@@ -73,7 +73,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("solverThreads", "number", "threads", 0, "Solver threads; 0 = let HiGHS decide."),
     Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
          ("lenient", "strict")),
-    Spec("objectiveAutoScale", "bool", "true/false", False, "Let HiGHS auto-scale a wide-ranging objective."),
+    Spec("objectiveAutoScale", "bool", "true/false", True, "Let HiGHS auto-scale a wide-ranging objective."),
     Spec("fixedLimitsAsBounds", "bool", "true/false", False,
          "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: less solver memory "
          "on large models (19.2 -> 10.7 GB on one full-year model), no speed gain; where several optima cost the same it may "

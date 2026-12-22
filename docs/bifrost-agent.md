@@ -599,7 +599,7 @@ Recipes:
 | `list_flex_demand` | R | List the flexible demand resources of the project (유연 수요 자원 목록 |
 | `preview_flex_demand` | R | Preview what a run would add to the network for the flexible demand resources (유연 수요 미리보기): the buses, links, stores and priced generators… |
 | `remove_flex_demand` | W+confirm | Remove a flexible demand resource from the project by name (유연 수요 자원 삭제), with its hourly limits |
-| `set_annual_budget` | W+confirm | Cap or floor the annual energy (TWh) or CO2 emissions of a generator or carrier (annual budget) |
+| `set_annual_budget` | W+confirm | Cap or floor the annual energy (MWh) of one generator, or change the annual limit of a row of the global_constraints sheet, such as a CO2 c… |
 | `set_carbon_price` | W+confirm | Set the carbon price (탄소 가격, CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2) and… |
 | `set_carbon_schedule` | W+confirm | Save a named carbon-price curve (탄소 가격 경로) in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{yea… |
 | `set_carrier_growth_limit` | W+confirm | Set a carrier's PyPSA growth limits on the carriers sheet: max_growth (MW of NEW capacity per investment period) and/or max_relative_growth… |
@@ -663,8 +663,8 @@ Recipes:
 | Tool | Mode | What it does |
 |---|---|---|
 | `compare_companies` | R | Company comparison for a stored run: the per-owner breakdown (capacity, energy, revenue, emissions), project finance (NPV, IRR, payback) an… |
-| `compare_run_statistics` | R | PyPSA-native statistics side by side for 2-5 stored runs, evaluated in ONE pypsa.NetworkCollection (n.statistics with PyPSA's own definitio… |
-| `compare_runs` | R | Compare scenarios: side-by-side comparison (base vs alternative) of 2-5 stored runs - the Analytics -> Comparison matrix as data |
+| `compare_run_statistics` | R | PyPSA-native statistics side by side for two or more stored runs, evaluated in ONE pypsa.NetworkCollection (n.statistics with PyPSA's own d… |
+| `compare_runs` | R | Compare scenarios: side-by-side comparison (base vs alternative) of two or more stored runs - the Analytics -> Comparison matrix as data |
 | `get_analytics` | R | Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy |
 | `get_asset_details` | R | Per-asset details of a stored run |
 | `get_derived` | R | A system chart series of a stored run: metric is dispatch_by_carrier (hourly generation per carrier), load or system_price |
@@ -720,8 +720,8 @@ Recipes:
 | `physical_risk_libraries` | R | The physical-risk methodology libraries: perils, climate/NGFS scenarios, vulnerability classes, impact functions and finance reference  |
 | `physical_risk_report` | R | The physical-risk report bundle for a session: portfolio, latest result per run kind, transition and (when available) finance |
 | `physical_risk_run` | W | Submit a physical-risk analysis (kind: physical (default) \| uncertainty \| cost-benefit \| supply-chain \| calibration \| forecast) for the see… |
-| `physical_risk_seed` | W | Start a physical climate-risk analysis (flood, heatwave, wildfire damage to assets): seed a physical-risk portfolio from the CURRENT workin… |
-| `physical_risk_set_scenario` | W | Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, transition (NGFS scena… |
+| `physical_risk_seed` | W+confirm | Start a physical climate-risk analysis (flood, heatwave, wildfire damage to assets): seed a physical-risk portfolio from the CURRENT workin… |
+| `physical_risk_set_scenario` | W+confirm | Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, transition (NGFS scena… |
 | `physical_risk_transition` | W | Compute the portfolio's transition (NGFS carbon-cost) risk  |
 
 Recipes:

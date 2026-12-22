@@ -205,10 +205,11 @@ def _safe_extract_zip(data: bytes, dest_root: Path) -> str:
                 raise HTTPException(status_code=400, detail="Unsafe path in .zip (zip-slip).")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(zf.read(name))
-        if plugins._load_one(staging) is None:
+        problems: list[str] = []
+        if plugins._load_one(staging, problems) is None:
             raise HTTPException(
                 status_code=400,
-                detail=f"Plugin {plugin_id!r} failed to load; the installed version (if any) was left untouched.",
+                detail=f"Plugin {plugin_id!r} failed to load ({'; '.join(problems)}); the installed version (if any) was left untouched.",
             )
         backup = None
         if dest.exists():

@@ -47,6 +47,34 @@ async def merge_fragment(fragment: dict[str, Any], confirm: bool = False) -> Any
     return _gated_preview(res) if gated else res
 
 
+_OUTAGE_NOTES = {
+    "forced_outage_rate": "Ragnarok column. Share of time the unit is out in full, 0 to below 1; blank = the default of the chain or the study.",
+    "mean_time_to_repair": "Ragnarok column. Mean length of a full outage (h); blank = the default of the chain or the study.",
+    "outage_unit_mw": "Ragnarok column. MW of one unit, for a row that stands for several.",
+    "partial_outage_rate": "Ragnarok column. Share of time the unit is partly out, below 1 together with forced_outage_rate; blank or 0 = never (set_partial_outages).",
+    "partial_outage_capacity_pu": "Ragnarok column. Share of the capacity left in a partial outage, above 0 and below 1.",
+    "partial_outage_repair_hours": "Ragnarok column. Mean length of a partial outage (h); blank = mean_time_to_repair.",
+}
+_MAINTENANCE_NOTES = {
+    "maintainable": "true: the solver places maintenance_events outages of maintenance_duration hours, each taking maintenance_pu of the capacity (binaries, a MILP).",
+    "maintenance_source": "Ragnarok column. series | place | none: where the outages of this unit come from when maintenance is placed.",
+}
+_ANGLE_NOTES = {
+    "v_ang_max": "Limit on the angle difference in both directions (degrees); inf = none.",
+    "v_ang_min": "Ignored since PyPSA 1.4: use v_ang_max.",
+}
+#: What the workbook shows beside a column (frontend ``features/model/workbook/logic/attributeHints.ts``).
+_COLUMN_NOTES: dict[str, dict[str, str]] = {
+    "generators": {**_OUTAGE_NOTES, **_MAINTENANCE_NOTES},
+    "links": {**_OUTAGE_NOTES, **_MAINTENANCE_NOTES},
+    "processes": _MAINTENANCE_NOTES,
+    "lines": _ANGLE_NOTES,
+    "transformers": {**_ANGLE_NOTES, "phase_shift": "Fixed angle; ignored when phase_shift_min is below phase_shift_max.",
+                     "phase_shift_min": "With phase_shift_max above it, the shift is chosen for every snapshot (degrees)."},
+    "carriers": {"max_growth": "New capacity per investment period (MW); binds only in a pathway run (set_carrier_growth_limit).",
+                 "max_relative_growth": "The same as a ratio of the period before."},
+}
+
 _MAINT_SHEETS = {"generator": "generators", "generators": "generators", "link": "links",
                  "links": "links", "process": "processes", "processes": "processes"}
 
@@ -57,7 +85,8 @@ _MAINT_SHEETS = {"generator": "generators", "generators": "generators", "link": 
         "Configure scheduled maintenance (PyPSA 1.3+) on a Generator, Link or Process. The solver then "
         "places maintenance events itself: maintenance_duration (hours per event), maintenance_events "
         "(count per horizon), maintenance_pu (fraction of capacity unavailable, 0-1). maintainable=false "
-        "switches it off. Maintenance adds binaries (a MILP): set run option forceLp=true to relax it. "
+        "switches it off. For dates the user knows, or a placement that rolling runs can use, take set_maintenance_schedule and place_maintenance instead; the column "
+        "maintenance_source (series | place | none, set_component) says where a unit's outages come from. Maintenance adds binaries (a MILP): set run option forceLp=true to relax it. "
         "Results: the 'maintenance' result block, and generators-maintenance / maintenance_start series; "
         "adequacy, outage Monte Carlo and ELCC derate by the solved schedule."
     ),
@@ -108,7 +137,7 @@ async def list_components() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Describe a PyPSA component's full attribute schema (name, type, unit, default, required, description). Accepts a component name or sheet name (e.g. 'Generator' or 'generators'). Use before add_component/set_component to know valid attributes.",
+    description="Describe a PyPSA component's full attribute schema (name, type, unit, default, required, description). Accepts a component name or sheet name (e.g. 'Generator' or 'generators'). Use before add_component/set_component to know valid attributes. notes explains columns that Ragnarok adds to PyPSA (forced and partial outages, source of maintenance) or that need care.",
 )
 async def describe_component(component: str) -> Any:
     client = get_client()
@@ -119,6 +148,7 @@ async def describe_component(component: str) -> Any:
         "sheet": sheet,
         "label": spec.get("label"),
         "attributes": spec.get("attributes", []),
+        "notes": _COLUMN_NOTES.get(sheet, {}),
     }
 
 
@@ -145,7 +175,7 @@ async def list_standard_types(kind: str = "line", contains: str | None = None) -
         idempotentHint=False,
         openWorldHint=False,
     ),
-    description="Edit a sheet in the working session, static or time-series. ops is a list applied in order: {op:'set',row,column,value}, {op:'addRow',values,index?}, {op:'deleteRows',rows:[...]}. row and index count from 0, as in get_sheet_page (offset + place in the page); 'set' on a row that does not exist does nothing. A sheet that does not exist is created by the first edit. Limits on the hourly output of a group of generators have no tool of their own: the sheets RAGNAROK_CarrierOutputCap (at most) and RAGNAROK_CarrierOutputFloor (at least) have a snapshot column and one column per group, in MW, blank = no limit; a column is named by a carrier (gas) or by column=value (fuel=coal&region=north, carrier=ccgt|ocgt). Stochastic scenarios are not a sheet: set_run_settings, stochasticConfig. Whole columns: edit_columns; all rows: clear_sheet; many cells by a condition: forge_query. Guarded when autonomy=manual.",
+    description="Edit a sheet in the working session, static or time-series. ops is a list applied in order: {op:'set',row,column,value}, {op:'addRow',values,index?}, {op:'deleteRows',rows:[...]}. row and index count from 0, as in get_sheet_page (offset + place in the page); 'set' on a row that does not exist does nothing. A sheet that does not exist is created by the first edit. Limits on the hourly output of a group of generators have no tool of their own: the sheets RAGNAROK_CarrierOutputCap (at most) and RAGNAROK_CarrierOutputFloor (at least) have a snapshot column and one column per group, in MW, blank = no limit; a column is named by a carrier (gas) or by column=value (fuel=coal&region=north, carrier=ccgt|ocgt). Limits on energy, CO2 or storage discharge over a month, a year or any range: RAGNAROK_PeriodBudgets, a row per limit {name, measure: energy | emissions | dispatch (MWh a storage unit discharges), carrier, generator, storage_unit, period: YYYY-MM or YYYY, or start and end, sense: <= | >= | ==, value, investment_period}. tool_catalogue(area='sheets') lists every RAGNAROK_ sheet with the tools for it. Stochastic scenarios are not a sheet: set_run_settings, stochasticConfig. Whole columns: edit_columns; all rows: clear_sheet; many cells by a condition: forge_query. Guarded when autonomy=manual.",
 )
 async def edit_sheet(
     name: str, ops: list[dict[str, Any]], confirm: bool = False
@@ -247,7 +277,7 @@ async def add_load(
 
 @mcp.tool(
     annotations=_BUILD_ANN,
-    description="Add an AC transmission line between two buses (bus0, bus1). s_nom = rating (MVA); set s_nom_extendable=true to size it. extra passes r/x/length etc.",
+    description="Add an AC transmission line between two buses (bus0, bus1). s_nom = rating (MVA); set s_nom_extendable=true to size it. State x and r (ohm), or a standard type: extra={'type': name from list_standard_types} with length (km). A run refuses a line without either. extra passes any other column.",
 )
 async def add_line(
     name: str,

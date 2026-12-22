@@ -103,3 +103,33 @@ def test_run_option_key_is_validated_and_normalised(wired: RagnarokClient) -> No
             await tp.check_piecewise_options([{"component": "Generator", "attribute": "bogus"}])
 
     run(go())
+
+
+def test_quadratic_fit_matches_the_line_it_came_from() -> None:
+    """MC = 20 + 0.1 p gives c1 = 20 and c2 = 0.05; a falling cost gives its mean and no quadratic part."""
+    from backend.app.model.piecewise.quadratic import fit_quadratic_cost
+
+    fitted = fit_quadratic_cost([(0.0, 20.0), (50.0, 25.0), (100.0, 30.0)])
+    assert fitted["marginal_cost"] == pytest.approx(20.0, rel=1e-12)
+    assert fitted["marginal_cost_quadratic"] == pytest.approx(0.05, rel=1e-12)
+    assert fitted["r2"] == pytest.approx(1.0) and fitted["warning"] is None
+    falling = fit_quadratic_cost([(0.0, 30.0), (100.0, 20.0)])
+    assert falling["marginal_cost"] == 25.0 and falling["marginal_cost_quadratic"] == 0.0 and "convex" in falling["warning"]
+
+
+def test_set_piecewise_curve_can_write_a_quadratic_cost(wired: RagnarokClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def go() -> None:
+        await wired.save_model({"buses": [{"name": "b"}], "generators": [{"name": "g1", "bus": "b", "marginal_cost": 1.0}, {"name": "g2", "bus": "b"}]}, "m")
+        points = [{"x": 0, "y": 20}, {"x": 100, "y": 30}]
+        monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
+        preview = await tp.set_piecewise_curve("Generator", "g1", "marginal_cost", points, fit="quadratic")
+        assert preview["status"] == "preview"
+        assert (await wired.get_sheet_page("generators"))["rows"][0]["marginal_cost"] == 1.0
+        done = await tp.set_piecewise_curve("Generator", "g1", "marginal_cost", points, fit="quadratic", confirm=True)
+        assert done["status"] == "set"
+        rows = (await wired.get_sheet_page("generators"))["rows"]
+        assert rows[0]["marginal_cost"] == pytest.approx(20.0) and rows[0]["marginal_cost_quadratic"] == pytest.approx(0.05)
+        assert rows[1].get("marginal_cost_quadratic") in (None, "")
+        assert "error" in await tp.set_piecewise_curve("Generator", "g1", "marginal_cost", points, fit="cubic", confirm=True)
+
+    run(go())

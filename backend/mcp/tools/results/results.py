@@ -10,7 +10,7 @@ and these tools return the same numbers. All read-only:
 * ``get_kpis``           - the KPI strip of a run (cost, dispatch, prices, peak, load factor, renewables).
 * ``get_asset_details``  - per-asset summaries, and series for named assets.
 * ``get_statistics``     - one ``n.statistics`` metric of a stored run.
-* ``compare_run_statistics`` - native ``n.statistics`` metrics for 2-5 stored runs, evaluated
+* ``compare_run_statistics`` - native ``n.statistics`` metrics for two or more stored runs, evaluated
   in one ``pypsa.NetworkCollection`` (``GET /api/results/compare?topics=statistics``).
 * ``get_metric_options`` - chart-ready metrics (rows + series + colours) of one per-asset
   focus of a stored run (``GET /api/runs/{name}/metrics``).
@@ -44,7 +44,7 @@ from ...server import _RO, get_client, mcp
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Compare scenarios: side-by-side comparison (base vs alternative) of 2-5 stored runs - the Analytics -> Comparison matrix as data. "
+        "Compare scenarios: side-by-side comparison (base vs alternative) of two or more stored runs - the Analytics -> Comparison matrix as data. "
         "'topics' picks columns of detail: kpi (summary KPIs with the generator/storage capacity split), "
         "generation-mix, installed-capacity (solved p_nom_opt by carrier), cost, emissions, capacity "
         "(expansion installed vs optimised), generation-time (carrier dispatch series, strided to <=600 points). "
@@ -119,7 +119,7 @@ async def get_statistics(
 @mcp.tool(
     annotations=_RO,
     description=(
-        "PyPSA-native statistics side by side for 2-5 stored runs, evaluated in ONE pypsa.NetworkCollection "
+        "PyPSA-native statistics side by side for two or more stored runs, evaluated in ONE pypsa.NetworkCollection "
         "(n.statistics with PyPSA's own definitions, no hand-rolled maths). 'metrics' picks from "
         "optimal_capacity (MW), installed_capacity (MW), supply (MWh), withdrawal (MWh), curtailment (MWh; "
         "PyPSA's max(p_max_pu*p_nom_opt - p, 0), so a dispatchable unit running below nameplate shows headroom), "
@@ -134,9 +134,11 @@ async def compare_run_statistics(
     metrics: list[str] | None = None,
     groupby: str = "carrier",
 ) -> Any:
-    return await get_client()._get(
+    client = get_client()
+    return await client._get(
         "/api/results/compare",
         {
+            "session_id": client.session_id,
             "runs": ",".join(run_names),
             "topics": "statistics",
             "metrics": ",".join(metrics) if metrics else None,
@@ -354,7 +356,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "price-formation", "title": "Price vs residual demand and the price-setting carrier", "optionKey": None, "resultKeys": ("priceFormation",), "hook": "price-formation",
      "enable": "Computed on every LP solve (null on a non-LP run)."},
     {"id": "merchant", "title": "Merchant revenue of one owner's fleet", "optionKey": "merchantConfig", "resultKeys": ("merchant",), "hook": "merchant",
-     "enable": "options.merchantConfig={enabled: true, owner, priceSource: lmp | flat | series, flatPrice}."},
+     "enable": "options.merchantConfig={enabled: true, owner, priceSource: lmp | series, priceSeries, flatPrice (with series: the price where the series has none)}."},
     {"id": "bid-strategy", "title": "Bid strategy: a fixed mark-up over marginal cost", "optionKey": "bidStrategyConfig", "resultKeys": ("bidStrategy",), "hook": "bid-strategy",
      "enable": "options.bidStrategyConfig={enabled: true, mode: 'fixed', owner, markupType, markup}."},
     {"id": "optimal-bid", "title": "Optimal bid: best mark-up of one owner against the market", "optionKey": "bidStrategyConfig", "resultKeys": ("optimalBid",), "hook": "optimal-bid",

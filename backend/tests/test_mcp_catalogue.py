@@ -290,3 +290,38 @@ def test_run_settings_named_in_descriptions_can_be_set() -> None:
         for name in re.findall(r"set_run_settings\(\{(\w+):", t.description or "") if name not in run_settings.BY_KEY
     ]
     assert not wrong
+
+
+#: Sheets that hold no input: written by the app itself or into an exported file.
+_NOT_AN_INPUT = {
+    "RAGNAROK_AppState": "every setting of the screen; get_app_state and set_app_state",
+    "RAGNAROK_Schema": "the version of the format, written by the app",
+    "RAGNAROK_SheetNames": "names Excel cannot hold, written on export",
+    "RAGNAROK_Provenance": "source of imported data, get_import_provenance",
+    "RAGNAROK_Bundle": "contents of an exported run",
+    "RAGNAROK_Constraints": "report sheet of an exported run",
+    "RAGNAROK_PluginAnalytics": "report sheet of an exported run",
+    "RAGNAROK_PluginConfigs": "report sheet of an exported run",
+    "RAGNAROK_ResultMeta": "report sheet of an exported run",
+    "RAGNAROK_RunHistory": "report sheet of an exported run",
+    "RAGNAROK_RunState": "report sheet of an exported run",
+    "RAGNAROK_Settings": "report sheet of an exported run",
+    "RAGNAROK_Summary": "report sheet of an exported run",
+    "RAGNAROK_Sampling": "note on how sample_workbook made a small model",
+}
+
+
+def test_every_ragnarok_sheet_names_the_tools_for_it() -> None:
+    """A new ``RAGNAROK_`` sheet in the backend or in docs/project-file.md needs a line in ``catalogue.SHEETS`` or a reason here."""
+    from backend.mcp.catalogue import SHEETS, render_sheets
+
+    root = Path(__file__).resolve().parents[2]
+    files = [f for folder in ("app", "pypsa") for f in (root / "backend" / folder).rglob("*.py")]
+    text = "\n".join(f.read_text(encoding="utf-8") for f in [*files, root / "docs" / "project-file.md"])
+    used = set(re.findall(r"RAGNAROK_(?:[A-Z][A-Za-z]*[a-z][A-Za-z]*|PLANTS|P2X)\b", text))
+    assert len(used) > 40
+    assert not used - set(SHEETS) - set(_NOT_AN_INPUT), "sheets no tool is named for"
+    assert not (set(SHEETS) | set(_NOT_AN_INPUT)) - used, "sheets that no longer exist"
+    tools = {t.name for t in mcp._tool_manager.list_tools()}
+    assert not [(s, t) for s, (_what, names) in SHEETS.items() for t in names if t not in tools]
+    assert all(s in render_sheets() for s in SHEETS)

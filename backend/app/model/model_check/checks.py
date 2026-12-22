@@ -259,6 +259,13 @@ def _check_references(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     ) for m in carriers)
 
 
+def _check_values(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
+    """Values that are very likely wrong: sign, unit, size, sense, and a type that does not exist."""
+    from .values import value_problems
+
+    out.extend(_finding(WARN, code, message, fix) for code, message, fix in value_problems(model))
+
+
 def _check_structure(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     buses = {str(b.get("name", "")) for b in _rows(model, "buses")}
     attached: set[str] = set()
@@ -363,6 +370,7 @@ def check_model(
     _check_flex_demand(model, findings)
     _check_placeholder_bounds(model, findings)
     _check_references(model, findings)
+    _check_values(model, findings)
     _check_structure(model, findings)
     warnings = [f for f in findings if f["level"] == WARN]
     return {

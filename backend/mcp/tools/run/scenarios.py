@@ -43,7 +43,7 @@ def _carbon_row(profile: dict[str, Any]) -> dict[str, Any]:
 
 @mcp.tool(
     annotations=_RO,
-    description="List the model's saved scenario presets (id, label, window, carbon price, enabled study modes, constraint count, model overrides), its carbon-schedule library with the prices per year (set_carbon_schedule edits it), and the status of its custom-constraint DSL sheet. Pass an id to submit_scenario / submit_scenarios to run one. 'unreadable' lists scenario rows the browser would silently drop, with the reason.",
+    description="List the model's saved scenario presets (id, label, window, carbon price, enabled study modes, constraint count, model overrides), its carbon-schedule library with the prices per year (set_carbon_schedule edits it), and its custom-constraint DSL sheet (text and lines that do not parse; set_custom_dsl changes it). Pass an id to submit_scenario / submit_scenarios to run one. 'unreadable' lists scenario rows the browser would silently drop, with the reason.",
 )
 async def list_scenarios() -> Any:
     client = get_client()
@@ -55,6 +55,7 @@ async def list_scenarios() -> Any:
         "carbonSchedules": [_carbon_row(p) for p in library.get("schedules", [])],
         "dsl": {
             "sheet": dsl.get("sheet"),
+            "text": dsl.get("text", ""),
             "lineCount": len(dsl.get("lines", [])),
             "errors": dsl.get("errors", []),
             "generatorCarriers": dsl.get("generatorCarriers", []),

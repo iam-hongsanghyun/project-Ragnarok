@@ -7,7 +7,7 @@ Everything is derived from :mod:`backend.mcp.catalogue` and the live tool list, 
 
 from __future__ import annotations
 
-from ..catalogue import AREAS, declare_areas, render_catalogue
+from ..catalogue import AREAS, declare_areas, render_catalogue, render_sheets
 from ..server import _RO, mcp
 
 
@@ -18,12 +18,14 @@ from ..server import _RO, mcp
         f"({', '.join(AREAS)}) with purpose, tool count and entry-point tools. With area: that area's tools, one line each "
         "(read-only vs writes / needs confirm=true) plus ready-made recipes of ordered calls, e.g. add a CCGT or "
         "battery and solve, hydrogen cost, fuel price series, ramp rates and time step, carbon price, adequacy study, "
-        "clustering, import a country."
+        "clustering, import a country. area='sheets': every RAGNAROK_ sheet of the workbook, what it holds and the tools that read and write it."
     ),
 )
 async def tool_catalogue(area: str | None = None) -> str:
     """``area``: one of the area ids above, or omit for the overview."""
     tools = mcp._tool_manager.list_tools()
+    if area == "sheets":
+        return render_sheets()
     try:
         return render_catalogue(tools, area)
     except ValueError as exc:  # unknown area: a sentence the model can act on

@@ -231,12 +231,14 @@ def _load_module(plugin_id: str, plugin_py: Path) -> ModuleType:
     return module
 
 
-def _load_one(directory: Path) -> BackendPlugin | None:
-    """Load a single plugin directory, or return None (logged) on any failure."""
+def _load_one(directory: Path, problems: list[str] | None = None) -> BackendPlugin | None:
+    """Load a single plugin directory, or return None (logged) on any failure; the reason is added to ``problems``."""
+    problems = [] if problems is None else problems
     manifest_path = directory / "manifest.json"
     plugin_py = directory / "plugin.py"
     if not manifest_path.is_file() or not plugin_py.is_file():
         logger.debug("Skip %s: missing manifest.json or plugin.py", directory.name)
+        problems.append("manifest.json or plugin.py is missing")
         return None
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -260,10 +262,12 @@ def _load_one(directory: Path) -> BackendPlugin | None:
             logger.warning(
                 "Skip backend plugin %s: no transform/contribute/analyze/result_mapper hook", plugin.id
             )
+            problems.append("plugin.py has none of transform, contribute, analyze, result_mapper")
             return None
         logger.info("Loaded backend plugin %s v%s", plugin.id, plugin.version)
         return plugin
-    except Exception:  # noqa: BLE001 — isolation: one bad plugin must not break discovery
+    except Exception as exc:  # noqa: BLE001 — isolation: one bad plugin must not break discovery
+        problems.append(f"{type(exc).__name__}: {exc}")
         logger.exception("Failed to load backend plugin from %s", directory)
         return None
 

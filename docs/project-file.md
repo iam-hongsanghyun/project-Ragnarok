@@ -278,8 +278,9 @@ there too, as the screen's scenario batch does.
 | Column | Meaning |
 |---|---|
 | `name` | Label (optional) |
-| `measure` | `energy` (MWh of generator output, default) or `emissions` (tCO2: carrier `co2_emissions` / efficiency) |
+| `measure` | `energy` (MWh of generator output, default) `emissions` (tCO2: carrier `co2_emissions` / efficiency) or `dispatch` (MWh a storage unit discharges) |
 | `carrier` / `generator` | Carrier(s) or generator name(s), comma separated; blank `carrier` = every generator (emissions only) |
+| `storage_unit` | With `dispatch`: the storage unit(s) |
 | `period` | `YYYY-MM` (a month) or `YYYY` (a year); or leave blank and use `start` (inclusive) / `end` (exclusive) |
 | `sense` | `<=` (default), `>=`, `==` |
 | `value` | The period total |

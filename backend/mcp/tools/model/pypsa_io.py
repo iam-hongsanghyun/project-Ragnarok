@@ -104,22 +104,18 @@ async def import_pypsa_native(
         "Network.export_to_excel) or a zip of a PyPSA CSV folder (kind='csv', export_to_csv_folder). "
         "export_standard_types=true also writes the line/transformer type catalogues so the file is self-contained. "
         "For netCDF/HDF5 use export_model (options exportStandardTypes, netcdfCompression, netcdfFloat32). "
-        "Does not change the model."
+        "Costs are written as the workbook holds them; the run settings (window, carbon price, constraints) are not part of a PyPSA file. Does not change the model."
     ),
 )
 async def export_pypsa_native(
     kind: str = "excel",
     dest: str | None = None,
     export_standard_types: bool = False,
-    discount_rate: float | None = None,
 ) -> Any:
     ep = {"excel": "pypsa-excel", "xlsx": "pypsa-excel", "csv": "pypsa-csv", "zip": "pypsa-csv"}.get(kind.lower())
     if ep is None:
         return {"error": "kind must be excel | csv."}
-    scenario = {"discountRate": discount_rate} if discount_rate is not None else None
-    data, suggested = await get_client().export_pypsa_native(
-        ep, scenario=scenario, options={"exportStandardTypes": export_standard_types}
-    )
+    data, suggested = await get_client().export_pypsa_native(ep, options={"exportStandardTypes": export_standard_types})
     out = _resolve_out(dest, suggested or ("ragnarok_pypsa_network.xlsx" if ep == "pypsa-excel" else "ragnarok_pypsa_csv.zip"))
     out.write_bytes(data)
     return {"status": "exported", "path": str(out), "bytes": len(data), "kind": kind}

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ....pypsa.network.piecewise import (
@@ -21,6 +21,7 @@ from ....pypsa.network.piecewise import (
     rows_to_frame,
 )
 from ...run.options.reference import RunOption, register_options
+from .quadratic import fit_quadratic_cost
 
 router = APIRouter(prefix="/api/piecewise", tags=["piecewise"])
 
@@ -116,3 +117,16 @@ def check_options(body: dict[str, Any]) -> dict[str, Any]:
     """Validate ``{"piecewiseOptions": [...]}`` and return the normalised list."""
     parsed = parse_piecewise_options(body.get("piecewiseOptions"))
     return {"piecewiseOptions": [{**o, "name": list(o["name"])} for o in parsed]}
+
+
+class QuadraticFitBody(BaseModel):
+    points: list[tuple[float, float]]
+
+
+@router.post("/quadratic-fit")
+def quadratic_fit(body: QuadraticFitBody) -> dict[str, Any]:
+    """``marginal_cost`` and ``marginal_cost_quadratic`` closest to points of (output in MW, marginal cost)."""
+    try:
+        return fit_quadratic_cost(body.points)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -627,17 +627,16 @@ def test_export_model_formats(monkeypatch, tmp_path) -> None:
     out = asyncio.run(project_file_tools.export_model(format="nc", dest=str(dest)))
     assert out["status"] == "exported" and out["format"] == "netcdf"
     assert dest.exists()
-    # netCDF/HDF5 go through build_network, which 400s without a discountRate —
-    # the tool must always send a scenario carrying one.
+    # netCDF/HDF5 hold the workbook's own costs: no scenario goes into them.
     call = next(c for c in fake.calls if c[0] == "export_model_file")
     assert call[1] == "netcdf"
-    assert call[3] == {"discountRate": 0.06}, "no rate given → the project's"
+    assert not call[3]
     out2 = asyncio.run(
-        project_file_tools.export_model(format="hdf5", dest=str(tmp_path / "n.h5"), discount_rate=0.07, carbon_price=50)
+        project_file_tools.export_model(format="project", dest=str(tmp_path / "p.xlsx"), carbon_price=50)
     )
-    assert out2["format"] == "hdf5"
+    assert out2["format"] == "project"
     call2 = [c for c in fake.calls if c[0] == "export_model_file"][-1]
-    assert call2[3] == {"discountRate": 0.07, "carbonPrice": 50}
+    assert call2[3]["discountRate"] == 0.06 and call2[3]["carbonPrice"] == 50, "no rate given → the project's"
     assert "error" in asyncio.run(project_file_tools.export_model(format="bogus", dest=str(tmp_path / "y")))
 
 

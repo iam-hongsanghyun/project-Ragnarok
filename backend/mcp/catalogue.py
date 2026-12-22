@@ -771,6 +771,60 @@ _INSTRUCTION_RECIPES: tuple[tuple[str, int], ...] = (
 TOOL_AREA: dict[str, str] = {}
 
 
+#: Every sheet of the project workbook that is Ragnarok's own: what it holds, and the tools that read or write it. A sheet with
+#: ``edit_sheet`` alone has no tool of its own; its columns are in docs/project-file.md. A test keeps the list complete.
+SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "RAGNAROK_RunSettings": ("how the project runs, a row per setting", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_Scenarios": ("saved scenarios", ("list_scenarios", "save_scenario", "delete_scenario")),
+    "RAGNAROK_CustomDSL": ("custom constraints as text", ("list_scenarios", "set_custom_dsl")),
+    "RAGNAROK_CarbonSchedules": ("carbon price schedules by year", ("list_scenarios", "set_carbon_schedule", "delete_carbon_schedule")),
+    "RAGNAROK_PeriodBudgets": ("energy, CO2 or discharge limits over a month, a year or a range", ("get_sheet_page", "edit_sheet")),
+    "RAGNAROK_AnnualBudgets": ("yearly budgets of generators and global constraints", ("get_annual_budgets", "set_annual_budget")),
+    "RAGNAROK_CarrierOutputCap": ("highest hourly output of a group of generators (MW)", ("get_sheet_page", "edit_sheet")),
+    "RAGNAROK_CarrierOutputFloor": ("lowest hourly output of a group of generators (MW)", ("get_sheet_page", "edit_sheet")),
+    "RAGNAROK_Pollutants": ("air pollutants: price and yearly limit", ("get_pollutants", "set_pollutants")),
+    "RAGNAROK_EmissionFactors": ("emission of each pollutant per MWh of fuel or electricity", ("get_pollutants", "set_pollutants")),
+    "RAGNAROK_Abatement": ("cleaning equipment: removal, cost, loss", ("get_pollutants", "set_pollutants")),
+    "RAGNAROK_FuelPrices": ("fuel price series", ("get_fuel_inputs", "set_fuel_price")),
+    "RAGNAROK_FuelPriceScenarios": ("fuel price scenarios", ("get_fuel_inputs", "set_fuel_price_scenario")),
+    "RAGNAROK_VariableOM": ("variable O&M per generator or carrier", ("get_fuel_inputs", "set_vom")),
+    "RAGNAROK_FuelContracts": ("fuel contracts: price, quantity, take-or-pay", ("get_fuel_contracts", "set_fuel_contracts")),
+    "RAGNAROK_FlexDemand": ("flexible demand: reduce, shift, move between sites", ("list_flex_demand", "set_flex_demand", "remove_flex_demand")),
+    "RAGNAROK_FlexDemandMin": ("lowest power of a flexible demand by hour (MW)", ("get_sheet_page", "edit_sheet", "list_flex_demand")),
+    "RAGNAROK_FlexDemandMax": ("highest power of a flexible demand by hour (MW)", ("get_sheet_page", "edit_sheet", "list_flex_demand")),
+    "RAGNAROK_ForecastLoad": ("day-ahead forecast of load (MW)", ("get_sheet_page", "edit_sheet", "set_run_settings")),
+    "RAGNAROK_ForecastAvailability": ("day-ahead forecast of wind and solar (share of capacity)", ("get_sheet_page", "edit_sheet", "set_run_settings")),
+    "RAGNAROK_AuctionOffers": ("auction: hourly offers", ("get_auction_inputs", "set_auction_inputs")),
+    "RAGNAROK_AuctionBlocks": ("auction: block offers", ("get_auction_inputs", "set_auction_inputs")),
+    "RAGNAROK_AuctionLimits": ("auction: limits between zones", ("get_auction_inputs", "set_auction_inputs")),
+    "RAGNAROK_AuctionReserves": ("auction: reserve offers", ("get_auction_inputs", "set_auction_inputs")),
+    "RAGNAROK_MarketRules": ("rules of the market the mago engine runs", ("ensure_market", "edit_sheet")),
+    "RAGNAROK_MarketParameters": ("prices and tolerances of that market", ("ensure_market", "edit_sheet")),
+    "RAGNAROK_InflowScenarios": ("inflows the medium-term stage is solved for", ("get_inflow_scenarios", "set_inflow_scenarios")),
+    "RAGNAROK_InflowSeries": ("inflow series of those scenarios", ("get_sheet_page", "edit_sheet", "get_inflow_scenarios")),
+    "RAGNAROK_ChainPaths": ("plans a rolling run follows", ("get_chain_paths", "set_chain_path", "apply_chain_paths", "delete_chain_path")),
+    "RAGNAROK_MaintenanceSchedule": ("planned outages on fixed dates", ("get_maintenance_plan", "set_maintenance_schedule", "place_maintenance")),
+    "RAGNAROK_MaintenanceRules": ("limits for placing maintenance", ("get_maintenance_plan", "set_maintenance_schedule")),
+    "RAGNAROK_OutageSamples": ("forced outages a chain draws; written into the run, not the project", ("get_run_model_sheet", "get_chain_run")),
+    "RAGNAROK_TimeUnits": ("time units of ramp limits and up / down times", ("get_time_units", "set_time_units")),
+    "RAGNAROK_Composites": ("plants placed as one unit", ("list_plants", "place_composite", "edit_plant", "remove_plant")),
+    "RAGNAROK_CompositeTemplates": ("saved plant templates", ("list_composite_templates", "save_composite_template", "delete_composite_template")),
+    "RAGNAROK_PLANTS": ("plants of older projects, read as composites", ("list_plants", "edit_plant")),
+    "RAGNAROK_StartCosts": ("warm and cold start costs of a plant", ("add_plant", "edit_plant")),
+    "RAGNAROK_P2X": ("power-to-X chains and the RFNBO rule", ("build_p2x_chain", "get_p2x_results", "set_rfnbo_config")),
+    "RAGNAROK_Pathway": ("pathway set-up of a stored run", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_PathwayPeriods": ("its investment periods", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_Rolling": ("rolling set-up of a stored run", ("get_run_settings", "set_run_settings")),
+}
+
+
+def render_sheets() -> str:
+    """Ragnarok's own workbook sheets, one line each with their tools (``tool_catalogue(area='sheets')``)."""
+    lines = ["Sheets of the project workbook that are Ragnarok's own (columns: describe_project_file). A PyPSA component has its sheet by name (list_components)."]
+    lines += [f"- {name}: {what} -> {', '.join(tools)}" for name, (what, tools) in SHEETS.items()]
+    return "\n".join(lines)
+
+
 def declare_areas(mapping: dict[str, str]) -> None:
     """Register ``{tool_name: area_id}``; called by each tool module next to its tools."""
     for tool, area in mapping.items():

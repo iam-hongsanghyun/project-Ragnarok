@@ -38,6 +38,9 @@ class Recorder:
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
+    async def get_run_settings(self) -> dict:
+        return {"settings": [{"setting": "discountRate", "value": 0.06, "default": 0.05}]}
+
     async def forge_snap(self, **body: Any) -> dict:
         self.calls.append(("snap", body))
         return {"rows": [{"name": "g"}], "assigned": 1, "outside": [], "noCoords": 0, "anchors": ["bus"]}
@@ -91,6 +94,7 @@ def test_write_tools_preview_without_confirm_then_apply(monkeypatch) -> None:
 def test_auto_autonomy_applies_immediately(monkeypatch) -> None:
     rec = _install(monkeypatch, "auto")
     asyncio.run(forge_tools.add_conversion("ccgt"))
+    assert next(b for n, b in rec.calls if n == "conversion")["discountRate"] == 0.06, "no rate given → the project's"
     assert rec.calls[-1][1]["apply"] is True
 
 

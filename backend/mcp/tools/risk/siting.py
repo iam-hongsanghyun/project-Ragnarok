@@ -17,7 +17,7 @@ from ...server import _needs_confirm, _preview, get_client, mcp
     description=(
         "Siting scan: sample candidate solar/wind sites in a bbox [minLon, minLat, maxLon, maxLat], fetch their weather "
         "(open-meteo | pvgis | nasa-power, keyless) and build extendable candidate generators + grid-connection links "
-        "to the nearest existing buses (capital_cost_per_mw / connection_cost_per_mw_km are OVERNIGHT prices, written as PyPSA's "
+        "to the nearest existing buses (capital_cost_per_mw {technology: price} / connection_cost_per_mw_km are OVERNIGHT prices, a technology that is not stated costs 0, so state every one; they are written as PyPSA's "
         "overnight_cost with lifetime and the discount_rate you pass, e.g. 0.07 - required); the capacity-expansion solve then picks the winners. Buses and target snapshots "
         "default to the working model's, so CF series land on its window. apply=false (default) only returns the "
         "candidates; apply=true merges them into the model like the GUI's 'Add candidates to model' (needs confirm=true). "

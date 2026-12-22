@@ -57,6 +57,19 @@ def _targets(name: str | None, names: list[str] | None) -> list[str]:
     return list(dict.fromkeys([*([name] if name else []), *(names or [])]))
 
 
+async def _set_quadratic(sheet: str, targets: list[str], pts: list[tuple[float, float]], confirm: bool) -> dict[str, Any]:
+    """Set the quadratic cost closest to ``pts`` (output in MW, marginal cost) on the named rows of ``sheet``."""
+    client = get_client()
+    fitted = await client._post("/api/piecewise/quadratic-fit", {"points": pts})
+    costs = {k: fitted[k] for k in ("marginal_cost", "marginal_cost_quadratic")}
+    adjustments = [{"sheet": sheet, "attribute": attr, "action": "set", "amount": value, "filters": [{"column": "name", "value": target}]}
+                   for target in targets for attr, value in costs.items()]
+    gated = _needs_confirm(cheap=True) and not confirm
+    done = await client.forge_adjust({"adjustments": adjustments, "baseline": {}, "apply": not gated})
+    data = {"sheet": sheet, "names": targets, **fitted, "cellsChanged": done.get("changed")}
+    return _preview(f"Set a quadratic cost on {', '.join(targets)}.", data) if gated else {"status": "set", **data}
+
+
 def _to_points(breakpoints: list[Any]) -> list[tuple[float, float]]:
     pts: list[tuple[float, float]] = []
     for bp in breakpoints:
@@ -145,6 +158,8 @@ async def get_piecewise_curve(
         "[[x, y], ...] in PyPSA's convention (per-unit x from 0 to 1 for marginal_cost/efficiency). "
         "The curve is validated (>=2 strictly increasing x, numeric) before it is written and reported as "
         "convex (LP) / linear (LP) / nonconvex (MIP). It replaces the scalar cost of that component. "
+        "fit='quadratic' writes no curve: it fits the closest quadratic cost to breakpoints of (output in MW, marginal cost) and sets marginal_cost and "
+        "marginal_cost_quadratic (a QP, also for extendable units). "
         "Gates like other cheap edits - re-call with confirm=true. " + _COST_NOTE
     ),
 )
@@ -155,8 +170,13 @@ async def set_piecewise_curve(
     breakpoints: list[Any] | None = None,
     confirm: bool = False,
     names: list[str] | None = None,
+    fit: str | None = None,
 ) -> Any:
     targets = _targets(name, names)
+    if fit is not None:
+        if fit != "quadratic" or attribute not in ("", "marginal_cost"):
+            return {"error": "fit takes 'quadratic', for the attribute marginal_cost."}
+        attribute = "marginal_cost"
     if not targets or not attribute or not breakpoints:
         return {"error": "give name (or names), attribute and breakpoints."}
     spec, err = await _resolve(component, attribute)
@@ -166,6 +186,8 @@ async def set_piecewise_curve(
         pts = _to_points(breakpoints)
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         return {"error": f"breakpoints must be [{{x, y}}, ...] or [[x, y], ...]: {exc}"}
+    if fit is not None:
+        return await _set_quadratic(spec["list_name"], targets, pts, confirm)
     curves = {
         target: [{"name": target, "breakpoint": i, spec["x"]: x, attribute: y} for i, (x, y) in enumerate(sorted(pts))]
         for target in targets

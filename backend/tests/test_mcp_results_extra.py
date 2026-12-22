@@ -12,6 +12,8 @@ from backend.mcp.tools.studies import company as company_tools
 
 
 class _Stub:
+    session_id = "s"
+
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
@@ -26,7 +28,7 @@ def test_compare_run_statistics_builds_the_request(monkeypatch) -> None:
     out = asyncio.run(results_tools.compare_run_statistics(["a", "b"], ["supply", "capex"], "bus_carrier"))
     assert out == {"ok": True}
     assert stub.calls == [("/api/results/compare", {
-        "runs": "a,b", "topics": "statistics", "metrics": "supply,capex", "groupby": "bus_carrier"})]
+        "session_id": "s", "runs": "a,b", "topics": "statistics", "metrics": "supply,capex", "groupby": "bus_carrier"})]
     asyncio.run(results_tools.compare_run_statistics(["a", "b"]))
     assert stub.calls[-1][1]["metrics"] is None and stub.calls[-1][1]["groupby"] == "carrier"
 
