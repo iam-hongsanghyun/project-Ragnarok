@@ -725,12 +725,13 @@ describe('water values from inflow scenarios', () => {
     const rows = [{ name: 'dry', source: 'model', probability: 1, factor: 0.5 }, { name: 'own', source: 'series', probability: 3 }];
     mocked.getInflowScenarios.mockResolvedValue(inflow({
       rows, used: [{ name: 'dry', probability: 0.25 }, { name: 'own', probability: 0.75 }], years: [2029, 2030], leftover: ['old'], problem: null,
-      inflow: [{ name: 'R', unit: 'MWh', model: 12000, scenarios: { dry: 6000, own: 12000 } }],
+      inflow: [{ name: 'R', period: 2030, unit: 'MWh', model: 12000, scenarios: { dry: 6000, own: 12000 } }, { name: 'R', period: 2040, unit: 'MWh', model: 9000, scenarios: { dry: 4500 } }],
     }));
     mocked.setInflowScenarios.mockResolvedValue(inflow());
     const root = await show();
     expect(root.textContent).toContain('dry (25 %)');
     expect(root.textContent).toContain('6,000');
+    expect(root.textContent).toContain('R (2040)9,0004,500-');
     calls.length = 0;
     await setValue(field(root, 'Inflow scenarios 1: Factor'), '0.7');
     await click(button(root, 'Save inflow scenarios'));

@@ -12,6 +12,8 @@ import pypsa
 from backend.pypsa.results.dispatch import (
     dispatch_by_carrier,
     electricity_dispatch_by_carrier,
+    electricity_dispatch_by_unit,
+    unit_dispatch_energy,
 )
 
 
@@ -80,3 +82,20 @@ def test_single_carrier_model_is_unchanged() -> None:
     assert set(new) == set(old)
     for carrier in old:
         assert new[carrier].tolist() == old[carrier].tolist()
+
+
+def test_the_dispatch_by_unit_adds_up_to_the_dispatch_by_carrier() -> None:
+    """Lost load, a demand reduction and conversion Links count as units; a fuel supplier on the gas bus does not."""
+    n = _sector_network()
+    n.snapshot_weightings.loc[:, "generators"] = [3.0, 1.0]
+    n.add("Generator", "elec load shedding", bus="elec", carrier="LoadShedding", p_nom=1000)
+    n.add("Generator", "load_shedding_elastic_d", bus="elec", carrier="Demand reduction", p_nom=10)
+    n.add("Link", "wind", bus0="gas", bus1="elec", carrier="", efficiency=0.5, p_nom=200)  # a Link with a generator's name, without a carrier
+    p = n.generators_t.p.assign(**{"elec load shedding": [0.0, 2.0], "load_shedding_elastic_d": [5.0, 0.0]})
+    n.links_t.p0 = n.links_t.p0.assign(wind=[8.0, 0.0])
+    by_carrier = electricity_dispatch_by_carrier(n, p)
+    units, carriers = electricity_dispatch_by_unit(n, p)
+    rows = {r["name"]: r["value"] for r in unit_dispatch_energy(n, units, carriers)}
+    assert rows == {"ccgt": 240.0, "wind": 160.0, "load_shedding_elastic_d": 15.0, "wind (Link)": 12.0, "elec load shedding": 2.0}
+    assert sum(rows.values()) == sum((s * n.snapshot_weightings["generators"]).sum() for s in by_carrier.values())
+    assert carriers["elec load shedding"] == "LoadShedding" and carriers["ccgt"] == "CCGT"

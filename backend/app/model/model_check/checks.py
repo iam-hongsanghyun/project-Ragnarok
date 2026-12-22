@@ -23,6 +23,7 @@ Two halves:
   - ``lifetime`` left at inf on an overnight_cost asset: PyPSA's annuity is then only r
   - a bus with nothing attached, or a model with no load at all
   - a row that names a bus or a carrier the model does not have
+  - the same name on two rows of a sheet
   - load shedding present: feasibility bought by not serving load
 
 Findings are *observations*, not errors. Several are legitimate on purpose —
@@ -34,9 +35,10 @@ from __future__ import annotations
 from backend.pypsa.utils.shedding import is_shedding
 
 import math
+from collections import Counter
 from typing import Any
 
-from backend.pypsa.network.validators import _norm_snapshot  # same normalisation the run uses
+from backend.pypsa.network.validators import _norm_snapshot, scenario_inflow  # the same reading as the run
 
 #: Severity of a finding. `warn` means "this is very likely not what you meant";
 #: `note` means "true, deliberate sometimes, worth seeing".
@@ -137,6 +139,7 @@ def _check_snapshot_alignment(model: dict[str, Any], out: list[dict[str, Any]]) 
         if not labels:
             continue
         off = labels - axis
+        off -= scenario_inflow(model, sheet, off, axis)
         missing = axis - labels
         if off:
             sample = ", ".join(sorted(off)[:3])
@@ -259,6 +262,22 @@ def _check_references(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     ) for m in carriers)
 
 
+def _check_duplicate_names(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
+    """Names that more than one row of a component sheet has."""
+    from backend.pypsa.pypsa_schema import component_sheets
+
+    for sheet in component_sheets():
+        if sheet in ("snapshots", "network"):
+            continue
+        counts = Counter(str(r.get("name") or "").strip() for r in _rows(model, sheet))
+        twice = [f"'{name}' ({n} rows)" for name, n in counts.items() if name and n > 1]
+        if twice:
+            out.append(_finding(
+                WARN, "duplicate_name", f"{sheet}: the same name on more than one row: {', '.join(twice)}.",
+                "Rename the rows or delete the extra ones: a run refuses the model.",
+            ))
+
+
 def _check_structure(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     buses = {str(b.get("name", "")) for b in _rows(model, "buses")}
     attached: set[str] = set()
@@ -363,6 +382,7 @@ def check_model(
     _check_flex_demand(model, findings)
     _check_placeholder_bounds(model, findings)
     _check_references(model, findings)
+    _check_duplicate_names(model, findings)
     _check_structure(model, findings)
     warnings = [f for f in findings if f["level"] == WARN]
     return {

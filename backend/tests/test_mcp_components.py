@@ -63,3 +63,25 @@ def test_import_matpower_then_maintenance_seasonal_export(client: RagnarokClient
         assert "matpower" in caps["import"]
 
     asyncio.run(go())
+
+
+def test_the_add_tools_refuse_a_name_that_the_sheet_has(client: RagnarokClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def go() -> None:
+        first = {
+            "buses": lambda: workbook_tools.add_bus("n1", v_nom=1),
+            "generators": lambda: workbook_tools.add_generator("n1", "n1"),
+            "loads": lambda: workbook_tools.add_load("n1", "n1"),
+            "lines": lambda: workbook_tools.add_line("n1", "n1", "n1"),
+            "storage_units": lambda: workbook_tools.add_storage("n1", "n1"),
+            "links": lambda: workbook_tools.add_component("Link", "n1", {"bus0": "n1", "bus1": "n1"}),
+        }
+        for sheet, add in first.items():  # one name may be on several sheets, once on each
+            assert "error" not in await add(), sheet
+            again = await add()
+            assert sheet in again["error"] and "'n1'" in again["error"] and "set_component" in again["error"]
+        monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
+        assert "error" in await first["loads"]()  # the preview says so too
+        model = await client.load_full_model()
+        assert {sheet: len(model[sheet]) for sheet in first} == dict.fromkeys(first, 1)
+
+    asyncio.run(go())

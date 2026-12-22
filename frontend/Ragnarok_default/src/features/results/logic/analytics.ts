@@ -41,8 +41,13 @@ export function filterRowsByPeriod<T extends object>(
 
 type GeneratorEnergyEntry = NonNullable<RunResults['generatorEnergy']>[number];
 
+/** Energy of every unit of the dispatch by carrier; a run without that list has its generators only. */
+export function unitEnergy(results: Pick<RunResults, 'dispatchByUnit' | 'generatorEnergy'> | null | undefined) {
+  return results?.dispatchByUnit?.length ? results.dispatchByUnit : results?.generatorEnergy;
+}
+
 /**
- * Pick ONE family of `generatorEnergy` entries. Pathway backends append
+ * Pick ONE family of `generatorEnergy` / `dispatchByUnit` entries. Pathway backends append
  * per-(generator, period) entries next to the whole-horizon ones, so mixing
  * them double counts: with period entries present use only the selected
  * period's; otherwise (single-period runs, older bundles, no matching period)

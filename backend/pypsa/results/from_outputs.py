@@ -41,7 +41,9 @@ from .dispatch import (
     build_storage_soc_series,
     electricity_bus_scope,
     electricity_dispatch_by_carrier,
+    electricity_dispatch_by_unit,
     system_price_series,
+    unit_dispatch_energy,
 )
 from backend.app.modules.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
 from .expansion import build_expansion_results
@@ -192,6 +194,7 @@ def derive_imported_result(
     # ── Intermediates (mirror run_pypsa) ────────────────────────────────────
     generator_dispatch_frame = network.generators_t.p.copy()
     by_carrier = electricity_dispatch_by_carrier(network, generator_dispatch_frame)
+    unit_dispatch, unit_carriers = electricity_dispatch_by_unit(network, generator_dispatch_frame)
     # Resolve static + time-varying load into a dense frame. run_pypsa reads
     # network.loads_t.p_set directly because the solve has already densified it;
     # this path never solved, so a STATIC p_set would leave that frame empty —
@@ -258,7 +261,7 @@ def derive_imported_result(
 
     # ── Series + market analysis (reuse the solve-path helpers) ─────────────
     dispatch_s, gen_dispatch_s = build_dispatch_series(
-        network, by_carrier, load_dispatch, generator_dispatch_frame
+        network, by_carrier, load_dispatch, unit_dispatch
     )
     curtailment_s = build_curtailment_series(network, generator_dispatch_frame)
     price_s, emissions_s = build_price_emissions_series(
@@ -366,6 +369,7 @@ def derive_imported_result(
         "storageSocSeries": storage_soc_s,
         "carrierMix": carrier_mix,
         "generatorEnergy": generator_energy,
+        "dispatchByUnit": unit_dispatch_energy(network, unit_dispatch, unit_carriers),
         "nodalBalance": nodal_balance,
         "lineLoading": line_loading,
         "expansionResults": expansion_results,

@@ -11,7 +11,7 @@ import { carrierColor, hashColor, numberValue, orderByCarrierRows } from 'lib/ut
 import { fetchRunMetrics } from 'features/results/api/resultsDerived';
 import { fetchDerivedSeries } from 'features/results/api/derivedSeries';
 import { useAsync } from 'shared/hooks/useAsync';
-import { filterRowsByPeriod, normalizeSeriesPoint, selectGeneratorEnergy } from 'features/results/logic/analytics';
+import { filterRowsByPeriod, normalizeSeriesPoint, selectGeneratorEnergy, unitEnergy } from 'features/results/logic/analytics';
 
 // ── Public hook ───────────────────────────────────────────────────────────────
 
@@ -89,19 +89,19 @@ export function useMetricOptions(
     : (dispatchFallback.data ?? []);
 
   // For per-unit dispatch, fall back to a synthetic single-row from the compact
-  // generatorEnergy aggregate when both the per-snapshot series and assetDetails
+  // dispatchByUnit aggregate when both the per-snapshot series and assetDetails
   // are absent (analytics-bundle view). buildDonutFromMetric sums across rows and
   // scales by snapshotWeight, so store the rate-equivalent (MWh / weight) here —
-  // generatorEnergy.value is already snapshot-weighted MWh from the backend.
+  // its value is already snapshot-weighted MWh from the backend.
   const snapshotWeightForRows = results?.runMeta?.snapshotWeight || 1;
   const selectedPeriod = results?.pathway?.enabled ? results.pathway.selectedPeriod : null;
   // One family only: whole-horizon entries, or the selected period's entries.
-  const genEnergyFallback = selectGeneratorEnergy(results?.generatorEnergy, selectedPeriod);
+  const genEnergyFallback = selectGeneratorEnergy(unitEnergy(results), selectedPeriod);
   const baseGenDispRows = hasValues(rawGenDisp) ? rawGenDisp : [];
   const sysGenDispRows: TimeSeriesRow[] =
     baseGenDispRows.length > 0 || !genEnergyFallback || genEnergyFallback.length === 0
       ? baseGenDispRows
-      : [genEnergyFallback.filter((ge) => !ge.name.startsWith('load_shedding_')).reduce(
+      : [genEnergyFallback.reduce(
           (row, ge) => { row[ge.name] = ge.value / snapshotWeightForRows; return row; },
           { label: 'Total', timestamp: '' } as TimeSeriesRow,
         )];

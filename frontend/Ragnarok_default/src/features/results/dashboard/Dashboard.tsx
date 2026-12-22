@@ -44,6 +44,13 @@ function effectiveRowHeight(row: Row, containerWidth: number): number {
   return row.height;
 }
 
+/** A row of KPI tiles alone is at least its set height and grows with the tiles: a long label or a narrow window
+ *  puts them on more lines, which a fixed height cuts off. */
+function rowSize(row: Row, kinds: Array<string | undefined>, containerWidth: number): React.CSSProperties {
+  const height = effectiveRowHeight(row, containerWidth);
+  return kinds.length > 0 && kinds.every((k) => k === 'kpi-strip') ? { minHeight: height } : { height };
+}
+
 interface Props {
   layout: DashboardLayout;
   onLayoutChange: (next: DashboardLayout) => void;
@@ -317,7 +324,7 @@ export function Dashboard({ layout, onLayoutChange, editing, renderCard, cardTit
         <div
           key={row.id}
           className="db-row"
-          style={{ height: effectiveRowHeight(row, containerWidth) }}
+          style={rowSize(row, row.cells.map((c) => (c.cardId ? cardById.get(c.cardId)?.kind : undefined)), containerWidth)}
         >
           {row.cells.map((cell, index) => {
             const card = cell.cardId ? cardById.get(cell.cardId) : undefined;

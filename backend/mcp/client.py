@@ -507,6 +507,15 @@ class RagnarokClient:
         wanted = {str(n) for n in names}
         return [i for i, r in enumerate(rows) if str(r.get("name")) in wanted]
 
+    async def has_component(self, sheet: str, name: str) -> bool:
+        """Whether ``sheet`` has a row of this name; False when the sheet does not exist yet."""
+        try:
+            return bool(await self._row_indices(sheet, [name]))
+        except RagnarokAPIError as exc:
+            if exc.status != 404:
+                raise
+            return False
+
     async def set_component(
         self, sheet: str, name: str, attributes: dict[str, Any]
     ) -> Any:

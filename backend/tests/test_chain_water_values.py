@@ -243,6 +243,24 @@ def test_an_update_during_st_solves_the_scenarios_again_from_the_level_st_has() 
 # ── on the screen and in MCP ─────────────────────────────────────────────────
 
 
+def test_each_investment_period_reads_its_own_inflow_of_another_year() -> None:
+    """2030 and 2040 take 2028 from the rows of their own period: 12,000 MWh in the model of 2030, 6,000 in that of 2040, and 1/3 of it in 2028."""
+    model = _lake([{"name": "base"}, {"name": "dry", "source": "year", "year": 2028}])
+    base, rows = model["storage_units-inflow"], []
+    for period, share in ((2030, 1.0), (2040, 0.5)):
+        for year, factor in ((period, 1.0), (2028, 1 / 3)):
+            rows += [{"snapshot": r["snapshot"].replace("2030", str(year), 1), "period": period, "R": r["R"] * share * factor} for r in base]
+    model |= {"storage_units-inflow": rows,
+              "snapshots": [{"snapshot": s.isoformat().replace("2030", str(p), 1), "period": p} for p in (2030, 2040) for s in STAMPS]}
+    options = {"pathwayConfig": {"enabled": True, "periods": [{"period": p, "objectiveWeight": 1, "yearsWeight": 1} for p in (2030, 2040)]}}
+    seen = inflow_scenarios.about(model, options)
+    assert seen["problem"] is None and seen["years"] == [2028]
+    assert [(r["name"], r["period"], round(r["model"]), {k: round(v) for k, v in r["scenarios"].items()}) for r in seen["inflow"]] == [
+        ("R", 2030, 12_000, {"base": 12_000, "dry": 4_000}), ("R", 2040, 6_000, {"base": 6_000, "dry": 2_000})]
+    short = inflow_scenarios.about({**model, "storage_units-inflow": rows[:-1]}, options)
+    assert "investment period 2040" in short["problem"] and [set(r["scenarios"]) for r in short["inflow"]] == [{"base", "dry"}, {"base"}]
+
+
 def test_scenarios_are_written_shown_and_checked(store: Path) -> None:  # noqa: F811
     model_store.save_model("default", _lake())
     url = "/api/chain/inflow-scenarios"

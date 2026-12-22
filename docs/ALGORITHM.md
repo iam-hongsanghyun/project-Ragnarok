@@ -1000,7 +1000,7 @@ as below, then the lowest reserve prices that go with them. With blocks these ca
 $\mu \le \Pi$ where reserve is missing, and there energy costs $\Pi$ more too, because each MWh takes a MW of reserve. Missing reserve is counted, not paid.
 
 *Blocks.* A block may run only because its unit has to produce to hold spinning or downward reserve. What the unit earns with that reserve is credited to the block in the loss
-below (`reserveSurplus`), shared over the output of the unit in the hour.
+below (`reserveSurplus`), shared over the output of the unit in the hour. With `payAsBid` a block is paid its own offer, so both `surplus` and `reserveSurplus` are 0 and no block is at a loss.
 
 **Prices.** $a_b$ and $u_{g,t}$ are yes/no, so the problem above has no prices. They are fixed at their result and the problem is a linear one. Its dual solutions are often
 not unique, so the price is chosen among all of them: all $\lambda$ for which every accepted offer earns at least its price, every rejected offer at most its price, and every connection

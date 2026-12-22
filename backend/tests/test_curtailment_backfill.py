@@ -97,6 +97,14 @@ def test_attach_curtailment_enriches_generator_energy() -> None:
     assert by_name["gas"]["curtailmentMwh"] is None  # static availability → not curtailable
 
 
+def test_attach_dispatch_by_unit() -> None:
+    bundle = _legacy_bundle()
+    light_result = dict(bundle["result"])
+    assert run_store._attach_dispatch_by_unit(light_result, bundle) is True
+    assert {e["name"]: e["value"] for e in light_result["dispatchByUnit"]} == {"wind": 130.0, "gas": 100.0}
+    assert run_store._attach_dispatch_by_unit(light_result, bundle) is False
+
+
 def test_attach_curtailment_is_idempotent() -> None:
     bundle = _legacy_bundle()
     light_result = dict(bundle["result"])

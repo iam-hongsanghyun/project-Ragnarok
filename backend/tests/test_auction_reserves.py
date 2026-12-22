@@ -84,6 +84,8 @@ def test_an_offer_is_in_the_price_next_to_the_margin(pricing: str) -> None:
     asked = 2 * (20 * 5) + 2 * (held[1]["a"] * 5 + held[1]["b"] * 30)
     paid = 2 * 20 * 45 + 2 * 20 * reserve_price(r)[1]
     assert got == pytest.approx(asked if pricing == "payAsBid" else paid)
+    # The reserve result says the same as the settlement, per unit.
+    assert {g["name"]: g["meanReservePriceRevenue"] for g in r["reserve"]["byGenerator"]} == {u["name"]: u["revenue"] for u in r["auction"]["reserves"][0]["units"]}
 
 
 def test_missing_reserve_costs_its_shortfall_price_and_raises_the_energy_price() -> None:

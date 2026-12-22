@@ -496,7 +496,8 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
     if network.components["generators"].has_piecewise("marginal_cost"):
         notes.append("Piecewise cost curves are not read by the auction. State them as steps in the offers.")
     result = _settle(network, config, settings, whole, run, blocks, grid, names, cost, load, weights, schedule, storage_zone, p_nom, notes, steps, reserve)
-    result["reserve"] = auction_reserves.standard_result(network, reserve_cfg or {}, model, reserve, whole, run.reserve, run.reserve_price, run.reserve_missing)
+    result["reserve"] = auction_reserves.standard_result(network, reserve_cfg or {}, model, reserve, whole, run.reserve, run.reserve_price, run.reserve_missing,
+                                                        result["auction"]["reserves"])
     return result
 
 
@@ -649,7 +650,7 @@ def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSet
             } for z, n in enumerate(grid.names)] if T else [],
             "zonePrices": [{**head[t], "values": {n: round(float(run.price[t, z]), 4) for z, n in enumerate(grid.names)}} for t in range(T)] if Z > 1 else [],
             "connections": [_connection(e, f, r, grid, weights, pay_as_bid) for (e, f), r in zip(flows, rents, strict=True)],
-            "blocks": _block_results(a, run, blocks, grid, index, weights, times),
+            "blocks": _block_results(a, run, blocks, grid, index, weights, times, pay_as_bid),
             "reserves": auction_reserves.per_product(a, run.reserve, run.reserve_price, run.reserve_missing, weights, held, names,
                                                      [str(s) for s in network.storage_units.index]),
             "settlement": {
@@ -674,12 +675,14 @@ def _connection(e: engine.Edge, flow: np.ndarray, rent: float, grid: _Grid, weig
 
 
 def _block_results(a: engine.Auction, run: _Run, blocks: list[sheets.PlacedBlock], grid: _Grid, index: dict[str, int], weights: np.ndarray,
-                   times: pd.DatetimeIndex) -> list[dict[str, Any]]:
+                   times: pd.DatetimeIndex, pay_as_bid: bool) -> list[dict[str, Any]]:
+    """What became of each block. ``surplus`` is what it was paid above its offer: 0 with pay as bid, where it gets the offer itself."""
     position = {b.name: i for i, b in enumerate(blocks)}
     family = engine.families([position[b.parent] if b.parent else None for b in blocks])
     zone = [int(a.unit_zone[index[b.row.generator]]) for b in blocks]
     full = np.array([float((weights[b.hours] * b.row.quantity * (run.price[b.hours, z] - b.row.price)).sum()) for b, z in zip(blocks, zone, strict=True)])
-    earned = full * run.block + run.block_reserve
+    from_reserve = np.zeros(len(blocks)) if pay_as_bid else np.asarray(run.block_reserve, dtype=float)
+    earned = from_reserve if pay_as_bid else full * run.block + from_reserve
     group_taken = {b.group for i, b in enumerate(blocks) if b.group and run.block[i] > _EPS}
     out = []
     for i, b in enumerate(blocks):
@@ -700,7 +703,7 @@ def _block_results(a: engine.Auction, run: _Run, blocks: list[sheets.PlacedBlock
             "name": b.name, "generator": row.generator, "zone": grid.names[zone[i]], "from": times[b.hours[0]].isoformat(), "to": times[b.hours[-1]].isoformat(),
             "offerPrice": row.price, "quantityMW": row.quantity, "accepted": round(share, 6), "energyMWh": round(volume * share, 3),
             "averagePrice": round(float((w * run.price[b.hours, zone[i]]).sum() / w.sum()), 4) if w.sum() > 0 else None,
-            "surplus": round(float(earned[i]), 2), "reserveSurplus": round(float(run.block_reserve[i]), 2), "status": status, "parent": b.parent or None, "group": b.group or None,
+            "surplus": round(float(earned[i]), 2), "reserveSurplus": round(float(from_reserve[i]), 2), "status": status, "parent": b.parent or None, "group": b.group or None,
         })
     return out
 

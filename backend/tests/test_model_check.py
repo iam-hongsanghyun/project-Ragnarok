@@ -30,6 +30,16 @@ def _base() -> dict[str, Any]:
     }
 
 
+def test_a_name_on_two_rows_is_reported() -> None:
+    model = _base()
+    assert "duplicate_name" not in _codes(check_model(model))
+    model["generators"].append({**model["generators"][0], "name": "gas1 "})
+    model["storage_units"] = [{"name": "gas1", "bus": "b"}, {"name": ""}, {"name": ""}]  # a name of another sheet and blank names are no fault
+    found = [f for f in check_model(model)["findings"] if f["code"] == "duplicate_name"]
+    assert [f["message"] for f in found] == ["generators: the same name on more than one row: 'gas1' (2 rows)."]
+    assert found[0]["level"] == "warn"
+
+
 def test_back_brief_reports_what_is_there_not_what_was_intended() -> None:
     result = check_model(_base())
     brief = result["backBrief"]

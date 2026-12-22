@@ -41,6 +41,7 @@ EMPTY_OPTIMISE_FIELDS: dict[str, Any] = {
     "nodalPriceSeries": [],
     "carrierMix": [],
     "generatorEnergy": [],
+    "dispatchByUnit": [],
     "costBreakdown": [],
     "expansionResults": [],
     "meritOrder": [],

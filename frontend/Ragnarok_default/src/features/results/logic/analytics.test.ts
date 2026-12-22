@@ -12,7 +12,7 @@
  */
 import { describe, test, it, expect } from '@jest/globals';
 import type { MetricOption } from 'lib/types';
-import { aggregateMetricRows, aggregateValues, buildDonutFromMetric, runSnapshotWeights, selectGeneratorEnergy, statisticsForPeriod, weightAt } from './analytics';
+import { aggregateMetricRows, aggregateValues, buildDonutFromMetric, runSnapshotWeights, selectGeneratorEnergy, unitEnergy, statisticsForPeriod, weightAt } from './analytics';
 
 function mwMetric(reducer: MetricOption['reducer']): MetricOption {
   return {
@@ -79,6 +79,13 @@ describe('period-aware backend aggregates', () => {
     expect(selectGeneratorEnergy(entries, null)?.map((e) => e.value)).toEqual([300]);
     expect(selectGeneratorEnergy(entries, 1999)?.map((e) => e.value)).toEqual([300]);
     expect(selectGeneratorEnergy(entries.slice(0, 1), 2030)?.map((e) => e.value)).toEqual([300]);
+  });
+  it('unitEnergy takes every unit of the dispatch by carrier, and the generators of a run without that list', () => {
+    const generatorEnergy = [{ name: 'g', value: 300 }];
+    const dispatchByUnit = [...generatorEnergy, { name: 'North load shedding', value: 2 }];
+    expect(unitEnergy({ generatorEnergy, dispatchByUnit })).toBe(dispatchByUnit);
+    expect(unitEnergy({ generatorEnergy, dispatchByUnit: [] })).toBe(generatorEnergy);
+    expect(unitEnergy({ generatorEnergy })).toBe(generatorEnergy);
   });
   it('statisticsForPeriod filters pathway rows and passes single-period through', () => {
     const st = { columns: ['a'], periods: [2030, 2040], rows: [

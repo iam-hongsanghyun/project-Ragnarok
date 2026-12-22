@@ -173,9 +173,10 @@ def per_product(a: engine.Auction, accepted: list[np.ndarray], price: np.ndarray
 
 
 def standard_result(network: pypsa.Network, cfg: dict[str, Any], model: dict[str, Any], market: ReserveMarket, a: engine.Auction, accepted: list[np.ndarray],
-                    price: np.ndarray, missing: np.ndarray) -> dict[str, Any] | None:
+                    price: np.ndarray, missing: np.ndarray, settled: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The ``reserve`` block of an optimised run, from the auction: hourly requirement, reserve held, price and shortfall. ``None`` without reserve.
 
+    ``settled`` is the result of :func:`per_product`. What each holder earned comes from there: with pay as bid it is not price times reserve.
     The reserve held is written to the network under the names an optimisation uses (``generators_t.r``, ``r2``, ...)."""
     if not market.products:
         return None
@@ -188,4 +189,9 @@ def standard_result(network: pypsa.Network, cfg: dict[str, Any], model: dict[str
         if mw[:, G:].any():
             network.storage_units_t[p.attr] = pd.DataFrame(mw[:, G:], index=network.snapshots, columns=network.storage_units.index)
         solved.of(p.suffix).state(network, r.required, market.generators[k], price[:, k], missing[:, k])
-    return reserves.extract_reserve_results(network, cfg, solved, model)
+    out = reserves.extract_reserve_results(network, cfg, solved, model)
+    for block, product in zip((out, *out.get("products", [])), settled, strict=False):
+        paid = {u["name"]: u["revenue"] for u in product["units"]}
+        for row in block["byGenerator"]:
+            row["meanReservePriceRevenue"] = paid.get(row["name"], 0.0)
+    return out

@@ -97,7 +97,7 @@ PyPSA's default.
 | `RAGNAROK_AuctionReserves` | Auction: reserve offers. `product` (name in `reserveConfig`), `unit` (generator or storage unit), `price` (currency per MW and hour, 0 or more), `quantity` (MW, blank = all it can hold), `from`, `to` |
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | Day-ahead forecast: MW per load, share of capacity per generator. Used by `dayAheadConfig` |
-| `RAGNAROK_InflowScenarios` | Inflows MT is solved for (chain setting `inflowScenarios`): `name` (without `:`), `probability` (a weight, blank in every row = equal), `source` (`model`, `year`, `series`), `year`, `factor` (blank = 1) |
+| `RAGNAROK_InflowScenarios` | Inflows MT is solved for (chain setting `inflowScenarios`): `name` (without `:`), `probability` (a weight, blank in every row = equal), `source` (`model`, `year`, `series`), `year` (the rows of that year in `storage_units-inflow` may lie outside the time axis), `factor` (blank = 1) |
 | `RAGNAROK_InflowSeries` | Inflow of the scenarios with source `series`: one column `<scenario>:<asset>` per storage unit (MW) or inflow generator of a dam (1000 m3/h) |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_FlexDemand`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax` | Flexible demand resources, one row each, and their power limits by hour in MW ([flexible-demand.md](./flexible-demand.md)) |

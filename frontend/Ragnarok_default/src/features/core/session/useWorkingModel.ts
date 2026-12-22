@@ -138,9 +138,20 @@ export function useWorkingModel({ settings, tab }: { settings: AppSettings; tab:
 
   // Server-side visible actions (model-check fixes, Forge clean-ups) read the SESSION workbook: push the browser's working
   // model first, and pull the session back after the server wrote sheets (reloadSessionModel).
+  // A screen that syncs as it opens (Chain) can be the first one after a reload. Until the boot check is done the model here is the empty default
+  // one, and sending it would empty every sheet of the project: wait, then send what the check adopted.
+  const [bootDone] = useState(() => {
+    let resolve: () => void = () => undefined;
+    const promise = new Promise<void>((done) => { resolve = done; });
+    return { promise, resolve };
+  });
+  useEffect(() => { if (sessionBootChecked) bootDone.resolve(); }, [sessionBootChecked, bootDone]);
   const handleSessionSync = useCallback(
-    async () => { await putStaticModel(prepareModelForBackend(model)); },
-    [model, prepareModelForBackend],
+    async () => {
+      await bootDone.promise;
+      await putStaticModel(prepareModelForBackend(modelRef.current));
+    },
+    [bootDone, prepareModelForBackend],
   );
 
   // Ctrl/Cmd+Z / Ctrl+Y (or Shift+Z) undo-redo for model edits, only on the

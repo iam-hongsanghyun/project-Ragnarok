@@ -53,7 +53,9 @@ from .dispatch import (
     _is_electricity,
     carrier_supply_mwh,
     electricity_dispatch_by_carrier,
+    electricity_dispatch_by_unit,
     system_price_series,
+    unit_dispatch_energy,
     weighted_mean,
 )
 from .cost_breakdown import other_operating_costs
@@ -962,6 +964,7 @@ def _build_solved_payload(
         dispatch_frame = generator_dispatch_frame
 
     by_carrier = electricity_dispatch_by_carrier(network, generator_dispatch_frame)
+    unit_dispatch, unit_carriers = electricity_dispatch_by_unit(network, generator_dispatch_frame)
     # Sector-coupled models: the dispatch stack above is electricity-only, so
     # the system aggregates it is read against (demand overlay, peak demand,
     # average/peak price, generator capacity) must be scoped to the SAME
@@ -1219,7 +1222,7 @@ def _build_solved_payload(
                 })
 
     # Series
-    dispatch_s, gen_dispatch_s = build_dispatch_series(network, by_carrier, load_dispatch, generator_dispatch_frame)
+    dispatch_s, gen_dispatch_s = build_dispatch_series(network, by_carrier, load_dispatch, unit_dispatch)
     curtailment_s = build_curtailment_series(network, generator_dispatch_frame)
     price_s, emissions_s = build_price_emissions_series(network, price_series, emissions_factors)
     storage_s = build_storage_series(network)
@@ -1471,6 +1474,7 @@ def _build_solved_payload(
         "nodalPriceSeries": nodal_price_series,
         "carrierMix": carrier_mix,
         "generatorEnergy": generator_energy,
+        "dispatchByUnit": unit_dispatch_energy(network, unit_dispatch, unit_carriers),
         "costBreakdown": cost_breakdown,
         "nodalBalance": nodal_balance,
         "lineLoading": line_loading,

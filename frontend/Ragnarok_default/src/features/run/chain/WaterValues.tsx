@@ -83,8 +83,8 @@ export function InflowScenariosPanel({ version, on, busy, settings, onSave }: {
               <thead><tr><th>Inflow in the run window</th><th>Model</th>{info.used.map((s) => <th key={s.name}>{s.name} ({share(s.probability)})</th>)}<th>Unit</th></tr></thead>
               <tbody>
                 {info.inflow.map((r) => (
-                  <tr key={r.name}>
-                    <td>{r.name}</td><td>{grouped(r.model)}</td>
+                  <tr key={`${r.name}/${r.period ?? ''}`}>
+                    <td>{r.name}{r.period != null && ` (${r.period})`}</td><td>{grouped(r.model)}</td>
                     {info.used.map((s) => <td key={s.name}>{s.name in r.scenarios ? grouped(r.scenarios[s.name]) : '-'}</td>)}
                     <td className="chain-muted">{r.unit}</td>
                   </tr>
