@@ -29,6 +29,12 @@ export interface PlantField {
   blank?: string;
   /** The columns of a `table` field (the dams of a hydro cascade); a `row` column names another row of the table, a `series` one is a number or a time series. */
   columns?: PlantField[];
+  /** What one row of a `table` is called, when its first column is not its name. */
+  noun?: string;
+  /** The table a `row` field picks from (its own table when absent). A field of the form with `of` is shown only while that table has rows. */
+  of?: string;
+  /** Choices of a `row` field beside the names of the rows (`off`). */
+  also?: string[];
 }
 export interface PlantType { id: string; label: string; description: string; fields: PlantField[]; defaults: Record<string, unknown>; technology: string | null; portNote?: string | null;
   /** False for a type that belongs to one place (a hydro cascade): it cannot be copied onto other buses. */
@@ -50,7 +56,7 @@ export interface PlantStartCosts {
   unit: string;
 }
 /** The registry fields a form shows as derived values (absent when the plant does not use the option). */
-export interface PlantDerived { partLoad?: PlantPartLoad; startCosts?: PlantStartCosts; hydro?: PlantDerivedValues['hydro'] }
+export interface PlantDerived { partLoad?: PlantPartLoad; startCosts?: PlantStartCosts; hydro?: PlantDerivedValues['hydro']; configurations?: PlantDerivedValues['configurations'] }
 
 export interface PlantPreview {
   plantId: string;
@@ -129,6 +135,16 @@ export interface DamResult {
   inflowM3: number; arrivalsM3: number; turbinedM3: number; spilledM3: number; startVolumeM3: number; endVolumeM3: number; storageChangeM3: number;
   balanceErrorM3: number; underWayAtEndM3: number | null; minReleaseM3s: number; maxReleaseM3s: number; waterValuePerM3: number;
 }
+/** What a plant did in one configuration, or in one transition, over the run. */
+interface ConfigurationUse { hours: number; generationMwh: number; fuelMwhTh: number; meanEfficiency: number | null; variableOmCost: number }
+export interface ConfigurationsResult {
+  used: boolean; single: boolean; capacityMw: number; start: string; note?: string; basis?: string;
+  byConfiguration: Array<ConfigurationUse & { name: string; minMw: number; maxMw: number; entries: number }>;
+  transitions: Array<ConfigurationUse & { from: string; to: string; count: number; cost: number }>;
+  offHours?: number; transitionCount?: number; transitionCost?: number; meanEfficiency?: number | null; generationMwh?: number; fuelMwhTh?: number;
+  /** The configuration of every snapshot: a name, `off`, or `a -> b` while a transition is under way. */
+  series?: { snapshots: string[]; configuration: string[]; generationMw: number[]; fuelMw: number[] };
+}
 export interface PlantResult {
   plantId: string; type: string | null; label: string; bus?: string | null;
   capacityMwEl?: number; generationMwh?: number; capacityFactor?: number; fullLoadHours?: number; electricityInMwh?: number;
@@ -140,6 +156,7 @@ export interface PlantResult {
   cofiring?: { hoursOn: number; maxHourlyEnergyShare: number; minHourlyEnergyShare: number };
   p2x?: { lcohPerKg: number; h2Tonnes: number; electrolyserCapacityFactor: number; products: Record<string, { costPerTonne: number; producedTonnes: number }> };
   dams?: DamResult[];
+  configurations?: ConfigurationsResult;
   warnings: string[];
 }
 export interface PlantResults {

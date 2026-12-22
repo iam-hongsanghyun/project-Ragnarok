@@ -166,6 +166,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `model` | `run/options`, `run/queue`, `run/store` | previews use the run guards; import and export queue and store runs |
 | `model/model_check` | `modules/constraints`, `modules/demand_response` | checks of constraints and of flexible demand |
 | `model/p2x` | `results/assets` | result tables |
+| `model/plants` | `modules/fuel_costs`, `modules/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
 | `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |

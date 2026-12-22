@@ -274,6 +274,8 @@ def patch_rows(field: str, stored: Any, patch: Any) -> Any:
 def patch_tables(stored: dict[str, Any], patch: dict[str, Any]) -> None:
     """Turn mappings given for the two tables into full lists (:func:`patch_rows`), in place. Transitions follow a configuration that is renamed so."""
     change = patch.get("configurations")
+    if "configurations" in patch and not change:
+        patch.setdefault("transitions", [])          # without configurations there is nothing to go between
     moves = stored.get("transitions")
     if isinstance(change, dict):
         renamed = {old: str(c["name"]) for old, c in change.items() if isinstance(c, dict) and c.get("name") and str(c["name"]) != old}

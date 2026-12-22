@@ -77,6 +77,115 @@ ASCII: `e[d, last snapshot] >= E_end[d]`. With a rolling horizon it applies only
 **Refused.** A travel time needs snapshots of equal length in sequence, so uneven snapshot weightings and sampled blocks are refused with a travel time.
 Stochastic runs are refused with an end volume or a release before the start.
 
+## Operating configurations of a combined-cycle plant
+
+Code: `backend/app/model/plants/configurations.py` (what may be stated), `configurations_solve.py` (the rows), `configurations_results.py`. Fields `configurations`, `transitions`,
+`startConfiguration`, `availabilityBasis`, `configurationReserve` of the plant types `ccgt` and `cofiring_network`. Tests: `backend/tests/test_plants_configurations*.py`.
+
+A plant can run as one gas turbine alone, one with the steam turbine, two with it, and so on. Each way is a configuration $k$ with its own range, fuel line, variable O&M, minimum
+times and ramp. The plant is in one of them, off, or on the way from one to another. There is no limit on their number, and no value is supplied: a blank that the plant needs is filled
+from the technology data or by the rule in the table, and the preview says so.
+
+The plant stays **one** Link from the fuel bus to the electricity bus. So capacity, emissions, fuel contracts, outages, maintenance and reserve count it once, whatever the number of
+configurations. PyPSA would deliver $\eta p$; here the output is a variable of its own, which takes the place of $\eta p$ in the balance of the electricity bus.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $z_{k,t} \in \{0,1\}$ | the plant is in configuration $k$ | - |
+| $y_{ab,t} \in \{0,1\}$ | the stated transition $a \to b$ begins; $o$ is off | - |
+| $u_t \in \{0,1\}$ | the plant is on (PyPSA's `status`) | - |
+| $W_{ab,t}$ | the transition is under way, $\sum_{s=t-T_{ab}+1}^{t} y_{ab,s}$ | - |
+| $T_{ab}$, $M_k$, $D_k$ | time of the transition; minimum time in, and away from, $k$; rounded up to whole snapshots, $M, D \ge 1$ | snapshots |
+| $P_{k,t}$, $G_t$ | output in $k$; output of the plant | MW |
+| $p_t$ | fuel | MW_th |
+| $\underline P_k$, $\overline P_k$ | `minMw`, `maxMw`; $\overline P = \max_k \overline P_k$ is the capacity | MW |
+| $F^0_k$, $b_k$ | fuel at no load, fuel per MW, from the two stated efficiencies or heat rates | MW_th, MW_th/MW |
+| $Q_{ab}$, $f_{ab}$ | output during the transition; blank = the lower of the two minimum outputs, 0 for a start or shutdown. Fuel per MW of it: the mean heat rate at minimum output of $a$ ($b$ for a start) | MW, MW_th/MW |
+| $E_{ab}$, $C_{ab}$ | `fuelMwhTh`, `cost` of one transition | MWh_th, currency |
+| $R_k$ | ramp in $k$ over one snapshot | MW |
+| $a_t$ | availability (`p_max_pu`: outage, rating) | per unit |
+| $m_t$ | share of the minimum output that an outage leaves (`p_min_pu` series over the static value) | per unit |
+| $h_t$, $w_t$ | hours of the snapshot; its weight in the objective | h |
+| $v_k$, $c_t$ | variable O&M in $k$ per MWh of electricity; `marginal_cost` of the Link per MWh of fuel, without a fuel price in it | currency/MWh |
+
+**One state, moved only by stated transitions**
+
+$$ z_{k,t} = z_{k,t-1} - \sum_b y_{kb,t} + \sum_a y_{ak,t-T_{ak}}, \qquad \sum_k z_{k,t} + \sum_{ab} W_{ab,t} = u_t $$
+
+$$ \sum_b y_{kb,t} \le z_{k,t-1}, \qquad \sum_b y_{ob,t} \le 1 - u_{t-1}, \qquad \sum_a y_{ao,t-T_{ao}} \le 1 - u_t $$
+
+ASCII: `z[k,t] = z[k,t-1] - sum_b y[kb,t] + sum_a y[ak,t-T];  sum_k z[k,t] + sum W[ab,t] = u[t];  sum_b y[kb,t] <= z[k,t-1];  sum_b y[ob,t] <= 1 - u[t-1];  arrivals at off <= 1 - u[t]`
+
+A transition without a time leaves $a$ and is in $b$ in the same snapshot. One that is not stated has no variable, so it cannot happen.
+
+**Minimum times**
+
+$$ \sum_{s=t-M_k+1}^{t} \sum_a y_{ak,s-T_{ak}} \le z_{k,t}, \qquad \sum_{s=t-D_k+1}^{t} \sum_b y_{kb,s} \le 1 - z_{k,t} $$
+
+ASCII: `arrivals at k in the last M snapshots <= z[k,t];  departures from k in the last D snapshots <= 1 - z[k,t]`
+
+The minimum up and down time of the plant as a whole stay PyPSA's own rows on $u_t$.
+
+**Output**
+
+$$ m_t \underline P_k z_{k,t} \le P_{k,t} \le \overline P_k z_{k,t}, \qquad G_t = \sum_k P_{k,t} + m_t \sum_{ab} Q_{ab} W_{ab,t}, \qquad G_t \le a_t \overline P u_t $$
+
+ASCII: `m*Pmin[k]*z <= P[k] <= Pmax[k]*z;  G = sum_k P[k] + m*sum Q*W;  G <= a*Pcap*u`
+
+With `availabilityBasis` = `plant` (starting value) a reduced availability limits the output of the plant: at 0.5 a plant of 200 MW gives at most 100 MW, and a configuration of 60 MW still gives 60.
+With `configuration` it also scales each one, $P_{k,t} \le a_t \overline P_k z_{k,t}$. The run does not know which turbine is out, so this is a choice of the user.
+
+**Fuel.** During a transition the plant burns fuel for its output, and $E_{ab}$ spread evenly over the transition ($T_{ab} = 0$: in the snapshot it happens)
+
+$$ p_t = \sum_k \big(m_t F^0_k z_{k,t} + b_k P_{k,t}\big) + \sum_{ab} \Big(m_t f_{ab} Q_{ab} + \frac{E_{ab}}{\max(T_{ab},1)\, h_t}\Big) W_{ab,t} $$
+
+ASCII: `p = sum_k (m*F0[k]*z[k] + b[k]*P[k]) + sum_ab (m*f*Q + E/(max(T,1)*h))*W`
+
+A transition cut off by the end of the run has burned only the part of its fuel that lies in the run.
+
+**Ramp.** It limits the output of the plant, so it holds over a switch. The rate is that of the configuration the plant is in at $t$, during a transition that of the one it left
+
+$$ G_t - G_{t-1} \le \sum_k R_k z_{k,t} + \sum_{a \ne o,\,b} R_a W_{ab,t} + \overline P\,[\text{start at } t], \qquad G_{t-1} - G_t \le \text{the same with } [\text{shutdown at } t] $$
+
+ASCII: `G[t] - G[t-1] <= sum R[k]*z[k,t] + sum R[a]*W[ab,t] + Pcap*(start at t);  G[t-1] - G[t] <= the same with (shutdown at t)`
+
+A start and a shutdown are free of it, as in PyPSA. The rows are left out where the availability itself forces a change (upward when $m_t$ rises, downward when $a_t$ falls). A switch without
+a time whose two ranges are further apart than the ramp can never happen; the run says so.
+
+**Cost.** Beside PyPSA's $\sum_t w_t\,(c_t + \text{fuel price}) p_t$ and the cost of the fuel supply:
+
+$$ \sum_t \sum_{ab} C_{ab}\, y_{ab,t} + \sum_t w_t \Big(\sum_k v_k P_{k,t} + \sum_{ab} v_{ab} m_t Q_{ab} W_{ab,t} - c_t p_t\Big) $$
+
+ASCII: `sum C*y + sum w*(sum_k v[k]*P[k] + sum v*m*Q*W - c*p)`
+
+$C_{ab}$ is per transition and not weighted, like PyPSA's start-up cost. A blank $v_k$ is the plant's own, $c_t/\eta$. The start-up cost of the technology data is not used: the transitions from off state theirs.
+
+**Before the run** the plant has been in `startConfiguration` for longer than any minimum time. Without one, a free first state $z_{k,-1} \in [0,1]$, $\sum = 1$, costs nothing. In a rolling window, and in
+both stages of a day-ahead run, all sums reach back into the stored rows: a transition, a minimum time and the ramp go on over the edge of a window.
+
+**Reserve** (`configurationReserve`, starting value off: other gas turbines modelled as Links hold none either). For the products $i$ upward and $j$ downward
+
+$$ \sum_k P_{k,t} + \sum_i r_{i,t} \le \sum_k \overline P_k z_{k,t}, \quad G_t + \sum_i r_{i,t} \le a_t \overline P u_t, \quad \sum_k P_{k,t} - \sum_j r_{j,t} \ge m_t \sum_k \underline P_k z_{k,t}, \quad \sum_{i:\,\tau_i \le \tau} r_{i,t} \le \sum_k \rho_k \tau z_{k,t} $$
+
+ASCII: `sum P + sum r_up <= sum Pmax*z;  G + sum r_up <= a*Pcap*u;  sum P - sum r_down >= m*sum Pmin*z;  sum over products with response time <= tau of r <= sum rho[k]*tau*z[k]`
+
+$\tau$ is the response time (min), $\rho_k$ the ramp (MW/min). So a plant holds reserve within the configuration it is in, and none during a transition.
+
+**One configuration.** With no transition fuel or time and no reserve option, the plant is written as the plain committable plant: the same rows, the same result. The general rows with one
+configuration give that result too (checked).
+
+**Where it works.** Single run, rolling horizon, day-ahead and real time, the chain with fixed capacities, outages, maintenance, emissions and fuel contracts. A slow plant keeps its day-ahead
+configuration in real time; once it has left its plan, it is free. A chain that remakes its MT during a rolling run hands over the configuration, but not how long the plant has been in it.
+With relaxed on/off decisions (`forceLp`, LT) $z$ and $y$ are shares, so the cost is a lower bound. Without on/off decisions at all the configurations are not used, and the run says so.
+
+**Refused before the run**, with the reason: a plant whose size the run chooses (outputs are MW); near-optimal alternatives, bid strategy, asset swap, merchant analysis, market simulation with
+the auction, and stochastic scenarios (they solve the network again without these rows); multi-year pathways and sampled blocks (their snapshots are not adjacent); the security-constrained
+solve; power flow and contingency analysis (they decide nothing); a Link whose size was changed outside the plant; a piecewise curve on that Link; `minLoadEfficiency`, `startUpMinutes`
+and `shutDownMinutes` of the plant, which the configurations and transitions state.
+
+**Checked** against trying every path of a small plant (`_configurations_enumeration.py`, written without these equations): hand cases for a switch that pays and one that does not, a missing
+transition, time, fuel and output of a transition, minimum times, ramps, plus random plants with three configurations. Also windows, day-ahead, outages, reserve, contracts and emissions.
+
 ## Operating reserve
 
 Code: `backend/app/modules/reserves/reserves.py`. Settings: `reserveConfig`. Tests: `backend/tests/test_reserves.py`, `backend/tests/test_chain_reserves.py`.

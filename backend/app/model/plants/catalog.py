@@ -46,13 +46,14 @@ REGISTRY_SHEET = "RAGNAROK_PLANTS"
 
 def _f(key: str, label: str, kind: str, default: Any, *, unit: str | None = None, advanced: bool = False, help: str | None = None,
        options: list[Any] | None = None, minimum: float | None = None, port: str | None = None, blank: str | None = None, columns: list[dict[str, Any]] | None = None,
-       of: str | None = None, also: list[str] | None = None) -> dict[str, Any]:
+       of: str | None = None, also: list[str] | None = None, noun: str | None = None) -> dict[str, Any]:
     """A spec field. ``port`` marks a connection: the role of the bus (``electricity`` / ``gas`` / ``h2`` / ``product``) or ``generators`` (a
     list of existing generators); ``blank`` says in words what leaving it empty does (the UI shows it as the empty option); ``columns`` are the fields of one row of a ``table`` field. In a row, ``row`` is the name of
     another row of the table and ``series`` a number or a time series. ``of`` names the table field whose rows a ``row`` field picks from (default its own table),
-    ``also`` further values it offers; a field outside a table that has ``of`` belongs to that table and matters only when it has rows."""
+    ``also`` further values it offers; a field outside a table that has ``of`` belongs to that table and matters only when it has rows.
+    ``noun`` is what one row of a table is called when its first column does not say it."""
     out: dict[str, Any] = {"key": key, "label": label, "kind": kind, "default": default, "advanced": advanced}
-    for k, v in (("unit", unit), ("help", help), ("options", options), ("min", minimum), ("port", port), ("blank", blank), ("columns", columns), ("of", of), ("also", also)):
+    for k, v in (("unit", unit), ("help", help), ("options", options), ("min", minimum), ("port", port), ("blank", blank), ("columns", columns), ("of", of), ("also", also), ("noun", noun)):
         if v is not None:
             out[k] = v
     return out
@@ -152,7 +153,7 @@ _CONFIGURATIONS = [
     _f("configurations", "Operating configurations", "table", [], columns=_CONFIGURATION,
        help="One row per way the plant can run, e.g. one gas turbine alone, one with the steam turbine, two with it. At most one is on at a time. None = one plant with one output range, as above. "
             "With configurations the capacity is their largest maximum output, and minimum load, rated efficiency and start-up cost of the plant are not used."),
-    _f("transitions", "Transitions", "table", [], columns=_TRANSITION, help="Only the transitions stated here can happen. A start goes from off, a shutdown to off."),
+    _f("transitions", "Transitions", "table", [], columns=_TRANSITION, of="configurations", noun="Transition", help="Only the transitions stated here can happen. A start goes from off, a shutdown to off."),
     _f("startConfiguration", "Configuration before the start", "row", None, of="configurations", also=[configurations.OFF], blank="free: the solver chooses, without cost",
        help="Where the plant is when the run begins."),
     _f("availabilityBasis", "Reduced availability (outage, rating)", "select", configurations.BASES[0], options=list(configurations.BASES), of="configurations",
@@ -413,10 +414,13 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     for key in _STORED_WHEN_SET:       # fields added later: stored only when chosen, so older plants re-derive unchanged
         if spec.get(key) in (None, "", []):
             spec.pop(key, None)
+    resized = ""
     if type_id in configurations.TYPES:
         configurations.drop_unused(spec)
         if configurations.is_stated(spec):
-            spec["pNom"] = configurations.capacity_of(spec)       # the size the composites table shows
+            given, spec["pNom"] = (spec_in or {}).get("pNom"), configurations.capacity_of(spec)       # the size the composites table shows
+            if given not in (None, "") and num(given) != spec["pNom"]:
+                resized = f"The capacity is {spec['pNom']:g} MW, the largest maximum output of the configurations; the stated {num(given):g} MW is not used."
     unknown = sorted(set(spec_in or {}) - keys)
     pid = check_plant_id(plant_id or spec.get("plantId") or next_plant_id(type_id, model), model)
     bus = spec.get("bus") or default_ac_bus(model)
@@ -429,6 +433,8 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     if "pNom" in keys and not spec.get("extendable") and num(spec.get("pNom")) <= 0:
         raise PlantError("A fixed plant needs pNom > 0 (MW), or tick 'Let the solver size it'.")
     ctx = Ctx(model, pid)
+    if resized:
+        ctx.warnings.append(resized)
     if unknown:
         ctx.warnings.append(f"Ignored spec keys not used by a {type_id} plant: {unknown}.")
     try:
@@ -500,6 +506,8 @@ def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dic
     if reg["type"] in configurations.TYPES:
         configurations.patch_tables(reg["spec"], patch)
     spec = merge_spec(reg["spec"], patch)
+    if reg["type"] in configurations.TYPES and configurations.is_stated(spec) and spec.get("pNom") == reg["spec"].get("pNom"):
+        spec.pop("pNom", None)                     # the size before this edit, not one the user states against the configurations
     built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model)
     return {**change, "fragment": built["fragment"], "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
             "summary": built["summary"], "warnings": built["warnings"], "spec": built["spec"], "technologies": built["technologies"]}

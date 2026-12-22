@@ -24,6 +24,11 @@ export interface PlantDerivedValues {
   partLoad?: { route: string; noLoadFuelMw: number; incrementalHeatRate: number; incrementalEfficiency: number; fuelMinMw: number; fuelFullMw: number; etaMin: number; etaFull: number; minLoadPu: number; written?: { stand_by_cost: number; marginal_cost: number } };
   startCosts?: { hot: number; nativeStartUpCost: number; warm?: number; warmAfterHours?: number | null; cold?: number; coldAfterHours?: number | null };
   hydro?: { dams: Array<{ name: string; downstream: string | null; turbineMw: number; energyPerWaterKwhM3: number; maxTurbineFlowM3s: number; travelTimeH: number }> };
+  configurations?: {
+    capacityMw: number; plain: boolean; start: string | null;
+    modes: Array<{ name: string; minMw: number; maxMw: number; efficiency: number; minLoadEfficiency: number; noLoadFuelMw: number; incrementalHeatRate: number; rampMwPerMin: number }>;
+    transitions: Array<{ from: string; to: string; cost: number; fuelMwhTh: number; hours: number; outputMw: number; outputAssumed: boolean }>;
+  };
 }
 
 const num = (v: number, digits = 4): string => v.toLocaleString(undefined, { maximumFractionDigits: digits });
@@ -47,6 +52,18 @@ export function derivedLines(d: PlantDerivedValues | null | undefined): string[]
   }
   for (const dam of d?.hydro?.dams ?? []) {
     out.push(`Dam ${dam.name}: ${num(dam.energyPerWaterKwhM3)} kWh per m3, so ${num(dam.turbineMw)} MW take ${num(dam.maxTurbineFlowM3s)} m3/s; ${dam.downstream ? `water reaches ${dam.downstream} ${dam.travelTimeH > 0 ? `after ${num(dam.travelTimeH)} h` : 'at once'}` : 'water leaves the system below it'}.`);
+  }
+  const cfg = d?.configurations;
+  if (cfg) {
+    out.push(`Capacity ${num(cfg.capacityMw)} MW, the largest maximum output of the configurations. ${cfg.start ? `Before the start of the run: ${cfg.start}.` : 'Where the plant is before the start of the run is free.'}`);
+    for (const m of cfg.modes) {
+      out.push(`${m.name}: ${num(m.minMw)} to ${num(m.maxMw)} MW, efficiency ${num(m.minLoadEfficiency)} to ${num(m.efficiency)}; fuel ${num(m.noLoadFuelMw)} MW_th + ${num(m.incrementalHeatRate)} MW_th per MW; ramp ${num(m.rampMwPerMin)} MW/min.`);
+    }
+    for (const t of cfg.transitions) {
+      const during = t.hours > 0 ? `${num(t.hours)} h at ${num(t.outputMw)} MW${t.outputAssumed ? ' (not stated: the default)' : ''}` : 'at once';
+      out.push(`${t.from} → ${t.to}: cost ${num(t.cost, 2)}, fuel ${num(t.fuelMwhTh)} MWh_th, ${during}.`);
+    }
+    if (cfg.plain) out.push('One configuration: written as a plain plant, with the same rows and results.');
   }
   return out;
 }
@@ -125,7 +142,7 @@ export function plantCards(model: WorkbookModel): PlantCard[] {
       spec: (reg?.spec as Record<string, unknown> | undefined) ?? null,
       components: regComps.filter((c) => c.sheet !== PLANT_SHEET).map((c) => ({ sheet: c.sheet, name: c.name, role: c.role ?? '', present: live.has(`${c.sheet}\u0000${c.name}`) })),
       rowCount: Array.from(bySheet.values()).reduce((n, s) => n + s.size, 0),
-      derived: reg && (reg.partLoad || reg.startCosts || reg.hydro) ? { partLoad: reg.partLoad as PlantDerivedValues['partLoad'], startCosts: reg.startCosts as PlantDerivedValues['startCosts'], hydro: reg.hydro as PlantDerivedValues['hydro'] } : null,
+      derived: reg && (reg.partLoad || reg.startCosts || reg.hydro || reg.configurations) ? { partLoad: reg.partLoad as PlantDerivedValues['partLoad'], startCosts: reg.startCosts as PlantDerivedValues['startCosts'], hydro: reg.hydro as PlantDerivedValues['hydro'], configurations: reg.configurations as PlantDerivedValues['configurations'] } : null,
     };
   });
 }
