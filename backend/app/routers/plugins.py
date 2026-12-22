@@ -47,6 +47,7 @@ from pydantic import BaseModel
 from ..core.settings import limits
 from ..core.session import model_store
 from ..core.extensions import plugins
+from ..model.project_file import dates
 
 router = APIRouter(prefix="/api/plugins", tags=["plugins"])
 
@@ -293,7 +294,7 @@ def _save_transformed(plugin_id: str, body: TransformRequest, model: dict[str, l
     try:
         return model_store.save_model(
             body.sessionId,
-            model,
+            dates.read_model(model, model_store.get_app_state(body.sessionId)),
             filename=body.filename or f"{plugin_id}.xlsx",
             scenario_name=body.scenarioName,
         )
@@ -335,6 +336,7 @@ def contribute_plugin(plugin_id: str, body: TransformRequest) -> dict[str, Any]:
     constraints = out.get("constraints")
     if isinstance(constraints, list) and constraints:
         fragment["RAGNAROK_CustomDSL"] = [{"text": "\n".join(str(c) for c in constraints)}]
+    fragment = dates.read_model(fragment, model_store.get_app_state(body.sessionId))
     if not fragment:
         meta = model_store.get_meta(body.sessionId)
         if meta is None:

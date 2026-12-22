@@ -31,6 +31,7 @@ from pydantic import BaseModel
 
 from ..core.session import model_store
 from ..core.session.payloads import SessionModelPayload
+from ..model.project_file import dates
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 #: ``GET /api/sessions`` - the sessions on this server (the browser's session picker, MCP ``list_sessions``).
@@ -157,7 +158,7 @@ def put_model(payload: SessionModelPayload) -> dict:
     try:
         return model_store.save_model(
             payload.sessionId,
-            payload.model,
+            dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)),
             filename=payload.filename,
             scenario_name=payload.scenarioName,
             legacy_origin=payload.origin == "legacy",
@@ -188,7 +189,7 @@ def merge_static(payload: SessionModelPayload) -> dict:
     try:
         return model_store.save_model(
             payload.sessionId,
-            payload.model,
+            dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)),
             filename=payload.filename,
             scenario_name=payload.scenarioName,
         )

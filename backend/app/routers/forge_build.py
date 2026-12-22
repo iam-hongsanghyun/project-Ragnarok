@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ..model.forge import helpers as fh
+from ..model.project_file import dates
 from ..model.workbook import fragment_merge
 from ..core.session import model_store
 
@@ -287,7 +288,7 @@ def merge_fragment_endpoint(req: MergeFragmentRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
     # An empty session is a valid target (first import into a fresh working model).
     base = req.model if req.model is not None else (model_store.load_full_model(req.sessionId) or {})
-    merged = fragment_merge.merge_fragment(base, req.fragment)
+    merged = fragment_merge.merge_fragment(base, dates.read_fragment(req.fragment, model_store.get_app_state(req.sessionId)))
     out: dict[str, Any] = {
         "sheets": {name: len(rows) for name, rows in merged.items() if rows is not base.get(name)},
         "applied": False,

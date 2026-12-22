@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from ..model.master import derive as model_derive
 from ..core.session import model_store
+from ..model.project_file import dates
 
 router = APIRouter(prefix="/api/session/master", tags=["master"])
 
@@ -67,6 +68,7 @@ async def import_master(file: UploadFile, session_id: str = Query("default", ali
                 f"{filename}: no component sheets found. Expected sheets like "
                 '"buses", "generators", "loads".'
             )
+        model = dates.read_model(model, model_store.get_app_state(session_id))
         return model_store.save_model(master_id(session_id), model, filename=filename)
 
     # Parsing + storing a multi-year workbook is heavy synchronous CPU work —
