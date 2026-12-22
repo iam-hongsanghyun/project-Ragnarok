@@ -1679,6 +1679,31 @@ export interface EmissionsBreakdown {
   byCarrier: CarrierEmission[];
 }
 
+/** One fuel contract in one year of a run (backend/app/modules/fuel_costs/contract_solve.py). Quantities in MWh of fuel, prices per MWh of fuel. */
+export interface FuelContractResult {
+  name: string; carrier: string; year: number | null;
+  price: number; transportPrice: number; unusedPrice: number | null; beyond: 'spot' | 'none';
+  /** Null: no maximum / no take-or-pay. */
+  quantity: number | null; takeOrPay: number | null;
+  taken: number; unused: number; binding: boolean;
+  fuelCost: number; transportCost: number; takeOrPayCost: number; cost: number;
+  /** What one more MWh of contract fuel saves; null when the run has no single price (rolling windows, unit commitment). */
+  shadowPrice: number | null; shadowPriceWindows: { start: string; end: string; price: number }[];
+  /** What one MWh of take-or-pay less saves. */
+  takePrice: number | null; takePriceWindows: { start: string; end: string; price: number }[];
+}
+
+export interface FuelContractResults {
+  definition: string;
+  contracts: FuelContractResult[];
+  fuels: {
+    carrier: string; year: number | null; burnt: number; fromContracts: number; spot: number; spotCost: number; contractCost: number;
+    takeOrPayCost: number; cost: number; atMarketPrice: number; averagePrice: number | null;
+  }[];
+  /** False when the run stopped before its last window. */
+  complete: boolean;
+}
+
 /** One pollutant of a run (backend/app/modules/emissions/report.py). Masses in tonnes, cost in the currency of the run. */
 export interface PollutantResult {
   name: string;
@@ -2145,6 +2170,8 @@ export interface RunResults {
   emissionsBreakdown?: EmissionsBreakdown;
   /** Null without pollutant rules in the model. */
   pollutants?: PollutantResults | null;
+  /** Null without fuel contracts in the model. */
+  fuelContracts?: FuelContractResults | null;
   energyBalance?: EnergyBalanceResult;
   demandResponse?: DemandResponseResult;
   priceElastic?: PriceElasticResult;

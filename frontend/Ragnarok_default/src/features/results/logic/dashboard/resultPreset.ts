@@ -265,6 +265,12 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
     rows.push(row({ cards: [{ card: eb }] }));
   }
 
+  // 6a. Fuel contracts (conditional on contracts in the model)
+  if (results.fuelContracts) {
+    const con: Card = { id: id('fuelContracts'), kind: 'fuelContracts' };
+    rows.push(row({ cards: [{ card: con }] }));
+  }
+
   // 6a. Pollutants other than CO2 (conditional on rules in the model)
   if (results.pollutants) {
     const pol: Card = { id: id('pollutants'), kind: 'pollutants' };
