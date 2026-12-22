@@ -3,9 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-import os
 import shutil
-import sys
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -13,7 +11,6 @@ from typing import Any
 
 import tempfile
 from pathlib import Path
-from backend.paths import REPO_ROOT
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,8 +19,6 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from .core.server.log_capture import (
-    clear_buffer as _log_clear,
-    get_snapshot as _log_snapshot,
     install as _install_log_capture,
 )
 from .core.session.payloads import ExportProjectPayload, RunPayload
@@ -31,7 +26,7 @@ from .core.session import model_store
 from .run.store import run_store
 from .run.queue import files as queue_files, queue as run_queue, submit
 from ..pypsa.network import validate_model
-from ..pypsa.network.serialize import network_to_model as _network_to_model_json
+from ..pypsa.network.serialize import network_to_model as _network_to_model_json  # noqa: F401  (docs/plugin.md names it here)
 from backend.app.core.settings.data_root import data_root
 
 # xlsx MIME used by the run export endpoint below.
@@ -39,7 +34,7 @@ _XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.
 
 # Attach the in-process log handler at import time so the entire uvicorn
 # startup sequence and all subsequent records flow into the ring buffer.
-# Surfaced via GET /api/log (see endpoint below).
+# Surfaced via GET /api/log (backend/app/core/server/routes.py).
 _install_log_capture()
 
 
@@ -69,7 +64,6 @@ class _SuppressPollLogs(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(_SuppressPollLogs())
 
 
-_REPO_ROOT = REPO_ROOT
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 
@@ -143,89 +137,9 @@ app.add_middleware(ActorContextMiddleware)
 _journal.wrap_model_store()
 
 
-@app.get("/api/health")
-def health() -> dict[str, Any]:
-    """Comprehensive health report — every subsystem in one structured probe.
-
-    ``status`` stays "ok"/"degraded" (back-compat for simple monitors); the
-    ``checks`` block carries per-subsystem detail: storage engine + live
-    session, runs store, queue (incl. a pump heartbeat), loaded plugins,
-    solver availability and disk headroom.
-    """
-    import importlib.util as _ilu
-
-    from .core.extensions import plugins as _plugins
-
-    checks: dict[str, Any] = {}
-    problems: list[str] = []
-
-    # Storage: engine + the working session.
-    try:
-        checks["store"] = {
-            "engine": "sqlite" if model_store.USE_SQLITE else "legacy",
-            "sessionLoaded": model_store.has_model("default"),
-        }
-    except Exception as exc:  # noqa: BLE001
-        checks["store"] = {"error": str(exc)}
-        problems.append("store")
-
-    # Stored runs: count + the dir is writable.
-    try:
-        run_store.RUNS_DIR.mkdir(parents=True, exist_ok=True)
-        writable = os.access(run_store.RUNS_DIR, os.W_OK)
-        checks["runs"] = {"count": len(run_store.list_runs()), "dirWritable": writable}
-        if not writable:
-            problems.append("runs")
-    except Exception as exc:  # noqa: BLE001
-        checks["runs"] = {"error": str(exc)}
-        problems.append("runs")
-
-    # Queue: job counts + pump liveness. The pump keeps ticking while solves run
-    # (they're fire-and-forget tasks), so the heartbeat alone is authoritative;
-    # "running > 0" is kept as a harmless extra signal.
-    running = sum(1 for it in run_queue._run_queue if it.status == "running")
-    pump_fresh = run_queue._PUMP_HEARTBEAT is not None and (time.monotonic() - run_queue._PUMP_HEARTBEAT) < 10.0
-    pump_alive = pump_fresh or running > 0
-    checks["queue"] = {
-        "jobs": len(run_queue._run_queue),
-        "running": running,
-        "queued": sum(1 for it in run_queue._run_queue if it.status == "queued"),
-        "pumpAlive": pump_alive,
-    }
-    if not pump_alive:
-        problems.append("queue")
-
-    # Plugins (3rd-party, installed at runtime — zero is healthy).
-    try:
-        checks["plugins"] = {"ids": sorted(_plugins.registry())}
-    except Exception as exc:  # noqa: BLE001
-        checks["plugins"] = {"error": str(exc)}
-
-    # Solver + disk headroom.
-    checks["solver"] = {"highs": _ilu.find_spec("highspy") is not None}
-    try:
-        du = shutil.disk_usage(_REPO_ROOT)
-        free_gb = round(du.free / 1e9, 1)
-        checks["disk"] = {"freeGb": free_gb, "totalGb": round(du.total / 1e9, 1)}
-        if free_gb < 2.0:  # a solve writing results can fail well before zero
-            problems.append("disk")
-    except Exception as exc:  # noqa: BLE001
-        checks["disk"] = {"error": str(exc)}
-
-    checks["version"] = {"app": app.version, "python": sys.version.split()[0]}
-    return {"status": "degraded" if problems else "ok", "problems": problems, "checks": checks}
-
-
-@app.get("/api/status")
-def status() -> dict[str, Any]:
-    """Startup progress — polled by the frontend's boot progress screen.
-
-    Returns ``{phase, detail, ready, error, progress, steps, build_id}``.
-    ``ready`` flips true once the config bundle is built; until then the
-    frontend shows the progress bar + per-step checklist.
-    """
-    return startup_status.snapshot()
-
+# The server itself: health, start-up status, log, identity.
+from .core.server import routes as _server_routes  # noqa: E402
+app.include_router(_server_routes.router)
 
 # Shared-config bundle (PyPSA schema, standard types, capabilities,
 # simulation defaults, …) is served by the dedicated config router so
@@ -361,44 +275,7 @@ app.include_router(_scenarios_router.router)
 app.include_router(_scenarios_router.options_router)
 
 
-@app.get("/api/log")
-def get_log() -> dict[str, Any]:
-    """Snapshot of the in-process log ring buffer.
-
-    Fetched by the frontend Analytics → Log sub-tab on mount, on run
-    completion, and on the Refresh button. Covers:
-      • uvicorn HTTP access logs (with /api/run/{id} and /api/log polls
-        already filtered out at INFO and dropped from the buffer);
-      • uvicorn errors / startup;
-      • anything emitted via ``logging.getLogger(...)`` in backend code.
-
-    Solver C-stdout (HiGHS) and the linopy / PyPSA solve logs are NOT
-    mirrored here — they stream live to the terminal that launched the
-    backend (the run worker no longer redirects file descriptors). Watch
-    that terminal for verbose solver progress.
-    """
-    entries, cursor, capacity = _log_snapshot()
-    return {
-        "entries": [
-            {"ts": e.ts, "logger": e.logger, "level": e.level, "message": e.message}
-            for e in entries
-        ],
-        "cursor": cursor,
-        "capacity": capacity,
-    }
-
-
-@app.delete("/api/log")
-def clear_log() -> dict[str, Any]:
-    """Empty the in-process log ring buffer.
-
-    Called by the Analytics → Log tab's Clear button. The monotonic
-    cursor is preserved so the client can still see how many entries
-    accumulated since the server started.
-    """
-    _log_clear()
-    _, cursor, capacity = _log_snapshot()
-    return {"entries": [], "cursor": cursor, "capacity": capacity}
+app.include_router(_server_routes.log_router)
 
 
 @app.post("/api/validate")
@@ -414,22 +291,7 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     return report
 
 
-@app.get("/api/identity")
-def identity() -> dict[str, Any]:
-    """Which Ragnarok checkout is this, so a client can refuse the wrong one.
-
-    A host that finds *something* answering on the conventional port cannot tell
-    whether it is the checkout it was configured for. Bifrost adopted a second
-    clone of this repo that way — same API, different code, different data
-    directory — and the mismatch surfaced as "my model is not there" rather than
-    as a connection error. Reporting the served root makes that checkable.
-    """
-    return {
-        "app": "ragnarok",
-        "root": str(_REPO_ROOT),
-        "dataDir": str(data_root()),
-        "frontendDist": str(_FRONTEND_DIST),
-    }
+app.include_router(_server_routes.identity_router)
 
 
 @app.post("/api/model-check")
@@ -1350,21 +1212,12 @@ async def import_hdf5(file: UploadFile) -> dict[str, Any]:
 # Server mode: ONE process serves both the API and the SPA, so a browser on
 # another machine just opens http://<this-host>:8000 — same-origin, which makes
 # the client's relative API calls hit this backend with zero configuration.
-# The mount is registered LAST so every /api/* route above wins. Dist lookup:
-# RAGNAROK_FRONTEND_DIST if set; else ./build at the repo root (a deployment
-# wrapper's committed copy); else the frontend package's own CRA output.
+# The mount is registered LAST so every /api/* route above wins. Which folder
+# it serves: backend/app/core/server/client_dist.py.
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
-_DIST_CANDIDATES = (
-    _REPO_ROOT / "build",
-    _REPO_ROOT / "frontend" / "Ragnarok_default" / "build",
-)
-_env_dist = os.environ.get("RAGNAROK_FRONTEND_DIST")
-_FRONTEND_DIST = (
-    Path(_env_dist)
-    if _env_dist
-    else next((p for p in _DIST_CANDIDATES if p.is_dir()), _DIST_CANDIDATES[0])
-)
+from .core.server.client_dist import _FRONTEND_DIST  # noqa: E402
+
 if _FRONTEND_DIST.is_dir():
     app.mount("/", StaticFiles(directory=str(_FRONTEND_DIST), html=True), name="spa")
     logging.getLogger("pypsa_gui").info("Serving client from %s", _FRONTEND_DIST)

@@ -476,7 +476,7 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 
 | Target | Routes and code in `main.py` today |
 |---|---|
-| `core/server` | `/api/health`, `/api/status`, `/api/identity`, `/api/log` (get, delete) |
+| `core/server` | **Done**, with `client_dist.py` (where the built web client is). `/api/health`, `/api/status`, `/api/identity`, `/api/log` (get, delete) |
 | nowhere: delete | `GET /api/backends`. This one never runs, see section 4 |
 | `model/model_check` | `/api/validate`, `/api/model-check` |
 | `run/queue` | `/api/queue` (get, post), `/api/queue/concurrency`, `/api/queue/{item_id}` (delete) and its `cancel`, `rerun`, `import` |
