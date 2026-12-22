@@ -2,7 +2,7 @@
  * Pure builder for a run's `{scenario, options}` body from a ScenarioPreset.
  *
  * This is the de-Reactified form of the block that used to live inline in
- * `App.tsx`'s `handleRunModel` — it read ~25 pieces of live React state. Sourcing
+ * `handleRunModel` (`run/queue/useRunSubmit.ts`) — it read ~25 pieces of live React state. Sourcing
  * every scenario field off a `preset` argument instead lets a BATCH build one
  * payload per scenario (each with its own settings + model overrides) without
  * touching the user's live controls. For the single-run path the caller passes

@@ -57,7 +57,7 @@ def test_every_key_build_run_payload_sends_is_documented() -> None:
 
 
 def test_batch_run_label_the_app_adds_is_documented() -> None:
-    app = _read("App.tsx")
+    app = _read("features/run/queue/useRunSubmit.ts")
     sent = set(re.findall(r"\boptions\.(\w+) = ", app))
     assert "runLabel" in sent
     assert not (sent - set(ref.top_level_keys()["options"]))
