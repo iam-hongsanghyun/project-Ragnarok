@@ -7,6 +7,7 @@ arguments, the endpoint's validation and the stored sheet are all exercised. Fak
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -217,3 +218,51 @@ def test_get_annual_budgets_sheet_and_run_modes(monkeypatch: pytest.MonkeyPatch)
     both = run(annual_budgets_tools.get_annual_budgets())
     assert both["rows"] == [{"component": "generators"}] and both["table"] == [{"value": 1.0}]
     assert run(annual_budgets_tools.get_annual_budgets(run_name="r"))["items"] == [{"binding": True}]
+
+
+def test_an_install_that_fails_says_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import zipfile
+
+    from fastapi.testclient import TestClient
+
+    from backend.app.core.extensions import plugins
+    from backend.app.main import app
+
+    monkeypatch.setattr(plugins, "BACKEND_PLUGINS_DIR", tmp_path / "plugins")
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr("bad/manifest.json", '{"id": "bad", "name": "Bad"}')
+        archive.writestr("bad/plugin.py", "import a_module_that_is_not_there\n")
+    answer = TestClient(app).post("/api/plugins/install", files={"file": ("bad.zip", data.getvalue())})
+    assert answer.status_code == 400 and "a_module_that_is_not_there" in answer.json()["detail"]
+
+
+def test_ev_fleets_are_read_back_as_entered_and_growth_limits_can_be_cleared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from backend.app.core.session import session_store
+    from backend.app.main import app
+    from backend.mcp import server
+    from backend.mcp.client import Config, RagnarokClient
+    from backend.mcp.tools.modules import constraints as constraints_tools, ev_fleet as ev_tools
+
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
+    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
+    client = RagnarokClient(Config(api_base="http://test", session_id="default", timeout=60.0), transport=httpx.ASGITransport(app=app))
+    monkeypatch.setattr(server, "_client", client)
+    hours = [f"2030-01-01T{h:02d}:00:00" for h in range(24)]
+    fleets = {"fleets": [{"name": "ev", "bus": "b", "vehicles": 1000, "batteryKWh": 60, "chargerKW": 7, "dailyKWh": 8}]}
+
+    async def go() -> None:
+        await client.save_model({"snapshots": [{"snapshot": h} for h in hours], "buses": [{"name": "b"}], "carriers": [{"name": "gas"}]}, "m")
+        assert (await ev_tools.get_ev_fleets())["config"] == {"fleets": []}
+        await ev_tools.apply_ev_fleets(config=fleets)
+        assert (await ev_tools.get_ev_fleets())["config"] == fleets
+        await constraints_tools.set_carrier_growth_limit("gas", max_growth=100)
+        assert next(r for r in (await client.get_sheet_page("carriers"))["rows"] if r["name"] == "gas")["max_growth"] == 100
+        await constraints_tools.set_carrier_growth_limit("gas", clear=True)
+        assert next(r for r in (await client.get_sheet_page("carriers"))["rows"] if r["name"] == "gas").get("max_growth") in (None, "")
+        assert "error" in await constraints_tools.set_carrier_growth_limit("none", clear=True)
+
+    asyncio.run(go())

@@ -32,6 +32,7 @@ from ...server import (
     get_client,
     mcp,
 )
+from ..core.settings import project_setting
 
 
 @mcp.tool(
@@ -118,7 +119,7 @@ async def revert_adjustments(
         "and (for gas-fed templates) a fuel-supply generator, reusing existing ones. 'template_id' from "
         "list_conversions; 'anchor_bus' is the electricity bus (default: first electricity bus); p_nom is MW of "
         "input capacity unless extendable=true (the solver sizes it: the row carries PyPSA's overnight_cost, "
-        "fom_cost, lifetime and discount_rate, capital_cost blank; pass discount_rate, e.g. 0.07). Without confirm=true "
+        "fom_cost, lifetime and discount_rate, capital_cost blank; discount_rate, default the project's). Without confirm=true "
         "returns the fragment that would be merged."
     ),
 )
@@ -132,6 +133,8 @@ async def add_conversion(
     confirm: bool = False,
 ) -> Any:
     gated = _needs_confirm(cheap=False) and not confirm
+    if discount_rate is None:
+        discount_rate = await project_setting("discountRate")
     res = await get_client().build_conversion(
         templateId=template_id, anchorBus=anchor_bus, name=name, pNom=p_nom,
         extendable=extendable, discountRate=discount_rate, apply=not gated,
@@ -228,7 +231,7 @@ async def merge_models(other_run: str | None = None, other_session_id: str | Non
 
 @mcp.tool(
     annotations=_MUT,
-    description="Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward|complete|average|single, affinity euclidean|l1|l2|manhattan|cosine (ward needs euclidean). Returns the busmap and the line map back to the original grid. Without confirm=true it returns the result without writing it.",
+    description="Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward|complete|average|single, affinity euclidean|l1|l2|manhattan|cosine (ward needs euclidean). aggregate_components, resolve_conflicts and conflict_strategy as in cluster_network. Returns the busmap and the line map back to the original grid. Without confirm=true it returns the result without writing it.",
 )
 async def cluster_network_hac(
     n_clusters: int,
@@ -237,9 +240,11 @@ async def cluster_network_hac(
     affinity: str = "euclidean",
     aggregate_components: list[str] | None = None,
     confirm: bool = False,
+    resolve_conflicts: bool | None = None,
+    conflict_strategy: str | None = None,
 ) -> Any:
     client = get_client()
-    args = {"method": "hac", "hacFeatures": features, "hacLinkage": linkage, "hacAffinity": affinity,
+    args = {"method": "hac", "resolveConflicts": resolve_conflicts, "conflictStrategy": conflict_strategy, "hacFeatures": features, "hacLinkage": linkage, "hacAffinity": affinity,
             "aggregateComponents": aggregate_components}
     resp = await client.cluster_network(n_clusters, **args)
     if _needs_confirm(cheap=False) and not confirm:
@@ -253,7 +258,7 @@ async def cluster_network_hac(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (e.g. ['Generator','StorageUnit','Load']). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Without confirm=true it returns the counts before and after; nothing is written.",
+    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (any of Generator, StorageUnit, Store, Load, ShuntImpedance, Link). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def cluster_network(
     n_clusters: int = 0,

@@ -36,7 +36,7 @@ async def get_annual_budgets(pathway_config: dict[str, Any] | None = None, run_n
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Cap or floor the annual energy (TWh) or CO2 emissions of a generator or carrier (annual budget). Add or replace one annual budget: component generators | global_constraints, name, attribute e_sum_max | e_sum_min | constant, annual (per year, in the "
+    "Cap or floor the annual energy (MWh) of one generator, or change the annual limit of a row of the global_constraints sheet, such as a CO2 cap (tCO2) (annual budget). For a whole carrier or a month use the sheet RAGNAROK_PeriodBudgets (edit_sheet) or set_run_settings(constraints). Add or replace one annual budget: component generators | global_constraints, name, attribute e_sum_max | e_sum_min | constant, annual (per year, in the "
     "attribute's unit). The horizon value reaches PyPSA at run time; apply_annual_budgets writes it into the workbook rows."))
 async def set_annual_budget(component: str, name: str, attribute: str, annual: float, confirm: bool = False) -> Any:
     body = {"component": component, "name": name, "attribute": attribute, "annual": annual}

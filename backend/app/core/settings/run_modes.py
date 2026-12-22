@@ -1,4 +1,4 @@
-"""Run-mode blocks as run settings: pathway, stochastic, reserve, day-ahead, market simulation, storage (ESS) and security (N-1).
+"""Run-mode blocks as run settings: every block of a run's options that a mode or a study is switched on with.
 
 A block is checked when it is written through ``PUT /api/session/run-settings`` (:mod:`.run_settings`), with what the
 run itself uses: the run-options reference for field names and types, the parsers and guards of the run for the rest.
@@ -17,7 +17,13 @@ from fastapi import HTTPException
 from backend.app.run.scenarios import presets
 
 #: Settings that are a whole run-mode block, named as in a run's options.
-MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "marketSimConfig", "essConfig", "securityConstrainedConfig")
+#: ``rollingConfig`` is not one: it has a setting per field, with the window in hours.
+MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "marketSimConfig", "essConfig", "securityConstrainedConfig",
+             "samplingConfig", "rampConfig", "demandResponseConfig", "contingencyConfig", "powerFlowConfig", "mgaConfig", "outageMcConfig",
+             "correlatedSamplingConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "merchantConfig", "bidStrategyConfig",
+             "assetSwapConfig", "ppaConfig", "financeConfig")
+#: Settings that are a table: rows with the fields of the run-options entry of this path.
+ROW_KEYS = {"constraints": "scenario.constraints[]", "carbonPriceSchedule": "options.carbonPriceSchedule[]"}
 
 
 def default(key: str) -> dict[str, Any]:
@@ -42,12 +48,12 @@ def _is_type(value: Any, kind: str) -> bool:
     return isinstance(value, dict) if kind == "object" else True
 
 
-def _check_fields(key: str, block: dict[str, Any], *, unknown_too: bool = True) -> None:
+def _check_fields(key: str, block: dict[str, Any], *, unknown_too: bool = True, path: str = "") -> None:
     """Every field is one of the run-options reference and has its type (``null`` = not set). Without ``unknown_too`` a
     field the reference does not know is passed over, as the run does (an older project may hold one)."""
     from backend.app.run.options import reference
 
-    prefix = f"options.{key}."
+    prefix = f"{path or f'options.{key}'}."
     fields = {e.path[len(prefix):]: e for e in reference.all_entries() if e.path.startswith(prefix)}
 
     def walk(item: dict[str, Any], at: str, where: str) -> None:
@@ -83,6 +89,39 @@ def coerce(key: str, value: Any) -> dict[str, Any]:
         raise _refuse(key, "give an object.")
     _check_fields(key, value)
     return value
+
+
+def coerce_rows(key: str, value: Any) -> list[dict[str, Any]]:
+    """The rows of a table setting (:data:`ROW_KEYS`), from a list or its JSON text, with names and types checked.
+
+    A constraint is on unless it says ``enabled: false``, and gets the id, label and unit the screen shows it by.
+    """
+    from backend.app.run.options import reference
+
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise _refuse(key, "not valid JSON.") from None
+    if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
+        raise _refuse(key, "give a list of rows, [] = none.")
+    for i, row in enumerate(value):
+        _check_fields(key, row, path=ROW_KEYS[key])
+        needed = ("metric", "value") if key == "constraints" else ("year", "price")
+        missing = [n for n in needed if row.get(n) is None]
+        if missing:
+            raise _refuse(key, f"row {i + 1} needs {' and '.join(missing)}.")
+    if key != "constraints":
+        return sorted(value, key=lambda row: row["year"])
+    metrics = reference.build_reference()["metrics"]
+    rows = []
+    for i, row in enumerate(value):
+        metric = metrics[row["metric"]]
+        if metric["needsCarrier"] and not row.get("carrier"):
+            raise _refuse(key, f"row {i + 1}: {row['metric']} needs a carrier (a value of generators.carrier).")
+        rows.append({"id": f"c{i + 1}", "enabled": True, "label": f"{row['metric']} {row.get('carrier') or ''}".strip(), "carrier": "",
+                     "unit": metric["unit"], **row})
+    return rows
 
 
 def merged(key: str, stored: Any, stated: dict[str, Any]) -> dict[str, Any]:

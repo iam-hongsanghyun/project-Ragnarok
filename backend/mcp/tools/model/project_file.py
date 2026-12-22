@@ -31,7 +31,7 @@ def has_components(model: dict[str, Any]) -> bool:
 
 @mcp.tool(
     annotations=_EXPORT_ANN,
-    description="Export the CURRENT working model to a file: format ∈ netcdf | hdf5 | project. netcdf/hdf5 write a PyPSA-native binary (shareable with any PyPSA tooling); project writes a re-importable Ragnarok Project .zip (pass the solved 'result' bundle to embed outputs, else inputs only). 'dest' overrides the path. netcdf/hdf5 build a pypsa.Network first, so they take the same scenario knobs a solve does: discount_rate (default: the project's) and carbon_price feed the derived capital/marginal costs baked into the file; 'options' passes any further solve option through. Returns the written path and byte size. Does not change the model.",
+    description="Export the CURRENT working model to a file: format ∈ netcdf | hdf5 | project. netcdf/hdf5 write a PyPSA-native binary (shareable with any PyPSA tooling); project writes a re-importable Ragnarok Project .zip (pass the solved 'result' bundle to embed outputs, else inputs only). 'dest' overrides the path. netcdf/hdf5 hold the model as the workbook does: costs are not recalculated and the run settings are not in the file; 'options' takes exportStandardTypes, netcdfCompression and netcdfFloat32 (pypsa_io_capabilities). A project file also states a discount rate, carbon price and constraints: the project's own, unless discount_rate or carbon_price is given. Returns the written path and byte size. Does not change the model.",
 )
 async def export_model(
     format: str = "netcdf",
@@ -50,12 +50,10 @@ async def export_model(
     if fmt is None:
         return {"error": "format must be netcdf | hdf5 | project."}
     scenario: dict[str, Any] = {}
-    if discount_rate is None:
-        discount_rate = await project_setting("discountRate")
-    if discount_rate is not None:
-        scenario["discountRate"] = discount_rate
-    if carbon_price is not None:
-        scenario["carbonPrice"] = carbon_price
+    if fmt == "project":
+        stated = {"discountRate": discount_rate, "carbonPrice": carbon_price, "constraints": None}
+        scenario = {key: await project_setting(key) if value is None else value for key, value in stated.items()}
+        scenario = {key: value for key, value in scenario.items() if value is not None}
     data, suggested = await get_client().export_model_file(
         fmt, result=result, scenario=scenario, options=options
     )

@@ -44,7 +44,7 @@ def test_a_block_reaches_the_run_and_the_screen() -> None:
     live = json.loads(state[rs.CONTROLS_KEY])["scenario"]
     # the screen reads the live scenario without a fallback, so a new one is whole
     assert set(presets.CONFIG_BLOCKS) <= set(live) and live["constraints"] == []
-    assert live["discountRate"] == 0.08 and live["loadSheddingCost"] == 10000.0 and live["snapshotEnd"] == 2
+    assert live["discountRate"] == 0.08 and live["loadSheddingCost"] == 2000.0 and live["enableLoadShedding"] is False and live["snapshotEnd"] == 2
     again = rs.apply(state, {"reserveConfig": {"providers": "thermal"}})
     assert rs.read(again)["reserveConfig"]["fraction"] == 0.15 and rs.read(again)["reserveConfig"]["providers"] == "thermal"
     assert rs.read(rs.apply(again, {"reserveConfig": {}}))["reserveConfig"] == presets.default_reserve_config()

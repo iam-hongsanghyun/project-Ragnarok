@@ -49,8 +49,8 @@ SPECS: tuple[Spec, ...] = (
          "Last snapshot the run solves, inclusive. Blank = the last snapshot."),
     Spec("carbonPrice", "number", "currency/tCO2", 0.0, "Carbon price added to emitting generators' cost."),
     Spec("discountRate", "number", "fraction", 0.05, "Discount rate used to annualise overnight cost."),
-    Spec("loadShedding", "bool", "true/false", True, "Allow unserved load at the load-shedding cost."),
-    Spec("loadSheddingCost", "number", "currency/MWh", 10000.0, "Value of lost load."),
+    Spec("loadShedding", "bool", "true/false", False, "Allow unserved load at the load-shedding cost."),
+    Spec("loadSheddingCost", "number", "currency/MWh", 2000.0, "Value of lost load."),
     Spec("forceLp", "bool", "true/false", False, "Solve unit-commitment models as an LP relaxation."),
     Spec("dryRun", "bool", "true/false", False, "Build and check the model without solving."),
     Spec("rolling", "bool", "true/false", False,
@@ -59,6 +59,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("rollingWindowHours", "number", "h", 168.0, "Length of one rolling window."),
     Spec("rollingOverlapHours", "number", "h", 24.0, "Hours each window overlaps the next (re-solved by the next)."),
     Spec("rollingTerminalSoc", "bool", "true/false", False, "Ask the last window to end with the starting storage level."),
+    Spec("rollingTerminalSocPenalty", "number", "currency/MWh", None,
+         "What each MWh missing from the starting level at the end of the last window costs (rollingTerminalSoc). Blank = the run's own value."),
     Spec("rollingWindowMode", "choice", "", "hours", "Rolling windows: fixed hours (window / overlap) or one per calendar month starting on the 1st.", ("hours", "month")),
     Spec("rollingLookaheadDays", "number", "days", 0.0, "Calendar-month windows: days of the next month each window also solves (re-solved by the next)."),
     Spec("solverType", "choice", "", "auto", "HiGHS method.", ("auto", "simplex", "ipm", "pdlp", "hipo")),
@@ -71,7 +73,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("solverThreads", "number", "threads", 0, "Solver threads; 0 = let HiGHS decide."),
     Spec("solveAcceptance", "choice", "", "lenient", "Accept any valid solve, or only proven-optimal ones.",
          ("lenient", "strict")),
-    Spec("objectiveAutoScale", "bool", "true/false", False, "Let HiGHS auto-scale a wide-ranging objective."),
+    Spec("objectiveAutoScale", "bool", "true/false", True, "Let HiGHS auto-scale a wide-ranging objective."),
     Spec("fixedLimitsAsBounds", "bool", "true/false", False,
          "Hand the dispatch limits of fixed capacity to HiGHS as variable bounds instead of constraint rows: less solver memory "
          "on large models (19.2 -> 10.7 GB on one full-year model), no speed gain; where several optima cost the same it may "
@@ -117,6 +119,39 @@ SPECS: tuple[Spec, ...] = (
          "Storage business case after the run: {enabled, bus, maxHours, capitalCostPerMW, minSizeMW, maxSizeMW, steps, ...}. " + _MODE_TEXT),
     Spec("securityConstrainedConfig", "object", "", run_modes.default("securityConstrainedConfig"),
          "N-1 secure dispatch: {enabled, branchOutages: ['L1', 'Transformer:T1']}; no list = every branch. " + _MODE_TEXT),
+    Spec("samplingConfig", "object", "", run_modes.default("samplingConfig"),
+         "Test run on sampled blocks of the window: {enabled, mode: count|gap|average, blockSize, blockCount, gapSnapshots, ...}. " + _MODE_TEXT),
+    Spec("rampConfig", "object", "", run_modes.default("rampConfig"),
+         "Ramp rate of generators that state none: {enabled, rampLimitUp, rampLimitDown (share of capacity per hour), appliesTo}. " + _MODE_TEXT),
+    Spec("demandResponseConfig", "object", "", run_modes.default("demandResponseConfig"),
+         "Shiftable and price-elastic load: {enabled, loads, shiftFraction, maxShiftHours, elasticEnabled, elasticFraction, wtpMax}. The run reads the "
+         "rows apply_demand_response writes from it. " + _MODE_TEXT),
+    Spec("contingencyConfig", "object", "", run_modes.default("contingencyConfig"),
+         "N-1 study after the run, loading of every branch in each single outage: {enabled, branchOutages}. " + _MODE_TEXT),
+    Spec("powerFlowConfig", "object", "", run_modes.default("powerFlowConfig"), "Power flow instead of an optimisation: {enabled, linear}. " + _MODE_TEXT),
+    Spec("mgaConfig", "object", "", run_modes.default("mgaConfig"),
+         "Near-optimal capacity mixes: {enabled, slack (share of cost above the optimum), carriers}. " + _MODE_TEXT),
+    Spec("outageMcConfig", "object", "", run_modes.default("outageMcConfig"),
+         "Forced-outage Monte Carlo (LOLE, unserved energy): {enabled, nMembers, seed, forcedOutageRate, mttrHours, ...}. " + _MODE_TEXT),
+    Spec("correlatedSamplingConfig", "object", "", run_modes.default("correlatedSamplingConfig"),
+         "Monte Carlo with demand, renewables and inflow moving together: {enabled, nMembers, seed, ...}. " + _MODE_TEXT),
+    Spec("elccConfig", "object", "", run_modes.default("elccConfig"),
+         "Capacity credit of wind, solar and storage: {enabled, nMembers, seed, forcedOutageRate, mttrHours, carriers}. " + _MODE_TEXT),
+    Spec("convergenceConfig", "object", "", run_modes.default("convergenceConfig"),
+         "Outage sampling until the result is stable: {enabled, targetMetric, ...}. " + _MODE_TEXT),
+    Spec("lmpDecompositionConfig", "object", "", run_modes.default("lmpDecompositionConfig"),
+         "Prices split into energy and congestion: {enabled, referenceMode, referenceBus}. " + _MODE_TEXT),
+    Spec("merchantConfig", "object", "", run_modes.default("merchantConfig"), "Profit of one owner at given prices: {enabled, owner, priceSource, ...}. " + _MODE_TEXT),
+    Spec("bidStrategyConfig", "object", "", run_modes.default("bidStrategyConfig"), "Bids of one owner above cost: {enabled, mode, owner, ...}. " + _MODE_TEXT),
+    Spec("assetSwapConfig", "object", "", run_modes.default("assetSwapConfig"),
+         "Retire units and add a replacement, before and after: {enabled, removeFilters, addCarrier, replaceRatio, ...}. " + _MODE_TEXT),
+    Spec("ppaConfig", "object", "", run_modes.default("ppaConfig"), "Value of a power purchase agreement: {enabled, owner, volumeType, flatMW, strikePrice}. " + _MODE_TEXT),
+    Spec("financeConfig", "object", "", run_modes.default("financeConfig"),
+         "Debt assumed in the company results: {gearing, interestRate, tenorYears}; no on/off. " + _MODE_TEXT.replace("{} = off", "{} = the defaults")),
+    Spec("constraints", "object", "", [], "Standard constraints, a list of rows {metric, carrier, value, enabled, label}: metric co2_cap, max_load_shed or "
+         "carrier_max_gen, carrier_min_share, ... (GET /api/run-options?key=scenario.constraints lists them with units). The list is replaced whole, [] = none."),
+    Spec("carbonPriceSchedule", "object", "currency/tCO2", [], "Carbon price by year, a list of {year, price}; it takes the place of carbonPrice. [] = none."),
+    Spec("ownerColumn", "text", "", "owner", "Column of generators and storage that names the owner, for the company studies."),
     *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
 )
 BY_KEY = {s.key: s for s in SPECS}
@@ -153,8 +188,12 @@ _OBJECT_DEFAULTS: dict[str, dict[str, Any]] = {
 # Fields the live scenario in the controls also carries (it is applied first on load, so it must agree).
 _SCENARIO_FIELDS = {
     "discountRate": "discountRate", "loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost",
-    "carbonPrice": "carbonPrice", "forceLp": "forceLp",
+    "carbonPrice": "carbonPrice", "forceLp": "forceLp", "constraints": "constraints", "carbonPriceSchedule": "carbonPriceSchedule",
+    "ownerColumn": "ownerColumn",
 }
+# The run controls of the rolling horizon: setting -> field of ``rollingConfig``.
+_ROLLING_FIELDS = {"rolling": "enabled", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours", "rollingTerminalSoc": "terminalSoc",
+                   "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays"}
 
 
 def _json(state: dict[str, str], key: str) -> dict[str, Any]:
@@ -203,6 +242,8 @@ def coerce(key: str, value: Any) -> Any:
         return None
     if key in run_modes.MODE_KEYS:
         return run_modes.coerce(key, value)
+    if key in run_modes.ROW_KEYS:
+        return run_modes.coerce_rows(key, value)
     if spec.kind == "object":
         return _coerce_object(key, value)
     if key == "solverName":
@@ -279,6 +320,7 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     rolling = controls.get("rollingConfig") if isinstance(controls.get("rollingConfig"), dict) else {}
     advanced = settings.get("advancedSolve") if isinstance(settings.get("advancedSolve"), dict) else {}
     limits = settings.get("limits") if isinstance(settings.get("limits"), dict) else {}
+    live = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else {}
     labels = labels or []
     out: dict[str, Any] = {}
     for spec in SPECS:
@@ -297,20 +339,14 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
         elif k == "windowEnd":
             i = controls.get("snapshotEnd")
             out[k] = labels[i - 1] if isinstance(i, int) and 0 < i <= len(labels) else None
-        elif k == "rolling":
-            out[k] = rolling.get("enabled")
-        elif k == "rollingWindowHours":
-            out[k] = rolling.get("horizonHours")
-        elif k == "rollingOverlapHours":
-            out[k] = rolling.get("overlapHours")
-        elif k == "rollingTerminalSoc":
-            out[k] = rolling.get("terminalSoc")
-        elif k == "rollingWindowMode":
-            out[k] = rolling.get("window") or "hours"
-        elif k == "rollingLookaheadDays":
-            out[k] = rolling.get("lookaheadDays")
+        elif k in _ROLLING_FIELDS:
+            out[k] = rolling.get(_ROLLING_FIELDS[k])
+            if k == "rollingWindowMode":
+                out[k] = out[k] or "hours"
+        elif k == "ownerColumn":
+            out[k] = live.get(k)
         else:
-            out[k] = controls.get(k)
+            out[k] = controls.get(k, live.get(k))
     return out
 
 
@@ -337,7 +373,7 @@ def _blank_out(settings: dict[str, Any], blanks: set[str]) -> None:
     for name in blanks:
         group = "limits" if name in LIMITS else "advancedSolve" if name in ADVANCED_FIELDS else None
         if group is None:
-            settings.pop(_SETTINGS_FIELDS[name], None)
+            settings.pop(_SETTINGS_FIELDS.get(name, name), None)
         elif isinstance(settings.get(group), dict):
             settings[group] = {k: v for k, v in settings[group].items() if k != name}
 
@@ -368,6 +404,8 @@ def apply(
     labels = labels or []
     touched_settings, touched_controls = bool(blanks), False
     _blank_out(settings, blanks)
+    for k in blanks & set(_ROLLING_FIELDS):
+        touched_controls = rolling.pop(_ROLLING_FIELDS[k], None) is not None or touched_controls
     modes: dict[str, dict[str, Any]] = {}
     for k, v in clean.items():
         if v is None:
@@ -402,10 +440,11 @@ def apply(
             if scenario is not None:
                 scenario["snapshotStart" if k == "windowStart" else "snapshotEnd"] = i if k == "windowStart" else i + 1
             touched_controls = True
-        elif k.startswith("rolling"):
-            field = {"rolling": "enabled", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours",
-                     "rollingTerminalSoc": "terminalSoc", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays"}[k]
-            rolling[field] = v
+        elif k == "ownerColumn":  # only the live scenario holds it
+            scenario = scenario if scenario is not None else _live_scenario(settings, controls)
+            touched_controls = True
+        elif k in _ROLLING_FIELDS:
+            rolling[_ROLLING_FIELDS[k]] = v
             touched_controls = True
         else:
             controls[k] = v
@@ -440,8 +479,8 @@ def apply(
             if scenario is None:
                 scenario = _live_scenario(settings, controls)
             scenario.update(modes)
-            if "pathwayConfig" in modes:  # the controls repeat it beside the scenario
-                controls["pathwayConfig"] = modes["pathwayConfig"]
+            # The controls repeat these beside the scenario.
+            controls.update({k: modes[k] for k in ("pathwayConfig", "samplingConfig") if k in modes})
         if scenario is not None:
             controls["scenario"] = scenario
         out[CONTROLS_KEY] = json.dumps(controls)
@@ -467,13 +506,13 @@ def table(state: dict[str, str] | None, labels: list[str] | None = None) -> list
 def sheet_rows(state: dict[str, str] | None, labels: list[str] | None = None) -> list[dict[str, Any]]:
     """The ``RAGNAROK_RunSettings`` sheet: a row per setting, the value blank where the app default applies.
 
-    The run-mode blocks are left out: they travel in the app state, and a stochastic block can be longer than a cell holds.
+    The run-mode blocks and the constraints are left out: they travel in the app state, and a stochastic block can be longer than a cell holds.
     A row for one that a person writes is read."""
     return [
         {"setting": r["setting"], "unit": r["unit"],
          "value": "" if r["value"] is None else json.dumps(r["value"]) if isinstance(r["value"], (dict, list)) else r["value"],
          "description": r["description"] + (f" Choices: {', '.join(r['choices'])}." if r["choices"] else "")}
-        for r in table(state, labels) if r["setting"] not in run_modes.MODE_KEYS
+        for r in table(state, labels) if r["setting"] not in (*run_modes.MODE_KEYS, "constraints")
     ]
 
 

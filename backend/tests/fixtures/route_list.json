@@ -132,6 +132,7 @@
   "GET /api/piecewise/catalog",
   "POST /api/piecewise/check",
   "POST /api/piecewise/options/check",
+  "POST /api/piecewise/quadratic-fit",
   "POST /api/import/pypsa-excel",
   "POST /api/import/pypsa-csv",
   "POST /api/import/matpower",

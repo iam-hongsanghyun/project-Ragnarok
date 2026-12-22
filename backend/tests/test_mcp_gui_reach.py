@@ -31,6 +31,10 @@ class FakeClient:
     def last(self, name: str) -> tuple[Any, ...]:
         return next(c for c in reversed(self.calls) if c[0] == name)
 
+    async def load_fragment(self, fragment: dict, filename: str) -> dict:
+        self.calls.append(("load_fragment", fragment, filename))
+        return {}
+
     async def load_example(self, example_id: str) -> dict:
         self.calls.append(("load_example", example_id))
         return {"filename": example_id}
@@ -150,7 +154,7 @@ def test_siting_scan_apply_gates_then_merges(monkeypatch) -> None:
 def test_pypsa_earth_apply_replace_vs_merge(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
     asyncio.run(importers_tools.pypsa_earth_apply("job"))
-    assert fake.called("save_model") and not fake.called("apply_fragment")
+    assert fake.called("load_fragment") and not fake.called("apply_fragment")  # keeps the build's snapshots and provenance
     asyncio.run(importers_tools.pypsa_earth_apply("job", replace=False))
     assert fake.called("apply_fragment")
 
@@ -168,3 +172,50 @@ def test_submit_solve_unstored_result_is_not_misattributed(monkeypatch) -> None:
     out = asyncio.run(queue_tools.submit_solve(timeout_s=10))
     assert "runName" not in out and "not stored" in out["note"]
     assert not fake.called("get_analytics")
+
+
+class _RiskClient:
+    """One physical-risk portfolio, saved as it is given."""
+
+    session_id = "s"
+
+    def __init__(self) -> None:
+        self.portfolio: dict[str, Any] = {"scenario": {"vulnerabilityOverrides": {"solar": {"tcVHalf": 50.0, "floodMdr": 0.4}, "wind": {"tcVHalf": 60.0}}}}
+
+    async def physical_risk_get_portfolio(self, sid: str) -> dict:
+        import copy
+
+        return copy.deepcopy(self.portfolio)
+
+    async def physical_risk_put_portfolio(self, sid: str, portfolio: dict) -> dict:
+        self.portfolio = portfolio
+        return portfolio
+
+
+def test_a_vulnerability_override_changes_only_the_fields_it_states(monkeypatch: Any) -> None:
+    from backend.mcp.tools.risk import physical_risk as tool
+
+    client = _RiskClient()
+    monkeypatch.setattr(server, "_client", client)
+    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
+    change = {"solar": {"tcVHalf": 70.0}, "wind": None}
+    preview = asyncio.run(tool.physical_risk_set_scenario(vulnerability_overrides=change, session_id="s"))
+    assert preview["status"] == "preview"
+    assert client.portfolio["scenario"]["vulnerabilityOverrides"]["wind"] == {"tcVHalf": 60.0}
+    asyncio.run(tool.physical_risk_set_scenario(vulnerability_overrides=change, session_id="s", confirm=True))
+    assert client.portfolio["scenario"]["vulnerabilityOverrides"] == {"solar": {"tcVHalf": 70.0, "floodMdr": 0.4}}
+    asyncio.run(tool.physical_risk_set_scenario(vulnerability_overrides={"solar": {"floodMdr": None}}, session_id="s", confirm=True))
+    assert client.portfolio["scenario"]["vulnerabilityOverrides"] == {"solar": {"tcVHalf": 70.0}}
+
+
+def test_the_assumed_price_week_is_the_one_of_the_screen() -> None:
+    """168 hours; the mean at 6 h, the peak at 12 h of a weekday, 15 % lower at the weekend, never below zero."""
+    import pytest
+
+    from backend.mcp.tools.studies.procurement import _reference_week
+
+    week = _reference_week(60.0, 30.0)
+    assert len(week) == 168
+    assert week[6] == pytest.approx(60.0) and week[12] == pytest.approx(78.0) and week[0] == pytest.approx(42.0)
+    assert week[126] == pytest.approx(51.0)
+    assert min(_reference_week(60.0, 200.0)) == 0.0

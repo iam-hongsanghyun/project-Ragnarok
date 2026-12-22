@@ -243,3 +243,19 @@ def test_large_inverse_spills_to_snapshot(monkeypatch) -> None:
     entry_id = journal.list_entries(SID)[0]["id"]
     journal.undo(SID, entry_id)  # applies the spilled inverse from the snapshot
     assert len(model_store.get_sheet_page(SID, "buses", limit=1000)["rows"]) == 2
+
+
+def test_the_first_rows_of_a_new_sheet_can_be_undone() -> None:
+    _load()
+    model_store.patch_sheet(SID, "stores", [{"op": "addRow", "values": {"name": "tank", "bus": "b1"}}])
+    entry_id = journal.list_entries(SID)[0]["id"]
+    journal.undo(SID, entry_id)
+    assert model_store.get_sheet_page(SID, "stores", limit=1000)["rows"] == []
+
+
+def test_going_back_past_the_first_model_names_the_earliest_version() -> None:
+    _load()  # v1: nothing was before it
+    model_store.patch_sheet(SID, "buses", [{"op": "set", "row": 0, "column": "v_nom", "value": 1.0}])
+    with pytest.raises(ValueError, match="earliest version to go back to is v1") as err:
+        journal.revert_to(SID, 0)
+    assert "evicted" not in str(err.value)

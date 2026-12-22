@@ -167,3 +167,20 @@ def test_the_endpoint_checks_the_model_a_session_holds_and_an_inline_one() -> No
         model_store.clear(sid)
     gone = c.post("/api/model-check", json={"sessionId": "test-q3-no-such-session"})
     assert gone.status_code == 400 and "No model loaded" in gone.json()["detail"]
+
+
+def test_values_that_are_very_likely_wrong_are_reported() -> None:
+    """The checks the screen marks in the workbook reach an agent too; right values stay silent."""
+    model = _base()
+    model["generators"][0].update({"p_nom": -5, "efficiency": 45, "p_max_pu": 40, "marginal_cost": 1e-9})
+    model["carriers"][0]["co2_emissions"] = 340
+    model["global_constraints"] = [{"name": "cap", "sense": "=<", "constant": 5}]
+    model["lines"] = [{"name": "l1", "bus0": "b", "bus1": "b", "type": "no such type", "s_nom": 1e8},
+                      {"name": "l2", "bus0": "b", "bus1": "b", "type": "own", "s_nom": 10},
+                      {"name": "l3", "bus0": "b", "bus1": "b", "type": "Al/St 240/40 4-bundle 380.0", "s_nom": 10}]
+    model["line_types"] = [{"name": "own"}]
+    result = check_model(model)
+    assert {"negative_value", "efficiency_unit", "share_above_one", "very_small_value", "very_large_value", "emission_unit", "unknown_sense",
+            "unknown_type"} <= _codes(result)
+    unknown = [f["message"] for f in result["findings"] if f["code"] == "unknown_type"]
+    assert len(unknown) == 1 and "no such type" in unknown[0]
