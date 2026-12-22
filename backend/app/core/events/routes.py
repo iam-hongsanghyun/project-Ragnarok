@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Header, Query
 from fastapi.responses import StreamingResponse
 
-from ..core.events import events_bus
+from . import events_bus
 
 router = APIRouter(tags=["events"])
 

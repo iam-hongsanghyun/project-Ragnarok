@@ -1984,7 +1984,7 @@ state. Tests must not write there: `conftest.py` has an autouse fixture pointing
 `RAGNAROK_JOURNAL_DIR` at the test's tmp dir, because the journal wraps the facade at
 app import and would otherwise append to the repo from any test that touches a session.
 
-### `core/events/events_bus.py` + `routers/events.py`
+### `core/events/events_bus.py` + `core/events/routes.py`
 
 An SSE stream (`GET /api/events`) carrying `session.version` events, so a client sees
 an out-of-band change without polling — which is what a second actor editing the same
