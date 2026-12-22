@@ -232,7 +232,7 @@ Each file becomes `routes.py` in its feature folder. Four files hold several fea
 | `pypsa_earth.py` | `model/importers/routes_pypsa_earth.py` |
 | `pypsa_io.py` | **Done.** `model/pypsa_io/`; `/api/transform/seasonal-rating` to `model/forge/` |
 | `reports.py` | `studies/reporting/` |
-| `results_derived.py` | `studies/results/`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
+| `results_derived.py` | **Done.** `studies/results/`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
 | `scenarios.py` | `run/scenarios/`; `/api/run-options` to `run/options/` |
 | `screening.py` | `risk/screening/` |
 | `session.py` | `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |

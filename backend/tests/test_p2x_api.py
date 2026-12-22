@@ -14,7 +14,7 @@ from backend.app.core.session import payloads
 from backend.app.run.queue import submit
 from backend.app.core.session import session_store
 from backend.app.run.store import run_store
-from backend.app.routers import results_derived as rd_router
+from backend.app.studies.results import stored_run
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import p2x as p2x_tools
@@ -30,7 +30,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path / "data"))
     from backend.app.core.settings import data_root  # noqa: F401  (the store reads the env at call time)
 
-    rd_router._BUNDLE_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
     return TestClient(main.app)
 
 

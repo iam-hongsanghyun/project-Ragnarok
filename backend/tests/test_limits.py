@@ -217,10 +217,10 @@ def test_siting_scan(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.routers import results_derived as router
+    from backend.app.studies.results import derived as rd, stored_run
 
-    monkeypatch.setattr(router, "_analytics", lambda name: {"result": {}})
-    monkeypatch.setattr(router.rd, "run_comparison_entry", lambda name, analytics, topics: {"name": name})
+    monkeypatch.setattr(stored_run, "_analytics", lambda name: {"result": {}})
+    monkeypatch.setattr(rd, "run_comparison_entry", lambda name, analytics, topics: {"name": name})
     q = {"runs": ",".join(f"r{i}" for i in range(7))}
     assert client.get("/api/results/compare", params=q).json()["total"] == 7
     _set(client, limitCompareRuns=3)

@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.run.store import run_store
 from backend.app.main import app
-from backend.app.routers import results_derived as rd_router
+from backend.app.studies.results import stored_run
 from backend.pypsa.network import build_network
 from backend.pypsa.network import cost_basis as cb
 from backend.pypsa.network.serialize import network_to_model
@@ -169,8 +169,8 @@ def test_network_from_outputs_aligns_pathway_series_on_period_and_timestep(solve
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
-    rd_router._BUNDLE_CACHE.clear()
-    rd_router._PERIOD_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
+    stored_run._PERIOD_CACHE.clear()
     return TestClient(app)
 
 

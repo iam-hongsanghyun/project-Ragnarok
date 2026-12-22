@@ -151,12 +151,18 @@ app.include_router(_forge_query_router.router)
 from .model.forge import routes as _forge_routes  # noqa: E402
 from .model.model_check import routes as _model_check_routes  # noqa: E402
 from .model.workbook import routes as _workbook_routes  # noqa: E402
-from .routers import results_derived as _results_derived_router  # noqa: E402
+from .modules.annual_budgets import routes as _annual_budgets_routes  # noqa: E402
+from .studies.company import routes as _company_routes  # noqa: E402
+from .studies.results import routes as _results_routes  # noqa: E402
 app.include_router(_forge_routes.snap_router)
 app.include_router(_model_check_routes.repair_router)
 app.include_router(_forge_routes.router)
 app.include_router(_workbook_routes.router)
-app.include_router(_results_derived_router.router)
+app.include_router(_results_routes.comparison_router)
+app.include_router(_company_routes.router)
+app.include_router(_results_routes.period_router)
+app.include_router(_annual_budgets_routes.run_router)
+app.include_router(_results_routes.asset_router)
 
 # Server-side working model ("session"). The backend is the source of truth for
 # the model; the frontend imports once and then fetches pages/windows on demand.
@@ -230,7 +236,6 @@ app.include_router(_p2x_router.router)
 from .model.plants import routes as _plants_router  # noqa: E402
 from .modules.carbon_pricing import routes as _carbon_pricing_routes  # noqa: E402
 app.include_router(_carbon_pricing_routes.router)
-from .modules.annual_budgets import routes as _annual_budgets_routes  # noqa: E402
 app.include_router(_annual_budgets_routes.router)
 from .modules.fuel_costs import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
@@ -258,7 +263,6 @@ app.include_router(_reports_router.router)
 # consistency check, network analysis (PTDF/BODF), parametrised statistics,
 # temporal clustering, slice/merge.
 from .run.options import routes as _run_options_routes  # noqa: E402
-from .studies.results import routes as _results_routes  # noqa: E402
 app.include_router(_run_options_routes.router)
 app.include_router(_model_check_routes.analysis_router)
 app.include_router(_results_routes.statistics_router)
