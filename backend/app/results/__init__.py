@@ -1,1 +1,1 @@
-"""Results of a stored run: KPIs, comparison, asset tables (``derived``) and run comparison with PyPSA (``collection``)."""
+"""Results group: a stored run read back (the run itself, statistics, assets, KPIs, comparison, analyses). See ``docs/module-map.md``."""

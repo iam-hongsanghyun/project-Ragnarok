@@ -1,14 +1,12 @@
-"""Server-side twins of results the web UI used to compute only in the browser (WA7).
+"""Per-asset results of a run: the server-side twin of what the web UI used to compute only in the browser (WA7).
 
 Pure functions (no I/O) so the UI and MCP read the same numbers:
 
 * :func:`derive_asset_details` — ``lib/results/assetDetails.ts`` (per-asset
   generator / bus / storage / store / branch / process / shunt detail series).
-* :func:`compute_kpis`          — ``features/analytics/cards/KpiStripCard.tsx``.
-* :func:`compare_companies`     — ``features/analytics/cards/CompanyComparisonCard.tsx``.
-* :func:`installed_capacity`, :func:`split_capacity_summary`,
-  :func:`run_comparison_entry`  — ``features/analytics/ComparisonPane.tsx`` /
-  ``ComparisonMatrix.tsx`` (the data half; charts stay in the browser).
+
+The KPI strip, the run comparison and the card analyses read their rows and numbers with the helpers here
+(``results/kpis``, ``results/comparison``, ``results/analysis``).
 
 Colours follow ``lib/utils/helpers.ts`` (:func:`carrier_color`, :func:`resolved_color`): a
 generator / process ``color`` is its own hex colour, else its carrier's colour from the
@@ -712,9 +710,3 @@ def derive_asset_details(
     )
     wanted = kinds if kinds else list(ASSET_KINDS)
     return {k: (ASSET_KINDS[k](ctx, names) if k in wanted else {}) for k in ASSET_KINDS}
-
-
-# ── card analytics moved off the browser (P28 close) ─────────────────────────
-# One home per metric: the Analytics cards below used to compute these from
-# per-snapshot series in TypeScript. They are served by
-# ``GET /api/runs/{name}/analysis/{topic}`` and the MCP tool ``get_run_analysis``.

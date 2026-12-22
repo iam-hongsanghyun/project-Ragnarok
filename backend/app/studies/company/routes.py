@@ -5,8 +5,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.app.studies.company import comparison as company_comparison
 from ...results.stored_run import stored_run
+from . import comparison as company_comparison
 
 router = APIRouter(tags=["results-derived"])
 
