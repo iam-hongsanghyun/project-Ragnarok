@@ -4,7 +4,7 @@ An audit of 2026-12-22 on branch `claude/mcp-groups-c9ca15`, on top of `d3b8c0d6
 
 The tool list and its routing are in [bifrost-agent.md](bifrost-agent.md). `backend/tests/test_mcp_coverage.py` checks on every run that each API route is reached by a tool or excluded with a reason.
 
-Result: 259 tools before, 270 after. Every existing tool and parameter name stays.
+Result: 259 tools before the audit, 274 now. Every existing tool and parameter name stays.
 
 ## 1. Gaps closed
 
@@ -27,8 +27,11 @@ Result: 259 tools before, 270 after. Every existing tool and parameter name stay
 | Feature | What was missing | Now |
 |---|---|---|
 | Analytics of a run | Only the whole answer, too large for a big run | `get_analytics(fields, max_rows)` |
+| Pivot table | Rows, columns and values of a stored run | New `get_run_pivot` (`POST /api/runs/{name}/pivot`) |
+| Chart card: part of a run | Window and time step | `get_metric_options(start, timeframe)` |
 | Procurement | Prices and load shape from a stored run, load growth | `optimize_procurement(run_name, load_shape_from_run, growth_pct)` |
 | Plug-in analysis | Only the working model | `run_plugin_analysis(run_name)` |
+| Browser plug-ins | They lived in one browser only | Saved in the project; new `list_frontend_plugins`, `install_frontend_plugin`, `uninstall_frontend_plugin` (`/api/session/frontend-plugins`). The person allows new code once in the browser before it runs |
 
 ### Runs and scenarios
 
@@ -71,7 +74,8 @@ Result: 259 tools before, 270 after. Every existing tool and parameter name stay
 | Import an empty file | It replaced the model with nothing | Refused by `import_project`, `import_network`, `import_pypsa_native` |
 | Export | The rate in the file was 5 % when none was given | `export_model` uses the project's rate |
 | Large files | The call ended after 120 s | File transfers and country fetches wait until done |
-| Settings: back to default | Not possible | `set_run_settings(reset)`, for settings with a stated default |
+| Settings: back to default or blank | Not possible | `set_run_settings(reset)`: the stated default, or blank where there is none |
+| Settings: run modes | Pathway, stochastic, reserve, storage and security blocks were not checked when written | The same blocks in `set_run_settings(values)`, checked with the rules of the run |
 | App state | Only all keys at once | `get_app_state(keys, prefix, names_only)` |
 
 ### Descriptions corrected
@@ -80,16 +84,7 @@ They led to a refused or wrong call: country codes are ISO-3 (`KOR`, not `KR`) i
 
 ## 2. Gaps that need a route
 
-Not built: `backend/app` is being moved.
-
-| Feature | What is missing | Route needed |
-|---|---|---|
-| Results: pivot table | Rows, columns and values of a stored run | `POST /api/runs/{name}/pivot` |
-| Results: metric over part of the run | Window and time step of a dashboard card | `start` and `timeframe` on `GET /api/runs/{name}/metrics` |
-| Run settings: run modes | Pathway, stochastic, reserve, storage and security blocks are checked nowhere when written | The same blocks in `PUT /api/session/run-settings` |
-| Run settings: back to blank | A setting without a stated default cannot be cleared, because `null` means "leave" | A `reset` list in `PUT /api/session/run-settings` |
-| Browser plug-ins | They live in one browser only | A server store: `GET`, `PUT` and `DELETE /api/frontend-plugins` |
-| Training | The course text is in the screen code | `GET /api/training`; of little use to an agent |
+None left. The five that were listed here are built and are now in section 1.
 
 ## 3. Faults found on the way
 
@@ -125,6 +120,7 @@ The routes in `EXCLUDED` of `test_mcp_coverage.py` were judged again. One was re
 | Delete or rename a session | The app has neither a button nor a route |
 | Delete or export many runs | One call per run |
 | Redo | The app has undo only |
+| Training: the course text | The user does not need it |
 
 ## 5. Not checked
 
@@ -134,3 +130,5 @@ The routes in `EXCLUDED` of `test_mcp_coverage.py` were judged again. One was re
 - `import_dataset(preview_only)`, and `replace=false` on the one-click model and the starter pack, were tested with prepared data. `one_click_model(preview_only)` was called with live data for Luxembourg.
 - Waiting longer than 120 s for a full-year file was not tried.
 - The wording for sheets that only `edit_sheet` writes (stochastic scenarios, output caps) was not improved.
+- `set_run_settings` does not check piecewise curves together with stochastic scenarios, or the names in `branchOutages`; the run refuses these. Run modes saved by the screen or opened with a project are not checked either, as before.
+- A browser plug-in was not tried with a storage that is really full; that case is tested with a simulated refusal.
