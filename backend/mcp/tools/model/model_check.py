@@ -79,7 +79,7 @@ async def network_analysis(include: list[str] | None = None, cycle_basis_method:
 
 @mcp.tool(
     annotations=_RO,
-    description="Validate the working model WITHOUT solving — the check a run must pass (missing required fields, duplicate names, time series that do not match the snapshots or the components, an empty window, constraint text that does not parse, constraints on carriers the model lacks). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail. scenario / options: check that run body (keys as in submit_solve; missing ones come from the project); scenario_id: check a saved scenario (scenario / options then replace single keys of it). References to components that do not exist are found by consistency_check.",
+    description="Validate the working model WITHOUT solving — the check a run must pass (missing required fields, duplicate names, every row that names a bus the model lacks, time series that do not match the snapshots or the components, an empty window, constraint text that does not parse, constraints on carriers the model lacks). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail. scenario / options: check that run body (keys as in submit_solve; missing ones come from the project); scenario_id: check a saved scenario (scenario / options then replace single keys of it).",
 )
 async def validate_model(
     scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None, scenario_id: str | None = None

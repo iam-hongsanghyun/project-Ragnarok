@@ -17,6 +17,7 @@ from ..pypsa_schema import (
 from ..rolling import parse_rolling_config
 from ..utils.coerce import number, text
 from ..utils.workbook import workbook_rows
+from .references import missing_references
 
 TS_INDEX_KEYS = {"snapshot", "datetime", "name", "index", "timestep", "period", "timestamp", "time"}
 NON_NEGATIVE_ATTRS = {
@@ -402,6 +403,11 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
         _check_required_fields(sheet, rows, errors)
         _check_numeric_sanity(sheet, rows, warnings, errors)
         _check_output_columns(sheet, rows, notes)
+
+    missing_buses, missing_carriers = missing_references(model)
+    if buses:
+        errors.extend(missing_buses)
+    warnings.extend(f"{m} The run adds it with PyPSA's defaults." for m in missing_carriers)
 
     _check_ts_sheets(
         model, raw_snapshot_count, _snapshot_axis(snapshot_rows),

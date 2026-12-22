@@ -22,6 +22,7 @@ Two halves:
   - extendable capacity with no capital cost: it builds free, up to its bound
   - ``lifetime`` left at inf on an overnight_cost asset: PyPSA's annuity is then only r
   - a bus with nothing attached, or a model with no load at all
+  - a row that names a bus or a carrier the model does not have
   - load shedding present: feasibility bought by not serving load
 
 Findings are *observations*, not errors. Several are legitimate on purpose —
@@ -237,6 +238,17 @@ def _check_generators(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
                 ))
 
 
+def _check_references(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
+    """Every row that names a bus or a carrier the model does not have."""
+    from backend.pypsa.network.references import missing_references
+
+    buses, carriers = missing_references(model)
+    out.extend(_finding(WARN, "missing_bus", m, "Correct the name or add the bus: a run refuses the model.") for m in buses)
+    out.extend(_finding(
+        NOTE, "missing_carrier", m, "Correct the name or add the carrier: a run adds it with PyPSA's defaults (no emissions).",
+    ) for m in carriers)
+
+
 def _check_structure(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     buses = {str(b.get("name", "")) for b in _rows(model, "buses")}
     attached: set[str] = set()
@@ -339,6 +351,7 @@ def check_model(
     _check_generators(model, findings)
     _check_carrier_output_cap(model, findings)
     _check_placeholder_bounds(model, findings)
+    _check_references(model, findings)
     _check_structure(model, findings)
     warnings = [f for f in findings if f["level"] == WARN]
     return {
