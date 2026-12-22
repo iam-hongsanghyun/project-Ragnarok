@@ -84,6 +84,12 @@ SPECS: tuple[Spec, ...] = (
     Spec("zeroRunHours", "zero_run_hours", "h", "Zeros in p_max_pu that count as an outage",
          "A unit whose p_max_pu is 0 for at least this long without a break already has its outage, and gets no other. Never read from "
          "wind and solar. The column maintenance_source (series, place, none) overrules it for one unit.", low=1.0, group="pasa"),
+    Spec("pasaReserve", "pasa_reserve", "", "Operating reserve in PASA",
+         "off: all available power can serve load. on: the operating reserve of the run settings is kept free: LOLE, unserved energy and the ranking of "
+         "outage samples count only the power that is left, and maintenance goes where room is left after it. The requirement is the one LT, MT and ST "
+         "hold; its largest unit counts with its rating also while it is out. Does nothing when the run holds no reserve.",
+         "On is stricter: LOLE rises, and LT builds more to reach the same target.",
+         choices=("off", "on"), group="pasa"),
     Spec("outages", "outages", "", "Forced outages in Run chain",
          "off: no unit ever fails. average: every unit is smaller by its outage rate, all the time. samples: units fail at drawn times, and ST is "
          "solved once for each sample; LT and MT use the average, since they must not know when a unit fails. Dispatchable generators fail, and "

@@ -75,30 +75,31 @@ def places(rule: str, ranked: int, number: int, seed: int) -> list[int]:
     return [k * size + int(i) + 1 for k, i in enumerate(inside)]
 
 
-def measure(model: dict[str, Any], options: dict[str, Any], settings: Settings, number: int) -> tuple[np.ndarray, np.ndarray]:
-    """The one-bus test on samples 1 to ``number``: ``(unserved energy in MWh per year, smallest reserve margin in MW)``, both ``(number,)``."""
+def measure(model: dict[str, Any], options: dict[str, Any], settings: Settings, number: int) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """The one-bus test on samples 1 to ``number``: ``(unserved energy in MWh per year, smallest reserve margin in MW)``, both ``(number,)``, and
+    whether the operating reserve was kept free (:meth:`.reserve_share.Share.about`); the margin is then what is left above it."""
     units, times, seed = outages.units(model, settings), outages.run_times(model, options), int(settings.outage_seed)
     system = System(model, options, settings, drawn=(samples.shares_out(units, times, seed=seed, sample=k) for k in range(1, number + 1)))
     short = system.load[None, :] - system.available
     short[short < _EPS_MW] = 0.0
-    return short @ system.weights * (8760.0 / float(system.weights.sum())), (system.generation - system.load[None, :]).min(axis=1)
+    return short @ system.weights * (8760.0 / float(system.weights.sum())), (system.generation - system.load[None, :]).min(axis=1), system.share.about()
 
 
-def choose(model: dict[str, Any], options: dict[str, Any], settings: Settings) -> tuple[list[dict[str, Any]], int]:
-    """The samples ST solves, and how many were ranked (0 with ``first``).
+def choose(model: dict[str, Any], options: dict[str, Any], settings: Settings) -> tuple[list[dict[str, Any]], int, dict[str, Any] | None]:
+    """The samples ST solves, how many were ranked (0 with ``first``), and whether the ranking counted the operating reserve.
 
     Returns:
-        ``([{sample, rank, unservedMwh, marginMw}], ranked)``, in the order of the ranking. Unserved energy is per year. With ``first``
-        nothing is ranked, and the three figures are ``None``.
+        ``([{sample, rank, unservedMwh, marginMw}], ranked, reserve)``, in the order of the ranking. Unserved energy is per year. With ``first``
+        nothing is ranked, and the three figures and ``reserve`` are ``None``.
     """
     number = int(settings.outage_samples)
     if settings.outage_pick == FIRST:
-        return [{"sample": k, "rank": None, "unservedMwh": None, "marginMw": None} for k in range(1, number + 1)], 0
+        return [{"sample": k, "rank": None, "unservedMwh": None, "marginMw": None} for k in range(1, number + 1)], 0, None
     check(settings)
     ranked = int(settings.lole_samples) // number * number
-    unserved, margin = measure(model, options, settings, ranked)
+    unserved, margin, reserve = measure(model, options, settings, ranked)
     at = order(unserved, margin)
     return [
         {"sample": int(at[r - 1]) + 1, "rank": r, "unservedMwh": float(unserved[at[r - 1]]), "marginMw": float(margin[at[r - 1]])}
         for r in places(settings.outage_pick, ranked, number, int(settings.outage_seed))
-    ], ranked
+    ], ranked, reserve

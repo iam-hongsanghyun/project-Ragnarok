@@ -173,3 +173,53 @@ result states the missing reserve by snapshot (MW), and its energy (MWh), hours 
 
 Checked by hand: 200 MW of units, load 90 MW, 130 MW asked: 20 MW are missing and the price is $\pi^{z}$. In a chain, a MW of peak plant for the reserve costs 500
 and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missing in LT, MT and ST; above it LT builds, and none is missing.
+
+### Operating reserve in PASA
+
+Code: `backend/app/run/chain/reserve_share.py`, `storage_dispatch` in `backend/app/studies/adequacy/adequacy.py`. Setting: `pasaReserve` (`off` to start, `on`).
+Tests: `backend/tests/test_chain_reserve_share.py`. With the setting off, with the reserve option off or with $R_t = 0$, PASA gives the numbers it gave before.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $R_t$ | reserve asked for, the same function as in a run (`requirement_of_network`); 0 where $L_t = 0$ | MW |
+| $L_t$ | load | MW |
+| $G_{n,t}$ | power available in outage sample $n$, planned outages taken off, without storage | MW |
+| $S_{n,t}$ | discharge of storage, and the reserve it holds | MW |
+| $A_{n,t}$ | power left for load | MW |
+| $NL_d$ | highest net load of day $d$ | MW |
+| $w_t$ | snapshot weight, $H(T)$ their sum | h |
+| $H$ | `reserveDurationHours` | h |
+
+$$ A_{n,t} = \max(G_{n,t} + S_{n,t} - R_t,\ 0) $$
+
+$$ LOLE = \frac{8760}{H(T)}\sum_t w_t \frac1N \sum_n \mathbb 1[A_{n,t} < L_t], \qquad
+   EUE = \frac{8760}{H(T)}\sum_t w_t \frac1N \sum_n \max(L_t - A_{n,t},\ 0) $$
+
+ASCII: `A = max(G + S - R, 0);  LOLE = 8760/H * sum_t w*share(A < L);  EUE = 8760/H * sum_t w*mean(max(L - A, 0))` (h per year, MWh per year)
+
+The missing firm capacity $\Delta R$, the capacity credits and the ranking of outage samples use the same $A$; the smallest margin of the ranking is
+$\min_t(G_{n,t} - R_t - L_t)$. The placement of maintenance levels, per day $d$,
+
+$$ NL_d = \max_{t \in d}\ (L_t - \text{wind and solar}_t + R_t) $$
+
+ASCII: `NL[d] = max over t in d of (load - wind and solar + R)`. The highest daily peaks that a plan reports then include the reserve.
+
+**The largest unit while units are out.** $L$ in $R_t$ is the largest rating (`p_nom`) among the units that may hold reserve and exist at $t$. It does not
+fall while that unit is in maintenance or has failed. This is what LT, MT and ST ask for, so all stages use one number, and the reserve stays whole during an
+outage. It is the stricter choice: the outage that the reserve is kept for has already happened, and PASA still asks for the full amount. A row counts as one
+unit, also with `outage_unit_mw`. If the only unit LT can size is also the largest unit, more of it raises $R_t$ as well, and the target may stay out of reach.
+
+**Storage.** With `includeStorageUnits`, a storage unit first discharges for load that generation cannot serve, then holds reserve from standstill, which uses
+no energy:
+
+$$ h_{s,t} = \min\big(R_t - \textstyle\sum h,\ \bar p_{s,t} - d_{s,t},\ e_{s,t}\,\eta_s / H\big) $$
+
+ASCII: `h = min(R - sum h, pmax - d, e*eta/H)` ($d$ discharge in MW, $e$ stored energy in MWh). Generation holds what is left, and storage may discharge for that
+with the power and energy that hold no reserve. Without the option, storage serves load only.
+
+**Not checked.** PASA has no dispatch, so it does not check who can hold the reserve (provider choice sets only the size of the largest unit; spinning, minimum
+load and `reserve_max_pu` have no effect). With a shortfall price below that of load shedding, ST gives up reserve before load; PASA with the setting on counts
+that hour as a shortfall and is then stricter than ST. The reliability studies after a solve do not use the setting.
+
+Checked by hand: 80, 60 and 60 MW, the first two out 10 % and 20 % of the time, load 100 MW. Without reserve only both out is short: LOLE 175.2 h, EUE 7,008 MWh per
+year. With `largestUnit` (80 MW) every outage is short: $P = 0.28$, LOLE 2,452.8 h, EUE $8760\,(0.08 \cdot 60 + 0.18 \cdot 40 + 0.02 \cdot 100) = 122{,}640$ MWh.

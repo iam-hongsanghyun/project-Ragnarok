@@ -116,7 +116,16 @@ export interface MaintenanceUnit {
   outages: SheetRow[];
 }
 
+/** Whether PASA kept the operating reserve free, and at most how much of it (MW). */
+export interface PasaReserve {
+  counted: boolean;
+  peakMw: number;
+  note: string;
+}
+
 export interface PlacedMaintenance {
+  /** Missing in plans made before PASA could count the reserve. */
+  reserve?: PasaReserve;
   units: MaintenanceUnit[];
   placed: number;
   method: string;
@@ -230,6 +239,8 @@ export interface ChainOutages {
   pick?: OutagePick;
   /** Samples PASA ranked; 0 = none. */
   ranked?: number;
+  /** Null when nothing was ranked. */
+  reserve?: PasaReserve | null;
   /** The sample whose result is stored as the ST run: cost nearest the mean. */
   shown?: number;
   /** Samples without a solution. */
@@ -257,6 +268,8 @@ export interface AdequacyPass extends Partial<AdequacyFigures> {
 }
 
 export interface ChainAdequacy {
+  /** Missing in runs made before PASA could count the reserve. */
+  reserve?: PasaReserve;
   /** `tolerance`: what is missing is close enough. `rounds`: the limit of LT runs was reached. `fixed`: nothing is extendable. */
   status: 'met' | 'tolerance' | 'rounds' | 'fixed';
   met: boolean;

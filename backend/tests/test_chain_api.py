@@ -10,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.core.settings import app_state
+from backend.app.core.settings import app_state, run_settings
 from backend.app.core.session import model_store, session_store
 from backend.app.run.chain import plans, settings
 from backend.app.main import app
@@ -53,7 +53,7 @@ def test_a_new_project_shows_what_a_plan_can_name_and_the_starting_settings() ->
     assert [c["name"] for c in got["canFollow"]["storage_level"]] == ["R"]
     assert {s["key"]: s["value"] for s in got["settings"]} == {
         "method": "target", "band": 0.25, "priceFloor": 0.01, "priceCapShare": 0.9, "stepHours": 3.0, "commitment": "off", "minStorageHours": 48.0,
-        "gapWarnPct": 2.0, "planWarnPct": 2.0, "placeMethod": "rule", "placeSeconds": 60.0, "zeroRunHours": 24.0, "ltStepHours": 4.0, "ltCommitment": "off",
+        "gapWarnPct": 2.0, "planWarnPct": 2.0, "placeMethod": "rule", "placeSeconds": 60.0, "zeroRunHours": 24.0, "pasaReserve": "off", "ltStepHours": 4.0, "ltCommitment": "off",
         "outages": "off", "outageSamples": 10.0, "outagePick": "first", "outageSeed": 42.0, "defaultOutageRate": 0.05, "defaultRepairHours": 48.0, "largeUnitWarnPct": 10.0,
         "adequacyLoop": "off", "loleTarget": 3.0, "loleSamples": 200.0, "loleSeed": 42.0, "maxRounds": 4.0, "toleranceMw": 1.0, "tolerancePct": 0.1,
         "creditSteps": 10.0, "carryLimits": "off", "carryStorage": "off",
@@ -231,6 +231,15 @@ def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
         plan = await chain_tools.get_maintenance_plan()
         assert not plan["applied"] and plan["rows"][0]["start"] == "2030-01-02" and plan["schedule"] == [] and plan["rules"] == [rule]
         assert client.get("/api/chain/maintenance").json()["waiting"] == ["generators D"]
+        # The reserve is that of the project's run settings, and the setting is the project's own.
+        assert plan["reserve"]["counted"] is False and "pasaReserve is off" in plan["reserve"]["note"]
+        state = run_settings.apply({}, {"reserveConfig": {"enabled": True, "requirementType": "fixed", "requirementMw": 25}})
+        model_store.set_app_state("default", state, replace=False)
+        await chain_tools.set_chain_settings({"pasaReserve": "on"}, confirm=True)
+        assert next(s["value"] for s in (await chain_tools.get_chain_paths())["settings"] if s["key"] == "pasaReserve") == "on"
+        kept = await chain_tools.get_maintenance_plan()
+        assert kept["reserve"]["counted"] and kept["peakBefore"] == pytest.approx(plan["peakBefore"] + 25)
+        assert (await chain_tools.get_maintenance_plan(settings={"pasaReserve": "off"}))["peakBefore"] == plan["peakBefore"]
         await chain_tools.place_maintenance(confirm=True)
         got = client.get("/api/chain/maintenance").json()
         assert got["waiting"] == [] and got["schedule"] == plan["rows"]

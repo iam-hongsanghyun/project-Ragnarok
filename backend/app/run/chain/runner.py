@@ -237,7 +237,7 @@ def solve(
                 chosen = solved[1][capacities.PAYLOAD_KEY]
                 fixed = capacities.drop_investment_limits(capacities.fix(start, chosen["rows"]))
             if pasa and maintenance.needs(fixed):
-                placed = _stage(f"PASA{_of(chain)}{of}", lambda: maintenance.make(fixed, settings, keep_placed=True))
+                placed = _stage(f"PASA{_of(chain)}{of}", lambda: maintenance.make(fixed, settings, keep_placed=True, options=options))
                 dated[maintenance_schedule.SHEET] = placed.pop("rows")
                 fixed = {**fixed, **dated}
             seen = _stage(f"PASA{of}, outage samples", lambda: adequacy_loop.System(fixed, options, settings)) if loop else None
@@ -381,7 +381,7 @@ def _to_target(
         systems, dates, rows = {}, {}, list(model.get(sheet) or [])
         for p, one, year in years(chosen):
             if maintenance.needs(one):
-                dates[p] = _stage(f"PASA {p}{of}", functools.partial(maintenance.make, one, settings, keep_placed=True))
+                dates[p] = _stage(f"PASA {p}{of}", functools.partial(maintenance.make, one, settings, keep_placed=True, options=year))
                 rows += [{**r, "period": p} for r in dates[p]["rows"] if not maintenance_schedule.covers(model, r["component"], r["name"])]
                 one = {**one, sheet: dates[p]["rows"]}
             systems[p] = _stage(f"PASA {p}{of}, outage samples", functools.partial(adequacy_loop.System, one, year, settings))
@@ -464,6 +464,7 @@ def _st(
     if chain.get("maintenance"):
         notes.append(
             f"Chain: PASA gave dates to {chain['maintenance']['placed']} outage(s). MT and ST both keep them. The project's own schedule was not changed."
+            + _reserve_said(chain["maintenance"])
         )
     if chain.get("adequacy"):
         a = chain["adequacy"]
@@ -471,6 +472,7 @@ def _st(
         notes.append(
             f"Chain: PASA measured a LOLE of {here['lole']:g} h/yr on these capacities ({a['samples']} outage samples), target {a['target']:g} h/yr, after "
             f"{len(a['passes'])} pass(es) of LT and PASA. The target is {'met' if here['met'] else 'not met'}."
+            + _reserve_said(a)
         )
     drawn = data["options"][OPTION_KEY].get("outages") or {}
     if drawn.get("samples"):
@@ -479,6 +481,11 @@ def _st(
             "Mean and range over all samples are in Results of Run chain."
         )
     return data["model"], data["options"], result, started
+
+
+def _reserve_said(found: dict[str, Any]) -> str:
+    """Whether PASA counted the operating reserve; nothing in a chain made before it could."""
+    return f" {found['reserve']['note']}" if found.get("reserve") else ""
 
 
 def _with_outages(data: dict[str, Any], rows: list[dict[str, Any]], sample: int) -> dict[str, Any]:
@@ -498,7 +505,7 @@ def _outage_samples(
     found, number, seed = outages.units(data["model"], settings), int(settings.outage_samples), int(settings.outage_seed)
     times = outages.run_times(data["model"], data["options"])
     choice = functools.partial(ranking.choose, data["model"], data["options"], settings)
-    picked, ranked = choice() if settings.outage_pick == ranking.FIRST else _stage("PASA, ranking of the outage samples", choice)
+    picked, ranked, reserve = choice() if settings.outage_pick == ranking.FIRST else _stage("PASA, ranking of the outage samples", choice)
     drawn = [samples.draw(found, times, seed=seed, sample=p["sample"]) for p in picked]
     seen: list[dict[str, Any]] = []
     last: RuntimeError | None = None
@@ -526,7 +533,7 @@ def _outage_samples(
         result = pickle.loads((Path(folder) / str(shown)).read_bytes())  # written above by this process
     data = _with_outages(data, [r for rows in drawn for r in rows], shown)
     data["options"][OPTION_KEY] = {**data["options"][OPTION_KEY], "outages": {
-        "mode": "samples", "seed": seed, "pick": settings.outage_pick, "ranked": ranked, "shown": shown, "samples": seen, "units": outages.table(found),
+        "mode": "samples", "seed": seed, "pick": settings.outage_pick, "ranked": ranked, "reserve": reserve, "shown": shown, "samples": seen, "units": outages.table(found),
         "large": outages.too_large(data["model"], data["options"], found, settings),
     }}
     return data, result

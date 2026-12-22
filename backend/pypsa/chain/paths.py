@@ -74,6 +74,8 @@ class Settings:
     For placing maintenance: ``zero_run_hours``, the shortest run of zeros in ``p_max_pu`` that is an outage (h); ``place_method``
     (``rule`` or ``exact``) and ``place_seconds``, the longest time one exact solve may take (s).
 
+    For PASA: ``pasa_reserve`` (``off`` or ``on``), whether the operating reserve is kept free when it measures and places.
+
     For forced outages: ``outages`` (``off``, ``average`` or ``samples``), ``outage_samples`` ST runs with outages drawn from
     ``outage_seed``, ``outage_pick``, which samples those are (``first``, or chosen by PASA's ranking: ``middle`` or ``groups``),
     ``default_outage_rate`` (share of time) and ``default_repair_hours`` (h) of a unit that states none, and
@@ -100,6 +102,7 @@ class Settings:
     zero_run_hours: float = 24.0
     place_method: str = "rule"
     place_seconds: float = 60.0
+    pasa_reserve: str = "off"
     outages: str = "off"
     outage_samples: float = 10.0
     outage_pick: str = "first"

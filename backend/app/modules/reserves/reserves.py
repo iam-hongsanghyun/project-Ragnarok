@@ -336,6 +336,30 @@ def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, mode
     return [g for g in eligible if g in named]
 
 
+def providers_of_network(n: pypsa.Network, reserve_cfg: dict[str, Any], model: dict[str, Any] | None = None) -> list[str]:
+    """The generators that ``reserve_cfg`` lets hold reserve, read without a solve. ``model``: the workbook rows, for ``providerSelector``."""
+    gens = n.generators
+    eligible = _eligible_generators(n, list(gens.index), shedding_names(gens), str(reserve_cfg.get("providers") or "all"))
+    if selector := str(reserve_cfg.get("providerSelector") or "").strip():
+        eligible = _select_providers(n, eligible, selector, model)
+    return eligible
+
+
+def requirement_of_network(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any, model: dict[str, Any] | None = None,
+                           sizes: pd.Series | None = None) -> pd.Series:
+    """The reserve requirement (MW) of a network whose capacities are known: what a run with ``reserve_cfg`` asks for.
+
+    Args:
+        n: the network; it needs no solve.
+        reserve_cfg: ``reserveConfig``.
+        snapshots: the snapshots to state it for.
+        model: the workbook rows, for ``providerSelector``.
+        sizes: capacity (MW) of every generator; ``None``: ``p_nom``. A unit counts with its rating while it exists, also when it is out.
+    """
+    sizes = n.generators["p_nom"] if sizes is None else sizes
+    return requirement_series(n, reserve_cfg, snapshots, sizes[providers_of_network(n, reserve_cfg, model)])[0]
+
+
 def _storage_providers(n: pypsa.Network) -> list[str]:
     """Storage units that can hold reserve: with a size above 0, or one that this solve chooses, and variables in ``n.model``."""
     if not len(n.storage_units) or "StorageUnit-p_dispatch" not in n.model.variables:
@@ -795,12 +819,9 @@ def extract_reserve_results(
         if solved is not None:
             eligible, requirement = solved.providers, solved.requirement(snapshots)
         else:  # a stored result: the capacities are the chosen ones
-            shed = shedding_names(gens)
-            eligible = _eligible_generators(n, list(gens.index), shed, str(reserve_cfg.get("providers") or "all"))
-            if selector := str(reserve_cfg.get("providerSelector") or "").strip():
-                eligible = _select_providers(n, eligible, selector, model)
-            sizes = gens["p_nom_opt"].where(gens["p_nom_extendable"].astype(bool), gens["p_nom"])[eligible]
-            requirement = requirement_series(n, reserve_cfg, snapshots, sizes)[0]
+            sizes = gens["p_nom_opt"].where(gens["p_nom_extendable"].astype(bool), gens["p_nom"])
+            eligible = providers_of_network(n, reserve_cfg, model)
+            requirement = requirement_of_network(n, reserve_cfg, snapshots, model, sizes)
 
         price_of_missing = shortfall_price(reserve_cfg)
         short = None

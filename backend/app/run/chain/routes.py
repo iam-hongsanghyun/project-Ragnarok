@@ -292,7 +292,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
         "outages": {"mode": used["outages"], "samples": used["outageSamples"], "pick": used["outagePick"], "seed": used["outageSeed"], "units": failing},
         "periods": [{"period": p.period, "weight": p.weight, "years": p.years} for p in periods.of(made)],
-        "adequacy": {k: used[k] for k in ("adequacyLoop", "loleTarget", "loleSamples", "maxRounds")},
+        "adequacy": {k: used[k] for k in ("adequacyLoop", "loleTarget", "loleSamples", "maxRounds", "pasaReserve")},
     }
 
 
@@ -379,7 +379,8 @@ def chain_maintenance_set(body: MaintenanceBody) -> dict[str, Any]:
 @router.post("/api/chain/maintenance/place")
 def chain_maintenance_place(body: PlaceBody) -> dict[str, Any]:
     settings = chain_settings.to_settings(_settings(body.sessionId) | chain_settings.clean(body.settings))
-    plan = maintenance.make(_model(body.sessionId), settings)
+    _, options = run_settings.payload_defaults(model_store.get_app_state(body.sessionId))
+    plan = maintenance.make(_model(body.sessionId), settings, options=options)
     if body.apply:
         model_store.merge_static_model(body.sessionId, {maintenance_schedule.SHEET: plan["rows"]})
     return {**plan, "applied": body.apply}

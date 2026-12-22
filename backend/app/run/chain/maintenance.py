@@ -31,6 +31,7 @@ from backend.pypsa.chain import pasa
 from backend.pypsa.chain.paths import Settings
 from backend.pypsa.network import build_components
 
+from . import reserve_share
 from .capacities import is_on
 
 RULES_SHEET = "RAGNAROK_MaintenanceRules"
@@ -104,7 +105,7 @@ def _longest_zero(values: np.ndarray, hours: np.ndarray) -> float:
 class _System:
     """The workbook on whole days: net load, and the units that maintenance may touch."""
 
-    def __init__(self, model: dict[str, Any], settings: Settings, keep_placed: bool) -> None:
+    def __init__(self, model: dict[str, Any], settings: Settings, keep_placed: bool, options: dict[str, Any] | None = None) -> None:
         try:
             self.schedule = ms.read(model)
         except ValueError as exc:
@@ -129,7 +130,8 @@ class _System:
         wind = [g for g in n.generators.index if _is_variable_renewable(str(n.generators.at[g, "carrier"])) and n.generators.at[g, "bus"] in electric]
         if wind:
             net = net - (n.get_switchable_as_dense("Generator", "p_max_pu")[wind] * n.generators.loc[wind, "p_nom"]).sum(axis=1).to_numpy(dtype=float)
-        self.net_load = daily(net)
+        self.share = reserve_share.of(n, model, options, settings)
+        self.net_load = daily(net if self.share.mw is None else net + self.share.mw)
 
         typed: dict[tuple[str, str], list[ms.Outage]] = {}
         for o in self.kept:
@@ -344,12 +346,13 @@ def needs(model: dict[str, Any]) -> list[str]:
     ]
 
 
-def make(model: dict[str, Any], settings: Settings, *, keep_placed: bool = False) -> dict[str, Any]:
+def make(model: dict[str, Any], settings: Settings, *, keep_placed: bool = False, options: dict[str, Any] | None = None) -> dict[str, Any]:
     """Place the outages. ``rows`` is the whole new schedule sheet; the workbook is not touched.
 
     ``keep_placed``: leave earlier placements as they are and only fill in what is missing (a chain run); otherwise place them anew.
+    ``options``: the run's options, for the operating reserve that ``pasaReserve`` keeps free on every day.
     """
-    system, rules = _System(model, settings, keep_placed), rule_rows(model)
+    system, rules = _System(model, settings, keep_placed, options), rule_rows(model)
     problem, placed, notes = _problem(system, rules)
     method = "rule"
     starts = pasa.place_by_rule(problem) if settings.place_method == "rule" else None
@@ -381,5 +384,6 @@ def make(model: dict[str, Any], settings: Settings, *, keep_placed: bool = False
     return {
         "rows": rows, "units": shown, "placed": sum(map(len, starts)), "method": method, "notes": notes,
         "peakBefore": float(problem.stress.max()), "peakAfter": pasa.peak(problem, starts),
+        "reserve": system.share.about(),
         "firstDay": system.days[0].date().isoformat(), "lastDay": system.days[-1].date().isoformat(),
     }

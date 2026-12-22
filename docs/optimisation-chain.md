@@ -343,7 +343,7 @@ ASCII: `LOLE = 8760/H * sum_t w[t] * share of samples with G < L; dR = smallest 
 
 `compute_adequacy` gives LOLE. `_elcc_for_carrier` already searches for a firm MW amount by bisection, and the same
 search gives $\Delta R$. Storage goes through `storage_dispatch`, reservoir inflow and spill included. PASA sees the system as **one bus**, as the adequacy
-module does today, so it cannot see a shortfall behind a line. ST can.
+module does today, so it cannot see a shortfall behind a line. ST can. With `pasaReserve` on, $G_{n,t}$ is what is left after the operating reserve (1.10).
 
 ### 1.9 Forced outages in the dispatch
 
@@ -438,8 +438,12 @@ With the reserve option on (`reserveConfig`, `backend/app/modules/reserves/`), L
 year of a pathway. A share of load is taken from the mean load of the time step, so LT and MT do not see the requirement of a short peak. A unit in
 maintenance, on outage, switched off or outside its lifetime holds nothing; on average loss (LT, MT) it holds what is left of it. Each result has the
 requirement, the reserve held and its price per MW and hour. A reserve that cannot be added stops the stage with the reason; a stage is never solved
-without the reserve it was asked to hold. Not covered: PASA does not count the reserve, neither in the LOLE nor when it places
-maintenance.
+without the reserve it was asked to hold.
+
+PASA counts the reserve when the setting `pasaReserve` is `on` (off to start). The capacity kept as reserve then serves no load in LOLE and unserved energy, in the
+missing firm capacity and the credits, and in the ranking of outage samples, and maintenance goes where room is left after the reserve. The requirement comes from
+the same function as in a run. The largest unit counts with its rating also while it is out. The plan of maintenance and the chain results say whether the reserve
+was counted, up to how many MW, or why not. Equations and what PASA does not check: [ALGORITHM.md](./ALGORITHM.md#operating-reserve-in-pasa).
 
 LT takes the largest unit from the capacities it chooses (a linear form, one variable per period), and counts the reserve of the storage units it sizes.
 So `largestUnit` asks for the same MW in LT, MT and ST. With a shortfall price (`shortfallPrice`, currency per MW and
@@ -741,6 +745,7 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `defaultOutageRate`, `defaultRepairHours` | Used for a unit that states none | module | share, h | 0.05, 48 | built (module) |
 | `largeUnitWarnPct` | Single unit that triggers a warning | module | % of peak load | 10 | built (module) |
 | `zeroRunHours` | Run of zeros in `p_max_pu` that is read as maintenance | `adequacy` stage; each unit with `maintenance_source` | h | 24 | c |
+| `pasaReserve` | Keep the operating reserve free in LOLE, ranking and maintenance: `off` or `on` | module; `adequacy` stage | - | `off` | built (module) |
 | `minGapDays` | Least time between two outages of one unit | `adequacy` stage; `gap` rows of `RAGNAROK_MaintenanceRules` | days | 0 (no limit) | c |
 | `unitsOutPerPlant` | Units of one `plant` out together | `adequacy` stage; `group` rows | number | 1 | c |
 | `crewMaxUnits`, `crewMaxMw` | Units or MW out at the same time | `crew` rows | number, MW | none | c |

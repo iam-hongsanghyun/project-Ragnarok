@@ -531,13 +531,13 @@ describe('results of a chain', () => {
 
   it('shows every pass of LT and PASA and whether the target is met', async () => {
     const adequacy: api.ChainAdequacy = {
-      status: 'rounds', met: false, target: 3, lole: 5.5, used: 2, samples: 200, seed: 42, peakLoadMw: 1000, credits: [{ component: 'generators', name: 'peaker', credit: 0.95 }],
+      status: 'rounds', met: false, target: 3, lole: 5.5, used: 2, reserve: { counted: true, peakMw: 80, note: 'PASA kept 80 MW free.' }, samples: 200, seed: 42, peakLoadMw: 1000, credits: [{ component: 'generators', name: 'peaker', credit: 0.95 }],
       passes: [{ pass: 1, requiredMw: null, firmMw: 900, lole: 812, standardError: 9, shortfallMw: 321, investment: 7 },
         { pass: 2, requiredMw: 1221, firmMw: 1221, lole: 5.5, standardError: 1, shortfallMw: 12, investment: 8 }],
     };
     mocked.compareChainRun.mockImplementation(async (run) => seen(run, { adequacy }));
     const root = await show();
-    for (const text of ['LOLE 5.5 h per year, target 3, after 2 pass(es)', 'The target is not met: the most LT runs were used', '2 (used)', '812', '1,221', '321', '0.950']) expect(root.textContent).toContain(text);
+    for (const text of ['LOLE 5.5 h per year, target 3, after 2 pass(es)', 'The target is not met: the most LT runs were used', '2 (used)', '812', '1,221', '321', '0.950', 'PASA kept 80 MW free.']) expect(root.textContent).toContain(text);
   });
 
   it('shows every period of a pass and which one misses the target', async () => {
@@ -564,7 +564,7 @@ describe('results of a chain', () => {
 describe('maintenance', () => {
   const row = { component: 'generators', name: 'A', start: '2030-04-01', end: '2030-04-07', share_out: 1, source: 'placed' };
   const placed: api.MaintenancePlan = {
-    rows: [row], placed: 1, method: 'rule', notes: ['a limit is broken'], peakBefore: 500, peakAfter: 620, applied: false,
+    rows: [row], placed: 1, method: 'rule', notes: ['a limit is broken'], reserve: { counted: false, peakMw: 0, note: 'The reserve was not counted.' }, peakBefore: 500, peakAfter: 620, applied: false,
     units: [{ component: 'generators', name: 'A', class: 'place', reason: 'states a need', mw: 100, outages: [row] }],
   };
 
@@ -575,7 +575,7 @@ describe('maintenance', () => {
     const root = await show();
     expect(root.textContent).toContain('1 unit(s) need maintenance and have no dates: generators A.');
     await click(button(root, 'Place maintenance'));
-    for (const text of ['2030-04-01 to 2030-04-07', '500 MW before, 620 MW after', 'a limit is broken']) expect(root.textContent).toContain(text);
+    for (const text of ['2030-04-01 to 2030-04-07', '500 MW before, 620 MW after', 'a limit is broken', 'The reserve was not counted.']) expect(root.textContent).toContain(text);
     expect(mocked.placeMaintenance).not.toHaveBeenCalled();
     calls.length = 0;
     await click(button(root, 'Apply dates'));

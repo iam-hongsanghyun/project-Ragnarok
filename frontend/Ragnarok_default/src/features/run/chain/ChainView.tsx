@@ -307,7 +307,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
   // The number of samples PASA draws also sets how many are ranked for ST.
   const usedSpecs = [
     ...outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || RATE_KEYS.includes(s.key))),
-    ...(ranks ? loopSpecs.filter((s) => s.key === 'loleSamples') : []),
+    ...(ranks ? loopSpecs.filter((s) => ['loleSamples', 'pasaReserve'].includes(s.key)) : []),
   ];
   const loop = valueOf('adequacyLoop') === 'on';
   const hasStages = (['invest', 'adequacy'] as const).every((kind) => definition.stages.some((s) => s.kind === kind));
@@ -504,7 +504,7 @@ function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: s
       <p className="chain-note">
         LOLE {years ? years.map((y) => `${grouped(y.lole)} in ${y.period}`).join(', ') : grouped(adequacy.lole)} h per year, target {grouped(adequacy.target)}{years && ' in every period'}, after {adequacy.passes.length} pass(es) of LT and PASA. {(years && ENDED_YEARS[adequacy.status]) ?? ENDED[adequacy.status]}
         {missed.length > 0 && ` Missing: ${missed.map((y) => `${grouped(y.shortfallMw)} MW of firm capacity in ${y.period}`).join(', ')}.`}
-        {' '}It is measured on the capacities below, with {adequacy.samples} outage sample(s), seed {adequacy.seed}.
+        {' '}It is measured on the capacities below, with {adequacy.samples} outage sample(s), seed {adequacy.seed}.{adequacy.reserve && ` ${adequacy.reserve.note}`}
       </p>
       <table className="chain-table">
         <thead>
@@ -581,7 +581,7 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
       </p>
       <p className="chain-note">
         {ranked
-          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, with the system as one bus. {PICKED[outages.pick ?? 'first']}</>
+          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, with the system as one bus. {PICKED[outages.pick ?? 'first']}{outages.reserve && ` ${outages.reserve.note}`}</>
           : PICKED.first}
       </p>
       <details className="chain-note">
@@ -707,6 +707,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
           {seen.maintenance && (
             <details className="chain-note">
               <summary>PASA placed {seen.maintenance.placed} outage(s) in this run</summary>
+              {seen.maintenance.reserve && <p>{seen.maintenance.reserve.note}</p>}
               <OutageTable units={seen.maintenance.units} />
             </details>
           )}
@@ -850,7 +851,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
         {info && (
           <>
-            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
+            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop' || s.key === 'pasaReserve')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
               onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />
