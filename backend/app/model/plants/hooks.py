@@ -188,6 +188,12 @@ def _guard_configurations(ctx: mh.RunContext) -> None:
 mh.register("guard", "plants-configurations", _guard_configurations, module=MODULE, order=60)
 
 
+def _fuel_on_links(ctx: mh.RunContext, plans: list[Any]) -> dict[str, Any]:
+    from backend.app.modules.fuel_costs.plan import price_on_link
+
+    return {p.link: price for p in plans if (price := price_on_link(ctx.network, p.link)) is not None}
+
+
 def _prepare_configurations(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     """The configurations of combined-cycle plants: state, output, fuel, ramps and cost, and the reserve they hold."""
     from . import configurations_solve as solve
@@ -196,6 +202,7 @@ def _prepare_configurations(ctx: mh.RunContext) -> Callable[[Any, Any], None] | 
     if not plans:
         return None
     _guard_configurations(ctx)
+    priced = _fuel_on_links(ctx, plans)
     built: dict[str, Any] = {}  # the plants of the solve at hand
 
     def contribute(n: Any, snapshots: Any) -> None:
@@ -203,7 +210,7 @@ def _prepare_configurations(ctx: mh.RunContext) -> Callable[[Any, Any], None] | 
         planned = runner.out.plan if runner is not None and day_ahead.META_SHARE in n.meta else None
         try:
             built.clear()
-            built.update(solve.apply_constraints(n, plans, snapshots, ctx.notes, planned))
+            built.update(solve.apply_constraints(n, plans, snapshots, ctx.notes, planned, priced))
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -213,7 +220,7 @@ def _prepare_configurations(ctx: mh.RunContext) -> Callable[[Any, Any], None] | 
         ctx.state.setdefault(products.STATE_PROVIDERS, []).append(provider)
     ctx.state.setdefault(paths.STATE_HAND_OVER, {})[_CONFIGURATIONS] = functools.partial(solve.state_at, ctx.network, plans)
     ctx.state.setdefault(day_ahead.STATE_KEEP, []).append(lambda start, end: solve.restore_output(ctx.network, plans, slice(start, end)))
-    ctx.state.setdefault(day_ahead.STATE_COSTS, []).append(lambda n, planned: sum(solve.costs(n, plans).values()))
+    ctx.state.setdefault(day_ahead.STATE_COSTS, []).append(lambda n, planned: sum(solve.costs(n, plans, priced).values()))
     return contribute
 
 
@@ -227,7 +234,7 @@ def _finish_configurations(ctx: mh.RunContext) -> dict[str, Any]:
     plans = _configuration_plans(ctx)
     if plans:
         solve.restore_output(ctx.network, plans)
-        paid = solve.costs(ctx.network, plans)
+        paid = solve.costs(ctx.network, plans, _fuel_on_links(ctx, plans))
         for key, label in (("transitions", "Transitions between plant configurations"), ("vom", "Variable O&M by plant configuration (difference to the plant's own)")):
             if abs(paid[key]) > 1e-9:
                 ctx.objective_terms.append({"label": label, "value": paid[key]})

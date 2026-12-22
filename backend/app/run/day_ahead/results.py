@@ -27,7 +27,7 @@ import pandas as pd
 
 from backend.app.modules import carbon_pricing
 from backend.app.modules.reserves import products
-from backend.app.modules.reserves.products import OTHERS
+from backend.app.modules.reserves.products import OTHERS, PLANTS
 from backend.app.modules.reserves.reserves import _number, shortfall_price
 from backend.pypsa.day_ahead import Outcome
 from backend.pypsa.results.cost_breakdown import statistics_opex_by_component
@@ -73,7 +73,7 @@ def _reserve_cost(n: Any, reserve_cfg: dict[str, Any], short: dict[str, pd.Serie
 
 def _held(frames: Any, attr: str, index: pd.Index) -> pd.Series:
     """Reserve held by everything that can hold it (MW): units, storage, and flexible demand at its links and reductions."""
-    parts = [frames[key].fillna(0.0).sum(axis=1) for key in (("generators", attr), ("storage_units", attr), ("links", attr + OTHERS), ("generators", attr + OTHERS)) if key in frames]
+    parts = [frames[key].fillna(0.0).sum(axis=1) for key in (("generators", attr), ("storage_units", attr), ("links", attr + OTHERS), ("links", attr + PLANTS), ("generators", attr + OTHERS)) if key in frames]
     return sum(parts, pd.Series(0.0, index=index))
 
 
@@ -162,7 +162,7 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any, others
                     second += float((w * _column(prices, False, bus, index)) @ (q - p))
             for product in products.of(reserve_cfg):
                 if product.suffix in reserve:
-                    mw = _column(plan, (component, product.attr), name, index) + _column(plan, (component, product.attr + OTHERS), name, index)
+                    mw = sum(_column(plan, (component, product.attr + of), name, index) for of in ("", OTHERS, PLANTS))
                     paid += float((w * reserve[product.suffix]["price"].fillna(0.0).to_numpy()) @ mw)
             static = n.components[component].static
             assets.append({

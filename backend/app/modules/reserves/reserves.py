@@ -900,7 +900,8 @@ def objective_terms(n: pypsa.Network, reserve_cfg: dict[str, Any], solved: Solve
         if (cost := _number(product.cfg, "reserveCost", 0.0)) > 0:
             flex = product.attr + products.OTHERS
             held = sum(float(t[a].sum(axis=1).mul(weights).sum()) for t, a in (
-                (n.generators_t, product.attr), (n.storage_units_t, product.attr), (n.generators_t, flex), (n.links_t, flex)) if a in t)
+                (n.generators_t, product.attr), (n.storage_units_t, product.attr), (n.generators_t, flex), (n.links_t, flex),
+                (n.links_t, product.attr + products.PLANTS)) if a in t)
             terms.append({"label": f"Reserve holding cost{of}", "value": cost * held})
     return terms
 
@@ -933,6 +934,16 @@ def extract_reserve_results(
         for p in every
     ]
     return {**blocks[0], "products": blocks[1:]}
+
+
+def _held_by_plants(n: pypsa.Network, attr: str) -> pd.DataFrame:
+    """Reserve of plants with operating configurations (MW, by Link) for the series ``attr``: a column for each that held some."""
+    from .products import PLANTS
+
+    held = getattr(n.links_t, attr + PLANTS, None)
+    if held is None or held.empty:
+        return pd.DataFrame(index=n.snapshots, dtype=float)
+    return held.loc[:, (held.abs() > _EPS).any()].reindex(n.snapshots).fillna(0.0).astype(float)
 
 
 def _held_by_demand(n: pypsa.Network, attr: str) -> pd.DataFrame:
@@ -991,7 +1002,9 @@ def _extract(
         # across rolling-horizon windows (each window rebuilds n.model from
         # scratch, so a later window's extra_functionality call never sees an
         # earlier window's solved Generator-r).
-        flex = _held_by_demand(n, attr)
+        plants = _held_by_plants(n, attr)
+        flex = pd.concat([_held_by_demand(n, attr), plants], axis=1)  # everything that is no generator or storage unit
+        label_of = {name: str(n.links.at[name, "carrier"]) if name in plants else FLEX_LABEL for name in flex.columns}
         r_t = getattr(n.generators_t, attr, None)
         if (solved is not None and solved.used) or flex.shape[1]:  # every reserve may be missing, or held by storage alone
             r_t = pd.DataFrame(index=n.snapshots) if r_t is None else r_t
@@ -1059,7 +1072,7 @@ def _extract(
             c = str(storage_carriers.get(s_name, ""))
             by_carrier_mw[c] = by_carrier_mw.get(c, 0.0) + float(provided_storage[s_name].mean())
         for name in flex.columns:
-            by_carrier_mw[FLEX_LABEL] = by_carrier_mw.get(FLEX_LABEL, 0.0) + float(flex[name].mean())
+            by_carrier_mw[label_of[name]] = by_carrier_mw.get(label_of[name], 0.0) + float(flex[name].mean())
         by_carrier = [
             {"label": c, "value": v, "color": carrier_color(n, c)}
             for c, v in sorted(by_carrier_mw.items(), key=lambda kv: kv[1], reverse=True)
@@ -1102,7 +1115,7 @@ def _extract(
             )
         weights = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
         by_generator += [
-            {"name": str(name), "carrier": FLEX_LABEL, "meanReserveMw": float(flex[name].mean()),
+            {"name": str(name), "carrier": label_of[name], "meanReserveMw": float(flex[name].mean()),
              "meanReservePriceRevenue": 0.0 if price_values is None else float((flex[name].to_numpy() * np.nan_to_num(price_values) * weights).sum())}
             for name in flex.columns if float(flex[name].mean()) > 0.0
         ]
@@ -1126,7 +1139,8 @@ def _extract(
                 "value": f"{mean_provided:,.1f} MW",
                 "detail": f"{len(eligible)} generator(s)"
                 + (f" + {len(storage_names)} storage unit(s)" if storage_names else "")
-                + (f" + {flex.shape[1]} flexible demand resource(s)" if flex.shape[1] else "") + " may hold it",
+                + (f" + {flex.shape[1] - plants.shape[1]} flexible demand resource(s)" if flex.shape[1] > plants.shape[1] else "")
+                + (f" + {plants.shape[1]} plant(s) with configurations" if plants.shape[1] else "") + " may hold it",
             },
             {
                 "label": "Mean reserve price",

@@ -8,9 +8,12 @@ from typing import Any
 
 #: Hourly results that are not PyPSA attributes: a module's variable ``<Component>-<attr>``, which PyPSA writes to
 #: ``n.<list_name>_t.<attr>``. ``r``: operating reserve held (MW), ``r2``, ``r3``, ... the same for further reserve products,
-#: ``r_flex``, ``r2_flex``, ... that of flexible demand. Only assets with a value other than 0 are stored.
+#: ``r_flex``, ``r2_flex``, ... that of flexible demand, ``r_plant``, ... that of a plant with
+#: operating configurations. ``config_mw``: output of such a plant (MW); ``config_on_1``, ``config_mw_1``, ... on and output (MW) of its first, second, ...
+#: configuration; ``config_switch_1``, ... beginning of its first, second, ... transition. Only assets with a value other than 0 are stored.
 MODULE_SERIES: dict[str, re.Pattern[str]] = {
-    "generators": re.compile(r"r\d*(_flex)?"), "storage_units": re.compile(r"r\d*"), "links": re.compile(r"r\d*_flex"),
+    "generators": re.compile(r"r\d*(_flex)?"), "storage_units": re.compile(r"r\d*"),
+    "links": re.compile(r"r\d*_(flex|plant)|config_(mw|on|switch)_\d+|config_mw"),
 }
 
 

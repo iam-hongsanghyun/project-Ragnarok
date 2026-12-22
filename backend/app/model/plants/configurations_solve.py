@@ -41,6 +41,9 @@ Algorithm (snapshots :math:`t`, configurations :math:`k`, stated transitions :ma
     $$ \sum_t \sum_{ab} C_{ab}\, y_{ab,t} + \sum_t w_t \Big(\sum_k v_k P_{k,t} + \sum_{ab} v_{ab} m_t Q_{ab} W_{ab,t} - c_t p_t\Big) $$
     ASCII: sum C*y + sum w*(sum v*P + sum v*m*Q*W - mc*p)
 
+    :math:`c_t` is the ``marginal_cost`` of the Link without a fuel price: the fuel-costs module writes that price on the Link when no supplier on the fuel
+    bus carries it, and it stays there, on the fuel burnt. A configuration without a stated variable O&M has the plant's, :math:`c_t / \\eta`.
+
 Before the run the plant has been in the stated configuration for as long as any minimum time; without one the first state is free. A later window reads the
 stored series of the windows before it. Units: G, P, Q in MW_el; p, F0 in MW_th; b, f in MW_th/MW_el; E in MWh_th; h in h; v in currency/MWh.
 """
@@ -151,6 +154,12 @@ def left_of_minimum(n: Any, link: str) -> np.ndarray:
     return n.get_switchable_as_dense("Link", "p_min_pu")[link].to_numpy(dtype=float) / low if low > 0 else np.ones(len(n.snapshots))
 
 
+def _without_fuel(n: Any, link: str, fuel_price: pd.Series | None) -> np.ndarray:
+    """``marginal_cost`` of the Link (currency per MWh of fuel) less the fuel price that is in it."""
+    mc = n.get_switchable_as_dense("Link", "marginal_cost")[link]
+    return (mc if fuel_price is None else mc - fuel_price.reindex(mc.index).fillna(0.0)).to_numpy(dtype=float)
+
+
 @dataclass
 class Series:
     """The solved series of a plant over some snapshots."""
@@ -181,7 +190,7 @@ def read(frames: Any, plan: Plan, rows: slice) -> Series:
 class _Plant:
     """The rows of one plant for one solve. Expressions run over the snapshots of the window."""
 
-    def __init__(self, n: Any, plan: Plan, idx: pd.Index, step_h: float, variables: dict[str, Any]) -> None:
+    def __init__(self, n: Any, plan: Plan, idx: pd.Index, step_h: float, variables: dict[str, Any], fuel_price: pd.Series | None = None) -> None:
         self.n, self.m, self.plan, self.idx, self.step = n, n.model, plan, idx, step_h
         self.size, self.whole = len(idx), not bool(getattr(n, "_linearized_uc", False))
         self.at = n.snapshots.get_indexer(idx)
@@ -204,7 +213,7 @@ class _Plant:
         self.a_all = dense("p_max_pu")
         self.m_all = left_of_minimum(n, plan.link)
         self.a, self.keep = self.a_all[self.at], self.m_all[self.at]
-        self.mc = dense("marginal_cost")[self.at]
+        self.mc = _without_fuel(n, plan.link, fuel_price)[self.at]
         self.eff = float(n.links.at[plan.link, "efficiency"])
         self.hours = n.snapshot_weightings["generators"].to_numpy(dtype=float)[self.at]
         self.weight = n.snapshot_weightings["objective"].to_numpy(dtype=float)[self.at]
@@ -471,10 +480,12 @@ def _give_way(m: Any, plans: list[Plan], most: dict[str, float]) -> None:
         con.update(rhs=con.rhs + (-free if what == "p-lower" else free))
 
 
-def apply_constraints(n: Any, plans: list[Plan], snapshots: Any, notes: list[str], planned: dict[tuple[str, str], pd.DataFrame] | None = None) -> dict[str, _Plant]:
+def apply_constraints(n: Any, plans: list[Plan], snapshots: Any, notes: list[str], planned: dict[tuple[str, str], pd.DataFrame] | None = None,
+                      fuel_prices: dict[str, pd.Series] | None = None) -> dict[str, _Plant]:
     """Add the configurations of ``plans`` to ``n.model`` (inside ``extra_functionality``, once per solve). Returns what was built, by Link.
 
-    ``planned``: the day-ahead results so far in the real-time stage of a run, ``None`` otherwise.
+    ``planned``: the day-ahead results so far in the real-time stage of a run, ``None`` otherwise. ``fuel_prices``: by Link, the fuel price in its
+    ``marginal_cost`` (:func:`backend.app.modules.fuel_costs.plan.price_on_link`).
 
     Raises:
         ValueError: the Link no longer has the size its configurations are stated for.
@@ -510,7 +521,7 @@ def apply_constraints(n: Any, plans: list[Plan], snapshots: Any, notes: list[str
         made[f"{ON}{i}"], made[f"{POWER}{i}"] = variable(f"{ON}{i}", some, True), variable(f"{POWER}{i}", some, False)
     for i in range(1, max(len(p.moves) for p in active) + 1):
         made[f"{SWITCH}{i}"] = variable(f"{SWITCH}{i}", [p for p in active if len(p.moves) >= i], True)
-    built = {p.link: _Plant(n, p, idx, step, made) for p in active}
+    built = {p.link: _Plant(n, p, idx, step, made, (fuel_prices or {}).get(p.link)) for p in active}
     most = {}
     for link, plant in built.items():
         cost = plant.build()
@@ -587,7 +598,7 @@ def restore_output(n: Any, plans: list[Plan], rows: slice = slice(None)) -> None
             buses["p"].iloc[rows, at] = buses["p"].iloc[rows, at].to_numpy(dtype=float) - (now - old)
 
 
-def costs(n: Any, plans: list[Plan]) -> dict[str, float]:
+def costs(n: Any, plans: list[Plan], fuel_prices: dict[str, pd.Series] | None = None) -> dict[str, float]:
     """What the solved run paid beside ``marginal_cost * p0`` (currency): ``{"transitions": .., "vom": ..}``; see the cost equation of the module."""
     from ....pypsa.network import time_units
 
@@ -601,7 +612,7 @@ def costs(n: Any, plans: list[Plan]) -> dict[str, float]:
         if plan.link not in links[OUTPUT]:
             continue
         s = read(links, plan, slice(None))
-        mc = n.get_switchable_as_dense("Link", "marginal_cost")[plan.link].to_numpy(dtype=float)
+        mc = _without_fuel(n, plan.link, (fuel_prices or {}).get(plan.link))
         vom = mc / float(n.links.at[plan.link, "efficiency"])
         price = {m["name"]: vom if m["vom"] is None else np.full(len(vom), m["vom"]) for m in plan.modes}
         paid = sum(price[m["name"]] * P for m, P in zip(plan.modes, s.power))
