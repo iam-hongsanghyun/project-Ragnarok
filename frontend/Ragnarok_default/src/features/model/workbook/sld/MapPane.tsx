@@ -1,13 +1,13 @@
-import { usePersistedState } from '../hooks/usePersistedState';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React from 'react';
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip } from 'react-leaflet';
 import { BASEMAP_ATTRIBUTION, BASEMAP_MAX_NATIVE_ZOOM, BASEMAP_URL } from 'lib/map/basemap';
 import { LatLngBoundsExpression } from 'leaflet';
 import { GridRow, WorkbookModel } from 'lib/types';
 import { numberValue, stringValue, resolvedColor } from 'lib/utils/helpers';
-import { FitToBounds } from './FitToBounds';
-import { NoZoomAnimation } from './NoZoomAnimation';
-import { MapLegend } from './MapLegend';
+import { FitToBounds } from 'shared/map/FitToBounds';
+import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
+import { MapLegend } from 'shared/map/MapLegend';
 import { inPlant, plantMarkers } from 'features/model/plants/logic/plants';
 
 type LayerKey = 'buses' | 'generators' | 'lines' | 'links' | 'transformers';

@@ -12,7 +12,7 @@ import React from 'react';
 import { QueueJob } from 'lib/types';
 import { formatRelTime } from 'lib/utils/formatRelTime';
 import { estimateText } from 'lib/utils/runProgress';
-import { RunProgressStatus } from 'shared/components/RunProgressStatus';
+import { RunProgressStatus } from 'features/run/queue/RunProgressStatus';
 import { RunTiming } from 'shared/components/RunTiming';
 
 interface QueueViewProps {

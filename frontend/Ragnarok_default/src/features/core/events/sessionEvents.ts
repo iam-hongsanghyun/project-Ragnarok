@@ -15,7 +15,7 @@
  * discarding the user's in-progress edits each time they mirror them.
  *
  * No React here: `src/lib` is the pure-logic layer. The hook lives in
- * `shared/hooks/useSessionSync`.
+ * `features/core/session/useSessionSync`.
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';

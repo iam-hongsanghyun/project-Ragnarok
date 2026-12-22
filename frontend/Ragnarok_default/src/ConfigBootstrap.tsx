@@ -35,7 +35,7 @@ import {
   type StandardTypesCatalogue,
 } from 'lib/constants/pypsa_standard_types';
 import { applySimulationDefaults } from 'lib/constants/config';
-import { RagnarokLogo } from 'shared/components/RagnarokLogo';
+import { RagnarokLogo } from 'shell/RagnarokLogo';
 
 type Phase = 'connecting' | 'warming' | 'fetching_config' | 'ready' | 'error';
 

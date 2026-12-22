@@ -51,7 +51,7 @@ import {
   ProjectLoadResponse,
 } from 'lib/types';
 import { isEmbedded, listenForShowRequests } from 'shell/embedHost';
-import { useSessionSync } from 'shared/hooks/useSessionSync';
+import { useSessionSync } from 'features/core/session/useSessionSync';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'features/core/settings/logic/appState';
 import { isAppLeaving, reloadPage } from 'features/core/settings/logic/reload';
 import { readLimit } from 'features/core/settings/logic/limits';
@@ -68,7 +68,7 @@ import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, setCarrierColorOverrides, snapshotMaxFromWorkbook, stringValue } from 'lib/utils/helpers';
 import { filenameForScenario, scenarioFilename } from 'features/run/scenarios/logic/scenarioFilename';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
-import { RagnarokLogo } from 'shared/components/RagnarokLogo';
+import { RagnarokLogo } from 'shell/RagnarokLogo';
 import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'features/results/logic/analytics';
 import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/run/options/logic/pathway';
 import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/run/options/logic/rolling';
@@ -151,7 +151,7 @@ import { useModelIssues, sessionSeriesIssues } from 'features/model/model_check/
 import { useFrontendPlugins, STORAGE_ERROR_EVENT } from 'features/core/extensions/frontendPlugins';
 import { ToastProvider, useToast } from './shared/components/Toast';
 import { DialogProvider, useDialog } from './shared/components/Dialog';
-import { ErrorBoundary } from './shared/components/ErrorBoundary';
+import { ErrorBoundary } from 'shell/ErrorBoundary';
 
 /**
  * Strip every trailing project/data extension from a filename so export names

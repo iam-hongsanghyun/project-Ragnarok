@@ -6494,7 +6494,7 @@ th:hover .col-delete-btn {
   font-weight: 600;
 }
 
-/* Top-level error-boundary fallback (see shared/components/ErrorBoundary). */
+/* Top-level error-boundary fallback (see shell/ErrorBoundary). */
 .app-crash {
   display: flex;
   align-items: center;

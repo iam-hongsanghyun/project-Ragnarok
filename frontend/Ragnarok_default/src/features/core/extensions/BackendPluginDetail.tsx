@@ -37,7 +37,7 @@ import { fetchReportRuns } from 'features/studies/reporting/api';
 import type { ReportRunOption } from 'features/studies/reporting/logic/types';
 import type { SessionMeta } from 'features/core/session/api/session';
 import type { PluginOptionsResolver } from 'features/core/extensions/logic/options';
-import { PluginOptionsContext } from 'shared/hooks/pluginOptionsContext';
+import { PluginOptionsContext } from 'features/core/extensions/pluginOptionsContext';
 import { useDebouncedValue } from 'shared/hooks/useDebouncedValue';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { inferPluginUi } from './PluginDetail';
