@@ -1,0 +1,121 @@
+"""Run-mode blocks as run settings: written over the stored block, checked with the run's own rules, never on opening."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from backend.app.core.session import model_store, session_store
+from backend.app.core.settings import run_settings as rs
+from backend.app.main import app
+from backend.app.run.scenarios import presets
+
+MODEL: dict[str, Any] = {
+    "snapshots": [{"snapshot": f"2030-01-01T0{h}:00:00", "period": y} for y in (2030, 2040) for h in range(2)],
+    "buses": [{"name": "b"}],
+}
+STOCHASTIC = {"enabled": True, "scenarios": [
+    {"name": "low", "weight": 0.4, "overrides": [{"sheet": "loads", "attribute": "p_set", "value": 0.9}]},
+    {"name": "high", "weight": 0.6},
+]}
+
+
+def refused(state: dict[str, str], values: dict[str, Any], *words: str) -> None:
+    with pytest.raises(HTTPException) as err:
+        rs.apply(state, values, model=MODEL)
+    assert err.value.status_code == 400
+    for word in words:
+        assert word in err.value.detail, err.value.detail
+
+
+def options(state: dict[str, str]) -> dict[str, Any]:
+    return rs.payload_defaults(state)[1]
+
+
+def test_a_block_reaches_the_run_and_the_screen() -> None:
+    state = rs.apply({}, {"reserveConfig": {"enabled": True, "fraction": 0.15}, "discountRate": 0.08}, labels=["a", "b"])
+    assert options(state)["reserveConfig"] == {**presets.default_reserve_config(), "enabled": True, "fraction": 0.15}
+    live = json.loads(state[rs.CONTROLS_KEY])["scenario"]
+    # the screen reads the live scenario without a fallback, so a new one is whole
+    assert set(presets.CONFIG_BLOCKS) <= set(live) and live["constraints"] == []
+    assert live["discountRate"] == 0.08 and live["loadSheddingCost"] == 10000.0 and live["snapshotEnd"] == 2
+    again = rs.apply(state, {"reserveConfig": {"providers": "thermal"}})
+    assert rs.read(again)["reserveConfig"]["fraction"] == 0.15 and rs.read(again)["reserveConfig"]["providers"] == "thermal"
+    assert rs.read(rs.apply(again, {"reserveConfig": {}}))["reserveConfig"] == presets.default_reserve_config()
+    assert rs.read(rs.apply(again, {"reserveConfig": None})) == rs.read(again)
+
+
+def test_pathway_is_put_on_the_snapshots_as_the_run_does() -> None:
+    periods = [{"period": 2030, "yearsWeight": 10}, {"period": 2040}]
+    state = rs.apply({}, {"pathwayConfig": {"enabled": True, "periods": periods}}, model=MODEL)
+    block = options(state)["pathwayConfig"]
+    assert block["planningMode"] == "pathway" and block["selectedPeriod"] == 2030
+    assert json.loads(state[rs.CONTROLS_KEY])["pathwayConfig"] == block == json.loads(state[rs.CONTROLS_KEY])["scenario"]["pathwayConfig"]
+    assert options(rs.apply(state, {"pathwayConfig": {"enabled": False}}))["pathwayConfig"]["planningMode"] == "single_period"
+    for wrong in ([2030], [2030, 2040, 2050], [2030, 2030]):
+        refused({}, {"pathwayConfig": {"enabled": True, "periods": [{"period": y} for y in wrong]}}, "pathwayConfig", str(wrong[-1]))
+    refused({}, {"pathwayConfig": {"periods": [{"period": "2030"}]}}, "periods[0].period", "integer")
+    refused({}, {"pathwayConfig": {"snapshotMappingMode": "none"}}, "repeat_all_snapshots")
+
+
+def test_stochastic_refuses_what_the_run_refuses_or_would_leave_out() -> None:
+    block = options(rs.apply({}, {"stochasticConfig": STOCHASTIC}))["stochasticConfig"]
+    assert block["scenarios"][0]["overrides"][0]["operation"] == "multiply" and block["scenarios"][1]["overrides"] == []
+    assert len({s["id"] for s in block["scenarios"]}) == 2  # the screen edits a scenario by its id
+    low, high = STOCHASTIC["scenarios"]
+    refused({}, {"stochasticConfig": {"enabled": True, "scenarios": [low, {**high, "weight": 0.5}]}}, "sum to 1")
+    refused({}, {"stochasticConfig": {"enabled": True, "scenarios": [low]}}, "at least two")
+    refused({}, {"stochasticConfig": {"enabled": True, "scenarios": [low, high, {"name": "x", "weight": 0}]}}, "weight above 0")
+    refused({}, {"stochasticConfig": {"enabled": True, "scenarios": [low, {**high, "overrides": [{"sheet": "loads"}]}]}}, "attribute")
+    refused({}, {"stochasticConfig": {"enabled": True, "scenarios": [low, {**high, "overrides": [{"sheet": "generators", "attribute": "bus"}]}]}}, "generators.bus")
+    rs.apply({}, {"stochasticConfig": {"scenarios": [low]}})  # an unfinished block that is off may be stored
+
+
+def test_modes_that_exclude_each_other() -> None:
+    state = rs.apply({}, {"stochasticConfig": STOCHASTIC})
+    refused(state, {"reserveConfig": {"enabled": True}}, "reserve", "stochastic")
+    refused(state, {"securityConstrainedConfig": {"enabled": True}}, "SCLOPF")
+    refused(state, {"essConfig": {"enabled": True}}, "ESS")
+    both = rs.apply(state, {"stochasticConfig": {"enabled": False}, "securityConstrainedConfig": {"enabled": True, "branchOutages": ["L1"]}})
+    assert options(both)["securityConstrainedConfig"] == {"enabled": True, "branchOutages": ["L1"]}
+    refused(rs.apply({}, {"rolling": True}), {"stochasticConfig": STOCHASTIC}, "rolling horizon")
+
+
+def test_bad_fields_and_rules_are_named() -> None:
+    refused({}, {"reserveConfig": {"fractoin": 0.1}}, "fractoin", "requirementType")
+    refused({}, {"reserveConfig": {"enabled": "yes"}}, "boolean")
+    refused({}, {"reserveConfig": {"enabled": True, "requirementType": "fixed"}}, "requirementMw > 0")
+    refused({}, {"essConfig": {"maxHours": "four"}}, "maxHours", "number")
+    refused({}, {"essConfig": "{"}, "JSON")
+    refused({}, {"securityConstrainedConfig": []}, "object")
+
+
+def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
+    client = TestClient(app)
+    model_store.save_model("modes", MODEL)
+    ok = client.put("/api/session/run-settings", json={"sessionId": "modes", "values": {"essConfig": {"enabled": True, "steps": 3}}})
+    assert ok.status_code == 200, ok.text
+    table = {r["setting"]: r for r in ok.json()["settings"]}
+    assert table["essConfig"]["value"]["steps"] == 3 and table["essConfig"]["default"]["steps"] == 6
+    bad = client.put("/api/session/run-settings", json={"sessionId": "modes", "values": {"pathwayConfig": {"enabled": True, "periods": [{"period": 2025}]}}})
+    assert bad.status_code == 400 and "2025" in bad.json()["detail"]
+    # the screen's own way of saving is not checked, and neither is opening the project or its workbook
+    broken = {"enabled": True, "scenarios": [{"id": "a", "name": "a", "weight": 3, "overrides": []}, {"id": "b", "name": "b", "weight": 3, "overrides": []}]}
+    state = model_store.get_app_state("modes") or {}
+    controls = json.loads(state[rs.CONTROLS_KEY])
+    controls["scenario"]["stochasticConfig"] = broken
+    saved = client.put("/api/session/app-state", json={"sessionId": "modes", "state": {**state, rs.CONTROLS_KEY: json.dumps(controls)}})
+    assert saved.status_code == 200, saved.text
+    from backend.app.main import _model_with_session_series
+
+    exported = _model_with_session_series(None, "modes")
+    assert "stochasticConfig" not in {r["setting"] for r in exported["RAGNAROK_RunSettings"]}
+    model_store.save_model("modes2", exported)
+    assert rs.read(model_store.get_app_state("modes2"))["stochasticConfig"] == broken
+    # another setting can still be written
+    assert client.put("/api/session/run-settings", json={"sessionId": "modes2", "values": {"carbonPrice": 5}}).status_code == 200
