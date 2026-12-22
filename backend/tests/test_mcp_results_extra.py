@@ -125,3 +125,58 @@ def test_get_run_analysis_forwards_the_topic_and_its_parameters(monkeypatch) -> 
     assert seen[0].url.path == "/api/runs/r1/analysis/transition-risk"
     query = dict(seen[0].url.params)
     assert query == {"period": "2040", "basePrice": "80.0", "years": "10"}  # unset arguments are not sent
+
+
+class _Run:
+    """A stored run of three hours, and what the tools send on from it."""
+
+    def __init__(self) -> None:
+        self.sent: Any = None
+
+    async def get_analytics(self, name: str) -> Any:
+        return {"name": name, "result": {
+            "meritOrder": [{"name": "g1"}, {"name": "g2"}], "summary": {"cost": 1}, "elcc": None,
+            "systemPriceSeries": [{"value": 10.0}, {"value": 20.0}, {"value": 30.0}],
+            "dispatchSeries": [{"total": 1.0}, {"total": 2.0}, {"total": 3.0}],
+        }}
+
+    async def optimize_procurement(self, req: dict[str, Any]) -> Any:
+        self.sent = req
+        return {"ok": True}
+
+    async def run_plugin_analyze(self, plugin_id: str, config: Any, result: Any, runs: Any) -> Any:
+        self.sent = result
+        return {"ok": True}
+
+
+def test_get_analytics_returns_only_the_fields_asked_for(monkeypatch) -> None:
+    monkeypatch.setattr(server, "_client", _Run())
+    get = results_tools.get_analytics
+    assert asyncio.run(get("r"))["name"] == "r"
+    assert asyncio.run(get("r", fields=[]))["available"] == {"meritOrder": 2, "summary": None, "systemPriceSeries": 3, "dispatchSeries": 3}
+    out = asyncio.run(get("r", fields=["meritOrder"], max_rows=1))
+    assert out["result"] == {"meritOrder": [{"name": "g1"}]} and "meritOrder" in out["truncated"]
+    assert "elcc" in asyncio.run(get("r", fields=["elcc"]))["error"]
+
+
+def test_procurement_reads_prices_and_load_shape_from_a_run(monkeypatch) -> None:
+    from backend.mcp.tools.studies import procurement as procurement_tools
+
+    run = _Run()
+    monkeypatch.setattr(server, "_client", run)
+    optimise = procurement_tools.optimize_procurement
+    asyncio.run(optimise(load_mw=100.0, run_name="r", load_shape_from_run=True, growth_pct=10.0))
+    assert run.sent["prices"] == [10.0, 20.0, 30.0]
+    assert [round(v, 6) for v in run.sent["loadMw"]] == [55.0, 110.0, 165.0]
+    asyncio.run(optimise([5.0, 6.0], 100.0))
+    assert run.sent["prices"] == [5.0, 6.0] and run.sent["loadMw"] == 100.0
+    assert "error" in asyncio.run(optimise(load_mw=1.0))
+
+
+def test_plugin_analysis_of_one_stored_run(monkeypatch) -> None:
+    from backend.mcp.tools.core import extensions as extensions_tools
+
+    run = _Run()
+    monkeypatch.setattr(server, "_client", run)
+    asyncio.run(extensions_tools.run_plugin_analysis("p", run_name="r"))
+    assert run.sent["summary"] == {"cost": 1}

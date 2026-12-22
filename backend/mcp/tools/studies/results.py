@@ -148,7 +148,7 @@ async def compare_run_statistics(
     description=(
         "Chart-ready metrics of one per-asset focus of a stored run - what the Analytics chart card offers: "
         "rows, series and colours per metric option. 'focus' is the asset type (generator, bus, storageUnit, store, "
-        "branch, process or shuntImpedance; an unknown value returns the list of valid ones). 'keys' narrows to named assets "
+        "branch, process or shuntImpedance; an unknown value returns the list of valid ones; system-wide series are in get_derived and get_analytics). 'keys' narrows to named assets "
         "(one = that asset's own metrics, none = every asset of the type); 'group_by' (carrier or asset) groups a multi-generator "
         "view (carrier by default); 'bus_filter' / 'carrier_filter' narrow it; 'period' picks a pathway "
         "investment period; 'end' returns only the first N snapshots. Returns {run, focus, items, total}."
@@ -221,7 +221,8 @@ async def get_period_results(
         "base_price, escalation_pct, stranded_threshold, demand_growth_pct, fuel_growth_pct; returns stranded year and margin at "
         "risk per company plus a summary), duration-curve (system 'source' price or load, ranked descending; load drops "
         "non-positive snapshots) and totals (sums over result rows: capacity expansion, emissions, company NPV and owner "
-        "emissions, merit-order MW, stochastic expectation, maintenance hours). 'period' picks a pathway investment period; "
+        "emissions, merit-order MW, stochastic expectation, maintenance hours, siting build-out) and setpoint-duals (the shadow prices of "
+        "ramp and set-point limits, weighted by snapshot hours). 'period' picks a pathway investment period; "
         "omitted = the whole horizon. An unknown topic returns the valid ones. Mean nodal price per bus is "
         "get_asset_details(kind='buses') field averageSmp."
     ),
@@ -450,15 +451,40 @@ async def get_study_result(run_name: str, study: str, period: int | None = None,
 
 @mcp.tool(
     annotations=_RO,
-    description="Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than composing figures.",
+    description=(
+        "Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than "
+        "composing figures. The full answer holds every hourly system series, so it is large for a long run: fields=[...] returns only those "
+        "keys of its 'result', e.g. ['meritOrder'], ['generatorEconomics'], ['co2Shadow'], ['energyBalance'], ['narrative'], "
+        "['systemEmissionsSeries'], ['carrierMix', 'costBreakdown']; fields=[] returns the list of the keys this run has, with the length of "
+        "each list, and no values. max_rows cuts lists to their first rows and names the cut ones in 'truncated' (default: nothing is cut)."
+    ),
 )
-async def get_analytics(run_name: str) -> Any:
-    return await get_client().get_analytics(run_name)
+async def get_analytics(run_name: str, fields: list[str] | None = None, max_rows: int | None = None) -> Any:
+    analytics = await get_client().get_analytics(run_name)
+    if (fields is None and max_rows is None) or not isinstance(analytics, dict):
+        return analytics
+    payload = analytics.get("result") or {}
+    available = {k: len(v) if isinstance(v, list) else None for k, v in payload.items() if v is not None}
+    if fields is None:
+        out = dict(analytics)
+    elif not fields:
+        return {"run": run_name, "available": available}
+    else:
+        unknown = [f for f in fields if f not in available]
+        if unknown:
+            return {"error": f"this run's result has no {', '.join(unknown)}.", "available": available}
+        out = {"run": run_name, "result": {k: payload[k] for k in fields}}
+    if max_rows is not None:
+        cut: list[str] = []
+        out["result"] = _cap(out.get("result"), max(1, int(max_rows)), "", cut)
+        if cut:
+            out["truncated"] = f"{len(cut)} list(s) cut to {max(1, int(max_rows))} items: {'; '.join(cut)}. Raise max_rows for more."
+    return out
 
 
 @mcp.tool(
     annotations=_RO,
-    description="A specific derived metric for a stored run: hourly dispatch by carrier (dispatch_by_carrier), duration curve, generation series. Windowed + downsampled.",
+    description="A system chart series of a stored run: metric is dispatch_by_carrier (hourly generation per carrier), load or system_price. start / end are snapshot positions, max_points averages down to that many points. A duration curve is get_run_analysis(topic='duration-curve'); one asset's series is get_run_series.",
 )
 async def get_derived(
     run_name: str,
