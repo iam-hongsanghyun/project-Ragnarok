@@ -385,12 +385,13 @@ AREAS: dict[str, Area] = {
         ),
         Area(
             "fuel_costs",
-            "Fuel prices and variable O&M",
+            "Fuel prices, fuel contracts and variable O&M",
             "Fuel prices per carrier (a constant or a series, in MWh_thermal or the fuel's native unit), variable O&M, per-scenario fuel "
-            "prices for stochastic runs: marginal cost = fuel / efficiency + VOM. Read the inputs, preview the resulting costs.",
-            ("get_fuel_inputs", "set_fuel_price", "set_vom", "get_fuel_costs"),
+            "prices for stochastic runs: marginal cost = fuel / efficiency + VOM. Fuel contracts with a yearly quantity and take-or-pay. "
+            "Read the inputs, preview the resulting costs.",
+            ("get_fuel_inputs", "set_fuel_price", "set_fuel_contracts", "set_vom", "get_fuel_costs"),
             "fuel price gas coal oil biomass uranium mmbtu tonne thermal vom variable o&m marginal cost heat rate efficiency "
-            "scenario high low smp 연료 가격 가스 석탄 변동 운영비 한계비용 시계열 시나리오 열효율",
+            "scenario high low smp contract take-or-pay lng supply obligation 계약 의무인수 물량 연료 가격 가스 석탄 변동 운영비 한계비용 시계열 시나리오 열효율",
             (
                 (
                     "gas price series and VOM",
@@ -399,6 +400,16 @@ AREAS: dict[str, Area] = {
                         "set_fuel_price",
                         "set_vom",
                         "get_fuel_costs",
+                        "submit_solve(confirm=true)",
+                        "get_study_result",
+                    ),
+                ),
+                (
+                    "a gas contract with take-or-pay",
+                    (
+                        "set_fuel_price",
+                        "get_fuel_contracts",
+                        "set_fuel_contracts(confirm=true)",
                         "submit_solve(confirm=true)",
                         "get_study_result",
                     ),

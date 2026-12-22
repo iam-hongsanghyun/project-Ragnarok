@@ -123,6 +123,29 @@ async def set_fuel_price_scenario(
     return await _post(f"/api/fuel-costs/scenario-price/{'remove' if remove else 'set'}", body)
 
 
+@mcp.tool(annotations=_RO, description=(
+    "Fuel contracts of the working model (연료 계약, 의무인수, LNG long-term contract, take-or-pay): the rows of sheet RAGNAROK_FuelContracts, problem = what is wrong with them, and "
+    "quantities = the most and the take-or-pay quantity in MWh of fuel for the hours the model has in each year (a yearly quantity x hours / 8760). "
+    "Results of a run: get_study_result(study_id='fuel-contracts')."))
+async def get_fuel_contracts() -> Any:
+    client = get_client()
+    return await client._get("/api/fuel-costs/contracts", {"session_id": client.session_id, "effective": "true"})
+
+
+@mcp.tool(annotations=_EDIT, description=(
+    "Set fuel contracts (연료 계약 물량, 계약 단가, 의무인수 물량): a yearly quantity at a contract price, and a quantity that is paid for even when it is not used. A row changes the one with the same "
+    "key (fields marked *) and keeps the fields it does not name, remove: true deletes it, replace=true makes the list the whole sheet.\n"
+    "contracts: {name*, from_year* (leave out = always), to_year, carrier (the fuel; it needs a market price, see set_fuel_price), price (currency per MWh of fuel), transport (currency per MWh of fuel), "
+    "quantity (the most per year, MWh of fuel), take_or_pay (MWh of fuel per year), unused_price (currency per unused MWh; leave out = price), beyond: 'spot' (more fuel at the market price, default) or 'none'}.\n"
+    "Several contracts of one fuel state a price by quantity: the cheapest is used first. Quantities and prices come from the user; never invent one. A contradictory row is refused with the reason and nothing is written. "
+    "A chain divides the yearly quantities between its windows by itself (submit_chain)."))
+async def set_fuel_contracts(contracts: list[dict[str, Any]], replace: bool = False, confirm: bool = False) -> Any:
+    body = {"contracts": contracts, "replace": replace}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Replace the fuel contracts." if replace else "Change rows of the fuel contracts.", body)
+    return await _post("/api/fuel-costs/contracts/set", body)
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_fuel_costs": "fuel_costs",
@@ -130,4 +153,6 @@ declare_areas({
     "set_fuel_price": "fuel_costs",
     "set_vom": "fuel_costs",
     "set_fuel_price_scenario": "fuel_costs",
+    "get_fuel_contracts": "fuel_costs",
+    "set_fuel_contracts": "fuel_costs",
 })

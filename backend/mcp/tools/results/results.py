@@ -223,7 +223,7 @@ async def get_run_pivot(
 #: The compact sections ``get_period_results`` returns unless ``fields`` names others - the
 #: per-snapshot series are the bulk of a payload and rarely what an agent wants for one period.
 _PERIOD_DEFAULT_FIELDS = (
-    "summary", "carrierMix", "costBreakdown", "emissionsBreakdown", "pollutants", "expansionResults",
+    "summary", "carrierMix", "costBreakdown", "emissionsBreakdown", "pollutants", "fuelContracts", "expansionResults",
     "generatorEconomics", "companies", "pathway", "runMeta", "metricDefinitions",
 )
 
@@ -235,7 +235,7 @@ _PERIOD_DEFAULT_FIELDS = (
         "period's slice of n.statistics: assets outside their build/lifetime window are masked, money (fuel, carbon, "
         "capex, revenue) is weighted by the period's objective weight, energy is summed, emissions carry the years "
         "weight. Same shape as the analytics 'result'. By default returns the compact sections (summary, carrierMix, "
-        "costBreakdown, emissionsBreakdown, pollutants, expansionResults, generatorEconomics, companies, pathway, runMeta, "
+        "costBreakdown, emissionsBreakdown, pollutants, fuelContracts, expansionResults, generatorEconomics, companies, pathway, runMeta, "
         "metricDefinitions); 'fields' names other top-level keys (e.g. dispatchSeries, systemPriceSeries, "
         "companyFinance, companyStatement) - the series are large. Errors when the run is single-period or 'period' "
         "is not one of its investment periods (the message lists them). Returns {run, period, result}."
@@ -387,6 +387,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "Computed on every solve."},
     {"id": "fuel-costs", "title": "Fuel / VOM / carbon split of each unit's marginal cost, ex-post LCOE", "optionKey": "fuelCosts", "resultKeys": ("fuelCosts",), "hook": "fuel-costs",
      "enable": "On when the model has fuel prices, VOM rows or carriers.fuel_cost_thermal (set_fuel_price, set_vom); options.fuelCosts.enabled=false switches it off."},
+    {"id": "fuel-contracts", "title": "Fuel contracts: taken, unused take-or-pay and its payment, cost, shadow price; contract and spot fuel per carrier", "optionKey": None,
+     "resultKeys": ("fuelContracts",), "hook": "fuel-contracts", "enable": "Contract rows on the model (set_fuel_contracts)."},
     {"id": "stochastic", "title": "Stochastic scenarios: expected cost, per-scenario results", "optionKey": "stochasticConfig", "resultKeys": ("stochastic",), "hook": "stochastic-collapse",
      "enable": "options.stochasticConfig={enabled: true, scenarios: [{name, weight, overrides}]}; fuel prices per scenario with set_fuel_price_scenario."},
     {"id": "near-optimal", "title": "Near-optimal alternatives (modelling to generate alternatives)", "optionKey": "mgaConfig", "resultKeys": ("nearOptimal",), "hook": None,
