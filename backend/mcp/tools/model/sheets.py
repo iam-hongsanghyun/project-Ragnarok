@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
 from datetime import datetime
 from typing import Any
 
@@ -93,7 +94,7 @@ async def edit_columns(
     annotations=_MUT,
     description=(
         "Remove every row of one sheet of the working model (the sheet stays, empty): a component sheet, a time-series sheet or a RAGNAROK_ sheet. "
-        "Rows of other sheets that name its components stay; run validate_model and consistency_check after it. Without confirm=true it returns the number of rows."
+        "Rows of other sheets that name its components stay; run validate_model after it. Without confirm=true it returns the number of rows."
     ),
 )
 async def clear_sheet(sheet: str, confirm: bool = False) -> Any:
@@ -167,13 +168,24 @@ def _instant(label: Any, order: str = "ymd") -> Any:
         return datetime.fromisoformat(text).replace(tzinfo=None)
     except ValueError:
         pass
-    for day in _DATE_FORMATS[order]:
+    for day in (*_DATE_FORMATS[order], *_DATE_FORMATS["ymd"]):  # a text that begins with the year is always read so
         for clock in ("", " %H:%M", " %H:%M:%S"):
             try:
                 return datetime.strptime(text, day + clock)
             except ValueError:
                 continue
     return text
+
+
+async def _date_order(labels: list[str]) -> str:
+    """The project's date format; ``auto``: the order the whole column proves, else month first, as on the screen."""
+    settings = (await get_client().get_run_settings())["settings"]
+    order = next((s["value"] for s in settings if s["setting"] == "dateFormat"), None) or "auto"
+    if order != "auto":
+        return str(order)
+    found = [m for m in (re.match(r"(\d{1,2})[-/.](\d{1,2})[-/.]\d", str(v).strip()) for v in labels) if m]
+    first_is_day, second_is_day = any(int(m[1]) > 12 for m in found), any(int(m[2]) > 12 for m in found)
+    return "dmy" if first_is_day and not second_is_day else "mdy"
 
 
 def _label(row: dict[str, Any]) -> Any:
@@ -202,12 +214,12 @@ async def _component_names(sheet: str) -> list[str]:
         "Read a CSV file into ONE time-series sheet of the working model (Tables -> Import CSV), e.g. sheet='loads-p_set'. The first column is the snapshot, "
         "each further column one component's series, named in the header. Rows are matched to the model's snapshots by date and time. replace=false (default) "
         "changes only the columns the file has and keeps the rest of the sheet; replace=true makes the file the whole sheet. date_order = ymd | dmy | mdy for "
-        "dates that are not ISO. A sheet that does not exist is made. Without confirm=true it returns columns, matched rows, and what does not fit: "
+        "dates that are not ISO; default the project's dateFormat setting. A sheet that does not exist is made. Without confirm=true it returns columns, matched rows, and what does not fit: "
         "columns that are no component, rows that are no snapshot (left out), snapshots the file does not cover."
     ),
 )
-async def import_series_file(sheet: str, path: str, replace: bool = False, date_order: str = "ymd", confirm: bool = False) -> Any:
-    if date_order not in _DATE_FORMATS:
+async def import_series_file(sheet: str, path: str, replace: bool = False, date_order: str | None = None, confirm: bool = False) -> Any:
+    if date_order is not None and date_order not in _DATE_FORMATS:
         return {"error": "date_order must be ymd | dmy | mdy."}
     if "-" not in sheet:
         return {"error": "sheet must be a time-series sheet such as loads-p_set or generators-p_max_pu."}
@@ -226,6 +238,7 @@ async def import_series_file(sheet: str, path: str, replace: bool = False, date_
     axis = await _axis()
     if not axis:
         return {"error": "the model has no snapshots; set them first (set_snapshots)."}
+    date_order = date_order or await _date_order([r[0] for r in table[1:]])
     values: dict[Any, dict[str, Any]] = {}
     off_axis: list[str] = []
     not_numbers = 0
