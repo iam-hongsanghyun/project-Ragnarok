@@ -32,6 +32,9 @@ Hook kinds, in the order a run reaches them:
 ``diagnose``
     ``fn(ctx) -> {"headline": str, "text": str} | None`` when a solve came back unusable (infeasible, or load
     unserved): explain WHY from the built network. The first hook that answers wins; the core words the error.
+``hint``
+    ``fn(ctx) -> str | None`` when a solve, or a window of a rolling run, has no solution: a rule of this module that
+    may be the cause and the setting that relaxes it. Read from the options alone; every hook's sentence is shown.
 ``study``
     ``fn(ctx) -> dict`` after the core has read the solved network: a study whose result keys join the
     payload. Every declared ``payload_keys`` entry is present in the payload (``None`` when the study did
@@ -62,7 +65,7 @@ from fastapi import HTTPException
 
 _log = logging.getLogger(__name__)
 
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose")
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint")
 
 
 class HookConflict(ValueError):
@@ -376,3 +379,8 @@ def run_diagnose(ctx: RunContext) -> dict[str, str] | None:
         if diag:
             return diag
     return None
+
+
+def run_hints(ctx: RunContext) -> str:
+    """What every ``hint`` hook says about a solve without a solution, as one text (empty when none has anything to say)."""
+    return " ".join(text for h in hooks("hint") if (text := h.fn(ctx)))

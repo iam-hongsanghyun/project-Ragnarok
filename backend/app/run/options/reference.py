@@ -211,7 +211,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "minStableLoad": (_N, "fraction of available output", "Minimum stable load m in (0, 1) for the spinning rule; the generators sheet column reserve_min_load_pu overrides it per generator."),
         "includeStorageUnits": (_B, None, "Fixed-size storage units hold reserve from standstill, within their discharge headroom and stored energy."),
         "reserveDurationHours": (_N, "hours", "How long a storage unit must be able to sustain its reserve (default 1)."),
-        "reserveCost": (_N, "currency/MW", "Cost of holding reserve added to the objective (usually 0)."),
+        "reserveCost": (_N, "currency per MW and hour", "Cost of holding reserve added to the objective (usually 0)."),
+        "shortfallPrice": (_N, "currency per MW and hour", "Penalty for reserve that is missing, above 0. The reserve price then never goes above it, and the result states the shortfall. null = the requirement must hold, and a run that cannot hold it has no solution, also with load shedding. Below the cost of load shedding, reserve is given up before load is shed."),
     },
     "outageMcConfig": {
         "enabled": (_B, None, "Run the outage Monte Carlo."),

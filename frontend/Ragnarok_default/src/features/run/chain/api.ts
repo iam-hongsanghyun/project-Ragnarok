@@ -193,12 +193,14 @@ export interface ChainRunRow {
 }
 
 export interface ChainFigures {
-  /** Load shedding included. */
+  /** Load shedding and the penalty of missing reserve included. */
   cost: number;
   sheddingCost: number;
   shedMwh: number;
   emissionsTco2: number | null;
   averagePrice: number | null;
+  /** Reserve that was missing at the shortfall price; null when no reserve could be missing. */
+  reserveShortMwh?: number | null;
 }
 
 /** One figure over the outage samples. `standardError` is null for one sample. */
@@ -301,6 +303,7 @@ export interface ChainPeriod {
   cost: number | null;
   shedMwh: number | null;
   emissionsTco2: number | null;
+  reserveShortMwh?: number | null;
   mtCost: number | null;
   gapPercent: number | null;
   /** Investment and ST cost of one year. */
@@ -324,6 +327,7 @@ export interface ChainPeriods {
 export interface ChosenCapacities {
   run: string | null;
   cost?: number;
+  reserveShortMwh?: number | null;
   stepHours: number | null;
   commitment: string | null;
   capacities: ChosenCapacity[];

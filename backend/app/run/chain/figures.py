@@ -17,11 +17,13 @@ from backend.pypsa.utils.shedding import shed_carrier
 
 #: Shed energy below this share of the energy supplied is solver noise.
 NOISE = 1e-6
-KEYS = ("cost", "sheddingCost", "shedMwh", "emissionsTco2", "averagePrice")
+KEYS = ("cost", "sheddingCost", "shedMwh", "emissionsTco2", "averagePrice", "reserveShortMwh")
 
 
 def of_result(result: dict[str, Any]) -> dict[str, Any]:
-    """Cost, shed load, emissions and average price of a run result (or of its light analytics bundle)."""
+    """Cost, shed load, emissions, average price and missing reserve of a run result (or of its light analytics bundle).
+
+    ``reserveShortMwh`` is ``None`` when the run had no reserve, or one without a shortfall price: nothing can be missing then."""
     supply = {"shed": 0.0, "all": 0.0}
     for row in (result.get("statistics") or {}).get("rows") or []:
         if row.get("component") == "Generator":
@@ -34,6 +36,7 @@ def of_result(result: dict[str, Any]) -> dict[str, Any]:
         "shedMwh": supply["shed"] if supply["shed"] > NOISE * supply["all"] else 0.0,
         "emissionsTco2": (result.get("emissionsBreakdown") or {}).get("totalTco2"),
         "averagePrice": (result.get("runMeta") or {}).get("averageSystemPrice"),
+        "reserveShortMwh": (result.get("reserve") or {}).get("shortfallMwh"),
     }
 
 

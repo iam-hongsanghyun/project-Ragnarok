@@ -442,6 +442,19 @@ describe('results of a chain', () => {
     expect(mocked.compareChainRun.mock.calls.length).toBe(before + 1);
   });
 
+  it('shows missing reserve only when a run could have some', async () => {
+    const root = await show();
+    expect(root.textContent).not.toContain('Reserve missing');
+    await mounted?.unmount();
+    mocked.compareChainRun.mockImplementation(async (run) => {
+      const base = seen(run);
+      return { ...base, st: { ...base.st, reserveShortMwh: 2345 }, mt: base.mt && { ...base.mt, reserveShortMwh: 0 } };
+    });
+    const short = await show();
+    const row = Array.from(short.querySelectorAll('tr')).find((r) => r.textContent?.startsWith('Reserve missing'));
+    expect(row?.textContent).toBe('Reserve missing02,345MWh');
+  });
+
   it('solves ST again with what is on the tab, without the MT settings, and shows the new run when it is done', async () => {
     const root = await show();
     await enter(field(root, 'Price band of target'), '0.5');
@@ -498,7 +511,7 @@ describe('results of a chain', () => {
     const sample = (n: number, failedWindow: number | null = null): api.OutageSample => ({ ...figures, sample: n, outages: 7, failedWindow });
     const outages: api.ChainOutages = {
       mode: 'samples', seed: 42, shown: 2, units: [], failed: [], samples: [sample(1), sample(2)],
-      spread: { cost: one, sheddingCost: one, shedMwh: one, emissionsTco2: null, averagePrice: { ...one, standardError: null } },
+      spread: { cost: one, sheddingCost: one, shedMwh: one, emissionsTco2: null, averagePrice: { ...one, standardError: null }, reserveShortMwh: null },
     };
     mocked.compareChainRun.mockImplementation(async (run) => seen(run, { outages }));
     const root = await show();

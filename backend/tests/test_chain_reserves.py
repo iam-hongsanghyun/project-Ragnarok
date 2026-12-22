@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 from backend.app.run.store import run_store
-from backend.app.run.chain import definition
+from backend.app.run.chain import definition, report, settings
 from backend.app.modules.reserves import extract_reserve_results, hooks, reserves
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages
@@ -218,3 +218,38 @@ def test_an_error_while_the_reserve_is_added_fails_the_job_with_the_reason(store
     assert signal == "err" and outcome["status"] == "error"
     assert "stopped rather than solved without it: caused on purpose" in outcome["error"]
     assert ("MT: " in outcome["error"]) == bool(chain) and run_store.list_runs() == []
+
+
+def _missing(result: dict[str, Any]) -> tuple[float, float]:
+    r = result["reserve"]
+    return r["shortfallMwh"], r["shortfallCost"]
+
+
+def test_missing_reserve_shows_in_lt_mt_and_st(store: Path) -> None:  # noqa: F811
+    """20 MW of peak for the reserve cost 500 each. Missing, they cost 4 x 100 h = 400 each, so LT builds none: 20 x 100 = 2,000 MWh missing, 8,000."""
+    config = {**RESERVE, "shortfallPrice": 4}
+    runs = _runs(store, _sized(2_000.0), reserveConfig=config)
+    assert _capacity(runs["lt", None]["result"]) == pytest.approx({"base": 200.0, "peak": 0.0}, abs=1e-3)
+    assert _total(runs["lt", None]["result"]) == pytest.approx(708_000, rel=1e-6)
+    for run in runs.values():
+        assert _missing(run["result"]) == pytest.approx((2_000, 8_000), rel=1e-5)
+        assert max(x["value"] for x in run["result"]["reserve"]["priceSeries"]) == pytest.approx(4.0)
+    st = next(m["name"] for m in run_store.list_runs() if m["chain"]["stage"] == "st")
+    seen = report.compare(st, settings.to_settings({}))
+    assert [seen[k]["reserveShortMwh"] for k in ("lt", "mt", "st")] == pytest.approx([2_000] * 3, rel=1e-5)
+    assert any("LT 2,000 MWh, MT 2,000 MWh, ST 2,000 MWh" in w for w in seen["warnings"])
+    # At 6 it is cheaper to build: 100 h x 6 = 600.
+    built = _lt(_sized(2_000.0), 4, reserveConfig={**config, "shortfallPrice": 6})
+    assert _capacity(built)["peak"] == pytest.approx(20.0, abs=1e-3) and _missing(built) == pytest.approx((0, 0), abs=1e-3)
+
+
+def test_the_penalty_carries_the_weight_of_the_investment_period(store: Path) -> None:  # noqa: F811
+    """A MW of peak costs 500 x (1 + 0.5) = 750 and saves 4 x 100 h x (1 + 0.5) = 600. Missing: 20 MW in 2030, 40 MW in 2040, each 100 h."""
+    runs = _runs(store, _built(), reserveConfig={**RESERVE, "shortfallPrice": 4}, pathwayConfig=TWO)
+    lt = runs["lt", None]["result"]
+    assert _capacity(lt)["peak"] == pytest.approx(0.0, abs=1e-3)
+    assert _missing(lt) == pytest.approx((6_000, 4 * (2_000 + 0.5 * 4_000)), rel=1e-5)
+    prices = [x["value"] for x in lt["reserve"]["priceSeries"]]
+    assert (max(prices[:50]), max(prices[50:])) == pytest.approx((4.0, 4.0))
+    st = next(m["name"] for m in run_store.list_runs() if m["chain"]["stage"] == "st")
+    assert [y["reserveShortMwh"] for y in report.compare(st, settings.to_settings({}))["periods"]["rows"]] == pytest.approx([2_000, 4_000], rel=1e-5)

@@ -1,7 +1,7 @@
 # Algorithms
 
-The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade; the
-other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
+The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade and the
+operating reserve; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
 
 ## Hydro cascade (dams on one river)
 
@@ -76,3 +76,70 @@ ASCII: `e[d, last snapshot] >= E_end[d]`. With a rolling horizon it applies only
 
 **Refused.** A travel time needs snapshots of equal length in sequence, so uneven snapshot weightings and sampled blocks are refused with a travel time.
 Stochastic runs are refused with an end volume or a release before the start.
+
+## Operating reserve
+
+Code: `backend/app/modules/reserves/reserves.py`. Settings: `reserveConfig`. Tests: `backend/tests/test_reserves.py`, `backend/tests/test_chain_reserves.py`.
+The reserve is held inside the solve, on one bus for the whole system, in every mode that solves with PyPSA except stochastic scenarios.
+
+Sets: generators $g$ and storage units $s$ that may hold reserve; snapshots $t$; $y(t)$ the investment period of $t$.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $p_{g,t}$, $p^{dis}_{s,t}$ | output, discharge | MW |
+| $r_{g,t}$, $r_{s,t}$ | reserve held | MW |
+| $R_t$ | reserve asked for | MW |
+| $z_t$ | reserve that is missing | MW |
+| $D_t$ | load of the system | MW |
+| $\alpha$ | `fraction`, share of load | per unit |
+| $R^{fix}$ | `requirementMw` | MW |
+| $L$ | largest unit that may hold reserve | MW |
+| $P_g$, $P_s$ | capacity | MW |
+| $\overline p_{g,t}$ | `p_max_pu`, 0 while the unit is switched off or does not exist | per unit |
+| $w_t$ | length of the snapshot in the objective | h |
+| $\omega_y$ | objective weight of the investment period, 1 without periods | - |
+| $\pi^{z}$ | `shortfallPrice` | currency per MW and hour |
+| $\pi^{r}$ | `reserveCost` | currency per MW and hour |
+
+**Requirement**
+
+$$ \sum_g r_{g,t} + \sum_s r_{s,t} + z_t \ge R_t, \qquad R_t = \alpha D_t + L + R^{fix}, \qquad r, z \ge 0 $$
+
+ASCII: `sum_g r[g,t] + sum_s r[s,t] + z[t] >= R[t];  R[t] = alpha*D[t] + L + Rfix`
+
+`requirementType` chooses the terms: `fraction`, `largestUnit`, `both`, or `fixed` ($R^{fix}$ alone). $R^{fix}$ is added in every type.
+
+**Who can hold it**
+
+$$ p_{g,t} + r_{g,t} \le P_g\, \overline p_{g,t} $$
+
+ASCII: `p[g,t] + r[g,t] <= P[g]*pmax[g,t]`
+
+The spinning rule, the ceiling per unit and the rule for storage units are in the docstring of the module.
+
+**Missing reserve.** With `shortfallPrice`, the objective gets the penalty
+
+$$ C^{z} = \pi^{z} \sum_t w_t\, \omega_{y(t)}\, z_t $$
+
+ASCII: `Cz = price * sum_t w[t]*omega[y(t)]*z[t]`
+
+With the setting blank, $z$ does not exist and the requirement must hold: the problem is the same as before the setting was added. A run that cannot hold it
+then has no solution. Load shedding holds no reserve itself: it helps only as far as it lets units run lower, so it does not help when $R_t$ is above the
+capacity of all units that may hold reserve. The error names the reserve as a possible cause.
+
+**Reserve price.** $\lambda_t$ is the dual of the requirement (currency per MW):
+
+$$ \pi_t = \frac{\lambda_t}{w_t\, \omega_{y(t)}} $$
+
+ASCII: `price[t] = dual[t] / (w[t]*omega[y(t)])`
+
+$z_t$ has the cost $\pi^{z} w_t \omega_{y(t)}$, so $\pi_t \le \pi^{z}$, and $\pi_t = \pi^{z}$ where $z_t > 0$. A run with unit commitment has no duals and so no price; $z_t$ is
+still known. If $\pi^{z}$ is below the cost of load shedding less the running cost of a unit, reserve is given up before load is shed.
+
+**Holding cost.** `reserveCost` adds $\pi^{r} \sum_t w_t\, \omega_{y(t)} \left(\sum_g r_{g,t} + \sum_s r_{s,t}\right)$. ASCII: `pi_r * sum_t w[t]*omega[y(t)]*(sum_g r[g,t] + sum_s r[s,t])`.
+
+Both terms are in the cost breakdown (*Reserve shortfall*, *Reserve holding cost*), so they are part of the cost that LT, MT and ST are compared by. The
+result states the missing reserve by snapshot (MW), and its energy (MWh), hours and cost.
+
+Checked by hand: 200 MW of units, load 90 MW, 130 MW asked: 20 MW are missing and the price is $\pi^{z}$. In a chain, a MW of peak plant for the reserve costs 500
+and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missing in LT, MT and ST; above it LT builds, and none is missing.

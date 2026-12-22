@@ -465,3 +465,133 @@ def test_a_reserve_rule_that_cannot_be_obeyed_stops_the_run(config: dict[str, An
     model["generators"][1].update(column)
     with pytest.raises(HTTPException, match=re.escape(why)):
         run_pypsa(model, SCENARIO, _fixed(**config))
+
+
+# ── 10. Shortfall price: s >= 0, sum r + s >= R, penalty = price x hours x s ──
+
+
+def _short(result: dict[str, Any]) -> list[float]:
+    return [row["value"] for row in result["reserve"]["shortfallMwSeries"]]
+
+
+def _prices(result: dict[str, Any]) -> list[float]:
+    return [row["value"] for row in result["reserve"]["priceSeries"]]
+
+
+def _costs(result: dict[str, Any]) -> dict[str, float]:
+    return {c["label"]: c["value"] for c in result["costBreakdown"]}
+
+
+def test_missing_reserve_is_reported_and_priced_at_the_shortfall_price() -> None:
+    """200 MW of capacity serve 90 MW, so 110 MW can stand by of the 130 asked: 20 MW short in both steps of 3 h.
+
+    Shortfall 20 x 6 h = 120 MWh, penalty 120 x 500 = 60,000. The energy is still cheap alone: 90 x 6 h x 10 = 5,400."""
+    model = _two_gen_model(load_mw=90.0)
+    model["snapshots"] = [{**s, "objective": 3.0, "generators": 3.0, "stores": 3.0} for s in model["snapshots"]]
+    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=130, shortfallPrice=500))
+    reserve = result["reserve"]
+    assert _short(result) == pytest.approx([20.0, 20.0], abs=1e-6)
+    assert _prices(result) == pytest.approx([500.0, 500.0], rel=1e-6)
+    assert (reserve["shortfallMwh"], reserve["shortfallHours"], reserve["shortfallCost"]) == pytest.approx((120.0, 6.0, 60_000.0), rel=1e-6)
+    assert reserve["shortfallPrice"] == 500
+    assert _costs(result)["Reserve shortfall"] == pytest.approx(60_000)
+    assert _costs(result)["Fuel cost"] == pytest.approx(5_400)
+    assert any(s["label"] == "Reserve shortfall" and s["value"] == "120.0 MWh" for s in reserve["summary"])
+
+
+@pytest.mark.parametrize("price, short, cheap, reserve_price", [(None, None, 70.0, 70.0), (500, 0.0, 70.0, 70.0), (50, 20.0, 90.0, 50.0)])
+def test_reserve_is_given_up_only_when_holding_it_costs_more(price: float | None, short: float | None, cheap: float, reserve_price: float) -> None:
+    """Only cheap holds the 30 MW. It has 10 MW free; the other 20 cost 80 - 10 = 70 per MW, as the peaker replaces it.
+
+    Above 70 the price changes nothing against the hard rule; at 50 the 20 MW are left missing."""
+    result = run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, _fixed(requirementMw=30, providerSelector="carrier=gas", shortfallPrice=price))
+    assert _dispatch(result, "cheap") == pytest.approx([cheap] * 2, abs=1e-6)
+    assert _prices(result) == pytest.approx([reserve_price] * 2, rel=1e-6)
+    assert _short(result) == ([] if short is None else pytest.approx([short] * 2, abs=1e-6))
+    assert ("Reserve shortfall" in _costs(result)) == bool(short)
+
+
+def test_the_shortfall_of_every_rolling_window_is_kept() -> None:
+    """Load 90 MW, but 150 MW in hours 2 and 7: 50 MW are free there of the 60 asked, so 10 MW are missing. Windows of 4 h, 2 h accepted."""
+    model = _two_gen_model(load_mw=90.0, n_snaps=8)
+    for i in (2, 7):
+        model["loads-p_set"][i]["load"] = 150.0
+    result = run_pypsa(model, SCENARIO, {**_fixed(requirementMw=60, shortfallPrice=300), "rollingConfig": {"enabled": True, "horizonHours": 4, "overlapHours": 2}})
+    expected = [0.0] * 8
+    expected[2] = expected[7] = 10.0
+    assert _short(result) == pytest.approx(expected, abs=1e-6)
+    assert [_prices(result)[i] for i in (2, 7)] == pytest.approx([300.0, 300.0], rel=1e-6)
+    assert result["reserve"]["shortfallCost"] == pytest.approx(2 * 10 * 300)
+
+
+def test_a_run_with_unit_commitment_reports_the_shortfall() -> None:
+    """No dual exists there, so there is no price; the 20 MW of the first case are still reported."""
+    model = _two_gen_model(load_mw=90.0)
+    model["generators"][0].update(committable=True, p_min_pu=0.5)
+    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=130, shortfallPrice=500))
+    assert _short(result) == pytest.approx([20.0, 20.0], abs=1e-6) and _prices(result) == []
+    assert result["reserve"]["shortfallCost"] == pytest.approx(20_000)
+
+
+HINT = "operating reserve may be the cause"
+
+
+def test_without_a_price_the_error_says_the_reserve_may_be_the_cause() -> None:
+    options = {"enableLoadShedding": True}
+    with pytest.raises(HTTPException) as err:
+        run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, {**_fixed(requirementMw=230), **options})
+    assert HINT in err.value.detail and "shortfall price" in err.value.detail and "infeasible" in err.value.detail
+    # With a price, load shedding does not help either: diesel-free, 110 MW stand by and 120 are missing.
+    assert _short(run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, {**_fixed(requirementMw=230, shortfallPrice=1), **options})) == pytest.approx([120.0] * 2, abs=1e-6)
+    # Without a reserve nothing points to it.
+    with pytest.raises(HTTPException) as err:
+        run_pypsa(_two_gen_model(load_mw=300.0), SCENARIO, {"enableLoadShedding": False})
+    assert HINT not in err.value.detail
+
+
+@pytest.mark.parametrize("failing", [0, 5])
+def test_a_rolling_window_without_a_solution_names_the_reserve_too(failing: int) -> None:
+    model = _two_gen_model(load_mw=90.0, n_snaps=6)
+    model["loads-p_set"][failing]["load"] = 190.0
+    options = {**_fixed(requirementMw=60), "rollingConfig": {"enabled": True, "horizonHours": 2, "overlapHours": 0}}
+    if failing:
+        notes = " ".join(run_pypsa(model, SCENARIO, options)["narrative"])
+        assert "stopped at window 3" in notes and notes.count(HINT) == 1
+        return
+    with pytest.raises(HTTPException) as err:
+        run_pypsa(model, SCENARIO, options)
+    assert err.value.detail.count(HINT) == 1
+
+
+def test_a_run_without_an_active_provider_is_short_of_all_its_reserve() -> None:
+    model = _two_gen_model(load_mw=90.0)
+    model["generators"][1]["active"] = False
+    config = {"requirementMw": 30, "providerSelector": "carrier=coal"}
+    result = run_pypsa(model, SCENARIO, _fixed(**config, shortfallPrice=40))
+    assert _short(result) == pytest.approx([30.0] * 2) and _prices(result) == pytest.approx([40.0] * 2)
+    with pytest.raises(HTTPException, match="can hold it"):
+        run_pypsa(model, SCENARIO, _fixed(**config))
+    with pytest.raises(HTTPException, match="can hold it"):  # names nothing at all: a mistake, with any price
+        run_pypsa(model, SCENARIO, _fixed(requirementMw=30, providerSelector="carrier=oil", shortfallPrice=40))
+
+
+def test_storage_can_hold_the_reserve_alone() -> None:
+    """Wind may not hold reserve (thermal only), so the store does: 50 MW, its rating, of the 70 asked."""
+    model = _with_storage(100.0)
+    for g in model["generators"]:
+        g["carrier"] = "wind"
+    model["carriers"].append({"name": "wind"})
+    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=70, providers="thermal", includeStorageUnits=True, shortfallPrice=40))
+    assert _short(result) == pytest.approx([20.0] * 2, abs=1e-6)
+
+
+@pytest.mark.parametrize("price", [0, -5, "much", float("inf")])
+def test_a_bad_shortfall_price_is_refused(price: Any) -> None:
+    with pytest.raises(HTTPException, match="shortfallPrice"):
+        run_pypsa(_two_gen_model(), SCENARIO, _fixed(shortfallPrice=price))
+
+
+def test_the_holding_cost_is_in_the_cost_breakdown() -> None:
+    """30 MW x 3 per MW and hour x 2 h = 180."""
+    result = run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, _fixed(requirementMw=30, reserveCost=3))
+    assert _costs(result)["Reserve holding cost"] == pytest.approx(180)

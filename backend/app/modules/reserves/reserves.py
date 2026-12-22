@@ -57,13 +57,20 @@ Algorithm:
         Units: h = ``reserveDurationHours`` (hours the reserve must be sustained, default 1); soc in MWh.
         The spinning rule does not apply to them (pumped hydro starts within the response time).
 
+    Shortfall (``shortfallPrice`` given; blank = the requirement above, which must hold):
+        $$ \\sum_g r_{g,t} + s_t \\ge R_t, \\quad s_t \\ge 0, \\qquad
+           \\text{penalty} = \\pi^{s} \\sum_t w_t \\, \\omega_{y(t)} \\, s_t $$
+        ASCII: sum_g r[g,t] + s[t] >= R[t], s[t] >= 0;  penalty = shortfallPrice * sum_t w[t] * omega[period of t] * s[t]
+        Units: s in MW; shortfallPrice in currency per MW and hour; w_t in hours; omega: objective weight of the
+        investment period (1 without periods). So the reserve price is never above ``shortfallPrice``, and equals it
+        where reserve is short.
+
     Optional reserve cost term added to the objective (only when
     ``reserveCost > 0`` — the default is 0, in which case the reserve price
     is purely the headroom constraint's shadow cost):
-        $$ \\text{extra cost} = \\text{reserveCost} \\cdot \\sum_{g,t} w_t \\cdot r_{g,t} $$
-        ASCII: extra_cost = reserveCost * sum_{g,t} weight_t * r[g,t]
-        Units: reserveCost in currency/MW; w_t dimensionless (snapshot weight,
-        hours); extra_cost in currency.
+        $$ \\text{extra cost} = \\text{reserveCost} \\cdot \\sum_{g,t} w_t \\, \\omega_{y(t)} \\, r_{g,t} $$
+        ASCII: extra_cost = reserveCost * sum_{g,t} w[t] * omega[period of t] * r[g,t]
+        Units: reserveCost in currency per MW and hour; extra_cost in currency.
 
 Eligibility: ``eligible = supply_gens - shed_gens`` (never let the
 load-shedding backstop provide reserve), further restricted to
@@ -115,6 +122,10 @@ _log = logging.getLogger("pypsa.solver")
 _VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
 
 _EPS = 1e-6
+
+#: The shortfall variable (MW by snapshot). No dash in the name: PyPSA stores ``<Component>-<attr>`` variables only, so
+#: :class:`SolvedReserve` reads it.
+SHORTFALL = "reserve_shortfall"
 
 
 def _snapshot_label(snapshot: Any) -> str:
@@ -179,6 +190,28 @@ def _number(cfg: dict[str, Any], key: str, default: float) -> float:
     return default if value is None or value == "" else float(value)
 
 
+def shortfall_price(cfg: dict[str, Any] | None) -> float | None:
+    """The penalty of missing reserve (currency per MW and hour), or ``None``: the requirement must hold."""
+    value = (cfg or {}).get("shortfallPrice")
+    return None if value is None or str(value).strip() == "" else float(value)
+
+
+def infeasible_hint(cfg: dict[str, Any] | None) -> str | None:
+    """What to say when a run with this reserve block has no solution, or ``None`` when the reserve cannot be the cause."""
+    if not bool((cfg or {}).get("enabled")) or shortfall_price(cfg) is not None:
+        return None
+    return ("The operating reserve may be the cause: it must be held in every snapshot, and load shedding holds none. "
+            "Set a shortfall price in the reserve settings (reserveConfig.shortfallPrice) to see when and how much reserve is missing.")
+
+
+def _objective_weights(n: pypsa.Network, snapshots: Any) -> pd.Series:
+    """``w_t * omega_y`` of each snapshot: its hours in the objective times the weight of its investment period."""
+    weight = n.snapshot_weightings["objective"].reindex(snapshots).astype(float)
+    if isinstance(snapshots, pd.MultiIndex):
+        weight = weight.mul(n.investment_period_weightings["objective"], level=0)
+    return weight
+
+
 def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
     """Refuse a reserve plan that cannot be honoured as written (``ValueError``; the hook turns it into a 400).
 
@@ -197,13 +230,17 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
         hours = _number(cfg, "reserveDurationHours", 1.0)
         fraction = _number(cfg, "fraction", 0.1)
         cost = _number(cfg, "reserveCost", 0.0)
+        penalty = shortfall_price(cfg)
         m = cfg.get("minStableLoad")
         m = None if m is None or m == "" else float(m)
     except (TypeError, ValueError):
-        raise ValueError("reserveConfig: fraction, requirementMw, minStableLoad, reserveDurationHours and reserveCost must be numbers.") from None
+        raise ValueError("reserveConfig: fraction, requirementMw, minStableLoad, reserveDurationHours, reserveCost and shortfallPrice must be numbers.") from None
     for key, value in (("fraction", fraction), ("reserveCost", cost)):
         if not np.isfinite(value) or value < 0:
             raise ValueError(f"reserveConfig.{key} must be a finite number >= 0, got {cfg.get(key)!r}.")
+    if penalty is not None and (not np.isfinite(penalty) or penalty <= 0):
+        raise ValueError(f"reserveConfig.shortfallPrice must be above 0 (currency per MW and hour), got {cfg.get('shortfallPrice')!r}. "
+                         "Leave it blank when the reserve must always be held.")
     if not np.isfinite(req_mw) or req_mw < 0:
         raise ValueError(f"reserveConfig.requirementMw must be a finite MW >= 0, got {cfg.get('requirementMw')!r}.")
     if rtype == "fixed" and req_mw <= 0:
@@ -268,6 +305,16 @@ def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, mode
     return [g for g in eligible if g in named]
 
 
+def _storage_providers(n: pypsa.Network) -> list[str]:
+    """Storage units that can hold reserve: of a fixed size above 0, with variables in ``n.model``."""
+    if not len(n.storage_units) or "StorageUnit-p_dispatch" not in n.model.variables:
+        return []
+    su = n.storage_units
+    p_dis = n.model["StorageUnit-p_dispatch"]
+    built = set(p_dis.indexes[next(d for d in p_dis.dims if d != "snapshot")])
+    return [s for s in su.index if s in built and not bool(su["p_nom_extendable"].get(s, False)) and float(su["p_nom"].get(s, 0.0) or 0.0) > 0.0]
+
+
 def _sheet_column(n: pypsa.Network, model: dict[str, Any] | None, column: str, names: list[str]) -> pd.Series:
     """A generators-sheet column PyPSA does not keep (``reserve_min_load_pu`` ...), as floats by generator (NaN: blank).
 
@@ -298,7 +345,7 @@ def _dense(frame: pd.DataFrame, names: list[str], like: Any) -> Any:
 
 
 class SolvedReserve:
-    """What the solve used and found, kept across the windows of a rolling run: requirement, providers, and the requirement's dual.
+    """What the solve used and found, kept across the windows of a rolling run: requirement, providers, shortfall, and the requirement's dual.
 
     ``n.model`` holds the last window only, so :meth:`collect` is called when the next one is built and once at the end.
     """
@@ -307,22 +354,34 @@ class SolvedReserve:
         self._open: tuple[Any, Any] | None = None  # (snapshots, linopy model) whose dual is not read yet
         self._values: dict[Any, float] = {}
         self._need: dict[Any, float] = {}
+        self._short: dict[Any, float] = {}
         self.providers: list[str] = []  # generators that could hold the reserve
+        self.used = False  # the reserve is in at least one solve
 
     def watch(self, snapshots: Any, model: Any, requirement: pd.Series, providers: list[str]) -> None:
         """A model was built for ``snapshots`` with this ``requirement`` (MW); its dual exists after the solve."""
         self.collect()
         self._need.update(zip(snapshots, requirement.astype(float)))
         self.providers = providers
+        self.used = True
         self._open = (snapshots, model)
 
     def collect(self) -> None:
-        """Read the dual of the watched model and let go of the model. Later solves of a snapshot replace earlier ones."""
+        """Read the dual and the shortfall of the watched model and let go of the model. Later solves of a snapshot replace earlier ones."""
         if self._open is None:
             return
         (snapshots, model), self._open = self._open, None
         for t in snapshots:
             self._values.pop(t, None)
+            self._short.pop(t, None)
+        if SHORTFALL in model.variables:
+            try:
+                short = np.asarray(model.variables[SHORTFALL].solution.values, dtype=float)
+            except Exception:  # noqa: BLE001 - a failed window has no solution
+                return
+            self._short.update((t, float(v)) for t, v in zip(snapshots, short) if not np.isnan(v))
+        if len(model.binaries) or len(model.integers):  # no dual exists; HiGHS hands back zeros, which are not prices
+            return
         try:
             dual = np.asarray(model.constraints["reserve_requirement"].dual.values, dtype=float)
         except Exception:  # noqa: BLE001 - a MILP, a failed window, or no reserve in this solve: no dual
@@ -333,12 +392,15 @@ class SolvedReserve:
         """The requirement (MW) as the solve had it; 0 where nothing was solved."""
         return pd.Series([self._need.get(t, 0.0) for t in snapshots], index=snapshots, dtype=float)
 
+    def shortfall(self, snapshots: Any) -> pd.Series:
+        """The reserve that was missing (MW); 0 where nothing was solved or the requirement had to hold."""
+        self.collect()
+        return pd.Series([self._short.get(t, 0.0) for t in snapshots], index=snapshots, dtype=float)
+
     def prices(self, n: pypsa.Network) -> pd.Series:
         """Price per MW and hour on the snapshots that have a dual (the module docstring has the equation)."""
         self.collect()
-        weight = n.snapshot_weightings["objective"].astype(float)
-        if isinstance(n.snapshots, pd.MultiIndex):
-            weight = weight.mul(n.investment_period_weightings["objective"], level=0)
+        weight = _objective_weights(n, n.snapshots)
         dual = pd.Series([self._values.get(t, np.nan) for t in n.snapshots], index=n.snapshots, dtype=float)
         return (dual / weight.where(weight > 0)).dropna()
 
@@ -372,6 +434,7 @@ def apply_reserve_constraints(
     selector = str(reserve_cfg.get("providerSelector") or "").strip()
     spinning = bool(reserve_cfg.get("spinning"))
     include_storage = bool(reserve_cfg.get("includeStorageUnits"))
+    penalty = shortfall_price(reserve_cfg)
 
     gens = n.generators
     shed_gens = shedding_names(gens)
@@ -382,13 +445,15 @@ def apply_reserve_constraints(
 
     gen_p = n.model["Generator-p"]
     dim = [d for d in gen_p.dims if d != "snapshot"][0]
-    # PyPSA gives a unit that is never active in this run no variables.
+    # PyPSA gives a unit that is never active in this run no variables. With a shortfall price such a run is short of all
+    # its reserve; a rule that names no generator at all is a mistake with any price.
     built = set(gen_p.indexes[dim])
-    eligible = [g for g in eligible if g in built]
+    named, eligible = eligible, [g for g in eligible if g in built]
+    storage = _storage_providers(n) if include_storage else []
 
-    if not eligible:
+    if not eligible and ((selector and not named) or (not storage and (penalty is None or not named))):
         raise ValueError(
-            "no generator of this run can hold it"
+            f"no generator {'or storage unit ' if include_storage else ''}of this run can hold it"
             + (f" (providerSelector {selector!r}, providers {providers!r})" if selector else f" (providers {providers!r})")
         )
 
@@ -417,7 +482,7 @@ def apply_reserve_constraints(
         lower=0,
         coords=gen_p.sel({dim: eligible}).labels.coords,
         name="Generator-r",
-    )
+    ) if eligible else None
 
     # ── Headroom: p + r <= available capacity ───────────────────────────
     if fixed:
@@ -514,14 +579,7 @@ def apply_reserve_constraints(
                                     name="reserve_unit_ceiling_extendable")
 
     # ── Storage units: reserve from standstill, bounded by discharge headroom and stored energy ──
-    storage: list[str] = []
     r_storage = None
-    if include_storage and len(n.storage_units) and "StorageUnit-p_dispatch" in n.model.variables:
-        su = n.storage_units
-        su_ext = su["p_nom_extendable"] if "p_nom_extendable" in su.columns else pd.Series(False, index=su.index)
-        with_variables = set(n.model["StorageUnit-p_dispatch"].indexes[
-            next(d for d in n.model["StorageUnit-p_dispatch"].dims if d != "snapshot")])
-        storage = [s for s in su.index if s in with_variables and not bool(su_ext.get(s, False)) and float(su["p_nom"].get(s, 0.0) or 0.0) > 0.0]
     if storage:
         import xarray as xr
 
@@ -556,23 +614,25 @@ def apply_reserve_constraints(
             "variable added but the requirement constraint is a no-op."
         )
 
-    total_r = r.sum(dim)
-    if r_storage is not None:
-        total_r = total_r + r_storage.sum(next(d for d in r_storage.dims if d != "snapshot"))
     per_snapshot = gen_p.labels.isel({dim: 0}, drop=True)
+    held = []
+    if r is not None:
+        held.append(r.sum(dim))
+    if r_storage is not None:
+        held.append(r_storage.sum(next(d for d in r_storage.dims if d != "snapshot")))
+    weights = per_snapshot.copy(data=_objective_weights(n, snapshots).to_numpy(dtype=float))
+    total_r = sum(held[1:], held[0]) if held else None
+    if reserve_cost > 0 and total_r is not None:
+        n.model.objective.expression = n.model.objective.expression + reserve_cost * (total_r * weights).sum()
+    if penalty is not None:
+        short = n.model.add_variables(lower=0, coords=per_snapshot.coords, name=SHORTFALL)
+        total_r = 1.0 * short if total_r is None else total_r + short
+        n.model.objective.expression = n.model.objective.expression + penalty * (short * weights).sum()
     n.model.add_constraints(
         total_r >= per_snapshot.copy(data=requirement.to_numpy(dtype=float)), name="reserve_requirement"
     )
     if solved is not None:
         solved.watch(snapshots, n.model, requirement, eligible)
-
-    if reserve_cost > 0:
-        weights = per_snapshot.copy(
-            data=n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy(dtype=float))
-        held = (r * weights).sum()
-        if r_storage is not None:
-            held = held + (r_storage * weights).sum()
-        n.model.objective.expression = n.model.objective.expression + reserve_cost * held
 
     providers_note = "all supply generators" if providers != "thermal" else "thermal generators only"
     if selector:
@@ -584,8 +644,21 @@ def apply_reserve_constraints(
         + ")."
         + spinning_note
         + (f" {len(capped)} generator(s) capped by {MAX_RESERVE_COLUMN}." if capped else "")
-        + (f" Reserve cost {reserve_cost:g}/MW added to the objective." if reserve_cost > 0 else "")
+        + (f" Missing reserve costs {penalty:g} per MW and hour." if penalty is not None else "")
+        + (f" Reserve cost {reserve_cost:g} per MW and hour added to the objective." if reserve_cost > 0 else "")
     )
+
+
+def objective_terms(n: pypsa.Network, reserve_cfg: dict[str, Any], solved: SolvedReserve) -> list[dict[str, Any]]:
+    """What the reserve added to the objective, at the solution (currency): the shortfall penalty and the holding cost."""
+    weights = _objective_weights(n, n.snapshots)
+    terms = []
+    if (penalty := shortfall_price(reserve_cfg)) is not None:
+        terms.append({"label": "Reserve shortfall", "value": penalty * float((solved.shortfall(n.snapshots) * weights).sum())})
+    if (cost := _number(reserve_cfg, "reserveCost", 0.0)) > 0:
+        held = sum(float(t["r"].sum(axis=1).mul(weights).sum()) for t in (n.generators_t, n.storage_units_t) if "r" in t)
+        terms.append({"label": "Reserve holding cost", "value": cost * held})
+    return terms
 
 
 def extract_reserve_results(
@@ -615,6 +688,11 @@ def extract_reserve_results(
         "byGenerator": [],
         "summary": [],
         "scarcityHours": 0,
+        "shortfallPrice": None,
+        "shortfallMwSeries": [],
+        "shortfallMwh": None,
+        "shortfallHours": None,
+        "shortfallCost": None,
         "note": None,
     }
     if not enabled:
@@ -629,7 +707,9 @@ def extract_reserve_results(
         # scratch, so a later window's extra_functionality call never sees an
         # earlier window's solved Generator-r).
         r_t = getattr(n.generators_t, "r", None)
-        if r_t is None or r_t.empty:
+        if solved is not None and solved.used:  # every reserve may be missing, or held by storage alone
+            r_t = pd.DataFrame(index=n.snapshots) if r_t is None else r_t
+        elif r_t is None or r_t.empty:
             base["note"] = "Operating reserve was enabled but not added to the solve (see run notes)."
             return base
 
@@ -649,6 +729,12 @@ def extract_reserve_results(
         eligible = solved.providers if solved is not None else gen_names
         requirement = (solved.requirement(snapshots) if solved is not None
                        else requirement_series(n, reserve_cfg or {}, snapshots, eligible)[0])
+
+        price_of_missing = shortfall_price(reserve_cfg)
+        short = None
+        if price_of_missing is not None:
+            short = solved.shortfall(snapshots) if solved is not None else (requirement - provided_total).clip(lower=0.0)
+            short = short.where(short > _EPS * requirement.clip(lower=1.0), 0.0)  # below that: solver noise
 
         requirement_mw_series = [
             {"label": lbl, "value": float(requirement.iloc[i])} for i, lbl in enumerate(labels)
@@ -756,6 +842,25 @@ def extract_reserve_results(
             },
         ]
 
+        shortfall: dict[str, Any] = {}
+        if short is not None and price_of_missing is not None:
+            hours = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0)
+            shortfall = {
+                "shortfallPrice": price_of_missing,
+                "shortfallMwSeries": [{"label": lbl, "value": float(short.iloc[i])} for i, lbl in enumerate(labels)],
+                "shortfallMwh": float((short * hours).sum()),
+                "shortfallHours": float(hours[short > 0.0].sum()),
+                "shortfallCost": price_of_missing * float((short * _objective_weights(n, snapshots)).sum()),
+            }
+            summary.append(
+                {
+                    "label": "Reserve shortfall",
+                    "value": f"{shortfall['shortfallMwh']:,.1f} MWh",
+                    "detail": f"{shortfall['shortfallHours']:,.6g} h, up to {float(short.max()):,.1f} MW, "
+                              f"penalty price {price_of_missing:,.6g} per MW and hour",
+                }
+            )
+
         note = None
         if price_values is None:
             note = (
@@ -779,6 +884,8 @@ def extract_reserve_results(
             "byGenerator": by_generator,
             "summary": summary,
             "scarcityHours": scarcity_hours,
+            **{k: base[k] for k in base if k.startswith("shortfall")},
+            **shortfall,
             "note": note,
         }
     except Exception as exc:
