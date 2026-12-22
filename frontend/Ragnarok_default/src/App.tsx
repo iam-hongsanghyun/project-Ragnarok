@@ -77,7 +77,7 @@ import {
   samePathwayConfig,
   writePathwayConfigToModel,
 } from 'features/run/options/logic/pathway';
-import { resampleOffset, strideNotice, workbookResolution } from 'features/run/options/logic/resolution';
+import { resampleOffset, workbookResolution } from 'features/run/options/logic/resolution';
 import {
   defaultRollingConfig,
   normalizeRollingConfig,
@@ -104,6 +104,7 @@ import {
   sameScenarioCatalog,
   writeScenarioCatalogToModel,
 } from 'features/run/scenarios/logic/scenarios';
+import { useRunControls } from 'features/run/scenarios/useRunControls';
 import { fetchRunOutputSeriesWindows } from 'features/run/store/api';
 import { HistoryView } from 'features/run/store/HistoryView';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
@@ -119,44 +120,20 @@ import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults
 import {
   AnalyticsFocus,
   AnalyticsSubTab,
-  AssetSwapConfig,
   BackendRunMeta,
-  BidStrategyConfig,
   BrowserFileHandle,
   CarbonPriceScheduleEntry,
-  CarbonScheduleProfile,
   ChartSectionConfig,
   ConstraintSpec,
-  ContingencyConfig,
-  ConvergenceConfig,
-  CorrelatedSamplingConfig,
   CustomConstraint,
-  DemandResponseConfig,
-  ElccConfig,
-  EssConfig,
-  FinanceConfig,
   GridRow,
-  LmpDecompositionConfig,
-  MarketSimConfig,
-  MerchantConfig,
-  MgaConfig,
-  OutageMcConfig,
-  PathwayConfig,
-  PowerFlowConfig,
-  PpaConfig,
   Primitive,
   ProjectLoadResponse,
   QueueJob,
-  RampConfig,
-  ReserveConfig,
-  RollingHorizonConfig,
   RunResults,
-  SamplingConfig,
   ScenarioCatalog,
   ScenarioPreset,
-  SecurityConstrainedConfig,
   SheetName,
-  StochasticConfig,
   TimeSeriesRow,
   TimeSeriesSeries,
   TsSheetName,
@@ -224,6 +201,17 @@ function AppInner() {
     userLoadedRef, sessionBootChecked, setSessionBootChecked, adoptedAtTickRef, staticResyncTickRef, prepareModelForBackend, sessionSeriesCounts,
     setSessionSeriesCounts, refreshSeriesCounts, handleSessionSync,
   } = useWorkingModel({ settings, tab });
+  const {
+    maxSnapshots, setMaxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints,
+    setConstraints, carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig,
+    setRollingConfig, samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig,
+    setSclopfConfig, reserveConfig, setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig,
+    rampConfig, setRampConfig, elccConfig, setElccConfig, convergenceConfig, setConvergenceConfig, lmpDecompositionConfig, setLmpDecompositionConfig,
+    powerFlowConfig, setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig,
+    merchantConfig, setMerchantConfig, ownerColumn, setOwnerColumn, financeConfig, setFinanceConfig, bidStrategyConfig, setBidStrategyConfig,
+    assetSwapConfig, setAssetSwapConfig, essConfig, setEssConfig, ppaConfig, setPpaConfig, demandResponseConfig, setDemandResponseConfig,
+    carbonPriceSchedule, setCarbonPriceSchedule, carbonLibrary, setCarbonLibrary, captureCurrentScenario, applyScenarioConfigs,
+  } = useRunControls({ settings, updateSettings });
 
   /** A composite the Build map asked to open in the Composites tab. */
   const [compositeFocus, setCompositeFocus] = useState<string | null>(null);
@@ -241,13 +229,6 @@ function AppInner() {
   // Analytics (map, asset derivation) must reflect the run that owns the
   // displayed results, not the live model the user may have since edited.
   const [resultsModel, setResultsModel] = useState<WorkbookModel | null>(null);
-  const [maxSnapshots, setMaxSnapshots] = useState<number>(RUN_WINDOW.initialMaxSnapshots);
-  const [snapshotStart, setSnapshotStart] = useState(RUN_WINDOW.initialSnapshotStart);
-  const [snapshotEnd, setSnapshotEnd] = useState(RUN_WINDOW.defaultSnapshotEnd);
-  const [snapshotWeight, setSnapshotWeight] = useState(RUN_WINDOW.defaultSnapshotWeight);
-  const [constraints, setConstraints] = useState<CustomConstraint[]>(DEFAULT_CONSTRAINTS);
-  const [carbonPrice, setCarbonPrice] = useState<number>(0);
-  const [forceLp, setForceLp] = useState<boolean>(false);
   // Persisted so the asset the user was inspecting (system / a bus / a
   // generator …) survives tab navigation and reloads. Only the safety effect
   // below clears it — and only when that asset is genuinely absent from the
@@ -258,7 +239,6 @@ function AppInner() {
   // and derive a filtered working model from it.
   const [masterDialogOpen, setMasterDialogOpen] = useState(false);
   const [pypsaIoOpen, setPypsaIoOpen] = useState(false);
-  const [dryRun, setDryRun] = usePersistedState<boolean>('ui:app:dry-run', false);
   const [backendRuns, setBackendRuns] = useState<BackendRunMeta[]>([]);
   // Filenames of external result imports currently being converted to History
   // entries. Importing a full-year result takes tens of seconds (parse + derive
@@ -300,33 +280,6 @@ function AppInner() {
   // Driven by the dashboard. Empty {} for system-only layouts → no hydration
   // fetch, so the common result view stays instant.
   const [neededRunWindows, setNeededRunWindows] = useState<Record<string, number>>({});
-  const [pathwayConfig, setPathwayConfig] = useState<PathwayConfig>(() => defaultPathwayConfig());
-  const [rollingConfig, setRollingConfig] = useState<RollingHorizonConfig>(() => defaultRollingConfig());
-  const [samplingConfig, setSamplingConfig] = useState<SamplingConfig>(() => defaultSamplingConfig());
-  const [customDsl, setCustomDsl] = useState<string>('');
-  const [stochasticConfig, setStochasticConfig] = useState<StochasticConfig>({ enabled: false, scenarios: [] });
-  const [sclopfConfig, setSclopfConfig] = useState<SecurityConstrainedConfig>({ enabled: false });
-  const [reserveConfig, setReserveConfig] = useState<ReserveConfig>({ enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 });
-  const [outageMcConfig, setOutageMcConfig] = useState<OutageMcConfig>({ enabled: false, nMembers: 200, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, includeRenewableEnsemble: false, physicalRiskUplift: false, physicalRiskSessionId: '' });
-  const [correlatedSamplingConfig, setCorrelatedSamplingConfig] = useState<CorrelatedSamplingConfig>({ enabled: false, nMembers: 200, seed: 42, loadSensitivity: 0.15, renewableSensitivity: 0.3, inflowSensitivity: 0.2, loadStd: 0.05, renewableStd: 0.1, inflowStd: 0.1 });
-  const [rampConfig, setRampConfig] = useState<RampConfig>({ enabled: false, rampLimitUp: 0.5, rampLimitDown: 0.5, appliesTo: 'all' });
-  const [elccConfig, setElccConfig] = useState<ElccConfig>({ enabled: false, nMembers: 200, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, carriers: [] });
-  const [convergenceConfig, setConvergenceConfig] = useState<ConvergenceConfig>({ enabled: false, targetMetric: 'eue', tolerance: 0.05, batchSize: 50, maxMembers: 2000, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, maintenanceEnabled: false, maintenanceWeeks: 3, maintenanceCarriers: [] });
-  const [lmpDecompositionConfig, setLmpDecompositionConfig] = useState<LmpDecompositionConfig>({ enabled: false, referenceMode: 'load-weighted', referenceBus: '' });
-  const [powerFlowConfig, setPowerFlowConfig] = useState<PowerFlowConfig>({ enabled: false, linear: false });
-  const [marketSimConfig, setMarketSimConfig] = useState<MarketSimConfig>({ enabled: false, pricing: 'uniform' as const, voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided' as const, demandElasticFraction: 0.2, demandWtp: 120 });
-  const [contingencyConfig, setContingencyConfig] = useState<ContingencyConfig>({ enabled: false });
-  const [mgaConfig, setMgaConfig] = useState<MgaConfig>({ enabled: false, slack: 0.05, carriers: [] });
-  const [merchantConfig, setMerchantConfig] = useState<MerchantConfig>({ enabled: false, owner: '', priceSource: 'lmp', flatPrice: 0 });
-  const [ownerColumn, setOwnerColumn] = useState<string>('owner');
-  const [financeConfig, setFinanceConfig] = useState<FinanceConfig>({ gearing: 0, interestRate: 0.05, tenorYears: 15 });
-  const [bidStrategyConfig, setBidStrategyConfig] = useState<BidStrategyConfig>({ enabled: false, mode: 'fixed', owner: '', markupType: 'percent', markup: 0.2, maxMarkup: 2.0, steps: 8 });
-  const [assetSwapConfig, setAssetSwapConfig] = useState<AssetSwapConfig>({ enabled: false, removeFilters: [], addCarrier: '', addCapitalCost: 0, addMarginalCost: 0, replaceRatio: 1, sizeReplacement: false, addStorageMW: 0, addStorageHours: 4, addStorageCapexPerMW: 20000 });
-  const [essConfig, setEssConfig] = useState<EssConfig>({ enabled: false, bus: '', maxHours: 4, capitalCostPerMW: 30000, minSizeMW: 10, maxSizeMW: 100, steps: 6, roundTripEfficiency: 0.9 });
-  const [ppaConfig, setPpaConfig] = useState<PpaConfig>({ enabled: false, owner: '', volumeType: 'generation', flatMW: 0, strikePrice: 0 });
-  const [demandResponseConfig, setDemandResponseConfig] = useState<DemandResponseConfig>({ enabled: false, loads: [], shiftFraction: 0.2, maxShiftHours: 4, elasticEnabled: false, elasticFraction: 0.2, wtpMax: 200 });
-  const [carbonPriceSchedule, setCarbonPriceSchedule] = useState<CarbonPriceScheduleEntry[]>([]);
-  const [carbonLibrary, setCarbonLibrary] = useState<CarbonScheduleProfile[]>([]);
   const [validateResult, setValidateResult] = useState<{
     valid: boolean;
     errors: string[];
@@ -548,89 +501,6 @@ function AppInner() {
     return () => { cancelled = true; };
   }, [results, activeRunName, neededRunWindows, hydratedRunSeries]);
 
-  const captureCurrentScenario = useCallback((overrides: Partial<ScenarioPreset> = {}): ScenarioPreset => (
-    buildScenarioPreset({
-      id: overrides.id,
-      label: overrides.label,
-      notes: overrides.notes,
-      snapshotStart,
-      snapshotEnd,
-      snapshotWeight,
-      carbonPrice,
-      carbonPriceSchedule,
-      discountRate: settings.discountRate,
-      forceLp,
-      enableLoadShedding: settings.enableLoadShedding,
-      loadSheddingCost: settings.loadSheddingCost,
-      pathwayConfig: {
-        ...pathwayConfig,
-        selectedPeriod: getDefaultSelectedPeriod(pathwayConfig),
-      },
-      rollingConfig: normalizeRollingConfig(rollingConfig),
-      samplingConfig: normalizeSamplingConfig(samplingConfig),
-      stochasticConfig,
-      securityConstrainedConfig: sclopfConfig,
-      reserveConfig,
-      outageMcConfig,
-      correlatedSamplingConfig,
-      rampConfig,
-      elccConfig,
-      convergenceConfig,
-      lmpDecompositionConfig,
-      powerFlowConfig,
-      marketSimConfig,
-      contingencyConfig,
-      mgaConfig,
-      merchantConfig,
-      bidStrategyConfig,
-      assetSwapConfig,
-      essConfig,
-      ppaConfig,
-      demandResponseConfig,
-      ownerColumn,
-      financeConfig,
-      constraints,
-      // modelOverrides are per-scenario data, not a live control — carry them
-      // through from the caller (preserve on Update; [] for a fresh capture).
-      modelOverrides: overrides.modelOverrides,
-    })
-  ), [
-    snapshotStart,
-    snapshotEnd,
-    snapshotWeight,
-    carbonPrice,
-    carbonPriceSchedule,
-    settings.discountRate,
-    settings.enableLoadShedding,
-    settings.loadSheddingCost,
-    forceLp,
-    pathwayConfig,
-    rollingConfig,
-    samplingConfig,
-    stochasticConfig,
-    sclopfConfig,
-    reserveConfig,
-    outageMcConfig,
-    correlatedSamplingConfig,
-    rampConfig,
-    elccConfig,
-    convergenceConfig,
-    lmpDecompositionConfig,
-    powerFlowConfig,
-    marketSimConfig,
-    contingencyConfig,
-    mgaConfig,
-    merchantConfig,
-    bidStrategyConfig,
-    assetSwapConfig,
-    essConfig,
-    ppaConfig,
-    demandResponseConfig,
-    ownerColumn,
-    financeConfig,
-    constraints,
-  ]);
-
   const activeScenario = useMemo(
     () => scenarioCatalog.scenarios.find((scenario) => scenario.id === scenarioCatalog.activeScenarioId) ?? null,
     [scenarioCatalog],
@@ -645,67 +515,6 @@ function AppInner() {
       modelOverrides: activeScenario.modelOverrides,
     })) !== JSON.stringify(activeScenario);
   }, [activeScenario, captureCurrentScenario]);
-
-  // Apply EVERY run-mode config a scenario carries - run window, weights, carbon,
-  // constraints, discount rate, pathway / rolling / sampling and all the mode
-  // configs (stochastic, SCLOPF, reserve, ramp, MGA, ESS, ...). The one place a
-  // scenario becomes live state: used when the user picks a scenario AND when a
-  // model is loaded (so a loaded model's active scenario takes effect, instead of
-  // the previous model's settings leaking into it). Presets saved before a mode
-  // existed normalise to disabled. `maxSnapshots` clamps the window when given.
-  const applyScenarioConfigs = useCallback((scenario: ScenarioPreset, maxSnapshotsHint?: number) => {
-    if (maxSnapshotsHint !== undefined) {
-      const nextEnd = Math.max(1, Math.min(maxSnapshotsHint, scenario.snapshotEnd));
-      const nextStart = Math.max(0, Math.min(scenario.snapshotStart, nextEnd - 1));
-      setSnapshotStart(nextStart);
-      setSnapshotEnd(nextEnd);
-    } else {
-      setSnapshotStart(scenario.snapshotStart);
-      setSnapshotEnd(scenario.snapshotEnd);
-    }
-    // A run-time stride no longer exists (core cleanup step 4): the resolution is the workbook's. Say so instead of ignoring it.
-    setSnapshotWeight(1);
-    const strideMessage = strideNotice(scenario.snapshotWeight);
-    if (strideMessage) showToast(strideMessage, 'info');
-    setCarbonPrice(scenario.carbonPrice);
-    setForceLp(scenario.forceLp);
-    setCarbonPriceSchedule((scenario.carbonPriceSchedule ?? []).map((row) => ({ ...row })));
-    setConstraints(scenario.constraints.map((row) => ({ ...row })));
-    updateSettings({
-      discountRate: scenario.discountRate,
-      enableLoadShedding: scenario.enableLoadShedding,
-      loadSheddingCost: scenario.loadSheddingCost,
-    });
-    setPathwayConfig({
-      ...scenario.pathwayConfig,
-      selectedPeriod: getDefaultSelectedPeriod(scenario.pathwayConfig),
-    });
-    setRollingConfig(normalizeRollingConfig(scenario.rollingConfig));
-    // Presets saved before these modes were captured normalize to disabled —
-    // applying a preset restores the FULL run configuration either way.
-    setSamplingConfig(normalizeSamplingConfig(scenario.samplingConfig ?? defaultSamplingConfig()));
-    setStochasticConfig(scenario.stochasticConfig ?? { enabled: false, scenarios: [] });
-    setSclopfConfig(scenario.securityConstrainedConfig ?? { enabled: false });
-    setReserveConfig(scenario.reserveConfig ?? { enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 });
-    setOutageMcConfig(scenario.outageMcConfig ?? { enabled: false, nMembers: 200, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, includeRenewableEnsemble: false, physicalRiskUplift: false, physicalRiskSessionId: '' });
-    setCorrelatedSamplingConfig(scenario.correlatedSamplingConfig ?? { enabled: false, nMembers: 200, seed: 42, loadSensitivity: 0.15, renewableSensitivity: 0.3, inflowSensitivity: 0.2, loadStd: 0.05, renewableStd: 0.1, inflowStd: 0.1 });
-    setRampConfig(scenario.rampConfig ?? { enabled: false, rampLimitUp: 0.5, rampLimitDown: 0.5, appliesTo: 'all' });
-    setElccConfig(scenario.elccConfig ?? { enabled: false, nMembers: 200, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, carriers: [] });
-    setConvergenceConfig(scenario.convergenceConfig ?? { enabled: false, targetMetric: 'eue', tolerance: 0.05, batchSize: 50, maxMembers: 2000, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, maintenanceEnabled: false, maintenanceWeeks: 3, maintenanceCarriers: [] });
-    setLmpDecompositionConfig(scenario.lmpDecompositionConfig ?? { enabled: false, referenceMode: 'load-weighted', referenceBus: '' });
-    setPowerFlowConfig(scenario.powerFlowConfig ?? { enabled: false, linear: false });
-    setMarketSimConfig(scenario.marketSimConfig ?? { enabled: false, pricing: 'uniform' as const, voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided' as const, demandElasticFraction: 0.2, demandWtp: 120 });
-    setContingencyConfig(scenario.contingencyConfig ?? { enabled: false });
-    setMgaConfig(scenario.mgaConfig ?? { enabled: false, slack: 0.05, carriers: [] });
-    setMerchantConfig(scenario.merchantConfig ?? { enabled: false, owner: '', priceSource: 'lmp', flatPrice: 0 });
-    setBidStrategyConfig(scenario.bidStrategyConfig ?? { enabled: false, mode: 'fixed', owner: '', markupType: 'percent', markup: 0.2, maxMarkup: 2.0, steps: 8 });
-    setAssetSwapConfig(scenario.assetSwapConfig ?? { enabled: false, removeFilters: [], addCarrier: '', addCapitalCost: 0, addMarginalCost: 0, replaceRatio: 1, sizeReplacement: false, addStorageMW: 0, addStorageHours: 4, addStorageCapexPerMW: 20000 });
-    setEssConfig(scenario.essConfig ?? { enabled: false, bus: '', maxHours: 4, capitalCostPerMW: 30000, minSizeMW: 10, maxSizeMW: 100, steps: 6, roundTripEfficiency: 0.9 });
-    setPpaConfig(scenario.ppaConfig ?? { enabled: false, owner: '', volumeType: 'generation', flatMW: 0, strikePrice: 0 });
-    setDemandResponseConfig(scenario.demandResponseConfig ?? { enabled: false, loads: [], shiftFraction: 0.2, maxShiftHours: 4, elasticEnabled: false, elasticFraction: 0.2, wtpMax: 200 });
-    setOwnerColumn(scenario.ownerColumn ?? 'owner');
-    setFinanceConfig(scenario.financeConfig ?? { gearing: 0, interestRate: 0.05, tenorYears: 15 });
-  }, [updateSettings, showToast]);
 
   // ── Cost-basis migration notice ─────────────────────────────────────────
   // An OLD Ragnarok workbook (overnight price in `capital_cost`) is migrated ONCE by the server when it
@@ -906,11 +715,12 @@ function AppInner() {
     setScenarioCatalog(catalogToApply);
     setFilename(builtFilename);
   }, [
-    clearHistory, userLoadedRef, settings.dateFormat, settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost,
-    setSessionSeriesCounts, setModel, snapshotWeight, carbonPrice, carbonPriceSchedule, forceLp, constraints, stochasticConfig, sclopfConfig,
-    reserveConfig, outageMcConfig, correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig,
-    marketSimConfig, contingencyConfig, mgaConfig, merchantConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig,
-    ownerColumn, financeConfig, trackModelPush, presentCostBasisMigration, setChartSections, setAnalyticsFocus, applyScenarioConfigs,
+    clearHistory, userLoadedRef, settings.dateFormat, settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost, setCustomDsl,
+    setCarbonLibrary, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setSessionSeriesCounts, setModel, snapshotWeight, carbonPrice,
+    carbonPriceSchedule, forceLp, constraints, stochasticConfig, sclopfConfig, reserveConfig, outageMcConfig, correlatedSamplingConfig, rampConfig,
+    elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig, contingencyConfig, mgaConfig, merchantConfig,
+    bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig, ownerColumn, financeConfig, trackModelPush,
+    presentCostBasisMigration, setChartSections, setAnalyticsFocus, applyScenarioConfigs, setPathwayConfig, setRollingConfig, setSamplingConfig,
   ]);
 
   // Forge → network clustering. Sync the working model to the session (same as a
@@ -1059,7 +869,10 @@ function AppInner() {
     setCustomDsl(readCustomDslFromModel(saved));
     setCarbonLibrary(readCarbonLibraryFromModel(saved));
     await refreshSeriesCounts();
-  }, [settings.dateFormat, setModel, clearHistory, userLoadedRef, refreshSeriesCounts]);
+  }, [
+    settings.dateFormat, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setModel, clearHistory, userLoadedRef, setCustomDsl, setCarbonLibrary,
+    refreshSeriesCounts,
+  ]);
   refreshFromSessionRef.current = refreshStaticFromSession;
 
   // Someone ELSE changed the session — an agent over MCP, or Bifrost loading a
@@ -1622,7 +1435,7 @@ function AppInner() {
     setScenarioCatalog(catalog);
     const active = catalog.scenarios.find((row) => row.id === catalog.activeScenarioId) ?? catalog.scenarios[0];
     applyScenarioConfigs(active, snapshotMaxFromWorkbook(source.snapshots));
-  }, [applyScenarioConfigs]);
+  }, [applyScenarioConfigs, setCarbonLibrary, setCustomDsl]);
 
   const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -2927,7 +2740,10 @@ function AppInner() {
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Failed to import queued model.', 'error');
     }
-  }, [resetForNewModel, setTab, showToast, updateSettings, refreshSeriesCounts]);
+  }, [
+    resetForNewModel, refreshSeriesCounts, setSnapshotStart, setSnapshotEnd, setSnapshotWeight, setCarbonPrice, setConstraints, setTab, showToast,
+    updateSettings,
+  ]);
 
   const handleOpenBackendRun = async (
     name: string,

@@ -126,6 +126,7 @@ hooks it needs, and passes the values to the views as props.
 | `shell/useViews` | The open view, the views on offer and the ways to switch between them. |
 | `features/training/useTraining` | The open tutorial, the progress and the running walkthrough. Called by the app, not by the Training view, because a walkthrough goes on in other views. |
 | `features/core/session/useWorkingModel` | The model on the screen, its undo history, and how its edits reach the backend session. |
+| `features/run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
 
 ### 2.1 State Overview
 
