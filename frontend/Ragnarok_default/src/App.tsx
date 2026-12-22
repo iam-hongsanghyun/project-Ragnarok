@@ -54,11 +54,8 @@ import { HistoryView } from 'features/run/store/HistoryView';
 import { useOpenRun } from 'features/run/store/useOpenRun';
 import { useStoredRuns } from 'features/run/store/useStoredRuns';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
-import { resumeTarget } from 'features/training/logic/catalog';
-import { emptyProgress } from 'features/training/logic/progress';
 import { SpotlightOverlay } from 'features/training/SpotlightOverlay';
 import { hasNetwork } from 'features/training/tour/engine';
-import { TourButton } from 'features/training/tour/TourButton';
 import { TourHost } from 'features/training/tour/TourHost';
 import { TrainingView } from 'features/training/TrainingView';
 import { useTraining } from 'features/training/useTraining';
@@ -67,9 +64,8 @@ import { ViewPaneHeader } from 'shared/components/primitives';
 import { ToastProvider, useToast } from 'shared/components/Toast';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { ErrorBoundary } from 'shell/ErrorBoundary';
-import { AreaMenus, FileMenu, SingleViews } from 'shell/MenuBar';
-import { RagnarokLogo } from 'shell/RagnarokLogo';
 import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
+import { TopBar } from 'shell/TopBar';
 import { useLeaveGuard } from 'shell/useLeaveGuard';
 import { useViews } from 'shell/useViews';
 import { WelcomeView } from 'shell/WelcomeView';
@@ -82,11 +78,11 @@ function AppInner() {
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const views = useViews({ settings });
-  const { tab, setTab, enabledModules, externalModules, activeExternalModule, viewGroups, handleSettingsNavigate } = views;
+  const { tab, setTab, enabledModules, externalModules, activeExternalModule, handleSettingsNavigate } = views;
   const training = useTraining({ setTab, setRunDialogOpen });
   const {
     guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
-    setTrainingSection, activeTutorial, activeTutorialPosition,
+    setTrainingSection,
   } = training;
   const workingModel = useWorkingModel({ settings, tab });
   const {
@@ -200,107 +196,21 @@ function AppInner() {
       <input ref={netcdfImportInputRef} type="file" accept=".nc" hidden onChange={handleImportNetcdf} />
       <input ref={hdf5ImportInputRef} type="file" accept=".h5,.hdf5" hidden onChange={handleImportHdf5} />
 
-      {/* ── Top bar ──
-        Layout: [Brand] [areas]   …spacer…   [queue] [tutorial] [file] <status> [Training] [Plugins] [Settings] [Run]
-        The menus of the areas are the only way to switch views. Clear and Clear cache sit in the file menu;
-        the other file operations live in the Model view's toolbar. */}
-      <header className="topbar">
-        <div className="topbar-left">
-          <button
-            type="button"
-            className="topbar-brand topbar-brand--button"
-            onClick={() => setTab('Welcome')}
-            title="Go to Welcome page"
-            aria-label="Go to Welcome page"
-          >
-            <RagnarokLogo size={18} title="" className="topbar-brand-mark" />
-            <span className="topbar-brand-name">Ragnarok</span>
-          </button>
-          <AreaMenus
-            areas={viewGroups.areas}
-            tab={tab}
-            onTabChange={setTab}
-            validateResult={validateResult}
-            pluginCount={frontendPlugins.installed.length}
-          />
-        </div>
-        <div className="topbar-right">
-          {activeQueueJobs.length > 0 && (
-            <button
-              className="tb-btn topbar-queue"
-              onClick={() => { setTab('History'); setHistorySubTab('Queue'); }}
-              title="Open the run queue"
-            >
-              <span className="topbar-spinner" />
-              {activeQueueJobs.some((j) => j.status === 'running') ? 'Running' : 'Queued'} ({activeQueueJobs.length})
-            </button>
-          )}
-          {/* Resume the open tutorial. A learner leaves Training to do the work
-              and would otherwise have no way back to the step they were on. */}
-          {activeTutorial && tab !== 'Training' && (
-            <button
-              type="button"
-              className="topbar-training"
-              onClick={() => {
-                // "Back to tutorial" means back to WHERE THE LEARNER WAS: the
-                // module and step they were on, not the Training front page. If a
-                // walkthrough was closed mid-way on that step, resume it at that
-                // stage — the overlay itself navigates to the right view.
-                const target = resumeTarget(activeTutorial, trainingProgress[activeTutorial.id] ?? emptyProgress());
-                setTrainingSection(target.section);
-                if (guide) { setGuide(null); setTab('Training'); return; }
-                const step = activeTutorial.steps.find((s) => s.id === target.stepId);
-                if (step?.spotlights && target.guideStop > 0) {
-                  startGuide(step.spotlights, step.id, target.guideStop);
-                } else {
-                  setTab('Training');
-                }
-              }}
-              title={`Back to "${activeTutorial.title}"`}
-            >
-              Back to tutorial
-              {activeTutorialPosition && (
-                <span className="topbar-training__step">
-                  {activeTutorialPosition.index + 1}/{activeTutorialPosition.count}
-                </span>
-              )}
-            </button>
-          )}
-          <TourButton />
-          <FileMenu
-            filename={filename}
-            entries={[
-              { id: 'clear', label: 'Clear', hint: 'Remove the loaded model (frontend + backend), keep settings', onSelect: () => void handleClearModel() },
-              { id: 'clear-cache', label: 'Clear cache', hint: 'Remove the loaded model AND wipe every persisted UI preference', onSelect: () => void handleClearCache() },
-            ]}
-          />
-          {/* runMeta is absent on reconstructed bundles (imported projects /
-              light restored runs) — an unguarded read here crashed the whole
-              app at boot when such a run was the restored one. */}
-          {displayResults?.runMeta && (
-            <span className="topbar-run-meta">{displayResults.runMeta.snapshotCount} snaps · {Number((displayResults.runMeta.snapshotWeight ?? 1).toFixed(2))}h</span>
-          )}
-          <span className="topbar-status" title={status}>{status}</span>
-          <SingleViews
-            views={viewGroups.single}
-            tab={tab}
-            onTabChange={setTab}
-            validateResult={validateResult}
-            pluginCount={frontendPlugins.installed.length}
-          />
-          <button
-            className="run-button"
-            data-tour="run-button"
-            onClick={() => setRunDialogOpen(true)}
-            disabled={modelPushesInFlight > 0}
-            title={modelPushesInFlight > 0
-              ? 'Sending the model to the backend - Run is available when that finishes'
-              : 'Queue a run (runs execute one at a time)'}
-          >
-            Run
-          </button>
-        </div>
-      </header>
+      <TopBar
+        views={views}
+        training={training}
+        runQueue={runQueue}
+        filename={filename}
+        status={status}
+        runMeta={displayResults?.runMeta}
+        validateResult={validateResult}
+        pluginCount={frontendPlugins.installed.length}
+        sendingModel={modelPushesInFlight > 0}
+        onClear={() => void handleClearModel()}
+        onClearCache={() => void handleClearCache()}
+        onOpenQueue={() => { setTab('History'); setHistorySubTab('Queue'); }}
+        onRun={() => setRunDialogOpen(true)}
+      />
 
       <div className="workspace-body">
         <div className="workspace-main">
