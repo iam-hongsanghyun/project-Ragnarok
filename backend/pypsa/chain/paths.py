@@ -54,6 +54,10 @@ STORAGE = "storage_level"
 METHODS = ("target", "hard", "price")
 #: ``n.meta`` key: storages that follow a plan, left out of the rolling end-of-run target.
 META_STORAGE = "ragnarok_storage_paths"
+#: ``RunContext.state`` keys of a module that keeps limits of its own: the names a plan may state besides the period budgets, and functions
+#: ``(stage) -> (plan rows, what gets no plan and why)`` that the MT run calls after its solve.
+STATE_OTHER_LIMITS = "chain_other_limits"
+STATE_PLAN_MAKERS = "chain_plan_makers"
 _RTOL = 1e-6
 
 

@@ -3,6 +3,7 @@
  * displays the server's table; it computes nothing.
  */
 import { API_BASE } from 'lib/constants';
+import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
 export interface FuelCostParts { fuel: number | null; vom: number | null; carbon: number | null; other: number | null; total: number | null }
 
@@ -77,3 +78,36 @@ export async function previewFuelCosts(
   }
   return resp.json() as Promise<FuelCostsPreview>;
 }
+
+// ── contracts ──
+
+export type ContractRow = Record<string, string | number | null>;
+
+export interface FuelContractsState {
+  contracts: ContractRow[];
+  /** What is wrong with the rows; null when a run can use them. */
+  problem: string | null;
+  /** MWh of fuel for the hours the model has in each year. */
+  quantities?: { name: string; carrier: string; year: number | null; quantity: number | null; takeOrPay: number | null }[];
+  notes?: string[];
+}
+
+async function contractAnswer<T>(resp: Response): Promise<T> {
+  if (!resp.ok) {
+    let detail = resp.statusText;
+    try { detail = (await resp.json())?.detail ?? detail; } catch { /* non-JSON */ }
+    throw new Error(detail);
+  }
+  return resp.json() as Promise<T>;
+}
+
+/** Replace the contracts of the session workbook; a wrong row is refused with its reason. */
+export const saveFuelContracts = async (contracts: ContractRow[]) =>
+  contractAnswer<{ contracts: ContractRow[] }>(await fetch(`${API_BASE}/api/fuel-costs/contracts/set`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, contracts, replace: true }),
+  }));
+
+/** The contracts with the quantities a run of the model would use. */
+export const checkFuelContracts = async () =>
+  contractAnswer<FuelContractsState>(await fetch(`${API_BASE}/api/fuel-costs/contracts?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}&effective=true`));

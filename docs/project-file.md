@@ -90,6 +90,7 @@ PyPSA's default.
 | `RAGNAROK_PLANTS`, `RAGNAROK_StartCosts`, `RAGNAROK_P2X` | Plant registry, start costs, power-to-X chains |
 | `RAGNAROK_Composites`, `RAGNAROK_CompositeTemplates` | Composite assets |
 | `RAGNAROK_FuelPrices`, `RAGNAROK_FuelPriceScenarios`, `RAGNAROK_VariableOM` | Fuel prices and VOM → marginal cost at run time |
+| `RAGNAROK_FuelContracts` | Fuel contracts: `name`, `carrier`, `from_year`, `to_year`, `price`, `transport`, `unused_price` (currency per MWh of fuel), `quantity`, `take_or_pay` (MWh of fuel per year), `beyond` (`spot` or `none`) |
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_FlexDemand`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax` | Flexible demand resources, one row each, and their power limits by hour in MW ([flexible-demand.md](./flexible-demand.md)) |

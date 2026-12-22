@@ -6,6 +6,8 @@
   series (a column of ``RAGNAROK_FuelPrices``), optionally in the fuel's native unit ($/MMBtu, $/tonne, $/bbl).
 * ``POST /api/fuel-costs/vom/set`` / ``vom/remove`` - one ``RAGNAROK_VariableOM`` row (a unit by name, or every unit of a carrier).
 * ``POST /api/fuel-costs/scenario-price/set`` / ``scenario-price/remove`` - one ``RAGNAROK_FuelPriceScenarios`` row.
+* ``GET  /api/fuel-costs/contracts`` / ``POST .../contracts/set`` - the ``RAGNAROK_FuelContracts`` rows (quantity, price, take-or-pay), what is wrong
+  with them, and the quantities a run would use.
 * ``POST /api/fuel-costs/preview`` - per Generator / Link the marginal-cost series a run would send (fuel price / efficiency
   + VOM), with the fuel / VOM / carbon split, without solving. Carbon is read from the carbon-pricing module for the
   optional ``carbonPrice`` / ``carbonPriceSchedule`` (it is an objective term, not part of the marginal cost). Read-only.
@@ -24,8 +26,10 @@ from ....pypsa.network import build_components
 from .. import carbon_pricing
 from ...core.settings import limits
 from ...core.session import model_store
+from ...core.session.rule_rows import merge_rows
 from .. import fuel_costs
 from ..emissions import pollutants
+from . import contracts as fuel_contracts
 from . import edit as fuel_edit
 from ...run.options.reference import RunOption, register_options
 from ..stochastic.scenarios import apply_scenarios, parse_stochastic_config
@@ -226,3 +230,57 @@ def scenario_price_remove(body: ScenarioPriceRemove) -> dict[str, Any]:
     rows = fuel_edit.remove_scenario_price(_static_model(body.sessionId), body.scenario, body.carrier, body.snapshot)
     _write_static(body.sessionId, fuel_costs.SHEET_PRICE_SCENARIOS, rows)
     return {"rows": rows, "sheet": fuel_costs.SHEET_PRICE_SCENARIOS}
+
+
+# ── contracts ───────────────────────────────────────────────────────────────
+
+
+def _contract_rows(model: dict[str, Any]) -> list[dict[str, Any]]:
+    return [dict(r) for r in model.get(fuel_contracts.SHEET) or [] if isinstance(r, dict)]
+
+
+@router.get("/api/fuel-costs/contracts")
+def fuel_contracts_get(session_id: str = "default", effective: bool = False) -> dict[str, Any]:
+    """The rows and what is wrong with them. ``effective``: also the quantities for the hours of the model (it builds the model)."""
+    model = model_store.load_full_model(session_id) if effective else _static_model(session_id)
+    if not model:
+        raise HTTPException(status_code=400, detail=f"No model loaded in session {session_id!r}.")
+    out: dict[str, Any] = {"contracts": _contract_rows(model), "sheet": fuel_contracts.SHEET, "problem": None}
+    try:
+        found = fuel_contracts.read(model)
+        if effective:
+            out |= {"quantities": [], "notes": []}
+            if found:
+                net, _ = build_components(model, {})
+                plan = fuel_costs.build_plan(net, model)
+                terms = fuel_contracts.terms(net, plan, found)
+                out["notes"] = fuel_contracts.notes_of(terms, plan, "currency")
+                out["quantities"] = [{"name": t.contract.name, "carrier": t.contract.carrier, "year": t.year, "quantity": t.quantity, "takeOrPay": t.take or None} for t in terms]
+    except ValueError as exc:
+        out["problem"] = str(exc)
+    return out
+
+
+class FuelContractsSet(BaseModel):
+    """Rows of the sheet. A row changes the one with the same ``name`` and ``from_year`` and keeps the columns it does not name; ``remove: true``
+    deletes it."""
+
+    sessionId: str = "default"
+    contracts: list[dict[str, Any]]
+    #: The given list is the whole sheet.
+    replace: bool = False
+
+
+@router.post("/api/fuel-costs/contracts/set")
+def fuel_contracts_set(body: FuelContractsSet) -> dict[str, Any]:
+    model = _static_model(body.sessionId)
+    try:
+        rows = body.contracts if body.replace else merge_rows(_contract_rows(model), body.contracts, fuel_contracts.KEY, fuel_contracts.SHEET)
+        known = {str(r.get("name")) for r in model.get("carriers") or [] if isinstance(r, dict)}
+        missing = sorted({c.carrier for c in fuel_contracts.read({fuel_contracts.SHEET: rows})} - known)
+        if missing:
+            raise ValueError(f"{fuel_contracts.SHEET}: the model has no carrier {', '.join(missing)}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _write_static(body.sessionId, fuel_contracts.SHEET, rows)
+    return {"contracts": rows, "sheet": fuel_contracts.SHEET}

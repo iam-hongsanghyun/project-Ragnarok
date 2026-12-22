@@ -62,7 +62,7 @@ backend/app/
   modules/                change what the solve does
     carbon_pricing/       carbon price as an objective term
     annual_budgets/       yearly energy and emission budgets
-    fuel_costs/           fuel prices and variable O&M
+    fuel_costs/           fuel prices, fuel contracts and variable O&M
     emissions/            emission factors and accounting
     constraints/          user constraints and the constraint language
     reserves/             operating reserves
@@ -167,7 +167,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `model/p2x` | `results/assets` | result tables |
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
-| `modules/constraints` | `run/chain` | budgets across windows |
+| `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |
 | `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
 | `risk/screening` | `model/workbook`, `run/store` | adds chosen sites to the model; reads a stored run |
 | `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
@@ -597,7 +597,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `modules/carbon_pricing` | | `get_carbon_price`, `set_carbon_price` |
 | `modules/annual_budgets` | | `get_annual_budgets`, `set_annual_budget`, `apply_annual_budgets` |
 | `modules/emissions` | | `get_pollutants`, `set_pollutants` |
-| `modules/fuel_costs` | | `get_fuel_costs`, `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario` |
+| `modules/fuel_costs` | | `get_fuel_costs`, `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`, `get_fuel_contracts`, `set_fuel_contracts` |
 | `modules/constraints` | | `set_custom_dsl`, `set_carrier_growth_limit` |
 | `modules/demand_response` | | `get_demand_response`, `apply_demand_response` |
 | `modules/ev_fleet` | | `get_ev_fleets`, `apply_ev_fleets` |

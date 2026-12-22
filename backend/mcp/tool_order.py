@@ -239,6 +239,8 @@ TOOL_ORDER: tuple[str, ...] = (
     "set_fuel_price",
     "set_vom",
     "set_fuel_price_scenario",
+    "get_fuel_contracts",
+    "set_fuel_contracts",
     "set_carbon_price",
     "set_carbon_schedule",
     "delete_carbon_schedule",

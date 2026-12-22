@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from backend.app.modules import annual_budgets
 from backend.app.modules import carbon_pricing
 from backend.app.modules.emissions import pollutants
+from backend.app.modules.fuel_costs import contracts
 from backend.app.modules.constraints import investment_periods, period_budgets
 from backend.app.modules.emissions.accounting import carrier_emission_factors
 from backend.app.core.session.timeseries import is_series_sheet_name
@@ -263,6 +264,11 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
     if model.get(pollutants.SHEET):
         one[pollutants.SHEET] = pollutants.of_year(model, year)
         one.update(pollutants.without(one, {name for sheet, name in given["gone"] if sheet == "generators"}))
+    if model.get(contracts.SHEET):
+        try:
+            one[contracts.SHEET] = contracts.of_year(model, year)
+        except ValueError as exc:
+            raise _bad(str(exc)) from exc
     if any(r.get("period") is not None for r in one.get(ms.SHEET) or []):
         one[ms.SHEET] = [{k: v for k, v in r.items() if k != "period"} for r in one[ms.SHEET] if number(r.get("period"), year) == year]
     count = len(one["snapshots"])

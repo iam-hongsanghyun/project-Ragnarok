@@ -4,7 +4,7 @@ An audit of 2026-12-22 on branch `claude/mcp-groups-c9ca15`, on top of `d3b8c0d6
 
 The tool list and its routing are in [bifrost-agent.md](bifrost-agent.md). `backend/tests/test_mcp_coverage.py` checks on every run that each API route is reached by a tool or excluded with a reason.
 
-Result: 259 tools before the audit, 276 now. Every existing tool and parameter name stays.
+Result: 259 tools before the audit, 278 now. Every existing tool and parameter name stays.
 
 ## 1. Gaps closed
 

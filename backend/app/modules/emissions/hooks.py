@@ -14,11 +14,6 @@ from .breakdown import build_emissions_breakdown
 
 MODULE = "emissions"
 STATE_PRICES = "pollutantLimitPrices"
-#: Studies that solve again without the run's own constraints, so a limit would be left out there.
-_NO_LIMIT = {
-    "mgaConfig": "near-optimal alternatives (MGA)", "bidStrategyConfig": "bid-strategy simulation", "assetSwapConfig": "asset swap",
-    "merchantConfig": "merchant analysis", "marketSimConfig": "market simulation", "stochasticConfig": "stochastic scenarios",
-}
 
 
 def _on(ctx: mh.RunContext) -> bool:
@@ -33,7 +28,7 @@ def _guard(ctx: mh.RunContext) -> None:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     limited = [p.name for p in rules.pollutants if p.limits] if rules else []
-    modes = [label for key, label in _NO_LIMIT.items() if (ctx.options.get(key) or {}).get("enabled")]
+    modes = [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]
     if limited and modes:
         raise HTTPException(
             status_code=400,

@@ -74,6 +74,7 @@ import { EssSection } from 'features/studies/company/sections/Ess';
 import { PpaSection } from 'features/studies/market_studies/sections/Ppa';
 import { DemandResponseSection } from 'features/modules/demand_response/sections/DemandResponse';
 import { PollutantsSection } from 'features/modules/emissions/sections/Pollutants';
+import { FuelContractsSection } from 'features/modules/fuel_costs/sections/FuelContracts';
 import { EvFleetsSection } from 'features/modules/ev_fleet/sections/EvFleets';
 import { DecisionsSection } from 'features/studies/company/sections/Decisions';
 import { ProcurementSection } from 'features/studies/procurement/sections/Procurement';
@@ -97,6 +98,7 @@ type SectionId =
   | 'window'
   | 'carbon'
   | 'pollutants'
+  | 'fuelContracts'
   | 'annualBudgets'
   | 'planning'
   | 'rolling'
@@ -163,6 +165,7 @@ const SECTIONS: Section[] = [
   // Policy — economic / regulatory assumptions imposed on the model
   { id: 'carbon',             label: 'Carbon price',          group: 'Policy' },
   { id: 'pollutants',         label: 'SOx, NOx and dust',     group: 'Policy' },
+  { id: 'fuelContracts',      label: 'Fuel contracts',        group: 'Market' },
   { id: 'annualBudgets',      label: 'Annual budgets',        group: 'Policy' },
   { id: 'constraints',        label: 'Standard Constraints',  group: 'Policy' },
   { id: 'constraintsAdvanced', label: 'Advanced Constraints', group: 'Policy' },
@@ -433,6 +436,7 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'scenarios'      && <ScenariosSection {...props} />}
         {section === 'window'         && <WindowSection {...props} snapshotTimestamps={snapshotTimestamps(props.model.snapshots)} resolution={workbookResolution(props.model.snapshots)} />}
         {section === 'carbon'         && <CarbonSection {...props} />}
+        {section === 'fuelContracts'  && <FuelContractsSection model={props.model} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />}
         {section === 'pollutants'     && <PollutantsSection model={props.model} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />}
         {section === 'annualBudgets'  && <AnnualBudgetsSection />}
         {section === 'planning'       && <PlanningSection {...props} />}

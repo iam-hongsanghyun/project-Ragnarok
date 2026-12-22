@@ -53,13 +53,20 @@ def limit_path_rows(
         start: first instant of the limit; ``None`` = start of the run.
         end: last instant of the limit; ``None`` = end of the run. A time step that goes past it counts up to it.
     """
+    p = (n.storage_units_t.p_dispatch if component == "StorageUnit" else n.generators_t.p).reindex(columns=use_per_mwh.index).fillna(0.0)
+    return use_path_rows(n, name, p.to_numpy(dtype=float) @ use_per_mwh.to_numpy(dtype=float), total, dual, sense=sense, unit=unit, start=start, end=end)
+
+
+def use_path_rows(
+    n: Any, name: str, per_hour: np.ndarray, total: float, dual: float, *, sense: str, unit: str, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None,
+) -> list[dict[str, Any]]:
+    """:func:`limit_path_rows` for a use given per snapshot (``unit`` per hour), whatever it is made of."""
     begins = pd.DatetimeIndex(n.snapshots)
     start, ends, end = _bounds(n, start, end)
     inside = np.asarray((begins >= start) & (begins < end))
     inside[0] |= bool(begins[0] < start < ends[0])  # a coarse first step can begin before the run does
     w = n.snapshot_weightings["generators"].to_numpy(dtype=float)[inside]
-    p = (n.storage_units_t.p_dispatch if component == "StorageUnit" else n.generators_t.p).reindex(columns=use_per_mwh.index).fillna(0.0)
-    use = (p.to_numpy(dtype=float)[inside] @ use_per_mwh.to_numpy(dtype=float) * w).cumsum()
+    use = (per_hour[inside] * w).cumsum()
     if sense == "<=":
         values = np.minimum(use + max(total - use[-1], 0.0) * w.cumsum() / w.sum(), total)
     elif sense == ">=":
