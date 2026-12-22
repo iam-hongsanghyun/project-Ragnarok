@@ -4,6 +4,7 @@ One bus, one day of 6 h. Coal: 100 MW at 10/MWh, 40 MW at least when on, 1000 pe
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import numpy as np
@@ -256,3 +257,30 @@ def test_mt_is_solved_without_the_two_stages() -> None:
     options = {"snapshotStart": 0, "snapshotCount": 48, "rollingConfig": {"enabled": True, "horizonHours": 24}, "dayAheadConfig": {"enabled": True}}
     prepared = stages.prepare({"model": model, "scenario": SCENARIO, "options": {**options, stages.OPTION_KEY: {"kind": stages.KIND}}})
     assert not prepared["options"]["dayAheadConfig"].get("enabled")
+
+
+def test_a_plan_of_the_chain_is_followed_in_both_stages() -> None:
+    """Perfect forecast: real time follows the plan of the reservoir as the rolling run does. The block is plain JSON."""
+    from backend.tests import test_chain_paths as chain
+
+    model = chain._model(reservoir=True, plan=chain._storage_plan(170.0, method="target"))
+    options = {"snapshotStart": 0, "snapshotCount": len(model["snapshots"]), "snapshotWeight": 1.0, "enableLoadShedding": True,
+               "rollingConfig": {"enabled": True, "horizonHours": 50, "overlapHours": 0}}
+    rolling = run_pypsa(model, SCENARIO, options)
+    res = run_pypsa(model, SCENARIO, {**options, "dayAheadConfig": {"enabled": True, "intervalHours": 10}})
+    assert res["dayAhead"]["cost"]["realTime"] == pytest.approx(res["dayAhead"]["cost"]["dayAhead"], rel=1e-4)
+    for sheet in ("generators-p", "storage_units-state_of_charge", "stores-e"):
+        old, new = ([sum(v for k, v in r.items() if isinstance(v, float)) for r in x["outputs"]["series"].get(sheet, [])] for x in (rolling, res))
+        np.testing.assert_allclose(new, old, rtol=1e-4, atol=1e-3)
+    json.dumps(res["dayAhead"], allow_nan=False)
+
+
+def test_a_link_is_settled_at_each_of_its_buses() -> None:
+    """Gas at a second bus reaches the load over a link with 80 % efficiency: 50/MWh there is 62.5/MWh here, and the link earns nothing."""
+    model = _model([90.0] * 2, forecast=[80.0] * 2, coal={"committable": False, "p_min_pu": 0.0, "p_nom": 60.0}, gas={"bus": "g"})
+    model["buses"].append({"name": "g"})
+    model["links"] = [{"name": "pipe", "bus0": "g", "bus1": "b", "p_nom": 200.0, "efficiency": 0.8, "carrier": "gas"}]
+    by = {a["name"]: a for a in _run(model, {}, hours=2)["dayAhead"]["assets"]}
+    assert by["pipe"]["dayAheadMwh"] == pytest.approx(2 * 20 / 0.8) and by["pipe"]["realTimeMwh"] == pytest.approx(2 * 30 / 0.8)
+    assert by["pipe"]["revenue"] == pytest.approx(0.0, abs=1e-6)
+    assert by["L"]["revenue"] == pytest.approx(-62.5 * 90 * 2)
