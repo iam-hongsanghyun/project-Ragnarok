@@ -137,7 +137,8 @@ pypsa_gui/
 ```
 
 One feature is one folder, `backend/app/<group>/<feature>/`. The full list is in
-[`module-map.md`](module-map.md).
+[`module-map.md`](module-map.md), with the steps for a new feature; `backend/tests/test_module_map.py`
+fails when a file stands outside it.
 
 Per-module function reference for the backend is in
 [`backend.md`](backend.md). Frontend component reference is in

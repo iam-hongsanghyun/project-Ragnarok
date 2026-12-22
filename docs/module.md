@@ -283,7 +283,7 @@ plugin inventory.
 
 ## 9. Adding a first-party module
 
-To ship a module in the app itself:
+To ship a module in the app itself (its folder and name: [module-map.md](./module-map.md#where-does-a-new-feature-go)):
 
 1. Create `src/features/<group>/<id>/manifest.tsx` exporting a `TabModuleDefinition`
    (`id`, `label`, `hint`, `description`, `icon` via `lineIcon`, `area`, `order`).
