@@ -29,6 +29,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from ..settings import dates
 from . import model_store
 from .payloads import SessionModelPayload
 
@@ -49,7 +50,7 @@ def put_model(payload: SessionModelPayload) -> dict:
     try:
         return model_store.save_model(
             payload.sessionId,
-            payload.model,
+            dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)),
             filename=payload.filename,
             scenario_name=payload.scenarioName,
             legacy_origin=payload.origin == "legacy",
@@ -80,7 +81,7 @@ def merge_static(payload: SessionModelPayload) -> dict:
     try:
         return model_store.save_model(
             payload.sessionId,
-            payload.model,
+            dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)),
             filename=payload.filename,
             scenario_name=payload.scenarioName,
         )

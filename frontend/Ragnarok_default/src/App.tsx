@@ -11,6 +11,7 @@ import { useOutsideChanges } from 'features/core/session/useOutsideChanges';
 import { useSessionRestore } from 'features/core/session/useSessionRestore';
 import { useWorkingModel } from 'features/core/session/useWorkingModel';
 import { reloadPage } from 'features/core/settings/logic/reload';
+import { SettingProblemsBanner } from 'features/core/settings/SettingProblems';
 import { SettingsView } from 'features/core/settings/SettingsView';
 import { useSettings } from 'features/core/settings/useSettings';
 import { ForgeView } from 'features/model/forge/ForgeView';
@@ -175,6 +176,9 @@ function AppInner() {
 
   return (
     <div className="studio-shell">
+      {!settingsPendingReload && tab !== 'Settings' && tab !== 'Market' && tab !== 'PostAnalysis' && (
+        <SettingProblemsBanner onOpen={handleSettingsNavigate} />
+      )}
       {settingsPendingReload && (
         <div className="settings-reload-banner" role="status">
           <span>An agent changed this project’s settings.</span>

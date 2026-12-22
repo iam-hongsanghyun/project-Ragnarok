@@ -22,6 +22,7 @@ Two halves:
   - extendable capacity with no capital cost: it builds free, up to its bound
   - ``lifetime`` left at inf on an overnight_cost asset: PyPSA's annuity is then only r
   - a bus with nothing attached, or a model with no load at all
+  - a row that names a bus or a carrier the model does not have
   - load shedding present: feasibility bought by not serving load
 
 Findings are *observations*, not errors. Several are legitimate on purpose —
@@ -237,6 +238,17 @@ def _check_generators(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
                 ))
 
 
+def _check_references(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
+    """Every row that names a bus or a carrier the model does not have."""
+    from backend.pypsa.network.references import missing_references
+
+    buses, carriers = missing_references(model)
+    out.extend(_finding(WARN, "missing_bus", m, "Correct the name or add the bus: a run refuses the model.") for m in buses)
+    out.extend(_finding(
+        NOTE, "missing_carrier", m, "Correct the name or add the carrier: a run adds it with PyPSA's defaults (no emissions).",
+    ) for m in carriers)
+
+
 def _check_structure(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     buses = {str(b.get("name", "")) for b in _rows(model, "buses")}
     attached: set[str] = set()
@@ -319,14 +331,27 @@ def _check_placeholder_bounds(model: dict[str, Any], out: list[dict[str, Any]]) 
     ))
 
 
-def check_model(model: dict[str, Any]) -> dict[str, Any]:
-    """Back-brief plus trap findings for a workbook model. Read-only."""
+def _check_run_modes(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], out: list[dict[str, Any]]) -> None:
+    """Run modes that are on and that a run would refuse."""
+    from backend.app.core.settings import run_modes
+
+    for problem in run_modes.problems(scenario, options, model):
+        out.append(_finding(WARN, "run_mode", f"{problem['setting']}: {problem['reason']}",
+                            "The run is refused until this setting is changed or switched off."))
+
+
+def check_model(
+    model: dict[str, Any], scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Back-brief plus trap findings for a workbook model, and for the run modes when a run's settings are given. Read-only."""
     findings: list[dict[str, Any]] = []
+    _check_run_modes(model, scenario or {}, options or {}, findings)
     _check_snapshot_alignment(model, findings)
     _check_weighting_vs_spacing(model, findings)
     _check_generators(model, findings)
     _check_carrier_output_cap(model, findings)
     _check_placeholder_bounds(model, findings)
+    _check_references(model, findings)
     _check_structure(model, findings)
     warnings = [f for f in findings if f["level"] == WARN]
     return {

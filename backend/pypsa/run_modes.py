@@ -48,60 +48,38 @@ def read_run_modes(options: dict[str, Any]) -> RunModes:
     )
 
 
-def refuse_mode_combinations(modes: RunModes) -> None:
-    """Raise ``HTTPException(400)`` when two modes that cannot run together are both on."""
-    if modes.stochastic.enabled and modes.rolling.enabled:
-        raise HTTPException(
-            status_code=400,
-            detail="Stochastic mode and rolling horizon cannot be combined.",
-        )
-    if modes.sampling.enabled and modes.pathway.enabled:
-        raise HTTPException(
-            status_code=400,
-            detail="Sampled snapshot blocks cannot be combined with multi-investment pathway mode.",
-        )
-    if modes.sampling.enabled and modes.rolling.enabled:
-        raise HTTPException(
-            status_code=400,
-            detail="Sampled snapshot blocks cannot be combined with rolling horizon.",
-        )
-    if modes.sclopf_enabled and (modes.rolling.enabled or modes.stochastic.enabled):
-        raise HTTPException(
-            status_code=400,
-            detail="Security-constrained (SCLOPF) cannot be combined with rolling horizon or stochastic mode.",
-        )
+def mode_conflicts(modes: RunModes) -> list[str]:
+    """Every pair of modes that are both on and cannot run together, each with its reason (empty = none)."""
+    rolling, stochastic, pathway, sampling = modes.rolling.enabled, modes.stochastic.enabled, modes.pathway.enabled, modes.sampling.enabled
+    sclopf, power_flow, contingency = modes.sclopf_enabled, modes.pf_enabled, modes.contingency_enabled
     # SCLOPF + multi-investment pathway: lifted (P23). PyPSA 1.4 fixed multi-period
     # SCLOPF; the N-1 constraints are added per investment period and sub-network.
-    if modes.pf_enabled and (
-        modes.rolling.enabled or modes.stochastic.enabled or modes.sclopf_enabled or modes.pathway.enabled or modes.sampling.enabled
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Power-flow study mode cannot be combined with rolling horizon, stochastic, "
-            "security-constrained, multi-investment pathway, or sampled-block modes.",
-        )
-    if modes.contingency_enabled and (
-        modes.rolling.enabled or modes.stochastic.enabled or modes.sclopf_enabled or modes.pathway.enabled
-        or modes.sampling.enabled or modes.pf_enabled
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="N-1 contingency analysis cannot be combined with rolling horizon, stochastic, "
-            "security-constrained, multi-investment pathway, sampled-block, or power-flow modes.",
-        )
     # MGA layers on top of a full optimise (it needs the optimum to set the cost
     # budget), so it is incompatible with the modes that change *how* the LP is
     # solved or that skip the LP entirely. It may combine with multi-investment
     # pathway runs (optimize_mga takes multi_investment_periods).
-    if modes.mga_enabled and (
-        modes.rolling.enabled or modes.stochastic.enabled or modes.sclopf_enabled
-        or modes.sampling.enabled or modes.pf_enabled or modes.contingency_enabled
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="MGA near-optimal exploration cannot be combined with rolling horizon, stochastic, "
-            "security-constrained, sampled-block, power-flow, or contingency modes.",
-        )
+    rules = (
+        (stochastic and rolling, "Stochastic mode and rolling horizon cannot be combined."),
+        (sampling and pathway, "Sampled snapshot blocks cannot be combined with multi-investment pathway mode."),
+        (sampling and rolling, "Sampled snapshot blocks cannot be combined with rolling horizon."),
+        (sclopf and (rolling or stochastic), "Security-constrained (SCLOPF) cannot be combined with rolling horizon or stochastic mode."),
+        (power_flow and (rolling or stochastic or sclopf or pathway or sampling),
+         "Power-flow study mode cannot be combined with rolling horizon, stochastic, "
+         "security-constrained, multi-investment pathway, or sampled-block modes."),
+        (contingency and (rolling or stochastic or sclopf or pathway or sampling or power_flow),
+         "N-1 contingency analysis cannot be combined with rolling horizon, stochastic, "
+         "security-constrained, multi-investment pathway, sampled-block, or power-flow modes."),
+        (modes.mga_enabled and (rolling or stochastic or sclopf or sampling or power_flow or contingency),
+         "MGA near-optimal exploration cannot be combined with rolling horizon, stochastic, "
+         "security-constrained, sampled-block, power-flow, or contingency modes."),
+    )
+    return [reason for clash, reason in rules if clash]
+
+
+def refuse_mode_combinations(modes: RunModes) -> None:
+    """Raise ``HTTPException(400)`` when two modes that cannot run together are both on."""
+    for reason in mode_conflicts(modes):
+        raise HTTPException(status_code=400, detail=reason)
 
 
 def refuse_stochastic_constraints(stochastic: StochasticConfig, scenario: dict[str, Any]) -> None:

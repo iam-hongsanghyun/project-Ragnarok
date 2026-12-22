@@ -112,7 +112,11 @@ to a project key is stored into `_app_state` (debounced), so the project always
 holds the screen's current settings. When a project is opened, its set becomes
 the browser's exactly and the page reloads once so every view reads it. A
 project that carries no settings (a plain PyPSA workbook, an importer's model)
-takes the current ones. Code: `frontend/…/src/lib/appState/appState.ts`.
+takes the current ones. Code: `frontend/…/src/features/core/settings/logic/appState.ts`.
+
+When the browser's storage is full, a setting it refuses is used from memory and still saved in the project, and a
+message says so. What is not part of a project (an API key, the permission to run a plug-in, training progress), or
+cannot reach one, lasts until the page is closed; the message says that too.
 
 ## 5. `_app_state`
 
@@ -235,7 +239,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `carbonPrice` | currency/tCO2 | Carbon price |
 | `discountRate` | fraction | Annualises overnight cost |
 | `loadShedding`, `loadSheddingCost` | true/false, currency/MWh | Unserved load and its value |
-| `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving |
+| `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving: `POST /api/queue` then queues nothing and answers `status: "checked"` with what was built, or 400 with the reason the run would fail |
 | `rolling`, `rollingWindowHours`, `rollingOverlapHours`, `rollingTerminalSoc` | true/false, h, h, true/false | Rolling horizon |
 | `solverName` | highs, tz-highs or another installed solver | Solver |
 | `crossover` | on/off/auto | Crossover after an interior-point solve (Settings → Solver) |
@@ -243,7 +247,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `transmissionLosses`, `linearizedUnitCommitment`, `committableBigM`, `cycleBasisMethod`, `computeInfeasibilities`, `twoStage` | true/false; MW; bfs-refined/paton | Settings → Solver → Advanced |
 | `adequacyReadout` | true/false, starts true | Settings → Solver → Advanced: the LOLE / EENS readout of every run |
 | `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
-| `pathwayConfig`, `stochasticConfig`, `reserveConfig`, `essConfig`, `securityConstrainedConfig` | JSON | The run modes pathway, stochastic, reserve, storage business case and N-1. The stated fields are written over the stored ones, `{}` = off. Checked when written as a run checks them. An exported workbook does not write these rows: the blocks travel in `RAGNAROK_AppState` |
+| `pathwayConfig`, `stochasticConfig`, `reserveConfig`, `essConfig`, `securityConstrainedConfig` | JSON | The run modes pathway, stochastic, reserve, storage business case and N-1. The stated fields are written over the stored ones, `{}` = off. Checked against the model when written through `PUT /api/session/run-settings`, as a run checks them (also `rolling`). What the screen saves and a project that is opened are never refused or changed: `GET /api/session/run-settings/problems` states what a run would refuse and why; the screen shows it beside the setting and once at the top, `get_world_state` as `settingProblems`, `check_model` as a finding. An exported workbook does not write these rows: the blocks travel in `RAGNAROK_AppState` |
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
 | `limitSitingCandidates`, `limitEssSteps`, `limitBidSteps`, `limitFinanceYears`, `limitCompareRuns`, `limitDemandYears`, `limitDatasetSites`, `limitMatrixSites`, `limitStructureSites`, `limitLagHours`, `limitMatrixBranches`, `limitMgaCarriers`, `limitResultRows`, `limitStatisticsTimes`, `limitChartSeries`, `limitUploadMb`, `limitRunFileMb`, `limitJournalEntries`, `limitJournalMb`, `limitUndoSteps` | whole number | Settings → Limits; blank = no limit, 0 clears one |

@@ -347,7 +347,8 @@ def apply(
     """``state`` with ``values`` written into it (a ``None`` value leaves that setting as it is). Validates first.
 
     ``reset`` names settings to put back to blank or their default; a value stated for the same setting wins.
-    ``model`` (its static sheets) lets a pathway's periods be checked against the snapshots."""
+    ``model`` (:func:`.run_modes.session_model`) lets a run mode, or rolling horizon, be checked against it as a run does;
+    without it (a workbook being opened) only what the settings alone show is refused."""
     clean = {k: coerce(k, v) for k, v in values.items()}
     stated = {k for k, v in clean.items() if v is not None}
     defaults, blanks = _reset([n for n in reset or [] if n not in stated], labels or [])
@@ -438,6 +439,8 @@ def apply(
         out[CONTROLS_KEY] = json.dumps(controls)
     if touched_settings:
         out[SETTINGS_KEY] = json.dumps(settings)
+    if model is not None and rolling.get("enabled") and any(k.startswith("rolling") and v is not None for k, v in clean.items()):
+        modes["rollingConfig"] = rolling
     if modes:
         run_modes.check(modes, *payload_defaults(out), model)
     return out
@@ -485,6 +488,30 @@ def split_from_model(model: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
     rest = {k: v for k, v in model.items() if k != SHEET}
     rows = model.get(SHEET)
     return rest, from_rows(rows if isinstance(rows, list) else [])
+
+
+def window_for_model(
+    state: dict[str, str], labels: list[str], *, filename: str, previous_filename: str, previous_labels: list[str]
+) -> dict[str, str]:
+    """``state`` for a model that takes the place of another one in the same session.
+
+    The run window counts snapshots of one model. It stays when the new model is the same project (the same file name;
+    without a name, the same snapshot labels) and still has those snapshots. Otherwise it is taken out, and a run without
+    a window solves the whole model. Every other setting stays, and so does the name the controls were set on.
+    """
+    controls = _json(state, CONTROLS_KEY)
+    start, end = controls.get("snapshotStart"), controls.get("snapshotEnd")
+    if start is None and end is None:
+        return state
+    owner = str(controls.get("filename") or previous_filename or "")
+    same = filename == owner if filename and owner else labels == previous_labels
+    if same and isinstance(start, int) and isinstance(end, int) and 0 <= start < end <= len(labels):
+        return state
+    window = ("snapshotStart", "snapshotEnd", "snapshotCount")
+    controls = {k: v for k, v in controls.items() if k not in window}
+    if isinstance(controls.get("scenario"), dict):
+        controls["scenario"] = {k: v for k, v in controls["scenario"].items() if k not in window}
+    return {**state, CONTROLS_KEY: json.dumps(controls)}
 
 
 def snapshot_labels(model: dict[str, Any]) -> list[str]:
@@ -587,6 +614,21 @@ def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
             **({"limits": settings["limits"]} if settings.get("limits") else {}),
             **advanced_options(settings.get("advancedSolve"))}
+
+
+def complete(
+    state: dict[str, str] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(scenario, options)`` of a run: what the submitter states, and the project's own settings for the rest.
+
+    ``snapshotCount`` wins over ``snapshotEnd`` in a run, so the project's count is not added to a stated window.
+    """
+    stated = options or {}
+    sc_defaults, opt_defaults = payload_defaults(state)
+    merged = {**opt_defaults, **stated}
+    if "snapshotCount" not in stated and any(stated.get(k) is not None for k in ("snapshotStart", "snapshotEnd")):
+        merged.pop("snapshotCount", None)
+    return {**sc_defaults, **(scenario or {})}, merged
 
 
 def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict[str, Any]]:

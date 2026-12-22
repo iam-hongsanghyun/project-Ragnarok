@@ -62,23 +62,34 @@ class RunSettingsPayload(BaseModel):
 
 
 def _run_settings_context(session_id: str) -> tuple[dict[str, str], dict[str, Any], float, str]:
-    from . import run_settings
+    from . import run_modes, run_settings
 
     state = model_store.get_app_state(session_id)
     if state is None:
         raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
-    static = model_store.load_full_model(session_id, static_only=True) or {}
+    static = run_modes.session_model(session_id)
     meta = model_store.get_meta(session_id) or {}
     return state, static, run_settings.step_hours_of(static), str(meta.get("filename") or "")
 
 
 @router.get("/run-settings")
 def get_run_settings(session_id: str = Query("default", alias="session_id")) -> dict:
-    """The project's run settings as one table (``docs/project-file.md`` §8): what the run uses when it is started."""
-    from . import run_settings
+    """The project's run settings as one table (``docs/project-file.md`` §8): what the run uses when it is started,
+    and the ``problems`` a run would refuse them for."""
+    from . import run_modes, run_settings
 
     state, static, _step, _name = _run_settings_context(session_id)
-    return {"settings": run_settings.table(state, run_settings.snapshot_labels(static)), "sheet": run_settings.SHEET}
+    return {"settings": run_settings.table(state, run_settings.snapshot_labels(static)), "sheet": run_settings.SHEET,
+            "problems": run_modes.problems(*run_settings.payload_defaults(state), static)}
+
+
+@router.get("/run-settings/problems")
+def get_run_settings_problems(session_id: str = Query("default", alias="session_id")) -> dict:
+    """The run modes of the project that a run would refuse, ``{problems: [{setting, reason}]}``. A project that is
+    opened and a setting the screen saves are stored as they are; this says what is wrong with them."""
+    from . import run_modes
+
+    return {"problems": run_modes.session_problems(session_id)}
 
 
 @router.put("/run-settings")

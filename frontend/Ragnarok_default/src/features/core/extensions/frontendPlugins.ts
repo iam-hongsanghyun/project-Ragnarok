@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { InstalledPlugin } from 'features/core/extensions/logic/types';
 import { INSTALLED_KEY, isTrusted, trustPlugin } from 'features/core/extensions/logic/trust';
-import { APP_STATE_LIVE_EVENT, appStateValue } from 'features/core/settings/logic/appState';
+import { APP_STATE_LIVE_EVENT, appStateValue, STORAGE_ERROR_EVENT } from 'features/core/settings/logic/appState';
 
 export type { InstalledPlugin } from 'features/core/extensions/logic/types';
 
@@ -34,10 +34,8 @@ function loadJson<T>(key: string, fallback: T): T {
     return fallback;
   }
 }
-/** Persist to localStorage. Returns false (and announces it) when the browser
- *  refused the write - quota, private mode - so a caller never reports a plugin
- *  or setting as saved when it will be gone after a reload. */
-export const STORAGE_ERROR_EVENT = 'ragnarok:storage-error';
+/** Persist to localStorage. A write that a full storage refuses is kept and sent to the project by
+ *  `features/core/settings/logic/appState`; returns false (and announces it) when even that is not possible. */
 function saveJson(key: string, value: unknown): boolean {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));

@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from ...core.engines import BackendError, get_backend
 from ...core.session import model_store
 from ...core.session.payloads import RunPayload
-from . import queue as run_queue, submit
+from . import dry_run, queue as run_queue, submit
 from .files import _now_iso, _read_queue_payload
 
 router = APIRouter()
@@ -27,6 +27,9 @@ async def enqueue_run(payload: RunPayload, staged: bool = False) -> dict[str, An
     until the user activates it (per-card Run). Either way the session model is
     snapshotted into the item now, so later edits can't change it. Returns the
     new item id, status and 1-based queue position.
+
+    With ``options.dryRun`` (stated, or the project's setting) nothing is queued or
+    solved: the reply says what was built (``run/queue/dry_run.py``).
     """
     try:
         get_backend((payload.options or {}).get("backend"))
@@ -38,6 +41,8 @@ async def enqueue_run(payload: RunPayload, staged: bool = False) -> dict[str, An
     from_session = bool(payload.sessionId) and payload.model is None
     payload = submit._resolve_payload_model(payload)
     submit._refuse_invalid_model(payload)
+    if dry_run.asked(payload):
+        return await dry_run.answer(payload)
     if from_session and (payload.options or {}).get("backend") == "mago":
         from backend.mago import market_sheets
 

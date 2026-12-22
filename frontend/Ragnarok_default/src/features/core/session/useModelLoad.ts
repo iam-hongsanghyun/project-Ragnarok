@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'features/core/settings/logic/appState';
 import { formatCostBasisMigration } from 'features/core/settings/logic/costBasisMigration';
+import { refreshSettingProblems } from 'features/core/settings/logic/settingProblems';
 import type { AppSettings } from 'features/core/settings/logic/types';
 import { stripSeriesSheets } from 'features/model/workbook/logic/sheets';
 import { readCustomDslFromModel } from 'features/modules/constraints/logic/custom';
@@ -255,6 +256,7 @@ export function useModelLoad({
   const reloadSessionModel = useCallback(async () => {
     const saved = await getSessionFullModel({ staticOnly: true }).catch(() => null);
     if (saved) resetForNewModel(saved, undefined, { pushToSession: false, keepRunModes: true });
+    void refreshSettingProblems();
     await refreshSeriesCounts();
   }, [resetForNewModel, refreshSeriesCounts]);
 

@@ -32,6 +32,9 @@ class FakeClient:
         self.calls.append(("get_meta",))
         return {"buses": 3, "carriers": ["wind", "solar"], "snapshots": 24}
 
+    async def run_setting_problems(self) -> list[dict]:
+        return []
+
     async def patch_sheet(self, name: str, ops: list[dict]) -> dict:
         self.calls.append(("patch_sheet", name, ops))
         return {"rows": 3}

@@ -145,7 +145,7 @@ async def list_standard_types(kind: str = "line", contains: str | None = None) -
         idempotentHint=False,
         openWorldHint=False,
     ),
-    description="Edit a sheet in the working session, static or time-series. ops is a list applied in order: {op:'set',row,column,value}, {op:'addRow',values,index?}, {op:'deleteRows',rows:[...]}. row and index count from 0, as in get_sheet_page (offset + place in the page); 'set' on a row that does not exist does nothing. A sheet that does not exist is created by the first edit. Whole columns: edit_columns; all rows: clear_sheet; many cells by a condition: forge_query. Guarded when autonomy=manual.",
+    description="Edit a sheet in the working session, static or time-series. ops is a list applied in order: {op:'set',row,column,value}, {op:'addRow',values,index?}, {op:'deleteRows',rows:[...]}. row and index count from 0, as in get_sheet_page (offset + place in the page); 'set' on a row that does not exist does nothing. A sheet that does not exist is created by the first edit. Limits on the hourly output of a group of generators have no tool of their own: the sheets RAGNAROK_CarrierOutputCap (at most) and RAGNAROK_CarrierOutputFloor (at least) have a snapshot column and one column per group, in MW, blank = no limit; a column is named by a carrier (gas) or by column=value (fuel=coal&region=north, carrier=ccgt|ocgt). Stochastic scenarios are not a sheet: set_run_settings, stochasticConfig. Whole columns: edit_columns; all rows: clear_sheet; many cells by a condition: forge_query. Guarded when autonomy=manual.",
 )
 async def edit_sheet(
     name: str, ops: list[dict[str, Any]], confirm: bool = False

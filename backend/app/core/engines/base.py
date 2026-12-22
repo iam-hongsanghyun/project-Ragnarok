@@ -6,11 +6,11 @@ return Ragnarok's result dict. PyPSA is the reference adapter
 (:mod:`backend.pypsa.adapter`); the interface here is the only
 contract a future backend has to satisfy.
 
-The seam is intentionally a single method — ``run(model, scenario, options)``.
-There is no separate "build" step in the public contract: building a native
-network is an internal detail of whichever backend needs it (PyPSA's
-``build_network`` is reused by the netCDF/HDF5 file converters, but that is not
-part of this interface). The ``options`` dict is the "what to do" metadata —
+The seam is intentionally small — ``run(model, scenario, options)``, and
+``prepare`` with the same arguments, which stops before the solve (a dry run).
+Building a native network is an internal detail of whichever backend needs it
+(PyPSA's ``build_network`` is reused by the netCDF/HDF5 file converters, but that
+is not part of this interface). The ``options`` dict is the "what to do" metadata —
 it already carries pathway / rolling / stochastic / security-constrained /
 force-LP flags, and ``options["backend"]`` selects the adapter.
 """
@@ -65,5 +65,19 @@ class Backend(Protocol):
             Ragnarok's result dict, including the schema-driven
             ``outputs.{static,series}`` cache the frontend derives everything
             from.
+        """
+        ...
+
+    def prepare(
+        self,
+        model: dict[str, list[dict[str, Any]]],
+        scenario: dict[str, Any],
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Do everything :meth:`run` does before it computes, and stop there (a dry run).
+
+        Returns:
+            ``{snapshots, components, variables, constraints, notes}``; ``variables`` and ``constraints`` are ``None``
+            where there is no optimisation problem. What stops the build is raised as :meth:`run` raises it.
         """
         ...

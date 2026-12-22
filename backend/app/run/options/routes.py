@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from ....pypsa.optimise_options import optimise_option_catalogue, parse_optimise_options
+from ....pypsa.optimise_options import optimise_option_catalogue
 from ...core.session import model_store
 from ...core.settings.data_root import data_root
 from .reference import RunOption, register_options
@@ -109,6 +109,10 @@ def optimise_options() -> dict[str, Any]:
     return {**optimise_option_catalogue(), "backends": available_backends()}
 
 
+#: Run modes that solve several problems one after another, or none.
+_NOT_ONE_PROBLEM = ("rollingConfig", "powerFlowConfig", "contingencyConfig", "marketSimConfig", "twoStage", "iterativeExpansion")
+
+
 class ExportLpRequest(_SessionBody):
     fileName: str = "model.lp"
 
@@ -118,24 +122,28 @@ def export_lp(req: ExportLpRequest) -> dict[str, Any]:
     """Build the session model and write its LP/MPS file without solving.
 
     The file lands in ``<data>/exports/lp/`` (``.lp`` or ``.mps``); the problem is
-    exactly what ``n.optimize`` would hand the solver, including the parsed
-    model-building options (transmission losses, linearised UC, ...).
+    exactly what the run would hand the solver, with every constraint a module adds. A
+    ``scenario`` or ``options`` key that is not stated comes from the project's settings.
+    A run that solves several problems, or none (:data:`_NOT_ONE_PROBLEM`), is written as
+    the one problem over the whole window.
     """
-    from ....pypsa.network import build_network
-    from ....pypsa.optimise_extras import export_lp_file
+    from ....pypsa.optimise_extras import write_lp_file
+    from ....pypsa.prepare import build_problem
+    from ...core.session.payloads import RunPayload
+    from ..queue import submit
 
-    options = dict(req.options or {})
-    oo = parse_optimise_options(options)
     stem = re.sub(r"[^A-Za-z0-9_.-]", "_", req.fileName or "model.lp") or "model.lp"
     if not stem.lower().endswith((".lp", ".mps")):
         stem += ".lp"
     path = data_root() / "exports" / "lp" / stem
-    model = _model(req.sessionId)
+    _model(req.sessionId)
     t0 = time.perf_counter()
+    # The queue's own way to a run: what is not stated comes from the project's settings.
+    run = submit._resolve_payload_model(RunPayload(sessionId=req.sessionId, scenario=req.scenario or {}, options=req.options or {}))
+    options = {k: v for k, v in (run.options or {}).items() if k not in _NOT_ONE_PROBLEM}
+    info: dict[str, Any] = {}
     try:
-        network, _ = build_network(model, dict(req.scenario or {}), options)
-        pathway = bool((options.get("pathwayConfig") or {}).get("enabled"))
-        info = export_lp_file(network, path, oo, multi_investment_periods=pathway)
+        build_problem(run.model or {}, run.scenario or {}, options, use=lambda n: info.update(write_lp_file(n.model, path)))
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001

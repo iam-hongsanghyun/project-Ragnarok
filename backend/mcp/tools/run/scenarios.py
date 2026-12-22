@@ -189,9 +189,15 @@ async def submit_scenarios(
     for scenario_id, label, body in zip(ids, run_labels, bodies, strict=True):
         try:
             submitted = await client.submit_solve(body["scenario"], body["options"], **({"staged": True} if staged else {}))
-            jobs.append({"scenarioId": scenario_id, "runLabel": label, "jobId": submitted.get("id"), "queueStatus": submitted.get("status")})
+            job = {"scenarioId": scenario_id, "runLabel": label, "jobId": submitted.get("id"), "queueStatus": submitted.get("status")}
+            if submitted.get("dryRun"):
+                job |= {"message": submitted.get("message"), "built": submitted.get("built")}
+            jobs.append(job)
         except Exception as exc:  # noqa: BLE001 - report which one failed, keep the queued ones
             jobs.append({"scenarioId": scenario_id, "runLabel": label, "error": str(exc)})
+    checked = [j for j in jobs if j.get("built")]
+    if checked:  # the project asks for dry runs: nothing was queued
+        return {"status": "checked" if len(checked) == len(jobs) else "partially-checked", "queued": 0, "total": len(jobs), "jobs": jobs}
     queued = [j for j in jobs if j.get("jobId")]
     out: dict[str, Any] = {
         "status": "submitted" if len(queued) == len(jobs) else "partially-submitted",

@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from .optimise_options import optimise_option_catalogue, solver_capabilities
+from .prepare import build_problem
 from .results import run_pypsa
 
 
@@ -61,3 +62,11 @@ class PypsaBackend:
         options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         return run_pypsa(model, scenario, options or {})
+
+    def prepare(
+        self,
+        model: dict[str, list[dict[str, Any]]],
+        scenario: dict[str, Any],
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return build_problem(model, scenario, options or {})

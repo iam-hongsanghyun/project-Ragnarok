@@ -102,7 +102,7 @@ export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, on
       ? 'per unit'
       : spec.attribute === 'marginal_cost'
         ? `${cur}/MWh`
-        : `${cur}/${spec.x === 'e_nom' ? 'MWh' : spec.x === 's_nom' ? 'MVA' : 'MW'} (overnight)`;
+        : `${cur}/${spec.x === 'e_nom' ? 'MWh' : spec.x === 's_nom' ? 'MVA' : 'MW'} (periodised)`;
 
   const setPoint = (i: number, patch: Partial<Breakpoint>) =>
     setPoints(points.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
@@ -244,7 +244,7 @@ export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, on
                 {spec.kind === 'cost'
                   ? 'y on each row is the price per unit of x on the segment ending at that breakpoint; y on the first row (x = 0) is ignored.'
                   : 'y is the operating value at each breakpoint.'}
-                {nominalCol ? ' Capital curves are overnight prices — the run annuitises them like the scalar capital_cost.' : ''}
+                {nominalCol ? ' The run takes a capital cost curve as it is written: enter periodised costs, it does not annuitise them.' : ''}
               </p>
 
               <table className="forge-pw-table">

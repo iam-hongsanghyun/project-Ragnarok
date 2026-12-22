@@ -43,6 +43,7 @@ import {
   WorkbookModel,
 } from 'lib/types';
 import { DateFormat, SolveAcceptance, SolverType } from './useSettings';
+import { SettingProblemsNote } from './SettingProblems';
 
 import { snapshotTimestamps } from 'features/run/options/logic/snapshotWindow';
 import { ScenariosSection } from 'features/run/scenarios/sections/Scenarios';
@@ -421,6 +422,11 @@ export function SettingsView(props: SettingsViewProps) {
       </LeftRail>
 
       <main className="settings-section-main">
+        <SettingProblemsNote
+          section={section}
+          label={(id) => SECTIONS.find((s) => s.id === id)?.label ?? id}
+          onOpen={(id) => navigate(id as SectionId)}
+        />
         {section === 'scenarios'      && <ScenariosSection {...props} />}
         {section === 'window'         && <WindowSection {...props} snapshotTimestamps={snapshotTimestamps(props.model.snapshots)} resolution={workbookResolution(props.model.snapshots)} />}
         {section === 'carbon'         && <CarbonSection {...props} />}
