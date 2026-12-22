@@ -1406,7 +1406,7 @@ what they return and derives none of it.
 | `fetchRunCompanies(run, sortBy?, period?)` | `GET /api/runs/{name}/companies` | Company comparison |
 | `fetchRunAssets(run, kind, names, currency, period?)` | `GET /api/runs/{name}/assets` | Named assets with series |
 | `fetchRunAssetKind(run, kind, currency, {period, end})` | `GET /api/runs/{name}/assets?series=true` | Every asset of a kind, paged; `end` = first N snapshots |
-| `fetchRunMetrics(run, query)` | `GET /api/runs/{name}/metrics` | Per-asset chart metrics, `period` and `end` |
+| `fetchRunMetrics(run, query)` | `GET /api/runs/{name}/metrics` | Per-asset chart metrics, `period` and `end` (`start` and `timeframe` exist for other callers; the card reduces the rows itself) |
 | `fetchRunDerived(run, period?)` | `GET /api/runs/{name}/derived` | PyPSA's weighted per-asset totals and the per-snapshot weights (`n.statistics`) |
 | `fetchRunAnnualBudgets(run)` | `GET /api/runs/{name}/annual-budgets` | `{run, items, total}`; each item is the module's table row (`annual`, `horizonYears`, `value`, `scope`) with `achieved` / `achievedUnit` (generator energy from `n.statistics.supply`, or the CO2 `primary_energy` left-hand side; `null` where nothing is read back), `dual` (`global_constraints.mu`) and `binding` |
 | `fetchRunAnalysis(run, topic, query)` | `GET /api/runs/{name}/analysis/{topic}` | Typed by topic (`AnalysisTopics`): `load-analysis`, `carrier-performance`, `transition-risk`, `duration-curve`, `setpoint-duals`, `totals`. The cards print these values and compute nothing; `period` selects a pathway period |

@@ -24,7 +24,7 @@ from decimal import Decimal
 from typing import Any
 
 from .derived import Row, _order_by_carrier_rows, carrier_color, hash_color, number_value
-from .time_window import TIMEFRAMES, bucket_positions, total
+from .time_window import TIMEFRAMES, bucket_positions, rows_with_hours, total
 
 AGGREGATES = ("sum", "mean", "max", "min", "count")
 #: What a chart type of the card returns: rows over time, rows by hour of day, a share per group, a table of categories, points, ranked values.
@@ -161,10 +161,7 @@ class Pivot:
         """``(rows, hours of each row)`` of an output sheet, cut to the period and the window."""
         sheet = f"{self.component['list_name']}-{attribute}"
         stored = (self.outputs.get("series") or {}).get(sheet) or []
-        fits = self.weights is not None and len(self.weights) == len(stored)
-        hours = list(self.weights or []) if fits else [self.fallback_hours] * len(stored)
-        kept = [(row, h) for row, h in zip(stored, hours)
-                if self.period is None or row.get("period") in (None, "") or number_value(row.get("period")) == self.period]
+        kept = rows_with_hours(stored, self.weights, self.fallback_hours, self.period)
         if not kept:
             raise LookupError(f"This run stores no {sheet} output.")
         window = kept[self.spec.start: None if self.spec.end is None else self.spec.end + 1]

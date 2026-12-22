@@ -153,7 +153,7 @@ async def compare_run_statistics(
         "branch, process or shuntImpedance; an unknown value returns the list of valid ones; system-wide series are in get_derived and get_analytics). 'keys' narrows to named assets "
         "(one = that asset's own metrics, none = every asset of the type); 'group_by' (carrier or asset) groups a multi-generator "
         "view (carrier by default); 'bus_filter' / 'carrier_filter' narrow it; 'period' picks a pathway "
-        "investment period; 'end' returns only the first N snapshots. Returns {run, focus, items, total}."
+        "investment period; 'start' and 'end' cut the snapshots (positions, 'end' not included) and 'timeframe' (hourly, daily, weekly, monthly, yearly, aggregated) sets the time step, as on the chart card. Returns {run, focus, items, total}."
     ),
 )
 async def get_metric_options(
@@ -166,6 +166,8 @@ async def get_metric_options(
     period: int | None = None,
     end: int | None = None,
     currency: str | None = None,
+    start: int | None = None,
+    timeframe: str | None = None,
 ) -> Any:
     return await get_client().get_metric_options(
         run_name,
@@ -177,6 +179,8 @@ async def get_metric_options(
         period=period,
         end=end,
         currency=currency,
+        start=start,
+        timeframe=timeframe,
     )
 
 

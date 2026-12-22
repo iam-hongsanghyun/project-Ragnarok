@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from ..core.settings import limits
 from ..studies.results import derived as rd
 from ..studies.results import collection as run_collection
+from ..studies.results import time_window
 from ..run.store import run_store
 
 router = APIRouter(tags=["results-derived"])
@@ -384,6 +385,8 @@ def get_run_metrics(
     carrier_filter: str | None = Query(None, alias="carrierFilter", description="Narrow generators to these carriers."),
     period: int | None = Query(None, description="Pathway investment period; default all rows."),
     end: int | None = Query(None, ge=1, description="Return only the first `end` snapshots (of the period)."),
+    start: int | None = Query(None, ge=0, description="Leave out the first `start` snapshots (of the period)."),
+    timeframe: str | None = Query(None, description=f"Time step of the rows, one of {list(time_window.TIMEFRAMES)}; default one row per snapshot."),
     currency: str = "$",
 ) -> dict[str, Any]:
     """Chart-ready metrics (rows + series + colours) of a per-asset focus of a stored run.
@@ -391,7 +394,11 @@ def get_run_metrics(
     The server twin of ``useMetricOptions`` for ``focus != system``: the browser plots
     ``items`` instead of hydrating output series and deriving them. Only the sheets
     the focus reads are touched, and only the first ``end`` snapshots are derived.
+    ``start`` and ``timeframe`` then cut and reduce the rows as the chart card does: a sum counts each snapshot
+    with its own hours, a mean and a last value do not.
     """
+    if timeframe is not None and timeframe not in time_window.TIMEFRAMES:
+        raise HTTPException(status_code=400, detail=f"Unknown timeframe {timeframe!r}. Options: {list(time_window.TIMEFRAMES)}.")
     if focus not in rd.FOCUS_KINDS:
         raise HTTPException(status_code=400, detail=f"Unknown focus {focus!r}. Options: {list(rd.FOCUS_KINDS)}.")
     if group_by not in rd.GROUP_BYS:
@@ -423,6 +430,14 @@ def get_run_metrics(
     items = rd.build_metric_options(
         details, model, focus, asset_keys, group_by, currency, _csv(bus_filter), _csv(carrier_filter),
     )
+    if start is not None or timeframe is not None:
+        sheet = max(((outputs.get("series") or {}).get(k) or [] for k in rd.FOCUS_SHEETS[focus]), key=len, default=[])
+        hours = [h for _, h in time_window.rows_with_hours(
+            sheet, meta.get("snapshotWeights"), rd.number_value(meta.get("snapshotWeight")) or 1.0, period)][:end]
+        if start is not None and start >= len(hours):
+            raise HTTPException(status_code=400, detail=f"start {start} is past the last snapshot ({len(hours) - 1}).")
+        items = [{**item, "rows": time_window.window_metric_rows(
+            item["rows"], item["series"], item["reducer"], hours, start or 0, timeframe or "hourly")} for item in items]
     return {"run": name, "focus": focus, "items": items, "total": len(items)}
 
 

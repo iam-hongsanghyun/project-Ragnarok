@@ -54,7 +54,7 @@ def test_get_metric_options_builds_the_request(monkeypatch) -> None:
 
     async def run() -> Any:
         out = await results_tools.get_metric_options(
-            "r1", "generator", keys=["g1", "g2"], group_by="asset", carrier_filter=["wind"], period=2030, end=24,
+            "r1", "generator", keys=["g1", "g2"], group_by="asset", carrier_filter=["wind"], period=2030, end=24, start=12, timeframe="daily",
         )
         await results_tools.get_metric_options("r1", "bus")
         await client.aclose()
@@ -65,6 +65,7 @@ def test_get_metric_options_builds_the_request(monkeypatch) -> None:
     assert first.path == "/api/runs/r1/metrics"
     assert dict(first.params) == {
         "focus": "generator", "keys": "g1,g2", "groupBy": "asset", "carrierFilter": "wind", "period": "2030", "end": "24",
+        "start": "12", "timeframe": "daily",
     }
     assert dict(second.params) == {"focus": "bus"}
 

@@ -57,6 +57,19 @@ def bucket_positions(stamps: Sequence[str], timeframe: str) -> list[tuple[str, l
     return list(buckets.items())
 
 
+def rows_with_hours(
+    rows: list[Row], weights: Sequence[float] | None, fallback_hours: float, period: int | None = None,
+) -> list[tuple[Row, float]]:
+    """``(row, hours it stands for)`` of one output sheet, for one investment period when given.
+
+    ``weights`` (``runMeta.snapshotWeights``) belong to the rows of every period; where they do not fit the sheet,
+    each row stands for ``fallback_hours``. Rows without a period belong to every period.
+    """
+    hours = list(weights) if weights is not None and len(weights) == len(rows) else [fallback_hours] * len(rows)
+    return [(row, h) for row, h in zip(rows, hours)
+            if period is None or row.get("period") in (None, "") or number_value(row.get("period")) == period]
+
+
 def _reduce_metric(values: list[float], hours: list[float], reducer: str) -> float:
     if reducer == "sum":
         return total([v * h for v, h in zip(values, hours)])
@@ -79,13 +92,15 @@ def window_metric_rows(
         rows: rows of the metric, one per snapshot (``label``, ``timestamp`` and a value per series key).
         series: its series (``key`` names the value column).
         reducer: ``sum``, ``mean`` or ``last``.
-        hours: ``w_t``, hours each row stands for, aligned to ``rows``.
+        hours: ``w_t``, hours each row stands for, aligned to ``rows`` (else their mean is used for every row).
         start: first row kept.
         timeframe: one of :data:`TIMEFRAMES`.
 
     Returns:
         The kept rows for ``hourly``, else one row per bucket with the timestamp of its last snapshot.
     """
+    if len(hours) != len(rows):  # rows merged across periods line up with no single snapshot: their mean, as ``weightAt``
+        hours = [total(hours) / len(hours) if hours else 1.0] * len(rows)
     kept, weights = rows[start:], list(hours[start:])
     if timeframe == "hourly":
         return kept
