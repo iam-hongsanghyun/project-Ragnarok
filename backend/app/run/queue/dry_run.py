@@ -36,7 +36,7 @@ def _build(payload: RunPayload) -> dict[str, Any]:
         built = _first_stage(backend, model, scenario, options) if chain else backend.prepare(model, scenario, options)
     except HTTPException as exc:
         raise HTTPException(status_code=400, detail=f"Dry run: {exc.detail}") from exc
-    except Exception as exc:  # noqa: BLE001 - whatever stops the build would stop the run
+    except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Dry run: the run would fail while it is built: {exc}") from exc
     return {
         "id": None, "status": "checked", "position": None, "dryRun": True, "built": built,

@@ -1,6 +1,7 @@
 """Rows that name a bus or a carrier the model does not have."""
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -14,7 +15,7 @@ _BUS_COLUMN = re.compile(r"bus\d*")
 def _name(value: Any) -> str:
     """A name as text; a whole number read from a spreadsheet as ``1.0`` is ``1``."""
     if isinstance(value, float):
-        if value != value:  # NaN: an empty cell
+        if math.isnan(value):  # NaN: an empty cell
             return ""
         if value.is_integer():
             return str(int(value))
