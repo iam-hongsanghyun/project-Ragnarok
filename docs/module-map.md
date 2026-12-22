@@ -94,7 +94,7 @@ backend/pypsa/                             engine. Stays, without its 31 old shi
 backend/mcp/tools/<group>/<feature>.py     MCP tools of one feature
 frontend/Ragnarok_default/src/
   features/<group>/<feature>/              screen, API client and pure logic of one feature
-  shell/                                   app frame: activity bar, panels, welcome screen; tabs/ is the tab registry
+  shell/                                   app frame: menus of the top bar, panels, welcome screen; tabs/ is the tab registry
   shared/                                  UI parts used by many features
   lib/                                     pure code used by many features
 ```

@@ -19,5 +19,6 @@ export const reportingModule: TabModuleDefinition = {
     <path d="M8 11.8h4.5" />
     <path d="M8 14.6h3" />
   </>),
-  order: 90,
+  area: 'results',
+  order: 95,
 };

@@ -164,6 +164,11 @@ def test_ordering_is_by_bar_position_then_id() -> None:
     assert [m["manifest"]["id"] for m in tab_modules.list_modules()] == ["mmm", "zzz", "aaa"]
 
 
+def test_the_named_area_reaches_the_screen() -> None:
+    assert tab_modules.install_from_zip(_package({**MANIFEST, "area": " Results "}))["manifest"]["area"] == "results"
+    assert tab_modules.install_from_zip(_package())["manifest"]["area"] == ""
+
+
 def test_absent_order_defaults_after_everything_builtin() -> None:
     mod = tab_modules.install_from_zip(_package({"id": "hello-tab", "label": "Hello"}))
     assert mod["manifest"]["order"] == tab_modules.DEFAULT_ORDER

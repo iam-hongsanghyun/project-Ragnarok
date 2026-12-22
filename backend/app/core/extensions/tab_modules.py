@@ -15,7 +15,7 @@ Layout, mirroring :data:`backend.app.core.extensions.plugins.BACKEND_PLUGINS_DIR
 
     backend/data/modules/
       <id>/
-        tabmodule.json     manifest: {id, label, hint?, description?, order?, entry?}
+        tabmodule.json     manifest: {id, label, hint?, description?, area?, order?, entry?}
         index.js           CommonJS entry exporting mount(el, ctx)
         …                  any other files the entry needs
       .state.json          {"<id>": {"enabled": true}}
@@ -138,6 +138,8 @@ def validate_manifest(raw: dict[str, Any]) -> dict[str, Any]:
         "label": label,
         "hint": str(raw.get("hint") or label),
         "description": str(raw.get("description") or ""),
+        # The area of the screen's top bar; the screen puts an empty or unknown one under "More".
+        "area": str(raw.get("area") or "").strip().lower(),
         "order": order,
         "entry": entry,
     }

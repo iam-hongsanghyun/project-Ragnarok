@@ -718,7 +718,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Market & Policy"]',
+        selector: '[data-tour="nav-market"]',
         title: 'Market & Policy → Carbon price',
         note: 'The schedule lives here, not in Settings, because a price changes what the solve optimises '
           + 'rather than how. In a pathway the schedule\'s year is matched to each investment period.',

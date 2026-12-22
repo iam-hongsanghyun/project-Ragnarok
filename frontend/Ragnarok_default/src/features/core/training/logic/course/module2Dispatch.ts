@@ -1193,9 +1193,9 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
           + 'disagree — and they will, if you experimented.',
       },
       {
-        selector: '.activity-bar',
+        selector: '[data-tour="areas"]',
         title: 'What is still untouched',
-        note: 'Most of the activity bar has gone unused so far. Forge, Market & Policy and Post-analysis all '
+        note: 'Most of the views have gone unused so far. Forge, Market & Policy and Post-analysis all '
           + 'act on the model you have just built — the next modules are largely about those views, not '
           + 'about building more sheets.',
       },

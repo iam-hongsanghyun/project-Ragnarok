@@ -135,7 +135,7 @@ pypsa_gui/
             ├── config/              frontend-only JSON (app_config.json, currencies.json)
             ├── lib/                 api clients, schema adapters and constants, workbook I/O,
             │                          results, forge, utils, and types (lib/types/index.ts)
-            ├── layout/              ActivityBar, Sidebar, and chrome
+            ├── shell/               Top bar menus, panels, tab registry
             ├── views/               top-level tab views (Model, Forge, Analytics, Settings, …)
             ├── features/            feature folders: build, input, map, analytics, run,
             │                          scenario, settings, validation, plugins, …
@@ -956,7 +956,7 @@ or remote deployment must gate install behind auth/sandboxing.
 
 ## 10. Tab modules — core vs module
 
-Every activity-bar tab is classified as CORE or MODULE (decided 2026-08-01).
+Every view of the top bar is classified as CORE or MODULE (decided 2026-08-01).
 
 **Core** is anything the modelling loop itself needs — the workbook you edit, the run
 you submit, the results you read, and the app chrome. Core tabs are always present and
@@ -975,8 +975,8 @@ can never be switched off:
 
 **Modules** are built-in tools that *consume* the core through its APIs — remove one
 and the loop still works end-to-end. Each has a manifest under
-`src/modules/<id>/manifest.tsx` (id, label, hint, description, icon, bar order),
-aggregated by `src/modules/registry.ts`:
+`src/features/<group>/<feature>/manifest.tsx` (id, label, hint, description, icon, area, order),
+aggregated by `src/shell/tabs/registry.ts`:
 
 | Module tab | id |
 |---|---|
@@ -1005,7 +1005,7 @@ blend-share limit is one more `extra_functionality` fragment (`backend/app/model
 the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
 
 Users compose the workspace in **Settings → Modules**: toggling a module adds/removes
-its tab from the activity bar. The set persists in `AppSettings.enabledModules` as a
+its tab from the top bar. The set persists in `AppSettings.enabledModules` as a
 comma-separated id string (a primitive, so it round-trips through the project export's
 `RAGNAROK_Settings` sheet — a shared file reopens with the same tabs). An absent value
 means "all modules" (pre-modules behaviour); the shell bounces any programmatic

@@ -580,7 +580,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Settings"]',
+        selector: '[data-tour="nav-settings"]',
         title: 'Simulation window',
         note: 'The Resolution buttons live here and in the Run dialog, but they only call a transform: '
           + 'the reduced snapshots, their weights and the averaged series are written into the workbook, '
@@ -701,7 +701,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Settings"]',
+        selector: '[data-tour="nav-settings"]',
         title: 'Sampled blocks',
         note: 'On the same Simulation window section as resolution, because both answer the same question '
           + '— how much of the axis does the solver actually see — by different means. Sampling writes '
@@ -778,7 +778,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Settings"]',
+        selector: '[data-tour="nav-settings"]',
         title: 'Rolling horizon',
         note: 'Its own section rather than part of the simulation window, because it does not change which '
           + 'snapshots are solved — only how many are solved together.',

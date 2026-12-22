@@ -141,7 +141,9 @@ import {
   resolveCurrentStepId,
   setGuideStop,
 } from 'features/core/training/logic/progress';
-import { ActivityBar } from 'shell/ActivityBar';
+import { AreaMenus, FileMenu, SingleViews } from 'shell/MenuBar';
+import { groupViews } from 'shell/tabs/areas';
+import { viewsOnOffer } from 'shell/tabs/viewsOnOffer';
 import { isTabModule, parseEnabledModules, TAB_MODULES } from 'shell/tabs/registry';
 import { useExternalModules } from 'shell/tabs/external/useExternalModules';
 import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
@@ -607,7 +609,7 @@ function AppInner() {
   const [settings, updateSettings] = useSettings();
 
   // ── Tab modules (Settings → Modules) ────────────────────────────────────
-  // Which MODULE tabs are on the activity bar; core tabs ignore this. Module
+  // Which MODULE tabs are on offer; core tabs ignore this. Module
   // ≠ plugin — plugins live on their own (core) tab.
   const enabledModules = useMemo(
     () => parseEnabledModules(settings.enabledModules),
@@ -630,6 +632,7 @@ function AppInner() {
     if (isTabModule(tab) && !enabledModules.has(tab)) setTab('Welcome');
     else if (!isTabModule(tab) && !KNOWN_CORE_TABS.has(tab) && !knownExternal) setTab('Welcome');
   }, [tab, enabledModules, externalModules.installed, setTab]);
+  const viewGroups = useMemo(() => groupViews(viewsOnOffer(enabledModules, externalModules.installed)), [enabledModules, externalModules.installed]);
   const [scenarioCatalog, setScenarioCatalog] = useState<ScenarioCatalog>(() => defaultScenarioCatalog({
     snapshotStart: RUN_WINDOW.initialSnapshotStart,
     snapshotEnd: RUN_WINDOW.defaultSnapshotEnd,
@@ -3135,7 +3138,7 @@ function AppInner() {
     void refreshQueue();
     void refreshBackendRuns();
   });
-  // A tab module installed, enabled or removed over MCP appears on the activity bar without a reload.
+  // A tab module installed, enabled or removed over MCP appears in the top bar without a reload.
   useServerChange(['modules'], () => { void externalModules.refresh(); });
   // An agent changed the model of ANOTHER session (it works in its own, `bifrost`, by default): say so,
   // once per burst, and where to switch.
@@ -4066,6 +4069,71 @@ function AppInner() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [displayResults]);
 
+  // File menu: Clear drops the model, Clear cache also wipes every saved preference and reloads.
+  const handleClearModel = async () => {
+    if (!(await confirmDialog(
+      'This removes the loaded model, every unsaved edit, and the current '
+      + 'results — on both the frontend and the backend session.\n\n'
+      + 'Your settings, run controls, history, and installed plugins are KEPT. '
+      + '(Use "Clear cache" to also wipe settings and reload.)',
+      { title: 'Clear the model?', confirmText: 'Clear model', danger: true },
+    ))) return;
+    // Clear the MODEL only: reset the frontend workbook + results, drop
+    // the backend session model, and remove just the persisted model
+    // record (controls/settings/prefs survive). No reload.
+    resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
+    setFileHandle(null);
+    void clearSessionModel();
+    await clearSessionModelOnly();
+    setStatus('Model cleared. Settings kept.');
+  };
+  const handleClearCache = async () => {
+    if (!(await confirmDialog(
+      'This removes:\n'
+      + '  • the loaded model + every unsaved edit + every result\n'
+      + '  • every persisted UI preference (column widths, panel sizes,\n'
+      + '    Data-view selection, settings, run history, recent files)\n\n'
+      + 'Installed plugins are KEPT (uninstall them from the Plugins tab).\n\n'
+      + 'Ragnarok will reload to the Welcome page.',
+      { title: 'Clear the cache?', confirmText: 'Clear cache', danger: true },
+    ))) return;
+    // Wipe Ragnarok-owned cache / preference keys (`pypsa.*`,
+    // `ragnarok:*`, `ui:*`). Installed plugins are USER-OWNED
+    // CONTENT, not cache — Clear must NOT uninstall them (same
+    // PRESERVE rule as the build-id wipe in index.tsx). Plugin
+    // keys live under `ragnarok:fe-plugins:`.
+    try {
+      const PRESERVE = ['ragnarok:fe-plugins:'];
+      const doomed: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const key = window.localStorage.key(i);
+        if (!key) continue;
+        if (PRESERVE.some((p) => key.startsWith(p))) continue;
+        if (
+          key.startsWith('pypsa.')
+          || key.startsWith('ragnarok:')
+          || key.startsWith('ui:')
+        ) {
+          doomed.push(key);
+        }
+      }
+      for (const key of doomed) window.localStorage.removeItem(key);
+    } catch {
+      /* storage unavailable */
+    }
+    resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
+    setFileHandle(null);
+    // Drop the backend session model too (fire-and-forget; the reload
+    // below doesn't depend on it).
+    void clearSessionModel();
+    // Wipe the persisted IndexedDB session too, and await it so the
+    // delete commits before the reload (otherwise it would restore).
+    await clearSession();
+    // Reload so every component re-reads its now-empty persisted
+    // state and the Welcome view is restored as the landing page.
+    reloadPage();
+  };
+
   return (
     <div className="studio-shell">
       {settingsPendingReload && (
@@ -4083,9 +4151,9 @@ function AppInner() {
       <input ref={hdf5ImportInputRef} type="file" accept=".h5,.hdf5" hidden onChange={handleImportHdf5} />
 
       {/* ── Top bar ──
-        Layout: [Brand] [Run] [Clear]   …spacer…   <filename> <status>
-        View switching lives in the far-left activity bar (see below).
-        File ops other than Clear live in Model view's toolbar only. */}
+        Layout: [Brand] [areas]   …spacer…   [queue] [tutorial] [file] <status> [Training] [Plugins] [Settings] [Run]
+        The menus of the areas are the only way to switch views. Clear and Clear cache sit in the file menu;
+        the other file operations live in the Model view's toolbar. */}
       <header className="topbar">
         <div className="topbar-left">
           <button
@@ -4096,94 +4164,17 @@ function AppInner() {
             aria-label="Go to Welcome page"
           >
             <RagnarokLogo size={18} title="" className="topbar-brand-mark" />
-            Ragnarok
+            <span className="topbar-brand-name">Ragnarok</span>
           </button>
-          <button
-            className="run-button"
-            data-tour="run-button"
-            onClick={() => setRunDialogOpen(true)}
-            disabled={modelPushesInFlight > 0}
-            title={modelPushesInFlight > 0
-              ? 'Sending the model to the backend - Run is available when that finishes'
-              : 'Queue a run (runs execute one at a time)'}
-          >
-            Run
-          </button>
-          <button
-            className="tb-btn tb-btn--muted"
-            onClick={async () => {
-              if (!(await confirmDialog(
-                'This removes the loaded model, every unsaved edit, and the current '
-                + 'results — on both the frontend and the backend session.\n\n'
-                + 'Your settings, run controls, history, and installed plugins are KEPT. '
-                + '(Use "Clear cache" to also wipe settings and reload.)',
-                { title: 'Clear the model?', confirmText: 'Clear model', danger: true },
-              ))) return;
-              // Clear the MODEL only: reset the frontend workbook + results, drop
-              // the backend session model, and remove just the persisted model
-              // record (controls/settings/prefs survive). No reload.
-              resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
-              setFileHandle(null);
-              void clearSessionModel();
-              await clearSessionModelOnly();
-              setStatus('Model cleared. Settings kept.');
-            }}
-            title="Remove the loaded model (frontend + backend), keep settings"
-          >
-            Clear
-          </button>
-          <button
-            className="tb-btn tb-btn--muted"
-            onClick={async () => {
-              if (!(await confirmDialog(
-                'This removes:\n'
-                + '  • the loaded model + every unsaved edit + every result\n'
-                + '  • every persisted UI preference (column widths, panel sizes,\n'
-                + '    Data-view selection, settings, run history, recent files)\n\n'
-                + 'Installed plugins are KEPT (uninstall them from the Plugins tab).\n\n'
-                + 'Ragnarok will reload to the Welcome page.',
-                { title: 'Clear the cache?', confirmText: 'Clear cache', danger: true },
-              ))) return;
-              // Wipe Ragnarok-owned cache / preference keys (`pypsa.*`,
-              // `ragnarok:*`, `ui:*`). Installed plugins are USER-OWNED
-              // CONTENT, not cache — Clear must NOT uninstall them (same
-              // PRESERVE rule as the build-id wipe in index.tsx). Plugin
-              // keys live under `ragnarok:fe-plugins:`.
-              try {
-                const PRESERVE = ['ragnarok:fe-plugins:'];
-                const doomed: string[] = [];
-                for (let i = 0; i < window.localStorage.length; i += 1) {
-                  const key = window.localStorage.key(i);
-                  if (!key) continue;
-                  if (PRESERVE.some((p) => key.startsWith(p))) continue;
-                  if (
-                    key.startsWith('pypsa.')
-                    || key.startsWith('ragnarok:')
-                    || key.startsWith('ui:')
-                  ) {
-                    doomed.push(key);
-                  }
-                }
-                for (const key of doomed) window.localStorage.removeItem(key);
-              } catch {
-                /* storage unavailable */
-              }
-              resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
-              setFileHandle(null);
-              // Drop the backend session model too (fire-and-forget; the reload
-              // below doesn't depend on it).
-              void clearSessionModel();
-              // Wipe the persisted IndexedDB session too, and await it so the
-              // delete commits before the reload (otherwise it would restore).
-              await clearSession();
-              // Reload so every component re-reads its now-empty persisted
-              // state and the Welcome view is restored as the landing page.
-              reloadPage();
-            }}
-            title="Remove the loaded model AND wipe every persisted UI preference"
-          >
-            Clear cache
-          </button>
+          <AreaMenus
+            areas={viewGroups.areas}
+            tab={tab}
+            onTabChange={setTab}
+            validateResult={validateResult}
+            pluginCount={frontendPlugins.installed.length}
+          />
+        </div>
+        <div className="topbar-right">
           {activeQueueJobs.length > 0 && (
             <button
               className="tb-btn topbar-queue"
@@ -4194,8 +4185,6 @@ function AppInner() {
               {activeQueueJobs.some((j) => j.status === 'running') ? 'Running' : 'Queued'} ({activeQueueJobs.length})
             </button>
           )}
-        </div>
-        <div className="topbar-right">
           {/* Resume the open tutorial. A learner leaves Training to do the work
               and would otherwise have no way back to the step they were on. */}
           {activeTutorial && tab !== 'Training' && (
@@ -4228,7 +4217,13 @@ function AppInner() {
             </button>
           )}
           <TourButton />
-          <span className="topbar-file" title={filename}>{filename}</span>
+          <FileMenu
+            filename={filename}
+            entries={[
+              { id: 'clear', label: 'Clear', hint: 'Remove the loaded model (frontend + backend), keep settings', onSelect: () => void handleClearModel() },
+              { id: 'clear-cache', label: 'Clear cache', hint: 'Remove the loaded model AND wipe every persisted UI preference', onSelect: () => void handleClearCache() },
+            ]}
+          />
           {/* runMeta is absent on reconstructed bundles (imported projects /
               light restored runs) — an unguarded read here crashed the whole
               app at boot when such a run was the restored one. */}
@@ -4236,25 +4231,28 @@ function AppInner() {
             <span className="topbar-run-meta">{displayResults.runMeta.snapshotCount} snaps · {Number((displayResults.runMeta.snapshotWeight ?? 1).toFixed(2))}h</span>
           )}
           <span className="topbar-status" title={status}>{status}</span>
+          <SingleViews
+            views={viewGroups.single}
+            tab={tab}
+            onTabChange={setTab}
+            validateResult={validateResult}
+            pluginCount={frontendPlugins.installed.length}
+          />
+          <button
+            className="run-button"
+            data-tour="run-button"
+            onClick={() => setRunDialogOpen(true)}
+            disabled={modelPushesInFlight > 0}
+            title={modelPushesInFlight > 0
+              ? 'Sending the model to the backend - Run is available when that finishes'
+              : 'Queue a run (runs execute one at a time)'}
+          >
+            Run
+          </button>
         </div>
       </header>
 
       <div className="workspace-body">
-        <ActivityBar
-          tab={tab}
-          onTabChange={setTab}
-          validateResult={validateResult}
-          pluginCount={frontendPlugins.installed.length}
-          enabledModules={enabledModules}
-          externalEntries={externalModules.installed
-            .filter((m) => m.enabled)
-            .map((m) => ({
-              id: m.manifest.id,
-              label: m.manifest.label,
-              hint: m.manifest.hint ?? m.manifest.label,
-              order: m.manifest.order ?? 200,
-            }))}
-        />
         <div className="workspace-main">
 
           {/* ── Settings tab ── */}
@@ -4785,7 +4783,7 @@ function AppInner() {
                 snapshots: model.snapshots?.length ?? 0,
               }}
               onClearModel={async () => {
-                // Same effect as the top-bar Clear: drop the model on both sides,
+                // Same effect as Clear in the file menu: drop the model on both sides,
                 // keep settings, history and plugins. The banner confirms first.
                 resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
                 setFileHandle(null);

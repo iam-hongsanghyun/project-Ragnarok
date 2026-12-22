@@ -18,5 +18,6 @@ export const physicalRiskModule: TabModuleDefinition = {
     <path d="M10 8v4" />
     <circle cx="10" cy="14.2" r="0.6" fill="currentColor" stroke="none" />
   </>),
+  area: 'risk',
   order: 70,
 };

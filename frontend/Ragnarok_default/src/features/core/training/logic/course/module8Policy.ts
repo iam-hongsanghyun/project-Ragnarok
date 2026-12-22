@@ -217,7 +217,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Market & Policy"]',
+        selector: '[data-tour="nav-market"]',
         title: 'Carbon price',
         note: 'A scalar price, a year-indexed schedule, and a searchable library of published scenarios. '
           + 'The scalar is enough here; a real pathway study wants the trajectory.',
@@ -390,7 +390,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Market & Policy"]',
+        selector: '[data-tour="nav-market"]',
         title: 'Advanced Constraints',
         note: 'Market & Policy holds the whole policy layer: Carbon price, Standard Constraints — which edits the '
           + 'global_constraints table — and Advanced '

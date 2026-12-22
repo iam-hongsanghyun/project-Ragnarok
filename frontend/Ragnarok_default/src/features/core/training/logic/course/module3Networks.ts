@@ -1021,7 +1021,7 @@ export const MODULE_3_NETWORKS: TutorialStep[] = [
           + 'module: it takes a second, and it is the only copy that is unambiguously yours.',
       },
       {
-        selector: '.activity-bar',
+        selector: '[data-tour="areas"]',
         title: 'Still untouched',
         note: 'Forge, Market & Policy and Post-analysis have gone unused for three modules. They act on '
           + 'the model you have built rather than adding sheets to it, and the later modules are largely '

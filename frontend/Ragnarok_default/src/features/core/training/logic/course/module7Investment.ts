@@ -179,7 +179,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
           + 'started in module 1 as good practice; here it is what makes n.nyears equal 1.',
       },
       {
-        selector: '.activity-bar-btn[aria-label="Settings"]',
+        selector: '[data-tour="nav-settings"]',
         title: 'Leave the window alone',
         note: 'Simulation window and Sampling both change what the solver sees. Either would make this '
           + 'module\'s horizon, and with it every capital figure, different in a way nothing on screen would flag.',
@@ -310,7 +310,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Settings"]',
+        selector: '[data-tour="nav-settings"]',
         title: 'Project defaults',
         note: 'The rate lives with the project defaults because it is a scenario-level assumption rather '
           + 'than a component attribute — one number you then write into every overnight_cost row.',

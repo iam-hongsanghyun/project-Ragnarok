@@ -353,7 +353,7 @@ export interface SettingsViewProps {
   onQueuePollSecondsChange: (v: number) => void;
   onCarrierColorChange: (rowIndex: number, color: string) => void;
   onCarrierReorder: (fromIndex: number, toIndex: number) => void;
-  /** Settings → Modules: which module tabs are on the activity bar (csv of
+  /** Settings → Modules: which module tabs are shown (csv of
    *  TabModuleIds — see src/shell/tabs/registry). Core tabs are not listed. */
   enabledModules: string;
   onEnabledModulesChange: (csv: string) => void;

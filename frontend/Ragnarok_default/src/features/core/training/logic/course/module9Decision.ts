@@ -74,7 +74,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="History"]',
+        selector: '[data-tour="nav-history"]',
         title: 'Everything you have run',
         note: 'Every solve since module 1, with its configuration. This is the evidence base — and the '
           + 'reason to run experiments deliberately rather than overwriting one configuration repeatedly.',
@@ -140,7 +140,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Settings"]',
+        selector: '[data-tour="nav-settings"]',
         title: 'Scenarios',
         note: 'The scenario difference table and the batch runner. The table shows only the settings that '
           + 'differ between scenarios, which is how you check that an experiment varies what you intended '
@@ -339,7 +339,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Data"]',
+        selector: '[data-tour="nav-data"]',
         title: 'The view this course never used',
         note: 'Importers for demand, weather, prices and networks, each recording provenance. A real '
           + 'version of this model starts here rather than with hand-typed values — which is exactly why '
@@ -415,7 +415,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar',
+        selector: '[data-tour="areas"]',
         title: 'What the course never used',
         note: 'Physical Risk, Siting, Post-analysis and most of Data have gone untouched for nine '
           + 'modules. Each is a class of question this model has not asked — which is a useful, concrete '
@@ -478,7 +478,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar-btn[aria-label="Post-analysis"]',
+        selector: '[data-tour="nav-postanalysis"]',
         title: 'The last mile',
         note: 'Decisions framed as money questions — NPV, payback, ownership, PPA valuation — computed '
           + 'from a solved model without re-solving. Unused by this course, and where a study aimed at an '
@@ -549,7 +549,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
           + 'workbook.',
       },
       {
-        selector: '.activity-bar-btn[aria-label="Settings"]',
+        selector: '[data-tour="nav-settings"]',
         title: 'The settings that travel separately',
         note: 'The discount rate is in Project defaults; the carbon price and constraints are in Market & '
           + 'Policy. None of them is in the exported workbook, which is the commonest reproducibility gap '
@@ -682,13 +682,13 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '.activity-bar',
+        selector: '[data-tour="areas"]',
         title: 'What is left',
         note: 'Physical Risk, Siting, Post-analysis, and most of Settings\' study modes. Nine modules in, '
           + 'each of those is now a section you could read and use rather than a mystery.',
       },
       {
-        selector: '.activity-bar-btn[aria-label="Data"]',
+        selector: '[data-tour="nav-data"]',
         title: 'Where a real model starts',
         note: 'Importers for demand, weather, networks and prices. This course typed everything by hand '
           + 'to teach what the numbers mean; your next model should not.',

@@ -18,5 +18,6 @@ export const compositesModule: TabModuleDefinition = {
     <rect x="12.5" y="6.5" width="5" height="7" rx="1" />
     <path d="M7.5 10h5" />
   </>),
+  area: 'model',
   order: 25,
 };

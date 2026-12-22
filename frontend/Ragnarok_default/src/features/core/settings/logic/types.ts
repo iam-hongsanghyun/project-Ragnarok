@@ -43,7 +43,7 @@ export interface AppSettings {
   loadSheddingCost: number; // VOLL in the currently-selected currency, per MWh
   discountRate: number; // Project discount rate; written into the workbook's discount_rate column by Forge -> Fill discount rate (PyPSA annuitises overnight_cost with the row's own rate)
   queuePollSeconds: number; // How often the Queue tab polls while a run is active
-  /** Comma-separated TabModuleIds shown on the activity bar (Settings →
+  /** Comma-separated TabModuleIds shown in the app (Settings →
    *  Modules). A plain string — not an array — so the value survives the
    *  key/value RAGNAROK_Settings sheet of a project export. Parse with
    *  `parseEnabledModules` (src/shell/tabs/registry). Core tabs are unaffected. */

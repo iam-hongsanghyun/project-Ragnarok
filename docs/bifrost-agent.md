@@ -853,7 +853,7 @@ An agent that silently builds a *wrong* model is worse than none. Layers:
 
 ## 6. UI — the Bifrost surface
 
-A new **Assistant** tab (activity bar), consistent with the existing view shell:
+A new **Assistant** tab (top bar), consistent with the existing view shell:
 - **streaming chat** with tool-call **cards** ("Importing OSM network for KOR…", "Solving — 40s…") so the user sees *what* and *why*, not a black box;
 - **confirmation prompts** inline (Approve / Edit / Skip) for gated tools, with a preview/diff;
 - **inline results** — render the model diff and the actual analytics **cards** (reuse the dashboard cards) in the chat, plus "jump to Model / Analytics";

@@ -275,9 +275,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+  flex: 0 0 auto;
 }
 
 .tab-nav,
@@ -369,9 +367,9 @@
 .topbar-status {
   font-size: var(--fs-xs);
   color: var(--muted);
-  flex: 0 1 auto;
+  /* Gives way before the file name does. */
+  flex: 0 1000 auto;
   min-width: 0;
-  max-width: 38vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -403,10 +401,17 @@
 }
 
 .topbar-file {
+  flex: 0 1 auto;
+  min-width: 64px;
   font-size: var(--fs-sm);
-  font-weight: 500;
   color: var(--text);
-  white-space: nowrap;
+}
+.topbar-file-name { overflow: hidden; text-overflow: ellipsis; }
+.topbar-file-caret {
+  flex-shrink: 0;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  border-bottom: none;
 }
 
 .topbar-run-meta {
@@ -2510,6 +2515,22 @@ path.leaflet-interactive:focus {
   }
 }
 
+/* The top bar in a narrow window: details go first, then names become icons; the areas always keep their names. */
+@media (max-width: 1100px) {
+  .topbar-run-meta { display: none; }
+  .nav-entry--single .nav-entry-name { display: none; }
+  .nav-entry--single .nav-entry-icon { display: inline-flex; }
+  .nav-entry--single { padding: 0 6px; }
+}
+@media (max-width: 860px) {
+  .topbar { gap: 6px; }
+  .topbar-brand-name { display: none; }
+  .nav-entry { padding: 0 7px; }
+}
+@media (max-width: 680px) {
+  .topbar { flex-wrap: wrap; row-gap: 4px; }
+}
+
 @media (max-width: 720px) {
   .topbar {
     padding-left: 10px;
@@ -2518,8 +2539,6 @@ path.leaflet-interactive:focus {
   .app-sidebar { display: none; }
 
   .pane-header,
-  .topbar,
-  .topbar-left,
   .chart-time-controls,
   .chart-card-header,
   .section-heading,
@@ -6000,11 +6019,12 @@ th:hover .col-delete-btn {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex: 0 1 auto;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 1 1 0;
   min-width: 0;
-  overflow: hidden;
 }
+.topbar-right > *:not(.topbar-status):not(.topbar-file) { flex-shrink: 0; }
 
 .tab-nav--left {
   margin-left: 4px;
@@ -7054,117 +7074,105 @@ th:hover .col-delete-btn {
 .plugins-view { /* inherits .view */ }
 
 
-/* ── Activity bar (far-left, vertical) ─────────────────────────────── */
+/* ── Top bar: area menus and single views ──────────────────────────── */
 
-.activity-bar {
-  width: 44px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  background: var(--bg-hover);
-  border-right: 1px solid var(--border);
-  padding: 4px 0;
-  gap: 1px;
-}
-
-.activity-bar-btn {
-  position: relative;
-  height: 42px;
+.menubar,
+.menubar-row {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.nav-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
   background: transparent;
   border: none;
-  border-left: 2px solid transparent;
+  border-radius: var(--radius-button);
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  color: var(--muted);
-  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
 }
-
-.activity-bar-btn:hover {
+.nav-entry:hover,
+.nav-entry.is-open {
+  background: var(--bg-hover);
   color: var(--text);
-  background: var(--border);
 }
-
-.activity-bar-btn.is-active {
+.nav-entry.is-active {
+  background: var(--brand-soft);
   color: var(--brand);
-  border-left-color: var(--brand);
-  background: var(--surface);
+  font-weight: 600;
 }
+.nav-entry.is-active.is-open { background: var(--brand-tint); }
+.nav-entry:focus-visible,
+.popup-menu-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.nav-entry-view { font-weight: 500; }
+.nav-entry-icon { display: none; }
 
-.activity-bar-glyph {
+.nav-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--surface);
 }
+.nav-badge.is-ok { background: var(--brand); }
+.nav-badge.is-error { background: var(--danger); }
 
-/* Hover tooltip — appears immediately to the right of the icon, with the view
-   name and a one-line hint. */
-.activity-bar-tip {
-  position: absolute;
-  left: calc(100% + 6px);
-  top: 50%;
-  transform: translateY(-50%);
+/* A menu below a button of the bar: an overlay at the end of the page (see shell/PopupMenu.tsx). */
+.popup-menu {
+  position: fixed;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 5px 9px;
-  background: var(--text, var(--text));
-  color: var(--surface, #fff);
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 90ms ease;
-  z-index: 60;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
-}
-.activity-bar-tip::before {
-  content: '';
-  position: absolute;
-  right: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  border: 5px solid transparent;
-  border-right-color: var(--text, var(--text));
-}
-.activity-bar-tip-name {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-.activity-bar-tip-hint {
-  font-size: var(--fs-xs);
-  opacity: 0.75;
-}
-.activity-bar-btn:hover .activity-bar-tip,
-.activity-bar-btn:focus-visible .activity-bar-tip {
-  opacity: 1;
-  visibility: visible;
-}
-
-.activity-bar-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
+  min-width: 220px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--panel-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--text-faint);
-  color: var(--surface);
-  border: none;
+  box-shadow: var(--shadow-pop);
 }
-
-.activity-bar-badge.is-ok { background: var(--brand); }
-.activity-bar-badge.is-error { background: var(--danger); }
+/* Held open for a walkthrough stop: above the content, below the ring and the step card. */
+.popup-menu.is-held { z-index: 3900; }
+.popup-menu-item {
+  display: flex;
+  align-items: flex-start;
+  flex-shrink: 0;
+  gap: 10px;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.popup-menu-item:hover,
+.popup-menu-item:focus { background: var(--bg-hover); }
+.popup-menu-item.is-current { background: var(--brand-soft); color: var(--brand); }
+.popup-menu-icon { display: inline-flex; flex-shrink: 0; margin-top: 1px; color: var(--muted); }
+.popup-menu-item.is-current .popup-menu-icon { color: var(--brand); }
+.popup-menu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.popup-menu-name { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: 600; }
+.popup-menu-hint { font-size: var(--fs-xs); line-height: 1.35; color: var(--muted); }
 
 /* ── Settings input alignment (one rule, applied to everything) ──── */
 
@@ -7677,8 +7685,7 @@ th:hover .col-delete-btn {
 .sg-pathway-input,
 .sg-stochastic-field input,
 .sg-carbon-input,
-.activity-bar-glyph,
-.activity-bar-badge {
+.nav-badge {
   font-family: var(--font-mono);
 }
 
@@ -7879,7 +7886,7 @@ code, kbd, samp, tt,
 }
 
 /* Any button inside the workspace */
-.workspace-main button:not(.tb-btn):not(.run-button):not(.primary-button):not(.ghost-button):not(.secondary-button):not(.tab-button):not(.subnav-btn):not(.analytics-subtab):not(.settings-nav-item):not(.activity-bar-btn):not(.sheet-tree-item):not(.sheet-tree-group-header):not(.gcc-del):not(.tab-button):not(.sg-module-card-header):not(.subnav-btn):not(.plugin-rail-item):not(.ss-input):not(.cmp-chip):not(.cmp-seg-btn):not(.cmp-sel-x):not(.cmp-add-btn):not(.cmp-gear):not(.sld-btn):not(.network-switch-btn) {
+.workspace-main button:not(.tb-btn):not(.run-button):not(.primary-button):not(.ghost-button):not(.secondary-button):not(.tab-button):not(.subnav-btn):not(.analytics-subtab):not(.settings-nav-item):not(.sheet-tree-item):not(.sheet-tree-group-header):not(.gcc-del):not(.tab-button):not(.sg-module-card-header):not(.subnav-btn):not(.plugin-rail-item):not(.ss-input):not(.cmp-chip):not(.cmp-seg-btn):not(.cmp-sel-x):not(.cmp-add-btn):not(.cmp-gear):not(.sld-btn):not(.network-switch-btn) {
   font-family: inherit;
   font-size: var(--fs-md);
   font-weight: 500;

@@ -73,7 +73,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     target: 'nav-history',
     title: 'The run is solving',
     body: 'A Running chip appears in the top bar while the solver works. When it finishes, the run is stored in History '
-      + 'so you can reopen it any time without solving again. An example takes a few seconds.',
+      + 'under Results, so you can reopen it any time without solving again. An example takes a few seconds.',
     action: 'Wait for the run to finish.',
     done: (ctx, anchor) => ctx.activeJobs === 0 && ctx.runCount > anchor.runCount,
   },
