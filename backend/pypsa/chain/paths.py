@@ -8,7 +8,7 @@ much of it the plan has used by each instant; for a storage, the level the plan 
 ``name``         the limit (period-budget name, global constraint, ``<generator>-e_sum_max`` ...) or the storage unit / store
 ``time``         an instant. The plan is linear between rows
 ``value``        cumulative use since the start of the limit's period (MWh or tCO2), or the stored energy (MWh)
-``unit``         optional check: ``MWh`` or ``tCO2``
+``unit``         optional check: ``MWh`` or ``tCO2``; ``1000 m3`` for a reservoir of a hydro cascade
 ``price``        what one unit is worth, >= 0 (currency per MWh or tCO2; an ``==`` limit may have a negative price, which
                  means that using more has worth)
 ``method``       ``target``, ``hard`` or ``price``; one per name. Blank = the module setting
@@ -46,11 +46,14 @@ import pandas as pd
 from fastapi import HTTPException
 
 from ..network.snapshots import parse_snapshot_labels
-from ..rolling import operating_cost_range
+from ..network.load_shedding import energy_buses
+from ..rolling import _energy_stores, operating_cost_range
 
 SHEET = "RAGNAROK_ChainPaths"
 LIMIT = "yearly_limits"
 STORAGE = "storage_level"
+#: Unit of a plan for a reservoir of a hydro cascade. Its store counts water, so its price is per thousand m3.
+WATER_UNIT = "1000 m3"
 METHODS = ("target", "hard", "price")
 #: ``n.meta`` key: storages that follow a plan, left out of the rolling end-of-run target.
 META_STORAGE = "ragnarok_storage_paths"
@@ -96,6 +99,9 @@ class Settings:
     many windows, ``mt_update_pct``, the distance to a plan (% of its largest value), and ``mt_update_out_pct``, the difference between the
     capacity that is out and what the plan assumed (% of peak load).
 
+    For the value of water: ``inflow_scenarios`` (``off`` or ``on``), whether MT is solved for each inflow scenario of the project and plans their mean,
+    and ``cascade_plans`` (``off`` or ``on``), whether the reservoirs of a hydro cascade get a plan too.
+
     For a pathway: ``carry_limits`` and ``carry_storage`` (``off`` or ``on``), what one investment period hands to the next.
     """
 
@@ -136,6 +142,8 @@ class Settings:
     tolerance_mw: float = 1.0
     tolerance_pct: float = 0.1
     credit_steps: float = 10.0
+    inflow_scenarios: str = "off"
+    cascade_plans: str = "off"
     carry_limits: str = "off"
     carry_storage: str = "off"
 
@@ -407,16 +415,23 @@ def apply_limit_path(
         _two_slopes(n, use, planned, good, bad, f"{name}-path")
 
 
+def storage_unit(n: Any, name: str) -> str:
+    """What a storage counts in: ``MWh``, or :data:`WATER_UNIT` for a reservoir of a hydro cascade."""
+    return WATER_UNIT if name in n.stores.index and name not in _energy_stores(n).index else "MWh"
+
+
 def storage_component(n: Any, path: Path) -> tuple[str, float]:
-    """``(component, discharge efficiency)`` of a storage plan, or a 400 when it fits no storage."""
+    """``(component, MWh of load one stored unit can serve)`` of a storage plan, or a 400 when it fits no storage. The second is the discharge
+    efficiency of a storage of energy, and for a reservoir of a cascade the energy of one unit of water on its way down (:func:`energy_of_water`)."""
     in_units, in_stores = path.name in n.storage_units.index, path.name in n.stores.index
     where = f"{STORAGE} '{path.name}'"
     if in_units and in_stores:
         raise _bad(f"{where}: a storage unit and a store have this name. Rename one.")
     if not in_units and not in_stores:
         raise _bad(f"{where}: no storage unit or store has this name.")
-    if path.unit and path.unit != "mwh":
-        raise _bad(f"{where}: unit must be MWh.")
+    counts = storage_unit(n, path.name)
+    if path.unit and path.unit != counts.lower():
+        raise _bad(f"{where}: unit must be {counts}.")
     if (path.prices < 0).any():
         raise _bad(f"{where}: price must be >= 0.")
     if in_units:
@@ -427,14 +442,42 @@ def storage_component(n: Any, path: Path) -> tuple[str, float]:
         out = n.links.loc[n.links["bus0"] == n.stores.at[path.name, "bus"], "efficiency"].astype(float)
         eta = float(out.max()) if len(out) else 1.0
     if path.values.max() > capacity * (1 + _RTOL) + _RTOL:
-        raise _bad(f"{where}: the plan holds {path.values.max():g} MWh, above the capacity of {capacity:g} MWh.")
+        raise _bad(f"{where}: the plan holds {path.values.max():g} {counts}, above the capacity of {capacity:g} {counts}.")
+    if counts == WATER_UNIT:
+        return "Store", energy_of_water(n, str(n.stores.at[path.name, "bus"]))
     return ("StorageUnit" if in_units else "Store"), (eta if 0.0 < eta <= 1.0 else 1.0)
+
+
+def energy_of_water(n: Any, bus: str) -> float:
+    r"""The most energy one unit of water at ``bus`` can give on its way down a cascade.
+
+    $$ K_b = \max_{l:\ b_0(l) = b} \Big( \sum_{j \in \text{energy}} \eta_{l,j} + \sum_{j \in \text{water}} \eta_{l,j} K_{b_j(l)} \Big) $$
+    ASCII: K[b] = max over links l from b of (sum of efficiencies to energy buses + sum over water buses of efficiency * K[that bus])
+
+    :math:`\eta_{l,j}`: output of link :math:`l` at its bus :math:`j` per unit of water (MWh per thousand m3, or thousand m3 per thousand m3).
+    """
+    power, links = set(energy_buses(n)), n.links
+    ports = [c[3:] for c in links.columns if c.startswith("bus") and c[3:].isdigit() and c != "bus0"]
+
+    def most(at: str, above: frozenset[str]) -> float:
+        best = 0.0
+        for _, row in links[links["bus0"] == at].iterrows():
+            total = 0.0
+            for port in ports:
+                to, eta = str(row[f"bus{port}"] or ""), float(row["efficiency" if port == "1" else f"efficiency{port}"] or 0.0)
+                if to and to not in above and math.isfinite(eta):
+                    total += eta * (1.0 if to in power else most(to, above | {to}))
+            best = max(best, total)
+        return best
+
+    return most(bus, frozenset({bus}))
 
 
 def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap: float) -> None:
     r"""Add the rule of one storage level at the end of the window (with its look-ahead).
 
-    ``cap``: highest price of a stored MWh, :math:`s\,\eta\,VOLL` with the cap share :math:`s` (what it saves when it avoids load shedding).
+    ``cap``: highest price of a stored unit, :math:`s\,\eta\,VOLL` with the cap share :math:`s` (what it saves when it avoids load shedding)
+    and :math:`\eta` the energy one unit gives (:func:`storage_component`).
     """
     var = "StorageUnit-state_of_charge" if component == "StorageUnit" else "Store-e"
     level = 1.0 * n.model[var].sel(snapshot=window[-1], name=path.name, drop=True)

@@ -7,6 +7,7 @@ import * as api from 'features/run/chain/api';
 import { APP_STATE_LIVE_EVENT } from 'features/core/settings/logic/appState';
 import { ChainView } from './ChainView';
 import { NetworkResult } from './PasaRegions';
+import { WaterResult } from './WaterValues';
 import type { QueueJob } from 'lib/types';
 import { button, click, mount, setValue, type Mounted } from 'shared/testing/dom';
 
@@ -15,9 +16,10 @@ jest.mock('features/run/chain/api', () => {
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('features/run/chain/api'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
     buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
-    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), setPartialOutages: j.fn(), getPasaRegions: j.fn(), applyCapacities: j.fn() };
+    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), getInflowScenarios: j.fn(), setInflowScenarios: j.fn(), getWaterValues: j.fn(), getWaterPoints: j.fn(), setPartialOutages: j.fn(), getPasaRegions: j.fn(), applyCapacities: j.fn() };
 });
 const mocked = jest.mocked(api);
+jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
 const plan: api.ChainPath = {
   kind: 'yearly_limits', name: 'co2', method: 'target', band: 0.25, ownMethod: null, ownBand: null, unit: 'tCO2', points: 2,
@@ -64,6 +66,10 @@ const sheets = (patch: Partial<api.MaintenanceInfo> = {}): api.MaintenanceInfo =
   schedule: [], rules: [], waiting: [], ruleKinds: ['group', 'crew', 'gap', 'allowed', 'excluded'], components: ['generators', 'links', 'processes'], ...patch,
 });
 
+const inflow = (patch: Partial<api.InflowScenarios> = {}): api.InflowScenarios => ({
+  rows: [], sources: ['model', 'year', 'series'], used: [], problem: 'no scenario is stated', inflow: [], years: [2030], assets: [], columns: [], leftover: [], series: 'RAGNAROK_InflowSeries', ...patch,
+});
+
 let mounted: Mounted | null = null;
 const calls: string[] = [];
 const sync = async () => { calls.push('sync'); };
@@ -96,6 +102,7 @@ beforeEach(() => {
   mocked.getChainRuns.mockResolvedValue({ runs: [] });
   mocked.getMaintenance.mockResolvedValue(sheets());
   mocked.getPartialOutages.mockResolvedValue({ rows: [], problem: null });
+  mocked.getInflowScenarios.mockResolvedValue(inflow());
   mocked.getChainTables.mockResolvedValue(tables);
   mocked.checkChain.mockImplementation(async (definition) => ({ definition, template: null, problems: [] }));
 });
@@ -693,5 +700,72 @@ describe('points as text', () => {
     expect(api.textToPoints(api.pointsToText(rows))).toEqual(rows);
     expect(api.textToPoints('time,value,price\n\n2030-01-01, 1, 2\r\n')).toEqual([{ time: '2030-01-01', value: 1, price: 2 }]);
     expect(() => api.textToPoints('2030-01-01,1,2,3')).toThrow('Line 1');
+  });
+});
+
+describe('water values from inflow scenarios', () => {
+  const water: api.WaterValues = {
+    scenarios: [{ name: 'dry', probability: 0.25, sameAs: null, cost: 1000, shedMwh: 0 }, { name: 'normal', probability: 0.75, sameAs: '', cost: 540, shedMwh: 0 }],
+    storages: [
+      { name: 'R', unit: 'MWh', reason: null, mean: 72.5, low: 30, high: 200, deviation: 73.6, largestDeviation: 80, scenarios: [200, 30] },
+      { name: 'lake', unit: '1000 m3', reason: 'holds water', mean: 5, low: 5, high: 5, deviation: 0, largestDeviation: 0, scenarios: [5, 5] },
+    ],
+  };
+
+  it('keeps the setting in the project and stays quiet about missing scenarios while it is off', async () => {
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, { ...method, key: 'inflowScenarios', label: 'Several inflows', startingValue: 'off', choices: ['off', 'on'], group: 'water' }] }));
+    const root = await show();
+    expect(root.textContent).not.toContain('no scenario is stated');
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Several inflows"]'), 'on');
+    expect(stored()).toEqual({ inflowScenarios: 'on' });
+    expect(root.textContent).toContain('A run would stop. no scenario is stated');
+  });
+
+  it('shows the probabilities and the water, and writes rows, years and series through the backend', async () => {
+    const rows = [{ name: 'dry', source: 'model', probability: 1, factor: 0.5 }, { name: 'own', source: 'series', probability: 3 }];
+    mocked.getInflowScenarios.mockResolvedValue(inflow({
+      rows, used: [{ name: 'dry', probability: 0.25 }, { name: 'own', probability: 0.75 }], years: [2029, 2030], leftover: ['old'], problem: null,
+      inflow: [{ name: 'R', unit: 'MWh', model: 12000, scenarios: { dry: 6000, own: 12000 } }],
+    }));
+    mocked.setInflowScenarios.mockResolvedValue(inflow());
+    const root = await show();
+    expect(root.textContent).toContain('dry (25 %)');
+    expect(root.textContent).toContain('6,000');
+    calls.length = 0;
+    await setValue(field(root, 'Inflow scenarios 1: Factor'), '0.7');
+    await click(button(root, 'Save inflow scenarios'));
+    expect(mocked.setInflowScenarios).toHaveBeenLastCalledWith({ rows: [{ ...rows[0], factor: '0.7' }, rows[1]] });
+    expect(calls).toEqual(['sync', 'refresh']);
+    await click(button(root, 'Add one per year in the model'));
+    expect(mocked.setInflowScenarios).toHaveBeenLastCalledWith({ rows: [...rows, { name: '2029', source: 'year', year: 2029 }, { name: '2030', source: 'year', year: 2030 }] });
+    await click(button(root, 'Start the series of own'));
+    expect(mocked.setInflowScenarios).toHaveBeenLastCalledWith({ startSeries: 'own' });
+    await click(button(root, 'Delete the series of old'));
+    expect(mocked.setInflowScenarios).toHaveBeenLastCalledWith({ removeSeries: ['old'] });
+  });
+
+  it('shows the value in each scenario, the mean and the spread, and one storage over time', async () => {
+    mocked.getWaterPoints.mockResolvedValue({
+      run: 'mt-1', currency: 'EUR', scenarios: water.scenarios,
+      storages: [{ name: 'R', unit: 'MWh', reason: null, times: ['2030-01-01T00:00:00'], mean: [72.5], low: [30], high: [200], deviation: [73.6], scenarios: [[200], [30]] }],
+    });
+    mounted = await mount(<WaterResult run="st-1" water={{ ...water, method: 'target' }} currency="EUR" />);
+    const root = mounted.container;
+    expect(root.textContent).toContain('normal same inflow as the model');
+    expect(root.textContent).toContain('73.6 (at most 80)');
+    expect(root.textContent).toContain('No plan: holds water');
+    expect(root.textContent).toContain('EUR/1000 m3');
+    expect(root.textContent).toContain('With the method price the mean value alone guides it');
+    await click(root.querySelector<HTMLButtonElement>('[aria-label="Show R over time"]'));
+    expect(mocked.getWaterPoints).toHaveBeenCalledWith('st-1', 'R');
+    expect(root.querySelector('[aria-label="Value of water of R over time"]')).not.toBeNull();
+  });
+
+  it('reads the values of an MT run that solved scenarios', async () => {
+    mocked.getMadePlan.mockResolvedValue({ ...made, hasWaterValues: true });
+    mocked.getWaterValues.mockResolvedValue({ ...water, currency: 'EUR' });
+    const root = await show();
+    expect(mocked.getWaterValues).toHaveBeenCalledWith('mt-1');
+    expect(root.textContent).toContain('Value of water by inflow scenario');
   });
 });

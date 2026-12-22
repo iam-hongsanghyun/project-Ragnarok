@@ -32,8 +32,9 @@ from fastapi import HTTPException
 
 from backend.app.modules.reserves import infeasible_hint as reserve_hint
 from backend.app.run.store import run_store
-from backend.pypsa.chain import paths, periods
+from backend.pypsa.chain import paths, periods, water_values
 
+from . import definition as chain_definition
 from . import figures, mt_update, pathway, runner, stages
 
 
@@ -212,15 +213,58 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
         for d in follow if d["percent"] is not None and d["percent"] > settings.plan_warn_pct
     ]
     options = bundle.get("options") or {}
+    values = _water(mt_bundle)
+    if values:
+        link = next((x for x in chain_definition.plan_links(chain["definition"]) if x["quantity"] == paths.STORAGE), None)
+        used = (options.get("chainSettings") or {}).get("method") or paths.Settings.method
+        values["method"] = None if link is None else link.get("method") or used
     stage = ((mt_bundle or {}).get("options") or {}).get(stages.OPTION_KEY) or {}
     return {
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
         "currency": options.get("currencySymbol") or "", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
         "gapPercent": gap, "plans": follow, "lt": sized, "periods": years, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn,
-        "updates": (bundle.get("result") or {}).get(mt_update.UPDATES_KEY), "warnings": warnings, "canRerun": mt is not None,
+        "updates": (bundle.get("result") or {}).get(mt_update.UPDATES_KEY), "water": values, "warnings": warnings, "canRerun": mt is not None,
         "thresholds": {"gapWarnPct": settings.gap_warn_pct, "planWarnPct": settings.plan_warn_pct},
     }
+
+
+def water(run: str, *, points: bool = False, storage: str | None = None) -> dict[str, Any]:
+    """The values of water of an MT run that solved inflow scenarios, or of the MT run of an ST run.
+
+    Args:
+        run: name of the run.
+        points: every point in time instead of the mean over them.
+        storage: only this one.
+    """
+    bundle = run_store.get_run_analytics(run)
+    if bundle is None:
+        raise HTTPException(status_code=404, detail=f"No run named {run!r}.")
+    chain = (bundle.get("options") or {}).get(runner.OPTION_KEY)
+    if isinstance(chain, dict) and chain.get("definition"):
+        name = mt_run(chain)
+        bundle = run_store.get_run_analytics(name) if name else None
+        if name is None or bundle is None:
+            raise HTTPException(status_code=404, detail="The MT run of this chain is no longer in History.")
+        run = name
+    found = _water(bundle, points=points)
+    if found is None:
+        raise HTTPException(status_code=400, detail=f"Run {run!r} solved no inflow scenarios. Switch the chain setting inflowScenarios on and run MT.")
+    if storage is not None:
+        found["storages"] = [s for s in found["storages"] if s["name"] == storage]
+        if not found["storages"]:
+            raise HTTPException(status_code=404, detail=f"Run {run!r} has no value of water for {storage!r}.")
+    return {"run": run, "currency": (bundle.get("options") or {}).get("currencySymbol") or "", **found}
+
+
+def _water(mt_bundle: dict[str, Any] | None, *, points: bool = False) -> dict[str, Any] | None:
+    """``{scenarios, storages}`` of an MT run; ``None`` when it solved no inflow scenarios. A scenario with the inflow of the model has the figures of the run."""
+    result = (mt_bundle or {}).get("result") or {}
+    found = (result.get(stages.PAYLOAD_KEY) or {}).get("water")
+    if not found:
+        return None
+    scenarios = [s if "cost" in s else {**s, **figures.of_result(result)} for s in found["scenarios"]]
+    return {"scenarios": scenarios, "storages": found["storages"] if points else [water_values.means(s) for s in found["storages"]]}
 
 
 def _missed(adequacy: dict[str, Any] | None) -> list[str]:

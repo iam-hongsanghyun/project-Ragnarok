@@ -24,7 +24,7 @@ import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
-  placeMaintenance, planLinks, setMaintenance, setPartialOutages, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
+  placeMaintenance, planLinks, setInflowScenarios, setMaintenance, setPartialOutages, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
   type AdequacyFigures, type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type PlanUpdate, type SettingValue,
 } from 'features/run/chain/api';
 import type { QueueJob } from 'lib/types';
@@ -35,6 +35,7 @@ import { NumberField, TextField } from './fields';
 import { Maintenance, OutageTable } from './Maintenance';
 import { PartialOutages } from './PartialOutages';
 import { NetworkResult, PasaRegionsPanel, usedNetworkSpecs } from './PasaRegions';
+import { InflowScenariosPanel, MadeWaterResult, WaterResult } from './WaterValues';
 import './chain.css';
 
 const KIND_LABELS: Record<PathKind, string> = { yearly_limits: 'Yearly limit', storage_level: 'Storage level' };
@@ -241,6 +242,7 @@ function MtPlan({ specs, stated, jobs, busy, onSetting, onBuild, onApply }: {
               </tbody>
             </table>
           ) : <p className="chain-note">This run found no limit or long storage to plan.</p>}
+          {made.hasWaterValues && <MadeWaterResult run={made.run} />}
           {made.leftOut.length > 0 && (
             <details className="chain-note"><summary>{made.leftOut.length} without a plan</summary><ul>{made.leftOut.map((t) => <li key={t}>{t}</li>)}</ul></details>
           )}
@@ -399,7 +401,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
         <p className="chain-note" role="status">
           It can run.{!!preview.periods?.length && (preview.definition?.stages.some((s) => s.kind === 'invest')
             ? ` LT solves ${preview.periods.length} investment period(s) together (${preview.periods.map((p) => p.period).join(', ')}); the other stages run once for each.`
-            : ` The stages run once for each of ${preview.periods.length} investment period(s) (${preview.periods.map((p) => p.period).join(', ')}). Without LT, limits over all periods are divided by years.`)} MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}. ST: {preview.st.window === 'month'
+            : ` The stages run once for each of ${preview.periods.length} investment period(s) (${preview.periods.map((p) => p.period).join(', ')}). Without LT, limits over all periods are divided by years.`)} MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}{!!preview.mt.inflowScenarios && `, mean of ${preview.mt.inflowScenarios} inflow scenario(s)`}. ST: {preview.st.window === 'month'
             ? `one window per month, ${preview.st.lookaheadDays ?? 0} days look-ahead`
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
@@ -736,6 +738,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
               </tbody>
             </table>
           )}
+          {seen.water && <WaterResult run={seen.run} water={seen.water} currency={seen.currency} />}
           {seen.adequacy && <Adequacy adequacy={seen.adequacy} currency={seen.currency} />}
           {seen.lt && <Capacities lt={seen.lt} periods={seen.periods ?? null} toTarget={!!seen.adequacy} currency={seen.currency} busy={busy} onApply={() => onCapacities(seen.run)} />}
           {seen.maintenance && (
@@ -908,6 +911,10 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
             <PasaRegionsPanel version={info} values={stated} busy={busy} sync={onSessionSync}
               settings={<SettingsTable specs={usedNetworkSpecs(info.settings, setting)} stated={stated} onChange={setSetting} />} />
+
+            <InflowScenariosPanel version={info} on={setting('inflowScenarios') === 'on'} busy={busy}
+              settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'water')} stated={stated} onChange={setSetting} />}
+              onSave={(body) => change(() => setInflowScenarios(body).then(() => ({})))} />
 
             <PartialOutages version={info} busy={busy} onSave={(rows) => change(() => setPartialOutages(rows).then(() => ({})))} />
 

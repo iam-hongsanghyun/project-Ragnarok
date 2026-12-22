@@ -74,7 +74,7 @@ is a PyPSA attribute in PyPSA's units (MW, MWh, currency/MWh, t/MWh).
 | `<list>` (`buses`, `carriers`, `generators`, `loads`, `lines`, `links`, `transformers`, `stores`, `storage_units`, …) | static | One row per component: `{"name": "gas", "bus": "zone", "p_nom": 100, …}` |
 | `<list>-<attr>` (`generators-p_max_pu`, `loads-p_set`, …) | series | One row per snapshot: `{"snapshot": …, "<component name>": value, …}` |
 | `<list>-<attr>-pw` | static | Piecewise curve breakpoints ([backend.md](./backend.md) §5.7) |
-| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax`, `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | series | One row per snapshot |
+| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax`, `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability`, `RAGNAROK_InflowSeries` | series | One row per snapshot |
 | any other `RAGNAROK_*` | static | Module or app configuration (below) |
 
 A column that only some rows carry is still a column. A missing attribute takes
@@ -96,6 +96,8 @@ PyPSA's default.
 | `RAGNAROK_AuctionLimits` | Auction: limits between zones. `from_zone`, `to_zone`, `capacity`, `capacity_back` (MW, blank = the same) |
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | Day-ahead forecast: MW per load, share of capacity per generator. Used by `dayAheadConfig` |
+| `RAGNAROK_InflowScenarios` | Inflows MT is solved for (chain setting `inflowScenarios`): `name` (without `:`), `probability` (a weight, blank in every row = equal), `source` (`model`, `year`, `series`), `year`, `factor` (blank = 1) |
+| `RAGNAROK_InflowSeries` | Inflow of the scenarios with source `series`: one column `<scenario>:<asset>` per storage unit (MW) or inflow generator of a dam (1000 m3/h) |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_FlexDemand`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax` | Flexible demand resources, one row each, and their power limits by hour in MW ([flexible-demand.md](./flexible-demand.md)) |
 | `RAGNAROK_Pollutants` | SOx, NOx, dust ...: `name`, `year` (holds from this year on, blank = always), `price` (currency/t), `limit` (t per year, all generators) |
@@ -321,7 +323,7 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `period` | Optional: the investment period (year) the plan belongs to; a name may have one plan per period. *Run chain* over a pathway gives each period its own plans. Blank: for a run of one year only |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
-(`method`, `band`, `priceFloor`, `priceCapShare`; for making the plans again during the run `mtUpdate`, `mtUpdateWindows`, `mtUpdatePct`, `mtUpdateOutPct`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outagePick`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for building to a reliability target `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`, `creditSteps`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; whether PASA keeps the operating reserve free `pasaReserve`; its transmission limits `pasaNetwork`, `pasaRegionColumn`, `pasaRegions`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
+(`method`, `band`, `priceFloor`, `priceCapShare`; for making the plans again during the run `mtUpdate`, `mtUpdateWindows`, `mtUpdatePct`, `mtUpdateOutPct`; for an MT run `stepHours`, `commitment`, `minStorageHours`, `inflowScenarios`, `cascadePlans`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outagePick`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for building to a reliability target `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`, `creditSteps`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; whether PASA keeps the operating reserve free `pasaReserve`; its transmission limits `pasaNetwork`, `pasaRegionColumn`, `pasaRegions`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
 used in `options.chainSettings`. `carryLimits` and `carryStorage` (`off` / `on`) say what one investment period of a chain hands to the next. MCP:
 `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
 

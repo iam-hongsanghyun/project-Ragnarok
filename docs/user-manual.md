@@ -666,6 +666,14 @@ regions you state, with the weakest ties between them. *Show regions* lists the 
 number of regions is: one more doubles it. The results then give the unserved load of each region, the regions that are short together with the assets that limit their imports, and
 the LOLE without the limits. Voltage angles are left out, so the shortfall is a lower estimate. The placement of maintenance does not use the regions.
 
+*Water values from inflow scenarios*, on the same tab, is off to start with. Without it MT knows one inflow, and its value of stored water knows no dry year. Add rows for the inflows you
+want: the inflow of the model times a factor, another year of the inflow in the model (*Add one per year in the model*), or a series of your own (*Start the series of ...* writes
+the inflow of the model into the sheet `RAGNAROK_InflowSeries`, where you change it). Probabilities are weights; leave all of them blank for equal ones. The table shows how much water
+each scenario has. Switch the setting on, and MT is solved once more for each scenario that differs from the model; ST gets the mean value of water. To let that value alone guide ST,
+set the method of the storage plans to *price*; *target* and *hard* also hold ST near the mean level. The results show the value of water in each scenario, the mean and the standard
+deviation, and *Over time* draws them. Each scenario knows its own future, so the value of keeping water back is usually too low. *Plans for the reservoirs of a hydro cascade* gives
+dams a plan too, in 1000 m3.
+
 *Results of Run chain*, below it, compares the two runs. Choose an ST run; runs on the same MT plans name the same MT run.
 The first table sets MT beside ST: cost with load shedding, load shed, emissions and average price. The second shows, for
 every plan, where ST ended and how far it was above and below the plan, with the dates. A warning appears when ST sheds load

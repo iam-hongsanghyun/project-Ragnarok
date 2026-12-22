@@ -53,7 +53,7 @@ WINDOW_SPECS = (
 #: setting of the ST stage -> field of ``rollingConfig``
 ROLLING_FIELDS = {s.key: s.field for s in WINDOW_SPECS}
 #: Groups of chain settings that a stage may state for itself.
-GROUPS = {"invest": ("lt",), "adequacy": ("pasa", "network", "loop"), "dispatch": ("mt",), "rolling": ("outages",)}
+GROUPS = {"invest": ("lt",), "adequacy": ("pasa", "network", "loop"), "dispatch": ("mt", "water"), "rolling": ("outages",)}
 #: What the screen asks only when another setting of the same stage has this value.
 ONLY_WITH = {
     "windowHours": ("window", "hours"), "overlapHours": ("window", "hours"), "lookaheadDays": ("window", "month"),

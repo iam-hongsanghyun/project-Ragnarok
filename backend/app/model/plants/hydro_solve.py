@@ -92,6 +92,19 @@ def known_arrivals(n: Any, reach: dict[str, Any], snapshots: Any) -> np.ndarray:
     return np.where(inside, 0.0, earlier)
 
 
+def last_releases(n: Any, plan: dict[str, Any], start: int) -> dict[str, float]:
+    """Water still in each river at snapshot ``start``, as the mean release over its travel time before that (thousand m3/h, by river link).
+
+    A run that starts there has it as its ``release before the start``. The amount is exact; within the travel time it arrives evenly.
+    """
+    out = {}
+    for reach in plan["reaches"]:
+        released = known_arrivals(n, reach, n.snapshots[start:])
+        _, inside = _source(n, n.snapshots[start:], _delay(n, reach["link"]))
+        out[reach["link"]] = float(released[~inside].mean()) if (~inside).any() else reach["before"]
+    return out
+
+
 def apply_constraints(n: Any, plan: dict[str, Any], snapshots: Any, notes: list[str]) -> None:
     """Add the known arrivals and the end levels to ``n.model`` (called inside ``extra_functionality``, once per window).
 

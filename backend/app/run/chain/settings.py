@@ -31,7 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "network": regions of PASA; "loop": LT builds until PASA measures the target; "periods": what an investment period hands to the next
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "network": regions of PASA; "loop": LT builds until PASA measures the target; "periods": what an investment period hands to the next; "water": the value of water MT gives to ST
     whole: bool = False  # only whole numbers
     text: bool = False  # any text
 
@@ -80,6 +80,17 @@ SPECS: tuple[Spec, ...] = (
     Spec("minStorageHours", "min_storage_hours", "h at full power", "Smallest storage that gets a level plan",
          "Storage that empties faster is left to the look-ahead of the rolling run. Storage units with natural inflow always get a "
          "plan.", group="mt"),
+    Spec("inflowScenarios", "inflow_scenarios", "", "Water values from several inflow scenarios",
+         "off: MT is solved once, with the inflow of the model. on: MT is solved for each inflow scenario of the project (sheet RAGNAROK_InflowScenarios), and ST "
+         "gets the mean of their plans by probability: the value of stored water, the levels, and the use and price of limits. To let the mean value of water alone "
+         "guide storage, set the method of storage plans to price; target and hard also hold ST near the mean level. Each scenario knows its own future, "
+         "so the value of keeping water back is usually too low.",
+         "One more MT solve for each scenario that differs from the inflow of the model, and again at each update with mtUpdate.",
+         choices=("off", "on"), group="water"),
+    Spec("cascadePlans", "cascade_plans", "", "Plans for the reservoirs of a hydro cascade",
+         "off: MT makes no plan for a reservoir that counts water; its end volume on the hydro cascade is what holds it. on: it gets a level in 1000 m3 and a value "
+         "per 1000 m3, which holds what the water earns at every dam below.",
+         choices=("off", "on"), group="water"),
     Spec("ltStepHours", "lt_step_hours", "h", "Time step of the LT run",
          "Capacities are chosen on blocks of this length, each with the mean of its hours. Peaks shorter than a block are not seen, so a "
          "longer step builds less.", low=0.25, group="lt"),

@@ -79,19 +79,23 @@ def use_path_rows(
     return _rows(LIMIT, name, unit, start, ends[inside], (0.0, price), values, np.full(len(values), float(price)))
 
 
-def storage_path_rows(n: Any, name: str, *, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None) -> list[dict[str, Any]]:
+def storage_path_rows(
+    n: Any, name: str, *, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None, unit: str = "MWh",
+) -> list[dict[str, Any]]:
     """The level of one storage unit or store and the value of a stored MWh (water value).
+
+    ``unit``: what the storage counts in; the value is per this unit.
 
     The value at an instant is the dual of the energy balance of the snapshot that FOLLOWS: what the energy is worth
     to the rest of the run (positive = the cost one more stored MWh saves). At the end of the run it is 0, or for a
     cyclic storage the value at the start. Needs a solve with ``assign_all_duals=True``.
     """
-    unit = name in n.storage_units.index
-    static, dynamic = (n.storage_units, n.storage_units_t) if unit else (n.stores, n.stores_t)
-    level = np.maximum((dynamic.state_of_charge if unit else dynamic.e)[name].to_numpy(dtype=float), 0.0)
+    is_unit = name in n.storage_units.index
+    static, dynamic = (n.storage_units, n.storage_units_t) if is_unit else (n.stores, n.stores_t)
+    level = np.maximum((dynamic.state_of_charge if is_unit else dynamic.e)[name].to_numpy(dtype=float), 0.0)
     dual = np.maximum(dynamic.mu_energy_balance[name].to_numpy(dtype=float), 0.0)
-    cyclic = bool(static.at[name, "cyclic_state_of_charge" if unit else "e_cyclic"])
+    cyclic = bool(static.at[name, "cyclic_state_of_charge" if is_unit else "e_cyclic"])
     worth = np.append(dual[1:], dual[0] if cyclic else 0.0)
-    initial = level[-1] if cyclic else float(static.at[name, "state_of_charge_initial" if unit else "e_initial"])
+    initial = level[-1] if cyclic else float(static.at[name, "state_of_charge_initial" if is_unit else "e_initial"])
     start, ends, _ = _bounds(n, start, end)
-    return _rows(STORAGE, name, "MWh", start, ends, (initial, dual[0]), level, worth)
+    return _rows(STORAGE, name, unit, start, ends, (initial, dual[0]), level, worth)

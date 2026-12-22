@@ -38,9 +38,9 @@ def _guard(ctx: mh.RunContext) -> None:
         )
 
 
-def _storage_deviation(net: Any, rows: int, *, plan: paths.Path, component: str, ends: pd.DatetimeIndex) -> dict[str, Any]:
+def _storage_deviation(net: Any, rows: int, *, plan: paths.Path, component: str, unit: str, ends: pd.DatetimeIndex) -> dict[str, Any]:
     level = net.storage_units_t.state_of_charge if component == "StorageUnit" else net.stores_t.e
-    return paths.deviation(plan, pd.Series(level[plan.name].to_numpy()[:rows], index=ends[:rows]), "MWh")
+    return paths.deviation(plan, pd.Series(level[plan.name].to_numpy()[:rows], index=ends[:rows]), unit)
 
 
 def _how(plan: paths.Path) -> str:
@@ -65,7 +65,7 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         component, eta = paths.storage_component(n, plan)
         paths.check_covers(plan, ends[-1])
         storages.append((plan, component, math.inf if voll is None else settings.price_cap_share * eta * voll))
-        ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_storage_deviation, plan=plan, component=component, ends=ends))
+        ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_storage_deviation, plan=plan, component=component, unit=paths.storage_unit(n, plan.name), ends=ends))
     ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(_how(p) for p in plans) + ".")
     for plan, _, _ in storages:
         ctx.state.setdefault(paths.STATE_PLANS, {})[plan.kind, plan.name] = plan

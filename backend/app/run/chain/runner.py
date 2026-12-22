@@ -49,6 +49,7 @@ from . import (
     adequacy_loop,
     capacities,
     figures,
+    inflow_scenarios,
     maintenance,
     mt_update,
     outages,
@@ -97,6 +98,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         ranking.check(chain_settings.to_settings(settings))
         if settings["adequacyLoop"] == "on" or (settings["outages"] == "samples" and settings["outagePick"] != ranking.FIRST):
             pasa_network.check(model, chain_settings.to_settings(settings))
+    if settings["inflowScenarios"] == "on":
+        inflow_scenarios.check(model, options)
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
         names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic)
@@ -126,7 +129,7 @@ def st_only(
             stated["loleSamples"] = own["loleSamples"]
     after = {**before, **stated}
     ranks = {"loleSamples"} if after["outagePick"] != ranking.FIRST else set()  # PASA ranks for ST again; nothing before ST depends on it
-    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "network", "mt", "loop", "periods") and k not in ranks]
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "network", "mt", "water", "loop", "periods") and k not in ranks]
     if wrong:
         raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
     changed = [k for k in ("defaultOutageRate", "defaultRepairHours") if after["outages"] != "off" and after[k] != before[k]]
@@ -424,6 +427,8 @@ def _st(
             about += "; outages: average loss" if settings.outages == "average" else f"; outages: {settings.outage_samples:g} sample(s), seed {settings.outage_seed:g}"
             if settings.outages == "samples" and settings.outage_pick != ranking.FIRST:
                 about += f", chosen by PASA's ranking ({settings.outage_pick})"
+        if settings.inflow_scenarios == "on":
+            about += f"; mean of {len(inflow_scenarios.read(model))} inflow scenario(s)"
         if settings.mt_update != "off":
             when = [f"every {settings.mt_update_windows:g} window(s)"] if settings.mt_update != "deviation" else []
             if settings.mt_update != "every":
