@@ -1,4 +1,4 @@
-import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
 import { STORAGE_ERROR_EVENT, useFrontendPlugins } from 'features/core/extensions/frontendPlugins';
@@ -16,7 +16,7 @@ import {
   putStaticModel,
   seriesSheetCounts,
 } from 'features/core/session/api/session';
-import type { CostBasisMigration, SessionSheetMeta } from 'features/core/session/api/session';
+import type { CostBasisMigration } from 'features/core/session/api/session';
 import { clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
 import { useModelLoad } from 'features/core/session/useModelLoad';
 import { useOutsideChanges } from 'features/core/session/useOutsideChanges';
@@ -37,7 +37,7 @@ import { buildStarterPack } from 'features/model/importers/api/starterPacks';
 import { DataView } from 'features/model/importers/DataView';
 import type { DeriveReport } from 'features/model/master/api';
 import { MasterModelDialog } from 'features/model/master/MasterModelDialog';
-import { sessionSeriesIssues, useModelIssues } from 'features/model/model_check/useModelIssues';
+import { useWorkingModelIssues } from 'features/model/model_check/useWorkingModelIssues';
 import { previewDetach } from 'features/model/plants/api';
 import { CompositeEditModal } from 'features/model/plants/CompositeEditModal';
 import { CompositesView } from 'features/model/plants/CompositesView';
@@ -50,6 +50,7 @@ import { BuildView } from 'features/model/workbook/build/BuildView';
 import { mergeWorkbookFragmentRemote } from 'features/model/workbook/logic/mergeFragment';
 import { countComponentRows, stripSeriesSheets, withSessionSeries } from 'features/model/workbook/logic/sheets';
 import { ModelView } from 'features/model/workbook/ModelView';
+import { useModelFacts } from 'features/model/workbook/useModelFacts';
 import { generatorCarriers, readCustomDslFromModel, sameConstraintSet, unresolvedCarrierConstraints } from 'features/modules/constraints/logic/custom';
 import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
 import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
@@ -99,7 +100,7 @@ import {
   TsSheetName,
   WorkbookModel,
 } from 'lib/types';
-import { getBounds, getBusIndex, numberValue, setCarrierColorOverrides, snapshotMaxFromWorkbook, stringValue } from 'lib/utils/helpers';
+import { snapshotMaxFromWorkbook } from 'lib/utils/helpers';
 import { canonicalizeOutputSeries, canonicalizeTemporalRows, createEmptyWorkbook, normalizeInputDatesToIso, parseWorkbook } from 'lib/workbook/workbook';
 import { DialogProvider, useDialog } from 'shared/components/Dialog';
 import { ViewPaneHeader } from 'shared/components/primitives';
@@ -162,6 +163,8 @@ function AppInner() {
   const { settingsPendingReload, setSettingsPendingReload } = useOutsideChanges({ scenarios, modelLoad });
   useConfigSheets({ workingModel, runControls, scenarios });
   useSessionRestore({ workingModel, runControls, scenarios, modelLoad, setStatus });
+  const { bounds, busIndex, carbonCheck, merchantOwners, modelCarriers, modelBuses } = useModelFacts({ workingModel, runControls });
+  const { modelIssues } = useWorkingModelIssues({ workingModel });
 
   /** A composite the Build map asked to open in the Composites tab. */
   const [compositeFocus, setCompositeFocus] = useState<string | null>(null);
@@ -218,22 +221,6 @@ function AppInner() {
     window.addEventListener(STORAGE_ERROR_EVENT, onStorageError);
     return () => window.removeEventListener(STORAGE_ERROR_EVENT, onStorageError);
   }, [showToast]);
-  const staticModelIssues = useModelIssues(model);
-  // The browser model carries no time-series, so the series checks run against the
-  // session's sheet meta (columns, row counts) - refreshed whenever the set of
-  // series sheets / their row counts changes.
-  const [sessionSheetMeta, setSessionSheetMeta] = useState<SessionSheetMeta[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    void getSessionMeta()
-      .then((meta) => { if (!cancelled) setSessionSheetMeta(meta.sheets ?? []); })
-      .catch(() => { if (!cancelled) setSessionSheetMeta([]); });
-    return () => { cancelled = true; };
-  }, [sessionSeriesCounts]);
-  const modelIssues = useMemo(
-    () => [...staticModelIssues, ...sessionSeriesIssues(model, sessionSheetMeta)],
-    [staticModelIssues, model, sessionSheetMeta],
-  );
 
   // Forge → network clustering. Sync the working model to the session (same as a
   // run — the browser holds only static sheets, the backend keeps the series),
@@ -563,66 +550,9 @@ function AppInner() {
   // Import Project. This avoids surprising the user with someone else's data
   // and keeps assumptions out of the empty starting state.
 
-  useEffect(() => {
-    setCarrierColorOverrides(model.carriers ?? []);
-  }, [model.carriers]);
-
   // Run history lives entirely on the backend (the single source of truth) —
   // see `refreshBackendRuns` / `backendRuns` below. There is no browser-side
   // history store anymore.
-
-  const bounds = useMemo(() => getBounds(model), [model.buses]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const busIndex = useMemo(() => getBusIndex(model), [model.buses]);  // eslint-disable-line react-hooks/exhaustive-deps
-  // Carbon-readiness of the current model: how many generators use an emitting
-  // carrier (co2_emissions > 0). Drives the "Apply to model" pre-check — a
-  // carbon price has no effect without emitting generators.
-  const carbonCheck = useMemo(() => {
-    const carriers = model.carriers ?? [];
-    const co2 = new Map<string, number>();
-    let hasCo2Column = false;
-    for (const c of carriers) {
-      if ('co2_emissions' in c) hasCo2Column = true;
-      const name = stringValue(c.name).trim();
-      if (name) co2.set(name, numberValue(c.co2_emissions));
-    }
-    const generators = model.generators ?? [];
-    let emittingGenerators = 0;
-    for (const g of generators) {
-      const carrier = stringValue(g.carrier).trim();
-      if (carrier && (co2.get(carrier) ?? 0) > 0) emittingGenerators += 1;
-    }
-    return { emittingGenerators, hasCo2Column, totalGenerators: generators.length };
-  }, [model.carriers, model.generators]);
-  // Distinct values of the chosen owner column across generators + storage —
-  // drives the merchant (price-taker) owner picker. The column is user-chosen
-  // (e.g. `owner`, `Company`) and authored in the Model grid.
-  const merchantOwners = useMemo(() => {
-    const col = (ownerColumn || 'owner').trim() || 'owner';
-    const seen: string[] = [];
-    for (const row of [...(model.generators ?? []), ...(model.storage_units ?? [])]) {
-      const owner = stringValue(row[col]).trim();
-      if (owner && !seen.includes(owner)) seen.push(owner);
-    }
-    return seen;
-  }, [model.generators, model.storage_units, ownerColumn]);
-  // Distinct carrier names — drives the asset-swap (DW2) carrier pickers.
-  const modelCarriers = useMemo(() => {
-    const seen: string[] = [];
-    for (const row of model.carriers ?? []) {
-      const c = stringValue(row.name).trim();
-      if (c && !seen.includes(c)) seen.push(c);
-    }
-    return seen;
-  }, [model.carriers]);
-  // Distinct bus names — drives the ESS (DW3) siting picker.
-  const modelBuses = useMemo(() => {
-    const seen: string[] = [];
-    for (const row of model.buses ?? []) {
-      const b = stringValue(row.name).trim();
-      if (b && !seen.includes(b)) seen.push(b);
-    }
-    return seen;
-  }, [model.buses]);
 
   const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

@@ -133,6 +133,8 @@ hooks it needs, and passes the values to the views as props.
 | `features/core/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
 | `features/run/scenarios/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
 | `features/core/session/useSessionRestore` | Restores the last session when the app starts and saves the run controls as they change. |
+| `features/model/workbook/useModelFacts` | What the screens read off the working model: map geometry and the values their pickers offer. |
+| `features/model/model_check/useWorkingModelIssues` | The issues of the working model: its static sheets here, its series from the sheet list of the session. |
 
 ### 2.1 State Overview
 
