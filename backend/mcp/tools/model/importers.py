@@ -104,6 +104,16 @@ async def import_demand_db(
     }
 
 
+def _found(resp: dict[str, Any], **more: Any) -> dict[str, Any]:
+    """What a fetch brought, without writing it: its summary and the rows of each sheet."""
+    fragment = resp.get("fragment") or {}
+    counts = {name: len(rows) for name, rows in (fragment.get("sheets") or {}).items() if isinstance(rows, list)}
+    if fragment.get("snapshots"):
+        counts["snapshots"] = len(fragment["snapshots"])
+    kept = {k: resp[k] for k in ("source_id", "iso3", "year", "country_iso", "label", "dataset_ids", "preview") if k in resp}
+    return {"status": "fetched", "written": False, **more, **kept, "rowsPerSheet": counts}
+
+
 def _fragment_sheets(resp: dict[str, Any]) -> dict[str, Any]:
     """A build/transform response's sheets, INCLUDING its snapshot axis.
 
@@ -222,15 +232,18 @@ async def attach_hydro_inflow(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
-    description="Import one source's datasets for a country and merge them into the working model. country_iso like 'KR'; dataset_ids from list_importers. Applied to the session on confirm.",
+    description="Import one source's datasets for a country and merge them into the working model. country_iso is ISO-3, like 'KOR' (list_import_countries); dataset_ids from list_importers, the datasets they depend on are fetched with them. filters = {filter id: value} with the filter ids and choices list_importers gives for the dataset; a filter that is left out has its default. A dataset that lists requires_secrets needs that API key on the backend (list_import_secrets). preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything (the screen's Fetch before Add to workbook). Applied to the session on confirm.",
 )
 async def import_dataset(
     country_iso: str,
     dataset_ids: list[str],
     filters: dict[str, Any] | None = None,
     confirm: bool = False,
+    preview_only: bool = False,
 ) -> Any:
     client = get_client()
+    if preview_only:
+        return _found(await client.import_dataset(country_iso, dataset_ids, filters))
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(
             f"Import {dataset_ids} for {country_iso} (fetches live data).",
@@ -257,21 +270,25 @@ async def import_dataset(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=True
     ),
-    description="One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM network, power plants, demand) and load it as the working model. iso3 like 'KOR'. Replaces the current model.",
+    description="One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM network, power plants, demand) and load it as the working model. iso3 like 'KOR'. replace=true (default) replaces the current model; replace=false adds to it like the screen's Add to workbook. preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything.",
 )
-async def one_click_model(iso3: str, confirm: bool = False) -> Any:
+async def one_click_model(iso3: str, confirm: bool = False, replace: bool = True, preview_only: bool = False) -> Any:
     client = get_client()
+    if preview_only:
+        return _found(await client.one_click_model(iso3))
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(
-            f"Build & load a one-click model for {iso3.upper()} (replaces the working model, fetches live data).",
-            {"iso3": iso3},
+            f"Build & load a one-click model for {iso3.upper()} ({'replaces' if replace else 'adds to'} the working model, fetches live data).",
+            {"iso3": iso3, "replace": replace},
         )
     resp = await client.one_click_model(iso3)
-    await client.save_model(
-        resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} one-click model")
-    )  # fresh model → replace
+    if replace:
+        await client.save_model(resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} one-click model"))
+    else:
+        await client.apply_fragment(resp["fragment"])
     return {
         "status": "applied",
+        "mode": "replace" if replace else "merge",
         "iso3": resp.get("iso3"),
         "label": resp.get("label"),
         "dataset_ids": resp.get("dataset_ids"),
@@ -283,21 +300,25 @@ async def one_click_model(iso3: str, confirm: bool = False) -> Any:
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=True
     ),
-    description="Assemble a runnable workbook for a country + year from its starter-pack recipe and load it. iso3 like 'KOR', year like '2030'. Replaces the current model.",
+    description="Assemble a runnable workbook for a country + year from its starter-pack recipe and load it. iso3 like 'KOR', year like '2030'. replace=true (default) replaces the current model; replace=false adds to it like the screen's Add to workbook. preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything.",
 )
-async def build_starter_pack(iso3: str, year: str, confirm: bool = False) -> Any:
+async def build_starter_pack(iso3: str, year: str, confirm: bool = False, replace: bool = True, preview_only: bool = False) -> Any:
     client = get_client()
+    if preview_only:
+        return _found(await client.build_starter_pack(iso3, year))
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(
-            f"Build & load the {iso3.upper()}/{year} starter pack (replaces the working model, fetches live data).",
-            {"iso3": iso3, "year": year},
+            f"Build & load the {iso3.upper()}/{year} starter pack ({'replaces' if replace else 'adds to'} the working model, fetches live data).",
+            {"iso3": iso3, "year": year, "replace": replace},
         )
     resp = await client.build_starter_pack(iso3, year)
-    await client.save_model(
-        resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} {year} starter pack")
-    )
+    if replace:
+        await client.save_model(resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} {year} starter pack"))
+    else:
+        await client.apply_fragment(resp["fragment"])
     return {
         "status": "applied",
+        "mode": "replace" if replace else "merge",
         "iso3": resp.get("iso3"),
         "year": resp.get("year"),
         "label": resp.get("label"),
@@ -347,7 +368,7 @@ async def pypsa_earth_configure(directory: str, confirm: bool = False) -> Any:
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True),
-    description="Start a PyPSA-Earth build for a country (country_iso like 'KR'): runs the snakemake workflow in the background (can take hours, downloads data). Returns a job id — poll pypsa_earth_build_status, then pypsa_earth_apply. Re-call with confirm=true to start.",
+    description="Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'KOR'): runs the snakemake workflow in the background (can take hours, downloads data). Returns a job id — poll pypsa_earth_build_status, then pypsa_earth_apply. Re-call with confirm=true to start.",
 )
 async def pypsa_earth_build(
     country_iso: str,

@@ -186,9 +186,12 @@ class FakeClient:
         self.calls.append(("export_model_file", fmt, result, scenario, options))
         return b"\x89model-bytes", None
 
+    async def get_run_settings(self) -> dict:
+        return {"settings": [{"setting": "discountRate", "value": 0.06, "default": 0.05}]}
+
     async def import_network_file(self, fmt, data, filename) -> dict:
         self.calls.append(("import_network_file", fmt, filename, len(data)))
-        return {"buses": [{"name": "b1"}], "generators": [{"name": "g1"}]}
+        return {"model": {"buses": [{"name": "b1"}], "generators": [{"name": "g1"}]}, "runName": None}
 
     async def import_project_file(self, data, filename, *, persist) -> dict:
         self.calls.append(("import_project_file", filename, persist))
@@ -623,7 +626,7 @@ def test_export_model_formats(monkeypatch, tmp_path) -> None:
     # the tool must always send a scenario carrying one.
     call = next(c for c in fake.calls if c[0] == "export_model_file")
     assert call[1] == "netcdf"
-    assert call[3] == {}, "no scenario override → client fills the default"
+    assert call[3] == {"discountRate": 0.06}, "no rate given → the project's"
     out2 = asyncio.run(
         project_file_tools.export_model(format="hdf5", dest=str(tmp_path / "n.h5"), discount_rate=0.07, carbon_price=50)
     )

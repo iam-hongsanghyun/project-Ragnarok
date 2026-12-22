@@ -318,7 +318,7 @@ The server has 270 tools in 17 areas (mode: R read-only, W+confirm preview then 
 | `get_series_window` | R | A windowed, downsampled slice of an INPUT time-series sheet in the working session (e.g. one asset's year of a demand or p_max_pu sheet) |
 | `get_sheet_page` | R | Return one page of a sheet's rows (static or time-series) |
 | `get_sheet_stats` | R | Per-column statistics for an input sheet (count, nulls, min/max/mean/median/std/quartiles/histogram |
-| `get_world_state` | R | What is loaded right now in the working session: buses, carriers, snapshot window, sheet list and sizes |
+| `get_world_state` | R | What is loaded right now in the working session: file name, component counts, snapshot window, sheet list with columns and sizes, and costB… |
 | `list_components` | R | List every PyPSA component type Ragnarok supports (Bus, Generator, Line, Link, Transformer, StorageUnit, Store, Carrier, GlobalConstraint,… |
 | `list_standard_types` | R | The standard line and transformer types a model may name in the `type` column of its lines and transformers sheets: name, r, x and c per km… |
 | `network_analysis` | R | Grid-analysis outputs of the topology (no solve): include any of subnetworks (slack bus/generator), ptdf, bodf, cycles, adjacency, incidence |
@@ -349,15 +349,15 @@ Recipes:
 | `list_import_secrets` | R | Names of the API keys the backend holds for importers (stored on the server or set in its environment) |
 | `list_importers` | R | List the data-import sources Ragnarok knows, with their per-country datasets and filters |
 | `list_starter_packs` | R | Country starter-pack recipes (country → years) that build_starter_pack can assemble |
-| `merge_fragment` | W+confirm | Merge a WorkbookFragment (from import_dataset, siting_scan or PyPSA-Earth) into the working model with the GUI's 'Add to workbook' rules: r… |
+| `merge_fragment` | W+confirm | Merge a WorkbookFragment (from siting_scan with include_fragment, or one you wrote: {sheets: {sheet: rows}, snapshots: [labels]}) into the… |
 | `one_click_model` | W+confirm | One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM ne… |
 | `pypsa_earth_apply` | W+confirm | Load a finished PyPSA-Earth build into Ragnarok |
-| `pypsa_earth_build` | W+confirm | Start a PyPSA-Earth build for a country (country_iso like 'KR'): runs the snakemake workflow in the background (can take hours, downloads d… |
+| `pypsa_earth_build` | W+confirm | Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'KOR'): runs the snakemake workflow in the background (can take hours,… |
 | `pypsa_earth_build_status` | R | Status of one PyPSA-Earth build job (queued / running / done / error / stopped, phase, detail) |
 | `pypsa_earth_configure` | W+confirm | Point Ragnarok at a pypsa-earth checkout on the server (must contain a Snakefile) |
 | `pypsa_earth_status` | R | PyPSA-Earth: whether the workflow is set up on the server (and where), suggested checkout dirs, and every build job this backend knows about |
 | `pypsa_earth_stop` | W+confirm | Stop a running PyPSA-Earth build |
-| `set_import_secret` | W+confirm | Store an importer API key on the backend (e.g. name='entsoe_token') |
+| `set_import_secret` | W+confirm | Store an importer API key on the backend (name = entsoe_key, eia_key, ember_key, or another name a dataset lists under requires_secrets in… |
 | `source_health` | R | Which upstream data sources are reachable right now |
 
 Recipes:
@@ -387,7 +387,7 @@ Recipes:
 | `import_network` | W+confirm | Import a PyPSA-native netCDF (.nc) or HDF5 (.h5) file from disk INTO the working model (format inferred from the extension) |
 | `import_project` | W+confirm | Import a Ragnarok project from disk: a project file .db (model + every app setting |
 | `import_pypsa_native` | W+confirm | Import a PyPSA-native or grid-model file INTO the working model through PyPSA's own importers |
-| `import_result` | W+confirm | Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, or a bare results .xlsx from anothe… |
+| `import_result` | W+confirm | Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, a solved PyPSA file (.nc, .h5, .hdf… |
 | `list_examples` | R | List the bundled example models (id, label, description) |
 | `load_example` | W+confirm | Load an example model (sample network) as the working model (replaces the current model) |
 | `pypsa_io_capabilities` | R | Which PyPSA-native import/export paths the backend offers, the netCDF export option keys, and the state of the isolated pandapower environm… |
@@ -735,7 +735,7 @@ Recipes:
 | `install_tab_module` | W+confirm | Install a third-party tab-module from a DIRECTORY on this machine  |
 | `install_tab_module_zip` | W+confirm | Install a third-party tab-module from a .zip on disk (the zip form of install_tab_module, which takes a directory) |
 | `list_plugin_files` | R | List the data files uploaded to a backend plugin (referenced by name in its config) |
-| `list_plugins` | R | List installed plugins and their ids/config |
+| `list_plugins` | R | List installed backend plugins (Python, run in the backend) and their ids/config |
 | `list_tab_modules` | R | List third-party tab-modules installed on the server: id, label, activity-bar order, whether the tab is shown, and the package's files |
 | `refresh_plugins` | R | Re-scan the plugins directory (picks up a plugin copied in by hand) and list the loaded backend plugins |
 | `remove_tab_module` | W+confirm | Uninstall a third-party tab-module: deletes its package directory on the server and removes its tab |
@@ -757,7 +757,7 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
-| `clear_session` | W+confirm | Clear the working model in this session (start from an empty network) |
+| `clear_session` | W+confirm | Clear this session: deletes its whole project (the model, every app and run setting, the scenarios, the edit journal), so undo_journal_entr… |
 | `get_app_state` | R | Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings) |
 | `get_data_folder` | R | Working folders: the folder (RAGNAROK_DATA_DIR) of the backend this agent talks to, this agent's session and the folder remembered for it,… |
 | `get_journal` | R | The mutation journal — newest-first entries of every edit made to the session (by you or the user), with actor, kind and a summary. Read it… |

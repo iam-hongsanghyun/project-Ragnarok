@@ -111,7 +111,7 @@ async def export_run(
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
-    description="Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, or a bare results .xlsx from another tool whose analytics are derived from its outputs. The working model is untouched; open the run with get_analytics. Re-call with confirm=true to apply.",
+    description="Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, a solved PyPSA file (.nc, .h5, .hdf5), or a bare results .xlsx / .xls from another tool whose analytics are derived from its outputs. The working model is untouched; open the run with get_analytics. Re-call with confirm=true to apply.",
 )
 async def import_result(path: str, confirm: bool = False) -> Any:
     src = _resolve_in(path)

@@ -15,7 +15,7 @@ from ...server import _BUILD_ANN, _RO, _needs_confirm, _preview, get_client, mcp
 
 @mcp.tool(
     annotations=_RO,
-    description="What is loaded right now in the working session: buses, carriers, snapshot window, sheet list and sizes. Empty {} if nothing is loaded.",
+    description="What is loaded right now in the working session: file name, component counts, snapshot window, sheet list with columns and sizes, and costBasisMigration when an older file's costs were converted on load. Empty {} if nothing is loaded.",
 )
 async def get_world_state() -> Any:
     meta = await get_client().get_meta()
@@ -92,7 +92,7 @@ async def derive_series(
 
 @mcp.tool(
     annotations=_RO,
-    description="List the working-model sessions on this server that hold a project, newest first: id, file name, scenario, saved time, snapshot count, component counts. This agent works in the session named by RAGNAROK_SESSION_ID (default 'bifrost'); the browser shows one session at a time and can switch in Settings -> Sessions (or open ?session=<id>).",
+    description="List the working-model sessions on this server that hold a project, newest first: id, file name, scenario, saved time, snapshot count, component counts. This agent works in the session named by RAGNAROK_SESSION_ID (default 'bifrost'); the browser shows one session at a time and can switch in Settings -> Sessions (or open ?session=<id>). A session is created by the first model saved in it; this agent changes session only by being started with another RAGNAROK_SESSION_ID.",
 )
 async def list_sessions() -> Any:
     out = await get_client().list_sessions()
@@ -146,7 +146,7 @@ async def transform_series(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Clear the working model in this session (start from an empty network). Destructive — wipes the loaded model.",
+    description="Clear this session: deletes its whole project (the model, every app and run setting, the scenarios, the edit journal), so undo_journal_entry cannot bring it back. Stored runs stay. To empty single sheets use clear_sheet.",
 )
 async def clear_session(confirm: bool = False) -> Any:
     client = get_client()

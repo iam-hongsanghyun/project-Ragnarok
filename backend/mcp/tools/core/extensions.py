@@ -20,7 +20,7 @@ from ...server import _MUT, _RO, _needs_confirm, _preview, _resolve_in, get_clie
 
 @mcp.tool(
     annotations=_RO,
-    description="List installed plugins and their ids/config. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
+    description="List installed backend plugins (Python, run in the backend) and their ids/config. Plugins written for the browser live in the user's browser only and cannot be listed or run from here. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
 )
 async def list_plugins() -> Any:
     return await get_client().list_plugins()
