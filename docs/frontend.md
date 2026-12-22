@@ -106,7 +106,7 @@ frontend/Ragnarok_default/src/
     constants/               Schema adapters, config (API_BASE, RUN_WINDOW, RUN_POLLING), sheets.
     workbook/                Workbook, CSV-folder and project parse / save.
   shared/
-    map/                     MapPane, FitToBounds, MapLegend, NoZoomAnimation.
+    map/                     FitToBounds, MapLegend, NoZoomAnimation.
     components/Toast.tsx     Toast notification context + hook.
     hooks/                   Shared React hooks.
   config/                    Frontend-only JSON (app_config.json, currencies.json).

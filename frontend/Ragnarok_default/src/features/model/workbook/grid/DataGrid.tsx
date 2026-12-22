@@ -18,7 +18,7 @@ import '@glideapps/glide-data-grid/dist/index.css';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { GridRow, Primitive } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
-import { resolvePaste } from 'lib/input/range';
+import { resolvePaste } from 'features/model/workbook/logic/range';
 import { useDialog } from 'shared/components/Dialog';
 import { FilterDropdown } from './FilterDropdown';
 

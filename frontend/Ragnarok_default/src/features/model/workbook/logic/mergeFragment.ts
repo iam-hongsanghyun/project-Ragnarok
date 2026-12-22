@@ -30,7 +30,7 @@
  * with the MCP server: the UI calls `mergeWorkbookFragmentRemote`. The local
  * `mergeWorkbookFragment` below is only the fallback for an unreachable backend.
  */
-import { GridRow, Primitive, WorkbookModel } from '../types';
+import { GridRow, Primitive, WorkbookModel } from 'lib/types';
 import { WorkbookFragment, ProvenanceRow } from 'features/model/importers/api/databases';
 import { PROVENANCE_SHEET } from 'lib/workbook/workbook';
 import { API_BASE } from 'lib/constants';

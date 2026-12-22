@@ -395,7 +395,8 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `lib/README.md` | stays; update (it still names `lib/importers`, which is gone) |
 | `lib/embedHost.ts` | `shell/` |
 | `lib/sessionEvents.ts` | `F/core/events` |
-| `lib/charts`, `lib/constants`, `lib/export`, `lib/input`, `lib/map`, `lib/types`, `lib/utils`, `lib/validation`, `lib/workbook` | stay |
+| `lib/charts`, `lib/constants`, `lib/map`, `lib/types`, `lib/utils`, `lib/validation`, `lib/workbook` | stay, without the files that one feature uses: `attributeHints`, `csvFolder`, `mergeFragment`, `mergeSeriesRows`, `temporalSeed` to `F/model/workbook/logic`; `scenarioFilename` to `F/run/scenarios/logic` |
+| `lib/export`, `lib/input` | `exportChart.ts` (was `chart.ts`) to `F/results/logic`; `range.ts`, `tsv.ts` to `F/model/workbook/logic` |
 | `lib/api` | split by feature, next table |
 | `lib/appState` | `F/core/settings/logic` |
 | `lib/build` | `F/model/workbook/logic`; `plants.ts` to `F/model/plants/logic` |
@@ -436,7 +437,7 @@ Files of `lib/api` (a test file goes with its source). One file becomes `api.ts`
 | `F/studies/reporting`, `F/studies/procurement` | `reports.ts`, `procurement.ts` |
 | `F/risk/screening`, `F/risk/siting` | `screening.ts`, `siting.ts` |
 
-Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `styles/`, `App.tsx`, `index.tsx` and `ConfigBootstrap.tsx` stay.
+Outside the four folders: `layout/` goes to `shell/`. From `shared/`, `MapPane` goes to `F/model/workbook/sld`, `RunProgressStatus` to `F/run/queue`, `SummaryCards` to `F/studies/reporting`, `pluginOptionsContext` to `F/core/extensions`, `useSessionSync` to `F/core/session`, `ErrorBoundary` and `RagnarokLogo` to `shell/`. The rest of `shared/`, `config/`, `styles/`, `App.tsx`, `index.tsx` and `ConfigBootstrap.tsx` stay.
 `App.tsx` has 4,880 lines and hands data to every screen. Moving files does not make it smaller. That is a separate job.
 
 ### 2.9 Settings sections and analytics cards

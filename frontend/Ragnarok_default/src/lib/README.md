@@ -45,13 +45,11 @@ Only pure code that several features use. Code of one feature goes to
 |---|---|
 | `charts/` | shared chart options |
 | `constants/` | static catalogues (PyPSA schema, standard line/transformer types, currencies, capabilities) |
-| `export/` | chart & results exporters |
-| `input/` | TSV / range parsers |
 | `map/` | map helpers |
 | `types/` | top-level shared types (WorkbookModel, GridRow, …) |
 | `utils/` | small helpers + formatters |
 | `validation/` | ModelIssue shape |
-| `workbook/` | workbook construction, merging, CSV-folder I/O |
+| `workbook/` | the workbook as a model: read, write, dates, CSV text |
 
 ## Where the rest lives
 

@@ -14,7 +14,7 @@ import { aggregateMetricRows, buildDonutFromMetric, runSnapshotWeights } from 'f
 import { curtailmentFor, withCurtailment } from 'features/results/logic/curtailOverlay';
 import { EMPTY_METRIC_KEY } from 'lib/constants';
 import { effectiveEndIndex, fullRunTimeline } from 'features/run/store/api';
-import { exportChartToExcel } from 'lib/export/chart';
+import { exportChartToExcel } from 'features/results/logic/exportChart';
 import { useToast } from 'shared/components/Toast';
 import { DonutChart } from './DonutChart';
 import { InteractiveTimeSeriesCard } from './InteractiveTimeSeriesCard';

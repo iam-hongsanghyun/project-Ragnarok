@@ -640,7 +640,7 @@ every result category: `OUT_Summary`, `OUT_Dispatch`, `OUT_GenDispatch`,
 **Export / Import CSV Folder**
 
 Each sheet is written as a separate CSV into a zip archive via `exportModelAsCsvFolderZip`
-in `src/lib/workbook/csvFolder.ts`.
+in `src/features/model/workbook/logic/csvFolder.ts`.
 
 **Export / Import netCDF and HDF5**
 

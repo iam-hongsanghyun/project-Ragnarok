@@ -60,13 +60,13 @@ import { useServerChange } from 'shared/hooks/useServerChange';
 import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults, RUN_WINDOW, SHEETS } from 'lib/constants';
 import { canonicalizeOutputSeries, canonicalizeTemporalRows, createEmptyWorkbook, needsCostBasisMigration, normalizeInputDatesToIso, parseWorkbook, SCHEMA_SHEET } from 'lib/workbook/workbook';
 import { formatCostBasisMigration } from 'features/core/settings/logic/costBasisMigration';
-import { mergeWorkbookFragmentRemote } from 'lib/workbook/mergeFragment';
+import { mergeWorkbookFragmentRemote } from 'features/model/workbook/logic/mergeFragment';
 import { applyPlantChange, type PlantChange } from 'features/model/plants/logic/plants';
 import { previewDetach } from 'features/model/plants/api';
 import { exportAndDownloadLp } from 'features/run/options/api/optimise';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { getBounds, getBusIndex, carrierColor, numberValue, orderByCarrierRows, setCarrierColorOverrides, snapshotMaxFromWorkbook, stringValue } from 'lib/utils/helpers';
-import { filenameForScenario, scenarioFilename } from 'lib/utils/scenarioFilename';
+import { filenameForScenario, scenarioFilename } from 'features/run/scenarios/logic/scenarioFilename';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
 import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'features/results/logic/analytics';
@@ -2370,7 +2370,7 @@ function AppInner() {
   const handleExportCsvFolder = async () => {
     const archive = `${projectBaseName(filename)}_csv_folder`;
     try {
-      const { exportModelAsCsvFolderZip } = await import('lib/workbook/csvFolder');
+      const { exportModelAsCsvFolderZip } = await import('features/model/workbook/logic/csvFolder');
       // The CSV folder is assembled in the browser, and the browser's model has
       // no time-series — pull the FULL model (series included) from the session
       // first, or the zip ships component CSVs with no profile CSVs at all.
@@ -2398,7 +2398,7 @@ function AppInner() {
     event.target.value = '';
     if (!file) return;
     try {
-      const { importCsvFolderZip } = await import('lib/workbook/csvFolder');
+      const { importCsvFolderZip } = await import('features/model/workbook/logic/csvFolder');
       const { model: nextModel, unknownFiles, importedSheets } = await importCsvFolderZip(file);
       normalizeInputDatesToIso(nextModel, settings.dateFormat);
       // Refuse an import that produced no components — the same guard Open and

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import schemaFixture from 'lib/constants/__fixtures__/pypsa_schema.fixture.json';
 import { applyConfigBundle } from 'lib/constants/pypsa_schema';
-import { exportModelAsCsvFolderBytes, importCsvFolderZip } from 'lib/workbook/csvFolder';
+import { exportModelAsCsvFolderBytes, importCsvFolderZip } from 'features/model/workbook/logic/csvFolder';
 import { buildProjectWorkbook, buildWorkbook, createEmptyWorkbook, parseProjectWorkbook, parseSheets } from 'lib/workbook/workbook';
 import {
   Breakpoint,

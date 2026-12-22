@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import { mergeWorkbookFragment } from './mergeFragment';
-import type { WorkbookModel } from '../types';
+import type { WorkbookModel } from 'lib/types';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 
 const prov = (database_id: string) => ({

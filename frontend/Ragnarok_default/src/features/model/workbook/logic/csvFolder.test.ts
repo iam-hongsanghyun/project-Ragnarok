@@ -1,6 +1,6 @@
 import { describe, test, expect } from '@jest/globals';
 import { exportModelAsCsvFolderBytes, importCsvFolderZip } from './csvFolder';
-import { createEmptyWorkbook } from './workbook';
+import { createEmptyWorkbook } from 'lib/workbook/workbook';
 
 describe('PyPSA CSV folder I/O', () => {
   test('static + temporal sheets round-trip through the zip archive', async () => {

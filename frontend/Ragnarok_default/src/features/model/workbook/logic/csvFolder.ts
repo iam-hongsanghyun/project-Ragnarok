@@ -16,9 +16,9 @@
  * Python-based PyPSA tool.
  */
 import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate';
-import { GridRow, Primitive, WorkbookModel } from '../types';
+import { GridRow, Primitive, WorkbookModel } from 'lib/types';
 import { SHEETS, TS_SHEETS, PYPSA_COMPONENTS, PYPSA_COMPONENT_BY_SHEET } from 'lib/constants/pypsa_schema';
-import { parseCsvText } from './csvText';
+import { parseCsvText } from 'lib/workbook/csvText';
 import { isPiecewiseSheet, longToNativeTable, nativeTableToLong, parsePiecewiseSheetName } from 'features/model/piecewise/logic/piecewise';
 import { xAttributeOfSheet } from 'features/model/piecewise/logic/piecewiseSchema';
 
