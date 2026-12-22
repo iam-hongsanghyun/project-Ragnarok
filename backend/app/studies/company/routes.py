@@ -5,8 +5,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from ..results import derived as rd
-from ..results import stored_run
+from ...results import derived as rd
+from ...results import stored_run
 
 router = APIRouter(tags=["results-derived"])
 

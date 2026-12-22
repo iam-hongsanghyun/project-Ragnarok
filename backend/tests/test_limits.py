@@ -217,7 +217,7 @@ def test_siting_scan(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.studies.results import derived as rd, stored_run
+    from backend.app.results import derived as rd, stored_run
 
     monkeypatch.setattr(stored_run, "_analytics", lambda name: {"result": {}})
     monkeypatch.setattr(rd, "run_comparison_entry", lambda name, analytics, topics: {"name": name})

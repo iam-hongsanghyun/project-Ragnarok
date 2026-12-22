@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from ...studies.results import stored_run
+from ...results import stored_run
 
 router = APIRouter(tags=["results-derived"])
 

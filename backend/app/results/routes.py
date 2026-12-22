@@ -12,7 +12,7 @@
 run's investment period); omitted = the whole horizon. KPIs and companies read the
 period payload, assets and metrics slice the stored series to the period.
 
-The maths lives in :mod:`backend.app.studies.results.derived` (a port of the TS the
+The maths lives in :mod:`backend.app.results.derived` (a port of the TS the
 cards still use); these routes only load the stored run (:mod:`.stored_run`) and call it.
 The companies are in ``studies/company``, the annual budgets in ``modules/annual_budgets``.
 
@@ -25,8 +25,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from ...core.settings import limits
-from ...run.store import run_store
+from ..core.settings import limits
+from ..run.store import run_store
 from . import collection as run_collection
 from . import derived as rd
 from . import stored_run
@@ -64,7 +64,7 @@ def get_backend_run_derived(
     the browser fetches ready-to-plot data instead of crunching thousands of
     per-asset columns for a large network.
     """
-    from ....pypsa.results.derived_series import (
+    from ...pypsa.results.derived_series import (
         METRIC_SHEET,
         carrier_map,
         derive_series,
@@ -106,7 +106,7 @@ class StatisticsRequest(BaseModel):
 @statistics_router.post("/api/statistics/query")
 def statistics_query(req: StatisticsRequest) -> dict[str, Any]:
     """One ``n.statistics`` metric with PyPSA's own parameters, on a stored run."""
-    from ....pypsa.results.statistics_query import network_from_outputs, run_statistic
+    from ...pypsa.results.statistics_query import network_from_outputs, run_statistic
 
     bundle = run_store.get_run(req.runName)
     if bundle is None:
@@ -364,7 +364,7 @@ def get_run_metrics(
 
 def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], list[dict[str, Any]], str]:
     """``(columns, rows, index_col)`` of one stored output sheet, one period when given."""
-    from ...core.session import timeseries
+    from ..core.session import timeseries
 
     found = run_store.run_series_sheets(name, lambda s: s == sheet)  # that sheet alone, not the whole run
     if found is None:
@@ -376,7 +376,7 @@ def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], 
 
 def _system_load_values(name: str, period: int | None) -> list[float]:
     """Per-snapshot system load (sum over the ``loads-p`` columns) of a stored run, one period when given."""
-    from ....pypsa.results.derived_series import METRIC_SHEET, derive_series
+    from ...pypsa.results.derived_series import METRIC_SHEET, derive_series
 
     columns, rows, index_col = _series_rows(name, METRIC_SHEET["load"], period)
     if not rows:

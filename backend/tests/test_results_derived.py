@@ -1,4 +1,4 @@
-"""Parity tests for backend/app/studies/results/derived.py (+ its /api routes) against the
+"""Parity tests for backend/app/results/derived.py (+ its /api routes) against the
 fixtures of the TS suites (lib/results/assetDetails.test.ts) and the logic of
 KpiStripCard / CompanyComparisonCard / ComparisonPane."""
 
@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.studies.results import derived as rd
+from backend.app.results import derived as rd
 
 # ── assetDetails.test.ts fixtures ────────────────────────────────────────────
 
@@ -337,7 +337,7 @@ def test_collection_statistics_matches_single_network() -> None:
     import pandas as pd
     import pypsa
 
-    from backend.app.studies.results.collection import collection_statistics
+    from backend.app.results.collection import collection_statistics
 
     warnings.simplefilter("ignore")
     bundles = {}
@@ -350,7 +350,7 @@ def test_collection_statistics_matches_single_network() -> None:
         n.add("Generator", "w", bus="b", carrier="wind", p_nom=10 + i)
         n.add("Load", "l", bus="b", p_set=3.0)
         nets.append(n)
-    from backend.app.studies.results import collection as run_collection
+    from backend.app.results import collection as run_collection
 
     run_collection._rebuild = lambda b: b["net"]  # type: ignore[assignment]  # bypass rebuild: nets are already built
     try:
@@ -372,7 +372,7 @@ def test_collection_statistics_matches_single_network() -> None:
 
 def test_colours_match_helpers_ts() -> None:
     """``hash_color`` / ``carrier_color`` reproduce helpers.ts (values captured from node, int32 shift included)."""
-    from backend.app.studies.results import derived as rd
+    from backend.app.results import derived as rd
 
     assert rd.hash_color("generator:G1:output") == "hsl(298 65% 46%)"
     assert rd.hash_color("bus:Seoul:load") == "hsl(314 65% 46%)"  # negative int32 intermediate
