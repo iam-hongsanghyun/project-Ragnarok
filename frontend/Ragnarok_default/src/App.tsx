@@ -107,6 +107,9 @@ import { PypsaIoDialog } from 'features/model/pypsa_io/PypsaIoDialog';
 import { EXPORT_ENDPOINT, type PypsaExportKind } from 'features/model/pypsa_io/api';
 import type { DeriveReport } from 'features/model/master/api';
 import { SettingsView } from 'features/core/settings/SettingsView';
+import { SettingProblemsBanner } from 'features/core/settings/SettingProblems';
+import { refreshSettingProblems } from 'features/core/settings/logic/settingProblems';
+import { useSettingProblemsSync } from 'features/core/settings/useSettingProblems';
 import { PluginsView } from 'features/core/extensions/PluginsView';
 import { ModelView } from 'features/model/workbook/ModelView';
 import { HistoryView } from 'features/run/store/HistoryView';
@@ -439,8 +442,9 @@ function AppInner() {
   // remounts (keyed by variant) and reads the seeded section on mount.
   const handleSettingsNavigate = useCallback((section: string) => {
     const marketSections = new Set(['assetSwap', 'ess', 'carbon', 'constraints', 'constraintsAdvanced']);
-    const dest: WorkspaceTab = marketSections.has(section) ? 'Market' : 'PostAnalysis';
-    const key = dest === 'Market' ? 'ui:market-section' : 'ui:analysis-section';
+    const analysisSections = new Set(['decisions', 'procurement', 'company', 'merchant', 'bidding', 'ppa']);
+    const dest: WorkspaceTab = marketSections.has(section) ? 'Market' : analysisSections.has(section) ? 'PostAnalysis' : 'Settings';
+    const key = dest === 'Market' ? 'ui:market-section' : dest === 'PostAnalysis' ? 'ui:analysis-section' : 'ui:settings-section';
     try { window.localStorage.setItem(key, JSON.stringify(section)); } catch { /* ignore */ }
     setTab(dest);
   }, [setTab]);
@@ -1360,6 +1364,7 @@ function AppInner() {
   const reloadSessionModel = useCallback(async () => {
     const saved = await getSessionFullModel({ staticOnly: true }).catch(() => null);
     if (saved) resetForNewModel(saved, undefined, { pushToSession: false, keepRunModes: true });
+    void refreshSettingProblems();
     await refreshSeriesCounts();
   }, [resetForNewModel, refreshSeriesCounts]);
 
@@ -1419,7 +1424,9 @@ function AppInner() {
     window.dispatchEvent(new CustomEvent(SERVER_CHANGED_EVENT, { detail: event }));
   }), []);
 
+  useSettingProblemsSync();
   useSessionSync((event) => {
+    void refreshSettingProblems();
     void (async () => {
       await refreshStaticFromSession();
       if (event.kind === 'model-replace') { // an import brings its own name
@@ -4068,6 +4075,9 @@ function AppInner() {
 
   return (
     <div className="studio-shell">
+      {!settingsPendingReload && tab !== 'Settings' && tab !== 'Market' && tab !== 'PostAnalysis' && (
+        <SettingProblemsBanner onOpen={handleSettingsNavigate} />
+      )}
       {settingsPendingReload && (
         <div className="settings-reload-banner" role="status">
           <span>An agent changed this project’s settings.</span>

@@ -282,6 +282,15 @@ def check(written: dict[str, dict[str, Any]], scenario: dict[str, Any], options:
             raise _refuse(problem["setting"], problem["reason"])
 
 
+def session_problems(session_id: str) -> list[dict[str, str]]:
+    """:func:`problems` of the project in a session, as it is stored (empty without a project)."""
+    from backend.app.core.session import model_store
+    from backend.app.core.settings import run_settings
+
+    scenario, options = run_settings.payload_defaults(model_store.get_app_state(session_id))
+    return problems(scenario, options, session_model(session_id)) if modes_on(options) else []
+
+
 def session_model(session_id: str) -> dict[str, Any]:
     """What the checks read of the session's model: its static sheets and the modules' own series sheets."""
     from backend.app.core.session import model_store

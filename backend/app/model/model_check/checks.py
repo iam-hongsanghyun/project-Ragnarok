@@ -319,9 +319,21 @@ def _check_placeholder_bounds(model: dict[str, Any], out: list[dict[str, Any]]) 
     ))
 
 
-def check_model(model: dict[str, Any]) -> dict[str, Any]:
-    """Back-brief plus trap findings for a workbook model. Read-only."""
+def _check_run_modes(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], out: list[dict[str, Any]]) -> None:
+    """Run modes that are on and that a run would refuse."""
+    from backend.app.core.settings import run_modes
+
+    for problem in run_modes.problems(scenario, options, model):
+        out.append(_finding(WARN, "run_mode", f"{problem['setting']}: {problem['reason']}",
+                            "The run is refused until this setting is changed or switched off."))
+
+
+def check_model(
+    model: dict[str, Any], scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Back-brief plus trap findings for a workbook model, and for the run modes when a run's settings are given. Read-only."""
     findings: list[dict[str, Any]] = []
+    _check_run_modes(model, scenario or {}, options or {}, findings)
     _check_snapshot_alignment(model, findings)
     _check_weighting_vs_spacing(model, findings)
     _check_generators(model, findings)

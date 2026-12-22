@@ -102,7 +102,7 @@ async def validate_model(
         "traps that read as fine and are not: a temporal sheet misaligned to `snapshots` "
         "(uncovered hours solve as ZERO while the run reports Optimal), p_set pinning a "
         "generator, p_min_pu without unit commitment, extendable capacity with no capital "
-        "cost, a non-finite lifetime, isolated buses, no load, load shedding present. "
+        "cost, a non-finite lifetime, isolated buses, no load, load shedding present, a run mode that a run would refuse. "
         "Use it after building or changing a model and BEFORE reporting results — and "
         "quote the back-brief to the user rather than your own account of what you did, "
         "because the whole value is that this can disagree with your intent. Findings are "

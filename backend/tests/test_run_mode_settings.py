@@ -1,10 +1,12 @@
 """Run-mode blocks as run settings: written over the stored block, checked with the run's own rules, never on opening."""
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -104,7 +106,7 @@ def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, mo
     assert table["essConfig"]["value"]["steps"] == 3 and table["essConfig"]["default"]["steps"] == 6
     bad = client.put("/api/session/run-settings", json={"sessionId": "modes", "values": {"pathwayConfig": {"enabled": True, "periods": [{"period": 2025}]}}})
     assert bad.status_code == 400 and "2025" in bad.json()["detail"]
-    # the screen's own way of saving is not checked, and neither is opening the project or its workbook
+    # the screen's own way of saving, and opening the project or its workbook, store what they are given
     broken = {"enabled": True, "scenarios": [{"id": "a", "name": "a", "weight": 3, "overrides": []}, {"id": "b", "name": "b", "weight": 3, "overrides": []}]}
     state = model_store.get_app_state("modes") or {}
     controls = json.loads(state[rs.CONTROLS_KEY])
@@ -117,6 +119,14 @@ def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, mo
     assert "stochasticConfig" not in {r["setting"] for r in exported["RAGNAROK_RunSettings"]}
     model_store.save_model("modes2", exported)
     assert rs.read(model_store.get_app_state("modes2"))["stochasticConfig"] == broken
+    # and what a run would refuse is told, with the run's reason
+    for sid in ("modes", "modes2"):
+        said = client.get("/api/session/run-settings/problems", params={"session_id": sid}).json()["problems"]
+        assert said[0]["setting"] == "stochasticConfig" and "sum to 1" in said[0]["reason"]
+        assert client.get("/api/session/run-settings", params={"session_id": sid}).json()["problems"] == said
+        found = client.post("/api/model-check", json={"sessionId": sid}).json()["findings"]
+        assert any(f["code"] == "run_mode" and "sum to 1" in f["message"] for f in found)
+        assert any("sum to 1" in e for e in client.post("/api/validate", json={"sessionId": sid}).json()["errors"])
     # another setting can still be written
     assert client.put("/api/session/run-settings", json={"sessionId": "modes2", "values": {"carbonPrice": 5}}).status_code == 200
 
@@ -165,6 +175,26 @@ def test_a_wrong_branch_name_is_refused_with_the_reason_of_the_run(block: str) -
     assert rs.run_modes.problems({}, {block: {**named, "branchOutages": ["L1", "Transformer:T1"]}}, GRID) == []
     if block in rs.run_modes.MODE_KEYS:
         refused_with_model({block: named}, GRID, reason)
+
+
+def test_an_opened_project_is_as_it_was_and_the_agent_is_told(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mcp import server
+    from backend.mcp.client import Config, RagnarokClient
+    from backend.mcp.tools.core.session import get_world_state
+
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
+    monkeypatch.setattr(server, "_client", RagnarokClient(Config(api_base="http://x", session_id="opened", timeout=30), transport=httpx.ASGITransport(app=app)))
+    blocks = {"stochasticConfig": rs.run_modes.merged("stochasticConfig", None, STOCHASTIC), "essConfig": {"enabled": True, "maxHours": "four"}}
+    state = {rs.CONTROLS_KEY: json.dumps({"scenario": blocks, "rollingConfig": {"enabled": False}})}
+    model_store.save_model("opened", {**GRID, **CURVE, "RAGNAROK_AppState": rs.app_state.to_rows(state)}, filename="old")
+    stored = json.loads((model_store.get_app_state("opened") or {})[rs.CONTROLS_KEY])
+    assert stored["scenario"] == blocks
+    world = asyncio.run(get_world_state())
+    reasons = {(p["setting"], p["reason"]) for p in world["settingProblems"]}
+    assert any(s == "stochasticConfig" and "Piecewise curves" in r for s, r in reasons)
+    assert any(s == "essConfig" and "maxHours" in r for s, r in reasons)
+    model_store.set_app_state("opened", {rs.CONTROLS_KEY: "{}"})
+    assert "settingProblems" not in asyncio.run(get_world_state())
 
 
 def test_rolling_is_checked_against_the_modes_that_are_on() -> None:

@@ -70,6 +70,9 @@ const LIVE_PREFIXES = ['ragnarok:chain:', INSTALLED_KEY];
 /** Window event after such a change; `detail` = the changed keys. */
 export const APP_STATE_LIVE_EVENT = 'ragnarok-app-state-live';
 
+/** Window event after this browser stored settings in the project; `detail` = the keys. */
+export const APP_STATE_SAVED_EVENT = 'ragnarok-app-state-saved';
+
 function storage(): Storage | null {
   try {
     return window.localStorage;
@@ -191,7 +194,11 @@ function schedulePush(): void {
     const base = lastPushed;
     const changes = base ? diffAppState(base, state) : state;
     if (base && Object.keys(changes).length === 0) return;
-    void pushAppState(changes, base === null).then((ok) => { if (ok) lastPushed = state; }).catch(() => undefined);
+    void pushAppState(changes, base === null).then((ok) => {
+      if (!ok) return;
+      lastPushed = state;
+      window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_SAVED_EVENT, { detail: Object.keys(changes) }));
+    }).catch(() => undefined);
   }, PUSH_DEBOUNCE_MS);
 }
 

@@ -275,11 +275,22 @@ def _run_settings_context(session_id: str) -> tuple[dict[str, str], dict[str, An
 
 @router.get("/run-settings")
 def get_run_settings(session_id: str = Query("default", alias="session_id")) -> dict:
-    """The project's run settings as one table (``docs/project-file.md`` §8): what the run uses when it is started."""
-    from ..core.settings import run_settings
+    """The project's run settings as one table (``docs/project-file.md`` §8): what the run uses when it is started,
+    and the ``problems`` a run would refuse them for."""
+    from ..core.settings import run_modes, run_settings
 
     state, static, _step, _name = _run_settings_context(session_id)
-    return {"settings": run_settings.table(state, run_settings.snapshot_labels(static)), "sheet": run_settings.SHEET}
+    return {"settings": run_settings.table(state, run_settings.snapshot_labels(static)), "sheet": run_settings.SHEET,
+            "problems": run_modes.problems(*run_settings.payload_defaults(state), static)}
+
+
+@router.get("/run-settings/problems")
+def get_run_settings_problems(session_id: str = Query("default", alias="session_id")) -> dict:
+    """The run modes of the project that a run would refuse, ``{problems: [{setting, reason}]}``. A project that is
+    opened and a setting the screen saves are stored as they are; this says what is wrong with them."""
+    from ..core.settings import run_modes
+
+    return {"problems": run_modes.session_problems(session_id)}
 
 
 @router.put("/run-settings")

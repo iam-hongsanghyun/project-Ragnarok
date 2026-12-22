@@ -1342,6 +1342,9 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     # tells an MCP client what submit would reject.
     from .run.options import guards as run_guards
     problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options)
+    from .core.settings import run_modes
+    problems += [p["reason"] for p in run_modes.problems(resolved.scenario, resolved.options or {}, resolved.model)]
+    problems = [p for p in dict.fromkeys(problems) if p not in (report.get("errors") or [])]
     if problems:
         report = {**report, "valid": False, "errors": [*(report.get("errors") or []), *problems]}
     return report
@@ -1375,10 +1378,11 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     from backend.app.model.model_check.checks import check_model
 
     # The resolved payload, not the payload itself: check_model reads the workbook's sheets.
-    model = _resolve_payload_model(payload).model
+    resolved = _resolve_payload_model(payload)
+    model = resolved.model
     if not isinstance(model, dict):
         raise HTTPException(status_code=400, detail="The model to check is not a workbook of sheets.")
-    return check_model(model)
+    return check_model(model, resolved.scenario, resolved.options)
 
 
 # ── Run queue endpoints ───────────────────────────────────────────────────────

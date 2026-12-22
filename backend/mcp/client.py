@@ -847,6 +847,11 @@ class RagnarokClient:
     async def get_run_settings(self) -> Any:
         return await self._get("/api/session/run-settings", {"session_id": self.session_id})
 
+    async def run_setting_problems(self) -> list[dict[str, str]]:
+        """The run modes of the project that a run would refuse: ``[{setting, reason}]``."""
+        out = await self._get("/api/session/run-settings/problems", {"session_id": self.session_id})
+        return out.get("problems") or []
+
     async def set_run_settings(self, values: dict[str, Any], reset: list[str] | None = None) -> Any:
         body: dict[str, Any] = {"values": values, "sessionId": self.session_id}
         return await self._put("/api/session/run-settings", {**body, "reset": reset} if reset else body)
