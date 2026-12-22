@@ -72,9 +72,11 @@ an architecture overview (see `architecture.md`).
 
 ```
 frontend/Ragnarok_default/src/
-  App.tsx                    Root component. Holds all shared state.
+  App.tsx                    Root component: calls the hooks of the features and wires them to the views.
   index.tsx                  React entry point.
   shell/                     App frame.
+    TopBar.tsx               The top bar: menus, queue, tutorial, file menu, status, Run.
+    useViews.ts              The open view and the views on offer. useLeaveGuard.ts asks before the page is left.
     MenuBar.tsx              The view switches in the top bar: area menus, single views, file menu.
     PopupMenu.tsx            The menu overlay they share.
     pointedView.ts           Lets a tour step point at a view inside a closed menu.
@@ -89,6 +91,7 @@ frontend/Ragnarok_default/src/
     sections/                Its sections in Settings.
     cards/                   Its cards in Analytics.
     api.ts or api/           HTTP client (a folder when there are several files).
+    use*.ts                  Its state and handlers, called by App.tsx when several views share them (see Section 2).
     logic/                   Pure code: no React, no UI imports (lint rule in package.json).
   features/core/             session, journal, events, settings, engines, server, extensions.
   features/training/         The course, the walkthroughs and the guided tour (one feature, no subgroup).
@@ -159,7 +162,6 @@ hooks it needs, and passes the values to the views as props.
 | `model` | `WorkbookModel` | Live editable input workbook |
 | `results` | `RunResults \| null` | Raw result from the last completed or restored run |
 | `resultsModel` | `WorkbookModel \| null` | Topology snapshot taken at run or restore time |
-| `resultsContext` | `{carbonPrice, snapshotWeight, discountRate} \| null` | Derivation inputs frozen at run or restore time |
 | `queueJobs` | `QueueJob[]` | Server run queue, refreshed from `GET /api/queue` |
 | `backendRuns` | `BackendRunMeta[]` | Stored runs (the run history), refreshed from `GET /api/runs`; drives History and Analytics > Comparison |
 | `activeRunName` | `string \| null` | Stored run whose results are shown; `null` for an imported project or an unsaved result. Cards that read server-side results (KPI strip, company comparison, asset details, duration curves, ramp and set-point duals) use it as the run key |
@@ -184,7 +186,6 @@ hooks it needs, and passes the values to the views as props.
 | `dryRun` | `boolean` | Whether the next run is a dry-run validation |
 | `validateResult` | `ValidationResult \| null` | Backend dry-run result |
 | `fileHandle` | `BrowserFileHandle \| null` | File System Access API handle for in-place saves |
-| `projectProvenance` | `ProjectImportProvenance \| null` | Metadata from the last project import |
 
 ### 2.2 Derived Values (useMemo)
 
@@ -226,6 +227,8 @@ The `ScenarioPreset` matching `scenarioCatalog.activeScenarioId`, or `null`.
 
 ### 2.3 Model Lifecycle: resetForNewModel
 
+Code: `features/core/session/useModelLoad.ts`.
+
 ```
 resetForNewModel(nextModel: WorkbookModel, name?: string) -> void
 ```
@@ -244,6 +247,8 @@ Actions performed in order:
 6. Applies the imported active scenario (or a synthesised default) to all live sliders.
 
 ### 2.4 Undo / Redo
+
+Code: `features/core/session/useWorkingModel.ts`.
 
 The undo stack is a `useRef<WorkbookModel[]>` without a limit unless the
 user sets Settings > Limits > Undo steps on the screen (`limitUndoSteps`). Every mutation handler calls `pushHistory()` before
@@ -264,6 +269,8 @@ text input or textarea has focus.
 
 ### 2.5 Model Edit Handlers
 
+Code: `features/model/workbook/useSheetEdits.ts`.
+
 All handlers call `pushHistory()` before mutating. All mutations produce a new
 immutable model via `setModel`.
 
@@ -280,6 +287,8 @@ immutable model via `setModel`.
 | `clearSheet` | `(sheet) -> void` | Replaces the sheet's row array with `[]` |
 
 ### 2.6 File Open and Save
+
+Code: `features/model/project_file/useWorkbookFile.ts`.
 
 | Handler | Notes |
 |---|---|
@@ -308,6 +317,8 @@ Uses `window.showSaveFilePicker` when present; falls back to a programmatic
 
 ### 2.7 Project Import / Export
 
+Code: `features/model/project_file/useProjectFiles.ts`.
+
 | Handler | Notes |
 |---|---|
 | `handleImportProject(event)` | Calls `parseProjectFile`, then `resetForNewModel`. Restores settings, constraints, run-state sliders, pathway and rolling config. When the file carries solved results the server stores them as a run (`runName`) and the handler opens it the way History's "Import project" does (`handleOpenBackendRun(name, {asProject: true})`); an inputs-only file creates no History entry. |
@@ -321,6 +332,8 @@ Uses `window.showSaveFilePicker` when present; falls back to a programmatic
 
 ### 2.9 CSV / netCDF / HDF5 Import-Export
 
+Code: `features/model/pypsa_io/usePypsaFiles.ts`.
+
 | Handler | Notes |
 |---|---|
 | `handleExportCsvFolder()` | Dynamically imports `csvFolder.ts`, calls `exportModelAsCsvFolderZip`, triggers `<a download>` for a `.zip`. |
@@ -329,6 +342,8 @@ Uses `window.showSaveFilePicker` when present; falls back to a programmatic
 | `importViaBackend(endpoint, file)` | POSTs `multipart/form-data` to `endpoint`; receives `{model}` JSON; calls `resetForNewModel`. Used by `handleImportNetcdf` and `handleImportHdf5`. |
 
 ### 2.10 Run Lifecycle
+
+Code: `features/run/queue/useRunSubmit.ts` (start) and `features/run/queue/useRunQueue.ts` (track).
 
 Solves run through the server queue. The browser does not poll a single job.
 
@@ -365,6 +380,8 @@ A scenario batch posts one `POST /api/queue` per scenario, each with its own `ru
 
 ### 2.11 Stored-Run (History) Handlers
 
+Code: `features/run/store/useStoredRuns.ts` and `features/run/store/useOpenRun.ts`.
+
 The server is the single source of truth for run history: every successful solve is stored
 (`backend/app/run/store/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
 browser keeps no history array of its own.
@@ -379,6 +396,8 @@ browser keeps no history array of its own.
 | `handleDeleteBackendRuns` | `(names) -> Promise<void>` | Deletes stored runs and clears `activeRunName` if it was one of them |
 
 ### 2.12 Scenario Handlers
+
+Code: `features/run/scenarios/useScenarios.ts`; the live controls are in `useRunControls.ts` beside it.
 
 | Handler | Signature | Effect |
 |---|---|---|
@@ -398,7 +417,8 @@ browser keeps no history array of its own.
 result as `frontendPlugins`. This value is passed as the `host` prop to
 `PluginsView`, which passes it to `PluginDetail`. All plugin installs,
 uninstalls, config reads, and config writes go through `host`. None of them
-touch the Ragnarok backend. There are no App-level plugin handler functions.
+touch the Ragnarok backend. What a plug-in does to the model (build it on the backend, add sheets) is in
+`features/core/extensions/usePluginModelActions.ts`.
 
 ### 2.14 customDsl and constraintSpecs
 
@@ -447,7 +467,7 @@ Siting (Physical Risk, Siting, Screening). Training, Plugins and Settings have a
   area goes to **More**, which exists only then.
 - An area whose views are all switched off is not shown. An area with one view opens it without a menu.
 - The open view stands beside the name of its area (`Model: Forge`) and is marked in the menu.
-- `App` holds only the open view (`tab`). Which menu is open is known only inside `AreaMenus`, and the menu is drawn
+- `useViews` holds only the open view (`tab`). Which menu is open is known only inside `AreaMenus`, and the menu is drawn
   at the end of the page (`position: fixed`, `--z-popover`), so the content neither moves nor renders again.
 - Keys follow the menu-bar pattern: one tab stop, arrows, Home / End, first letter, Enter, Escape. The mouse moves an
   open menu to the neighbour area; touch opens and closes by tap.
@@ -539,8 +559,8 @@ The workbook input editor. Three resizable columns: `SheetTree` (left),
 `TablesPane` (centre), `MapPane` (right). `FileToolbar` sits above the columns.
 
 `ModelView` owns one piece of local state: `sel: TableSel`, the currently
-selected sheet and kind (`'static'` or `'temporal'`). All other state is held
-in `App.tsx`.
+selected sheet and kind (`'static'` or `'temporal'`). The model and its edits come
+as props from `App.tsx` (`useWorkingModel`, `useSheetEdits`).
 
 **Key props (extends `FileToolbarProps`):**
 
@@ -631,7 +651,7 @@ with initial sizes `[20, 80]`.
 | `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`features/core/settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/core/settings/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`features/core/session/api/session.ts`) names the session on a request without one |
 
 `SettingsView` never calls `setModel` directly. All mutations go through the
-callbacks, which live in `App.tsx`.
+callbacks from `App.tsx` (`useRunControls`, `useSettings`).
 
 ### 4.4 AnalyticsView
 
@@ -639,7 +659,7 @@ callbacks, which live in `App.tsx`.
 
 Results and validation dashboard with five sub-tabs: Validation, Result,
 Analytics, Comparison and Log. The view owns no local state; sub-tab routing is
-driven by `analyticsSubTab` from `App.tsx`. Layout: `AnalyticsSubnav` above the
+driven by `analyticsSubTab` (`useShownRun`). Layout: `AnalyticsSubnav` above the
 active sub-tab body. History is its own tab (`HistoryView`); there is no run
 sidebar here.
 
@@ -666,7 +686,7 @@ Sub-tab routing:
 | `activeRunName` | `string \| null` | Stored run being shown; passed to the cards that read server-side results |
 | `pathwayConfig` | `PathwayConfig` | Period selector state |
 | `onSelectedPeriodChange` | `(period) => void` | Period pill click |
-| `onNeedSeries` | `(windows) => void` | Asks `App.tsx` to hydrate per-asset output series for a stored run |
+| `onNeedSeries` | `(windows) => void` | Asks `useShownRun` to hydrate per-asset output series for a stored run |
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`shared/hooks/useAsync.ts`,
@@ -1459,7 +1479,7 @@ what they return and derives none of it.
 
 `RunResults.assetDetails` holds the server's per-asset records for the cards that still read
 them (the map's nodal prices and the load analysis). The dashboard reports the kinds its layout
-needs (`onNeedAssets`); `App.tsx` loads them with `fetchRunAssetKind` for the selected period
+needs (`onNeedAssets`); `useShownRun` loads them with `fetchRunAssetKind` for the selected period
 and `emptyAssetDetails()` (`features/results/logic/analytics.ts`) is the value until they arrive. Per-asset
 charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
@@ -1509,7 +1529,7 @@ sheet `RAGNAROK_CustomDSL` holding the raw multiline text.
 reloads, and is saved with the project (`features/core/settings/logic`). Uses `initial` on the first run and whenever stored JSON fails to
 parse. Silently ignores quota errors.
 
-Used by `App.tsx` for `tab` (key `'ui:workspace-tab'`) and by `SettingsView`
+Used by `useViews` for `tab` (key `'ui:workspace-tab'`) and by `SettingsView`
 for the active section (key `'ui:settings-section'`).
 
 ### 7.11 pathway.ts

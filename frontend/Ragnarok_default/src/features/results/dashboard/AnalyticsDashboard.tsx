@@ -210,7 +210,7 @@ interface Props {
   bounds: LatLngBoundsExpression | null;
   busIndex: Record<string, GridRow>;
   /** System-aggregated time series — passed in from the parent because
-   *  App.tsx already computes them once. Saves recomputing here. */
+   *  `useShownRun` already computes them once. Saves recomputing here. */
   dispatchRows?: TimeSeriesRow[];
   dispatchSeries?: TimeSeriesSeries[];
   storageRows?: TimeSeriesRow[];

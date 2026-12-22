@@ -438,7 +438,7 @@ Files of `lib/api` (a test file goes with its source). One file becomes `api.ts`
 | `F/risk/screening`, `F/risk/siting` | `screening.ts`, `siting.ts` |
 
 Outside the four folders: `layout/` goes to `shell/`. From `shared/`, `MapPane` goes to `F/model/workbook/sld`, `RunProgressStatus` to `F/run/queue`, `SummaryCards` to `F/studies/reporting`, `pluginOptionsContext` to `F/core/extensions`, `useSessionSync` to `F/core/session`, `ErrorBoundary` and `RagnarokLogo` to `shell/`. The rest of `shared/`, `config/`, `styles/`, `App.tsx`, `index.tsx` and `ConfigBootstrap.tsx` stay.
-`App.tsx` has 4,880 lines and hands data to every screen. Moving files does not make it smaller. That is a separate job.
+`App.tsx` had 4,880 lines. The state and handlers of each feature are now in hooks (`use*.ts`) in the feature's folder; `App.tsx` calls them and hands the values to the screens (about 700 lines). The list is in `docs/frontend.md`, section 2.
 
 ### 2.9 Settings sections and analytics cards
 
