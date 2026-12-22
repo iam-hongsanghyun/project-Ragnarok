@@ -150,6 +150,7 @@ hooks it needs, and passes the values to the views as props.
 | `features/core/session/useClearModel` | Clear drops the model; Clear cache also wipes every saved preference and reloads. |
 | `shell/useLeaveGuard` | Asks before the browser leaves the page while there is a model or a run to lose. |
 | `features/core/extensions/usePluginStorageNotice` | Tells the user when the browser refused to store a plugin. |
+| `features/core/extensions/usePluginModelActions` | What a plug-in may do to the working model: build it on the backend, or add sheets to it. |
 
 ### 2.1 State Overview
 

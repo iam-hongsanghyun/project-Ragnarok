@@ -3,9 +3,8 @@ import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
 import { useFrontendPlugins } from 'features/core/extensions/frontendPlugins';
 import { PluginsView } from 'features/core/extensions/PluginsView';
+import { usePluginModelActions } from 'features/core/extensions/usePluginModelActions';
 import { usePluginStorageNotice } from 'features/core/extensions/usePluginStorageNotice';
-import { JournalView } from 'features/core/journal/JournalView';
-import { getSessionFullModel, putSessionModel, putStaticModel } from 'features/core/session/api/session';
 import { useClearModel } from 'features/core/session/useClearModel';
 import { useModelLoad } from 'features/core/session/useModelLoad';
 import { useOutsideChanges } from 'features/core/session/useOutsideChanges';
@@ -43,14 +42,14 @@ import { workbookResolution } from 'features/run/options/logic/resolution';
 import { normalizeRollingConfig } from 'features/run/options/logic/rolling';
 import { normalizeSamplingConfig } from 'features/run/options/logic/sampling';
 import { useTimeAxisActions } from 'features/run/options/useTimeAxisActions';
-import { QueueView } from 'features/run/queue/QueueView';
 import { RunDialog } from 'features/run/queue/RunDialog';
 import { useRunQueue } from 'features/run/queue/useRunQueue';
 import { useRunSubmit } from 'features/run/queue/useRunSubmit';
 import { useConfigSheets } from 'features/run/scenarios/useConfigSheets';
 import { useRunControls } from 'features/run/scenarios/useRunControls';
 import { useScenarios } from 'features/run/scenarios/useScenarios';
-import { HistoryView } from 'features/run/store/HistoryView';
+import { HistoryTab } from 'features/run/store/HistoryTab';
+import type { HistorySubTab } from 'features/run/store/HistoryTab';
 import { useOpenRun } from 'features/run/store/useOpenRun';
 import { useStoredRuns } from 'features/run/store/useStoredRuns';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
@@ -60,7 +59,6 @@ import { TourHost } from 'features/training/tour/TourHost';
 import { TrainingView } from 'features/training/TrainingView';
 import { useTraining } from 'features/training/useTraining';
 import { DialogProvider } from 'shared/components/Dialog';
-import { ViewPaneHeader } from 'shared/components/primitives';
 import { ToastProvider, useToast } from 'shared/components/Toast';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { ErrorBoundary } from 'shell/ErrorBoundary';
@@ -126,17 +124,11 @@ function AppInner() {
     updateRowValue, bulkPaste, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
   } = useSheetEdits({ settings, workingModel, composites, views, setStatus });
   const storedRuns = useStoredRuns({ tab, shownRun, setStatus });
-  const {
-    backendRuns, refreshBackendRuns, convertingImports, runActivity, handleRenameBackendRun, handleDownloadBackendXlsx, handleExportBackendProject,
-    handleDeleteBackendRuns,
-  } = storedRuns;
+  const { backendRuns } = storedRuns;
   const openRun = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
-  const { resultImportInputRef, handleOpenBackendRun, handleViewSelectedRuns, handleImportResultXlsx } = openRun;
+  const { resultImportInputRef, handleImportResultXlsx } = openRun;
   const runQueue = useRunQueue({ settings, updateSettings, workingModel, runControls, modelLoad, storedRuns, setTab });
-  const {
-    queueJobs, activeQueueJobs, queueConcurrency, queueCpuCount, refreshQueue, handleSetQueueConcurrency, handleCancelQueueItem,
-    handleRerunQueueItem, handleDeleteQueueItem, handleImportQueueItem,
-  } = runQueue;
+  const { queueJobs, activeQueueJobs, queueCpuCount, refreshQueue } = runQueue;
   const runSubmit = useRunSubmit({ settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, setRunDialogOpen });
   const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
   const workbookFile = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });
@@ -162,10 +154,11 @@ function AppInner() {
   const { clearModel, handleClearModel, handleClearCache } = useClearModel({ modelLoad, workbookFile, setStatus });
   useLeaveGuard({ workingModel, runQueue });
   usePluginStorageNotice();
+  const { handleBackendModelBuilt, handleMergeSheets } = usePluginModelActions({ workingModel, scenarios, modelLoad, setTab });
 
   const [physicalRiskSubTab, setPhysicalRiskSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
   // History top-tab sub-navigation: the live run Queue, or the persisted run History.
-  const [historySubTab, setHistorySubTab] = usePersistedState<'Queue' | 'History' | 'Edits'>('ui:history-subtab', 'History');
+  const [historySubTab, setHistorySubTab] = usePersistedState<HistorySubTab>('ui:history-subtab', 'History');
   // Master-model dialog (Model toolbar → Master…): import a multi-year master
   // and derive a filtered working model from it.
   const [masterDialogOpen, setMasterDialogOpen] = useState(false);
@@ -582,96 +575,23 @@ function AppInner() {
           )}
 
           {tab === 'History' && (
-            <div className="analytics-view">
-              <div className="analytics-view-main">
-                <ViewPaneHeader variant="analytics">
-                  <nav className="subnav">
-                    <button
-                      className={`subnav-btn${historySubTab === 'Queue' ? ' subnav-btn--active' : ''}`}
-                      onClick={() => setHistorySubTab('Queue')}
-                    >
-                      Queue{queueJobs.length > 0 ? ` (${queueJobs.length})` : ''}
-                    </button>
-                    <button
-                      className={`subnav-btn${historySubTab === 'History' ? ' subnav-btn--active' : ''}`}
-                      onClick={() => setHistorySubTab('History')}
-                    >
-                      History
-                    </button>
-                    <button
-                      className={`subnav-btn${historySubTab === 'Edits' ? ' subnav-btn--active' : ''}`}
-                      onClick={() => setHistorySubTab('Edits')}
-                    >
-                      Edits
-                    </button>
-                  </nav>
-                </ViewPaneHeader>
-                {historySubTab === 'Edits' ? (
-                  <JournalView onSessionChanged={reloadSessionModel} />
-                ) : historySubTab === 'Queue' ? (
-                  <QueueView
-                    jobs={queueJobs}
-                    concurrency={queueConcurrency}
-                    cpuCount={queueCpuCount}
-                    onSetConcurrency={(n) => void handleSetQueueConcurrency(n)}
-                    onCancel={handleCancelQueueItem}
-                    onRerun={handleRerunQueueItem}
-                    onImport={handleImportQueueItem}
-                    onDelete={handleDeleteQueueItem}
-                  />
-                ) : (
-                  <HistoryView
-                    backendRuns={backendRuns}
-                    onViewSelected={handleViewSelectedRuns}
-                    onImportBackendRun={(name) => void handleOpenBackendRun(name, { asProject: true, restoreConstraints: true })}
-                    onImportResult={() => resultImportInputRef.current?.click()}
-                    convertingImports={convertingImports}
-                    runActivity={runActivity}
-                    onDownloadBackendXlsx={handleDownloadBackendXlsx}
-                    onExportBackendProject={handleExportBackendProject}
-                    onDeleteBackendRuns={handleDeleteBackendRuns}
-                    onRenameBackendRun={(name, newName) => void handleRenameBackendRun(name, newName)}
-                    onReload={() => void refreshBackendRuns()}
-                  />
-                )}
-              </div>
-            </div>
+            <HistoryTab
+              subTab={historySubTab}
+              onSubTabChange={setHistorySubTab}
+              runQueue={runQueue}
+              storedRuns={storedRuns}
+              openRun={openRun}
+              onSessionChanged={reloadSessionModel}
+            />
           )}
 
           {tab === 'Plugins' && (
             <PluginsView
               host={frontendPlugins}
               model={model}
-              onBackendModelBuilt={async (meta) => {
-                // A backend plugin already wrote the model into the session;
-                // rehydrate the editor (static sheets only — series stay server-
-                // side) and jump to the Model tab so the user sees the result.
-                try {
-                  const savedModel = await getSessionFullModel({ staticOnly: true });
-                  if (savedModel) resetForNewModel(savedModel, meta.filename, { pushToSession: false });
-                  // The static rehydrate carries no series, so learn the session's
-                  // temporal sheets from its meta — otherwise the Model tree would
-                  // hide them and they'd look "missing" (they're solved either way).
-                  await refreshSeriesCounts();
-                  setTab('Model');
-                } catch {
-                  showToast('Built, but the editor could not reload from the session.', 'error');
-                }
-              }}
+              onBackendModelBuilt={handleBackendModelBuilt}
               onReplaceModel={(next) => resetForNewModel(next)}
-              onMergeSheets={(sheets) => {
-                // A plugin's contributed sheets must reach the BACKEND session
-                // (the source of truth), not just the in-memory workbook —
-                // otherwise the relayed model would be lost on the next run,
-                // which submits by sessionId. Merge locally for the preview,
-                // then relay the merged static sheets; if there's no session
-                // yet, fall back to a full put.
-                const next = { ...model, ...sheets };
-                setModel(next);
-                void putStaticModel(next).catch(() => {
-                  void putSessionModel(next, { filename }).catch(() => { /* best-effort */ });
-                });
-              }}
+              onMergeSheets={handleMergeSheets}
               customDsl={customDsl}
               onCustomDslChange={setCustomDsl}
               results={displayResults}
