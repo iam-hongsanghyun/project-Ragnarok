@@ -1094,7 +1094,7 @@ app.include_router(_physical_risk_router.router)
 # Siting (location optimisation) — samples a candidate grid over a bounding
 # box, fetches keyless weather per point, and returns extendable candidate
 # assets for the ordinary capacity-expansion solve to pick winners from.
-from .routers import siting as _siting_router  # noqa: E402
+from .risk.siting import routes as _siting_router  # noqa: E402
 app.include_router(_siting_router.router)
 
 # P2X use-case surface (technologies, chain builder, RFNBO checks, results) - builds into the core model.

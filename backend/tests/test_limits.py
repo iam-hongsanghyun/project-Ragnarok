@@ -200,7 +200,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
 
 
 def test_siting_scan(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.routers import siting as siting_router
+    from backend.app.risk.siting import routes as siting_router
 
     async def weather(*_: Any, **__: Any) -> dict[str, Any]:
         return {"time": ["2023-01-01T00:00"], "ghi": [800.0], "wind_ms": [5.0]}
