@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
-import { STORAGE_ERROR_EVENT, useFrontendPlugins } from 'features/core/extensions/frontendPlugins';
+import { useFrontendPlugins } from 'features/core/extensions/frontendPlugins';
 import { PluginsView } from 'features/core/extensions/PluginsView';
+import { usePluginStorageNotice } from 'features/core/extensions/usePluginStorageNotice';
 import { JournalView } from 'features/core/journal/JournalView';
-import { clearSessionModel, getSessionFullModel, putSessionModel, putStaticModel } from 'features/core/session/api/session';
-import { clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
+import { getSessionFullModel, putSessionModel, putStaticModel } from 'features/core/session/api/session';
+import { useClearModel } from 'features/core/session/useClearModel';
 import { useModelLoad } from 'features/core/session/useModelLoad';
 import { useOutsideChanges } from 'features/core/session/useOutsideChanges';
 import { useSessionRestore } from 'features/core/session/useSessionRestore';
 import { useWorkingModel } from 'features/core/session/useWorkingModel';
-import { isAppLeaving, reloadPage } from 'features/core/settings/logic/reload';
+import { reloadPage } from 'features/core/settings/logic/reload';
 import { SettingsView } from 'features/core/settings/SettingsView';
 import { useSettings } from 'features/core/settings/useSettings';
 import { ForgeView } from 'features/model/forge/ForgeView';
@@ -61,9 +62,7 @@ import { TourButton } from 'features/training/tour/TourButton';
 import { TourHost } from 'features/training/tour/TourHost';
 import { TrainingView } from 'features/training/TrainingView';
 import { useTraining } from 'features/training/useTraining';
-import { SHEETS } from 'lib/constants';
-import { createEmptyWorkbook } from 'lib/workbook/workbook';
-import { DialogProvider, useDialog } from 'shared/components/Dialog';
+import { DialogProvider } from 'shared/components/Dialog';
 import { ViewPaneHeader } from 'shared/components/primitives';
 import { ToastProvider, useToast } from 'shared/components/Toast';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
@@ -71,6 +70,7 @@ import { ErrorBoundary } from 'shell/ErrorBoundary';
 import { AreaMenus, FileMenu, SingleViews } from 'shell/MenuBar';
 import { RagnarokLogo } from 'shell/RagnarokLogo';
 import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
+import { useLeaveGuard } from 'shell/useLeaveGuard';
 import { useViews } from 'shell/useViews';
 import { WelcomeView } from 'shell/WelcomeView';
 
@@ -78,7 +78,6 @@ import { WelcomeView } from 'shell/WelcomeView';
 
 function AppInner() {
   const { showToast } = useToast();
-  const { confirm: confirmDialog } = useDialog();
   const [settings, updateSettings] = useSettings();
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
   const [runDialogOpen, setRunDialogOpen] = useState(false);
@@ -144,9 +143,8 @@ function AppInner() {
   } = runQueue;
   const runSubmit = useRunSubmit({ settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, setRunDialogOpen });
   const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
-  const {
-    setFileHandle, fileInputRef, handleImport, handleOpenWorkbook, saveWorkbook, saveAsWorkbook,
-  } = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });
+  const workbookFile = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });
+  const { fileInputRef, handleImport, handleOpenWorkbook, saveWorkbook, saveAsWorkbook } = workbookFile;
   const {
     projectImportInputRef, handleImportProject, handleExportProjectFile, handleExportProject, handleStartFromScratch, handleLoadExample,
     handleMasterDerived,
@@ -165,6 +163,9 @@ function AppInner() {
   const {
     handleApplyResolution, handleSetWeightingsFromSpacing, handleMakeNonCyclic, handleGenerateSnapshots,
   } = useTimeAxisActions({ workingModel, runControls, scenarios, shownRun, modelLoad });
+  const { clearModel, handleClearModel, handleClearCache } = useClearModel({ modelLoad, workbookFile, setStatus });
+  useLeaveGuard({ workingModel, runQueue });
+  usePluginStorageNotice();
 
   const [physicalRiskSubTab, setPhysicalRiskSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
   // History top-tab sub-navigation: the live run Queue, or the persisted run History.
@@ -175,15 +176,6 @@ function AppInner() {
   const [jumpTo, setJumpTo] = useState<{ sheet: string; rowIndex: number } | null>(null);
 
   const frontendPlugins = useFrontendPlugins();
-  // A plugin / config write the browser refused (quota) must reach the user.
-  useEffect(() => {
-    const onStorageError = (event: Event) => {
-      const detail = (event as CustomEvent<string>).detail;
-      showToast(typeof detail === 'string' ? detail : 'Browser storage refused a write.', 'error');
-    };
-    window.addEventListener(STORAGE_ERROR_EVENT, onStorageError);
-    return () => window.removeEventListener(STORAGE_ERROR_EVENT, onStorageError);
-  }, [showToast]);
 
   // Screening -> Siting: the ticked sites become the Siting tab's candidate region and shortlist. Nothing in the model changes.
   const [sitingHandoff, setSitingHandoff] = useState<SitingHandoff | null>(null);
@@ -191,93 +183,6 @@ function AppInner() {
     setSitingHandoff(handoff);
     setTab('Siting');
   }, [setTab]);
-
-  // Guard against accidental session loss on browser back / forward / refresh /
-  // close. The workbook lives only in memory and there is no client-side
-  // router, so a stray back-swipe (the macOS trackpad gesture) unloads the app
-  // and resets it to the empty Welcome state, orphaning any running solve.
-  // While a run is in progress OR a model is loaded, ask the browser to confirm
-  // before unloading: clicking "Stay" cancels the navigation and keeps the
-  // model and the solve intact. The dialog is browser-native (its wording is
-  // fixed by the browser) and only armed when there is work to protect, so the
-  // empty Welcome screen never prompts.
-  useEffect(() => {
-    const hasWork =
-      queueJobs.length > 0 || SHEETS.some((sheet) => (model[sheet]?.length ?? 0) > 0);
-    if (!hasWork) return undefined;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isAppLeaving()) return; // the app's own reload or move never waits on a person
-      e.preventDefault();
-      e.returnValue = ''; // Chrome/Edge require returnValue to be set to prompt.
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [queueJobs.length, model]);
-
-  // File menu: Clear drops the model, Clear cache also wipes every saved preference and reloads.
-  const handleClearModel = async () => {
-    if (!(await confirmDialog(
-      'This removes the loaded model, every unsaved edit, and the current '
-      + 'results — on both the frontend and the backend session.\n\n'
-      + 'Your settings, run controls, history, and installed plugins are KEPT. '
-      + '(Use "Clear cache" to also wipe settings and reload.)',
-      { title: 'Clear the model?', confirmText: 'Clear model', danger: true },
-    ))) return;
-    // Clear the MODEL only: reset the frontend workbook + results, drop
-    // the backend session model, and remove just the persisted model
-    // record (controls/settings/prefs survive). No reload.
-    resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
-    setFileHandle(null);
-    void clearSessionModel();
-    await clearSessionModelOnly();
-    setStatus('Model cleared. Settings kept.');
-  };
-  const handleClearCache = async () => {
-    if (!(await confirmDialog(
-      'This removes:\n'
-      + '  • the loaded model + every unsaved edit + every result\n'
-      + '  • every persisted UI preference (column widths, panel sizes,\n'
-      + '    Data-view selection, settings, run history, recent files)\n\n'
-      + 'Installed plugins are KEPT (uninstall them from the Plugins tab).\n\n'
-      + 'Ragnarok will reload to the Welcome page.',
-      { title: 'Clear the cache?', confirmText: 'Clear cache', danger: true },
-    ))) return;
-    // Wipe Ragnarok-owned cache / preference keys (`pypsa.*`,
-    // `ragnarok:*`, `ui:*`). Installed plugins are USER-OWNED
-    // CONTENT, not cache — Clear must NOT uninstall them (same
-    // PRESERVE rule as the build-id wipe in index.tsx). Plugin
-    // keys live under `ragnarok:fe-plugins:`.
-    try {
-      const PRESERVE = ['ragnarok:fe-plugins:'];
-      const doomed: string[] = [];
-      for (let i = 0; i < window.localStorage.length; i += 1) {
-        const key = window.localStorage.key(i);
-        if (!key) continue;
-        if (PRESERVE.some((p) => key.startsWith(p))) continue;
-        if (
-          key.startsWith('pypsa.')
-          || key.startsWith('ragnarok:')
-          || key.startsWith('ui:')
-        ) {
-          doomed.push(key);
-        }
-      }
-      for (const key of doomed) window.localStorage.removeItem(key);
-    } catch {
-      /* storage unavailable */
-    }
-    resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
-    setFileHandle(null);
-    // Drop the backend session model too (fire-and-forget; the reload
-    // below doesn't depend on it).
-    void clearSessionModel();
-    // Wipe the persisted IndexedDB session too, and await it so the
-    // delete commits before the reload (otherwise it would restore).
-    await clearSession();
-    // Reload so every component re-reads its now-empty persisted
-    // state and the Welcome view is restored as the landing page.
-    reloadPage();
-  };
 
   return (
     <div className="studio-shell">
@@ -886,15 +791,8 @@ function AppInner() {
                 loads: model.loads?.length ?? 0,
                 snapshots: model.snapshots?.length ?? 0,
               }}
-              onClearModel={async () => {
-                // Same effect as Clear in the file menu: drop the model on both sides,
-                // keep settings, history and plugins. The banner confirms first.
-                resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
-                setFileHandle(null);
-                void clearSessionModel();
-                await clearSessionModelOnly();
-                setStatus('Model cleared. Settings kept.');
-              }}
+              // The banner confirms first.
+              onClearModel={clearModel}
               onLoadExample={(id) => handleLoadExample(id, { stayOnTab: true })}
             />
           )}

@@ -147,6 +147,9 @@ hooks it needs, and passes the values to the views as props.
 | `features/model/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
 | `features/model/forge/useForgeActions` | The Forge actions that change the working model on the server and bring the result back. |
 | `features/run/options/useTimeAxisActions` | Visible changes to the workbook's time axis and storage flags that a run asks for. |
+| `features/core/session/useClearModel` | Clear drops the model; Clear cache also wipes every saved preference and reloads. |
+| `shell/useLeaveGuard` | Asks before the browser leaves the page while there is a model or a run to lose. |
+| `features/core/extensions/usePluginStorageNotice` | Tells the user when the browser refused to store a plugin. |
 
 ### 2.1 State Overview
 
