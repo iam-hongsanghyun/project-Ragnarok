@@ -10,11 +10,13 @@ Two windows of 100 h, load 100 then 200 MW, D at 30/MWh (100 MW), diesel at 200/
 """
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 import pandas as pd
 import pytest
@@ -25,6 +27,9 @@ from backend.app.core.session import model_store
 from backend.app.main import app
 from backend.app.run.chain import inflow_scenarios, mt_update, plans, report, settings
 from backend.app.run.store import run_store
+from backend.mcp import server
+from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.run import chain as chain_tools
 from backend.pypsa.chain import paths, sddp, sddp_model, water_cuts
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_cascade_values import RUN, _river
@@ -379,3 +384,38 @@ def test_a_pathway_solves_each_period_with_its_own_cuts(store: Path) -> None:  #
     rows = model_store.load_full_model("default")[water_cuts.SHEET]
     assert {paths.period_of(r) for r in rows} == set(years)
     assert all(water_cuts.read({water_cuts.SHEET: rows}, y) is not None for y in years) and water_cuts.read({water_cuts.SHEET: rows}) is None
+
+
+def test_mcp_sets_checks_and_reads_it_and_the_project_file_brings_it_back(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "guided")
+    monkeypatch.setenv("RAGNAROK_REGISTRY_DIR", str(store / "registry" / "backends"))
+    mcp = RagnarokClient(Config(api_base="http://test", session_id="default", timeout=60.0), transport=httpx.ASGITransport(app=app))
+    monkeypatch.setattr(server, "_client", mcp)
+    model = _lake([])
+    model_store.save_model("default", model)
+
+    def ask(call: Any) -> Any:
+        return asyncio.run(call)
+
+    stated = {**SDDP, "sddpPersistence": 0.2, "sddpSeed": 7}
+    ask(chain_tools.set_inflow_scenarios(rows=YEARS, confirm=True))
+    kept = {s["key"]: s["value"] for s in ask(chain_tools.set_chain_settings(stated, confirm=True))["settings"]}
+    assert {k: kept[k] for k in stated} == stated
+    shown = ask(chain_tools.preview_chain(options={"rollingConfig": {"enabled": True, "horizonHours": 100, "overlapHours": 0}}))
+    assert shown["canRun"] and shown["mt"]["sddp"] == {"stages": 2, "outcomes": 2}
+
+    signal, outcome = _work(store, model_store.load_full_model("default"), chainSettings={"stepHours": 4, **stated})
+    assert signal == "ok", outcome
+    got = ask(chain_tools.get_water_values(run=outcome["runName"], points=True))["sddp"]
+    assert got["status"] == "converged" and got["storages"][0]["curves"]
+    mt = run_store.get_run(outcome["runName"])["options"]["chainRun"]["mtRun"]
+    applied = ask(chain_tools.apply_chain_paths(mt, confirm=True))
+    assert applied["cuts"] > 0
+
+    file = client.get("/api/project-file", params={"session_id": "default"})
+    assert client.post("/api/project-file", params={"session_id": "other"}, files={"file": ("p.db", file.content)}).status_code == 200
+    opened = model_store.load_full_model("other")
+    assert len(opened[water_cuts.SHEET]) == applied["cuts"] and [r["name"] for r in opened[inflow_scenarios.SHEET]] == ["dry", "wet"]
+    again = {s["key"]: s["value"] for s in client.get("/api/chain/paths", params={"session_id": "other"}).json()["settings"]}
+    assert {k: again[k] for k in stated} == stated
+    assert _money(_run(opened)) == pytest.approx(_money(_run(model_store.load_full_model("default"))), rel=1e-9)
