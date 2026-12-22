@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from ..core.journal import journal
+from . import journal
 
 router = APIRouter(prefix="/api/session/journal", tags=["journal"])
 

@@ -1964,7 +1964,7 @@ with no actor header), `mcp` (a tool call over the MCP server) or `agent`. The v
 rides in a context var, so the journal can record it without every endpoint having to
 pass it down.
 
-### `core/journal/journal.py` + `routers/journal.py`
+### `core/journal/journal.py` + `core/journal/routes.py`
 
 `wrap_model_store()` wraps the **store facade** (not the endpoints), so every session
 mutation is journalled wherever it originates — a browser edit, an importer, an MCP

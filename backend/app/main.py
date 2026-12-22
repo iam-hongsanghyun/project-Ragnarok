@@ -1045,7 +1045,7 @@ app.include_router(_session_router.sessions_router)
 # safely: every mutation is attributed, diffable and undoable, and any client
 # watching the stream sees the change without polling.
 from .core.events import routes as _events_router  # noqa: E402
-from .routers import journal as _journal_router  # noqa: E402
+from .core.journal import routes as _journal_router  # noqa: E402
 app.include_router(_journal_router.router)
 app.include_router(_events_router.router)
 
