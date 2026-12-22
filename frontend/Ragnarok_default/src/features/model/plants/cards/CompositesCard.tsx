@@ -116,7 +116,7 @@ function ConfigurationTable({ plantId, found, currency }: { plantId: string; fou
           {ways.map((t) => <tr key={t.name}><td>{t.name}</td><td className="sg-table__num">{num(t.count)}</td>{cells(t)}<td className="sg-table__num">{num(t.cost, 0)}</td></tr>)}
           <tr><td>off</td><td className="sg-table__num">—</td><td className="sg-table__num">{num(found.offHours)}</td><td colSpan={5} /></tr>
           <tr><td><strong>Plant</strong></td><td className="sg-table__num">{num(found.transitionCount)}</td><td className="sg-table__num">—</td><td className="sg-table__num">{num(found.generationMwh, 0)}</td>
-            <td className="sg-table__num">{num(found.fuelMwhTh, 0)}</td><td className="sg-table__num">{pct(found.meanEfficiency)}</td><td className="sg-table__num">—</td><td className="sg-table__num">{num(found.transitionCost, 0)}</td></tr>
+            <td className="sg-table__num">{num(found.fuelMwhTh, 0)}</td><td className="sg-table__num">{pct(found.meanEfficiency)}</td><td className="sg-table__num">{num(found.variableOmCost, 0)}</td><td className="sg-table__num">{num(found.transitionCost, 0)}</td></tr>
         </tbody>
       </table>
       {found.series && found.series.configuration.length > 0 && <ConfigurationStrip plantId={plantId} series={found.series} lanes={lanes} />}

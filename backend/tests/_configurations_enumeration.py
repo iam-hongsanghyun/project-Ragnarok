@@ -63,7 +63,7 @@ def _paths(case: Case) -> list[list[tuple[str, tuple[str, str] | None]]]:
             if move[0] != where:
                 continue
             gone = {**left, where: t}
-            hours = int(math.ceil(given.get("hours", 0)))
+            hours = math.ceil(given.get("hours", 0))
             if hours:
                 walk(t + 1, [*path, (f"{move[0]}>{move[1]}", move)], where, since, gone, (move, t + hours))
             elif t - gone.get(move[1], -10**6) >= away(move[1]):

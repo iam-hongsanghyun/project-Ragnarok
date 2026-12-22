@@ -123,7 +123,7 @@ def test_a_transition_that_is_not_stated_never_happens() -> None:
 def test_transition_time_fuel_and_output() -> None:
     moves = {**{k: {"cost": 1e6} for k in ALL_FREE}, ("gt", "cc"): {"hours": 2, "fuel": 90.0, "cost": 50.0, "output": 35.0}}
     case = Case({"gt": SMALL, "cc": LARGE}, moves, [50.0, 50.0, 100.0, 180.0, 180.0, 180.0, 180.0], 25.0, 100.0, start="gt")
-    n, path, output = compare(case)
+    n, path, _ = compare(case)
     assert states(n, case) == ["gt", "gt", "moving", "moving", "cc", "cc", "cc"] or path.count("gt>cc") == 2
     moving = [t for t, s in enumerate(states(n, case)) if s == "moving"]
     assert len(moving) == 2

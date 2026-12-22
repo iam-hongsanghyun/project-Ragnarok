@@ -71,7 +71,7 @@ def of_plant(run: Any, reg: dict[str, Any], output: np.ndarray, include_series: 
     def line(name: dict[str, Any], hours: np.ndarray, power: np.ndarray, fuel: np.ndarray, vom: float) -> dict[str, Any]:
         energy, heat = float((w * power).sum()), float((w * fuel).sum())
         return {**name, "hours": float((w * hours).sum()), "generationMwh": energy, "fuelMwhTh": heat,
-                "meanEfficiency": energy / heat if heat > TOL else None, "variableOmCost": vom * energy}
+                "meanEfficiency": energy / heat if heat > TOL and energy > TOL else None, "variableOmCost": vom * energy}
 
     for k, m in enumerate(plan.modes):
         fuel = burnt if single else m["noLoadFuelMw"] * keep * s.on[k] + m["incrementalHeatRate"] * s.power[k]

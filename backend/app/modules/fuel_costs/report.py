@@ -154,7 +154,7 @@ def _output_mw(network: pypsa.Network, unit: AppliedUnit, scenario: str | None =
 def _efficiency_run(network: pypsa.Network, unit: AppliedUnit) -> pd.Series | None:
     """Output over fuel of a Link that ran in operating configurations (:mod:`backend.app.model.plants.configurations_solve`); the stated efficiency where
     it was off. ``None`` for every other unit."""
-    outputs = network.links_t["config_mw"] if "config_mw" in network.links_t else None
+    outputs = network.links_t.get("config_mw")
     if unit.spec.component != LINK or outputs is None or unit.spec.name not in outputs:
         return None
     fuel, output = network.links_t.p0[unit.spec.name].reindex(unit.eta.index), outputs[unit.spec.name].reindex(unit.eta.index)

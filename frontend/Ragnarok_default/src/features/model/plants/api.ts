@@ -141,7 +141,7 @@ export interface ConfigurationsResult {
   used: boolean; single: boolean; capacityMw: number; start: string; note?: string; basis?: string;
   byConfiguration: Array<ConfigurationUse & { name: string; minMw: number; maxMw: number; entries: number }>;
   transitions: Array<ConfigurationUse & { from: string; to: string; count: number; cost: number }>;
-  offHours?: number; transitionCount?: number; transitionCost?: number; meanEfficiency?: number | null; generationMwh?: number; fuelMwhTh?: number;
+  offHours?: number; transitionCount?: number; transitionCost?: number; variableOmCost?: number; meanEfficiency?: number | null; generationMwh?: number; fuelMwhTh?: number;
   /** The configuration of every snapshot: a name, `off`, or `a -> b` while a transition is under way. */
   series?: { snapshots: string[]; configuration: string[]; generationMw: number[]; fuelMw: number[] };
 }

@@ -174,7 +174,7 @@ def read(frames: Any, plan: Plan, rows: slice) -> Series:
     """The stored series of ``plan`` in ``rows`` (zeros where a run has none). ``frames``: ``links_t`` or a mapping like it."""
 
     def one(attr: str) -> np.ndarray:
-        frame = frames[attr] if attr in frames else None
+        frame = frames.get(attr)
         if frame is None or plan.link not in frame:
             return np.zeros(len(range(*rows.indices(size))))
         return frame[plan.link].to_numpy(dtype=float)[rows]
@@ -583,7 +583,10 @@ def _notes(plant: _Plant, whole: bool) -> list[str]:
 
 
 def restore_output(n: Any, plans: list[Plan], rows: slice = slice(None)) -> None:
-    """Write the output into ``links_t.p1``, where PyPSA put ``efficiency * p0``, and correct the balance of the bus. Doing it again changes nothing."""
+    """Write the output into ``links_t.p1``, where PyPSA put ``efficiency * p0``, and correct the balance of the bus. Doing it again changes nothing.
+
+    PyPSA's ``start_up`` is only bounded from below, and here a start costs nothing there, so the solver may set it at will. It gets the starts that happened.
+    """
     links, buses = n.components.links.dynamic, n.components.buses.dynamic
     if OUTPUT not in links:
         return
@@ -593,6 +596,10 @@ def restore_output(n: Any, plans: list[Plan], rows: slice = slice(None)) -> None
         at = links["p1"].columns.get_loc(plan.link)
         now, old = -links[OUTPUT][plan.link].to_numpy(dtype=float)[rows], links["p1"].iloc[rows, at].to_numpy(dtype=float)
         links["p1"].iloc[rows, at] = now
+        starts = [f"{SWITCH}{i}" for i, m in enumerate(plan.moves, start=1) if m["from"] == OFF]
+        if plan.link in links["start_up"]:
+            at = links["start_up"].columns.get_loc(plan.link)
+            links["start_up"].iloc[rows, at] = sum(links[a][plan.link].to_numpy(dtype=float)[rows] for a in starts if plan.link in links.get(a, ()))
         if plan.bus in buses["p"]:
             at = buses["p"].columns.get_loc(plan.bus)
             buses["p"].iloc[rows, at] = buses["p"].iloc[rows, at].to_numpy(dtype=float) - (now - old)

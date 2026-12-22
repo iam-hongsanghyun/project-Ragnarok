@@ -176,7 +176,10 @@ configuration give that result too (checked).
 
 **Where it works.** Single run, rolling horizon, day-ahead and real time, the chain with fixed capacities, outages, maintenance, emissions and fuel contracts. A slow plant keeps its day-ahead
 configuration in real time; once it has left its plan, it is free. A chain that remakes its MT during a rolling run hands over the configuration, but not how long the plant has been in it.
-With relaxed on/off decisions (`forceLp`, LT) $z$ and $y$ are shares, so the cost is a lower bound. Without on/off decisions at all the configurations are not used, and the run says so.
+With relaxed on/off decisions (`forceLp`, LT) $z$ and $y$ are shares, so the cost is a lower bound. Without on/off decisions at all, as in the MT stage of the
+chain, the configurations are not used: the plant is a plain one at its rated efficiency, and the run says so.
+
+PyPSA's maintenance acts on the fuel $p_t$. Full maintenance switches the plant off; a share takes that share of its largest fuel input, not of its output.
 
 **Refused before the run**, with the reason: a plant whose size the run chooses (outputs are MW); near-optimal alternatives, bid strategy, asset swap, merchant analysis, market simulation with
 the auction, and stochastic scenarios (they solve the network again without these rows); multi-year pathways and sampled blocks (their snapshots are not adjacent); the security-constrained
