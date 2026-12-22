@@ -4,6 +4,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.core.settings import limits
 from backend.app.core.hook_registry import module_hooks as mh
 
@@ -22,10 +24,12 @@ from . import (
     stochastic_price_changes,
     stochastic_results,
 )
+from . import contract_solve, contracts
 
 MODULE = "fuel-costs"
 PLAN_ATTR = "_ragnarok_fuel_plan"
 PLANS_ATTR = "_ragnarok_fuel_plans"          # stochastic: {scenario: FuelPlan}
+CONTRACTS_ATTR = "_ragnarok_fuel_contracts"   # contract_solve.ContractRun
 CAPTURE_ATTR = "_ragnarok_fuel_scenarios"    # stochastic: per-scenario results read before the collapse
 _log = logging.getLogger(__name__)
 
@@ -38,6 +42,7 @@ def _guard(ctx: mh.RunContext) -> None:
     """Refuse before the network is built: a priced unit without a usable efficiency (the row check; a series that is <= 0 on
     a modelled snapshot, in any scenario, is caught at the build) and, in a stochastic run, a scenario override of the
     ``marginal_cost`` of a unit the module prices."""
+    _guard_contracts(ctx)
     if not is_enabled(ctx.model, ctx.options):
         return
     specs = resolve_units(ctx.model or {})
@@ -46,16 +51,56 @@ def _guard(ctx: mh.RunContext) -> None:
         raise_on_marginal_cost_overrides(ctx.stochastic, specs)
 
 
+def _contracts_off(ctx: mh.RunContext) -> bool:
+    """The user switched the module off (``fuelCosts.enabled = false``), and with it the contracts."""
+    return (ctx.options.get("fuelCosts") or {}).get("enabled") is False
+
+
+def _guard_contracts(ctx: mh.RunContext) -> None:
+    if not contracts.has_rows(ctx.model):
+        return
+    try:
+        found = contracts.read(ctx.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if _contracts_off(ctx):
+        return
+    studies = [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]
+    given = [label for on, label in ((ctx.pf_enabled, "power flow"), (ctx.contingency_enabled, "contingency analysis")) if on]
+    if studies or given:
+        raise contract_solve.refuse(f"the contracts ({', '.join(c.name for c in found)}) cannot be kept in {', '.join(studies + given)}. "
+                                    "Switch it off, or clear the contracts.")
+    if not is_enabled(ctx.model, ctx.options):
+        raise contract_solve.refuse("no fuel has a market price. A contract replaces that price for the fuel it delivers, so the price must be known: "
+                                    "state it in RAGNAROK_FuelPrices or carriers.fuel_cost_thermal.")
+
+
+def _build_contracts(ctx: mh.RunContext, plan: Any) -> None:
+    try:
+        found = contracts.terms(ctx.network, plan, contracts.read(ctx.model))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if found:
+        setattr(ctx.network, CONTRACTS_ATTR, contract_solve.ContractRun(ctx.network, plan, found))
+        ctx.notes.extend(contracts.notes_of(found, plan, ctx.currency))
+    else:
+        ctx.notes.append(f"{contracts.SHEET}: no contract holds in the years of this run.")
+
+
 def _build_step(ctx: mh.RunContext) -> None:
     """Write the fuel-priced marginal-cost series onto the built network and keep the plan for the study.
 
     A stochastic run is handled by :func:`_build_step_stochastic` (after the scenarios exist); this path stays as it was."""
+    if ctx.network is not None and contracts.has_rows(ctx.model) and _contracts_off(ctx):
+        ctx.notes.append(f"{contracts.SHEET}: the contracts are not used, because the fuel-costs module is switched off for this run.")
     if ctx.network is None or not is_enabled(ctx.model, ctx.options) or _stochastic(ctx):
         return
     model = ctx.model or {}
     if read_price_scenarios(model):
         ctx.notes.append(f"Fuel costs: {SHEET_PRICE_SCENARIOS} rows apply to stochastic scenarios only; this run has none, so they are ignored.")
     plan = build_plan(ctx.network, model, ctx.currency, limits.of_run(ctx.options, "limitResultRows"))
+    if contracts.has_rows(ctx.model):
+        _build_contracts(ctx, plan)
     if not plan.units:
         return
     apply_plan(ctx.network, plan)
@@ -117,6 +162,27 @@ def _study(ctx: mh.RunContext) -> dict[str, Any]:
         return {"fuelCosts": None}
 
 
+def _contract_run(ctx: mh.RunContext) -> contract_solve.ContractRun | None:
+    return getattr(ctx.network, CONTRACTS_ATTR, None) if ctx.network is not None else None
+
+
+def _contract_constraints(ctx: mh.RunContext) -> Any:
+    run = _contract_run(ctx)
+    return None if run is None else contract_solve.prepare(run, ctx)
+
+
+def _contract_costs(ctx: mh.RunContext) -> dict[str, Any]:
+    run = _contract_run(ctx)
+    if run is not None:
+        ctx.objective_terms += run.objective_terms()
+    return {}
+
+
+def _contract_study(ctx: mh.RunContext) -> dict[str, Any]:
+    run = _contract_run(ctx)
+    return {"fuelContracts": None if run is None else run.results()}
+
+
 # Refuse before the build; write the series after it (after demand response 10, before the stochastic broadcast 90). A stochastic
 # run writes per-scenario series AFTER the broadcast and its overrides (stochastic-overrides, order 90) and reads every scenario
 # before stochastic-collapse (post_solve order 10) leaves one.
@@ -125,3 +191,7 @@ mh.register("build_step", "fuel-costs", _build_step, module=MODULE, order=20)
 mh.register("build_step", "fuel-costs-stochastic", _build_step_stochastic, module=MODULE, order=95)
 mh.register("post_solve", "fuel-costs-capture", _capture, module=MODULE, order=5)
 mh.register("study", "fuel-costs", _study, module=MODULE, order=60, payload_keys=("fuelCosts",))
+# Before the period budgets (36), which refuse a plan whose limit nobody keeps.
+mh.register("constraints", "fuel-contracts", _contract_constraints, module=MODULE, order=34)
+mh.register("post_solve", "fuel-contract-costs", _contract_costs, module=MODULE, order=42)
+mh.register("study", "fuel-contracts", _contract_study, module=MODULE, order=61, payload_keys=("fuelContracts",))

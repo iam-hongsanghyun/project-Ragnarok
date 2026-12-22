@@ -31,7 +31,7 @@ from backend.app.modules.constraints import (
 from backend.app.core.session.timeseries import MODULE_SERIES_SHEETS
 from backend.pypsa import network_ops
 from backend.pypsa.chain import handoff, periods
-from backend.pypsa.chain.paths import SHEET
+from backend.pypsa.chain.paths import SHEET, STATE_PLAN_MAKERS
 from backend.pypsa.network import time_units
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.pypsa_schema import component_sheets, input_static_attributes
@@ -321,6 +321,10 @@ def make_plan(ctx: mh.RunContext) -> dict[str, Any]:
                 n, b.name, period_budgets.budget_factors(n, b), b.value, float(n.model.constraints[constraint].dual),
                 sense=b.sense, component=b.component, unit=b.unit, start=lo, end=hi,
             )
+    for maker in ctx.state.get(STATE_PLAN_MAKERS) or []:
+        made, without = maker(stage)
+        rows += made
+        left_out += without
     for name in [*n.storage_units.index, *n.stores.index]:
         reason = _short_storage(n, name, float(stage["minStorageHours"]))
         if reason:

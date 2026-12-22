@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.modules.emissions import limits as emission_limits, pollutants
+from backend.app.modules.fuel_costs import contracts
 from backend.pypsa.chain import paths
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 
@@ -79,18 +80,27 @@ def candidates(model: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             unit = "tCO2" if str(r.get("measure") or "").strip().lower() == "emissions" else "MWh"
             limits.append({"name": str(r.get("name") or "").strip() or f"row{i + 1}", "unit": unit, "total": r.get("value"), "source": "RAGNAROK_PeriodBudgets"})
     limits += [{"name": name, "unit": f"t {pollutant}", "total": total, "source": pollutants.SHEET} for name, pollutant, total in _pollutant_limits(model)]
+    limits += [{"name": name, "unit": "MWh_fuel", "total": total, "source": contracts.SHEET} for name, total in contracts.plan_limits(model, _years(model))]
     storages = [{"name": str(r.get("name")), "unit": "MWh", "source": s} for s in ("storage_units", "stores") for r in model.get(s) or []]
     return {paths.LIMIT: limits, paths.STORAGE: storages}
+
+
+def _years(model: dict[str, Any]) -> list[int | None]:
+    """Calendar years of the snapshots; ``[None]`` when they are not dates."""
+    try:
+        times = parse_snapshot_labels([str(r.get("snapshot")) for r in model.get("snapshots") or []])
+    except ValueError:
+        return [None]
+    return sorted({t.year for t in times if hasattr(t, "year")}) or [None]
 
 
 def _pollutant_limits(model: dict[str, Any]) -> list[tuple[str, str, float]]:
     """``(name of the limit in a run, pollutant, t per year)``, for the years of the snapshots."""
     try:
         rules = pollutants.read_rules({pollutants.SHEET: model.get(pollutants.SHEET)})
-        times = parse_snapshot_labels([str(r.get("snapshot")) for r in model.get("snapshots") or []]) if rules else []
     except ValueError:  # the run names the wrong row
         return []
-    years = sorted({t.year for t in times if hasattr(t, "year")}) or [None]
+    years = _years(model) if rules else []
     found = [(emission_limits.budget_name(p.name, y), p.name, pollutants.in_force(p.limits, y or 0)) for p in (rules.pollutants if rules else ()) for y in years]
     return [(name, pollutant, total) for name, pollutant, total in found if total is not None]
 

@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from ....pypsa.network import build_components
 from ...core.session import model_store
+from ...core.session.rule_rows import merge_rows
 from . import limits, pollutants, report
 
 router = APIRouter(tags=["policy-modules"])
@@ -87,28 +88,6 @@ class PollutantsSet(BaseModel):
     replace: bool = False
 
 
-def _key(row: dict[str, Any], columns: tuple[str, ...]) -> tuple[str, ...]:
-    def text(value: Any) -> str:
-        blank = value is None or value != value  # NaN
-        return "" if blank else f"{value:g}" if isinstance(value, float) else str(value).strip()
-
-    return tuple(text(row.get(c)) for c in columns)
-
-
-def _merged(rows: list[dict[str, Any]], changes: list[dict[str, Any]], columns: tuple[str, ...], sheet: str) -> list[dict[str, Any]]:
-    out = {_key(r, columns): r for r in rows}
-    if len(out) < len(rows):
-        raise ValueError(f"{sheet} has two rows with the same {', '.join(columns)}. Send the whole sheet with replace")
-    for change in changes:
-        key, row = _key(change, columns), {k: v for k, v in change.items() if k != "remove"}
-        if change.get("remove"):
-            if out.pop(key, None) is None:
-                raise ValueError(f"{sheet}: no row {dict(zip(columns, key, strict=True))} to remove")
-        else:
-            out[key] = {**out.get(key, {}), **row}
-    return list(out.values())
-
-
 @router.post("/api/pollutants/set")
 def pollutants_set(body: PollutantsSet) -> dict[str, Any]:
     model = _model(body.sessionId)
@@ -117,7 +96,7 @@ def pollutants_set(body: PollutantsSet) -> dict[str, Any]:
         for field, (sheet, columns) in LISTS.items():
             given = getattr(body, field)
             if given is not None:
-                changed[sheet] = given if body.replace else _merged(_sheets(model)[field], given, columns, sheet)
+                changed[sheet] = given if body.replace else merge_rows(_sheets(model)[field], given, columns, sheet)
         after = {**model, **changed}
         rules = pollutants.read_rules(after)
         if rules is not None:

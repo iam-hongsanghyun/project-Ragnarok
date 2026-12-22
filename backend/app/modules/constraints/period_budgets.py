@@ -538,9 +538,12 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
         return {}
     found: dict[int, chain_paths.Path] = {}
     for plan in chain_paths.read_paths(ctx.model, chain_paths.LIMIT, chain_settings.of_run(ctx.options)):
+        other = ctx.state.get(chain_paths.STATE_OTHER_LIMITS) or set()  # limits that another module keeps, with their plans
         hits = [i for i, b in enumerate(budgets) if b.name == plan.name]
+        if plan.name in other and not hits:
+            continue
         if len(hits) != 1:
-            names = ", ".join(sorted({b.name for b in budgets})) or "none"
+            names = ", ".join(sorted({b.name for b in budgets} | other)) or "none"
             raise HTTPException(
                 status_code=400,
                 detail=f"{chain_paths.SHEET}: {len(hits)} limits are named '{plan.name}', need exactly one. Limits of this run: {names}.",

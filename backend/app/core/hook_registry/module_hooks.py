@@ -68,6 +68,13 @@ _log = logging.getLogger(__name__)
 KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint")
 
 
+#: Studies that solve again without the run's own constraints, so a module's yearly limit would be left out there: option key -> its name.
+STUDIES_WITHOUT_RUN_LIMITS = {
+    "mgaConfig": "near-optimal alternatives (MGA)", "bidStrategyConfig": "bid-strategy simulation", "assetSwapConfig": "asset swap",
+    "merchantConfig": "merchant analysis", "marketSimConfig": "market simulation", "stochasticConfig": "stochastic scenarios",
+}
+
+
 class HookConflict(ValueError):
     """Two modules claimed the same hook id or the same payload key (a declare-time error)."""
 

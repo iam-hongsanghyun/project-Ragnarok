@@ -26,6 +26,7 @@ import pandas as pd
 
 from ...app.modules import carbon_pricing
 from ...app.modules.emissions import report as pollutant_report
+from ...app.modules.fuel_costs import contracts as fuel_contracts
 from ..constants import carrier_color
 from ..network import build_stored_network
 from ..utils.series import weighted_sum
@@ -352,6 +353,8 @@ def derive_imported_result(
         f"Derived over {snapshot_count} snapshots at {snapshot_weight:g}h weight; "
         f"average price {average_price:.1f} {currency}/MWh, peak {peak_price:.1f} {currency}/MWh.",
     ]
+    if fuel_contracts.has_rows(model):
+        notes.append(f"{fuel_contracts.SHEET}: the stored series do not say how much fuel came from each contract, so the contract figures are missing here.")
     return {
         "summary": summary,
         "dispatchSeries": dispatch_s,
