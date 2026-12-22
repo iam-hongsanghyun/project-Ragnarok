@@ -366,6 +366,8 @@ It always runs on hours, also when LT and MT use blocks. Three things are added:
   `outage_unit_mw` gives the size. The row then has $\max(1, \text{round}(P_g/\text{size}))$ units that fail
   independently, and $x_{g,t}$ is the share that is up. Blank means one unit. PASA warns if one unit is above
   `largeUnitWarnPct` of peak load (10 % to start).
+- **Partial outages** (built, G1). A unit with `partial_outage_rate` has a third state in which `partial_outage_capacity_pu` of its capacity is left. The events of
+  that state are rows of `RAGNAROK_OutageSamples` with `share_out` below 1. Equations: [ALGORITHM.md](./ALGORITHM.md#forced-outages-with-a-partial-state).
 - **Links**, when their outage rate is filled in. The app's general rate still applies only to dispatchable generators.
 
 **How many samples are dispatched.** PASA draws $N$ (`samples`, 200 to start), because that costs seconds. ST dispatches only $K$ of them,
@@ -602,6 +604,7 @@ The rest of this section is the whole design; where it differs, the table above 
 | Data | Where |
 |---|---|
 | Outage rate and repair time | generators columns `forced_outage_rate`, `mean_time_to_repair` |
+| Partly out: share of time, capacity left, mean length | columns `partial_outage_rate`, `partial_outage_capacity_pu`, `partial_outage_repair_hours`, optional |
 | Size of one unit inside a row | column `outage_unit_mw` *(new)*, optional |
 | Planned maintenance, dates open | `maintainable`, `maintenance_duration`, `maintenance_events`, `maintenance_pu` |
 | Planned maintenance, dates fixed | the `p_max_pu` series, or rows in `RAGNAROK_MaintenanceSchedule` |

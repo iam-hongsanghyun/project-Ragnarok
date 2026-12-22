@@ -15,7 +15,7 @@ const round = (n: number) => Number(n.toPrecision(6)).toLocaleString('en-US');
 const CLASS_LABELS: Record<MaintenanceUnit['class'], string> = { schedule: 'own dates', series: 'in the series', place: 'placed', none: 'nothing placed' };
 
 /** Edit all rows of a sheet as text cells; Save sends the whole sheet. */
-function RowsEditor({ title, columns, rows, blank, busy, onSave }: {
+export function RowsEditor({ title, columns, rows, blank, busy, onSave }: {
   title: string;
   columns: Column[];
   rows: SheetRow[];

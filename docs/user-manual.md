@@ -638,7 +638,8 @@ fail at drawn times and solves ST once per sample, one after the other, so ten s
 lowest and highest of cost, load shed, emissions and price. History keeps the sample with cost nearest the mean; its outages are in its sheet
 `RAGNAROK_OutageSamples`. The same seed gives the same outages. Dispatchable generators fail, and links that state a rate; the columns
 `forced_outage_rate` (0.05 = 5 % of the time), `mean_time_to_repair` (h) and `outage_unit_mw` (size of one unit, for a row that stands for several) set one
-unit, and the settings serve blank cells. Switch load shedding on: without it, a sample in which too much fails has no solution, and then there is no mean.
+unit, and the settings serve blank cells. *Partial outages*, further down the tab, lists the units that can also be partly out: share of time, capacity left and
+mean length. The rows are saved with the model. A chain and the outage studies both use them. Switch load shedding on: without it, a sample in which too much fails has no solution, and then there is no mean.
 
 *Results of Run chain*, below it, compares the two runs. Choose an ST run; runs on the same MT plans name the same MT run.
 The first table sets MT beside ST: cost with load shedding, load shed, emissions and average price. The second shows, for

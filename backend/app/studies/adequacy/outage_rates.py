@@ -6,11 +6,18 @@ Two optional columns of the ``generators`` sheet set them per unit; a blank cell
   A stated 0 means the unit never fails.
 * ``mean_time_to_repair`` - mean length of an outage, hours, ``> 0``.
 
+Three more give a unit a third state, partly out. All blank: it has none.
+
+* ``partial_outage_rate`` - share of time in this state, per unit, ``0 <= q`` and ``f + q < 1``. 0 switches the state off.
+* ``partial_outage_capacity_pu`` - share of the capacity that is left, ``0 < a < 1``. Needed when ``q > 0``.
+* ``partial_outage_repair_hours`` - mean length of a partial outage, hours, ``> 0``. Blank: the repair time of the full outage.
+
 PyPSA has no such attributes, so the network build drops the columns. They are therefore read from the model's own
 rows, as the reserves module reads its columns; a network that carries them itself is the fallback.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -19,6 +26,25 @@ import pypsa
 
 RATE_COLUMN = "forced_outage_rate"
 REPAIR_COLUMN = "mean_time_to_repair"
+PARTIAL_RATE_COLUMN = "partial_outage_rate"
+PARTIAL_CAPACITY_COLUMN = "partial_outage_capacity_pu"
+PARTIAL_REPAIR_COLUMN = "partial_outage_repair_hours"
+PARTIAL_COLUMNS = (PARTIAL_RATE_COLUMN, PARTIAL_CAPACITY_COLUMN, PARTIAL_REPAIR_COLUMN)
+
+
+@dataclass(frozen=True)
+class PartialOutages:
+    """The partial state of units, each ``(G,)``.
+
+    Attributes:
+        rate: share of time in the state (per unit); 0 for a unit that has none.
+        capacity: share of the capacity that is left (per unit).
+        repair_hours: mean length of a partial outage (h).
+    """
+
+    rate: np.ndarray
+    capacity: np.ndarray
+    repair_hours: np.ndarray
 
 
 def stated(model: dict[str, Any] | None, sheet: str, column: str, names: list[str], network: pypsa.Network | None = None) -> pd.Series:
@@ -70,3 +96,41 @@ def unit_outage_rates(
     for name, v in repair[repair.notna() & ~((repair > 0) & np.isfinite(repair))].items():
         raise ValueError(f"{sheet} {name}: {REPAIR_COLUMN} = {v:g} must be hours > 0.")
     return rate.fillna(default_rate).to_numpy(dtype=float, copy=True), repair.fillna(default_repair_hours).to_numpy(dtype=float, copy=True)
+
+
+def partial_outages(
+    network: pypsa.Network | None, model: dict[str, Any] | None, names: list[str], rates: np.ndarray, repair_hours: np.ndarray, *, sheet: str = "generators",
+) -> PartialOutages | None:
+    """The partial state of ``names``, in that order; ``None`` when no unit has one.
+
+    Args:
+        network: the (solved) network; ``None`` reads the model only.
+        model: the run's workbook rows; ``None`` reads the network only.
+        names: unit names.
+        rates: share of time each unit is out in full, from :func:`unit_outage_rates`.
+        repair_hours: its mean time to repair (h), used where the partial one is blank.
+        sheet: where the units are, ``generators`` or ``links``.
+
+    Raises:
+        ValueError: a value that cannot be used, or values that contradict each other, naming the unit.
+    """
+    rate, capacity, repair = (stated(model, sheet, column, names, network) for column in PARTIAL_COLUMNS)
+    for name, f in zip(names, rates):
+        q, a, hours, unit = rate[name], capacity[name], repair[name], f"{sheet} {name}"
+        if not (pd.isna(q) or 0 <= q < 1):
+            raise ValueError(f"{unit}: {PARTIAL_RATE_COLUMN} = {q:g} must be a share of time, 0 <= rate < 1 (5 % is 0.05).")
+        if not (pd.isna(a) or 0 < a < 1):
+            raise ValueError(f"{unit}: {PARTIAL_CAPACITY_COLUMN} = {a:g} must be the share of the capacity that is left, above 0 and below 1. "
+                             f"An outage of the whole unit belongs in {RATE_COLUMN}.")
+        if not (pd.isna(hours) or 0 < hours < np.inf):
+            raise ValueError(f"{unit}: {PARTIAL_REPAIR_COLUMN} = {hours:g} must be hours > 0.")
+        if pd.isna(q) and not (pd.isna(a) and pd.isna(hours)):
+            raise ValueError(f"{unit}: a partial outage is described, but {PARTIAL_RATE_COLUMN} is blank. State it; 0 = no partial outages.")
+        if q > 0 and pd.isna(a):
+            raise ValueError(f"{unit}: {PARTIAL_RATE_COLUMN} = {q:g} needs {PARTIAL_CAPACITY_COLUMN}, the share of the capacity that is left.")
+        if q > 0 and f + q >= 1:
+            raise ValueError(f"{unit}: {RATE_COLUMN} {f:g} and {PARTIAL_RATE_COLUMN} {q:g} add up to {f + q:g} of the time; together they must be below 1.")
+    if not (rate > 0).any():
+        return None
+    return PartialOutages(rate.fillna(0.0).to_numpy(copy=True), capacity.fillna(1.0).to_numpy(copy=True),
+                          repair.fillna(pd.Series(repair_hours, index=names)).to_numpy(dtype=float, copy=True))

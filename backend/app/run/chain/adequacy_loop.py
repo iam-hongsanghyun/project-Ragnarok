@@ -172,12 +172,13 @@ class System:
             unit = self.failing.get((component, name))
             if not mw.any():
                 continue
-            if unit is None or unit.rate <= 0:
+            if unit is None or not unit.fails:
                 out += mw
                 continue
             for i in range(unit.count):
                 up = sample_outage_masks(
                     np.array([unit.rate]), np.array([unit.repair_hours]), self.hours, n_members=samples, seed=_seed(seed, component, name, i),
+                    partial=outages.partial_of(unit),
                 )[:, 0, :]
                 out += up * (mw / unit.count)
         return out
@@ -240,7 +241,7 @@ class System:
                     credit = self._firm(block, self._lole(with_block), max_iters=steps) / block
                 else:
                     unit = self.failing.get((sheet, name))
-                    credit = (1.0 - (unit.rate if unit else 0.0)) * float(np.average(power, weights=risk if risk.any() else None))
+                    credit = (1.0 - (unit.mean_out if unit else 0.0)) * float(np.average(power, weights=risk if risk.any() else None))
             elif sheet == "storage_units" and name in n.storage_units.index and bool(n.storage_units.at[name, "active"]):
                 before = float(n.storage_units.at[name, "p_nom_opt"])
                 n.storage_units.at[name, "p_nom_opt"] = before + block

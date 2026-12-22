@@ -14,7 +14,7 @@ jest.mock('features/run/chain/api', () => {
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('features/run/chain/api'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
     buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
-    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), applyCapacities: j.fn() };
+    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), setPartialOutages: j.fn(), applyCapacities: j.fn() };
 });
 const mocked = jest.mocked(api);
 
@@ -94,6 +94,7 @@ beforeEach(() => {
   mocked.applyMadePlan.mockResolvedValue({ paths: [], warning: null });
   mocked.getChainRuns.mockResolvedValue({ runs: [] });
   mocked.getMaintenance.mockResolvedValue(sheets());
+  mocked.getPartialOutages.mockResolvedValue({ rows: [], problem: null });
   mocked.getChainTables.mockResolvedValue(tables);
   mocked.checkChain.mockImplementation(async (definition) => ({ definition, template: null, problems: [] }));
 });
@@ -612,6 +613,21 @@ describe('maintenance', () => {
     await click(field(root, 'LT chooses capacities'));
     await click(field(root, 'PASA places maintenance'));
     expect(kept()).toEqual(api.STANDARD_CHAIN);
+  });
+});
+
+describe('partial outages', () => {
+  it('shows the rows and what a run would refuse, and saves the whole list', async () => {
+    const row = { component: 'generators', name: 'A', partial_outage_rate: 0.1, partial_outage_capacity_pu: null, partial_outage_repair_hours: null };
+    mocked.getPartialOutages.mockResolvedValue({ rows: [row], problem: 'generators A: needs partial_outage_capacity_pu' });
+    mocked.setPartialOutages.mockResolvedValue({ rows: [], problem: null });
+    const root = await show();
+    expect(root.textContent).toContain('A run would stop. generators A: needs partial_outage_capacity_pu');
+    calls.length = 0;
+    await setValue(field(root, 'Partial outages 1: Capacity left'), '0.6');
+    await click(button(root, 'Save partial outages'));
+    expect(mocked.setPartialOutages).toHaveBeenCalledWith([{ ...row, partial_outage_capacity_pu: '0.6' }]);
+    expect(calls).toEqual(['sync', 'refresh']);
   });
 });
 

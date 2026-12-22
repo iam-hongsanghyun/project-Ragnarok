@@ -40,6 +40,10 @@ Algorithm:
     forced-outage rate, dimensionless in [0, 1); p_repair, p_fail =
     per-step transition probabilities, dimensionless in [0, 1].
 
+**Partial outages.** A unit may have a third state, partly out, with its own share of time, capacity left and repair time
+(columns in :mod:`.outage_rates`, chain in :mod:`backend.pypsa.chain.outages`). ``mask`` below is then a number: 1 up, 0 out, and the
+share of the capacity that is left when partly out. Without such a unit nothing changes.
+
 **Opt-in physical-risk uplift (damage-ratio-as-availability-loss).** When
 ``options["outageMcConfig"]["forRateUplift"]`` is present (injected by the
 app-layer coupling in ``backend/app/risk/physical_risk/uplift.py`` from a Physical
@@ -49,6 +53,8 @@ uplift fraction before sampling, clipped so the total never reaches certain
 outage:
     $$ \\text{FOR}'_g = \\operatorname{clip}\\!\\left(\\text{FOR}_g + u_g,\\, 0,\\, 0.95\\right) $$
     ASCII: FOR'[g] = clip(FOR[g] + u[g], 0, 0.95)
+
+    A unit that is partly out a share q of the time has at most ``0.95 - q``, so that the shares of time still add up to less than 1.
 
     Symbols: FOR_g = the generator's base forced-outage rate resolved above
     (per-generator override or fallback), dimensionless in [0, 1); u_g =
@@ -93,7 +99,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.pypsa.chain.outages import step_chances
+from backend.pypsa.chain.outages import OUT, PARTIAL, first_state, next_state, state_chances, step_chances
 from backend.pypsa.constants import carrier_color
 from backend.app.studies.adequacy.adequacy import (
     compute_adequacy,
@@ -103,7 +109,7 @@ from backend.app.studies.adequacy.adequacy import (
     generate_renewable_ensemble,
     storage_dispatch,
 )
-from backend.app.studies.adequacy.outage_rates import unit_outage_rates
+from backend.app.studies.adequacy.outage_rates import PartialOutages, partial_outages, unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -151,8 +157,9 @@ def sample_outage_masks(
     *,
     n_members: int,
     seed: int,
+    partial: PartialOutages | None = None,
 ) -> np.ndarray:
-    """Two-state Markov up/down chains for a fleet of generators.
+    """Markov up/down chains for a fleet of generators.
 
     Args:
         for_rates: (G,) forced-outage rate per generator, in [0, 1).
@@ -160,9 +167,11 @@ def sample_outage_masks(
         weights: (T,) snapshot weight (hours) — the per-step Δt of the chain.
         n_members: Number of Monte-Carlo members M.
         seed: RNG seed (reproducible; one ``default_rng`` for the whole draw).
+        partial: the partial state of the units; ``None`` = up and out only.
 
     Returns:
-        Boolean array (M, G, T), True where the unit is UP (available).
+        Boolean array (M, G, T), True where the unit is UP (available). With ``partial`` the share of the capacity that is
+        available, 0 to 1. The same numbers are drawn either way, so a unit without a partial state has the same outages.
 
     Algorithm:
         See module docstring. One shared RNG draws, per member per generator,
@@ -182,6 +191,16 @@ def sample_outage_masks(
 
     for_rates = np.clip(for_rates, 0.0, 0.999999)
     mttr_hours = np.where(mttr_hours > 0, mttr_hours, _DEFAULT_MTTR_HOURS)
+
+    if partial is not None:
+        chances = state_chances(for_rates, mttr_hours, partial.rate, partial.repair_hours, weights)
+        left = np.empty((n_members, G, T))
+        state = first_state(rng.random((n_members, G)), for_rates, partial.rate)
+        for t in range(T):
+            if t:
+                state = next_state(state, rng.random((n_members, G)), tuple(c[None, :, t] for c in chances))
+            left[:, :, t] = np.where(state == OUT, 0.0, np.where(state == PARTIAL, partial.capacity, 1.0))
+        return left
 
     # Per-step transition probabilities, shape (G, T): p_repair from Δt/MTTR,
     # p_fail scaled so the chain's stationary down-probability equals FOR.
@@ -285,7 +304,7 @@ def _by_carrier_lost_load(
     if not thermal_names or not short_flag.any():
         return []
     M, G, T = mask.shape
-    down = ~mask  # (M, G, T) True where out
+    down = 1.0 - mask  # (M, G, T) share that is out
     outaged_mw = thermal_cap[None, :, None] * down  # (M, G, T) MW out, per unit
     total_outaged = outaged_mw.sum(axis=1)  # (M, T)
 
@@ -390,6 +409,7 @@ def build_outage_mc(
     for_rates, mttr_hours = unit_outage_rates(
         network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
     )
+    partial = partial_outages(network, model, thermal_names, for_rates, mttr_hours)
 
     # Opt-in physical-risk uplift — see module docstring's "Opt-in physical-risk
     # uplift" section. Only generators present in the uplift map (matched by
@@ -408,7 +428,8 @@ def build_outage_mc(
             if uplift <= 0.0:
                 continue
             base = for_rates[i]
-            for_rates[i] = float(np.clip(base + uplift, 0.0, _MAX_TOTAL_FOR))
+            highest = _MAX_TOTAL_FOR if partial is None else max(0.0, _MAX_TOTAL_FOR - partial.rate[i])
+            for_rates[i] = float(np.clip(base + uplift, 0.0, highest))
             uplift_applied[name] = uplift
     for_rate_uplift_note = cfg.get("forRateUpliftNote") if isinstance(cfg.get("forRateUpliftNote"), str) else None
 
@@ -417,7 +438,7 @@ def build_outage_mc(
 
     thermal_pmax = pmax.reindex(columns=thermal_names).to_numpy()  # (T, G)
 
-    mask = sample_outage_masks(for_rates, mttr_hours, weights, n_members=n_members, seed=seed)  # (M, G, T)
+    mask = sample_outage_masks(for_rates, mttr_hours, weights, n_members=n_members, seed=seed, partial=partial)  # (M, G, T)
 
     # Available thermal generation per member/snapshot: p_nom * p_max_pu * mask,
     # summed over generators. thermal_pmax is (T, G); broadcast against mask (M, G, T).
@@ -489,6 +510,12 @@ def build_outage_mc(
             "detail": f"seed {seed}, {n_members} Monte-Carlo members",
         },
     ]
+    if partial is not None:
+        summary.append({
+            "label": "Units with partial outages",
+            "value": str(int((partial.rate > 0).sum())),
+            "detail": "partly out for a share of the time, with the capacity that is left",
+        })
     if uplift_applied:
         summary.append({
             "label": "Physical-risk FOR uplift",

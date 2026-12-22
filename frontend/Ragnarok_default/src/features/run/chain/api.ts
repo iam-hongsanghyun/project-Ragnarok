@@ -185,6 +185,10 @@ export interface FailingUnit {
   rate: number;
   repairHours: number;
   units: number;
+  /** Only for a unit that can be partly out: share of time, share of the capacity left, mean length (h). */
+  partialRate?: number;
+  partialCapacity?: number;
+  partialRepairHours?: number;
 }
 
 /** One ST run of a chain. ST runs with the same `chain` follow the plans of one MT run. */
@@ -531,6 +535,17 @@ export const planMaintenance = (settings: ChainSettings) => post<MaintenancePlan
 
 /** Place them and write the dates into the project. */
 export const placeMaintenance = (settings: ChainSettings) => post<MaintenancePlan>('/api/chain/maintenance/place', { settings });
+
+/** The units that can be partly out; `problem` is what a run would refuse. */
+export interface PartialOutagesInfo {
+  rows: SheetRow[];
+  problem: string | null;
+}
+
+export const getPartialOutages = () => call<PartialOutagesInfo>(`/api/chain/partial-outages?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID })}`);
+
+/** Make `rows` all partial outages of the project. */
+export const setPartialOutages = (rows: SheetRow[]) => post<PartialOutagesInfo>('/api/chain/partial-outages', { rows });
 
 /** Replace the schedule, the limits, or both. */
 export const setMaintenance = (sheets: { schedule?: SheetRow[]; rules?: SheetRow[] }) => post<MaintenanceInfo>('/api/chain/maintenance', sheets);

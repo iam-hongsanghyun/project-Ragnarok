@@ -643,6 +643,9 @@ the Force-LP check: `p_max_pu` and `p_min_pu` times the share left in each snaps
 units of the sheet. `backend/app/run/chain/maintenance.py` makes the dates (`POST /api/chain/maintenance/place`, `apply: false` previews;
 `GET` / `POST /api/chain/maintenance` for the two sheets) with the rule and the MILP of `backend/pypsa/chain/pasa.py`.
 
+**Partial outages.** `backend/app/studies/adequacy/partial_outages.py` checks the columns `partial_outage_*` before every run and serves `GET` / `POST
+/api/chain/partial-outages`; `outage_rates.py` reads them for every sampler.
+
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
 
 A use-case surface over the core model; no separate engine. Code: `backend/app/model/p2x/`

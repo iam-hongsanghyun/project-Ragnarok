@@ -89,7 +89,7 @@ import pypsa
 from backend.pypsa.constants import carrier_color
 from backend.app.studies.adequacy.adequacy import maintenance_available_pmax, compute_adequacy, extract_storage_fleet, reservoir_inflow, storage_dispatch
 from backend.app.studies.adequacy.outage_mc import _is_variable_renewable, sample_outage_masks
-from backend.app.studies.adequacy.outage_rates import unit_outage_rates
+from backend.app.studies.adequacy.outage_rates import partial_outages, unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -353,7 +353,8 @@ def build_elcc(
     thermal_pmax = pmax.reindex(columns=thermal_names).to_numpy() if thermal_names else np.zeros((T, 0))
 
     if thermal_names:
-        mask = sample_outage_masks(for_rates, mttr_hours, weights, n_members=n_members, seed=seed)  # (M, G, T)
+        mask = sample_outage_masks(for_rates, mttr_hours, weights, n_members=n_members, seed=seed,
+                                   partial=partial_outages(network, model, thermal_names, for_rates, mttr_hours))  # (M, G, T)
         thermal_contrib = np.einsum("g,tg,mgt->mt", thermal_cap, thermal_pmax, mask)  # (M, T)
     else:
         thermal_contrib = np.zeros((n_members, T))
