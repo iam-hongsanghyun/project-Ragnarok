@@ -20,7 +20,7 @@ from ...server import _MUT, _RO, _needs_confirm, _preview, _resolve_in, get_clie
 
 @mcp.tool(
     annotations=_RO,
-    description="List installed plugins and their ids/config. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
+    description="List installed backend plugins (Python, run in the backend) and their ids/config. Plugins written for the browser live in the user's browser only and cannot be listed or run from here. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
 )
 async def list_plugins() -> Any:
     return await get_client().list_plugins()
@@ -116,14 +116,17 @@ async def remove_tab_module(module_id: str, confirm: bool = False) -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Run an installed plugin's read-only analyze(result, config) hook and return its output — custom analyses, scenario comparisons. Pass 'runs' (stored-run names; more than the run setting limitCompareRuns, when set, are refused) for a cross-run/multiRun plugin. Enumerate plugins and their ids/config with list_plugins first. Does not change the model.",
+    description="Run an installed plugin's read-only analyze(result, config) hook and return its output — custom analyses, scenario comparisons. Pass run_name to analyse one stored run, as the screen does with the open run ('result' = your own result object instead). Pass 'runs' (stored-run names; more than the run setting limitCompareRuns, when set, are refused) for a cross-run/multiRun plugin. Enumerate plugins and their ids/config with list_plugins first. Does not change the model.",
 )
 async def run_plugin_analysis(
     plugin_id: str,
     config: dict[str, Any] | None = None,
     result: dict[str, Any] | None = None,
     runs: list[str] | None = None,
+    run_name: str | None = None,
 ) -> Any:
+    if run_name and result is None:
+        result = (await get_client().get_analytics(run_name)).get("result") or {}
     return await get_client().run_plugin_analyze(plugin_id, config, result, runs)
 
 

@@ -9,6 +9,7 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
+from ...client import RagnarokAPIError
 from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
@@ -20,11 +21,41 @@ async def get_run_settings() -> Any:
     return await get_client().get_run_settings()
 
 
+async def _defaults(names: list[str]) -> tuple[dict[str, Any], str | None]:
+    """The values that put these settings back to their default, or the reason one cannot be."""
+    client = get_client()
+    table = {r["setting"]: r for r in (await client.get_run_settings()).get("settings") or []}
+    unknown = [n for n in names if n not in table]
+    if unknown:
+        return {}, f"no such setting: {', '.join(unknown)}."
+    meta = await client.get_meta() or {} if {"windowStart", "windowEnd"} & set(names) else {}
+    out: dict[str, Any] = {}
+    for name in names:
+        if name in ("windowStart", "windowEnd"):
+            value = meta.get("snapshotStart" if name == "windowStart" else "snapshotEnd")
+        elif name.startswith("limit"):
+            value = 0  # clears a limit
+        else:
+            value = table[name].get("default")
+        if value is None:
+            return {}, f"{name} has no stated default, so it cannot be put back here; set the value you want."
+        out[name] = value
+    return out, None
+
+
 @mcp.tool(
     annotations=_MUT,
-    description="Set run settings of the working project: values = {setting: value} (names and units from get_run_settings; null leaves one as it is). Validated (a bad value is refused naming the valid input), saved in the project and applied in open GUIs. Object settings (riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions) take an object or list; an empty one switches it off. A limit... setting takes a whole number; 0 clears it. Example: {solverName: 'tz-highs', solverType: 'hipo', rolling: true, rollingWindowHours: 744, rollingOverlapHours: 24, carbonPrice: 30}. Re-call with confirm=true to apply.",
+    description="Set run settings of the working project: values = {setting: value} (names and units from get_run_settings; null leaves one as it is). reset = [setting names] puts these back to their default (get_run_settings lists it; windowStart and windowEnd go to the first and last snapshot); a setting whose default is null cannot be put back with this tool and is refused. currencyCode does not change currencySymbol: set both. enabledModules is a comma list of Data, Forge, PhysicalRisk, Siting, Screening, Composites, ControlPanel, Chain, PostAnalysis, Reporting, Training. Validated (a bad value is refused naming the valid input), saved in the project and applied in open GUIs. Object settings (riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions) take an object or list; an empty one switches it off. A limit... setting takes a whole number; 0 clears it. Example: {solverName: 'tz-highs', solverType: 'hipo', rolling: true, rollingWindowHours: 744, rollingOverlapHours: 24, carbonPrice: 30}. Re-call with confirm=true to apply.",
 )
-async def set_run_settings(values: dict[str, Any], confirm: bool = False) -> Any:
+async def set_run_settings(values: dict[str, Any] | None = None, confirm: bool = False, reset: list[str] | None = None) -> Any:
+    values = dict(values or {})
+    if reset:
+        defaults, problem = await _defaults(reset)
+        if problem:
+            return {"error": problem}
+        values = {**defaults, **values}
+    if not values:
+        return {"error": "give values or reset."}
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(f"Set {len(values)} run setting(s) of the working project.", {"values": values})
     return await get_client().set_run_settings(values)
@@ -32,10 +63,15 @@ async def set_run_settings(values: dict[str, Any], confirm: bool = False) -> Any
 
 @mcp.tool(
     annotations=_RO,
-    description="Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings). Keys include 'project_ragnarok_settings' (Settings, incl. enabledModules), 'ragnarok:session:controls' (run controls: window, carbon price, constraints, the live scenario), 'ragnarok:fe-plugins:configs' and 'ui:be-plugin-cfg:<plugin>' (plugin settings) and each module's own keys. null when no project is loaded.",
+    description="Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings). Keys include 'project_ragnarok_settings' (Settings, incl. enabledModules), 'ragnarok:session:controls' (run controls: window, carbon price, constraints, the live scenario), 'ragnarok:fe-plugins:configs' and 'ui:be-plugin-cfg:<plugin>' (plugin settings), 'ragnarok:dashboard:...' and 'ui:card:...' (the results dashboard and its charts), 'ui:comparison:...', 'ui:screening:...' and 'ui:physical-risk...' (what those views show) and each module's own keys. prefix or keys narrows the answer; names_only=true lists the keys with the length of each value. To change how a run is set up use set_run_settings, which checks the values. null when no project is loaded.",
 )
-async def get_app_state() -> Any:
-    return await get_client().get_app_state()
+async def get_app_state(keys: list[str] | None = None, prefix: str | None = None, names_only: bool = False) -> Any:
+    out = await get_client().get_app_state()
+    state = out.get("state") if isinstance(out, dict) else None
+    if not isinstance(state, dict):
+        return out
+    state = {k: v for k, v in state.items() if (keys is None or k in keys) and (prefix is None or k.startswith(prefix))}
+    return {**out, "state": {k: len(str(v)) for k, v in state.items()} if names_only else state}
 
 
 @mcp.tool(
@@ -68,7 +104,7 @@ async def list_import_secrets() -> Any:
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
-    description="Store an importer API key on the backend (e.g. name='entsoe_token'); an empty value deletes it. Only pass a key the user gave you for this purpose — never echo it back. Re-call with confirm=true to apply.",
+    description="Store an importer API key on the backend (name = entsoe_key, eia_key, ember_key, or another name a dataset lists under requires_secrets in list_importers); an empty value deletes it. Only pass a key the user gave you for this purpose — never echo it back. Re-call with confirm=true to apply.",
 )
 async def set_import_secret(name: str, value: str, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
@@ -84,6 +120,16 @@ async def delete_import_secret(name: str, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(f"Delete the stored API key {name!r}.", {"name": name})
     return await get_client().delete_import_secret(name)
+
+
+async def project_setting(name: str) -> Any:
+    """The project's value of one run setting; its default when it is not set, None when no project is loaded."""
+    try:
+        table = (await get_client().get_run_settings()).get("settings") or []
+    except RagnarokAPIError:
+        return None
+    row = next((r for r in table if r["setting"] == name), {})
+    return row.get("default") if row.get("value") is None else row["value"]
 
 
 # Tool areas (see catalogue.py).

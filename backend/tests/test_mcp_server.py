@@ -186,9 +186,12 @@ class FakeClient:
         self.calls.append(("export_model_file", fmt, result, scenario, options))
         return b"\x89model-bytes", None
 
+    async def get_run_settings(self) -> dict:
+        return {"settings": [{"setting": "discountRate", "value": 0.06, "default": 0.05}]}
+
     async def import_network_file(self, fmt, data, filename) -> dict:
         self.calls.append(("import_network_file", fmt, filename, len(data)))
-        return {"buses": [{"name": "b1"}], "generators": [{"name": "g1"}]}
+        return {"model": {"buses": [{"name": "b1"}], "generators": [{"name": "g1"}]}, "runName": None}
 
     async def import_project_file(self, data, filename, *, persist) -> dict:
         self.calls.append(("import_project_file", filename, persist))
@@ -253,7 +256,7 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 def test_tool_catalog_and_annotations() -> None:
     tools = asyncio.run(mcp.list_tools())
     by_name = {t.name: t for t in tools}
-    assert len(tools) == 259, f"expected 259 tools, got {len(tools)}"
+    assert len(tools) == 270, f"expected 270 tools, got {len(tools)}"
     # check_model: reads the model back so "is this what I asked for?" can be
     # answered against the model rather than against the agent's account of it.
     assert "check_model" in by_name
@@ -301,7 +304,7 @@ def test_tool_catalog_and_annotations() -> None:
         "get_sheet_page",
         "derive_series",
         "list_runs",
-        "get_analytics",
+        "get_analytics", "get_run_controls", "compare_scenarios",
         "get_derived",
         "get_queue",
         # Report documents (perspective-based, deterministic) — the surface the
@@ -310,6 +313,7 @@ def test_tool_catalog_and_annotations() -> None:
         "get_report",
         "list_components",
         "describe_component",
+        "list_standard_types",
         "describe_run_options",
         "list_plugins",
         "describe_analytics",
@@ -622,7 +626,7 @@ def test_export_model_formats(monkeypatch, tmp_path) -> None:
     # the tool must always send a scenario carrying one.
     call = next(c for c in fake.calls if c[0] == "export_model_file")
     assert call[1] == "netcdf"
-    assert call[3] == {}, "no scenario override → client fills the default"
+    assert call[3] == {"discountRate": 0.06}, "no rate given → the project's"
     out2 = asyncio.run(
         project_file_tools.export_model(format="hdf5", dest=str(tmp_path / "n.h5"), discount_rate=0.07, carbon_price=50)
     )

@@ -161,6 +161,7 @@ from .tools.model import (  # noqa: F401
     plants,
     project_file,
     pypsa_io,
+    sheets,
     temporal,
     workbook,
 )
@@ -174,7 +175,7 @@ from .tools.modules import (  # noqa: F401
     fuel_costs,
 )
 from .tools.risk import physical_risk, screening, siting  # noqa: F401
-from .tools.run import chain, options, queue, scenarios, store  # noqa: F401
+from .tools.run import chain, live, options, queue, scenarios, store  # noqa: F401
 from .tools.studies import company, procurement, reporting, results  # noqa: F401
 
 

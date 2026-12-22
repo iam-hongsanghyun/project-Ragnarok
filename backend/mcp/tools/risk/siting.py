@@ -20,7 +20,9 @@ from ...server import _needs_confirm, _preview, get_client, mcp
         "to the nearest existing buses (capital_cost_per_mw / connection_cost_per_mw_km are OVERNIGHT prices, written as PyPSA's "
         "overnight_cost with lifetime and the discount_rate you pass, e.g. 0.07 - required); the capacity-expansion solve then picks the winners. Buses and target snapshots "
         "default to the working model's, so CF series land on its window. apply=false (default) only returns the "
-        "candidates; apply=true merges them into the model like the GUI's 'Add candidates to model' (needs confirm=true)."
+        "candidates; apply=true merges them into the model like the GUI's 'Add candidates to model' (needs confirm=true). "
+        "It scans again; to add exactly the candidates you were shown, scan with include_fragment=true and pass that fragment to "
+        "merge_fragment. The project's own discount rate is discountRate in get_run_settings."
     ),
 )
 async def siting_scan(
@@ -40,6 +42,7 @@ async def siting_scan(
     use_model_snapshots: bool = True,
     apply: bool = False,
     confirm: bool = False,
+    include_fragment: bool = False,
 ) -> Any:
     client = get_client()
     model = await client.load_full_model(static_only=True)
@@ -78,6 +81,8 @@ async def siting_scan(
         )
     resp = await client.siting_scan(req)
     out = {"candidates": resp.get("candidates"), "preview": resp.get("preview")}
+    if include_fragment:
+        out["fragment"] = resp.get("fragment")
     if apply:
         await client.apply_fragment(resp.get("fragment") or {})
         out["status"] = "applied"
