@@ -657,8 +657,8 @@ class RagnarokClient:
         if options is not None:
             body["options"] = options
         if staged:  # parked in the queue until it is started
-            return await self._request("POST", "/api/queue", params={"staged": "true"}, json=body)
-        return await self._post("/api/queue", body)
+            return await self._request("POST", "/api/queue", params={"staged": "true"}, json=body, timeout=self._until_done())
+        return await self._request("POST", "/api/queue", json=body, timeout=self._until_done())  # a dry run builds first
 
     # ── physical-risk — a SEPARATE, server-minted session id (not the model one) ──
     async def physical_risk_seed(
@@ -1287,7 +1287,7 @@ class RagnarokClient:
 
     async def export_lp(self, file_name: str, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> Any:
         body = self._sid_body({"fileName": file_name, "scenario": scenario, "options": options})
-        return await self._post("/api/optimise/export-lp", body)
+        return await self._request("POST", "/api/optimise/export-lp", json=body, timeout=self._until_done())
 
     async def consistency_check(self, strict: list[str] | None, check_dtypes: bool, options: dict[str, Any] | None) -> Any:
         body = self._sid_body({"strict": strict, "checkDtypes": check_dtypes, "options": options})

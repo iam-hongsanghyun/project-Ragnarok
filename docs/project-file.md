@@ -239,7 +239,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `carbonPrice` | currency/tCO2 | Carbon price |
 | `discountRate` | fraction | Annualises overnight cost |
 | `loadShedding`, `loadSheddingCost` | true/false, currency/MWh | Unserved load and its value |
-| `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving |
+| `forceLp`, `dryRun` | true/false | LP relaxation of unit commitment; build and check without solving: `POST /api/queue` then queues nothing and answers `status: "checked"` with what was built, or 400 with the reason the run would fail |
 | `rolling`, `rollingWindowHours`, `rollingOverlapHours`, `rollingTerminalSoc` | true/false, h, h, true/false | Rolling horizon |
 | `solverName` | highs, tz-highs or another installed solver | Solver |
 | `crossover` | on/off/auto | Crossover after an interior-point solve (Settings → Solver) |

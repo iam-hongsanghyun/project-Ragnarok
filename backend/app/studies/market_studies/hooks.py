@@ -60,6 +60,7 @@ def _market_sim(ctx: mh.RunContext) -> dict[str, Any] | None:
         return None
     from .simulation import run_market_sim_study
 
+    ctx.about_to_solve(is_problem=False)
     return run_market_sim_study(
         ctx.network,
         market_sim_cfg,

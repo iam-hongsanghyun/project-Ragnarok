@@ -592,6 +592,21 @@ def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
             **advanced_options(settings.get("advancedSolve"))}
 
 
+def complete(
+    state: dict[str, str] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(scenario, options)`` of a run: what the submitter states, and the project's own settings for the rest.
+
+    ``snapshotCount`` wins over ``snapshotEnd`` in a run, so the project's count is not added to a stated window.
+    """
+    stated = options or {}
+    sc_defaults, opt_defaults = payload_defaults(state)
+    merged = {**opt_defaults, **stated}
+    if "snapshotCount" not in stated and any(stated.get(k) is not None for k in ("snapshotStart", "snapshotEnd")):
+        merged.pop("snapshotCount", None)
+    return {**sc_defaults, **(scenario or {})}, merged
+
+
 def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(scenario, options)`` of a run from the project's own settings: what the GUI would send if Run were pressed.
 

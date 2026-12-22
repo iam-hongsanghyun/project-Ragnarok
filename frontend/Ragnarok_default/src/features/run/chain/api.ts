@@ -468,7 +468,7 @@ export const deleteChainPath = (plan: Pick<PathEdit, 'kind' | 'name' | 'period'>
 
 /** Queue one coarse solve of the run window that makes the plans (an ordinary run with `options.chainStage`). */
 export const buildChainPaths = (body: RunBody, settings: ChainSettings) => post<{ id: string; position: number }>(
-  '/api/queue', { scenario: body.scenario, options: { ...body.options, chainStage: { kind: 'dispatch' }, chainSettings: settings } },
+  '/api/queue', { scenario: body.scenario, options: { ...body.options, dryRun: false, chainStage: { kind: 'dispatch' }, chainSettings: settings } },
 );
 
 type RunBody = { scenario: object; options: object };
@@ -480,7 +480,7 @@ export const previewChain = (body: RunBody, definition: ChainDefinition, setting
 
 /** Queue MT and ST as one run. Its plans stay in the run; the project's own do not change. */
 export const runChain = (body: RunBody, definition: ChainDefinition, settings: ChainSettings) => post<{ id: string; position: number }>(
-  '/api/queue', { scenario: body.scenario, options: { ...body.options, chainRun: definition, chainSettings: settings } },
+  '/api/queue', { scenario: body.scenario, options: { ...body.options, dryRun: false, chainRun: definition, chainSettings: settings } },
 );
 
 /** What a chain can be made of, and the templates. */

@@ -35,6 +35,7 @@ from .core.server.log_capture import (
 from .core.session.payloads import ExportProjectPayload, RunPayload
 from .core.session import model_store
 from .core.hook_registry import module_hooks
+from .run.queue import dry_run
 from .run.store import run_store
 from .run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from ..pypsa.network import validate_model
@@ -1289,13 +1290,12 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     data = _payload_to_dict(payload)
     data["model"] = model
     if payload.sessionId and payload.model is None:
-        # A run that does not state a setting takes the project's own (run_settings.payload_defaults): an agent's
+        # A run that does not state a setting takes the project's own (run_settings.complete): an agent's
         # submit_solve or a script runs the project exactly as its settings say. What the submitter states wins.
         from .core.settings import run_settings
 
-        sc_defaults, opt_defaults = run_settings.payload_defaults(model_store.get_app_state(payload.sessionId))
-        data["scenario"] = {**sc_defaults, **(data.get("scenario") or {})}
-        data["options"] = {**opt_defaults, **(data.get("options") or {})}
+        state = model_store.get_app_state(payload.sessionId)
+        data["scenario"], data["options"] = run_settings.complete(state, data.get("scenario"), data.get("options"))
     # Module submit hooks (backend/app/core/hook_registry/module_hooks.py, kind "submit"), in declared order: the scenario cell
     # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
@@ -1398,6 +1398,9 @@ async def enqueue_run(payload: RunPayload, staged: bool = False) -> dict[str, An
     until the user activates it (per-card Run). Either way the session model is
     snapshotted into the item now, so later edits can't change it. Returns the
     new item id, status and 1-based queue position.
+
+    With ``options.dryRun`` (stated, or the project's setting) nothing is queued or
+    solved: the reply says what was built (``run/queue/dry_run.py``).
     """
     try:
         get_backend((payload.options or {}).get("backend"))
@@ -1409,6 +1412,8 @@ async def enqueue_run(payload: RunPayload, staged: bool = False) -> dict[str, An
     from_session = bool(payload.sessionId) and payload.model is None
     payload = _resolve_payload_model(payload)
     _refuse_invalid_model(payload)
+    if dry_run.asked(payload):
+        return await dry_run.answer(payload)
     if from_session and (payload.options or {}).get("backend") == "mago":
         from backend.mago import market_sheets
 
