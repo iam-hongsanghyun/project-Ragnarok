@@ -1016,7 +1016,7 @@ app.include_router(_project_file_router.router)
 # filter blob to /api/import/run; fetch + convert run server-side.
 from .routers import importers as _importers_router  # noqa: E402
 app.include_router(_importers_router.router)
-from .routers import demand_db as _demand_db_router  # noqa: E402  (D2: self-hosted hourly demand snapshot)
+from .model.importers import routes_demand_db as _demand_db_router  # noqa: E402  (D2: self-hosted hourly demand snapshot)
 app.include_router(_demand_db_router.router)
 from .routers import transforms as _transforms_router  # noqa: E402
 app.include_router(_transforms_router.router)

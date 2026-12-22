@@ -2171,7 +2171,7 @@ sent in a request body (BYOK) overrides both for that one request only.
 A Ragnarok-owned, offline snapshot of historical hourly load, so users pull demand without
 per-user API calls or keys. Code: `backend/app/model/importers/demand_store/` (catalogue, parsers, store,
 refresh CLI), the Data-view importer `model/importers/databases/demand_db/` (dataset id `demand_db`,
-category demand), the router `routers/demand_db.py`, and the MCP tools in
+category demand), the router `model/importers/routes_demand_db.py`, and the MCP tools in
 `backend/mcp/tools/model/importers.py` (`list_demand_db`, `get_demand_db_slice`, gated
 `import_demand_db`; see [bifrost-agent.md](./bifrost-agent.md) §2.7).
 
