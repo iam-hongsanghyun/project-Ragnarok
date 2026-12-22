@@ -83,37 +83,6 @@ def compare_runs(
     return out
 
 
-@comparison_router.get("/api/runs/{name}/kpis")
-def get_run_kpis(name: str, currency: str = "$", period: int | None = None) -> dict[str, Any]:
-    """The nine KPI-strip metrics for a stored run (one investment period with ``period``)."""
-    analytics = stored_run._analytics(name)
-    model_static = analytics.get("modelStatic") or {}
-    result = stored_run._period_result(name, period, currency) if period is not None else (analytics.get("result") or {})
-
-    def load_fallback() -> list[float]:
-        # Only reached when the summary has no 'Peak demand' (rare): derive the
-        # system load from the per-bus nets of the full run.
-        bundle = run_store.get_run(name)
-        if bundle is None:
-            return []
-        buses = rd.derive_asset_details(
-            bundle.get("model") or {}, (bundle.get("result") or {}).get("outputs"), currency,
-            None, (result.get("runMeta") or {}).get("sampling"), kinds=["buses"], period=period,
-        )["buses"]
-        return rd.system_load_series(buses)
-
-    if period is None and not (result.get("runMeta") or {}).get("modeledHours"):
-        # A run stored before runMeta.modeledHours (the sum of the snapshot weightings): read it from PyPSA.
-        stats = stored_run.run_stats(name)
-        if stats is not None:
-            result = {**result, "runMeta": {**(result.get("runMeta") or {}), "modeledHours": stats["modeledHours"]}}
-    kpis = rd.compute_kpis(
-        result, model_static.get("carriers") or [], rd._storage_carriers(model_static), currency, load_fallback,
-        converted_carriers=rd._converted_carriers(model_static),
-    )
-    return {"run": name, "period": period, "kpis": kpis}
-
-
 def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], list[dict[str, Any]], str]:
     """``(columns, rows, index_col)`` of one stored output sheet, one period when given."""
     from ..core.session import timeseries

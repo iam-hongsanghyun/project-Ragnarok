@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.results.assets import details as rd
+from backend.app.results.kpis import kpis as kpi_strip
 from backend.app.results.assets import metric_options
 
 # ── assetDetails.test.ts fixtures ────────────────────────────────────────────
@@ -118,7 +119,7 @@ CARRIERS = [{"name": "wind", "co2_emissions": 0}, {"name": "gas", "co2_emissions
 
 
 def test_kpis_follow_the_card() -> None:
-    k = rd.compute_kpis(RESULT, CARRIERS)
+    k = kpi_strip.compute_kpis(RESULT, CARRIERS)
     assert k["dispatchMwh"] == 1000
     assert (k["avgPrice"], k["minPrice"], k["maxPrice"]) == (20, 10, 30)
     assert k["peakLoadMw"] == 1250                      # parsed from "1,250 MW", not 1
@@ -133,7 +134,7 @@ def test_kpis_avg_price_is_the_load_weighted_run_average_when_stored() -> None:
     # replaces the unweighted series mean (20 above), which stays the fallback for runs
     # stored before that field existed (test_kpis_follow_the_card).
     result = {**RESULT, "runMeta": {**RESULT["runMeta"], "averageSystemPrice": 24.5}}
-    k = rd.compute_kpis(result, CARRIERS)
+    k = kpi_strip.compute_kpis(result, CARRIERS)
     assert k["avgPrice"] == 24.5
     assert (k["minPrice"], k["maxPrice"]) == (10, 30)   # still the series extremes
 
@@ -141,12 +142,12 @@ def test_kpis_avg_price_is_the_load_weighted_run_average_when_stored() -> None:
 def test_kpis_storage_and_nuclear_are_not_renewable() -> None:
     result = {**RESULT, "carrierMix": [{"label": "nuclear", "value": 500.0}, {"label": "battery", "value": 500.0}]}
     carriers = [{"name": "nuclear", "co2_emissions": 0}, {"name": "battery", "co2_emissions": 0}]
-    assert rd.compute_kpis(result, carriers, {"battery"})["renewableSharePct"] == 0
+    assert kpi_strip.compute_kpis(result, carriers, {"battery"})["renewableSharePct"] == 0
 
 
 def test_kpis_peak_fallback_uses_system_load() -> None:
     result = {**RESULT, "summary": []}
-    k = rd.compute_kpis(result, CARRIERS, system_load_per_snapshot=lambda: [400.0, 600.0])
+    k = kpi_strip.compute_kpis(result, CARRIERS, system_load_per_snapshot=lambda: [400.0, 600.0])
     assert k["peakLoadMw"] == 600 and k["emissions"] is None
 
 
