@@ -2053,7 +2053,7 @@ propagates into the solve.
 
 ### 12.2 Run and export endpoints
 
-These live in `backend/app/main.py` (not a router).
+These live in `backend/app/run/store/routes.py`; the export jobs are in `export_jobs.py` beside it.
 
 | Method | Path | Description |
 |---|---|---|
