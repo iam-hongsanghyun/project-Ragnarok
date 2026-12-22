@@ -15,11 +15,12 @@ from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
 from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from .live import fields_of_run, load_into_controls
 
 
 @mcp.tool(
     annotations=_RO,
-    description="The solve queue: jobs with their status (queued/running/done/error), solver, start / finish times and concurrency settings. A running job carries progress (phase: building | solving | crossover | results; method, iteration, error, MILP gap, fraction 0-1 = accuracy reached or rolling windows done, remainingSeconds for rolling; parts: the investment periods of a multi-year chain solved side by side, each with name, status waiting | running | done | error and its own progress, as many at once as set_queue_concurrency allows); a waiting or running one carries estimate (median seconds of similar stored runs, null without any). Use to watch a submitted solve.",
+    description="The solve queue: jobs with their status (staged/queued/running/done/error), solver, start / finish times and concurrency settings. A running job carries progress (phase: building | solving | crossover | results; method, iteration, error, MILP gap, fraction 0-1 = accuracy reached or rolling windows done, remainingSeconds for rolling; parts: the investment periods of a multi-year chain solved side by side, each with name, status waiting | running | done | error and its own progress, as many at once as set_queue_concurrency allows); a waiting or running one carries estimate (median seconds of similar stored runs, null without any). Use to watch a submitted solve.",
 )
 async def get_queue() -> Any:
     return await get_client().get_queue()
@@ -32,7 +33,7 @@ async def get_queue() -> Any:
         idempotentHint=False,
         openWorldHint=False,
     ),
-    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…). With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
+    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…; every key: describe_run_options). A key left out comes from the project's own settings (get_run_settings, get_run_controls), not from the saved scenario marked active: run a saved one with submit_scenario. The dryRun setting stops only the screen's Run button, this tool still solves: use validate_model to check without solving. staged=true puts the run in the queue without starting it (the screen's 'Queue next Run'; no waiting); start it with rerun_queue_item. With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
 )
 async def submit_solve(
     scenario: dict[str, Any] | None = None,
@@ -40,14 +41,18 @@ async def submit_solve(
     wait: bool = True,
     timeout_s: int = 600,
     confirm: bool = False,
+    staged: bool = False,
 ) -> Any:
     client = get_client()
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(
-            "Submit a solve (minutes of compute).",
-            {"scenario": scenario or {}, "options": options or {}},
+            "Put a run in the queue without starting it." if staged else "Submit a solve (minutes of compute).",
+            {"scenario": scenario or {}, "options": options or {}, **({"staged": True} if staged else {})},
         )
-
+    if staged:
+        parked = await client.submit_solve(scenario, options, staged=True)
+        return {"status": "staged", "jobId": parked.get("id"), "queueStatus": parked.get("status"),
+                "hint": "Not started. rerun_queue_item(jobId) starts it, delete_queue_item removes it."}
     return await follow_job(await client.submit_solve(scenario, options), wait=wait, timeout_s=timeout_s)
 
 
@@ -166,12 +171,15 @@ async def set_queue_concurrency(value: int, confirm: bool = False) -> Any:
 
 @mcp.tool(
     annotations=_MUT,
-    description="Load a queue item's model snapshot back into the working model (to tweak and re-run as a new entry); returns the scenario and run options it was queued with. Replaces the working model. Re-call with confirm=true to apply.",
+    description="Load a queue item's model snapshot back into the working model (to tweak and re-run as a new entry); returns the scenario and run options it was queued with. Replaces the working model. restore_controls=true also makes that run's window, carbon price, constraints and run modes the live run controls (as the screen does), so the next submit_solve repeats them; without it the controls of the model before stay. Re-call with confirm=true to apply.",
 )
-async def load_queue_item(item_id: str, confirm: bool = False) -> Any:
+async def load_queue_item(item_id: str, confirm: bool = False, restore_controls: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Load queue item {item_id!r} into the working model (replaces it).", {"item_id": item_id})
-    return await get_client().import_queue_item(item_id)
+        return _preview(f"Load queue item {item_id!r} into the working model (replaces it).", {"item_id": item_id, **({"restore_controls": True} if restore_controls else {})})
+    out = await get_client().import_queue_item(item_id)
+    if restore_controls:
+        out = {**out, "controls": await load_into_controls(fields_of_run(out.get("scenario"), out.get("options")))}
+    return out
 
 
 # Tool areas (see catalogue.py).

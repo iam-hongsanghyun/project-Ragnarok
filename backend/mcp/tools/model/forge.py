@@ -170,6 +170,11 @@ async def apply_seasonal_rating(
     }
 
 
+def _outcome(effect: str, args: dict[str, Any], resp: dict[str, Any]) -> dict[str, Any]:
+    """The preview of a transform that was computed but not written: its counts, without the model."""
+    return {**_preview(effect, args), "result": {k: v for k, v in resp.items() if k != "model" and v is not None}}
+
+
 async def _apply(resp: dict[str, Any]) -> dict[str, Any]:
     await get_client().save_model(resp["model"])
     return {"status": "applied", "before": resp.get("before"), "after": resp.get("after")}
@@ -177,7 +182,7 @@ async def _apply(resp: dict[str, Any]) -> dict[str, Any]:
 
 @mcp.tool(
     annotations=_MUT,
-    description="Reduce the number of snapshots (representative days, resampling, downsampling) to speed up a run, with PyPSA's native temporal clustering and replace the working model. method: resample (offset like '3h' or '1D', optional drop_leap_day, aggregation_rules), downsample (stride >= 2) or segment (num_segments contiguous TSAM segments via tsam 4.1.1, installed in the backend; solver names the MIP solver tsam uses, default highs). Snapshot weightings keep annual energy and cost correct. This is the VISIBLE way to change the resolution (the run option snapshotWeight > 1 is refused): resample writes the reduced snapshots, the weightings and block-mean series into the workbook; downsample is PyPSA's point sampling (every stride-th snapshot, weight x stride). Applied on confirm.",
+    description="Reduce the number of snapshots (representative days, resampling, downsampling) to speed up a run, with PyPSA's native temporal clustering and replace the working model. method: resample (offset like '3h' or '1D', optional drop_leap_day, aggregation_rules), downsample (stride >= 2) or segment (num_segments contiguous TSAM segments via tsam 4.1.1, installed in the backend; solver names the MIP solver tsam uses, default highs). Snapshot weightings keep annual energy and cost correct. This is the VISIBLE way to change the resolution (the run option snapshotWeight > 1 is refused): resample writes the reduced snapshots, the weightings and block-mean series into the workbook; downsample is PyPSA's point sampling (every stride-th snapshot, weight x stride). Without confirm=true it returns the snapshots, buses and weighted hours before and after; nothing is written.",
 )
 async def temporal_cluster(
     method: str = "resample",
@@ -191,36 +196,39 @@ async def temporal_cluster(
 ) -> Any:
     args = {"method": method, "offset": offset, "stride": stride, "numSegments": num_segments,
             "dropLeapDay": drop_leap_day, "aggregationRules": aggregation_rules, "solver": solver}
+    resp = await get_client().temporal_cluster(**{k: v for k, v in args.items() if v is not None})
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Temporal clustering ({method}) of the working model.", args)
-    return await _apply(await get_client().temporal_cluster(**{k: v for k, v in args.items() if v is not None}))
+        return _outcome(f"Temporal clustering ({method}) of the working model.", args, resp)
+    return await _apply(resp)
 
 
 @mcp.tool(
     annotations=_MUT,
-    description="Keep only part of the model, e.g. the first week of snapshots or a subset of buses. Snapshot window (start/end: integer positions, end exclusive, or ISO labels, inclusive) and/or a bus subset (buses) of the working model via n.slice_network. Applied on confirm.",
+    description="Keep only part of the model, e.g. the first week of snapshots or a subset of buses. Snapshot window (start/end: integer positions, end exclusive, or ISO labels, inclusive) and/or a bus subset (buses) of the working model via n.slice_network. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def slice_model(start: int | str | None = None, end: int | str | None = None, buses: list[str] | None = None, confirm: bool = False) -> Any:
     args = {"start": start, "end": end, "buses": buses}
+    resp = await get_client().slice_network(**{k: v for k, v in args.items() if v is not None})
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview("Slice the working model to a window / bus subset.", args)
-    return await _apply(await get_client().slice_network(**{k: v for k, v in args.items() if v is not None}))
+        return _outcome("Slice the working model to a window / bus subset.", args, resp)
+    return await _apply(resp)
 
 
 @mcp.tool(
     annotations=_MUT,
-    description="Merge another model into the working model with n.merge: give other_run (a stored run name) OR other_session_id. Component names must be unique across the two. components_to_skip lists components to leave out. Applied on confirm.",
+    description="Merge another model into the working model with n.merge: give other_run (a stored run name) OR other_session_id. Component names must be unique across the two. components_to_skip lists PyPSA component classes of the other model to leave out, e.g. ['Carrier', 'Load'], not single names. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def merge_models(other_run: str | None = None, other_session_id: str | None = None, components_to_skip: list[str] | None = None, with_time: bool = True, confirm: bool = False) -> Any:
     args = {"otherRun": other_run, "otherSessionId": other_session_id, "componentsToSkip": components_to_skip, "withTime": with_time}
+    resp = await get_client().merge_network(**{k: v for k, v in args.items() if v is not None})
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview("Merge another model into the working model.", args)
-    return await _apply(await get_client().merge_network(**{k: v for k, v in args.items() if v is not None}))
+        return _outcome("Merge another model into the working model.", args, resp)
+    return await _apply(resp)
 
 
 @mcp.tool(
     annotations=_MUT,
-    description="Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward|complete|average|single, affinity euclidean|l1|l2|manhattan|cosine (ward needs euclidean). Returns the busmap and the line map back to the original grid. Applied on confirm.",
+    description="Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward|complete|average|single, affinity euclidean|l1|l2|manhattan|cosine (ward needs euclidean). Returns the busmap and the line map back to the original grid. Without confirm=true it returns the result without writing it.",
 )
 async def cluster_network_hac(
     n_clusters: int,
@@ -233,9 +241,9 @@ async def cluster_network_hac(
     client = get_client()
     args = {"method": "hac", "hacFeatures": features, "hacLinkage": linkage, "hacAffinity": affinity,
             "aggregateComponents": aggregate_components}
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"HAC-cluster the network to {n_clusters} buses.", {"nClusters": n_clusters, **args})
     resp = await client.cluster_network(n_clusters, **args)
+    if _needs_confirm(cheap=False) and not confirm:
+        return _outcome(f"HAC-cluster the network to {n_clusters} buses.", {"nClusters": n_clusters, **args}, resp)
     await client.save_model(resp["model"])
     return {"status": "applied", "method": resp.get("method"), "before": resp.get("before"),
             "after": resp.get("after"), "busmap": resp.get("busmap"), "linemap": resp.get("linemap")}
@@ -245,7 +253,7 @@ async def cluster_network_hac(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (e.g. ['Generator','StorageUnit','Load']). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Applied to the session on confirm.",
+    description="Cluster/reduce the network to fewer buses (method: modularity|kmeans) or merge buses sharing a column value (group_by_column, e.g. 'country'). aggregate_components additionally merges one-port components by carrier per merged bus (e.g. ['Generator','StorageUnit','Load']). When buses/lines in a cluster disagree on an attribute, resolve_conflicts=true (default) merges them using conflict_strategy (mean|max|min|zero|default); set resolve_conflicts=false to fail instead and surface the disagreement. Without confirm=true it returns the counts before and after; nothing is written.",
 )
 async def cluster_network(
     n_clusters: int = 0,
@@ -264,14 +272,14 @@ async def cluster_network(
         "resolveConflicts": resolve_conflicts,
         "conflictStrategy": conflict_strategy,
     }
+    resp = await client.cluster_network(n_clusters, **args)
     if _needs_confirm(cheap=False) and not confirm:
         eff = (
             f"Cluster by column {group_by_column!r}."
             if group_by_column
             else f"Cluster network to {n_clusters} buses ({method})."
         )
-        return _preview(eff, {"nClusters": n_clusters, **args})
-    resp = await client.cluster_network(n_clusters, **args)
+        return _outcome(eff, {"nClusters": n_clusters, **args}, resp)
     await client.save_model(
         resp["model"]
     )  # cluster returns a full reduced model → replace
@@ -294,7 +302,7 @@ async def cluster_network(
         "'custom' (per-generator MW in `shares`, must sum to target_mw). mode: 'cap' "
         "writes p_nom_max and marks units extendable — built capacity is bounded AT the "
         "target; 'fix' writes p_nom and marks units non-extendable — installed capacity "
-        "EQUALS the target. Applied to the session on confirm."
+        "EQUALS the target. Without confirm=true it returns the change per generator; nothing is written."
     ),
 )
 async def adjust_carrier_capacity(
@@ -313,12 +321,9 @@ async def adjust_carrier_capacity(
         "mode": mode,
         "shares": shares,
     }
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(
-            f"Set {carrier!r} capacity to {target_mw:g} MW ({method}, mode={mode}).",
-            args,
-        )
     resp = await client.scale_carrier_capacity(**args)
+    if _needs_confirm(cheap=False) and not confirm:
+        return _outcome(f"Set {carrier!r} capacity to {target_mw:g} MW ({method}, mode={mode}).", args, resp)
     await client.save_model(resp["model"])  # transform returns a full model → replace
     return {
         "status": "applied",
@@ -339,9 +344,12 @@ async def adjust_carrier_capacity(
         "Bulk conditional edit — Ragnarok's Forge Query & Edit. Select a component "
         "'target' sheet (e.g. 'generators') and an 'attribute' column; narrow rows "
         "with ANDed 'filters' (each {column, op in eq|ne|contains|in|gt|lt|ge|le, "
-        "value or values, optional join {component, ref_column} for a one-hop link "
-        "e.g. filter generators by their bus's country); then 'edit' "
-        "{op in set|add|multiply|derive, amount, source_attr (derive), ...}. "
+        "value, or values = a list for 'in', optional join {component, ref_column} for a one-hop link: "
+        "{column: 'country', op: 'eq', value: 'DE', join: {component: 'buses', ref_column: 'bus'}} keeps the generators "
+        "whose bus is in DE); then 'edit' {op, amount}: set (to amount) | add (amount) | multiply (amount is the factor: 1.2 = +20%) | "
+        "derive (static only: coefficient * source_attr + constant, defaults 1 and 0). For op 'add' on a time series also "
+        "unit: 'mw' (amount at every snapshot, default) | 'mwh' (energy over the whole window), scope: 'each' (every series gets the "
+        "amount, default) | 'total' (the amount is the change of the group), split of a total: 'proportional' (to energy, default) | 'equal'. "
         "temporal=true edits the '{target}-{attribute}' time-series sheet instead. "
         "This is the ONLY way to do 'raise marginal_cost 20% on every coal generator' "
         "in one call. Without confirm=true it returns a real preview (match count + "

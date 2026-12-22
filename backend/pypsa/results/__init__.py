@@ -14,13 +14,12 @@ from fastapi import HTTPException
 from ..constants import carrier_color
 from ..network import build_network
 from ..network.piecewise import build_piecewise_results
-from ..pathway import parse_pathway_config
+from ..run_modes import read_run_modes, refuse_mode_combinations
 from ..rolling import (
     auto_terminal_penalty,
     fixed_windows,
     month_windows,
     optimize_windows,
-    parse_rolling_config,
     resolve_rolling,
     rolling_cyclic_problem,
     rolling_maintenance_problem,
@@ -28,8 +27,7 @@ from ..rolling import (
     terminal_soc_targets,
     WindowFailure,
 )
-from ..sampling import parse_sampling_config, sample_block_indices
-from ...app.modules.stochastic import parse_stochastic_config
+from ..sampling import sample_block_indices
 from ...app.modules import carbon_pricing
 from ...app.core.hook_registry import module_hooks
 from ...app.run.progress import solve_progress
@@ -373,81 +371,24 @@ def run_pypsa(
     """Build the network from the JSON workbook model, optimise, return results."""
     solve_progress.stage(solve_progress.STAGE_BUILDING)
     options = options or {}
-    pathway = parse_pathway_config(options.get("pathwayConfig"))
-    rolling = parse_rolling_config(options.get("rollingConfig"))
-    stochastic = parse_stochastic_config(options.get("stochasticConfig"))
-    sampling = parse_sampling_config(options.get("samplingConfig"))
-    sclopf_cfg = options.get("securityConstrainedConfig") or {}
-    sclopf_enabled = bool(sclopf_cfg.get("enabled", False))
+    modes = read_run_modes(options)
+    pathway, rolling, stochastic, sampling = modes.pathway, modes.rolling, modes.stochastic, modes.sampling
+    sclopf_enabled, pf_enabled, contingency_enabled = modes.sclopf_enabled, modes.pf_enabled, modes.contingency_enabled
+    mga_enabled = modes.mga_enabled
+    powerflow_cfg = options.get("powerFlowConfig") or {}
+    pf_linear = bool(powerflow_cfg.get("linear", False))
+    contingency_cfg = options.get("contingencyConfig") or {}
     # P19-P26: solver choice + the remaining n.optimize kwargs (backend/pypsa/optimise_options.py).
     oo = parse_optimise_options(options)
     if oo.use_tz_highs:
         tz_highs.activate()  # before anything in this process imports highspy
-    powerflow_cfg = options.get("powerFlowConfig") or {}
-    pf_enabled = bool(powerflow_cfg.get("enabled", False))
-    pf_linear = bool(powerflow_cfg.get("linear", False))
-    contingency_cfg = options.get("contingencyConfig") or {}
-    contingency_enabled = bool(contingency_cfg.get("enabled", False))
-    mga_cfg = options.get("mgaConfig") or {}
-    mga_enabled = bool(mga_cfg.get("enabled", False))
     # The owner/company column (F1 + B1) is a shared, top-level concern. Fall
     # back to the legacy merchantConfig.ownerColumn for scenarios saved before
     # it was promoted out of the merchant config.
     owner_column = str(
         options.get("ownerColumn") or (options.get("merchantConfig") or {}).get("ownerColumn") or "owner"
     )
-    if stochastic.enabled and rolling.enabled:
-        raise HTTPException(
-            status_code=400,
-            detail="Stochastic mode and rolling horizon cannot be combined.",
-        )
-    if sampling.enabled and pathway.enabled:
-        raise HTTPException(
-            status_code=400,
-            detail="Sampled snapshot blocks cannot be combined with multi-investment pathway mode.",
-        )
-    if sampling.enabled and rolling.enabled:
-        raise HTTPException(
-            status_code=400,
-            detail="Sampled snapshot blocks cannot be combined with rolling horizon.",
-        )
-    if sclopf_enabled and (rolling.enabled or stochastic.enabled):
-        raise HTTPException(
-            status_code=400,
-            detail="Security-constrained (SCLOPF) cannot be combined with rolling horizon or stochastic mode.",
-        )
-    # SCLOPF + multi-investment pathway: lifted (P23). PyPSA 1.4 fixed multi-period
-    # SCLOPF; the N-1 constraints are added per investment period and sub-network.
-    if pf_enabled and (
-        rolling.enabled or stochastic.enabled or sclopf_enabled or pathway.enabled or sampling.enabled
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Power-flow study mode cannot be combined with rolling horizon, stochastic, "
-            "security-constrained, multi-investment pathway, or sampled-block modes.",
-        )
-    if contingency_enabled and (
-        rolling.enabled or stochastic.enabled or sclopf_enabled or pathway.enabled
-        or sampling.enabled or pf_enabled
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="N-1 contingency analysis cannot be combined with rolling horizon, stochastic, "
-            "security-constrained, multi-investment pathway, sampled-block, or power-flow modes.",
-        )
-    # MGA layers on top of a full optimise (it needs the optimum to set the cost
-    # budget), so it is incompatible with the modes that change *how* the LP is
-    # solved or that skip the LP entirely. It may combine with multi-investment
-    # pathway runs (optimize_mga takes multi_investment_periods).
-    if mga_enabled and (
-        rolling.enabled or stochastic.enabled or sclopf_enabled
-        or sampling.enabled or pf_enabled or contingency_enabled
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="MGA near-optimal exploration cannot be combined with rolling horizon, stochastic, "
-            "security-constrained, sampled-block, power-flow, or contingency modes.",
-        )
+    refuse_mode_combinations(modes)
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
     # path and refuse the modes that skip or reshape it - see backend/app/core/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(

@@ -79,10 +79,18 @@ async def network_analysis(include: list[str] | None = None, cycle_basis_method:
 
 @mcp.tool(
     annotations=_RO,
-    description="Validate the working model WITHOUT solving — a cheap structural check (missing buses, dangling references, bad snapshots). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail.",
+    description="Validate the working model WITHOUT solving — the check a run must pass (missing required fields, duplicate names, time series that do not match the snapshots or the components, an empty window, constraint text that does not parse, constraints on carriers the model lacks). Run this before submit_solve to catch errors in one call instead of waiting minutes for a solve to fail. scenario / options: check that run body (keys as in submit_solve; missing ones come from the project); scenario_id: check a saved scenario (scenario / options then replace single keys of it). References to components that do not exist are found by consistency_check.",
 )
-async def validate_model() -> Any:
-    return await get_client().validate_case()
+async def validate_model(
+    scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None, scenario_id: str | None = None
+) -> Any:
+    client = get_client()
+    if scenario_id:
+        body = await client.resolve_scenario(scenario_id)
+        scenario, options = {**body["scenario"], **(scenario or {})}, {**body["options"], **(options or {})}
+    if scenario is None and options is None:
+        return await client.validate_case()
+    return await client.validate_run(scenario or {}, options or {})
 
 
 @mcp.tool(

@@ -848,7 +848,7 @@ solve (POST /api/queue)
 | Touchpoint | Kind | Runs when | Plugin sees | Plugin can change | Containment |
 |---|---|---|---|---|---|
 | Install / discovery | backend | upload; every backend start | — (top-level code executes) | anything (it is in-process Python) | zip-slip check; broken plugin logged + skipped; **trust boundary** — install = code execution by design |
-| Install | frontend | upload | — (no code runs at install) | browser `localStorage` entry | package parsed, evaluated only on use |
+| Install | frontend | upload | — (no code runs at install) | the project's app state (`ragnarok:fe-plugins:installed`) | package parsed, evaluated only on use; one that came with a project or from an agent runs only after consent in that browser |
 | Config form render | both | Plugins tab | — (manifest JSON only, no code) | — | schema-driven renderer; no plugin markup |
 | `options(name, config, ctx)` | backend | select opens / dependency changes | form config; read-only session via `ctx.distinct` / `ctx.sheet_page`; own scratch dir | nothing — returns option rows | errors → HTTP 400 |
 | `<action>(config)` named hook | both | action button click | form config (+ scratch dir, backend) | a `config` patch written back into the **form** (user-visible, nothing persisted) | errors → 400 / toast |
@@ -875,8 +875,9 @@ Web-Worker sandboxing) is deliberate future hardening, not a current property.
 
 A frontend plugin is a `.zip` package containing at minimum a `module.json`
 manifest. The package is installed into browser `localStorage` by
-`useFrontendPlugins()` in `src/features/plugins/frontendPlugins.ts` — no backend
-call is made. There is no enable/disable toggle; a plugin is either installed or
+`useFrontendPlugins()` in `features/core/extensions/frontendPlugins.ts` and saved in the project with every
+other setting; `/api/session/frontend-plugins` reads and writes the same list for an agent. Code that did not come
+in through the Plugins tab of this browser waits for the person's consent (`logic/trust.ts`). There is no enable/disable toggle; a plugin is either installed or
 not.
 
 **JS hook contracts** (all run in the browser, called from `PluginDetail.tsx`):
@@ -1161,7 +1162,7 @@ kinds expose `transform(model,config)→model`, `contribute(model,config)→{she
 constraints}`, and/or `analyze(result,config)→data`.
 
 - *Frontend plugin* — browser JS (`.zip` of module.json + index.js, kept in
-  localStorage); may run its **own** local server registered in `plugins.env`.
+  the project's app state); may run its **own** local server registered in `plugins.env`.
 - *Backend plugin* — `.zip` of manifest.json + plugin.py, **installed by upload**
   into the gitignored `backend/data/plugins/`; runs in the backend and imports the
   bundled PyPSA source directly; **nothing in `plugins.env`**. `transform`/

@@ -64,7 +64,7 @@ Ragnarok has **two kinds** of plugin:
 
 | Kind | Runs in | Distributed as | Discovered via | Own server? |
 |---|---|---|---|---|
-| **Frontend plugin** | the browser (evaluated JS) | a `.zip` you install in the Plugins tab | `localStorage` | optionally its own local HTTP server, registered in `plugins.env` |
+| **Frontend plugin** | the browser (evaluated JS) | a `.zip` you install in the Plugins tab | the project's settings (`localStorage`, saved in the project) | optionally its own local HTTP server, registered in `plugins.env` |
 | **Backend plugin** | the Ragnarok **backend** process | a `.zip` (manifest.json + plugin.py) you install in the Plugins tab | `GET /api/plugins` (installed into the gitignored `backend/data/plugins/`) | no — it imports the bundled PyPSA source directly; nothing in `plugins.env` |
 
 **Sections 1–15 of this guide describe FRONTEND plugins.** Backend plugins —
@@ -78,7 +78,7 @@ you want to keep an existing own-server build pipeline.
 A **frontend plugin** runs entirely in the browser. You distribute it as a
 `.zip` containing a JSON manifest (`module.json`) and a JavaScript entry file
 (`index.js`). When you install the zip, the browser unpacks it, stores the
-files in `localStorage`, renders a configuration GUI from the manifest schema,
+files in `localStorage` (saved in the project like every setting), renders a configuration GUI from the manifest schema,
 and invokes the JavaScript hooks when you click "Apply to model", "Connect", or
 any other action button declared in the manifest.
 
@@ -88,6 +88,12 @@ Excel file — it either hosts its **own** separate local HTTP server (the
 own-server pattern in section 8, registered in `plugins.env`) **or** is
 re-implemented as a backend plugin (section 16). Either way the plugin never
 calls the Ragnarok backend's own `/api/*` routes.
+
+**Installed plugins belong to the project.** They are saved in it and come back when it is opened. Claude sees the same
+list over MCP (`list_frontend_plugins`) and can add, replace or remove one (`install_frontend_plugin`,
+`uninstall_frontend_plugin`; route `/api/session/frontend-plugins`). A plugin that arrives this way, with a project file
+or from an agent, is listed but its code does not run until you click **Allow this plug-in to run** in the Plugins tab
+of your browser; changed code asks again. One you install yourself with "Install plugin…" runs at once.
 
 There is no enable/disable toggle. A plugin is either installed (present and
 active in the Plugins tab) or uninstalled. Installing a plugin with an `id`
@@ -1739,7 +1745,7 @@ filenames to absolute server paths. The scratch dir is removed on uninstall.
 
 The single **"Install plugin…"** button auto-detects the package kind (a `.zip`
 with `plugin.py` / manifest `kind:"backend"` → backend upload; `index.js` /
-`module.json` → frontend localStorage). Backend plugins appear under a
+`module.json` → browser, saved in the project). Backend plugins appear under a
 **"Backend (server-side)"** rail group, each with an **uninstall "x"** (DELETE).
 Selecting one renders its config form; the action runs `transform`/`contribute`,
 then the editor rehydrates from the session and switches to the Model tab. The

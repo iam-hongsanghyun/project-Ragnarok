@@ -1311,13 +1311,16 @@ and you install them yourself:
 
 1. Click **Install plugin...** in the left rail.
 2. Select a plugin `.zip` file. The kind is detected automatically: a zip with
-   `module.json` + a JavaScript entry file installs as a frontend plugin (into
-   the browser); a zip with `manifest.json` + `plugin.py` uploads to the server
+   `module.json` + a JavaScript entry file installs as a frontend plugin (it
+   runs in the browser and is saved in the project); a zip with `manifest.json` + `plugin.py` uploads to the server
    as a backend plugin.
 3. The plugin appears in the rail and its interface renders immediately.
    Re-installing a zip with the same id replaces the existing plugin.
 
 There is no enable/disable toggle. A plugin is simply installed or not.
+
+A frontend plugin that came with a project file, or that Claude added, shows its files and waits: click
+**Allow this plug-in to run** when you trust where it comes from.
 
 ### Using a plugin
 

@@ -19,8 +19,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.core.settings import app_state
+from backend.app.core.settings import app_state, run_modes
 from backend.app.core.settings.limits import LIMITS
+from backend.app.run.scenarios import presets
 
 SHEET = "RAGNAROK_RunSettings"
 SETTINGS_KEY = "project_ragnarok_settings"
@@ -36,6 +37,8 @@ class Spec:
     description: str
     choices: tuple[str, ...] = ()
 
+
+_MODE_TEXT = "Fields that are not stated keep their value, a list is replaced whole, {} = off. Every field: GET /api/run-options?key=<setting>."
 
 SPECS: tuple[Spec, ...] = (
     Spec("backend", "choice", "", "pypsa", "Engine: pypsa (cost optimisation) or mago (agent-based power market; its rules are the sheets "
@@ -95,6 +98,18 @@ SPECS: tuple[Spec, ...] = (
     Spec("enabledModules", "text", "comma list", None,
          "Module tabs shown (e.g. Data,Forge,Screening). Blank = every module."),
     Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
+    Spec("pathwayConfig", "object", "", run_modes.default("pathwayConfig"),
+         "Multi-period pathway: {enabled, periods: [{period (year), objectiveWeight, yearsWeight}], snapshotMappingMode: "
+         "explicit_period_column|repeat_all_snapshots}. " + _MODE_TEXT),
+    Spec("stochasticConfig", "object", "", run_modes.default("stochasticConfig"),
+         "Two-stage stochastic run: {enabled, scenarios: [{name, weight, overrides: [{sheet, attribute, scopeType, scopeValue, "
+         "operation, value}]}]}; the weights sum to 1. " + _MODE_TEXT),
+    Spec("reserveConfig", "object", "", run_modes.default("reserveConfig"),
+         "Operating reserve held beside the dispatch: {enabled, requirementType, fraction, requirementMw, providers, ...}. " + _MODE_TEXT),
+    Spec("essConfig", "object", "", run_modes.default("essConfig"),
+         "Storage business case after the run: {enabled, bus, maxHours, capitalCostPerMW, minSizeMW, maxSizeMW, steps, ...}. " + _MODE_TEXT),
+    Spec("securityConstrainedConfig", "object", "", run_modes.default("securityConstrainedConfig"),
+         "N-1 secure dispatch: {enabled, branchOutages: ['L1', 'Transformer:T1']}; no list = every branch. " + _MODE_TEXT),
     *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
 )
 BY_KEY = {s.key: s for s in SPECS}
@@ -178,6 +193,8 @@ def coerce(key: str, value: Any) -> Any:
         raise HTTPException(status_code=400, detail=f"Unknown run setting {key!r}. Known: {', '.join(BY_KEY)}.")
     if _blank(value):
         return None
+    if key in run_modes.MODE_KEYS:
+        return run_modes.coerce(key, value)
     if spec.kind == "object":
         return _coerce_object(key, value)
     if key == "solverName":
@@ -232,6 +249,21 @@ def _label_index(labels: list[str], value: str, key: str) -> int:
                         f"(first {labels[0] if labels else '-'}, last {labels[-1] if labels else '-'}).")
 
 
+def _stored_mode(controls: dict[str, Any], key: str) -> dict[str, Any] | None:
+    """A run-mode block as a run would get it: the top-level copy (pathway) wins over the live scenario's."""
+    live = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else {}
+    block = controls.get(key) if key in controls else live.get(key)
+    return block if isinstance(block, dict) else None
+
+
+def _live_scenario(settings: dict[str, Any], controls: dict[str, Any]) -> dict[str, Any]:
+    """A complete live scenario for a project that has none yet: its settings, every run mode at its default."""
+    stated = {name: settings[name] if settings.get(name) is not None else BY_KEY[key].default
+              for key, name in _SCENARIO_FIELDS.items() if key in _SETTINGS_FIELDS}
+    base = {"carbonPrice": 0.0, "forceLp": False, "snapshotStart": 0, "snapshotWeight": 1}
+    return presets.build_scenario_preset({**base, **stated, **controls, "constraints": controls.get("constraints") or []})
+
+
 def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[str, Any]:
     """The current value of every setting (``None`` = not set: the app default applies)."""
     state = state or {}
@@ -243,7 +275,9 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     out: dict[str, Any] = {}
     for spec in SPECS:
         k = spec.key
-        if k in LIMITS:
+        if k in run_modes.MODE_KEYS:
+            out[k] = _stored_mode(controls, k)
+        elif k in LIMITS:
             out[k] = limits.get(k)
         elif k in ADVANCED_FIELDS:
             out[k] = advanced.get(k)
@@ -272,6 +306,34 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     return out
 
 
+def _reset(names: list[str], labels: list[str]) -> tuple[dict[str, Any], set[str]]:
+    """``(values, blanks)`` that put these settings back: the stated default, the whole window, else nothing stored."""
+    unknown = [n for n in names if n not in BY_KEY]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown run setting(s) in reset: {', '.join(unknown)}. Known: {', '.join(BY_KEY)}.")
+    values: dict[str, Any] = {}
+    blanks: set[str] = set()
+    for name in names:
+        if name in ("windowStart", "windowEnd"):
+            if labels:
+                values[name] = labels[0 if name == "windowStart" else -1]
+        elif name in LIMITS or name in ADVANCED_FIELDS or BY_KEY[name].default is None:
+            blanks.add(name)
+        else:
+            values[name] = {} if name in run_modes.MODE_KEYS else BY_KEY[name].default
+    return values, blanks
+
+
+def _blank_out(settings: dict[str, Any], blanks: set[str]) -> None:
+    """Take settings without a stated default out of the Settings object, as an empty box on the screen does."""
+    for name in blanks:
+        group = "limits" if name in LIMITS else "advancedSolve" if name in ADVANCED_FIELDS else None
+        if group is None:
+            settings.pop(_SETTINGS_FIELDS[name], None)
+        elif isinstance(settings.get(group), dict):
+            settings[group] = {k: v for k, v in settings[group].items() if k != name}
+
+
 def apply(
     state: dict[str, str] | None,
     values: dict[str, Any],
@@ -279,19 +341,32 @@ def apply(
     labels: list[str] | None = None,
     step_hours: float = 1.0,
     filename: str | None = None,
+    model: dict[str, Any] | None = None,
+    reset: list[str] | None = None,
 ) -> dict[str, str]:
-    """``state`` with ``values`` written into it (a ``None`` value leaves that setting as it is). Validates first."""
+    """``state`` with ``values`` written into it (a ``None`` value leaves that setting as it is). Validates first.
+
+    ``reset`` names settings to put back to blank or their default; a value stated for the same setting wins.
+    ``model`` (its static sheets) lets a pathway's periods be checked against the snapshots."""
     clean = {k: coerce(k, v) for k, v in values.items()}
+    stated = {k for k, v in clean.items() if v is not None}
+    defaults, blanks = _reset([n for n in reset or [] if n not in stated], labels or [])
+    clean = {**clean, **defaults}
     out = dict(state or {})
     settings, controls = _json(out, SETTINGS_KEY), _json(out, CONTROLS_KEY)
     scenario = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else None
     rolling = dict(controls.get("rollingConfig") or {}) if isinstance(controls.get("rollingConfig"), dict) else {}
     labels = labels or []
-    touched_settings = touched_controls = False
+    touched_settings, touched_controls = bool(blanks), False
+    _blank_out(settings, blanks)
+    modes: dict[str, dict[str, Any]] = {}
     for k, v in clean.items():
         if v is None:
             continue
-        if k in LIMITS:
+        if k in run_modes.MODE_KEYS:
+            modes[k] = run_modes.merged(k, _stored_mode(controls, k), v)
+            touched_controls = True
+        elif k in LIMITS:
             limits = dict(settings.get("limits") or {}) if isinstance(settings.get("limits"), dict) else {}
             limits.pop(k, None)
             if v:  # 0 = no limit: kept out of the settings, as a blank box is
@@ -352,11 +427,19 @@ def apply(
         controls.setdefault("snapshotWeight", 1)
         controls.setdefault("forceLp", False)
         controls["savedAt"] = int(controls.get("savedAt") or 0) + 1
+        if modes:
+            if scenario is None:
+                scenario = _live_scenario(settings, controls)
+            scenario.update(modes)
+            if "pathwayConfig" in modes:  # the controls repeat it beside the scenario
+                controls["pathwayConfig"] = modes["pathwayConfig"]
         if scenario is not None:
             controls["scenario"] = scenario
         out[CONTROLS_KEY] = json.dumps(controls)
     if touched_settings:
         out[SETTINGS_KEY] = json.dumps(settings)
+    if modes:
+        run_modes.check(modes, *payload_defaults(out), model)
     return out
 
 
@@ -371,12 +454,15 @@ def table(state: dict[str, str] | None, labels: list[str] | None = None) -> list
 
 
 def sheet_rows(state: dict[str, str] | None, labels: list[str] | None = None) -> list[dict[str, Any]]:
-    """The ``RAGNAROK_RunSettings`` sheet: a row per setting, the value blank where the app default applies."""
+    """The ``RAGNAROK_RunSettings`` sheet: a row per setting, the value blank where the app default applies.
+
+    The run-mode blocks are left out: they travel in the app state, and a stochastic block can be longer than a cell holds.
+    A row for one that a person writes is read."""
     return [
         {"setting": r["setting"], "unit": r["unit"],
          "value": "" if r["value"] is None else json.dumps(r["value"]) if isinstance(r["value"], (dict, list)) else r["value"],
          "description": r["description"] + (f" Choices: {', '.join(r['choices'])}." if r["choices"] else "")}
-        for r in table(state, labels)
+        for r in table(state, labels) if r["setting"] not in run_modes.MODE_KEYS
     ]
 
 

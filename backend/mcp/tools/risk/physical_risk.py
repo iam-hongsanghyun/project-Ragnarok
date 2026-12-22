@@ -3,7 +3,8 @@
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
 Seed a portfolio from the current model, tune its scenario, run the CLIMADA analysis, and read transition / finance / report
-results. Non-destructive to the model: no tool here edits the working network, so they run without the confirm gate; the run
+results. Non-destructive to the model: no tool here edits the working network, so they run without the confirm gate (except
+physical_risk_edit_assets, which can remove assets of the portfolio); the run
 tool is open-world since it may drive the real CLIMADA worker.
 """
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
-from ...server import _RO, get_client, mcp
+from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 # Side-effecting on the physical-risk store but NOT destructive to the model.
 _PR_WRITE_ANN = ToolAnnotations(
@@ -38,6 +39,11 @@ _PR_NO_SESSION = {
 def _pr_session(session_id: str | None) -> str | None:
     """Resolve a physical-risk session id: the arg, else the client's cached one."""
     return session_id or get_client().physical_risk_session_id
+
+
+def _merge_profile(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, Any]:
+    """``new`` over ``old``; a null value goes back to the server's default."""
+    return {k: v for k, v in {**(old or {}), **new}.items() if v is not None}
 
 
 @mcp.tool(
@@ -74,7 +80,7 @@ async def physical_risk_seed(
 
 @mcp.tool(
     annotations=_RO,
-    description="The physical-risk portfolio (assets + scenario config) for a session. Defaults to the seeded session.",
+    description="The physical-risk portfolio (assets + scenario config) for a session. session_id: the portfolio open on the screen is app state key ui:physical-risk-session-id (get_app_state); every physical_risk_* tool takes it. Defaults to the seeded session.",
 )
 async def physical_risk_get_portfolio(session_id: str | None = None) -> Any:
     sid = _pr_session(session_id)
@@ -85,7 +91,17 @@ async def physical_risk_get_portfolio(session_id: str | None = None) -> Any:
 
 @mcp.tool(
     annotations=_PR_WRITE_ANN,
-    description="Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector. Reads the portfolio, patches only the provided fields, writes it back, and returns the updated scenario. Defaults to the seeded session.",
+    description=(
+        "Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, "
+        "transition (NGFS scenario id: carbon prices), anchor_years (climate years up to the horizon, passed to the CLIMADA worker), discount_rate (0-1), "
+        "vulnerability_overrides {class id: {tcVHalf (m/s), wfMaxMdd (0-1), floodMdr [damage ratio per depth point], eqMdr [per MMI point]}} "
+        "(a class set to null goes back to the library curve) and financial_profile (needed by physical_risk_finance; keys are merged, null "
+        "clears one): capex, annualEbitda, horizonYears, debtFraction, debtTenorYears, riskFreeRate, baselineSpreadBps, baselineEquityRate, "
+        "ratingMethod, ratingMethods, customRatingThresholds [{dscrMin, rating}], financialModel 'generic' | 'power_gen'; for power_gen also "
+        "capacityMw, powerPrice (per MWh), capacityFactor, plantFuel, fixedOpex, opexPerMwh and the stress channels dispatchPenalty, "
+        "outageRate, capacityDerate, efficiencyLoss (0-1). Ids and curve points are in physical_risk_libraries. Reads the portfolio, patches "
+        "only the provided fields, writes it back, and returns the updated scenario. Defaults to the seeded session."
+    ),
 )
 async def physical_risk_set_scenario(
     perils: list[str] | None = None,
@@ -93,6 +109,11 @@ async def physical_risk_set_scenario(
     horizon_year: int | None = None,
     sector: str | None = None,
     session_id: str | None = None,
+    transition: str | None = None,
+    anchor_years: list[int] | None = None,
+    discount_rate: float | None = None,
+    vulnerability_overrides: dict[str, dict[str, Any] | None] | None = None,
+    financial_profile: dict[str, Any] | None = None,
 ) -> Any:
     sid = _pr_session(session_id)
     if not sid:
@@ -110,6 +131,17 @@ async def physical_risk_set_scenario(
         scenario["horizonYear"] = horizon_year
     if sector is not None:
         scenario["sector"] = sector
+    if transition is not None:
+        scenario["transition"] = transition
+    if anchor_years is not None:
+        scenario["anchorYears"] = anchor_years
+    if discount_rate is not None:
+        scenario["discountRate"] = discount_rate
+    if vulnerability_overrides is not None:
+        merged = {**(scenario.get("vulnerabilityOverrides") or {}), **vulnerability_overrides}
+        scenario["vulnerabilityOverrides"] = {k: v for k, v in merged.items() if v}
+    if financial_profile is not None:
+        scenario["financialProfile"] = _merge_profile(scenario.get("financialProfile"), financial_profile)
     portfolio["scenario"] = scenario
     updated = await client.physical_risk_put_portfolio(sid, portfolio)
     return {
@@ -119,8 +151,68 @@ async def physical_risk_set_scenario(
 
 
 @mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Edit the assets of the physical-risk portfolio (not the model): change, add or remove. 'assets' is a list of objects; one with "
+        "the id (or the exact name) of an existing asset changes only the fields given, any other is added and needs name, lat and lon. "
+        "Fields: name, kind 'generator' | 'storage', lat, lon, value (value at risk, in currency), currency, vulnerabilityClass (id from "
+        "physical_risk_libraries), carrier, sector, annualEmissionsTco2e (null = estimated from the sector), financialProfile (the asset's own project "
+        "economics, same keys as in physical_risk_set_scenario; null = the portfolio's). 'remove' lists asset ids or names. "
+        "Without confirm=true returns what would change. Defaults to the seeded session."
+    ),
+)
+async def physical_risk_edit_assets(
+    assets: list[dict[str, Any]] | None = None,
+    remove: list[str] | None = None,
+    session_id: str | None = None,
+    confirm: bool = False,
+) -> Any:
+    sid = _pr_session(session_id)
+    if not sid:
+        return _PR_NO_SESSION
+    client = get_client()
+    portfolio = await client.physical_risk_get_portfolio(sid)
+    if not isinstance(portfolio, dict):
+        return {"error": "physical-risk session not found", "sessionId": sid}
+    rows: list[dict[str, Any]] = [dict(a) for a in portfolio.get("assets") or []]
+
+    def find(key: Any) -> list[int]:
+        by_id = [i for i, a in enumerate(rows) if a.get("id") == key]
+        return by_id or [i for i, a in enumerate(rows) if a.get("name") == key]
+
+    added: list[Any] = []
+    changed: list[Any] = []
+    removed: list[Any] = []
+    for key in remove or []:
+        hits = find(key)
+        if len(hits) != 1:
+            return {"error": f"{len(hits)} assets match {key!r}; pass one asset id from physical_risk_get_portfolio."}
+        removed.append(rows.pop(hits[0]).get("name"))
+    for patch in assets or []:
+        key = patch.get("id", patch.get("name"))
+        hits = find(key) if key is not None else []
+        if len(hits) > 1:
+            return {"error": f"{len(hits)} assets match {key!r}; pass the asset id from physical_risk_get_portfolio."}
+        if hits:
+            rows[hits[0]].update(patch)
+            changed.append(rows[hits[0]].get("name"))
+            continue
+        missing = [k for k in ("name", "lat", "lon") if patch.get(k) is None]
+        if missing:
+            return {"error": f"no asset matches {key!r}, and a new one also needs {', '.join(missing)}."}
+        rows.append(dict(patch))
+        added.append(patch["name"])
+    plan = {"added": added, "changed": changed, "removed": removed, "assetCount": len(rows)}
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview("Edit the assets of the physical-risk portfolio.", {**plan, "assets": assets or [], "remove": remove or []})
+    portfolio["assets"] = rows
+    await client.physical_risk_put_portfolio(sid, portfolio)
+    return {"status": "applied", "sessionId": sid, **plan}
+
+
+@mcp.tool(
     annotations=_PR_RUN_ANN,
-    description="Submit a physical-risk analysis (kind defaults to 'physical') for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario for climate/horizon; `perils` overrides the scenario perils. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. Computed by the CLIMADA worker: a run it cannot do (not installed, turned off, failed, no forecast published) returns status 'error' with the reason and no numbers; a peril it failed on has aaiAgg null and the reason in its detail, which means unknown damage, not zero. samples (kind 'uncertainty', default 50) has no upper limit. A supply-chain run carries the expected yearly direct loss of each asset once through an input-output table, in the asset's own country and sector: every loss in it is in `unit` (currency per year), amplification = totalIndirect / directPropagated, and `assumption` (one unit of damage = one unit of lost final demand) must be told with the numbers. `detail` names assets that could not be placed and what limitResultRows left out of the sector list.",
+    description="Submit a physical-risk analysis (kind: physical (default) | uncertainty | cost-benefit | supply-chain | calibration | forecast) for the seeded portfolio and POLL to completion up to poll_seconds. Uses the portfolio's scenario for climate/horizon; `perils` overrides the scenario perils. Returns the result when done, else {status:'running', runId, ...} to keep polling with physical_risk_get_run. Computed by the CLIMADA worker: a run it cannot do (not installed, turned off, failed, no forecast published) returns status 'error' with the reason and no numbers; a peril it failed on has aaiAgg null and the reason in its detail, which means unknown damage, not zero. samples (kind 'uncertainty', default 50) has no upper limit. Kind 'cost-benefit' (adaptation) takes measures [{name, cost, damageReduction (0-1), hazardFreqCutoff (events per year), riskTransfAttach (insurance deductible), riskTransfCover (insurance limit)}] (omitted: a typical set priced from the portfolio value), peril (one peril instead of the scenario's) and discount_rate (default the scenario's). Kind 'supply-chain' takes mriot_type (default WIOD16) and mriot_year (default 2010). A supply-chain run carries the expected yearly direct loss of each asset once through an input-output table, in the asset's own country and sector: every loss in it is in `unit` (currency per year), amplification = totalIndirect / directPropagated, and `assumption` (one unit of damage = one unit of lost final demand) must be told with the numbers. `detail` names assets that could not be placed and what limitResultRows left out of the sector list.",
 )
 async def physical_risk_run(
     kind: str = "physical",
@@ -128,6 +220,11 @@ async def physical_risk_run(
     session_id: str | None = None,
     poll_seconds: float = 90.0,
     samples: int | None = None,
+    measures: list[dict[str, Any]] | None = None,
+    peril: str | None = None,
+    discount_rate: float | None = None,
+    mriot_type: str | None = None,
+    mriot_year: int | None = None,
 ) -> Any:
     sid = _pr_session(session_id)
     if not sid:
@@ -143,7 +240,8 @@ async def physical_risk_run(
         "horizon": scenario_cfg.get("horizonYear", 2050),
     }
     submitted = await client.physical_risk_submit_run(
-        sid, kind, perils=run_perils, scenario=scenario, samples=samples
+        sid, kind, perils=run_perils, scenario=scenario, samples=samples,
+        measures=measures, peril=peril, discountRate=discount_rate, mriotType=mriot_type, mriotYear=mriot_year,
     )
     run_id = submitted.get("id") if isinstance(submitted, dict) else None
     if not run_id:
@@ -196,24 +294,28 @@ async def physical_risk_get_run(run_id: str, session_id: str | None = None) -> A
 
 @mcp.tool(
     annotations=_PR_WRITE_ANN,
-    description="Compute the portfolio's transition (NGFS carbon-cost) risk — synchronous, real math. Defaults to the seeded session.",
+    description="Compute the portfolio's transition (NGFS carbon-cost) risk — synchronous, real math. scenario (NGFS id) and discount_rate (0-1) override the portfolio's for this call only. Defaults to the seeded session.",
 )
-async def physical_risk_transition(session_id: str | None = None) -> Any:
+async def physical_risk_transition(
+    session_id: str | None = None, scenario: str | None = None, discount_rate: float | None = None
+) -> Any:
     sid = _pr_session(session_id)
     if not sid:
         return _PR_NO_SESSION
-    return await get_client().physical_risk_transition(sid)
+    return await get_client().physical_risk_transition(sid, scenario=scenario, discount_rate=discount_rate)
 
 
 @mcp.tool(
     annotations=_PR_WRITE_ANN,
-    description="Compute the Climate Risk Premium (finance) for a DONE physical run — needs a CAPEX-bearing financial profile on the portfolio scenario. Pass the run_id from physical_risk_run. Defaults to the seeded session.",
+    description="Compute the Climate Risk Premium (finance) for a DONE physical run — needs a CAPEX-bearing financial profile on the portfolio scenario. Pass the run_id from physical_risk_run. transition_cost is the yearly carbon cost added to the stress (default 0; the screen passes the last value of totalCostByYear from physical_risk_transition, physical_risk_report the one at the horizon year). Defaults to the seeded session.",
 )
-async def physical_risk_finance(run_id: str, session_id: str | None = None) -> Any:
+async def physical_risk_finance(
+    run_id: str, session_id: str | None = None, transition_cost: float | None = None
+) -> Any:
     sid = _pr_session(session_id)
     if not sid:
         return _PR_NO_SESSION
-    return await get_client().physical_risk_finance(sid, run_id)
+    return await get_client().physical_risk_finance(sid, run_id, transition_cost=transition_cost)
 
 
 @mcp.tool(
@@ -233,6 +335,7 @@ declare_areas({
     "physical_risk_seed": "physical_risk",
     "physical_risk_get_portfolio": "physical_risk",
     "physical_risk_set_scenario": "physical_risk",
+    "physical_risk_edit_assets": "physical_risk",
     "physical_risk_run": "physical_risk",
     "physical_risk_get_run": "physical_risk",
     "physical_risk_transition": "physical_risk",

@@ -5,6 +5,7 @@
 * ``GET /api/runs/{name}/companies`` company comparison (F1 + F2 + P&L joined)
 * ``GET /api/runs/{name}/assets``    per-asset details (list, or full series for named assets)
 * ``GET /api/runs/{name}/metrics``   chart metrics of a per-asset focus (the chart card's options)
+* ``POST /api/runs/{name}/pivot``    pivot table of any component attribute (the pivot card's configuration)
 * ``GET /api/runs/{name}/period/{period}``  the result payload of ONE investment period of a pathway run
 * ``GET /api/runs/{name}/derived``   weighted per-asset totals and the snapshot weights, from ``n.statistics``
 * ``GET /api/runs/{name}/annual-budgets``  each annual budget the run applied against the value it achieved and its dual
@@ -23,10 +24,12 @@ import threading
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from ..core.settings import limits
 from ..studies.results import derived as rd
 from ..studies.results import collection as run_collection
+from ..studies.results import time_window
 from ..run.store import run_store
 
 router = APIRouter(tags=["results-derived"])
@@ -382,6 +385,8 @@ def get_run_metrics(
     carrier_filter: str | None = Query(None, alias="carrierFilter", description="Narrow generators to these carriers."),
     period: int | None = Query(None, description="Pathway investment period; default all rows."),
     end: int | None = Query(None, ge=1, description="Return only the first `end` snapshots (of the period)."),
+    start: int | None = Query(None, ge=0, description="Leave out the first `start` snapshots (of the period)."),
+    timeframe: str | None = Query(None, description=f"Time step of the rows, one of {list(time_window.TIMEFRAMES)}; default one row per snapshot."),
     currency: str = "$",
 ) -> dict[str, Any]:
     """Chart-ready metrics (rows + series + colours) of a per-asset focus of a stored run.
@@ -389,7 +394,11 @@ def get_run_metrics(
     The server twin of ``useMetricOptions`` for ``focus != system``: the browser plots
     ``items`` instead of hydrating output series and deriving them. Only the sheets
     the focus reads are touched, and only the first ``end`` snapshots are derived.
+    ``start`` and ``timeframe`` then cut and reduce the rows as the chart card does: a sum counts each snapshot
+    with its own hours, a mean and a last value do not.
     """
+    if timeframe is not None and timeframe not in time_window.TIMEFRAMES:
+        raise HTTPException(status_code=400, detail=f"Unknown timeframe {timeframe!r}. Options: {list(time_window.TIMEFRAMES)}.")
     if focus not in rd.FOCUS_KINDS:
         raise HTTPException(status_code=400, detail=f"Unknown focus {focus!r}. Options: {list(rd.FOCUS_KINDS)}.")
     if group_by not in rd.GROUP_BYS:
@@ -421,6 +430,14 @@ def get_run_metrics(
     items = rd.build_metric_options(
         details, model, focus, asset_keys, group_by, currency, _csv(bus_filter), _csv(carrier_filter),
     )
+    if start is not None or timeframe is not None:
+        sheet = max(((outputs.get("series") or {}).get(k) or [] for k in rd.FOCUS_SHEETS[focus]), key=len, default=[])
+        hours = [h for _, h in time_window.rows_with_hours(
+            sheet, meta.get("snapshotWeights"), rd.number_value(meta.get("snapshotWeight")) or 1.0, period)][:end]
+        if start is not None and start >= len(hours):
+            raise HTTPException(status_code=400, detail=f"start {start} is past the last snapshot ({len(hours) - 1}).")
+        items = [{**item, "rows": time_window.window_metric_rows(
+            item["rows"], item["series"], item["reducer"], hours, start or 0, timeframe or "hourly")} for item in items]
     return {"run": name, "focus": focus, "items": items, "total": len(items)}
 
 
@@ -535,3 +552,56 @@ def get_run_analysis(
             peak = loads[0] if loads else None
         body = rd.result_totals(result, peak)
     return {"run": name, "topic": topic, "period": period, **body}
+
+
+class PivotFilterBody(BaseModel):
+    """One filter of a pivot: ``component`` keeps components by an attribute, ``value`` keeps snapshot values by a threshold."""
+
+    scope: str
+    field: str = ""
+    op: str
+    values: list[str] | None = None
+    value: float | None = None
+
+
+class PivotBody(BaseModel):
+    """Body of ``POST /api/runs/{name}/pivot``: the configuration of the screen's pivot card, under the same names."""
+
+    sheet: str
+    valueAttribute: str = ""
+    valueAttributes: list[str] = []
+    groupBy: list[str] = []
+    filters: list[PivotFilterBody] = []
+    aggregate: str = "sum"
+    chartType: str = "line"
+    timeframe: str = "hourly"
+    scatterYAttribute: str | None = None
+    startIndex: int = Field(0, ge=0)
+    endIndex: int | None = Field(None, ge=0)
+    period: int | None = None
+
+
+@router.post("/api/runs/{name}/pivot")
+def post_run_pivot(name: str, body: PivotBody) -> dict[str, Any]:
+    """Pivot table of a stored run: any attribute of a component, grouped, filtered and aggregated, as the pivot card shows it.
+
+    ``startIndex`` / ``endIndex`` (inclusive) cut the snapshots of the period; without them the whole run is used.
+    The reply's table depends on ``chartType``: ``rows`` + ``series`` (line, area, bar, daily-profile), ``items``
+    (donut), ``labels`` + ``series`` (grouped-bar, hbar), ``points`` (scatter), ``series`` with ranked ``values``
+    (duration). 400 names an unknown component, attribute or option; 404 a run without the needed output.
+    """
+    from ..studies.results import pivot
+
+    bundle = _bundle(name)
+    spec = pivot.PivotSpec(
+        sheet=body.sheet, values=body.valueAttributes or [v for v in [body.valueAttribute] if v], group_by=body.groupBy,
+        filters=[f.model_dump() for f in body.filters], aggregate=body.aggregate, chart_type=body.chartType,
+        timeframe=body.timeframe, scatter_y=body.scatterYAttribute, start=body.startIndex, end=body.endIndex,
+    )
+    try:
+        table = pivot.of_run(spec, bundle, body.period)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"run": name, "sheet": body.sheet, "chartType": body.chartType, "period": body.period, **table}

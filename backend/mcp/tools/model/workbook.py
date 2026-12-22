@@ -33,7 +33,7 @@ from ...server import (
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Merge a WorkbookFragment (from import_dataset, siting_scan or PyPSA-Earth) into the working model with the "
+        "Merge a WorkbookFragment (from siting_scan with include_fragment, or one you wrote: {sheets: {sheet: rows}, snapshots: [labels]}) into the working model with the "
         "GUI's 'Add to workbook' rules: rows are appended with name dedupe (never a whole-sheet replace), carriers "
         "are unioned (existing values win; a fuel-price fragment overwrites and re-prices generators), snapshots are "
         "unioned and temporal sheets widened, provenance recorded. Without confirm=true returns the row counts the "
@@ -123,13 +123,29 @@ async def describe_component(component: str) -> Any:
 
 
 @mcp.tool(
+    annotations=_RO,
+    description=(
+        "The standard line and transformer types a model may name in the `type` column of its lines and transformers sheets: name, r, x and c per km, "
+        "rated current (kA), voltage, cross section; for transformers s_nom (MVA), voltages, losses and tap range. PyPSA works out the impedance and the "
+        "rating from the type, the length and num_parallel. kind = line | transformer; contains filters the names, e.g. '380'."
+    ),
+)
+async def list_standard_types(kind: str = "line", contains: str | None = None) -> Any:
+    if kind not in ("line", "transformer"):
+        return {"error": "kind must be line | transformer."}
+    types = (await get_client().get_config())["standard_types"][f"{kind}_types"]
+    shown = [t for t in types if not contains or contains.lower() in str(t.get("name")).lower()]
+    return {"kind": kind, "types": shown, "total": len(types)}
+
+
+@mcp.tool(
     annotations=ToolAnnotations(
         readOnlyHint=False,
         destructiveHint=True,
         idempotentHint=False,
         openWorldHint=False,
     ),
-    description="Edit a sheet in the working session. ops is a list applied in order: {op:'set',row,column,value}, {op:'addRow',values,index?}, {op:'deleteRows',rows:[...]}. Guarded when autonomy=manual.",
+    description="Edit a sheet in the working session, static or time-series. ops is a list applied in order: {op:'set',row,column,value}, {op:'addRow',values,index?}, {op:'deleteRows',rows:[...]}. row and index count from 0, as in get_sheet_page (offset + place in the page); 'set' on a row that does not exist does nothing. A sheet that does not exist is created by the first edit. Whole columns: edit_columns; all rows: clear_sheet; many cells by a condition: forge_query. Guarded when autonomy=manual.",
 )
 async def edit_sheet(
     name: str, ops: list[dict[str, Any]], confirm: bool = False
@@ -362,6 +378,7 @@ async def remove_component(
 
 # Tool areas (see catalogue.py).
 declare_areas({
+    "list_standard_types": "inspect",
     "merge_fragment": "data",
     "set_maintenance": "time_ops",
     "list_components": "inspect",
