@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -152,3 +152,18 @@ def export_lp_file_download(fileName: str) -> FileResponse:
     if not stem or not path.is_file():
         raise HTTPException(status_code=404, detail=f"No exported LP file named {stem!r}; export it first.")
     return FileResponse(path, filename=stem, media_type="application/octet-stream")
+
+
+#: ``GET /api/run-options`` - the run-options reference (WA5), served from :mod:`.reference`.
+reference_router = APIRouter(prefix="/api/run-options", tags=["scenarios"])
+
+
+@reference_router.get("")
+def run_options_reference(key: str | None = Query(None)) -> dict[str, Any]:
+    """Index of every run key (no ``key``) or every field of one key, e.g. ``options.essConfig``."""
+    from . import reference as ref
+
+    try:
+        return ref.build_reference(key)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc

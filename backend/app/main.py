@@ -270,9 +270,9 @@ app.include_router(_transform_routes.network_router)
 
 # Scenario presets / carbon library / DSL sheet resolved server-side (WA6), so a
 # client other than the browser can run a saved scenario.
-from .routers import scenarios as _scenarios_router  # noqa: E402
+from .run.scenarios import routes as _scenarios_router  # noqa: E402
 app.include_router(_scenarios_router.router)
-app.include_router(_scenarios_router.options_router)
+app.include_router(_run_options_routes.reference_router)
 
 
 app.include_router(_server_routes.log_router)

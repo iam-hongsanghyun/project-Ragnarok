@@ -27,13 +27,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from ..core.session import model_store
-from ..run.scenarios import presets as sp
+from ...core.session import model_store
+from . import presets as sp
 
 router = APIRouter(prefix="/api/scenarios", tags=["scenarios"])
-#: ``GET /api/run-options`` - the run-options reference (WA5), served from
-#: :mod:`backend.app.run.options.reference`. Registered beside the scenarios router.
-options_router = APIRouter(prefix="/api/run-options", tags=["scenarios"])
 
 
 def _model(session_id: str) -> dict[str, list[dict[str, Any]]]:
@@ -156,8 +153,8 @@ def get_scenario(scenario_id: str, session_id: str = Query("default")) -> dict[s
 
 @router.post("/resolve")
 def resolve(body: ResolveBody) -> dict[str, Any]:
-    from ..run.options.reference import validate_options_patch
-    from ..core.settings.run_settings import settings_options
+    from ...core.settings.run_settings import settings_options
+    from ..options.reference import validate_options_patch
 
     problems = validate_options_patch(body.optionsPatch or {})
     if problems:
@@ -174,14 +171,3 @@ def resolve(body: ResolveBody) -> dict[str, Any]:
         )
     except sp.ScenarioResolveError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@options_router.get("")
-def run_options_reference(key: str | None = Query(None)) -> dict[str, Any]:
-    """Index of every run key (no ``key``) or every field of one key, e.g. ``options.essConfig``."""
-    from ..run.options import reference as ref
-
-    try:
-        return ref.build_reference(key)
-    except KeyError as exc:
-        raise HTTPException(status_code=400, detail=str(exc.args[0])) from exc
