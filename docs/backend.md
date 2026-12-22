@@ -705,7 +705,7 @@ is gone). A period slice takes its share of the stored window.
 ### 5.10 `plants` — Build plant picker, co-firing, results by plant
 
 One plant-type picker over the core model; no separate engine. Code: `backend/app/model/plants/` (`technologies.json` +
-`technologies.py`, `thermal.py`, `catalog.py`, `registry.py`, `results.py`, `partload.py`, `startcosts.py`), the router `backend/app/routers/plants.py`, the MCP tools
+`technologies.py`, `thermal.py`, `catalog.py`, `registry.py`, `results.py`, `partload.py`, `startcosts.py`), the router `backend/app/model/plants/routes.py`, the MCP tools
 `backend/mcp/tools/model/plants.py` and the solve fragment `backend/app/model/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
 `model/p2x/chains.py` (not duplicated).
 

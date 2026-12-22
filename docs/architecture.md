@@ -996,7 +996,7 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/app/model/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
 **Where Build plants sit.** The plant-type picker in Build -> Generators (`features/build/PlantPicker.tsx`, `PlantList.tsx`) is
-presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
+presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
 applies identically, so MCP (`backend/mcp/tools/model/plants.py`) and the UI share the code. The P2X chain in the picker is built by `model/p2x/chains.py`. The gas + H2

@@ -28,11 +28,11 @@ from pydantic import BaseModel, Field
 
 from backend.app.model.plants import cofiring
 
-from ..core.session import model_store
-from ..run.store import run_store
-from ..model.plants import catalog, hydro, registry, technologies
-from ..model.plants import results as plant_results
-from ..run.options.reference import RunOption, register_options
+from ...core.session import model_store
+from ...run.store import run_store
+from . import catalog, hydro, registry, technologies
+from . import results as plant_results
+from ...run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["plants"])
 

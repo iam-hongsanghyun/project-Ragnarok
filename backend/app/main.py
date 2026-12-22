@@ -1101,7 +1101,7 @@ app.include_router(_siting_router.router)
 from .model.p2x import routes as _p2x_router  # noqa: E402
 app.include_router(_p2x_router.router)
 # Build plants (picker: generator, BESS, CCGT, OCGT, gas + H2 co-firing, P2X chain): one endpoint per action.
-from .routers import plants as _plants_router  # noqa: E402
+from .model.plants import routes as _plants_router  # noqa: E402
 from .routers import policy_modules as _policy_modules_router  # noqa: E402
 app.include_router(_policy_modules_router.router)
 from .routers import fuel_costs as _fuel_costs_router  # noqa: E402
