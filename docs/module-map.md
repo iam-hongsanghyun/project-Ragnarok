@@ -177,6 +177,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `results/assets`, `studies/company`, `studies/market_studies` | `modules` | carbon price and emissions |
 | `studies/company` | `results/stored_run` | its routes read a stored run |
 | `studies/reporting` | `run/store` | reads the run |
+| `studies/procurement` | `modules/demand_response`, `results/stored_run` | the value of flexible demand: its limits, at the prices of a stored run |
 
 ### What changed from the draft, and why
 
@@ -610,7 +611,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `results` (one file, `results/results.py`) | `get_analytics`, `get_derived`, `describe_analytics` | `compare_runs`, `get_kpis`, `get_asset_details`, `get_statistics`, `compare_run_statistics`, `get_metric_options`, `get_run_pivot`, `get_period_results`, `get_run_analysis`, `get_run_totals`, `describe_studies`, `get_study_result` |
 | `studies/reporting` | `list_report_perspectives`, `get_report` | |
 | `studies/company` | | `compare_companies` |
-| `studies/procurement` | `optimize_procurement` | |
+| `studies/procurement` | `optimize_procurement` | `value_flexible_demand` |
 | `risk/physical_risk` | `physical_risk_libraries`, `physical_risk_seed`, `physical_risk_get_portfolio`, `physical_risk_set_scenario`, `physical_risk_run`, `physical_risk_get_run`, `physical_risk_transition`, `physical_risk_finance`, `physical_risk_report` | |
 | `risk/siting` | `siting_scan` | |
 | `risk/screening` | | all 14 in `tools_screening.py`: `list_siting_datasets`, `get_siting_dataset`, `validate_siting_dataset`, `upload_siting_dataset`, `delete_siting_dataset`, `siting_correlation`, `siting_lagged_correlation`, `siting_profiles`, `siting_portfolio_metrics`, `siting_optimise_portfolio`, `siting_cluster_sites`, `siting_region_series`, `siting_region_structure`, `promote_siting_sites` |

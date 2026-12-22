@@ -58,7 +58,7 @@ M2~M4는 한 번에 세션 하나만.
 | F3 | 공간 이동 (완료, 2026-12-22): 수요를 가상 노드에 두고 각 지점(`site`)에서 연결 (DC 클러스터, 여러 곳에서 충전하는 EV), 시간 이동과 함께 사용 | 2지점 문제, 송전 흐름 감소 |
 | F4 | 수요 감소 보강 (완료, 2026-12-22): 호출 횟수, 최단·최장 지속시간, 호출 사이 휴지 시간, 감속 단계. LT, MT, Force LP에서는 완화하고 결과에 표시 | 한도를 넘지 않음 |
 | F5 | 유연성의 예비력 제공 (완료, 2026-12-23): 상품과 방향마다 `includeFlexDemand`. 호출 뒤에도 일을 마칠 수 있는 만큼만 맡고, 같은 MW를 두 번 세지 않음. 식은 [ALGORITHM.md](ALGORITHM.md#reserve-from-flexible-demand) | 예비력 가격이 같거나 내려감 |
-| F6 | 유연성의 값과 구매 적용 (단일 가격 대 LMP, PPA, 시간대별 매칭) | 유연성 0이면 차이 0 |
+| F6 | 유연성의 값과 구매 적용 (단일 가격 대 LMP, PPA, 시간대별 매칭) (완료, 2026-12-23): 구매자의 전기요금은 Procurement 화면의 Value of flexible demand와 MCP `value_flexible_demand`, 계통의 값은 `flexDemandFixed`로 돌린 실행과의 비용 차이. 식은 [ALGORITHM.md](ALGORITHM.md#value-of-flexible-demand) | 유연성 0이면 차이 0 |
 
 ### 2.1 먼저 정리할 것 (작음)
 

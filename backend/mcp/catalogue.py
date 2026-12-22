@@ -584,8 +584,8 @@ AREAS: dict[str, Area] = {
             "studies",
             "Reliability, market and company studies",
             "Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, "
-            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging.",
-            ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement"),
+            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand.",
+            ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement", "value_flexible_demand"),
             "study adequacy reliability lole eens reserve outage monte carlo elcc lmp congestion price formation merchant bid ppa "
             "ess asset swap company finance npv irr stochastic mga near-optimal procurement hedge cvar "
             "신뢰도 예비력 공급 충분성 조달 시장 연구 분석",
@@ -624,6 +624,10 @@ AREAS: dict[str, Area] = {
                 (
                     "hedge power procurement",
                     ("optimize_procurement",),
+                ),
+                (
+                    "value of flexible demand",
+                    ("set_run_settings(flexDemandFixed=true)", "submit_solve(confirm=true)", "set_run_settings(flexDemandFixed=false)", "submit_solve(confirm=true)", "value_flexible_demand"),
                 ),
             ),
         ),

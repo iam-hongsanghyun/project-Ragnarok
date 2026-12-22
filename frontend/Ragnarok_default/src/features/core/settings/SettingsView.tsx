@@ -77,6 +77,7 @@ import { PollutantsSection } from 'features/modules/emissions/sections/Pollutant
 import { FuelContractsSection } from 'features/modules/fuel_costs/sections/FuelContracts';
 import { EvFleetsSection } from 'features/modules/ev_fleet/sections/EvFleets';
 import { DecisionsSection } from 'features/studies/company/sections/Decisions';
+import { FlexibilityValue } from 'features/studies/procurement/sections/FlexibilityValue';
 import { ProcurementSection } from 'features/studies/procurement/sections/Procurement';
 import { CompanySection } from 'features/studies/company/sections/Company';
 import { StandardConstraintsSection, AdvancedConstraintsSection } from 'features/modules/constraints/sections/Constraints';
@@ -466,7 +467,12 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'demandResponse' && <DemandResponseSection {...props} />}
         {section === 'evFleets'       && <EvFleetsSection model={props.model} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />}
         {section === 'decisions'      && <DecisionsSection {...props} onNavigate={(s) => navigate(s as SectionId)} />}
-        {section === 'procurement'    && <ProcurementSection priceSeries={props.priceSeries ?? null} loadShape={props.loadShape ?? null} currency={props.currencySymbol} />}
+        {section === 'procurement'    && (
+          <>
+            <ProcurementSection priceSeries={props.priceSeries ?? null} loadShape={props.loadShape ?? null} currency={props.currencySymbol} />
+            <FlexibilityValue />
+          </>
+        )}
         {section === 'constraints'    && <StandardConstraintsSection {...props} />}
         {section === 'constraintsAdvanced' && <AdvancedConstraintsSection {...props} />}
         {section === 'appearance'     && <AppearanceSection {...props} />}

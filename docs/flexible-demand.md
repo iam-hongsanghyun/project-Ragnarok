@@ -163,11 +163,25 @@ model is still passed over, but the notes of the run now say so.
 | F3 spatial shifting (done) | every kind, with its limits for the cluster | kind `site` and `factor` |
 | F4 reduction limits (done) | `reduce`, its limits, energy, cost and `per` | `max_calls`, `min_call_h`, `max_call_h`, `rest_h`, `levels` |
 | F5 reserves (done) | the distance of the power from its limits, its level and what is left of its energy and calls, `ramp_mw_per_h` | no column: a reserve product says who holds it (`includeFlexDemand`, `flexDemandNames`) |
-| F6 value and purchasing | `cost`, and the result block `flexDemand` | runs with and without the resources; no field |
+| F6 value and purchasing (done) | every limit, and `cost` | no field; the run option `flexDemandFixed` and a study (section 7) |
 
 Each of these columns is added with its step and not before.
 
-## 7. EV fleets
+## 7. What it is worth
+
+| For | How | Where |
+|---|---|---|
+| the buyer | the power bill of the resources without and with their flexibility, at one price for all places and at the price of each bus; at spot, with a PPA, and with a price for energy that is not matched in its hour | Settings, Procurement strategy, *Value of flexible demand*; MCP `value_flexible_demand`; `POST /api/procurement/flexibility` |
+| the system | the difference in total cost between two runs, one of them with *Flexible demand stands still* (`flexDemandFixed`) | Settings, Solver, Advanced; MCP `set_run_settings`; then as above, with the second run to compare with |
+
+Without flexibility means: loads are served as they come, `serve` work is done as soon as its limits allow, nothing is reduced that does not have to be, and a demand with sites draws at its own bus, or at
+its first site if the own bus is not one of them. Both schedules keep the same limits, so a resource that has no choice is worth 0. The fixed run holds the schedule as loads (`flexfixed_<name>` for work and
+further sites), keeps the loads of the old settings where they were, and has no `flexDemand` block.
+
+Take the prices from the fixed run: in a run that already used the flexibility they are flatter. A run with on/off decisions stores no prices and is refused, as are runs with investment periods or
+scenarios. The settings of the screen are saved in the project. Equations: [ALGORITHM.md](ALGORITHM.md#value-of-flexible-demand).
+
+## 8. EV fleets
 
 A fleet that sells to the grid (V2G) stays on its storage unit in the EV module: the format has no discharge to the grid, and a fleet stays at one bus there. A fleet that only charges can
 be stated in the format, and then it can charge in several places. Nothing is converted by itself; the EV module and its results are as before.

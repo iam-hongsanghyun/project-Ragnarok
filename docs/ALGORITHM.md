@@ -526,6 +526,59 @@ Calls, 8 hours at 10, 90, 20, 80, 10, 100, 20, 70, a reduction of 10 to 30 MW at
 Two calls of 1 hour: hours 1 and 5. Calls of 1 hour, 4 hours apart: hours 1 and 7 (40 + 20 a MWh, hour 5 alone 50). On 12 hours with random prices the result equals the best of all 4,096 on/off schedules that
 keep the limits.
 
+### Value of flexible demand
+
+Code: `backend/app/modules/demand_response/flex_alone.py` (the schedules) and `backend/app/studies/procurement/flexibility.py` (the bills). Tests:
+`backend/tests/test_flex_demand_value.py`.
+
+The value is a difference of cost: with a **reference schedule** that uses no flexibility, and with the flexibility used. Both keep the same limits, so limits that leave no choice give 0.
+
+| symbol | meaning | unit |
+|---|---|---|
+| $w_t$ | hours of snapshot $t$ | h |
+| $r_{n,t}$, $m_{l,t}$ | reduction or work given up; energy moved in time | MW |
+| $g_{j,t}$, $g_{i,t}$ | draw of a `serve` resource, draw at a site | MW |
+| $k_i$, $f_i$ | place of site $i$ in the order (0 for the own bus or the first site); MWh drawn there per MWh served | |
+| $K_r$, $K_m$, $K_e$ | numbers that only set the order of the aims | |
+| $P_{b,t}$, $P^{one}_t$ | price at bus $b$, one price for all places | currency/MWh |
+| $d_{b,t}$, $D_t$ | draw of the buyer at bus $b$, at all buses | MW |
+| $L_{l,t}$ | load $l$ of the run | MW |
+| $C_t$, $K$, $P^c_t$ | output of the contract, its price, the price where it feeds in | MW, currency/MWh |
+| $o_t$ | output used in the hour it is made | MW |
+| $\sigma$, $R_t$ | share of the price paid for excess output, and what that is | , currency/MWh |
+| $\nu$ | price of energy that is not matched | currency/MWh |
+| $c$ | costs the resources state: moving, reducing, work given up, sites | currency |
+
+**The reference** serves as much as possible, moves nothing in time, does `serve` work as soon as it can and draws at the own bus or else at the first site, in this order:
+
+$$ \min \sum_t w_t \Big( K_r \sum_n r_{n,t} + K_m \sum_l m_{l,t} + \sum_j t\,K_e\, g_{j,t} + \sum_i \frac{k_i}{f_i}\, g_{i,t} \Big), \qquad K_r > T K_e, \quad K_m, K_e > \max_i k_i $$
+
+ASCII: `min sum_t w[t]*(Kr*sum_n r[n,t] + Km*sum_l m[l,t] + sum_j t*Ke*g[j,t] + sum_i k[i]/f[i]*g[i,t]);  Kr > T*Ke;  Km, Ke > max k[i]`
+
+**For the system.** A run with `flexDemandFixed` holds this schedule as plain loads, and takes the loads of the old settings back too. Its value is
+$V = \text{cost(fixed)} - \text{cost(used)}$, from two runs. ASCII: `V = cost(fixed) - cost(used)`. A new MT during ST takes over the rest of the schedule.
+
+**For the buyer**, who takes the prices of one stored run as they are. The one price is what all loads of the run pay on average in that hour, so together they pay the same either way:
+
+$$ P^{one}_t = \frac{\sum_l L_{l,t}\, P_{b(l),t}}{\sum_l L_{l,t}} $$
+$$ \text{cost} = \sum_t w_t \Big( \sum_b P_{b,t}\, d_{b,t} + K C_t - P^c_t\, o_t - R_t (C_t - o_t) + \nu\,(D_t - o_t) \Big) + c, \qquad V = \text{cost}_{ref} - \min_d \text{cost} $$
+$$ o_t = \min(D_t, C_t), \qquad R_t = \sigma \max(P^c_t, 0) + \min(P^c_t, 0) $$
+
+ASCII: `Pone[t] = sum_l L[l,t]*P[b(l),t] / sum_l L[l,t];  cost = sum_t w[t]*(sum_b P[b,t]*d[b,t] + K*C[t] - Pc[t]*o[t] - R[t]*(C[t]-o[t]) + nu*(D[t]-o[t])) + c;  o = min(D, C);  R = sigma*max(Pc,0) + min(Pc,0);  V = cost_ref - min cost`
+
+`spot` has no contract, `ppa` has one and $\nu = 0$, `matched` has $\nu$ as well. In the solve $o_t$ is a variable with $o_t \le C_t$, $o_t \le D_t$; what a covered MWh is worth more,
+$P^c_t - R_t + \nu$, is never below 0, so it ends at the smaller of the two. With $\sigma = 1$ and $\nu = 0$ the contract is purely financial: it changes no schedule and the value is that of `spot`.
+When nothing is saved, the buyer keeps the reference. Matching by the hour is $\sum w_t o_t / \sum w_t D_t$, over the run $\min(1, \sum w_t C_t / \sum w_t D_t)$.
+ASCII: `hourly = sum(w*o)/sum(w*D);  over the run = min(1, sum(w*C)/sum(w*D))`
+
+`valueAtLmp` takes the schedule made for the one price and prices it at the buses. Below 0 it says that the one price sends the demand to hours that are dear where it draws.
+
+Checked by hand: prices 10, 60, 90, 40. Work of 50 MWh within 5 to 20 MW in hours 1 to 3 costs 3,400 done at once and 2,900 at its best: value 500, for the buyer and for the system. Two buses, the
+other at 50 in every hour: moving 60 MW in space is worth $60 \cdot 10 + 60 \cdot 40 = 3{,}000$ with the price of each bus and 0 with one price. With a plant of 20 MW that runs only in hour 2 and no pay for
+excess, the work goes to that hour: value 200.
+
+Limits of this: the buyer knows all prices of the run and does not change them, so for a large buyer the sum is an upper estimate; a run that already used the flexibility has flatter prices and gives less.
+
 ## Forced outages with a partial state
 
 Code: `backend/pypsa/chain/outages.py` (`state_chances`, `first_state`, `next_state`), `sample_outage_masks` in `backend/app/studies/adequacy/outage_mc.py`.

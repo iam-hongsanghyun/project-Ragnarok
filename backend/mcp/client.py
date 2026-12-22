@@ -442,6 +442,9 @@ class RagnarokClient:
         )
 
     # ── procurement optimizer (CVaR-constrained hedging mix) ───────────────────
+    async def flexibility_value(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/procurement/flexibility", req)
+
     async def optimize_procurement(self, req: dict[str, Any]) -> Any:
         """``req`` is the full OptimizeRequest body (prices[], loadMw, ppa,
         forward, retail, alpha, …). Stateless — not tied to the session."""

@@ -81,6 +81,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("committableBigM", "number", "MW", None, "Big-M for units both committable and extendable; 0 = PyPSA's default."),
     Spec("cycleBasisMethod", "choice", "", "bfs-refined", "Cycle basis of Kirchhoff's voltage law.", ("bfs-refined", "paton")),
     Spec("adequacyReadout", "bool", "true/false", True, "Every run also reports LOLE and EENS from its renewable profiles; false leaves that out."),
+    Spec("flexDemandFixed", "bool", "true/false", False, "Flexible demand stands still: the run shows the system without flexibility, to compare with."),
     Spec("computeInfeasibilities", "bool", "true/false", False, "On an infeasible solve, report the conflicting constraints where the solver can."),
     Spec("twoStage", "bool", "true/false", False, "Size capacities on the LP relaxation, fix them, re-solve the dispatch."),
     Spec("riskPreference", "object", "fractions", None, "CVaR in stochastic mode: {alpha, omega}. {} = risk-neutral."),
@@ -126,6 +127,7 @@ _SETTINGS_FIELDS = {
 ADVANCED_FIELDS = (
     "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions", "adequacyReadout",
+    "flexDemandFixed",
 )
 _OBJECT_KEYS: dict[str, frozenset[str]] = {
     "riskPreference": frozenset({"alpha", "omega"}),
@@ -570,7 +572,7 @@ def advanced_options(adv: Any) -> dict[str, Any]:
         out["solverName"] = adv["solverName"]
     if adv.get("crossover") and adv["crossover"] != "on":
         out["crossover"] = adv["crossover"]
-    for k in ("fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities"):
+    for k in ("fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "computeInfeasibilities", "flexDemandFixed"):
         if adv.get(k):
             out[k] = True
     if adv.get("adequacyReadout") is False:

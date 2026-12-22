@@ -11,7 +11,7 @@ from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.reserves.products import STATE_PROVIDERS
 from backend.pypsa.chain import paths
 
-from . import flex, flex_network, flex_reserve, flex_rest, flex_windows
+from . import flex, flex_alone, flex_network, flex_reserve, flex_rest, flex_windows
 from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
 from .shift import (
     apply_demand_response,
@@ -104,7 +104,21 @@ def _flex_apply(ctx: mh.RunContext, network: Any, notes: list[str]) -> list[flex
                               rest=flex_rest.read(paths.handed_over(ctx.options, flex_rest.NAME)))
 
 
+def _hold_still(ctx: mh.RunContext) -> None:
+    """``options.flexDemandFixed``: the system without flexibility, the resources and the loads of the old settings alike."""
+    options = ctx.options or {}
+    try:
+        plan = flex_alone.hold(ctx.network, flex.read(ctx.model) if flex.has_resources(ctx.model) else [], ctx.notes, coarse=bool(options.get("chainStage")),
+                               relaxed=any(options.get(k) for k in ("forceLp", "linearizedUnitCommitment")), given=paths.handed_over(options, flex_alone.REST_NAME))
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    setattr(ctx.network, _MOVES, [])
+    setattr(ctx.network, _FIXED, plan)
+
+
 def _flex_build(ctx: mh.RunContext) -> None:
+    if (ctx.options or {}).get("flexDemandFixed"):
+        return _hold_still(ctx)
     if not flex.has_resources(ctx.model):
         return
     try:
@@ -121,14 +135,18 @@ def _flex_build(ctx: mh.RunContext) -> None:
 
 #: Attribute of the built network: what the build step worked out for its solve. The two phases do not share a ``RunContext``.
 _MOVES = "_ragnarok_flex_moves"
+#: The reference schedule in a run whose flexible demand stands still.
+_FIXED = "_ragnarok_flex_fixed"
 
 
 def _flex_constraints(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     moves = getattr(ctx.network, _MOVES, None)
     if moves is None:
         return None
-    known = [r.name for r in flex.read(ctx.model) if r.kind != flex.SITE]
+    known = [r.name for r in (flex.read(ctx.model) if flex.has_resources(ctx.model) else []) if r.kind != flex.SITE]
     ctx.state.setdefault(STATE_PROVIDERS, []).append(functools.partial(flex_reserve.provide, moves=moves, known=known))
+    if (plan := getattr(ctx.network, _FIXED, None)) is not None and not plan.empty:
+        ctx.state.setdefault(paths.STATE_HAND_OVER, {})[flex_alone.REST_NAME] = functools.partial(flex_alone.so_far, ctx.network, plan)
     if not moves:
         return None
     ctx.state[STATE_MOVES] = moves
