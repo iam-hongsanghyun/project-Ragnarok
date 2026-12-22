@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from ..core.server import startup_status
-from ..core.settings.config_provider import load_bundle, reset_cache
+from ..server import startup_status
+from .config_provider import load_bundle, reset_cache
 
 
 router = APIRouter(prefix="/api/config", tags=["config"])

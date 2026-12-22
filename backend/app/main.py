@@ -1007,7 +1007,7 @@ def status() -> dict[str, Any]:
 # simulation defaults, …) is served by the dedicated config router so
 # the frontend can fetch everything it needs to agree with the backend
 # in one boot call.
-from .routers import config as _config_router  # noqa: E402
+from .core.settings import routes as _config_router  # noqa: E402
 app.include_router(_config_router.router)
 from .routers import project_file as _project_file_router  # noqa: E402
 app.include_router(_project_file_router.router)
