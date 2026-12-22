@@ -29,6 +29,7 @@ from backend.pypsa.chain import paths, sddp, sddp_model, water_cuts
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_cascade_values import RUN, _river
 from backend.tests.test_chain_paths import SCENARIO, STAMPS, _energy, _model, _run
+from backend.tests.test_chain_periods import _years
 from backend.tests.test_chain_run import _chain, _work, store  # noqa: F401 - fixture
 from backend.tests.test_chain_stages import _mt, _prepared
 
@@ -361,3 +362,20 @@ def test_sddp_model_gives_a_scenario_without_inflow_the_same_variables() -> None
     """PyPSA has no variable for spilled water where there is no inflow."""
     found = _mt(_lake([{"name": "none", "factor": 0}, {"name": "wet"}, {"name": "less", "factor": 0.5}]), SDDP)["chainPlan"]
     assert len(found["sddp"]["outcomes"]) == 3 and sddp_model.LOOSE
+
+
+def test_a_pathway_solves_each_period_with_its_own_cuts(store: Path) -> None:  # noqa: F811
+    years = (2030, 2040)
+    model = _years(_lake(), {y: 1.0 for y in years})
+    model["storage_units-inflow"] = [{**r, "period": y} for y in years for r in model["storage_units-inflow"]]
+    path = {"enabled": True, "periods": [{"period": y, "objectiveWeight": 10, "yearsWeight": 10} for y in years]}
+    signal, outcome = _work(store, model, chainSettings={"stepHours": 4, **SDDP}, pathwayConfig=path)
+    assert signal == "ok", outcome
+    model_store.save_model("default", model)
+    made = [m["name"] for m in run_store.list_runs() if m.get("chainStage") == "dispatch"]
+    assert len(made) == 2
+    for run in made:
+        assert client.post("/api/chain/plan/apply", json={"run": run}).json()["cuts"] > 0
+    rows = model_store.load_full_model("default")[water_cuts.SHEET]
+    assert {paths.period_of(r) for r in rows} == set(years)
+    assert all(water_cuts.read({water_cuts.SHEET: rows}, y) is not None for y in years) and water_cuts.read({water_cuts.SHEET: rows}) is None
