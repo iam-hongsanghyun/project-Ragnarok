@@ -56,6 +56,7 @@ import { PpaExplorerCard } from 'features/studies/market_studies/cards/PpaExplor
 import { EnergyBalanceCard } from 'features/results/cards/EnergyBalanceCard';
 import { DemandResponseCard } from 'features/modules/demand_response/cards/DemandResponseCard';
 import { EvFleetsCard } from 'features/modules/ev_fleet/cards/EvFleetsCard';
+import { FlexDemandCard } from 'features/modules/demand_response/cards/FlexDemandCard';
 import { PriceElasticCard } from 'features/modules/demand_response/cards/PriceElasticCard';
 import { PowerFlowCard } from 'features/results/cards/PowerFlowCard';
 import { MarketSimulationCard } from 'features/studies/market_studies/cards/MarketSimulationCard';
@@ -583,6 +584,10 @@ export function AnalyticsDashboard({
           return results.priceElastic
             ? <PriceElasticCard data={results.priceElastic} />
             : <p className="dashboard-cell-missing">This run did not include price-elastic demand.</p>;
+        case 'flex-demand':
+          return results.flexDemand
+            ? <FlexDemandCard data={results.flexDemand} currencySymbol={currencySymbol} />
+            : <p className="dashboard-cell-missing">This run had no flexible demand resources.</p>;
         case 'ev-fleets':
           return results.evFleets
             ? <EvFleetsCard data={results.evFleets} />
@@ -728,6 +733,7 @@ export function AnalyticsDashboard({
       case 'energy-balance': return 'Energy balance (by carrier)';
       case 'demand-response': return 'Demand response (shiftable load)';
       case 'price-elastic': return 'Price-elastic demand';
+      case 'flex-demand': return 'Flexible demand resources';
       case 'ev-fleets': return 'EV fleets (charging and vehicle-to-grid)';
       case 'power-flow': return 'Power flow (convergence & voltages)';
       case 'market-simulation': return 'Market simulation (prices & unit economics)';

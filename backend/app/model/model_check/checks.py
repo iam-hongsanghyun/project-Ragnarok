@@ -196,6 +196,16 @@ def _check_carrier_output_cap(model: dict[str, Any], out: list[dict[str, Any]]) 
                 ))
 
 
+def _check_flex_demand(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
+    """RAGNAROK_FlexDemand: a resource that cannot be read, or names a load or bus that is not there, stops the run."""
+    from backend.app.modules.demand_response import flex
+
+    try:
+        flex.check_places(flex.read(model), (r.get("name") for r in _rows(model, "loads")), (r.get("name") for r in _rows(model, "buses")))
+    except ValueError as exc:
+        out.append(_finding(WARN, "flex_demand_unusable", f"{exc} The run stops here.", "Correct the resource in Settings, Demand response, or remove it."))
+
+
 def _check_generators(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     committable = {
         str(g.get("name", "")) for g in _rows(model, "generators") if g.get("committable")
@@ -350,6 +360,7 @@ def check_model(
     _check_weighting_vs_spacing(model, findings)
     _check_generators(model, findings)
     _check_carrier_output_cap(model, findings)
+    _check_flex_demand(model, findings)
     _check_placeholder_bounds(model, findings)
     _check_references(model, findings)
     _check_structure(model, findings)

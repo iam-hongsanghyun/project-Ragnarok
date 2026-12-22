@@ -23,15 +23,16 @@ from typing import Any
 
 import pypsa
 
-from .shift import _ELASTIC_PREFIX, apply_demand_response, apply_price_elastic
+from .flex_network import LOAD_BUS, LOAD_LINK, LOAD_STORE, UNSERVED, UNSERVED_CARRIER
+from .shift import apply_demand_response, apply_price_elastic
 
 Model = dict[str, Any]
 
-BUS_PREFIX = "dr_"
-LINK_PREFIX = "drlink_"
-STORE_PREFIX = "drstore_"
-ELASTIC_PREFIX = _ELASTIC_PREFIX
-ELASTIC_CARRIER = "elastic_demand"
+BUS_PREFIX = LOAD_BUS
+LINK_PREFIX = LOAD_LINK
+STORE_PREFIX = LOAD_STORE
+ELASTIC_PREFIX = UNSERVED
+ELASTIC_CARRIER = UNSERVED_CARRIER
 
 #: sheets the apply step may write
 SHEETS = ("buses", "carriers", "loads", "links", "stores", "generators")

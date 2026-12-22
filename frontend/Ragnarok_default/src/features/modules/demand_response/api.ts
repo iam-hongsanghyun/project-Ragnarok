@@ -2,6 +2,7 @@
  * Demand-response step (backend/app/modules/demand_response/routes.py): a visible workbook step with a preview.
  *
  *  - `POST /api/demand-response/preview` and `/apply`: the `dr_*` rows the demand-response module writes.
+ *  - `/api/flex-demand` (backend/app/modules/demand_response/routes_flex.py): the flexible demand resources of the project.
  *
  * It reads the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
@@ -9,11 +10,13 @@ import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import type { DemandResponseConfig } from 'lib/types';
 
-async function post<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const resp = await fetch(`${API_BASE}${path}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
-  });
+const post = <T,>(path: string, body: Record<string, unknown>): Promise<T> => request<T>(path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
+});
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(`${API_BASE}${path}`, init);
   if (!resp.ok) {
     let detail = resp.statusText;
     try { detail = (await resp.json())?.detail ?? detail; } catch { /* non-JSON */ }
@@ -51,3 +54,50 @@ export const previewDemandResponse = (config: DemandResponseConfig) =>
 
 export const applyDemandResponse = (config: DemandResponseConfig) =>
   post<DemandResponseApplied>('/api/demand-response/apply', { config });
+
+// ── flexible demand resources ───────────────────────────────────────────────
+
+export type FlexKind = 'shift' | 'reduce' | 'serve';
+
+/** One row of `RAGNAROK_FlexDemand` (docs/flexible-demand.md): MW, MWh, MW/h, currency per MWh. Blank = not stated. */
+export interface FlexResourceRow {
+  name: string;
+  kind: FlexKind;
+  load?: string | null;
+  bus?: string | null;
+  p_min_mw?: number | null;
+  p_max_mw?: number | null;
+  energy_mwh?: number | null;
+  start?: string | null;
+  end?: string | null;
+  ramp_mw_per_h?: number | null;
+  cost?: number | null;
+}
+
+export interface FlexDemandList {
+  sheet: string;
+  /** `hourlyMin` / `hourlyMax`: the resource has values in the hourly sheets. */
+  resources: (FlexResourceRow & { hourlyMin: boolean; hourlyMax: boolean })[];
+  /** Why a run would stop, or null. */
+  problem: string | null;
+  loads: string[];
+  buses: string[];
+}
+
+export interface FlexDemandPreview {
+  /** The components a run would add, by sheet. */
+  components: SheetRows;
+  notes: string[];
+}
+
+export const listFlexDemand = () =>
+  request<FlexDemandList>(`/api/flex-demand?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
+
+/** `pMinSeries` / `pMaxSeries`: MW by hour, one per snapshot in order; `[]` removes them, `null` keeps what is stored. */
+export const setFlexDemand = (resource: FlexResourceRow, pMinSeries: number[] | null, pMaxSeries: number[] | null) =>
+  post<Omit<FlexDemandList, 'loads' | 'buses'>>('/api/flex-demand/set', { resource, pMinSeries, pMaxSeries });
+
+export const removeFlexDemand = (name: string) =>
+  post<Omit<FlexDemandList, 'loads' | 'buses'>>('/api/flex-demand/remove', { name });
+
+export const previewFlexDemand = () => post<FlexDemandPreview>('/api/flex-demand/preview', {});

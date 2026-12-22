@@ -1,4 +1,7 @@
-"""Demand response — shiftable load (M2).
+"""Demand response — shiftable load (M2): the old settings, read into the common flexible-demand format.
+
+:func:`shift_resources` and :func:`elastic_resources` turn ``demandResponseConfig`` into :class:`.flex.FlexResource` records, and
+the builders of :mod:`.flex_network` make the components, as for any resource of the format (``docs/flexible-demand.md`` section 5).
 
 Distinct from load shedding (which *drops* demand at a penalty), demand response
 here *moves* demand in time while conserving total energy: consumption fills
@@ -26,6 +29,18 @@ import pypsa
 
 from backend.pypsa.utils.series import weighted_sum
 
+from .flex import REDUCE, SHIFT, FlexResource
+from .flex_network import (
+    LOAD_BUS,
+    LOAD_LINK,
+    LOAD_STORE,
+    UNSERVED,
+    add_load_bus,
+    add_shift_store,
+    add_unserved,
+    names_built,
+)
+
 
 def _load_peak(network: pypsa.Network, load: str) -> float:
     """Peak demand (MW) of a load, from its time series or static ``p_set``."""
@@ -40,6 +55,38 @@ def _load_peak(network: pypsa.Network, load: str) -> float:
         return abs(float(network.loads.at[load, "p_set"]))
     except Exception:  # noqa: BLE001
         return 0.0
+
+
+def _chosen(network: pypsa.Network, loads: list[str] | None, notes: list[str]) -> dict[str, float]:
+    """The chosen loads (empty = all) with demand on a known bus, and their peak in MW. Names that are not in the model are noted."""
+    wanted = set(loads or [])
+    if gone := sorted(wanted - set(map(str, network.loads.index))):
+        notes.append(f"Demand response: the settings name load(s) that are not in the model, so nothing is done for them: {', '.join(gone)}.")
+    out: dict[str, float] = {}
+    for load in map(str, network.loads.index):
+        if (wanted and load not in wanted) or str(network.loads.at[load, "bus"]) not in network.buses.index:
+            continue
+        peak = _load_peak(network, load)
+        if peak > 0:
+            out[load] = peak
+    return out
+
+
+def shift_resources(peaks: dict[str, float], shift_fraction: float, max_shift_hours: float) -> list[FlexResource]:
+    """One ``shift`` record per load: draw up to peak plus buffer power, buffer = share of the peak x hours."""
+    out = []
+    for load, peak in peaks.items():
+        shift_power = shift_fraction * peak
+        out.append(FlexResource(name=load, kind=SHIFT, load=load, p_min_mw=0.0, p_max_mw=peak + shift_power, energy_mwh=shift_power * max_shift_hours))
+    return out
+
+
+def elastic_resources(peaks: dict[str, float], fraction: float, wtp_max: float, tiers: int) -> list[FlexResource]:
+    """``tiers`` ``reduce`` records per load, equal blocks of ``fraction`` of the peak, each at the middle of its step of the demand curve."""
+    return [
+        FlexResource(name=f"{load}_{k}", kind=REDUCE, load=load, p_min_mw=0.0, p_max_mw=fraction * peak / tiers, cost=wtp_max * (1.0 - (k + 0.5) / tiers))
+        for load, peak in peaks.items() for k in range(tiers)
+    ]
 
 
 def apply_demand_response(
@@ -65,34 +112,12 @@ def apply_demand_response(
     if shift_fraction <= 0 or max_shift_hours <= 0:
         notes.append("Demand response enabled but shift fraction/hours are zero — no loads shifted.")
         return
-
-    wanted = set(loads or [])
-    targets = [str(load) for load in network.loads.index if (not wanted or str(load) in wanted)]
-    has_bus_carrier = "carrier" in network.buses.columns
     count = 0
-    for load in targets:
-        parent = str(network.loads.at[load, "bus"])
-        if parent not in network.buses.index:
+    for r in shift_resources(_chosen(network, loads, notes), shift_fraction, max_shift_hours):
+        if LOAD_BUS + r.load in network.buses.index:
             continue
-        peak = _load_peak(network, load)
-        if peak <= 0:
-            continue
-        shift_power = shift_fraction * peak
-        e_nom = shift_power * max_shift_hours
-        if e_nom <= 0:
-            continue
-        dr_bus = f"dr_{load}"
-        if dr_bus in network.buses.index:
-            continue
-        # Keep the parent's carrier so DR introduces no phantom energy vector.
-        carrier = str(network.buses.at[parent, "carrier"]) if has_bus_carrier else "AC"
-        network.add("Bus", dr_bus, carrier=carrier)
-        network.loads.at[load, "bus"] = dr_bus
-        network.add(
-            "Link", f"drlink_{load}",
-            bus0=parent, bus1=dr_bus, p_nom=peak + shift_power, efficiency=1.0, marginal_cost=0.0,
-        )
-        network.add("Store", f"drstore_{load}", bus=dr_bus, e_nom=e_nom, e_cyclic=True, marginal_cost=0.0)
+        add_load_bus(network, r.load, float(r.p_max_mw or 0.0))
+        add_shift_store(network, r.load, float(r.energy_mwh or 0.0))
         count += 1
 
     if count:
@@ -104,7 +129,7 @@ def apply_demand_response(
         notes.append("Demand response enabled but no eligible loads found.")
 
 
-_ELASTIC_PREFIX = "load_shedding_elastic_"
+_ELASTIC_PREFIX = UNSERVED
 
 
 def apply_price_elastic(
@@ -125,6 +150,9 @@ def apply_price_elastic(
     generator priced at its WTP, so it "serves" (i.e. the demand goes unmet) only
     when the LMP exceeds that block's value. Named with the ``load_shedding_``
     prefix so it's excluded from energy/emissions/mix like other shedding.
+
+    The blocks sit on the load's current bus, not behind a link as in the format, so with little demand
+    they can take off more than the load uses. Kept, because it is what these settings have always solved.
     """
     if not enabled:
         return
@@ -134,30 +162,12 @@ def apply_price_elastic(
     if fraction <= 0 or wtp_max <= 0:
         notes.append("Price-elastic demand enabled but fraction/WTP are zero — no elastic blocks added.")
         return
+    peaks = _chosen(network, loads, notes)
+    for r in elastic_resources(peaks, fraction, wtp_max, tiers):
+        if UNSERVED + r.name not in network.generators.index:
+            add_unserved(network, r.name, str(network.loads.at[r.load, "bus"]), float(r.p_max_mw or 0.0), float(r.cost or 0.0))
 
-    wanted = set(loads or [])
-    targets = [str(load) for load in network.loads.index if (not wanted or str(load) in wanted)]
-    count = 0
-    for load in targets:
-        bus = str(network.loads.at[load, "bus"])
-        if bus not in network.buses.index:
-            continue
-        peak = _load_peak(network, load)
-        if peak <= 0:
-            continue
-        block = fraction * peak / tiers
-        if block <= 0:
-            continue
-        for k in range(tiers):
-            wtp = wtp_max * (1.0 - (k + 0.5) / tiers)  # tier midpoint WTP, ramps to ~0
-            name = f"{_ELASTIC_PREFIX}{load}_{k}"
-            if name in network.generators.index:
-                continue
-            network.add("Generator", name, bus=bus, carrier="elastic_demand", p_nom=block, marginal_cost=wtp)
-            network.generators_t.p_max_pu.loc[:, name] = 1.0
-        count += 1
-
-    if count:
+    if count := len(peaks):
         notes.append(
             f"Price-elastic demand: {count} load(s) with {tiers}-tier WTP curve "
             f"({fraction * 100:.0f}% of peak, WTP ≤ {wtp_max:.0f})."
@@ -175,7 +185,8 @@ def build_price_elastic(network: pypsa.Network) -> dict[str, Any] | None:
     """
     if not getattr(network, "is_solved", False):
         return None
-    elastic = [str(g) for g in network.generators.index if str(g).startswith(_ELASTIC_PREFIX)]
+    own = names_built(network)  # resources of the common format report in ``flexDemand``
+    elastic = [str(g) for g in network.generators.index if str(g).startswith(_ELASTIC_PREFIX) and str(g) not in own]
     if not elastic:
         return None
     w = network.snapshot_weightings["objective"].reindex(network.snapshots).fillna(1.0)
@@ -220,7 +231,8 @@ def build_demand_response(network: pypsa.Network) -> dict[str, Any] | None:
     """
     if not getattr(network, "is_solved", False):
         return None
-    dr_links = [str(link) for link in network.links.index if str(link).startswith("drlink_")]
+    own = names_built(network)  # resources of the common format report in ``flexDemand``
+    dr_links = [str(link) for link in network.links.index if str(link).startswith(LOAD_LINK) and str(link) not in own]
     if not dr_links:
         return None
     w = network.snapshot_weightings["objective"].reindex(network.snapshots).fillna(1.0)
@@ -230,8 +242,8 @@ def build_demand_response(network: pypsa.Network) -> dict[str, Any] | None:
     loads_out: list[dict[str, Any]] = []
     total_shifted = 0.0
     for link in dr_links:
-        name = link[len("drlink_"):]
-        store = f"drstore_{name}"
+        name = link[len(LOAD_LINK):]
+        store = LOAD_STORE + name
         shifted = 0.0
         if store_p is not None and store in store_p.columns:
             # Positive store p = discharge (energy released back to the load).

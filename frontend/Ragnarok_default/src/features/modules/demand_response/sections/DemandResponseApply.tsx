@@ -25,7 +25,7 @@ export interface DemandResponseApplyProps {
 const countRows = (by: Record<string, unknown[]>): number => Object.values(by).reduce((n, rows) => n + rows.length, 0);
 const cell = (v: unknown): string => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v ?? ''));
 
-function SheetRows({ title, rows }: { title: string; rows: Record<string, Record<string, unknown>[]> }) {
+export function SheetRows({ title, rows }: { title: string; rows: Record<string, Record<string, unknown>[]> }) {
   const sheets = Object.entries(rows).filter(([, r]) => r.length > 0);
   if (sheets.length === 0) return null;
   return (

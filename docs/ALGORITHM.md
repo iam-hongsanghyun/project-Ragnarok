@@ -173,3 +173,70 @@ result states the missing reserve by snapshot (MW), and its energy (MWh), hours 
 
 Checked by hand: 200 MW of units, load 90 MW, 130 MW asked: 20 MW are missing and the price is $\pi^{z}$. In a chain, a MW of peak plant for the reserve costs 500
 and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missing in LT, MT and ST; above it LT builds, and none is missing.
+
+## Flexible demand
+
+Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,
+`backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
+Every row below is made by an ordinary PyPSA component.
+
+Sets: snapshots $t$; loads $l$; resources $k$ of kind `reduce`, $K_l$ those on load $l$; $T_0$ and $T$ the first and last snapshot of a window.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $d_t$ | demand of the load | MW |
+| $g_t$ | draw from the grid | MW |
+| $r_{k,t}$ | demand that resource $k$ reduces | MW |
+| $e_t$ | energy drawn ahead of the demand, from the lowest level of the run | MWh |
+| $s_t$ | work done so far | MWh |
+| $u_t$ | work given up | MW |
+| $\underline p_t$, $\overline p_t$ | `p_min_mw`, `p_max_mw`, fixed or by hour; both 0 outside the window | MW |
+| $E$ | `energy_mwh` | MWh |
+| $\rho$ | `ramp_mw_per_h` | MW/h |
+| $c$ | `cost` | currency/MWh |
+| $w_t$ | length of the snapshot, as energy counts it | h |
+| $w^{o}_t$ | length of the snapshot in the objective, with the weight of the investment period | h |
+| $\Delta$ | length of one time step; the shortest one when they differ | h |
+
+**`shift`: the load is served in full, its draw moves in time**
+
+$$ e_t = e_{t-1} + w_t \Big( g_t + \sum_{k \in K_l} r_{k,t} - d_t \Big), \qquad 0 \le e_t \le E, \qquad \underline p_t \le g_t \le \overline p_t $$
+
+ASCII: `e[t] = e[t-1] + w[t]*(g[t] + sum_k r[k,t] - d[t]);  0 <= e[t] <= E;  pmin[t] <= g[t] <= pmax[t]`
+
+The level before the first snapshot is the level of the last one, in each investment period of a pathway. The start level is free, so energy can be drawn
+before or after the demand it belongs to, and the draw plus the reductions adds up to the demand:
+$\sum_t w_t (g_t + \sum_k r_{k,t}) = \sum_t w_t d_t$. ASCII: `sum_t w[t]*(g[t] + sum_k r[k,t]) = sum_t w[t]*d[t]`
+
+**`reduce`: a part of the load is not served**
+
+$$ \underline p_{k,t} \le r_{k,t} \le \overline p_{k,t}, \qquad \sum_t w_t\, r_{k,t} \le E_k, \qquad C_k = c_k \sum_t w^{o}_t\, r_{k,t} $$
+
+ASCII: `pmin[k,t] <= r[k,t] <= pmax[k,t];  sum_t w[t]*r[k,t] <= E[k];  C[k] = c[k]*sum_t wo[t]*r[k,t]`
+
+Without `shift` on the load, $e_t$ does not exist and $g_t = d_t - \sum_k r_{k,t}$. As $g_t \ge 0$, the reductions never exceed the load.
+
+**`serve`: an amount of work by a deadline**
+
+$$ s_t = s_{t-1} + w_t (g_t + u_t), \qquad s_0 = 0, \qquad 0 \le s_t \le E, \qquad s_t = E \;\; \forall t \ge T, \qquad \underline p_t \le g_t \le \overline p_t $$
+
+ASCII: `s[t] = s[t-1] + w[t]*(g[t] + u[t]);  s[0] = 0;  0 <= s[t] <= E;  s[t] = E for t >= T;  pmin[t] <= g[t] <= pmax[t]`
+
+With a cost, $u_t \ge 0$ adds $c \sum_t w^{o}_t u_t$ to the objective. Without one $u_t = 0$: all of the work must be done.
+
+**Rate of change**, for $g_t$ of `shift` and `serve` and for $r_{k,t}$ of `reduce`:
+
+$$ |g_t - g_{t-1}| \le \rho\, \Delta $$
+
+ASCII: `|g[t] - g[t-1]| <= rho*Delta`
+
+The power is 0 outside the window, so it also rises and falls at this rate at the edges of the window that lie inside the run.
+
+**Checked by hand.** Four hours, a load of 100 MW, energy at 10, 60, 90 and 40 per MWh: 20,000 without flexible demand.
+
+| Resource | Solution by hour (MW) | Objective |
+|---|---|---|
+| `reduce` 30 MW, 40 MWh, cost 50 | reduced 0, 10, 30, 0: the dearest hour first, the energy left in the next | 20,000 - 2,700 - 600 + 2,000 = 18,700 |
+| `shift` 15 MWh, draw 90 to 120 MW | drawn 115, 95, 90, 100: 10 MWh leave the third hour, down to the lower limit, and 5 the second | 20,000 + 150 - 900 - 300 = 18,950 |
+| `serve` 50 MWh from the second hour on, 5 to 20 MW | drawn 0, 20, 10, 20 | 20,000 + 1,200 + 900 + 800 = 22,900 |
+| the same work, 70 per MWh not served | drawn 0, 20, 5, 20: in the third hour only the lower limit, 5 MWh given up | 22,900 - 450 + 350 = 22,800 |

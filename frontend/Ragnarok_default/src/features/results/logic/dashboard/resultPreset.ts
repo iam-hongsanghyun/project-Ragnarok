@@ -156,6 +156,7 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
   const hasEnergyBalance = !!(results.energyBalance && results.energyBalance.carriers.length > 0);
   const hasDemandResponse = !!(results.demandResponse && results.demandResponse.loads.length > 0);
   const hasPriceElastic = !!(results.priceElastic && results.priceElastic.loads.length > 0);
+  const hasFlexDemand = !!results.flexDemand?.resources.length;
   const hasEvFleets = !!(results.evFleets && results.evFleets.fleets.length > 0);
   const hasReserve = !!results.reserve?.enabled;
   const hasOutageMc = !!results.outageMc?.enabled;
@@ -420,6 +421,12 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
   if (hasPriceElastic) {
     const pe: Card = { id: id('price-elastic'), kind: 'price-elastic' };
     rows.push(row({ cards: [{ card: pe }] }));
+  }
+
+  // Flexible demand resources of the project (conditional)
+  if (hasFlexDemand) {
+    const flex: Card = { id: id('flex-demand'), kind: 'flex-demand' };
+    rows.push(row({ cards: [{ card: flex }] }));
   }
 
   // 9e10. EV fleets: charging, vehicle-to-grid and driving energy (conditional)

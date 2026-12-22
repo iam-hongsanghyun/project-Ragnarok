@@ -3,8 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.core.hook_registry import module_hooks as mh
 
+from . import flex, flex_network
 from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
 from .shift import (
     apply_demand_response,
@@ -44,6 +47,57 @@ def _rewire(ctx: mh.RunContext) -> None:
         apply_price_elastic(ctx.network, ctx.notes, **elastic)
 
 
+def _bad(exc: ValueError) -> HTTPException:
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+def _flex_guard(ctx: mh.RunContext) -> None:
+    """Refuse, before the network is built, a resource that cannot be read and a run type that cannot honour it."""
+    if not flex.has_resources(ctx.model):
+        return
+    try:
+        resources = flex.read(ctx.model)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    if not resources:
+        return
+    on = {
+        "stochastic": bool(getattr(ctx.stochastic, "enabled", False)),
+        "power-flow": ctx.pf_enabled,
+        "contingency": ctx.contingency_enabled,
+        "rule-based market simulation": bool((ctx.options.get("marketSimConfig") or {}).get("enabled")),
+    }
+    if modes := [m for m, active in on.items() if active]:
+        raise _bad(ValueError(
+            f"{flex.SHEET} holds flexible demand, which a {' and '.join(modes)} run cannot honour "
+            "(a scenario changes the load the limits belong to; the others solve no optimisation). Remove the resources or change the run type."
+        ))
+    windows = [m for m, active in {
+        "rolling-horizon": bool(getattr(ctx.rolling, "enabled", False)),
+        "chain": bool(ctx.options.get("chainRun") or ctx.options.get("chainStage")),
+    }.items() if active]
+    totals = windows + [m for m, active in {
+        "multi-investment-period": bool(getattr(ctx.pathway, "enabled", False)),
+        "sampled": bool(getattr(ctx.sampling, "enabled", False)),
+    }.items() if active]
+    for r in resources:
+        refused = windows if r.kind == flex.SHIFT else totals
+        if r.energy_mwh is not None and refused:
+            raise _bad(ValueError(
+                f"Flexible demand {r.name!r}: energy_mwh is one amount for the whole run, which a {' and '.join(refused)} run cannot keep: "
+                "it would count again in every part. Solve one period in one go, or remove the resource."
+            ))
+
+
+def _flex_build(ctx: mh.RunContext) -> None:
+    if not flex.has_resources(ctx.model):
+        return
+    try:
+        flex_network.apply(ctx.network, flex.read(ctx.model), ctx.notes)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
 def _outcome(ctx: mh.RunContext) -> dict[str, Any]:
     return {
         "demandResponse": build_demand_response(ctx.network),  # shiftable-load outcome; None if no DR
@@ -52,5 +106,9 @@ def _outcome(ctx: mh.RunContext) -> dict[str, Any]:
 
 
 mh.register("build_step", "demand-response", _rewire, module=MODULE, order=10)
+mh.register("guard", "flex-demand-guard", _flex_guard, module=MODULE, order=32)
+mh.register("build_step", "flex-demand", _flex_build, module=MODULE, order=11)  # after the old settings: it sees which loads they moved
 mh.register("study", "demand-response", _outcome, module=MODULE, order=10,
             payload_keys=("demandResponse", "priceElastic"))
+mh.register("study", "flex-demand", lambda ctx: {"flexDemand": flex_network.outcome(ctx.network)}, module=MODULE, order=11,
+            payload_keys=("flexDemand",))

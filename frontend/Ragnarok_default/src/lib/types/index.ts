@@ -797,6 +797,21 @@ export interface EvFleetsResult {
 }
 
 /** Price-elastic demand outcome (M2) — demand reduced where price beat its WTP. */
+/** Outcome of the flexible demand resources (sheet RAGNAROK_FlexDemand), one row each. */
+export interface FlexDemandResult {
+  resources: {
+    name: string;
+    kind: 'shift' | 'reduce' | 'serve';
+    /** The load (shift, reduce) or bus (serve). */
+    place: string;
+    energyMWh: number;
+    peakMW: number;
+    /** Only for `serve`. */
+    unservedMWh: number | null;
+    cost: number | null;
+  }[];
+}
+
 export interface PriceElasticLoad {
   name: string;
   reducedMWh: number;
@@ -2115,6 +2130,7 @@ export interface RunResults {
   energyBalance?: EnergyBalanceResult;
   demandResponse?: DemandResponseResult;
   priceElastic?: PriceElasticResult;
+  flexDemand?: FlexDemandResult | null;
   evFleets?: EvFleetsResult | null;
   narrative: string[];
   /** Unit + one-line definition of every field whose meaning follows PyPSA, keyed by field path. */

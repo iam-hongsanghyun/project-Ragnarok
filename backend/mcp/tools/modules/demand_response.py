@@ -3,6 +3,10 @@
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
 * ``get_demand_response``         - read-only: the ``dr_*`` rows the demand-response module would write, and those it wrote.
+* ``list_flex_demand``            - read-only: the flexible demand resources of the project (``RAGNAROK_FlexDemand``).
+* ``set_flex_demand``             - WRITE (gated): add or replace one resource.
+* ``remove_flex_demand``          - WRITE (gated): remove one resource.
+* ``preview_flex_demand``         - read-only: the PyPSA components a run would add for them.
 * ``apply_demand_response``       - WRITE (gated, confirm=true): write those rows into the workbook (a disabled config removes them).
 """
 from __future__ import annotations
@@ -44,8 +48,64 @@ async def apply_demand_response(config: dict[str, Any] | None = None, pathway_co
     return await _post("/api/demand-response/apply", body)
 
 
+_FLEX = (
+    "A resource is one flexible demand: kind 'shift' (a load is served in full, its draw from the grid moves in time), 'reduce' (part of a load is not served, "
+    "e.g. lifts off, slower inference; several rows on one load make a stepped curve) or 'serve' (work at a bus that needs an amount of energy by a deadline, e.g. a training job). "
+)
+
+
+@mcp.tool(annotations=_RO, description=(
+    "List the flexible demand resources of the project (유연 수요 자원 목록; sheet RAGNAROK_FlexDemand), with the loads and buses a resource can name. " + _FLEX +
+    "problem is the reason a run would stop, or null. The older shift and elastic settings are read with get_demand_response. Read-only."))
+async def list_flex_demand() -> Any:
+    client = get_client()
+    return await client._get("/api/flex-demand", params={"session_id": client.session_id})
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Add a flexible demand resource to the project, or replace the one of the same name (유연 수요 자원 추가, 변경). " + _FLEX +
+    "p_min_mw / p_max_mw: limits in MW of the draw from the grid (shift, serve) or of the reduction (reduce); p_max_mw is needed, as a number or as p_max_series. "
+    "energy_mwh: shift = most energy ahead or behind (needed), serve = energy the work needs (needed), reduce = most reduced in the run (blank = no limit). "
+    "start / end: first and last snapshot it may act in, end is the deadline (reduce, serve; blank = the whole run). ramp_mw_per_h: largest change of power, both ways. "
+    "cost per MWh: reduce = of a reduced MWh (needed), serve = of a MWh not served by the deadline (blank = all must be served), shift = leave blank. "
+    "p_min_series / p_max_series: MW by hour, one number per snapshot in order; [] removes them, omitted keeps them. The run builds the resource by itself, there is no apply step. "
+    "Without confirm=true it returns a preview."))
+async def set_flex_demand(
+    name: str, kind: str, load: str | None = None, bus: str | None = None, p_min_mw: float | None = None, p_max_mw: float | None = None,
+    energy_mwh: float | None = None, start: str | None = None, end: str | None = None, ramp_mw_per_h: float | None = None, cost: float | None = None,
+    p_min_series: list[float | None] | None = None, p_max_series: list[float | None] | None = None, confirm: bool = False,
+) -> Any:
+    row = {"name": name, "kind": kind, "load": load, "bus": bus, "p_min_mw": p_min_mw, "p_max_mw": p_max_mw, "energy_mwh": energy_mwh,
+           "start": start, "end": end, "ramp_mw_per_h": ramp_mw_per_h, "cost": cost}
+    row = {k: v for k, v in row.items() if v is not None}
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Add or replace this flexible demand resource.", {
+            "resource": row, "hourlyMinValues": None if p_min_series is None else len(p_min_series),
+            "hourlyMaxValues": None if p_max_series is None else len(p_max_series)})
+    return await _post("/api/flex-demand/set", {"resource": row, "pMinSeries": p_min_series, "pMaxSeries": p_max_series})
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Remove a flexible demand resource from the project by name (유연 수요 자원 삭제), with its hourly limits. The load itself stays. Without confirm=true it returns a preview."))
+async def remove_flex_demand(name: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview("Remove this flexible demand resource.", {"name": name})
+    return await _post("/api/flex-demand/remove", {"name": name})
+
+
+@mcp.tool(annotations=_RO, description=(
+    "Preview what a run would add to the network for the flexible demand resources (유연 수요 미리보기): the buses, links, stores and priced generators with their sizes, over all "
+    "snapshots of the model. It checks the limits, windows and energy against the loads like a run and answers with the reason when a resource cannot work. Read-only."))
+async def preview_flex_demand(pathway_config: dict[str, Any] | None = None) -> Any:
+    return await _post("/api/flex-demand/preview", {"pathwayConfig": pathway_config})
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_demand_response": "policy",
     "apply_demand_response": "policy",
+    "list_flex_demand": "policy",
+    "set_flex_demand": "policy",
+    "remove_flex_demand": "policy",
+    "preview_flex_demand": "policy",
 })
