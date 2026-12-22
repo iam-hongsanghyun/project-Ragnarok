@@ -116,9 +116,13 @@ frontend/Ragnarok_default/src/
 
 ## 2. App.tsx — Root Component
 
-`App.tsx` exports two components. `App` is the public entry: it wraps `AppInner`
-in `ToastProvider`. `AppInner` owns all application state and wires every
-handler down to view components as props.
+`App.tsx` exports `App`: it wraps `AppInner` in the error boundary and the toast and dialog
+providers. The state and the handlers of a feature are in a hook in that feature's folder.
+`AppInner` calls these hooks in the order below, gives each one the results of the earlier
+hooks it needs, and passes the values to the views as props.
+
+| Hook | What it does |
+|---|---|
 
 ### 2.1 State Overview
 
