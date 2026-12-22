@@ -445,7 +445,7 @@ export interface RunDerived {
   weights: number[];
   modeledHours: number;
   generators: Record<string, {
-    energyMwh: number; operatingCost: number; carbonCost: number; emissionsTco2: number; curtailmentMwh: number;
+    energyMwh: number; operatingCost: number; carbonCost: number; pollutantCost?: number; emissionsTco2: number; curtailmentMwh: number;
   }>;
   buses: Record<string, {
     loadMwh: number; generationMwh: number; averagePrice: number; carrierMwh: Record<string, number>;

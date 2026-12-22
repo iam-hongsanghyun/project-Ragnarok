@@ -1393,6 +1393,11 @@ carry no emissions: the fuel generator does, at η = 1 (as `primary_energy`). Th
   price with a piecewise `marginal_cost` curve combined with MGA / bidding. A varying schedule with a piecewise curve now works (the term does not depend on the curve).
 * MCP: `get_carbon_price` (read-only), `set_carbon_price` (writes the scenario preset). Route `POST /api/carbon-price/preview`.
 
+* Other pollutants (`modules/emissions/pollutants.py`, `limits.py`, `report.py`) use the same term: `charge_frame` = carbon + priced pollutants + abatement cost.
+  Their yearly limits are period budgets. The build step runs first (order 5), because it lowers the efficiency that CO2 and the fuel costs read. Result block
+  `pollutants`; routes `GET /api/pollutants`, `POST /api/pollutants/preview`, `POST /api/pollutants/set`; MCP `get_pollutants`, `set_pollutants`. Equations:
+  [ALGORITHM.md](ALGORITHM.md#pollutants-sox-nox-dust).
+
 Anyone solving `build_network`'s output with a bare `n.optimize()` gets no carbon term: pass `extra_functionality=carbon_pricing.extra_functionality`.
 
 ---

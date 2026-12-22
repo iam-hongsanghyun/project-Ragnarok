@@ -38,7 +38,8 @@ Algorithm:
 
     * :math:`w_t` the ``generators`` snapshot weighting (h), :math:`p_{g,t}` generator dispatch (MW);
     * :math:`a_g = 1` for ``energy`` (MWh) or :math:`a_g = e_{c(g)}/\\eta_g` for ``emissions`` (tCO2/MWh_el, the
-      carrier's ``co2_emissions`` over the efficiency - PyPSA's ``primary_energy`` rule for generators);
+      carrier's ``co2_emissions`` over the efficiency - PyPSA's ``primary_energy`` rule for generators). A yearly limit of
+      another pollutant (:mod:`backend.app.modules.emissions.limits`) is such a budget with its own :math:`a_g` (t/MWh_el);
     * :math:`U_W` what the period has already used in the snapshots before the window, from the dispatch the
       earlier windows committed; :math:`H` weighted hours.
 
@@ -69,6 +70,7 @@ from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.run.chain import settings as chain_settings
+from backend.app.modules.emissions import pollutants
 from backend.app.modules.emissions.accounting import (
     carrier_emission_factors,
     thermal_basis_factor,
@@ -100,6 +102,13 @@ class Budget:
     component: str = "Generator"  # "StorageUnit" for measure dispatch: ``generators`` then holds storage-unit names
     row: int = -1  # position in the sheet
     investment_periods: tuple[int, ...] = ()  # as stated in the sheet
+    pollutant: str | None = None  # measure emissions: what is counted, None = CO2 (modules/emissions/limits.py)
+
+    @property
+    def unit(self) -> str:
+        if self.measure != "emissions":
+            return "MWh"
+        return "tCO2" if self.pollutant is None else f"t {self.pollutant}"
 
 
 def _blank(value: Any) -> bool:
@@ -269,6 +278,8 @@ def to_meta(b: Budget) -> dict[str, Any]:
         "name": b.name, "measure": b.measure, "generators": list(b.generators), "sense": b.sense, "value": b.value,
         "start": None if b.start is None else b.start.isoformat(), "end": None if b.end is None else b.end.isoformat(),
         "source": b.source, "label": b.label, "component": b.component,
+        **({"investment_periods": list(b.investment_periods)} if b.investment_periods else {}),
+        **({"pollutant": b.pollutant} if b.pollutant is not None else {}),
     }
 
 
@@ -278,6 +289,7 @@ def from_meta(d: dict[str, Any]) -> Budget:
         value=float(d["value"]), start=None if d.get("start") is None else pd.Timestamp(d["start"]),
         end=None if d.get("end") is None else pd.Timestamp(d["end"]), source=str(d.get("source", SHEET)),
         label=str(d.get("label", "")), component=str(d.get("component", "Generator")),
+        investment_periods=tuple(int(p) for p in d.get("investment_periods") or ()), pollutant=d.get("pollutant"),
     )
 
 
@@ -378,12 +390,14 @@ def carry_whole_run_limits(n: Any, notes: list[str], rolling: bool = True) -> li
 
 
 def budget_factors(n: Any, budget: Budget) -> pd.Series:
-    """What one MWh of each unit uses of the budget (1, or tCO2/MWh)."""
+    """What one MWh of each unit uses of the budget (1, or tonnes per MWh)."""
     if budget.component == "StorageUnit":  # dispatch: MWh discharged, one per unit
         return pd.Series(1.0, index=[u for u in budget.generators if u in n.storage_units.index], dtype=float)
     names = [g for g in budget.generators if g in n.generators.index]
     if budget.measure == "energy":
         return pd.Series(1.0, index=names, dtype=float)
+    if budget.pollutant is not None:
+        return pollutants.static_rates(n, budget.pollutant).reindex(names).fillna(0.0)
     ef = carrier_emission_factors(n)
     co2 = n.generators.loc[names, "carrier"].map(lambda c: float(ef.get(str(c), 0.0) or 0.0)).astype(float)
     eta = n.generators.loc[names, "efficiency"] if "efficiency" in n.generators.columns else pd.Series(1.0, index=names)
@@ -533,13 +547,12 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
             )
         b, sns = budgets[hits[0]], ctx.network.snapshots
         ends = chain_paths.end_instants(sns)
-        unit = "tCO2" if b.measure == "emissions" else "MWh"
         plan = chain_paths.check_limit(
-            plan, sense=b.sense, total=b.value, unit=unit,
+            plan, sense=b.sense, total=b.value, unit=b.unit,
             start=sns[0] if b.start is None else max(b.start, sns[0]), end=ends[-1] if b.end is None else min(b.end, ends[-1]),
         )
         found[hits[0]] = plan
-        ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_plan_deviation, plan=plan, budget=b, unit=unit, ends=ends))
+        ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_plan_deviation, plan=plan, budget=b, unit=b.unit, ends=ends))
     return found
 
 

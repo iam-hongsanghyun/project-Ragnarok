@@ -171,6 +171,7 @@ from .tools.modules import (  # noqa: F401
     constraints,
     control_panel,
     demand_response,
+    emissions,
     ev_fleet,
     fuel_costs,
 )

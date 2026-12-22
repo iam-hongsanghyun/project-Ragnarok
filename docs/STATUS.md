@@ -100,7 +100,7 @@ R3에서 남은 문제. G4(예비력 여러 상품)가 이 위에 만들어지�
 | 순서 | # | 항목 | 크기 |
 |---|---|---|---|
 | 1 | G1 | 발전기 부분 고장 (완료: `generators`·`links`의 열 `partial_outage_rate`, `partial_outage_capacity_pu`, `partial_outage_repair_hours`. Chain 탭의 Partial outages와 MCP `set_partial_outages`로 입력. 식은 [ALGORITHM.md](ALGORITHM.md#forced-outages-with-a-partial-state)) | 작음 |
-| 2 | G2 | SOx·NOx·먼지 배출 | 작음~중간 |
+| 2 | G2 | SOx·NOx·먼지 배출 (완료): 배출계수, 가격, 연간 한도와 잠재가격, 저감 설비. 단일·롤링·다년도·체인, 화면과 MCP(`get_pollutants`, `set_pollutants`). 계수가 없는 발전기는 0이 아니라 "세지 않음"으로 표시 | 작음~중간 |
 | 3 | G3 | 연료 계약과 의무 인수 | 중간 |
 | 4 | G4 | 예비력 여러 상품 (올림·내림) | 중간 |
 | 5 | G5 | 실행 중 MT 계획 갱신 | 중간 |

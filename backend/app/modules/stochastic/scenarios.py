@@ -283,7 +283,7 @@ def per_scenario_summaries(
 
     PyPSA keeps the ``scenario`` level in its statistics, unweighted by probability:
     ``totalOperatingCost`` is ``n.statistics.opex`` (every component's marginal, start-up,
-    stand-by ... cost) plus the carbon-pricing module's declared term evaluated per scenario;
+    stand-by ... cost) plus the carbon-pricing module's declared terms (carbon and other pollutants) evaluated per scenario;
     ``totalEnergyMwh`` and ``loadShedEnergyMwh`` are ``n.statistics.supply`` of the generators
     (shedding backstops split out by name). Emissions are the carrier ``co2_emissions`` x
     ``supply / efficiency`` (PyPSA's ``primary_energy`` basis): PyPSA has no emissions statistic.
@@ -312,6 +312,9 @@ def per_scenario_summaries(
     cost_by_scenario = per_scenario(opex)
     if len(carbon) and isinstance(carbon.index, pd.MultiIndex):
         cost_by_scenario = cost_by_scenario.add(carbon.groupby(level="scenario").sum(), fill_value=0.0)
+    charges = carbon_pricing.pollutant_cost_by_generator(network, per_scenario=True)
+    if len(charges) and isinstance(charges.index, pd.MultiIndex):
+        cost_by_scenario = cost_by_scenario.add(charges.groupby(level="scenario").sum(), fill_value=0.0)
 
     gens = network.generators
     static = gens.xs(config.scenarios[0].name, level="scenario") if isinstance(gens.index, pd.MultiIndex) else gens

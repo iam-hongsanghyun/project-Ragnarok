@@ -414,15 +414,14 @@ def run_pypsa(
     # sent here), so there is no plugin hook in this pipeline.
     _t_build = time.perf_counter()
     network, notes = build_network(model, scenario, options)
-    _carbon_cfg = carbon_pricing.plan_of(network)
-    if _carbon_cfg is not None and _carbon_cfg.is_active:
-        # The carbon term is added to the objective AFTER PyPSA built it. CVaR's tail constraints are built from
+    if carbon_pricing.is_charged(network):
+        # The charge on emissions is added to the objective AFTER PyPSA built it. CVaR's tail constraints are built from
         # PyPSA's own operating-cost terms and cannot see it, so the two cannot be combined; MGA / strategic bidding
         # re-solve a scratch copy that carries the price in marginal_cost, which a piecewise curve would ignore.
         if oo.risk_alpha is not None:
-            raise HTTPException(status_code=400, detail="A carbon price cannot be combined with CVaR risk preference: the CVaR tail constraints cannot see the carbon-pricing objective term.")
+            raise HTTPException(status_code=400, detail="A carbon price (or another charge on emissions) cannot be combined with CVaR risk preference: the CVaR tail constraints cannot see the carbon-pricing objective term.")
         if mga_enabled and network.components["generators"].has_piecewise("marginal_cost"):
-            raise HTTPException(status_code=400, detail="A carbon price with a piecewise marginal_cost curve cannot be combined with MGA or strategic bidding: those studies re-solve a copy with the price in marginal_cost, which a curve ignores.")
+            raise HTTPException(status_code=400, detail="A carbon price (or another charge on emissions) with a piecewise marginal_cost curve cannot be combined with MGA or strategic bidding: those studies re-solve a copy with the price in marginal_cost, which a curve ignores.")
     _risk_note = apply_risk_preference(network, oo)  # P21: CVaR (stochastic only)
     if _risk_note:
         notes.append(_risk_note)

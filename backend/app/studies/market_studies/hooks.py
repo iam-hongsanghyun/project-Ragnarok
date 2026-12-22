@@ -40,14 +40,13 @@ def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
     piecewise curve would ignore (the MGA half of this rule stays with the MGA core path)."""
     from backend.app.modules import carbon_pricing
 
-    plan = carbon_pricing.plan_of(ctx.network)
-    if plan is None or not plan.is_active:
+    if not carbon_pricing.is_charged(ctx.network):
         return
     if bool((ctx.options.get("bidStrategyConfig") or {}).get("enabled", False)) and \
             ctx.network.components["generators"].has_piecewise("marginal_cost"):
         raise HTTPException(
             status_code=400,
-            detail="A carbon price with a piecewise marginal_cost curve cannot be combined with MGA or strategic "
+            detail="A carbon price (or another charge on emissions) with a piecewise marginal_cost curve cannot be combined with MGA or strategic "
                    "bidding: those studies re-solve a copy with the price in marginal_cost, which a curve ignores.",
         )
 

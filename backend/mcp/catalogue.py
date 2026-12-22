@@ -427,17 +427,18 @@ AREAS: dict[str, Area] = {
         ),
         Area(
             "policy",
-            "Policy (carbon, budgets, constraints, demand response, EV fleets)",
-            "Carbon price (flat or schedule), annual energy/emission budgets, custom constraint DSL, carrier growth limits, "
+            "Policy (carbon, pollutants, budgets, constraints, demand response, EV fleets)",
+            "Carbon price (flat or schedule), SOx / NOx / dust factors, prices, limits and abatement, annual energy/emission budgets, custom constraint DSL, carrier growth limits, "
             "demand response, EV fleets with smart charging and V2G; RFNBO is under p2x, fuel prices under fuel_costs.",
             (
                 "set_carbon_price",
+                "set_pollutants",
                 "set_annual_budget",
                 "set_custom_dsl",
                 "apply_demand_response",
             ),
-            "carbon price co2 emission cap budget constraint dsl demand response shiftable load growth limit electric vehicle ev v2g smart charging flexible demand data centre deadline curtail "
-            "유연 수요 탄소 가격 배출 상한 예산 제약 수요반응 전기차 충전",
+            "carbon price co2 sox nox dust pollutant emission factor abatement scrubber emission cap budget constraint dsl demand response shiftable load growth limit electric vehicle ev v2g smart charging flexible demand data centre deadline curtail "
+            "유연 수요 탄소 가격 대기오염물질 황산화물 질소산화물 먼지 배출계수 저감설비 배출 상한 예산 제약 수요반응 전기차 충전",
             (
                 (
                     "price carbon and compare",
@@ -447,6 +448,10 @@ AREAS: dict[str, Area] = {
                         "submit_scenario",
                         "compare_runs",
                     ),
+                ),
+                (
+                    "price or cap SOx, NOx or dust and read the shadow price",
+                    ("get_pollutants", "set_pollutants(confirm=true)", "submit_solve(confirm=true)", "get_study_result"),
                 ),
                 (
                     "cap a carrier's annual energy and see whether it bound",

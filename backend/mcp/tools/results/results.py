@@ -223,7 +223,7 @@ async def get_run_pivot(
 #: The compact sections ``get_period_results`` returns unless ``fields`` names others - the
 #: per-snapshot series are the bulk of a payload and rarely what an agent wants for one period.
 _PERIOD_DEFAULT_FIELDS = (
-    "summary", "carrierMix", "costBreakdown", "emissionsBreakdown", "expansionResults",
+    "summary", "carrierMix", "costBreakdown", "emissionsBreakdown", "pollutants", "expansionResults",
     "generatorEconomics", "companies", "pathway", "runMeta", "metricDefinitions",
 )
 
@@ -235,7 +235,7 @@ _PERIOD_DEFAULT_FIELDS = (
         "period's slice of n.statistics: assets outside their build/lifetime window are masked, money (fuel, carbon, "
         "capex, revenue) is weighted by the period's objective weight, energy is summed, emissions carry the years "
         "weight. Same shape as the analytics 'result'. By default returns the compact sections (summary, carrierMix, "
-        "costBreakdown, emissionsBreakdown, expansionResults, generatorEconomics, companies, pathway, runMeta, "
+        "costBreakdown, emissionsBreakdown, pollutants, expansionResults, generatorEconomics, companies, pathway, runMeta, "
         "metricDefinitions); 'fields' names other top-level keys (e.g. dispatchSeries, systemPriceSeries, "
         "companyFinance, companyStatement) - the series are large. Errors when the run is single-period or 'period' "
         "is not one of its investment periods (the message lists them). Returns {run, period, result}."
@@ -300,7 +300,7 @@ _TOTALS_CAP = 50
     annotations=_RO,
     description=(
         "Weighted per-asset totals of a stored run, read from PyPSA's own n.statistics under the run's snapshot weightings (so a sampled or clustered run is weighted correctly): "
-        "group 'generators' = per generator energyMwh, operatingCost (marginal cost plus the carbon term), carbonCost, emissionsTco2, curtailmentMwh; 'buses' = loadMwh, generationMwh, averagePrice (load-weighted), carrierMwh; "
+        "group 'generators' = per generator energyMwh, operatingCost (marginal cost plus the charges on emissions), carbonCost, pollutantCost (other pollutants and abatement), emissionsTco2, curtailmentMwh; 'buses' = loadMwh, generationMwh, averagePrice (load-weighted), carrierMwh; "
         "'processes' = throughputMwh, operatingCost. Also modeledHours (sum of the weights). sort_by names a field to rank by (descending); only the top `limit` assets (default 50) are returned, "
         "with a truncation notice that says how many were left out. The per-snapshot weights are omitted unless include_weights=true. period picks a pathway investment period."
     ),
@@ -419,6 +419,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "Transformers with an optimised phase shift in the model."},
     {"id": "annual-budgets", "title": "Annual and period budgets: use against each limit", "optionKey": "annualBudgets", "resultKeys": ("annualBudgets",), "hook": None,
      "enable": "Budgets on the model (set_annual_budget)."},
+    {"id": "pollutants", "title": "SOx, NOx, dust and CO2: tonnes, cost, limits with shadow price, abatement, generators not counted", "optionKey": None,
+     "resultKeys": ("pollutants",), "hook": "pollutants", "enable": "Pollutant rows on the model (set_pollutants)."},
 )
 
 

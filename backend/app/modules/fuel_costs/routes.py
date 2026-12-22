@@ -25,6 +25,7 @@ from .. import carbon_pricing
 from ...core.settings import limits
 from ...core.session import model_store
 from .. import fuel_costs
+from ..emissions import pollutants
 from . import edit as fuel_edit
 from ...run.options.reference import RunOption, register_options
 from ..stochastic.scenarios import apply_scenarios, parse_stochastic_config
@@ -51,6 +52,15 @@ class FuelCostsPreview(BaseModel):
     stochasticConfig: dict[str, Any] | None = None
 
 
+def _emission_rules(net: Any, model: dict[str, Any], body: FuelCostsPreview) -> None:
+    """The carbon price and the pollutant rules, as the build of a run applies them."""
+    carbon_pricing.set_plan(net, carbon_pricing.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule))
+    try:
+        pollutants.apply_to_network(net, model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 @router.post("/api/fuel-costs/preview")
 def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
     model = model_store.load_full_model(body.sessionId)
@@ -62,7 +72,7 @@ def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
                 "notes": ["The model has no fuel-cost input: add RAGNAROK_FuelPrices, RAGNAROK_VariableOM or a carriers fuel_cost_thermal, and a run writes marginal costs from them."],
                 "basis": "no input: every marginal_cost stays as the workbook states it"}
     net, _ = build_components(model, {})
-    carbon_pricing.set_plan(net, carbon_pricing.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule))
+    _emission_rules(net, model, body)
     max_rows = limits.of_session(body.sessionId, "limitResultRows")
     plan = fuel_costs.build_plan(net, model, max_rows=max_rows)
     out = {**fuel_costs.preview(net, plan), "inputs": inputs}
@@ -70,7 +80,7 @@ def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
     if stoch.enabled:
         # the same path a run takes: expand to scenarios, apply their overrides, then plan each scenario
         snet, _ = build_components(model, {})
-        carbon_pricing.set_plan(snet, carbon_pricing.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule))
+        _emission_rules(snet, model, body)
         apply_scenarios(snet, stoch)
         plans = fuel_costs.build_stochastic_plans(snet, model, stoch, max_rows=max_rows)
         out["scenarios"] = fuel_costs.stochastic_preview(snet, plans, {s.name: s.weight for s in stoch.scenarios})

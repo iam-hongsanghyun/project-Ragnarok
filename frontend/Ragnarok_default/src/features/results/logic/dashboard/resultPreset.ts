@@ -266,6 +266,12 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
     rows.push(row({ cards: [{ card: eb }] }));
   }
 
+  // 6a. Pollutants other than CO2 (conditional on rules in the model)
+  if (results.pollutants) {
+    const pol: Card = { id: id('pollutants'), kind: 'pollutants' };
+    rows.push(row({ cards: [{ card: pol }] }));
+  }
+
   // 6b. Operating reserve co-optimization (conditional)
   if (hasReserve) {
     const rsv: Card = { id: id('reserve'), kind: 'reserve' };

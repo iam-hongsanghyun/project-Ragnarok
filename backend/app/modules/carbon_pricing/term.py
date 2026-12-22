@@ -26,6 +26,14 @@ Algorithm:
     bus (gas -> electricity) carries none: the fuel-supply generator upstream already does, at
     efficiency 1, so nothing is counted twice.
 
+The other pollutants (:mod:`backend.app.modules.emissions.pollutants`) are charged by the same rule, each with its own price
+:math:`\\pi_{j,t}` and rate :math:`a_{g,j,t}` (t/MWh of electricity), and abatement equipment with its variable cost
+:math:`v_g` (currency/MWh). The coefficient of :math:`p_{g,t}` is then the sum (:func:`charge_frame`):
+
+    $$ \\kappa_{g,t} = \\pi_t \\frac{e_{c(g)}}{\\eta_{g,t}} + \\sum_j \\pi_{j,t}\\,a_{g,j,t} + v_g $$
+
+    ASCII: kappa[g,t] = price[t] * co2 / eta[g,t] + sum_j price[j,t] * a[g,j,t] + v[g]
+
 The same coefficient is what the module writes into ``marginal_cost`` of a SCRATCH COPY for the
 studies that overwrite marginal costs themselves or build the model through a PyPSA entry point with
 no ``extra_functionality`` hook (modelling-to-generate-alternatives, strategic bidding): see
@@ -36,21 +44,20 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-import numpy as np
 import pandas as pd
 import pypsa
 import xarray as xr
 
-from ..emissions import carrier_emission_factors
+from ..emissions import carrier_emission_factors, pollutants
+from ..emissions.accounting import column_names, first_scenario, fuel_rate_frame
 from .config import (
     PLAN_KEY,
     CarbonPriceConfig,
+    CarbonPriceScheduleEntry,
     early_snapshots,
     from_meta,
     price_series,
 )
-
-_MIN_EFFICIENCY = 1e-6
 
 
 # ── the plan a built network carries ──────────────────────────────────────────────
@@ -68,14 +75,6 @@ def plan_of(network: pypsa.Network) -> CarbonPriceConfig | None:
     return from_meta(getattr(network, "meta", {}).get(PLAN_KEY))
 
 
-def _first_scenario(frame: pd.DataFrame | pd.Series) -> pd.DataFrame | pd.Series:
-    """A stochastic network indexes statics by (scenario, name); carrier and efficiency are shared."""
-    if isinstance(frame.index, pd.MultiIndex) and "scenario" in (frame.index.names or []):
-        first = frame.index.get_level_values("scenario")[0]
-        return frame.xs(first, level="scenario")
-    return frame
-
-
 def emission_factors(
     network: pypsa.Network,
     carrier_factors: Mapping[str, Any] | None = None,
@@ -86,7 +85,7 @@ def emission_factors(
     (the map a run also puts on ``RunContext.emissions_factors``); pass that map as ``carrier_factors`` when it is
     at hand, otherwise it is read from ``network`` with the same function. A blank or non-numeric factor counts as 0.
     """
-    gens = _first_scenario(network.generators)
+    gens = first_scenario(network.generators)
     if gens.empty:
         return pd.Series(dtype=float)
     raw = carrier_emission_factors(network) if carrier_factors is None else carrier_factors
@@ -94,8 +93,8 @@ def emission_factors(
     return gens["carrier"].map(lambda c: float(ef.get(str(c), 0.0))).astype(float)
 
 
-def _column_names(columns: pd.Index) -> list[str]:
-    return [str(c[-1]) if isinstance(c, tuple) else str(c) for c in columns]
+#: Key of the equipment cost next to the pollutant names in :func:`pollutant_costs`.
+ABATEMENT = "abatement"
 
 
 # ── the coefficient: currency per MWh of electricity ──────────────────────────────
@@ -116,34 +115,63 @@ def adder_frame(
     empty = pd.DataFrame(index=network.snapshots, dtype=float)
     if cfg is None or not cfg.is_active or network.generators.empty:
         return empty
-    series = price_series(cfg, network.snapshots)
-    if (series <= 0).all():
-        return empty
-    ef_by_name = emission_factors(network, carrier_factors)
-    eta = network.get_switchable_as_dense("Generator", "efficiency")
-    names = _column_names(eta.columns)
-    ef_col = np.array([float(ef_by_name.get(n, 0.0)) for n in names])
-    keep = ef_col > 0
-    if not keep.any():
-        return empty
-    eta = eta.loc[:, keep].astype(float)
-    ef_col = ef_col[keep]
-    fallback = _static_efficiency(network)
-    static_col = np.array([float(fallback.get(n, 1.0)) for n in np.array(names)[keep]])
-    eta_v = eta.to_numpy()
-    eta_v = np.where(eta_v > _MIN_EFFICIENCY, eta_v, static_col[None, :])
-    eta_v = np.where(eta_v > _MIN_EFFICIENCY, eta_v, 1.0)
-    adder = series.to_numpy()[:, None] * ef_col[None, :] / eta_v
-    return pd.DataFrame(adder, index=eta.index, columns=eta.columns)
+    ef = emission_factors(network, carrier_factors)
+    return _priced(price_series(cfg, network.snapshots), fuel_rate_frame(network, ef.to_dict()))
 
 
-def _static_efficiency(network: pypsa.Network) -> pd.Series:
-    """Static efficiency by generator name (1.0 when blank or non-positive)."""
-    gens = _first_scenario(network.generators)
-    if "efficiency" not in gens.columns:
-        return pd.Series(1.0, index=gens.index, dtype=float)
-    eta = pd.to_numeric(gens["efficiency"], errors="coerce").fillna(1.0)
-    return eta.where(eta > _MIN_EFFICIENCY, 1.0).astype(float)
+def _priced(price: pd.Series, rate: pd.DataFrame) -> pd.DataFrame:
+    """``price_t x rate_g,t`` (currency/MWh): one price times one pollutant's rate. Empty when nothing is priced."""
+    if rate.empty or (price <= 0).all():
+        return pd.DataFrame(index=price.index, dtype=float)
+    return rate.mul(price.to_numpy(), axis=0)
+
+
+# ── every charge on emissions: CO2, the other pollutants, abatement equipment ─────
+
+
+def pollutant_frames(network: pypsa.Network) -> dict[str, pd.DataFrame]:
+    """What the pollutant rules of the run cost per MWh of generator output (currency/MWh), by pollutant, priced ones only."""
+    plan = pollutants.plan_of(network)
+    out: dict[str, pd.DataFrame] = {}
+    for p in (plan or {}).get("pollutants", []):
+        price = price_series(_schedule(p["prices"]), network.snapshots)
+        frame = _priced(price, pollutants.rate_frame(network, p)) if (price > 0).any() else pd.DataFrame()
+        if not frame.empty:
+            out[p["name"]] = frame
+    return out
+
+
+def _schedule(steps: list[list[float]]) -> CarbonPriceConfig:
+    """A pollutant's price steps as a schedule. Before the first stated year the price is 0."""
+    entries = [CarbonPriceScheduleEntry(year=int(y), price=float(v)) for y, v in steps]
+    if not entries or entries[0].year > 0:
+        entries.insert(0, CarbonPriceScheduleEntry(year=0, price=0.0))
+    return CarbonPriceConfig(scalar=0.0, schedule=tuple(entries))
+
+
+def charge_frame(network: pypsa.Network, *, carrier_factors: Mapping[str, Any] | None = None) -> pd.DataFrame:
+    """All charges on one MWh of generator output (currency/MWh): carbon, every other priced pollutant, and the variable cost of
+    abatement equipment. This is the coefficient the run adds to the objective; without pollutant rules it is the carbon adder."""
+    carbon = adder_frame(network, carrier_factors=carrier_factors)
+    others = pollutant_charge_frame(network)
+    return carbon if others.empty else others if carbon.empty else carbon.add(others, fill_value=0.0)
+
+
+def pollutant_charge_frame(network: pypsa.Network) -> pd.DataFrame:
+    """:func:`charge_frame` without carbon. Empty when the run has no pollutant rules, or none that costs anything."""
+    total = pd.DataFrame(index=network.snapshots, dtype=float)
+    if pollutants.plan_of(network) is None:
+        return total
+    for f in (*pollutant_frames(network).values(), pollutants.abatement_frame(network)):
+        if not f.empty:
+            total = f if total.empty else total.add(f, fill_value=0.0)
+    return total
+
+
+def is_charged(network: pypsa.Network) -> bool:
+    """Whether the run adds a carbon price, a pollutant price or an abatement cost to the objective."""
+    cfg = plan_of(network)
+    return (cfg is not None and cfg.is_active) or not pollutant_charge_frame(network).empty
 
 
 def objective_weights(network: pypsa.Network, snapshots: pd.Index, *, multi_invest: bool) -> pd.Series:
@@ -174,22 +202,19 @@ def extra_functionality(
     *,
     carrier_factors: Mapping[str, Any] | None = None,
 ) -> None:
-    """Add the carbon-price term to ``n.model``'s objective (a PyPSA ``extra_functionality`` hook).
+    """Add the charges on emissions (:func:`charge_frame`) to ``n.model``'s objective (a PyPSA ``extra_functionality`` hook).
 
-    A no-op when the network carries no price. Call it once per model (PyPSA does, from
+    A no-op when the network carries no price and no abatement cost. Call it once per model (PyPSA does, from
     ``extra_functionality``): a second call would add the term twice. ``carrier_factors`` is the run's
     shared carrier map (``RunContext.emissions_factors``, from
     :func:`backend.app.modules.emissions.carrier_emission_factors`); without it the same function reads ``n``.
     """
-    cfg = plan_of(n)
-    if cfg is None or not cfg.is_active:
-        return
     m = n.model
     if "Generator-p" not in m.variables:
         return
     p = m["Generator-p"]
     idx = p.indexes["snapshot"]
-    adder = adder_frame(n, cfg, carrier_factors=carrier_factors)
+    adder = charge_frame(n, carrier_factors=carrier_factors)
     if adder.empty:
         return
     weight = objective_weights(n, idx, multi_invest=bool(getattr(n, "_multi_invest", False)))
@@ -223,7 +248,11 @@ def carbon_cost_by_generator(
     shape ``n.statistics.opex(groupby=False)`` has.
     """
     cfg = config if config is not None else plan_of(network)
-    adder = adder_frame(network, cfg)
+    return _cost_by_generator(network, adder_frame(network, cfg), period_weighted=period_weighted, per_scenario=per_scenario)
+
+
+def _cost_by_generator(network: pypsa.Network, adder: pd.DataFrame, *, period_weighted: bool, per_scenario: bool) -> pd.Series:
+    """One charge (currency/MWh) times the solved dispatch, with the weights of the objective."""
     if adder.empty:
         return pd.Series(dtype=float)
     snaps = network.snapshots
@@ -243,14 +272,36 @@ def carbon_cost_by_generator(
     return cost.astype(float)
 
 
+def pollutant_costs(network: pypsa.Network, *, period_weighted: bool = True, per_scenario: bool = False) -> dict[str, pd.Series]:
+    """Cost of each generator by pollutant, and of its equipment under :data:`ABATEMENT` (currency), as :func:`carbon_cost_by_generator`."""
+    frames = {**pollutant_frames(network), ABATEMENT: pollutants.abatement_frame(network)}
+    return {k: _cost_by_generator(network, f, period_weighted=period_weighted, per_scenario=per_scenario) for k, f in frames.items() if not f.empty}
+
+
+def equipment_cost(network: pypsa.Network, equipment: dict[str, Any]) -> float:
+    """Variable cost of one abatement entry of the plan (currency), from the solved dispatch."""
+    return float(_cost_by_generator(network, pollutants.abatement_frame(network, [equipment]), period_weighted=True, per_scenario=False).sum())
+
+
+def pollutant_cost_by_generator(network: pypsa.Network, *, period_weighted: bool = True, per_scenario: bool = False) -> pd.Series:
+    """The same over all pollutants and the equipment together. CO2 is not in it. Empty without pollutant rules."""
+    parts = [s for s in pollutant_costs(network, period_weighted=period_weighted, per_scenario=per_scenario).values() if len(s)]
+    if not parts:
+        return pd.Series(dtype=float)
+    total = parts[0]
+    for part in parts[1:]:
+        total = total.add(part, fill_value=0.0)
+    return total
+
+
 def carbon_cost(network: pypsa.Network, config: CarbonPriceConfig | None = None, *, period_weighted: bool = True) -> float:
     """Total carbon cost of the solved network (currency), the module's declared term at the solution."""
     return float(carbon_cost_by_generator(network, config, period_weighted=period_weighted).sum())
 
 
 def add_adder(network: pypsa.Network, marginal_cost: pd.DataFrame) -> pd.DataFrame:
-    """``marginal_cost`` (a dense snapshot x generator frame) plus the carbon adder."""
-    adder = adder_frame(network)
+    """``marginal_cost`` (a dense snapshot x generator frame) plus every charge on emissions."""
+    adder = charge_frame(network)
     if adder.empty:
         return marginal_cost
     return marginal_cost.add(adder.reindex(index=marginal_cost.index, columns=marginal_cost.columns), fill_value=0.0)
@@ -258,7 +309,7 @@ def add_adder(network: pypsa.Network, marginal_cost: pd.DataFrame) -> pd.DataFra
 
 def effective_marginal_cost(network: pypsa.Network) -> pd.DataFrame:
     """Per-snapshot cost of one MWh of each generator: PyPSA's ``marginal_cost`` (with the solved
-    piecewise-curve cost) plus the carbon adder. What dispatch is priced at; for merit order,
+    piecewise-curve cost) plus the charges on emissions. What dispatch is priced at; for merit order,
     finance and the bidding studies."""
     from ....pypsa.network.piecewise import overlay_piecewise_marginal_cost
 
@@ -277,7 +328,7 @@ def carbon_adder_series(network: pypsa.Network, name: str) -> pd.Series:
 # ── the scratch-copy form ─────────────────────────────────────────────────────────
 
 def write_marginal_cost_adder(network: pypsa.Network, config: CarbonPriceConfig | None = None) -> int:
-    """Write the carbon adder into ``marginal_cost`` of ``network`` and drop its plan.
+    """Write the charges on emissions into ``marginal_cost`` of ``network`` and drop their plans.
 
     ONLY for a scratch copy (``network.copy()``) that a study re-solves where the objective hook is
     unavailable or the study rewrites marginal costs itself (MGA, strategic bidding). The result is
@@ -291,19 +342,21 @@ def write_marginal_cost_adder(network: pypsa.Network, config: CarbonPriceConfig 
         ValueError: an emitting generator has a piecewise ``marginal_cost`` curve (a curve ignores
             the scalar / series cost, so the adder would be lost).
     """
-    cfg = config if config is not None else plan_of(network)
-    adder = adder_frame(network, cfg)
+    if config is not None:
+        set_plan(network, config)
+    adder = charge_frame(network)
     set_plan(network, None)
+    pollutants.clear(network)
     if adder.empty:
         return 0
     comp = network.components["generators"]
     if comp.has_piecewise("marginal_cost"):
         curved = set(comp.piecewise["marginal_cost"].columns.unique("name"))
-        hit = sorted(curved & set(_column_names(adder.columns)))
+        hit = sorted(curved & set(column_names(adder.columns)))
         if hit:
             raise ValueError(
-                f"carbon price on generator(s) {', '.join(hit)} with a piecewise marginal_cost curve cannot be "
-                "written into a scratch copy: remove the curve or the price for this study."
+                f"emission charges on generator(s) {', '.join(hit)} with a piecewise marginal_cost curve cannot be "
+                "written into a scratch copy: remove the curve or the charge for this study."
             )
     dense = network.get_switchable_as_dense("Generator", "marginal_cost")
     mc_t = network.generators_t.marginal_cost

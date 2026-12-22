@@ -26,6 +26,7 @@ type Line = {
 const LINES: Line[] = [
   { key: 'revenue', label: 'Revenue', kind: 'revenue' },
   { key: 'carbonCost', label: 'Carbon cost', kind: 'cost' },
+  { key: 'pollutantCost', label: 'Other pollutants and abatement', kind: 'cost' },
   { key: 'fuelVomCost', label: 'Fuel + variable O&M', kind: 'cost' },
   { key: 'grossMargin', label: 'Gross margin', kind: 'subtotal' },
   { key: 'capexAnnual', label: 'Annualised capex / fixed O&M', kind: 'cost' },
@@ -64,7 +65,7 @@ export function CompanyStatementCard({ data, systemEmissionsTonnes = null }: Pro
             </tr>
           </thead>
           <tbody>
-            {LINES.map((line) => (
+            {LINES.filter((line) => line.key !== 'pollutantCost' || data.totals.pollutantCost).map((line) => (
               <tr key={line.key} className={`stmt-${line.kind}`}>
                 <td>{line.label}</td>
                 {companies.map((c) => {

@@ -160,10 +160,10 @@ def build_merit_order(network: pypsa.Network) -> list[dict[str, Any]]:
     capacity = installed_capacity_series(network.generators)
     rows: list[dict[str, Any]] = []
     curve_cost = representative_marginal_costs(network)  # generators priced by a piecewise curve
-    # The carbon-pricing module's adder (time-mean where the price or the efficiency varies): the merit
-    # order is by what a MWh costs including carbon, as before the price left marginal_cost.
-    adder = carbon_pricing.adder_frame(network)
-    carbon_mean = adder.mean(axis=0) if not adder.empty else pd.Series(dtype=float)
+    # The carbon-pricing module's charges on emissions (time-mean where a price or the efficiency varies): the merit
+    # order is by what a MWh costs including them, as before the price left marginal_cost.
+    charges = carbon_pricing.charge_frame(network)
+    charge_mean = charges.mean(axis=0) if not charges.empty else pd.Series(dtype=float)
     # A time-varying marginal cost (a generators-marginal_cost series, or the fuel-costs module's fuel / efficiency + VOM)
     # is ranked by its time mean; the static column is only the workbook's value.
     mc_mean = network.get_switchable_as_dense("Generator", "marginal_cost").mean(axis=0)
@@ -180,7 +180,7 @@ def build_merit_order(network: pypsa.Network) -> list[dict[str, Any]]:
                 "name": name,
                 "carrier": carrier,
                 "bus": str(gen.get("bus", "")),
-                "marginal_cost": round(float(curve_cost.get(name, mc_mean.get(name, gen.get("marginal_cost", 0.0)))) + float(carbon_mean.get(name, 0.0)), 2),
+                "marginal_cost": round(float(curve_cost.get(name, mc_mean.get(name, gen.get("marginal_cost", 0.0)))) + float(charge_mean.get(name, 0.0)), 2),
                 "p_nom": round(p_nom, 1),
                 "color": generator_color(network, name),
             }

@@ -50,8 +50,9 @@ def run_statistics(network: pypsa.Network) -> dict[str, Any]:
 
         * ``weights`` - PyPSA ``snapshot_weightings["generators"]`` per snapshot, in snapshot order (hours);
         * ``modeledHours`` - their sum;
-        * ``generators`` - ``{name: {energyMwh, operatingCost, carbonCost, emissionsTco2, curtailmentMwh}}``
-          (``operatingCost`` = ``statistics.opex`` marginal cost + the carbon term, investment-period weighted);
+        * ``generators`` - ``{name: {energyMwh, operatingCost, carbonCost, pollutantCost, emissionsTco2, curtailmentMwh}}``
+          (``operatingCost`` = ``statistics.opex`` marginal cost + the carbon term + the charges of the other
+          pollutants and their equipment, investment-period weighted);
         * ``buses`` - ``{bus: {loadMwh, generationMwh, averagePrice, carrierMwh}}``.
     """
     weights = network.snapshot_weightings["generators"].reindex(network.snapshots).fillna(1.0)
@@ -61,6 +62,7 @@ def run_statistics(network: pypsa.Network) -> dict[str, Any]:
     energy = _by_name(combine_periods(asset_statistic(network, "supply", ["Generator"]))) if has_gens else {}
     opex = generator_operating_cost(network, weighted=True) if has_gens else pd.Series(dtype=float)
     carbon = carbon_pricing.carbon_cost_by_generator(network) if has_gens else pd.Series(dtype=float)
+    pollutant = carbon_pricing.pollutant_cost_by_generator(network) if has_gens else pd.Series(dtype=float)
     curtailment = (
         curtailment_mw_by_generator(network).mul(weights, axis=0).sum(axis=0) if has_gens else pd.Series(dtype=float)
     )
@@ -71,10 +73,12 @@ def run_statistics(network: pypsa.Network) -> dict[str, Any]:
     for name in gens.index:
         key = str(name)
         carbon_cost = float(carbon.get(name, 0.0)) if len(carbon) else 0.0
+        pollutant_cost = float(pollutant.get(name, 0.0)) if len(pollutant) else 0.0
         generators[key] = {
             "energyMwh": energy.get(key, 0.0),
-            "operatingCost": float(opex.get(name, 0.0)) + carbon_cost,
+            "operatingCost": float(opex.get(name, 0.0)) + carbon_cost + pollutant_cost,
             "carbonCost": carbon_cost,
+            "pollutantCost": pollutant_cost,
             "emissionsTco2": float(emissions.get(name, 0.0)) if len(emissions) else 0.0,
             "curtailmentMwh": float(curtailment.get(name, 0.0)) if len(curtailment) else 0.0,
         }

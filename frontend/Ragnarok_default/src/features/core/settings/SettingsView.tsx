@@ -73,6 +73,7 @@ import { AssetSwapSection } from 'features/studies/company/sections/AssetSwap';
 import { EssSection } from 'features/studies/company/sections/Ess';
 import { PpaSection } from 'features/studies/market_studies/sections/Ppa';
 import { DemandResponseSection } from 'features/modules/demand_response/sections/DemandResponse';
+import { PollutantsSection } from 'features/modules/emissions/sections/Pollutants';
 import { EvFleetsSection } from 'features/modules/ev_fleet/sections/EvFleets';
 import { DecisionsSection } from 'features/studies/company/sections/Decisions';
 import { ProcurementSection } from 'features/studies/procurement/sections/Procurement';
@@ -95,6 +96,7 @@ type SectionId =
   | 'scenarios'
   | 'window'
   | 'carbon'
+  | 'pollutants'
   | 'annualBudgets'
   | 'planning'
   | 'rolling'
@@ -160,6 +162,7 @@ const SECTIONS: Section[] = [
   { id: 'evFleets',   label: 'EV fleets',           group: 'Setup' },
   // Policy — economic / regulatory assumptions imposed on the model
   { id: 'carbon',             label: 'Carbon price',          group: 'Policy' },
+  { id: 'pollutants',         label: 'SOx, NOx and dust',     group: 'Policy' },
   { id: 'annualBudgets',      label: 'Annual budgets',        group: 'Policy' },
   { id: 'constraints',        label: 'Standard Constraints',  group: 'Policy' },
   { id: 'constraintsAdvanced', label: 'Advanced Constraints', group: 'Policy' },
@@ -430,6 +433,7 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'scenarios'      && <ScenariosSection {...props} />}
         {section === 'window'         && <WindowSection {...props} snapshotTimestamps={snapshotTimestamps(props.model.snapshots)} resolution={workbookResolution(props.model.snapshots)} />}
         {section === 'carbon'         && <CarbonSection {...props} />}
+        {section === 'pollutants'     && <PollutantsSection model={props.model} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />}
         {section === 'annualBudgets'  && <AnnualBudgetsSection />}
         {section === 'planning'       && <PlanningSection {...props} />}
         {section === 'rolling'        && <RollingSection {...props} />}

@@ -5,6 +5,8 @@ One factor definition (:func:`thermal_basis_factor`: carrier ``co2_emissions`` /
 left-hand side (:func:`primary_energy_emissions`, :func:`emission_totals_by_carrier`) and the by-carrier /
 by-generator breakdown (:func:`build_emissions_breakdown`, the ``emissionsBreakdown`` result block, a ``study``
 hook in :mod:`.hooks`).
+
+Other pollutants (SOx, NOx, dust ...): :mod:`.pollutants` (factors, prices, abatement), :mod:`.limits` (yearly limits), :mod:`.report` (results).
 """
 from __future__ import annotations
 

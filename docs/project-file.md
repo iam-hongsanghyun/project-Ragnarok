@@ -93,6 +93,9 @@ PyPSA's default.
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_FlexDemand`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax` | Flexible demand resources, one row each, and their power limits by hour in MW ([flexible-demand.md](./flexible-demand.md)) |
+| `RAGNAROK_Pollutants` | SOx, NOx, dust ...: `name`, `year` (holds from this year on, blank = always), `price` (currency/t), `limit` (t per year, all generators) |
+| `RAGNAROK_EmissionFactors` | `pollutant`, `carrier` or `generator`, `factor` (before abatement), `unit` (`g`, `kg` or `t` followed by `/MWh_fuel` or `/MWh_electric`). No row or a blank factor: not counted |
+| `RAGNAROK_Abatement` | `equipment`, `carrier` or `generator`, `pollutant`, `removal` (0-1), `variable_cost` (currency per MWh of electricity), `efficiency_loss` (0-1, part of the output) |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
 | `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | The market the mago engine runs: its rules (`rule`, `values`, `source`) and its prices and tolerances (`name`, `value`, `unit`, `source`) |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |

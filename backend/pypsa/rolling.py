@@ -270,7 +270,7 @@ def _discharge_efficiency(network: Any) -> float:
 def operating_cost_range(network: Any) -> tuple[float, float | None]:
     """``(dearest operating cost, value of lost load)`` in currency/MWh.
 
-    The first is the highest marginal cost plus carbon cost over the real generators (0.0 without any), the second the
+    The first is the highest marginal cost plus emission charges over the real generators (0.0 without any), the second the
     lowest cost of the load-shedding generators, ``None`` without load shedding. Price-elastic demand blocks are not
     lost load.
     """
@@ -279,12 +279,12 @@ def operating_cost_range(network: Any) -> tuple[float, float | None]:
         return 0.0, None
     cost = gens["marginal_cost"].astype(float)
     try:  # the cost actually charged: a series (or the fuel-costs module's fuel / efficiency + VOM) replaces the static column
-        from ..app.modules.carbon_pricing import adder_frame
+        from ..app.modules.carbon_pricing import charge_frame
 
         dense = network.get_switchable_as_dense("Generator", "marginal_cost")
         if dense.shape[1]:
-            carbon = adder_frame(network)  # the objective term, not part of marginal_cost
-            cost = dense.add(carbon.reindex(index=dense.index, columns=dense.columns).fillna(0.0)).max()
+            charges = charge_frame(network)  # carbon and other pollutants: objective terms, not part of marginal_cost
+            cost = dense.add(charges.reindex(index=dense.index, columns=dense.columns).fillna(0.0)).max()
     except Exception:  # noqa: BLE001 - a bare network stand-in: the static column stands
         pass
     shed = shedding_mask(gens)
@@ -304,8 +304,8 @@ def auto_terminal_penalty(network: Any) -> float:
 
     Algorithm:
         $$ \pi = \min\big(2\,\max_{g,t}(c_{g,t} + \kappa_{g,t}),\ 0.9\,\eta\,VOLL\big) $$
-        ASCII: penalty = min(2 * max over real generators of (marginal_cost + carbon cost), 0.9 * eta * VOLL)
-        c: marginal cost, kappa: carbon price x emissions per MWh (both currency/MWh, load-shedding generators left
+        ASCII: penalty = min(2 * max over real generators of (marginal_cost + emission charges), 0.9 * eta * VOLL)
+        c: marginal cost, kappa: emission charges per MWh, carbon and other pollutants (both currency/MWh, load-shedding generators left
         out); eta: lowest discharge efficiency (per unit); VOLL: lowest cost of the load-shedding generators
         (currency/MWh; price-elastic demand blocks are not lost load). Without load shedding the second term is
         dropped. Floor 1.0 when no generator has a cost.
