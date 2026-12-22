@@ -128,6 +128,7 @@ hooks it needs, and passes the values to the views as props.
 | `features/core/session/useWorkingModel` | The model on the screen, its undo history, and how its edits reach the backend session. |
 | `features/run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
 | `features/run/scenarios/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
+| `features/results/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
 
 ### 2.1 State Overview
 
