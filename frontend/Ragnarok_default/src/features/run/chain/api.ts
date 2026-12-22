@@ -224,9 +224,24 @@ export interface Spread {
   highest: number;
 }
 
+/** One time the plans were made again while ST ran. */
+export interface PlanUpdate {
+  /** The window it was made before, from 1. */
+  window: number;
+  time: string;
+  reason: string;
+  /** The plans that were replaced; the others stayed. */
+  plans: string[];
+  seconds: number;
+  /** Why MT could not be solved again; the old plans then stayed. */
+  problem: string | null;
+}
+
 /** One ST solve with its own outages. The figures are null when its first window had no solution. */
 export type OutageSample = { [K in keyof ChainFigures]: number | null } & {
   sample: number; outages: number; failedWindow: number | null;
+  /** How often its plans were made again; missing when that was off. */
+  planUpdates?: number;
   /** Place in PASA's ranking, 1 = the hardest; null when nothing was ranked. */
   rank?: number | null;
   /** PASA's one-bus test: unserved energy (MWh per year) and smallest reserve margin (MW). */
@@ -391,6 +406,8 @@ export interface ChainComparison {
   adequacy?: ChainAdequacy | null;
   /** Forced outages of this run; null = no unit failed. */
   outages?: ChainOutages | null;
+  /** When the plans were made again in this run; null = the setting was off. */
+  updates?: PlanUpdate[] | null;
   warnings: string[];
   canRerun: boolean;
 }

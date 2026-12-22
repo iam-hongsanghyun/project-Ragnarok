@@ -34,7 +34,7 @@ from backend.app.modules.reserves import infeasible_hint as reserve_hint
 from backend.app.run.store import run_store
 from backend.pypsa.chain import paths, periods
 
-from . import figures, pathway, runner, stages
+from . import figures, mt_update, pathway, runner, stages
 
 
 def _link(meta: dict[str, Any]) -> dict[str, Any] | None:
@@ -217,7 +217,8 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
         "currency": options.get("currencySymbol") or "", "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
-        "gapPercent": gap, "plans": follow, "lt": sized, "periods": years, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn, "warnings": warnings, "canRerun": mt is not None,
+        "gapPercent": gap, "plans": follow, "lt": sized, "periods": years, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn,
+        "updates": (bundle.get("result") or {}).get(mt_update.UPDATES_KEY), "warnings": warnings, "canRerun": mt is not None,
         "thresholds": {"gapWarnPct": settings.gap_warn_pct, "planWarnPct": settings.plan_warn_pct},
     }
 

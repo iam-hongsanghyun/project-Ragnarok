@@ -381,6 +381,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "submit_chain on a model with extendable assets; read with get_chain_run, write into the project with apply_chain_capacities."},
     {"id": "chain-follow", "title": "How far a rolling run left its plans of yearly limits and long storage", "optionKey": None, "resultKeys": ("chainFollow",), "hook": "chain-paths-report",
      "enable": "A rolling run with chain paths, or submit_chain; get_chain_run compares it with its MT run."},
+    {"id": "chain-updates", "title": "When MT was solved again during a rolling run, why, and which plans it replaced", "optionKey": None, "resultKeys": ("chainUpdates",), "hook": "chain-paths-report",
+     "enable": "A rolling run with chain paths, or submit_chain, with the chain setting mtUpdate on (set_chain_settings); get_chain_run shows it as updates."},
     {"id": "chain-hand-over", "title": "What one investment period of a chain leaves for the next: use of each limit, storage levels at the end", "optionKey": None, "resultKeys": ("chainHandOver",), "hook": "chain-hand-over",
      "enable": "submit_chain with a pathway and the chain setting carryLimits or carryStorage on (set_chain_settings)."},
     {"id": "ev-fleet", "title": "EV fleets: charging, vehicle-to-grid and driving energy, cost and V2G revenue", "optionKey": None, "resultKeys": ("evFleets",), "hook": "ev-fleet",

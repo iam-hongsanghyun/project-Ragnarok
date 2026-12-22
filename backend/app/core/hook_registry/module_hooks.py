@@ -111,6 +111,9 @@ class RunContext:
     objective_terms: list[dict[str, Any]] = field(default_factory=list)
     # Ends a run that is only built (backend/pypsa/prepare.py): ``(network, notes, is_problem)``. None = an ordinary run.
     before_solve: Callable[[Any, list[str], bool], None] | None = None
+    # Solves another model the way this run is solved: ``(model, scenario, options) -> payload``. The core sets it, so that
+    # a module which needs a run of its own during this one does not reach into the pipeline.
+    solve_other: Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None
 
     def about_to_solve(self, *, is_problem: bool) -> None:
         """Everything is built and the run starts to compute now. ``is_problem``: ``network.model`` is what it solves.

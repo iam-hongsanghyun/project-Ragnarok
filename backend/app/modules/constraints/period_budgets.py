@@ -59,9 +59,10 @@ power-flow and contingency modes, which solve no LP.
 from __future__ import annotations
 
 import functools
+import json
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -81,6 +82,8 @@ from backend.pypsa.network.snapshots import parse_snapshot_labels
 SHEET = "RAGNAROK_PeriodBudgets"
 CONSTRAINT_PREFIX = "period_budget_"
 META_KEY = "ragnarok_period_budgets"
+#: ``n.meta`` key of a run over the rest of another one: what is left of its limits, by :func:`key_of`.
+META_LEFT = "ragnarok_budgets_left"
 #: ``RunContext.state`` key: the run's budgets by the name of their constraint, for hooks that read the duals.
 STATE_BUDGETS = "period_budgets_by_constraint"
 _SENSES = {"<=": "<=", "≤": "<=", "max": "<=", ">=": ">=", "≥": ">=", "min": ">=", "==": "==", "=": "==", "eq": "=="}
@@ -467,6 +470,17 @@ def used_before(n: Any, budget: Budget, window: _Window, factors: pd.Series, in_
     return float((rows.mul(window.weights[before], axis=0) * factors).to_numpy().sum())
 
 
+def used_so_far(n: Any, budget: Budget, rows: int) -> float:
+    """What the first ``rows`` snapshots, which are solved, used of the budget (MWh or tCO2)."""
+    window = _Window.of(n, n.snapshots[rows:])
+    return used_before(n, budget, window, budget_factors(n, budget), in_period(window.times, budget))
+
+
+def key_of(b: Budget) -> str:
+    """The same limit in another run of the same model, whatever its value."""
+    return json.dumps([b.source, b.row, b.name, b.sense, b.component, sorted(b.generators)])
+
+
 def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> tuple[float, float] | None:
     """``(right-hand side for this window, weighted hours of the period inside it)``; ``None`` when the window holds
     none of the period. See the module docstring for the rule."""
@@ -555,6 +569,7 @@ def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_pa
             start=sns[0] if b.start is None else max(b.start, sns[0]), end=ends[-1] if b.end is None else min(b.end, ends[-1]),
         )
         found[hits[0]] = plan
+        ctx.state.setdefault(chain_paths.STATE_PLANS, {})[plan.kind, plan.name] = plan
         ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_plan_deviation, plan=plan, budget=b, unit=b.unit, ends=ends))
     return found
 
@@ -600,6 +615,8 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         if sheet:
             ctx.notes.append(f"{SHEET}: {len(budgets)} period budget(s) applied" + (
                 " per rolling window from what is left of each" if getattr(ctx.rolling, "enabled", False) else "") + ".")
+    left = (n.meta or {}).get(META_LEFT) or {}
+    budgets = [replace(b, value=left.get(key_of(b), b.value)) for b in budgets]
     plans = limit_plans(ctx, budgets)
     cap_share = chain_settings.of_run(ctx.options).price_cap_share
     if not budgets:

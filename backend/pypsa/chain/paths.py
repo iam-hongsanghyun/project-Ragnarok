@@ -89,6 +89,10 @@ class Settings:
     outages PASA draws, ``max_rounds``, how often LT may be solved again, and ``tolerance_mw`` (MW) and ``tolerance_pct`` (% of peak
     load), the missing firm capacity below which the loop ends. ``credit_steps``: halvings of the search for one capacity credit.
 
+    For making the plan again during a rolling run: ``mt_update`` (``off``, ``every``, ``deviation`` or ``both``), ``mt_update_windows``, after how
+    many windows, ``mt_update_pct``, the distance to a plan (% of its largest value), and ``mt_update_out_pct``, the difference between the
+    capacity that is out and what the plan assumed (% of peak load).
+
     For a pathway: ``carry_limits`` and ``carry_storage`` (``off`` or ``on``), what one investment period hands to the next.
     """
 
@@ -96,6 +100,10 @@ class Settings:
     band: float = 0.25
     price_floor: float = 0.01
     price_cap_share: float = 0.9
+    mt_update: str = "off"
+    mt_update_windows: float = 4.0
+    mt_update_pct: float = 5.0
+    mt_update_out_pct: float = 5.0
     step_hours: float = 3.0
     commitment: str = "off"
     min_storage_hours: float = 48.0
@@ -126,9 +134,15 @@ class Settings:
     carry_storage: str = "off"
 
 
-@dataclass(frozen=True)
+#: Between the last point of an old plan and the first of the one that replaces it (ns).
+_JUMP_NS = 1_000
+
+
+@dataclass
 class Path:
-    """One plan. ``times`` (ns since epoch, increasing), ``values`` and ``prices`` have one entry per row."""
+    """One plan. ``times`` (ns since epoch, increasing), ``values`` and ``prices`` have one entry per row.
+
+    A run may replace the part that is still to come (:meth:`renew`); every rule and report that holds the plan then sees the new one."""
 
     kind: str
     name: str
@@ -145,6 +159,23 @@ class Path:
 
     def price(self, at: pd.Timestamp) -> float:
         return float(np.interp(_ns(at), self.times, self.prices))
+
+    def renew(self, now: pd.Timestamp, rows: list[dict[str, Any]], used: float = 0.0) -> None:
+        """Follow the plan ``rows`` from ``now`` on. Up to ``now`` the old plan stays, so that the past is compared with the plan it followed.
+
+        Args:
+            now: the instant the new plan was made for.
+            rows: rows of :mod:`.handoff`, none before ``now``.
+            used: use before ``now``; the rows of a limit count from there.
+        """
+        at = _ns(now)
+        old = self.times < at
+        times = np.array([_ns(r["time"]) for r in rows], dtype=np.int64)
+        self.values, self.prices, self.times = (
+            np.concatenate((self.values[old], [self.value(now)], [r["value"] + used for r in rows])),
+            np.concatenate((self.prices[old], [self.price(now)], [r["price"] for r in rows])),
+            np.concatenate((self.times[old], [at], np.where(times == at, at + _JUMP_NS, times))),
+        )
 
 
 def _ns(at: Any) -> int:
@@ -410,6 +441,10 @@ def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap
         good = 0.0  # energy left at the end of the run beyond the plan has no later use
     _two_slopes(n, level, path.value(end), -bad, -good, name)
 
+
+#: ``RunContext.state`` keys: the plans a rolling run follows, ``(kind, name) -> Path``, and what is called before each window but the first.
+STATE_PLANS = "chain_plans"
+STATE_BEFORE_WINDOW = "before_window"
 
 #: Result key: how far a rolling run left each of its plans (a list of :func:`deviation`).
 FOLLOW_KEY = "chainFollow"

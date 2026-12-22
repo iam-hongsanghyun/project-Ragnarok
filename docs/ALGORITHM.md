@@ -606,3 +606,58 @@ Checked by hand: load 100 MW in one hour that stands for 8760 h, `coal` 40 per M
 - $c$ = 15, $Q$ = 100 MW × 8760 h: contract gas costs 30 per MWh and gives 50 MW, coal the other 50. $-\mu$ = 0.5 × 40 − 15 = 5.
 - $c$ = 25, $T$ = 100 MW × 8760 h, gas unit of 30 MW: 60 MW of fuel used, 40 not. The payment is 25 × 40 × 8760, and $\nu$ = 25.
 - The same with a gas unit of 150 MW and $c^u$ = 10: the duty is used exactly, 50 MW of gas, and $\nu$ = 25 − 0.5 × 40 = 5. With $c^u$ = 3 no gas runs and all of $T$ is paid for.
+
+## Plans made again during a rolling run
+
+Code: `backend/app/run/chain/mt_update.py`, `expected_shares` in `backend/pypsa/chain/outages.py`, `Path.renew` in `backend/pypsa/chain/paths.py`. Setting: `mtUpdate` of the chain
+(`off` to start: every result is the one of before). Tests: `backend/tests/test_chain_mt_update.py`. How a window follows a plan does not change
+([optimisation-chain.md](./optimisation-chain.md) §1.6).
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $t_0$, $e$, $T$ | start of the coming window, its end with the look-ahead, end of the run | instant |
+| $B_k$, $B'_k$ | a limit, and what is left of it at $t_0$ | MWh or tCO2 |
+| $a_{k,g}$ | use of limit $k$ per MWh of $g$: 1, or its emissions | 1 or tCO2/MWh |
+| $w_t$, $p_{g,t}$ | length of a snapshot, output | h, MW |
+| $E_{s,t}$ | energy in storage $s$ | MWh |
+| $\hat A_k(t)$ | the plan in force: use of a limit since its start, or level of a storage | MWh or tCO2 |
+| $o_{g,t}$, $\hat o_{g,t}$ | share of $g$ that is out in this run, and the share the plan in force assumed | per unit |
+| $\pi_t$, $P_t$ | chance of each state of a unit (up, out, partly out), and of its steps | per unit |
+| $\bar P_g$, $D_t$ | capacity, load | MW |
+
+**State.** The new MT covers $[t_0, T]$ and starts with
+
+$$ B'_k = \max\Big(0,\ B_k - \sum_{t<t_0} w_t \sum_g a_{k,g}\,p_{g,t}\Big), \qquad E'_{s,0} = E_{s,t_0} $$
+
+ASCII: `B' = max(0, B - use before t0); E'[s,0] = E[s,t0]`
+
+A limit over the whole run that is not tracked but spread by hours (carrier shares, energy terms of the constraint language) counts with the share of the hours that is left,
+as it does in a window.
+
+**New plan.** With $\hat A'_k$ the plan of the new MT, which starts at 0 for a limit:
+
+$$ \hat A_k(t) \leftarrow \sum_{t'<t_0} w_{t'} \sum_g a_{k,g}\,p_{g,t'} + \hat A'_k(t) \ \text{(limit)}, \qquad \hat A_s(t) \leftarrow \hat A'_s(t) \ \text{(storage)}, \qquad t > t_0 $$
+
+ASCII: `A(t) = use before t0 + A'(t) for a limit; A(t) = A'(t) for a storage; both for t > t0`. Prices are those of the new MT. Up to $t_0$ the old plan stays.
+
+**Outages.** The coming window sees its own outages, and so does the new MT. What comes later is not known. Its mean follows from the state of each unit at the end of
+the window, with the step chances of [the outage model](#forced-outages-with-a-partial-state):
+
+$$ o'_{g,t} = \begin{cases} o_{g,t} & t < e \\ \pi_{g,t}^{out} + (1-a_g)\,\pi_{g,t}^{partial} & t \ge e \end{cases}, \qquad \pi_{g,t} = \pi_{g,t-1}\,P_{g,t} $$
+
+ASCII: `out'[t] = out[t] for t < e, else pi_out[t] + (1-a)*pi_partial[t]; pi[t] = pi[t-1] P[t]`
+
+For a unit with two states and hourly steps this is $f + (x - f)\,(1 - p^{rep} - p^{fail})^{n}$ after $n$ steps, with $x = 1$ if it was out and 0 if not. It tends to the
+mean loss $\bar o$, which the first MT used. The mean is taken over the blocks of MT; from where it is within 0.0001 of $\bar o$, $\bar o$ is used.
+
+**When.** With `every`, before window $i$ when at least `mtUpdateWindows` windows have been solved since the plans were made. With `deviation`, when one of these is above its
+setting (`mtUpdatePct`, `mtUpdateOutPct`):
+
+$$ 100\,\frac{|A_k(t_0) - \hat A_k(t_0)|}{\max_t |\hat A_k(t)|}, \qquad
+   100\,\frac{\big|\sum_{t_0 \le t < e} w_t \sum_g \bar P_g\,(o_{g,t} - \hat o_{g,t})\big|}{\max_t D_t \sum_{t_0 \le t < e} w_t} $$
+
+ASCII: `100*|use or level - plan| / largest value of the plan; 100*|mean over the window of sum_g P[g]*(out - out assumed)| / peak load`
+
+Checked by hand: eight days, load 100 MW. C (10/MWh, 100 MW) may give 9,600 MWh, D (30/MWh, 100 MW) gives the rest, diesel costs 200/MWh. The plan of C is 1,200 MWh a day and D is
+out on day 5. With the plan kept, diesel gives 1,200 MWh: $96{,}000 + 252{,}000 + 240{,}000 = 588{,}000$. Made again before day 5, the plan gives C all 2,400 MWh of
+that day, and D what C lacks later: $96{,}000 + 288{,}000 = 384{,}000$, the cost of one solve of all eight days.

@@ -84,6 +84,10 @@ class ModelContext:
         return hours / self.full_horizon_hours
 
 
+#: ``n.meta`` key of a run over the rest of another one: the hours of that whole run, which a whole-run budget is for.
+META_RUN_HOURS = "ragnarok_run_hours"
+
+
 def modelled_generators(gen_p: Any, dim: str) -> set[str]:
     """Generators with a dispatch variable; PyPSA makes none for one that is not active in a single-period run."""
     return set(gen_p.coords[dim].to_index())
@@ -112,7 +116,7 @@ def build_model_context(
     modelled = modelled_generators(gen_p, dim)
     supply_gens = [g for g in n.generators.index if g not in set(shed_gens) and g in modelled]
     modeled_hours = float(weights.sum())
-    full_horizon_hours = float(full_weights.sum())
+    full_horizon_hours = float((n.meta or {}).get(META_RUN_HOURS) or full_weights.sum())
     committed_hours: float | None = None
     step = n.meta.get("ragnarok_rolling_step") if isinstance(n.meta, dict) else None
     if snapshots is not None and step:

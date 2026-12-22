@@ -316,7 +316,7 @@ the year; the plan tells it how much of a limit to use, or how much energy to ke
 | `period` | Optional: the investment period (year) the plan belongs to; a name may have one plan per period. *Run chain* over a pathway gives each period its own plans. Blank: for a run of one year only |
 
 Settings for every plan that states no method or band of its own are in `_app_state` under `ragnarok:chain:settings`
-(`method`, `band`, `priceFloor`, `priceCapShare`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outagePick`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for building to a reliability target `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`, `creditSteps`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; whether PASA keeps the operating reserve free `pasaReserve`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
+(`method`, `band`, `priceFloor`, `priceCapShare`; for making the plans again during the run `mtUpdate`, `mtUpdateWindows`, `mtUpdatePct`, `mtUpdateOutPct`; for an MT run `stepHours`, `commitment`, `minStorageHours`; for an LT run `ltStepHours`, `ltCommitment`; for forced outages `outages`, `outageSamples`, `outagePick`, `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`; for building to a reliability target `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`, `creditSteps`; for placing maintenance `placeMethod`, `placeSeconds`, `zeroRunHours`; whether PASA keeps the operating reserve free `pasaReserve`; `gapWarnPct` and `planWarnPct`, in %, are where the comparison of MT and ST warns). A run keeps the values it
 used in `options.chainSettings`. `carryLimits` and `carryStorage` (`off` / `on`) say what one investment period of a chain hands to the next. MCP:
 `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`.
 
@@ -334,7 +334,7 @@ The MT and ST runs of a chain share an id (`options.chainStage.chain`, `options.
 entry). The ST run also keeps the name of its MT run (`mtRun`), the rolling settings before the definition (`rolling`) and the
 plans of this sheet that gave way to MT's (`replaced`). *Run ST again* (MCP `rerun_chain_st`) starts from these. Capacities chosen by LT are in `options.chainRun.capacities` and in `result.chainCapacities` of the LT run;
 *Apply capacities* (MCP `apply_chain_capacities`) writes them into the component sheets. How far a rolling
-run left each plan is in `result.chainFollow`.
+run left each plan is in `result.chainFollow`, and when its plans were made again in `result.chainUpdates`.
 
 The limit's own total stays hard with every method. The run notes say how far the run left each plan.
 

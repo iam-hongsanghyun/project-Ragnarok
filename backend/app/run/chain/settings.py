@@ -54,6 +54,20 @@ SPECS: tuple[Spec, ...] = (
          "Prices are capped at this share of what avoided load shedding is worth. Below 1, so that following a plan is never worth "
          "shedding load.",
          high=1.0),
+    Spec("mtUpdate", "mt_update", "", "Make the plan again during ST",
+         "off: ST follows the plan MT made before it. every: MT is solved again for the rest of the run after every few windows, from what is left of the limits, "
+         "the storage levels and the units that are out then. deviation: only when ST has left a plan, or when other units are out than the plan assumed. both: "
+         "either. Each time is one more MT solve. Outages after the coming window are not known; the new plan has their mean.",
+         "Measured on a 60-day test system with ten outage samples and a tight CO2 limit, cost above a solve that knows the outages: hard 6.8 %, made again before "
+         "every window 5.9 % (dearer in two samples, with more load shed); target with band 0.25 29.4 % and 8.0 %. With deviation at 5 % and 5 % little changed.",
+         choices=("off", "every", "deviation", "both")),
+    Spec("mtUpdateWindows", "mt_update_windows", "windows", "Make it again after",
+         "Used by every and both. 1: before every window.", low=1.0, whole=True),
+    Spec("mtUpdatePct", "mt_update_pct", "%", "Make it again when ST has left a plan by more than",
+         "Used by deviation and both. Distance at the start of a window, as a share of the plan's largest value."),
+    Spec("mtUpdateOutPct", "mt_update_out_pct", "% of peak load", "Make it again when capacity out differs from the plan by more than",
+         "Used by deviation and both. Mean over the coming window of the capacity that is out, against what the plan assumed for it. With hard, ST stays "
+         "on its plan and sheds load, so the setting before does not notice an outage."),
     Spec("stepHours", "step_hours", "h", "Time step of the MT run",
          "The year is solved once on blocks of this length, each with the mean of its hours. Longer = faster and coarser. A step "
          "not longer than the model's own leaves the snapshots as they are.",

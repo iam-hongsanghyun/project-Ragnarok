@@ -8,6 +8,8 @@ the run's own copy of the model; the project's workbook is not touched:
 * unit commitment is left out (``off``) or solved as an LP (``relaxed``), so that every limit has a price;
 * rolling is switched off, and studies that only read a result are skipped.
 
+With ``state`` in ``chainStage`` the run covers the rest of a rolling run, from the state it has reached (:mod:`.mt_update`).
+
 LT leaves every capacity free that the model leaves free (:mod:`.adequacy_loop` may ask for firm capacity, ``firm``), and ignores maintenance that has no dates yet; :mod:`.capacities` keeps what it
 chose. After MT :func:`make_plan` stores the plan with the run, as ``result.chainPlan``. Writing it into the project is a separate
 step of the user (:func:`backend.app.run.chain.plans.apply_rows`).
@@ -278,7 +280,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         OPTION_KEY: {
             "kind": raw["kind"], "stepHours": step, "commitment": commitment, "minStorageHours": s.min_storage_hours, "windowHours": window,
             "runStart": run[0].isoformat(), "runEnd": end.isoformat(), "skipped": skipped,
-            **({"firm": raw["firm"]} if lt and raw.get("firm") else {}),
+            **({"firm": raw["firm"]} if lt and raw.get("firm") else {}), **({"state": raw["state"]} if raw.get("state") else {}),
         },
     })
     return {**data, "model": model, "options": options}

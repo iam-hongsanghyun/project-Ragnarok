@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -166,7 +167,9 @@ class WindowFailure:
     condition: str
 
 
-def optimize_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs: Any) -> WindowFailure | None:
+def optimize_windows(
+    n: Any, windows: list[tuple[int, int, int]], *, before_window: Callable[[int, int, int], None] | None = None, **kwargs: Any,
+) -> WindowFailure | None:
     """Solve rolling windows in order and stop at the first one that has no solution.
 
     The loop of PyPSA's ``optimize_with_rolling_horizon``, for fixed and calendar-month windows alike. Each window
@@ -181,6 +184,8 @@ def optimize_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs: Any)
     Args:
         n: the network; results are written into it window by window.
         windows: ``(start, commit_end, solve_end)`` positions (:func:`fixed_windows`, :func:`month_windows`).
+        before_window: ``before_window(i, start, solve_end)``, called before every window ``i`` but the first, when the
+            state it starts from is set.
         **kwargs: passed to ``n.optimize``.
 
     Returns:
@@ -197,6 +202,8 @@ def optimize_windows(n: Any, windows: list[tuple[int, int, int]], **kwargs: Any)
                 n.c.storage_units.static.state_of_charge_initial = (
                     n.c.storage_units.dynamic.state_of_charge.loc[sns_all[start - 1]].values
                 )
+            if before_window is not None:
+                before_window(i, start, solve_end)
         if isinstance(n.meta, dict):
             n.meta["ragnarok_rolling_step"] = int(commit_end - start)
         log.info("Rolling window %s/%s: solving rows %s..%s, committing %s..%s", i + 1, len(windows), start, solve_end - 1, start, commit_end - 1)

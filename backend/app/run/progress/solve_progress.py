@@ -13,13 +13,14 @@ the system code page on Windows; such a job shows its phase without solver detai
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
 import re
 import shutil
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +74,17 @@ class ProgressReporter:
     def part(self, name: str) -> None:
         """Enter part ``name`` of the run."""
         self._state = {"stage": STAGE_BUILDING, "solveIndex": 0, "solveCount": None, "part": name}
+        self._write()
+
+    def enter_aside(self, name: str) -> dict[str, Any]:
+        """Show ``name`` behind the current part; the state to go back to."""
+        before = self._state
+        self._state = {**before, "stage": STAGE_BUILDING, "part": f"{before['part']}, {name}" if before.get("part") else name}
+        self._write()
+        return before
+
+    def leave_aside(self, before: dict[str, Any]) -> None:
+        self._state = before
         self._write()
 
     def set_solve_count(self, count: int) -> None:
@@ -130,6 +142,23 @@ def stage(name: str) -> None:
     """Enter a phase; a no-op when nothing is reporting."""
     if _active is not None:
         _active.stage(name)
+
+
+@contextlib.contextmanager
+def aside(name: str) -> Iterator[None]:
+    """A run of its own inside a run, between two of its problems: shown as ``name``; the counts of the outer run go on after it."""
+    global _active
+    reporter = _active
+    if reporter is None:
+        yield
+        return
+    before = reporter.enter_aside(name)
+    _active = None
+    try:
+        yield
+    finally:
+        _active = reporter
+        reporter.leave_aside(before)
 
 
 def set_solve_count(count: int) -> None:
