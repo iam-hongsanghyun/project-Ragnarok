@@ -1,0 +1,276 @@
+"""Flexible demand: the common format of one resource, read from the project and checked.
+
+A resource is a row of ``RAGNAROK_FlexDemand``; its power limits may vary by hour in ``RAGNAROK_FlexDemandMin`` /
+``RAGNAROK_FlexDemandMax`` (one column per resource, MW). The old demand-response settings are read into the same record
+(:mod:`.shift`), and :mod:`.flex_network` turns records into PyPSA components. Fields, units and what stops a run:
+``docs/flexible-demand.md``; equations: ``docs/ALGORITHM.md``.
+
+This file knows the sheets only. What needs the network (demand, snapshots of the run) is checked in :mod:`.flex_network`.
+Every problem raises ``ValueError`` naming the resource; no row is passed over.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Any
+
+import pandas as pd
+
+from backend.pypsa.network.snapshots import parse_snapshot_labels
+
+Model = dict[str, Any]
+
+SHEET = "RAGNAROK_FlexDemand"
+SHEET_MIN = "RAGNAROK_FlexDemandMin"
+SHEET_MAX = "RAGNAROK_FlexDemandMax"
+
+SHIFT, REDUCE, SERVE = "shift", "reduce", "serve"
+KINDS = (SHIFT, REDUCE, SERVE)
+
+TEXT_COLUMNS = ("name", "kind", "load", "bus", "start", "end")
+NUMBER_COLUMNS = ("p_min_mw", "p_max_mw", "energy_mwh", "ramp_mw_per_h", "cost")
+COLUMNS = ("name", "kind", "load", "bus", "p_min_mw", "p_max_mw", "energy_mwh", "start", "end", "ramp_mw_per_h", "cost")
+
+#: (investment period or None, snapshot) -> MW
+HourValues = dict[tuple[int | None, Any], float]
+
+
+@dataclass(frozen=True)
+class FlexResource:
+    """One flexible demand resource. Power in MW, energy in MWh, ramp in MW/h, cost in currency/MWh; ``None`` = not stated.
+
+    What the power, the energy and the cost belong to depends on ``kind`` (``docs/flexible-demand.md`` section 2).
+    """
+
+    name: str
+    kind: str
+    load: str = ""
+    bus: str = ""
+    p_min_mw: float | None = None
+    p_max_mw: float | None = None
+    energy_mwh: float | None = None
+    start: str = ""
+    end: str = ""
+    ramp_mw_per_h: float | None = None
+    cost: float | None = None
+    p_min_by_hour: HourValues = field(default_factory=dict, compare=False)
+    p_max_by_hour: HourValues = field(default_factory=dict, compare=False)
+
+    @property
+    def place(self) -> str:
+        """The load or bus it belongs to."""
+        return self.bus if self.kind == SERVE else self.load
+
+
+def blank(value: Any) -> bool:
+    return value is None or (isinstance(value, float) and math.isnan(value)) or (isinstance(value, str) and not value.strip())
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return None
+    return out if math.isfinite(out) else None
+
+
+def _rows(model: Model | None, sheet: str) -> list[dict[str, Any]]:
+    rows = (model or {}).get(sheet) or []
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict):
+            raise ValueError(f"{sheet}: row {i + 1} cannot be read.")
+    return [r for r in rows if any(not blank(v) for v in r.values())]
+
+
+def instant(label: Any) -> Any:
+    """A snapshot label as a comparable key: a Timestamp, or its text on an axis without dates."""
+    try:
+        return parse_snapshot_labels([str(label).strip()])[0]
+    except (ValueError, TypeError):
+        return str(label).strip()
+
+
+def _by_hour(model: Model | None, sheet: str) -> dict[str, HourValues]:
+    """A series sheet as ``{resource: {(period or None, snapshot): MW}}``. Blank cells are left out."""
+    out: dict[str, HourValues] = {}
+    seen: set[tuple[int | None, Any]] = set()
+    for i, r in enumerate(_rows(model, sheet)):
+        if blank(r.get("snapshot")):
+            raise ValueError(f"{sheet}: row {i + 1} has no snapshot.")
+        stated = r.get("period")
+        period = None if blank(stated) else _number(stated)
+        if period is None and not blank(stated):
+            raise ValueError(f"{sheet}: period {stated!r} in row {i + 1} is not a number.")
+        key = (None if period is None else int(period), instant(r["snapshot"]))
+        if key in seen:
+            raise ValueError(f"{sheet}: snapshot {r['snapshot']} is stated twice.")
+        seen.add(key)
+        for column, value in r.items():
+            if column in ("snapshot", "period"):
+                continue
+            values = out.setdefault(str(column), {})
+            if blank(value):
+                continue
+            mw = _number(value)
+            if mw is None:
+                raise ValueError(f"{sheet}: the value of {column!r} at {r['snapshot']} is not a number ({value!r}).")
+            values[key] = mw
+    return out
+
+
+def check(r: FlexResource) -> None:
+    """The rules one record must meet by itself. Raises ``ValueError``."""
+    who = f"Flexible demand {r.name!r}"
+    if r.kind not in KINDS:
+        raise ValueError(f"{who}: kind {r.kind!r} is not one of {', '.join(KINDS)}.")
+    needed, other = ("bus", "load") if r.kind == SERVE else ("load", "bus")
+    if not getattr(r, needed):
+        raise ValueError(f"{who}: a {r.kind} resource needs the column {needed}.")
+    if getattr(r, other):
+        raise ValueError(f"{who}: a {r.kind} resource belongs to a {needed}; clear the column {other} ({getattr(r, other)!r}).")
+    for column in NUMBER_COLUMNS:
+        value = getattr(r, column)
+        if value is not None and value < 0:
+            raise ValueError(f"{who}: {column} is below 0 ({value:g}).")
+    for values, column in ((r.p_min_by_hour, SHEET_MIN), (r.p_max_by_hour, SHEET_MAX)):
+        if low := next(((k, v) for k, v in values.items() if v < 0), None):
+            raise ValueError(f"{who}: {column} is below 0 at {low[0][1]} ({low[1]:g}).")
+    if r.p_max_mw is None and not r.p_max_by_hour:
+        raise ValueError(f"{who}: the upper power limit p_max_mw is needed, as a number or as a column of {SHEET_MAX}.")
+    if r.p_min_mw is not None and r.p_max_mw is not None and not r.p_min_by_hour and not r.p_max_by_hour and r.p_min_mw > r.p_max_mw:
+        raise ValueError(f"{who}: the lower limit ({r.p_min_mw:g} MW) is above the upper limit ({r.p_max_mw:g} MW).")
+    if r.kind != REDUCE and not r.energy_mwh:
+        meaning = "how much energy can be ahead or behind" if r.kind == SHIFT else "how much energy the work needs"
+        raise ValueError(f"{who}: energy_mwh above 0 is needed ({meaning}).")
+    if r.kind == REDUCE and r.cost is None:
+        raise ValueError(f"{who}: cost is needed, per MWh reduced (0 is allowed).")
+    if r.kind == SHIFT and (r.cost is not None or r.start or r.end):
+        stated = "a cost" if r.cost is not None else "a window (start, end)"
+        raise ValueError(f"{who}: {stated} on a shift resource is not supported yet (step F2). Clear it.")
+    if r.ramp_mw_per_h == 0:
+        raise ValueError(f"{who}: ramp_mw_per_h is 0, so the power could never change. Leave it blank for no limit.")
+    if r.start and r.end:
+        first, last = instant(r.start), instant(r.end)
+        if type(first) is type(last) and isinstance(first, pd.Timestamp) and first > last:
+            raise ValueError(f"{who}: the window ends ({r.end}) before it starts ({r.start}).")
+
+
+def parse_row(row: dict[str, Any], where: str, by_hour: tuple[dict[str, HourValues], dict[str, HourValues]] = ({}, {})) -> FlexResource:
+    """One row of the sheet as a checked record. ``where`` names the row in an error."""
+    unknown = [str(k) for k, v in row.items() if k not in COLUMNS and not blank(v)]
+    if unknown:
+        raise ValueError(f"{where}: unknown column(s) {', '.join(unknown)}. The columns are {', '.join(COLUMNS)}.")
+    text = {c: "" if blank(row.get(c)) else str(row[c]).strip() for c in TEXT_COLUMNS}
+    if not text["name"]:
+        raise ValueError(f"{where} has no name.")
+    if text["name"] in ("snapshot", "period"):
+        raise ValueError(f"{where}: the name {text['name']!r} is taken by a column of the hourly sheets.")
+    numbers: dict[str, float | None] = {}
+    for c in NUMBER_COLUMNS:
+        numbers[c] = None if blank(row.get(c)) else _number(row[c])
+        if numbers[c] is None and not blank(row.get(c)):
+            raise ValueError(f"Flexible demand {text['name']!r}: {c} is not a number ({row[c]!r}).")
+    lows, highs = by_hour
+    out = FlexResource(**{**text, "kind": text["kind"].lower()}, **numbers,
+                       p_min_by_hour=lows.get(text["name"], {}), p_max_by_hour=highs.get(text["name"], {}))
+    check(out)
+    return out
+
+
+def has_resources(model: Model | None) -> bool:
+    return any((model or {}).get(s) for s in (SHEET, SHEET_MIN, SHEET_MAX))
+
+
+def read(model: Model | None) -> list[FlexResource]:
+    """Every resource of the project. Raises ``ValueError`` on the first row or column that cannot be used."""
+    by_hour = (_by_hour(model, SHEET_MIN), _by_hour(model, SHEET_MAX))
+    out: list[FlexResource] = []
+    names: set[str] = set()
+    for i, row in enumerate(_rows(model, SHEET)):
+        r = parse_row(row, f"{SHEET}: row {i + 1}", by_hour)
+        if r.name in names:
+            raise ValueError(f"{SHEET}: the name {r.name!r} is used twice.")
+        names.add(r.name)
+        out.append(r)
+    for sheet, columns in zip((SHEET_MIN, SHEET_MAX), by_hour):
+        if stray := sorted(set(columns) - names):
+            raise ValueError(f"{sheet}: column(s) {', '.join(stray)} name no resource of {SHEET}.")
+    moved: dict[str, str] = {}
+    for r in out:
+        if r.kind == SHIFT:
+            if r.load in moved:
+                raise ValueError(f"Flexible demand {r.name!r}: the load {r.load!r} already moves by {moved[r.load]!r}. One load can have one shift resource.")
+            moved[r.load] = r.name
+    return out
+
+
+def check_places(resources: Iterable[FlexResource], loads: Iterable[str], buses: Iterable[str]) -> None:
+    """Every resource names a load or bus that exists. Raises ``ValueError``."""
+    known = {"load": set(map(str, loads)), "bus": set(map(str, buses))}
+    for r in resources:
+        what = "bus" if r.kind == SERVE else "load"
+        if r.place not in known[what]:
+            raise ValueError(f"Flexible demand {r.name!r}: the {what} {r.place!r} is not in the model.")
+
+
+# ── edits of the sheets ─────────────────────────────────────────────────────────────
+
+def _series_rows(model: Model, sheet: str, name: str, values: list[Any] | None) -> list[dict[str, Any]] | None:
+    """The rows of a series sheet with the column ``name`` replaced (``values`` in snapshot order) or, for ``[]``, removed.
+
+    ``None`` leaves the column as it is and returns ``None``.
+    """
+    if values is None:
+        return None
+    rows = [{k: v for k, v in r.items() if k != name} for r in _rows(model, sheet)]
+    if values:
+        axis = [r for r in model.get("snapshots") or [] if isinstance(r, dict) and not blank(r.get("snapshot"))]
+        if len(values) != len(axis):
+            raise ValueError(f"Flexible demand {name!r}: {len(values)} hourly values for {len(axis)} snapshots. Give one per snapshot, in order.")
+
+        def key(r: dict[str, Any]) -> tuple[Any, Any]:
+            return (None if blank(r.get("period")) else int(float(r["period"])), instant(r["snapshot"]))
+
+        old = {key(r): r for r in rows}
+        rows = [{**{k: a[k] for k in ("period", "snapshot") if not blank(a.get(k))}, **(old.get(key(a)) or old.get((None, key(a)[1])) or {}), name: v}
+                for a, v in zip(axis, values)]
+    return rows if any(set(r) - {"snapshot", "period"} for r in rows) else []
+
+
+def with_resource(model: Model, row: dict[str, Any], p_min: list[Any] | None = None, p_max: list[Any] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """The sheets that change when ``row`` is added, or replaces the resource of the same name.
+
+    ``p_min`` / ``p_max``: MW by hour, one per snapshot in order; ``[]`` removes the hourly limit, ``None`` keeps it.
+    The result is checked as a run would check it. Raises ``ValueError``.
+    """
+    name = "" if blank(row.get("name")) else str(row["name"]).strip()
+    clean = {k: (v.strip() if isinstance(v, str) else v) for k, v in row.items() if not blank(v)}
+    old = _rows(model, SHEET)
+    at = next((i for i, r in enumerate(old) if str(r.get("name", "")).strip() == name), len(old))
+    out = {SHEET: [*old[:at], clean, *old[at + 1:]]}
+    for sheet, values in ((SHEET_MIN, p_min), (SHEET_MAX, p_max)):
+        if (rows := _series_rows(model, sheet, name, values)) is not None:
+            out[sheet] = rows
+    after = {**model, **out}
+    check_places(read(after), _names(model, "loads"), _names(model, "buses"))
+    return out
+
+
+def without_resource(model: Model, name: str) -> dict[str, list[dict[str, Any]]]:
+    """The sheets that change when the resource ``name`` is removed. Raises ``ValueError`` for an unknown name."""
+    rows = _rows(model, SHEET)
+    left = [r for r in rows if str(r.get("name", "")).strip() != name.strip()]
+    if len(left) == len(rows):
+        raise ValueError(f"No flexible demand resource is called {name!r}. The project has: {', '.join(str(r.get('name')) for r in rows) or 'none'}.")
+    out = {SHEET: left}
+    for sheet in (SHEET_MIN, SHEET_MAX):
+        if any(name.strip() in r for r in _rows(model, sheet)):
+            out[sheet] = _series_rows(model, sheet, name.strip(), []) or []
+    return out
+
+
+def _names(model: Model, sheet: str) -> list[str]:
+    return [str(r["name"]) for r in model.get(sheet) or [] if isinstance(r, dict) and not blank(r.get("name"))]

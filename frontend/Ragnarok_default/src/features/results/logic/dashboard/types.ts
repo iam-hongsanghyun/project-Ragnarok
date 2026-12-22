@@ -49,6 +49,7 @@ export type CardKind =
   | 'energy-balance'
   | 'demand-response'
   | 'price-elastic'
+  | 'flex-demand'
   | 'ev-fleets'
   | 'power-flow'
   | 'market-simulation'
@@ -280,6 +281,10 @@ export interface PriceElasticCardData extends CardBase {
   kind: 'price-elastic';
 }
 
+export interface FlexDemandCardData extends CardBase {
+  kind: 'flex-demand';
+}
+
 export interface EvFleetsCardData extends CardBase {
   kind: 'ev-fleets';
 }
@@ -411,6 +416,7 @@ export type Card =
   | EnergyBalanceCardData
   | DemandResponseCardData
   | PriceElasticCardData
+  | FlexDemandCardData
   | EvFleetsCardData
   | PowerFlowCardData
   | MarketSimulationCardData

@@ -436,8 +436,8 @@ AREAS: dict[str, Area] = {
                 "set_custom_dsl",
                 "apply_demand_response",
             ),
-            "carbon price co2 emission cap budget constraint dsl demand response shiftable load growth limit electric vehicle ev v2g smart charging "
-            "탄소 가격 배출 상한 예산 제약 수요반응 전기차 충전",
+            "carbon price co2 emission cap budget constraint dsl demand response shiftable load growth limit electric vehicle ev v2g smart charging flexible demand data centre deadline curtail "
+            "유연 수요 탄소 가격 배출 상한 예산 제약 수요반응 전기차 충전",
             (
                 (
                     "price carbon and compare",
@@ -465,6 +465,10 @@ AREAS: dict[str, Area] = {
                 (
                     "let demand shift in time",
                     ("get_demand_response", "apply_demand_response", "apply_demand_response(confirm=true)", "get_study_result"),
+                ),
+                (
+                    "let part of a load be reduced at a cost, or run work by a deadline",
+                    ("list_flex_demand", "set_flex_demand", "preview_flex_demand", "submit_solve(confirm=true)", "get_study_result"),
                 ),
                 (
                     "add an EV fleet with smart charging and V2G",

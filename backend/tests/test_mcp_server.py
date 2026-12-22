@@ -259,7 +259,7 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 def test_tool_catalog_and_annotations() -> None:
     tools = asyncio.run(mcp.list_tools())
     by_name = {t.name: t for t in tools}
-    assert len(tools) == 274, f"expected 274 tools, got {len(tools)}"
+    assert len(tools) == 278, f"expected 278 tools, got {len(tools)}"
     # check_model: reads the model back so "is this what I asked for?" can be
     # answered against the model rather than against the agent's account of it.
     assert "check_model" in by_name
@@ -372,7 +372,7 @@ def test_tool_catalog_and_annotations() -> None:
         "siting_portfolio_metrics", "siting_optimise_portfolio", "siting_cluster_sites",
         "siting_region_series", "siting_region_structure",
         "get_carbon_price", "get_fuel_costs", "get_annual_budgets",
-        "get_time_units", "preview_time_units", "get_demand_response", "get_ev_fleets",
+        "get_time_units", "preview_time_units", "get_demand_response", "list_flex_demand", "preview_flex_demand", "get_ev_fleets",
         "get_control_switches", "preview_control_switches", "get_column_values", "get_chain_paths", "get_built_chain_paths", "get_chain_definition", "preview_chain", "list_chain_runs", "get_chain_run", "get_maintenance_plan",
         "list_p2x_technologies", "preview_p2x_chain", "get_p2x_results",
         "list_plant_types", "get_plant_results", "list_composite_templates",

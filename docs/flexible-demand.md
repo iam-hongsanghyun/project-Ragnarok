@@ -1,0 +1,116 @@
+# Flexible demand: one common format
+
+Stage F1 of [STATUS.md](STATUS.md) 2.0. One record describes one flexible demand resource: a lift that can stop, a training job that can wait, a
+load that can move by some hours. The demand response settings that existed before are read into the same record, and F2 to F6 build on it.
+The equations and symbols are in [ALGORITHM.md](ALGORITHM.md#flexible-demand).
+
+Code: `backend/app/modules/demand_response/` (`flex.py` the format, `flex_network.py` the PyPSA components, `shift.py` the old settings,
+`routes_flex.py` the API). Screen: Settings, Demand response, *Flexible demand resources*. MCP: `list_flex_demand`, `set_flex_demand`,
+`remove_flex_demand`, `preview_flex_demand`.
+
+## 1. Where it is stored
+
+In the project, as model sheets. They travel with `project.db`, the Excel export and a stored run.
+
+| Sheet | Kind | Rows |
+|---|---|---|
+| `RAGNAROK_FlexDemand` | static | one row per resource, columns below |
+| `RAGNAROK_FlexDemandMin` | series | `snapshot` and one column per resource: lower limit in MW |
+| `RAGNAROK_FlexDemandMax` | series | `snapshot` and one column per resource: upper limit in MW |
+
+An hour with a value in a series sheet uses it; an hour without one uses the fixed value of the row.
+
+The run builds the resources from these sheets. Nothing is written into the PyPSA sheets, so there is no apply step.
+
+## 2. The fields
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `name` | - | unique name |
+| `kind` | - | `shift`, `reduce` or `serve` |
+| `load` | - | the load it belongs to (`shift`, `reduce`) |
+| `bus` | - | the bus it draws from (`serve`) |
+| `p_min_mw` | MW | lower power limit, 0 when blank |
+| `p_max_mw` | MW | upper power limit, needed (fixed or as a series) |
+| `energy_mwh` | MWh | the energy, see below |
+| `start`, `end` | snapshot | first and last snapshot in which it may act. `end` is the deadline: the work is done when that snapshot ends. Blank: the ends of the run |
+| `ramp_mw_per_h` | MW/h | largest change of power, up and down. Blank: no limit |
+| `cost` | currency/MWh | see below |
+
+What the power, the energy and the cost belong to:
+
+| `kind` | Power limits | `energy_mwh` | `cost` |
+|---|---|---|---|
+| `shift`: the load is served in full, its draw moves in time | the draw from the grid | the most energy that can be ahead or behind, needed | must be blank |
+| `reduce`: a part of the load is not served | the reduction | the most that is reduced in the run, blank for no limit | per MWh reduced, needed (0 is allowed) |
+| `serve`: work that needs an amount of energy | the draw from the grid | the energy the work needs, needed | per MWh not served by the deadline; blank: all of it must be served |
+
+`shift` takes no cost and no window yet. A cost on the link would be the same in every solution, because the total draw is fixed; a cost on the store
+cancels between charge and discharge. A real cost per MWh moved needs separate variables for both directions, which F2 decides together with the
+deadline of moved energy. A row that states one stops the run and says so.
+
+Several `reduce` rows may name the same load: that is a stepped curve. One load can have one `shift`.
+
+## 3. What it becomes in PyPSA
+
+```
+shift, reduce:   bus of the load --link drlink_<load>--> bus dr_<load> --> the load
+                                                          |-- store drstore_<load>                    (shift)
+                                                          |-- generator load_shedding_elastic_<name>  (reduce)
+
+serve:           bus --link flexlink_<name>--> bus flex_<name> --> store flexstore_<name>
+                                                          |-- generator load_shedding_elastic_<name>  (when cost is given)
+```
+
+The link only runs towards the load, so a reduction can never be larger than the load and never sells energy to the grid. Everything is an ordinary
+PyPSA component; no linopy constraint is added.
+
+## 4. When a run stops
+
+A row is never skipped. The run stops before it solves, and names the resource and the reason, when
+
+- a column is unknown, a number cannot be read, a needed field is blank, or a field does not belong to the kind;
+- a name is used twice, or a series column names no resource;
+- the load or bus does not exist, or the load already moves by the old settings;
+- a lower limit is above the upper one, the window is empty or outside the run, or the energy cannot be reached or avoided with the limits;
+- the run type cannot honour it: rolling horizon and chains solve windows, and an energy amount would count again in each one; a pathway and sampled
+  days do the same to the energy of `serve` and `reduce`; stochastic runs change the load after the limits are checked; power flow, contingency and
+  the rule-based market simulation solve no optimisation.
+
+One case is a note and not a stop: a `reduce` row whose window lies outside the run, or whose limit is 0 there, has nothing to do.
+
+## 5. The old settings
+
+`demandResponseConfig` stays as it is, in projects, scenarios, the screen and the MCP tools. It is read into the format for each chosen load $l$ with
+peak $\hat d_l$:
+
+| Setting | Record |
+|---|---|
+| `enabled`, `shiftFraction` $f$, `maxShiftHours` $h$ | `shift`, `load` = $l$, `p_min_mw` = 0, `p_max_mw` = $\hat d_l (1+f)$, `energy_mwh` = $f \hat d_l h$ |
+| `elasticEnabled`, `elasticFraction` $q$, `wtpMax` $v$ | four `reduce` records, `load` = $l$, `p_max_mw` = $q \hat d_l / 4$, `cost` = $v\,(1 - (k + 0.5)/4)$ for $k = 0..3$ |
+| `loads` | which loads get records; empty for all with a demand above 0 |
+
+Two differences are kept so that results do not move. The old elastic blocks sit on the bus of the load and not behind the link, so in an hour with
+little demand they can take off more than the load uses. And the apply step still writes `dr_*` rows into the workbook. A name in `loads` that is not in the
+model is still passed over, but the notes of the run now say so.
+
+`backend/tests/test_demand_response_baseline.py` compares with results captured from the code before this step.
+
+## 6. What the later steps add
+
+| Step | Uses | Adds |
+|---|---|---|
+| F2 time shifting | `shift` with `energy_mwh`, `start`, `end`, `ramp_mw_per_h`; `serve` with its deadline | window and cost for `shift`; totals per day, month or investment period, which also opens rolling runs and chains; pace levels |
+| F3 spatial shifting | `serve` and `shift` with their limits per site | a `group` column: rows with one group share the virtual node, each keeps its own link, limits and bus |
+| F4 reduction limits | `reduce`, its limits, energy and cost; several rows on one load as levels | number and length of calls |
+| F5 reserves | the distance of the power from `p_min_mw` and `p_max_mw`, and `ramp_mw_per_h` | a column that lets a resource offer reserve |
+| F6 value and purchasing | `cost`, and the result block `flexDemand` | runs with and without the resources; no field |
+
+Each of these columns is added with its step and not before.
+
+## 7. EV fleets
+
+They stay on their own storage unit for now and join in F3. A fleet has charge and discharge losses, driving that empties the battery, a plugged-in
+share by hour, and with V2G it sells to the grid. None of these is in the format, and none of F2, F4 or F5 needs them. Mapping a fleet now would mean
+adding them for the fleet alone, or changing its results. F3 needs the fleet as demand that moves between places, and there the virtual node and
+the group exist. Charging of vehicles without V2G as an amount of energy by a deadline can already be stated as `serve`.

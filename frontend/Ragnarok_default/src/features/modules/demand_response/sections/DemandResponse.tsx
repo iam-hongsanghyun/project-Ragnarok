@@ -10,6 +10,7 @@ import React from 'react';
 import { DemandResponseConfig, WorkbookModel } from 'lib/types';
 import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
 import { DemandResponseApply } from './DemandResponseApply';
+import { FlexDemand } from './FlexDemand';
 
 export interface DemandResponseSectionProps {
   demandResponseConfig: DemandResponseConfig;
@@ -133,7 +134,10 @@ export function DemandResponseSection(props: DemandResponseSectionProps) {
       )}
 
       {props.onSessionSync && props.onSessionReload && (
-        <DemandResponseApply config={cfg} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
+        <>
+          <DemandResponseApply config={cfg} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
+          <FlexDemand onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
+        </>
       )}
     </section>
   );

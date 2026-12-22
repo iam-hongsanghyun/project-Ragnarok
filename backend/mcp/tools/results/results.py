@@ -373,6 +373,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "Owner-tagged assets on an LP run; options.financeConfig adds debt terms."},
     {"id": "demand-response", "title": "Demand response and price-elastic demand outcome", "optionKey": "demandResponseConfig", "resultKeys": ("demandResponse", "priceElastic"), "hook": "demand-response",
      "enable": "options.demandResponseConfig plus dr_* rows (apply_demand_response writes them)."},
+    {"id": "flex-demand", "title": "Flexible demand resources: energy moved, reduced or served, what stayed unserved, and its cost", "optionKey": None, "resultKeys": ("flexDemand",), "hook": "flex-demand",
+     "enable": "Flexible demand resources in the project (set_flex_demand); every run then builds them."},
     {"id": "chain-mt-plan", "title": "Plans of yearly limits and long storage made by an MT run", "optionKey": "chainStage", "resultKeys": ("chainPlan",), "hook": "chain-mt-plan",
      "enable": "build_chain_paths; read with get_built_chain_paths."},
     {"id": "chain-lt-capacities", "title": "Capacities chosen by an LT run, with their investment cost", "optionKey": "chainStage", "resultKeys": ("chainCapacities",), "hook": "chain-lt-capacities",
