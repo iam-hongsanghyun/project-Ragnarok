@@ -3,7 +3,7 @@
  *
  * A statistical pre-screen of solar / wind sites on historical series. The
  * datasets live server-side per session (not in the model sheets) and survive
- * reload; every statistic is computed by the backend (`siting/correlation.py`),
+ * reload; every statistic is computed by the backend (`risk/screening/correlation.py`),
  * this module only types and transports. NaN correlations arrive as `null`.
  *
  * Key names mirror the backend responses one to one (camelCase, units in the

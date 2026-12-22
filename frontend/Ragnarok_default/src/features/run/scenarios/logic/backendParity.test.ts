@@ -1,5 +1,5 @@
 /**
- * Parity with the Python port in `backend/app/scenario_presets.py` (WA6).
+ * Parity with the Python port in `backend/app/run/scenarios/presets.py` (WA6).
  *
  * Both sides run the SAME golden fixture, `backend/tests/fixtures/scenario_parity.json`
  * (model sheets in; catalog, carbon library, DSL specs, run bodies out). The Python

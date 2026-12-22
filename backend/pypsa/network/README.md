@@ -10,7 +10,7 @@ hardcoded except the two genuine special cases below.
 ### 1. `network` sheet — explicit runtime import allow-list
 
 Only the fields whitelisted in
-[`src/config/network_import_policy.json`](../../../src/config/network_import_policy.json)
+[`backend/data/config/network_import_policy.json`](../../data/config/network_import_policy.json)
 with `enabled_for_runtime_import: true` are applied. Today that is **`name`,
 `srid`, `crs`, `now`**. Every other column on the `network` sheet — including
 PyPSA-defined ones like `investment_periods` and `snapshot_weightings` — is

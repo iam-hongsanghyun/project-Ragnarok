@@ -1,6 +1,6 @@
 """OpenStreetMap transmission importer — Overpass to workbook.
 
-Faithful port of the browser-side OSM importer (``frontend/.../lib/importers/
+Faithful port of the former browser-side OSM importer (``frontend/.../lib/importers/
 osm/*.ts``). The Overpass query is built from the selected region polygon,
 POSTed to the public mirror, and parsed into substations + lines. A
 PyPSA-Earth-style topology cleanup pipeline (every step gated by a per-step

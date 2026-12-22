@@ -718,7 +718,7 @@ One plant-type picker over the core model; no separate engine. Code: `backend/ap
 | `GET /api/build/plant/results/{run}` | results grouped by plant id. Query: `plant`, `period`, `include_series` |
 
 **Change set.** Every write returns `change = {remove: {sheet: [names]}, release: [{sheet, name}], fragment, kept}`; the browser
-applies it to the model it holds (`lib/build/plants.ts`), the session applies the same thing (`registry.apply_change`). A plant is the set
+applies it to the model it holds (`features/model/plants/logic/plants.ts`), the session applies the same thing (`registry.apply_change`). A plant is the set
 of rows whose `plant` column equals its id plus one `RAGNAROK_PLANTS` row (type, normalised spec, components, feeders, blend). The
 `plant` column survives the session store (sheet columns are the union of the row keys), the workbook export / import and, because
 `build_network` copies `ANNOTATION_COLUMNS` onto the PyPSA frames, `export_to_netcdf` / `csv` / `excel`; the registry is Ragnarok-only
@@ -848,7 +848,7 @@ agent, a PyPSA file) is stamped as current and not converted.
 as the original solve did. No legacy code path is kept; the stored run is never rewritten.
 
 **`build_components`** is the 1:1 builder (network sheet, snapshots, components, time series, nothing else) used by every build that is
-serialised back to a workbook: Forge transforms (`transforms.py`, `network_ops.py`) and the netcdf / h5 export. **Forge → Fill
+serialised back to a workbook: Forge transforms (`backend/app/model/forge/routes_transform.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
 discount rate** (`POST /api/forge/fill-discount-rate`) writes the Settings rate into `discount_rate` for rows with an `overnight_cost`.
 Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M × `horizon_years`; the Siting scan and the Screening promote write their candidates' `overnight_cost` + `lifetime` (25 y, connection 40 y) + the `discount_rate` the caller passes and refuse without one).
 
@@ -962,7 +962,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
 | `model/p2x/rfnbo.py`, `model/plants/cofiring.py`, `model/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
 | `modules/fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
-| `modules/emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/derived.py` and `run_statistics` call these |
+| `modules/emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/assets/details.py`, `results/analysis/analysis.py` and `run_statistics` call these |
 | `studies/market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
 | `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
 | `studies/adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
@@ -1336,7 +1336,7 @@ Stochastic cannot be combined with rolling horizon or SCLOPF.
 the run is refused with HTTP 400. The GUI has no control for it. Use the API or the MCP
 `submit_solve` options.
 
-**Scenario-invariant attributes.** `is_scenario_invariant(attribute)` in `stochastic.py`
+**Scenario-invariant attributes.** `is_scenario_invariant(attribute)` in `backend/app/modules/stochastic/scenarios.py`
 checks PyPSA's own `RE_INVARIANT_ATTRS`. An override on one of these attributes (for example
 `p_nom_set` or `carrier`) is refused with HTTP 400 naming the scenario and the attribute.
 PyPSA would raise a `ConsistencyError` at solve time, so the check runs first.
@@ -2243,7 +2243,7 @@ network). The live OPSD check is marked `integration`: `RAGNAROK_INTEGRATION=1 p
 
 A statistical pre-screen of solar and wind sites, and of the regions they sit in, on uploaded historical
 series, before the expansion-based siting (`POST /api/siting/scan`, the Siting tab). A tab module of its own
-(frontend `src/modules/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
+(frontend `src/features/risk/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
 `correlation.py` the statistics, `promote.py` the generator fragment; alignment reuses
 `risk/siting/core.py::align_cf_to_targets`), router `backend/app/risk/screening/routes.py`, MCP tools
 `backend/mcp/tools/risk/screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).

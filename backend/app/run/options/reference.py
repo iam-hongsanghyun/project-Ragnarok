@@ -2,7 +2,7 @@
 
 ``POST /api/queue`` / ``/api/validate`` take ``{sessionId, scenario,
 options}``. The browser fills them from a scenario preset
-(``frontend/.../features/scenario/buildRunPayload.ts``); this module documents each
+(``frontend/.../features/run/scenarios/logic/buildRunPayload.ts``); this module documents each
 key and nested field once - type, default, unit, allowed values, meaning, and the
 backend reader that consumes it - and the MCP ``describe_run_options`` tool serves it.
 

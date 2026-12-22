@@ -26,7 +26,7 @@
  * "Add to workbook" in the Data view.
  *
  * The authoritative implementation is the backend's
- * (`POST /api/session/merge-fragment`, `backend/app/fragment_merge.py`), shared
+ * (`POST /api/session/merge-fragment`, `backend/app/model/workbook/fragment_merge.py`), shared
  * with the MCP server: the UI calls `mergeWorkbookFragmentRemote`. The local
  * `mergeWorkbookFragment` below is only the fallback for an unreachable backend.
  */

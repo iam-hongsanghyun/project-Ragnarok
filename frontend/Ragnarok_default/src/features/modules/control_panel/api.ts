@@ -1,5 +1,5 @@
 /**
- * Control-panel module (backend/app/routers/control_panel.py): switch rules that turn PyPSA attributes off for a
+ * Control-panel module (backend/app/modules/control_panel/routes.py): switch rules that turn PyPSA attributes off for a
  * filtered set of components while the workbook keeps its values.
  *
  * The rules are a project setting: the tab keeps them in `localStorage` under `CONTROL_PANEL_KEY`, which travels with

@@ -2,7 +2,7 @@
  * Client for bundled starter projects ("Start with Examples" on the welcome
  * screen). Each example is a SQLite `project.db` the backend copies into the
  * active session; loading one is therefore just a POST + a session rehydrate —
- * no client-side workbook parsing. See backend `app/routers/examples.py`.
+ * no client-side workbook parsing. See backend `app/model/project_file/routes_examples.py`.
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';

@@ -51,14 +51,14 @@ an architecture overview (see `architecture.md`).
 6. [Shared — Types](#6-shared--types)
 7. [Shared — Utilities](#7-shared--utilities)
    - 7.1 [workbook.ts](#71-workbookts)
-   - 7.2 [exportResults.ts](#72-exportresultsts)
+   - 7.2 [Result export](#72-result-export)
    - 7.3 [csvFolder.ts](#73-csvfolderts)
    - 7.4 [helpers.ts](#74-helpersts)
    - 7.5 [analytics.ts](#75-analyticsts)
    - 7.6 [resultsDerived.ts](#76-resultsderivedts)
    - 7.7 [Per-asset details](#77-per-asset-details)
-   - 7.8 [constraintDsl.ts](#78-constraintdslts)
-   - 7.9 [customDsl.ts](#79-customdslts)
+   - 7.8 [Constraint DSL (dsl.ts)](#78-constraint-dsl-dslts)
+   - 7.9 [Custom DSL text (custom.ts)](#79-custom-dsl-text-customts)
    - 7.10 [usePersistedState.ts](#710-usepersistedstatets)
    - 7.11 [pathway.ts](#711-pathwayts)
    - 7.12 [rolling.ts](#712-rollingts)
@@ -1272,7 +1272,7 @@ on a single-period run.
 
 ## 6. Shared — Types
 
-**File:** `shared/types/index.ts`
+**File:** `lib/types/index.ts`
 
 Key types and their meanings:
 
@@ -1371,39 +1371,10 @@ values in `part` order.
 `temporalHeader(rows) -> string[]` — returns `['period'?, 'snapshot', ...rest]`;
 used by `temporalSheetToWorksheet` to fix column order before SheetJS export.
 
-### 7.2 exportResults.ts
+### 7.2 Result export
 
-Builds the standalone result workbook exported via the Export Result button.
-All column widths are auto-fitted (capped at 40 characters).
-
-#### `buildFullResultsWorkbook(model, results) -> XLSX.WorkBook`
-
-Starts from `buildWorkbook(model)` then appends `OUT_*` sheets:
-
-| Sheet | Content |
-|---|---|
-| `OUT_Summary` | KPI summary rows |
-| `OUT_Dispatch` | Carrier dispatch time series (pivoted) |
-| `OUT_GenDispatch` | Generator-level dispatch (pivoted) |
-| `OUT_SysPrice` | System marginal price per snapshot |
-| `OUT_Emissions` | System emissions per snapshot |
-| `OUT_Storage` | Aggregate storage charge / discharge / state |
-| `OUT_CarrierMix` | Total energy by carrier |
-| `OUT_CostBreakdown` | Fuel, carbon, load-shedding, CAPEX costs |
-| `OUT_NodalBalance` | Mean load and generation per bus |
-| `OUT_LineLoading` | Peak loading % per branch |
-| `OUT_GenDetail` | Per-generator hourly output |
-| `OUT_StorageDetail` | Per-storage-unit hourly state |
-| `OUT_BranchFlow` | Per-branch p0/p1 per snapshot |
-| `OUT_MeritOrder` | Generator merit order (if present) |
-| `OUT_Expansion` | Capacity expansion results (if present) |
-| `OUT_EmissionsByGen` | Emissions breakdown by generator |
-| `OUT_EmissionsByCarrier` | Emissions breakdown by carrier |
-| `OUT_CO2Shadow` | CO2 shadow price (if present) |
-
-#### `fullResultsArrayBuffer(model, results) -> ArrayBuffer`
-
-Calls `buildFullResultsWorkbook` and serialises to bytes for `saveFileWithPicker`.
+The backend writes the result workbook of a stored run (`backend/app/run/store/export_jobs.py`); the screen only starts
+the job and saves the file (`features/run/store/useStoredRuns.ts`).
 
 ### 7.3 csvFolder.ts
 
@@ -1484,7 +1455,9 @@ needs (`onNeedAssets`); `useShownRun` loads them with `fetchRunAssetKind` for th
 and `emptyAssetDetails()` (`features/results/logic/analytics.ts`) is the value until they arrive. Per-asset
 charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
-### 7.8 constraintDsl.ts
+### 7.8 Constraint DSL (dsl.ts)
+
+**File:** `features/modules/constraints/logic/dsl.ts`
 
 Parses the human-friendly Advanced Constraints code box into structured
 `ConstraintSpec` objects (the wire format sent to the backend). Mirrors the
@@ -1510,7 +1483,9 @@ selector := VALUE ("&" VALUE)*                  # carrier ∈ {values}
 `carrier` for the legacy single-carrier form, `column` + `values` for column
 selectors (`column` omitted with `values` set means the carrier column).
 
-### 7.9 customDsl.ts
+### 7.9 Custom DSL text (custom.ts)
+
+**File:** `features/modules/constraints/logic/custom.ts`
 
 Persistence for the free-text Advanced Constraints DSL. Stored as a single-row
 sheet `RAGNAROK_CustomDSL` holding the raw multiline text.

@@ -3,7 +3,7 @@ backend and may import the bundled PyPSA source directly.
 
 Two plugin kinds exist in Ragnarok:
 
-* **frontend plugin** — browser-evaluated JavaScript (``features/plugins`` on the
+* **frontend plugin** — browser-evaluated JavaScript (``features/core/extensions`` on the
   client). It may call its *own* local build server (registered in
   ``plugins.env``); it never talks to the Ragnarok backend.
 * **backend plugin** — this module. A pure-Python plugin discovered from a

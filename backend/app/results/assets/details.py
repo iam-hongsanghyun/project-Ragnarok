@@ -2,8 +2,8 @@
 
 Pure functions (no I/O) so the UI and MCP read the same numbers:
 
-* :func:`derive_asset_details` — ``lib/results/assetDetails.ts`` (per-asset
-  generator / bus / storage / store / branch / process / shunt detail series).
+* :func:`derive_asset_details` — the per-asset detail records
+  (generator / bus / storage / store / branch / process / shunt detail series).
 
 The KPI strip, the run comparison and the card analyses read their rows and numbers with the helpers here
 (``results/kpis``, ``results/comparison``, ``results/analysis``).
@@ -128,7 +128,7 @@ def _index_by_name(rows: list[Row] | None) -> dict[str, Row]:
     return out
 
 
-# ── snapshot axis + input-profile lookup (assetDetails.ts) ───────────────────
+# ── snapshot axis + input-profile lookup ───────────────────
 
 
 def _iso_to_label(iso: str) -> str:

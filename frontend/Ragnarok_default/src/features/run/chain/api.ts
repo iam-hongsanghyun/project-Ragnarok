@@ -1,5 +1,5 @@
 /**
- * Chain module (backend/app/routers/chain.py): the plans a rolling run follows (workbook sheet `RAGNAROK_ChainPaths`) and
+ * Chain module (backend/app/run/chain/routes.py): the plans a rolling run follows (workbook sheet `RAGNAROK_ChainPaths`) and
  * the module's settings.
  *
  * The settings are a project setting: the tab keeps the stated ones in `localStorage` under `CHAIN_SETTINGS_KEY`, which
@@ -8,10 +8,10 @@
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
-/** The app-state key the settings live under (mirrors `backend/app/chain/settings.STATE_KEY`). */
+/** The app-state key the settings live under (mirrors `backend/app/run/chain/settings.STATE_KEY`). */
 export const CHAIN_SETTINGS_KEY = 'ragnarok:chain:settings';
 
-/** The app-state key of the chain definition (mirrors `backend/app/chain/definition.STATE_KEY`). */
+/** The app-state key of the chain definition (mirrors `backend/app/run/chain/definition.STATE_KEY`). */
 export const CHAIN_DEFINITION_KEY = 'ragnarok:chain:definition';
 
 export type PathKind = 'yearly_limits' | 'storage_level';

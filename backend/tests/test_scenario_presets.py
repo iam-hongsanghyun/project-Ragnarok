@@ -1,7 +1,7 @@
 """WA6: scenario presets, the carbon library and the DSL sheet resolved on the backend.
 
 ``fixtures/scenario_parity.json`` is the golden file shared with the browser's
-``features/scenario/backendParity.test.ts``: this test proves the Python port equals it, the
+``features/run/scenarios/logic/backendParity.test.ts``: this test proves the Python port equals it, the
 jest test proves the TypeScript equals it, so the two cannot drift apart silently.
 """
 from __future__ import annotations

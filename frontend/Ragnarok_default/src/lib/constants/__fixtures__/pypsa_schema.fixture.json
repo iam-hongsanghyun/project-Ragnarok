@@ -2,7 +2,7 @@
   "meta": {
     "source": "installed pypsa package",
     "pypsa_version": "1.4.0",
-    "generator": "backend/app/pypsa_schema_builder.py",
+    "generator": "backend/pypsa/pypsa_schema_builder.py",
     "note": "Built at backend startup from <site-packages>/pypsa/data/component_attrs/*.csv. Always in sync with the installed PyPSA version.",
     "non_component_sheets": [
       "network",

@@ -1,5 +1,5 @@
 /**
- * Time-units module client (backend/app/routers/operations_modules.py, backend/pypsa/network/time_units.py).
+ * Time-units module client (backend/app/model/temporal/routes.py, backend/pypsa/network/time_units.py).
  *
  * Ramps and unit-commitment times are stated in time units (per hour / per minute, hours / minutes) in the
  * `RAGNAROK_TimeUnits` sheet; the server converts them to PyPSA's per-snapshot values at solve time. The browser edits

@@ -110,7 +110,7 @@ _log = logging.getLogger("pypsa.solver")
 # Carrier-name substrings treated as variable (non-dispatchable) renewables —
 # not subject to forced outage (their unavailability is intermittency, not
 # FOR) unless includeRenewableEnsemble explicitly perturbs them separately.
-# Mirrors network/reserves.py's _VARIABLE_RENEWABLE_MARKERS.
+# Mirrors modules/reserves/reserves.py's _VARIABLE_RENEWABLE_MARKERS.
 _VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
 
 _EPS = 1e-9

@@ -1,4 +1,4 @@
-/** Importer registry, upstream health and the import provenance log (`backend/app/routers/importers.py`). */
+/** Importer registry, upstream health and the import provenance log (`backend/app/model/importers/routes.py`). */
 import { API_BASE } from 'lib/constants';
 
 export interface RegistryEntry {

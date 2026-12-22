@@ -1,5 +1,5 @@
 """Parity tests for backend/app/model/forge/helpers.py against the fixtures of the TS
-suites (lib/forge/forge.test.ts, lib/forge/adjust.test.ts, lib/build/conversions.test.ts),
+suites (forge.test.ts and adjust.test.ts in features/model/forge/logic, and the former conversions suite),
 plus the /api/forge/*, /api/build/* and /api/session/merge-fragment endpoints."""
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def test_snap_branch_endpoints() -> None:
     assert r["assigned"] == 2 and sorted(r["anchors"]) == ["bus0", "bus1"]
 
 
-# ── conversions (conversions.test.ts) ────────────────────────────────────────
+# ── conversions (first in the screen) ────────────────────────────────────────
 
 
 def _base() -> dict:

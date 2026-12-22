@@ -1,6 +1,6 @@
 /**
  * Settings → Limits: how much work one request or study may do. Every limit starts blank, which means no limit; only a
- * number the user enters applies. The keys match the server's (`backend/app/limits.py`), which applies them.
+ * number the user enters applies. The keys match the server's (`backend/app/core/settings/limits.py`), which applies them.
  */
 import { SETTINGS_CONFIG } from 'lib/constants';
 
