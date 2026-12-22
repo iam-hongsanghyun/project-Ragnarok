@@ -1,7 +1,7 @@
 /**
  * Sampled snapshot blocks ("test run") config — persistence + preview math.
  *
- * Mirrors features/studies/results/logic/rolling.ts: a single config row in the
+ * Mirrors features/run/options/logic/rolling.ts: a single config row in the
  * RAGNAROK_Sampling workbook sheet, normalize/clone helpers, and a pure
  * preview that applies the SAME clamp/truncate rules as the backend index
  * builder (backend/pypsa/sampling.py sample_block_indices) so the UI summary

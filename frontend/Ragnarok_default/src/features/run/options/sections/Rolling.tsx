@@ -3,8 +3,8 @@
  */
 import React, { useState, useEffect } from 'react';
 import { PathwayConfig, RollingHorizonConfig, WorkbookModel } from 'lib/types';
-import { hoursToSnapshots, normalizeRollingConfig, rollingHours } from 'features/studies/results/logic/rolling';
-import { medianWeightingHours } from 'features/studies/results/logic/resolution';
+import { hoursToSnapshots, normalizeRollingConfig, rollingHours } from 'features/run/options/logic/rolling';
+import { medianWeightingHours } from 'features/run/options/logic/resolution';
 import { formatTimestamp } from 'lib/utils/helpers';
 
 const MIN_CHUNKS = 2;

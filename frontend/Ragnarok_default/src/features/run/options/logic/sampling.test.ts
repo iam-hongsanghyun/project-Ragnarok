@@ -107,7 +107,7 @@ describe('normalize + model sheet round-trip', () => {
 });
 
 describe('effectiveSpanMs (chart x-label granularity for sparse blocks)', () => {
-  const { effectiveSpanMs } = require('./analytics');
+  const { effectiveSpanMs } = require('features/studies/results/logic/analytics');
   const HOUR = 3_600_000;
 
   function hourly(start: Date, n: number): Array<{ timestamp: string }> {

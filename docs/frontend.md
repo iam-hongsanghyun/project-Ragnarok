@@ -96,7 +96,7 @@ frontend/Ragnarok_default/src/
                              master, model_check, temporal, piecewise.
   features/modules/          carbon_pricing, annual_budgets, fuel_costs, emissions, constraints, reserves,
                              demand_response, ev_fleet, stochastic, control_panel.
-  features/run/              queue, options, scenarios, chain, store.
+  features/run/              queue, options (also pathway, rolling, sampling, resolution, window), scenarios, chain, store.
   features/studies/          results, reporting, adequacy, market_studies, company, procurement.
   features/risk/             physical_risk, siting, screening.
   lib/                       Pure code used by many features.

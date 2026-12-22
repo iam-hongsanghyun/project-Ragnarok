@@ -70,9 +70,9 @@ import { filenameForScenario, scenarioFilename } from 'lib/utils/scenarioFilenam
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { RagnarokLogo } from 'shared/components/RagnarokLogo';
 import { emptyAssetDetails, normalizeSeriesPoint, statisticsForPeriod } from 'features/studies/results/logic/analytics';
-import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/studies/results/logic/pathway';
-import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/studies/results/logic/rolling';
-import { defaultSamplingConfig, normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'features/studies/results/logic/sampling';
+import { defaultPathwayConfig, getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/run/options/logic/pathway';
+import { defaultRollingConfig, normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/run/options/logic/rolling';
+import { defaultSamplingConfig, normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'features/run/options/logic/sampling';
 import {
   generatorCarriers,
   readCustomDslFromModel,
@@ -87,7 +87,7 @@ import { readCarbonLibraryFromModel, writeCarbonLibraryToModel, sameCarbonLibrar
 import { nameFromControls, saveSessionControls, loadSessionControls, clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
 import { postSeasonalRating } from 'features/model/forge/api/seasonalRating';
 import { postTemporalCluster, type TemporalOptions, type TemporalResult } from 'features/model/forge/api/temporal';
-import { resampleOffset, strideNotice, workbookResolution } from 'features/studies/results/logic/resolution';
+import { resampleOffset, strideNotice, workbookResolution } from 'features/run/options/logic/resolution';
 import { ADOPTION_SETTLE_MS, mayPushStaticResync, sessionHasModel } from 'features/core/session/api/sessionAdoption';
 import type { CostBasisMigration } from 'features/core/session/api/session';
 import { acknowledgeCostBasisMigration, clearSessionModel, putSessionModel, putStaticModel, getSessionFullModel, getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts, DEFAULT_SESSION_ID } from 'features/core/session/api/session';

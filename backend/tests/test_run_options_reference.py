@@ -138,9 +138,9 @@ def test_every_unread_or_removed_field_is_not_listed_as_sent() -> None:
 # ── defaults ─────────────────────────────────────────────────────────────────
 
 _TS_DEFAULTS = {
-    "pathwayConfig": ("features/studies/results/logic/pathway.ts", "defaultPathwayConfig"),
-    "rollingConfig": ("features/studies/results/logic/rolling.ts", "defaultRollingConfig"),
-    "samplingConfig": ("features/studies/results/logic/sampling.ts", "defaultSamplingConfig"),
+    "pathwayConfig": ("features/run/options/logic/pathway.ts", "defaultPathwayConfig"),
+    "rollingConfig": ("features/run/options/logic/rolling.ts", "defaultRollingConfig"),
+    "samplingConfig": ("features/run/options/logic/sampling.ts", "defaultSamplingConfig"),
     "stochasticConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultStochasticConfig"),
     "securityConstrainedConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultSclopfConfig"),
     "reserveConfig": ("features/run/scenarios/logic/scenarios.ts", "defaultReserveConfig"),

@@ -8,15 +8,15 @@ import React from 'react';
 import { PathwayConfig, SamplingConfig } from 'lib/types';
 import { DualRangeSlider } from 'shared/components/DualRangeSlider';
 import { NumberDraftInput } from 'shared/components/NumberDraftInput';
-import { computeSamplingPreview } from 'features/studies/results/logic/sampling';
-import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'features/studies/results/logic/resolution';
+import { computeSamplingPreview } from 'features/run/options/logic/sampling';
+import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'features/run/options/logic/resolution';
 import {
   endIndexForTime,
   isDatedAxis,
   snapshotInputValueAt,
   snapshotLabelAt,
   startIndexForTime,
-} from 'features/studies/results/logic/snapshotWindow';
+} from 'features/run/options/logic/snapshotWindow';
 
 export interface WindowSectionProps {
   pathwayConfig: PathwayConfig;
