@@ -216,7 +216,7 @@ function cloneSclopfConfig(config: SecurityConstrainedConfig): SecurityConstrain
 }
 
 function cloneReserveConfig(config: ReserveConfig): ReserveConfig {
-  return { ...config };
+  return { ...config, ...(config.products?.length ? { products: config.products.map((p) => ({ ...p })) } : {}) };
 }
 
 function cloneOutageMcConfig(config: OutageMcConfig): OutageMcConfig {

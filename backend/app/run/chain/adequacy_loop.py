@@ -191,11 +191,11 @@ class System:
     def _storage(self, generation: np.ndarray, fleet: StorageFleet) -> np.ndarray:
         """What storage adds, ``(N, T)`` (MW)."""
         held = None
-        if self.reserve is not None and self.share.storage:
+        if self.reserve is not None and self.share.storage is not None:
             units = self.network.storage_units
             # Storage units come first in a fleet, so a store of the same name is not taken for one.
             holds = np.array([name in units.index and bool(units.at[name, "active"]) and fleet.names.index(name) == i for i, name in enumerate(fleet.names)], dtype=bool)
-            held = StorageReserve(self.reserve, holds, self.share.hours) if holds.any() else None
+            held = StorageReserve(np.where(self.load > 0, self.share.storage, 0.0), holds, self.share.hours) if holds.any() else None
         return storage_dispatch(generation, self.load, self.hours, fleet, held)
 
     def _lole(self, available: np.ndarray) -> float:

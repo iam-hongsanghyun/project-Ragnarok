@@ -36,8 +36,14 @@ def of_result(result: dict[str, Any]) -> dict[str, Any]:
         "shedMwh": supply["shed"] if supply["shed"] > NOISE * supply["all"] else 0.0,
         "emissionsTco2": (result.get("emissionsBreakdown") or {}).get("totalTco2"),
         "averagePrice": (result.get("runMeta") or {}).get("averageSystemPrice"),
-        "reserveShortMwh": (result.get("reserve") or {}).get("shortfallMwh"),
+        "reserveShortMwh": _reserve_short(result.get("reserve") or {}),
     }
+
+
+def _reserve_short(reserve: dict[str, Any]) -> float | None:
+    """Missing reserve (MWh) of all products; ``None`` when none of them could be missing."""
+    missing = [b["shortfallMwh"] for b in (reserve, *(reserve.get("products") or [])) if b.get("shortfallMwh") is not None]
+    return sum(missing) if missing else None
 
 
 def failed_window(result: dict[str, Any]) -> tuple[int, int] | None:

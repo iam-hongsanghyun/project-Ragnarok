@@ -340,7 +340,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "adequacy", "title": "Loss of load (LOLE / EENS) readout", "optionKey": "adequacyReadout", "resultKeys": ("adequacy",), "hook": "adequacy",
      "enable": "On by default on every solve; options.adequacyReadout=false switches it off."},
     {"id": "reserves", "title": "Operating-reserve co-optimisation and reserve price", "optionKey": "reserveConfig", "resultKeys": ("reserve",), "hook": "reserves",
-     "enable": "options.reserveConfig={enabled: true, requirementType, fraction, providers, shortfallPrice}. With shortfallPrice the result states the reserve that was missing (shortfallMwSeries, shortfallMwh, shortfallHours, shortfallCost). Reserve per unit and hour: get_run_series sheets generators-r and storage_units-r (MW; a unit without a column held none)."},
+     "enable": "options.reserveConfig={enabled: true, requirementType, fraction, providers, shortfallPrice, products}. With shortfallPrice the result states the reserve that was missing (shortfallMwSeries, shortfallMwh, shortfallHours, shortfallCost). Reserve per unit and hour: get_run_series sheets generators-r and storage_units-r (MW; a unit without a column held none). More products, up and down: reserveConfig.products; their results are in products, their hourly reserve in generators-r2, generators-r3, ... (products[].series)."},
     {"id": "outage-mc", "title": "Forced-outage Monte Carlo (LOLE / EUE distribution)", "optionKey": "outageMcConfig", "resultKeys": ("outageMc",), "hook": "outage-mc",
      "enable": "options.outageMcConfig={enabled: true, nMembers, seed, forcedOutageRate, mttrHours}."},
     {"id": "elcc", "title": "Effective load-carrying capability (capacity credit)", "optionKey": "elccConfig", "resultKeys": ("elcc",), "hook": "elcc",
@@ -563,6 +563,9 @@ _ANALYTICS_REFERENCE: list[dict[str, Any]] = [
             "includeStorageUnits, reserveDurationHours": "storage units hold reserve too; hours they must sustain it",
             "shortfallPrice": "penalty for missing reserve, currency per MW and hour; null = the requirement must hold",
             "reserveCost": "currency per MW and hour of reserve held, added to the objective (usually 0)",
+            "windError, solarError": "shares of the available wind and solar output added to the requirement",
+            "responseMinutes": "a generator holds at most what it ramps in this time; null = no such limit",
+            "products": "further products held at the same time: [{name, direction: up | down, requirementType, requirementMw, ...the fields above}]; the result has them under reserve.products",
         },
     },
     {

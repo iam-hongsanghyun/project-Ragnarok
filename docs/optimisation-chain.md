@@ -454,6 +454,10 @@ Without one the requirement must hold: when the providers that are left cannot h
 message says that the reserve may be the cause. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve). The reserve of every unit is stored by the hour
 (`generators-r`, `storage_units-r`).
 
+With several products (`reserveConfig.products`, up or down), LT, MT and ST hold all of them, and a unit does not use the same headroom, ramp or stored energy twice.
+The chain results add the missing reserve over the products. PASA adds the requirements of the upward ones. Equations:
+[ALGORITHM.md](./ALGORITHM.md#several-reserve-products).
+
 ---
 
 ## 2. Feedback and stopping

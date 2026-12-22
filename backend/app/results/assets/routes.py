@@ -99,12 +99,12 @@ def get_run_metrics(
     meta = result.get("runMeta") or {}
     outputs = result.get("outputs") or {}
     series = rd.filter_series_by_period(
-        {k: v for k, v in (outputs.get("series") or {}).items() if k in metric_options.FOCUS_SHEETS[focus]}, period,
+        {k: v for k, v in (outputs.get("series") or {}).items() if metric_options.reads(focus, k)}, period,
     )
     if end is not None:
         series = {k: v[:end] for k, v in series.items()}
     stats = stored_run.run_stats(name, period)
-    sliced = {**outputs, "series": series}
+    sliced = {**outputs, "series": series, "reserveProducts": {p["series"]: p["name"] for p in (result.get("reserve") or {}).get("products") or []}}
     wanted: set[str] | None = set(asset_keys) if asset_keys else None
 
     def derive(kind: str, names: set[str] | None) -> dict[str, Any]:

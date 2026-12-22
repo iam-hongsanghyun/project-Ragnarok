@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { ReserveConfig, StochasticConfig } from 'lib/types';
+import { OptionalNumber, ReserveProducts } from './Products';
 
 export interface ReserveSectionProps {
   reserveConfig: ReserveConfig;
@@ -282,6 +283,12 @@ export function ReserveSection(props: ReserveSectionProps) {
             />
             <p className="sg-setting-hint">Advanced: added to the objective per MW of reserve held for one hour. Usually 0.</p>
           </div>
+          <OptionalNumber label="Wind forecast error (%)" percent value={cfg.windError} hint="Share of the available wind output, added to the requirement. Blank = none."
+            onChange={(windError) => set({ windError })} />
+          <OptionalNumber label="Solar forecast error (%)" percent value={cfg.solarError} onChange={(solarError) => set({ solarError })} />
+          <OptionalNumber label="Response time (min)" value={cfg.responseMinutes} placeholder="no ramp limit"
+            hint="A generator holds at most what it ramps in this time. Blank = no ramp limit on the reserve." onChange={(responseMinutes) => set({ responseMinutes })} />
+          <ReserveProducts config={cfg} onChange={set} />
         </>
       )}
     </section>

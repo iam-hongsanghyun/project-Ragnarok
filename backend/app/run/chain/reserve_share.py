@@ -10,6 +10,10 @@ Algorithm:
     :math:`G_{n,t}`: power available in outage sample ``n`` without storage (MW), :math:`S_{n,t}`: what storage gives or holds (MW), :math:`R_t`: the
     requirement (MW), :math:`L_t`: load (MW), :math:`A_{n,t}`: what is left for load (MW), :math:`NL_t`: load less wind and solar (MW).
 
+**Products** (``reserveConfig.products``). :math:`R_t` is the sum of the requirements of all upward products, as they hold different MW of the units.
+Downward products leave capacity free for load and count nothing. Storage holds only what the products that allow it ask for, for the longest of
+their durations.
+
 **The largest unit** is the largest rating (``p_nom``) among the units that may hold reserve and exist, whether they run, are in maintenance or
 have failed. The requirement is set beforehand and does not fall because a unit is out. LT, MT and ST do the same.
 
@@ -25,6 +29,7 @@ import numpy as np
 from fastapi import HTTPException
 
 from backend.app.modules.reserves.reserves import requirement_of_network, validate_reserve_config
+from backend.app.modules.reserves import products
 from backend.pypsa.chain.paths import Settings
 
 
@@ -34,14 +39,14 @@ class Share:
 
     Attributes:
         mw: ``(T,)`` MW by snapshot; ``None`` when nothing is counted.
-        storage: storage units may hold it.
+        storage: ``(T,)`` the part of ``mw`` that storage units may hold (MW); ``None``: they hold none.
         hours: how long it must last (h).
         note: why it is or is not counted.
     """
 
     mw: np.ndarray | None
     note: str
-    storage: bool = False
+    storage: np.ndarray | None = None
     hours: float = 1.0
 
     def about(self) -> dict[str, Any]:
@@ -58,11 +63,14 @@ def of(n: Any, model: dict[str, Any], options: dict[str, Any] | None, settings: 
         return Share(None, "PASA counted no operating reserve: the run settings hold none (reserveConfig is off).")
     try:
         validate_reserve_config(cfg)
-        mw = requirement_of_network(n, cfg, n.snapshots, model).to_numpy(dtype=float)
+        upward = [p for p in products.of(cfg) if p.up]
+        each = [requirement_of_network(n, p.cfg, n.snapshots, model).to_numpy(dtype=float) for p in upward]
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"PASA cannot count the operating reserve: {exc}") from None
+    mw = sum(each[1:], each[0])
     if not (mw > 0).any():
         return Share(None, "PASA counted no operating reserve: the requirement is 0 MW.")
-    hours = cfg.get("reserveDurationHours")
-    return Share(mw, f"PASA kept the operating reserve free, up to {mw.max():,.6g} MW.", bool(cfg.get("includeStorageUnits")),
-                 1.0 if hours in (None, "") else float(hours))
+    stored = [(p, r) for p, r in zip(upward, each) if p.cfg.get("includeStorageUnits")]
+    several = f" ({len(upward)} upward products)" if len(upward) > 1 else ""
+    return Share(mw, f"PASA kept the operating reserve free, up to {mw.max():,.6g} MW{several}.",
+                 sum((r for _, r in stored[1:]), stored[0][1]) if stored else None, max((p.hours for p, _ in stored), default=1.0))

@@ -46,3 +46,28 @@ describe('the reserve settings', () => {
     expect(show({}, { ...off, enabled: true })).toContain('Disable stochastic mode');
   });
 });
+
+describe('more products', () => {
+  it('are shown one after the other, with their direction and response time', () => {
+    const html = card({ name: 'Spinning', direction: 'up', responseMinutes: 10, series: 'r',
+      products: [result({ name: 'Turn down', direction: 'down', responseMinutes: null, series: 'r2', requirementMwSeries: point(40) })] });
+    expect(html).toContain('Spinning (up, within 10 min)');
+    expect(html).toContain('Turn down (down)');
+    expect(card({})).not.toContain('<h4>');
+  });
+
+  it('can be set, and a down product offers no largest unit', () => {
+    const off = { enabled: false, scenarios: [] } as unknown as StochasticConfig;
+    const config: ReserveConfig = { enabled: true, requirementType: 'fixed', requirementMw: 50, fraction: 0.1, providers: 'all', reserveCost: 0 };
+    const show = (patch: Partial<ReserveConfig>) => renderToStaticMarkup(
+      <ReserveSection reserveConfig={{ ...config, ...patch }} onReserveConfigChange={() => undefined} stochasticConfig={off} />,
+    );
+    expect(show({})).toContain('Add product');
+    const down = show({ products: [{ name: 'Turn down', direction: 'down', requirementMw: 40, windError: 0.07 }] });
+    expect(down).toContain('value="40"');
+    expect(down).toContain('value="7"');
+    expect(down).not.toContain('value="largestUnit"');
+    expect(show({ products: [{ name: 'Fast', direction: 'up' }] })).toContain('value="largestUnit"');
+    expect(show({ products: [{ name: 'Fast', direction: 'up', spinning: true }] })).toContain('Minimum stable load (%)');
+  });
+});

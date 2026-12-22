@@ -32,7 +32,7 @@ import pandas as pd
 import pypsa
 
 from ..pypsa_schema import (
-    MODULE_SERIES,
+    is_module_series,
     component_schema,
     load_pypsa_schema,
     non_component_sheets,
@@ -221,7 +221,7 @@ def build_full_outputs(network: pypsa.Network) -> dict[str, Any]:
                 str(k) for k in t_frame.keys()
                 if _RE_EXTRA_PORT_FLOW.match(str(k)) and str(k) not in series_attrs
             )
-        added = MODULE_SERIES.get(list_name, ())
+        added = sorted(str(k) for k in t_frame if is_module_series(list_name, str(k)))
         for attr in (*series_attrs, *added):
             df = getattr(t_frame, attr, None)
             if df is None or not isinstance(df, pd.DataFrame) or df.empty:
