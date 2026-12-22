@@ -127,20 +127,20 @@ import { ControlPanelView } from 'features/modules/control_panel/ControlPanelVie
 import { ChainView } from 'features/run/chain/ChainView';
 import { CompositeEditModal } from 'features/model/plants/CompositeEditModal';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
-import { TrainingView } from 'features/core/training/TrainingView';
-import { SpotlightOverlay } from 'features/core/training/SpotlightOverlay';
-import { TourHost } from 'features/core/training/tour/TourHost';
-import { hasNetwork } from 'features/core/training/tour/engine';
-import { TourButton } from 'features/core/training/tour/TourButton';
-import type { Spotlight, TutorialProgress } from 'features/core/training/logic/types';
-import { findTutorial, positionInModule, resumeTarget } from 'features/core/training/logic/catalog';
+import { TrainingView } from 'features/training/TrainingView';
+import { SpotlightOverlay } from 'features/training/SpotlightOverlay';
+import { TourHost } from 'features/training/tour/TourHost';
+import { hasNetwork } from 'features/training/tour/engine';
+import { TourButton } from 'features/training/tour/TourButton';
+import type { Spotlight, TutorialProgress } from 'features/training/logic/types';
+import { findTutorial, positionInModule, resumeTarget } from 'features/training/logic/catalog';
 import {
   clearGuideStop,
   emptyProgress,
   guideStopFor,
   resolveCurrentStepId,
   setGuideStop,
-} from 'features/core/training/logic/progress';
+} from 'features/training/logic/progress';
 import { AreaMenus, FileMenu, SingleViews } from 'shell/MenuBar';
 import { groupViews } from 'shell/tabs/areas';
 import { viewsOnOffer } from 'shell/tabs/viewsOnOffer';
@@ -4834,7 +4834,7 @@ function AppInner() {
         />
       )}
 
-      {/* Guided tour: offers itself on first run, driven by features/core/training/tour/steps.ts. */}
+      {/* Guided tour: offers itself on first run, driven by features/training/tour/steps.ts. */}
       <TourHost
         ctx={{
           tab, hasModel: hasNetwork(model), runDialogOpen,

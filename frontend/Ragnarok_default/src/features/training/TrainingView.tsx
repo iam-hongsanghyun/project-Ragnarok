@@ -8,19 +8,19 @@
  * The view is read-only with respect to the model. It tells the user what to
  * type, which file to import and when to run, and the only thing it does to the
  * app itself is switch the active view so they are looking at the right place.
- * See `features/core/training/logic/catalog.ts` for the authoring rules that keep it that way.
+ * See `features/training/logic/catalog.ts` for the authoring rules that keep it that way.
  */
 import React, { useCallback } from 'react';
 import { WorkspaceTab } from 'lib/types';
-import { Spotlight, TutorialProgress } from 'features/core/training/logic/types';
+import { Spotlight, TutorialProgress } from 'features/training/logic/types';
 import {
   TUTORIALS, findTutorial, moduleEntryStepId, modulesWithSteps, sectionOfStep,
-} from 'features/core/training/logic/catalog';
+} from 'features/training/logic/catalog';
 import {
   emptyProgress,
   isStepComplete,
   resolveCurrentStepId,
-} from 'features/core/training/logic/progress';
+} from 'features/training/logic/progress';
 import { LeftRail, ViewPanel } from 'shared/components/primitives';
 import { ResizablePanels } from 'shell/ResizablePanels';
 import { TutorialCatalog } from './TutorialCatalog';

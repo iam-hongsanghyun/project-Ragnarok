@@ -62,13 +62,18 @@
                     "react-calendar",
                     "react-responsive-carousel",
                     "features/*/*/*",
+                    "features/training/*",
+                    "features/results/*",
+                    "!features/training/logic",
+                    "!features/results/logic",
+                    "!features/results/api",
                     "!features/*/*/logic",
                     "!features/*/*/api",
                     "shell/*",
                     "shared/components/*",
                     "shared/hooks/*"
                   ],
-                  "message": "src/lib/ and features/<group>/<feature>/logic/ are the pure-logic layer and must not import UI / React code. Move the type to lib/ or logic/ instead. (Type-only Leaflet imports are allowed for geometry type names.)"
+                  "message": "src/lib/ and logic/ folders under features/ are the pure-logic layer and must not import UI / React code. Move the type to lib/ or logic/ instead. (Type-only Leaflet imports are allowed for geometry type names.)"
                 }
               ]
             }

@@ -16,7 +16,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Spotlight } from 'features/core/training/logic/types';
+import { Spotlight } from 'features/training/logic/types';
 import { findTarget, usePointAtView } from 'shell/pointedView';
 
 interface Props {

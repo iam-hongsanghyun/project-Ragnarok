@@ -23,7 +23,7 @@ import { controlPanelModule } from 'features/modules/control_panel/manifest';
 import { chainModule } from 'features/run/chain/manifest';
 import { postAnalysisModule } from 'features/core/settings/postAnalysisManifest';
 import { reportingModule } from 'features/studies/reporting/manifest';
-import { trainingModule } from 'features/core/training/manifest';
+import { trainingModule } from 'features/training/manifest';
 
 /** Every registered module, in menu order. */
 export const TAB_MODULES: readonly TabModuleDefinition[] = [

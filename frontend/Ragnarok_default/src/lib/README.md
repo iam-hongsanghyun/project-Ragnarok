@@ -58,6 +58,7 @@ Only pure code that several features use. Code of one feature goes to
 | dir | contents |
 |---|---|
 | `features/<group>/<feature>/` | screen, API client and logic of one feature; groups and names as in `docs/module-map.md` |
+| `features/training/`, `features/results/` | groups that are one feature: the course and tour, the results screen |
 | `shell/` | app frame: menus of the top bar, resizable panels, welcome screen, tab registry |
 | `shared/components/`, `shared/hooks/`, `shared/map/` | UI parts used by many features |
 | `App.tsx`, `index.tsx`, `*.css` | entry + global styles |

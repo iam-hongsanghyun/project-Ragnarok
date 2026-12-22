@@ -344,11 +344,11 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `features/settings` | Settings hook | `F/core/settings` |
 | `features/siting` | Siting map | `F/risk/siting` |
 | `features/sld` | Single-line diagram | `F/model/workbook/sld` |
-| `features/tour` | Guided tour | `F/core/training/tour` |
-| `features/training` | Highlight overlay | `F/core/training` |
+| `features/tour` | Guided tour | `F/training/tour` |
+| `features/training` | Highlight overlay | `F/training` |
 | `features/validation` | Model check panels | `F/model/model_check`; `RelaxMaintenancePanel` to `F/model/temporal` |
 
-`F/core/training` exists only on the screen. Training has no backend code.
+`F/training` exists only on the screen. It is a group of its own: it teaches the app and is not part of its foundation. Training has no backend code.
 
 ### 2.6 Screen: `views`
 
@@ -367,7 +367,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `ScreeningView.tsx` | `F/risk/screening` |
 | `SettingsView.tsx`, `SettingsView.sections` | `F/core/settings`; sections split, see 2.9 |
 | `SitingView.tsx` | `F/risk/siting` |
-| `TrainingView.tsx`, `TrainingView.test.tsx`, `TrainingView.features` | `F/core/training` |
+| `TrainingView.tsx`, `TrainingView.test.tsx`, `TrainingView.features` | `F/training` |
 | `WelcomeView.tsx` | `shell/` |
 
 ### 2.7 Screen: `modules`
@@ -383,7 +383,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `physical-risk`, `screening`, `siting` | Tab entry only | `F/risk/physical_risk`, `F/risk/screening`, `F/risk/siting` |
 | `post-analysis` | Tab entry only: shows the analysis sections of Settings | `F/core/settings/postAnalysisManifest.tsx` |
 | `reporting` | Tab entry only | `F/studies/reporting` |
-| `training` | Tab entry only | `F/core/training` |
+| `training` | Tab entry only | `F/training` |
 
 ### 2.8 Screen: `lib`
 
@@ -409,7 +409,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `lib/screening` | `F/risk/screening/logic` |
 | `lib/settings` | `F/core/settings/logic` |
 | `lib/storage` | `F/core/session/logic` |
-| `lib/training` | `F/core/training/logic` |
+| `lib/training` | `F/training/logic` |
 
 Files of `lib/api` (a test file goes with its source). One file becomes `api.ts` in the feature folder; several go to `api/`:
 

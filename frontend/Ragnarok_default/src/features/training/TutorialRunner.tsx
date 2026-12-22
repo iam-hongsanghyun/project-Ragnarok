@@ -10,7 +10,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { WorkspaceTab } from 'lib/types';
-import { Spotlight, Tutorial, TutorialProgress, TutorialStep } from 'features/core/training/logic/types';
+import { Spotlight, Tutorial, TutorialProgress, TutorialStep } from 'features/training/logic/types';
 import {
   completeAndAdvance,
   isStepComplete,
@@ -23,7 +23,7 @@ import {
   startChoiceFor,
   stepIndex,
   toggleStep,
-} from 'features/core/training/logic/progress';
+} from 'features/training/logic/progress';
 import { ViewPaneHeader } from 'shared/components/primitives';
 import { ModelSummary, StartOptionsBanner } from './StartStateBanner';
 

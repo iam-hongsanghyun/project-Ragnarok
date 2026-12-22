@@ -90,7 +90,8 @@ frontend/Ragnarok_default/src/
     cards/                   Its cards in Analytics.
     api.ts or api/           HTTP client (a folder when there are several files).
     logic/                   Pure code: no React, no UI imports (lint rule in package.json).
-  features/core/             session, journal, events, settings, engines, server, extensions, training.
+  features/core/             session, journal, events, settings, engines, server, extensions.
+  features/training/         The course, the walkthroughs and the guided tour (one feature, no subgroup).
   features/model/            workbook (build, grid, sld), forge, plants, p2x, importers, pypsa_io, project_file,
                              master, model_check, temporal, piecewise.
   features/modules/          carbon_pricing, annual_budgets, fuel_costs, emissions, constraints, reserves,
