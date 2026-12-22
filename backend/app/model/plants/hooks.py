@@ -1,12 +1,14 @@
 """Plants module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`): co-firing blend-share limits, hot / warm / cold start costs, hydro cascades."""
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.pypsa.chain import paths
 
 MODULE = "plants"
 
@@ -84,13 +86,21 @@ def _report_start_costs(ctx: mh.RunContext) -> dict[str, Any]:
 mh.register("post_solve", "plants-start-costs", _report_start_costs, module=MODULE, order=61)
 
 
+#: Name under which a rolling run hands over the water in the rivers.
+_RIVERS = "hydro_rivers"
+
+
 def _cascade_plan(ctx: mh.RunContext) -> dict[str, Any] | None:
     from . import hydro_solve
 
     try:
-        return hydro_solve.resolve_plan(ctx.model or {})
+        plan = hydro_solve.resolve_plan(ctx.model or {})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    given = paths.handed_over(ctx.options, _RIVERS) or {}  # MT made again during a rolling run: what is in the rivers then
+    for reach in (plan or {}).get("reaches") or []:
+        reach["before"] = given.get(reach["link"], reach["before"])
+    return plan
 
 
 def _prepare_cascade(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
@@ -106,6 +116,9 @@ def _prepare_cascade(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
                                                     "Turn the test-run sampling off, or set the travel times to 0.")
     if "stochastic" in modes and (plan["ends"] or any(r["before"] for r in plan["reaches"])):
         raise HTTPException(status_code=400, detail="A hydro cascade with an end volume or a release before the start cannot be combined with stochastic scenarios.")
+
+    if plan["reaches"]:
+        ctx.state.setdefault(paths.STATE_HAND_OVER, {})[_RIVERS] = functools.partial(hydro_solve.last_releases, ctx.network, plan)
 
     def contribute(n: Any, snapshots: Any) -> None:
         try:

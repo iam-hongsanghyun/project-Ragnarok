@@ -8,6 +8,9 @@ the run's own copy of the model; the project's workbook is not touched:
 * unit commitment is left out (``off``) or solved as an LP (``relaxed``), so that every limit has a price;
 * rolling is switched off, and studies that only read a result are skipped.
 
+With the setting ``inflowScenarios``, an MT run also solves the inflow scenarios of the project, one after the other, and its plan is their mean
+(:mod:`backend.pypsa.chain.water_values`). ``chainStage.inflow`` lists them; the inflows are in the run's model (:mod:`.inflow_scenarios`).
+
 With ``state`` in ``chainStage`` the run covers the rest of a rolling run, from the state it has reached (:mod:`.mt_update`).
 
 LT leaves every capacity free that the model leaves free (:mod:`.adequacy_loop` may ask for firm capacity, ``firm``), and ignores maintenance that has no dates yet; :mod:`.capacities` keeps what it
@@ -31,22 +34,25 @@ from backend.app.modules.constraints import (
     period_budgets,
 )
 from backend.app.core.session.timeseries import MODULE_SERIES_SHEETS
+from backend.app.run.progress import solve_progress
 from backend.pypsa import network_ops
-from backend.pypsa.chain import handoff, periods
-from backend.pypsa.chain.paths import SHEET, STATE_PLAN_MAKERS
+from backend.pypsa.chain import handoff, periods, water_values
+from backend.pypsa.chain.paths import SHEET, STATE_PLAN_MAKERS, storage_unit
 from backend.pypsa.network import time_units
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.pypsa_schema import component_sheets, input_static_attributes
 from backend.pypsa.rolling import WINDOW_SNAPSHOTS, _energy_stores
 from backend.pypsa.utils.shedding import shedding_names
 
-from . import capacities, maintenance, pathway
+from . import capacities, figures, inflow_scenarios, maintenance, pathway
 from . import settings as chain_settings
 from .capacities import is_on
 
 OPTION_KEY = "chainStage"
 PAYLOAD_KEY = "chainPlan"
 KIND = "dispatch"
+#: ``RunContext.state`` key: what solves another run from inside this one.
+_SOLVE = "chain_mt_solve_other"
 INVEST = "invest"
 _EPS = 1e-9
 
@@ -221,7 +227,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     lt = raw["kind"] == INVEST
     if raw.get("stepHours"):  # already prepared: a stored run submitted again
         return data
-    model = {k: v for k, v in (data.get("model") or {}).items() if k != SHEET}
+    whole = data.get("model") or {}
+    model = {k: v for k, v in whole.items() if k not in (SHEET, inflow_scenarios.SHEET, inflow_scenarios.SERIES)}
     labels = [str(r.get("snapshot")) for r in model.get("snapshots") or []]
     try:
         times = pd.DatetimeIndex(parse_snapshot_labels(labels))
@@ -271,6 +278,11 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
                                              options={"pathwayConfig": options["pathwayConfig"]} if years else None)["model"]
         model = _own_columns(_block_means(model, run, fine), fine)
         step = step_hours
+    inflow = None
+    if not lt and s.inflow_scenarios == "on":
+        seen_to = (raw.get("state") or {}).get("seenTo")
+        inflow, frames = inflow_scenarios.resolve(whole, run, _instants(model["snapshots"]), None if seen_to is None else pd.Timestamp(seen_to))
+        model = {**model, inflow_scenarios.SERIES: inflow_scenarios.to_rows(frames, [str(r["snapshot"]) for r in model["snapshots"]])}
     skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
     for key in (*skipped, "rollingConfig", "dayAheadConfig", "twoStage"):
         options[key] = {**(options.get(key) or {}), "enabled": False}
@@ -280,6 +292,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         OPTION_KEY: {
             "kind": raw["kind"], "stepHours": step, "commitment": commitment, "minStorageHours": s.min_storage_hours, "windowHours": window,
             "runStart": run[0].isoformat(), "runEnd": end.isoformat(), "skipped": skipped,
+            "cascades": s.cascade_plans == "on", **({"inflow": inflow} if inflow else {}),
             **({"firm": raw["firm"]} if lt and raw.get("firm") else {}), **({"state": raw["state"]} if raw.get("state") else {}),
         },
     })
@@ -298,12 +311,76 @@ def _without_undated_maintenance(model: dict[str, Any]) -> dict[str, Any]:
 
 
 def make_plan(ctx: mh.RunContext) -> dict[str, Any]:
-    """Post-solve hook of an MT run: every limit and long storage as plan rows, with their prices."""
+    """Post-solve hook of an MT run: every limit and long storage as plan rows, with their prices; with inflow scenarios, the mean over them."""
     stage, n = of(ctx.options), ctx.network
     if stage is None or n is None:
         return {}
+    rows, left_out, spare = _plan_rows(ctx, stage)
+    if stage.get("scenario"):  # one of the scenarios, solved from inside the MT run
+        return {PAYLOAD_KEY: {"rows": rows, "spare": spare, "leftOut": left_out}}
+    more: dict[str, Any] = {}
+    if stage.get("inflow"):
+        rows, left_out, more["water"] = _over_scenarios(ctx, stage, water_values.Solved(0.0, rows, spare), left_out)
+    plans = len({(r["kind"], r["name"]) for r in rows})
+    ctx.notes.append(
+        f"MT plan: {plans} plan(s) made from this run ({stage['stepHours']:g} h steps, unit commitment {stage['commitment']}). "
+        "They are stored with the run; apply them on the Chain tab."
+    )
+    return {PAYLOAD_KEY: {**stage, "rows": rows, "leftOut": left_out, **more}}
+
+
+def _over_scenarios(
+    ctx: mh.RunContext, stage: dict[str, Any], own: water_values.Solved, left_out: list[str],
+) -> tuple[list[dict[str, Any]], list[str], dict[str, Any]]:
+    """Solve MT for each inflow scenario: ``(mean plans, what gets none, the water values)``. ``own``: this run, with the inflow of the model.
+
+    A scenario with the inflow of the model or of another one is not solved again. One without a solution ends the run: a mean without the driest
+    year would be too low.
+    """
+    listed, run = stage["inflow"], ctx.state.get(_SOLVE)
+    if run is None:
+        raise HTTPException(status_code=400, detail="Inflow scenarios: this run cannot solve another one.")
+    solved, figures_of = {inflow_scenarios.MODEL: own}, {}
+    todo = [s["name"] for s in listed if s["sameAs"] is None]
+    without = {t.split(": ", 1)[0]: t for t in left_out}  # the reason of the first scenario that has one
+    for i, name in enumerate(todo, start=1):
+        options = {**ctx.options, OPTION_KEY: {**{k: v for k, v in stage.items() if k != "inflow"}, "scenario": name}}
+        try:
+            with solve_progress.aside(f"inflow scenario {i} of {len(todo)}"):
+                result = run(inflow_scenarios.model_of(ctx.model or {}, name), ctx.scenario, options)
+        except Exception as exc:
+            raise HTTPException(status_code=getattr(exc, "status_code", 500), detail=f"MT, inflow scenario '{name}': {getattr(exc, 'detail', None) or exc}") from exc
+        made = result[PAYLOAD_KEY]
+        solved[name] = water_values.Solved(0.0, made["rows"], made["spare"])
+        figures_of[name] = figures.of_result(result)
+        without = {t.split(": ", 1)[0]: t for t in made["leftOut"]} | without
+    for s in listed:
+        solved[s["name"] if s["sameAs"] is None else s["sameAs"]].probability += s["probability"]
+    used = [s for s in solved.values() if s.probability > 0]
+    rows = water_values.expected(used)
+    planned = {name for _, name in water_values.by_plan(rows)}
+    without = {name: t for name, t in without.items() if name not in planned}
+    names = [str(x) for x in (*ctx.network.storage_units.index, *ctx.network.stores.index)]
+    place = {id(s): i for i, s in enumerate(used)}
+    table = water_values.table(used, names)
+    for storage in table:
+        of_each = [place[id(solved[s["name"] if s["sameAs"] is None else s["sameAs"]])] for s in listed]
+        storage.update({k: [storage[k][i] for i in of_each] for k in ("scenarios", "levels")})
+        storage["reason"] = without[storage["name"]].split(": ", 1)[1] if storage["name"] in without else None
+    scenarios = [{**s, **figures_of.get(s["name"] if s["sameAs"] is None else s["sameAs"], {})} for s in listed]
+    ctx.notes.append(
+        f"MT was solved for {len(todo)} inflow scenario(s) besides the inflow of the model. The plans are the mean over: "
+        + ", ".join(f"{s['name']} ({s['probability']:.4g})" for s in listed) + ". The other results of this run are those with the inflow of the model."
+    )
+    return rows, list(without.values()), {"scenarios": scenarios, "storages": table}
+
+
+def _plan_rows(ctx: mh.RunContext, stage: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str], list[dict[str, Any]]]:
+    """``(rows of the plans, what gets none and why, rows of the storages that get none but have a value of water)`` of one solved MT."""
+    n = ctx.network
     start, end = pd.Timestamp(stage["runStart"]), pd.Timestamp(stage["runEnd"])
     rows: list[dict[str, Any]] = []
+    spare: list[dict[str, Any]] = []
     left_out: list[str] = []
     shed = set(shedding_names(n.generators))
     budgets: dict[str, period_budgets.Budget] = ctx.state.get(period_budgets.STATE_BUDGETS) or {}
@@ -328,47 +405,53 @@ def make_plan(ctx: mh.RunContext) -> dict[str, Any]:
         rows += made
         left_out += without
     for name in [*n.storage_units.index, *n.stores.index]:
-        reason = _short_storage(n, name, float(stage["minStorageHours"]))
+        reason, has_value = _short_storage(n, name, float(stage["minStorageHours"]), cascades=bool(stage.get("cascades")))
         if reason:
             left_out.append(f"{name}: {reason}")
-        else:
-            rows += handoff.storage_path_rows(n, name, start=start, end=end)
-    plans = len({(r["kind"], r["name"]) for r in rows})
-    ctx.notes.append(
-        f"MT plan: {plans} plan(s) made from this run ({stage['stepHours']:g} h steps, unit commitment {stage['commitment']}). "
-        "They are stored with the run; apply them on the Chain tab."
-    )
-    return {PAYLOAD_KEY: {**stage, "rows": rows, "leftOut": left_out}}
+        if reason is None or (has_value and (stage.get("inflow") or stage.get("scenario"))):
+            (spare if reason else rows).extend(handoff.storage_path_rows(n, name, start=start, end=end, unit=storage_unit(n, name)))
+    return rows, left_out, spare
 
 
-def _short_storage(n: Any, name: str, min_hours: float) -> str | None:
-    """Why a storage gets no level plan, or ``None``. Energy over power: ``max_hours`` of a storage unit; for a store, its size
-    over its highest output in this run."""
+def _keep_solver(ctx: mh.RunContext) -> None:
+    """Constraints hook: the inflow scenarios are solved after this run, where the context no longer has what solves another one."""
+    if (of(ctx.options) or {}).get("inflow"):
+        ctx.state[_SOLVE] = ctx.solve_other
+
+
+def _short_storage(n: Any, name: str, min_hours: float, *, cascades: bool) -> tuple[str | None, bool]:
+    """``(why a storage gets no level plan or None, whether its value can be read)``. Energy over power: ``max_hours`` of a storage unit; for a store,
+    its size over its highest output in this run. ``cascades``: reservoirs of a cascade get one too."""
     unit = name in n.storage_units.index
     if unit and name in n.stores.index:
-        return "a storage unit and a store have this name. Rename one"
+        return "a storage unit and a store have this name. Rename one", False
     row = (n.storage_units if unit else n.stores).loc[name]
     if not bool(row.get("active", True)):
-        return "not active"
+        return "not active", False
     if not unit and name.startswith("drstore_"):  # its level is counted another way in a rolling run (modules/demand_response/flex_windows.py)
-        return "moves a load in time and is not a storage. State a period (per) for how often it closes"
+        return "moves a load in time and is not a storage. State a period (per) for how often it closes", False
     if not unit and name not in _energy_stores(n).index:
-        return "holds water, not energy, so a price per MWh does not fit. Its end volume is set on the hydro cascade"
+        if float(row["e_nom"]) <= 0:
+            return "no capacity", False
+        reason = ("holds water, not energy, so a price per MWh does not fit. Its end volume is set on the hydro cascade; "
+                  "the setting cascadePlans gives it a plan with a price per 1000 m3")
+        return None if cascades else reason, True
     if unit:
         inflow = n.storage_units_t.inflow
         if (float(inflow[name].sum()) if name in inflow.columns else float(row["inflow"])) > 0:
-            return None
+            return None, True
         if float(row["p_nom"]) <= 0:
-            return "no capacity"
+            return "no capacity", False
         hours = float(row["max_hours"])
     else:
         if float(row["e_nom"]) <= 0:
-            return "no capacity"
+            return "no capacity", False
         peak = float(n.stores_t.p[name].max())
         hours = math.inf if peak <= _EPS else float(row["e_nom"]) / peak
-    return None if hours >= min_hours else f"holds {hours:.3g} h, less than the {min_hours:g} h set for a level plan"
+    return None if hours >= min_hours else f"holds {hours:.3g} h, less than the {min_hours:g} h set for a level plan", True
 
 
 # After every other change to the run's model (scenario overrides, control panel, ...).
 mh.register("submit", "chain-mt-stage", prepare, module="chain", order=95)
+mh.register("constraints", "chain-mt-scenarios", _keep_solver, module="chain", order=6)
 mh.register("post_solve", "chain-mt-plan", make_plan, module="chain", order=91, payload_keys=(PAYLOAD_KEY,))

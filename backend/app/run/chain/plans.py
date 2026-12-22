@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.modules.emissions import limits as emission_limits, pollutants
 from backend.app.modules.fuel_costs import contracts
+from backend.app.model.plants.cofiring import registry_plants
 from backend.pypsa.chain import paths
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 
@@ -81,7 +82,8 @@ def candidates(model: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             limits.append({"name": str(r.get("name") or "").strip() or f"row{i + 1}", "unit": unit, "total": r.get("value"), "source": "RAGNAROK_PeriodBudgets"})
     limits += [{"name": name, "unit": f"t {pollutant}", "total": total, "source": pollutants.SHEET} for name, pollutant, total in _pollutant_limits(model)]
     limits += [{"name": name, "unit": "MWh_fuel", "total": total, "source": contracts.SHEET} for name, total in contracts.plan_limits(model, _years(model))]
-    storages = [{"name": str(r.get("name")), "unit": "MWh", "source": s} for s in ("storage_units", "stores") for r in model.get(s) or []]
+    water = {d.get("reservoir") for p in registry_plants(model) for d in (p.get("hydro") or {}).get("dams") or []}
+    storages = [{"name": str(r.get("name")), "unit": paths.WATER_UNIT if s == "stores" and r.get("name") in water else "MWh", "source": s} for s in ("storage_units", "stores") for r in model.get(s) or []]
     return {paths.LIMIT: limits, paths.STORAGE: storages}
 
 

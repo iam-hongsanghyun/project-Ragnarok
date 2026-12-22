@@ -18,6 +18,9 @@ Algorithm:
     $$ o'_{g,t} = \begin{cases} o_{g,t} & t < e \quad\text{(the outages this window sees)} \\ E[o_{g,t} \mid \text{state at } e] & t \ge e \end{cases} $$
     ASCII: out'[g,t] = out[g,t] for t < e, else the mean given the state at e (:func:`backend.pypsa.chain.outages.expected_shares`)
 
+    With the setting ``inflowScenarios``, the new MT is solved for each of them again: with the inflow of the model for :math:`t < e`, which this window sees,
+    and that of the scenario after it (:mod:`.inflow_scenarios`).
+
     ST itself knows no more than the first line, so the plan gives nothing away. The mean tends to the average loss, which MT used at first.
 
     With ``deviation``, the plan is made again when one of these is above its setting:
@@ -166,6 +169,7 @@ class _Updates:
                 c: {str(k): float(v) for k, v in frame[column].items()}
                 for c, frame, column in (("storage_units", n.storage_units, "state_of_charge_initial"), ("stores", n.stores, "e_initial"))
             },
+            "seenTo": paths.end_instants(n.snapshots)[solve_end - 1].isoformat(),
             "runHours": float(n.snapshot_weightings["generators"].sum()),
             "modules": {name: made(start) for name, made in (ctx.state.get(paths.STATE_HAND_OVER) or {}).items()},
         }

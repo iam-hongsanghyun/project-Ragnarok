@@ -650,6 +650,10 @@ units of the sheet. `backend/app/run/chain/maintenance.py` makes the dates (`POS
 (`POST /api/chain/pasa-regions` shows them); `backend/app/studies/adequacy/region_cuts.py` works out every cut, with storage and the operating reserve.
 Equations: [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa).
 
+**Water values from inflow scenarios.** `backend/app/run/chain/inflow_scenarios.py` reads the scenarios and makes the inflow of each; `stages.py` solves them inside the MT run
+(`ctx.solve_other`, `options.chainStage.scenario`); `backend/pypsa/chain/water_values.py` takes the mean and the spread. They are stored in `chainPlan.water` of the MT run.
+`GET` / `POST /api/chain/inflow-scenarios` and `GET /api/chain/water-values` serve them. Equations: [ALGORITHM.md](ALGORITHM.md#water-values-from-inflow-scenarios).
+
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
 
 A use-case surface over the core model; no separate engine. Code: `backend/app/model/p2x/`

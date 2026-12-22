@@ -107,7 +107,7 @@ R3에서 남은 문제. G4(예비력 여러 상품)가 이 위에 만들어지�
 | 6 | G10 | 경매 클리어링 엔진 (완료, 예비력 동시 입찰 제외): 시간별 호가, 블록 호가(부분·연결·배타), 구역·노드, 기동정지·램프, 가격과 정산(보전금 포함). 시장 시뮬레이션 설정에서 `쌓기`(시작값)와 `경매` 중 선택. 화면과 MCP(`get_auction_inputs`, `set_auction_inputs`). 예비력 동시 입찰은 G4가 병합된 뒤 | 중간~큼 |
 | 7 | G6 | 하루 전 / 실시간 실행 (완료: `dayAheadConfig`. Settings의 Day-ahead and real time과 MCP `set_run_settings`로 입력, 결과는 `dayAhead`와 카드. 롤링 창 하나가 하루 전 결정 하나. 하루 전 단계는 비용 최소화이고, 호가는 G10 뒤. 식과 비교 조건은 [ALGORITHM.md](ALGORITHM.md#day-ahead-and-real-time)) | 큼 |
 | 8 | G7 | PASA의 송전 제약 (완료): 체인 설정 `pasaNetwork`(시작값 `off`, `column`은 모선 열, `auto`는 자동), `pasaRegionColumn`, `pasaRegions`. LOLE, 공급 부족량, 모자란 확정 용량, 용량 가치, 고장 표본 순위가 지역 사이 용량을 셈. 결과에 지역별 부족량과 걸린 절단. Chain 탭의 Transmission limits in PASA와 MCP `get_pasa_regions`. 정비 배치는 한 모선 그대로. 식은 [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa) | 중간~큼 |
-| 9 | G8 | 물 가치 (1단계 시나리오 평균, 2단계 SDDP) | 중간, 큼 |
+| 9 | G8 | 물 가치. 1단계 시나리오 평균 (완료): 체인 설정 `inflowScenarios`(시작값 `off`)와 `cascadePlans`(시작값 `off`, 댐 계통에도 계획을 줌). 유입 시나리오는 시트 `RAGNAROK_InflowScenarios`(모델 유입 × 배율, 다른 해, 직접 준 시계열)와 확률, 개수 제한 없음. 결과는 저장설비별·시각별 물 가치, 평균, 표준편차. Chain 탭의 Water values from inflow scenarios와 MCP(`get_inflow_scenarios`, `set_inflow_scenarios`, `get_water_values`). ST가 평균 가치만 따르게 하려면 저장 계획의 방식을 `price`로 둠. 시나리오마다 앞날을 다 알므로 기다리는 가치는 빠짐. 식은 [ALGORITHM.md](ALGORITHM.md#water-values-from-inflow-scenarios). 2단계 SDDP는 1단계를 써 본 뒤 정함 | 중간, 큼 |
 | 필요할 때 | G9 | 복합화력 운전 구성 전환 | 중간 |
 
 ### 2.4 끝난 것

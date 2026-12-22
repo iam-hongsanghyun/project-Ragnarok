@@ -34,7 +34,7 @@ export interface ChainSetting {
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
   /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `network`: regions of PASA. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. `periods`: what an investment period hands to the next. */
-  group: 'follow' | 'mt' | 'report' | 'pasa' | 'network' | 'lt' | 'outages' | 'loop' | 'periods';
+  group: 'follow' | 'mt' | 'report' | 'pasa' | 'network' | 'lt' | 'outages' | 'loop' | 'periods' | 'water';
   /** Only whole numbers. */
   whole?: boolean;
   /** Any text, not a number. */
@@ -185,7 +185,7 @@ export interface ChainPreview {
   /** The chain as it would run; only when it can. */
   definition?: ChainDefinition;
   lt?: { ltStepHours: number; ltCommitment: string };
-  mt?: { stepHours: number; commitment: string; minStorageHours: number };
+  mt?: { stepHours: number; commitment: string; minStorageHours: number; inflowScenarios?: number };
   st?: Record<keyof { window?: string; windowHours?: number; overlapHours?: number; lookaheadDays?: number }, number | string | null>;
   /** The units that can fail; empty when outages are off. */
   outages?: { mode: OutageMode; samples: number; pick?: OutagePick; seed: number; units: FailingUnit[] };
@@ -422,6 +422,8 @@ export interface ChainComparison {
   mt: (ChainFigures & { run: string; stepHours: number | null; commitment: string | null }) | null;
   gapPercent: number | null;
   plans: PlanDistance[];
+  /** Values of water of the inflow scenarios; null = MT solved none. */
+  water?: WaterValues | null;
   /** What LT chose in this run; null = every capacity was fixed. */
   lt?: ChosenCapacities | null;
   /** Every investment period and their total; null = a run of one year. */
@@ -503,6 +505,8 @@ export interface MadePlan {
   commitment?: string;
   runStart?: string;
   runEnd?: string;
+  /** The run solved inflow scenarios. */
+  hasWaterValues?: boolean;
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -592,6 +596,74 @@ export const getPartialOutages = () => call<PartialOutagesInfo>(`/api/chain/part
 
 /** Make `rows` all partial outages of the project. */
 export const setPartialOutages = (rows: SheetRow[]) => post<PartialOutagesInfo>('/api/chain/partial-outages', { rows });
+
+/** The inflow scenarios of MT. Amounts in MWh, or 1000 m3 for a dam of a cascade. */
+export interface InflowScenarios {
+  rows: SheetRow[];
+  sources: string[];
+  /** With the probabilities after division by their sum. */
+  used: { name: string; probability: number }[];
+  /** What a run would refuse. */
+  problem: string | null;
+  inflow: { name: string; unit: string; model: number; scenarios: Record<string, number> }[];
+  /** Calendar years of the inflow in the model that can be a scenario of the run window. */
+  years: number[];
+  assets: { name: string; unit: string }[];
+  /** Columns of the series sheet, `<scenario>:<asset>`. */
+  columns: string[];
+  /** Scenarios with columns in the series sheet and no row. */
+  leftover: string[];
+  series: string;
+}
+
+export const getInflowScenarios = () => call<InflowScenarios>(`/api/chain/inflow-scenarios?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID })}`);
+
+/** Replace the scenarios, give one columns with the inflow of the model, or remove the columns of some. */
+export const setInflowScenarios = (body: { rows?: SheetRow[]; startSeries?: string; removeSeries?: string[] }) => post<InflowScenarios>('/api/chain/inflow-scenarios', body);
+
+export interface WaterScenario {
+  name: string;
+  probability: number;
+  /** Not solved again: it has the inflow of this scenario; '' = that of the model. */
+  sameAs: string | null;
+  cost?: number;
+  shedMwh?: number;
+}
+
+/** Value of stored water of one storage, currency per `unit`. */
+export interface WaterStorage<T> {
+  name: string;
+  unit: string;
+  /** Why it got no plan; null = ST gets the mean. */
+  reason: string | null;
+  mean: T;
+  low: T;
+  high: T;
+  deviation: T;
+  /** In the order of the scenarios. */
+  scenarios: T[];
+}
+
+export interface WaterValues {
+  scenarios: WaterScenario[];
+  /** Means over time. */
+  storages: (WaterStorage<number> & { largestDeviation: number })[];
+  /** How ST followed the storage plans; null = they were not passed on. */
+  method?: string | null;
+}
+
+export interface WaterPoints {
+  run: string;
+  currency: string;
+  scenarios: WaterScenario[];
+  storages: (WaterStorage<number[]> & { times: string[] })[];
+}
+
+/** The values of an MT run, or of the MT run of an ST run: means over time. */
+export const getWaterValues = (run: string) => call<WaterValues & { currency: string }>(`/api/chain/water-values?${new URLSearchParams({ run, points: 'false' })}`);
+
+/** Every point in time of one storage. */
+export const getWaterPoints = (run: string, storage: string) => call<WaterPoints>(`/api/chain/water-values?${new URLSearchParams({ run, storage })}`);
 
 /** Replace the schedule, the limits, or both. */
 export const setMaintenance = (sheets: { schedule?: SheetRow[]; rules?: SheetRow[] }) => post<MaintenanceInfo>('/api/chain/maintenance', sheets);

@@ -247,10 +247,11 @@ export async function getSeriesWindow(
  *  (backend/app/core/session/timeseries.py): `RAGNAROK_CarrierOutputCap` = snapshot + one MW cap column per carrier;
  *  `RAGNAROK_FuelPrices` = snapshot + one currency/MWh_thermal price column per fuel carrier;
  *  `RAGNAROK_FlexDemandMin` / `Max` = snapshot + one MW limit column per flexible demand resource;
- *  `RAGNAROK_ForecastLoad` = MW per load and `RAGNAROK_ForecastAvailability` = share of capacity per generator, both as forecast day-ahead. */
+ *  `RAGNAROK_ForecastLoad` = MW per load and `RAGNAROK_ForecastAvailability` = share of capacity per generator, both as forecast day-ahead;
+ *  `RAGNAROK_InflowSeries` = inflow per `<scenario>:<asset>`, in MW or 1000 m3/h. */
 export const MODULE_SERIES_SHEETS: ReadonlySet<string> = new Set([
   'RAGNAROK_CarrierOutputCap', 'RAGNAROK_CarrierOutputFloor', 'RAGNAROK_FuelPrices', 'RAGNAROK_FlexDemandMin', 'RAGNAROK_FlexDemandMax',
-  'RAGNAROK_ForecastLoad', 'RAGNAROK_ForecastAvailability',
+  'RAGNAROK_ForecastLoad', 'RAGNAROK_ForecastAvailability', 'RAGNAROK_InflowSeries',
 ]);
 
 /** A PyPSA time-series sheet is ``<component>-<attribute>`` (e.g. generators-p_max_pu);

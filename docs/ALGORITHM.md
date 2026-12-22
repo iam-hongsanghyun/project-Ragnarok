@@ -1,7 +1,7 @@
 # Algorithms
 
 The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade, the
-operating reserve, outages with a partial state, plans made again during a run, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
+operating reserve, outages with a partial state, plans made again during a run, water values from inflow scenarios, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
 
 ## Hydro cascade (dams on one river)
 
@@ -865,6 +865,61 @@ ASCII: `100*|use or level - plan| / largest value of the plan; 100*|mean over th
 Checked by hand: eight days, load 100 MW. C (10/MWh, 100 MW) may give 9,600 MWh, D (30/MWh, 100 MW) gives the rest, diesel costs 200/MWh. The plan of C is 1,200 MWh a day and D is
 out on day 5. With the plan kept, diesel gives 1,200 MWh: $96{,}000 + 252{,}000 + 240{,}000 = 588{,}000$. Made again before day 5, the plan gives C all 2,400 MWh of
 that day, and D what C lacks later: $96{,}000 + 288{,}000 = 384{,}000$, the cost of one solve of all eight days.
+
+## Water values from inflow scenarios
+
+Code: `backend/pypsa/chain/water_values.py` (the mean), `backend/app/run/chain/inflow_scenarios.py` (the inflows), `stages.py` (the solves). Tests:
+`backend/tests/test_chain_water_values.py`, `test_chain_cascade_values.py`. Setting `inflowScenarios`, off to start with.
+
+MT is solved once for each inflow scenario $k$ with probability $\pi_k$. The value of water in storage $s$ at instant $t$ is the dual of its energy balance, and ST
+gets the mean as the price of its storage plan:
+
+$$ \lambda_{s,k}(t) = \max\Big(0, -\frac{\partial C_k}{\partial E_{s,k}(t)}\Big), \qquad \bar\lambda_s(t) = \sum_k \pi_k\,\lambda_{s,k}(t), \qquad
+   \sigma_s(t) = \sqrt{\sum_k \pi_k\,\big(\lambda_{s,k}(t) - \bar\lambda_s(t)\big)^2}, \qquad \pi_k = \frac{w_k}{\sum_j w_j} $$
+
+ASCII: `value[s,k,t] = max(0, -dC[k]/dE[s,k,t]); mean[s,t] = sum_k p[k]*value[s,k,t]; sd[s,t] = sqrt(sum_k p[k]*(value[s,k,t] - mean[s,t])^2); p[k] = w[k]/sum(w)`
+
+Planned levels, the use of yearly limits and their prices are averaged the same way. The inflow of asset $a$:
+
+$$ i_{a,k}(t) = f_k \cdot \begin{cases} i_a(t) & \text{model} \\ i_a(t + (Y_k - Y_0)\ \text{years}) & \text{year} \\ \text{column } k{:}a \text{ of } \texttt{RAGNAROK\_InflowSeries} & \text{series} \end{cases} $$
+
+ASCII: `inflow[a,k,t] = f[k] * (inflow[a,t] | inflow[a, same date of year Y[k]] | column "k:a")`
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $C_k$ | cost of the rest of the run in scenario $k$ | currency |
+| $E_{s,k}$ | stored energy; water in a reservoir of a cascade | MWh; 1000 m3 |
+| $\lambda, \bar\lambda, \sigma$ | value of one more stored unit, its mean and its standard deviation | currency per MWh or per 1000 m3 |
+| $w_k, \pi_k$ | the weight the user states, and the probability | - |
+| $i_a$ | natural inflow | MW; 1000 m3/h for a dam of a cascade |
+| $f_k$ | factor of the scenario | - |
+| $Y_k, Y_0$ | year of the scenario; calendar year in which the run window starts | year |
+
+**What it leaves out.**
+
+- Each scenario knows its whole future from the first hour. No scenario keeps water back because the future is unknown, so the value of waiting is missing and $\bar\lambda$ is
+  usually too low. Stochastic dual dynamic programming (stage 2 of G8) would count it.
+- Each value belongs to the level of its own scenario, not to the level ST has. `mtUpdate` starts every scenario from the level of ST again.
+- Run-of-river plants without storage (`p_max_pu`) keep the profile of the model in every scenario, and so do load, wind and solar.
+
+**Rules.**
+
+- *No plan in any scenario* (a battery below `minStorageHours`, a store that moves load): ST gets none and its look-ahead decides, as before. The value is still shown.
+  A storage that has a plan in one scenario has one in all.
+- *Spill:* a storage that spills has the value 0 in that scenario and counts with 0. With 0 in every scenario, ST uses its water freely.
+- *Cascades:* a reservoir counts water, so its value is per 1000 m3, and it holds what the water earns at every dam below. ST gets a plan only with the setting
+  `cascadePlans`. The highest price is then the share `priceCapShare` of $K_b \cdot VOLL$, with $K_b$ the most energy one unit gives on its way down (MWh per 1000 m3):
+  $K_b = \max_{l: b_0(l) = b} \big(\sum_{j \in \text{energy}} \eta_{l,j} + \sum_{j \in \text{water}} \eta_{l,j} K_{b_j(l)}\big)$, in ASCII
+  `K[b] = max over links l from b of (sum of efficiencies to energy buses + sum over water buses of efficiency*K[that bus])`. In a scenario with more water than the model expects, a
+  spillway and a river without a limit of their own grow by the extra peak inflow above them.
+- *Solves:* the MT run itself has the inflow of the model. A scenario with that inflow, or with that of another scenario, is not solved again, so equal scenarios give exactly the
+  result of one. A scenario without a solution ends MT: a mean without the driest year would be too low.
+- *Made again during ST* (`mtUpdate`): every scenario has the inflow of the model up to the end of the coming window, which ST sees, and its own after it. The water that is in the
+  rivers of a cascade is handed over as the mean release over the travel time.
+
+Checked by hand: load 100 MW for 100 h, then 200 MW; D at 30/MWh (100 MW), diesel at 200/MWh, a reservoir of 100 MW with all its inflow in the first 100 h. With 8,000 MWh one more
+MWh saves diesel (200), with 12,000 MWh D (30), with 22,000 MWh it is spilled (0). At 25, 50 and 25 %: $\bar\lambda = 65$, $\sigma = \sqrt{6225} = 78.9$. ST with 12,000 MWh and the
+method `price` then runs D in the first window and keeps the water: 600,000. In a cascade of two dams with 1 kWh/m3 each and gas at 50/MWh, 1000 m3 are worth $2 \cdot 50 = 100$.
 
 ## Auction clearing
 

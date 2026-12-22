@@ -12,6 +12,9 @@
 * ``POST /api/chain/runs/st-again`` - solve ST again on the plans of the same MT run.
 * ``POST /api/chain/maintenance/place`` - dates for every unit that needs maintenance (``apply: false`` previews).
 * ``POST /api/chain/pasa-regions`` - the regions of PASA (setting ``pasaNetwork``), what can pass between them, and how much work they are. Changes nothing.
+* ``GET  /api/chain/inflow-scenarios`` - the inflow scenarios of MT, what a run would refuse, and the water in each. ``POST`` replaces them, or starts or
+  removes the columns of one in ``RAGNAROK_InflowSeries``.
+* ``GET  /api/chain/water-values`` - the value of water of each scenario and the mean, from an MT run or the MT run of an ST run.
 * ``GET  /api/chain/maintenance``  - the schedule and the limits; ``POST`` replaces either.
 * ``POST /api/chain/capacities/apply`` - the capacities LT chose in a chain, into the project (``apply: false`` previews).
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
@@ -35,6 +38,7 @@ from ..store import run_store
 from . import (
     adequacy_loop,
     capacities,
+    inflow_scenarios,
     maintenance,
     outages,
     pasa_network,
@@ -146,6 +150,16 @@ class PartialOutagesBody(_Body):
     apply: bool = True
 
 
+class InflowBody(_Body):
+    """``rows``: all inflow scenarios of the project; ``null`` leaves them. ``startSeries``: a scenario that gets columns with the inflow of the model.
+    ``removeSeries``: scenarios whose columns go."""
+
+    rows: list[dict[str, Any]] | None = None
+    startSeries: str | None = None
+    removeSeries: list[str] = []
+    apply: bool = True
+
+
 class CapacitiesBody(_Body):
     """``run``: the ST or LT run of a chain. ``names``: only these assets."""
 
@@ -237,7 +251,8 @@ def chain_plan(session_id: str = "default", run: str | None = None, rows: bool =
     plan = _made(run)
     settings = chain_settings.to_settings(_settings(session_id))
     made = plans.summary({paths.SHEET: plan["rows"]}, settings, rows=rows)
-    return {"run": run, "paths": made, **{k: v for k, v in plan.items() if k != "rows"}}
+    seen = {k: v for k, v in plan.items() if k not in ("rows", "water")}  # the values of water have an endpoint of their own
+    return {"run": run, "paths": made, **seen, "hasWaterValues": bool(plan.get("water"))}
 
 
 @router.post("/api/chain/plan/apply")
@@ -305,7 +320,8 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
     return {
         **out, "canRun": True, "definition": made[runner.OPTION_KEY]["definition"],
         "lt": {k: used[k] for k in ("ltStepHours", "ltCommitment")},
-        "mt": {k: used[k] for k in ("stepHours", "commitment", "minStorageHours")},
+        "mt": {**{k: used[k] for k in ("stepHours", "commitment", "minStorageHours", "cascadePlans")},
+               "inflowScenarios": len(inflow_scenarios.read(payload.model or model)) if used["inflowScenarios"] == "on" else 0},
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
         "outages": {"mode": used["outages"], "samples": used["outageSamples"], "pick": used["outagePick"], "seed": used["outageSeed"], "units": failing},
         "periods": [{"period": p.period, "weight": p.weight, "years": p.years} for p in periods.of(made)],
@@ -419,6 +435,43 @@ def chain_partial_outages_set(body: PartialOutagesBody) -> dict[str, Any]:
     if sheets and body.apply:
         model_store.merge_static_model(body.sessionId, sheets)
     return {**_partial_outages({**model, **sheets}, [chain_settings.to_settings(_settings(body.sessionId)).default_outage_rate]), "applied": body.apply}
+
+
+def _inflow(session_id: str, model: dict[str, Any]) -> dict[str, Any]:
+    _, options = run_settings.payload_defaults(model_store.get_app_state(session_id))
+    return {"sheet": inflow_scenarios.SHEET, "series": inflow_scenarios.SERIES, **inflow_scenarios.about(model, options)}
+
+
+@router.get("/api/chain/inflow-scenarios")
+def chain_inflow_scenarios(session_id: str = "default") -> dict[str, Any]:
+    return _inflow(session_id, _model(session_id))
+
+
+@router.post("/api/chain/inflow-scenarios")
+def chain_inflow_scenarios_set(body: InflowBody) -> dict[str, Any]:
+    """A scenario that is not complete yet is stored too; ``problem`` says what a run would refuse."""
+    model = _model(body.sessionId)
+    if body.rows is not None:
+        model[inflow_scenarios.SHEET] = [{k: r.get(k) for k in ("name", "probability", "source", "year", "factor")} for r in inflow_scenarios.stated({inflow_scenarios.SHEET: body.rows})]
+    series = bool(body.removeSeries) or body.startSeries is not None
+    if body.removeSeries:
+        model[inflow_scenarios.SERIES] = inflow_scenarios.without_series(model, body.removeSeries)
+    if body.startSeries is not None:
+        model[inflow_scenarios.SERIES] = inflow_scenarios.start_series(model, body.startSeries)
+    if body.apply and series:
+        model_store.resave_model(body.sessionId, model)
+    elif body.apply and body.rows is not None:
+        model_store.merge_static_model(body.sessionId, {inflow_scenarios.SHEET: model[inflow_scenarios.SHEET]})
+    return {**_inflow(body.sessionId, model), "applied": body.apply}
+
+
+@router.get("/api/chain/water-values")
+def chain_water_values(run: str | None = None, storage: str | None = None, points: bool = True) -> dict[str, Any]:
+    if run is None:
+        run = next((m["name"] for m in run_store.list_runs() if m.get("chainStage") == stages.KIND), None)
+        if run is None:
+            raise HTTPException(status_code=404, detail="No MT run is in History yet.")
+    return report.water(run, points=points, storage=storage)
 
 
 @router.post("/api/chain/maintenance/place")
