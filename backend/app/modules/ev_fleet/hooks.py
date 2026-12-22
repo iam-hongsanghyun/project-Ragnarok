@@ -1,9 +1,9 @@
-"""EV fleet module hooks (see :mod:`backend.app.module_hooks`)."""
+"""EV fleet module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 from typing import Any
 
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 
 from .results import build_ev_fleets, network_fleets
 

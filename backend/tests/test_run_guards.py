@@ -6,8 +6,9 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app import main, run_guards
-from backend.app.models import RunPayload
+from backend.app import main
+from backend.app.run.options import guards as run_guards
+from backend.app.core.session.payloads import RunPayload
 
 
 def _model(dsl: str | None = None, carriers: tuple[str, ...] = ("gas", "backup")) -> dict[str, list[dict[str, Any]]]:

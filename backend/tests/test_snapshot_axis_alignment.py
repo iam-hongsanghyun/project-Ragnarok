@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.models import RunPayload
+from backend.app.core.session.payloads import RunPayload
 from backend.pypsa.network.validators import validate_model
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]

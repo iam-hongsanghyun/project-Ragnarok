@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
-from ...app import carbon_pricing
+from ...app.modules import carbon_pricing
 from ..network.piecewise import representative_marginal_costs
 
 from ..constants import carrier_color, generator_color

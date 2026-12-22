@@ -19,9 +19,9 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app import carbon_pricing as cp
+from backend.app.modules import carbon_pricing as cp
 from backend.app.modules import fuel_costs as fc
-from backend.app import module_hooks as mh
+from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.fuel_costs import hooks as fc_hooks
 from backend.pypsa.network import build_network
 
@@ -342,7 +342,7 @@ def test_hooks_are_registered_under_the_module() -> None:
 def test_preview_endpoint_reads_the_session_sheets_including_the_stored_series_sheet() -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app import model_store, timeseries
+    from backend.app.core.session import model_store, timeseries
     from backend.app.main import app
 
     assert timeseries.is_series_sheet_name(fc.SHEET_PRICES) and not timeseries.is_series_sheet_name(fc.SHEET_VOM)
@@ -497,7 +497,7 @@ def test_a_marginal_cost_override_of_a_priced_unit_is_refused_but_an_unpriced_on
 
 
 def _cfg(options: dict[str, Any]) -> Any:
-    from backend.app.stochastic.scenarios import parse_stochastic_config
+    from backend.app.modules.stochastic.scenarios import parse_stochastic_config
 
     return parse_stochastic_config(options["stochasticConfig"])
 
@@ -552,7 +552,7 @@ def test_deterministic_path_does_not_touch_the_stochastic_machinery() -> None:
 def test_preview_endpoint_shows_per_scenario_mean_marginal_cost_when_stochastic() -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app import model_store
+    from backend.app.core.session import model_store
     from backend.app.main import app
 
     c = TestClient(app)

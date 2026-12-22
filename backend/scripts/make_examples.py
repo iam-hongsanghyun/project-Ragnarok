@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app import model_store, session_store, sqlite_store
+from backend.app.core.session import model_store, session_store, sqlite_store
 from backend.app.main import _network_to_model_json
 
 AUTHOR_SESSION = "__example_author__"
@@ -350,8 +350,8 @@ def build_bess_system(battery: str = "none") -> pypsa.Network:
 
 def _add_plant(model: dict, type_id: str, spec: dict) -> None:
     """Merge one plant (the plant picker's fragment, registry row included) into ``model`` in place."""
-    from backend.app import fragment_merge
-    from backend.app.plants import catalog
+    from backend.app.model.workbook import fragment_merge
+    from backend.app.model.plants import catalog
 
     built = catalog.build_plant(type_id, spec, model)
     merged = fragment_merge.merge_fragment(model, built["fragment"])

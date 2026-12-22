@@ -4,10 +4,10 @@ from __future__ import annotations
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app import fragment_merge
-from backend.app.p2x import chains
-from backend.app.p2x import technologies as tech
-from backend.app.p2x import rfnbo as rf
+from backend.app.model.workbook import fragment_merge
+from backend.app.model.p2x import chains
+from backend.app.model.p2x import technologies as tech
+from backend.app.model.p2x import rfnbo as rf
 from backend.pypsa.network.cost_basis import horizon_years
 from backend.pypsa.results import run_pypsa
 

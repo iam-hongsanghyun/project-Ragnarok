@@ -26,18 +26,21 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .backends import BackendError, get_backend
-from .log_capture import (
+from .core.engines import BackendError, get_backend
+from .core.server.log_capture import (
     clear_buffer as _log_clear,
     get_snapshot as _log_snapshot,
     install as _install_log_capture,
 )
-from .models import ExportProjectPayload, RunPayload
-from . import model_store, module_hooks, parallel_parts, run_estimate, run_store, solve_progress
+from .core.session.payloads import ExportProjectPayload, RunPayload
+from .core.session import model_store
+from .core.hook_registry import module_hooks
+from .run.store import run_store
+from .run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
 from ..pypsa.optimise_options import solver_label
-from backend.app.data_root import data_root
+from backend.app.core.settings.data_root import data_root
 
 # xlsx MIME used by the run export endpoint below.
 _XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -148,7 +151,7 @@ def _solve_worker(
         solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
         started_at = datetime.now(timezone.utc).isoformat()
         if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
-            from .chain import runner as chain_runner
+            from .run.chain import runner as chain_runner
 
             payload.model, options, result, started_at = chain_runner.solve(backend.run, payload.model or {}, payload.scenario or {}, options)
         else:
@@ -847,7 +850,7 @@ async def _queue_pump() -> None:
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 
 from contextlib import asynccontextmanager  # noqa: E402
-from . import startup_status  # noqa: E402
+from .core.server import startup_status  # noqa: E402
 
 
 @asynccontextmanager
@@ -861,7 +864,7 @@ async def _lifespan(_app: "FastAPI"):
     """
     _load_queue_from_disk()
     # Announce this backend so a browser on another one can find it (Settings -> Sessions).
-    from . import backends_registry as _backends_registry
+    from .core.server import running_backends as _backends_registry
 
     _backends_registry.register_self()
     task = asyncio.ensure_future(startup_status.warm())
@@ -904,11 +907,11 @@ app.add_middleware(
 # Actor context (who is editing: user / mcp / agent) + the mutation journal.
 # The middleware stamps each request; wrap_model_store() installs the journal
 # on the store facade so every session mutation is recorded and published as a
-# session.version event (see backend/app/journal.py). Order matters: wrap
+# session.version event (see backend/app/core/journal/journal.py). Order matters: wrap
 # before any request can reach a mutating endpoint.
-from . import journal as _journal  # noqa: E402
-from .actor_context import ActorContextMiddleware  # noqa: E402
-from .change_events import ChangeEventsMiddleware  # noqa: E402
+from .core.journal import journal as _journal  # noqa: E402
+from .core.events.actor_context import ActorContextMiddleware  # noqa: E402
+from .core.events.change_events import ChangeEventsMiddleware  # noqa: E402
 
 # Inside the actor middleware (added first = inner), so it can read who made the change.
 app.add_middleware(ChangeEventsMiddleware)
@@ -927,7 +930,7 @@ def health() -> dict[str, Any]:
     """
     import importlib.util as _ilu
 
-    from . import plugins as _plugins
+    from .core.extensions import plugins as _plugins
 
     checks: dict[str, Any] = {}
     problems: list[str] = []
@@ -1019,7 +1022,7 @@ from .routers import transforms as _transforms_router  # noqa: E402
 app.include_router(_transforms_router.router)
 
 # Forge "Query & Edit" — database-query-like bulk edits (filters + one-hop joins,
-# static or temporal attributes). Pure resolver in app/forge_resolver.py.
+# static or temporal attributes). Pure resolver in app/model/forge/resolver.py.
 from .routers import forge_query as _forge_query_router  # noqa: E402
 app.include_router(_forge_query_router.router)
 
@@ -1183,9 +1186,9 @@ def _model_with_session_series(
     out = _session_series_only(model, session_id)
     if session_id and app_state_sheet_missing(out):
         try:
-            from . import app_state
+            from .core.settings import app_state
 
-            from . import run_settings
+            from .core.settings import run_settings
 
             state = model_store.get_app_state(session_id)
             if state:
@@ -1199,7 +1202,7 @@ def _model_with_session_series(
 
 
 def app_state_sheet_missing(model: dict[str, Any]) -> bool:
-    from . import app_state
+    from .core.settings import app_state
 
     return not model.get(app_state.SHEET)
 
@@ -1274,7 +1277,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
             )
         # The run keeps the settings it was solved with: the project's app state rides in the
         # snapshot as its RAGNAROK_AppState sheet (the network build skips RAGNAROK_* sheets).
-        from . import app_state
+        from .core.settings import app_state
 
         state = model_store.get_app_state(payload.sessionId)
         if state:
@@ -1288,12 +1291,12 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     if payload.sessionId and payload.model is None:
         # A run that does not state a setting takes the project's own (run_settings.payload_defaults): an agent's
         # submit_solve or a script runs the project exactly as its settings say. What the submitter states wins.
-        from . import run_settings
+        from .core.settings import run_settings
 
         sc_defaults, opt_defaults = run_settings.payload_defaults(model_store.get_app_state(payload.sessionId))
         data["scenario"] = {**sc_defaults, **(data.get("scenario") or {})}
         data["options"] = {**opt_defaults, **(data.get("options") or {})}
-    # Module submit hooks (backend/app/module_hooks.py, kind "submit"), in declared order: the scenario cell
+    # Module submit hooks (backend/app/core/hook_registry/module_hooks.py, kind "submit"), in declared order: the scenario cell
     # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
     # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.
@@ -1322,7 +1325,7 @@ def _refuse_invalid_model(payload: RunPayload) -> None:
         )
     # WA4: the browser-only pre-run guards (empty window, DSL syntax, unresolved
     # carrier constraint), so a run from MCP/a script is stopped for the same reasons.
-    from . import run_guards
+    from .run.options import guards as run_guards
     problems = run_guards.run_input_problems(payload.model, payload.scenario, payload.options)
     if problems:
         raise HTTPException(
@@ -1337,7 +1340,7 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     report = validate_model(resolved)
     # The same pre-run guards a run is refused for (WA4), so validating first
     # tells an MCP client what submit would reject.
-    from . import run_guards
+    from .run.options import guards as run_guards
     problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options)
     if problems:
         report = {**report, "valid": False, "errors": [*(report.get("errors") or []), *problems]}
@@ -1367,9 +1370,9 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     """Back-brief + trap findings, read from the model. Changes nothing.
 
     Answers "did I build what I meant?" from the workbook rather than from anyone's
-    account of it — see :mod:`backend.app.model_check.checks`.
+    account of it — see :mod:`backend.app.model.model_check.checks`.
     """
-    from backend.app.model_check.checks import check_model
+    from backend.app.model.model_check.checks import check_model
 
     # The resolved payload, not the payload itself: check_model reads the workbook's sheets.
     model = _resolve_payload_model(payload).model
@@ -1962,7 +1965,7 @@ def export_project(payload: ExportProjectPayload) -> Response:
     lossless project zip (re-importable) and streams it back. (Stored runs use
     the richer ``GET /api/runs/{name}/package``, which has the full bundle.)
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     try:
         bundle = {
@@ -1994,7 +1997,7 @@ def export_workbook(payload: ExportProjectPayload) -> Response:
     ``bundle_to_workbook`` writes the input sheets plus the Ragnarok config
     sheets, with no result sheets.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     try:
         bundle = {
@@ -2101,7 +2104,7 @@ async def import_project_load(file: UploadFile) -> dict[str, Any]:
     ``.xlsx``; returns ``{model, scenario, options, result, runName, conversation,
     filename}``. ``result`` is ``{}`` whenever ``runName`` is set (read the run).
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_project.zip"
@@ -2172,7 +2175,7 @@ async def import_project(file: UploadFile) -> dict[str, Any]:
     instead — opening a file should NOT create a History entry. This endpoint
     remains for API clients that *want* the imported project persisted.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_project.zip"
@@ -2224,7 +2227,7 @@ async def import_result(file: UploadFile) -> dict[str, Any]:
     name. Distinct from :func:`import_project_load`, which only loads a project
     into the editor without persisting.
     """
-    from . import project_workbook
+    from .model.project_file import workbook as project_workbook
 
     raw = await file.read()
     filename = file.filename or "imported_result.xlsx"

@@ -5,7 +5,7 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
-from backend.app import starter_packs
+from backend.app.model.importers import starter_packs
 
 
 def test_list_recipes_finds_kor() -> None:
@@ -80,7 +80,7 @@ def test_build_from_recipe_unknown_dataset_raises() -> None:
 
 
 def test_auto_recipe_composes_keyless_globals() -> None:
-    from backend.app.importers.registry import registered_databases
+    from backend.app.model.importers.registry import registered_databases
 
     dbs = registered_databases()
     recipe = starter_packs.auto_recipe("DEU", dbs)

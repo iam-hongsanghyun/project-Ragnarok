@@ -24,10 +24,10 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from .. import limits
+from ..core.settings import limits
 from ..studies.results import derived as rd
 from ..studies.results import collection as run_collection
-from .. import run_store
+from ..run.store import run_store
 
 router = APIRouter(tags=["results-derived"])
 
@@ -314,7 +314,7 @@ def get_run_annual_budgets(name: str) -> dict[str, Any]:
     CO2 constraint; ``None`` where PyPSA has no such statistic), ``dual`` (``global_constraints.mu``) and ``binding``.
     ``items`` is empty for a run without budgets, or a run that stores no outputs to read back from.
     """
-    from ...app.annual_budgets.report import budget_report
+    from ..modules.annual_budgets.report import budget_report
     from ...pypsa.results.statistics_query import network_from_outputs
 
     _analytics(name)  # 404 before any work
@@ -426,7 +426,7 @@ def get_run_metrics(
 
 def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], list[dict[str, Any]], str]:
     """``(columns, rows, index_col)`` of one stored output sheet, one period when given."""
-    from .. import timeseries
+    from ..core.session import timeseries
 
     found = run_store.run_series_sheets(name, lambda s: s == sheet)  # that sheet alone, not the whole run
     if found is None:

@@ -1,4 +1,4 @@
-"""Settings -> Limits (:mod:`backend.app.limits`): blank lets any size through, a number applies and the message or note
+"""Settings -> Limits (:mod:`backend.app.core.settings.limits`): blank lets any size through, a number applies and the message or note
 names the setting, and the values travel with the project."""
 from __future__ import annotations
 
@@ -13,8 +13,9 @@ import pypsa
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import limits, model_store, run_settings, session_store
-from backend.app.models import RunPayload
+from backend.app.core.settings import limits, run_settings
+from backend.app.core.session import model_store, session_store
+from backend.app.core.session.payloads import RunPayload
 from backend.pypsa.results import run_pypsa
 
 SID = "default"
@@ -228,7 +229,7 @@ def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_demand_db_years(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.importers.demand_db import store
+    from backend.app.model.importers.demand_store import store
 
     monkeypatch.setenv("RAGNAROK_DEMAND_DB_DIR", str(tmp_path / "db"))
     ts = pd.DatetimeIndex(["2000-01-01", "2014-01-01"], tz="UTC")
@@ -302,7 +303,7 @@ def test_procurement_bootstrap_has_no_cap(client: TestClient) -> None:
 
 
 def test_statistics_times_and_the_header_names_the_session(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app import run_store
+    from backend.app.run.store import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     meta = run_store.store_run(_model(), {"discountRate": 0.07}, {}, _solve({}))
@@ -326,7 +327,7 @@ def test_upload_size(client: TestClient) -> None:
 
 
 def test_journal_keeps_every_edit_and_the_whole_diff(client: TestClient) -> None:
-    from backend.app import journal
+    from backend.app.core.journal import journal
 
     for i in range(205):  # more than the old 200
         model_store.patch_sheet(SID, "generators", [{"op": "set", "row": 0, "column": "p_nom", "value": float(i)}])

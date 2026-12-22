@@ -1,4 +1,4 @@
-"""Parity tests for backend/app/forge_helpers.py against the fixtures of the TS
+"""Parity tests for backend/app/model/forge/helpers.py against the fixtures of the TS
 suites (lib/forge/forge.test.ts, lib/forge/adjust.test.ts, lib/build/conversions.test.ts),
 plus the /api/forge/*, /api/build/* and /api/session/merge-fragment endpoints."""
 
@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import forge_helpers as fh
+from backend.app.model.forge import helpers as fh
 
 
 # ── snap (forge.test.ts) ─────────────────────────────────────────────────────
@@ -182,7 +182,7 @@ def test_revert_without_baseline_is_noop() -> None:
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    from backend.app import session_store
+    from backend.app.core.session import session_store
     from backend.app.main import app
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")

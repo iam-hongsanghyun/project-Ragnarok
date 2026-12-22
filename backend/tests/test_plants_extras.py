@@ -16,12 +16,12 @@ import pytest
 from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
-from backend.app import fragment_merge
-from backend.app import module_hooks as mh
-from backend.app.plants import catalog, registry
-from backend.app.plants import partload as pl
-from backend.app.plants import startcosts as sc
-from backend.app.plants import technologies as tech
+from backend.app.model.workbook import fragment_merge
+from backend.app.core.hook_registry import module_hooks as mh
+from backend.app.model.plants import catalog, registry
+from backend.app.model.plants import partload as pl
+from backend.app.model.plants import startcosts as sc
+from backend.app.model.plants import technologies as tech
 from backend.pypsa.network import build_network
 from backend.pypsa.network import time_units as tu
 
@@ -253,7 +253,7 @@ def _ctx(model: dict[str, Any], **kw: Any) -> mh.RunContext:
 
 def test_hook_refuses_modes_that_break_adjacency_and_a_bad_sheet() -> None:
     m, _ = _plant(_off_for(2), TIERS)
-    from backend.app.plants import hooks
+    from backend.app.model.plants import hooks
     for kw in ({"rolling": SimpleNamespace(enabled=True)}, {"stochastic": SimpleNamespace(enabled=True)}, {"sampling": SimpleNamespace(enabled=True)},
                {"pathway": SimpleNamespace(enabled=True)}):
         with pytest.raises(HTTPException) as e:
@@ -343,7 +343,7 @@ def test_time_units_convert_is_the_single_conversion() -> None:
 
 
 def test_plant_results_report_the_start_tier_and_its_cost() -> None:
-    from backend.app.plants import results as pr
+    from backend.app.model.plants import results as pr
     from backend.pypsa.results import run_pypsa
 
     from ._plants_fixtures import bundle
@@ -363,7 +363,7 @@ def test_plant_results_report_the_start_tier_and_its_cost() -> None:
 
 
 def test_plant_results_report_the_stand_by_cost_of_the_generator_route() -> None:
-    from backend.app.plants import results as pr
+    from backend.app.model.plants import results as pr
     from backend.pypsa.results import run_pypsa
 
     from ._plants_fixtures import bundle

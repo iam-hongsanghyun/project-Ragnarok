@@ -11,14 +11,14 @@ from typing import Any
 
 from shapely.geometry import box
 
-from backend.app.importers.context import ImportContext
-from backend.app.importers.databases.openelectricity import (
+from backend.app.model.importers.context import ImportContext
+from backend.app.model.importers.databases.openelectricity import (
     OpenElectricityDemand,
     OpenElectricityRenewable,
     _results_by_label,
     _snapshot,
 )
-from backend.app.importers.protocol import ConvertOptions, Region
+from backend.app.model.importers.protocol import ConvertOptions, Region
 
 
 def _region() -> Region:

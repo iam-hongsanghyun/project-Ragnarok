@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import tab_modules
+from backend.app.core.extensions import tab_modules
 
 MANIFEST = {"id": "hello-tab", "label": "Hello", "hint": "hi", "description": "demo", "order": 130}
 ENTRY = 'module.exports = { mount(el) { el.textContent = "hi"; } };'

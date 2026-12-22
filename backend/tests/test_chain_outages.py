@@ -18,9 +18,10 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import model_store, run_store
-from backend.app.chain import figures, report, settings
-from backend.app.chain import outages as chain_outages
+from backend.app.core.session import model_store
+from backend.app.run.store import run_store
+from backend.app.run.chain import figures, report, settings
+from backend.app.run.chain import outages as chain_outages
 from backend.app.main import app
 from backend.pypsa.chain import outages
 from backend.pypsa.results import run_pypsa

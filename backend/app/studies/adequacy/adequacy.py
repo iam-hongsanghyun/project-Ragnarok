@@ -35,7 +35,7 @@ import pandas as pd
 import pypsa
 from scipy.signal import lfilter
 
-from backend.app import limits
+from backend.app.core.settings import limits
 from backend.pypsa.results.dispatch import _snapshot_label
 from backend.pypsa.utils.shedding import is_shedding
 

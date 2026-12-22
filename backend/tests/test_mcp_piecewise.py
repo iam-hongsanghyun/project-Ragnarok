@@ -13,7 +13,8 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import main, session_store
+from backend.app import main
+from backend.app.core.session import session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import piecewise as tp

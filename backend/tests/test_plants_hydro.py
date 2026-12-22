@@ -13,9 +13,11 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from numpy.testing import assert_allclose
 
-from backend.app import main, run_store, session_store
-from backend.app.plants import catalog, registry
-from backend.app.plants.results import plant_results
+from backend.app import main
+from backend.app.core.session import session_store
+from backend.app.run.store import run_store
+from backend.app.model.plants import catalog, registry
+from backend.app.model.plants.results import plant_results
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import plants as plants_tools

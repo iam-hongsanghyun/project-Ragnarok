@@ -6,9 +6,9 @@ import math
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.plants import catalog
-from backend.app.plants import results as pr
-from backend.app.plants import technologies as tech
+from backend.app.model.plants import catalog
+from backend.app.model.plants import results as pr
+from backend.app.model.plants import technologies as tech
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 
@@ -83,7 +83,7 @@ def test_the_run_converts_the_plants_time_units_with_its_own_weights(step_hours:
 
 
 def test_deleting_the_plant_removes_its_time_unit_rows() -> None:
-    from backend.app.plants import registry
+    from backend.app.model.plants import registry
 
     model, built = add_plant(grid(), "ccgt", {"pNom": 400, "committable": True})
     model = registry.apply_change(model, {"remove": {}, "release": [], "fragment": built["fragment"]})

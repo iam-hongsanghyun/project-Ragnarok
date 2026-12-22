@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from backend.app.run_settings import CONTROLS_KEY, SETTINGS_KEY, payload_defaults
+from backend.app.core.settings.run_settings import CONTROLS_KEY, SETTINGS_KEY, payload_defaults
 from backend.pypsa import tz_highs
 from backend.pypsa.optimise_options import (
     parse_optimise_options,

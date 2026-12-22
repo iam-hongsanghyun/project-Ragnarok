@@ -9,7 +9,8 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import app_state, model_store, session_store, sqlite_store
+from backend.app.core.settings import app_state
+from backend.app.core.session import model_store, session_store, sqlite_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient

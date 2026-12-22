@@ -20,8 +20,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import project_workbook as pw
-from backend.app import run_store
+from backend.app.model.project_file import workbook as pw
+from backend.app.run.store import run_store
 from backend.app.main import app
 
 

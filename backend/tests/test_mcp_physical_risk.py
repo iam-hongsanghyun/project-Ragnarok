@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from backend.app import session_store
+from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.app.risk.physical_risk import store as physical_risk_store
 from backend.mcp import server

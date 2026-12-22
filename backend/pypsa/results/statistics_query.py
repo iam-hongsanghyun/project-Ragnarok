@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from ...app import limits
+from ...app.core.settings import limits
 from ..network import build_stored_network
 from .from_outputs import _series_to_frame
 

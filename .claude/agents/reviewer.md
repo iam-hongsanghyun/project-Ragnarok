@@ -79,7 +79,7 @@ Approved with notes (if APPROVE):
 - Storage SoC chart — `ResultsDashboard.tsx`
 - Merit order — `results/market.py` + `MeritOrderCard.tsx`
 - CO₂ shadow price — `results/market.py` + `Co2ShadowCard.tsx`
-- Emissions breakdown — `results/emissions.py` + `EmissionsBreakdownCard.tsx`
+- Emissions breakdown — `backend/app/modules/emissions/breakdown.py` + `EmissionsBreakdownCard.tsx`
 - Capacity expansion table — `results/expansion.py` + `CapacityExpansionCard.tsx` (covers Generator, StorageUnit, Store, Link, Line)
 - Nodal prices / LMP per-bus line chart — `results/__init__.py` + `ResultsDashboard.tsx`
 - Per-asset drill-down — `results/assets/` + `AnalyticsPane.tsx`

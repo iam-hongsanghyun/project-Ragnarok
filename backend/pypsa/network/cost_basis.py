@@ -36,7 +36,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from ...app.config import load_system_defaults
+from ...app.core.settings.config import load_system_defaults
 
 SCHEMA_SHEET = "RAGNAROK_Schema"
 SCHEMA_KEY = "ragnarok_schema_version"
@@ -381,7 +381,7 @@ def migrate_cost_basis(
     if current is None or current < COST_SCHEMA_VERSION:
         _migrate_costs(out, report, discount_rate)
     if budgets and (current is None or current < BUDGET_SCHEMA_VERSION):
-        from ...app.annual_budgets import migrate_e_sum
+        from ...app.modules.annual_budgets import migrate_e_sum
 
         out, moved = migrate_e_sum(out)
         report.budgets = moved

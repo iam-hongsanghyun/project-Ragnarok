@@ -15,8 +15,8 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from backend.app import run_store
-from backend.app.chain import definition
+from backend.app.run.store import run_store
+from backend.app.run.chain import definition
 from backend.app.modules.reserves import extract_reserve_results, hooks
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages

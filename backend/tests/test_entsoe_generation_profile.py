@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from shapely.geometry import box
 
-from backend.app.importers.databases.entsoe_generation_profile import (
+from backend.app.model.importers.databases.entsoe_generation_profile import (
     _parse_generation_xml,
     EntsoeGenerationProfile,
 )
-from backend.app.importers.protocol import ConvertOptions, FetchResult, Region
+from backend.app.model.importers.protocol import ConvertOptions, FetchResult, Region
 
 _A75 = """<GL_MarketDocument xmlns="urn:x">
   <TimeSeries>

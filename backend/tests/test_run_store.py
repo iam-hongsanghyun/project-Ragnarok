@@ -1,4 +1,4 @@
-"""Tests for the server-side run store (backend/app/run_store.py).
+"""Tests for the server-side run store (backend/app/run/store/run_store.py).
 
 Exercises the full lifecycle — store → list → get → xlsx → delete — against a
 temporary RUNS_DIR so nothing is written into the real backend/data/runs.
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import run_store
+from backend.app.run.store import run_store
 
 
 @pytest.fixture()
@@ -188,7 +188,7 @@ def test_solve_worker_always_stores(_runs_dir: Path, monkeypatch: pytest.MonkeyP
     import queue as _queue
 
     from backend.app import main
-    from backend.app.models import RunPayload
+    from backend.app.core.session.payloads import RunPayload
 
     result = _sample_result()
 

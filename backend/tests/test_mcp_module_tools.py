@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from backend.app.modules import fuel_costs as fc
-from backend.app import model_store
+from backend.app.core.session import model_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
@@ -28,7 +28,7 @@ SID = "test-mcp-module-tools"
 @pytest.fixture()
 def live(monkeypatch: pytest.MonkeyPatch, tmp_path: Any):
     """The MCP client wired to the in-process app, with a model loaded in session SID."""
-    from backend.app.p2x import config_store
+    from backend.app.model.p2x import config_store
 
     monkeypatch.setattr(config_store, "data_root", lambda: tmp_path)   # the stored RFNBO settings never touch the real data dir
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "guided")

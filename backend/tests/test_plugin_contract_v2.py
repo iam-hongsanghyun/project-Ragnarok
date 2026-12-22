@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from backend.app import plugins
+from backend.app.core.extensions import plugins
 
 
 def test_result_mapper_only_plugin_is_discovered(tmp_path) -> None:

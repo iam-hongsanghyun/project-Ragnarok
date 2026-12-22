@@ -49,7 +49,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.emissions.accounting import _MIN_EFFICIENCY, carrier_emission_factors
+from backend.app.modules.emissions.accounting import _MIN_EFFICIENCY, carrier_emission_factors
 from backend.pypsa.utils.shedding import shed_carrier, shedding_names
 
 from .constraint_dsl import DslParseError, ParsedConstraint, _spec_to_parsed, parse_line

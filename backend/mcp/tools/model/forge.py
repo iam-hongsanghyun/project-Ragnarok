@@ -2,7 +2,7 @@
 
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-The maths lives in ``backend/app/forge_helpers.py``, so the UI and these tools return the same numbers.
+The maths lives in ``backend/app/model/forge/helpers.py``, so the UI and these tools return the same numbers.
 
 * ``forge_query``            - WRITE/GATE: select rows by a query and edit them.
 * ``cluster_network`` / ``cluster_network_hac`` / ``temporal_cluster`` - WRITE/GATE: fewer buses or fewer snapshots.

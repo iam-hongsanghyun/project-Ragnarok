@@ -6,9 +6,9 @@ from typing import Any
 
 from shapely.geometry import box
 
-from backend.app.importers.context import ImportContext
-from backend.app.importers.databases.climatewatch_policy import ClimateWatchPolicy, _pick_series
-from backend.app.importers.protocol import ConvertOptions, Region
+from backend.app.model.importers.context import ImportContext
+from backend.app.model.importers.databases.climatewatch_policy import ClimateWatchPolicy, _pick_series
+from backend.app.model.importers.protocol import ConvertOptions, Region
 
 
 def _region() -> Region:

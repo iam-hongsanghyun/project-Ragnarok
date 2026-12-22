@@ -20,7 +20,7 @@ from ...pypsa.network.piecewise import (
     piecewise_catalog,
     rows_to_frame,
 )
-from ..run_options_reference import RunOption, register_options
+from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(prefix="/api/piecewise", tags=["piecewise"])
 

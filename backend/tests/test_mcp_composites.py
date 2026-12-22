@@ -9,7 +9,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app import main, run_store, session_store
+from backend.app import main
+from backend.app.core.session import session_store
+from backend.app.run.store import run_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import plants as plants_tools
@@ -40,7 +42,7 @@ def wired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[RagnarokClie
 
 def _rows(http: TestClient, sheet: str) -> list[dict[str, Any]]:
     """Rows of a sheet of the session model, read straight from the session store (the same store the routes write)."""
-    from backend.app import model_store
+    from backend.app.core.session import model_store
 
     return (model_store.load_full_model(SID, static_only=True) or {}).get(sheet, [])
 

@@ -1,4 +1,4 @@
-"""Tests for the server-side session store (backend/app/session_store.py).
+"""Tests for the server-side session store (backend/app/core/session/session_store.py).
 
 Exercises save → meta → page → series-window (incl. downsample correctness) →
 full-model round-trip → clear against a temporary SESSION_DIR so nothing touches
@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from backend.app import session_store
+from backend.app.core.session import session_store
 
 
 @pytest.fixture()

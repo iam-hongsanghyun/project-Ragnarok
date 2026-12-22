@@ -4,14 +4,14 @@ from __future__ import annotations
 import pytest
 from shapely.geometry import box
 
-from backend.app.importers.combine import combine_fragments
-from backend.app.importers.protocol import ConvertOptions, FetchResult, Region, WorkbookFragment
+from backend.app.model.importers.combine import combine_fragments
+from backend.app.model.importers.protocol import ConvertOptions, FetchResult, Region, WorkbookFragment
 
 
 # ── RI1: KPG193 transformer per-unit on s_nom, status-0 dropped ────────────────
 
 def test_kpg193_transformer_pu_on_snom_and_status_zero_dropped() -> None:
-    from backend.app.importers.databases.kpg193 import (
+    from backend.app.model.importers.databases.kpg193 import (
         _build_lines,
         _build_transformers,
         _enrich_branches,
@@ -42,7 +42,7 @@ def test_kpg193_transformer_pu_on_snom_and_status_zero_dropped() -> None:
 
 
 def test_kpg193_transformer_zero_rate_keeps_system_base() -> None:
-    from backend.app.importers.databases.kpg193 import _build_transformers, _enrich_branches
+    from backend.app.model.importers.databases.kpg193 import _build_transformers, _enrich_branches
 
     buses = [{"name": "1", "v_nom": 345.0}, {"name": "2", "v_nom": 154.0}]
     rows = [{"fbus": 1, "tbus": 2, "r": 0.001, "x": 0.01, "b": 0.02, "rateA": 0,
@@ -77,21 +77,21 @@ _A03_LOAD = """<GL_MarketDocument xmlns="urn:x"><TimeSeries><curveType>A03</curv
 
 
 def test_entsoe_a03_forward_fills_to_period_end() -> None:
-    from backend.app.importers.databases.entsoe_load import _aggregate_hourly, _parse_load_xml
+    from backend.app.model.importers.databases.entsoe_load import _aggregate_hourly, _parse_load_xml
 
     hourly = dict(_aggregate_hourly(_parse_load_xml(_A03_LOAD)))
     assert [hourly[f"2024-01-01 0{h}:00"] for h in range(6)] == [100, 200, 200, 300, 300, 300]
 
 
 def test_entsoe_a01_is_not_filled() -> None:
-    from backend.app.importers.databases.entsoe_load import _parse_load_xml
+    from backend.app.model.importers.databases.entsoe_load import _parse_load_xml
 
     xml = _A03_LOAD.replace("A03", "A01")
     assert len(_parse_load_xml(xml)) == 3
 
 
 def test_entsoe_price_a03_fill_and_currency() -> None:
-    from backend.app.importers.databases.entsoe_price import (
+    from backend.app.model.importers.databases.entsoe_price import (
         _aggregate_hourly,
         _parse_price_currency,
         _parse_price_xml,
@@ -109,7 +109,7 @@ def test_entsoe_price_a03_fill_and_currency() -> None:
 
 
 def test_entsoe_generation_a03_fill() -> None:
-    from backend.app.importers.databases.entsoe_generation_profile import _parse_generation_xml
+    from backend.app.model.importers.databases.entsoe_generation_profile import _parse_generation_xml
 
     xml = """<GL_MarketDocument xmlns="urn:x"><TimeSeries><curveType>A03</curveType>
     <MktPSRType><psrType>B16</psrType></MktPSRType><Period>
@@ -121,7 +121,7 @@ def test_entsoe_generation_a03_fill() -> None:
 
 
 def test_entsoe_price_zone_map() -> None:
-    from backend.app.importers.databases.entsoe_price import META, price_segments
+    from backend.app.model.importers.databases.entsoe_price import META, price_segments
 
     # explicit Nordic / Italian zones
     assert price_segments("NOR", "NO3", "2024-01-01", "2024-01-02")[0][0] == "10YNO-3--------J"
@@ -150,8 +150,8 @@ def test_entsoe_price_zone_map() -> None:
 def test_eia_pages_with_offset_until_total() -> None:
     import asyncio
 
-    from backend.app.importers.context import ImportContext
-    from backend.app.importers.databases import eia_demand
+    from backend.app.model.importers.context import ImportContext
+    from backend.app.model.importers.databases import eia_demand
 
     total = 12000  # > 2 full pages: last page is partial
     calls: list[int] = []
@@ -175,8 +175,8 @@ def test_eia_pages_with_offset_until_total() -> None:
 def test_eia_exact_multiple_of_page_size_stops_at_total() -> None:
     import asyncio
 
-    from backend.app.importers.context import ImportContext
-    from backend.app.importers.databases import eia_demand
+    from backend.app.model.importers.context import ImportContext
+    from backend.app.model.importers.databases import eia_demand
 
     calls: list[int] = []
 
@@ -192,7 +192,7 @@ def test_eia_exact_multiple_of_page_size_stops_at_total() -> None:
 
 
 def test_osm_power_thousands_separator() -> None:
-    from backend.app.importers.databases.osm_powerplants import _parse_power_mw as p
+    from backend.app.model.importers.databases.osm_powerplants import _parse_power_mw as p
 
     assert p("1,300 MW") == 1300.0
     assert p("1,300.5 MW") == 1300.5
@@ -205,7 +205,7 @@ def test_osm_power_thousands_separator() -> None:
 # ── RI4 suspected items ────────────────────────────────────────────────────────
 
 def test_ninja_epoch_ms_keys_become_utc_stamps() -> None:
-    from backend.app.importers.databases.renewables_ninja import _series
+    from backend.app.model.importers.databases.renewables_ninja import _series
 
     body = {"data": {"1546300800000": {"electricity": 0.0}, "1546304400000": {"electricity": 0.25}}}
     assert _series(body) == [("2019-01-01 00:00", 0.0), ("2019-01-01 01:00", 0.25)]
@@ -215,8 +215,8 @@ def test_ninja_epoch_ms_keys_become_utc_stamps() -> None:
 def test_ninja_pv_azimuth_faces_equator() -> None:
     import asyncio
 
-    from backend.app.importers.context import ImportContext
-    from backend.app.importers.databases.renewables_ninja import RenewablesNinja
+    from backend.app.model.importers.context import ImportContext
+    from backend.app.model.importers.databases.renewables_ninja import RenewablesNinja
 
     seen: list[dict] = []
 
@@ -235,7 +235,7 @@ def test_ninja_pv_azimuth_faces_equator() -> None:
 def test_nasa_power_requests_utc_time_standard() -> None:
     import asyncio
 
-    from backend.app.importers.databases.openmeteo_renewable.sources import nasa_power
+    from backend.app.model.importers.databases.openmeteo_renewable.sources import nasa_power
 
     seen: dict = {}
 
@@ -249,7 +249,7 @@ def test_nasa_power_requests_utc_time_standard() -> None:
 
 
 def _cw_ctx(pages):
-    from backend.app.importers.context import ImportContext
+    from backend.app.model.importers.context import ImportContext
 
     calls: list[int] = []
 
@@ -264,7 +264,7 @@ def _cw_ctx(pages):
 def test_climatewatch_follows_pagination_scales_cap_and_warns_on_co2e() -> None:
     import asyncio
 
-    from backend.app.importers.databases.climatewatch_policy import ClimateWatchPolicy
+    from backend.app.model.importers.databases.climatewatch_policy import ClimateWatchPolicy
 
     p1 = {"data": [{"sector": "Energy", "gas": "CO2", "emissions": [{"year": 2022, "value": 1.0}]}],
           "meta": {"next_page": 2}}
@@ -284,7 +284,7 @@ def test_climatewatch_follows_pagination_scales_cap_and_warns_on_co2e() -> None:
 
 
 def test_natural_earth_iso_preferred_over_adm0() -> None:
-    from backend.app.importers.region import _feature_iso
+    from backend.app.model.importers.region import _feature_iso
 
     assert _feature_iso({"ADM0_A3": "SDS", "ISO_A3": "SSD", "ISO_A3_EH": "SSD"}) == "SSD"
     assert _feature_iso({"ADM0_A3": "SDS", "ISO_A3": "-99", "ISO_A3_EH": "-99"}) == "SSD"  # alias
@@ -296,7 +296,7 @@ def test_natural_earth_iso_preferred_over_adm0() -> None:
 def test_eia_period_is_hour_ending_shifted_to_hour_beginning() -> None:
     """RI4: EIA-930 ``period`` is hour-ending UTC (bulk files: "UTC Time at End of Hour"; AECI 2495 MW is
     api period 2023-01-01T07 == bulk end-of-hour 07:00). Snapshots must be hour-beginning."""
-    from backend.app.importers.databases import eia_demand
+    from backend.app.model.importers.databases import eia_demand
 
     rows = [  # real EIA API values for AECI demand, 2023-01-01
         {"period": "2023-01-01T05", "value": "2606"},
@@ -315,7 +315,7 @@ def test_eia_period_is_hour_ending_shifted_to_hour_beginning() -> None:
 
 def test_eia_request_window_covers_whole_days() -> None:
     """Hour-ending request window yielding hour-beginning 00:00 of date_from .. 23:00 of date_to."""
-    from backend.app.importers.databases import eia_demand
+    from backend.app.model.importers.databases import eia_demand
 
     assert eia_demand._period_window("2023-01-01", "2023-01-07") == ("2023-01-01T01", "2023-01-08T00")
     assert eia_demand._period_window("2023-12-31", "2023-12-31") == ("2023-12-31T01", "2024-01-01T00")

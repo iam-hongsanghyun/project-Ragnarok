@@ -24,8 +24,8 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app import module_hooks as mh
-from backend.app import run_options_reference as ref
+from backend.app.core.hook_registry import module_hooks as mh
+from backend.app.run.options import reference as ref
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
@@ -86,7 +86,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "physical_risk": {"inputs": ("physical_risk_seed", "physical_risk_edit_assets", "physical_risk_set_scenario", "physical_risk_run"), "reads": ("physical_risk_report",)},
     "plants": {"inputs": ("add_plant", "edit_plant", "remove_plant"), "reads": ("list_plants", "get_plant_results")},
     "reserves": {"inputs": ("submit_solve",), "reads": ("get_study_result",)},
-    "scenario_overrides": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},
+    "scenarios": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},
     "stochastic": {"inputs": ("submit_solve", "set_fuel_price_scenario"), "reads": ("get_study_result",)},
 }
 

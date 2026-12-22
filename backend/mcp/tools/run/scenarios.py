@@ -2,7 +2,7 @@
 
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-The preset -> run-body logic lives in the backend (``backend/app/scenario_presets.py``), so the browser's
+The preset -> run-body logic lives in the backend (``backend/app/run/scenarios/presets.py``), so the browser's
 batch runner and these tools build identical runs.
 
 * ``list_scenarios``     - saved presets, the carbon library, the DSL sheet status.

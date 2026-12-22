@@ -3,7 +3,7 @@
 The frontend imports a model once (``POST /api/session/model``) and thereafter
 fetches only what it shows: a page of static rows (``GET .../sheet/{name}``) or a
 windowed, downsampled time-series slice (``GET .../series/{name}``). This keeps
-the browser a thin terminal — see :mod:`backend.app.session_store` for the store
+the browser a thin terminal — see :mod:`backend.app.core.session.session_store` for the store
 itself.
 
 Endpoints::
@@ -29,8 +29,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from .. import model_store
-from ..models import SessionModelPayload
+from ..core.session import model_store
+from ..core.session.payloads import SessionModelPayload
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 #: ``GET /api/sessions`` - the sessions on this server (the browser's session picker, MCP ``list_sessions``).
@@ -42,9 +42,9 @@ def list_backends() -> dict[str, Any]:
     """Every Ragnarok backend running on this machine with its sessions, this one first.
 
     A host may run a second backend for an agent (another port, its own data folder); the browser lists them
-    here and connects to any with ``?api=<apiBase>&session=<id>``. See ``backend/app/backends_registry.py``.
+    here and connects to any with ``?api=<apiBase>&session=<id>``. See ``backend/app/core/server/running_backends.py``.
     """
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     return {"backends": backends_registry.discover()}
 
@@ -58,7 +58,7 @@ class PortBody(BaseModel):
 
 
 def _folder_call(fn, *args):  # thin wrapper mapping FolderError to 400
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     try:
         return fn(*args)
@@ -69,7 +69,7 @@ def _folder_call(fn, *args):  # thin wrapper mapping FolderError to 400
 @sessions_router.post("/api/backends/open-folder")
 def open_folder(body: FolderBody) -> dict[str, Any]:
     """The backend working in a folder: the one already there, else a new one started on it (``apiBase``)."""
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     return _folder_call(backends_registry.open_folder, body.path)
 
@@ -77,7 +77,7 @@ def open_folder(body: FolderBody) -> dict[str, Any]:
 @sessions_router.post("/api/backends/stop")
 def stop_backend(body: PortBody) -> dict[str, Any]:
     """Shut down a backend opened from Ragnarok (never this one, nor one another host started)."""
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     return _folder_call(backends_registry.stop_backend, body.port)
 
@@ -90,7 +90,7 @@ class SessionFolderBody(BaseModel):
 @sessions_router.get("/api/session-folders")
 def get_session_folders() -> dict[str, Any]:
     """The working folder remembered for each session id on this machine."""
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     return {"folders": backends_registry.session_folders()}
 
@@ -98,7 +98,7 @@ def get_session_folders() -> dict[str, Any]:
 @sessions_router.put("/api/session-folders")
 def put_session_folder(body: SessionFolderBody) -> dict[str, Any]:
     """Remember a session's working folder (empty path forgets it); the backend for it is opened with it."""
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     folders = _folder_call(backends_registry.remember_session_folder, body.sessionId, body.path)
     opened = _folder_call(backends_registry.open_folder, body.path) if body.path.strip() else None
@@ -108,7 +108,7 @@ def put_session_folder(body: SessionFolderBody) -> dict[str, Any]:
 @sessions_router.post("/api/data-folder/pick")
 def pick_data_folder(body: FolderBody) -> dict[str, Any]:
     """Open the system folder picker on this machine; ``{"path": null}`` when cancelled."""
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     return {"path": _folder_call(backends_registry.pick_folder, body.path)}
 
@@ -116,7 +116,7 @@ def pick_data_folder(body: FolderBody) -> dict[str, Any]:
 @sessions_router.get("/api/data-folder")
 def get_data_folder() -> dict[str, Any]:
     """This backend's working folder and the one a plain start uses (``backend/.env``)."""
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     return backends_registry.default_folder()
 
@@ -124,7 +124,7 @@ def get_data_folder() -> dict[str, Any]:
 @sessions_router.put("/api/data-folder")
 def put_data_folder(body: FolderBody) -> dict[str, Any]:
     """Make a folder the working folder of the next plain start; an empty path restores ``backend/data``."""
-    from .. import backends_registry
+    from ..core.server import running_backends as backends_registry
 
     return _folder_call(backends_registry.set_default_folder, body.path)
 
@@ -181,7 +181,7 @@ def merge_static(payload: SessionModelPayload) -> dict:
     # model rather than failing the client's sync. A model with no network components (a fresh
     # editor holds only config sheets such as scenarios) is nothing to seed: answer the
     # empty-session shape ``{}`` and create nothing, so "is anything loaded?" stays false.
-    from ..session_store import _COMPONENT_SHEETS
+    from ..core.session.session_store import _COMPONENT_SHEETS
 
     if not any(isinstance(payload.model.get(sheet), list) and payload.model[sheet] for sheet in _COMPONENT_SHEETS):
         return {}
@@ -206,7 +206,7 @@ def get_meta(session_id: str = Query("default", alias="session_id")) -> dict:
     fallback. The empty-session shape stays ``{}``: "is anything loaded?" checks
     depend on it.
     """
-    from .. import journal
+    from ..core.journal import journal
 
     meta = model_store.get_meta(session_id)
     if meta is None:
@@ -246,7 +246,7 @@ def put_app_state(payload: AppStatePayload) -> dict:
     if state is None:
         raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
     if payload.source != "browser":
-        from .. import events_bus
+        from ..core.events import events_bus
 
         events_bus.publish(payload.sessionId, "session.appState", {"keys": sorted(payload.state)})
     return {"state": state}
@@ -261,7 +261,7 @@ class RunSettingsPayload(BaseModel):
 
 
 def _run_settings_context(session_id: str) -> tuple[dict[str, str], list[str], float, str]:
-    from .. import run_settings
+    from ..core.settings import run_settings
 
     state = model_store.get_app_state(session_id)
     if state is None:
@@ -274,7 +274,7 @@ def _run_settings_context(session_id: str) -> tuple[dict[str, str], list[str], f
 @router.get("/run-settings")
 def get_run_settings(session_id: str = Query("default", alias="session_id")) -> dict:
     """The project's run settings as one table (``docs/project-file.md`` §8): what the run uses when it is started."""
-    from .. import run_settings
+    from ..core.settings import run_settings
 
     state, labels, _step, _name = _run_settings_context(session_id)
     return {"settings": run_settings.table(state, labels), "sheet": run_settings.SHEET}
@@ -283,7 +283,8 @@ def get_run_settings(session_id: str = Query("default", alias="session_id")) -> 
 @router.put("/run-settings")
 def put_run_settings(payload: RunSettingsPayload) -> dict:
     """Write run settings into the project (validated; 400 names the valid input) and tell open browsers."""
-    from .. import events_bus, run_settings
+    from ..core.events import events_bus
+    from ..core.settings import run_settings
 
     state, labels, step, name = _run_settings_context(payload.sessionId)
     new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None)
@@ -379,8 +380,8 @@ def get_sheet_stats(
     the store and crunched here, so the browser fetches only the summary — never
     thousands of rows. Backs the input-analysis KPIs.
     """
-    from .. import limits
-    from ..analysis import column_statistics
+    from ..core.settings import limits
+    from ..core.session.sheet_stats import column_statistics
 
     page = model_store.get_sheet_page(session_id, name, offset=0, limit=10_000_000)
     if page is None:
@@ -404,7 +405,7 @@ def derive_sheet_series(
     """Analyser chart-series derived server-side (X2) — duration curve, daily
     profile, or grouped aggregate — so the browser renders instead of crunching
     the whole (possibly 8760-row) sheet."""
-    from .. import analysis
+    from ..core.session import sheet_stats as analysis
 
     page = model_store.get_sheet_page(session_id, name, offset=0, limit=10_000_000)
     if page is None:
@@ -525,7 +526,7 @@ class SnapshotRetarget(BaseModel):
 @router.post("/snapshots/retarget")
 def retarget_snapshots(payload: SnapshotRetarget) -> dict:
     """Retarget the session's snapshot window and reindex all temporal sheets."""
-    from .. import timeseries  # local import: keeps the module's import graph light
+    from ..core.session import timeseries  # local import: keeps the module's import graph light
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:
@@ -627,7 +628,7 @@ class EvDemand(BaseModel):
 @router.post("/snapshots/ev-demand")
 def ev_demand_snapshots(payload: EvDemand) -> dict:
     """Apply the EV-fleet demand reshaping to the demand series (M4)."""
-    from .. import ev_demand
+    from ..model.demand_forecast import ev_movement as ev_demand
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:
@@ -652,7 +653,8 @@ def ev_demand_snapshots(payload: EvDemand) -> dict:
 @router.post("/snapshots/driver-forecast")
 def driver_forecast_snapshots(payload: DriverForecast) -> dict:
     """Driver-based demand forecast (I3) — evolve the demand SHAPE, not just level."""
-    from .. import demand_drivers, timeseries
+    from ..model.demand_forecast import drivers as demand_drivers
+    from ..core.session import timeseries
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:
@@ -704,7 +706,7 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
 @router.post("/snapshots/forecast")
 def forecast_snapshots(payload: SnapshotForecast) -> dict:
     """Project the session's series to ``toYear`` with demand growth (T1(b))."""
-    from .. import timeseries
+    from ..core.session import timeseries
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:

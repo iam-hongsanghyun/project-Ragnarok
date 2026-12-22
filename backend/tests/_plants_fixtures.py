@@ -5,8 +5,8 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app import fragment_merge
-from backend.app.plants import catalog
+from backend.app.model.workbook import fragment_merge
+from backend.app.model.plants import catalog
 
 Model = dict[str, list[dict[str, Any]]]
 SCENARIO = {"discountRate": 0.05, "carbonPrice": 0.0}

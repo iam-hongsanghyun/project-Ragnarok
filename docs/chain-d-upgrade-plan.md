@@ -9,7 +9,7 @@
 - 기간마다 그 기간에 있는 자산만 가진 단년도 모델을 만들어 PASA, MT, ST를 차례로 돎.
 - 한도 나누기: 기간에 붙은 한도는 `years`로 나눔. 전 기간 `<=` 한도는 LT가 쓴 만큼 주고 남는 것은 연수 비율로 나눔. `>=`, `==`는 LT가 쓴 비율로만 나눔.
 - 합계 = Σ 기간 가중치 × (투자비 + 연간 비용).
-- 코드: `backend/pypsa/chain/periods.py`, `backend/app/chain/pathway.py`, `runner.py`, `report.py`. 테스트: `test_chain_periods.py`.
+- 코드: `backend/pypsa/chain/periods.py`, `backend/app/run/chain/pathway.py`, `runner.py`, `report.py`. 테스트: `test_chain_periods.py`.
 
 ## 2. 업그레이드 항목
 

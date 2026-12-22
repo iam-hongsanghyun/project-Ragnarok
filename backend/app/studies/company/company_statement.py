@@ -49,9 +49,9 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app import carbon_pricing
+from backend.app.modules import carbon_pricing
 
-from backend.app.emissions.accounting import primary_energy_emissions
+from backend.app.modules.emissions.accounting import primary_energy_emissions
 from backend.app.studies.company.finance import _crf, storage_assets
 from backend.pypsa.results.market import HOURS_PER_YEAR
 from backend.pypsa.results.stat_metrics import fixed_cost_of, fixed_cost_table, generator_operating_cost

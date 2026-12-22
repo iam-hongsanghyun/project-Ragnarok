@@ -9,7 +9,7 @@ This module rebuilds the PyPSA network from the model + the *original run
 options* (which reproduce the exact snapshot grid — verified: identical count
 and timestamps), **injects** the stored outputs into the network's result
 frames, then runs the SAME per-chart extraction helpers a real solve uses
-(``dispatch.py`` / ``market.py`` / ``emissions.py`` / ``expansion.py``). The
+(``dispatch.py`` / ``market.py`` / ``expansion.py``). The
 numbers therefore match what a re-solve would report — without re-solving the
 (expensive) model.
 
@@ -24,7 +24,7 @@ from typing import Any
 
 import pandas as pd
 
-from ...app import carbon_pricing
+from ...app.modules import carbon_pricing
 from ..constants import carrier_color
 from ..network import build_stored_network
 from ..utils.series import weighted_sum
@@ -41,7 +41,7 @@ from .dispatch import (
     electricity_dispatch_by_carrier,
     system_price_series,
 )
-from backend.app.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
+from backend.app.modules.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
 from .expansion import build_expansion_results
 from .market import (
     build_applied_constraints,
@@ -225,7 +225,7 @@ def derive_imported_result(
         if carrier in shed_carriers:
             continue
         carrier_energy[carrier] += weighted_sum(s.clip(lower=0.0), generator_weights)
-    # Emissions on PyPSA's primary_energy basis (RB10), see emissions.py.
+    # Emissions on PyPSA's primary_energy basis (RB10), see backend/app/modules/emissions/accounting.py.
     emission_totals.update(emission_totals_by_carrier(network, emissions_factors))
 
     carrier_mix = [
