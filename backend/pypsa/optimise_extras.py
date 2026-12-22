@@ -198,6 +198,18 @@ def run_two_stage(
     return str(status), str(condition), note
 
 
+def write_lp_file(m: Any, path: Path) -> dict[str, Any]:
+    """Write the linopy model ``m`` to ``path`` (``.lp`` / ``.mps``): ``{path, bytes, variables, constraints}``."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    m.to_file(path, io_api="lp" if path.suffix.lower() == ".lp" else None)
+    return {
+        "path": str(path),
+        "bytes": int(path.stat().st_size),
+        "variables": int(m.nvars),
+        "constraints": int(m.ncons),
+    }
+
+
 def export_lp_file(
     network: pypsa.Network,
     path: Path,
@@ -214,7 +226,6 @@ def export_lp_file(
     Returns:
         ``{path, bytes, variables, constraints, nonzeros?}``.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
     kwargs = opts.optimize_kwargs()
     kwargs.pop("log_to_console", None)  # not a create_model argument
     m = network.optimize.create_model(
@@ -225,16 +236,11 @@ def export_lp_file(
     from ..app.modules import carbon_pricing
 
     carbon_pricing.extra_functionality(network, network.snapshots)  # the module's objective term is part of the problem
-    m.to_file(path, io_api="lp" if path.suffix.lower() == ".lp" else None)
-    return {
-        "path": str(path),
-        "bytes": int(path.stat().st_size),
-        "variables": int(m.nvars),
-        "constraints": int(m.ncons),
-    }
+    return write_lp_file(m, path)
 
 
 __all__ = [
+    "write_lp_file",
     "export_lp_file",
     "run_ac_feasibility",
     "run_iterative_expansion",
