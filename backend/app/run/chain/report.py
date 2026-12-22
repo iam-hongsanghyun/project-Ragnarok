@@ -290,7 +290,10 @@ def _sddp(made: dict[str, Any], *, points: bool) -> dict[str, Any] | None:
     if not report:
         return None
     if not points:
-        return {**report, "storages": [{**{k: v for k, v in s.items() if k not in (*_LINES, "times")}, **{k: float(np.mean(s[k])) for k in _LINES}} for s in report["storages"]]}
+        return {**report, "storages": [
+            {**{k: v for k, v in s.items() if k not in (*_LINES, "times")}, **{k: water_values.over_time(s["times"], s[k], level=k.startswith("level")) for k in _LINES}}
+            for s in report["storages"]
+        ]}
     cuts = water_cuts.read({water_cuts.SHEET: made.get("cuts") or []})
     curves: dict[str, list[dict[str, Any]]] = {}
     if cuts is not None:

@@ -321,7 +321,7 @@ async def set_inflow_scenarios(
 @mcp.tool(annotations=_RO, description=(
     "The value of stored water of an MT run with inflow scenarios: per storage the mean by probability, the lowest and highest scenario and the standard deviation (currency per "
     "MWh, or per 1000 m3 for a reservoir of a cascade), and reason = why it got no plan (null = ST gets the mean). scenarios: probability, cost and shed load; sameAs = not "
-    "solved again because it equals that scenario ('' = the inflow of the model). run: an MT run or an ST run of a chain; without it, the newest MT run. points=false gives means over time; "
+    "solved again because it equals that scenario ('' = the inflow of the model). run: an MT run or an ST run of a chain; without it, the newest MT run. points=false gives means over the run, weighted by time (the value 0 at the end of the run covers no time and does not count); "
     "points=true every point in time with the values and levels of each scenario; storage limits it to one. Each scenario knows its own future, so the value of keeping water back "
     "is usually too low. sddp (null unless inflowScenarios = sddp) = the values when the next stage is not known: status, bound (the expected cost is at least this) and mean ± halfWidth of the "
     "simulated paths, bounds and forward by iteration, stages, cuts, seconds, and per storage value and level (mean, lowest, highest, P10, P90 over the paths); with points=true also curves = the "

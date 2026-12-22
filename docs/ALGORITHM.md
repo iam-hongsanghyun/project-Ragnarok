@@ -895,6 +895,13 @@ ASCII: `inflow[a,k,t] = f[k] * (inflow[a,t] | inflow[a, same date of year Y[k]] 
 | $f_k$ | factor of the scenario | - |
 | $Y_k, Y_0$ | year of the scenario; calendar year in which the run window starts | year |
 
+**The mean over time** on the screen and in `get_water_values` without points covers the whole run, each point weighted by the time until the next one. The value at the end of the run is 0, because
+nothing comes after it; it covers no time and does not count. The stored lines keep it, and ST uses it when a window reaches the end of the run. Levels (SDDP) run straight between two points:
+
+$$ \bar\lambda = \frac{\sum_{i<n} (t_{i+1} - t_i)\,\lambda(t_i)}{t_n - t_1}, \qquad \bar E = \frac{\sum_{i<n} (t_{i+1} - t_i)\,\tfrac12\,(E(t_i) + E(t_{i+1}))}{t_n - t_1} $$
+
+ASCII: `mean value = sum_i (t[i+1]-t[i])*value[i]/(t[n]-t[1]); mean level = sum_i (t[i+1]-t[i])*(level[i]+level[i+1])/2/(t[n]-t[1])`, with $t$ in h, $\lambda$ in currency per unit, $E$ in MWh or 1000 m3.
+
 **What it leaves out.**
 
 - Each scenario knows its whole future from the first hour. No scenario keeps water back because the future is unknown, so the value of waiting is missing and $\bar\lambda$ is

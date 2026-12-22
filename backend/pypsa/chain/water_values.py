@@ -79,14 +79,37 @@ def expected(solved: list[Solved]) -> Rows:
     return out
 
 
+def over_time(times: list[str], values: list[float], *, level: bool = False) -> float:
+    r"""Mean of a line over the run, each point weighted by the time it covers.
+
+    Args:
+        times: the instants, in order (ISO 8601).
+        values: a value per stored unit (currency per MWh or per thousand m3), or a level (MWh or thousand m3) with ``level``.
+        level: a level runs straight from one point to the next. A value holds from its instant until the next one.
+
+    Algorithm:
+        $$ \bar\lambda = \frac{\sum_{i<n} (t_{i+1} - t_i)\,\lambda(t_i)}{t_n - t_1}, \qquad
+           \bar E = \frac{\sum_{i<n} (t_{i+1} - t_i)\,\tfrac12\,(E(t_i) + E(t_{i+1}))}{t_n - t_1} $$
+        ASCII: mean value = sum_i (t[i+1]-t[i])*value[i] / (t[n]-t[1]); mean level = sum_i (t[i+1]-t[i])*(level[i]+level[i+1])/2 / (t[n]-t[1])
+
+        :math:`t`: instants (h), :math:`\lambda`: value (currency per unit), :math:`E`: level (unit). The value at the end of the run, 0 because nothing comes after
+        it, covers no time and does not count.
+    """
+    line = np.asarray(values, dtype=float)
+    if len(line) < 2:
+        return float(line.mean())
+    hours = np.diff(np.array(times, dtype="datetime64[ns]")).astype(float)
+    return float(np.average((line[:-1] + line[1:]) / 2 if level else line[:-1], weights=hours))
+
+
 def means(storage: dict[str, Any]) -> dict[str, Any]:
-    """One storage of :func:`table` without its points: the mean of each figure over the points, and the largest deviation."""
-    def over_time(values: list[float]) -> float:
-        return float(np.mean(values))
+    """One storage of :func:`table` without its points: the mean of each figure over the run (:func:`over_time`), and the largest deviation."""
+    def mean(values: list[float]) -> float:
+        return over_time(storage["times"], values)
 
     return {
-        **{k: storage[k] for k in ("name", "unit", "reason")}, **{k: over_time(storage[k]) for k in ("mean", "low", "high", "deviation")},
-        "largestDeviation": max(storage["deviation"]), "scenarios": [over_time(v) for v in storage["scenarios"]],
+        **{k: storage[k] for k in ("name", "unit", "reason")}, **{k: mean(storage[k]) for k in ("mean", "low", "high", "deviation")},
+        "largestDeviation": max(storage["deviation"]), "scenarios": [mean(v) for v in storage["scenarios"]],
     }
 
 

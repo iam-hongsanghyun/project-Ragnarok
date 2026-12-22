@@ -297,7 +297,11 @@ def test_a_chain_follows_the_cuts_and_shows_them(store: Path) -> None:  # noqa: 
     (at,) = lake["curves"]
     assert at["time"] == MIDDLE and [p["value"] for p in at["points"]][:2] == pytest.approx([50.0, 0.0], abs=1e-6)
     short = client.get("/api/chain/water-values", params={"run": outcome["runName"], "points": False}).json()["sddp"]
-    assert "times" not in short["storages"][0] and short["storages"][0]["value"] > 0 and short["bounds"]
+    assert "times" not in short["storages"][0] and short["bounds"]
+    # Weighted by time: the 0 at the end does not count.
+    hours = np.diff(np.array(lake["times"], dtype="datetime64[h]")).astype(float)
+    assert short["storages"][0]["value"] == pytest.approx(float(hours @ lake["value"][:-1]) / 200, rel=1e-9)
+    assert short["storages"][0]["level"] == pytest.approx(float(np.trapezoid(lake["level"], np.append(0, hours.cumsum()))) / 200, rel=1e-9)
     plan = client.get("/api/chain/plan", params={"run": got["run"]}).json()
     assert plan["paths"][0]["method"] == "cuts" and plan["cuts"] > 0
 
