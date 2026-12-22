@@ -802,6 +802,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_MarketParameters": ("prices and tolerances of that market", ("ensure_market", "edit_sheet")),
     "RAGNAROK_InflowScenarios": ("inflows the medium-term stage is solved for", ("get_inflow_scenarios", "set_inflow_scenarios")),
     "RAGNAROK_InflowSeries": ("inflow series of those scenarios", ("get_sheet_page", "edit_sheet", "get_inflow_scenarios")),
+    "RAGNAROK_WaterCuts": ("future cost of stored water found by SDDP", ("get_water_values", "apply_chain_paths", "get_sheet_page")),
     "RAGNAROK_ChainPaths": ("plans a rolling run follows", ("get_chain_paths", "set_chain_path", "apply_chain_paths", "delete_chain_path")),
     "RAGNAROK_MaintenanceSchedule": ("planned outages on fixed dates", ("get_maintenance_plan", "set_maintenance_schedule", "place_maintenance")),
     "RAGNAROK_MaintenanceRules": ("limits for placing maintenance", ("get_maintenance_plan", "set_maintenance_schedule")),

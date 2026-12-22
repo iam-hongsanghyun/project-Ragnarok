@@ -19,7 +19,7 @@ from backend.app.modules.constraints import investment_periods, period_budgets
 from backend.app.modules.emissions.accounting import carrier_emission_factors
 from backend.app.core.session.timeseries import is_series_sheet_name
 from backend.pypsa import maintenance_schedule as ms
-from backend.pypsa.chain import paths, periods
+from backend.pypsa.chain import paths, periods, water_cuts
 from backend.pypsa.network import build_components
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.rolling import _energy_stores
@@ -254,13 +254,15 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
     """
     year = int(given["period"])
     one = periods.single_year(
-        {k: v for k, v in model.items() if k not in (paths.SHEET, annual_budgets.SHEET)}, year, gone=given["gone"], limits=given["limits"], energy=given["energy"],
+        {k: v for k, v in model.items() if k not in (paths.SHEET, water_cuts.SHEET, annual_budgets.SHEET)}, year, gone=given["gone"], limits=given["limits"], energy=given["energy"],
         is_series=is_series_sheet_name, start=given.get("start"),
     )
     if model.get(period_budgets.SHEET):
         one[period_budgets.SHEET] = investment_periods.budgets_of_year(model, [p.period for p in periods.of(options)], year, given["budgets"])
     if own := paths.rows_of_period(model, year):
         one[paths.SHEET] = own
+    if cuts := water_cuts.rows_of_period(model, year):
+        one[water_cuts.SHEET] = cuts
     if model.get(pollutants.SHEET):
         one[pollutants.SHEET] = pollutants.of_year(model, year)
         one.update(pollutants.without(one, {name for sheet, name in given["gone"] if sheet == "generators"}))

@@ -107,7 +107,7 @@ def test_every_registered_backend_and_its_settings_are_documented() -> None:
 _OTHER_TOOLS = {
     "summary", "narrative", "runMeta", "outputs", "rawSheets", "assetDetails", "metricDefinitions", "statistics", "pluginAnalytics",
     "dispatchSeries", "curtailmentSeries", "storageSocSeries", "generatorDispatchSeries", "systemPriceSeries", "systemEmissionsSeries",
-    "storageSeries", "nodalPriceSeries", "carrierMix", "generatorEnergy", "costBreakdown", "nodalBalance", "lineLoading", "meritOrder",
+    "storageSeries", "nodalPriceSeries", "carrierMix", "generatorEnergy", "dispatchByUnit", "costBreakdown", "nodalBalance", "lineLoading", "meritOrder",
     "co2Shadow", "generatorEconomics", "appliedConstraints", "energyBalance",
 }
 
@@ -151,7 +151,7 @@ def test_constraints_schedule_and_owner_reach_a_run_and_go_back() -> None:
     ({"constraints": [{"metric": "carrier_max_share", "value": 40}]}, "needs a carrier"),
     ({"constraints": [{"metric": "co2", "value": 1}]}, "metric must be one of"),
     ({"carbonPriceSchedule": [{"year": 2030}]}, "row 1 needs price"),
-    ({"mgaConfig": {"slak": 0.1}}, "valid: carriers, enabled, slack"),
+    ({"mgaConfig": {"slak": 0.1}}, "valid: carriers, dimensions, directions, enabled, maxParallel, minMax, slack"),
 ])
 def test_a_wrong_row_or_block_is_refused_with_the_valid_input(values: dict, reason: str) -> None:
     with pytest.raises(HTTPException) as err:

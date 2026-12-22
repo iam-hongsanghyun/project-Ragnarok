@@ -29,7 +29,7 @@ from backend.app.main import app
 from backend.app.run.chain import inflow_scenarios, mt_update, report, settings
 from backend.app.run.store import run_store
 from backend.pypsa.chain import paths
-from backend.pypsa.chain.water_values import Solved, expected, table
+from backend.pypsa.chain.water_values import Solved, expected, over_time, table
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_paths import END, SCENARIO, STAMPS, _energy, _model, _run
 from backend.tests.test_chain_run import _chain, _work, store  # noqa: F401 - fixture
@@ -131,6 +131,14 @@ def test_the_mean_takes_a_storage_that_is_long_enough_in_one_scenario_only() -> 
     assert seen["scenarios"] == [[4.0], [0.0]] and seen["deviation"] == pytest.approx([math.sqrt(3)])
 
 
+def test_the_mean_over_time_weights_each_point_by_the_time_it_covers() -> None:
+    """A border at 06:00 and a last day of 12 h: 6 h at 10, 18 h at 20 and 12 h at 40 = 25. The end covers no time. A level runs straight: 0 to 6, 6 to 6, 6 to 0 = 4.5."""
+    times = ["2030-01-01T00:00:00", "2030-01-01T06:00:00", "2030-01-02T00:00:00", "2030-01-02T12:00:00"]
+    assert over_time(times, [10.0, 20.0, 40.0, 0.0]) == pytest.approx((60 + 360 + 480) / 36)
+    assert over_time(times, [0.0, 6.0, 6.0, 0.0], level=True) == pytest.approx((18 + 108 + 36) / 36)
+    assert over_time(times[:1], [3.0]) == 3.0
+
+
 def test_a_scenario_without_a_solution_stops_mt_and_is_named() -> None:
     model = _lake([{"name": "ok"}, {"name": "empty", "factor": 0}])
     model["generators"][1]["p_nom"] = 60.0  # without water, 40 MW are missing in window 2
@@ -208,6 +216,7 @@ def test_a_chain_uses_the_mean_and_shows_the_values(store: Path) -> None:  # noq
     seen = report.compare(outcome["runName"], settings.to_settings({}))
     assert seen["water"]["method"] == "price" and "3 inflow scenario(s)" in seen["about"]
     (lake,) = seen["water"]["storages"]
+    assert (lake["mean"], lake["deviation"]) == (pytest.approx(65.0), pytest.approx(math.sqrt(6225))) and lake["scenarios"] == pytest.approx([200.0, 30.0, 0.0], abs=1e-6)
     assert "times" not in lake and lake["largestDeviation"] == pytest.approx(math.sqrt(6225))
     assert [s["cost"] for s in seen["water"]["scenarios"]] == pytest.approx([1_000_000, 540_000, 300_000])
     got = client.get("/api/chain/water-values", params={"run": outcome["runName"], "storage": "R"}).json()

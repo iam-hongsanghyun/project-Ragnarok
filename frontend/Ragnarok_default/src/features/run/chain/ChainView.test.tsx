@@ -745,6 +745,42 @@ describe('water values from inflow scenarios', () => {
     expect(mocked.setInflowScenarios).toHaveBeenLastCalledWith({ removeSeries: ['old'] });
   });
 
+  const sddp: api.SddpReport = {
+    status: 'converged', iterations: 2, bound: 540000, mean: 541000, halfWidth: 900, confidence: 0.95, gapPercent: 0.185, exact: false, paths: 200, missed: 0,
+    bounds: [500000, 540000], forward: [700000, 541000], stages: 2, outcomes: [{ name: 'dry', probability: 0.25 }, { name: 'normal', probability: 0.75 }], cuts: 3, seconds: 0.4,
+    storages: [{ name: 'R', unit: 'MWh', reason: null, capacity: 25000, value: 28, valueLow: 0, valueHigh: 200, level: 7000, levelLow: 0, levelP10: 100, levelP90: 9000, levelHigh: 12000 }],
+  };
+
+  it('shows the settings of SDDP only when it is chosen', async () => {
+    const which = { ...method, key: 'inflowScenarios', label: 'Several inflows', startingValue: 'off', choices: ['off', 'on', 'sddp'], group: 'water' as const };
+    mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, which, { ...step, key: 'sddpStageHours', label: 'Stage length', startingValue: 168, group: 'sddp' as const }] }));
+    const root = await show();
+    expect(field(root, 'Stage length')).toBeNull();
+    await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Several inflows"]'), 'sddp');
+    await enter(field(root, 'Stage length'), '24');
+    expect(stored()).toEqual({ inflowScenarios: 'sddp', sddpStageHours: 24 });
+  });
+
+  it('shows how SDDP converged, the range of levels, and the future cost of one storage', async () => {
+    const line = [28, 0];
+    mocked.getWaterPoints.mockResolvedValue({
+      run: 'mt-1', currency: 'EUR', scenarios: water.scenarios, storages: [],
+      sddp: { ...sddp, storages: [{
+        ...sddp.storages[0], times: ['2030-01-01T00:00:00', '2030-01-05T04:00:00'], value: line, valueLow: line, valueHigh: line, level: line, levelLow: line, levelP10: line, levelP90: line, levelHigh: line,
+        curves: [{ time: '2030-01-05T04:00:00', points: [{ level: 0, cost: 800000, value: 50 }, { level: 10000, cost: 300000, value: 0 }] }],
+      }] },
+    });
+    mounted = await mount(<WaterResult run="st-1" water={{ ...water, method: 'price', sddp }} currency="EUR" />);
+    const root = mounted.container;
+    expect(root.textContent).toContain('Converged after 2 iteration(s)');
+    expect(root.textContent).toContain('541,000 ± 900 (95 %)');
+    expect(root.textContent).toContain('100 to 9,000');
+    expect(root.textContent).toContain('used the mean level and value of SDDP');
+    await click(root.querySelector<HTMLButtonElement>('[aria-label="Show SDDP of R over time"]'));
+    expect(root.querySelector('[aria-label="Future cost of R by level"]')).not.toBeNull();
+    expect(root.textContent).toContain('50 EUR when empty');
+  });
+
   it('shows the value in each scenario, the mean and the spread, and one storage over time', async () => {
     mocked.getWaterPoints.mockResolvedValue({
       run: 'mt-1', currency: 'EUR', scenarios: water.scenarios,

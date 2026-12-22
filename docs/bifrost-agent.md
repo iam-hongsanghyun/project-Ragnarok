@@ -503,7 +503,7 @@ Recipes:
 | `get_chain_run` | R | MT against ST of one chain: cost (load shedding and missing reserve included), shed load, emissions, average price, reserveShortMwh (operat… |
 | `get_column_values` | R | Distinct values of one column of a component sheet with their row counts, e.g. component='generators', column='carrier', to choose the valu… |
 | `get_control_switches` | R | The control panel: switch rules that turn constraints such as ramp limits off for a filtered set of components without deleting their values |
-| `get_inflow_scenarios` | R | The inflow scenarios MT is solved for when the chain setting inflowScenarios is on |
+| `get_inflow_scenarios` | R | The inflow scenarios MT is solved for when the chain setting inflowScenarios is on or sddp |
 | `get_maintenance_plan` | R | Where planned outages would go, without changing anything: per unit its class (schedule: own dates |
 | `get_partial_outages` | R | The units that can be partly out, and problem: what a run would refuse (null = nothing) |
 | `get_pasa_regions` | R | The regions PASA would use for transmission limits, without running anything: per region its buses, peak load, generation and storage (MW) |

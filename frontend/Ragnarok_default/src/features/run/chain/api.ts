@@ -33,8 +33,8 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `network`: regions of PASA. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. `periods`: what an investment period hands to the next. */
-  group: 'follow' | 'mt' | 'report' | 'pasa' | 'network' | 'lt' | 'outages' | 'loop' | 'periods' | 'water';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `network`: regions of PASA. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. `periods`: what an investment period hands to the next. `water`: the value of water. `sddp`: how SDDP finds it. */
+  group: 'follow' | 'mt' | 'report' | 'pasa' | 'network' | 'lt' | 'outages' | 'loop' | 'periods' | 'water' | 'sddp';
   /** Only whole numbers. */
   whole?: boolean;
   /** Any text, not a number. */
@@ -185,7 +185,7 @@ export interface ChainPreview {
   /** The chain as it would run; only when it can. */
   definition?: ChainDefinition;
   lt?: { ltStepHours: number; ltCommitment: string };
-  mt?: { stepHours: number; commitment: string; minStorageHours: number; inflowScenarios?: number };
+  mt?: { stepHours: number; commitment: string; minStorageHours: number; inflowScenarios?: number; sddp?: { stages: number; outcomes: number } | null };
   st?: Record<keyof { window?: string; windowHours?: number; overlapHours?: number; lookaheadDays?: number }, number | string | null>;
   /** The units that can fail; empty when outages are off. */
   outages?: { mode: OutageMode; samples: number; pick?: OutagePick; seed: number; units: FailingUnit[] };
@@ -651,6 +651,51 @@ export interface WaterValues {
   storages: (WaterStorage<number> & { largestDeviation: number })[];
   /** How ST followed the storage plans; null = they were not passed on. */
   method?: string | null;
+  /** Set when MT valued the water with SDDP. */
+  sddp?: SddpReport | null;
+}
+
+interface SddpStorage<T> {
+  name: string;
+  unit: string;
+  reason: string | null;
+  capacity: number;
+  value: T;
+  valueLow: T;
+  valueHigh: T;
+  level: T;
+  levelLow: T;
+  levelP10: T;
+  levelP90: T;
+  levelHigh: T;
+}
+
+/** One storage at every point in time. `curves`: the cost of what comes later by level, at the end of each stage. */
+export interface SddpPoints extends SddpStorage<number[]> {
+  times: string[];
+  curves: { time: string; points: { level: number; cost: number; value: number }[] }[];
+}
+
+/** What SDDP found. `bounds` and `forward`: one per iteration. Storages: means over time. */
+export interface SddpReport<S = SddpStorage<number>> {
+  status: 'converged' | 'iterations';
+  iterations: number;
+  bound: number;
+  mean: number;
+  halfWidth: number;
+  confidence: number;
+  gapPercent: number | null;
+  /** Every possible path was solved, so the mean has no interval. */
+  exact: boolean;
+  paths: number;
+  missed: number;
+  bounds: number[];
+  forward: number[];
+  stages: number;
+  outcomes: { name: string; probability: number }[];
+  cuts: number;
+  seconds: number;
+  storages: S[];
 }
 
 export interface WaterPoints {
@@ -658,6 +703,7 @@ export interface WaterPoints {
   currency: string;
   scenarios: WaterScenario[];
   storages: (WaterStorage<number[]> & { times: string[] })[];
+  sddp?: SddpReport<SddpPoints> | null;
 }
 
 /** The values of an MT run, or of the MT run of an ST run: means over time. */

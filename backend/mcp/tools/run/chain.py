@@ -57,7 +57,7 @@ async def get_chain_paths(kind: str | None = None, name: str | None = None) -> A
     "Write one chain path: create it with rows, or change the follow method, band or prices of an existing one. Parts left out stay "
     "as they are. kind: yearly_limits | storage_level. name: the limit or storage (get_chain_paths canFollow). rows: [{time, value, "
     "price}], value = cumulative use since the start of the limit's period (MWh or tCO2) or the stored energy (MWh; a reservoir of a hydro cascade: 1000 m3, unit '1000 m3'), linear in "
-    "between; they replace all points. method: target | hard | price, or 'default' for the module setting. band: 0 to below 1, or "
+    "between; they replace all points. method: target | hard | price, or 'default' for the module setting (cuts = the future cost of water of SDDP, for storages after apply_chain_paths). band: 0 to below 1, or "
     "'default'. price: one price for every point, currency per MWh or tCO2. period: the investment period "
     "(year) the plan belongs to; a name may have one plan per period, and submit_chain with the pathway on gives each period its own. Left out = the plan "
     "for a run of one year, which a pathway run does not use. " + _WHAT))
@@ -86,7 +86,11 @@ async def delete_chain_path(kind: str, name: str, period: int | None = None, con
     "0), priceCapShare (0 to below 1: highest price as a share of what avoids load shedding). mtUpdate (off | every = MT is solved again for the rest of the run after every mtUpdateWindows windows, from what is left of the limits, the storage levels and the units out then | deviation = when ST is more than mtUpdatePct % away from a plan, or the capacity out in the coming window differs from what the plan assumed by more than mtUpdateOutPct % of peak load | both), each time one more MT solve. gapWarnPct and planWarnPct (%: when get_chain_run warns). For transmission limits in PASA: pasaNetwork (off | column | auto; off = one bus), pasaRegionColumn (column of the sheet buses whose values are the regions), pasaRegions (number of regions for auto; each one more doubles the work); look at them with get_pasa_regions. For placing maintenance: placeMethod (rule | exact), placeSeconds (longest time for one exact solve), zeroRunHours (zeros in p_max_pu this long are an outage). pasaReserve (off | on = PASA keeps the operating reserve of the run settings (reserveConfig) free: LOLE, unserved energy, the ranking of outage samples and the placement of maintenance count only what is left; get_chain_run and get_maintenance_plan say in reserve {counted, peakMw, note} whether it was counted). For choosing capacities: ltStepHours (time step of the LT run, h), ltCommitment (off | relaxed). For forced outages in submit_chain: outages (off | average = every unit smaller by its outage rate | samples = units fail at drawn times, ST solved once per sample), outageSamples (number of ST runs), outagePick (which samples ST solves: first = the first drawn | middle, groups = PASA draws loleSamples, ranks them by unserved energy, on one bus or on the regions of pasaNetwork, and cuts the ranking into outageSamples equal groups; middle takes the middle of each, groups one at random from each), outageSeed, defaultOutageRate (share of time) and defaultRepairHours (h) for units without forced_outage_rate / mean_time_to_repair, largeUnitWarnPct (% of peak load). For building to a reliability target in submit_chain: adequacyLoop (off | on = PASA measures LOLE on the capacities LT chose, and LT is solved again with more firm capacity until the target is met; in a pathway in every investment period), loleTarget (h per year; the same for every period), loleSamples, loleSeed, maxRounds (most times LT is solved again; 0 = only measure), toleranceMw and tolerancePct (% of peak load): the loop also ends when less than the larger of the two is missing, creditSteps (halvings of the search for one capacity credit, 1 or more). It uses defaultOutageRate, defaultRepairHours and largeUnitWarnPct too; an extendable row that stands for several units needs outage_unit_mw. For submit_chain over investment periods, both off at the start: carryLimits (off | on = what ST of a period leaves unused of its part of a <= limit over all periods goes to the later periods by their years; overuse takes from them), carryStorage (off | on = a storage starts a period at the level it had at the end of the period before; only for periods that are consecutive years). With either on the periods run one after the other and stop at the first that fails. For build_chain_paths: stepHours (time step of the MT "
     "run, h), commitment (off | relaxed), minStorageHours (smallest storage that gets a level plan, h at full power). For the value of water: inflowScenarios (off | on = MT is "
     "solved for each scenario of set_inflow_scenarios, and ST gets the mean of their plans by probability; for the mean value alone to guide storage, give storage plans "
-    "the method price), cascadePlans (off | on = the reservoirs of a hydro cascade get a level plan too, in 1000 m3 with a price per 1000 m3). null returns one to its starting "
+    "the method price | sddp = the scenarios are what can happen in each stage of the run and the next stage is not known: MT finds the future cost of water as a function of all levels "
+    "and ST adds it at the end of each window, method cuts), and for sddp: sddpStageHours (length of a stage, h; 168 = a week), sddpWindowEnds (on | off = also a point where an ST window ends), "
+    "sddpPersistence (0 to below 1: chance that a dry or wet stage goes on; 0 = each stage is drawn anew), sddpSamples (paths per iteration), sddpIterations (most of them), sddpTolerancePct, "
+    "sddpStableIterations (without progress before it checks), sddpSimulations (paths for cost and levels), sddpConfidencePct, sddpSeed, sddpPenalty (price of leaving a level, x the highest cost); "
+    "cascadePlans (off | on = the reservoirs of a hydro cascade get a level plan too, in 1000 m3 with a price per 1000 m3). null returns one to its starting "
     "value. On a 60-day test system a band of 0.25 cost 5 to 9 % more and shed load at the tightest CO2 limit; 0.5 stayed under "
     "0.1 %. For one run only: submit_solve options.chainSettings."))
 async def set_chain_settings(values: dict[str, Any], confirm: bool = False) -> Any:
@@ -124,7 +128,8 @@ async def get_built_chain_paths(run: str | None = None, rows: bool = False) -> A
 
 @mcp.tool(annotations=_EDIT, description=(
     "Write the chain paths an MT run made (build_chain_paths) into the project, all of them or only names. A plan of the same name gets the "
-    "new points and keeps its own follow method and band; other plans stay. The plans of one period of a pathway chain are written with that period. The next rolling run follows them."))
+    "new points and keeps its own follow method and band; other plans stay. After SDDP the future cost of water (sheet RAGNAROK_WaterCuts, cuts = how many) is written too, and "
+    "storage plans without a method of their own get the method cuts. The plans of one period of a pathway chain are written with that period. The next rolling run follows them."))
 async def apply_chain_paths(run: str, names: list[str] | None = None, confirm: bool = False) -> Any:
     body = {"run": run, "names": names}
     if _needs_confirm(cheap=False) and not confirm:
@@ -158,7 +163,7 @@ async def set_chain_definition(definition: dict[str, Any] | None = None, templat
 
 @mcp.tool(annotations=_RO, description=(
     "Check the chain against the loaded model without running it: canRun, the problem if it cannot (problems: those of the definition, each with its stage or link), the settings MT and ST would use, and the units that can fail with "
-    "rate, repair time and number of units (outages), the reliability target (adequacy), and the investment periods of a pathway (periods). "
+    "rate, repair time and number of units (outages), how many stages and inflow outcomes SDDP would solve (mt.sddp), the reliability target (adequacy), and the investment periods of a pathway (periods). "
     "definition: try one that is not stored."))
 async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> Any:
     return await _post("/api/chain/preview", {"definition": definition, "scenario": scenario or {}, "options": options or {}})
@@ -289,7 +294,7 @@ async def set_partial_outages(rows: list[dict[str, Any]], confirm: bool = False)
 
 
 @mcp.tool(annotations=_RO, description=(
-    "The inflow scenarios MT is solved for when the chain setting inflowScenarios is on. rows as in set_inflow_scenarios; used = the probabilities after division by "
+    "The inflow scenarios MT is solved for when the chain setting inflowScenarios is on or sddp. rows as in set_inflow_scenarios; used = the probabilities after division by "
     "their sum; inflow = water per storage in the run window, in the model and in each scenario (MWh, or 1000 m3 for a dam of a cascade); years = calendar years of the inflow "
     "in the model that can be a scenario; assets = what can have a series of its own, with its unit; columns = those that exist; leftover = scenarios with columns and no row; "
     "problem = what a run would refuse (null = nothing)."))
@@ -303,7 +308,7 @@ async def get_inflow_scenarios() -> Any:
     "inflow in the model | year = another calendar year of the same inflow sheet, matched by date (year needed) | series = own columns, factor (multiplies the inflow; blank = 1), "
     "year}]. As many as you like; each that differs from the model is one more MT solve. A series is in the sheet RAGNAROK_InflowSeries, one column '<scenario>:<asset>' per "
     "storage unit (MW) or dam inflow generator (1000 m3/h); start_series = a scenario that gets these columns filled with the inflow of the model, to change with the series "
-    "tools; remove_series = scenarios whose columns are deleted. Switch it on with set_chain_settings inflowScenarios = on. Run-of-river plants without storage keep their profile."))
+    "tools; remove_series = scenarios whose columns are deleted. Switch it on with set_chain_settings inflowScenarios = on or sddp. Run-of-river plants without storage keep their profile."))
 async def set_inflow_scenarios(
     rows: list[dict[str, Any]] | None = None, start_series: str | None = None, remove_series: list[str] | None = None, confirm: bool = False,
 ) -> Any:
@@ -316,9 +321,11 @@ async def set_inflow_scenarios(
 @mcp.tool(annotations=_RO, description=(
     "The value of stored water of an MT run with inflow scenarios: per storage the mean by probability, the lowest and highest scenario and the standard deviation (currency per "
     "MWh, or per 1000 m3 for a reservoir of a cascade), and reason = why it got no plan (null = ST gets the mean). scenarios: probability, cost and shed load; sameAs = not "
-    "solved again because it equals that scenario ('' = the inflow of the model). run: an MT run or an ST run of a chain; without it, the newest MT run. points=false gives means over time; "
+    "solved again because it equals that scenario ('' = the inflow of the model). run: an MT run or an ST run of a chain; without it, the newest MT run. points=false gives means over the run, weighted by time (the value 0 at the end of the run covers no time and does not count); "
     "points=true every point in time with the values and levels of each scenario; storage limits it to one. Each scenario knows its own future, so the value of keeping water back "
-    "is usually too low."))
+    "is usually too low. sddp (null unless inflowScenarios = sddp) = the values when the next stage is not known: status, bound (the expected cost is at least this) and mean ± halfWidth of the "
+    "simulated paths, bounds and forward by iteration, stages, cuts, seconds, and per storage value and level (mean, lowest, highest, P10, P90 over the paths); with points=true also curves = the "
+    "cost of what comes later by level at the end of each stage, with the value of one more unit from that level on."))
 async def get_water_values(run: str | None = None, storage: str | None = None, points: bool = False) -> Any:
     params = {"run": run, "storage": storage, "points": "true" if points else "false"}
     return await get_client()._get("/api/chain/water-values", {k: v for k, v in params.items() if v is not None})

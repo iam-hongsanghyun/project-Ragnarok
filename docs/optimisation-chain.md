@@ -212,6 +212,9 @@ Ending a window short costs a bit more than the water value. Ending it with extr
 - With `inflowScenarios`, MT is solved for several inflows and $v_s(t)$ is the mean of their values by probability. The planned level is the mean too, so `target` and `hard`
   also hold ST near a mean level; the method `price` lets the mean value alone guide it. Equations, and what the mean leaves out:
   [ALGORITHM.md](./ALGORITHM.md#water-values-from-inflow-scenarios).
+- With `inflowScenarios` = `sddp`, the scenarios are what can happen in each stage of the run, and nobody knows the next stage. MT then gives ST the cost of what comes later as a function of all
+  levels (sheet `RAGNAROK_WaterCuts`), and the storage plans the method `cuts`: the window adds that cost and has no target. A link or plan with a method of its own keeps it. Equations:
+  [ALGORITHM.md](./ALGORITHM.md#water-values-when-the-next-inflow-is-not-known-sddp).
 - A reservoir of a hydro cascade counts water. With `cascadePlans` it gets the same rule in 1000 m3, with a price per 1000 m3.
 
 ### 1.8 PASA: maintenance first, then outages
@@ -635,7 +638,7 @@ structure that can be edited.
 | Part | Built | Not built |
 |---|---|---|
 | Stages | `invest`, `adequacy`, `dispatch`, `rolling`. LT and PASA can be left out. The order in `stages` is the running order | Another order than LT, PASA, MT, ST; two stages of one kind; a chain without MT or ST. The check refuses them at the card |
-| Settings of a stage | Every chain setting it uses, by its key: LT `ltStepHours`, `ltCommitment`; PASA the settings of placement and of the reliability target; MT `stepHours`, `commitment`, `minStorageHours`, `inflowScenarios`, `cascadePlans`; ST its windows and the settings of forced outages. The stage's own value goes over the module's, and one left out is the module's | Unit commitment and time step of ST: they are those of the run |
+| Settings of a stage | Every chain setting it uses, by its key: LT `ltStepHours`, `ltCommitment`; PASA the settings of placement and of the reliability target; MT `stepHours`, `commitment`, `minStorageHours`, `inflowScenarios`, `cascadePlans` and the settings `sddp...`; ST its windows and the settings of forced outages. The stage's own value goes over the module's, and one left out is the module's | Unit commitment and time step of ST: they are those of the run |
 | Links | `yearly_limits` and `storage_level` from MT to ST, with `target` (`band`), `hard`, `price`. `capacities` and `maintenance` are filled in and always `fixed` | `at_least`; `outages`, `firm_capacity` and `storage_start` as links. The first two are the settings `outages` (ST) and `adequacyLoop` (PASA) |
 | Templates | `backend/app/run/chain/templates.py`: four choices of stages times four levels | Own templates under a name |
 
@@ -782,7 +785,13 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `mtUpdatePct` | Distance to a plan above which it is made again (`deviation`, `both`) | module | % of the plan's largest value | 5 | built (module) |
 | `mtUpdateOutPct` | Capacity out, against what the plan assumed, above which it is made again (`deviation`, `both`) | module | % of peak load | 5 | built (module) |
 | `minStorageHours` | Smallest storage that gets a level plan; natural inflow always does | module; `storage_level` link | h at full power | 48 | built (module) |
-| `inflowScenarios` | Solve MT for each inflow scenario and pass on the mean: `off` or `on`. The scenarios are in the sheet `RAGNAROK_InflowScenarios` | module; `dispatch` stage | - | `off` | built (module) |
+| `inflowScenarios` | `off`; `on`: solve MT for each inflow scenario and pass on the mean; `sddp`: pass on the future cost of water when the next inflow is not known. The scenarios are in the sheet `RAGNAROK_InflowScenarios` | module; `dispatch` stage | - | `off` | built (module) |
+| `sddpStageHours`, `sddpWindowEnds` | Length of a stage; also a border where an ST window ends | module; `dispatch` stage | h, - | 168, `on` | built (module) |
+| `sddpPersistence` | Chance that the scenario of a stage goes on in the next one; otherwise drawn anew | module; `dispatch` stage | 0 to below 1 | 0 | built (module) |
+| `sddpSamples`, `sddpIterations` | Paths per iteration; most iterations | module; `dispatch` stage | number | 4, 100 | built (module) |
+| `sddpTolerancePct`, `sddpStableIterations` | When it ends | module; `dispatch` stage | %, number | 1, 5 | built (module) |
+| `sddpSimulations`, `sddpConfidencePct`, `sddpSeed` | Simulated paths, confidence of the interval, random seed | module; `dispatch` stage | number, %, - | 200, 95, 42 | built (module) |
+| `sddpPenalty` | Price of a level that cannot be kept | module; `dispatch` stage | x the highest cost | 10 | built (module) |
 | `cascadePlans` | Level plans for the reservoirs of a hydro cascade: `off` or `on` | module; `dispatch` stage | - | `off` | built (module) |
 | `stepHours` | Time step of a stage | module for MT; each stage | h | 3 for MT, then by template | built for MT (module) |
 | `commitment` | Unit commitment in MT: `off` or `relaxed` | module; each stage | - | `off` | built for MT (module) |
@@ -887,7 +896,7 @@ the run notes say that a chain was used.
 | `POST /api/chain/runs/{id}/rerun` | `rerun_chain_stage` (`stage`, `sample`, `andAfter`) | write, `confirm=true` |
 | `POST /api/chain/runs/{id}/cancel` | `cancel_chain` | write |
 | `GET`, `POST /api/chain/inflow-scenarios` (built) | `get_inflow_scenarios`, `set_inflow_scenarios` | read and write the inflow scenarios of MT and their series |
-| `GET /api/chain/water-values` (built) | `get_water_values` | read: value of water per scenario, mean and spread |
+| `GET /api/chain/water-values` (built) | `get_water_values` | read: value of water per scenario, mean and spread; with SDDP also bounds, simulated cost, range of levels and the future cost by level |
 
 The definition is plain data, so an agent can build any structure the tab can. Browser and server use one check: the tab
 calls `preview`, and holds no second copy of the rules.
@@ -1447,7 +1456,7 @@ change**, not rules.
 | ST knows the outages in its window | Costs slightly too low | Said in the report. Shorter windows reduce it |
 | Large rows fail as one unit | Far too much shed load | `outage_unit_mw`, and a warning above 10 % of peak |
 | One weather year | LT and PASA trust one year | Not solved by the chain. Said in the report. For natural inflow, `inflowScenarios` gives MT several |
-| Each inflow scenario knows its future | Value of water usually too low | Said on the screen and in ALGORITHM.md. Stage 2 of G8 (SDDP) |
+| Each inflow scenario knows its future | Value of water usually too low | `inflowScenarios` = `sddp` counts what is not known. With `on`: said on the screen and in ALGORITHM.md |
 | Wrong sign or weight on a dual | Storage behaves backwards | A hand-made test before anything uses the value (step a2) |
 | More files per study | Disk use | Base model stored once per chain. MT and LT files are small |
 | A free structure allows bad ideas (a hard path from a coarse stage, a chain without PASA) | Valid, but a poor answer | Errors only for what cannot run. Poor choices get a warning in Preview, and the gap shows the price |

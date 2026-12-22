@@ -11,7 +11,8 @@ much of it the plan has used by each instant; for a storage, the level the plan 
 ``unit``         optional check: ``MWh`` or ``tCO2``; ``1000 m3`` for a reservoir of a hydro cascade
 ``price``        what one unit is worth, >= 0 (currency per MWh or tCO2; an ``==`` limit may have a negative price, which
                  means that using more has worth)
-``method``       ``target``, ``hard`` or ``price``; one per name. Blank = the module setting
+``method``       ``target``, ``hard`` or ``price``; one per name. Blank = the module setting. ``cuts`` (storages only): the future cost of
+                 water in ``RAGNAROK_WaterCuts`` guides the storage (:mod:`.water_cuts`), and the plan only says what MT expected
 ``band``         the price band of ``target`` (per unit); one per name. Blank = the module setting
 ``period``       the investment period the plan belongs to (a year). Blank = a plan for a run of one year. The same name may
                  have one plan per period
@@ -55,6 +56,8 @@ STORAGE = "storage_level"
 #: Unit of a plan for a reservoir of a hydro cascade. Its store counts water, so its price is per thousand m3.
 WATER_UNIT = "1000 m3"
 METHODS = ("target", "hard", "price")
+#: Method of a storage plan made with SDDP: the cuts of ``RAGNAROK_WaterCuts`` guide the storage (:mod:`.water_cuts`), and the plan only says what was expected.
+CUTS = "cuts"
 #: ``n.meta`` key: storages that follow a plan, left out of the rolling end-of-run target.
 META_STORAGE = "ragnarok_storage_paths"
 #: ``RunContext.state`` keys of a module that keeps limits of its own: the names a plan may state besides the period budgets, and functions
@@ -99,8 +102,13 @@ class Settings:
     many windows, ``mt_update_pct``, the distance to a plan (% of its largest value), and ``mt_update_out_pct``, the difference between the
     capacity that is out and what the plan assumed (% of peak load).
 
-    For the value of water: ``inflow_scenarios`` (``off`` or ``on``), whether MT is solved for each inflow scenario of the project and plans their mean,
-    and ``cascade_plans`` (``off`` or ``on``), whether the reservoirs of a hydro cascade get a plan too.
+    For the value of water: ``inflow_scenarios`` (``off``, ``on`` or ``sddp``), whether MT is solved for each inflow scenario of the project and plans their mean,
+    or values water with SDDP over them, and ``cascade_plans`` (``off`` or ``on``), whether the reservoirs of a hydro cascade get a plan too.
+
+    For SDDP (:mod:`.sddp`): ``sddp_stage_hours``, length of a stage (h); ``sddp_window_ends`` (``off`` or ``on``), whether a stage also ends where a window of ST
+    ends; ``sddp_persistence``, chance that the inflow outcome of a stage goes on in the next; ``sddp_samples`` paths per iteration, at most ``sddp_iterations``,
+    until the bound has risen by at most ``sddp_tolerance_pct`` % in ``sddp_stable`` iterations and ``sddp_simulations`` simulated paths agree with it at the
+    confidence ``sddp_confidence_pct`` (%); ``sddp_seed``; ``sddp_penalty``, price of leaving a state in multiples of the highest cost.
 
     For a pathway: ``carry_limits`` and ``carry_storage`` (``off`` or ``on``), what one investment period hands to the next.
     """
@@ -144,6 +152,17 @@ class Settings:
     credit_steps: float = 10.0
     inflow_scenarios: str = "off"
     cascade_plans: str = "off"
+    sddp_stage_hours: float = 168.0
+    sddp_window_ends: str = "on"
+    sddp_persistence: float = 0.0
+    sddp_samples: float = 4.0
+    sddp_iterations: float = 100.0
+    sddp_tolerance_pct: float = 1.0
+    sddp_stable: float = 5.0
+    sddp_simulations: float = 200.0
+    sddp_confidence_pct: float = 95.0
+    sddp_seed: float = 42.0
+    sddp_penalty: float = 10.0
     carry_limits: str = "off"
     carry_storage: str = "off"
 
@@ -268,8 +287,9 @@ def _path(kind: str, name: str, rows: list[dict[str, Any]], settings: Settings) 
         return stated.pop() if stated else default
 
     method = single("method", settings.method)
-    if method not in METHODS:
-        raise _bad(f"{where}: method must be one of {', '.join(METHODS)}, got {method!r}.")
+    known = (*METHODS, CUTS) if kind == STORAGE else METHODS
+    if method not in known:
+        raise _bad(f"{where}: method must be one of {', '.join(known)}, got {method!r}.")
     band = _number(single("band", settings.band), f"{where}: band")
     if not 0.0 <= band < 1.0:
         raise _bad(f"{where}: band must satisfy 0 <= band < 1.")
@@ -485,6 +505,8 @@ def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap
     if path.method == "hard":
         n.model.add_constraints(level >= path.value(end), name=name)
         return
+    if path.method == CUTS:
+        raise ValueError(f"{path.name} follows cuts; use water_cuts.apply")
     bad, good = _prices(path, path.price(end), cap)
     if window[-1] == n.snapshots[-1]:
         good = 0.0  # energy left at the end of the run beyond the plan has no later use
@@ -493,6 +515,8 @@ def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap
 
 #: ``RunContext.state`` keys: the plans a rolling run follows, ``(kind, name) -> Path``, and what is called before each window but the first.
 STATE_PLANS = "chain_plans"
+#: ``RunContext.state`` key: the cuts of :mod:`.water_cuts` it follows, when a storage has the method ``cuts``.
+STATE_CUTS = "chain_cuts"
 STATE_BEFORE_WINDOW = "before_window"
 #: ``RunContext.state`` key: what a module's limits have used so far. Name -> function ``(first snapshot that is not counted) -> plain data``.
 #: A new MT over the rest of the run gets it back from :func:`handed_over`, under the same name.

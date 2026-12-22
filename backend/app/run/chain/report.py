@@ -28,11 +28,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.modules.reserves import infeasible_hint as reserve_hint
 from backend.app.run.store import run_store
-from backend.pypsa.chain import paths, periods, water_values
+from backend.pypsa.chain import paths, periods, water_cuts, water_values
 
 from . import definition as chain_definition
 from . import figures, mt_update, pathway, runner, stages
@@ -223,7 +225,8 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     if values:
         link = next((x for x in chain_definition.plan_links(chain["definition"]) if x["quantity"] == paths.STORAGE), None)
         used = (options.get("chainSettings") or {}).get("method") or paths.Settings.method
-        values["method"] = None if link is None else link.get("method") or used
+        made_with = paths.CUTS if values.get("sddp") else used
+        values["method"] = None if link is None else link.get("method") or made_with
     stage = ((mt_bundle or {}).get("options") or {}).get(stages.OPTION_KEY) or {}
     return {
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
@@ -260,17 +263,47 @@ def water(run: str, *, points: bool = False, storage: str | None = None) -> dict
         found["storages"] = [s for s in found["storages"] if s["name"] == storage]
         if not found["storages"]:
             raise HTTPException(status_code=404, detail=f"Run {run!r} has no value of water for {storage!r}.")
+        if found.get("sddp"):
+            found["sddp"]["storages"] = [s for s in found["sddp"]["storages"] if s["name"] == storage]
     return {"run": run, "currency": (bundle.get("options") or {}).get("currencySymbol") or "", **found}
 
 
 def _water(mt_bundle: dict[str, Any] | None, *, points: bool = False) -> dict[str, Any] | None:
-    """``{scenarios, storages}`` of an MT run; ``None`` when it solved no inflow scenarios. A scenario with the inflow of the model has the figures of the run."""
+    """``{scenarios, storages, sddp}`` of an MT run; ``None`` when it solved no inflow scenarios. A scenario with the inflow of the model has the figures of the run.
+    ``scenarios`` and ``storages`` are what each scenario says when it knows its whole future, ``sddp`` (or ``None``) what water is worth when the next inflow is not known."""
     result = (mt_bundle or {}).get("result") or {}
     found = (result.get(stages.PAYLOAD_KEY) or {}).get("water")
     if not found:
         return None
     scenarios = [s if "cost" in s else {**s, **figures.of_result(result)} for s in found["scenarios"]]
-    return {"scenarios": scenarios, "storages": found["storages"] if points else [water_values.means(s) for s in found["storages"]]}
+    made = result[stages.PAYLOAD_KEY]
+    return {"scenarios": scenarios, "storages": found["storages"] if points else [water_values.means(s) for s in found["storages"]], "sddp": _sddp(made, points=points)}
+
+
+#: Lines of a storage in the report of SDDP, one number per point in time.
+_LINES = ("value", "valueLow", "valueHigh", "level", "levelLow", "levelP10", "levelP90", "levelHigh")
+
+
+def _sddp(made: dict[str, Any], *, points: bool) -> dict[str, Any] | None:
+    """The report of SDDP; with ``points`` also each line over time and the future cost of each storage as a function of its level. Without: means over time."""
+    report = made.get("sddp")
+    if not report:
+        return None
+    if not points:
+        return {**report, "storages": [
+            {**{k: v for k, v in s.items() if k not in (*_LINES, "times")}, **{k: water_values.over_time(s["times"], s[k], level=k.startswith("level")) for k in _LINES}}
+            for s in report["storages"]
+        ]}
+    cuts = water_cuts.read({water_cuts.SHEET: made.get("cuts") or []})
+    curves: dict[str, list[dict[str, Any]]] = {}
+    if cuts is not None:
+        lines = {s["name"]: ([pd.Timestamp(t).value for t in s["times"]], s["level"]) for s in report["storages"]}
+        size = {s["name"]: s["capacity"] for s in report["storages"]}
+        for border in cuts.borders:
+            levels = np.array([np.interp(border.time, *lines[name]) for name in cuts.names])
+            for i, name in enumerate(cuts.names):
+                curves.setdefault(name, []).append({"time": pd.Timestamp(border.time).isoformat(), "points": water_cuts.curve(border, i, levels, size[name])})
+    return {**report, "storages": [{**s, "curves": curves.get(s["name"], [])} for s in report["storages"]]}
 
 
 def _missed(adequacy: dict[str, Any] | None) -> list[str]:
@@ -333,5 +366,5 @@ def st_again(run: str, definition: dict[str, Any] | None, settings: dict[str, An
     stored = run_store.get_run_model(run)
     if stored is None:
         raise HTTPException(status_code=404, detail=f"No run named {run!r}.")
-    model, options = runner.st_only(stored["model"], stored.get("options") or {}, name, plan["rows"], definition, settings)
+    model, options = runner.st_only(stored["model"], stored.get("options") or {}, name, plan["rows"], definition, settings, plan.get("cuts"))
     return {"model": model, "scenario": stored.get("scenario") or {}, "options": options}

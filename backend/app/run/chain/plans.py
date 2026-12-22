@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from backend.app.modules.emissions import limits as emission_limits, pollutants
 from backend.app.modules.fuel_costs import contracts
 from backend.app.model.plants.cofiring import registry_plants
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, water_cuts
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 
 KINDS = (paths.LIMIT, paths.STORAGE)
@@ -148,7 +148,8 @@ def apply_rows(
     model: dict[str, Any], settings: paths.Settings, rows: list[dict[str, Any]], names: list[str] | None = None, period: int | None = None,
 ) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
     """``(sheet, plans written)``: the plans in ``rows`` (made by an MT run), all or those in ``names``. A plan already in the
-    sheet gets the new points and keeps its own method and band; other plans stay. ``period``: the investment period of that run."""
+    sheet gets the new points and keeps its own method and band; other plans stay. A storage plan made with SDDP that states no method of its own gets the
+    method ``cuts``, and loses it when the new plan was made without. ``period``: the investment period of that run."""
     made: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in rows:
         made.setdefault((r["kind"], r["name"]), []).append(r)
@@ -159,8 +160,33 @@ def apply_rows(
     sheet = _rows(model)
     for kind, name in written:
         points = made[kind, name]
-        sheet = edit({paths.SHEET: sheet}, settings, kind=kind, name=name, rows=points, unit=points[0]["unit"], period=period)
+        own, new = _stated([r for r in sheet if _is(r, kind, name, period)], "method"), points[0].get("method")
+        sheet = edit({paths.SHEET: sheet}, settings, kind=kind, name=name, rows=points, unit=points[0]["unit"], period=period,
+                     method=new or DEFAULT if own in (None, paths.CUTS) else None)
     return sheet, written
+
+
+def apply_cuts(
+    model: dict[str, Any], sheet: list[dict[str, Any]], cuts: list[dict[str, Any]] | None, rows: list[dict[str, Any]], written: list[tuple[str, str]],
+    period: int | None = None,
+) -> list[dict[str, Any]]:
+    """The sheet ``RAGNAROK_WaterCuts`` that goes with the plans ``sheet`` after :func:`apply_rows`.
+
+    Args:
+        model: the workbook before.
+        sheet: the plans after.
+        cuts: the cuts of the MT run; ``None`` when it was made without SDDP.
+        rows: every plan of that run.
+        written: the plans that were taken over; storages that were not count in the cuts with their level in ``rows``.
+        period: the investment period.
+    """
+    old = [r for r in model.get(water_cuts.SHEET) or [] if isinstance(r, dict)]
+    names = [name for kind, name in written if kind == paths.STORAGE]
+    if not cuts or not names:
+        following = any(r.get("method") == paths.CUTS and paths.period_of(r) == period for r in sheet)
+        return old if following else [r for r in old if paths.period_of(r) != period]
+    stamp = {} if period is None else {"period": period}
+    return [r for r in old if paths.period_of(r) != period] + [{**r, **stamp} for r in water_cuts.only(cuts, rows, names)]
 
 
 def remove(model: dict[str, Any], *, kind: str, name: str, period: int | None = None) -> list[dict[str, Any]]:

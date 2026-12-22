@@ -21,6 +21,8 @@ Algorithm:
     With the setting ``inflowScenarios``, the new MT is solved for each of them again: with the inflow of the model for :math:`t < e`, which this window sees,
     and that of the scenario after it (:mod:`.inflow_scenarios`).
 
+    With ``sddp``, the stages count from :math:`t_0` again, and the cuts after it are replaced with the plans.
+
     ST itself knows no more than the first line, so the plan gives nothing away. The mean tends to the average loss, which MT used at first.
 
     With a day-ahead stage whose outages come as a surprise (:mod:`backend.pypsa.day_ahead`), ST knows only the outages that have begun, with their
@@ -62,7 +64,7 @@ from backend.app.modules.constraints.custom_constraints import META_RUN_HOURS
 from backend.app.run.progress import solve_progress
 from backend.pypsa import day_ahead_config, maintenance_schedule
 from backend.pypsa.chain import outages as samples
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, water_cuts
 
 from . import outages, stages
 
@@ -113,7 +115,7 @@ class _Updates:
     def before_window(self, i: int, start: int, solve_end: int) -> None:
         """Make the plans again when it is time to. ``i``: the window that comes, from snapshot ``start`` to ``solve_end``."""
         n, plans = self.ctx.network, self.ctx.state.get(paths.STATE_PLANS) or {}
-        if len(n.snapshots) - start < 2 or (solve_end == len(n.snapshots) and all(kind == paths.LIMIT for kind, _ in plans)):
+        if len(n.snapshots) - start < 2 or (solve_end == len(n.snapshots) and all(kind == paths.LIMIT or p.method == paths.CUTS for (kind, _), p in plans.items())):
             return  # nothing after the window to plan for; what is left of a limit is the window's own then
         used = {
             b.name: period_budgets.used_so_far(n, b, start)
@@ -127,7 +129,13 @@ class _Updates:
         self.last = i  # also when it fails: the next try is after as many windows
         try:
             with solve_progress.aside("plans made again"):
-                rows, assumed = self._solve(start, solve_end)
+                made, assumed = self._solve(start, solve_end)
+            rows, cuts = made["rows"], self.ctx.state.get(paths.STATE_CUTS)
+            if cuts is not None:
+                new = water_cuts.read({water_cuts.SHEET: made.get("cuts") or []})
+                if new is None:
+                    raise ValueError("the new MT made no cuts")
+                cuts.renew(now, new)
             for (kind, name), plan in plans.items():
                 own = [r for r in rows if (r["kind"], r["name"]) == (kind, name)]
                 if own:
@@ -166,8 +174,8 @@ class _Updates:
                 return f"{abs(more):,.6g} MW {'more' if more > 0 else 'less'} out in this window than the plan assumed"
         return None
 
-    def _solve(self, start: int, solve_end: int) -> tuple[list[dict[str, Any]], np.ndarray]:
-        """MT from snapshot ``start`` to the end: ``(rows of its plans, outages it assumed)``."""
+    def _solve(self, start: int, solve_end: int) -> tuple[dict[str, Any], np.ndarray]:
+        """MT from snapshot ``start`` to the end: ``(what it made, outages it assumed)``."""
         ctx, n = self.ctx, self.ctx.network
         if ctx.solve_other is None:
             raise ValueError("this run cannot solve another one")
@@ -193,7 +201,7 @@ class _Updates:
         data = stages.prepare({"model": model, "scenario": ctx.scenario, "options": {
             **options, "snapshotStart": first, "snapshotEnd": first + len(n.snapshots) - start, stages.OPTION_KEY: {"kind": stages.KIND, "state": state},
         }})
-        return ctx.solve_other(data["model"], ctx.scenario, data["options"])[stages.PAYLOAD_KEY]["rows"], assumed
+        return ctx.solve_other(data["model"], ctx.scenario, data["options"])[stages.PAYLOAD_KEY], assumed
 
     def _expected(self, start: int, solve_end: int) -> tuple[list[dict[str, Any]], np.ndarray]:
         """The outages the new MT sees, as rows of the sheet and as shares on the run's snapshots."""

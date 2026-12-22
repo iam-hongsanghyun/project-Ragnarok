@@ -53,7 +53,9 @@ def test_a_new_project_shows_what_a_plan_can_name_and_the_starting_settings() ->
     assert [c["name"] for c in got["canFollow"]["storage_level"]] == ["R"]
     assert {s["key"]: s["value"] for s in got["settings"]} == {
         "method": "target", "band": 0.25, "priceFloor": 0.01, "priceCapShare": 0.9, "stepHours": 3.0, "commitment": "off", "minStorageHours": 48.0,
-        "gapWarnPct": 2.0, "planWarnPct": 2.0, "placeMethod": "rule", "placeSeconds": 60.0, "zeroRunHours": 24.0, "pasaReserve": "off", "inflowScenarios": "off", "cascadePlans": "off", "pasaNetwork": "off", "pasaRegionColumn": "", "pasaRegions": 5.0, "ltStepHours": 4.0, "ltCommitment": "off",
+        "gapWarnPct": 2.0, "planWarnPct": 2.0, "placeMethod": "rule", "placeSeconds": 60.0, "zeroRunHours": 24.0, "pasaReserve": "off", "inflowScenarios": "off", "cascadePlans": "off",
+        "sddpStageHours": 168.0, "sddpWindowEnds": "on", "sddpPersistence": 0.0, "sddpSamples": 4.0, "sddpIterations": 100.0, "sddpTolerancePct": 1.0, "sddpStableIterations": 5.0,
+        "sddpSimulations": 200.0, "sddpConfidencePct": 95.0, "sddpSeed": 42.0, "sddpPenalty": 10.0, "pasaNetwork": "off", "pasaRegionColumn": "", "pasaRegions": 5.0, "ltStepHours": 4.0, "ltCommitment": "off",
         "outages": "off", "outageSamples": 10.0, "outagePick": "first", "outageSeed": 42.0, "defaultOutageRate": 0.05, "defaultRepairHours": 48.0, "largeUnitWarnPct": 10.0,
         "adequacyLoop": "off", "loleTarget": 3.0, "loleSamples": 200.0, "loleSeed": 42.0, "maxRounds": 4.0, "toleranceMw": 1.0, "tolerancePct": 0.1,
         "creditSteps": 10.0, "carryLimits": "off", "carryStorage": "off",

@@ -401,7 +401,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
         <p className="chain-note" role="status">
           It can run.{!!preview.periods?.length && (preview.definition?.stages.some((s) => s.kind === 'invest')
             ? ` LT solves ${preview.periods.length} investment period(s) together (${preview.periods.map((p) => p.period).join(', ')}); the other stages run once for each.`
-            : ` The stages run once for each of ${preview.periods.length} investment period(s) (${preview.periods.map((p) => p.period).join(', ')}). Without LT, limits over all periods are divided by years.`)} MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}{!!preview.mt.inflowScenarios && `, mean of ${preview.mt.inflowScenarios} inflow scenario(s)`}. ST: {preview.st.window === 'month'
+            : ` The stages run once for each of ${preview.periods.length} investment period(s) (${preview.periods.map((p) => p.period).join(', ')}). Without LT, limits over all periods are divided by years.`)} MT: {preview.mt.stepHours} h steps, unit commitment {preview.mt.commitment}{!!preview.mt.inflowScenarios && (preview.mt.sddp ? `, SDDP over ${preview.mt.sddp.stages} stages with ${preview.mt.sddp.outcomes} inflow scenario(s)` : `, mean of ${preview.mt.inflowScenarios} inflow scenario(s)`)}. ST: {preview.st.window === 'month'
             ? `one window per month, ${preview.st.lookaheadDays ?? 0} days look-ahead`
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
@@ -912,8 +912,8 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
             <PasaRegionsPanel version={info} values={stated} busy={busy} sync={onSessionSync}
               settings={<SettingsTable specs={usedNetworkSpecs(info.settings, setting)} stated={stated} onChange={setSetting} />} />
 
-            <InflowScenariosPanel version={info} on={setting('inflowScenarios') === 'on'} busy={busy}
-              settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'water')} stated={stated} onChange={setSetting} />}
+            <InflowScenariosPanel version={info} on={['on', 'sddp'].includes(String(setting('inflowScenarios')))} busy={busy}
+              settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'water' || (s.group === 'sddp' && setting('inflowScenarios') === 'sddp'))} stated={stated} onChange={setSetting} />}
               onSave={(body) => change(() => setInflowScenarios(body).then(() => ({})))} />
 
             <PartialOutages version={info} busy={busy} onSave={(rows) => change(() => setPartialOutages(rows).then(() => ({})))} />
@@ -939,6 +939,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
                                 onChange={(e) => write({ ...planRef(p), method: e.target.value })}>
                                 <option value="default">As the setting ({String(setting('method'))})</option>
                                 {info.methods.map((m) => <option key={m} value={m}>{m}</option>)}
+                                {p.ownMethod === 'cuts' && <option value="cuts">cuts (SDDP)</option>}
                               </select>
                             </td>
                             <td>

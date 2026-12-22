@@ -509,7 +509,7 @@ async def get_study_result(run_name: str, study: str, period: int | None = None,
         "Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than "
         "composing figures. The full answer holds every hourly system series, so it is large for a long run: fields=[...] returns only those "
         "keys of its 'result', e.g. ['meritOrder'], ['generatorEconomics'], ['co2Shadow'], ['energyBalance'], ['narrative'], "
-        "['systemEmissionsSeries'], ['carrierMix', 'costBreakdown']; fields=[] returns the list of the keys this run has, with the length of "
+        "['systemEmissionsSeries'], ['carrierMix', 'costBreakdown'], ['dispatchByUnit'] (MWh of every unit, with load shedding and demand reductions; adds up to carrierMix); fields=[] returns the list of the keys this run has, with the length of "
         "each list, and no values. max_rows cuts lists to their first rows and names the cut ones in 'truncated' (default: nothing is cut)."
     ),
 )

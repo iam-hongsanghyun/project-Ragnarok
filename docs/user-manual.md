@@ -672,7 +672,12 @@ the inflow of the model into the sheet `RAGNAROK_InflowSeries`, where you change
 each scenario has. Switch the setting on, and MT is solved once more for each scenario that differs from the model; ST gets the mean value of water. To let that value alone guide ST,
 set the method of the storage plans to *price*; *target* and *hard* also hold ST near the mean level. The results show the value of water in each scenario, the mean and the standard
 deviation, and *Over time* draws them. Each scenario knows its own future, so the value of keeping water back is usually too low. *Plans for the reservoirs of a hydro cascade* gives
-dams a plan too, in 1000 m3.
+dams a plan too, in 1000 m3. *Mean over time* covers the whole run, weighted by time; the value 0 at the very end does not count in it.
+
+With *sddp* instead of *on*, the same scenarios are what can happen in each stage of the run, a week to begin with, and the plan does not know the next stage. MT works out what the water left at the end of a stage saves
+later, for every level, and ST adds that at the end of each window; the storage plans get the method *cuts*. More settings appear: length of a stage, the chance that a dry stage goes on, number of
+sampled paths, tolerance, seed. The results show whether it converged, the lower bound and the simulated cost with its interval, and the value and level of each storage over the paths. *Over time* draws them and the
+future cost by level. Leave the method of the storage link and of the plans blank, or ST uses the mean level and value instead. It needs storages that are not cyclic, and dams in a line get their plans without the other switch.
 
 *Results of Run chain*, below it, compares the two runs. Choose an ST run; runs on the same MT plans name the same MT run.
 The first table sets MT beside ST: cost with load shedding, load shed, emissions and average price. The second shows, for

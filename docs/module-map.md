@@ -344,7 +344,7 @@ The engine stays at its path. "Core" means the build or the solve imports the fi
 | `sampling.py` | Test-run sampling | yes | stays; belongs to `model/temporal` |
 | `tz_highs.py` | Optional second HiGHS build | yes | stays |
 | `chain/__init__.py`, `chain/outages.py` | Outage samples used by the build | yes | stays; belongs to `run/chain` |
-| `chain/handoff.py`, `pasa.py`, `paths.py`, `periods.py` | Rules of the linked stages | no | stays; used by `run/chain` and `modules/constraints` |
+| `chain/handoff.py`, `pasa.py`, `paths.py`, `periods.py`, `sddp.py`, `sddp_model.py`, `water_cuts.py`, `water_values.py` | Rules of the linked stages | no | stays; used by `run/chain` and `modules/constraints` |
 | `network/__init__.py` | `build_network` | yes | stays |
 | `network/README.md` | Notes | - | stays; update its paths |
 | `network/components.py`, `network_sheet.py`, `serialize.py`, `snapshots.py`, `validators.py` | Build steps, checks, network back to sheets | yes | stay |

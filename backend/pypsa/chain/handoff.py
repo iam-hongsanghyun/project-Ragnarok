@@ -13,13 +13,19 @@ import pandas as pd
 from .paths import LIMIT, STORAGE, end_instants
 
 
+def daily(start: pd.Timestamp, ends: pd.DatetimeIndex) -> np.ndarray:
+    """Which of ``ends`` get a row: the first instant of every new day, and the last one."""
+    days = ends.normalize()
+    keep = np.asarray(days != days.insert(0, start.normalize())[:-1])
+    keep[-1] = True
+    return keep
+
+
 def _rows(
     kind: str, name: str, unit: str, start: pd.Timestamp, ends: pd.DatetimeIndex, first: tuple[float, float], values: np.ndarray, prices: np.ndarray,
 ) -> list[dict[str, Any]]:
     """``first``: value and price at ``start``; the rest hold at ``ends``."""
-    days = ends.normalize()
-    keep = np.asarray(days != days.insert(0, start.normalize())[:-1])  # the first instant of every new day
-    keep[-1] = True
+    keep = daily(start, ends)
     points = [(start, *first), *zip(ends[keep], values[keep], prices[keep], strict=True)]
     return [{"kind": kind, "name": name, "time": t.isoformat(), "value": float(v), "unit": unit, "price": float(p)} for t, v, p in points]
 

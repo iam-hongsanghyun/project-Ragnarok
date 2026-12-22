@@ -11,6 +11,7 @@ import { buildTimeSeriesOption } from 'lib/charts/options';
 import { readChartTheme } from 'lib/charts/theme';
 import { useEChart } from 'shared/echarts/useEChart';
 import { RowsEditor } from './Maintenance';
+import { SddpResult, SddpStorage } from './Sddp';
 
 const grouped = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const share = (p: number) => `${grouped(100 * p)} %`;
@@ -42,8 +43,9 @@ export function InflowScenariosPanel({ version, on, busy, settings, onSave }: {
     <section className="chain-section">
       <h4>Water values from inflow scenarios</h4>
       <p className="chain-note">
-        MT is solved once for each inflow, and ST gets the mean value of stored water by probability. Each scenario knows its own future from the first hour, so the value of keeping
-        water back is usually too low.
+        MT is solved once for each inflow. With <em>on</em>, ST gets the mean value of stored water by probability; each scenario knows its own future from the first hour, so the value of
+        keeping water back is usually too low. With <em>sddp</em>, the scenarios are what can happen in each stage of the run and nobody knows the next stage; ST gets the future cost of water
+        as a function of the levels.
       </p>
       {settings}
       {error && <p className="chain-error" role="alert">{error}</p>}
@@ -126,9 +128,12 @@ export function WaterResult({ run, water, currency: stated }: { run: string; wat
     setProblem(null);
     getWaterPoints(run, name).then(setPoints, (e: Error) => setProblem(e.message));
   };
+  const sddp = water.sddp;
+  const lake = points?.sddp?.storages[0];
   return (
     <>
-      <h4>Value of water by inflow scenario</h4>
+      {sddp && <SddpResult report={sddp} currency={currency} onShow={show} />}
+      <h4>{sddp ? 'The same when each scenario knows its own future' : 'Value of water by inflow scenario'}</h4>
       <table className="chain-table">
         <thead><tr><th>Scenario</th><th>Probability</th><th>Cost of MT ({currency})</th><th>Load shed (MWh)</th></tr></thead>
         <tbody>
@@ -156,11 +161,15 @@ export function WaterResult({ run, water, currency: stated }: { run: string; wat
           </tbody>
         </table>
       ) : <p className="chain-note">No storage has a value of water in this run.</p>}
-      {water.method && water.method !== 'price' && (
+      {sddp && water.method && water.method !== 'cuts' && (
+        <p className="chain-note">ST followed the storage plans with {water.method}, so it used the mean level and value of SDDP and not its future cost. Clear the method of the link and of the plan to use that.</p>
+      )}
+      {!sddp && water.method && water.method !== 'price' && (
         <p className="chain-note">ST followed the storage plans with {water.method}, which also holds it near the mean level. With the method price the mean value alone guides it.</p>
       )}
       {problem && <p className="chain-error" role="alert">{problem}</p>}
-      {points && <><p className="chain-note">{points.storages[0].name}</p><Lines points={points} /></>}
+      {lake && <SddpStorage key={lake.name} points={lake} currency={currency} />}
+      {points && !lake && <><p className="chain-note">{points.storages[0].name}</p><Lines points={points} /></>}
     </>
   );
 }

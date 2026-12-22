@@ -4,7 +4,7 @@
 * ``POST /api/chain/paths/set``    - write one plan: its points, method, band or prices (``apply: false`` previews).
 * ``POST /api/chain/paths/delete`` - remove one plan.
 * ``GET  /api/chain/plan``         - the plans an MT run made (an ordinary run with ``options.chainStage``), not yet in the project.
-* ``POST /api/chain/plan/apply``   - write them into the project.
+* ``POST /api/chain/plan/apply``   - write them into the project, with the cuts of SDDP (sheet ``RAGNAROK_WaterCuts``).
 * ``GET  /api/chain``              - the chain of the project, what is wrong with it, what a chain can be made of, and the templates.
 * ``POST /api/chain/definition``   - store a chain or a template (``apply: false`` only checks it).
 * ``POST /api/chain/preview``      - check the chain against the model without running it. It runs as a queue item with ``options.chainRun``.
@@ -14,7 +14,8 @@
 * ``POST /api/chain/pasa-regions`` - the regions of PASA (setting ``pasaNetwork``), what can pass between them, and how much work they are. Changes nothing.
 * ``GET  /api/chain/inflow-scenarios`` - the inflow scenarios of MT, what a run would refuse, and the water in each. ``POST`` replaces them, or starts or
   removes the columns of one in ``RAGNAROK_InflowSeries``.
-* ``GET  /api/chain/water-values`` - the value of water of each scenario and the mean, from an MT run or the MT run of an ST run.
+* ``GET  /api/chain/water-values`` - the value of water of each scenario and the mean, from an MT run or the MT run of an ST run; with SDDP also its convergence,
+  levels and the future cost as a function of the level.
 * ``GET  /api/chain/maintenance``  - the schedule and the limits; ``POST`` replaces either.
 * ``POST /api/chain/capacities/apply`` - the capacities LT chose in a chain, into the project (``apply: false`` previews).
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
@@ -29,7 +30,7 @@ from pydantic import BaseModel
 
 from ....pypsa import maintenance_schedule
 from ....pypsa.chain import outages as outage_samples
-from ....pypsa.chain import paths, periods
+from ....pypsa.chain import paths, periods, water_cuts
 from ...core.events import events_bus
 from ...core.session import model_store
 from ...core.settings import run_settings
@@ -251,8 +252,8 @@ def chain_plan(session_id: str = "default", run: str | None = None, rows: bool =
     plan = _made(run)
     settings = chain_settings.to_settings(_settings(session_id))
     made = plans.summary({paths.SHEET: plan["rows"]}, settings, rows=rows)
-    seen = {k: v for k, v in plan.items() if k not in ("rows", "water")}  # the values of water have an endpoint of their own
-    return {"run": run, "paths": made, **seen, "hasWaterValues": bool(plan.get("water"))}
+    seen = {k: v for k, v in plan.items() if k not in ("rows", "water", "cuts", "sddp")}  # the values of water have an endpoint of their own
+    return {"run": run, "paths": made, **seen, "hasWaterValues": bool(plan.get("water")), "cuts": (plan.get("sddp") or {}).get("cuts", 0)}
 
 
 @router.post("/api/chain/plan/apply")
@@ -260,9 +261,11 @@ def chain_plan_apply(body: PlanBody) -> dict[str, Any]:
     plan, model, settings = _made(body.run), _model(body.sessionId), chain_settings.to_settings(_settings(body.sessionId))
     period = next(((m.get("chain") or {}).get("period") for m in run_store.list_runs() if m["name"] == body.run), None)  # of a pathway
     sheet, written = plans.apply_rows(model, settings, plan["rows"], body.names, period)
+    cuts = plans.apply_cuts(model, sheet, plan.get("cuts"), plan["rows"], written, period)
     if body.apply:
-        model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet})
+        model_store.merge_static_model(body.sessionId, {paths.SHEET: sheet, **({water_cuts.SHEET: cuts} if cuts or model.get(water_cuts.SHEET) else {})})
     return {
+        "cuts": len({(r["time"], r["group"], r["cut"]) for r in cuts if paths.period_of(r) == period}),
         "paths": [p for p in plans.summary({paths.SHEET: sheet}, settings) if (p["kind"], p["name"]) in written and p["period"] == period],
         "applied": body.apply, "warning": _not_found(model, written),
     }
@@ -321,7 +324,8 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         **out, "canRun": True, "definition": made[runner.OPTION_KEY]["definition"],
         "lt": {k: used[k] for k in ("ltStepHours", "ltCommitment")},
         "mt": {**{k: used[k] for k in ("stepHours", "commitment", "minStorageHours", "cascadePlans")},
-               "inflowScenarios": len(inflow_scenarios.read(payload.model or model)) if used["inflowScenarios"] == "on" else 0},
+               "inflowScenarios": len(inflow_scenarios.read(payload.model or model)) if used["inflowScenarios"] != "off" else 0,
+               "sddp": stages.sddp_size(payload.model or model, made, chain_settings.to_settings(used))},
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
         "outages": {"mode": used["outages"], "samples": used["outageSamples"], "pick": used["outagePick"], "seed": used["outageSeed"], "units": failing},
         "periods": [{"period": p.period, "weight": p.weight, "years": p.years} for p in periods.of(made)],
