@@ -264,7 +264,7 @@ app.include_router(_control_panel_router.router)
 from .run.chain import routes as _chain_router  # noqa: E402
 app.include_router(_chain_router.router)
 app.include_router(_plants_router.router)
-from .routers import screening as _screening_router  # noqa: E402  (statistical site pre-screen)
+from .risk.screening import routes as _screening_router  # noqa: E402  (statistical site pre-screen)
 app.include_router(_screening_router.router)
 
 # Reports — perspective-based report documents (policy maker, investor, PPA
@@ -288,35 +288,29 @@ from .run.scenarios import routes as _scenarios_router  # noqa: E402
 app.include_router(_scenarios_router.router)
 app.include_router(_run_options_routes.reference_router)
 
-
+# Log, identity and the checks before a run.
 app.include_router(_server_routes.log_router)
-
 app.include_router(_model_check_routes.validate_router)
 app.include_router(_server_routes.identity_router)
 app.include_router(_model_check_routes.model_check_router)
-
 
 # The run queue: submit, follow, cancel, rerun.
 from .run.queue import routes as _queue_router  # noqa: E402
 app.include_router(_queue_router.router)
 
-
 # Stored runs: History, results, exports and imports.
 from .run.store import routes as _run_store_routes  # noqa: E402
 app.include_router(_run_store_routes.router)
 app.include_router(_results_routes.analytics_router)
-
-
 app.include_router(_run_store_routes.series_router)
 app.include_router(_results_routes.derived_metric_router)
 app.include_router(_run_store_routes.manage_router)
 
-
+# Project workbook, and runs and networks as files.
 from .model.project_file import routes_workbook as _project_workbook_routes  # noqa: E402
 app.include_router(_project_workbook_routes.router)
 app.include_router(_run_store_routes.files_router)
 app.include_router(_pypsa_io_routes.network_files_router)
-
 
 # ── Serve the built client (server mode) ─────────────────────────────────────
 # Server mode: ONE process serves both the API and the SPA, so a browser on

@@ -43,13 +43,13 @@ import pandas as pd
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from ..model.workbook import fragment_merge
-from ..core.settings import limits
-from ..core.session import model_store
-from ..run.store import run_store
-from ..risk.screening import correlation as corr
-from ..risk.screening import datasets as ds
-from ..risk.screening.promote import build_promotion
+from ...core.session import model_store
+from ...core.settings import limits
+from ...model.workbook import fragment_merge
+from ...run.store import run_store
+from . import correlation as corr
+from . import datasets as ds
+from .promote import build_promotion
 
 router = APIRouter(prefix="/api/screening", tags=["screening"])
 
@@ -391,7 +391,7 @@ def _load_reference(session_id: str, spec: ReferenceSpec, dataset_index: pd.Date
     elif spec.type == "price":
         if not spec.run:
             raise HTTPException(422, "reference.run is required for type 'price'.")
-        from ...pypsa.results.derived_series import derive_series
+        from ....pypsa.results.derived_series import derive_series
 
         window = run_store.run_series_window(spec.run, "buses-marginal_price", max_points=10_000_000)
         if window is None:
@@ -592,6 +592,12 @@ class ClusterRequest(ScreenBase):
     k: int | None = Field(None, ge=1, description="Number of clusters (give k or threshold).")
     threshold: float | None = Field(None, ge=0, description="Cut height on 1 - r.")
     linkage: str = "average"
+
+
+# Two features have a ClusterRequest, so FastAPI puts the module path into the OpenAPI schema names. These lines keep
+# the name from before the file moved; without them the schema is named after this file.
+ClusterRequest.__module__ = "backend.app.routers.screening"
+ClusterRequest.model_rebuild(force=True, _types_namespace=dict(globals()))
 
 
 @router.post("/cluster")
