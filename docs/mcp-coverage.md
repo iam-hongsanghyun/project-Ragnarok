@@ -88,16 +88,16 @@ None left. The five that were listed here are built and are now in section 1.
 
 ## 3. Faults found on the way
 
-All are outside the MCP folder and were not changed.
+All six are fixed, each with a test (the text in the curve editor without one).
 
-| Where | Fault |
+| Where | Now |
 |---|---|
-| `POST /api/queue` | The option `dryRun` is copied but never read, so a dry run is solved |
-| `POST /api/optimise/export-lp` | Without `scenario` and `options` it does not use the project's settings |
-| Saving a model that is another project | The run window of the previous model stays (save, promote, queue import, project load) |
-| Imports by an agent | The setting `dateFormat` is not applied |
-| `/api/validate`, `check_model` | Rows that name a missing bus or carrier are not all reported |
-| `PiecewiseCurveEditor.tsx:105`, `:247` | The text says a `capital_cost` curve is annuitised; it is passed unchanged |
+| `POST /api/queue` with `dryRun` | The run is built and checked, not solved or queued: `status: "checked"` with what was built, or 400 with the reason |
+| `POST /api/optimise/export-lp` | What is not stated comes from the project's settings, and the file has every constraint of the run |
+| Saving a model that is another project | The run window of the previous model is dropped and the whole model is solved; a window that fits its own model stays |
+| Imports by an agent | Dates written as text are read with the setting `dateFormat`: whole models, fragments, plug-ins, the master and CSV series |
+| `/api/validate`, `check_model` | Every row that names a missing bus (an error) or carrier (a warning) is reported |
+| `PiecewiseCurveEditor.tsx` | The text says that a `capital_cost` curve is taken as written |
 
 ## 4. No gap
 
@@ -122,13 +122,13 @@ The routes in `EXCLUDED` of `test_mcp_coverage.py` were judged again. One was re
 | Redo | The app has undo only |
 | Training: the course text | The user does not need it |
 
-## 5. Not checked
+## 5. Checked on a running backend
 
-- `physical_risk_run` with its new options and `physical_risk_finance(transition_cost)` were tested against a stand-in worker, not CLIMADA, which is not set up in this worktree.
-- `run_plugin_analysis(run_name)` was tested without an installed plug-in.
-- `merge_models` was called with a model whose names overlap, so only its refusal was seen on a running backend.
-- `import_dataset(preview_only)`, and `replace=false` on the one-click model and the starter pack, were tested with prepared data. `one_click_model(preview_only)` was called with live data for Luxembourg.
-- Waiting longer than 120 s for a full-year file was not tried.
-- The wording for sheets that only `edit_sheet` writes (stochastic scenarios, output caps) was not improved.
-- `set_run_settings` does not check piecewise curves together with stochastic scenarios, or the names in `branchOutages`; the run refuses these. Run modes saved by the screen or opened with a project are not checked either, as before.
-- A browser plug-in was not tried with a storage that is really full; that case is tested with a simulated refusal.
+- `physical_risk_run` (physical, cost-benefit with own measures, uncertainty, supply-chain) and `physical_risk_finance(transition_cost)` with the real CLIMADA worker, one site in Korea, tropical cyclone.
+- `run_plugin_analysis(run_name)` and `run_plugin_transform` with an installed backend plug-in.
+- `merge_models` with two models that do not overlap: preview and merge.
+- `import_dataset` (preview only, and written) and `one_click_model(replace=false)` with live data for Luxembourg.
+- An answer that takes 150 s, for the workbook, project file, upload and data import calls: no timeout.
+- A storage that is really full, in the browser, with a new plug-in and changed settings: nothing is lost.
+
+`build_starter_pack` could not be tried with live data: KPG193, the only pack, renamed its files at the source and the download answers 404.
