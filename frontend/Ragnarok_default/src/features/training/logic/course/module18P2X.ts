@@ -23,7 +23,7 @@
  *   emissions, all three       9,886.1 tCO2: +3,240 t, 21.4 kg CO2 per kg of hydrogen
  *   ammonia, hourly / none     LCOA 1,070.4 / 989.9 per t; the store moves to a 622.5 MWh NH3 tank
  *
- * Technology numbers come from `backend/app/p2x/technologies.json` (PyPSA
+ * Technology numbers come from `backend/app/model/p2x/technologies.json` (PyPSA
  * technology-data v0.15.0 and the Danish Energy Agency catalogue, EUR2025, technology
  * year 2030), each with its source and a `verified` flag the Composites tab shows.
  */
@@ -118,7 +118,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
     concept: [
       'A P2X chain is a handful of conversions, and each conversion is a few numbers: how much electricity per '
       + 'kilogram, what it costs to build, how long it lasts, how often it is available. Ragnarok keeps them in '
-      + 'one data file, backend/app/p2x/technologies.json, and never in the code. Every value carries its source '
+      + 'one data file, backend/app/model/p2x/technologies.json, and never in the code. Every value carries its source '
       + '(document, sheet or row, year) and a verified flag: file (read from the source file), derived (computed '
       + 'from file values), literature-recalled (a published value not re-read in this build).',
 

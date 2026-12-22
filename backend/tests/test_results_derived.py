@@ -1,5 +1,5 @@
 """Parity tests for backend/app/results/assets/details.py (+ its /api routes) against the
-fixtures of the TS suites (lib/results/assetDetails.test.ts) and the logic of
+fixtures of the former asset-detail suite of the screen and the logic of
 KpiStripCard / CompanyComparisonCard / ComparisonPane."""
 
 from __future__ import annotations

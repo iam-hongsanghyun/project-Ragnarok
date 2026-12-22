@@ -11,7 +11,7 @@ Guards (each mirrors a check in ``handleRunModel``):
 * custom-constraint DSL text that does not parse (the text the solver will use),
 * an enabled carrier constraint whose carrier no generator carries.
 
-DSL precedence (also documented in ``docs/API.md``): the solver applies, in order,
+DSL precedence (also documented in ``docs/backend.md``): the solver applies, in order,
 ``scenario.constraintSpecs`` (structured, what the UI sends) when the key is present,
 else ``scenario.customDsl`` (text) when present, else the model's
 ``RAGNAROK_CustomDSL`` sheet. :func:`apply_model_dsl_fallback` does the last step at

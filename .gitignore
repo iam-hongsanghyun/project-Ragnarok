@@ -5,7 +5,7 @@
 #   2. Regenerable artifacts that are never source (deps, build output, caches).
 # Nothing inside a source directory is excluded unless it is a secret/env file.
 # Patterns that could collide with the code tree are anchored, so source dirs
-# such as src/features/build/ and src/lib/data/ stay tracked.
+# such as src/features/model/ stay tracked.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Secrets — MUST NOT be committed ──────────────────────────────────────────
@@ -15,8 +15,8 @@
 .env
 frontend/*/.env.local
 frontend/*/.env.*.local
-frontend/*/src/lib/api/secrets.local.ts
-frontend/*/src/lib/api/secrets.local.json
+frontend/*/src/**/secrets.local.ts
+frontend/*/src/**/secrets.local.json
 
 # Local plugin-server registry (user-specific absolute paths)
 plugins.env

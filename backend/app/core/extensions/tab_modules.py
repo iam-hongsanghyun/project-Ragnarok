@@ -48,7 +48,7 @@ TAB_MODULES_DIR = Path(
 )
 
 # Ids that a third-party module may never take: they would shadow a core tab or
-# a built-in module. Kept in sync with frontend/src/modules/registry.ts (the
+# a built-in module. Kept in sync with frontend/Ragnarok_default/src/shell/tabs/registry.ts (the
 # frontend re-checks too — this is the authoritative gate).
 RESERVED_IDS: frozenset[str] = frozenset({
     # core tabs

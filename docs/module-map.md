@@ -1,7 +1,10 @@
 # Module map
 
-This map says where every file goes. It was approved on 2026-12-22. The backend code (stage M2), the API routes and the MCP
-tools (stage M3) have moved.
+This map says where every file goes. It was approved on 2026-12-22 and all files have moved (stages M2 to M4). Section 1 is
+current and guarded: `backend/tests/test_module_map.py` reads it and fails when a file stands outside it (stage M5). Sections 2 to 6
+are the record of the move; the old places in them are gone.
+
+To add a feature, see [Where does a new feature go](#where-does-a-new-feature-go).
 
 Stages: **M1** this map, **M2** backend code, **M3** API routes and MCP tools, **M4** screen, **M5** a test that guards the map.
 
@@ -32,6 +35,8 @@ backend/app/
   main.py                 starts the app: middleware, list of routes, web client. Stays at this path.
   __init__.py             process start: loads .env, sets the pandas option. Stays.
   _pandas_compat.py       the pandas option itself. Stays: it must run before anything else.
+  run_store.py            forwards to run/store: an example plugin imports this path
+  sqlite_store.py         forwards to core/session: a script in another repository imports this path
   core/                   what every feature needs
     session/              the working model: session store, SQLite project file store, series windows
     journal/              history of edits, diff and undo
@@ -76,6 +81,7 @@ backend/app/
     stored_run/           the run itself: analytics, one period, weighted totals; loaded once for all cards
     statistics/           one n.statistics metric
     assets/               details of each asset, chart metrics
+    pivot/                the pivot table
     kpis/                 the KPI strip
     comparison/           runs side by side
     analysis/             load, carriers, transition risk, duration curves, duals, totals
@@ -108,6 +114,69 @@ frontend/Ragnarok_default/src/
   shared/                                  UI parts used by many features
   lib/                                     pure code used by many features
 ```
+
+### Where does a new feature go
+
+1. Choose the group by what the feature is for: `model` builds the model, `modules` changes what the solve does, `run` sends and keeps
+   runs, `results` reads a stored run, `studies` analyses a solved run, `risk` is about sites and damage, `core` serves every feature.
+2. Is it part of a feature that exists? Then it goes in that folder. A second route file is `routes_<part>.py`.
+3. A new feature: add its line to the tree under [Backend](#backend), with one name in `snake_case`. The test then accepts these
+   places, and no other:
+
+   | Side | Place | Needed |
+   |---|---|---|
+   | Backend | `backend/app/<group>/<feature>/`: calculation, `hooks.py`, `routes.py` | always; an empty `__init__.py` too |
+   | MCP | `backend/mcp/tools/<group>/<feature>.py` | when Claude can use it |
+   | Screen | `frontend/Ragnarok_default/src/features/<group>/<feature>/`: `*View.tsx`, `use*.ts`, `manifest.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
+
+4. Add its router to the list in `main.py`, and its tab to `src/shell/tabs/registry.ts` ([module.md](module.md) §9). `main.py` defines
+   no route, and `App.tsx` makes no server call and has no effect: both only join the features.
+5. If it imports a feature of another group, add a row to [Imports between groups](#imports-between-groups) with the reason. `core` can be
+   imported from everywhere.
+6. Run `pytest backend/tests/test_module_map.py`. Its message names the place a file belongs in.
+
+### Screen groups without feature folders
+
+| Group | Its folders |
+|---|---|
+| `results` | `api`, `cards`, `comparison`, `dashboard`, `logic` |
+| `training` | `logic`, `tour` |
+
+### Files with a name of their own
+
+| File | Belongs to | Reason |
+|---|---|---|
+| `backend/mcp/tools/catalogue.py` | `catalogue` | the `tool_catalogue` tool is about all tools, so it is in no group |
+| `backend/mcp/tools/results/results.py` | `results` | one file for the group: the tools read several features of it |
+| `backend/mcp/tools/model/sheets.py` | `model/workbook` | second tool file of the feature: columns and time-series sheets |
+| `backend/mcp/tools/run/live.py` | `run/scenarios` | second tool file of the feature: the run controls of the project |
+
+### Imports between groups
+
+A group may import another one only by a row of this table; a row that nothing uses fails too. A name without `/` is the whole group.
+`core` is not in the third column because every group may import it.
+
+| From | To | Reason |
+|---|---|---|
+| `core/session` | `model/demand_forecast` | `timeseries.py` uses demand growth. Better: move that function |
+| `core/settings` | `modules/reserves`, `modules/stochastic`, `run/options`, `run/scenarios` | the run settings are checked by the parser of each feature |
+| `core/server` | `run/queue`, `run/store` | status: what is running and what is stored |
+| `core/extensions` | `run/store` | a plugin can read a stored run |
+| `model` | `run/options`, `run/queue`, `run/store` | previews use the run guards; import and export queue and store runs |
+| `model/model_check` | `modules/constraints` | constraint checks |
+| `model/p2x` | `results/assets` | result tables |
+| `modules` | `run/options` | previews use the run guards |
+| `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
+| `modules/constraints` | `run/chain` | budgets across windows |
+| `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
+| `risk/screening` | `model/workbook`, `run/store` | adds chosen sites to the model; reads a stored run |
+| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
+| `run/scenarios` | `modules/constraints` | constraint sheet |
+| `run/store` | `model/project_file`, `model/pypsa_io` | export of a run |
+| `results` | `run/store` | reads the run |
+| `results/assets`, `studies/company`, `studies/market_studies` | `modules` | carbon price and emissions |
+| `studies/company` | `results/stored_run` | its routes read a stored run |
+| `studies/reporting` | `run/store` | reads the run |
 
 ### What changed from the draft, and why
 
@@ -668,31 +737,22 @@ Checks for each M4 step: `npx tsc --noEmit`, and Jest for the moved folder only.
 
 ### Stage M5: guard test
 
-A test that fails when:
+Done on 2026-12-22: `backend/tests/test_module_map.py`. It reads its lists from section 1 and fails when:
 
-- a new file appears directly in `backend/app`, `src/features` or `backend/mcp/tools`;
-- a feature folder is not in this map;
-- a feature has MCP tools or screen code under a different name;
+- a file in `backend/app`, `backend/mcp/tools` or `src/features` is in no group and feature of the map, so also when a feature has
+  another name on one side;
+- the map names a feature, a file or an allowed import that is gone;
+- one group imports another, or `core` imports a group, without a row in [Imports between groups](#imports-between-groups);
 - `backend/mcp` imports `backend.app`;
-- `core` imports another group, or one group imports another without a line in a short allowed list.
+- `main.py` defines a route, or `App.tsx` calls the server, imports an API client or runs an effect.
 
-Imports between groups after M2, to start that list:
+It does not catch:
 
-| From | To | Reason |
-|---|---|---|
-| `core/session` | `model/demand_forecast` | `timeseries.py` uses demand growth. Better: move that function; then `core` imports no group |
-| `studies`, `results` | `modules` | company, market studies and results use carbon price and emissions |
-| `studies/company`, `modules/annual_budgets` | `results/stored_run` | their routes read a stored run |
-| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
-| `run/scenarios` | `modules/constraints` | constraint sheet |
-| `run/store` | `model/project_file` | Excel export |
-| `modules/constraints` | `run/options`, `run/chain` | guards, budgets across windows |
-| `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
-| `model/model_check` | `modules/constraints` | constraint checks |
-| `model/p2x` | `results/assets` | result tables |
-| `studies/reporting` | `run/store` | reads the run |
-
-This list covers code outside the routes. Routes add more; M3 shows which.
+- code of one feature in the folder of another: it reads places and names, not meaning;
+- a feature without MCP tools or without a screen (see `test_mcp_coverage.py` and [mcp-coverage.md](mcp-coverage.md));
+- imports between features of one group, imports on the screen, and imports by text (`importlib`);
+- feature code in `main.py` that is no route, and state or handlers in `App.tsx`;
+- `backend/pypsa`, and `shared/`, `lib/` and `shell/` of the screen.
 
 ### What must not run at the same time
 

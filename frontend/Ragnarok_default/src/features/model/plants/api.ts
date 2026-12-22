@@ -34,7 +34,7 @@ export interface PlantType { id: string; label: string; description: string; fie
   /** False for a type that belongs to one place (a hydro cascade): it cannot be copied onto other buses. */
   placeable?: boolean }
 
-/** Part-load heat-rate line the backend derived (MW_th, MW_el; see `backend/app/plants/partload.py`). */
+/** Part-load heat-rate line the backend derived (MW_th, MW_el; see `backend/app/model/plants/partload.py`). */
 export interface PlantPartLoad {
   route: 'piecewise-link' | 'stand-by-generator';
   pElMw: number; minLoad: number; etaFull: number; etaMin: number;
@@ -119,7 +119,7 @@ export const previewPlantEdit = (plantId: string, spec: Record<string, unknown>,
 export const previewPlantDelete = (plantId: string, model: WorkbookModel) =>
   post<PlantDeletePreview>('/api/build/plant/delete', { plantId, model: modelForPlants(model) });
 
-/** Per-tier start counts and cost of a committable plant (`backend/app/plants/results.py`). */
+/** Per-tier start counts and cost of a committable plant (`backend/app/model/plants/results.py`). */
 export interface PlantStartCostResult {
   starts: Record<string, number>; startCost: number; nativeStartUpCost: number; tierIncrement: number; basis: string;
 }

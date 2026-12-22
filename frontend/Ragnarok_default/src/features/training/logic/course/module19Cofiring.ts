@@ -11,7 +11,7 @@
  * The co-firing plant follows PyPSA's multi-input pattern: a gas bus and an H2 bus each
  * feed a turbine-fuel bus through a Link at efficiency 1 (MW on the LHV basis), and the
  * turbine is a Link from that fuel bus to the grid. The blend limit is a constraint on
- * the two feeder Links (`backend/app/plants/cofiring.py`), entered as a volume share or
+ * the two feeder Links (`backend/app/model/plants/cofiring.py`), entered as a volume share or
  * an energy share, hourly or over the period.
  *
  * The system is `training_m19_start`: one bus, three June days, 250 MW of solar against
@@ -30,7 +30,7 @@
  *   part-load 0.52             917,524; no-load fuel 26.5 MW_th
  *   warm start 120 after 5 h   926,779; the stop shortens to 4 h and both starts stay hot
  *
- * Technology numbers come from `backend/app/plants/technologies.json` (PyPSA
+ * Technology numbers come from `backend/app/model/plants/technologies.json` (PyPSA
  * technology-data v0.15.0 and the Danish Energy Agency catalogues, EUR2025), each with
  * a source and a verified flag. The values the file does not have — efficiency at
  * minimum load, warm-start costs — are typed by the learner and called assumptions.
@@ -109,7 +109,7 @@ export const MODULE_19_COFIRING: TutorialStep[] = [
       + 'Link\'s p_nom is measured on its INPUT, so 200 MW of electricity at 0.58 is 200 / 0.58 = 344.8 MW of fuel, '
       + 'and its variable O&M is written per MWh of fuel: 5.61 x 0.58 = 3.254.',
 
-      'The numbers come from backend/app/plants/technologies.json. From PyPSA technology-data v0.15.0 and the Danish '
+      'The numbers come from backend/app/model/plants/technologies.json. From PyPSA technology-data v0.15.0 and the Danish '
       + 'Energy Agency (file-verified): efficiency 0.58, overnight 1,108.7 EUR/kW, fixed O&M 3.35% a year, VOM 5.61 '
       + 'per MWh, 25 years, minimum load 0.4, ramp 15% of capacity a minute; gas at 28.4158 per MWh and 0.198 tCO2 '
       + 'per MWh of gas. Flagged as Ragnarok ASSUMPTIONS, because the pinned data files have no value: a start-up '

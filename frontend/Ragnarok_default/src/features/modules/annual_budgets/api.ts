@@ -1,5 +1,5 @@
 /**
- * Annual-budgets module (backend/app/annual_budgets): what it sends PyPSA, previewed. The browser only displays
+ * Annual-budgets module (backend/app/modules/annual_budgets): what it sends PyPSA, previewed. The browser only displays
  * the server's table; it computes nothing.
  */
 import { API_BASE } from 'lib/constants';

@@ -1,5 +1,5 @@
 /**
- * Demand-response step (backend/app/routers/operations_modules.py): a visible workbook step with a preview.
+ * Demand-response step (backend/app/modules/demand_response/routes.py): a visible workbook step with a preview.
  *
  *  - `POST /api/demand-response/preview` and `/apply`: the `dr_*` rows the demand-response module writes.
  *

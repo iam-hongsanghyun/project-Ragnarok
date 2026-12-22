@@ -99,22 +99,17 @@ pypsa_gui/
 │   │   │   ├── components.py        generic schema-driven component import loop
 │   │   │   ├── network_sheet.py     `network` sheet runtime-import allow-list
 │   │   │   ├── snapshots.py         snapshot index (flat / pathway MultiIndex)
-│   │   │   ├── custom_constraints.py  carrier-share / CO2-cap constraints
-│   │   │   ├── constraint_dsl.py    apply_constraint_specs / apply_dsl_constraints
 │   │   │   ├── load_shedding.py     optional load-shedding backstop generator
 │   │   │   └── validators.py        structural pre-solve validation checks
 │   │   ├── results/                 extract results from the solved network
 │   │   │   ├── __init__.py          public entry: run_pypsa() → RunResults dict
 │   │   │   ├── full_outputs.py      schema-driven solved-output cache
 │   │   │   ├── dispatch.py          carrier- and generator-level dispatch series
-│   │   │   ├── emissions.py         system + per-generator CO2 series
 │   │   │   ├── expansion.py         capacity expansion delta (p_nom_opt − p_nom)
 │   │   │   ├── market.py            merit order, CO2 shadow price, applied constraints
 │   │   │   └── summaries.py         per-scenario / KPI summaries
 │   │   ├── pathway.py               multi-period pathway planning helpers
 │   │   ├── rolling.py               rolling-horizon helpers
-│   │   ├── stochastic.py            two-stage stochastic scenario helpers
-│   │   ├── carbon_price.py          carbon-price schedule parsing/application
 │   │   ├── pypsa_schema.py          PyPSA-facing schema helpers (input/output attributes)
 │   │   ├── constants.py             carrier → colour map shared by builder + extractors
 │   │   └── utils/
@@ -142,7 +137,8 @@ pypsa_gui/
 ```
 
 One feature is one folder, `backend/app/<group>/<feature>/`. The full list is in
-[`module-map.md`](module-map.md).
+[`module-map.md`](module-map.md), with the steps for a new feature; `backend/tests/test_module_map.py`
+fails when a file stands outside it.
 
 Per-module function reference for the backend is in
 [`backend.md`](backend.md). Frontend component reference is in
@@ -565,7 +561,7 @@ multiprocessing queue.
 | `meritOrder` | `build_merit_order` in `results/market.py` |
 | `co2Shadow` | `build_co2_shadow` in `market.py` |
 | `emissionsBreakdown` | `build_emissions_breakdown` in `backend/app/modules/emissions/breakdown.py`, on PyPSA's `primary_energy` accounting (`primary_energy_emissions` in `backend/app/modules/emissions/accounting.py`): generators `sum(w * p / efficiency) * co2_emissions` (signed, investment-period `years` weight in a multi-period solve), plus non-cyclic StorageUnits/Stores `co2_emissions * (initial - final stock)`. `totalTco2` equals the left-hand side of a `primary_energy` GlobalConstraint. **Link and Process flows are deliberately not counted**: PyPSA does not count them, and the fuel-supply generator already carries the fuel's emissions, so emissions stay at the fuel generator. Per-owner emissions (`companyBreakdown`, `companyStatement`) allocate the same terms to owners (`unassignedEmissionsTonnes` = untagged remainder), so they sum to the total. |
-| `generatorEconomics` | `build_generator_economics` in `results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`results/finance.py`) takes Process owners through the same `process_assets` rule |
+| `generatorEconomics` | `build_generator_economics` in `results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`studies/company/finance.py`) takes Process owners through the same `process_assets` rule |
 | `expansionResults` | `build_expansion_results` in `results/expansion.py`: `capex_horizon` = `n.statistics.capex` over the modelled horizon, `capex_annual` = that / `n.nyears` (per year, the only conversion), plus `capex_expanded` / `capex_installed` (new vs sunk), `overnight_total`, `fom_total`, `capital_cost` = `c.capital_cost`; every field is read from PyPSA |
 | `pathway.summaries` | `_pathway_period_summaries` in `results/summaries.py` |
 | `outputs` | `build_full_outputs(network)` in `results/full_outputs.py` |
@@ -628,12 +624,7 @@ ordinary `.xlsx` that PyPSA can import natively.
 
 **Export Result Workbook**
 
-`buildFullResultsWorkbook` starts from all input sheets and appends `OUT_*` sheets for
-every result category: `OUT_Summary`, `OUT_Dispatch`, `OUT_GenDispatch`,
-`OUT_SysPrice`, `OUT_Emissions`, `OUT_Storage`, `OUT_CarrierMix`, `OUT_CostBreakdown`,
-`OUT_NodalBalance`, `OUT_LineLoading`, `OUT_GenDetail`, `OUT_StorageDetail`,
-`OUT_BranchFlow`, and conditionally `OUT_MeritOrder`, `OUT_Expansion`,
-`OUT_EmissionsByGen`, `OUT_EmissionsByCarrier`, `OUT_CO2Shadow`.
+The backend writes the result workbook of a stored run (`backend/app/run/store/export_jobs.py`).
 
 **Export / Import CSV Folder**
 
@@ -792,7 +783,7 @@ applied by PyPSA's own optimizer without any special backend logic.
 
 The Constraints workspace tab exposes a text-based DSL. Before submission, the frontend
 compiles the DSL text into a `constraintSpecs` JSON array via `dslToSpecs()` in
-`src/lib/constraints/dsl.ts`. The `constraintSpecs` array is sent inside
+`src/features/modules/constraints/logic/dsl.ts`. The `constraintSpecs` array is sent inside
 `scenario.constraintSpecs` in the `RunPayload`. The backend applies them via
 `apply_constraint_specs()` in `backend/app/modules/constraints/constraint_dsl.py` inside
 `extra_functionality`. Older payloads that still contain raw DSL text in
@@ -994,10 +985,10 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/app/model/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
 (`backend/app/model/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
-**Where Build plants sit.** The plant-type picker in Build -> Generators (`features/build/PlantPicker.tsx`, `PlantList.tsx`) is
+**Where plants sit.** The Composites tab (`features/model/plants/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
-*change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
+*change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`features/model/plants/logic/plants.ts`, one undoable edit) and the session
 applies identically, so MCP (`backend/mcp/tools/model/plants.py`) and the UI share the code. The P2X chain in the picker is built by `model/p2x/chains.py`. The gas + H2
 blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
 the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
@@ -1080,7 +1071,7 @@ fixed rem scale; do not introduce new sizes.
 
 **Tables are sized to content.** Data-grid columns are measured from the header and a
 sample of cell values, clamped by `COL_MIN_WIDTH` and `COL_MAX_WIDTH` in
-`src/features/input/grid/DataGrid.tsx`. Fixed uniform widths are avoided.
+`src/features/model/workbook/grid/DataGrid.tsx`. Fixed uniform widths are avoided.
 
 **CSS hygiene.** `src/index.css` has one canonical rule per selector. Appending a
 second top-level block for the same selector is the main source of "I changed it and

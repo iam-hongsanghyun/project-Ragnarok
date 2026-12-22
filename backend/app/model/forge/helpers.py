@@ -4,10 +4,10 @@ Python ports of three browser-only modules, kept behaviour-identical (parity
 tests in ``backend/tests/test_forge_build_helpers.py`` replay the fixtures of the
 TS suites):
 
-* ``lib/forge/snap.ts``         -> :func:`haversine_km`, :func:`snap_sheet`
-* ``lib/build/conversions.ts``  -> :data:`CONVERSION_TEMPLATES`,
+* ``features/model/forge/logic/snap.ts``         -> :func:`haversine_km`, :func:`snap_sheet`
+* the conversion templates (the screen now asks for them) -> :data:`CONVERSION_TEMPLATES`,
   :func:`build_conversion_fragment`
-* ``lib/forge/adjust.ts``       -> :func:`apply_adjustments`, :func:`revert_adjustments`
+* ``features/model/forge/logic/adjust.ts``       -> :func:`apply_adjustments`, :func:`revert_adjustments`
 
 Algorithm (haversine, snap):
     $$a = \\sin^2(\\Delta\\varphi/2) + \\cos\\varphi_1\\cos\\varphi_2\\sin^2(\\Delta\\lambda/2),

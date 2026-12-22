@@ -55,7 +55,7 @@ export function normalizeSamplingConfig(config: SamplingConfig): SamplingConfig 
     blockCount: Math.max(1, Math.floor(Number(config.blockCount) || 4)),
     gapSnapshots: Math.max(0, Math.floor(Number(config.gapSnapshots) || 0)),
     // The backend default is true, so the key is carried only to turn it OFF (sparse). Same rule in
-    // backend/app/scenario_presets.py normalize_sampling_config; the parity fixture pins both.
+    // backend/app/run/scenarios/presets.py normalize_sampling_config; the parity fixture pins both.
     ...(config.scaleStartUpCosts === false ? { scaleStartUpCosts: false } : {}),
   };
 }

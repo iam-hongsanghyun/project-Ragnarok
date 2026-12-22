@@ -8,8 +8,8 @@ your own machine; no data leaves your computer.
 
 This manual is the single reference for everything a user needs to know to
 operate the application. For how the system is architected internally, see
-[docs/architecture/ARCHITECTURE.md](architecture.md). For writing
-your own plugins, see [docs/guides/PLUGIN_AUTHORING.md](plugin.md).
+[docs/architecture.md](architecture.md). For writing
+your own plugins, see [docs/plugin.md](plugin.md).
 
 ---
 
@@ -1378,7 +1378,7 @@ removed immediately. Uninstalling a backend plugin also deletes its uploaded
 data files from the server.
 
 For authoring your own plugins, see
-[docs/guides/PLUGIN_AUTHORING.md](plugin.md).
+[docs/plugin.md](plugin.md).
 
 ---
 
@@ -1944,7 +1944,7 @@ The part-load efficiency and the warm-start cost are not in the data file; the m
 
 ### Adding a module (authors)
 
-One file per module under `frontend/Ragnarok_default/src/lib/training/course/`, one entry in `COURSE_MODULES` in
+One file per module under `frontend/Ragnarok_default/src/features/training/logic/course/`, one entry in `COURSE_MODULES` in
 `course/index.ts` (catalog card and steps together; order is teaching order and the `N · ` prefix of the section must match),
 the module's example(s) in `make_examples.py`, and `test_module_N_*` tests that solve each stated number.
 `catalog.test.ts` checks the section join, the numbering, and that every example id a module names exists.

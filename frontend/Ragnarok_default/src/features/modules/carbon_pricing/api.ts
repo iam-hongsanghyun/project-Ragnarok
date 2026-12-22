@@ -1,5 +1,5 @@
 /**
- * Carbon-pricing module (backend/app/carbon_pricing): what it sends PyPSA, previewed. The browser only displays the server's table; it computes nothing.
+ * Carbon-pricing module (backend/app/modules/carbon_pricing): what it sends PyPSA, previewed. The browser only displays the server's table; it computes nothing.
  */
 import { API_BASE } from 'lib/constants';
 

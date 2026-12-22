@@ -5,7 +5,7 @@ import { GridRow, Primitive, WorkbookModel } from 'lib/types';
  *
  * Applying and reverting adjustments runs on the backend
  * (`POST /api/forge/adjust`, `/api/forge/adjust/revert`,
- * `backend/app/forge_helpers.py`), the same code as the MCP `adjust_values` /
+ * `backend/app/model/forge/helpers.py`), the same code as the MCP `adjust_values` /
  * `revert_adjustments` tools. This module keeps the types and the synchronous
  * render-time helpers the panel needs (columns, distinct values, live match count).
  *

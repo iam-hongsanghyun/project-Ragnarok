@@ -4,7 +4,7 @@
  * Country-first three-pane shell (left rail = database list grouped by
  * Transmission / Generation / Demand; main = world map with country search;
  * right rail = database filters + preview). Each database is its own module
- * under `backend/app/importers/databases/`; the central index is
+ * under `backend/app/model/importers/databases/`; the central index is
  * `databases.json`.
  *
  * Roadmap items closed here: `I1` (location-based bootstrap) and `I2`

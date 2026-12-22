@@ -23,7 +23,7 @@ INDEX_KEYS = ("snapshot", "name", "datetime", "period")
 #: They are wide, one row per snapshot (``snapshot`` + one column per entity), and are stored, windowed,
 #: retargeted and read as series like any ``<list>-<attr>`` sheet. One home for the list: the stores
 #: (``session_store`` / ``sqlite_store`` / ``run_store``), the fragment merge and the frontend mirror
-#: (``isSeriesSheet`` in ``lib/api/session.ts``) all read it.
+#: (``isSeriesSheet`` in ``features/core/session/api/session.ts``) all read it.
 MODULE_SERIES_SHEETS = frozenset({"RAGNAROK_CarrierOutputCap", "RAGNAROK_CarrierOutputFloor", "RAGNAROK_FuelPrices"})
 
 

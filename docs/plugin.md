@@ -1750,9 +1750,9 @@ with `plugin.py` / manifest `kind:"backend"` → backend upload; `index.js` /
 Selecting one renders its config form; the action runs `transform`/`contribute`,
 then the editor rehydrates from the session and switches to the Model tab. The
 model never enters the browser. If the backend is unreachable the list is simply
-empty — frontend plugins still work. See `src/lib/api/plugins.ts`,
-`src/features/plugins/BackendPluginDetail.tsx`, and `peekPackageKind` in
-`src/features/plugins/frontendPlugins.ts`.
+empty — frontend plugins still work. See `src/features/core/extensions/api.ts`,
+`src/features/core/extensions/BackendPluginDetail.tsx`, and `peekPackageKind` in
+`src/features/core/extensions/frontendPlugins.ts`.
 
 ---
 

@@ -11,7 +11,7 @@ FOCUS_KINDS: dict[str, str] = {
 }
 GROUP_BYS = ("carrier", "asset")
 
-# Output sheets each focus reads (``OUTPUT_SHEETS_FOR_FOCUS`` in lib/api/runs.ts).
+# Output sheets each focus reads (``OUTPUT_SHEETS_FOR_FOCUS`` in features/run/store/api.ts).
 FOCUS_SHEETS: dict[str, list[str]] = {
     "generator": ["generators-p"],
     "bus": ["generators-p", "buses-marginal_price", "buses-v_mag_pu", "buses-v_ang"],
