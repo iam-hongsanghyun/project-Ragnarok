@@ -1,14 +1,9 @@
-"""Forge / Build helpers + the single fragment merge, as endpoints (WA8).
+"""Forge and Build helpers, as endpoints (WA8): snap, adjust, conversions.
 
-``/api/forge/snap``, ``/api/forge/adjust``, ``/api/forge/adjust/revert``,
-``/api/build/conversions``, ``/api/build/conversion`` and
-``/api/session/merge-fragment`` wrap the pure modules
-:mod:`backend.app.model.forge.helpers` and :mod:`backend.app.model.workbook.fragment_merge`, so the
-GUI and the MCP server run the same code. Each endpoint takes its data from the
-body when given (``rows`` / ``model``) and otherwise from the session, and
-mutates the session only when ``apply`` is true.
+The pure code is :mod:`.helpers`, so the GUI and the MCP server run the same code. Each endpoint takes its data from the
+body when given (``rows`` / ``model``) and otherwise from the session, and mutates the session only when ``apply`` is true.
+Two routers, one per place in the list of routes in ``main.py``.
 """
-
 from __future__ import annotations
 
 from typing import Any
@@ -16,10 +11,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ..model.forge import helpers as fh
-from ..model.workbook import fragment_merge
-from ..core.session import model_store
+from ...core.session import model_store
+from ..workbook import fragment_merge
+from . import helpers as fh
 
+snap_router = APIRouter(tags=["forge-build"])
 router = APIRouter(tags=["forge-build"])
 
 
@@ -28,9 +24,6 @@ def _session_model(session_id: str, *, static_only: bool = True) -> dict[str, li
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
     return model
-
-
-# ── Forge: snap ──────────────────────────────────────────────────────────────
 
 
 class SnapRequest(BaseModel):
@@ -47,7 +40,7 @@ class SnapRequest(BaseModel):
     apply: bool = Field(False, description="Write the changed bus fields into the session sheet.")
 
 
-@router.post("/api/forge/snap")
+@snap_router.post("/api/forge/snap")
 def snap(req: SnapRequest) -> dict[str, Any]:
     """Connect components carrying x/y to their nearest bus within ``bufferKm``."""
     model: dict[str, list[dict[str, Any]]] | None = None
@@ -83,63 +76,6 @@ def snap(req: SnapRequest) -> dict[str, Any]:
         result["applied"] = True
         result["changedCells"] = len(ops)
     return result
-
-
-# ── Forge: fill discount_rate ────────────────────────────────────────────────
-
-
-class FillDiscountRateRequest(BaseModel):
-    sessionId: str = "default"
-    discountRate: float = Field(..., description="Fraction per year (0.05 = 5 %), from Settings -> Discount rate.")
-    overwrite: bool = Field(False, description="Also replace a discount_rate a row already carries.")
-    apply: bool = Field(False, description="Write the changed sheets into the session (preview when false).")
-
-
-@router.post("/api/forge/fill-discount-rate")
-def fill_discount_rate(req: FillDiscountRateRequest) -> dict[str, Any]:
-    """Write ``discount_rate`` into every row with an ``overnight_cost`` (PyPSA's own annuity column).
-
-    The Settings -> Discount rate action. A preview (counts only) unless ``apply``.
-    """
-    model = _session_model(req.sessionId)
-    try:
-        result = fh.fill_discount_rate(model, req.discountRate, overwrite=req.overwrite)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    result["applied"] = False
-    if req.apply and result["sheets"]:
-        _write_sheets(req.sessionId, model, result["sheets"])
-        result["applied"] = True
-    result["sheets"] = {s: len(rows) for s, rows in result["sheets"].items()}
-    return result
-
-
-# ── Forge: clean placeholder bounds ──────────────────────────────────────────
-
-
-class CleanPlaceholderBoundsRequest(BaseModel):
-    sessionId: str = "default"
-    apply: bool = Field(False, description="Write the changed sheets into the session (preview when false).")
-
-
-@router.post("/api/forge/clean-placeholder-bounds")
-def clean_placeholder_bounds(req: CleanPlaceholderBoundsRequest) -> dict[str, Any]:
-    """Blank every finite 1e9+ bound (1e12 standing for "no limit") so the row takes PyPSA's ``inf`` default.
-
-    The run no longer snaps these itself; the model check flags them and this is the visible fix.
-    A preview (the cells it would clear) unless ``apply``.
-    """
-    model = _session_model(req.sessionId)
-    result = fh.clean_placeholder_bounds(model)
-    result["applied"] = False
-    if req.apply and result["sheets"]:
-        _write_sheets(req.sessionId, model, result["sheets"])
-        result["applied"] = True
-    result["sheets"] = {s: len(rows) for s, rows in result["sheets"].items()}
-    return result
-
-
-# ── Forge: adjust / revert ───────────────────────────────────────────────────
 
 
 class AdjustFilterModel(BaseModel):
@@ -207,9 +143,6 @@ def adjust_revert(req: AdjustRequest) -> dict[str, Any]:
     return result
 
 
-# ── Build: conversion templates ──────────────────────────────────────────────
-
-
 @router.get("/api/build/conversions")
 def list_conversions(session_id: str = "default") -> dict[str, Any]:
     """The conversion-technology templates plus the default anchor bus."""
@@ -260,41 +193,4 @@ def build_conversion(req: ConversionRequest) -> dict[str, Any]:
         merged = fragment_merge.merge_fragment(model, fragment)
         _write_sheets(req.sessionId, model, {s: merged[s] for s in fragment["sheets"]})
         out["applied"] = True
-    return out
-
-
-# ── The single fragment merge ────────────────────────────────────────────────
-
-
-class MergeFragmentRequest(BaseModel):
-    sessionId: str = "default"
-    fragment: dict[str, Any]
-    model: dict[str, list[dict[str, Any]]] | None = Field(
-        None, description="Inline model to merge into (UI); default = the session's full model."
-    )
-    apply: bool = Field(False, description="Replace the session model with the merged result.")
-
-
-@router.post("/api/session/merge-fragment")
-def merge_fragment_endpoint(req: MergeFragmentRequest) -> dict[str, Any]:
-    """Merge a ``WorkbookFragment`` (importer / siting / PyPSA-Earth / conversion).
-
-    Stateless when ``model`` is given (returns the merged ``model``); otherwise
-    merges into the session's full model and, with ``apply``, saves it and
-    returns the session meta instead of the model.
-    """
-    if req.model is not None and req.apply:
-        raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
-    # An empty session is a valid target (first import into a fresh working model).
-    base = req.model if req.model is not None else (model_store.load_full_model(req.sessionId) or {})
-    merged = fragment_merge.merge_fragment(base, req.fragment)
-    out: dict[str, Any] = {
-        "sheets": {name: len(rows) for name, rows in merged.items() if rows is not base.get(name)},
-        "applied": False,
-    }
-    if req.apply:
-        out["meta"] = model_store.resave_model(req.sessionId, merged)
-        out["applied"] = True
-    else:
-        out["model"] = merged
     return out

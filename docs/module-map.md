@@ -213,7 +213,7 @@ Each file becomes `routes.py` in its feature folder. Four files hold several fea
 | `ev_fleet.py` | `modules/ev_fleet/` |
 | `events.py` | `core/events/` |
 | `examples.py` | `model/project_file/routes_examples.py` |
-| `forge_build.py` | **split**: snap, adjust, conversions to `model/forge/`; `/api/session/merge-fragment` to `model/workbook/`; fill discount rate and clean placeholder bounds to `model/model_check/` (they fix what the check reports) |
+| `forge_build.py` | **Done.** **split**: snap, adjust, conversions to `model/forge/`; `/api/session/merge-fragment` to `model/workbook/`; fill discount rate and clean placeholder bounds to `model/model_check/` (they fix what the check reports) |
 | `forge_query.py` | `model/forge/routes_query.py` |
 | `fuel_costs.py` | `modules/fuel_costs/` |
 | `importers.py` | `model/importers/` |

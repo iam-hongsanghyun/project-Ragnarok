@@ -148,9 +148,14 @@ app.include_router(_forge_query_router.router)
 # Forge/Build helpers (snap, adjust, conversions) + the single fragment merge, and
 # server-side results (comparison, KPIs, companies, asset details) — one
 # implementation shared by the GUI and the MCP server (WA7 / WA8).
-from .routers import forge_build as _forge_build_router  # noqa: E402
+from .model.forge import routes as _forge_routes  # noqa: E402
+from .model.model_check import routes as _model_check_routes  # noqa: E402
+from .model.workbook import routes as _workbook_routes  # noqa: E402
 from .routers import results_derived as _results_derived_router  # noqa: E402
-app.include_router(_forge_build_router.router)
+app.include_router(_forge_routes.snap_router)
+app.include_router(_model_check_routes.repair_router)
+app.include_router(_forge_routes.router)
+app.include_router(_workbook_routes.router)
 app.include_router(_results_derived_router.router)
 
 # Server-side working model ("session"). The backend is the source of truth for
@@ -258,8 +263,6 @@ app.include_router(_scenarios_router.options_router)
 
 app.include_router(_server_routes.log_router)
 
-
-from .model.model_check import routes as _model_check_routes  # noqa: E402
 app.include_router(_model_check_routes.validate_router)
 app.include_router(_server_routes.identity_router)
 app.include_router(_model_check_routes.model_check_router)
