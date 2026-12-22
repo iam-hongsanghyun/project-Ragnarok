@@ -1104,7 +1104,7 @@ app.include_router(_p2x_router.router)
 from .model.plants import routes as _plants_router  # noqa: E402
 from .routers import policy_modules as _policy_modules_router  # noqa: E402
 app.include_router(_policy_modules_router.router)
-from .routers import fuel_costs as _fuel_costs_router  # noqa: E402
+from .modules.fuel_costs import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
 from .routers import operations_modules as _operations_modules_router  # noqa: E402
 app.include_router(_operations_modules_router.router)

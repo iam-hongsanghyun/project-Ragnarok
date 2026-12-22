@@ -994,7 +994,7 @@ that snapshot, the unit keeps the workbook's marginal cost there and the notes s
 constant series for a carrier with no column in the sheet; `RAGNAROK_VariableOM` (static rows `component` Generator | Link, `name` or `carrier`, `vom` in currency/MWh of electric
 output; a name row beats a carrier row; no row = 0 and the notes list the units).
 
-**Editing the inputs** (`backend/app/modules/fuel_costs/edit.py`, routes in `routers/fuel_costs.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
+**Editing the inputs** (`backend/app/modules/fuel_costs/edit.py`, routes in `modules/fuel_costs/routes.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
 see; `POST /api/fuel-costs/{price,vom,scenario-price}/{set,remove}` write one input each and re-read the result with `read_price_sheet` / `read_vom` / `read_price_scenarios`, so a row a run would refuse is a 400 here with the valid
 choices. A constant goes to `carriers.fuel_cost_thermal`, a series to a column of `RAGNAROK_FuelPrices` (stored through `merge_series_sheets`, snapshots must be on the model's axis and take the `snapshots` sheet's spelling);
 a constant for a carrier that already has a series is refused (the series would win silently). `unit` converts from the fuel's native unit with the fuel-price importer's factors (`model/importers/databases/fuel_prices`: gas MMBtu,
