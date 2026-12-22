@@ -36,7 +36,11 @@ the assets of :math:`F` that exist in it (:func:`search`).
 
 **Operating reserve.** With ``pasaReserve`` on, :math:`G_{n,t}` is what is left after the reserve (:mod:`.reserve_share`).
 
-**One bus.** PASA sees the electric system without its network, so it cannot see a shortfall behind a line. ST can.
+**Transmission.** To start with, PASA sees the electric system without its network, so it cannot see a shortfall behind a line. ST can. With ``pasaNetwork`` on, the
+buses form regions (:mod:`.pasa_network`) and the shortfall is that of the worst cut between them (:mod:`backend.app.studies.adequacy.region_cuts`).
+:math:`\Delta R` is then firm power that reaches every region, so it is the least that can be missing. The credit of an asset counts only the hours at risk
+in which more power in its region helps, and an asset between two regions has one too. LT has one requirement for the whole system: it does not know in
+which region the capacity is missing, except through the credits.
 """
 from __future__ import annotations
 
@@ -60,18 +64,19 @@ from backend.app.studies.adequacy.adequacy import (
     storage_dispatch,
     store_link_pairs,
 )
-from backend.app.studies.adequacy.elcc import _elcc_for_carrier
+from backend.app.studies.adequacy.elcc import _elcc_for_carrier, smallest_firm_block
 from backend.app.studies.adequacy.outage_mc import (
     _is_variable_renewable,
     _per_member_metrics,
     sample_outage_masks,
 )
+from backend.app.studies.adequacy.region_cuts import EPS_MW, RegionCuts, Shortfall, Ties
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain.paths import Settings
 from backend.pypsa.network import build_components
 from backend.pypsa.utils.shedding import is_shedding
 
-from . import maintenance, outages, reserve_share
+from . import maintenance, outages, pasa_network, reserve_share
 from .capacities import NOMINAL
 
 ROW = "chain-firm-capacity"
@@ -92,11 +97,12 @@ class System:
         settings: the chain settings (samples, seed, outage rates, steps of the credit search).
         drawn: the samples themselves, each the share of every failing row that is out, ``(component, name) -> (T,)``; they then take the
             place of ``lole_samples`` drawn from ``lole_seed``.
+        measure: ``False`` stops after the regions are made (:attr:`regions`); nothing is sampled.
     """
 
     def __init__(
         self, model: dict[str, Any], options: dict[str, Any], settings: Settings,
-        drawn: Iterable[dict[tuple[str, str], np.ndarray]] | None = None,
+        drawn: Iterable[dict[tuple[str, str], np.ndarray]] | None = None, measure: bool = True,
     ) -> None:
         self.failing = {(u.component, u.name): u for u in outages.units(model, settings)}
         n, _ = build_components(model)
@@ -140,10 +146,87 @@ class System:
         self.share = reserve_share.of(n, model, options, settings)
         #: MW kept free, (T,). An hour without load has none to lose.
         self.reserve = None if self.share.mw is None else np.where(self.load > 0, self.share.mw, 0.0)
-        self.generation = self._generation(shares) if drawn is None else self._given(shares, drawn)
+        #: Regions with limits between them; ``None`` = one bus.
+        self.regions: pasa_network.Regions | None = None
+        if settings.pasa_network != pasa_network.OFF:
+            places = {key: (self._bus(*key, electric), self._mw(*key, share).max(initial=0.0)) for key, share in shares.items()}
+            self.regions = pasa_network.make(n, model, settings, electric, places, self.fleet)
+            self._region = {key: self.regions.of[bus] for key, (bus, _) in places.items()}
+        if not measure:
+            return
+        given = None if drawn is None else list(drawn)
+        power = self._generation(shares) if given is None else self._given(shares, given)  # (N, regions or 1, T)
+        self.generation = power[:, 0] if self.regions is None else power.sum(axis=1)
         if self.reserve is not None:
             self.generation = self.generation - self.reserve
-        self.available = self._with_storage(self.generation, self.fleet)
+        if self.regions is None:
+            self.available = self._with_storage(self.generation, self.fleet)
+        else:
+            self._by_region = power
+            self._ties = self.regions.capacities(self._ties_up(given, len(power)), len(power))
+            self._cuts = self._all_cuts(self._ties)
+            self.found = self._measure(detail=True)
+            self.available = self.load[None, :] - self.found.missing
+
+    # ── regions ──────────────────────────────────────────────────────────────
+
+    def _bus(self, component: str, name: str, electric: set[str]) -> str:
+        """The electric bus a unit gives most of its power to."""
+        row = self.network.components[component].static.loc[name]
+        if component == "generators":
+            return str(row["bus"])
+        ports = {"bus1": 1.0} if component == "links" else {c: maintenance._number(row.get(f"rate{c[3:]}"), 0.0) for c in row.index if c.startswith("bus") and c[3:].isdigit()}
+        return str(row[max((c for c in ports if row[c] in electric), key=lambda c: ports[c])])
+
+    def _ties_up(self, given: list[dict[tuple[str, str], np.ndarray]] | None, samples: int) -> dict[tuple[str, str], np.ndarray]:
+        """Share of each link between regions that is up in every sample, ``(component, name) -> (N, T)``, for those that can fail."""
+        assert self.regions is not None
+        out = {}
+        for tie in self.regions.ties:
+            key = tie.component, tie.name
+            unit = self.failing.get(key)
+            if self.regions.between(tie) is None or unit is None or not unit.fails:
+                continue
+            out[key] = np.array([1.0 - one.get(key, np.zeros(len(self.load))) for one in given]) if given is not None else (
+                sum((self._up(unit, i) for i in range(unit.count)), np.zeros((samples, len(self.load)))) / unit.count)
+        return out
+
+    def _all_cuts(self, ties: Ties) -> RegionCuts:
+        assert self.regions is not None
+        try:
+            return RegionCuts(self.regions.load, self.hours, ties)
+        except (MemoryError, OverflowError, ValueError) as exc:
+            raise RuntimeError(f"PASA cannot hold the {self.regions.cuts:,} cuts of {len(self.regions)} regions in memory. Make fewer regions "
+                               f"(pasaRegions, or a coarser column in pasaRegionColumn). ({exc})") from exc
+
+    def _measure(self, *, power: np.ndarray | None = None, fleet: StorageFleet | None = None, cuts: RegionCuts | None = None, firm: float = 0.0,
+                 storage: bool = True, detail: bool = False, limit: bool = True) -> Shortfall:
+        """The shortfall with the regions, for other generation, storage or ties than those of the system."""
+        assert self.regions is not None
+        fleet = fleet or self.fleet
+        at = np.array([self.regions.of[b] for b in pasa_network.fleet_buses(self.network, fleet)], dtype=int) if storage and len(fleet) else None
+        return (cuts or self._cuts).measure(
+            self._by_region if power is None else power, None if at is None else fleet, at, firm=firm, reserve=self.reserve,
+            held=None if at is None else self._held(fleet), detail=detail, limit=limit)
+
+    def _lole_missing(self, missing: np.ndarray) -> float:
+        return self._lole(self.load[None, :] - missing)
+
+    def margin(self) -> np.ndarray:
+        """``(N, T)`` power above load without storage (MW), the reserve taken off; with regions that of the worst cut."""
+        return self.generation - self.load[None, :] if self.regions is None else -self._measure(storage=False, limit=False).missing
+
+    def network_about(self) -> dict[str, Any] | None:
+        """For the results: the regions, their unserved load and the cuts that bind (:func:`.pasa_network.said`); ``None`` on one bus."""
+        if self.regions is None:
+            return None
+        assert self.found.cut is not None
+        imports, column = np.zeros(self.found.cut.shape), {}
+        for bits in np.unique(self.found.cut[self.found.cut > 0]):
+            column[bits] = self._cuts.imports_of(int(bits), len(imports))
+        for bits, mw in column.items():
+            imports = np.where(self.found.cut == bits, mw, imports)
+        return pasa_network.said(self.regions, self.found, self.weights, imports, self._lole(self._with_storage(self.generation, self.fleet)), len(imports))
 
     @property
     def peak(self) -> float:
@@ -157,31 +240,38 @@ class System:
         limit = series[name].to_numpy(dtype=float) if name in series.columns else np.full(len(self.load), float(c.static.at[name, "p_max_pu"]))
         return float(c.static.at[name, "p_nom"]) * share * limit
 
-    def _given(self, shares: dict[tuple[str, str], float], drawn: Iterable[dict[tuple[str, str], np.ndarray]]) -> np.ndarray:
+    def _given(self, shares: dict[tuple[str, str], float], drawn: list[dict[tuple[str, str], np.ndarray]]) -> np.ndarray:
         """:meth:`_generation` for samples that were drawn elsewhere."""
         power = {key: self._mw(*key, share) for key, share in shares.items()}
-        every = sum(power.values(), np.zeros(len(self.load)))
-        return np.array([every - sum(out * power[key] for key, out in one.items() if key in power) for one in drawn])
+        out = []
+        for region in range(1 if self.regions is None else len(self.regions)):
+            mine = power if self.regions is None else {key: mw for key, mw in power.items() if self._region[key] == region}
+            every = sum(mine.values(), np.zeros(len(self.load)))
+            out.append([every - sum(gone * mine[key] for key, gone in one.items() if key in mine) for one in drawn])
+        return np.array(out).transpose(1, 0, 2)
 
     def _generation(self, shares: dict[tuple[str, str], float]) -> np.ndarray:
-        """``(N, T)`` power available without storage (MW). ``shares``: MW on the electric buses per MW of each unit."""
-        samples, seed = int(self.settings.lole_samples), int(self.settings.lole_seed)
-        out = np.zeros((samples, len(self.load)))
+        """``(N, R, T)`` power available without storage (MW), by region, or ``R = 1`` on one bus. ``shares``: MW on the electric buses per MW of each unit."""
+        total = np.zeros((int(self.settings.lole_samples), 1 if self.regions is None else len(self.regions), len(self.load)))
         for (component, name), share in shares.items():
             mw = self._mw(component, name, share)
             unit = self.failing.get((component, name))
             if not mw.any():
                 continue
+            out = total[:, 0 if self.regions is None else self._region[component, name]]
             if unit is None or not unit.fails:
                 out += mw
                 continue
             for i in range(unit.count):
-                up = sample_outage_masks(
-                    np.array([unit.rate]), np.array([unit.repair_hours]), self.hours, n_members=samples, seed=_seed(seed, component, name, i),
-                    partial=outages.partial_of(unit),
-                )[:, 0, :]
-                out += up * (mw / unit.count)
-        return out
+                out += self._up(unit, i) * (mw / unit.count)
+        return total
+
+    def _up(self, unit: Any, i: int) -> np.ndarray:
+        """``(N, T)`` share of single unit ``i`` of a row that is up in each sample."""
+        return sample_outage_masks(
+            np.array([unit.rate]), np.array([unit.repair_hours]), self.hours, n_members=int(self.settings.lole_samples),
+            seed=_seed(int(self.settings.lole_seed), unit.component, unit.name, i), partial=outages.partial_of(unit),
+        )[:, 0, :]
 
     def _with_storage(self, generation: np.ndarray, fleet: StorageFleet) -> np.ndarray:
         """Power for load (MW). With a reserve, ``generation`` is what is left after it, and the result is not below 0."""
@@ -190,13 +280,16 @@ class System:
 
     def _storage(self, generation: np.ndarray, fleet: StorageFleet) -> np.ndarray:
         """What storage adds, ``(N, T)`` (MW)."""
-        held = None
-        if self.reserve is not None and self.share.storage:
-            units = self.network.storage_units
-            # Storage units come first in a fleet, so a store of the same name is not taken for one.
-            holds = np.array([name in units.index and bool(units.at[name, "active"]) and fleet.names.index(name) == i for i, name in enumerate(fleet.names)], dtype=bool)
-            held = StorageReserve(self.reserve, holds, self.share.hours) if holds.any() else None
-        return storage_dispatch(generation, self.load, self.hours, fleet, held)
+        return storage_dispatch(generation, self.load, self.hours, fleet, self._held(fleet))
+
+    def _held(self, fleet: StorageFleet) -> StorageReserve | None:
+        """The storage units of a fleet that may hold the reserve."""
+        if self.reserve is None or not self.share.storage:
+            return None
+        units = self.network.storage_units
+        # Storage units come first in a fleet, so a store of the same name is not taken for one.
+        holds = np.array([name in units.index and bool(units.at[name, "active"]) and fleet.names.index(name) == i for i, name in enumerate(fleet.names)], dtype=bool)
+        return StorageReserve(self.reserve, holds, self.share.hours) if holds.any() else None
 
     def _lole(self, available: np.ndarray) -> float:
         return float(compute_adequacy(available, self.load, self.weights)["lole"])
@@ -208,6 +301,11 @@ class System:
 
     def _firm(self, block: float, lole: float, **search: Any) -> float:
         """Smallest firm MW, at most ``block``, that brings LOLE to ``lole`` or below."""
+        if self.regions is not None:
+            if len(self.fleet):
+                return smallest_firm_block(lambda f: self._lole_missing(self._measure(firm=f).missing), block, lole, tolerance_hours=0.0, **search)
+            missing = -self.margin()
+            return smallest_firm_block(lambda f: self._lole_missing(missing - f), block, lole, tolerance_hours=0.0, **search)
         return _elcc_for_carrier(
             self.generation, self.load, self.weights, float(self.weights.sum()), block, lole, tolerance_hours=0.0,
             storage_fn=(lambda g: self._storage(g, self.fleet)) if len(self.fleet) else None, **search,
@@ -220,7 +318,7 @@ class System:
             target: the LOLE asked for (h per year).
         """
         # The deepest shortfall without storage is enough in every hour of every sample.
-        return self._firm(float((self.load[None, :] - self.generation).max(initial=0.0)), target)
+        return self._firm(float(max(0.0, -self.margin().min(initial=0.0))), target)
 
     def credits(self, assets: list[tuple[str, str]], block: float) -> list[dict[str, Any]]:
         """Capacity credit of each asset, MW of firm capacity per MW: ``[{component, name, credit}]``.
@@ -231,6 +329,8 @@ class System:
         """
         n, steps = self.network, int(self.settings.credit_steps)
         risk = (self.available < self.load[None, :] - 1e-9).mean(axis=0) * self.weights
+        if self.regions is not None:
+            return self._credits_in_regions(assets, block, risk)
         out = []
         for sheet, name in assets:
             credit = 0.0
@@ -250,6 +350,57 @@ class System:
                 credit = self._firm(block, self._lole(self._with_storage(self.generation, larger)), max_iters=steps) / block
             out.append({"component": sheet, "name": name, "credit": max(0.0, credit)})
         return out
+
+    def _credits_in_regions(self, assets: list[tuple[str, str]], block: float, risk: np.ndarray) -> list[dict[str, Any]]:
+        """:meth:`credits` with regions. A unit counts in the hours at risk in which more power in its region lowers the shortfall; an asset between two
+        regions is searched like wind, by the firm MW that ``block`` MW more of it replace."""
+        assert self.regions is not None and self.found.helps is not None
+        n, steps, regions = self.network, int(self.settings.credit_steps), self.regions
+        joins = {(t.component, t.name): t for t in regions.ties if regions.between(t)}
+
+        def worth(**change: Any) -> float:
+            return self._firm(block, self._lole_missing(self._measure(**change).missing), max_iters=steps) / block
+
+        out = []
+        for sheet, name in assets:
+            credit, tie = 0.0, joins.get((sheet, name))
+            if (sheet, name) in self.per_mw:
+                power, region = self.per_mw[sheet, name], self._region[sheet, name]
+                if sheet == "generators" and _is_variable_renewable(str(n.generators.at[name, "carrier"])):
+                    more = self._by_region.copy()
+                    more[:, region] += block * power
+                    credit = worth(power=more)
+                else:
+                    unit = self.failing.get((sheet, name))
+                    up = 1.0 - (unit.mean_out if unit else 0.0)
+                    helped = ((self.found.missing > EPS_MW) & ((self.found.helps >> region) & 1).astype(bool)).mean(axis=0) * self.weights
+                    credit = up * (float(helped @ power / risk.sum()) if risk.any() else float(power.mean()))
+            elif sheet == "storage_units" and name in n.storage_units.index and bool(n.storage_units.at[name, "active"]):
+                before = float(n.storage_units.at[name, "p_nom_opt"])
+                n.storage_units.at[name, "p_nom_opt"] = before + block
+                try:
+                    credit = worth(fleet=extract_storage_fleet(n))
+                finally:
+                    n.storage_units.at[name, "p_nom_opt"] = before
+            elif tie is not None:
+                limit = self._tie_per_mw(tie)
+                pair = regions.between(tie)
+                assert pair is not None
+                credit = worth(cuts=self._all_cuts(self._ties.plus({pair: block * limit[0], pair[::-1]: block * limit[1]})))
+            out.append({"component": sheet, "name": name, "credit": max(0.0, credit)})
+        return out
+
+    def _tie_per_mw(self, tie: pasa_network.Tie) -> tuple[np.ndarray, np.ndarray]:
+        """What 1 MW (MVA) more of an asset between regions can carry each way, less its mean outage loss."""
+        row = self.network.components[tie.component].static.loc[tie.name]
+        unit = self.failing.get((tie.component, tie.name))
+        up = 1.0 - (unit.mean_out if unit else 0.0)
+        kind = self.network.components[tie.component].name
+        if tie.component == "links":
+            high, low = (self.network.get_switchable_as_dense(kind, f"p_{x}_pu")[tie.name].to_numpy(dtype=float) for x in ("max", "min"))
+            return up * float(row["efficiency"]) * np.clip(high, 0.0, None), up * np.clip(-low, 0.0, None)
+        limit = self.network.get_switchable_as_dense(kind, "s_max_pu")[tie.name].to_numpy(dtype=float)
+        return up * limit, up * limit
 
 
 @dataclass
@@ -381,6 +532,7 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
     systems = made.system if isinstance(made.system, dict) else {None: made.system}
     report = {
         "status": status, "met": all(f["lole"] <= target for f in final.values()), "target": target, "lole": max(f["lole"] for f in final.values()),
+        "network": None if None not in systems else systems[None].network_about(),
         "reserve": max((s.share.about() for s in systems.values()), key=lambda r: r["peakMw"]),
         "used": used + 1, "samples": int(settings.lole_samples), "seed": int(settings.lole_seed), "peakLoadMw": max(s.peak for s in systems.values()),
     }
@@ -392,7 +544,7 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
         {"pass": i, "investment": cost, "periods": [{"period": p, **f} for p, f in seen.items()]} for i, (seen, cost) in enumerate(zip(passes, costs), start=1)
     ]
     report["credits"] = [{"period": p, **c} for p, a in asked.items() for c in a["credits"]]
-    report["periods"] = [{"period": p, **f, "met": f["lole"] <= target, "peakLoadMw": systems[p].peak} for p, f in final.items()]
+    report["periods"] = [{"period": p, **f, "met": f["lole"] <= target, "peakLoadMw": systems[p].peak, "network": systems[p].network_about()} for p, f in final.items()]
     return report, made
 
 

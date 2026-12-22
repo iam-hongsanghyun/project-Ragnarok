@@ -33,10 +33,12 @@ export interface ChainSetting {
   min: number | null;
   /** The value must stay below this; null = no upper bound. */
   below: number | null;
-  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. `periods`: what an investment period hands to the next. */
-  group: 'follow' | 'mt' | 'report' | 'pasa' | 'lt' | 'outages' | 'loop' | 'periods';
+  /** `follow`: how a rolling run follows a plan. `mt`: how an MT run makes one. `report`: when the comparison warns. `pasa`: placing maintenance. `network`: regions of PASA. `lt`: choosing capacities. `outages`: units that fail. `loop`: building to a reliability target. `periods`: what an investment period hands to the next. */
+  group: 'follow' | 'mt' | 'report' | 'pasa' | 'network' | 'lt' | 'outages' | 'loop' | 'periods';
   /** Only whole numbers. */
   whole?: boolean;
+  /** Any text, not a number. */
+  text?: boolean;
 }
 
 /** What passes from one stage to another. Without a method or band, the plan and the chain settings decide. */
@@ -121,6 +123,26 @@ export interface PasaReserve {
   counted: boolean;
   peakMw: number;
   note: string;
+}
+
+/** The regions PASA would use, and what can pass between two of them (mean MW each way). */
+export interface PasaRegions {
+  method: 'off' | 'column' | 'auto';
+  column: string | null;
+  /** Sets of regions that are worked out: 2^n - 1. */
+  cuts: number;
+  note: string;
+  regions: { name: string; buses: string[]; peakLoadMw: number; capacityMw: number; storageMw: number }[];
+  ties: { from: string; to: string; mw: number; backMw: number; assets: string[] }[];
+}
+
+/** What PASA found with transmission limits. LOLE in h per year, unserved energy in MWh per year. */
+export interface PasaNetwork extends PasaRegions {
+  regions: (PasaRegions['regions'][number] & { lole: number; unservedMwh: number })[];
+  /** The cuts that limit supply. `all`: the whole system is short, no tie limits. */
+  binding: { regions: string[]; all: boolean; lole: number; unservedMwh: number; importMw: number | null; assets: string[] }[];
+  /** LOLE of the same samples without the limits. */
+  oneBusLole: number;
 }
 
 export interface PlacedMaintenance {
@@ -245,6 +267,8 @@ export interface ChainOutages {
   ranked?: number;
   /** Null when nothing was ranked. */
   reserve?: PasaReserve | null;
+  /** Null on one bus, or when nothing was ranked. */
+  network?: PasaNetwork | null;
   /** The sample whose result is stored as the ST run: cost nearest the mean. */
   shown?: number;
   /** Samples without a solution. */
@@ -274,6 +298,8 @@ export interface AdequacyPass extends Partial<AdequacyFigures> {
 export interface ChainAdequacy {
   /** Missing in runs made before PASA could count the reserve. */
   reserve?: PasaReserve;
+  /** Null on one bus; in a pathway each period has its own. */
+  network?: PasaNetwork | null;
   /** `tolerance`: what is missing is close enough. `rounds`: the limit of LT runs was reached. `fixed`: nothing is extendable. */
   status: 'met' | 'tolerance' | 'rounds' | 'fixed';
   met: boolean;
@@ -284,7 +310,7 @@ export interface ChainAdequacy {
   used: number;
   passes: AdequacyPass[];
   /** In a pathway: each investment period in the pass the chain went on with. */
-  periods?: (AdequacyFigures & { period: number; met: boolean; peakLoadMw: number })[];
+  periods?: (AdequacyFigures & { period: number; met: boolean; peakLoadMw: number; network?: PasaNetwork | null })[];
   /** MW of firm capacity per MW of each asset LT can size. */
   credits: { component: string; name: string; credit: number; period?: number }[];
   samples: number;
@@ -535,6 +561,9 @@ export const planMaintenance = (settings: ChainSettings) => post<MaintenancePlan
 
 /** Place them and write the dates into the project. */
 export const placeMaintenance = (settings: ChainSettings) => post<MaintenancePlan>('/api/chain/maintenance/place', { settings });
+
+/** The regions of PASA on the capacities of the workbook. Changes nothing. */
+export const getPasaRegions = (settings: ChainSettings) => post<PasaRegions>('/api/chain/pasa-regions', { settings });
 
 /** The units that can be partly out; `problem` is what a run would refuse. */
 export interface PartialOutagesInfo {

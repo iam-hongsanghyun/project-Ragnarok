@@ -143,6 +143,9 @@ class _Fake:
     def lole(self) -> tuple[float, float | None]:
         return self.gap, None
 
+    def network_about(self) -> None:
+        return None
+
     def shortfall(self, target: float) -> float:
         return max(0.0, self.gap - target)
 

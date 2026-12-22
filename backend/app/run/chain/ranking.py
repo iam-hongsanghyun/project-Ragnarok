@@ -20,6 +20,8 @@ Algorithm:
     weight (h), :math:`U_n`: unserved energy (MWh per year), :math:`m_n`: smallest reserve margin (MW), :math:`N`: samples PASA draws,
     :math:`K`: samples ST solves.
 
+    With ``pasaNetwork`` on, the shortfall is that of the worst cut between regions and the margin is what this cut has to spare (:mod:`.pasa_network`).
+
     The margin leaves storage out: storage only fills a shortfall, so with it the margin is 0 in every sample that storage saves.
 
 **Equal groups.** With them, the plain mean over ``groups`` is a fair estimate of the mean over all years. When ``N`` is not a multiple of ``K``,
@@ -75,31 +77,32 @@ def places(rule: str, ranked: int, number: int, seed: int) -> list[int]:
     return [k * size + int(i) + 1 for k, i in enumerate(inside)]
 
 
-def measure(model: dict[str, Any], options: dict[str, Any], settings: Settings, number: int) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """The one-bus test on samples 1 to ``number``: ``(unserved energy in MWh per year, smallest reserve margin in MW)``, both ``(number,)``, and
-    whether the operating reserve was kept free (:meth:`.reserve_share.Share.about`); the margin is then what is left above it."""
+def measure(model: dict[str, Any], options: dict[str, Any], settings: Settings, number: int) -> tuple[np.ndarray, np.ndarray, dict[str, Any], dict[str, Any] | None]:
+    """The test on samples 1 to ``number``: ``(unserved energy in MWh per year, smallest reserve margin in MW)``, both ``(number,)``, and
+    whether the operating reserve was kept free (:meth:`.reserve_share.Share.about`); the margin is then what is left above it. Last, what
+    the regions of PASA are (:meth:`.System.network_about`)."""
     units, times, seed = outages.units(model, settings), outages.run_times(model, options), int(settings.outage_seed)
     system = System(model, options, settings, drawn=(samples.shares_out(units, times, seed=seed, sample=k) for k in range(1, number + 1)))
     short = system.load[None, :] - system.available
     short[short < _EPS_MW] = 0.0
-    return short @ system.weights * (8760.0 / float(system.weights.sum())), (system.generation - system.load[None, :]).min(axis=1), system.share.about()
+    return short @ system.weights * (8760.0 / float(system.weights.sum())), system.margin().min(axis=1), system.share.about(), system.network_about()
 
 
-def choose(model: dict[str, Any], options: dict[str, Any], settings: Settings) -> tuple[list[dict[str, Any]], int, dict[str, Any] | None]:
-    """The samples ST solves, how many were ranked (0 with ``first``), and whether the ranking counted the operating reserve.
+def choose(model: dict[str, Any], options: dict[str, Any], settings: Settings) -> tuple[list[dict[str, Any]], int, dict[str, Any] | None, dict[str, Any] | None]:
+    """The samples ST solves, how many were ranked (0 with ``first``), and whether the ranking counted the operating reserve and transmission limits.
 
     Returns:
-        ``([{sample, rank, unservedMwh, marginMw}], ranked, reserve)``, in the order of the ranking. Unserved energy is per year. With ``first``
-        nothing is ranked, and the three figures and ``reserve`` are ``None``.
+        ``([{sample, rank, unservedMwh, marginMw}], ranked, reserve, network)``, in the order of the ranking. Unserved energy is per year. With ``first``
+        nothing is ranked, and the three figures, ``reserve`` and ``network`` are ``None``.
     """
     number = int(settings.outage_samples)
     if settings.outage_pick == FIRST:
-        return [{"sample": k, "rank": None, "unservedMwh": None, "marginMw": None} for k in range(1, number + 1)], 0, None
+        return [{"sample": k, "rank": None, "unservedMwh": None, "marginMw": None} for k in range(1, number + 1)], 0, None, None
     check(settings)
     ranked = int(settings.lole_samples) // number * number
-    unserved, margin, reserve = measure(model, options, settings, ranked)
+    unserved, margin, reserve, network = measure(model, options, settings, ranked)
     at = order(unserved, margin)
     return [
         {"sample": int(at[r - 1]) + 1, "rank": r, "unservedMwh": float(unserved[at[r - 1]]), "marginMw": float(margin[at[r - 1]])}
         for r in places(settings.outage_pick, ranked, number, int(settings.outage_seed))
-    ], ranked, reserve
+    ], ranked, reserve, network

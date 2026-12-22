@@ -31,9 +31,10 @@ import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
 import { addStage, withoutStages, withSetting } from './composition';
 import { Compose, useChainCheck } from './Compose';
-import { NumberField } from './fields';
+import { NumberField, TextField } from './fields';
 import { Maintenance, OutageTable } from './Maintenance';
 import { PartialOutages } from './PartialOutages';
+import { NetworkResult, PasaRegionsPanel, usedNetworkSpecs } from './PasaRegions';
 import './chain.css';
 
 const KIND_LABELS: Record<PathKind, string> = { yearly_limits: 'Yearly limit', storage_level: 'Storage level' };
@@ -80,9 +81,11 @@ function SettingsTable({ specs, stated, onChange }: {
                       {s.choices.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                   )
-                  : <NumberField label={s.label} value={value} bounds={s} onCommit={(v) => onChange(s.key, v)} />}
+                  : s.text
+                    ? <TextField label={s.label} value={value} onCommit={(v) => onChange(s.key, v)} />
+                    : <NumberField label={s.label} value={value} bounds={s} onCommit={(v) => onChange(s.key, v)} />}
                 {isSet
-                  ? <button type="button" className="chain-link" onClick={() => onChange(s.key, null)}>Back to {String(s.startingValue)}</button>
+                  ? <button type="button" className="chain-link" onClick={() => onChange(s.key, null)}>Back to {String(s.startingValue) || 'blank'}</button>
                   : <span className="chain-muted"> starting value</span>}
               </td>
               <td className="chain-muted">{s.unit}</td>
@@ -305,15 +308,16 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
   const shown = (specs: ChainSetting[]) => specs.map((s) => (s.key in own ? { ...s, startingValue: stated[s.key] ?? s.startingValue } : s));
   const outages = valueOf('outages') ?? 'off';
   const ranks = outages === 'samples' && (valueOf('outagePick') ?? 'first') !== 'first';
+  const networkSpecs = usedNetworkSpecs(loopSpecs, valueOf);
   // The number of samples PASA draws also sets how many are ranked for ST.
   const usedSpecs = [
     ...outageSpecs.filter((s) => s.key !== 'outages' && (outages === 'samples' || RATE_KEYS.includes(s.key))),
-    ...(ranks ? loopSpecs.filter((s) => ['loleSamples', 'pasaReserve'].includes(s.key)) : []),
+    ...(ranks ? loopSpecs.filter((s) => ['loleSamples', 'pasaReserve'].includes(s.key) || (s.group === 'network' && networkSpecs.includes(s))) : []),
   ];
   const loop = valueOf('adequacyLoop') === 'on';
   const hasStages = (['invest', 'adequacy'] as const).every((kind) => definition.stages.some((s) => s.kind === kind));
   // PASA needs these settings of the outages too; those that forced outages already show are in the table above.
-  const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop' && !usedSpecs.includes(s)), ...outageSpecs.filter((s) => [...RATE_KEYS, 'largeUnitWarnPct'].includes(s.key) && (outages === 'off' || !usedSpecs.includes(s)))];
+  const usedLoopSpecs = [...loopSpecs.filter((s) => s.key !== 'adequacyLoop' && !usedSpecs.includes(s) && (s.group !== 'network' || networkSpecs.includes(s))), ...outageSpecs.filter((s) => [...RATE_KEYS, 'largeUnitWarnPct'].includes(s.key) && (outages === 'off' || !usedSpecs.includes(s)))];
   const status = !job ? 'Queued.' : job.progress ? `${progressLabel(job.progress)}.` : `The run is ${job.status}.`;
 
   return (
@@ -524,6 +528,8 @@ function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: s
           )))}
         </tbody>
       </table>
+      {adequacy.network && <NetworkResult network={adequacy.network} />}
+      {years?.map((y) => y.network && <NetworkResult key={y.period} network={y.network} period={y.period} />)}
       {adequacy.credits.length > 0 && (
         <details className="chain-note">
           <summary>Firm capacity per MW of each asset LT can size</summary>
@@ -582,9 +588,10 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
       </p>
       <p className="chain-note">
         {ranked
-          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, with the system as one bus. {PICKED[outages.pick ?? 'first']}{outages.reserve && ` ${outages.reserve.note}`}</>
+          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, {outages.network ? `with ${outages.network.regions.length} regions` : 'with the system as one bus'}. {PICKED[outages.pick ?? 'first']}{outages.reserve && ` ${outages.reserve.note}`}</>
           : PICKED.first}
       </p>
+      {outages.network && <NetworkResult network={outages.network} />}
       <details className="chain-note">
         <summary>Every sample (seed {outages.seed})</summary>
         <table className="chain-table">
@@ -852,7 +859,7 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
 
         {info && (
           <>
-            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop' || s.key === 'pasaReserve')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
+            {tables && <ChainRun definition={definition} onDefinition={setDefinition} tables={tables} outageSpecs={info.settings.filter((s) => s.group === 'outages')} loopSpecs={info.settings.filter((s) => s.group === 'loop' || s.group === 'network' || s.key === 'pasaReserve')} stated={stated} onSetting={setSetting} method={String(setting('method'))} band={String(setting('band'))} jobs={jobs} busy={busy} onCheck={checkChain} onRun={queueChain} />}
 
             <ChainResults definition={definition} specs={info.settings.filter((s) => s.group === 'report')} stated={stated} jobs={jobs} busy={busy}
               onSetting={setSetting} onAgain={solveStAgain} onCapacities={(name) => void change(() => applyCapacities(name).then(() => ({})))} />
@@ -872,6 +879,9 @@ export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, bu
               settings={<SettingsTable specs={info.settings.filter((s) => s.group === 'pasa')} stated={stated} onChange={setSetting} />}
               onApply={() => change(() => placeMaintenance(stated).then(() => ({})))}
               onSave={(sheets) => change(() => setMaintenance(sheets).then(() => ({})))} />
+
+            <PasaRegionsPanel version={info} values={stated} busy={busy} sync={onSessionSync}
+              settings={<SettingsTable specs={usedNetworkSpecs(info.settings, setting)} stated={stated} onChange={setSetting} />} />
 
             <PartialOutages version={info} busy={busy} onSave={(rows) => change(() => setPartialOutages(rows).then(() => ({})))} />
 

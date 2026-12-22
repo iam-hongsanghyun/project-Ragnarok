@@ -123,6 +123,55 @@ def _lole_of(
     return float(compute_adequacy(available, load, weights, modeled_hours=modeled_hours)["lole"])
 
 
+def smallest_firm_block(
+    lole_at: Callable[[float], float], block_mw: float, target_lole: float, *, tolerance_hours: float = _DEFAULT_TOLERANCE_HOURS, max_iters: int = _MAX_BISECTION_ITERS,
+) -> float:
+    """Smallest firm MW, at most ``block_mw``, with ``lole_at(MW) <= target_lole + tolerance_hours`` (h/yr): the bisection of :func:`_elcc_for_carrier`."""
+    if block_mw <= _EPS:
+        return 0.0
+
+    lole_lo = lole_at(0.0)
+    if lole_lo <= target_lole + tolerance_hours:
+        # Removing the carrier didn't (meaningfully) worsen reliability — it
+        # was never on the margin at scarcity snapshots. ELCC ~ 0.
+        return 0.0
+
+    lole_hi = lole_at(block_mw)
+    if lole_hi > target_lole + tolerance_hours:
+        # Even a full-nameplate firm block doesn't fully recover baseline
+        # reliability (can happen with the discrete, member-based LOLE
+        # kernel near a tight tolerance) — clamp to nameplate rather than
+        # searching outside the resource's own physical size.
+        return float(block_mw)
+
+    # Bisect on the BRACKET width (not on "first F within tolerance"): LOLE is
+    # a coarse step function of F (it only moves when a member/snapshot
+    # crosses the shortfall threshold), so the first mid whose LOLE happens to
+    # land within tolerance of baseline is not necessarily the smallest such
+    # F — e.g. with a hard load threshold, any F past the gap gives LOLE=0,
+    # and stopping at the first such mid overstates ELCC. Instead keep
+    # narrowing [lo, hi] by the sign of (LOLE(mid) - baseline) every
+    # iteration; `hi` is always a value known to reach baseline (within
+    # tolerance) and `lo` is always known not to, so `hi` converges to the
+    # minimal firm MW that restores baseline reliability. An early exit is
+    # still safe once the bracket itself is tight relative to nameplate.
+    lo, hi = 0.0, float(block_mw)
+    min_bracket = max(block_mw * 1e-6, 1e-6)
+    for _ in range(max_iters):
+        mid = 0.5 * (lo + hi)
+        lole_mid = lole_at(mid)
+        if lole_mid > target_lole + tolerance_hours:
+            # Still under-firmed relative to baseline reliability — need more F.
+            lo = mid
+        else:
+            # At or below baseline (within tolerance) — F could be smaller;
+            # hi tracks the tightest known "sufficient" F.
+            hi = mid
+        if (hi - lo) < min_bracket:
+            break
+    return float(np.clip(hi, 0.0, block_mw))
+
+
 def _elcc_for_carrier(
     available_without: np.ndarray,
     load: np.ndarray,
@@ -178,55 +227,13 @@ def _elcc_for_carrier(
             what "ELCC" means (the smallest firm-MW block giving equal
             reliability, not merely a sufficient one).
     """
-    if nameplate_mw <= _EPS:
-        return 0.0
-
     def lole_at(f: float) -> float:
         generation = available_without + f
         if storage_fn is not None:
             generation = generation + storage_fn(generation)
         return _lole_of(generation, load, weights, modeled_hours)
 
-    lole_lo = lole_at(0.0)
-    if lole_lo <= baseline_lole + tolerance_hours:
-        # Removing the carrier didn't (meaningfully) worsen reliability — it
-        # was never on the margin at scarcity snapshots. ELCC ~ 0.
-        return 0.0
-
-    lole_hi = lole_at(nameplate_mw)
-    if lole_hi > baseline_lole + tolerance_hours:
-        # Even a full-nameplate firm block doesn't fully recover baseline
-        # reliability (can happen with the discrete, member-based LOLE
-        # kernel near a tight tolerance) — clamp to nameplate rather than
-        # searching outside the resource's own physical size.
-        return float(nameplate_mw)
-
-    # Bisect on the BRACKET width (not on "first F within tolerance"): LOLE is
-    # a coarse step function of F (it only moves when a member/snapshot
-    # crosses the shortfall threshold), so the first mid whose LOLE happens to
-    # land within tolerance of baseline is not necessarily the smallest such
-    # F — e.g. with a hard load threshold, any F past the gap gives LOLE=0,
-    # and stopping at the first such mid overstates ELCC. Instead keep
-    # narrowing [lo, hi] by the sign of (LOLE(mid) - baseline) every
-    # iteration; `hi` is always a value known to reach baseline (within
-    # tolerance) and `lo` is always known not to, so `hi` converges to the
-    # minimal firm MW that restores baseline reliability. An early exit is
-    # still safe once the bracket itself is tight relative to nameplate.
-    lo, hi = 0.0, float(nameplate_mw)
-    min_bracket = max(nameplate_mw * 1e-6, 1e-6)
-    for _ in range(max_iters):
-        mid = 0.5 * (lo + hi)
-        lole_mid = lole_at(mid)
-        if lole_mid > baseline_lole + tolerance_hours:
-            # Still under-firmed relative to baseline reliability — need more F.
-            lo = mid
-        else:
-            # At or below baseline (within tolerance) — F could be smaller;
-            # hi tracks the tightest known "sufficient" F.
-            hi = mid
-        if (hi - lo) < min_bracket:
-            break
-    return float(np.clip(hi, 0.0, nameplate_mw))
+    return smallest_firm_block(lole_at, nameplate_mw, baseline_lole, tolerance_hours=tolerance_hours, max_iters=max_iters)
 
 
 def build_elcc(

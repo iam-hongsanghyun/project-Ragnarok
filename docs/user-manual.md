@@ -630,7 +630,7 @@ solves only the period shown; the total then uses that run. Not possible with se
 chose and counts the hours per year without enough power (LOLE). Above the target, LT is solved again and must build more firm capacity, until
 the target is met or the most LT runs are used. The results show LOLE, the missing MW and the investment of every pass, and whether the target is
 met. An extendable row that stands for several units needs `outage_unit_mw`: without it the row fails as one block, and building more of it does
-not lower LOLE. PASA sees the electric system as one bus. Reservoir inflow counts: the `inflow`
+not lower LOLE. PASA sees the electric system as one bus, unless *Transmission limits in PASA* further down the tab makes regions. Reservoir inflow counts: the `inflow`
 of a storage unit, and the natural inflow of a dam of a hydro cascade that has a reservoir. Water released by one dam is not passed on to the next.
 
 *Forced outages in a chain.* Switch them on under *Run the chain*. *Average* makes every unit smaller by its outage rate, all the time. *Samples* lets units
@@ -640,6 +640,11 @@ lowest and highest of cost, load shed, emissions and price. History keeps the sa
 `forced_outage_rate` (0.05 = 5 % of the time), `mean_time_to_repair` (h) and `outage_unit_mw` (size of one unit, for a row that stands for several) set one
 unit, and the settings serve blank cells. *Partial outages*, further down the tab, lists the units that can also be partly out: share of time, capacity left and
 mean length. The rows are saved with the model. A chain and the outage studies both use them. Switch load shedding on: without it, a sample in which too much fails has no solution, and then there is no mean.
+
+*Transmission limits in PASA*, on the same tab, is off to start with. *column* makes one region for each value of a column of the sheet `buses`, *auto* makes the number of
+regions you state, with the weakest ties between them. *Show regions* lists the buses, load and capacity of each region, what can pass between them, and how much work the
+number of regions is: one more doubles it. The results then give the unserved load of each region, the regions that are short together with the assets that limit their imports, and
+the LOLE without the limits. Voltage angles are left out, so the shortfall is a lower estimate. The placement of maintenance does not use the regions.
 
 *Results of Run chain*, below it, compares the two runs. Choose an ST run; runs on the same MT plans name the same MT run.
 The first table sets MT beside ST: cost with load shedding, load shed, emissions and average price. The second shows, for

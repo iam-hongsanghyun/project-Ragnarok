@@ -51,6 +51,7 @@ from . import (
     figures,
     maintenance,
     outages,
+    pasa_network,
     pathway,
     plans,
     ranking,
@@ -93,6 +94,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     if settings["outages"] != "off" or settings["adequacyLoop"] == "on":
         outages.units(model, chain_settings.to_settings(settings))  # nor a rate
         ranking.check(chain_settings.to_settings(settings))
+        if settings["adequacyLoop"] == "on" or (settings["outages"] == "samples" and settings["outagePick"] != ranking.FIRST):
+            pasa_network.check(model, chain_settings.to_settings(settings))
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
         names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic)
@@ -122,7 +125,7 @@ def st_only(
             stated["loleSamples"] = own["loleSamples"]
     after = {**before, **stated}
     ranks = {"loleSamples"} if after["outagePick"] != ranking.FIRST else set()  # PASA ranks for ST again; nothing before ST depends on it
-    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "mt", "loop", "periods") and k not in ranks]
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "network", "mt", "loop", "periods") and k not in ranks]
     if wrong:
         raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
     changed = [k for k in ("defaultOutageRate", "defaultRepairHours") if after["outages"] != "off" and after[k] != before[k]]
@@ -472,7 +475,7 @@ def _st(
         notes.append(
             f"Chain: PASA measured a LOLE of {here['lole']:g} h/yr on these capacities ({a['samples']} outage samples), target {a['target']:g} h/yr, after "
             f"{len(a['passes'])} pass(es) of LT and PASA. The target is {'met' if here['met'] else 'not met'}."
-            + _reserve_said(a)
+            + _reserve_said(a) + _reserve_said({"reserve": here.get("network")})
         )
     drawn = data["options"][OPTION_KEY].get("outages") or {}
     if drawn.get("samples"):
@@ -505,7 +508,7 @@ def _outage_samples(
     found, number, seed = outages.units(data["model"], settings), int(settings.outage_samples), int(settings.outage_seed)
     times = outages.run_times(data["model"], data["options"])
     choice = functools.partial(ranking.choose, data["model"], data["options"], settings)
-    picked, ranked, reserve = choice() if settings.outage_pick == ranking.FIRST else _stage("PASA, ranking of the outage samples", choice)
+    picked, ranked, reserve, network = choice() if settings.outage_pick == ranking.FIRST else _stage("PASA, ranking of the outage samples", choice)
     drawn = [samples.draw(found, times, seed=seed, sample=p["sample"]) for p in picked]
     seen: list[dict[str, Any]] = []
     last: RuntimeError | None = None
@@ -533,7 +536,7 @@ def _outage_samples(
         result = pickle.loads((Path(folder) / str(shown)).read_bytes())  # written above by this process
     data = _with_outages(data, [r for rows in drawn for r in rows], shown)
     data["options"][OPTION_KEY] = {**data["options"][OPTION_KEY], "outages": {
-        "mode": "samples", "seed": seed, "pick": settings.outage_pick, "ranked": ranked, "reserve": reserve, "shown": shown, "samples": seen, "units": outages.table(found),
+        "mode": "samples", "seed": seed, "pick": settings.outage_pick, "ranked": ranked, "reserve": reserve, "network": network, "shown": shown, "samples": seen, "units": outages.table(found),
         "large": outages.too_large(data["model"], data["options"], found, settings),
     }}
     return data, result

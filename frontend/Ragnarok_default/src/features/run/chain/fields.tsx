@@ -12,6 +12,23 @@ export function settingProblem(s: Pick<ChainSetting, 'min' | 'below' | 'whole'>,
   return null;
 }
 
+/** Any text; cleared = back to the starting value. */
+export function TextField({ label, value, placeholder, onCommit }: {
+  label: string;
+  value: SettingValue | null;
+  placeholder?: string;
+  onCommit: (value: string | null) => void;
+}) {
+  const shown = value === null ? '' : String(value);
+  const [text, setText] = React.useState(shown);
+  React.useEffect(() => setText(shown), [shown]);
+  const commit = () => { if (text.trim() !== shown) onCommit(text.trim() || null); };
+  return (
+    <input type="text" aria-label={label} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setText(shown); }} />
+  );
+}
+
 export function NumberField({ label, value, bounds, placeholder, onCommit }: {
   label: string;
   value: SettingValue | null;

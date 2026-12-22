@@ -224,6 +224,68 @@ that hour as a shortfall and is then stricter than ST. The reliability studies a
 Checked by hand: 80, 60 and 60 MW, the first two out 10 % and 20 % of the time, load 100 MW. Without reserve only both out is short: LOLE 175.2 h, EUE 7,008 MWh per
 year. With `largestUnit` (80 MW) every outage is short: $P = 0.28$, LOLE 2,452.8 h, EUE $8760\,(0.08 \cdot 60 + 0.18 \cdot 40 + 0.02 \cdot 100) = 122{,}640$ MWh.
 
+### Transmission limits in PASA
+
+Code: `backend/app/studies/adequacy/region_cuts.py` (the cuts), `backend/app/run/chain/pasa_network.py` (the regions). Settings: `pasaNetwork` (`off` to start, `column`,
+`auto`), `pasaRegionColumn`, `pasaRegions`. Tests: `backend/tests/test_pasa_network.py`. Off, PASA gives the numbers it gave before.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $r$, $A$ | region; a set of regions that is not empty (a cut) | - |
+| $L_r$, $G_r$ | load; power available in outage sample and snapshot, without storage | MW |
+| $c_{ab}$ | what the ties from region $a$ can bring to region $b$, outages of links taken off | MW |
+| $V_A$, $U$ | what the cut lacks; load that cannot be served | MW |
+| $R$ | operating reserve, asked of the whole system (`pasaReserve`) | MW |
+| $\delta_r$ | what 1 region can give before the shortfall stops falling (above 0), or take before it rises (below 0) | MW |
+
+$$ V_A = \sum_{r \in A} (L_r - G_r) - \sum_{a \notin A,\ b \in A} c_{ab}, \qquad U = \max\big(0,\ \max_A V_A\big) $$
+
+ASCII: `V[A] = sum_{r in A} (L[r] - G[r]) - sum of c[a,b] into A;  U = max(0, max_A V[A])`
+
+By the max-flow min-cut theorem $U$ is the least load that any flow within the capacities leaves unserved. LOLE and EUE use $U$ in the place of $\max(L - G - S, 0)$.
+
+**Regions.** `column`: the values of a column of `buses`; every electric bus that is used needs one. `auto`: buses are joined, the pair with the largest
+$\rho_{ab} = c_{ab} / \min(z_a, z_b)$ first, with $z = \max(\text{peak load}, \text{generation and storage})$ in MW, until `pasaRegions` are left. ASCII: `rho = c/min(z_a, z_b)`. A tie with
+$\rho \ge 1$ cannot bind. Parts of the network without a tie are never joined: too small a number is an error that says how many are needed.
+The regions of `auto` are made anew from the capacities of every LT pass and period, so they can differ between them; `column` keeps them the same.
+
+**Ties.** Lines and transformers carry `s_nom * s_max_pu` both ways (1 MVA counted as 1 MW). Links between electric buses bring `p_nom * p_max_pu * efficiency` to `bus1`, and
+`p_nom * -p_min_pu` to `bus0`. Links with an outage rate fail in the samples, partial outages included, and the maintenance schedule counts. Lines and transformers do not fail.
+
+**Storage.** 1 MW in region $r$ lowers $V_A$ of each cut that contains $r$. So
+
+$$ \delta_r = \max_{A \ni r} V_A - \max\big(0,\ \max_{A \not\ni r} V_A\big) $$
+
+ASCII: `delta[r] = max_{A with r} V[A] - max(0, max_{A without r} V[A])`
+
+and a unit in $r$ discharges $\min(\delta_r^+, \text{power}, \text{energy})$ or charges $\min((-\delta_r)^+, \text{power}, \text{room})$. All units discharge, one after the other, before any charges. A unit behind a
+full tie can charge while another region is short. Energy, losses and inflow are those of `storage_dispatch`; with one region the rule is the same.
+
+**Reserve.** $R$ belongs to the whole system and comes before load, as on one bus. Generators outside $A$ hold it first, because they cannot help $A$ more:
+
+$$ V^R_A = V_A + \max\Big(0,\ R - \sum_{r \notin A} G_r\Big), \qquad U = \min\Big(\max\big(0, \max_A V^R_A\big),\ \max\big(0, \max_A \textstyle(\sum_{r \in A} L_r - \sum c_{ab})\big)\Big) $$
+
+ASCII: `VR[A] = V[A] + max(0, R - G outside A);  U <= shortfall without any generation`. With `includeStorageUnits`, storage first serves load, then holds reserve in the power and energy left, and
+$R$ falls by what it holds, wherever it stands. LT, MT and ST also ask for one amount without a place, so a reserve behind a full tie costs PASA nothing either.
+
+**Shortfall of a region.** $U$ is one number; who sheds is a choice. Region $f$ sheds first, up to $\min(\delta_f, L_f)$, then the others in turn; the results with each region first are averaged with
+weights $L_f / \sum L$. This can happen within the capacities, adds up to $U$, and is the share of the load when no tie limits and no region loses all its load. The binding cut is the
+largest $A$ with $V_A = U$; if it is the whole system, more transmission does not help.
+
+**Missing firm capacity and credits.** $\Delta R$ is firm power that reaches every region: it lowers every $V_A$ and is the least that can be missing. The credit of a dispatchable unit counts
+only the hours at risk in which 1 MW more in its region lowers $U$. Wind, solar, storage and assets between regions are searched as before, by the firm MW they replace. LT still has one
+requirement for the whole system. Units with a high credit in one region can be built where another region is short; the loop then ends at `maxRounds` and the results say that the target is not met.
+
+**Lower estimate.** Voltage angles, losses of the sending side, reactive power and limits inside a region are left out, so with DC power flow the shortfall is the same or larger.
+**Not changed:** the placement of maintenance levels one system-wide net load, and the reliability studies after a solve use one bus.
+
+**Cost.** $2^n - 1$ cuts for $n$ regions, each worked out for every sample and snapshot. Nothing is capped; *Show regions* and `get_pasa_regions` state the number. Measured for one LOLE on 8,760 h and 200 samples
+with 20 storage units and rare shortfalls: 1.8 s with 5 regions, 2.9 s with 8, 17 s with 10 (one bus: 3.2 s). When many hours are short it is far slower: 28 s, 100 s and 306 s. The search for $\Delta R$ and each
+searched credit measure 10 to 30 times when there is storage.
+
+Checked by hand: 150 MW and 50 MW of load in the north, 60 MW (out 10 % of the time) and 100 MW of load in the south, 80 MW between them. One bus is never short. With regions the south lacks
+$100 - 0 - 80 = 20$ MW in 10 % of the hours: LOLE 876 h, EUE 17,520 MWh per year. Random systems of 2 to 5 regions, with and without reserve and storage, give the same shortfall as a linear problem.
+
 ## Flexible demand
 
 Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`, `flex_windows.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,

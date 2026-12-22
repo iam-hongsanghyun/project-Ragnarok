@@ -11,6 +11,7 @@
 * ``GET  /api/chain/runs``         - the ST runs of every chain. ``/compare``: MT against ST, with warnings.
 * ``POST /api/chain/runs/st-again`` - solve ST again on the plans of the same MT run.
 * ``POST /api/chain/maintenance/place`` - dates for every unit that needs maintenance (``apply: false`` previews).
+* ``POST /api/chain/pasa-regions`` - the regions of PASA (setting ``pasaNetwork``), what can pass between them, and how much work they are. Changes nothing.
 * ``GET  /api/chain/maintenance``  - the schedule and the limits; ``POST`` replaces either.
 * ``POST /api/chain/capacities/apply`` - the capacities LT chose in a chain, into the project (``apply: false`` previews).
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
@@ -32,9 +33,11 @@ from ...core.settings import run_settings
 from ..queue import queue as run_queue, submit
 from ..store import run_store
 from . import (
+    adequacy_loop,
     capacities,
     maintenance,
     outages,
+    pasa_network,
     plans,
     report,
     runner,
@@ -121,6 +124,12 @@ class PlaceBody(_Body):
 
     settings: dict[str, Any] = {}
     apply: bool = True
+
+
+class RegionsBody(_Body):
+    """``settings`` go over the project's for this call."""
+
+    settings: dict[str, Any] = {}
 
 
 class MaintenanceBody(_Body):
@@ -300,7 +309,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
         "st": {k: made["rollingConfig"].get(f) for k, f in chain_definition.ROLLING_FIELDS.items()},
         "outages": {"mode": used["outages"], "samples": used["outageSamples"], "pick": used["outagePick"], "seed": used["outageSeed"], "units": failing},
         "periods": [{"period": p.period, "weight": p.weight, "years": p.years} for p in periods.of(made)],
-        "adequacy": {k: used[k] for k in ("adequacyLoop", "loleTarget", "loleSamples", "maxRounds", "pasaReserve")},
+        "adequacy": {k: used[k] for k in ("adequacyLoop", "loleTarget", "loleSamples", "maxRounds", "pasaReserve", "pasaNetwork")},
     }
 
 
@@ -420,6 +429,20 @@ def chain_maintenance_place(body: PlaceBody) -> dict[str, Any]:
     if body.apply:
         model_store.merge_static_model(body.sessionId, {maintenance_schedule.SHEET: plan["rows"]})
     return {**plan, "applied": body.apply}
+
+
+@router.post("/api/chain/pasa-regions")
+def chain_pasa_regions(body: RegionsBody) -> dict[str, Any]:
+    """Capacities are those of the workbook: what LT may still build is not in them."""
+    state = model_store.get_app_state(body.sessionId)
+    settings = chain_settings.to_settings(_settings(body.sessionId) | chain_settings.clean(body.settings))
+    if settings.pasa_network == pasa_network.OFF:
+        return {"method": pasa_network.OFF, "column": None, "cuts": 0, "values": 0, "regions": [], "ties": [],
+                "note": "PASA counts no transmission limits (setting pasaNetwork is off): power can go anywhere, as on one bus."}
+    _, options = run_settings.payload_defaults(state)
+    system = adequacy_loop.System(_model(body.sessionId), options, settings, measure=False)
+    assert system.regions is not None
+    return system.regions.about(int(settings.lole_samples))
 
 
 @router.post("/api/chain/settings")
