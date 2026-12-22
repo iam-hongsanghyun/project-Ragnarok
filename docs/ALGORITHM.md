@@ -93,7 +93,7 @@ Sets: generators $g$ and storage units $s$ that may hold reserve; snapshots $t$;
 | $D_t$ | load of the system | MW |
 | $\alpha$ | `fraction`, share of load | per unit |
 | $R^{fix}$ | `requirementMw` | MW |
-| $L$ | largest unit that may hold reserve | MW |
+| $L$, $L_k$ | largest unit that may hold reserve; in group $k$ of snapshots | MW |
 | $P_g$, $P_s$ | capacity | MW |
 | $\overline p_{g,t}$ | `p_max_pu`, 0 while the unit is switched off or does not exist | per unit |
 | $w_t$ | length of the snapshot in the objective | h |
@@ -109,13 +109,43 @@ ASCII: `sum_g r[g,t] + sum_s r[s,t] + z[t] >= R[t];  R[t] = alpha*D[t] + L + Rfi
 
 `requirementType` chooses the terms: `fraction`, `largestUnit`, `both`, or `fixed` ($R^{fix}$ alone). $R^{fix}$ is added in every type.
 
+**Largest unit while capacities are chosen (LT).** The largest unit is then a result of the solve, $L = \max_g P_g$ with $P_g$ a variable. A maximum that only
+raises a requirement can be written with linear rows. $k$ is a group of snapshots in which the same units exist (an investment period), $P^{fix}_k$ the
+largest unit there whose size is given, $G_k$ the units there that the run sizes:
+
+$$ L_k \ge P^{fix}_k, \qquad L_k \ge P_g \;\; \forall g \in G_k, \qquad \sum_g r_{g,t} + \sum_s r_{s,t} + z_t - L_{k(t)} \ge \alpha D_t + R^{fix} $$
+
+ASCII: `L[k] >= Pfix[k];  L[k] >= P[g] for g in G[k];  sum_g r[g,t] + sum_s r[s,t] + z[t] - L[k(t)] >= alpha*D[t] + Rfix`
+
+A larger $L_k$ only asks for more, so it lies at the maximum wherever reserve costs something. Where reserve is free it may lie above; the result therefore
+reports $\max(P^{fix}_k, \max_g P_g)$, and the reserve held is never below that. LT hands its capacities to MT and ST, where the term is the constant
+$L = \max_g P_g$: the same number. This adds one variable and at most $|G_k|$ rows per group, not per hour. With $G_k$ empty the term is a constant and the
+problem is the one of before. A row counts as one unit: a row that stands for several (`outage_unit_mw`) is still taken whole.
+
+Checked by hand from an empty system: energy needs 200 MW of base. The reserve needs $P_b + P_p - 200 \ge \max(P_b, P_p)$, so the peak plant is as large as base,
+200 MW, and LT, MT and ST all ask for 200 MW.
+
 **Who can hold it**
 
 $$ p_{g,t} + r_{g,t} \le P_g\, \overline p_{g,t} $$
 
 ASCII: `p[g,t] + r[g,t] <= P[g]*pmax[g,t]`
 
-The spinning rule, the ceiling per unit and the rule for storage units are in the docstring of the module.
+$P_g$ is a variable for a unit that the run sizes. A committable unit under the spinning rule holds reserve on its status $u_{g,t}$:
+$p + r \le P_g\, \overline p\, u$ for a given size, $p + r \le P^{mod}_g\, \overline p\, u$ for a modular unit ($u$ counts modules), and for a size chosen here
+$p + r \le M_g u$ next to the row above, with PyPSA's own $M_g$.
+ASCII: `p + r <= P*pmax*u;  p + r <= Pmod*pmax*u;  p + r <= M*u`
+
+Storage units (`includeStorageUnits`), $h$ = `reserveDurationHours` (h), $\eta_s$ discharge efficiency (per unit), $e_{s,t}$ stored energy (MWh):
+
+$$ p^{dis}_{s,t} + r_{s,t} \le P_s\, \overline p_{s,t}, \qquad r_{s,t}\, h / \eta_s \le e_{s,t} $$
+
+ASCII: `pdis[s,t] + r[s,t] <= P[s]*pmax[s,t];  r[s,t]*h/eta[s] <= e[s,t]`
+
+$P_s$ is a variable for a unit that LT sizes. Batteries modelled as a store with two links hold none. The spinning rule for other units and the ceiling per
+unit are in the docstring of the module.
+
+$r_{g,t}$ and $r_{s,t}$ are stored with the run by the hour: output series `generators-r` and `storage_units-r` (MW), for the assets that held any.
 
 **Missing reserve.** With `shortfallPrice`, the objective gets the penalty
 

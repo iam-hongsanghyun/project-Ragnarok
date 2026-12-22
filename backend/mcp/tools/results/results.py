@@ -340,7 +340,7 @@ STUDIES: tuple[dict[str, Any], ...] = (
     {"id": "adequacy", "title": "Loss of load (LOLE / EENS) readout", "optionKey": "adequacyReadout", "resultKeys": ("adequacy",), "hook": "adequacy",
      "enable": "On by default on every solve; options.adequacyReadout=false switches it off."},
     {"id": "reserves", "title": "Operating-reserve co-optimisation and reserve price", "optionKey": "reserveConfig", "resultKeys": ("reserve",), "hook": "reserves",
-     "enable": "options.reserveConfig={enabled: true, requirementType, fraction, providers, shortfallPrice}. With shortfallPrice the result states the reserve that was missing (shortfallMwSeries, shortfallMwh, shortfallHours, shortfallCost)."},
+     "enable": "options.reserveConfig={enabled: true, requirementType, fraction, providers, shortfallPrice}. With shortfallPrice the result states the reserve that was missing (shortfallMwSeries, shortfallMwh, shortfallHours, shortfallCost). Reserve per unit and hour: get_run_series sheets generators-r and storage_units-r (MW; a unit without a column held none)."},
     {"id": "outage-mc", "title": "Forced-outage Monte Carlo (LOLE / EUE distribution)", "optionKey": "outageMcConfig", "resultKeys": ("outageMc",), "hook": "outage-mc",
      "enable": "options.outageMcConfig={enabled: true, nMembers, seed, forcedOutageRate, mttrHours}."},
     {"id": "elcc", "title": "Effective load-carrying capability (capacity credit)", "optionKey": "elccConfig", "resultKeys": ("elcc",), "hook": "elcc",

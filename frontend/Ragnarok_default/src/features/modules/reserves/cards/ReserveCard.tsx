@@ -137,6 +137,9 @@ export function ReserveCard({ data, currencySymbol = '$' }: Props) {
         </div>
       )}
 
+      {data.byGenerator.length > 0 && (
+        <p className="econ-note">Reserve by hour: add a chart of a generator or storage unit and choose the metric Reserve held.</p>
+      )}
       {!!data.shortfallMwh && (
         <p className="econ-note" role="status">
           Reserve is missing: {data.shortfallMwh.toLocaleString()} MWh over {(data.shortfallHours ?? 0).toLocaleString()} h. At the shortfall

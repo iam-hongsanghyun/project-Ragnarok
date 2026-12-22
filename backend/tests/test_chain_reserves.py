@@ -17,7 +17,7 @@ import pytest
 
 from backend.app.run.store import run_store
 from backend.app.run.chain import definition, report, settings
-from backend.app.modules.reserves import extract_reserve_results, hooks, reserves
+from backend.app.modules.reserves import reserves
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages
 from backend.tests.test_chain_invest import _capacity, _lt, _sized, _total
@@ -27,15 +27,6 @@ from backend.tests.test_chain_run import STEP4, _chain, _work, store  # noqa: F4
 
 RESERVE = {"enabled": True, "requirementType": "fraction", "fraction": 0.1, "providerSelector": "carrier=coal|gas"}
 WINDOWS = {"rollingConfig": {"enabled": True, "horizonHours": 50, "overlapHours": 10}}
-
-
-@pytest.fixture(autouse=True)
-def hourly(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the reserve of each unit and hour with the result; a stored result has only its mean."""
-    def extract(n: Any, *args: Any) -> dict[str, Any]:
-        return {**extract_reserve_results(n, *args), "hourly": {g: v.tolist() for g, v in n.generators_t.r.items()}}
-
-    monkeypatch.setattr(hooks, "extract_reserve_results", extract)
 
 
 def _fleet(**sheets: Any) -> dict[str, Any]:
@@ -63,7 +54,8 @@ def _table(result: dict[str, Any]) -> pd.DataFrame:
 
 
 def _held(result: dict[str, Any], name: str) -> list[float]:
-    return result["reserve"]["hourly"][name]
+    """Stored with the run, one value per snapshot; a unit that held nothing has no column."""
+    return [row.get(name, 0.0) for row in result["outputs"]["series"]["generators-r"]]
 
 
 def test_mt_and_every_window_of_st_hold_the_reserve_at_the_price_by_hand(store: Path) -> None:  # noqa: F811
@@ -187,14 +179,6 @@ def test_lt_over_periods_holds_the_reserve_with_the_units_of_each_period(store: 
     assert seen["st", 2040]["need"].tolist() == pytest.approx([20.0] * 100 + [40.0] * 100)
 
 
-def test_largest_unit_is_the_one_of_the_period() -> None:
-    model = _built()
-    for g in model["generators"]:
-        g["p_nom"] = {"base": 30.0, "peak": 10.0, "late": 70.0}[g["name"]]
-    res = _lt(model, 4, reserveConfig={**RESERVE, "requirementType": "largestUnit"}, pathwayConfig=TWO)
-    assert _table(res)["need"].tolist() == pytest.approx([30.0] * 50 + [70.0] * 50)
-
-
 def test_storage_holds_the_reserve_in_every_stage_of_a_pathway(store: Path) -> None:  # noqa: F811
     """40 MW that stand full hold all of it, so LT builds no peak. ``gone`` is switched off and changes nothing."""
     model = _built()
@@ -253,3 +237,56 @@ def test_the_penalty_carries_the_weight_of_the_investment_period(store: Path) ->
     assert (max(prices[:50]), max(prices[50:])) == pytest.approx((4.0, 4.0))
     st = next(m["name"] for m in run_store.list_runs() if m["chain"]["stage"] == "st")
     assert [y["reserveShortMwh"] for y in report.compare(st, settings.to_settings({}))["periods"]["rows"]] == pytest.approx([2_000, 4_000], rel=1e-5)
+
+
+# ── R11: the capacity LT chooses ──
+
+
+@pytest.mark.parametrize("kind, size, need", [("largestUnit", 200.0, 200.0), ("both", 220.0, 240.0)])
+def test_from_an_empty_system_every_stage_asks_for_the_same_reserve(store: Path, kind: str, size: float, need: float) -> None:  # noqa: F811
+    """Nothing exists. At 200 MW the reserve needs B + K - 200 >= max(B, K), so the smaller of the two is 200 MW: N-1.
+
+    With 10 % of load on top, B + K - 200 >= max(B, K) + 20: both are 220 MW. Base makes all energy, 30,000 MWh at 10."""
+    runs = _runs(store, _sized(2_000.0), reserveConfig={**RESERVE, "requirementType": kind})
+    lt = runs["lt", None]["result"]
+    assert _capacity(lt) == pytest.approx({"base": size, "peak": size}, abs=1e-3)
+    assert _total(lt) == pytest.approx(size * (2_000 + 500) + 300_000, rel=1e-6)
+    seen = {stage: _table(run["result"]) for (stage, _), run in runs.items()}
+    assert set(seen) == {"lt", "mt", "st"}
+    for table in seen.values():
+        assert table["need"].iloc[-1] == pytest.approx(need, abs=1e-3)
+    for stage in seen:
+        assert _dispatch_mwh(runs[stage, None]["result"], "base") == pytest.approx(30_000, rel=1e-6)
+
+
+def _dispatch_mwh(result: dict[str, Any], name: str) -> float:
+    rows = result["outputs"]["series"]["generators-p"]
+    return sum(row.get(name, 0.0) for row in rows) * 200 / len(rows)
+
+
+def test_the_largest_unit_follows_the_periods_in_which_it_exists(store: Path) -> None:  # noqa: F811
+    """Load up to 200 MW in 2030 and 400 in 2040. ``late`` exists from 2040 and is at least 250 MW.
+
+    2030: base and peak of 200 each, as above, asks 200. 2040: 200 + 200 + 250 - 400 = 250, the size of ``late``."""
+    model = _built()
+    model["generators"][-1]["p_nom_min"] = 250.0
+    runs = _runs(store, model, pathwayConfig=TWO, reserveConfig={**RESERVE, "requirementType": "largestUnit"})
+    lt = runs["lt", None]["result"]
+    assert _capacity(lt) == pytest.approx({"base": 200.0, "peak": 200.0, "late": 250.0}, abs=1e-2)
+    assert _table(lt)["need"].tolist() == pytest.approx([200.0] * 50 + [250.0] * 50, abs=1e-2)
+    for stage in ("mt", "st"):
+        for year, need in ((2030, 200.0), (2040, 250.0)):
+            asked = _table(runs[stage, year]["result"])["need"].tolist()
+            assert asked == pytest.approx([need] * len(asked), abs=1e-2)
+
+
+def test_lt_counts_the_reserve_of_storage_it_sizes(store: Path) -> None:  # noqa: F811
+    """A store at 100 per MW is a cheaper stand-by than peak at 500: LT builds 20 MW of it and no peak. Its 100 MWh stay in it."""
+    model = _sized(2_000.0)
+    model["storage_units"] = [{"name": "S", "bus": "b", "carrier": "water", "p_nom": 0.0, "p_nom_extendable": True, "capital_cost": 100.0, "max_hours": 10.0,
+                               "marginal_cost": 500.0, "state_of_charge_initial": 100.0}]
+    runs = _runs(store, model, reserveConfig={**RESERVE, "includeStorageUnits": True})
+    assert _capacity(runs["lt", None]["result"]) == pytest.approx({"base": 200.0, "peak": 0.0, "S": 20.0}, abs=1e-2)
+    for run in runs.values():
+        _table(run["result"])
+        assert max(row["S"] for row in run["result"]["outputs"]["series"]["storage_units-r"]) == pytest.approx(20.0, abs=1e-2)

@@ -207,7 +207,7 @@ export interface ReserveConfig {
   spinning?: boolean;
   /** Minimum stable load m in (0, 1) for the spinning rule; column reserve_min_load_pu overrides it per generator. */
   minStableLoad?: number;
-  /** Fixed-size storage units hold reserve from standstill, within their headroom and stored energy. */
+  /** Storage units hold reserve from standstill, within their headroom and stored energy. */
   includeStorageUnits?: boolean;
   /** Hours a storage unit must be able to sustain its reserve (default 1). */
   reserveDurationHours?: number;

@@ -246,11 +246,9 @@ def test_rolling_horizon_reserve_provision_covers_every_window() -> None:
 
 # ── 6. largestUnit keys to installed capacity, consistently (review fix) ──────
 
-def test_largest_unit_uses_installed_capacity_not_pnom_max() -> None:
-    """The N-1 'largest unit' requirement must key to the largest INSTALLED unit
-    (p_nom), identically in the enforced constraint and the reported series — not
-    an extendable unit's p_nom_max (which balloons the requirement) or p_nom_opt
-    (which diverges from what was enforced)."""
+def test_largest_unit_uses_the_capacity_built_not_pnom_max() -> None:
+    """The N-1 'largest unit' requirement keys to the largest unit that stands after the solve, identically in the
+    constraint and the reported series — not an extendable unit's p_nom_max (which balloons the requirement)."""
     model = {
         "buses": [{"name": "b0", "v_nom": 1.0}],
         "carriers": [{"name": "gas", "co2_emissions": 0.4}],
@@ -595,3 +593,82 @@ def test_the_holding_cost_is_in_the_cost_breakdown() -> None:
     """30 MW x 3 per MW and hour x 2 h = 180."""
     result = run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, _fixed(requirementMw=30, reserveCost=3))
     assert _costs(result)["Reserve holding cost"] == pytest.approx(180)
+
+
+# ── 11. largestUnit follows the capacity that the solve chooses: L >= P_g ─────
+
+
+def _expansion(**flex: Any) -> dict[str, list[dict[str, Any]]]:
+    """Fixed 100 and 100 MW, load 60 MW, and ``flex`` at 1 per MWh with nothing built."""
+    model = _two_gen_model(load_mw=60.0)
+    model["generators"].append({"name": "flex", "bus": "b0", "carrier": "gas", "p_nom": 0.0, "p_nom_extendable": True, "marginal_cost": 1.0, "capital_cost": 0.0, **flex})
+    return model
+
+
+def _need(result: dict[str, Any]) -> list[float]:
+    return [row["value"] for row in result["reserve"]["requirementMwSeries"]]
+
+
+def _built(result: dict[str, Any], name: str) -> float:
+    return float(result["outputs"]["static"]["generators"][name]["p_nom_opt"])
+
+
+def test_the_requirement_grows_with_the_unit_that_is_built() -> None:
+    """flex must be at least 150 MW, so the reserve is 150, not the 100 of the largest existing unit."""
+    result = run_pypsa(_expansion(p_nom_min=150.0, capital_cost=5.0), SCENARIO, {"reserveConfig": {"enabled": True, "requirementType": "largestUnit"}})
+    assert _built(result, "flex") == pytest.approx(150.0)
+    assert _need(result) == pytest.approx([150.0] * 2)
+    assert min(row["value"] for row in result["reserve"]["providedMwSeries"]) >= 150.0 - 1e-6
+    # A unit below the existing ones does not set it.
+    result = run_pypsa(_expansion(p_nom_min=40.0, capital_cost=5000.0), SCENARIO, {"reserveConfig": {"enabled": True, "requirementType": "largestUnit"}})
+    assert _need(result) == pytest.approx([100.0] * 2)
+
+
+def test_building_a_unit_raises_the_requirement_with_it() -> None:
+    """Load 190 MW, 200 MW exist. With P MW of flex the reserve that can be held is 10 + P, and max(100, P) is asked: P >= 90.
+
+    flex is the cheapest energy, so it is built for all of the load, P = 190, and the requirement follows from 100 to 190 MW."""
+    model = _expansion(capital_cost=0.001)
+    model["loads-p_set"] = [{**row, "load": 190.0} for row in model["loads-p_set"]]
+    result = run_pypsa(model, SCENARIO, {"reserveConfig": {"enabled": True, "requirementType": "largestUnit"}})
+    assert _built(result, "flex") == pytest.approx(190.0, abs=1e-4)
+    assert _need(result) == pytest.approx([190.0] * 2, abs=1e-4)
+
+
+def test_the_stored_result_gives_the_same_requirement_and_reserve() -> None:
+    from backend.pypsa.results.derive_outputs import derive_results_from_outputs
+
+    model = _expansion(p_nom_min=150.0, capital_cost=5.0)
+    options = {"reserveConfig": {"enabled": True, "requirementType": "largestUnit", "shortfallPrice": 100}}
+    result = run_pypsa(model, SCENARIO, options)
+    held = result["outputs"]["series"]["generators-r"]
+    assert [sum(v for k, v in row.items() if k != "snapshot") for row in held] == pytest.approx([r["value"] for r in result["reserve"]["providedMwSeries"]])
+    again = derive_results_from_outputs(model, result["outputs"], SCENARIO, options)
+    assert _need(again) == pytest.approx(_need(result)) and _short(again) == pytest.approx(_short(result), abs=1e-6)
+    assert again["reserve"]["byGenerator"] and again["outputs"]["series"]["generators-r"] == held
+
+
+def test_a_committable_unit_that_is_sized_here_holds_reserve_while_it_runs() -> None:
+    """Spinning. The fixed units may not hold reserve; flex (p_min_pu 0.5) runs at p and holds 30, so P >= p + 30 and p >= P / 2.
+
+    Its energy is the cheapest, 60 MW, so P = 90. Before, its headroom was the 0 MW that stood before the solve."""
+    model = _expansion(capital_cost=1.0, committable=True, p_min_pu=0.5, p_nom_max=500.0, carrier="new")
+    model["carriers"].append({"name": "new"})
+    result = run_pypsa(model, SCENARIO, _fixed(providerSelector="carrier=new", spinning=True, minStableLoad=0.5))
+    assert _built(result, "flex") == pytest.approx(90.0, abs=1e-4)
+    assert _reserve(result)["flex"] == pytest.approx(30.0, abs=1e-4)
+    assert _dispatch(result, "flex") == pytest.approx([60.0] * 2, abs=1e-4)
+
+
+def test_the_asset_chart_offers_the_reserve_held() -> None:
+    from backend.app.results.assets import details, metric_options
+
+    model = _with_storage(100.0)
+    result = run_pypsa(model, SCENARIO, _fixed(requirementMw=150, includeStorageUnits=True))
+    seen = details.derive_asset_details(model, result["outputs"])
+    for focus, name in (("generator", "peaker"), ("storageUnit", "phs1")):
+        for keys in ([name], []):
+            (option,) = [o for o in metric_options.build_metric_options(seen, model, focus, keys, "asset") if o["key"] == "reserve"]
+            assert option["unit"] == "MW" and len(option["rows"]) == 2
+    plain = details.derive_asset_details(model, run_pypsa(model, SCENARIO, {})["outputs"])
+    assert "reserve" not in {o["key"] for o in metric_options.build_metric_options(plain, model, "generator", [])}

@@ -95,6 +95,8 @@ describe('workbook project round-trip', () => {
           { snapshot: '2024-01-01T00:00:00', gen_coal: 200, gen_wind: 120 },
           { snapshot: '2024-01-01T01:00:00', gen_coal: 180, gen_wind: 140 },
         ],
+        // Operating reserve held: written by a module, not in the PyPSA schema.
+        'generators-r': [{ snapshot: '2024-01-01T00:00:00', gen_coal: 30 }, { snapshot: '2024-01-01T01:00:00', gen_coal: 40 }],
       },
     };
 
@@ -115,6 +117,7 @@ describe('workbook project round-trip', () => {
     expect(series).toHaveLength(2);
     expect(series?.[0]?.gen_coal).toBe(200);
     expect(series?.[1]?.gen_wind).toBe(140);
+    expect(parsedOut.series['generators-r']?.map((r) => r.gen_coal)).toEqual([30, 40]);
     // Single PyPSA-standard `snapshot` index column survives the round-trip
     // (no redundant `name`/`timestamp` duplicate columns).
     expect(series?.[0]?.snapshot).toBe('2024-01-01T00:00:00');

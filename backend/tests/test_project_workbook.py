@@ -241,3 +241,14 @@ def test_project_basename() -> None:
     assert pw.project_basename("north-sea.xlsx") == "north-sea_project"
     assert pw.project_basename("north-sea.zip") == "north-sea_project"
     assert pw.project_basename("already_project.xlsx") == "already_project"
+
+
+def test_the_hourly_operating_reserve_round_trips() -> None:
+    """``generators-r`` is written by the reserve module and is not in the PyPSA schema; it must come back as an output."""
+    bundle = _sample_bundle()
+    held = [{"snapshot": "2025-01-01T00:00:00", "gas": 30.0}, {"snapshot": "2025-01-01T01:00:00", "gas": 12.5}]
+    bundle["result"]["outputs"]["series"]["generators-r"] = held
+    back = pw.workbook_to_bundle(pw.bundle_to_workbook(bundle))
+    series = back["result"]["outputs"]["series"]["generators-r"]
+    assert [row["gas"] for row in series] == [30.0, 12.5]
+    assert "generators-r" not in back["model"]

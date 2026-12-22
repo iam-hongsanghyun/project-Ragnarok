@@ -155,7 +155,7 @@ Each solve writes `backend/data/runs/<label>_<UTC timestamp>.db`:
 | `_kv.result_light` | The result without its series: `summary`, `carrierMix`, `costBreakdown`, `expansionResults`, `meritOrder`, `statistics`, study payloads, …, and `outputs.static` (`{list: {component: {attr: value}}}`) |
 | `_kv.analytics` | The small bundle the Analytics view opens first |
 | `_kv.model_tables` → `m_<i>` | The input model exactly as solved, including `RAGNAROK_AppState`: the settings it was solved with |
-| `_kv.series_tables` → `o_<i>` | Each output series `<list>-<attr>` (`generators-p`, `buses-marginal_price`, …), one row per snapshot |
+| `_kv.series_tables` → `o_<i>` | Each output series `<list>-<attr>` (`generators-p`, `buses-marginal_price`, …), one row per snapshot. `generators-r` and `storage_units-r` are the operating reserve held (MW), for the assets that held any |
 
 ```sql
 SELECT json_extract(d, '$.snapshot'), json_extract(d, '$.gas')

@@ -90,9 +90,9 @@ export function ReserveSection(props: ReserveSectionProps) {
             </div>
             <p className="sg-setting-hint">
               {cfg.requirementType === 'largestUnit'
-                ? 'Reserve must cover the largest installed unit — the classic N-1 spinning-reserve rule.'
+                ? 'Reserve must cover the largest unit, with the capacity this run builds — the classic N-1 rule. A generator row counts as one unit.'
                 : cfg.requirementType === 'both'
-                  ? 'Reserve is the demand fraction plus the largest installed unit.'
+                  ? 'Reserve is the demand fraction plus the largest unit, with the capacity this run builds.'
                   : isFixed
                     ? 'Reserve held is the MW below at every snapshot (a grid code figure).'
                     : 'Reserve held is a fixed share of system demand at every snapshot.'}
@@ -231,7 +231,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             </div>
             <p className="sg-setting-hint">
               {storage
-                ? 'Fixed-size storage units hold reserve from standstill, within their discharge headroom and stored energy.'
+                ? 'Storage units hold reserve from standstill, within their discharge headroom and stored energy, also those whose size the run chooses.'
                 : 'Only generators hold reserve.'}
             </p>
           </div>

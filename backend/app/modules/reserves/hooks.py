@@ -77,7 +77,7 @@ def _hint(ctx: mh.RunContext) -> str | None:
 
 def _results(ctx: mh.RunContext) -> dict[str, Any]:
     # None-safe when reserves were not enabled or nothing was solved (the derive-from-outputs path never re-solves).
-    return {"reserve": extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED))}
+    return {"reserve": extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.model)}
 
 
 # Added after the custom constraints so it sees their final dispatch/capacity variables.

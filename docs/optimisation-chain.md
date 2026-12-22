@@ -439,11 +439,14 @@ year of a pathway. A share of load is taken from the mean load of the time step,
 maintenance, on outage, switched off or outside its lifetime holds nothing; on average loss (LT, MT) it holds what is left of it. Each result has the
 requirement, the reserve held and its price per MW and hour. A reserve that cannot be added stops the stage with the reason; a stage is never solved
 without the reserve it was asked to hold. Not covered: PASA does not count the reserve, neither in the LOLE nor when it places
-maintenance. LT takes the largest unit from the capacities that exist before it builds, while MT and ST take it from what LT chose, so `largestUnit`
-can ask for more than LT built. LT counts no reserve from storage units that it sizes itself. With a shortfall price (`shortfallPrice`, currency per MW and
+maintenance.
+
+LT takes the largest unit from the capacities it chooses (a linear form, one variable per period), and counts the reserve of the storage units it sizes.
+So `largestUnit` asks for the same MW in LT, MT and ST. With a shortfall price (`shortfallPrice`, currency per MW and
 hour) reserve may be missing at that penalty: every stage states how much, the chain results compare LT, MT and ST, and the penalty is part of the cost.
 Without one the requirement must hold: when the providers that are left cannot hold it, the stage has no solution, also with load shedding on, and the
-message says that the reserve may be the cause. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve). Results keep the reserve per unit as a mean, not by the hour.
+message says that the reserve may be the cause. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve). The reserve of every unit is stored by the hour
+(`generators-r`, `storage_units-r`).
 
 ---
 
