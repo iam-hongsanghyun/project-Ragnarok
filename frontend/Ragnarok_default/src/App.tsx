@@ -17,10 +17,10 @@ import {
   seriesSheetCounts,
 } from 'features/core/session/api/session';
 import type { CostBasisMigration, SessionSheetMeta } from 'features/core/session/api/session';
-import { ADOPTION_SETTLE_MS, sessionHasModel } from 'features/core/session/api/sessionAdoption';
-import { clearSession, clearSessionModelOnly, loadSessionControls, nameFromControls, saveSessionControls } from 'features/core/session/logic/sessionStore';
+import { clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
 import { useModelLoad } from 'features/core/session/useModelLoad';
 import { useOutsideChanges } from 'features/core/session/useOutsideChanges';
+import { useSessionRestore } from 'features/core/session/useSessionRestore';
 import { useWorkingModel } from 'features/core/session/useWorkingModel';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'features/core/settings/logic/appState';
 import { isAppLeaving, reloadPage } from 'features/core/settings/logic/reload';
@@ -50,13 +50,7 @@ import { BuildView } from 'features/model/workbook/build/BuildView';
 import { mergeWorkbookFragmentRemote } from 'features/model/workbook/logic/mergeFragment';
 import { countComponentRows, stripSeriesSheets, withSessionSeries } from 'features/model/workbook/logic/sheets';
 import { ModelView } from 'features/model/workbook/ModelView';
-import {
-  generatorCarriers,
-  readCustomDslFromModel,
-  sameConstraintSet,
-  unresolvedCarrierConstraints,
-  writeCustomDslToModel,
-} from 'features/modules/constraints/logic/custom';
+import { generatorCarriers, readCustomDslFromModel, sameConstraintSet, unresolvedCarrierConstraints } from 'features/modules/constraints/logic/custom';
 import { dslToSpecs, parseConstraintDsl } from 'features/modules/constraints/logic/dsl';
 import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
 import { AnalyticsView } from 'features/results/AnalyticsView';
@@ -67,15 +61,15 @@ import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import { SitingView } from 'features/risk/siting/SitingView';
 import { ChainView } from 'features/run/chain/ChainView';
 import { exportAndDownloadLp } from 'features/run/options/api/optimise';
-import { readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/run/options/logic/pathway';
 import { resampleOffset, workbookResolution } from 'features/run/options/logic/resolution';
-import { normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/run/options/logic/rolling';
-import { normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'features/run/options/logic/sampling';
+import { normalizeRollingConfig } from 'features/run/options/logic/rolling';
+import { normalizeSamplingConfig } from 'features/run/options/logic/sampling';
 import { QueueView } from 'features/run/queue/QueueView';
 import { RunDialog } from 'features/run/queue/RunDialog';
 import { buildRunPayload } from 'features/run/scenarios/logic/buildRunPayload';
-import { readCarbonLibraryFromModel, sameCarbonLibrary, writeCarbonLibraryToModel } from 'features/run/scenarios/logic/carbonLibrary';
-import { readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'features/run/scenarios/logic/scenarios';
+import { readCarbonLibraryFromModel } from 'features/run/scenarios/logic/carbonLibrary';
+import { readScenarioCatalogFromModel } from 'features/run/scenarios/logic/scenarios';
+import { useConfigSheets } from 'features/run/scenarios/useConfigSheets';
 import { useRunControls } from 'features/run/scenarios/useRunControls';
 import { useScenarios } from 'features/run/scenarios/useScenarios';
 import { HistoryView } from 'features/run/store/HistoryView';
@@ -137,8 +131,7 @@ function AppInner() {
   const workingModel = useWorkingModel({ settings, tab });
   const {
     model, setModel, modelRef, clearHistory, pushHistory, requestStaticResync, pushStaticOps, trackModelPush, modelPushesInFlight, modelPushRef,
-    userLoadedRef, sessionBootChecked, setSessionBootChecked, adoptedAtTickRef, staticResyncTickRef, prepareModelForBackend, sessionSeriesCounts,
-    setSessionSeriesCounts, refreshSeriesCounts, handleSessionSync,
+    userLoadedRef, sessionBootChecked, prepareModelForBackend, sessionSeriesCounts, setSessionSeriesCounts, refreshSeriesCounts, handleSessionSync,
   } = workingModel;
   const runControls = useRunControls({ settings, updateSettings });
   const {
@@ -150,7 +143,7 @@ function AppInner() {
     powerFlowConfig, setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig,
     merchantConfig, setMerchantConfig, ownerColumn, setOwnerColumn, financeConfig, setFinanceConfig, bidStrategyConfig, setBidStrategyConfig,
     assetSwapConfig, setAssetSwapConfig, essConfig, setEssConfig, ppaConfig, setPpaConfig, demandResponseConfig, setDemandResponseConfig,
-    carbonPriceSchedule, setCarbonPriceSchedule, carbonLibrary, setCarbonLibrary, captureCurrentScenario, applyScenarioConfigs,
+    carbonPriceSchedule, setCarbonPriceSchedule, carbonLibrary, setCarbonLibrary, captureCurrentScenario,
   } = runControls;
   const scenarios = useScenarios({ settings, runControls, setStatus });
   const {
@@ -167,6 +160,8 @@ function AppInner() {
   const modelLoad = useModelLoad({ settings, workingModel, runControls, scenarios, shownRun });
   const { resetForNewModel, presentCostBasisMigration, reloadSessionModel, refreshStaticFromSession } = modelLoad;
   const { settingsPendingReload, setSettingsPendingReload } = useOutsideChanges({ scenarios, modelLoad });
+  useConfigSheets({ workingModel, runControls, scenarios });
+  useSessionRestore({ workingModel, runControls, scenarios, modelLoad, setStatus });
 
   /** A composite the Build map asked to open in the Composites tab. */
   const [compositeFocus, setCompositeFocus] = useState<string | null>(null);
@@ -571,180 +566,6 @@ function AppInner() {
   useEffect(() => {
     setCarrierColorOverrides(model.carriers ?? []);
   }, [model.carriers]);
-
-  // Config writes land in RAGNAROK_* model sheets; when one actually changes,
-  // request a static-merge resync so the backend session (the source of truth)
-  // carries the new config too — not just the in-memory mirror.
-  useEffect(() => {
-    setModel((current) => {
-      const next = writePathwayConfigToModel(current, pathwayConfig);
-      if (samePathwayConfig(readPathwayConfigFromModel(current), pathwayConfig)) return current;
-      requestStaticResync();
-      return next;
-    });
-  }, [pathwayConfig, requestStaticResync, setModel]);
-
-  useEffect(() => {
-    setModel((current) => {
-      const next = writeRollingConfigToModel(current, rollingConfig);
-      if (sameRollingConfig(readRollingConfigFromModel(current), rollingConfig)) return current;
-      requestStaticResync();
-      return next;
-    });
-  }, [rollingConfig, requestStaticResync, setModel]);
-
-  useEffect(() => {
-    setModel((current) => {
-      const next = writeSamplingConfigToModel(current, samplingConfig);
-      if (sameSamplingConfig(readSamplingConfigFromModel(current), samplingConfig)) return current;
-      requestStaticResync();
-      return next;
-    });
-  }, [samplingConfig, requestStaticResync, setModel]);
-
-  useEffect(() => {
-    setModel((current) => {
-      if (readCustomDslFromModel(current) === customDsl) return current;
-      requestStaticResync();
-      return writeCustomDslToModel(current, customDsl);
-    });
-  }, [customDsl, requestStaticResync, setModel]);
-
-  useEffect(() => {
-    setModel((current) => {
-      const next = writeScenarioCatalogToModel(current, scenarioCatalog);
-      if (sameScenarioCatalog(readScenarioCatalogFromModel(current), scenarioCatalog)) return current;
-      requestStaticResync();
-      return next;
-    });
-  }, [scenarioCatalog, requestStaticResync, setModel]);
-
-  // Persist the carbon-schedule library into its model sheet (travels with export).
-  useEffect(() => {
-    setModel((current) => {
-      const next = writeCarbonLibraryToModel(current, carbonLibrary);
-      if (sameCarbonLibrary(readCarbonLibraryFromModel(current), carbonLibrary)) return current;
-      requestStaticResync();
-      return next;
-    });
-  }, [carbonLibrary, requestStaticResync, setModel]);
-
-  // ── Session persistence (IndexedDB) ─────────────────────────────────────
-  // Restore the last working session on load, then auto-save it as it changes,
-  // so a plain reload remembers everything (model + carbon library + scenarios
-  // + run controls). Only the Clear button wipes it.
-  const sessionRestoredRef = useRef(false);
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        // Controls (small) still come from IndexedDB; the heavy model is
-        // rehydrated from the backend session (the source of truth) instead.
-        // Use the controls-only loader so we never deserialise a stale heavy
-        // model record from IndexedDB on boot.
-        const controls = await loadSessionControls();
-        // Rehydrate only the small static sheets; series stay in the backend and
-        // are paged into the grid on demand (keeps boot light).
-        const savedModel = await getSessionFullModel({ staticOnly: true }).catch(() => null);
-        const hasRows = sessionHasModel(savedModel);
-        // `userLoadedRef`: the user opened a model while this was still fetching —
-        // theirs wins, the rehydrate must not replace it.
-        if (!cancelled && !userLoadedRef.current && savedModel && hasRows) {
-          // Already in the session — don't push it straight back, and drop the resyncs the
-          // default empty model asked for before this point (they would wipe it).
-          adoptedAtTickRef.current = staticResyncTickRef.current;
-          // The name the project itself was saved under (run controls carried over from another project
-          // must not rename it), else the run controls'.
-          const bootName = (await getSessionMeta().catch(() => null))?.filename
-            || nameFromControls(controls, DEFAULT_SESSION_ID);
-          resetForNewModel(savedModel, bootName, { pushToSession: false });
-          // Static rehydrate drops series; learn them from the session meta so
-          // the Model tree lists the temporal sheets (paged into the grid on
-          // demand) instead of hiding them.
-          let sessionFilename: string | undefined;
-          try {
-            const sessionMeta = await getSessionMeta();
-            sessionFilename = sessionMeta?.filename;
-            if (!cancelled) setSessionSeriesCounts(seriesSheetCounts(sessionMeta));
-            if (!cancelled) void presentCostBasisMigration(sessionMeta?.costBasisMigration);
-          } catch { /* tree just won't list series until next load */ }
-          if (controls) {
-            setCarbonPrice(controls.carbonPrice);
-            setCarbonPriceSchedule((controls.carbonPriceSchedule ?? []).map((r) => ({ ...r })));
-            setSnapshotWeight(controls.snapshotWeight);
-            // The run window belongs to the model it was set on. When the
-            // session holds a DIFFERENT model — an example loaded from another
-            // tab, an agent replacing the project — restoring the old window
-            // silently solves a prefix of the new one: loading a six-hour
-            // example after a three-hour one ran three hours and reported it as
-            // a complete answer. resetForNewModel has already opened the window
-            // to the new model's full range, so in that case leave it alone.
-            const windowIsForThisModel =
-              sessionFilename && controls.filename
-                ? sessionFilename === controls.filename
-                : (controls.sessionId ?? DEFAULT_SESSION_ID) === DEFAULT_SESSION_ID;
-            if (windowIsForThisModel) {
-              // The persisted scenario carries EVERY run-mode config (stochastic,
-              // SCLOPF, reserve, ramp, MGA, ESS, ...), which the fields below do
-              // not. Apply it first; the explicit fields then win where they overlap.
-              if (controls.scenario) {
-                applyScenarioConfigs(controls.scenario, snapshotMaxFromWorkbook(savedModel.snapshots));
-              }
-              setSnapshotStart(controls.snapshotStart);
-              setSnapshotEnd(controls.snapshotEnd);
-            }
-            setForceLp(controls.forceLp);
-            if (typeof controls.dryRun === 'boolean') setDryRun(controls.dryRun);
-            if (controls.constraints) setConstraints(controls.constraints);
-            // Re-apply the last live rolling/pathway AFTER resetForNewModel, so a
-            // restored scenario's defaults can't quietly flip them back.
-            if (controls.rollingConfig) setRollingConfig(normalizeRollingConfig(controls.rollingConfig));
-            if (controls.samplingConfig) setSamplingConfig(normalizeSamplingConfig(controls.samplingConfig));
-            if (controls.pathwayConfig) setPathwayConfig(controls.pathwayConfig);
-          }
-          // The adoption makes effects write config sheets back into the mirror, and those ask
-          // for a resync too. Let them run, then count them as adopted: the session already
-          // holds this model, and a stale mirror pushed over a shared session loses its edits.
-          await new Promise<void>((resolve) => { window.setTimeout(resolve, ADOPTION_SETTLE_MS); });
-          adoptedAtTickRef.current = staticResyncTickRef.current;
-          setStatus('Restored your last session.');
-          // Transient: clear the boot notice after a few seconds so it doesn't
-          // sit in the topbar forever (the next real action sets its own status).
-          window.setTimeout(() => { if (!cancelled) setStatus(''); }, 6000);
-        }
-      } finally {
-        if (!cancelled) {
-          sessionRestoredRef.current = true;
-          setSessionBootChecked(true);
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // NOTE: the heavy model is NO LONGER mirrored into the browser's IndexedDB.
-  // Repeatedly structured-cloning a full-year, multi-region workbook on every
-  // edit was a prime driver of the multi-GB heap. The backend session is now the
-  // source of truth (mirrored on load via resetForNewModel and before every run);
-  // the editor rehydrates from it on boot. Only the small run controls persist
-  // client-side below.
-
-  // Persist the lightweight run controls separately — cheap, so a shorter debounce.
-  useEffect(() => {
-    if (!sessionRestoredRef.current) return undefined;
-    const id = window.setTimeout(() => {
-      void saveSessionControls({
-        sessionId: DEFAULT_SESSION_ID, filename, carbonPrice, carbonPriceSchedule,
-        snapshotStart, snapshotEnd, snapshotWeight, forceLp, dryRun,
-        constraints, rollingConfig, samplingConfig, pathwayConfig,
-        scenario: captureCurrentScenario(),
-        savedAt: Date.now(),
-      });
-    }, 400);
-    return () => window.clearTimeout(id);
-    // captureCurrentScenario changes with every live control, run-mode configs
-    // included, so any of them re-persists.
-  }, [filename, carbonPrice, carbonPriceSchedule, snapshotStart, snapshotEnd, snapshotWeight, forceLp, dryRun, constraints, rollingConfig, samplingConfig, pathwayConfig, captureCurrentScenario]);
 
   // Run history lives entirely on the backend (the single source of truth) —
   // see `refreshBackendRuns` / `backendRuns` below. There is no browser-side

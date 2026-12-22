@@ -131,6 +131,8 @@ hooks it needs, and passes the values to the views as props.
 | `features/results/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
 | `features/core/session/useModelLoad` | Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. |
 | `features/core/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
+| `features/run/scenarios/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
+| `features/core/session/useSessionRestore` | Restores the last session when the app starts and saves the run controls as they change. |
 
 ### 2.1 State Overview
 
