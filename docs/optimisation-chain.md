@@ -458,6 +458,29 @@ With several products (`reserveConfig.products`, up or down), LT, MT and ST hold
 The chain results add the missing reserve over the products. PASA adds the requirements of the upward ones. Equations:
 [ALGORITHM.md](./ALGORITHM.md#several-reserve-products).
 
+### 1.11 Making the plan again during ST
+
+MT makes its plan once, on the average outage loss. When many units fail, that plan is wrong, and `hard` then sheds load although something is left of the
+limit. With `mtUpdate` on, ST stops before a window, MT is solved again from there to the end of the run, and the windows after it follow the new plan. The new MT
+starts with the storage levels ST has, with what is left of every limit, and with the units that are out.
+
+| `mtUpdate` | When |
+|---|---|
+| `off` (start) | Never: the plan of the first MT holds to the end |
+| `every` | After every `mtUpdateWindows` windows |
+| `deviation` | When ST is more than `mtUpdatePct` away from a plan, or the capacity out in the coming window differs from what the plan assumed by more than `mtUpdateOutPct` |
+| `both` | Either |
+
+- **No foresight.** The new MT sees the outages of the coming window and its look-ahead, as ST does. After that it has their mean, given which units are out then.
+- With `hard`, ST never leaves its plan and sheds load instead, so the distance to the plan says nothing. That is what `mtUpdateOutPct` is for.
+- Each update is one MT solve over the rest of the run, with the settings of the MT stage. It is not kept in History.
+- It is a setting of how a rolling run follows its plans, so it works in a rolling run without Run chain too, and *Run ST again* may change it.
+- A limit whose rest fits into one window needs no plan and keeps its old one. When the new MT has no solution, the old plan stays and the run says so.
+- `result.chainUpdates` has the window, time, reason, plans and seconds of every update. The chain results and `get_chain_run` show them, and how many there were in each
+  outage sample. `chainFollow` compares every window with the plan it followed.
+
+Equations: [ALGORITHM.md](./ALGORITHM.md#plans-made-again-during-a-rolling-run). Measured effect: step G5 in [STATUS.md](./STATUS.md).
+
 ---
 
 ## 2. Feedback and stopping
@@ -739,6 +762,10 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `price` | The plan's own price $\lambda_b$, $v_s$ | each point of a plan | currency per MWh or tCO2 | from the stage before | built |
 | `priceFloor` | Price of leaving a plan whose price is 0 | module | currency per MWh or tCO2 | 0.01 | built |
 | `priceCapShare` | Highest price, as a share of what avoided load shedding is worth | module | share, 0 to below 1 | 0.9 | built |
+| `mtUpdate` | Make the plan again while ST runs (§1.11): `off`, `every`, `deviation` or `both` | module | - | `off` | built (module) |
+| `mtUpdateWindows` | After how many windows (`every`, `both`) | module | number | 4 | built (module) |
+| `mtUpdatePct` | Distance to a plan above which it is made again (`deviation`, `both`) | module | % of the plan's largest value | 5 | built (module) |
+| `mtUpdateOutPct` | Capacity out, against what the plan assumed, above which it is made again (`deviation`, `both`) | module | % of peak load | 5 | built (module) |
 | `minStorageHours` | Smallest storage that gets a level plan; natural inflow always does | module; `storage_level` link | h at full power | 48 | built (module) |
 | `stepHours` | Time step of a stage | module for MT; each stage | h | 3 for MT, then by template | built for MT (module) |
 | `commitment` | Unit commitment in MT: `off` or `relaxed` | module; each stage | - | `off` | built for MT (module) |

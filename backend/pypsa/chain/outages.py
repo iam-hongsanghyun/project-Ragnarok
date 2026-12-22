@@ -1,7 +1,7 @@
 r"""Forced outages drawn as events, and the runs that obey them: the sheet ``RAGNAROK_OutageSamples``.
 
 ================ =====================================================================================================
-``sample``       number of the sample, from 1. 0 = the average loss, without events
+``sample``       number of the sample, from 1. 0 = the expected loss, without events
 ``component``    ``generators`` or ``links``
 ``name``         the unit
 ``start``        instant the outage starts. Blank (with ``end``) = the whole run
@@ -223,7 +223,49 @@ def average_rows(units: list[Unit]) -> list[dict[str, Any]]:
     ]
 
 
-def _read(model: dict[str, Any], sample: int) -> dict[tuple[str, str], list[ms.Outage]]:
+def states_at(units: list[Unit], events: dict[tuple[str, str], list[ms.Outage]], at: pd.Timestamp) -> np.ndarray:
+    """How many single units of each row are up, out and partly out at ``at``, as shares of the row: ``(rows, 3)`` in the order of the states."""
+    shares = np.zeros((len(units), 3))
+    for i, u in enumerate(units):
+        lost = 1.0 - u.partial_capacity
+        for o in events.get((u.component, u.name), []):
+            if o.start is None or o.end is None or not o.start <= at < o.end:
+                continue
+            size = o.share * u.count  # of one unit: 1 when it is out, ``lost`` when it is partly out
+            shares[i, PARTIAL if u.partial_rate > 0 and abs(size - lost) < abs(size - 1.0) else OUT] += 1.0 / u.count
+        shares[i, UP] = max(0.0, 1.0 - shares[i, OUT] - shares[i, PARTIAL])
+    return shares
+
+
+def expected_shares(units: list[Unit], states: np.ndarray, hours: np.ndarray) -> np.ndarray:
+    r"""Mean share of each row that is out in the steps after a known state, ``(rows, steps)``: what can be said of outages not yet seen.
+
+    $$ \pi_t = \pi_{t-1} P_t, \qquad E[o_t] = \pi_{t,out} + (1-a)\,\pi_{t,partial} $$
+    ASCII: pi[t] = pi[t-1] P[t]; E[out[t]] = pi_out + (1-a)*pi_partial. It tends to :attr:`Unit.mean_out`.
+
+    :math:`\pi_t`: chance of each state at step ``t``, :math:`P_t`: the chances of :func:`state_chances`, :math:`a`: capacity left in the partial state.
+
+    Args:
+        units: the rows; each must be able to fail.
+        states: ``pi`` before the first step (:func:`states_at`).
+        hours: length of each step (h).
+    """
+    column = [np.array([getattr(u, name) for u in units], dtype=float) for name in ("rate", "repair_hours", "partial_rate", "partial_repair_hours")]
+    repair, fail, partial_repair, partial_fail = state_chances(*column, hours)
+    lost = np.array([1.0 - u.partial_capacity for u in units])
+    up, out, partial = (states[:, k].astype(float) for k in (UP, OUT, PARTIAL))
+    seen = np.empty((len(units), len(hours)))
+    for t in range(len(hours)):
+        up, out, partial = (
+            up * (1.0 - fail[:, t] - partial_fail[:, t]) + out * repair[:, t] + partial * partial_repair[:, t],
+            out * (1.0 - repair[:, t]) + up * fail[:, t],
+            partial * (1.0 - partial_repair[:, t]) + up * partial_fail[:, t],
+        )
+        seen[:, t] = out + lost * partial
+    return seen
+
+
+def read(model: dict[str, Any], sample: int) -> dict[tuple[str, str], list[ms.Outage]]:
     units: dict[tuple[str, str], list[ms.Outage]] = {}
     for i, r in enumerate(model.get(SHEET) or [], start=1):
         if not isinstance(r, dict) or all(ms.blank(v) for v in r.values()):
@@ -248,7 +290,7 @@ def _read(model: dict[str, Any], sample: int) -> dict[tuple[str, str], list[ms.O
 
 def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int, notes: list[str]) -> None:
     """Take the units of one sample out during its events. ``sample``: 0 = the average loss."""
-    units = _read(model, sample)
+    units = read(model, sample)
     times = network.snapshots
     if any(o.start is not None for outages in units.values() for o in outages) and not isinstance(times, pd.DatetimeIndex):
         raise ValueError(f"{SHEET}: the snapshots must be dates and times.")
@@ -263,7 +305,7 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int,
         out = np.clip(always + (ms.out_share(dated, times) if dated else np.zeros(len(times))), 0.0, 1.0)
         ms.derate(network, component, name, out)
         trips = np.concatenate(([out[0] > always + _EPS], np.diff(out) > _EPS))
-        if not trips.any() or "ramp_limit_down" not in static.columns:
+        if sample == AVERAGE or not trips.any() or "ramp_limit_down" not in static.columns:
             continue
         series = dynamic["ramp_limit_down"]
         limit = series[name].to_numpy(dtype=float, copy=True) if name in series.columns else np.full(len(times), float(static.at[name, "ramp_limit_down"]))

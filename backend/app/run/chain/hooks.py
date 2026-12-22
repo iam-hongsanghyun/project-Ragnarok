@@ -18,6 +18,7 @@ from backend.pypsa.rolling import operating_cost_range
 
 from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run
     adequacy_loop,
+    mt_update,
     pathway,
     runner,
     stages,
@@ -66,6 +67,9 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         storages.append((plan, component, math.inf if voll is None else settings.price_cap_share * eta * voll))
         ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_storage_deviation, plan=plan, component=component, ends=ends))
     ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(_how(p) for p in plans) + ".")
+    for plan, _, _ in storages:
+        ctx.state.setdefault(paths.STATE_PLANS, {})[plan.kind, plan.name] = plan
+    mt_update.watch(ctx, settings)
     if not storages:
         return None
     n.meta[paths.META_STORAGE] = [p.name for p, _, _ in storages]
@@ -85,12 +89,16 @@ def _report(ctx: mh.RunContext) -> dict[str, Any]:
         return {}
     found = [make(ctx.network, rows) for make in makers]
     ctx.notes.extend(paths.deviation_note(d) for d in found)
-    return {paths.FOLLOW_KEY: found}
+    done = ctx.state.get(mt_update.STATE_KEY)
+    if done is None:
+        return {paths.FOLLOW_KEY: found}
+    ctx.notes.append(mt_update.note(done))
+    return {paths.FOLLOW_KEY: found, mt_update.UPDATES_KEY: done}
 
 
 # The project's chain settings are written into the run's options, so a stored run shows the numbers it was solved with.
 mh.register("submit", "chain-settings", chain_settings.freeze, module=MODULE, order=55)
 mh.register("guard", "chain-paths-guard", _guard, module=MODULE, order=32)
 mh.register("constraints", "chain-paths", _prepare, module=MODULE, order=37)
-mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90, payload_keys=(paths.FOLLOW_KEY,))
+mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90, payload_keys=(paths.FOLLOW_KEY, mt_update.UPDATES_KEY))
 mh.register("post_solve", "chain-hand-over", pathway.use_and_levels, module=MODULE, order=92, payload_keys=(pathway.HAND_OVER,))

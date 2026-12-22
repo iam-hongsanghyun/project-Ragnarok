@@ -530,6 +530,19 @@ describe('results of a chain', () => {
     expect(again.textContent).not.toContain('Standard error');
   });
 
+  it('shows when the plans were made again and why, and nothing when that was off', async () => {
+    const update: api.PlanUpdate = { window: 5, time: '2030-01-05 00:00:00', reason: '99 MW more out in this window than the plan assumed', plans: ['co2'], seconds: 1.26, problem: null };
+    const root = await show();
+    expect(root.textContent).not.toContain('made again');
+    await mounted?.unmount();
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { updates: [update, { ...update, window: 7, plans: [], problem: 'MT has no solution' }] }));
+    const on = await show();
+    for (const text of ['Plans made again 1 time(s) in this ST run', '99 MW more out', '1.3', 'the old plans stayed: MT has no solution']) expect(on.textContent).toContain(text);
+    await mounted?.unmount();
+    mocked.compareChainRun.mockImplementation(async (run) => seen(run, { updates: [] }));
+    expect((await show()).textContent).toContain('nothing called for it');
+  });
+
   it('shows every pass of LT and PASA and whether the target is met', async () => {
     const adequacy: api.ChainAdequacy = {
       status: 'rounds', met: false, target: 3, lole: 5.5, used: 2, reserve: { counted: true, peakMw: 80, note: 'PASA kept 80 MW free.' }, samples: 200, seed: 42, peakLoadMw: 1000, credits: [{ component: 'generators', name: 'peaker', credit: 0.95 }],

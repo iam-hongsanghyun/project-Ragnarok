@@ -25,7 +25,7 @@ import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
   applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
   placeMaintenance, planLinks, setMaintenance, setPartialOutages, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type AdequacyFigures, type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type SettingValue,
+  type AdequacyFigures, type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type PlanUpdate, type SettingValue,
 } from 'features/run/chain/api';
 import type { QueueJob } from 'lib/types';
 import { progressLabel } from 'lib/utils/runProgress';
@@ -555,6 +555,7 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
   const { spread, samples } = outages;
   const ranked = !!outages.ranked;
   const figures = figuresFor(spread, ...samples);
+  const renewed = samples.some((s) => s.planUpdates != null);
   const cell = (n: number | null | undefined) => (n == null ? '-' : grouped(n));
   return (
     <>
@@ -588,13 +589,14 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
       <details className="chain-note">
         <summary>Every sample (seed {outages.seed})</summary>
         <table className="chain-table">
-          <thead><tr><th>Sample</th>{ranked && <><th>Rank (1 = hardest)</th><th>Unserved in PASA (MWh per year)</th><th>Smallest reserve margin (MW)</th></>}<th>Outages</th>{figures.map((f) => <th key={f.label}>{f.label} ({f.unit(currency)})</th>)}</tr></thead>
+          <thead><tr><th>Sample</th>{ranked && <><th>Rank (1 = hardest)</th><th>Unserved in PASA (MWh per year)</th><th>Smallest reserve margin (MW)</th></>}<th>Outages</th>{renewed && <th>Plans made again</th>}{figures.map((f) => <th key={f.label}>{f.label} ({f.unit(currency)})</th>)}</tr></thead>
           <tbody>
             {samples.map((s) => (
               <tr key={s.sample}>
                 <td>{s.sample}{s.failedWindow ? `: no solution in window ${s.failedWindow}` : ''}</td>
                 {ranked && <><td>{cell(s.rank)}</td><td>{cell(s.unservedMwh)}</td><td>{cell(s.marginMw)}</td></>}
                 <td>{s.outages}</td>
+                {renewed && <td>{s.planUpdates ?? '-'}</td>}
                 {figures.map((f) => <td key={f.label}>{s.failedWindow ? '-' : cell(s[f.key])}</td>)}
               </tr>
             ))}
@@ -602,6 +604,29 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
         </table>
       </details>
     </>
+  );
+}
+
+/** When MT was solved again during ST, and why. */
+function Updates({ updates, sample }: { updates: PlanUpdate[]; sample?: number }) {
+  const where = sample == null ? 'this ST run' : `the ST run shown (sample ${sample})`;
+  if (!updates.length) return <p className="chain-note">The plans were not made again in {where}: nothing called for it.</p>;
+  return (
+    <details className="chain-note">
+      <summary>Plans made again {updates.filter((u) => u.problem == null).length} time(s) in {where}</summary>
+      <table className="chain-table">
+        <thead><tr><th>Before window</th><th>From</th><th>Why</th><th>New plans</th><th>Time (s)</th></tr></thead>
+        <tbody>
+          {updates.map((u) => (
+            <tr key={u.window}>
+              <td>{u.window}</td><td>{u.time}</td><td>{u.reason}</td>
+              <td>{u.problem ? `none, the old plans stayed: ${u.problem}` : u.plans.join(', ') || 'none: what is left fits into one window'}</td>
+              <td>{u.seconds.toFixed(1)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }
 
@@ -686,6 +711,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
             from solving in windows. It is not the distance of ST to the best possible result.
           </p>
           {seen.outages && <Outages outages={seen.outages} currency={seen.currency} />}
+          {seen.updates && <Updates updates={seen.updates} sample={seen.outages?.mode === 'samples' ? seen.outages.shown : undefined} />}
           {seen.plans.length > 0 && (
             <table className="chain-table">
               <thead><tr><th>Plan</th><th>Followed by</th><th>Planned at the end</th><th>ST at the end</th><th>Most above the plan</th><th>Most below</th></tr></thead>

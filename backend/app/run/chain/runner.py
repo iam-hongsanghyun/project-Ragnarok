@@ -50,6 +50,7 @@ from . import (
     capacities,
     figures,
     maintenance,
+    mt_update,
     outages,
     pathway,
     plans,
@@ -420,6 +421,11 @@ def _st(
             about += "; outages: average loss" if settings.outages == "average" else f"; outages: {settings.outage_samples:g} sample(s), seed {settings.outage_seed:g}"
             if settings.outages == "samples" and settings.outage_pick != ranking.FIRST:
                 about += f", chosen by PASA's ranking ({settings.outage_pick})"
+        if settings.mt_update != "off":
+            when = [f"every {settings.mt_update_windows:g} window(s)"] if settings.mt_update != "deviation" else []
+            if settings.mt_update != "every":
+                when.append(f"beyond {settings.mt_update_pct:g} % of a plan or {settings.mt_update_out_pct:g} % of peak load out")
+            about += "; plans made again " + " and ".join(when)
         kept = {**chain, "mtRun": mt_run, "about": about, "replaced": replaced}
         data = chain_settings.freeze({"model": {**model, SHEET: sheet}, "options": {**options, OPTION_KEY: kept}})
         return data, written
@@ -523,6 +529,8 @@ def _outage_samples(
                 continue
             failed = figures.failed_window(result)
             seen.append({**place, "outages": len(rows), "failedWindow": failed[0] if failed else None, **figures.of_result(result)})
+            if settings.mt_update != "off":
+                seen[-1]["planUpdates"] = sum(u["problem"] is None for u in result.get(mt_update.UPDATES_KEY) or [])
             (Path(folder) / str(k)).write_bytes(pickle.dumps(result))
             del result
         solved = [s for s in seen if not s["failedWindow"]] or [s for s in seen if s["cost"] is not None]

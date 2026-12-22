@@ -67,6 +67,7 @@ from .energy_balance import build_energy_balance
 from .statistics import build_statistics
 from .mga import build_mga
 from .. import tz_highs
+from ..chain.paths import STATE_BEFORE_WINDOW
 from ..fixed_limits import FixedLimits
 from ..optimise_options import (
     apply_risk_preference,
@@ -557,7 +558,7 @@ def run_pypsa(
             # Stops at the first window without a solution: a later window would start from a storage level that was
             # never solved. With earlier windows solved the run is kept with condition "warning" (Strict acceptance
             # rejects it, Lenient keeps it with the note); a failed first window leaves nothing to keep.
-            _failure = optimize_windows(network, _windows, **_rolling_kwargs)
+            _failure = optimize_windows(network, _windows, before_window=ctx.state.get(STATE_BEFORE_WINDOW), **_rolling_kwargs)
             for _i, _w in enumerate(rolling_windows):  # kept in runMeta.rolling.windows
                 _w["status"] = "solved" if _failure is None or _i < _failure.index else "failed" if _i == _failure.index else "notSolved"
             if _failure is not None:
