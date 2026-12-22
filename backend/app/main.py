@@ -234,6 +234,8 @@ app.include_router(_pypsa_earth_router.router)
 # over a price series. A decision surface on top of prices, not a solve option.
 from .studies.procurement import routes as _procurement_router  # noqa: E402
 app.include_router(_procurement_router.router)
+from .studies.market_studies import routes as _market_studies_router  # noqa: E402  (sheets of the auction)
+app.include_router(_market_studies_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 

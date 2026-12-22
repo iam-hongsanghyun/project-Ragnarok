@@ -4,7 +4,7 @@ import { placeAbstractBuses } from 'lib/map/abstractPlacement';
 import { GridRow, Primitive, SheetName, WorkbookModel } from '../types';
 import type { DateFormat } from 'features/core/settings/logic/types';
 
-const DEFAULT_CARRIER_PALETTE = [
+export const DEFAULT_CARRIER_PALETTE = [
   '#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f',
   '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ab',
   '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd',

@@ -238,6 +238,21 @@ def default_power_flow_config() -> dict[str, Any]:
     return {"enabled": False, "linear": False}
 
 
+def default_auction_config() -> dict[str, Any]:
+    return {
+        "network": "single",
+        "zoneColumn": "zone",
+        "zoneLimits": "lines",
+        "hours": 24,
+        "unitCommitment": False,
+        "ramps": False,
+        "storage": "rule",
+        "blockLoss": "mark",
+        "makeWhole": False,
+        "mipGap": 0.0001,
+    }
+
+
 def default_market_sim_config() -> dict[str, Any]:
     return {
         "enabled": False,
@@ -249,6 +264,8 @@ def default_market_sim_config() -> dict[str, Any]:
         "demandElasticFraction": 0.2,
         "demandWtp": 120,
         "demandBids": [],
+        "engine": "stack",
+        "auction": default_auction_config(),
     }
 
 
@@ -424,7 +441,7 @@ def _clone_reserve(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _clone_market_sim(config: dict[str, Any]) -> dict[str, Any]:
-    return {**default_market_sim_config(), **config}
+    return {**default_market_sim_config(), **config, "auction": {**default_auction_config(), **(config.get("auction") or {})}}
 
 
 def _clone_merchant(config: dict[str, Any]) -> dict[str, Any]:

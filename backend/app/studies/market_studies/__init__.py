@@ -6,7 +6,8 @@ base solve. They are ``study`` hooks (and one ``replace_solve`` hook) declared i
 ========================  =====================================  ==============================================
 Study                     Option                                 Result key
 ========================  =====================================  ==============================================
-Market simulation         ``marketSimConfig`` (+ ``strategic``)  replaces the solve (merit-order clearing)
+Market simulation         ``marketSimConfig`` (+ ``strategic``)  replaces the solve: merit-order stack, or the
+                                                                auction (``engine``: blocks, zones, settlement)
 Merchant / price-taker    ``merchantConfig``                     ``merchant``
 Bid strategy              ``bidStrategyConfig``                  ``bidStrategy`` / ``optimalBid``
 PPA valuation, explorer   ``ppaConfig``                          ``ppa`` / ``ppaExplorer``

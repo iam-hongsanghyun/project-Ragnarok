@@ -535,7 +535,7 @@ Outside the four folders: `layout/` goes to `shell/`. From `shared/`, `MapPane` 
 | `F/run/options` | `Solver`, `SolverAdvanced`, `Window`, `Rolling`, `Ramp`, `Planning`, `IterativeExpansion`, `RiskTwoStage`, `Mga`, `PowerFlow`, `Sclopf`, `Contingency` |
 | `F/run/scenarios` | `Scenarios` |
 | `F/studies/adequacy` | `Elcc`, `OutageMc`, `Convergence`, `CorrelatedSampling` |
-| `F/studies/market_studies` | `Bidding`, `Merchant`, `MarketSimulation`, `LmpDecomposition`, `Ppa` |
+| `F/studies/market_studies` | `Bidding`, `Merchant`, `MarketSimulation`, `Auction`, `LmpDecomposition`, `Ppa` |
 | `F/studies/company` | `Company`, `AssetSwap`, `Ess`, `Decisions` |
 | `F/studies/procurement` | `Procurement` |
 
@@ -544,7 +544,7 @@ Outside the four folders: `layout/` goes to `shell/`. From `shared/`, `MapPane` 
 | Target | Cards |
 |---|---|
 | `F/studies/adequacy` | `AdequacyCard`, `OutageMcCard`, `ElccCard`, `ConvergenceCard`, `CorrelatedSamplingCard` |
-| `F/studies/market_studies` | `AuctionBookCard`, `BidStrategyCard`, `LmpDecompositionCard`, `MarketParticipantsCard`, `MarketSimulationCard`, `MerchantCard`, `OptimalBidCard`, `PpaCard`, `PpaExplorerCard`, `PriceFormationCard`, `StrategicBiddingCard` |
+| `F/studies/market_studies` | `AuctionCard`, `AuctionBookCard`, `BidStrategyCard`, `LmpDecompositionCard`, `MarketParticipantsCard`, `MarketSimulationCard`, `MerchantCard`, `OptimalBidCard`, `PpaCard`, `PpaExplorerCard`, `PriceFormationCard`, `StrategicBiddingCard` |
 | `F/studies/company` | `CompanyBreakdownCard`, `CompanyComparisonCard`, `CompanyFinanceCard`, `CompanyStatementCard`, `AssetSwapCard`, `EssCard`, `TransitionRiskCard` |
 | `F/modules/...` | `AnnualBudgetsCard`, `EmissionsBreakdownCard`, `EvFleetsCard`, `ReserveCard`, `StochasticScenariosCard`, each to its feature; `DemandResponseCard` and `PriceElasticCard` to `demand_response` |
 | `F/model/plants`, `F/model/piecewise` | `CompositesCard`, `PiecewiseCard` |
@@ -612,6 +612,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `studies/reporting` | `list_report_perspectives`, `get_report` | |
 | `studies/company` | | `compare_companies` |
 | `studies/procurement` | `optimize_procurement` | `value_flexible_demand` |
+| `studies/market_studies` | | `get_auction_inputs`, `set_auction_inputs` |
 | `risk/physical_risk` | `physical_risk_libraries`, `physical_risk_seed`, `physical_risk_get_portfolio`, `physical_risk_set_scenario`, `physical_risk_run`, `physical_risk_get_run`, `physical_risk_transition`, `physical_risk_finance`, `physical_risk_report` | |
 | `risk/siting` | `siting_scan` | |
 | `risk/screening` | | all 14 in `tools_screening.py`: `list_siting_datasets`, `get_siting_dataset`, `validate_siting_dataset`, `upload_siting_dataset`, `delete_siting_dataset`, `siting_correlation`, `siting_lagged_correlation`, `siting_profiles`, `siting_portfolio_metrics`, `siting_optimise_portfolio`, `siting_cluster_sites`, `siting_region_series`, `siting_region_structure`, `promote_siting_sites` |

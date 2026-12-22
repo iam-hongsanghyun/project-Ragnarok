@@ -54,7 +54,7 @@ export function AuctionBookCard({ data }: Props) {
             const y = sy(o.bid);
             const dispW = o.capacityMW > 0 ? (o.dispatchedMW / o.capacityMW) : 0;
             return (
-              <g key={o.name}>
+              <g key={i}>
                 {/* full offer (light) */}
                 <rect x={x0} y={y} width={Math.max(0, x1 - x0)} height={pad.t + plotH - y}
                   fill={colorFor(o.carrier, i)} opacity={0.25} stroke="var(--surface)" strokeWidth={0.5} />
@@ -91,7 +91,7 @@ export function AuctionBookCard({ data }: Props) {
         </svg>
       </div>
       <p className="econ-footnote">
-        Bid stack at {book.hourLabel} (the highest-price hour). Bars = supply offers by ascending bid (solid = dispatched);
+        Bid stack at {book.hourLabel} (the highest-price hour{book.zone ? `, zone ${book.zone}` : ''}). Bars = supply offers by ascending bid (solid = dispatched);
         the clearing price is set where supply meets demand{data.clearingModel === 'twoSided' ? ', with elastic demand bidding its WTP' : ''}.
         {book.curtailedMW > 0 && ` ${Math.round(book.curtailedMW)} MW of elastic demand was priced out.`}
         {book.unservedMW > 0 && ` ${Math.round(book.unservedMW)} MW of firm demand was unserved (VOLL).`}

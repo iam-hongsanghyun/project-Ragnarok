@@ -34,6 +34,7 @@ import {
   defaultSclopfConfig,
   defaultStochasticConfig,
   readScenarioCatalogFromModel,
+  defaultMarketSimConfig,
 } from './logic/scenarios';
 import type { RunControls } from './useRunControls';
 
@@ -72,7 +73,7 @@ export function useScenarios({
     convergenceConfig: defaultConvergenceConfig(),
     lmpDecompositionConfig: defaultLmpDecompositionConfig(),
     powerFlowConfig: defaultPowerFlowConfig(),
-    marketSimConfig: { enabled: false, pricing: 'uniform' as const, voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided' as const, demandElasticFraction: 0.2, demandWtp: 120 },
+    marketSimConfig: defaultMarketSimConfig(),
     contingencyConfig: defaultContingencyConfig(),
     mgaConfig: defaultMgaConfig(),
     merchantConfig: defaultMerchantConfig(),

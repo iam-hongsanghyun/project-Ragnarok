@@ -35,6 +35,26 @@ def _guard_bid(ctx: mh.RunContext) -> None:
                             "Bid-strategy simulation")
 
 
+def _guard_auction(ctx: mh.RunContext) -> None:
+    """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
+    from .auction import AuctionSettings
+    from . import auction_inputs
+
+    cfg = ctx.options.get("marketSimConfig") or {}
+    if not cfg.get("enabled") or cfg.get("engine") != "auction":
+        return
+    if (cfg.get("strategic") or {}).get("enabled"):
+        raise HTTPException(status_code=400, detail="Strategic bidding searches on the merit-order stack and cannot use the auction. Switch one of them off")
+    if ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
+        raise HTTPException(status_code=400, detail="The auction clears the hours of one year and cannot be combined with investment periods")
+    _refuse_with_core_modes(ctx, True, "The auction")
+    try:
+        AuctionSettings.parse(cfg.get("auction"))
+        auction_inputs.read(ctx.model or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
     """Strategic bidding re-solves a scratch copy that carries the carbon price in ``marginal_cost``, which a
     piecewise curve would ignore (the MGA half of this rule stays with the MGA core path)."""
@@ -51,25 +71,29 @@ def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
         )
 
 
-# ── replace_solve: rule-based market simulation instead of an LP ─────────────
+# ── replace_solve: market simulation (stack or auction) instead of an LP ─────
 
 def _market_sim(ctx: mh.RunContext) -> dict[str, Any] | None:
     market_sim_cfg = ctx.options.get("marketSimConfig") or {}
     if not bool(market_sim_cfg.get("enabled", False)):
         return None
+    from .auction_engine import AuctionError
     from .simulation import run_market_sim_study
 
     ctx.about_to_solve(is_problem=False)
-    return run_market_sim_study(
-        ctx.network,
-        market_sim_cfg,
-        currency=ctx.currency,
-        snapshot_count=ctx.snapshot_count,
-        snapshot_weight=ctx.snapshot_weight,
-        notes=ctx.notes,
-        model=ctx.model,
-        owner_column=ctx.owner_column,
-    )
+    try:
+        return run_market_sim_study(
+            ctx.network,
+            market_sim_cfg,
+            currency=ctx.currency,
+            snapshot_count=ctx.snapshot_count,
+            snapshot_weight=ctx.snapshot_weight,
+            notes=ctx.notes,
+            model=ctx.model,
+            owner_column=ctx.owner_column,
+        )
+    except AuctionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # ── studies (each reads the solved network; the base solution is never mutated) ──
@@ -194,6 +218,7 @@ def _lmp_decomposition(ctx: mh.RunContext) -> dict[str, Any]:
 
 mh.register("guard", "merchant", _guard_merchant, module=MODULE, order=10)
 mh.register("guard", "bid-strategy", _guard_bid, module=MODULE, order=20)
+mh.register("guard", "auction", _guard_auction, module=MODULE, order=30)
 mh.register("build_step", "bid-carbon-curve", _bid_with_carbon_curve, module=MODULE, order=100)
 mh.register("replace_solve", "market-sim", _market_sim, module=MODULE, order=10)
 mh.register("study", "merchant", _merchant, module=MODULE, order=100, payload_keys=("merchant",))

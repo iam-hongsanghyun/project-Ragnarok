@@ -292,5 +292,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "set_partial_outages",
     "describe_studies",
     "get_study_result",
+    "get_auction_inputs",
+    "set_auction_inputs",
     "tool_catalogue",
 )

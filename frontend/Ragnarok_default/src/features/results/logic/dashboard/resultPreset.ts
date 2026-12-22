@@ -109,6 +109,7 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
         { card: { id: id('merit'), kind: 'merit-order' } as Card },
       ] }),
       row({ cards: [{ card: { id: id('marketsim'), kind: 'market-simulation' } as Card }] }),
+      ...(results.marketSimulation.auction ? [row({ cards: [{ card: { id: id('auction'), kind: 'auction' } as Card }] })] : []),
       row({ cards: [{ card: { id: id('auctionbook'), kind: 'auction-book' } as Card }] }),
       ...((results.marketSimulation.participants?.length ?? 0) > 0
         ? [row({ cards: [{ card: { id: id('parts'), kind: 'market-participants' } as Card }] })]

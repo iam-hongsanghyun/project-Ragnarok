@@ -52,6 +52,8 @@ import pypsa
 from backend.app.modules import carbon_pricing
 from backend.pypsa.results.dispatch import _snapshot_label
 
+from . import auction_inputs
+
 DEFAULT_VOLL = 3000.0  # €/MWh price applied to unserved energy
 _EPS = 1e-9
 
@@ -560,7 +562,16 @@ def run_market_sim_study(
     from backend.pypsa.results.market import build_merit_order
     from backend.pypsa.results.power_flow import EMPTY_OPTIMISE_FIELDS
 
-    sim = run_market_simulation(network, config)
+    auction = str(config.get("engine") or "stack") == "auction"
+    if auction:
+        from .auction import run_auction
+
+        sim = run_auction(network, config, model)
+    else:
+        sim = run_market_simulation(network, config)
+        unread = [sheet for sheet in (auction_inputs.OFFERS, auction_inputs.BLOCKS) if (model or {}).get(sheet)]
+        if unread:
+            notes = [*notes, f"The merit-order stack does not read {' and '.join(unread)}. Choose the auction in the market simulation settings to use them."]
     s = sim["summary"]
 
     # Per-participant (owner) profit — aggregate the per-unit auction results by
@@ -590,18 +601,28 @@ def run_market_sim_study(
         if sim["clearingModel"] == "twoSided"
         else "single-sided merit order (fixed demand)"
     )
-    narrative = [
-        *notes,
-        f"Market simulation (rule-based, not optimised): {model_desc} with "
-        f"{sim['pricing']} settlement on a single zone (copper plate — network limits "
-        f"are not enforced; run a power-flow study for physics).",
-    ]
+    narrative = [*notes, *sim.get("notes", [])]
+    if auction:
+        found = sim["auction"]
+        where = {"single": "one zone without network limits", "zones": f"{len(found['zones'])} zones", "nodes": f"{len(found['zones'])} nodes"}
+        narrative.append(f"Auction: offers accepted for the largest welfare, {where[found['settings']['network']]}, {found['auctions']} auction(s), {sim['pricing']} settlement.")
+        losing = [b["name"] for b in found["blocks"] if b["status"] == "loss"]
+        if losing:
+            narrative.append(f"{len(losing)} accepted block(s) earn less than their offer at the price: {', '.join(losing)}.")
+        if found["settlement"]["makeWhole"] > 0:
+            narrative.append(f"Units whose revenue did not cover their offers and start-up costs receive {currency}{found['settlement']['makeWhole']:,.0f}, paid by the load.")
+    else:
+        narrative.append(
+            f"Market simulation (rule-based, not optimised): {model_desc} with "
+            f"{sim['pricing']} settlement on a single zone (copper plate — network limits "
+            f"are not enforced; run a power-flow study for physics).",
+        )
     if s.get("curtailedMWh", 0) > 0:
         narrative.append(
             f"Two-sided clearing priced out {s['curtailedMWh']:,.1f} MWh of elastic "
             f"demand (its bid fell below the clearing price)."
         )
-    if sim["storage"]:
+    if sim["storage"] and not (auction and sim["auction"]["settings"]["storage"] == "cleared"):
         cycled = sum(r["energyDischargedMWh"] for r in sim["storage"])
         narrative.append(f"Storage followed a price-threshold arbitrage rule "
                          f"({cycled:,.0f} MWh discharged).")
@@ -644,6 +665,7 @@ def run_market_sim_study(
             "participants": participants,
             "auctionBook": sim.get("auctionBook") or {},
             "storage": sim["storage"],
+            "auction": sim.get("auction"),
         },
         "strategicBidding": strategic,
         "narrative": narrative,

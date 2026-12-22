@@ -126,6 +126,18 @@
        },
        "loadSheddingCost": 1000,
        "marketSimConfig": {
+        "auction": {
+         "blockLoss": "mark",
+         "hours": 24,
+         "makeWhole": false,
+         "mipGap": 0.0001,
+         "network": "single",
+         "ramps": false,
+         "storage": "rule",
+         "unitCommitment": false,
+         "zoneColumn": "zone",
+         "zoneLimits": "lines"
+        },
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
@@ -133,6 +145,7 @@
         "demandWtp": 120,
         "dischargeQuantile": 0.75,
         "enabled": false,
+        "engine": "stack",
         "pricing": "uniform",
         "voll": 3000
        },
@@ -336,6 +349,18 @@
        },
        "loadSheddingCost": 5000,
        "marketSimConfig": {
+        "auction": {
+         "blockLoss": "mark",
+         "hours": 24,
+         "makeWhole": false,
+         "mipGap": 0.0001,
+         "network": "single",
+         "ramps": false,
+         "storage": "rule",
+         "unitCommitment": false,
+         "zoneColumn": "zone",
+         "zoneLimits": "lines"
+        },
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
@@ -343,6 +368,7 @@
         "demandWtp": 120,
         "dischargeQuantile": 0.75,
         "enabled": true,
+        "engine": "stack",
         "pricing": "payAsBid",
         "voll": 3000
        },
@@ -580,6 +606,18 @@
        },
        "loadSheddingCost": 1000,
        "marketSimConfig": {
+        "auction": {
+         "blockLoss": "mark",
+         "hours": 24,
+         "makeWhole": false,
+         "mipGap": 0.0001,
+         "network": "single",
+         "ramps": false,
+         "storage": "rule",
+         "unitCommitment": false,
+         "zoneColumn": "zone",
+         "zoneLimits": "lines"
+        },
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
@@ -587,6 +625,7 @@
         "demandWtp": 120,
         "dischargeQuantile": 0.75,
         "enabled": true,
+        "engine": "stack",
         "pricing": "uniform",
         "voll": 3000
        },
@@ -1006,6 +1045,18 @@
        },
        "loadSheddingCost": 1000,
        "marketSimConfig": {
+        "auction": {
+         "blockLoss": "mark",
+         "hours": 24,
+         "makeWhole": false,
+         "mipGap": 0.0001,
+         "network": "single",
+         "ramps": false,
+         "storage": "rule",
+         "unitCommitment": false,
+         "zoneColumn": "zone",
+         "zoneLimits": "lines"
+        },
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
@@ -1013,6 +1064,7 @@
         "demandWtp": 120,
         "dischargeQuantile": 0.75,
         "enabled": false,
+        "engine": "stack",
         "pricing": "uniform",
         "voll": 3000
        },
@@ -1299,6 +1351,18 @@
        },
        "loadSheddingCost": 1000,
        "marketSimConfig": {
+        "auction": {
+         "blockLoss": "mark",
+         "hours": 24,
+         "makeWhole": false,
+         "mipGap": 0.0001,
+         "network": "single",
+         "ramps": false,
+         "storage": "rule",
+         "unitCommitment": false,
+         "zoneColumn": "zone",
+         "zoneLimits": "lines"
+        },
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
@@ -1306,6 +1370,7 @@
         "demandWtp": 120,
         "dischargeQuantile": 0.75,
         "enabled": true,
+        "engine": "stack",
         "pricing": "uniform",
         "voll": 3000
        },
@@ -1596,6 +1661,18 @@
        },
        "loadSheddingCost": 5000,
        "marketSimConfig": {
+        "auction": {
+         "blockLoss": "mark",
+         "hours": 24,
+         "makeWhole": false,
+         "mipGap": 0.0001,
+         "network": "single",
+         "ramps": false,
+         "storage": "rule",
+         "unitCommitment": false,
+         "zoneColumn": "zone",
+         "zoneLimits": "lines"
+        },
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
@@ -1603,6 +1680,7 @@
         "demandWtp": 120,
         "dischargeQuantile": 0.75,
         "enabled": true,
+        "engine": "stack",
         "pricing": "payAsBid",
         "voll": 3000
        },

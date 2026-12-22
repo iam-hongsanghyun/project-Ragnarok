@@ -67,6 +67,7 @@ export type CardKind =
   | 'emissions-breakdown'
   | 'pollutants'
   | 'fuelContracts'
+  | 'auction'
   | 'capacity-expansion'
   | 'capacity-by-period'
   | 'pathway-overview'
@@ -347,6 +348,10 @@ export interface EmissionsBreakdownCardData extends CardBase {
   kind: 'emissions-breakdown';
 }
 
+export interface AuctionCardData extends CardBase {
+  kind: 'auction';
+}
+
 export interface FuelContractsCardData extends CardBase {
   kind: 'fuelContracts';
 }
@@ -444,6 +449,7 @@ export type Card =
   | EmissionsBreakdownCardData
   | PollutantsCardData
   | FuelContractsCardData
+  | AuctionCardData
   | CapacityExpansionCardData
   | CapacityByPeriodCardData
   | PathwayOverviewCardData

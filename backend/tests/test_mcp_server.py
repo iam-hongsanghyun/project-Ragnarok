@@ -259,7 +259,7 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 def test_tool_catalog_and_annotations() -> None:
     tools = asyncio.run(mcp.list_tools())
     by_name = {t.name: t for t in tools}
-    assert len(tools) == 286, f"expected 286 tools, got {len(tools)}"
+    assert len(tools) == 288, f"expected 288 tools, got {len(tools)}"
     # check_model: reads the model back so "is this what I asked for?" can be
     # answered against the model rather than against the agent's account of it.
     assert "check_model" in by_name
@@ -371,7 +371,7 @@ def test_tool_catalog_and_annotations() -> None:
         "siting_correlation", "siting_lagged_correlation", "siting_profiles",
         "siting_portfolio_metrics", "siting_optimise_portfolio", "siting_cluster_sites",
         "siting_region_series", "siting_region_structure",
-        "get_carbon_price", "get_pollutants", "get_fuel_costs", "get_fuel_contracts", "get_annual_budgets",
+        "get_carbon_price", "get_pollutants", "get_fuel_costs", "get_fuel_contracts", "get_auction_inputs", "get_annual_budgets",
         "get_time_units", "preview_time_units", "get_demand_response", "list_flex_demand", "preview_flex_demand", "get_partial_outages", "get_pasa_regions", "get_ev_fleets",
         "get_control_switches", "preview_control_switches", "get_column_values", "get_chain_paths", "get_built_chain_paths", "get_chain_definition", "preview_chain", "list_chain_runs", "get_chain_run", "get_maintenance_plan",
         "list_p2x_technologies", "preview_p2x_chain", "get_p2x_results",
