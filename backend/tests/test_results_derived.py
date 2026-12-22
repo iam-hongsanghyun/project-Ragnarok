@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.results.assets import details as rd
+from backend.app.studies.company import comparison as company_comparison
 from backend.app.results.kpis import kpis as kpi_strip
 from backend.app.results.assets import metric_options
 
@@ -161,11 +162,11 @@ def test_companies_join_and_sort() -> None:
             {"company": "B", "capacityMW": 20, "energyMWh": 6, "revenue": 50, "emissionsTonnes": 2}]},
         "companyFinance": {"companies": [{"company": "A", "npv": 5, "irr": 0.1, "paybackYears": 4}]},
     }
-    out = rd.compare_companies(result)
+    out = company_comparison.compare_companies(result)
     assert out["sortedBy"] == "npv" and [c["company"] for c in out["companies"]] == ["A", "B"]  # B has no npv -> last
     assert [m["key"] for m in out["metrics"]] == ["npv", "irr", "revenue", "capacityMW", "emissionsTonnes"]
-    assert [c["company"] for c in rd.compare_companies(result, "emissionsTonnes")["companies"]] == ["A", "B"]  # lower first
-    assert [c["company"] for c in rd.compare_companies(result, "capacityMW")["companies"]] == ["B", "A"]
+    assert [c["company"] for c in company_comparison.compare_companies(result, "emissionsTonnes")["companies"]] == ["A", "B"]  # lower first
+    assert [c["company"] for c in company_comparison.compare_companies(result, "capacityMW")["companies"]] == ["B", "A"]
     labels = {m["key"]: m["label"] for m in out["metrics"]}
     assert labels["revenue"] == "Revenue (window)" and labels["emissionsTonnes"] == "Emissions (window)"
 
@@ -181,7 +182,7 @@ def test_companies_take_annual_flows_from_the_statement() -> None:
         "companyStatement": {"companies": [
             {"company": "A", "netMargin": 900, "revenue": 18250, "energyMWh": 912.5, "emissionsTonnes": 182.5}]},
     }
-    out = rd.compare_companies(result)
+    out = company_comparison.compare_companies(result)
     row = out["companies"][0]
     assert (row["revenue"], row["emissionsTonnes"], row["energyMWh"]) == (18250, 182.5, 912.5)
     labels = {m["key"]: m["label"] for m in out["metrics"]}
