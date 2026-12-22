@@ -916,7 +916,7 @@ block, showing the exact `plugins.env` entry the user needs to add.
 A backend plugin is a `.zip` of Python (`manifest.json` + `plugin.py`, plus any
 vendored modules) installed by upload into `backend/data/plugins/` (gitignored)
 and run **inside the backend process** via `/api/plugins/*`
-(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/routers/plugins.py` is
+(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/core/extensions/routes_plugins.py` is
 the router). It may import the bundled PyPSA source directly. Its
 `transform`/`contribute` hooks write into the server-side session, so the model
 never enters the browser — the right kind for heavy builds and the thin-client

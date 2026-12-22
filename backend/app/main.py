@@ -1060,7 +1060,7 @@ app.include_router(_examples_router.router)
 
 # Backend (server-side) plugins. Discovered from disk and run in-process — they
 # import the bundled PyPSA source directly (no separate server / plugins.env).
-from .routers import plugins as _plugins_router  # noqa: E402
+from .core.extensions import routes_plugins as _plugins_router  # noqa: E402
 app.include_router(_plugins_router.router)
 
 # Third-party TAB-MODULES (a whole tab, not a plugin). Installed under

@@ -14,7 +14,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ..core.extensions import tab_modules
-from .plugins import read_upload
+from ..core.extensions.routes_plugins import read_upload
 
 router = APIRouter(prefix="/api/modules", tags=["modules"])
 

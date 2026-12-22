@@ -84,7 +84,7 @@ Two plugin kinds exist, with different relationships to the backend:
 * **Frontend plugins** run in the browser; they contribute rows and constraints
   to `model` and `scenario` *before* the payload is sent here. The **solve
   pipeline** has no plugin hooks — no plugin code executes at any solve stage.
-* **Backend plugins** (`app/core/extensions/plugins.py` + `app/routers/plugins.py`) are
+* **Backend plugins** (`app/core/extensions/plugins.py` + `app/core/extensions/routes_plugins.py`) are
   3rd-party Python packages installed at runtime into `backend/data/plugins/`
   and run **in the backend process** via `/api/plugins/*`, writing into the
   server-side session. See [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)
@@ -1515,7 +1515,7 @@ ASCII: `sum(Generator-p[g, t] for g with carrier c) <= cap[c, t]`. It is a **fle
   block-mean cap of the original hours each kept snapshot stands for, and leaves a block with any blank hour uncapped (`carrier_output_cap.realign`).
 * **Model check** warns `carrier_cap_no_generators` (a capped carrier no generator carries) and `carrier_cap_off_axis` (a snapshot label not in `snapshots`).
 * **Delivery by a backend plugin.** A `contribute` hook returning `{"sheets": {"RAGNAROK_CarrierOutputCap": rows}}` is stored as a series sheet
-  (`routers/plugins.py::contribute_plugin` sends registered series sheets through `model_store.merge_series_sheets`; `merge_static_model` leaves series alone).
+  (`core/extensions/routes_plugins.py::contribute_plugin` sends registered series sheets through `model_store.merge_series_sheets`; `merge_static_model` leaves series alone).
 
 Tests: `backend/tests/test_carrier_output_cap.py` (analytical, parity with a hand-written `extra_functionality` at rtol 1e-9, rolling window count, refused
 modes, Forge alignment, model check, plugin delivery then a run).

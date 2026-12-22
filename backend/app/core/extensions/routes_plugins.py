@@ -44,9 +44,9 @@ from typing import Any
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from ..core.settings import limits
-from ..core.session import model_store
-from ..core.extensions import plugins
+from ..settings import limits
+from ..session import model_store
+from . import plugins
 
 router = APIRouter(prefix="/api/plugins", tags=["plugins"])
 
@@ -357,7 +357,7 @@ def analyze_plugin(plugin_id: str, body: AnalyzeRequest) -> dict[str, Any]:
     """Run the plugin's ``analyze(result, config)`` and return its output."""
     resolved_runs: list[dict[str, Any]] = []
     if body.runs:
-        from ..run.store import run_store
+        from ...run.store import run_store
 
         cap = limits.of_request("limitCompareRuns")
         if cap is not None and len(body.runs) > cap:
