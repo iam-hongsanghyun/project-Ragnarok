@@ -988,7 +988,7 @@ aggregated by `src/modules/registry.ts`:
 | Training | `Training` |
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
-(`backend/app/model/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
+(`backend/app/model/p2x/chains.py`, served by `model/p2x/routes.py`) emits an ordinary workbook fragment
 (buses, carriers, Links, `Process`es for the synthesis, ASU and CO2-capture steps, Stores, Loads and a `RAGNAROK_P2X` registry row) that goes through
 the same fragment merge as the Build conversions, so the core solve, run store and every analytics view
 see plain PyPSA components. RFNBO matching is one more `extra_functionality` fragment in the solve

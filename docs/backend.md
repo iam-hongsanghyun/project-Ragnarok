@@ -649,7 +649,7 @@ units of the sheet. `backend/app/run/chain/maintenance.py` makes the dates (`POS
 
 A use-case surface over the core model; no separate engine. Code: `backend/app/model/p2x/`
 (`technologies.json` + `technologies.py`, `chains.py`, `config_store.py`, `results.py`), the router
-`backend/app/routers/p2x.py` and the solve fragment `backend/app/model/p2x/rfnbo.py` (a `constraints` hook, §5.14).
+`backend/app/model/p2x/routes.py` and the solve fragment `backend/app/model/p2x/rfnbo.py` (a `constraints` hook, §5.14).
 
 | Route | Purpose |
 |---|---|

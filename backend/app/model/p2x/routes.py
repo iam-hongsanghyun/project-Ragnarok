@@ -21,12 +21,12 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.app.model.p2x import rfnbo
-from ..model.workbook import fragment_merge
-from ..core.session import model_store
-from ..run.store import run_store
-from ..model.p2x import chains, config_store, technologies
-from ..model.p2x import results as p2x_results
-from ..run.options.reference import RunOption, register_options
+from ..workbook import fragment_merge
+from ...core.session import model_store
+from ...run.store import run_store
+from . import chains, config_store, technologies
+from . import results as p2x_results
+from ...run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["p2x"])
 

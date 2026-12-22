@@ -1098,7 +1098,7 @@ from .routers import siting as _siting_router  # noqa: E402
 app.include_router(_siting_router.router)
 
 # P2X use-case surface (technologies, chain builder, RFNBO checks, results) - builds into the core model.
-from .routers import p2x as _p2x_router  # noqa: E402
+from .model.p2x import routes as _p2x_router  # noqa: E402
 app.include_router(_p2x_router.router)
 # Build plants (picker: generator, BESS, CCGT, OCGT, gas + H2 co-firing, P2X chain): one endpoint per action.
 from .routers import plants as _plants_router  # noqa: E402
