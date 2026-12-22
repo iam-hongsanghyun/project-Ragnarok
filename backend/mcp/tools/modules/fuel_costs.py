@@ -126,7 +126,7 @@ async def set_fuel_price_scenario(
 @mcp.tool(annotations=_RO, description=(
     "Fuel contracts of the working model (연료 계약, 의무인수, LNG long-term contract, take-or-pay): the rows of sheet RAGNAROK_FuelContracts, problem = what is wrong with them, and "
     "quantities = the most and the take-or-pay quantity in MWh of fuel for the hours the model has in each year (a yearly quantity x hours / 8760). "
-    "Results of a run: get_study_result(study_id='fuel-contracts')."))
+    "Results of a run: get_study_result(study='fuel-contracts')."))
 async def get_fuel_contracts() -> Any:
     client = get_client()
     return await client._get("/api/fuel-costs/contracts", {"session_id": client.session_id, "effective": "true"})

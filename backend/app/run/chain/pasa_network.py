@@ -172,8 +172,8 @@ class Regions:
         held = self.cuts * (len(self) + ways) * 8 / 1e6
         return {
             "method": self.method, "column": self.column, "cuts": self.cuts, "values": values,
-            "note": f"{len(self)} region(s) have {self.cuts:,} cut(s). Each is worked out for {samples:,} samples x {steps:,} snapshots: {values:,.3g} values for one "
-                    f"measurement of LOLE. The list of cuts takes about {held:,.3g} MB. One more region doubles both. With storage, every search step for missing capacity measures again.",
+            "note": f"{len(self)} region(s) have {self.cuts:,} cut(s). Each is worked out for {samples:,} samples x {steps:,} snapshots: {values:,} values for one "
+                    f"measurement of LOLE. {f'The list of cuts takes about {held:,.0f} MB. ' if held >= 1 else ''}One more region doubles this. With storage, every search step for missing capacity measures again.",
             "regions": [{"name": name, "buses": sorted(buses[r]), "peakLoadMw": float(self.load[r].max(initial=0.0)), "capacityMw": self.capacity[r], "storageMw": self.storage[r]}
                         for r, name in enumerate(self.names)],
             "ties": self.tie_rows(),

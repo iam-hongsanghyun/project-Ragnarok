@@ -127,7 +127,7 @@ class _Table:
         self.original = dynamic[self.attr]
         dense = self.original.copy()
         for name in self.actual.columns:
-            dense[name] = self.actual[name]
+            dense[name] = self.actual[name].astype(float)  # a column of whole numbers would refuse a forecast with decimals
         dynamic[self.attr] = dense
 
     def write(self, rows: slice, forecast: bool) -> None:
@@ -190,7 +190,7 @@ def keep_before_outages(n: Any, model: dict[str, Any], sample: int) -> None:
         if name in static.index:
             kept[component, name] = {
                 a: n.get_switchable_as_dense(n.components[component].name, a)[name].to_numpy(dtype=float, copy=True)
-                for a in ("p_max_pu", "p_min_pu", "ramp_limit_down") if a in static.columns
+                for a in ("p_max_pu", "p_min_pu", "ramp_limit_up", "ramp_limit_down") if a in static.columns
             }
     n.meta[META_BEFORE_OUTAGES] = kept
 
@@ -219,9 +219,12 @@ class _Surprises:
             dated = [o for o in seen if o.start is not None]
             out = np.clip(always + (maintenance_schedule.out_share(dated, times) if dated else np.zeros(len(times))), 0.0, 1.0)
             trips = np.concatenate(([out[0] > always + 1e-9], np.diff(out) > 1e-9))
-            for attr, values in base.items():
+            left = {a: v * (1.0 - out) for a, v in base.items() if a in ("p_max_pu", "p_min_pu")}
+            if "ramp_limit_up" in base:
+                left["ramp_limit_up"], _ = maintenance_schedule.reachable_ramps(base["ramp_limit_up"], base["ramp_limit_down"], left["p_min_pu"], left["p_max_pu"], out)
+                left["ramp_limit_down"] = np.where(trips, np.nan, base["ramp_limit_down"])
+            for attr, now in left.items():
                 frame = self.n.components[component].dynamic[attr]
-                now = np.where(trips, np.nan, values) if attr == "ramp_limit_down" else values * (1.0 - out)
                 frame.iloc[rows, frame.columns.get_loc(name)] = now[rows]
 
     def restore(self) -> None:

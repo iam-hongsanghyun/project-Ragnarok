@@ -142,12 +142,12 @@ function PathEditor({ path, info, busy, onSave, onCancel }: {
           </label>
           <label className="chain-field">
             <span>Name</span>
-            <input value={name} list="chain-targets" aria-label="Name of the limit or storage" onChange={(e) => setName(e.target.value)} />
+            <input type="text" value={name} list="chain-targets" aria-label="Name of the limit or storage" onChange={(e) => setName(e.target.value)} />
             <datalist id="chain-targets">{targets.map((t) => <option key={t.name} value={t.name} />)}</datalist>
           </label>
           <label className="chain-field">
             <span>Investment period (blank = a run of one year)</span>
-            <input value={period} inputMode="numeric" aria-label="Investment period of the plan" placeholder="none" onChange={(e) => setPeriod(e.target.value)} />
+            <input type="text" value={period} inputMode="numeric" aria-label="Investment period of the plan" placeholder="none" onChange={(e) => setPeriod(e.target.value)} />
           </label>
           {target?.total !== undefined && target.total !== null && <span className="chain-muted">Total {target.total} {target.unit}</span>}
           {!targets.length && <span className="chain-muted">The workbook has no {KIND_LABELS[kind].toLowerCase()} to plan.</span>}

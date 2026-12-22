@@ -3,7 +3,7 @@
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
 * ``get_pollutants`` - read-only: the rows, and what a run would make of them per generator.
-* ``set_pollutants`` - WRITE (cheap): add, change, remove or replace rows. The results are ``get_study_result(study_id="pollutants")``.
+* ``set_pollutants`` - WRITE (cheap): add, change, remove or replace rows. The results are ``get_study_result(study="pollutants")``.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
     "SOx, NOx, dust and other pollutants of the working model (대기오염물질): the rows of its three sheets (pollutants: price per tonne and limit in tonnes per year; "
     "factors: emission per MWh with its unit; abatement: equipment), the factor units, and effective = what a run would use: per generator kg per MWh of electricity "
     "after abatement, the generators NOT counted because no factor is given, and each limit in tonnes of the model's horizon. problem / effective.error say what is "
-    "wrong with the rows. CO2 is not here: see get_carbon_price. Results of a run: get_study_result(study_id='pollutants')."))
+    "wrong with the rows. CO2 is not here: see get_carbon_price. Results of a run: get_study_result(study='pollutants')."))
 async def get_pollutants(pathway_config: dict[str, Any] | None = None) -> Any:
     client = get_client()
     out = await client._get("/api/pollutants", {"session_id": client.session_id})

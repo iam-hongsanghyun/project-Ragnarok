@@ -159,6 +159,10 @@ def _flex_cost(ctx: mh.RunContext) -> dict[str, Any]:
     moves = ctx.state.get(STATE_MOVES) or []
     if any(m.move_cost > 0 for m in moves):
         ctx.objective_terms.append({"label": "Moving demand in time", "value": flex_windows.cost_of_moving(ctx.network, moves)})
+    for m in moves:
+        if (missed := flex_windows.not_made_up(ctx.network, m)) > 0.01:
+            ctx.notes.append(f"Flexible demand {m.name}: the load differed from its forecast, and up to {missed:,.2f} MWh of it could not be made up in time. "
+                             "That energy moved past the end of its period, or past energy_mwh.")
     return {}
 
 

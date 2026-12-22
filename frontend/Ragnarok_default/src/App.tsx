@@ -128,7 +128,7 @@ function AppInner() {
   const { backendRuns } = storedRuns;
   const openRun = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
   const { resultImportInputRef, handleImportResultXlsx } = openRun;
-  const runQueue = useRunQueue({ settings, updateSettings, workingModel, runControls, modelLoad, storedRuns, setTab });
+  const runQueue = useRunQueue({ settings, updateSettings, workingModel, runControls, modelLoad, storedRuns, setTab, setStatus });
   const { queueJobs, activeQueueJobs, queueCpuCount, refreshQueue } = runQueue;
   const runSubmit = useRunSubmit({ settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, setRunDialogOpen });
   const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
@@ -300,7 +300,7 @@ function AppInner() {
               onSetWeightingsFromSpacing={handleSetWeightingsFromSpacing}
               onMakeNonCyclic={handleMakeNonCyclic}
               onSessionSync={handleSessionSync}
-              onSessionReload={reloadSessionModel}
+              onSessionReload={refreshStaticFromSession}
               carbonPrice={carbonPrice}
               onCarbonPriceChange={setCarbonPrice}
               carbonPriceSchedule={carbonPriceSchedule}
@@ -441,7 +441,7 @@ function AppInner() {
               onApplyFragment={handleApplyImportedFragment}
               model={model}
               onSessionSync={handleSessionSync}
-              onSessionReload={reloadSessionModel}
+              onSessionReload={refreshStaticFromSession}
               onSetWeightingsFromSpacing={handleSetWeightingsFromSpacing}
             />
           )}
@@ -463,7 +463,7 @@ function AppInner() {
               onReplaceModel={handleReplaceModel}
               backendRuns={backendRuns}
               onSessionSync={handleSessionSync}
-              onSessionReload={reloadSessionModel}
+              onSessionReload={refreshStaticFromSession}
               onScaleCarrierCapacity={handleScaleCarrierCapacity}
               onApplySeasonalRating={handleApplySeasonalRating}
               onAttachRenewableProfiles={handleAttachRenewableProfiles}

@@ -172,7 +172,12 @@ class WindowFailure:
 
 
 def carry_state(n: Any, row: int) -> None:
-    """Start the storages from the level the row before ``row`` ended with."""
+    """Start the storages from the level the row before ``row`` ended with, and let units stop whose planned outage begins in ``row``."""
+    from .maintenance_schedule import (
+        open_window,  # it imports the network package, which imports this module
+    )
+
+    open_window(n, row)
     if not n.c.stores.static.empty:
         n.c.stores.static.e_initial = n.c.stores.dynamic.e.loc[n.snapshots[row - 1]].values
     if not n.c.storage_units.static.empty:

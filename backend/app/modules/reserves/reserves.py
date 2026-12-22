@@ -1117,19 +1117,19 @@ def _extract(
             {
                 "label": "Mean reserve provided",
                 "value": f"{mean_provided:,.1f} MW",
-                "detail": f"{len(eligible)} eligible generator(s)"
+                "detail": f"held by {len(eligible)} generator(s)"
                 + (f" + {len(storage_names)} storage unit(s)" if storage_names else "")
                 + (f" + {flex.shape[1]} flexible demand resource(s)" if flex.shape[1] else ""),
             },
             {
                 "label": "Mean reserve price",
-                "value": f"{mean_price:,.4f} /MW",
-                "detail": "dual of the reserve_requirement constraint",
+                "value": "not reported" if price_values is None else f"${mean_price:,.2f}/MW",
+                "detail": "this run has no shadow prices" if price_values is None else "per hour: what one more MW of reserve costs",
             },
             {
                 "label": "Scarcity hours",
-                "value": f"{scarcity_hours} of {len(snapshots)}",
-                "detail": "snapshots where the reserve requirement is binding",
+                "value": "not reported" if price_values is None else f"{scarcity_hours} of {len(snapshots)}",
+                "detail": "snapshots in which holding the reserve costs something",
             },
         ]
 

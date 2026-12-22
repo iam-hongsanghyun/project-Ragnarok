@@ -10,6 +10,7 @@ import {
   listFlexDemand, previewFlexDemand, removeFlexDemand, setFlexDemand,
   type FlexDemandList, type FlexDemandPreview, type FlexKind, type FlexResourceRow,
 } from 'features/modules/demand_response/api';
+import { useSessionSync } from 'features/core/session/useSessionSync';
 import { SheetRows } from './DemandResponseApply';
 
 export interface FlexDemandProps {
@@ -107,6 +108,7 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
     try { setList(await listFlexDemand()); } catch (e) { setError(e instanceof Error ? e.message : 'Flexible demand failed'); }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  useSessionSync(() => { void refresh(); }); // an agent changed the project
 
   const run = async (step: () => Promise<void>) => {
     setBusy(true);

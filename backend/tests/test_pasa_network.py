@@ -283,6 +283,7 @@ def test_automatic_regions_are_cut_at_the_weakest_ties() -> None:
     about = regions.about(1)
     assert [r["buses"] for r in about["regions"]] == [["b0", "b1"], ["b2", "b3"], ["b4", "b5"]] and [r["name"] for r in about["regions"]] == ["b1", "b3", "b5"]
     assert [(t["mw"], t["backMw"]) for t in about["ties"]] == [(20, 20), (60, 60)] and "7 cut(s)" in about["note"]
+    assert "e+" not in about["note"] and "e-" not in about["note"] and f"{about['values']:,} values" in about["note"]
 
 
 def test_regions_that_cannot_be_made() -> None:

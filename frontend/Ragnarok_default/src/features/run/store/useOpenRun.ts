@@ -40,7 +40,7 @@ export function useOpenRun({
     setMaxSnapshots, setSnapshotStart, setSnapshotEnd, setSnapshotWeight, setConstraints, setCarbonPrice, setPathwayConfig, setRollingConfig,
     setCustomDsl, setCarbonPriceSchedule, setCarbonLibrary,
   } = runControls;
-  const { setScenarioCatalog, loadedScenarioLabelRef, setFilename, applyProjectConfigFromModel } = scenarios;
+  const { setScenarioCatalog, loadedScenarioLabelRef, setFilename, projectNameRef, applyProjectConfigFromModel } = scenarios;
   const { setAnalyticsSubTab, setResults, setResultsModel, setActiveRunName } = shownRun;
   const { presentCostBasisMigration } = modelLoad;
   const { refreshBackendRuns, setConvertingImports, setRunBusy } = storedRuns;
@@ -237,6 +237,7 @@ export function useOpenRun({
         // them from the imported project here.
         const importedStatic = (light.modelStatic ?? {}) as WorkbookModel;
         setFilename(promoted.filename || name);
+        projectNameRef.current = promoted.filename || name;
         setCustomDsl(readCustomDslFromModel(importedStatic));
         setCarbonLibrary(readCarbonLibraryFromModel(importedStatic));
         const importedCatalog = readScenarioCatalogFromModel(importedStatic);

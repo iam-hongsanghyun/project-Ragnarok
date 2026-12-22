@@ -13,7 +13,7 @@ from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 @mcp.tool(annotations=_RO, description=(
     "Inputs of the auction clearing (경매 클리어링, 블록 호가, 구역, 정산; day-ahead auction, block bids, zonal prices): the rows of the sheets RAGNAROK_AuctionOffers, RAGNAROK_AuctionBlocks and "
     "RAGNAROK_AuctionLimits, problem = what is wrong with them, zones = the values of zone_column on the buses, busesWithoutZone. The settings are marketSimConfig.engine and marketSimConfig.auction "
-    "(get_run_settings). Results of a run: get_study_result(study_id='market-simulation')."))
+    "(get_run_settings). Results of a run: get_study_result(study='market-simulation')."))
 async def get_auction_inputs(zone_column: str = "zone") -> Any:
     client = get_client()
     return await client._get("/api/market/auction-inputs", {"session_id": client.session_id, "zone_column": zone_column})

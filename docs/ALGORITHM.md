@@ -979,6 +979,9 @@ ASCII: `u[g,t] = u^[g,t] for slow g and t < c; actual values for t < tau+k+m, el
   day-ahead value of a stored MWh, with the band `storageBandPct`. A storage that follows a plan of a chain keeps that plan.
 - When no solution keeps $\hat u$, the interval is solved without that condition. The units that left their state are free for the rest of the window and are listed in `dayAhead.released`.
 - A limit that a rolling run spreads by hours gives real time what is left of the window's share.
+- A `shift` of flexible demand has to be back at 0 where a period ends. When its load differs from the forecast, that can be out of reach. Then the limit of its level $e$ becomes the
+  nearest level it can still reach, and no other: $b_t = \min(b_{t-1} + w_t(\overline p_t - d_t),\ \overline e_t)$ and $\underline e_t \leftarrow \min(\underline e_t, b_t)$, the same from above.
+  ASCII: `b[t] = min(b[t-1] + w[t]*(pmax[t] - d[t]), ehi[t]); elo[t] = min(elo[t], b[t])`. A run note gives the largest amount.
 - Outages of a sample (`outages`): `known` puts them into both stages. With `surprise`, a solve knows only those that began before the end of its known rows, with their end.
 - A problem with on/off decisions is solved once more with them fixed, for its prices (`pricing`).
 

@@ -103,6 +103,39 @@ def test_a_trip_does_not_change_output_before_it(window: int | None, extra: dict
     assert _trip(window=window, **extra) == pytest.approx([100, 100, 100, 100, 100, 0, 0, 20, 40, 60], abs=1e-4)
 
 
+def _coal(sheet: str, rows: list[dict[str, Any]], *, window: int | None = None, p_min: float = 0.4, **options: Any) -> list[float]:
+    """Output of a 100 MW unit that has to run at 40 MW or more and moves by 30 MW per hour, with oil next to it."""
+    stamps = [t.isoformat() for t in pd.date_range("2030-01-01", periods=12, freq="h")]
+    model: dict[str, Any] = {
+        "buses": [{"name": "b"}], "carriers": [{"name": "coal"}, {"name": "oil"}], "snapshots": [{"snapshot": t} for t in stamps],
+        "loads": [{"name": "L", "bus": "b", "p_set": 100.0}],
+        "generators": [
+            {"name": "Coal", "bus": "b", "carrier": "coal", "p_nom": 100.0, "marginal_cost": 10.0, "p_min_pu": p_min, "ramp_limit_up": 0.3, "ramp_limit_down": 0.3},
+            {"name": "Oil", "bus": "b", "carrier": "oil", "p_nom": 200.0, "marginal_cost": 90.0},
+        ],
+        sheet: [{"component": "generators", "name": "Coal", "start": stamps[4], "end": stamps[6], "share_out": 1.0, **r} for r in rows],
+    }
+    res = run_pypsa(model, dict(SCENARIO), {"snapshotCount": 12, "snapshotWeight": 1.0, "enableLoadShedding": False,
+                                           "rollingConfig": {"enabled": bool(window), "horizonHours": window or 12, "overlapHours": 0}, **options})
+    return [float(r["Coal"]) for r in res["outputs"]["series"]["generators-p"]]
+
+
+@pytest.mark.parametrize("window", [None, 4, 6])
+def test_a_unit_with_a_minimum_output_comes_back_after_a_trip(window: int | None) -> None:
+    """After the repair it has to run at 40 MW or more, and its limit alone would allow 30: no solution, also with load shedding."""
+    assert _coal(outages.SHEET, [{"sample": 1}], window=window, outageSample=1) == pytest.approx([100, 100, 100, 100, 0, 0, 40, 70, 100, 100, 100, 100], abs=1e-4)
+
+
+def test_a_unit_with_a_minimum_output_goes_into_maintenance_and_comes_back() -> None:
+    assert _coal("RAGNAROK_MaintenanceSchedule", [{}]) == pytest.approx([100, 100, 70, 40, 0, 0, 40, 70, 100, 100, 100, 100], abs=1e-4)
+
+
+@pytest.mark.parametrize("p_min,back", [(0.4, [40, 70, 100]), (0.0, [30, 60, 90])])
+def test_maintenance_that_begins_with_a_rolling_window_leaves_the_window_solvable(p_min: float, back: list[float]) -> None:
+    """The window before does not see the outage and ends at 100 MW."""
+    assert _coal("RAGNAROK_MaintenanceSchedule", [{}], window=4, p_min=p_min)[:9] == pytest.approx([100, 100, 100, 100, 0, 0, *back], abs=1e-4)
+
+
 def test_the_sheet_does_nothing_without_the_option() -> None:
     model = _model(limit=True, **{outages.SHEET: [{"sample": 1, "component": "generators", "name": "D", "start": None, "end": None, "share_out": 1.0}]})
     run = {"snapshotCount": 200, "snapshotWeight": 1.0, "enableLoadShedding": False}
@@ -184,6 +217,9 @@ def test_a_sample_without_a_solution_gives_no_mean(store: Path) -> None:  # noqa
     seen = report.compare(_work(store, model, chainSettings=chain)[1]["runName"], settings.to_settings({}))
     assert seen["outages"]["failed"] and seen["outages"]["spread"] is None and seen["gapPercent"] is None
     assert any("no mean and no range" in w for w in seen["warnings"])
+    assert any("Switch load shedding on" in w for w in seen["warnings"])
+    on = report._no_solution({"failed": [1], "samples": [{}, {}]}, shedding=True)
+    assert "Switch" not in on and "minimum output or a ramp limit" in on
     shed = report.compare(_work(store, model, chainSettings=chain, enableLoadShedding=True)[1]["runName"], settings.to_settings({}))
     assert shed["outages"]["spread"]["shedMwh"]["mean"] > 0 and any("on average" in w for w in shed["warnings"])
 

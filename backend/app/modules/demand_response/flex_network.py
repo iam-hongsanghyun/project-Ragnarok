@@ -53,7 +53,9 @@ SERVE_BUS, SERVE_LINK, SERVE_STORE = "flex_", "flexlink_", "flexstore_"
 NODE_BUS, SITE_LINK = "flexnode_", "flexsite_"
 #: Demand that is not served, at a price. Results treat the prefix as unserved load and not as generation (``pypsa/utils/shedding.py``).
 UNSERVED = "load_shedding_elastic_"
-UNSERVED_CARRIER = "elastic_demand"
+UNSERVED_CARRIER = "Demand reduction"
+#: The same of the price-elastic blocks, which are also rows of saved workbooks.
+ELASTIC_CARRIER = "elastic_demand"
 META_KEY = "ragnarok_flex_demand"
 _TOL = 1e-6
 
@@ -79,10 +81,10 @@ def add_shift_store(network: pypsa.Network, load: str, energy_mwh: float) -> str
     return LOAD_STORE + load
 
 
-def add_unserved(network: pypsa.Network, name: str, bus: str, p_nom: float, cost: float) -> str:
+def add_unserved(network: pypsa.Network, name: str, bus: str, p_nom: float, cost: float, carrier: str = UNSERVED_CARRIER) -> str:
     """Demand on ``bus`` that may stay unserved, up to ``p_nom`` MW at ``cost`` per MWh. Returns the generator's name."""
     generator = UNSERVED + name
-    network.add("Generator", generator, bus=bus, carrier=UNSERVED_CARRIER, p_nom=p_nom, marginal_cost=cost)
+    network.add("Generator", generator, bus=bus, carrier=carrier, p_nom=p_nom, marginal_cost=cost)
     network.generators_t.p_max_pu.loc[:, generator] = 1.0
     return generator
 
@@ -440,7 +442,8 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         generator = add_unserved(network, r.name, LOAD_BUS + load, float(high.max()), float(r.cost or 0.0))
         c = calls.get(r.name)
         ramp = _set_limits(network, "generators", generator, float(high.max()), low, high, r.ramp_mw_per_h if c is None else None)
-        move = Move(r.name, REDUCE, low, np.minimum(high, demand), group, ("Generator", generator), ramp=ramp, calls=c, link=LOAD_LINK + load, places=sites)
+        move = Move(r.name, REDUCE, low, np.minimum(high, demand), group, ("Generator", generator), ramp=ramp, calls=c, link=LOAD_LINK + load, places=sites,
+                    load=load, load_mw=demand)
         if c is not None:
             _note_calls(axis, r, c, group, notes)
         if r.energy_mwh is not None and (windows or r.per or axis.rest(r) is not None):
@@ -521,7 +524,7 @@ def _add_shift(network: pypsa.Network, axis: _Axis, r: FlexResource, load: str, 
     p_nom = float(high.max())
     network.links.at[link, "p_nom"] = p_nom
     free = None if inside.all() else ~(inside & np.roll(inside, 1))
-    move = Move(r.name, SHIFT, low, high, group, ("Link", link), link=link, store=LOAD_STORE + load, demand=demand - least,
+    move = Move(r.name, SHIFT, low, high, group, ("Link", link), link=link, store=LOAD_STORE + load, demand=demand - least, load=load, load_mw=demand,
                 relief=most - least if (most > least).any() else None, move_cost=float(r.cost or 0.0),
                 ramp=_set_limits(network, "links", link, p_nom, low, high, r.ramp_mw_per_h, free))
     store = add_shift_store(network, load, reach)

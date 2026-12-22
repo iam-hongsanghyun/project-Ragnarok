@@ -30,7 +30,7 @@ from backend.app.modules.reserves import products
 from backend.app.modules.reserves.reserves import _number, shortfall_price
 from backend.pypsa.day_ahead import Outcome
 from backend.pypsa.results.cost_breakdown import statistics_opex_by_component
-from backend.pypsa.utils.shedding import shedding_names
+from backend.pypsa.utils.shedding import backstop_names
 
 _ONE_BUS = {"generators": 1.0, "storage_units": 1.0, "stores": 1.0, "loads": -1.0}
 _LABELS = {"generators": "Generator", "storage_units": "Storage unit", "stores": "Store", "loads": "Load", "links": "Link", "processes": "Process"}
@@ -55,7 +55,7 @@ def _planned(n: Any, out: Outcome) -> Iterator[None]:
 def _cost(n: Any) -> tuple[float, float]:
     """``(operating cost without load shedding, load shedding)``: energy, start-ups, stand-by and carbon (currency)."""
     total = sum(statistics_opex_by_component(n).values()) + float(carbon_pricing.carbon_cost_by_generator(n).sum())
-    shed = shedding_names(n.generators)
+    shed = backstop_names(n.generators)
     weight = n.snapshot_weightings["objective"]
     price = n.get_switchable_as_dense("Generator", "marginal_cost").reindex(columns=shed)
     lost = float((n.generators_t.p.reindex(columns=shed, fill_value=0.0) * price).fillna(0.0).mul(weight, axis=0).to_numpy().sum())
@@ -95,6 +95,18 @@ def _error(forecast: pd.Series, actual: pd.Series, weight: pd.Series) -> dict[st
     }
 
 
+def _up_to(n: Any, rows: int) -> Any:
+    """A copy of the first ``rows`` snapshots. PyPSA copies no network that holds a solver's model, and a solve that failed leaves
+    one behind; it is put back, because the report of the failure reads it."""
+    model, n._model = n._model, None
+    try:
+        part = n.copy(snapshots=n.snapshots[:rows])
+    finally:
+        n._model = model
+    part.meta = dict(n.meta)
+    return part
+
+
 def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any) -> dict[str, Any] | None:
     """The result block ``dayAhead``; ``None`` when nothing was solved. A run that stopped is counted up to its last settled row."""
     rows = int(n.meta.get("ragnarok_rolling_committed") or 0)
@@ -102,8 +114,7 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any) -> dic
         return None
     index = n.snapshots
     if rows < len(index):  # the rows after the stop hold nothing, or a plan that was never operated
-        n = n.copy(snapshots=index[:rows])
-        n.meta = dict(n.meta)
+        n = _up_to(n, rows)
     index = n.snapshots
     plan = {key: frame.iloc[:rows] for key, frame in out.plan.items()}
     out = Outcome(**{**out.__dict__, "plan": plan, "load": out.load.iloc[:rows], "share": out.share.iloc[:rows]})
@@ -128,7 +139,7 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any) -> dic
 
     prices = {True: plan.get(("buses", "marginal_price")), False: actual.get(("buses", "marginal_price"))}
     priced = out.priced and all(p is not None and not p.empty for p in prices.values()) and (out.cfg.pricing or not (out.slow or out.fast))
-    shed = set(shedding_names(n.generators))
+    shed = set(backstop_names(n.generators))
     assets = []
     for component, label in _LABELS.items():
         if component not in n.components.keys():

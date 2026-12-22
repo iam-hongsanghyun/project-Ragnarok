@@ -67,7 +67,7 @@ export function SetpointDualsCard({ results, runName, period = null, currencySym
         </div>
       </div>
       {rows.length === 0 ? (
-        <p className="dashboard-cell-missing">All {assetsChecked.toLocaleString()} ramp / set-point constraints were slack: no shadow price.</p>
+        <p className="dashboard-cell-missing">None of the {assetsChecked.toLocaleString()} ramp and set-point limits has a shadow price: they did not bind, or the run has on/off variables and so reports no shadow prices (see the run notes).</p>
       ) : (
         <div className="econ-table-wrap">
           <table className="econ-table">

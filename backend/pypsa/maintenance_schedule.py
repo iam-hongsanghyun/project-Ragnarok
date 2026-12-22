@@ -20,6 +20,17 @@ Algorithm:
 
     :math:`T_t`: the time snapshot ``t`` stands for, :math:`O_o`: outage ``o``, :math:`\mu_o`: its ``share_out`` (per unit). A coarse
     snapshot that an outage covers in part is reduced in part, so an MT run loses the same energy as an hourly one.
+
+    A unit with a minimum output goes from there to 0 and back in one step, also when its ramp limit is smaller. Without that the run
+    has no solution. In the steps where the outage changes the limits are therefore at least
+
+    $$ \bar u_{g,t} = \max\bigl(u_{g,t},\ m_{g,t} - \max(m_{g,t-1}, 0)\bigr), \qquad
+       \bar v_{g,t} = \max\bigl(v_{g,t},\ m_{g,t-1} - \max(\bar p_{g,t}, 0)\bigr) $$
+    ASCII: up[g,t] = max(up[g,t], m[g,t] - max(m[g,t-1], 0)); down[g,t] = max(down[g,t], m[g,t-1] - max(p_max_pu[g,t], 0)).
+
+    :math:`u, v`: ``ramp_limit_up`` / ``ramp_limit_down`` (share of ``p_nom`` per step), :math:`m`: ``p_min_pu`` after the outage (per unit).
+    Rolling windows: a window does not see an outage that begins with the next one, so there the limit on the way down is lifted
+    (:func:`open_window`).
 """
 from __future__ import annotations
 
@@ -142,14 +153,65 @@ def out_share(outages: list[Outage], times: pd.DatetimeIndex, years: np.ndarray 
     return np.clip(share, 0.0, 1.0)
 
 
+#: ``n.meta`` key: ``{component: {name: rows in which a planned outage begins or grows}}``.
+META_BEGINS = "ragnarok_maintenance_begins"
+
+
+def reachable_ramps(up: np.ndarray, down: np.ndarray, p_min: np.ndarray, p_max: np.ndarray, share: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The ramp limits of a unit with outages, wide enough to stop from its minimum output and to come back to it (see the module docstring).
+
+    Args:
+        up: ``ramp_limit_up`` per snapshot, share of ``p_nom`` per step. NaN = no limit, which stays.
+        down: ``ramp_limit_down``, the same.
+        p_min: ``p_min_pu`` after the outages, per unit.
+        p_max: ``p_max_pu`` after the outages, per unit.
+        share: share of the unit that is out per snapshot, per unit.
+
+    Returns:
+        ``(up, down)`` as new arrays.
+    """
+    change = np.concatenate(([0.0], np.diff(share)))
+    before = np.concatenate((p_min[:1], p_min[:-1]))
+    back, begins = change < -1e-9, change > 1e-9
+    return (
+        np.where(back & (up < p_min - np.maximum(before, 0.0)), p_min - np.maximum(before, 0.0), up),
+        np.where(begins & (down < before - np.maximum(p_max, 0.0)), before - np.maximum(p_max, 0.0), down),
+    )
+
+
+def _values(network: pypsa.Network, component: str, name: str, attr: str) -> np.ndarray:
+    static, series = network.components[component].static, network.components[component].dynamic[attr]
+    if name in series.columns:
+        return series[name].to_numpy(dtype=float, copy=True)
+    return np.full(len(network.snapshots), float(static.at[name, attr]))
+
+
+def open_window(network: pypsa.Network, row: int) -> None:
+    """Lift ``ramp_limit_down`` in ``row``, the first of a window, for the units whose planned outage begins there."""
+    begins = network.meta.get(META_BEGINS) or {} if isinstance(network.meta, dict) else {}
+    for component, name, rows in ((c, unit, r) for c, units in begins.items() for unit, r in units.items()):
+        if row in rows and "ramp_limit_down" in network.components[component].static.columns:
+            limit = _values(network, component, name, "ramp_limit_down")
+            if not np.isnan(limit[row]):
+                limit[row] = np.nan
+                network.components[component].dynamic["ramp_limit_down"][name] = pd.Series(limit, index=network.snapshots)
+
+
 def derate(network: pypsa.Network, component: str, name: str, share: np.ndarray) -> None:
-    """Multiply ``p_max_pu`` and ``p_min_pu`` of one unit by ``1 - share``, snapshot by snapshot."""
+    """Multiply ``p_max_pu`` and ``p_min_pu`` of one unit by ``1 - share``, snapshot by snapshot, and keep its ramp limits wide enough for that."""
     static, dynamic = network.components[component].static, network.components[component].dynamic
     for attr in ("p_max_pu", "p_min_pu"):
         series = dynamic[attr]
         base = series[name].to_numpy(dtype=float) if name in series.columns else np.full(len(share), float(static.at[name, attr]))
         if base.any():
             series[name] = pd.Series(base * (1.0 - share), index=network.snapshots)
+    if "ramp_limit_up" not in static.columns:
+        return
+    old = [_values(network, component, name, a) for a in ("ramp_limit_up", "ramp_limit_down")]
+    new = reachable_ramps(*old, _values(network, component, name, "p_min_pu"), _values(network, component, name, "p_max_pu"), share)
+    for attr, was, now in zip(("ramp_limit_up", "ramp_limit_down"), old, new, strict=True):
+        if not np.array_equal(was, now, equal_nan=True):
+            dynamic[attr][name] = pd.Series(now, index=network.snapshots)
 
 
 def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[str]) -> None:
@@ -179,6 +241,9 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
             continue
         out += 1
         derate(network, component, name, share)
+        begins = np.flatnonzero(np.diff(share) > 1e-9) + 1
+        if len(begins) and isinstance(network.meta, dict):
+            network.meta.setdefault(META_BEGINS, {}).setdefault(component, {})[name] = begins.tolist()
     notes.append(f"Maintenance schedule: {out} unit(s) are out on fixed dates in this run ({SHEET}).")
     if missing:
         notes.append(f"Warning: {SHEET} names units that are not in this run, and they are ignored: {', '.join(missing[:6])}{' ...' if len(missing) > 6 else ''}.")

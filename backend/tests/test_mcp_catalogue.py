@@ -6,6 +6,7 @@ floor, not a measurement of the real search: it catches descriptions that lack t
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import math
@@ -15,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from backend.app.core.settings import run_settings
 from backend.mcp import catalogue, server
 from backend.mcp.catalogue import AREAS, TOOL_AREA, render_catalogue, render_doc_block, tools_by_area
 from backend.mcp.server import mcp
@@ -255,3 +257,36 @@ def test_routing_hit_rate_floor(capsys: pytest.CaptureFixture[str]) -> None:
             print("  miss:", m)
     assert top3 >= _TOP3_FLOOR, miss
     assert top1 >= _TOP1_FLOOR
+
+
+def test_calls_named_in_descriptions_use_parameters_the_tool_has() -> None:
+    """A description that says ``get_x(study_id=...)`` sends an agent into an error when the parameter is ``study``."""
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    wrong = [
+        f"{t.name}: {call[0]} has no {arg}"
+        for t in tools.values()
+        for call in re.finditer(r"\b([a-z_0-9]+)\(([a-z_0-9]+=[^()]*)\)", t.description or "") if call[1] in tools
+        for arg in re.findall(r"(?:^|,\s*)([a-z_0-9]+)=", call[2]) if arg not in tools[call[1]].inputSchema["properties"]
+    ]
+    assert not wrong
+
+
+def test_tools_that_write_at_once_do_not_promise_a_preview() -> None:
+    """In the default mode a cheap edit is done without ``confirm``; a promised preview would lead an agent to delete something by looking."""
+    described = {t.name: t.description or "" for t in asyncio.run(mcp.list_tools())}
+    promises = []
+    for path in (_ROOT / "backend" / "mcp" / "tools").rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        for node in ast.parse(source).body:
+            writes = isinstance(node, ast.AsyncFunctionDef) and "_needs_confirm(cheap=True)" in (ast.get_source_segment(source, node) or "")
+            if writes and "Without confirm=true it returns" in described.get(node.name, ""):
+                promises.append(node.name)
+    assert not promises
+
+
+def test_run_settings_named_in_descriptions_can_be_set() -> None:
+    wrong = [
+        f"{t.name}: {name}" for t in asyncio.run(mcp.list_tools())
+        for name in re.findall(r"set_run_settings\(\{(\w+):", t.description or "") if name not in run_settings.BY_KEY
+    ]
+    assert not wrong

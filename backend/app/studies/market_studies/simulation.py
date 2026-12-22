@@ -50,7 +50,9 @@ import pandas as pd
 import pypsa
 
 from backend.app.modules import carbon_pricing
+from backend.pypsa.constants import carrier_color
 from backend.pypsa.results.dispatch import _snapshot_label
+from backend.pypsa.utils.shedding import backstop_names
 
 from . import auction_inputs
 
@@ -540,6 +542,20 @@ def _aggregate_participants(
     return participants
 
 
+def _energy(network: pypsa.Network, units: list[dict[str, Any]]) -> dict[str, Any]:
+    """Energy sold by carrier and by unit (MWh), in the form of a solved run: the headline figures and energy cards read it."""
+    by_carrier: dict[str, float] = {}
+    for unit in units:
+        by_carrier[unit["carrier"]] = by_carrier.get(unit["carrier"], 0.0) + unit["energyMWh"]
+    return {
+        "carrierMix": [{"label": c, "value": v, "color": carrier_color(network, c)} for c, v in sorted(by_carrier.items(), key=lambda x: -x[1]) if v > 0],
+        "generatorEnergy": [
+            {"name": u["name"], "value": u["energyMWh"], "carrier": u["carrier"], "color": carrier_color(network, u["carrier"]), "curtailmentMwh": None}
+            for u in units if u["energyMWh"] > 0
+        ],
+    }
+
+
 def run_market_sim_study(
     network: pypsa.Network,
     config: dict[str, Any],
@@ -561,6 +577,10 @@ def run_market_sim_study(
     from backend.pypsa.results.full_outputs import build_full_outputs
     from backend.pypsa.results.market import build_merit_order
     from backend.pypsa.results.power_flow import EMPTY_OPTIMISE_FIELDS
+
+    # Lost load is the market's own (at the value of lost load): the optimisation's shedding generators are not sellers.
+    if backstop := backstop_names(network.generators):
+        network.remove("Generator", backstop)
 
     auction = str(config.get("engine") or "stack") == "auction"
     if auction:
@@ -586,6 +606,12 @@ def run_market_sim_study(
         {"label": "Cost to load", "value": f"{currency}{s['totalCost']:,.0f}",
          "detail": f"{s['totalLoadMWh']:,.0f} MWh served"},
     ]
+    load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).to_numpy(float)
+    if load.size:
+        summary.append({"label": "Peak demand", "value": f"{round(float(load.max())):,} MW", "detail": "from the load of the model"})
+    drawn = load * network.snapshot_weightings["objective"].to_numpy(float)
+    prices = np.array([float(p["value"]) for p in sim["priceSeries"]])
+    average = float(drawn @ prices / drawn.sum()) if drawn.sum() > 0 and len(prices) == len(drawn) else None
     if s["unservedMWh"] > 0:
         summary.append({"label": "Unserved energy", "value": f"{s['unservedMWh']:,.1f} MWh",
                         "detail": f"{s['unservedHours']} hour(s) short"})
@@ -649,6 +675,7 @@ def run_market_sim_study(
 
     return {
         **EMPTY_OPTIMISE_FIELDS,
+        **_energy(network, sim["units"]),
         "dispatchSeries": sim["dispatchSeries"],
         "systemPriceSeries": sim["priceSeries"],
         "meritOrder": build_merit_order(network),
@@ -674,6 +701,7 @@ def run_market_sim_study(
             "snapshotWeight": snapshot_weight,
             "modeledHours": snapshot_count * snapshot_weight,
             "studyMode": "marketSim",
+            "averageSystemPrice": average,
         },
         "outputs": build_full_outputs(network),
     }

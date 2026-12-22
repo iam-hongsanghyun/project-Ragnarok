@@ -31,6 +31,7 @@ from backend.pypsa.utils.series import weighted_sum
 
 from .flex import REDUCE, SHIFT, FlexResource
 from .flex_network import (
+    ELASTIC_CARRIER,
     LOAD_BUS,
     LOAD_LINK,
     LOAD_STORE,
@@ -165,7 +166,7 @@ def apply_price_elastic(
     peaks = _chosen(network, loads, notes)
     for r in elastic_resources(peaks, fraction, wtp_max, tiers):
         if UNSERVED + r.name not in network.generators.index:
-            add_unserved(network, r.name, str(network.loads.at[r.load, "bus"]), float(r.p_max_mw or 0.0), float(r.cost or 0.0))
+            add_unserved(network, r.name, str(network.loads.at[r.load, "bus"]), float(r.p_max_mw or 0.0), float(r.cost or 0.0), ELASTIC_CARRIER)
 
     if count := len(peaks):
         notes.append(

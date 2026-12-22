@@ -26,7 +26,7 @@ export function useTimeAxisActions({
   const { setMaxSnapshots, snapshotStart, snapshotEnd, setSnapshotEnd } = runControls;
   const { setScenarioCatalog } = scenarios;
   const { setActiveRunName } = shownRun;
-  const { resetForNewModel, reloadSessionModel } = modelLoad;
+  const { resetForNewModel, refreshStaticFromSession } = modelLoad;
 
   // Run dialog / Settings → Window "resolution": a VISIBLE transform of the workbook, not a run-time stride. It calls the
   // same temporal resample as Forge → Temporal, which writes the reduced snapshots, the weightings and the block-mean
@@ -67,13 +67,13 @@ export function useTimeAxisActions({
         });
         if (!resp.ok) throw new Error(((await resp.json().catch(() => ({}))) as { detail?: string }).detail || `Set weightings failed (HTTP ${resp.status})`);
         const report = await resp.json() as { changed: number; rows: number; medianSpacingHours: number | null };
-        await reloadSessionModel();
+        await refreshStaticFromSession();
         showToast(`Snapshot weightings set from the timestamps: ${report.changed} of ${report.rows} rows changed (median ${report.medianSpacingHours ?? '?'}h)`, 'success');
       } catch (e) {
         showToast(e instanceof Error ? e.message : 'Set weightings failed', 'error');
       }
     },
-    [model, prepareModelForBackend, reloadSessionModel, showToast],
+    [model, prepareModelForBackend, refreshStaticFromSession, showToast],
   );
 
   // Rolling horizon refuses cyclic storage; this visible step writes the flags (cyclic_state_of_charge / e_cyclic = false).
@@ -87,13 +87,13 @@ export function useTimeAxisActions({
         });
         if (!resp.ok) throw new Error(((await resp.json().catch(() => ({}))) as { detail?: string }).detail || `Make non-cyclic failed (HTTP ${resp.status})`);
         const out = await resp.json() as { changed: unknown[] };
-        await reloadSessionModel();
+        await refreshStaticFromSession();
         showToast(out.changed.length ? `${out.changed.length} cyclic storage flag(s) set to false` : 'No cyclic storage in the model', 'success');
       } catch (e) {
         showToast(e instanceof Error ? e.message : 'Make non-cyclic failed', 'error');
       }
     },
-    [model, prepareModelForBackend, reloadSessionModel, showToast],
+    [model, prepareModelForBackend, refreshStaticFromSession, showToast],
   );
 
   /** Build: replace the time axis of the model with a generated one. */

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'features/core/events/sessionEvents';
 import { adoptProjectAppState } from 'features/core/settings/logic/appState';
-import { refreshSettingProblems } from 'features/core/settings/logic/settingProblems';
 import { useSettingProblemsSync } from 'features/core/settings/useSettingProblems';
 import type { Scenarios } from 'features/run/scenarios/useScenarios';
 import { useToast } from 'shared/components/Toast';
@@ -13,7 +12,7 @@ import { useSessionSync } from './useSessionSync';
 /** Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. */
 export function useOutsideChanges({ scenarios, modelLoad }: { scenarios: Scenarios; modelLoad: ModelLoad }) {
   const { showToast } = useToast();
-  const { setFilename } = scenarios;
+  const { setFilename, projectNameRef } = scenarios;
   const { refreshStaticFromSession } = modelLoad;
 
   // Someone ELSE changed the session — an agent over MCP, or Bifrost loading a
@@ -39,12 +38,14 @@ export function useOutsideChanges({ scenarios, modelLoad }: { scenarios: Scenari
 
   useSettingProblemsSync();
   useSessionSync((event) => {
-    void refreshSettingProblems();
     void (async () => {
       await refreshStaticFromSession();
       if (event.kind === 'model-replace') { // an import brings its own name
         const name = (await getSessionMeta().catch(() => null))?.filename;
-        if (name) setFilename(name);
+        if (name) {
+          setFilename(name);
+          projectNameRef.current = name;
+        }
       }
       const what = event.summary || event.kind || 'the model';
       showToast(`Reloaded — ${event.actor === 'agent' ? 'the agent' : 'another client'} changed ${what}`, 'info');

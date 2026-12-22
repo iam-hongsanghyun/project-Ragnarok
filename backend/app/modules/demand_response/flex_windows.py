@@ -19,10 +19,18 @@ Algorithm:
     |g'[t] - g'[t-1]| <= rho[t]
 
     Any solution of one window can be continued by the next, because the copy is that continuation. Symbols: ``docs/ALGORITHM.md``.
+
+    A day-ahead run changes the demand between two solves. The levels that can still be reached from the present one are
+
+    $$ b_t = \\min(b_{t-1} + w_t (\\overline p_t - d_t),\\ \\overline e_t), \\quad a_t = \\max(a_{t-1} + w_t (\\underline p_t - d_t),\\ \\underline e_t) $$
+
+    ASCII: b[t] = min(b[t-1] + w[t]*(pmax[t] - d[t]), ehi[t]); a[t] = max(a[t-1] + w[t]*(pmin[t] - d[t]), elo[t])
+
+    Where b falls below the lower limit of the level, that limit becomes b, and where a rises above the upper one, that becomes a.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -34,6 +42,7 @@ from . import flex_calls
 
 PREFIX = "flex_demand"
 _DIM = "flex_t"
+_TOL = 1e-6
 
 
 @dataclass
@@ -87,6 +96,14 @@ class Move:
     #: The link whose power is the draw this resource changes, and the places that draw comes from (:mod:`.flex_reserve`).
     link: str = ""
     places: list[Site] = field(default_factory=list)
+    #: The load behind ``demand``, and its power when the network was built (MW). Another value in a solve is a forecast.
+    load: str = ""
+    load_mw: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    #: Highest and lowest level that this solve can still reach (MWh).
+    level_high_reachable: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    level_low_reachable: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    #: A solve of this run had a forecast of the load that differs from ``load_mw``.
+    uncertain: bool = False
 
 
 def objective_weights(n: pypsa.Network, snapshots: pd.Index) -> np.ndarray:
@@ -106,10 +123,60 @@ def _along(values: np.ndarray, like: Any) -> xr.DataArray:
     return xr.DataArray(values, coords={dim: like.coords[dim]}, dims=[dim])
 
 
+def _forecast(n: pypsa.Network, move: Move) -> Move:
+    """``move`` with the demand and the level limits of this solve (module docstring), when the run forecasts its load."""
+    if not move.load:
+        return move
+    now = n.loads_t.p_set[move.load].to_numpy(float) if move.load in n.loads_t.p_set.columns else move.load_mw
+    error = now - move.load_mw
+    move.uncertain = move.uncertain or bool(np.abs(error).max() > _TOL)
+    return replace(move, demand=move.demand + error if move.demand.size else move.demand, load_mw=now) if move.uncertain else move
+
+
+def _reachable(n: pypsa.Network, move: Move, at: np.ndarray) -> None:
+    """Widen the level limits of ``move``, and of its store in the solve, to what can still be reached."""
+    first, total = int(at[0]), len(n.snapshots)
+    hours = n.snapshot_weightings["stores"].to_numpy(float)
+    level = float(n.stores_t.e[move.store].iloc[first - 1]) if first else float(n.stores.at[move.store, "e_initial"])
+    low, high = move.level_low.copy(), move.level_high.copy()
+    draw_low, draw_high = move.low, move.high
+    if move.ramp is not None and first and move.power is not None:
+        before = float(n.links_t.p0[move.power[1]].iloc[first - 1])
+        change = np.zeros(total)
+        change[first:] = np.cumsum(move.ramp[first:])
+        draw_low, draw_high = np.maximum(draw_low, before - change), np.minimum(draw_high, before + change)
+    relief = move.relief if move.relief is not None else np.zeros(total)
+    least = most = level
+    move.level_low_reachable, move.level_high_reachable = np.zeros(total), np.zeros(total)
+    for t in range(first, total):
+        least, most = least + hours[t] * (draw_low[t] - move.demand[t]), most + hours[t] * (draw_high[t] - move.demand[t] + relief[t])
+        low[t], high[t] = min(low[t], most), max(high[t], least)
+        least, most = max(least, low[t]), min(most, high[t])
+        move.level_low_reachable[t], move.level_high_reachable[t] = least, most
+    move.level_low, move.level_high = low, high
+    for side, limit in (("lower", low), ("upper", high)):
+        name = f"Store-fix-e-{side}"
+        if name in n.model.constraints:
+            _set_limit(n, name, move.store, at, limit[at])
+
+
+def _set_limit(n: pypsa.Network, constraint: str, name: str, at: np.ndarray, values: np.ndarray) -> None:
+    held = n.model.constraints[constraint]
+    rhs = held.rhs.copy()
+    rhs.loc[{"name": name, "snapshot": n.snapshots[at]}] = values
+    held.rhs = rhs
+
+
 def contribute(n: pypsa.Network, snapshots: pd.Index, moves: list[Move]) -> None:
     """Add the rows of every resource for the snapshots being solved. Earlier windows are read from the results in ``n``."""
     at = n.snapshots.get_indexer(snapshots)
-    for move in moves:
+    for built in moves:
+        move = _forecast(n, built)
+        if move.uncertain and move.store and move.level_low.size:
+            _reachable(n, move, at)
+        elif move.uncertain and move.kind == "reduce" and float(move.load_mw[at].max()) > float(n.links.at[move.link, "p_nom"]) and not move.places \
+                and not any(m.store and m.link == move.link for m in moves):
+            _set_limit(n, "Link-fix-p-upper", move.link, at, np.maximum(move.load_mw[at], float(n.links.at[move.link, "p_nom"])))  # built for the actual peak
         if move.reach is not None:
             _reach(n, move, at)
         if move.move_cost > 0:
@@ -142,7 +209,14 @@ def _reach(n: pypsa.Network, move: Move, at: np.ndarray) -> None:
         if move.past is not None and k == 0:
             lowest, highest = max(lowest, -move.past[0]), min(highest, float(move.reach or 0.0) - move.past[1])
         base = n.model.add_variables(lower=min(lowest, highest), upper=highest, name=f"{PREFIX}-base-{move.name}-{k}")
-        inside = level.isel(snapshot=np.flatnonzero(move.group[at] == k))
+        rows = np.flatnonzero(move.group[at] == k)
+        inside = level.isel(snapshot=rows)
+        if move.uncertain:  # as the limits of the level: what cannot be reached any more is not asked for
+            below = np.minimum(0.0, move.level_high_reachable[at][rows] + highest)
+            above = np.maximum(float(move.reach or 0.0), move.level_low_reachable[at][rows] + min(lowest, highest))
+            n.model.add_constraints(inside + base >= _along(below, inside), name=f"{PREFIX}-behind-{move.name}-{k}")
+            n.model.add_constraints(inside + base <= _along(above, inside), name=f"{PREFIX}-ahead-{move.name}-{k}")
+            continue
         n.model.add_constraints(inside + base >= 0, name=f"{PREFIX}-behind-{move.name}-{k}")
         n.model.add_constraints(inside + base <= float(move.reach or 0.0), name=f"{PREFIX}-ahead-{move.name}-{k}")
 
@@ -275,6 +349,14 @@ def _rest_of_run(n: pypsa.Network, move: Move, last: int) -> None:
             inside = level.isel({_DIM: np.flatnonzero(groups == k)})
             m.add_constraints(inside + base >= 0, name=f"{tag}-behind-{k}")
             m.add_constraints(inside + base <= move.reach, name=f"{tag}-ahead-{k}")
+
+
+def not_made_up(n: pypsa.Network, move: Move) -> float:
+    """Most energy (MWh) by which forecast errors left the level of a shift beside its limits, where a period ends for example."""
+    if not move.uncertain or not move.level_low.size or move.store not in n.stores_t.e.columns:
+        return 0.0
+    level = n.stores_t.e[move.store].reindex(n.snapshots).to_numpy(float)
+    return float(np.nanmax(np.maximum(move.level_low - level, level - move.level_high), initial=0.0))
 
 
 def cost_of_moving(n: pypsa.Network, moves: list[Move]) -> float:

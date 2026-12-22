@@ -108,6 +108,8 @@ export function useScenarios({
   const loadedScenarioLabelRef = useRef<string | null>(null);
 
   const [filename, setFilename] = useState('ragnarok_case.xlsx');
+  /** The name the session holds the project under. `filename` is what the screen shows and offers for saving: it follows the active scenario. */
+  const projectNameRef = useRef('');
   // The working-file name tracks the ACTIVE scenario, except the one a loaded project brings: that keeps the project's name.
   // Otherwise:
   // (`{scenario}_{ISO-T}.xlsx`) — not just at model load. Creating, renaming or
@@ -234,7 +236,7 @@ export function useScenarios({
   }, [scenarioCatalog.scenarios.length, promptDialog, captureCurrentScenario, setStatus, showToast]);
 
   return {
-    scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, loadedScenarioLabelRef, filename, setFilename, applyProjectConfigFromModel,
+    scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, loadedScenarioLabelRef, filename, setFilename, projectNameRef, applyProjectConfigFromModel,
     handleSelectScenario, handleDuplicateScenario, handleUpdateActiveScenarioFromCurrent, handleDeleteScenario, handleRenameScenario,
     handleScenarioNotesChange, handleAddScenarioFromConsole,
   };

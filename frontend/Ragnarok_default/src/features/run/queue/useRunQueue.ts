@@ -12,7 +12,7 @@ import { useServerChange } from 'shared/hooks/useServerChange';
 
 /** The queue on the backend: polling, notices when a run ends, and the actions on its rows. */
 export function useRunQueue({
-  workingModel, runControls, modelLoad, storedRuns, settings, updateSettings, setTab,
+  workingModel, runControls, modelLoad, storedRuns, settings, updateSettings, setTab, setStatus,
 }: {
   workingModel: WorkingModel;
   runControls: RunControls;
@@ -21,6 +21,7 @@ export function useRunQueue({
   settings: AppSettings;
   updateSettings: (patch: Partial<AppSettings>) => void;
   setTab: (tab: WorkspaceTab) => void;
+  setStatus: React.Dispatch<React.SetStateAction<string>>;
 }) {
   const { showToast } = useToast();
   const { refreshSeriesCounts } = workingModel;
@@ -76,11 +77,15 @@ export function useRunQueue({
         }
       }
       queueStatusRef.current = new Map(jobs.map((job) => [job.id, job.status]));
-      if (anyFinished) void refreshBackendRuns();
+      if (anyFinished) {
+        void refreshBackendRuns();
+        // The note that a run waits (useRunSubmit) is over once nothing runs any more.
+        if (!jobs.some((job) => job.status === 'queued' || job.status === 'running')) setStatus((now) => (now.startsWith('Run queued') ? '' : now));
+      }
     } catch {
       /* backend unreachable — leave the queue as-is */
     }
-  }, [showToast, refreshBackendRuns]);
+  }, [showToast, refreshBackendRuns, setStatus]);
 
   // Set how many solves run at once (1 = serial queue). The backend clamps to
   // the core count and persists the choice; running jobs are never interrupted.

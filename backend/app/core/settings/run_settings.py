@@ -110,6 +110,9 @@ SPECS: tuple[Spec, ...] = (
     Spec("dayAheadConfig", "object", "", run_modes.default("dayAheadConfig"),
          "Day-ahead and real time: each rolling window is planned on a forecast and then operated with the actual values: {enabled, loadErrorPct, "
          "windErrorPct, solarErrorPct, intervalHours, lookaheadHours, slowMinUpHours, reserveHeldPct, ...}. Needs rolling. " + _MODE_TEXT),
+    Spec("marketSimConfig", "object", "", run_modes.default("marketSimConfig"),
+         "Market clearing instead of the cost optimisation: {enabled, engine: stack|auction, pricing, voll, auction: {network: single|zones|nodes, "
+         "zoneColumn, zoneLimits, hours, unitCommitment, ramps, storage, blockLoss, makeWhole, mipGap}, ...}. " + _MODE_TEXT),
     Spec("essConfig", "object", "", run_modes.default("essConfig"),
          "Storage business case after the run: {enabled, bus, maxHours, capitalCostPerMW, minSizeMW, maxSizeMW, steps, ...}. " + _MODE_TEXT),
     Spec("securityConstrainedConfig", "object", "", run_modes.default("securityConstrainedConfig"),

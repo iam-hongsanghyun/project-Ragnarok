@@ -39,7 +39,7 @@ from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
 from ..network.ramp import extract_ramp_results
 from ..network.time_units import step_hours
-from ..utils.shedding import is_shedding, shedding_mask, shedding_names
+from ..utils.shedding import backstop_names, is_shedding, shedding_mask, shedding_names
 from .dispatch import (
     build_curtailment_series,
     curtailment_mw_by_generator,
@@ -978,8 +978,7 @@ def _build_solved_payload(
     # System price = nodal prices weighted by nodal load (an unweighted bus mean
     # lets a load-free bus drag it); averages below are snapshot-weighted.
     price_series = system_price_series(network, elec_scope, load_p_set)
-    shed_cols = shedding_names(network.generators)  # by carrier; legacy names recognised
-    load_shed = dispatch_frame.reindex(columns=shed_cols, fill_value=0.0).sum(axis=1)
+    load_shed = dispatch_frame.reindex(columns=backstop_names(network.generators), fill_value=0.0).sum(axis=1)
     generator_weights = network.snapshot_weightings["generators"].reindex(network.snapshots).fillna(1.0)
     store_weights = network.snapshot_weightings["stores"].reindex(network.snapshots).fillna(1.0)
 
@@ -1114,6 +1113,8 @@ def _build_solved_payload(
     shed_names = [g for g in marginal_cost_by_gen.index if g in _shed_set]
     shed_cost = float(marginal_cost_by_gen.reindex(shed_names).sum())
     fuel_cost = float(marginal_cost_by_gen.sum()) - shed_cost
+    backstop = set(backstop_names(network.generators))
+    reduction_cost = float(marginal_cost_by_gen.reindex([g for g in shed_names if g not in backstop]).sum())
     carbon_by_gen = carbon_pricing.carbon_cost_by_generator(network, carbon_cfg)
     carbon_cost = float(carbon_by_gen.sum())
 
@@ -1151,8 +1152,10 @@ def _build_solved_payload(
     cost_breakdown = [
         {"label": "Fuel cost", "value": round(fuel_cost)},
         {"label": "Carbon cost", "value": round(carbon_cost)},
-        {"label": "Load shedding", "value": round(shed_cost)},
+        {"label": "Load shedding", "value": round(shed_cost - reduction_cost)},
     ]
+    if round(reduction_cost):
+        cost_breakdown.append({"label": "Demand reduction", "value": round(reduction_cost)})
     if commitment_cost > 0:
         cost_breakdown.append(
             {"label": "Start-up / shut-down cost", "value": round(commitment_cost)}
@@ -1381,7 +1384,7 @@ def _build_solved_payload(
     notes.extend([
         f"Backend PyPSA run solved {len(network.snapshots)} hourly snapshots with {len(network.generators)} generators and {len(network.loads)} loads.",
         f"Average price settled at {average_price:.1f} {currency}/MWh and peaked at {float(price_series.max()):.1f} {currency}/MWh.",
-        f"Load shedding totalled {float(weighted_sum(load_shed, generator_weights)):.2f} MWh across the day.",
+        f"Load shedding totalled {float(weighted_sum(load_shed, generator_weights)):.2f} MWh in the run.",
     ])
 
     # Sampled-blocks test run meta: snapshot_weight = W/M carries the

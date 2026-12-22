@@ -80,3 +80,26 @@
 .result-table-card__note { margin: 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
 .result-table-card .budget-status--binding { color: var(--warn-text); font-weight: 600; }
 .result-table-card .budget-status--slack { color: var(--muted); }
+
+/* Fields of the module sections, wherever a section is shown: Settings gives its fields a look of its own (.settings-section-main in
+   index.css), Market & Policy does not. :where keeps these rules below every other one. */
+:where(.sg-text-input, .sg-num-input, .sg-number-input) {
+  font-size: var(--fs-md);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  line-height: 1.3;
+  box-sizing: border-box;
+}
+:where(.sg-text-input, .sg-num-input, .sg-number-input):focus { border-color: var(--brand); }
+:where(.sg-table) :where(.sg-text-input) { width: 130px; }
+:where(.sg-table) :where(.sg-num-input) { width: 100px; }
+:where(.sg-setting-row) > :where(input.sg-text-input) { max-width: 420px; }
+/* A box written inside its label stands under the text, at one width. */
+label.sg-setting-label > :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { display: block; margin-top: 4px; min-width: 240px; }
+.flex-demand-editor { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+/* A wide table of rows to edit: its buttons stay in view while the table scrolls sideways. */
+.rows-scroll .sg-table td:last-child:has(button) { position: sticky; right: 0; background: var(--surface); }
+.flex-demand .rows-scroll .sg-table th { white-space: normal; }

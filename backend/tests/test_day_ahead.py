@@ -102,6 +102,38 @@ def test_the_state_is_given_up_when_nothing_else_has_a_solution() -> None:
     assert any("no solution kept the day-ahead state of coal" in n for n in res["narrative"])
 
 
+def test_a_real_time_step_without_a_solution_says_why() -> None:
+    """The last hour needs 250 MW of 200 and nothing may be shed. The hours before it are settled, and the message names the shortage."""
+    with pytest.raises(HTTPException) as stop:
+        _run(_model([60.0] * 5 + [250.0], forecast=[60.0] * 6), {}, enableLoadShedding=False)
+    assert "Copying" not in str(stop.value.detail) and "infeasible" in str(stop.value.detail)
+
+
+def _flexible(resource: dict[str, Any], load: list[float], forecast: list[float], **options: Any) -> dict[str, Any]:
+    model = _model(load, forecast=forecast, RAGNAROK_FlexDemand=[{"load": "L", **resource}])
+    return _run(model, {}, hours=3, enableLoadShedding=False, **options)
+
+
+def test_a_shift_that_a_forecast_error_leaves_behind_makes_up_what_it_can() -> None:
+    """60 MW drawn at 50 to 70 MW. Gas is dear in the first three hours, so the plan is 30 MWh behind and makes it up with 70 MW.
+    The last two hours use 62 MW instead: 70 MW leave the 4 MWh that nobody foresaw, and no more than that."""
+    shift = {"name": "move", "kind": "shift", "p_min_mw": 50, "p_max_mw": 70, "energy_mwh": 40}
+    load, forecast = [60.0] * 4 + [62.0, 62.0], [60.0] * 6
+    model = _model(load, forecast=forecast, coal={"p_nom": 1.0, "p_min_pu": 0.0, "committable": False}, RAGNAROK_FlexDemand=[{"load": "L", **shift}])
+    model["generators-marginal_cost"] = [{"snapshot": s["snapshot"], "gas": p} for s, p in zip(model["snapshots"], [90.0, 90.0, 90.0, 20.0, 20.0, 20.0])]
+    res = _run(model, {}, enableLoadShedding=False)
+    draw, level = _p(res, "drlink_L", "links-p0"), _p(res, "drstore_L", "stores-e")
+    assert draw == pytest.approx([50, 50, 50, 70, 70, 70])
+    assert level[-1] == pytest.approx(-4.0)
+    assert any("move: the load differed from its forecast, and up to 4.00 MWh" in n for n in res["narrative"])
+
+
+def test_a_reducible_load_may_be_forecast_above_its_peak() -> None:
+    """The link of the load is built for its actual peak of 60 MW; the forecast is 80 MW."""
+    res = _flexible({"name": "cut", "kind": "reduce", "p_max_mw": 10, "cost": 500}, [60.0] * 6, [80.0] * 6)
+    assert _p(res, "drlink_L", "links-p0") == pytest.approx([60.0] * 6)
+
+
 # ── the same as the rolling run, or dearer ───────────────────────────────────
 
 _RNG = np.random.default_rng(3)
@@ -179,6 +211,13 @@ def test_the_held_reserve_serves_the_error() -> None:
     assert used["dayAhead"]["cost"]["reserveRealTime"] == pytest.approx(0.0, abs=1e-6)
     held = _run(model, {"reserveHeldPct": 100}, hours=2, reserveConfig=reserve)
     assert held["dayAhead"]["cost"]["reserveRealTime"] == pytest.approx(2 * 15 * 500)  # 5 MW are left of the 20
+
+
+def test_a_load_of_whole_numbers_takes_a_forecast_with_decimals() -> None:
+    model = _model([60, 60, 60, 60, 60, 60])
+    model["loads-p_set"] = [{**r, "L": 60} for r in model["loads-p_set"]]
+    got = _run(model, {"loadErrorPct": 5, "seed": 3})
+    assert sum(_p(got, name)[0] for name in got["outputs"]["series"]["generators-p"][0] if name != "snapshot") == pytest.approx(60)
 
 
 def test_settlement_in_two_stages() -> None:

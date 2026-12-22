@@ -370,6 +370,9 @@ def test_spinning_uses_the_status_of_a_committable_unit() -> None:
     result = run_pypsa(model, SCENARIO, _fixed(spinning=True, minStableLoad=0.5))
     assert all(abs(p - 50.0) < 1e-4 for p in _dispatch(result, "peaker"))
     assert all(abs(p - 40.0) < 1e-4 for p in _dispatch(result, "cheap"))
+    # An on/off variable leaves the run without shadow prices: that is not a price of 0.
+    shown = {row["label"]: row["value"] for row in result["reserve"]["summary"]}
+    assert shown["Mean reserve price"] == shown["Scarcity hours"] == "not reported"
 
 
 def test_provider_selector_names_the_units_that_hold_reserve() -> None:
