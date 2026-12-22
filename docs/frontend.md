@@ -123,6 +123,7 @@ hooks it needs, and passes the values to the views as props.
 
 | Hook | What it does |
 |---|---|
+| `shell/useViews` | The open view, the views on offer and the ways to switch between them. |
 
 ### 2.1 State Overview
 
