@@ -399,3 +399,12 @@ def test_the_company_statement_has_the_charges_as_a_cost_of_the_owner() -> None:
     owner = next(c for c in result["companyStatement"]["companies"] if c["company"] == "A")
     close(owner["pollutantCost"], 100 * 0.005 * 100 * H)
     close(owner["variableCost"], owner["pollutantCost"] + owner["fuelVomCost"] + owner["carbonCost"])
+
+
+def test_the_rules_are_saved_in_the_project_and_come_back(api: TestClient) -> None:
+    scrubber = {"equipment": "s", "carrier": "coal", "pollutant": "SOx", "removal": 0.9}
+    _set(api, pollutants=[{"name": "SOx", "price": 5}, {"name": "SOx", "year": 2035, "limit": 7.5}], factors=FACTORS, abatement=[scrubber])
+    saved = api.get("/api/project-file", params={"session_id": "p"})
+    assert api.post("/api/project-file", params={"session_id": "q"}, files={"file": ("x.db", saved.content)}).status_code == 200
+    back, model = (pollutants.read_rules(model_store.load_full_model(s)) for s in ("q", "p"))
+    assert back == model and back is not None and back.pollutants[0].limits == ((2035, 7.5),)
