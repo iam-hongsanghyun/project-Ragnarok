@@ -13,6 +13,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from ..constants import carrier_color
+from .. import day_ahead
 from ..network import build_network
 from ..network.piecewise import build_piecewise_results
 from ..run_modes import read_run_modes, refuse_mode_combinations
@@ -538,6 +539,7 @@ def run_pypsa(
                         else auto_terminal_penalty(network),
                         network.snapshots[-1],
                         notes,
+                        every=modes.day_ahead.enabled,
                     )
 
                     def rolling_extra(n, snapshots, _base=extra_functionality, _hook=_terminal_hook):
@@ -557,12 +559,18 @@ def run_pypsa(
             # Stops at the first window without a solution: a later window would start from a storage level that was
             # never solved. With earlier windows solved the run is kept with condition "warning" (Strict acceptance
             # rejects it, Lenient keeps it with the note); a failed first window leaves nothing to keep.
-            _failure = optimize_windows(network, _windows, before_window=ctx.state.get(STATE_BEFORE_WINDOW), **_rolling_kwargs)
+            if modes.day_ahead.enabled:
+                _solve_windows = functools.partial(ctx.state[day_ahead.STATE_RUNNER].run, _windows)
+            else:
+                _solve_windows = functools.partial(optimize_windows, network, _windows)
+            _failure = _solve_windows(before_window=ctx.state.get(STATE_BEFORE_WINDOW), **_rolling_kwargs)
             for _i, _w in enumerate(rolling_windows):  # kept in runMeta.rolling.windows
                 _w["status"] = "solved" if _failure is None or _i < _failure.index else "failed" if _i == _failure.index else "notSolved"
             if _failure is not None:
                 first_window_failed = _failure.index == 0
                 rolling_suspect = _window_failure_note(_failure, rolling_windows, module_hooks.run_hints(ctx))
+                if modes.day_ahead.enabled:
+                    rolling_suspect += f" It stopped in {ctx.state[day_ahead.STATE_KEY].failed}."
             else:
                 # Every window was accepted; an interior-point window may still hold an all-zero point.
                 rolling_suspect = _rolling_suspect_note(network)
@@ -1352,7 +1360,7 @@ def _build_solved_payload(
             + f" unit commitment for {len(committable_gens)} generator(s): {', '.join(committable_gens[:5])}"
             + (" …" if len(committable_gens) > 5 else "") + "."
         )
-        if not oo.linearized_unit_commitment:
+        if not oo.linearized_unit_commitment and not day_ahead.has_prices(hook_state):
             # A MILP has no duals. PyPSA still populates buses_t.marginal_price,
             # but the values come from whatever the solver left behind and are
             # routinely a flat zero — which reads as "power was free" rather

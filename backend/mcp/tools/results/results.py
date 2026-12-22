@@ -417,6 +417,8 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "options.pathwayConfig={enabled: true, periods, ...}; one period's results with get_period_results."},
     {"id": "rolling", "title": "Rolling horizon: windows solved", "optionKey": "rollingConfig", "resultKeys": ("rolling",), "hook": None,
      "enable": "options.rollingConfig or set_run_settings({rolling: true, ...})."},
+    {"id": "day-ahead", "title": "Day-ahead plan against real time: cost, redispatch, two-stage settlement", "optionKey": "dayAheadConfig", "resultKeys": ("dayAhead",), "hook": "day-ahead-results",
+     "enable": "options.dayAheadConfig={enabled: true, loadErrorPct, windErrorPct, solarErrorPct, intervalHours, lookaheadHours, slowMinUpHours, reserveHeldPct} together with options.rollingConfig (one window = one day-ahead decision). Forecasts of your own: the sheets RAGNAROK_ForecastLoad (MW per load) and RAGNAROK_ForecastAvailability (share of capacity per generator), one row per snapshot. All other results of the run are those of real time."},
     {"id": "piecewise", "title": "Piecewise-linear cost / efficiency curves as solved", "optionKey": "piecewiseOptions", "resultKeys": ("piecewise",), "hook": None,
      "enable": "Curves on the model (set_piecewise_curve)."},
     {"id": "phase-shifters", "title": "Phase-shifting transformers", "optionKey": None, "resultKeys": ("phaseShifters",), "hook": None,

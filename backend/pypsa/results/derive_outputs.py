@@ -290,7 +290,7 @@ def derive_results_from_outputs(
     for key in (
         "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig",
         "essConfig", "marketSimConfig", "powerFlowConfig", "contingencyConfig",
-        "rollingConfig", "stochasticConfig", "pathwayConfig",
+        "rollingConfig", "dayAheadConfig", "stochasticConfig", "pathwayConfig",
         "securityConstrainedConfig",
     ):
         options.pop(key, None)

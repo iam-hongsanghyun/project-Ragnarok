@@ -23,6 +23,7 @@ import {
   MerchantConfig,
   MgaConfig,
   OutageMcConfig,
+  DayAheadConfig,
   PathwayConfig,
   PowerFlowConfig,
   PpaConfig,
@@ -54,6 +55,7 @@ import {
   defaultPowerFlowConfig,
   defaultPpaConfig,
   defaultRampConfig,
+  defaultDayAheadConfig,
   defaultReserveConfig,
   defaultSclopfConfig,
   defaultStochasticConfig,
@@ -81,6 +83,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
   const [stochasticConfig, setStochasticConfig] = useState<StochasticConfig>(defaultStochasticConfig);
   const [sclopfConfig, setSclopfConfig] = useState<SecurityConstrainedConfig>(defaultSclopfConfig);
   const [reserveConfig, setReserveConfig] = useState<ReserveConfig>(defaultReserveConfig);
+  const [dayAheadConfig, setDayAheadConfig] = useState<DayAheadConfig>(defaultDayAheadConfig);
   const [outageMcConfig, setOutageMcConfig] = useState<OutageMcConfig>(defaultOutageMcConfig);
   const [correlatedSamplingConfig, setCorrelatedSamplingConfig] = useState<CorrelatedSamplingConfig>(defaultCorrelatedSamplingConfig);
   const [rampConfig, setRampConfig] = useState<RampConfig>(defaultRampConfig);
@@ -125,6 +128,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
       stochasticConfig,
       securityConstrainedConfig: sclopfConfig,
       reserveConfig,
+      dayAheadConfig,
       outageMcConfig,
       correlatedSamplingConfig,
       rampConfig,
@@ -164,6 +168,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     stochasticConfig,
     sclopfConfig,
     reserveConfig,
+    dayAheadConfig,
     outageMcConfig,
     correlatedSamplingConfig,
     rampConfig,
@@ -226,6 +231,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     setStochasticConfig(scenario.stochasticConfig ?? defaultStochasticConfig());
     setSclopfConfig(scenario.securityConstrainedConfig ?? defaultSclopfConfig());
     setReserveConfig(scenario.reserveConfig ?? defaultReserveConfig());
+    setDayAheadConfig({ ...defaultDayAheadConfig(), ...scenario.dayAheadConfig });
     setOutageMcConfig(scenario.outageMcConfig ?? defaultOutageMcConfig());
     setCorrelatedSamplingConfig(scenario.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig());
     setRampConfig(scenario.rampConfig ?? defaultRampConfig());
@@ -250,7 +256,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     maxSnapshots, setMaxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints,
     setConstraints, carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig,
     setRollingConfig, samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig,
-    setSclopfConfig, reserveConfig, setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig,
+    setSclopfConfig, dayAheadConfig, setDayAheadConfig, reserveConfig, setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig,
     rampConfig, setRampConfig, elccConfig, setElccConfig, convergenceConfig, setConvergenceConfig, lmpDecompositionConfig, setLmpDecompositionConfig,
     powerFlowConfig, setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig,
     merchantConfig, setMerchantConfig, ownerColumn, setOwnerColumn, financeConfig, setFinanceConfig, bidStrategyConfig, setBidStrategyConfig,

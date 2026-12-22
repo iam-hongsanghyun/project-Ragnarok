@@ -179,6 +179,12 @@ def default_reserve_config() -> dict[str, Any]:
     return {"enabled": False, "requirementType": "fraction", "fraction": 0.1, "providers": "all", "reserveCost": 0}
 
 
+def default_day_ahead_config() -> dict[str, Any]:
+    from backend.pypsa.day_ahead_config import DEFAULTS
+
+    return {k: int(v) if isinstance(v, float) and v == int(v) else v for k, v in DEFAULTS.items()}
+
+
 def default_outage_mc_config() -> dict[str, Any]:
     return {
         "enabled": False,
@@ -483,6 +489,7 @@ CONFIG_BLOCKS: dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str,
     "stochasticConfig": (default_stochastic_config, _clone_stochastic),
     "securityConstrainedConfig": (default_sclopf_config, _clone_flat),
     "reserveConfig": (default_reserve_config, _clone_reserve),
+    "dayAheadConfig": (default_day_ahead_config, lambda c: {**default_day_ahead_config(), **c}),
     "outageMcConfig": (default_outage_mc_config, _clone_flat),
     "correlatedSamplingConfig": (default_correlated_sampling_config, _clone_flat),
     "rampConfig": (default_ramp_config, _clone_flat),
@@ -858,7 +865,7 @@ def build_run_payload(
         "samplingConfig": normalize_sampling_config(preset["samplingConfig"]),
     }
     for key in (
-        "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "outageMcConfig",
+        "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "outageMcConfig",
         "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig",
         "lmpDecompositionConfig", "powerFlowConfig", "marketSimConfig", "contingencyConfig",
         "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",

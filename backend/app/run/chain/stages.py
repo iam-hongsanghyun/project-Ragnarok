@@ -272,7 +272,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         model = _own_columns(_block_means(model, run, fine), fine)
         step = step_hours
     skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
-    for key in (*skipped, "rollingConfig", "twoStage"):
+    for key in (*skipped, "rollingConfig", "dayAheadConfig", "twoStage"):
         options[key] = {**(options.get(key) or {}), "enabled": False}
     count = len(model["snapshots"])
     options.update({

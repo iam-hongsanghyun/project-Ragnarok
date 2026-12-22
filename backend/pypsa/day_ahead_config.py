@@ -1,0 +1,93 @@
+"""The settings of a day-ahead and real-time run (``dayAheadConfig``). A file of its own: a run's modes are read before any network is built."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any
+
+OPTION_KEY = "dayAheadConfig"
+OUTAGES = ("known", "surprise")
+_NUMBERS = {
+    "loadErrorPct": 0.0, "windErrorPct": 0.0, "solarErrorPct": 0.0, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": 1.0,
+    "knownHours": 0.0, "slowMinUpHours": 4.0, "reserveHeldPct": 0.0, "storageBandPct": 25.0,
+}
+_SHARES = ("errorPersistence", "errorCorrelation")
+#: Starting values a new project shows; every one is a setting.
+DEFAULTS: dict[str, Any] = {"enabled": False, "intervalHours": None, "lookaheadHours": None, **_NUMBERS, "outages": "known", "pricing": True}
+
+
+@dataclass(frozen=True)
+class Config:
+    """The settings of a run (``dayAheadConfig``).
+
+    Attributes:
+        interval_hours: length of one real-time interval (h); ``None`` = one row of the model.
+        lookahead_hours: how far real time looks past its interval (h); ``None`` = to the end of the day-ahead window.
+        known_hours: hours after the interval whose actual values real time knows.
+        load_error, wind_error, solar_error: standard deviation of the forecast error (share of the actual value).
+        persistence: correlation of an error with that of the hour before, 0 to 1.
+        correlation: correlation between assets of one kind, 0 to 1.
+        seed: of the random numbers.
+        slow_hours: a committable unit with at least this minimum up time (h) is slow.
+        reserve_held: share of the reserve requirement that the settled interval still holds.
+        storage_band: price band of the storage level that a shorter look-ahead follows (share).
+        surprise_outages: the outages of a sample are known only once they have begun.
+        pricing: a run with on/off decisions is solved once more with them fixed, for its prices.
+    """
+
+    enabled: bool = False
+    interval_hours: float | None = None
+    lookahead_hours: float | None = None
+    known_hours: float = 0.0
+    load_error: float = 0.0
+    wind_error: float = 0.0
+    solar_error: float = 0.0
+    persistence: float = 0.9
+    correlation: float = 0.5
+    seed: int = 1
+    slow_hours: float = 4.0
+    reserve_held: float = 0.0
+    storage_band: float = 0.25
+    surprise_outages: bool = False
+    pricing: bool = True
+
+
+def parse(raw: Any) -> Config:
+    """``dayAheadConfig`` as a :class:`Config`. A field that is not stated has its starting value; a bad one is a ``ValueError``."""
+    raw = {k: v for k, v in (raw or {}).items() if v is not None and v != ""}
+    if not raw.get("enabled"):
+        return Config()
+
+    def number(key: str, default: float | None) -> float | None:
+        if key not in raw:
+            return default
+        try:
+            value = float(raw[key])
+        except (TypeError, ValueError):
+            value = math.nan
+        if isinstance(raw[key], bool) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"{OPTION_KEY}.{key} must be a number of at least 0, got {raw[key]!r}.")
+        if key in _SHARES and value > 1:
+            raise ValueError(f"{OPTION_KEY}.{key} must be between 0 and 1, got {raw[key]!r}.")
+        return value
+
+    v = {key: number(key, default) for key, default in _NUMBERS.items()}
+    interval = number("intervalHours", None)
+    if interval == 0:
+        raise ValueError(f"{OPTION_KEY}.intervalHours must be above 0 hours. Leave it blank for one row of the model.")
+    if v["reserveHeldPct"] > 100:
+        raise ValueError(f"{OPTION_KEY}.reserveHeldPct must be between 0 and 100 %, got {raw['reserveHeldPct']!r}.")
+    if v["storageBandPct"] > 100:
+        raise ValueError(f"{OPTION_KEY}.storageBandPct must be between 0 and 100 %, got {raw['storageBandPct']!r}.")
+    if v["seed"] != int(v["seed"]):
+        raise ValueError(f"{OPTION_KEY}.seed must be a whole number, got {raw['seed']!r}.")
+    mode = str(raw.get("outages", DEFAULTS["outages"]))
+    if mode not in OUTAGES:
+        raise ValueError(f"{OPTION_KEY}.outages must be one of {', '.join(OUTAGES)}, got {mode!r}.")
+    return Config(
+        enabled=True, interval_hours=interval, lookahead_hours=number("lookaheadHours", None), known_hours=v["knownHours"],
+        load_error=v["loadErrorPct"] / 100, wind_error=v["windErrorPct"] / 100, solar_error=v["solarErrorPct"] / 100,
+        persistence=v["errorPersistence"], correlation=v["errorCorrelation"], seed=int(v["seed"]), slow_hours=v["slowMinUpHours"],
+        reserve_held=v["reserveHeldPct"] / 100, storage_band=v["storageBandPct"] / 100, surprise_outages=mode == "surprise",
+        pricing=bool(raw.get("pricing", True)),
+    )

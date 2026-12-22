@@ -74,7 +74,7 @@ is a PyPSA attribute in PyPSA's units (MW, MWh, currency/MWh, t/MWh).
 | `<list>` (`buses`, `carriers`, `generators`, `loads`, `lines`, `links`, `transformers`, `stores`, `storage_units`, …) | static | One row per component: `{"name": "gas", "bus": "zone", "p_nom": 100, …}` |
 | `<list>-<attr>` (`generators-p_max_pu`, `loads-p_set`, …) | series | One row per snapshot: `{"snapshot": …, "<component name>": value, …}` |
 | `<list>-<attr>-pw` | static | Piecewise curve breakpoints ([backend.md](./backend.md) §5.7) |
-| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax` | series | One row per snapshot |
+| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax`, `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | series | One row per snapshot |
 | any other `RAGNAROK_*` | static | Module or app configuration (below) |
 
 A column that only some rows carry is still a column. A missing attribute takes
@@ -95,6 +95,7 @@ PyPSA's default.
 | `RAGNAROK_AuctionBlocks` | Auction: block offers. `name`, `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to`, `repeat` (`daily`), `min_accept` (0 to 1, blank = all or nothing), `parent`, `group` |
 | `RAGNAROK_AuctionLimits` | Auction: limits between zones. `from_zone`, `to_zone`, `capacity`, `capacity_back` (MW, blank = the same) |
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
+| `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | Day-ahead forecast: MW per load, share of capacity per generator. Used by `dayAheadConfig` |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_FlexDemand`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax` | Flexible demand resources, one row each, and their power limits by hour in MW ([flexible-demand.md](./flexible-demand.md)) |
 | `RAGNAROK_Pollutants` | SOx, NOx, dust ...: `name`, `year` (holds from this year on, blank = always), `price` (currency/t), `limit` (t per year, all generators) |
@@ -256,7 +257,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `flexDemandFixed` | true/false | Settings → Solver → Advanced: flexible demand uses no flexibility, the system to compare with |
 | `adequacyReadout` | true/false, starts true | Settings → Solver → Advanced: the LOLE / EENS readout of every run |
 | `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
-| `pathwayConfig`, `stochasticConfig`, `reserveConfig`, `essConfig`, `securityConstrainedConfig` | JSON | The run modes pathway, stochastic, reserve (with the list `products` of further reserve products, when there are any, and `includeFlexDemand`, `flexDemandNames` for reserve from flexible demand), storage business case and N-1. The stated fields are written over the stored ones, `{}` = off. Checked against the model when written through `PUT /api/session/run-settings`, as a run checks them (also `rolling`). What the screen saves and a project that is opened are never refused or changed: `GET /api/session/run-settings/problems` states what a run would refuse and why; the screen shows it beside the setting and once at the top, `get_world_state` as `settingProblems`, `check_model` as a finding. An exported workbook does not write these rows: the blocks travel in `RAGNAROK_AppState` |
+| `pathwayConfig`, `stochasticConfig`, `reserveConfig`, `dayAheadConfig`, `essConfig`, `securityConstrainedConfig` | JSON | The run modes pathway, stochastic, reserve (with the list `products` of further reserve products, when there are any, and `includeFlexDemand`, `flexDemandNames` for reserve from flexible demand), day-ahead with real time, storage business case and N-1. The stated fields are written over the stored ones, `{}` = off. Checked against the model when written through `PUT /api/session/run-settings`, as a run checks them (also `rolling`). What the screen saves and a project that is opened are never refused or changed: `GET /api/session/run-settings/problems` states what a run would refuse and why; the screen shows it beside the setting and once at the top, `get_world_state` as `settingProblems`, `check_model` as a finding. An exported workbook does not write these rows: the blocks travel in `RAGNAROK_AppState` |
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
 | `limitSitingCandidates`, `limitEssSteps`, `limitBidSteps`, `limitFinanceYears`, `limitCompareRuns`, `limitDemandYears`, `limitDatasetSites`, `limitMatrixSites`, `limitStructureSites`, `limitLagHours`, `limitMatrixBranches`, `limitMgaCarriers`, `limitResultRows`, `limitStatisticsTimes`, `limitChartSeries`, `limitUploadMb`, `limitRunFileMb`, `limitJournalEntries`, `limitJournalMb`, `limitUndoSteps` | whole number | Settings → Limits; blank = no limit, 0 clears one |

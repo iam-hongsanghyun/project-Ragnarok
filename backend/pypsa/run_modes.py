@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from ..app.modules.stochastic import StochasticConfig, parse_stochastic_config
+from . import day_ahead_config
 from .pathway import PathwayConfig, parse_pathway_config
 from .rolling import RollingHorizonConfig, parse_rolling_config
 from .sampling import SamplingConfig, parse_sampling_config
@@ -28,6 +29,7 @@ class RunModes:
     pf_enabled: bool
     contingency_enabled: bool
     mga_enabled: bool
+    day_ahead: day_ahead_config.Config = day_ahead_config.Config()
 
 
 def _enabled(options: dict[str, Any], block: str) -> bool:
@@ -36,6 +38,10 @@ def _enabled(options: dict[str, Any], block: str) -> bool:
 
 def read_run_modes(options: dict[str, Any]) -> RunModes:
     """The modes ``options`` asks for. Raises ``HTTPException(400)`` where a block cannot be read (stochastic weights)."""
+    try:
+        two_stage = day_ahead_config.parse(options.get(day_ahead_config.OPTION_KEY))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     return RunModes(
         pathway=parse_pathway_config(options.get("pathwayConfig")),
         rolling=parse_rolling_config(options.get("rollingConfig")),
@@ -45,6 +51,7 @@ def read_run_modes(options: dict[str, Any]) -> RunModes:
         pf_enabled=_enabled(options, "powerFlowConfig"),
         contingency_enabled=_enabled(options, "contingencyConfig"),
         mga_enabled=_enabled(options, "mgaConfig"),
+        day_ahead=two_stage,
     )
 
 
@@ -58,7 +65,10 @@ def mode_conflicts(modes: RunModes) -> list[str]:
     # budget), so it is incompatible with the modes that change *how* the LP is
     # solved or that skip the LP entirely. It may combine with multi-investment
     # pathway runs (optimize_mga takes multi_investment_periods).
+    two_stage = modes.day_ahead.enabled
     rules = (
+        (two_stage and not rolling, "Day-ahead and real-time runs need rolling horizon: each window is one day-ahead decision."),
+        (two_stage and pathway, "Day-ahead and real-time runs cannot be combined with multi-investment pathway mode."),
         (stochastic and rolling, "Stochastic mode and rolling horizon cannot be combined."),
         (sampling and pathway, "Sampled snapshot blocks cannot be combined with multi-investment pathway mode."),
         (sampling and rolling, "Sampled snapshot blocks cannot be combined with rolling horizon."),

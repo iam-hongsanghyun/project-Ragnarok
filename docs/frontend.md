@@ -624,6 +624,7 @@ with initial sizes `[20, 80]`.
 | Setup | `window` | Simulation window |
 | Setup | `planning` | Multi-year planning |
 | Setup | `rolling` | Rolling horizon |
+| Setup | `dayAhead` | Day-ahead and real time (`features/run/day_ahead/sections/DayAhead.tsx`) |
 | Policy | `carbon` | Carbon price |
 | Policy | `constraints` | Standard Constraints |
 | Policy | `constraintsAdvanced` | Advanced Constraints |

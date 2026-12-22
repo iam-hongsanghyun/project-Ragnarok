@@ -76,6 +76,7 @@ backend/app/
     options/              list of run options, guards, solver options
     scenarios/            saved scenarios, their overrides, carbon library, constraint sheet
     chain/                linked stages LT, PASA, MT, ST
+    day_ahead/            day-ahead plan on a forecast, then real time with the actual values
     store/                stored runs and their export
   results/                a stored run read back
     stored_run/           the run itself: analytics, one period, weighted totals; loaded once for all cards
@@ -171,6 +172,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
 | `risk/screening` | `model/workbook`, `run/store` | adds chosen sites to the model; reads a stored run |
 | `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
+| `run/day_ahead` | `modules/carbon_pricing`, `modules/reserves` | the cost and the reserve payments of both stages |
 | `run/scenarios` | `modules/constraints` | constraint sheet |
 | `run/store` | `model/project_file`, `model/pypsa_io` | export of a run |
 | `results` | `run/store` | reads the run |

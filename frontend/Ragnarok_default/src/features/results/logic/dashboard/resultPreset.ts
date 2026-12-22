@@ -279,6 +279,11 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
     rows.push(row({ cards: [{ card: pol }] }));
   }
 
+  // 6a. Day-ahead and real time (conditional)
+  if (results.dayAhead) {
+    rows.push(row({ cards: [{ card: { id: id('day-ahead'), kind: 'day-ahead' } }] }));
+  }
+
   // 6b. Operating reserve co-optimization (conditional)
   if (hasReserve) {
     const rsv: Card = { id: id('reserve'), kind: 'reserve' };

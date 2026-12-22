@@ -227,3 +227,12 @@ def test_reset_puts_every_setting_back() -> None:
     assert rs.read(kept)["carbonPrice"] == 3 and rs.read(kept)["discountRate"] == 0.2
     with pytest.raises(HTTPException):
         rs.apply({}, {}, reset=["nope"])
+
+
+def test_day_ahead_is_saved_and_checked_as_a_run_checks_it() -> None:
+    refused({}, {"dayAheadConfig": {"enabled": True}}, "rolling horizon")
+    refused({}, {"dayAheadConfig": {"enabled": True, "errorPersistence": 2}, "rolling": True}, "errorPersistence", "between 0 and 1")
+    state = rs.apply({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, labels=["a", "b"])
+    assert options(state)["dayAheadConfig"] == {**presets.default_day_ahead_config(), "enabled": True, "loadErrorPct": 3.5}
+    kept = rs.apply(state, {"dayAheadConfig": {"lookaheadHours": 6}})
+    assert rs.read(kept)["dayAheadConfig"]["loadErrorPct"] == 3.5 and rs.read(kept)["dayAheadConfig"]["lookaheadHours"] == 6

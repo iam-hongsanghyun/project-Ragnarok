@@ -582,6 +582,23 @@ total windows, horizon length, and step size.
 
 Rolling horizon cannot be combined with stochastic mode or SCLOPF.
 
+#### Day-ahead and real time
+
+*Settings → Day-ahead and real time*. Needs rolling horizon: each window (for example 24 hours) is one day-ahead decision.
+
+1. Day-ahead solves the window with the **forecast** of load, wind and solar. It fixes which slow units are on.
+2. Real time solves the same hours again, one interval after the other, with the **actual** values, which are those of the model. Slow units keep their state; output, storage and
+   fast units change. The held reserve may be used.
+3. The next window starts from what real time left.
+
+Set the forecast errors in %, or give your own forecast in the sheets `RAGNAROK_ForecastLoad` (MW, one column per load) and `RAGNAROK_ForecastAvailability` (share of capacity, one column per
+generator). With all errors at 0 and no sheet, the forecast is perfect. A unit is slow when its minimum up time reaches the number in the settings; the column `day_ahead_slow` (true or false)
+on the generators or links sheet decides for one unit. Only committable units have an on/off state.
+
+All results of the run are those of real time. The card **Day-ahead and real time** compares both: cost, load not served, forecast error, redispatch, and the settlement, where the day-ahead quantity is
+paid at the day-ahead price and the change from it at the real-time price. A run takes longer than a rolling run: one more solve per interval, and another one for prices when units
+are committable.
+
 ---
 
 **Plans for a rolling run (*Chain* tab).** A window cannot see the rest of the year, so a yearly limit or a reservoir can

@@ -76,6 +76,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "company": {"inputs": ("submit_solve", "edit_sheet"), "reads": ("compare_companies", "get_study_result", "get_run_analysis")},
     "control_panel": {"inputs": ("set_control_switches", "submit_solve"), "reads": ("get_control_switches", "preview_control_switches", "get_column_values")},
     "constraints": {"inputs": ("set_custom_dsl", "save_scenario", "edit_sheet"), "reads": ("list_scenarios", "describe_scenario")},
+    "day_ahead": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("get_run_settings", "get_study_result")},
     "demand_response": {"inputs": ("apply_demand_response", "set_flex_demand", "remove_flex_demand"),
                         "reads": ("get_demand_response", "list_flex_demand", "preview_flex_demand", "get_study_result")},
     "emissions": {"inputs": ("set_pollutants", "submit_solve"), "reads": ("get_pollutants", "get_study_result", "get_kpis")},

@@ -37,7 +37,7 @@ export function useModelLoad({
   const { setModel, clearHistory, trackModelPush, userLoadedRef, setSessionSeriesCounts, refreshSeriesCounts } = workingModel;
   const {
     maxSnapshots, setMaxSnapshots, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, constraints, carbonPrice, forceLp,
-    setPathwayConfig, setRollingConfig, setSamplingConfig, setCustomDsl, stochasticConfig, sclopfConfig, reserveConfig, outageMcConfig,
+    setPathwayConfig, setRollingConfig, setSamplingConfig, setCustomDsl, stochasticConfig, sclopfConfig, dayAheadConfig, reserveConfig, outageMcConfig,
     correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig, contingencyConfig,
     mgaConfig, merchantConfig, ownerColumn, financeConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig,
     carbonPriceSchedule, setCarbonLibrary, applyScenarioConfigs,
@@ -196,6 +196,7 @@ export function useModelLoad({
         stochasticConfig,
         securityConstrainedConfig: sclopfConfig,
         reserveConfig,
+        dayAheadConfig,
         outageMcConfig,
         correlatedSamplingConfig,
         rampConfig,
@@ -244,7 +245,7 @@ export function useModelLoad({
     clearHistory, userLoadedRef, settings.dateFormat, settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost, setCustomDsl,
     setCarbonLibrary, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setSessionSeriesCounts, setModel, setResults, setResultsModel,
     setHydratedRunSeries, setValidateResult, snapshotWeight, carbonPrice, carbonPriceSchedule, forceLp, constraints, stochasticConfig, sclopfConfig,
-    reserveConfig, outageMcConfig, correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig,
+    dayAheadConfig, reserveConfig, outageMcConfig, correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig,
     marketSimConfig, contingencyConfig, mgaConfig, merchantConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig,
     ownerColumn, financeConfig, loadedScenarioLabelRef, setScenarioCatalog, setFilename, trackModelPush, presentCostBasisMigration, setChartSections,
     setAnalyticsFocus, applyScenarioConfigs, setPathwayConfig, setRollingConfig, setSamplingConfig,
