@@ -9,9 +9,9 @@ import { groupViews } from './tabs/areas';
 import { parseEnabledModules } from './tabs/registry';
 import { viewsOnOffer } from './tabs/viewsOnOffer';
 
-let contentRenders = 0;
+let contentDraws = 0;
 function Content({ tab, setTab }: { tab: WorkspaceTab; setTab: (t: WorkspaceTab) => void }) {
-  contentRenders += 1;
+  contentDraws += 1;
   return <main><output>{tab}</output><button id="jump" type="button" onClick={() => setTab('Siting')}>jump</button></main>;
 }
 function Pointer({ at }: { at: string }) { usePointAtView(`[data-tour="${at}"]`); return null; }
@@ -92,11 +92,11 @@ describe('with the pointer', () => {
 
   it('draws the menu outside the bar and does not render the content again', async () => {
     await show();
-    const drawn = contentRenders;
+    const drawn = contentDraws;
     await click(area('model'));
     expect(q('nav [role="menu"]')).toBeNull();
     await click(area('model'));
-    expect(contentRenders).toBe(drawn);
+    expect(contentDraws).toBe(drawn);
   });
 });
 
