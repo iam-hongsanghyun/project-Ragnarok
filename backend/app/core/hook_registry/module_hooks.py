@@ -1,7 +1,7 @@
 """Module hook registry: how a backend module plugs into a run without the core knowing it.
 
 The core ``run_pypsa`` is *build -> optimize -> store*. Anything PyPSA lacks (operating reserves, custom
-constraints, market studies, adequacy Monte Carlo, ...) lives in a module package ``backend/app/<module>/``
+constraints, market studies, adequacy Monte Carlo, ...) lives in a module package ``backend/app/<group>/<module>/``
 that processes user data and hands it to PyPSA as a declared constraint or reads the solved network back as a
 study. A module declares what it contributes by registering hooks from its ``hooks.py``; the core discovers
 those files (:func:`load_modules`, a scan of ``backend/app/<feature>/`` and ``backend/app/<group>/<feature>/``

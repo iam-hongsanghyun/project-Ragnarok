@@ -1,6 +1,6 @@
 """Result-mapper registry (H2′) — import third-party result layouts.
 
-The canonical reconstruction in :mod:`project_workbook` understands Ragnarok's
+The canonical reconstruction in :mod:`.workbook` understands Ragnarok's
 own workbook layout. A third-party tool's export names its sheets differently;
 a **result mapper** teaches the importer one such format:
 

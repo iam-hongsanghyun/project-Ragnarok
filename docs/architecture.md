@@ -79,11 +79,18 @@ pypsa_gui/
 ├── backend/
 │   ├── app/                         engine-agnostic FastAPI host (no PyPSA imports)
 │   │   ├── main.py                  FastAPI app, run lifecycle, file-converter endpoints
-│   │   ├── models.py                RunPayload request/response models
-│   │   ├── config.py                loads backend/config/*.json (system defaults)
-│   │   └── backends/                pluggable-backend seam
-│   │       ├── base.py              Backend protocol + BackendError
-│   │       └── registry.py          get_backend / available_backends / register_backend
+│   │   ├── routers/                 API routes
+│   │   ├── core/                    what every feature needs
+│   │   │   ├── session/             working model: stores, series windows, RunPayload (payloads.py)
+│   │   │   ├── settings/            saved settings, limits, config files, data folder, secrets
+│   │   │   ├── hook_registry/       how a feature plugs into a run (module_hooks.py)
+│   │   │   ├── engines/             pluggable-backend seam: base.py (Backend protocol), registry.py
+│   │   │   └── journal/ events/ server/ extensions/
+│   │   ├── model/                   build and edit the model (forge, plants, p2x, importers, …)
+│   │   ├── modules/                 change what the solve does (carbon pricing, reserves, constraints, …)
+│   │   ├── run/                     send, follow and keep runs (scenarios, options, progress, chain, store)
+│   │   ├── studies/                 read a solved run (results, adequacy, market studies, company, …)
+│   │   └── risk/                    physical risk, siting, screening
 │   ├── pypsa/                       PyPSA reference engine (the only backend today)
 │   │   ├── adapter.py               PypsaBackend — implements the Backend protocol
 │   │   ├── network/                 build_network() — assembles pypsa.Network from the model
@@ -135,6 +142,9 @@ pypsa_gui/
             ├── modules/             tab modules (data, forge, siting, training, …)
             └── shared/              components, hooks, and echarts helpers
 ```
+
+One feature is one folder, `backend/app/<group>/<feature>/`. The full list is in
+[`module-map.md`](module-map.md).
 
 Per-module function reference for the backend is in
 [`backend.md`](backend.md). Frontend component reference is in
@@ -760,7 +770,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
     identified by carrier (`utils/shedding.py`, legacy names still read).
 * **Everything else PyPSA lacks is a module behind the hook registry (step 7)**: `run_pypsa` is build, optimise, store. Operating reserves, custom constraints and the DSL,
   RFNBO and co-firing matching, stochastic overrides and collapse, demand response, the market studies (simulation, merchant, bidding, PPA, LMP split), the company views, the adequacy
-  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<module>/` and plug in through `backend/app/core/hook_registry/module_hooks.py`: a declared constraint
+  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<group>/<module>/` and plug in through `backend/app/core/hook_registry/module_hooks.py`: a declared constraint
   contribution, a build step, or a study that reads the solved network. The core imports no module by name and the host runs with zero modules. The hook kinds, the module list and
   the guards that keep the boundary are in `docs/backend.md` §5.14 (one home for the contract).
 * Workbook schema version: the model sheet `RAGNAROK_Schema` (`ragnarok_schema_version`). Schema 1 (implicit)

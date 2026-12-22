@@ -1,6 +1,6 @@
 """Study tools: which reliability / market / company studies a solve can carry, and one study's result without the rest.
 
-Studies are module hooks (``backend/app/<module>/hooks.py``, kind ``study``) and a few core run modes. They are switched on by
+Studies are module hooks (``backend/app/<group>/<module>/hooks.py``, kind ``study``) and a few core run modes. They are switched on by
 options of a normal ``submit_solve`` and their results land as keys of the run payload, so there is no tool per study; these two
 tools are the index and the reader:
 

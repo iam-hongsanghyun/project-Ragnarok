@@ -992,7 +992,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/app/run/chain/definition.py` (schema and check), `backend/app/run/chain/runner.py` (MT, then ST), `main.py` (one branch in `_solve_worker`), `solve_progress.py` (`part`), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
+| Files | `backend/app/run/chain/definition.py` (schema and check), `backend/app/run/chain/runner.py` (MT, then ST), `main.py` (one branch in `_solve_worker`), `backend/app/run/progress/solve_progress.py` (`part`), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
 | Work | One queue item with `options.chainRun`, and both solves in its one worker process. So cancel, restart and rerun work as for any run, and no status `waiting` is needed yet. Several ST runs side by side (step c2) will need separate items |
 | Definition | `_app_state` key `ragnarok:chain:definition`: one `dispatch` and one `rolling` stage, links for `yearly_limits` and `storage_level`. ST settings are `window` (`hours`, `month`), `windowHours`, `overlapHours`, `lookaheadDays`, the fields of the run's own rolling settings; blank = those settings. MT settings stay in `ragnarok:chain:settings`. No number is stated twice |
 | Plans | In the ST run's copy of the model. The project's sheet does not change |
@@ -1003,7 +1003,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/app/run/chain/report.py`, `runner.py` (`st_only`), `run/chain/hooks.py` (`chainFollow`), `run_store.py` (`chain` in the History entry), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
+| Files | `backend/app/run/chain/report.py`, `runner.py` (`st_only`), `run/chain/hooks.py` (`chainFollow`), `backend/app/run/store/run_store.py` (`chain` in the History entry), `routers/chain.py`, `backend/mcp/tools_chain.py`, `src/modules/chain/` |
 | Report | Made from the two stored runs when it is read, so a changed threshold acts at once: cost, shed load, emissions, price, the gap $100 (C_{ST} - C_{MT}) / \lvert C_{MT} \rvert$, and per plan the largest distance on each side. ASCII: `gap = 100*(C_ST - C_MT)/abs(C_MT)`. It is an estimate, never called a bound (§2.3) |
 | Warnings | Shed load that MT did not have; gap above `gapWarnPct`; distance above `planWarnPct`, as a share of the plan's largest value. Both are in `ragnarok:chain:settings` and start at 2 % |
 | ST again | Stored model and options of the ST run, plans of its MT run, new methods, bands and windows. The plans of the project's sheet that MT's replaced come back first, so a method set in one rerun does not stay for the next |

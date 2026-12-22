@@ -1060,7 +1060,7 @@ def _build_solved_payload(
 
     # Carriers used only by the injected load-shedding backstop are not real
     # generation: exclude them from energy mix and emission totals so shed
-    # (unserved) load is never counted as supply or as emissions. emissions.py
+    # (unserved) load is never counted as supply or as emissions. modules/emissions/breakdown.py
     # makes the same exclusion by the ``load_shedding_`` name prefix.
     shed_carriers = set(
         network.generators.loc[

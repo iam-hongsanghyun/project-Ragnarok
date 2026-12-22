@@ -739,7 +739,7 @@ def get_run_for_export(
     (hundreds-of-MB) db before the builder even checks which parts were asked
     for. That made a *metadata-only* export pay the full deserialize tax.
 
-    This loads the minimum instead, matching :func:`project_workbook.bundle_to_workbook`:
+    This loads the minimum instead, matching :func:`backend.app.model.project_file.workbook.bundle_to_workbook`:
 
     * the ``head`` kv (scenario + options) — always, it's tiny;
     * model component tables — only when ``include_model``; just the small
@@ -867,7 +867,7 @@ def store_run(
         started_at: ISO-8601 UTC time the solve started (``None`` for imports).
         finished_at: ISO-8601 UTC time the solve finished (``None`` for imports).
             With ``started_at`` it gives the meta's ``durationSeconds``.
-        solve_profile: Kind and size of the run (:func:`run_estimate.run_profile`), kept in the
+        solve_profile: Kind and size of the run (:func:`backend.app.run.progress.estimate.run_profile`), kept in the
             meta so a later run like it can be given an approximate duration.
 
     Returns:
@@ -1298,7 +1298,7 @@ def run_to_xlsx(
     """Build the run's export workbook ON DEMAND from the canonical bundle.
 
     The ``include_*`` flags mirror the Export dialog's Metadata/Model/Result
-    checkboxes (see :func:`project_workbook.bundle_to_workbook`). ``None`` if
+    checkboxes (see :func:`backend.app.model.project_file.workbook.bundle_to_workbook`). ``None`` if
     the run is missing.
 
     Loads only the bundle pieces the selected parts need (see
