@@ -1055,7 +1055,7 @@ from .routers import master as _master_router  # noqa: E402
 app.include_router(_master_router.router)
 
 # Bundled starter projects ("Start with Examples" on the welcome screen).
-from .routers import examples as _examples_router  # noqa: E402
+from .model.project_file import routes_examples as _examples_router  # noqa: E402
 app.include_router(_examples_router.router)
 
 # Backend (server-side) plugins. Discovered from disk and run in-process — they

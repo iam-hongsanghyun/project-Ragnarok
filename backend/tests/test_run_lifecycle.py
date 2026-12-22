@@ -84,7 +84,7 @@ def test_rerun_forgets_the_previous_attempts_history_run(tmp_path: Path, monkeyp
 
 
 def test_examples_dir_is_the_checkouts_bundled_data_not_the_data_root() -> None:
-    from backend.app.routers import examples
+    from backend.app.model.project_file import routes_examples as examples
 
     repo_backend = Path(main.__file__).resolve().parents[1]
     assert examples.EXAMPLES_DIR == repo_backend / "data" / "examples"
@@ -94,7 +94,7 @@ def test_examples_dir_is_the_checkouts_bundled_data_not_the_data_root() -> None:
 
 def test_examples_still_listed_when_the_data_dir_is_relocated(tmp_path, monkeypatch) -> None:
     from backend.app.core.session import session_store
-    from backend.app.routers import examples
+    from backend.app.model.project_file import routes_examples as examples
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "elsewhere" / "session")
     assert len(examples.list_examples()["examples"]) >= 1

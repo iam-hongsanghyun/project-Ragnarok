@@ -13,7 +13,7 @@ knowledge written down, so module 3 does not have to do it a third time.
     python3 scripts/author_training_checkpoint.py training_m2
 
 The format, as the app requires it (see ``backend/app/core/session/sqlite_store.py`` and
-``routers/examples.py``):
+``model/project_file/routes_examples.py``):
 
   * one ``sheet_<n>`` table per sheet, each row a JSON object in column ``d``
   * ``_kv['tables']``  — sheet name → table name
