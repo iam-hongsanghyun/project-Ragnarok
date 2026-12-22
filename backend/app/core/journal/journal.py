@@ -433,15 +433,11 @@ def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]
             return None
         try:
             entry_id = _next_id(session_id)
-            existed = before is not None
             inverse, diffs = inverse_patch_ops(before or [], ops)
             undo: dict[str, Any]
             payload = json.dumps(inverse, default=str)
-            if not existed:
-                # patch_sheet created the sheet — undo would need sheet deletion,
-                # which the store has no primitive for; fall back to non-revertible.
-                undo = {"strategy": "none"}
-            elif len(payload) > _INLINE_UNDO_LIMIT:
+            # For a sheet this edit created, the undo takes its rows out again and leaves the sheet empty.
+            if len(payload) > _INLINE_UNDO_LIMIT:
                 fname = _snapshot_sheet(session_id, entry_id, f"__inverse__{sheet}", inverse)
                 undo = {"strategy": "inverse-ops", "sheet": sheet, "snapshotRef": fname}
             else:
@@ -835,7 +831,8 @@ def revert_to(session_id: str, to_version: int) -> dict[str, Any]:
         blocked = [e["id"] for e in pending if (e.get("undo") or {}).get("strategy", "none") == "none"]
         if blocked:
             raise ValueError(
-                f"cannot revert past v{min(blocked)}: its undo snapshot was evicted"
+                f"cannot go back past v{max(blocked)}: no undo is stored for it (the first model of a session has nothing "
+                f"before it, and old undo copies are removed when the journal grows). The earliest version to go back to is v{max(blocked)}."
             )
         undone: list[int] = []
         last = None

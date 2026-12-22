@@ -117,3 +117,43 @@ def test_every_result_the_screen_shows_is_readable_by_an_agent() -> None:
     shown = _interface("lib/types/index.ts", "RunResults")
     listed = {k for s in results_tools.STUDIES for k in s["resultKeys"]}
     assert not shown - listed - _OTHER_TOOLS
+
+
+def test_every_run_mode_block_and_table_can_be_set_directly() -> None:
+    """The screen keeps a block per mode and study in the live scenario; an agent sets each of them by name."""
+    assert set(rs.run_modes.MODE_KEYS) | {"rollingConfig"} == set(sp.CONFIG_BLOCKS)
+    assert set(rs.run_modes.MODE_KEYS) <= set(rs.BY_KEY)
+    controls = {"window": {"snapshotStart", "snapshotEnd", "snapshotWeight"}, "rolling": {"rollingConfig"}}
+    from backend.mcp.tools.run import live
+
+    settable = set(rs.BY_KEY) | {"enableLoadShedding"} | set().union(*controls.values())  # window: windowStart / windowEnd; weight is always 1
+    assert set(live.FIELDS) <= settable
+
+
+def test_constraints_schedule_and_owner_reach_a_run_and_go_back() -> None:
+    state = rs.apply({}, {
+        "constraints": [{"metric": "co2_cap", "value": 0.2}, {"metric": "carrier_max_share", "carrier": "gas", "value": 40, "enabled": False}],
+        "carbonPriceSchedule": [{"year": 2035, "price": 60}, {"year": 2030, "price": 30}], "ownerColumn": "company", "rollingTerminalSocPenalty": 12,
+        "samplingConfig": {"enabled": True, "blockCount": 2},
+    })
+    scenario, options = rs.payload_defaults(state)
+    assert [(c["metric"], c["unit"]) for c in scenario["constraints"]] == [("co2_cap", "tCO2/MWh")]  # the row that is off stays in the table only
+    assert len(rs.read(state)["constraints"]) == 2
+    assert options["carbonPriceSchedule"][0] == {"year": 2030, "price": 30}
+    assert options["ownerColumn"] == "company" and options["samplingConfig"]["blockCount"] == 2
+    assert options["rollingConfig"]["terminalSocPenalty"] == 12
+    back = rs.read(rs.apply(state, {}, reset=["constraints", "carbonPriceSchedule", "ownerColumn", "rollingTerminalSocPenalty", "samplingConfig"]))
+    assert (back["constraints"], back["carbonPriceSchedule"], back["ownerColumn"], back["rollingTerminalSocPenalty"]) == ([], [], "owner", None)
+    assert back["samplingConfig"]["enabled"] is False
+
+
+@pytest.mark.parametrize(("values", "reason"), [
+    ({"constraints": [{"metric": "carrier_max_share", "value": 40}]}, "needs a carrier"),
+    ({"constraints": [{"metric": "co2", "value": 1}]}, "metric must be one of"),
+    ({"carbonPriceSchedule": [{"year": 2030}]}, "row 1 needs price"),
+    ({"mgaConfig": {"slak": 0.1}}, "valid: carriers, enabled, slack"),
+])
+def test_a_wrong_row_or_block_is_refused_with_the_valid_input(values: dict, reason: str) -> None:
+    with pytest.raises(HTTPException) as err:
+        rs.apply({}, values)
+    assert reason in err.value.detail

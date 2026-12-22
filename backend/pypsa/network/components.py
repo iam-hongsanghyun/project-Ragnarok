@@ -162,7 +162,8 @@ def _apply_ts_sheet(
     valid_cols = [c for c in data.columns if c in static_frame.index]
     if not valid_cols:
         return no_gap
-    data = data[valid_cols].apply(pd.to_numeric, errors="coerce")
+    # Floats, as every PyPSA series: whole numbers would stay int64, and clustering or a scenario override could not write 1.5 into them.
+    data = data[valid_cols].apply(pd.to_numeric, errors="coerce").astype(float)
     if isinstance(network.snapshots, pd.MultiIndex):
         if "period" in df.columns:
             periods = df["period"].apply(lambda v: int(number(v))).tolist()

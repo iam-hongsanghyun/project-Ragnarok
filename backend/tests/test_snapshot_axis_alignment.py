@@ -98,3 +98,19 @@ def test_non_datetime_labels_fall_back_to_the_count_check() -> None:
     )
     msgs = _for_sheet(report["errors"]) + _for_sheet(report["warnings"])
     assert any("snapshots have no row" in m or "Row count" in m for m in msgs), msgs
+
+
+def test_a_series_of_whole_numbers_is_built_as_floats() -> None:
+    """An int64 column refuses the fractions that clustering and a scenario override write into it."""
+    import pypsa
+
+    from backend.pypsa.network.components import _apply_ts_sheet
+
+    network = pypsa.Network(snapshots=SNAPS)
+    network.add("Bus", "b")
+    network.add("Load", "L", bus="b")
+    _apply_ts_sheet(network, [{"snapshot": s, "L": 50 + i} for i, s in enumerate(SNAPS)], "loads", "p_set")
+    series = network.components["loads"].dynamic["p_set"]
+    assert series["L"].dtype == float
+    series.loc[:, "L"] = series["L"] * 1.15  # what a stochastic override does
+    assert series["L"].tolist() == [50 * 1.15, 51 * 1.15, 52 * 1.15, 53 * 1.15]

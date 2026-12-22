@@ -421,7 +421,7 @@ async def pypsa_earth_apply(job_id: str, replace: bool = True, confirm: bool = F
             {"job_id": job_id, "counts": counts},
         )
     if replace:
-        await client.save_model(fragment.get("sheets") or {}, filename=f"PyPSA-Earth {job_id}")
+        await client.load_fragment(fragment, f"PyPSA-Earth {job_id}")
     else:
         await client.apply_fragment(fragment)
     return {"status": "applied", "mode": "replace" if replace else "merge", "counts": counts}

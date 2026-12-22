@@ -31,6 +31,10 @@ class FakeClient:
     def last(self, name: str) -> tuple[Any, ...]:
         return next(c for c in reversed(self.calls) if c[0] == name)
 
+    async def load_fragment(self, fragment: dict, filename: str) -> dict:
+        self.calls.append(("load_fragment", fragment, filename))
+        return {}
+
     async def load_example(self, example_id: str) -> dict:
         self.calls.append(("load_example", example_id))
         return {"filename": example_id}
@@ -150,7 +154,7 @@ def test_siting_scan_apply_gates_then_merges(monkeypatch) -> None:
 def test_pypsa_earth_apply_replace_vs_merge(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
     asyncio.run(importers_tools.pypsa_earth_apply("job"))
-    assert fake.called("save_model") and not fake.called("apply_fragment")
+    assert fake.called("load_fragment") and not fake.called("apply_fragment")  # keeps the build's snapshots and provenance
     asyncio.run(importers_tools.pypsa_earth_apply("job", replace=False))
     assert fake.called("apply_fragment")
 
