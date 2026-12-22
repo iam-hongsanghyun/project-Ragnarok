@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.results.assets import details as rd
+from backend.app.results.comparison import comparison as run_comparison
 from backend.app.studies.company import comparison as company_comparison
 from backend.app.results.kpis import kpis as kpi_strip
 from backend.app.results.assets import metric_options
@@ -196,11 +197,11 @@ def test_installed_capacity_prefers_solved_p_nom_opt() -> None:
     static = {"generators": [{"name": "w", "carrier": "wind", "p_nom": 0}, {"name": "load_shedding_x", "p_nom": 9e9},
                              {"name": "g", "carrier": "gas", "p_nom": 50}],
               "storage_units": [{"name": "s", "p_nom": 10}]}
-    info = rd.installed_capacity(static, {"generators": {"w": {"p_nom_opt": 120}}})
+    info = run_comparison.installed_capacity(static, {"generators": {"w": {"p_nom_opt": 120}}})
     assert info["genCapMw"] == 170 and info["storCapMw"] == 10
     assert info["genSolved"] is False and info["storSolved"] is False   # g / s fell back to input
     assert info["mix"][0] == {"label": "wind", "value": 120}
-    summary = rd.split_capacity_summary(
+    summary = run_comparison.split_capacity_summary(
         [{"label": "Installed capacity", "value": "x"}, {"label": "Peak demand", "value": "100 MW"},
          {"label": "Reserve position", "value": "y"}], info)
     assert [s["label"] for s in summary] == [
@@ -340,7 +341,7 @@ def test_collection_statistics_matches_single_network() -> None:
     import pandas as pd
     import pypsa
 
-    from backend.app.results.collection import collection_statistics
+    from backend.app.results.comparison.collection import collection_statistics
 
     warnings.simplefilter("ignore")
     bundles = {}
@@ -353,7 +354,7 @@ def test_collection_statistics_matches_single_network() -> None:
         n.add("Generator", "w", bus="b", carrier="wind", p_nom=10 + i)
         n.add("Load", "l", bus="b", p_set=3.0)
         nets.append(n)
-    from backend.app.results import collection as run_collection
+    from backend.app.results.comparison import collection as run_collection
 
     run_collection._rebuild = lambda b: b["net"]  # type: ignore[assignment]  # bypass rebuild: nets are already built
     try:

@@ -21,7 +21,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ...pypsa.results.statistics_query import network_from_outputs
+from ....pypsa.results.statistics_query import network_from_outputs
 
 #: Metrics offered in the comparison (a subset of ``n.statistics`` that is
 #: meaningful side by side), with the unit each reports.
