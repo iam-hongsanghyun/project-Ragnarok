@@ -767,7 +767,11 @@ def _build_thermal_generators(
             "p_set": _num(g.get("Pg")),
             "q_set": _num(g.get("Qg")),
             "marginal_cost": _num(c.get("c1")),
-            "capital_cost": _num(c.get("startup")),
+            # MATPOWER startup / shutdown: currency per start and per stop, in the case's
+            # dollars ("1000won = 1$"), like the marginal cost. The source has no
+            # investment cost, so there is no capital_cost.
+            "start_up_cost": _num(c.get("startup")),
+            "shut_down_cost": _num(c.get("shutdown")),
             "committable": True,
             "source": "KPG193",
         })
@@ -796,7 +800,6 @@ def _build_renewable_generators(
             "p_set": 0,
             "q_set": 0,
             "marginal_cost": 0,
-            "capital_cost": 0,
             "committable": False,
             "source": "KPG193 (renewables CSV)",
         })

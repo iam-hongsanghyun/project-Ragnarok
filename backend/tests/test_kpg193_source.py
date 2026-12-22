@@ -79,6 +79,10 @@ def test_the_sample_gives_the_four_datasets() -> None:
     assert [b["name"] for b in network["buses"]] == ["1", "2", "3", "4"]
     assert len(network["generators"]) == 4
     assert len(network["loads"]) == 4
+    gas = network["generators"][0]
+    assert (gas["start_up_cost"], gas["shut_down_cost"]) == (pytest.approx(47398.56), 0)  # $ per start / stop
+    assert gas["marginal_cost"] == pytest.approx(50.24290385)
+    assert not any("capital_cost" in g for g in network["generators"] + _fetch(source, "capacity")["generators"])
     solar = {g["name"]: g["p_nom"] for g in _fetch(source, "capacity")["generators"] if g["carrier"] == "solar"}
     assert solar["gen_solar_1"] == pytest.approx(187.406)
     demand = _fetch(source, "demand", **ONE_DAY)["loads-p_set"]
