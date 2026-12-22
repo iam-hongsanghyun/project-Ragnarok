@@ -13,8 +13,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..core.session import model_store
-from ..modules import ev_fleet
+from ...core.session import model_store
+from .. import ev_fleet
 
 router = APIRouter(tags=["ev-fleet"])
 
