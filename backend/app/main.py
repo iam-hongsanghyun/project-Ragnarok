@@ -1121,7 +1121,7 @@ app.include_router(_screening_router.router)
 # Reports — perspective-based report documents (policy maker, investor, PPA
 # buyer, …) assembled from stored run analytics. Pure selection and framing of
 # what the run already carries; deterministic given the run, no AI involved.
-from .routers import reports as _reports_router  # noqa: E402
+from .studies.reporting import routes as _reports_router  # noqa: E402
 app.include_router(_reports_router.router)
 
 # Optimisation-adjacent PyPSA 1.4 endpoints — solver/option catalogue, LP export,

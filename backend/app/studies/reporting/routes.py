@@ -18,7 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from ..studies import reporting
+from .. import reporting
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
