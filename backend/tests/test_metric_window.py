@@ -32,10 +32,10 @@ def test_rows_are_reduced_as_on_the_card(case) -> None:
 def metrics(tmp_path, monkeypatch):
     """``metrics(**query)`` of g1, a generator of the small stored run."""
     from backend.app.main import app
-    from backend.app.routers import results_derived
+    from backend.app.studies.results import stored_run
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
-    monkeypatch.setattr(results_derived, "run_stats", lambda name, period=None: None)  # the rows need no PyPSA totals
+    monkeypatch.setattr(stored_run, "run_stats", lambda name, period=None: None)  # the rows need no PyPSA totals
     meta = run_store.store_run(RUN["model"], {"label": "m"}, {"runLabel": "m"}, {"summary": [], **json.loads(json.dumps(RUN["results"]))})
     http = TestClient(app)
     return lambda **query: http.get(f"/api/runs/{meta['name']}/metrics", params={"focus": "generator", "keys": "g1", **query})

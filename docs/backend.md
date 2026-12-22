@@ -84,7 +84,7 @@ Two plugin kinds exist, with different relationships to the backend:
 * **Frontend plugins** run in the browser; they contribute rows and constraints
   to `model` and `scenario` *before* the payload is sent here. The **solve
   pipeline** has no plugin hooks — no plugin code executes at any solve stage.
-* **Backend plugins** (`app/core/extensions/plugins.py` + `app/routers/plugins.py`) are
+* **Backend plugins** (`app/core/extensions/plugins.py` + `app/core/extensions/routes_plugins.py`) are
   3rd-party Python packages installed at runtime into `backend/data/plugins/`
   and run **in the backend process** via `/api/plugins/*`, writing into the
   server-side session. See [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)
@@ -199,7 +199,7 @@ and export/import endpoint.
 
 A thin client submits only `{sessionId, scenario, options}` — the working model
 lives server-side (see [Section 11](#11-session-subsystem-server-side-working-model)).
-`_resolve_payload_model` (in `main.py`) snapshots the session model into the
+`_resolve_payload_model` (in `run/queue/submit.py`) snapshots the session model into the
 payload at submit time, so a later session edit never mutates an
 already-submitted or queued run. A payload with neither `model` nor `sessionId`,
 or a `sessionId` with no loaded model, gets HTTP 400.
@@ -291,7 +291,7 @@ Each queued solve spawns a child process using Python's `multiprocessing`
 be pickled) calls `backend.run()` and puts `("ok", result)` or `("err", msg)`
 onto a `multiprocessing.Queue`; the queue runner collects it and transitions the
 item to `done` or `error`. The queue is in-process memory with disk-backed
-payloads; see `_QueueItem` in `backend/app/main.py`.
+payloads; see `_QueueItem` in `backend/app/run/queue/queue.py`.
 
 ---
 
@@ -608,7 +608,7 @@ company statement and economics read the realised average (`overlay_piecewise_ma
 the breakdown sums to the objective.
 
 **API / MCP.** `GET /api/piecewise/catalog`, `POST /api/piecewise/check`, `POST /api/piecewise/options/check`
-(`backend/app/routers/piecewise.py`); MCP tools `describe_piecewise`, `get_piecewise_curve`,
+(`backend/app/model/piecewise/routes.py`); MCP tools `describe_piecewise`, `get_piecewise_curve`,
 `set_piecewise_curve`, `clear_piecewise_curve`, `check_piecewise_options`.
 
 ---
@@ -649,7 +649,7 @@ units of the sheet. `backend/app/run/chain/maintenance.py` makes the dates (`POS
 
 A use-case surface over the core model; no separate engine. Code: `backend/app/model/p2x/`
 (`technologies.json` + `technologies.py`, `chains.py`, `config_store.py`, `results.py`), the router
-`backend/app/routers/p2x.py` and the solve fragment `backend/app/model/p2x/rfnbo.py` (a `constraints` hook, §5.14).
+`backend/app/model/p2x/routes.py` and the solve fragment `backend/app/model/p2x/rfnbo.py` (a `constraints` hook, §5.14).
 
 | Route | Purpose |
 |---|---|
@@ -688,7 +688,7 @@ operation not earlier than 36 months before the electrolyser, tested on calendar
 (`enforceAdditionality`, `enforceGeographic`), never LP constraints; Art. 5(b), 7(1)(b)/(c) are listed as `attest`.
 Art. 4 grid alternatives (zone renewable share above 90 %, emission intensity below 18 gCO2e/MJ) are reported from the
 solved run only. A run with matching on and no electrolyser or no eligible designated generator is refused (400). A run
-that sets no `rfnboConfig` takes the session's stored settings at submit time (`main._resolve_payload_model`); an explicit
+that sets no `rfnboConfig` takes the session's stored settings at submit time (`run/queue/submit.py:_resolve_payload_model`); an explicit
 `rfnboConfig`, even `{"enabled": false}`, wins, and the frozen run options record what was used.
 
 **Results.** Computed from the stored model, outputs and options (`results.py` docstring has the algorithm). The LCOH is
@@ -705,7 +705,7 @@ is gone). A period slice takes its share of the stored window.
 ### 5.10 `plants` — Build plant picker, co-firing, results by plant
 
 One plant-type picker over the core model; no separate engine. Code: `backend/app/model/plants/` (`technologies.json` +
-`technologies.py`, `thermal.py`, `catalog.py`, `registry.py`, `results.py`, `partload.py`, `startcosts.py`), the router `backend/app/routers/plants.py`, the MCP tools
+`technologies.py`, `thermal.py`, `catalog.py`, `registry.py`, `results.py`, `partload.py`, `startcosts.py`), the router `backend/app/model/plants/routes.py`, the MCP tools
 `backend/mcp/tools/model/plants.py` and the solve fragment `backend/app/model/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
 `model/p2x/chains.py` (not duplicated).
 
@@ -994,7 +994,7 @@ that snapshot, the unit keeps the workbook's marginal cost there and the notes s
 constant series for a carrier with no column in the sheet; `RAGNAROK_VariableOM` (static rows `component` Generator | Link, `name` or `carrier`, `vom` in currency/MWh of electric
 output; a name row beats a carrier row; no row = 0 and the notes list the units).
 
-**Editing the inputs** (`backend/app/modules/fuel_costs/edit.py`, routes in `routers/fuel_costs.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
+**Editing the inputs** (`backend/app/modules/fuel_costs/edit.py`, routes in `modules/fuel_costs/routes.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
 see; `POST /api/fuel-costs/{price,vom,scenario-price}/{set,remove}` write one input each and re-read the result with `read_price_sheet` / `read_vom` / `read_price_scenarios`, so a row a run would refuse is a 400 here with the valid
 choices. A constant goes to `carriers.fuel_cost_thermal`, a series to a column of `RAGNAROK_FuelPrices` (stored through `merge_series_sheets`, snapshots must be on the model's axis and take the `snapshots` sheet's spelling);
 a constant for a carrier that already has a series is refused (the series would win silently). `unit` converts from the fuel's native unit with the fuel-price importer's factors (`model/importers/databases/fuel_prices`: gas MMBtu,
@@ -1515,7 +1515,7 @@ ASCII: `sum(Generator-p[g, t] for g with carrier c) <= cap[c, t]`. It is a **fle
   block-mean cap of the original hours each kept snapshot stands for, and leaves a block with any blank hour uncapped (`carrier_output_cap.realign`).
 * **Model check** warns `carrier_cap_no_generators` (a capped carrier no generator carries) and `carrier_cap_off_axis` (a snapshot label not in `snapshots`).
 * **Delivery by a backend plugin.** A `contribute` hook returning `{"sheets": {"RAGNAROK_CarrierOutputCap": rows}}` is stored as a series sheet
-  (`routers/plugins.py::contribute_plugin` sends registered series sheets through `model_store.merge_series_sheets`; `merge_static_model` leaves series alone).
+  (`core/extensions/routes_plugins.py::contribute_plugin` sends registered series sheets through `model_store.merge_series_sheets`; `merge_static_model` leaves series alone).
 
 Tests: `backend/tests/test_carrier_output_cap.py` (analytical, parity with a hand-written `extra_functionality` at rtol 1e-9, rolling window count, refused
 modes, Forge alignment, model check, plugin delivery then a run).
@@ -1964,7 +1964,7 @@ with no actor header), `mcp` (a tool call over the MCP server) or `agent`. The v
 rides in a context var, so the journal can record it without every endpoint having to
 pass it down.
 
-### `core/journal/journal.py` + `routers/journal.py`
+### `core/journal/journal.py` + `core/journal/routes.py`
 
 `wrap_model_store()` wraps the **store facade** (not the endpoints), so every session
 mutation is journalled wherever it originates — a browser edit, an importer, an MCP
@@ -1984,7 +1984,7 @@ state. Tests must not write there: `conftest.py` has an autouse fixture pointing
 `RAGNAROK_JOURNAL_DIR` at the test's tmp dir, because the journal wraps the facade at
 app import and would otherwise append to the repo from any test that touches a session.
 
-### `core/events/events_bus.py` + `routers/events.py`
+### `core/events/events_bus.py` + `core/events/routes.py`
 
 An SSE stream (`GET /api/events`) carrying `session.version` events, so a client sees
 an out-of-band change without polling — which is what a second actor editing the same
@@ -2053,7 +2053,7 @@ propagates into the solve.
 
 ### 12.2 Run and export endpoints
 
-These live in `backend/app/main.py` (not a router).
+These live in `backend/app/run/store/routes.py`; the export jobs are in `export_jobs.py` beside it.
 
 | Method | Path | Description |
 |---|---|---|
@@ -2130,7 +2130,7 @@ implementations cannot drift apart.
 
 ## 14. External-data importers — `/api/import/*`
 
-**Module:** `backend/app/routers/importers.py`; importer implementations live
+**Module:** `backend/app/model/importers/routes.py`; importer implementations live
 in `backend/app/model/importers/`. The Data view's three-pane shell routes through
 these endpoints: the browser sends only a filter blob (plus any
 bring-your-own-key secrets); fetch and convert run on the backend.
@@ -2147,7 +2147,7 @@ bring-your-own-key secrets); fetch and convert run on the backend.
 | `DELETE` | `/api/import/secrets/{name}` | Remove a server-recorded key |
 
 (`POST /api/import/netcdf` / `/api/import/hdf5` share the prefix but are the
-binary format converters in `main.py` — see [Section 2.2](#22-endpoints).)
+binary format converters in `model/pypsa_io/routes.py` — see [Section 2.2](#22-endpoints).)
 
 **`POST /run`** body: `{dataset_ids, country_iso, filters, convert_options?,
 secrets?}` (`database_id` is the back-compat single-dataset form). The
@@ -2171,7 +2171,7 @@ sent in a request body (BYOK) overrides both for that one request only.
 A Ragnarok-owned, offline snapshot of historical hourly load, so users pull demand without
 per-user API calls or keys. Code: `backend/app/model/importers/demand_store/` (catalogue, parsers, store,
 refresh CLI), the Data-view importer `model/importers/databases/demand_db/` (dataset id `demand_db`,
-category demand), the router `routers/demand_db.py`, and the MCP tools in
+category demand), the router `model/importers/routes_demand_db.py`, and the MCP tools in
 `backend/mcp/tools/model/importers.py` (`list_demand_db`, `get_demand_db_slice`, gated
 `import_demand_db`; see [bifrost-agent.md](./bifrost-agent.md) §2.7).
 
@@ -2243,7 +2243,7 @@ A statistical pre-screen of solar and wind sites, and of the regions they sit in
 series, before the expansion-based siting (`POST /api/siting/scan`, the Siting tab). A tab module of its own
 (frontend `src/modules/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
 `correlation.py` the statistics, `promote.py` the generator fragment; alignment reuses
-`risk/siting/core.py::align_cf_to_targets`), router `backend/app/routers/screening.py`, MCP tools
+`risk/siting/core.py::align_cf_to_targets`), router `backend/app/risk/screening/routes.py`, MCP tools
 `backend/mcp/tools/risk/screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
 
 **Dataset store.** A dataset is not model sheets. It lives per session under
@@ -2350,7 +2350,7 @@ level, region upload, old-folder migration, promotion), `test_mcp_screening.py`.
 
 ## 15. Boot config — `/api/config`
 
-**Module:** `backend/app/routers/config.py`, an isolated wrapper around
+**Module:** `backend/app/core/settings/routes.py`, an isolated wrapper around
 `backend/app/core/settings/config_provider.py`. The bundle is dynamic — the PyPSA schema and
 standard types are computed live from the installed package, capabilities come
 from the live backend registry — and memoised for the life of the process.

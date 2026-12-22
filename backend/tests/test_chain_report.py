@@ -15,7 +15,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import main
+from backend.app.core.session import payloads
+from backend.app.run.queue import files as queue_files, queue as run_queue, worker
 from backend.app.core.session import model_store
 from backend.app.run.store import run_store
 from backend.app.run.chain import report, settings
@@ -33,9 +34,9 @@ def _solve_again(folder: Path, run: str, definition: dict[str, Any] | None = Non
     data = report.st_again(run, definition, values)
     job = folder / "again"
     job.mkdir(exist_ok=True)
-    main._write_json_atomic(job / "payload.json", main._payload_to_dict(main.RunPayload(**data)))
+    queue_files._write_json_atomic(job / "payload.json", queue_files._payload_to_dict(payloads.RunPayload(**data)))
     signal: queue.Queue[Any] = queue.Queue()
-    main._solve_worker(str(job / "payload.json"), signal)  # type: ignore[arg-type]
+    worker._solve_worker(str(job / "payload.json"), signal)  # type: ignore[arg-type]
     status, name = signal.get_nowait()
     assert status == "ok", name
     return name
@@ -127,8 +128,8 @@ def test_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert client.get("/api/chain/runs").json() == {"runs": []} and client.get("/api/chain/runs/compare").status_code == 404
     run = _work(store, _model(limit=True))[1]["runName"]
     client.post("/api/chain/settings", json={"values": {"gapWarnPct": 0}})
-    monkeypatch.setattr(main, "_QUEUE_DIR", store / "queue")
-    monkeypatch.setattr(main, "_run_queue", [])
+    monkeypatch.setattr(queue_files, "_QUEUE_DIR", store / "queue")
+    monkeypatch.setattr(run_queue, "_run_queue", [])
 
     class Direct:
         session_id = "default"
@@ -156,9 +157,9 @@ def test_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None
         assert done["status"] == "done" and done["run"] == run
 
     asyncio.run(go())
-    (item,) = main._run_queue
-    options = main._read_queue_payload(item.payload_path).options
+    (item,) = run_queue._run_queue
+    options = queue_files._read_queue_payload(item.payload_path).options
     assert options["chainSettings"]["band"] == 0.5 and options["chainRun"]["plan"] and item.summary["chain"]
     only_said = client.post("/api/chain/runs/st-again", json={"run": run, "apply": False}).json()
-    assert not only_said["queued"] and len(main._run_queue) == 1
+    assert not only_said["queued"] and len(run_queue._run_queue) == 1
     assert paths.SHEET not in model_store.load_full_model("default")

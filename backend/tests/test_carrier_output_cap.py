@@ -153,7 +153,7 @@ def test_forge_realign_filter_and_blocks() -> None:
 
 def test_contribute_delivers_the_sheet_as_series_and_the_run_applies_it(tmp_path, monkeypatch) -> None:
     from backend.app.core.extensions import plugins
-    from backend.app.routers import plugins as plugins_router
+    from backend.app.core.extensions import routes_plugins as plugins_router
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     plugin_dir = tmp_path / "plugins" / "oepcap"

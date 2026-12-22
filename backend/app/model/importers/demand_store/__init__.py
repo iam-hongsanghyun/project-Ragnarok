@@ -6,5 +6,5 @@
 * :mod:`.refresh`   - the refresh CLI (``python -m backend.app.model.importers.demand_store.refresh``)
 
 The Data-view importer lives in ``importers/databases/demand_db``; the REST routes in
-``routers/demand_db.py``; the MCP tools in ``backend/mcp/tools/model/importers.py``.
+``model/importers/routes_demand_db.py``; the MCP tools in ``backend/mcp/tools/model/importers.py``.
 """

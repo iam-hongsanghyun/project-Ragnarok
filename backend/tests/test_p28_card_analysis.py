@@ -20,7 +20,8 @@ from fastapi.testclient import TestClient
 from backend.app.studies.results import derived as rd
 from backend.app.run.store import run_store
 from backend.app.main import app
-from backend.app.routers import results_derived as rd_router
+from backend.app.core.settings import limits
+from backend.app.studies.results import stored_run
 from backend.pypsa.results.statistics_query import network_from_outputs
 from backend.tests.test_p28_period_views import OPTIONS, SCENARIO, solved  # noqa: F401  (fixture)
 
@@ -28,8 +29,8 @@ from backend.tests.test_p28_period_views import OPTIONS, SCENARIO, solved  # noq
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
-    rd_router._BUNDLE_CACHE.clear()
-    rd_router._PERIOD_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
+    stored_run._PERIOD_CACHE.clear()
     return TestClient(app)
 
 
@@ -258,7 +259,7 @@ def test_series_cards_read_their_sheets_not_the_whole_run(client: TestClient, na
     """The load duration curve, totals and set-point duals read their own sheets: the whole run is never loaded
     (a 2.7 GB run loaded whole by several cards at once took the server down on an 8 GB machine)."""
     whole = _get(client, name, "duration-curve", source="load")["values"]
-    rd_router._BUNDLE_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
 
     def no_whole_run(_name: str) -> None:
         raise AssertionError("the whole run was loaded")
@@ -270,8 +271,8 @@ def test_series_cards_read_their_sheets_not_the_whole_run(client: TestClient, na
 
 
 def test_whole_run_above_the_size_limit_is_refused_not_loaded(client: TestClient, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    rd_router._BUNDLE_CACHE.clear()
-    monkeypatch.setattr(rd_router.limits, "of_request", lambda key: 0.000001 if key == "limitRunFileMb" else None)
+    stored_run._BUNDLE_CACHE.clear()
+    monkeypatch.setattr(limits, "of_request", lambda key: 0.000001 if key == "limitRunFileMb" else None)
     resp = client.get(f"/api/runs/{name}/analysis/load-analysis")
     assert resp.status_code == 413 and "limitRunFileMb" in resp.json()["detail"]
     assert _get(client, name, "duration-curve", source="load")["total"] == 8  # sheet readers are not limited

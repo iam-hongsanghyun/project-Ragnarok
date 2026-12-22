@@ -412,7 +412,7 @@ def _client():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from backend.app.routers import demand_db
+    from backend.app.model.importers import routes_demand_db as demand_db
 
     app = FastAPI()
     app.include_router(demand_db.router)

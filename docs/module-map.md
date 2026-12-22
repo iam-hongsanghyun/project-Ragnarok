@@ -213,32 +213,32 @@ Each file becomes `routes.py` in its feature folder. Four files hold several fea
 | `ev_fleet.py` | `modules/ev_fleet/` |
 | `events.py` | `core/events/` |
 | `examples.py` | `model/project_file/routes_examples.py` |
-| `forge_build.py` | **split**: snap, adjust, conversions to `model/forge/`; `/api/session/merge-fragment` to `model/workbook/`; fill discount rate and clean placeholder bounds to `model/model_check/` (they fix what the check reports) |
+| `forge_build.py` | **Done.** **split**: snap, adjust, conversions to `model/forge/`; `/api/session/merge-fragment` to `model/workbook/`; fill discount rate and clean placeholder bounds to `model/model_check/` (they fix what the check reports) |
 | `forge_query.py` | `model/forge/routes_query.py` |
 | `fuel_costs.py` | `modules/fuel_costs/` |
 | `importers.py` | `model/importers/` |
 | `journal.py` | `core/journal/` |
 | `master.py` | `model/master/` |
-| `operations_modules.py` | **split**: demand response to `modules/demand_response/`; time units, weightings, sample, non-cyclic, relax maintenance to `model/temporal/` |
-| `optimise.py` | **split**: options and LP export to `run/options/`; consistency and network analysis to `model/model_check/`; statistics query to `studies/results/`; temporal, slice, merge to `model/forge/` |
+| `operations_modules.py` | **Done.** **split**: demand response to `modules/demand_response/`; time units, weightings, sample, non-cyclic, relax maintenance to `model/temporal/` |
+| `optimise.py` | **Done.** **split**: options and LP export to `run/options/`; consistency and network analysis to `model/model_check/`; statistics query to `studies/results/`; temporal, slice, merge to `model/forge/` |
 | `p2x.py` | `model/p2x/` |
 | `physical_risk.py` | `risk/physical_risk/` |
 | `piecewise.py` | `model/piecewise/` |
 | `plants.py` | `model/plants/` |
 | `plugins.py` | `core/extensions/routes_plugins.py` |
-| `policy_modules.py` | **split**: carbon price to `modules/carbon_pricing/`; annual budgets to `modules/annual_budgets/` |
+| `policy_modules.py` | **Done.** **split**: carbon price to `modules/carbon_pricing/`; annual budgets to `modules/annual_budgets/` |
 | `procurement.py` | `studies/procurement/` |
 | `project_file.py` | `model/project_file/` |
 | `pypsa_earth.py` | `model/importers/routes_pypsa_earth.py` |
-| `pypsa_io.py` | `model/pypsa_io/`; `/api/transform/seasonal-rating` to `model/forge/` |
+| `pypsa_io.py` | **Done.** `model/pypsa_io/`; `/api/transform/seasonal-rating` to `model/forge/` |
 | `reports.py` | `studies/reporting/` |
-| `results_derived.py` | `studies/results/`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
-| `scenarios.py` | `run/scenarios/`; `/api/run-options` to `run/options/` |
-| `screening.py` | `risk/screening/` |
-| `session.py` | `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |
+| `results_derived.py` | **Done.** `studies/results/`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
+| `scenarios.py` | **Done.** `run/scenarios/`; `/api/run-options` to `run/options/` |
+| `screening.py` | **Done.** `risk/screening/` |
+| `session.py` | **Done.** `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |
 | `siting.py` | `risk/siting/` |
 | `tab_modules.py` | `core/extensions/routes_tab_modules.py` |
-| `transforms.py` | `model/forge/`; renewable profiles and hydro inflow to `model/importers/` (their code is in `importers/databases/openmeteo_renewable`) |
+| `transforms.py` | **Done.** `model/forge/`; renewable profiles and hydro inflow to `model/importers/` (their code is in `importers/databases/openmeteo_renewable`) |
 
 ### 2.3 `backend/pypsa`
 
@@ -476,16 +476,16 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 
 | Target | Routes and code in `main.py` today |
 |---|---|
-| `core/server` | `/api/health`, `/api/status`, `/api/identity`, `/api/log` (get, delete) |
+| `core/server` | **Done**, with `client_dist.py` (where the built web client is). `/api/health`, `/api/status`, `/api/identity`, `/api/log` (get, delete) |
 | nowhere: delete | `GET /api/backends`. This one never runs, see section 4 |
-| `model/model_check` | `/api/validate`, `/api/model-check` |
+| `model/model_check` | **Done.** `/api/validate`, `/api/model-check` |
 | `run/queue` | `/api/queue` (get, post), `/api/queue/concurrency`, `/api/queue/{item_id}` (delete) and its `cancel`, `rerun`, `import` |
-| `run/queue` (code) | `queue.py`: queue items, files on disk, pump, orphan watch. `worker.py`: `_solve_worker`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
-| `run/store` | `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |
-| `studies/results` | `/api/runs/{name}/analytics`, `/api/runs/{name}/derived/{metric}` |
-| `model/project_file` | `/api/export/project`, `/api/export/workbook`, `/api/import/project`, `/api/import/project/load` |
-| `model/pypsa_io` | `/api/export/netcdf`, `/api/export/hdf5`, `/api/import/netcdf`, `/api/import/hdf5`, and `_model_payload_to_network` |
-| stays in `main.py` | the `app` object, middleware, start and stop, the list of routes, the web client mount (must be last), `log_to_terminal`, the poll-log filter, and `_network_to_model_json` (`docs/plugin.md` names it) |
+| `run/queue` (code) | **Done.** `files.py`: what is on disk (names, payload, outcome), shared by the queue and the worker. `queue.py`: queue items, pump, orphan watch. `worker.py`: `_solve_worker`, `log_to_terminal`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
+| `run/store` | **Done**, with `export_jobs.py`, `import_results.py` (an imported result becomes a run) and `media_types.py`. `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |
+| `studies/results` | **Done.** `/api/runs/{name}/analytics`, `/api/runs/{name}/derived/{metric}` |
+| `model/project_file` | **Done**, `routes_workbook.py`. `/api/export/project`, `/api/export/workbook`, `/api/import/project`, `/api/import/project/load` |
+| `model/pypsa_io` | **Done**, with `network_files.py` (the conversion). `/api/export/netcdf`, `/api/export/hdf5`, `/api/import/netcdf`, `/api/import/hdf5`, and `_model_payload_to_network` |
+| stays in `main.py` | the `app` object, middleware, start and stop, the list of routes, the web client mount (must be last), the poll-log filter, and `_network_to_model_json` (`docs/plugin.md` names it) |
 
 `_store_bundle_as_run`, `_bundle_has_results` and `_content_hash` serve both project import and result import. Put them in `run/store`; the project import then calls them.
 
@@ -575,7 +575,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 4 | Imports by text | `backend.app.main:app` in `run.ps1`, `run.command`, `serve.ps1`, `serve.command`, `.claude/launch.json`, `backends_registry.py:40` and `:322`, `mcp/autostart.py:229` and `:376`. `backend.app.chain.one_period` in `chain/runner.py:329`. `backend.app.pypsa_schema_builder` in `frontend/.../scripts/generate-support-matrix.mjs:114` | `main.py` stays. `one_period` is changed (2.8). The schema builder is now `backend.pypsa.pypsa_schema_builder` (2.10); the `.mjs` script is changed with the screen files |
 | 5 | Core rule reads a fixed position in the path | `test_module_hooks.py`: `m.split(".")[2]` would give the group, not the module | Step 0.2, done: `_feature_of` gives `group/feature` for a grouped module, so step 2.4 writes the allowlist rows as `modules/carbon_pricing` and so on |
 | 6 | Data files beside the code | `ev_fleet/defaults.json`, `plants/technologies.json`, `p2x/technologies.json`, `physical_risk/libraries/`, `importers/databases/osm/line_types.json`, `importers/databases/wri_gppd/carrier_map.json`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
-| 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | Goes away when the queue leaves `main.py` (step 3.2) |
+| 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | `chain` and `one_period` no longer import `main` (step 3.2) and `pypsa_io` (3.3) |
 | 8 | Code outside the app uses these paths | `example_plugins/ragnarok-region-analyzer` imports `backend.app.run_store`. `docs/plugin.md` names `backend.pypsa.network`, `backend.pypsa.network.serialize` and `main._network_to_model_json`. Plugins a user installed may do the same. | Keep those paths working |
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |
 | 10 | Installed tab modules | `tab_modules.py:46` finds them by counting folders. On the screen, `registry.ts` and `registry.test.ts` pin the tabs | Risk 2, and keep tab ids |
@@ -635,8 +635,8 @@ Steps with several features are done one feature per commit.
 
 | Step | Move | Note |
 |---|---|---|
-| 3.1 | Router files that hold one feature become `routes.py`, one group per commit | Order of the list in `main.py` stays |
-| 3.2 | Queue, worker and submit code out of `main.py` | The hardest step: 77 test files. Alone |
+| 3.1 | Router files that hold one feature become `routes.py`, one feature per commit | Done; `screening.py` follows with 3.4. Order of the list in `main.py` stays |
+| 3.2 | Queue, worker and submit code out of `main.py` | Done |
 | 3.3 | The other routes out of `main.py` | One feature per commit |
 | 3.4 | Split the mixed routers | One router per commit |
 | 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | Done |

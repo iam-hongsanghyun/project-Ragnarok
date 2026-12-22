@@ -3,7 +3,7 @@
 Built fresh for each ``POST /api/import/run`` from the request's BYOK secrets
 merged over the server's own keys (``RAGNAROK_SECRET_*`` env vars from the
 gitignored ``backend/.env`` — resolved once in the router, see
-``routers/importers._server_secrets``), handed by argument into
+``model/importers/routes._server_secrets``), handed by argument into
 ``database.fetch(region, filters, ctx)``, and dropped when the response is
 written. No DATASET module reads ``os.environ`` for a credential and nothing
 caches a key, so two concurrent users with different keys never cross.

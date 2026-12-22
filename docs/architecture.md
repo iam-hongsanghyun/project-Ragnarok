@@ -396,7 +396,7 @@ re-render loops.
 2. `handleRunModel` deep-clones the model and ISO-normalises timestamps via
    `prepareModelForBackend`, then posts `{ model, scenario, options }` to
    `POST /api/validate`.
-3. `backend/app/main.py`'s `validate_case` handler calls `validate_model(payload)` from
+3. `validate_case` in `backend/app/model/model_check/routes.py` calls `validate_model(payload)` from
    `backend/pypsa/network/validators.py`.
 4. `validate_model` performs schema-driven checks without building a `pypsa.Network`:
    unknown sheets, duplicate names, required fields, bus references, numeric sanity,
@@ -424,7 +424,7 @@ re-render loops.
 
 #### Starting the job (`POST /api/queue`)
 
-1. `enqueue_run` in `backend/app/main.py` receives `RunPayload`. It validates the backend
+1. `enqueue_run` in `backend/app/run/queue/routes.py` receives `RunPayload`. It validates the backend
    name (`get_backend`, unknown names return 400).
 2. `_resolve_payload_model` copies the session model into the payload, so later session
    edits cannot change a queued run. `_refuse_invalid_model` rejects a model that fails
@@ -662,7 +662,7 @@ Both formats require a backend round-trip because the browser has no native pars
 **Imported results are stored runs**
 
 Every result-bearing import (`POST /api/import/project/load`, `/api/import/result`,
-`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`main.py`): the
+`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`run/store/import_results.py`): the
 bundle's analytics are kept verbatim when it carries them, else derived from its outputs
 (`derive_results_from_outputs`, then `derive_imported_result`, then the raw outputs), and
 the run goes through `run_store.store_run`. Why a stored run and not a stateless "derive
@@ -917,7 +917,7 @@ block, showing the exact `plugins.env` entry the user needs to add.
 A backend plugin is a `.zip` of Python (`manifest.json` + `plugin.py`, plus any
 vendored modules) installed by upload into `backend/data/plugins/` (gitignored)
 and run **inside the backend process** via `/api/plugins/*`
-(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/routers/plugins.py` is
+(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/core/extensions/routes_plugins.py` is
 the router). It may import the bundled PyPSA source directly. Its
 `transform`/`contribute` hooks write into the server-side session, so the model
 never enters the browser — the right kind for heavy builds and the thin-client
@@ -989,7 +989,7 @@ aggregated by `src/modules/registry.ts`:
 | Training | `Training` |
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
-(`backend/app/model/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
+(`backend/app/model/p2x/chains.py`, served by `model/p2x/routes.py`) emits an ordinary workbook fragment
 (buses, carriers, Links, `Process`es for the synthesis, ASU and CO2-capture steps, Stores, Loads and a `RAGNAROK_P2X` registry row) that goes through
 the same fragment merge as the Build conversions, so the core solve, run store and every analytics view
 see plain PyPSA components. RFNBO matching is one more `extra_functionality` fragment in the solve
@@ -997,7 +997,7 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/app/model/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
 **Where Build plants sit.** The plant-type picker in Build -> Generators (`features/build/PlantPicker.tsx`, `PlantList.tsx`) is
-presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
+presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
 applies identically, so MCP (`backend/mcp/tools/model/plants.py`) and the UI share the code. The P2X chain in the picker is built by `model/p2x/chains.py`. The gas + H2

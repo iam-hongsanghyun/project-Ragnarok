@@ -101,7 +101,7 @@ def test_limits_save_open_and_clear(client: TestClient) -> None:
 
 
 def _solve(options: dict[str, Any]) -> dict[str, Any]:
-    from backend.app.main import _resolve_payload_model
+    from backend.app.run.queue.submit import _resolve_payload_model
 
     run = _resolve_payload_model(RunPayload(sessionId=SID, scenario={"discountRate": 0.07}, options=options))
     return run_pypsa(run.model, run.scenario, run.options)
@@ -200,7 +200,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
 
 
 def test_siting_scan(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.routers import siting as siting_router
+    from backend.app.risk.siting import routes as siting_router
 
     async def weather(*_: Any, **__: Any) -> dict[str, Any]:
         return {"time": ["2023-01-01T00:00"], "ghi": [800.0], "wind_ms": [5.0]}
@@ -217,10 +217,10 @@ def test_siting_scan(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.routers import results_derived as router
+    from backend.app.studies.results import derived as rd, stored_run
 
-    monkeypatch.setattr(router, "_analytics", lambda name: {"result": {}})
-    monkeypatch.setattr(router.rd, "run_comparison_entry", lambda name, analytics, topics: {"name": name})
+    monkeypatch.setattr(stored_run, "_analytics", lambda name: {"result": {}})
+    monkeypatch.setattr(rd, "run_comparison_entry", lambda name, analytics, topics: {"name": name})
     q = {"runs": ",".join(f"r{i}" for i in range(7))}
     assert client.get("/api/results/compare", params=q).json()["total"] == 7
     _set(client, limitCompareRuns=3)
@@ -366,7 +366,7 @@ def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
 def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.risk.physical_risk import worker
     from backend.app.risk.physical_risk.entities import Portfolio, Scenario
-    from backend.app.routers import physical_risk as router
+    from backend.app.risk.physical_risk import routes as router
 
     seen: dict[str, Any] = {}
     real = router.store.submit_run

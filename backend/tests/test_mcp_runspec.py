@@ -16,6 +16,7 @@ import httpx
 import pytest
 
 from backend.app import main
+from backend.app.run.queue import queue as run_queue
 from backend.app.core.session import model_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
@@ -59,7 +60,7 @@ def wired(monkeypatch: pytest.MonkeyPatch):
         return item, len(queued)
 
     monkeypatch.setattr(model_store, "load_full_model", lambda sid: MODEL)
-    monkeypatch.setattr(main, "_enqueue_payload", fake_enqueue)
+    monkeypatch.setattr(run_queue, "_enqueue_payload", fake_enqueue)
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
     client = RagnarokClient(
         Config(api_base="http://test", session_id="s", timeout=30),

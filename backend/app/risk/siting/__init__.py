@@ -11,7 +11,7 @@ a bounding box, nearest-bus assignment via haversine distance, and conversion
 of fetched per-site weather into a :class:`~backend.app.model.importers.protocol.
 WorkbookFragment` of extendable candidate assets. Weather fetching reuses the
 Open-Meteo importer's cached ``fetch_point`` (keyless, any coordinate); the
-HTTP surface is ``POST /api/siting/scan`` (see ``app/routers/siting.py``).
+HTTP surface is ``POST /api/siting/scan`` (see ``app/risk/siting/routes.py``).
 
 Before that scan, the separate Screening module (:mod:`backend.app.risk.screening`)
 offers a statistical pre-screen of sites and regions on uploaded historical

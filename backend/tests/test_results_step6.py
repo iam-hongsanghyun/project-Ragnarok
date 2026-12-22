@@ -162,11 +162,11 @@ def sampled_run() -> dict[str, Any]:
 @pytest.fixture()
 def stored_sampled(client, tmp_path, monkeypatch, sampled_run) -> str:
     from backend.app.run.store import run_store
-    from backend.app.routers import results_derived as router
+    from backend.app.studies.results import stored_run
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
-    router._BUNDLE_CACHE.clear()
-    router._STATS_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
+    stored_run._STATS_CACHE.clear()
     meta = run_store.store_run(sampled_run["model"], sampled_run["scenario"], sampled_run["options"], sampled_run["result"])
     assert meta is not None
     return str(meta["name"])
