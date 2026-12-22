@@ -91,7 +91,7 @@ function AppInner() {
   const {
     maxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints, setConstraints,
     carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig, setRollingConfig,
-    samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig, setSclopfConfig, reserveConfig,
+    samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig, setSclopfConfig, dayAheadConfig, setDayAheadConfig, reserveConfig,
     setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig, rampConfig, setRampConfig,
     elccConfig, setElccConfig, convergenceConfig, setConvergenceConfig, lmpDecompositionConfig, setLmpDecompositionConfig, powerFlowConfig,
     setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig, merchantConfig,
@@ -246,6 +246,8 @@ function AppInner() {
               onStochasticConfigChange={setStochasticConfig}
               sclopfConfig={sclopfConfig}
               onSclopfConfigChange={setSclopfConfig}
+              dayAheadConfig={dayAheadConfig}
+              onDayAheadConfigChange={setDayAheadConfig}
               reserveConfig={reserveConfig}
               onReserveConfigChange={setReserveConfig}
               outageMcConfig={outageMcConfig}

@@ -481,6 +481,12 @@ starts with the storage levels ST has, with what is left of every limit, and wit
 
 Equations: [ALGORITHM.md](./ALGORITHM.md#plans-made-again-during-a-rolling-run). Measured effect: step G5 in [STATUS.md](./STATUS.md).
 
+### 1.12 Day-ahead and real time in ST
+
+With `dayAheadConfig` on, every ST window is solved with the forecast first and then operated with the actual values
+([ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time)). Both stages follow the plans of MT. LT, PASA and MT, also an MT made again during ST, are solved without it. With
+outage samples, `outages` = `surprise` hides an outage from the day-ahead stage until it has begun.
+
 ---
 
 ## 2. Feedback and stopping

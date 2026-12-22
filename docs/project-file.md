@@ -74,7 +74,7 @@ is a PyPSA attribute in PyPSA's units (MW, MWh, currency/MWh, t/MWh).
 | `<list>` (`buses`, `carriers`, `generators`, `loads`, `lines`, `links`, `transformers`, `stores`, `storage_units`, …) | static | One row per component: `{"name": "gas", "bus": "zone", "p_nom": 100, …}` |
 | `<list>-<attr>` (`generators-p_max_pu`, `loads-p_set`, …) | series | One row per snapshot: `{"snapshot": …, "<component name>": value, …}` |
 | `<list>-<attr>-pw` | static | Piecewise curve breakpoints ([backend.md](./backend.md) §5.7) |
-| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap` | series | One row per snapshot |
+| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | series | One row per snapshot |
 | any other `RAGNAROK_*` | static | Module or app configuration (below) |
 
 A column that only some rows carry is still a column. A missing attribute takes
@@ -91,6 +91,7 @@ PyPSA's default.
 | `RAGNAROK_Composites`, `RAGNAROK_CompositeTemplates` | Composite assets |
 | `RAGNAROK_FuelPrices`, `RAGNAROK_FuelPriceScenarios`, `RAGNAROK_VariableOM` | Fuel prices and VOM → marginal cost at run time |
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
+| `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | Day-ahead forecast: MW per load, share of capacity per generator. Used by `dayAheadConfig` |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
 | `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | The market the mago engine runs: its rules (`rule`, `values`, `source`) and its prices and tolerances (`name`, `value`, `unit`, `source`) |
@@ -247,7 +248,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `transmissionLosses`, `linearizedUnitCommitment`, `committableBigM`, `cycleBasisMethod`, `computeInfeasibilities`, `twoStage` | true/false; MW; bfs-refined/paton | Settings → Solver → Advanced |
 | `adequacyReadout` | true/false, starts true | Settings → Solver → Advanced: the LOLE / EENS readout of every run |
 | `riskPreference`, `iterativeExpansion`, `cofiringConfig`, `piecewiseOptions` | JSON | CVaR, iterative expansion, co-firing limits, piecewise formulation; `{}` / `[]` = off |
-| `pathwayConfig`, `stochasticConfig`, `reserveConfig`, `essConfig`, `securityConstrainedConfig` | JSON | The run modes pathway, stochastic, reserve (with the list `products` of further reserve products, when there are any), storage business case and N-1. The stated fields are written over the stored ones, `{}` = off. Checked against the model when written through `PUT /api/session/run-settings`, as a run checks them (also `rolling`). What the screen saves and a project that is opened are never refused or changed: `GET /api/session/run-settings/problems` states what a run would refuse and why; the screen shows it beside the setting and once at the top, `get_world_state` as `settingProblems`, `check_model` as a finding. An exported workbook does not write these rows: the blocks travel in `RAGNAROK_AppState` |
+| `pathwayConfig`, `stochasticConfig`, `reserveConfig`, `dayAheadConfig`, `essConfig`, `securityConstrainedConfig` | JSON | The run modes pathway, stochastic, reserve (with the list `products` of further reserve products, when there are any), day-ahead with real time, storage business case and N-1. The stated fields are written over the stored ones, `{}` = off. Checked against the model when written through `PUT /api/session/run-settings`, as a run checks them (also `rolling`). What the screen saves and a project that is opened are never refused or changed: `GET /api/session/run-settings/problems` states what a run would refuse and why; the screen shows it beside the setting and once at the top, `get_world_state` as `settingProblems`, `check_model` as a finding. An exported workbook does not write these rows: the blocks travel in `RAGNAROK_AppState` |
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
 | `limitSitingCandidates`, `limitEssSteps`, `limitBidSteps`, `limitFinanceYears`, `limitCompareRuns`, `limitDemandYears`, `limitDatasetSites`, `limitMatrixSites`, `limitStructureSites`, `limitLagHours`, `limitMatrixBranches`, `limitMgaCarriers`, `limitResultRows`, `limitStatisticsTimes`, `limitChartSeries`, `limitUploadMb`, `limitRunFileMb`, `limitJournalEntries`, `limitJournalMb`, `limitUndoSteps` | whole number | Settings → Limits; blank = no limit, 0 clears one |

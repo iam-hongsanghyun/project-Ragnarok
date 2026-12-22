@@ -29,6 +29,7 @@ const GROUP_LABELS: Record<string, string> = {
   pathwayConfig: 'Pathway', rollingConfig: 'Rolling', samplingConfig: 'Sampling',
   stochasticConfig: 'Stochastic', securityConstrainedConfig: 'Security',
   reserveConfig: 'Reserve',
+  dayAheadConfig: 'Day-ahead and real time',
   outageMcConfig: 'Outage risk',
   correlatedSamplingConfig: 'Correlated risk',
   rampConfig: 'Ramp',

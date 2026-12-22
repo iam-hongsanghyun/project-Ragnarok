@@ -105,7 +105,7 @@ R3에서 남은 문제. G4(예비력 여러 상품)가 이 위에 만들어지�
 | 4 | G4 | 예비력 여러 상품 (올림·내림) (완료: `reserveConfig.products`. Reserve 화면의 More products와 MCP `set_run_settings`로 입력. 응답 시간, 풍력·태양광 예측 오차 항도 있음. 식은 [ALGORITHM.md](ALGORITHM.md#several-reserve-products)) | 중간 |
 | 5 | G5 | 실행 중 MT 계획 갱신 (완료: 체인 설정 `mtUpdate` = `off`(시작값)·`every`·`deviation`·`both`. Chain 탭과 MCP `set_chain_settings`로 입력, 갱신 시각과 이유는 `chainUpdates`. 모델 S 측정값은 6절. 식은 [ALGORITHM.md](ALGORITHM.md#plans-made-again-during-a-rolling-run)) | 중간 |
 | 6 | G10 | 경매 클리어링 엔진 (블록 호가, 구역, 정산) | 중간~큼 |
-| 7 | G6 | 하루 전 / 실시간 실행 | 큼 |
+| 7 | G6 | 하루 전 / 실시간 실행 (완료: `dayAheadConfig`. Settings의 Day-ahead and real time과 MCP `set_run_settings`로 입력, 결과는 `dayAhead`와 카드. 롤링 창 하나가 하루 전 결정 하나. 하루 전 단계는 비용 최소화이고, 호가는 G10 뒤. 식과 비교 조건은 [ALGORITHM.md](ALGORITHM.md#day-ahead-and-real-time)) | 큼 |
 | 8 | G7 | PASA의 송전 제약 | 중간~큼 |
 | 9 | G8 | 물 가치 (1단계 시나리오 평균, 2단계 SDDP) | 중간, 큼 |
 | 필요할 때 | G9 | 복합화력 운전 구성 전환 | 중간 |

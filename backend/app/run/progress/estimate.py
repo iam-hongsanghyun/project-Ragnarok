@@ -93,6 +93,8 @@ def _mode_detail(key: str, value: dict[str, Any]) -> str:
         if value.get("horizonHours") not in (None, ""):
             return f"({value['horizonHours']}h/{value.get('overlapHours') or 0}h)"
         return f"({value.get('horizonSnapshots')}/{value.get('overlapSnapshots')})"
+    if key == "dayAheadConfig":  # the number of real-time solves, and the size of each
+        return f"({value.get('intervalHours') or 'row'}/{'end' if value.get('lookaheadHours') in (None, '') else value['lookaheadHours']}/{value.get('pricing', True)})"
     if key == "pathwayConfig" and isinstance(value.get("periods"), list):
         return f"({len(value['periods'])})"
     return ""

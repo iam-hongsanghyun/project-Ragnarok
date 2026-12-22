@@ -191,6 +191,34 @@ export interface SecurityConstrainedConfig {
 
 /** Operating-reserve co-optimization — units keep headroom so the system can
  *  cover a contingency; surfaces a reserve price alongside the energy price. */
+/** Day-ahead and real-time run: each rolling window is planned on a forecast, then operated with the actual values. */
+export interface DayAheadConfig {
+  enabled: boolean;
+  /** Length of one real-time interval (h); null = one snapshot. */
+  intervalHours: number | null;
+  /** How far real time looks past its interval (h); null = to the end of the day-ahead window. */
+  lookaheadHours: number | null;
+  /** Hours after the interval whose actual values real time knows. */
+  knownHours: number;
+  /** Standard deviation of the forecast error, % of the actual value. */
+  loadErrorPct: number;
+  windErrorPct: number;
+  solarErrorPct: number;
+  /** Correlation of an error with that of the hour before, 0 to 1. */
+  errorPersistence: number;
+  /** Correlation between assets of one kind, 0 to 1. */
+  errorCorrelation: number;
+  seed: number;
+  /** A committable unit with at least this minimum up time (h) keeps its day-ahead state. */
+  slowMinUpHours: number;
+  /** Share of the reserve requirement still held in the interval that is settled, %. */
+  reserveHeldPct: number;
+  /** Price band of the storage level a shorter look-ahead follows, %. */
+  storageBandPct: number;
+  outages: 'known' | 'surprise';
+  pricing: boolean;
+}
+
 export interface ReserveConfig {
   enabled: boolean;
   /** 'both' = fraction + largest unit; 'fixed' = requirementMw alone. */
@@ -1232,6 +1260,38 @@ export interface ReserveGeneratorEntry {
 }
 
 /** Backend result block for operating-reserve co-optimization. */
+/** What two solves of the same rows, day-ahead and real time, cost and paid (backend/app/run/day_ahead/results.py). */
+export interface DayAheadResult {
+  rows: number;
+  realTimeSolves: number;
+  /** False: the on/off problems were not solved again for their prices, so no settlement. */
+  priced: boolean;
+  stopped: string | null;
+  slowUnits: { component: string; name: string }[];
+  fastUnits: { component: string; name: string }[];
+  /** Times real time had to give up the day-ahead state of a unit. */
+  released: { time: string; component: string; name: string }[];
+  cost: {
+    dayAhead: number; realTime: number; difference: number;
+    operatingDayAhead: number; operatingRealTime: number;
+    sheddingDayAhead: number; sheddingRealTime: number;
+    reserveDayAhead: number; reserveRealTime: number;
+  };
+  shedMwh: { dayAhead: number; realTime: number };
+  forecast: Record<'load' | 'renewable', { forecastMwh: number; actualMwh: number; biasMw: number; meanAbsoluteErrorMw: number; largestErrorMw: number }>;
+  reserve: { name: string; requirementMw: number; shortMwh: number; averagePrice: number | null }[];
+  reserveHeldPct: number;
+  assets: {
+    component: string; name: string; carrier: string; shedding: boolean;
+    dayAheadMwh: number; realTimeMwh: number; upMwh: number; downMwh: number;
+    dayAheadRevenue: number | null; realTimeRevenue: number | null; reserveRevenue: number; revenue: number | null;
+  }[];
+  series: {
+    snapshot: string; loadForecast: number; load: number; renewableForecast: number; renewable: number;
+    priceDayAhead: number | null; priceRealTime: number | null;
+  }[];
+}
+
 export interface ReserveResult {
   enabled: boolean;
   requirementType: string;
@@ -1473,6 +1533,7 @@ export interface ScenarioPreset {
   stochasticConfig: StochasticConfig;
   securityConstrainedConfig: SecurityConstrainedConfig;
   reserveConfig: ReserveConfig;
+  dayAheadConfig: DayAheadConfig;
   outageMcConfig: OutageMcConfig;
   correlatedSamplingConfig: CorrelatedSamplingConfig;
   elccConfig: ElccConfig;
@@ -2099,6 +2160,8 @@ export interface RunResults {
   contingency?: ContingencyResult;
   /** Present only when the run co-optimized operating reserve. */
   reserve?: ReserveResult;
+  /** Present only when the run solved each window day-ahead and in real time. */
+  dayAhead?: DayAheadResult;
   /** Present only when the run was a thermal forced-outage Monte-Carlo reliability study. */
   outageMc?: OutageMcResult;
   /** Present only when the run was a correlated multi-driver Monte-Carlo reliability study. */

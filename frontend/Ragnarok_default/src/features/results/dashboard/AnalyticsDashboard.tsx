@@ -63,6 +63,7 @@ import { MarketParticipantsCard } from 'features/studies/market_studies/cards/Ma
 import { AuctionBookCard } from 'features/studies/market_studies/cards/AuctionBookCard';
 import { StrategicBiddingCard } from 'features/studies/market_studies/cards/StrategicBiddingCard';
 import { ContingencyCard } from 'features/results/cards/ContingencyCard';
+import { DayAheadCard } from 'features/run/day_ahead/cards/DayAheadCard';
 import { ReserveCard } from 'features/modules/reserves/cards/ReserveCard';
 import { OutageMcCard } from 'features/studies/adequacy/cards/OutageMcCard';
 import { CorrelatedSamplingCard } from 'features/studies/adequacy/cards/CorrelatedSamplingCard';
@@ -611,6 +612,10 @@ export function AnalyticsDashboard({
           return results.contingency
             ? <ContingencyCard data={results.contingency} />
             : <p className="dashboard-cell-missing">This run was not an N-1 contingency analysis.</p>;
+        case 'day-ahead':
+          return results.dayAhead
+            ? <DayAheadCard data={results.dayAhead} currencySymbol={currencySymbol} />
+            : <p className="dashboard-cell-missing">This run had no separate day-ahead and real-time stages.</p>;
         case 'reserve':
           return results.reserve?.enabled
             ? <ReserveCard data={results.reserve} currencySymbol={currencySymbol} />
@@ -735,6 +740,7 @@ export function AnalyticsDashboard({
       case 'auction-book': return 'Auction book (bid stack & clearing)';
       case 'strategic-bidding': return 'Strategic bidding (market power best response)';
       case 'contingency': return 'N-1 contingency (security)';
+      case 'day-ahead': return 'Day-ahead and real time';
       case 'reserve': return 'Operating reserve (price & headroom)';
       case 'outage-mc': return 'Outage Monte Carlo (LOLE / EUE distribution)';
       case 'correlated-sampling': return 'Correlated sampling (weather-driven stress)';

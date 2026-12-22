@@ -110,7 +110,7 @@ def optimise_options() -> dict[str, Any]:
 
 
 #: Run modes that solve several problems one after another, or none.
-_NOT_ONE_PROBLEM = ("rollingConfig", "powerFlowConfig", "contingencyConfig", "marketSimConfig", "twoStage", "iterativeExpansion")
+_NOT_ONE_PROBLEM = ("rollingConfig", "dayAheadConfig", "powerFlowConfig", "contingencyConfig", "marketSimConfig", "twoStage", "iterativeExpansion")
 
 
 class ExportLpRequest(_SessionBody):

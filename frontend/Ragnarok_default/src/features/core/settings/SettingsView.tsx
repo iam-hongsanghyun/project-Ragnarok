@@ -33,6 +33,7 @@ import {
   OutageMcConfig,
   Primitive,
   RampConfig,
+  DayAheadConfig,
   ReserveConfig,
   RollingHorizonConfig,
   SamplingConfig,
@@ -53,6 +54,7 @@ import { workbookResolution } from 'features/run/options/logic/resolution';
 import { CarbonSection } from 'features/modules/carbon_pricing/sections/Carbon';
 import { AnnualBudgetsSection } from 'features/modules/annual_budgets/sections/AnnualBudgets';
 import { PlanningSection } from 'features/run/options/sections/Planning';
+import { DayAheadSection } from 'features/run/day_ahead/sections/DayAhead';
 import { RollingSection } from 'features/run/options/sections/Rolling';
 import { StochasticSection } from 'features/modules/stochastic/sections/Stochastic';
 import { SclopfSection } from 'features/run/options/sections/Sclopf';
@@ -98,6 +100,7 @@ type SectionId =
   | 'annualBudgets'
   | 'planning'
   | 'rolling'
+  | 'dayAhead'
   | 'demandResponse'
   | 'evFleets'
   | 'stochastic'
@@ -156,6 +159,7 @@ const SECTIONS: Section[] = [
   { id: 'window',     label: 'Simulation window',   group: 'Setup' },
   { id: 'planning',   label: 'Multi-year planning', group: 'Setup' },
   { id: 'rolling',    label: 'Rolling horizon',     group: 'Setup' },
+  { id: 'dayAhead',   label: 'Day-ahead and real time', group: 'Setup' },
   { id: 'demandResponse', label: 'Demand response',  group: 'Setup' },
   { id: 'evFleets',   label: 'EV fleets',           group: 'Setup' },
   // Policy — economic / regulatory assumptions imposed on the model
@@ -239,6 +243,8 @@ export interface SettingsViewProps {
   onStochasticConfigChange: (config: StochasticConfig) => void;
   sclopfConfig: SecurityConstrainedConfig;
   onSclopfConfigChange: (config: SecurityConstrainedConfig) => void;
+  dayAheadConfig: DayAheadConfig;
+  onDayAheadConfigChange: (config: DayAheadConfig) => void;
   reserveConfig: ReserveConfig;
   onReserveConfigChange: (config: ReserveConfig) => void;
   outageMcConfig: OutageMcConfig;
@@ -433,6 +439,7 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'annualBudgets'  && <AnnualBudgetsSection />}
         {section === 'planning'       && <PlanningSection {...props} />}
         {section === 'rolling'        && <RollingSection {...props} />}
+        {section === 'dayAhead'       && <DayAheadSection {...props} />}
         {section === 'stochastic'     && <StochasticSection {...props} />}
         {section === 'sclopf'         && <SclopfSection {...props} />}
         {section === 'riskTwoStage'   && <RiskTwoStageSection {...props} />}

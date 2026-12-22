@@ -17,7 +17,7 @@ from fastapi import HTTPException
 from backend.app.run.scenarios import presets
 
 #: Settings that are a whole run-mode block, named as in a run's options.
-MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "essConfig", "securityConstrainedConfig")
+MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "essConfig", "securityConstrainedConfig")
 
 
 def default(key: str) -> dict[str, Any]:

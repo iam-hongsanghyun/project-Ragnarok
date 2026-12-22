@@ -1,4 +1,5 @@
 import {
+  DayAheadConfig,
   CarbonPriceScheduleEntry,
   ContingencyConfig,
   AssetSwapConfig,
@@ -86,6 +87,27 @@ export function defaultSclopfConfig(): SecurityConstrainedConfig {
 
 export function defaultReserveConfig(): ReserveConfig {
   return { enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 };
+}
+
+/** Mirrors backend/pypsa/day_ahead_config.py DEFAULTS. */
+export function defaultDayAheadConfig(): DayAheadConfig {
+  return {
+    enabled: false,
+    intervalHours: null,
+    lookaheadHours: null,
+    loadErrorPct: 0,
+    windErrorPct: 0,
+    solarErrorPct: 0,
+    errorPersistence: 0.9,
+    errorCorrelation: 0.5,
+    seed: 1,
+    knownHours: 0,
+    slowMinUpHours: 4,
+    reserveHeldPct: 0,
+    storageBandPct: 25,
+    outages: 'known',
+    pricing: true,
+  };
 }
 
 export function defaultOutageMcConfig(): OutageMcConfig {
@@ -322,6 +344,7 @@ export function buildScenarioPreset(input: {
   // were captured default to disabled.
   stochasticConfig?: StochasticConfig;
   securityConstrainedConfig?: SecurityConstrainedConfig;
+  dayAheadConfig?: DayAheadConfig;
   reserveConfig?: ReserveConfig;
   outageMcConfig?: OutageMcConfig;
   correlatedSamplingConfig?: CorrelatedSamplingConfig;
@@ -363,6 +386,7 @@ export function buildScenarioPreset(input: {
     stochasticConfig: cloneStochasticConfig(input.stochasticConfig ?? defaultStochasticConfig()),
     securityConstrainedConfig: cloneSclopfConfig(input.securityConstrainedConfig ?? defaultSclopfConfig()),
     reserveConfig: cloneReserveConfig(input.reserveConfig ?? defaultReserveConfig()),
+    dayAheadConfig: { ...defaultDayAheadConfig(), ...input.dayAheadConfig },
     outageMcConfig: cloneOutageMcConfig(input.outageMcConfig ?? defaultOutageMcConfig()),
     correlatedSamplingConfig: cloneCorrelatedSamplingConfig(input.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig()),
     rampConfig: cloneRampConfig(input.rampConfig ?? defaultRampConfig()),
@@ -420,6 +444,7 @@ function normalizeScenarioCatalog(catalog: ScenarioCatalog): ScenarioCatalog {
       stochasticConfig: cloneStochasticConfig(scenario.stochasticConfig ?? defaultStochasticConfig()),
       securityConstrainedConfig: cloneSclopfConfig(scenario.securityConstrainedConfig ?? defaultSclopfConfig()),
       reserveConfig: cloneReserveConfig(scenario.reserveConfig ?? defaultReserveConfig()),
+      dayAheadConfig: { ...defaultDayAheadConfig(), ...scenario.dayAheadConfig },
       outageMcConfig: cloneOutageMcConfig(scenario.outageMcConfig ?? defaultOutageMcConfig()),
       correlatedSamplingConfig: cloneCorrelatedSamplingConfig(scenario.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig()),
       rampConfig: cloneRampConfig(scenario.rampConfig ?? defaultRampConfig()),
@@ -472,6 +497,7 @@ export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCata
         stochasticConfig: payload.stochasticConfig ?? defaultStochasticConfig(),
         securityConstrainedConfig: payload.securityConstrainedConfig ?? defaultSclopfConfig(),
         reserveConfig: payload.reserveConfig ?? defaultReserveConfig(),
+        dayAheadConfig: payload.dayAheadConfig ?? defaultDayAheadConfig(),
         outageMcConfig: payload.outageMcConfig ?? defaultOutageMcConfig(),
         correlatedSamplingConfig: payload.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig(),
         rampConfig: payload.rampConfig ?? defaultRampConfig(),
@@ -533,6 +559,7 @@ export function writeScenarioCatalogToModel(
       stochasticConfig: scenario.stochasticConfig,
       securityConstrainedConfig: scenario.securityConstrainedConfig,
       reserveConfig: scenario.reserveConfig,
+      dayAheadConfig: scenario.dayAheadConfig,
       outageMcConfig: scenario.outageMcConfig,
       correlatedSamplingConfig: scenario.correlatedSamplingConfig,
       rampConfig: scenario.rampConfig,

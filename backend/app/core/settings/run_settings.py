@@ -106,6 +106,9 @@ SPECS: tuple[Spec, ...] = (
          "operation, value}]}]}; the weights sum to 1. " + _MODE_TEXT),
     Spec("reserveConfig", "object", "", run_modes.default("reserveConfig"),
          "Operating reserve held beside the dispatch: {enabled, requirementType, fraction, requirementMw, providers, ...}. " + _MODE_TEXT),
+    Spec("dayAheadConfig", "object", "", run_modes.default("dayAheadConfig"),
+         "Day-ahead and real time: each rolling window is planned on a forecast and then operated with the actual values: {enabled, loadErrorPct, "
+         "windErrorPct, solarErrorPct, intervalHours, lookaheadHours, slowMinUpHours, reserveHeldPct, ...}. Needs rolling. " + _MODE_TEXT),
     Spec("essConfig", "object", "", run_modes.default("essConfig"),
          "Storage business case after the run: {enabled, bus, maxHours, capitalCostPerMW, minSizeMW, maxSizeMW, steps, ...}. " + _MODE_TEXT),
     Spec("securityConstrainedConfig", "object", "", run_modes.default("securityConstrainedConfig"),
@@ -550,7 +553,7 @@ def step_hours_of(model: dict[str, Any]) -> float:
 # Run-option keys the live scenario carries under the same name (frontend buildRunPayload).
 _SCENARIO_OPTION_KEYS = (
     "snapshotStart", "snapshotEnd", "forceLp", "enableLoadShedding", "loadSheddingCost", "pathwayConfig", "rollingConfig",
-    "samplingConfig", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "outageMcConfig",
+    "samplingConfig", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "outageMcConfig",
     "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig",
     "powerFlowConfig", "marketSimConfig", "contingencyConfig", "mgaConfig", "merchantConfig", "bidStrategyConfig",
     "assetSwapConfig", "essConfig", "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig",

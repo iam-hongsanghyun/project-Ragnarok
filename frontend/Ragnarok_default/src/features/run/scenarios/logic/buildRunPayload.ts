@@ -88,6 +88,7 @@ export function buildRunPayload(
     stochasticConfig: preset.stochasticConfig,
     securityConstrainedConfig: preset.securityConstrainedConfig,
     reserveConfig: preset.reserveConfig,
+    dayAheadConfig: preset.dayAheadConfig,
     outageMcConfig: preset.outageMcConfig,
     correlatedSamplingConfig: preset.correlatedSamplingConfig,
     rampConfig: preset.rampConfig,

@@ -191,6 +191,23 @@
         "requirementType": "fraction",
         "reserveCost": 0
        },
+       "dayAheadConfig": {
+        "enabled": false,
+        "intervalHours": null,
+        "lookaheadHours": null,
+        "loadErrorPct": 0,
+        "windErrorPct": 0,
+        "solarErrorPct": 0,
+        "errorPersistence": 0.9,
+        "errorCorrelation": 0.5,
+        "seed": 1,
+        "knownHours": 0,
+        "slowMinUpHours": 4,
+        "reserveHeldPct": 0,
+        "storageBandPct": 25,
+        "outages": "known",
+        "pricing": true
+       },
        "rollingConfig": {
         "enabled": false,
         "horizonSnapshots": 168,
@@ -431,6 +448,23 @@
         "requirementType": "fraction",
         "reserveCost": 0
        },
+       "dayAheadConfig": {
+        "enabled": false,
+        "intervalHours": null,
+        "lookaheadHours": null,
+        "loadErrorPct": 0,
+        "windErrorPct": 0,
+        "solarErrorPct": 0,
+        "errorPersistence": 0.9,
+        "errorCorrelation": 0.5,
+        "seed": 1,
+        "knownHours": 0,
+        "slowMinUpHours": 4,
+        "reserveHeldPct": 0,
+        "storageBandPct": 25,
+        "outages": "known",
+        "pricing": true
+       },
        "rollingConfig": {
         "enabled": true,
         "horizonSnapshots": 100,
@@ -642,6 +676,23 @@
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
+       },
+       "dayAheadConfig": {
+        "enabled": false,
+        "intervalHours": null,
+        "lookaheadHours": null,
+        "loadErrorPct": 0,
+        "windErrorPct": 0,
+        "solarErrorPct": 0,
+        "errorPersistence": 0.9,
+        "errorCorrelation": 0.5,
+        "seed": 1,
+        "knownHours": 0,
+        "slowMinUpHours": 4,
+        "reserveHeldPct": 0,
+        "storageBandPct": 25,
+        "outages": "known",
+        "pricing": true
        },
        "rollingConfig": {
         "enabled": false,
@@ -1070,6 +1121,23 @@
         "requirementType": "fraction",
         "reserveCost": 0
        },
+       "dayAheadConfig": {
+        "enabled": false,
+        "intervalHours": null,
+        "lookaheadHours": null,
+        "loadErrorPct": 0,
+        "windErrorPct": 0,
+        "solarErrorPct": 0,
+        "errorPersistence": 0.9,
+        "errorCorrelation": 0.5,
+        "seed": 1,
+        "knownHours": 0,
+        "slowMinUpHours": 4,
+        "reserveHeldPct": 0,
+        "storageBandPct": 25,
+        "outages": "known",
+        "pricing": true
+       },
        "rollingConfig": {
         "enabled": false,
         "horizonSnapshots": 168,
@@ -1360,6 +1428,23 @@
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
+       },
+       "dayAheadConfig": {
+        "enabled": false,
+        "intervalHours": null,
+        "lookaheadHours": null,
+        "loadErrorPct": 0,
+        "windErrorPct": 0,
+        "solarErrorPct": 0,
+        "errorPersistence": 0.9,
+        "errorCorrelation": 0.5,
+        "seed": 1,
+        "knownHours": 0,
+        "slowMinUpHours": 4,
+        "reserveHeldPct": 0,
+        "storageBandPct": 25,
+        "outages": "known",
+        "pricing": true
        },
        "rollingConfig": {
         "enabled": false,
@@ -1690,6 +1775,23 @@
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
+       },
+       "dayAheadConfig": {
+        "enabled": false,
+        "intervalHours": null,
+        "lookaheadHours": null,
+        "loadErrorPct": 0,
+        "windErrorPct": 0,
+        "solarErrorPct": 0,
+        "errorPersistence": 0.9,
+        "errorCorrelation": 0.5,
+        "seed": 1,
+        "knownHours": 0,
+        "slowMinUpHours": 4,
+        "reserveHeldPct": 0,
+        "storageBandPct": 25,
+        "outages": "known",
+        "pricing": true
        },
        "rollingConfig": {
         "enabled": true,

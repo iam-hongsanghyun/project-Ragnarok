@@ -1,7 +1,7 @@
 # Algorithms
 
-The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade and the
-operating reserve; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
+The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade, the
+operating reserve, outages with a partial state, plans made again during a run, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
 
 ## Hydro cascade (dams on one river)
 
@@ -383,3 +383,72 @@ ASCII: `100*|use or level - plan| / largest value of the plan; 100*|mean over th
 Checked by hand: eight days, load 100 MW. C (10/MWh, 100 MW) may give 9,600 MWh, D (30/MWh, 100 MW) gives the rest, diesel costs 200/MWh. The plan of C is 1,200 MWh a day and D is
 out on day 5. With the plan kept, diesel gives 1,200 MWh: $96{,}000 + 252{,}000 + 240{,}000 = 588{,}000$. Made again before day 5, the plan gives C all 2,400 MWh of
 that day, and D what C lacks later: $96{,}000 + 288{,}000 = 384{,}000$, the cost of one solve of all eight days.
+
+## Day-ahead and real time
+
+Code: `backend/pypsa/day_ahead.py`, settings in `backend/pypsa/day_ahead_config.py`, results in `backend/app/run/day_ahead/results.py`. Run option: `dayAheadConfig`, off to
+start: a rolling run is then the one of before. Tests: `backend/tests/test_day_ahead.py`.
+
+Every rolling window is one day-ahead decision. It is solved with the forecast of load, wind and solar. That fixes the on/off state of the slow units for the rows the window
+commits. These rows are then solved again in short intervals with the actual values. The storage levels and unit states that real time leaves are the start of the next window.
+The results of the run are those of real time.
+
+| Symbol | Meaning | Unit | Setting |
+|---|---|---|---|
+| $[s, c)$, $[s, e)$ | rows a window commits, rows it solves | rows | `rollingConfig` |
+| $k$, $h$ | interval of real time, end of its look-ahead | rows, row | `intervalHours`, `lookaheadHours` |
+| $m$ | rows after the interval whose actual values are known | rows | `knownHours` |
+| $D_{i,t}$, $a_{g,t}$ | load, available share of capacity; a hat is the forecast | MW, per unit | |
+| $u_{g,t}$, $S$ | on/off state, the slow units | 0/1 | `slowMinUpHours`, column `day_ahead_slow` |
+| $p$, $r_{g,t}$, $R_t$ | output, reserve held, requirement | MW | `reserveConfig` |
+| $\sigma$ | share of the requirement still held in the interval that is settled | per unit | `reserveHeldPct` |
+| $\varsigma$, $\rho$, $\kappa$ | standard deviation of the error, its persistence per hour, correlation between assets | per unit | `...ErrorPct`, `errorPersistence`, `errorCorrelation` |
+| $w_t$ | length of a row | h | |
+| $C$ | cost of a window: energy, starts, carbon, load shedding, reserve | currency | |
+| $\lambda$, $\pi$ | energy price, reserve price | currency/MWh, currency per MW and h | |
+
+**Day-ahead.** The problem of a rolling window with $\hat D$ and $\hat a$. It gives $\hat u$, $\hat p$, $\hat r$, $\hat\lambda$, $\hat\pi$.
+
+**Real time**, for $\tau = s, s+k, \dots < c$, over $[\tau, h)$ and keeping $[\tau, \tau+k)$:
+
+$$ \min C(u,p,r) \quad \text{with} \quad u_{g,t} = \hat u_{g,t}\ (g \in S,\ t < c), \qquad (D_t, a_t) = \begin{cases} \text{actual} & t < \tau+k+m \\ \text{forecast} & \text{else} \end{cases},
+   \qquad \sum_g r_{g,t} \ge \begin{cases} \sigma R_t & t < \tau+k \\ R_t & \text{else} \end{cases} $$
+
+ASCII: `u[g,t] = u^[g,t] for slow g and t < c; actual values for t < tau+k+m, else the forecast; sum_g r[g,t] >= sigma*R[t] in the interval, R[t] after it`
+
+- Without `lookaheadHours`, $h = e$. With a number, storage follows its day-ahead level by the rule for chain plans ([optimisation-chain.md](./optimisation-chain.md) §1.6), priced at the
+  day-ahead value of a stored MWh, with the band `storageBandPct`. A storage that follows a plan of a chain keeps that plan.
+- When no solution keeps $\hat u$, the interval is solved without that condition. The units that left their state are free for the rest of the window and are listed in `dayAhead.released`.
+- A limit that a rolling run spreads by hours gives real time what is left of the window's share.
+- Outages of a sample (`outages`): `known` puts them into both stages. With `surprise`, a solve knows only those that began before the end of its known rows, with their end.
+- A problem with on/off decisions is solved once more with them fixed, for its prices (`pricing`).
+
+**Forecast.** A column of the sheet `RAGNAROK_ForecastLoad` (MW) or `RAGNAROK_ForecastAvailability` (share of capacity) is used as it is. All others come from
+
+$$ \hat D_{i,t} = \max\big(0,\ D_{i,t}(1+\varsigma z_{i,t})\big), \qquad z_{i,t} = \sqrt{\kappa}\,x_t + \sqrt{1-\kappa}\,y_{i,t}, \qquad x_t = \rho^{w_t}x_{t-1} + \sqrt{1-\rho^{2w_t}}\,\xi_t $$
+
+ASCII: `D^ = max(0, D*(1 + s*z)); z = sqrt(kappa)*x + sqrt(1-kappa)*y; x[t] = rho^w x[t-1] + sqrt(1-rho^(2w)) * noise`
+
+$y_i$ follows the same rule with its own noise, $\xi$ is standard normal. Wind and solar are the same for $\hat a$, kept between 0 and the larger of 1 and the highest actual share. The numbers
+depend on `seed` and the name of the asset only. Each hour has one forecast; it is not renewed during the day. Hydro inflow has no error.
+
+**Settlement.** An asset that puts $p$ into bus $b$ (load and charging are negative) gets
+
+$$ \sum_t w_t\big(\hat\lambda_{b,t}\hat p_t + \lambda_{b,t}(p_t - \hat p_t)\big) + \sum_t w_t \hat\pi_t \hat r_t $$
+
+ASCII: `sum w*(price_DA * p_DA + price_RT * (p - p_DA)) + sum w * reserve price_DA * reserve_DA`
+
+A link sums the first part over its buses. The payments of all assets at one bus add up to 0 apart from the reserve.
+
+**What the result can be compared with.**
+
+- *Perfect forecast = the rolling run.* With forecast = actual, $h = e$, $\sigma = 1$ and no surprise outages, the rest of an optimal plan is optimal for the rest of the window, so the cost
+  equals that of the rolling run, up to the solver gap and equally good solutions. Two exceptions: a terminal storage target acts in every window that reaches the end of the run (the rolling
+  run sets it in the first of them), and equally good solutions of one window can leave a different start for the next.
+- *Errors cost the same or more* when one window covers the run, $h = e$ and the same reserve is held: real time is then one of the solutions the solve with full knowledge could choose. With several
+  windows this holds only against one solve of the whole run. A rolling run is itself short-sighted, so an error can be cheaper by chance.
+- With $\sigma < 1$ the reserve requirement is lower than in the rolling run, so the cost can be lower too.
+
+Checked by hand: 6 h, load 60 MW, forecast 20 MW. Coal: 100 MW, at least 40 MW when on, 10/MWh, 1,000 per start, slow. Gas: 100 MW, 50/MWh. Day-ahead leaves coal off, so gas serves the
+load: $6 \cdot 60 \cdot 50 = 18{,}000$. With the load known, coal runs: $1{,}000 + 6 \cdot 60 \cdot 10 = 4{,}600$. With forecast 60 and load 20 MW, coal at 40 MW fits no solution. It is
+switched off and gas gives $6 \cdot 20 \cdot 50 = 6{,}000$.
