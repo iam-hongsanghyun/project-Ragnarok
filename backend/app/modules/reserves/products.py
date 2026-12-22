@@ -43,7 +43,7 @@ Algorithm:
 """
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -57,7 +57,11 @@ from . import reserves as base
 
 #: The fields of a product. The minimum stable load belongs to the units, so it is stated once, for all products.
 FIELDS = ("name", "direction", "requirementType", "fraction", "requirementMw", "windError", "solarError", "responseMinutes", "reserveDurationHours",
-          "providers", "providerSelector", "spinning", "includeStorageUnits", "reserveCost", "shortfallPrice")
+          "providers", "providerSelector", "spinning", "includeStorageUnits", "includeFlexDemand", "flexDemandNames", "reserveCost", "shortfallPrice")
+#: ``ctx.state`` key: other modules that hold reserve, as ``fn(n, snapshots, products, notes) -> {index of the product: [variables in MW]}``.
+#: They run after the rows of their own module are in the model. Their variables are named ``<Component>-<attr of the product>`` + :data:`OTHERS`.
+STATE_PROVIDERS = "reserveProviders"
+OTHERS = "_flex"
 DIRECTIONS = ("up", "down")
 FIRST_NAME = "Reserve"
 
@@ -150,6 +154,9 @@ def validate_products(reserve_cfg: dict[str, Any]) -> None:
             raise ValueError(f"reserveConfig.products, {product.name}: {str(exc).replace('reserveConfig.', '')}") from None
 
 
+Provider = Callable[[pypsa.Network, Any, list[Product], list[str]], dict[int, list[Any]]]
+
+
 @dataclass
 class Held:
     """The variables of one product: who holds it, and how much (MW)."""
@@ -161,9 +168,23 @@ class Held:
     r_storage: Any = None
 
 
+def ask(n: pypsa.Network, snapshots: Any, reserve_cfg: dict[str, Any], notes: list[str], providers: list[Provider]) -> dict[int, list[Any]]:
+    """The reserve variables that other modules add to ``n.model``, by the index of the product."""
+    out: dict[int, list[Any]] = {}
+    products = of(reserve_cfg)
+    for provider in providers:
+        for index, variables in provider(n, snapshots, products, notes).items():
+            out.setdefault(index, []).extend(variables)
+    if not providers and (named := [p.name for p in products if str(p.cfg.get("flexDemandNames") or "").strip() and p.cfg.get("includeFlexDemand")]):
+        raise ValueError(f"{', '.join(named)}: flexDemandNames names flexible demand, but this run has none.")
+    return out
+
+
 def add(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any, notes: list[str], model: dict[str, Any] | None,
-        solved: base.SolvedReserve | None) -> None:
-    """Add every product after the first to ``n.model``, which holds the first, and the rows by which they share the units."""
+        solved: base.SolvedReserve | None, others: dict[int, list[Any]] | None = None) -> None:
+    """Add every product after the first to ``n.model``, which holds the first, and the rows by which they share the units.
+
+    ``others``: what other modules hold of each product (:func:`ask`)."""
     products = of(reserve_cfg)
     if len(products) == 1 and products[0].minutes is None:
         return
@@ -172,7 +193,8 @@ def add(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any, notes: li
     all_held = []
     for product in products:
         try:
-            gens, storage = base.who_can_hold(n, product.cfg, model)
+            more = (others or {}).get(product.index, [])
+            gens, storage = base.who_can_hold(n, product.cfg, model, bool(more))
             held = Held(product, gens, storage)
             if product.index == 1:
                 held.r = n.model["Generator-r"] if gens else None
@@ -183,7 +205,7 @@ def add(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any, notes: li
                 if storage:
                     p_dis = n.model["StorageUnit-p_dispatch"]
                     held.r_storage = n.model.add_variables(lower=0, coords=p_dis.sel({_dim(p_dis): storage}).labels.coords, name=f"StorageUnit-{product.attr}")
-                parts = base.require(n, product.cfg, snapshots, [v for v in (held.r, held.r_storage) if v is not None], gens, solved, notes, product.suffix)
+                parts = base.require(n, product.cfg, snapshots, [*(v for v in (held.r, held.r_storage) if v is not None), *more], gens, solved, notes, product.suffix)
                 notes.append(_said(product, parts, held))
         except ValueError as exc:
             raise ValueError(f"{product.name}: {exc}") from None

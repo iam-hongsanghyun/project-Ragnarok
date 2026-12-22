@@ -8,9 +8,10 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.app.modules.reserves.products import STATE_PROVIDERS
 from backend.pypsa.chain import paths
 
-from . import flex, flex_network, flex_rest, flex_windows
+from . import flex, flex_network, flex_reserve, flex_rest, flex_windows
 from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
 from .shift import (
     apply_demand_response,
@@ -124,6 +125,10 @@ _MOVES = "_ragnarok_flex_moves"
 
 def _flex_constraints(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     moves = getattr(ctx.network, _MOVES, None)
+    if moves is None:
+        return None
+    known = [r.name for r in flex.read(ctx.model) if r.kind != flex.SITE]
+    ctx.state.setdefault(STATE_PROVIDERS, []).append(functools.partial(flex_reserve.provide, moves=moves, known=known))
     if not moves:
         return None
     ctx.state[STATE_MOVES] = moves

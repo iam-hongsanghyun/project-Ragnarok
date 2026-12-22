@@ -33,7 +33,7 @@ async def list_runs() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="A windowed, downsampled slice of a stored run's OUTPUT time-series sheet — per-generator dispatch, line loading, storage state-of-charge, per-bus LMPs, reserve held (generators-r, storage_units-r; further products -r2, -r3, ...), anything get_analytics/get_derived only aggregate. Use for asset-level questions after a solve ('was the battery ever empty?', 'which line was congested in week 3?'). columns comma-separated; max_points caps size; agg mean|min|max|sum.",
+    description="A windowed, downsampled slice of a stored run's OUTPUT time-series sheet — per-generator dispatch, line loading, storage state-of-charge, per-bus LMPs, reserve held (generators-r, storage_units-r; further products -r2, -r3, ...; of flexible demand generators-r_flex, links-r_flex, -r2_flex, ...), anything get_analytics/get_derived only aggregate. Use for asset-level questions after a solve ('was the battery ever empty?', 'which line was congested in week 3?'). columns comma-separated; max_points caps size; agg mean|min|max|sum.",
 )
 async def get_run_series(
     run_name: str,

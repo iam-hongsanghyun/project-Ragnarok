@@ -15,6 +15,19 @@ const result = (patch: Partial<ReserveResult>): ReserveResult => ({
 });
 const card = (patch: Partial<ReserveResult>) => renderToStaticMarkup(<ReserveCard data={result(patch)} currencySymbol="EUR " />);
 
+describe('flexible demand as a holder', () => {
+  it('has a tick, and the names and the duration once it is on', () => {
+    const section = (patch: Partial<ReserveConfig>) => renderToStaticMarkup(
+      <ReserveSection stochasticConfig={{ enabled: false } as StochasticConfig} onReserveConfigChange={() => {}}
+        reserveConfig={{ enabled: true, requirementType: 'fixed', fraction: 0.1, providers: 'all', reserveCost: 0, ...patch }} />);
+    expect(section({})).toContain('Flexible demand holds it too');
+    expect(section({})).not.toContain('Flexible demand resources');
+    const on = section({ includeFlexDemand: true, flexDemandNames: 'job, move' });
+    expect(on).toContain('value="job, move"');
+    expect(on).toContain('Reserve duration (h)');
+  });
+});
+
 describe('missing reserve', () => {
   it('is shown with its hours and cost', () => {
     const html = card({ shortfallPrice: 500, shortfallMwSeries: point(20), shortfallMwh: 20, shortfallHours: 1, shortfallCost: 10000 });

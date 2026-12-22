@@ -238,6 +238,83 @@ Checked by hand with three units of 100 MW at 10, 30 (minimum 50 MW) and 50 per 
 70 MW, and the price is $30 - 10 = 20$. Load 270 MW, 30 and 20 MW up: 30 MW are free, so 20 MW of the product with the lower penalty (200) are missing, and 200 is the price
 of both. A unit with 0.6 per hour holds 8 MW within 10 min and 22 of 25 MW within 30 min. MT and ST of one chain give the same two prices (170).
 
+### Reserve from flexible demand
+
+Code: `backend/app/modules/demand_response/flex_reserve.py`. Settings: `includeFlexDemand`, `flexDemandNames`, `reserveDurationHours` of each product. Tests:
+`backend/tests/test_flex_demand_reserve.py`. Without `includeFlexDemand` no variable and no row is added.
+
+Up is less draw from the grid, down is more. A call of product $k$ begins with snapshot $t$, lasts $h_k$ hours and covers the snapshots $t \dots t + m_k$. All products of one
+direction may be called together. After a call the resource goes back to its plan before the next one; two calls in a row are not covered, as for storage.
+
+| symbol | meaning | unit |
+|---|---|---|
+| $r_{k,i,t}$ | reserve held at the grid, by resource, or by site $i$ | MW |
+| $R_{k,t}$ | what the draw of one load or `serve` resource gives | MW served |
+| $S_{k,t}$, $X_{n,k,t}$ | its parts: energy moved in time, and reduction $n$ | MW served |
+| $f_i$ | MWh drawn per MWh served at site $i$; 1 without sites | |
+| $g_s$, $\underline p_s$, $\overline p_s$ | draw and its limits | MW |
+| $e_s$, $\underline e_s$, $\overline e_s$ | level of the store and its limits (of a `serve` resource: energy done, and what has to be done by then) | MWh |
+| $A_s$, $B_s$ | most energy that can be missing, or ahead, after $s$ and still be made up in time | MWh |
+| $c_s$ | power for making up, on top of the plan or below it | MW |
+| $w_s$, $H_{t,j}$ | hours of a snapshot; hours from the start of $t$ to the end of $t+j$ | h |
+| $\rho_s$, $\rho^h$ | rate of change | MW per snapshot, MW/h |
+
+**One MW once.** What the sites give is what the resources of the load give:
+
+$$ R_{k,t} = \sum_i r_{k,i,t}/f_i = S_{k,t} + \sum_n X_{n,k,t} $$
+
+ASCII: `R[k,t] = sum_i r[k,i,t]/f[i] = S[k,t] + sum_n X[n,k,t]`
+
+**Power**, for each snapshot $s = t+j$ of the call, at each site and for the whole draw (two reductions on one load cannot give more than the load draws):
+
+$$ \sum_{k \in U,\,j \le m_k} R_{k,t} \le g_s - \underline p_s, \qquad \sum_{k \in D,\,j \le m_k} R_{k,t} \le \overline p_s - g_s $$
+
+ASCII: `up: sum R[k,t] <= g[s] - pmin[s];  down: sum R[k,t] <= pmax[s] - g[s]`
+
+**The work still finishes.** A call up leaves the level lower by $h S$. It can be caught up only with power that the plan leaves free later, and before the deadline or the closing:
+
+$$ 0 \le A_s \le e_s - \underline e_s, \qquad A_s \le A_{s+1} + w_{s+1}\, c_{s+1}, \qquad c_s \le \overline p_s - g_s, \qquad A = 0 \text{ at a deadline or closing} $$
+$$ \sum_k \min(h_k, H_{t,j})\, S_{k,t} \le e_{t+j} - \underline e_{t+j}, \qquad \sum_k h_k S_{k,t} \le A_{t+m} $$
+
+ASCII: `A[s] <= e[s] - elo[s];  A[s] <= A[s+1] + w[s+1]*c[s+1];  c[s] <= pmax[s] - g[s];  sum_k min(h[k],H[t,j])*S[k,t] <= e[t+j] - elo[t+j];  sum_k h[k]*S[k,t] <= A[t+m]`
+
+$A_s$ is the smallest, over the snapshots $\tau \ge s$, of the free level at $\tau$ plus what can be caught up from $s$ to $\tau$. So a missing amount up to $A_s$ that is caught up at full
+power never breaks a limit, and it is gone by the closing. Down is the mirror image: $B_s$ with $\overline e_s - e_s$ and $c_s \le g_s - \underline p_s$. A `shift` with a free base $b$ has
+$e + b$ and $0 \dots E$ in these rows. A product whose call would not end before the closing is not held then, and energy that a `serve` resource may give up at a cost is not counted on.
+
+**Reductions.** Up is $\sum X \le \overline r_s - r_s$ within the energy the plan leaves in the period, down is $\sum X \le r_s - \underline r_s$:
+
+$$ \sum_k h_k X_{k,t} \le Q, \qquad Q + \sum_s w_s r_s \le E - U $$
+
+ASCII: `sum_k h[k]*X[k,t] <= Q;  Q + sum_s w[s]*r[s] <= E - U`   (U: used by earlier windows)
+
+**Reductions in calls** ($u$ call lasts, $v$ start, $N$ most calls, $n$ calls used). More reduction in a call that lasts through the reserve call, or a call of its own, $z_t \in \{0,1\}$:
+
+$$ \sum_k X_{k,t} + r_s \le \overline r_s (u_s + z_t), \qquad \sum_{s \in N(t)} u_s + |N(t)|\, z_t \le |N(t)|, \qquad z_t + \sum_s v_s \le N - n $$
+
+ASCII: `sum X[k,t] + r[s] <= rhi[s]*(u[s] + z[t]);  sum_{s in N(t)} u[s] + |N|*z[t] <= |N|;  z[t] + sum v <= Nmax - n`
+
+$N(t)$ holds the snapshots of the call (the reserve or `min_call_h`, whichever is longer), the rest before and after it, and the snapshots next to it. The call has to fit `max_call_h`,
+the window and the energy, with its least power to its end. A call gives at least its lower limit or its lowest level, which can be more than was asked. Down stays in the call:
+$\sum X \le r_s - \underline r_s u_s$. Without on/off variables (LT, MT, Force LP) only the energy and the time in calls are kept, as for the reduction itself:
+$\sum_k h_k X_{k,t}/\overline r_t \le$ the hours in calls that are left.
+
+**Rate of change.** Going into the call, coming out of it, catching up and going back to the plan at any moment stay within $\rho$:
+
+$$ g_{t-1} - g_t + R_t \le \rho_t, \quad g_{s} + c_{s} - g_{s-1} + R_t \le \rho_{s}, \quad g_s + c_s - g_{s-1} \le \rho_s, \quad g_{s-1} + c_{s-1} - g_s \le \rho_s, \quad \sum_{T_k \le T} R_{k,t} \le \rho^h T/60 $$
+
+ASCII: `g[t-1] - g[t] + R[t] <= rho;  g[s] + c[s] - g[s-1] + R[t] <= rho (s: first snapshot after the call);  g[s] + c[s] - g[s-1] <= rho;  g[s-1] + c[s-1] - g[s] <= rho;  sum R[k,t] <= rho_h*T/60`
+
+**Rolling windows.** The snapshots after a window are those of the copy that already shows that the work can finish ([Flexible demand](#flexible-demand)), so a call at the end of a window
+leaves the next one work that it can do.
+
+Checked by hand: load 100 MW, 40 MWh of work within 20 MW and 4 hours, 30 MW of reserve, a unit of 130 MW at 10 and another at 50 per MWh. Without flexible demand the first unit makes 100 MW and
+the total is 6,000. The work holds what it draws, as long as it runs in the first three hours: the first unit makes everything, 4,400, and the reserve price falls from 40 to 0. With 70 MWh
+of work only 10 MWh can be caught up; it holds 10 MW in hours 0 to 2 and none in the last. In 8 random cases (`serve` and `shift`, rates of change, products of 1 to 3 hours, rolling windows)
+an LP of its own finds a schedule after every call that is held; without the rows for $A$ or for the rate of change it finds none.
+
+PASA does not count flexible demand as a holder of reserve, as it does not know flexible demand at all.
+
 ### Operating reserve in PASA
 
 Code: `backend/app/run/chain/reserve_share.py`, `storage_dispatch` in `backend/app/studies/adequacy/adequacy.py`. Setting: `pasaReserve` (`off` to start, `on`).

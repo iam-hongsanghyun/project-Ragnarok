@@ -97,6 +97,16 @@ one go, is made of components alone.
 `flex_calls.py` adds the on/off variables for calls, for the resources that state such a limit and no others. A run with them takes longer and has no shadow prices, like a run with unit
 commitment, and its notes say so. PyPSA's own unit commitment is not used, because it has no longest run, no number of starts and no levels.
 
+### Operating reserve
+
+A reserve product with `includeFlexDemand` may be held by `shift`, `reduce` and `serve` resources, all or those in `flexDemandNames` (Settings, Operating reserve, for the first product and under
+*More products*; MCP `set_run_settings`). Up is less draw, down is more. A resource holds only what it can give for `reserveDurationHours` and still do its work: a `shift` or `serve` has to catch
+up before its closing or deadline, a `reduce` keeps its energy and its limits on calls. With sites the reserve is held at the sites, in MW at the grid. Loads that move by the old settings
+(section 5) hold none; add a resource for them. A hold in a run with calls needs one more on/off variable per snapshot.
+
+Results: the block `reserve` lists the resource or site under *Flexible demand*, with its mean MW and revenue. By the hour: series `links-r_flex` (`shift`, `serve`, sites) and
+`generators-r_flex` (`reduce`), in MW, with `r2_flex` and so on for further products. Equations: [ALGORITHM.md](ALGORITHM.md#reserve-from-flexible-demand).
+
 ### Runs that are cut into pieces
 
 | Run | What happens |
@@ -152,7 +162,7 @@ model is still passed over, but the notes of the run now say so.
 | F2 time shifting (done) | `shift` with `energy_mwh`, `start`, `end`, `ramp_mw_per_h`; `serve` with its deadline | `per`; window and cost for `shift`; rolling runs, chains and investment periods |
 | F3 spatial shifting (done) | every kind, with its limits for the cluster | kind `site` and `factor` |
 | F4 reduction limits (done) | `reduce`, its limits, energy, cost and `per` | `max_calls`, `min_call_h`, `max_call_h`, `rest_h`, `levels` |
-| F5 reserves | the distance of the power from `p_min_mw` and `p_max_mw`, and `ramp_mw_per_h` | a column that lets a resource offer reserve |
+| F5 reserves (done) | the distance of the power from its limits, its level and what is left of its energy and calls, `ramp_mw_per_h` | no column: a reserve product says who holds it (`includeFlexDemand`, `flexDemandNames`) |
 | F6 value and purchasing | `cost`, and the result block `flexDemand` | runs with and without the resources; no field |
 
 Each of these columns is added with its step and not before.

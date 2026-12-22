@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { ReserveConfig, StochasticConfig } from 'lib/types';
-import { OptionalNumber, ReserveProducts } from './Products';
+import { FlexDemandHolds, OptionalNumber, ReserveProducts } from './Products';
 
 export interface ReserveSectionProps {
   reserveConfig: ReserveConfig;
@@ -233,11 +233,13 @@ export function ReserveSection(props: ReserveSectionProps) {
             <p className="sg-setting-hint">
               {storage
                 ? 'Storage units hold reserve from standstill, within their discharge headroom and stored energy, also those whose size the run chooses.'
-                : 'Only generators hold reserve.'}
+                : 'No storage unit holds reserve.'}
             </p>
           </div>
 
-          {storage && (
+          <FlexDemandHolds label="Flexible demand resources" value={cfg} onChange={set} />
+
+          {(storage || cfg.includeFlexDemand) && (
             <div className="sg-setting-row">
               <label className="sg-setting-label">Reserve duration (h)</label>
               <input

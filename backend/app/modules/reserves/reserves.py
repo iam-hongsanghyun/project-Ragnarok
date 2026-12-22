@@ -70,6 +70,9 @@ Algorithm:
         Units: h = ``reserveDurationHours`` (hours the reserve must be sustained, default 1); soc in MWh.
         The spinning rule does not apply to them (pumped hydro starts within the response time).
 
+    Flexible demand (``includeFlexDemand: true``, ``flexDemandNames`` for some of it) holds what it can draw less and still make up:
+    :mod:`backend.app.modules.demand_response.flex_reserve`. Its reserve joins the sum of the requirement.
+
     Shortfall (``shortfallPrice`` given; blank = the requirement above, which must hold):
         $$ \\sum_g r_{g,t} + s_t \\ge R_t, \\quad s_t \\ge 0, \\qquad
            \\text{penalty} = \\pi^{s} \\sum_t w_t \\, \\omega_{y(t)} \\, s_t $$
@@ -147,6 +150,8 @@ _EPS = 1e-6
 #: The shortfall variable (MW by snapshot). No dash in the name: PyPSA stores ``<Component>-<attr>`` variables only, so
 #: :class:`SolvedReserve` reads it.
 SHORTFALL = "reserve_shortfall"
+#: Carrier under which the results show reserve held by flexible demand.
+FLEX_LABEL = "Flexible demand"
 #: The largest unit (MW by group of snapshots) while the run chooses capacities.
 LARGEST = "reserve_largest_unit"
 
@@ -524,8 +529,8 @@ class SolvedReserve:
         return (dual / weight.where(weight > 0)).dropna()
 
 
-def who_can_hold(n: pypsa.Network, reserve_cfg: dict[str, Any], model: dict[str, Any] | None) -> tuple[list[str], list[str]]:
-    """The generators and the storage units of ``n.model`` that may hold the reserve ``reserve_cfg`` describes."""
+def who_can_hold(n: pypsa.Network, reserve_cfg: dict[str, Any], model: dict[str, Any] | None, others: bool = False) -> tuple[list[str], list[str]]:
+    """The generators and the storage units of ``n.model`` that may hold the reserve ``reserve_cfg`` describes. ``others``: something else can too."""
     providers = str(reserve_cfg.get("providers", "all") or "all")
     selector = str(reserve_cfg.get("providerSelector") or "").strip()
     include_storage = bool(reserve_cfg.get("includeStorageUnits"))
@@ -537,7 +542,7 @@ def who_can_hold(n: pypsa.Network, reserve_cfg: dict[str, Any], model: dict[str,
     eligible = [g for g in named if g in built]
     storage = _storage_providers(n) if include_storage else []
 
-    if not eligible and ((selector and not named) or (not storage and (shortfall_price(reserve_cfg) is None or not named))):
+    if not eligible and ((selector and not named) or (not storage and not others and (shortfall_price(reserve_cfg) is None or not named))):
         raise ValueError(
             f"no generator {'or storage unit ' if include_storage else ''}of this run can hold it"
             + (f" (providerSelector {selector!r}, providers {providers!r})" if selector else f" (providers {providers!r})")
@@ -680,6 +685,7 @@ def apply_reserve_constraints(
     notes: list[str],
     model: dict[str, Any] | None = None,
     solved: SolvedReserve | None = None,
+    providers_of_others: list[Any] | None = None,
 ) -> None:
     """Add the reserve variable + headroom/requirement constraints to ``n.model``.
 
@@ -689,7 +695,8 @@ def apply_reserve_constraints(
     optimised; the reserve requirement is scoped to it exactly like the
     energy balance is.
 
-    ``solved`` keeps the requirement and the price of every window.
+    ``solved`` keeps the requirement and the price of every window. ``providers_of_others``: functions of other modules that hold
+    reserve too (:data:`.products.STATE_PROVIDERS`).
 
     Raises when the reserve cannot be added as asked. The hook turns that into a
     failed run: a run is never solved without the reserve it was asked to hold.
@@ -708,7 +715,8 @@ def apply_reserve_constraints(
     gens = n.generators
     gen_p = n.model["Generator-p"]
     dim = [d for d in gen_p.dims if d != "snapshot"][0]
-    eligible, storage = who_can_hold(n, reserve_cfg, model)
+    others = products.ask(n, snapshots, reserve_cfg, notes, providers_of_others or [])
+    eligible, storage = who_can_hold(n, reserve_cfg, model, bool(others.get(1)))
 
     # Committable generators carry PyPSA's own status variable: with the spinning rule their headroom is
     # p + r <= p_nom * p_max_pu * status, so an offline unit holds no reserve.
@@ -836,6 +844,7 @@ def apply_reserve_constraints(
     held = [r] if r is not None else []
     if r_storage is not None:
         held.append(r_storage)
+    held += others.get(1, [])
     parts = require(n, reserve_cfg, snapshots, held, eligible, solved, notes)
 
     providers_note = "all supply generators" if providers != "thermal" else "thermal generators only"
@@ -851,7 +860,7 @@ def apply_reserve_constraints(
         + (f" Missing reserve costs {penalty:g} per MW and hour." if penalty is not None else "")
         + (f" Reserve cost {reserve_cost:g} per MW and hour added to the objective." if reserve_cost > 0 else "")
     )
-    products.add(n, reserve_cfg, snapshots, notes, model, solved)
+    products.add(n, reserve_cfg, snapshots, notes, model, solved, others)
 
 
 def objective_terms(n: pypsa.Network, reserve_cfg: dict[str, Any], solved: SolvedReserve) -> list[dict[str, Any]]:
@@ -865,7 +874,9 @@ def objective_terms(n: pypsa.Network, reserve_cfg: dict[str, Any], solved: Solve
         if (penalty := shortfall_price(product.cfg)) is not None:
             terms.append({"label": f"Reserve shortfall{of}", "value": penalty * float((solved.of(product.suffix).shortfall(n.snapshots) * weights).sum())})
         if (cost := _number(product.cfg, "reserveCost", 0.0)) > 0:
-            held = sum(float(t[product.attr].sum(axis=1).mul(weights).sum()) for t in (n.generators_t, n.storage_units_t) if product.attr in t)
+            flex = product.attr + products.OTHERS
+            held = sum(float(t[a].sum(axis=1).mul(weights).sum()) for t, a in (
+                (n.generators_t, product.attr), (n.storage_units_t, product.attr), (n.generators_t, flex), (n.links_t, flex)) if a in t)
             terms.append({"label": f"Reserve holding cost{of}", "value": cost * held})
     return terms
 
@@ -898,6 +909,27 @@ def extract_reserve_results(
         for p in every
     ]
     return {**blocks[0], "products": blocks[1:]}
+
+
+def _held_by_demand(n: pypsa.Network, attr: str) -> pd.DataFrame:
+    """Reserve of flexible demand (MW at the grid, by resource or site) for the series ``attr``: a column for each that held some."""
+    from backend.pypsa.utils.shedding import LEGACY_PREFIX
+
+    from .products import OTHERS
+
+    built = {str(b["place"]): str(b["name"]) for b in (n.meta.get("ragnarok_flex_demand") or [] if isinstance(n.meta, dict) else []) if b.get("kind") == "shift"}
+    out: dict[str, pd.Series] = {}
+    for frame in (n.links_t, n.generators_t):
+        held = getattr(frame, attr + OTHERS, None)
+        if held is None or held.empty:
+            continue
+        for column in held.columns:
+            prefix = next((p for p in ("drlink_", "flexlink_", "flexsite_", f"{LEGACY_PREFIX}elastic_") if str(column).startswith(p)), None)
+            if prefix is None or not (held[column].abs() > _EPS).any():  # PyPSA gives every link and generator a column
+                continue
+            name = str(column)[len(prefix):]
+            out[built.get(name, name) if prefix == "drlink_" else name] = held[column].reindex(n.snapshots).fillna(0.0).astype(float)
+    return pd.DataFrame(out, index=n.snapshots, dtype=float)
 
 
 def _extract(
@@ -935,8 +967,9 @@ def _extract(
         # across rolling-horizon windows (each window rebuilds n.model from
         # scratch, so a later window's extra_functionality call never sees an
         # earlier window's solved Generator-r).
+        flex = _held_by_demand(n, attr)
         r_t = getattr(n.generators_t, attr, None)
-        if solved is not None and solved.used:  # every reserve may be missing, or held by storage alone
+        if (solved is not None and solved.used) or flex.shape[1]:  # every reserve may be missing, or held by storage alone
             r_t = pd.DataFrame(index=n.snapshots) if r_t is None else r_t
         elif r_t is None or r_t.empty:
             base["note"] = "Operating reserve was enabled but not added to the solve (see run notes)."
@@ -951,7 +984,7 @@ def _extract(
         storage_names = [str(s) for s in rs_t.columns if s in n.storage_units.index] if rs_t is not None and not rs_t.empty else []
         provided_storage = (rs_t.reindex(index=snapshots, columns=storage_names).fillna(0.0)
                             if storage_names else pd.DataFrame(index=snapshots))
-        provided_total = provided.sum(axis=1) + (provided_storage.sum(axis=1) if storage_names else 0.0)
+        provided_total = provided.sum(axis=1) + (provided_storage.sum(axis=1) if storage_names else 0.0) + flex.sum(axis=1)
 
         # PyPSA gives ``generators_t.r`` a column for every generator, so who could hold reserve is asked from the solve.
         gens = n.generators
@@ -1001,6 +1034,8 @@ def _extract(
         for s_name in storage_names:
             c = str(storage_carriers.get(s_name, ""))
             by_carrier_mw[c] = by_carrier_mw.get(c, 0.0) + float(provided_storage[s_name].mean())
+        for name in flex.columns:
+            by_carrier_mw[FLEX_LABEL] = by_carrier_mw.get(FLEX_LABEL, 0.0) + float(flex[name].mean())
         by_carrier = [
             {"label": c, "value": v, "color": carrier_color(n, c)}
             for c, v in sorted(by_carrier_mw.items(), key=lambda kv: kv[1], reverse=True)
@@ -1041,6 +1076,12 @@ def _extract(
                     "meanReservePriceRevenue": revenue,
                 }
             )
+        weights = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
+        by_generator += [
+            {"name": str(name), "carrier": FLEX_LABEL, "meanReserveMw": float(flex[name].mean()),
+             "meanReservePriceRevenue": 0.0 if price_values is None else float((flex[name].to_numpy() * np.nan_to_num(price_values) * weights).sum())}
+            for name in flex.columns if float(flex[name].mean()) > 0.0
+        ]
         by_generator.sort(key=lambda row: row["meanReserveMw"], reverse=True)
 
         eps = 1e-6
@@ -1060,7 +1101,8 @@ def _extract(
                 "label": "Mean reserve provided",
                 "value": f"{mean_provided:,.1f} MW",
                 "detail": f"{len(eligible)} eligible generator(s)"
-                + (f" + {len(storage_names)} storage unit(s)" if storage_names else ""),
+                + (f" + {len(storage_names)} storage unit(s)" if storage_names else "")
+                + (f" + {flex.shape[1]} flexible demand resource(s)" if flex.shape[1] else ""),
             },
             {
                 "label": "Mean reserve price",

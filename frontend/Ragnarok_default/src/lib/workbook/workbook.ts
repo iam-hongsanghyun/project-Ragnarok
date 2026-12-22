@@ -592,8 +592,9 @@ function outputStaticAttrSet(sheet: string): Set<string> {
   );
 }
 
-/** Hourly results a module adds to a PyPSA component: r = operating reserve held (MW), r2, r3, ... that of further products. Same as MODULE_SERIES in pypsa_schema.py. */
-const isModuleOutputSeries = (sheet: string, attr: string) => (sheet === 'generators' || sheet === 'storage_units') && /^r\d*$/.test(attr);
+/** Hourly results a module adds to a PyPSA component: r = operating reserve held (MW), r2, r3, ... that of further products, r_flex, r2_flex, ... that of flexible demand. Same as MODULE_SERIES in pypsa_schema.py. */
+const MODULE_OUTPUT_SERIES: Record<string, RegExp> = { generators: /^r\d*(_flex)?$/, storage_units: /^r\d*$/, links: /^r\d*_flex$/ };
+const isModuleOutputSeries = (sheet: string, attr: string) => MODULE_OUTPUT_SERIES[sheet]?.test(attr) ?? false;
 
 /** Set of output series attributes per component sheet. */
 function outputSeriesAttrSet(sheet: string): Set<string> {

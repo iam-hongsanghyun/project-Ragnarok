@@ -431,7 +431,7 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         except ValueError:  # it needs the calls as well
             sure = most
         moves.append(_add_shift(network, axis, shift, load, demand, limits[shift.name], least, sure, groups[shift.name], windows))
-        moves[-1].sites = sites
+        moves[-1].sites = moves[-1].places = sites
         built.append(_built(shift, axis, groups[shift.name][0], groups[shift.name][2]))
     for r in reduce:
         low, high = limits[r.name]
@@ -440,7 +440,7 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         generator = add_unserved(network, r.name, LOAD_BUS + load, float(high.max()), float(r.cost or 0.0))
         c = calls.get(r.name)
         ramp = _set_limits(network, "generators", generator, float(high.max()), low, high, r.ramp_mw_per_h if c is None else None)
-        move = Move(r.name, REDUCE, low, np.minimum(high, demand), group, ("Generator", generator), ramp=ramp, calls=c)
+        move = Move(r.name, REDUCE, low, np.minimum(high, demand), group, ("Generator", generator), ramp=ramp, calls=c, link=LOAD_LINK + load, places=sites)
         if c is not None:
             _note_calls(axis, r, c, group, notes)
         if r.energy_mwh is not None and (windows or r.per or axis.rest(r) is not None):
@@ -521,7 +521,7 @@ def _add_shift(network: pypsa.Network, axis: _Axis, r: FlexResource, load: str, 
     p_nom = float(high.max())
     network.links.at[link, "p_nom"] = p_nom
     free = None if inside.all() else ~(inside & np.roll(inside, 1))
-    move = Move(r.name, SHIFT, low, high, group, ("Link", link), store=LOAD_STORE + load, demand=demand - least,
+    move = Move(r.name, SHIFT, low, high, group, ("Link", link), link=link, store=LOAD_STORE + load, demand=demand - least,
                 relief=most - least if (most > least).any() else None, move_cost=float(r.cost or 0.0),
                 ramp=_set_limits(network, "links", link, p_nom, low, high, r.ramp_mw_per_h, free))
     store = add_shift_store(network, load, reach)
@@ -599,7 +599,7 @@ def _add_serve(network: pypsa.Network, axis: _Axis, r: FlexResource, sites: list
     if p_nom <= 0:
         raise ValueError(f"{who}: the upper limit is 0 in its whole window.")
     network.add("Link", link, bus0=NODE_BUS + r.name if sites else r.bus, bus1=bus, p_nom=p_nom, efficiency=1.0, marginal_cost=0.0)
-    move = Move(r.name, SERVE, low, high, group, ("Link", link), store=store, demand=np.zeros(len(low)), relief=None if r.cost is None else np.full(len(low), np.inf), sites=sites,
+    move = Move(r.name, SERVE, low, high, group, ("Link", link), store=store, demand=np.zeros(len(low)), relief=None if r.cost is None else np.full(len(low), np.inf), sites=sites, places=sites, link=link,
                 ramp=_set_limits(network, "links", link, p_nom, low, high, r.ramp_mw_per_h))
     # The store only fills: nothing on its bus takes energy out. At the end of each period it has to hold the work of all periods so far.
     after = before + np.cumsum(energy)

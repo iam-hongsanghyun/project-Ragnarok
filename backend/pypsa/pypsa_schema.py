@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Any
 
 #: Hourly results that are not PyPSA attributes: a module's variable ``<Component>-<attr>``, which PyPSA writes to
-#: ``n.<list_name>_t.<attr>``. ``r``: operating reserve held (MW), ``r2``, ``r3``, ... the same for further reserve products. Only assets with a
-#: value other than 0 are stored.
-MODULE_SERIES: dict[str, re.Pattern[str]] = {"generators": re.compile(r"r\d*"), "storage_units": re.compile(r"r\d*")}
+#: ``n.<list_name>_t.<attr>``. ``r``: operating reserve held (MW), ``r2``, ``r3``, ... the same for further reserve products,
+#: ``r_flex``, ``r2_flex``, ... that of flexible demand. Only assets with a value other than 0 are stored.
+MODULE_SERIES: dict[str, re.Pattern[str]] = {
+    "generators": re.compile(r"r\d*(_flex)?"), "storage_units": re.compile(r"r\d*"), "links": re.compile(r"r\d*_flex"),
+}
 
 
 def is_module_series(sheet: str, attr: str) -> bool:

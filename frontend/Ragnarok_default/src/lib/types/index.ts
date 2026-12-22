@@ -209,7 +209,11 @@ export interface ReserveConfig {
   minStableLoad?: number;
   /** Storage units hold reserve from standstill, within their headroom and stored energy. */
   includeStorageUnits?: boolean;
-  /** Hours a storage unit must be able to sustain its reserve (default 1). */
+  /** Flexible demand holds reserve too: what it can draw less and still make up. */
+  includeFlexDemand?: boolean;
+  /** Only these shift, reduce or serve resources, separated by commas; blank: all. */
+  flexDemandNames?: string;
+  /** Hours storage and flexible demand must be able to sustain their reserve (default 1). */
   reserveDurationHours?: number;
   /** Currency per MW and hour of reserve held, added to the objective (usually 0). */
   reserveCost: number;
@@ -242,6 +246,8 @@ export interface ReserveProduct {
   providerSelector?: string;
   spinning?: boolean;
   includeStorageUnits?: boolean;
+  includeFlexDemand?: boolean;
+  flexDemandNames?: string;
   reserveCost?: number | null;
   shortfallPrice?: number | null;
 }

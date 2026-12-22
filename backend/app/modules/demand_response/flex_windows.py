@@ -84,6 +84,9 @@ class Move:
     sites: list[Site] = field(default_factory=list)
     #: Limits on the calls of a ``reduce`` resource.
     calls: flex_calls.Calls | None = None
+    #: The link whose power is the draw this resource changes, and the places that draw comes from (:mod:`.flex_reserve`).
+    link: str = ""
+    places: list[Site] = field(default_factory=list)
 
 
 def objective_weights(n: pypsa.Network, snapshots: pd.Index) -> np.ndarray:
