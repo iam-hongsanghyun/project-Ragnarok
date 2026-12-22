@@ -70,10 +70,10 @@ The repository is split into a pluggable **frontend** and a pluggable **backend*
 
 Frontend (paths below are relative to `frontend/Ragnarok_default/`):
 
-- [src/App.tsx](frontend/Ragnarok_default/src/App.tsx): app shell, run flow (`POST /api/queue`), workbook open/save/import/export, run history
+- [src/App.tsx](frontend/Ragnarok_default/src/App.tsx): app shell; calls the hooks of the features (`src/features/<group>/<feature>/use*.ts`) and wires them to the views. The run flow (`POST /api/queue`) is in `features/run/queue`, open / save / import / export in `features/model/project_file`, run history in `features/run/store`
 - [src/lib/constants/pypsa_schema.ts](frontend/Ragnarok_default/src/lib/constants/pypsa_schema.ts): PyPSA schema adapter; filled from `GET /api/config` at boot
 - [src/lib/workbook/workbook.ts](frontend/Ragnarok_default/src/lib/workbook/workbook.ts): workbook parse/save/project round-trip
-- [src/lib/api/resultsDerived.ts](frontend/Ragnarok_default/src/lib/api/resultsDerived.ts): clients of the server result routes (period views, KPIs, companies, per-asset details); the browser derives no metric
+- [src/features/results/api/resultsDerived.ts](frontend/Ragnarok_default/src/features/results/api/resultsDerived.ts): clients of the server result routes (period views, KPIs, companies, per-asset details); the browser derives no metric
 - [src/lib/utils/helpers.ts](frontend/Ragnarok_default/src/lib/utils/helpers.ts): `normalizeDateToIso` (input date parser), `isoDate`/`isoTime` (canonical display helpers), `formatTimestamp`
 
 ### Date handling

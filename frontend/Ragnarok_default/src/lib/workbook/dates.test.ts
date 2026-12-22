@@ -1,7 +1,7 @@
 import { describe, test, expect } from '@jest/globals';
 import * as XLSX from 'xlsx';
 import { canonicalizeTemporalRows, excelSerialToIso, parseProjectWorkbook, parseWorkbook, parseDelimitedTextToGridRows } from './workbook';
-import { importCsvFolderZip } from './csvFolder';
+import { importCsvFolderZip } from 'features/model/workbook/logic/csvFolder';
 import { inferDateOrder, normalizeDateToIso } from 'lib/utils/helpers';
 import type { GridRow } from 'lib/types';
 

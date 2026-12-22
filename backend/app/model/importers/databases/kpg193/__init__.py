@@ -1,6 +1,6 @@
 """KPG193 — Korean Power Grid 193-bus reference network.
 
-Python backend port of the browser importer (frontend
+Python backend port of the former browser importer (frontend
 ``src/lib/importers/kpg193/{meta,fetch,parse,convert}.ts``). Faithful
 translation — the algorithm is preserved exactly; only the runtime
 plumbing changes (``ctx.http`` instead of ``fetch``, stdlib ``csv``

@@ -64,8 +64,9 @@ loop still works end to end.
 | Training | `Training` | the guided course / interactive walkthroughs |
 
 Each first-party module declares a manifest at
-`frontend/Ragnarok_default/src/modules/<id>/manifest.tsx`; the registry that
-aggregates them is `src/modules/registry.ts`.
+`frontend/Ragnarok_default/src/features/<group>/<feature>/manifest.tsx`; the registry that
+aggregates them is `src/shell/tabs/registry.ts`. The manifest's `area` says which menu of
+the top bar holds the tab.
 
 ## 2. Configuring modules (Settings → Modules)
 
@@ -73,7 +74,7 @@ aggregates them is `src/modules/registry.ts`.
 manager. It has two halves:
 
 - **Built-in modules** — a checkbox per module. Unchecking one removes its tab
-  from the activity bar immediately. Nothing is uninstalled and no data is
+  from the top bar immediately. Nothing is uninstalled and no data is
   touched: the model, settings, run history and results are unaffected, and
   re-checking brings the tab straight back.
 - **External modules** — *Add module from folder* / *Add module from .zip*,
@@ -127,8 +128,9 @@ my-analysis/
 {
   "id": "my-analysis",
   "label": "My analysis",
-  "hint": "One line for the activity-bar tooltip",
+  "hint": "One line under the name in the menu",
   "description": "A sentence shown in Settings → Modules.",
+  "area": "results",
   "order": 130,
   "entry": "index.js"
 }
@@ -138,9 +140,10 @@ my-analysis/
 |---|---|---|
 | `id` | yes | alphanumeric (dashes/underscores allowed); must not collide with a core tab or a built-in module id |
 | `label` | no | tab name; defaults to `id` |
-| `hint` | no | tooltip second line |
+| `hint` | no | the line under the name in the menu |
+| `area` | no | the menu of the top bar that holds the tab: `model`, `setup`, `results` or `risk`; anything else goes under **More** |
 | `description` | no | shown in the module manager |
-| `order` | no | activity-bar position; core sits at 10–110, built-in modules interleave, external defaults to 200 (after everything) |
+| `order` | no | position in the menu; core sits at 10–110, built-in modules interleave, external defaults to 200 (after everything) |
 | `entry` | no | entry file inside the package; defaults to `index.js` |
 
 `index.js` — mount your UI into the element you are handed, and return a cleanup
@@ -280,16 +283,16 @@ plugin inventory.
 
 ## 9. Adding a first-party module
 
-To ship a module in the app itself:
+To ship a module in the app itself (its folder and name: [module-map.md](./module-map.md#where-does-a-new-feature-go)):
 
-1. Create `src/modules/<id>/manifest.tsx` exporting a `TabModuleDefinition`
-   (`id`, `label`, `hint`, `description`, `icon` via `lineIcon`, `order`).
-2. Register it in the `TAB_MODULES` array in `src/modules/registry.ts`.
-3. Add the id to `TabModuleId` in `src/modules/types.ts` and to
+1. Create `src/features/<group>/<id>/manifest.tsx` exporting a `TabModuleDefinition`
+   (`id`, `label`, `hint`, `description`, `icon` via `lineIcon`, `area`, `order`).
+2. Register it in the `TAB_MODULES` array in `src/shell/tabs/registry.ts`.
+3. Add the id to `TabModuleId` in `src/shell/tabs/types.ts` and to
    `settings.defaults.enabledModules` in `src/config/app_config.json`.
 4. Render the tab in `App.tsx` gated on `enabledModules.has('<id>')`.
 
-`src/modules/registry.test.ts` pins the core/module split — add the id there
+`src/shell/tabs/registry.test.ts` pins the core/module split — add the id there
 too, which is what stops a tab silently changing sides.
 
 ## 10. Limits and roadmap

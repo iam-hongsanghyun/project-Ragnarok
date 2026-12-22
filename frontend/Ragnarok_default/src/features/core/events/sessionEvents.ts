@@ -15,7 +15,7 @@
  * discarding the user's in-progress edits each time they mirror them.
  *
  * No React here: `src/lib` is the pure-logic layer. The hook lives in
- * `shared/hooks/useSessionSync`.
+ * `features/core/session/useSessionSync`.
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
@@ -113,7 +113,7 @@ export function subscribeAppStateChanges(
  * Something on the server other than this session's model or settings changed: installed tab modules,
  * plugins, runs and the queue, a module's datasets, or another session's model (`area: 'sessions'`).
  * The backend publishes one `server.changed` after every successful write, whoever made it
- * (`backend/app/change_events.py`), so an open screen re-reads instead of waiting for a reload.
+ * (`backend/app/core/events/change_events.py`), so an open screen re-reads instead of waiting for a reload.
  */
 export interface ServerChangedEvent {
   area: string;

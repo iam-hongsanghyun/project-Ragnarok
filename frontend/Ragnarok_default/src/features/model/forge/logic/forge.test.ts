@@ -31,7 +31,7 @@ describe('forge/transforms', () => {
 });
 
 // The nearest-bus snap (haversine, buffer, bus0/bus1 anchors) is backend code now
-// (backend/app/forge_helpers.py); its parity tests are in
+// (backend/app/model/forge/helpers.py); its parity tests are in
 // backend/tests/test_forge_build_helpers.py. Only the render-time helpers stay here.
 describe('forge/snap', () => {
   test('buildTargets reads x=lon, y=lat from named rows', () => {

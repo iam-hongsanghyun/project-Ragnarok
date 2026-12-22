@@ -1,5 +1,5 @@
-"""Parity tests for backend/app/studies/results/derived.py (+ its /api routes) against the
-fixtures of the TS suites (lib/results/assetDetails.test.ts) and the logic of
+"""Parity tests for backend/app/results/assets/details.py (+ its /api routes) against the
+fixtures of the former asset-detail suite of the screen and the logic of
 KpiStripCard / CompanyComparisonCard / ComparisonPane."""
 
 from __future__ import annotations
@@ -7,7 +7,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.studies.results import derived as rd
+from backend.app.results.assets import details as rd
+from backend.app.results.comparison import comparison as run_comparison
+from backend.app.studies.company import comparison as company_comparison
+from backend.app.results.kpis import kpis as kpi_strip
+from backend.app.results.assets import metric_options
 
 # ── assetDetails.test.ts fixtures ────────────────────────────────────────────
 
@@ -117,7 +121,7 @@ CARRIERS = [{"name": "wind", "co2_emissions": 0}, {"name": "gas", "co2_emissions
 
 
 def test_kpis_follow_the_card() -> None:
-    k = rd.compute_kpis(RESULT, CARRIERS)
+    k = kpi_strip.compute_kpis(RESULT, CARRIERS)
     assert k["dispatchMwh"] == 1000
     assert (k["avgPrice"], k["minPrice"], k["maxPrice"]) == (20, 10, 30)
     assert k["peakLoadMw"] == 1250                      # parsed from "1,250 MW", not 1
@@ -132,7 +136,7 @@ def test_kpis_avg_price_is_the_load_weighted_run_average_when_stored() -> None:
     # replaces the unweighted series mean (20 above), which stays the fallback for runs
     # stored before that field existed (test_kpis_follow_the_card).
     result = {**RESULT, "runMeta": {**RESULT["runMeta"], "averageSystemPrice": 24.5}}
-    k = rd.compute_kpis(result, CARRIERS)
+    k = kpi_strip.compute_kpis(result, CARRIERS)
     assert k["avgPrice"] == 24.5
     assert (k["minPrice"], k["maxPrice"]) == (10, 30)   # still the series extremes
 
@@ -140,12 +144,12 @@ def test_kpis_avg_price_is_the_load_weighted_run_average_when_stored() -> None:
 def test_kpis_storage_and_nuclear_are_not_renewable() -> None:
     result = {**RESULT, "carrierMix": [{"label": "nuclear", "value": 500.0}, {"label": "battery", "value": 500.0}]}
     carriers = [{"name": "nuclear", "co2_emissions": 0}, {"name": "battery", "co2_emissions": 0}]
-    assert rd.compute_kpis(result, carriers, {"battery"})["renewableSharePct"] == 0
+    assert kpi_strip.compute_kpis(result, carriers, {"battery"})["renewableSharePct"] == 0
 
 
 def test_kpis_peak_fallback_uses_system_load() -> None:
     result = {**RESULT, "summary": []}
-    k = rd.compute_kpis(result, CARRIERS, system_load_per_snapshot=lambda: [400.0, 600.0])
+    k = kpi_strip.compute_kpis(result, CARRIERS, system_load_per_snapshot=lambda: [400.0, 600.0])
     assert k["peakLoadMw"] == 600 and k["emissions"] is None
 
 
@@ -159,11 +163,11 @@ def test_companies_join_and_sort() -> None:
             {"company": "B", "capacityMW": 20, "energyMWh": 6, "revenue": 50, "emissionsTonnes": 2}]},
         "companyFinance": {"companies": [{"company": "A", "npv": 5, "irr": 0.1, "paybackYears": 4}]},
     }
-    out = rd.compare_companies(result)
+    out = company_comparison.compare_companies(result)
     assert out["sortedBy"] == "npv" and [c["company"] for c in out["companies"]] == ["A", "B"]  # B has no npv -> last
     assert [m["key"] for m in out["metrics"]] == ["npv", "irr", "revenue", "capacityMW", "emissionsTonnes"]
-    assert [c["company"] for c in rd.compare_companies(result, "emissionsTonnes")["companies"]] == ["A", "B"]  # lower first
-    assert [c["company"] for c in rd.compare_companies(result, "capacityMW")["companies"]] == ["B", "A"]
+    assert [c["company"] for c in company_comparison.compare_companies(result, "emissionsTonnes")["companies"]] == ["A", "B"]  # lower first
+    assert [c["company"] for c in company_comparison.compare_companies(result, "capacityMW")["companies"]] == ["B", "A"]
     labels = {m["key"]: m["label"] for m in out["metrics"]}
     assert labels["revenue"] == "Revenue (window)" and labels["emissionsTonnes"] == "Emissions (window)"
 
@@ -179,7 +183,7 @@ def test_companies_take_annual_flows_from_the_statement() -> None:
         "companyStatement": {"companies": [
             {"company": "A", "netMargin": 900, "revenue": 18250, "energyMWh": 912.5, "emissionsTonnes": 182.5}]},
     }
-    out = rd.compare_companies(result)
+    out = company_comparison.compare_companies(result)
     row = out["companies"][0]
     assert (row["revenue"], row["emissionsTonnes"], row["energyMWh"]) == (18250, 182.5, 912.5)
     labels = {m["key"]: m["label"] for m in out["metrics"]}
@@ -193,11 +197,11 @@ def test_installed_capacity_prefers_solved_p_nom_opt() -> None:
     static = {"generators": [{"name": "w", "carrier": "wind", "p_nom": 0}, {"name": "load_shedding_x", "p_nom": 9e9},
                              {"name": "g", "carrier": "gas", "p_nom": 50}],
               "storage_units": [{"name": "s", "p_nom": 10}]}
-    info = rd.installed_capacity(static, {"generators": {"w": {"p_nom_opt": 120}}})
+    info = run_comparison.installed_capacity(static, {"generators": {"w": {"p_nom_opt": 120}}})
     assert info["genCapMw"] == 170 and info["storCapMw"] == 10
     assert info["genSolved"] is False and info["storSolved"] is False   # g / s fell back to input
     assert info["mix"][0] == {"label": "wind", "value": 120}
-    summary = rd.split_capacity_summary(
+    summary = run_comparison.split_capacity_summary(
         [{"label": "Installed capacity", "value": "x"}, {"label": "Peak demand", "value": "100 MW"},
          {"label": "Reserve position", "value": "y"}], info)
     assert [s["label"] for s in summary] == [
@@ -337,7 +341,7 @@ def test_collection_statistics_matches_single_network() -> None:
     import pandas as pd
     import pypsa
 
-    from backend.app.studies.results.collection import collection_statistics
+    from backend.app.results.comparison.collection import collection_statistics
 
     warnings.simplefilter("ignore")
     bundles = {}
@@ -350,7 +354,7 @@ def test_collection_statistics_matches_single_network() -> None:
         n.add("Generator", "w", bus="b", carrier="wind", p_nom=10 + i)
         n.add("Load", "l", bus="b", p_set=3.0)
         nets.append(n)
-    from backend.app.studies.results import collection as run_collection
+    from backend.app.results.comparison import collection as run_collection
 
     run_collection._rebuild = lambda b: b["net"]  # type: ignore[assignment]  # bypass rebuild: nets are already built
     try:
@@ -372,7 +376,7 @@ def test_collection_statistics_matches_single_network() -> None:
 
 def test_colours_match_helpers_ts() -> None:
     """``hash_color`` / ``carrier_color`` reproduce helpers.ts (values captured from node, int32 shift included)."""
-    from backend.app.studies.results import derived as rd
+    from backend.app.results.assets import details as rd
 
     assert rd.hash_color("generator:G1:output") == "hsl(298 65% 46%)"
     assert rd.hash_color("bus:Seoul:load") == "hsl(314 65% 46%)"  # negative int32 intermediate
@@ -420,11 +424,11 @@ def _metric_fixture():
 
 def _options(focus, keys, **kw):
     model, outputs = _metric_fixture()
-    kinds = [rd.FOCUS_KINDS[focus], "generators"]
+    kinds = [metric_options.FOCUS_KINDS[focus], "generators"]
     details = {}
     for kind in kinds:
         details.update({k: v for k, v in rd.derive_asset_details(model, outputs, kinds=[kind]).items() if v})
-    return {o["key"]: o for o in rd.build_metric_options(details, model, focus, keys, **kw)}
+    return {o["key"]: o for o in metric_options.build_metric_options(details, model, focus, keys, **kw)}
 
 
 def test_single_generator_options_use_the_carrier_colour() -> None:

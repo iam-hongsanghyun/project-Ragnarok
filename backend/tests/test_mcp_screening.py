@@ -70,7 +70,7 @@ def test_every_siting_screening_tool_is_registered_with_the_right_flag() -> None
 
 
 def test_every_route_has_a_tool() -> None:
-    from backend.app.routers import screening
+    from backend.app.risk.screening import routes as screening
 
     routes = {(m, r.path.removeprefix("/api/screening")) for r in screening.router.routes
               for m in r.methods if m != "HEAD"}  # type: ignore[attr-defined]

@@ -1,5 +1,5 @@
 /**
- * Run-options reference client (`GET /api/run-options?key=...`, backend/app/run_options_reference.py).
+ * Run-options reference client (`GET /api/run-options?key=...`, backend/app/run/options/reference.py).
  *
  * The reference states, once, every run key's type, unit, default, allowed values and meaning. Settings editors read
  * their labels' units and help text from it instead of carrying a second copy in the browser.

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from backend.app import main
 from backend.app.core.session import model_store, session_store
 from backend.app.core.settings import run_settings as rs
+from backend.app.run.queue import files as queue_files, queue as run_queue, routes as queue_routes
 
 SID = "dry"
 HOURS = [f"2030-01-01 {h:02d}:00:00" for h in range(4)]
@@ -38,10 +39,10 @@ def store(controls: dict[str, Any], model: dict[str, Any] | None = None) -> None
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
-    monkeypatch.setattr(main, "_QUEUE_DIR", tmp_path / "queue")
+    monkeypatch.setattr(queue_files, "_QUEUE_DIR", tmp_path / "queue")
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(main, "_enqueue_payload", _never)
-    main._run_queue.clear()
+    monkeypatch.setattr(run_queue, "_enqueue_payload", _never)
+    run_queue._run_queue.clear()
     return TestClient(main.app)
 
 
@@ -63,7 +64,7 @@ def test_a_dry_run_builds_the_problem_and_solves_nothing(client: TestClient, mon
     assert "not solved" in out["message"]
     assert out["built"]["snapshots"] == 3 and out["built"]["components"]["generators"] == 2
     assert out["built"]["variables"] > 0 and out["built"]["constraints"] > 0
-    assert main.get_queue()["jobs"] == []
+    assert queue_routes.get_queue()["jobs"] == []
     # the same with the modes that solve in another way
     for options in (
         {"securityConstrainedConfig": {"enabled": True}},
@@ -100,7 +101,7 @@ def test_a_chain_builds_its_first_stage(client: TestClient) -> None:
 def test_dry_run_false_from_the_submitter_wins(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     sent: list[Any] = []
     item = type("Item", (), {"id": "1", "status": "queued"})()
-    monkeypatch.setattr(main, "_enqueue_payload", lambda p: (sent.append(p), (item, 1))[1])
+    monkeypatch.setattr(run_queue, "_enqueue_payload", lambda p: (sent.append(p), (item, 1))[1])
     store({"dryRun": True})
     assert submit(client, options={"dryRun": False}).json()["status"] == "queued"
     assert len(sent) == 1

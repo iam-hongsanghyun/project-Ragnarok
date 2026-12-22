@@ -174,9 +174,10 @@ from .tools.modules import (  # noqa: F401
     ev_fleet,
     fuel_costs,
 )
+from .tools.results import results  # noqa: F401
 from .tools.risk import physical_risk, screening, siting  # noqa: F401
 from .tools.run import chain, live, options, queue, scenarios, store  # noqa: F401
-from .tools.studies import company, procurement, reporting, results  # noqa: F401
+from .tools.studies import company, procurement, reporting  # noqa: F401
 
 
 def _put_in_list_order() -> None:

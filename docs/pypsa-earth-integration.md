@@ -82,7 +82,7 @@ by the existing importer sources.
 
 ## First cut (built, 2026-07)
 
-`backend/app/routers/pypsa_earth.py` implements the **async job seam** and the
+`backend/app/model/importers/routes_pypsa_earth.py` implements the **async job seam** and the
 **network→workbook ingest** — the two architectural pieces — with the heavy
 workflow gated behind an external environment:
 
@@ -97,8 +97,8 @@ workflow gated behind an external environment:
   `ingest_network()` → `serialize.network_to_model` (proven on a real `.nc` in
   `tests/test_pypsa_earth.py`).
 
-**Frontend surface — DONE.** `frontend/.../features/data/PypsaEarthPanel.tsx`
-(+ `lib/api/pypsaEarth.ts`) is a left-rail "PyPSA-Earth — whole-country build"
+**Frontend surface — DONE.** `frontend/.../features/model/importers/PypsaEarthPanel.tsx`
+(+ `features/model/importers/api/pypsaEarth.ts`) is a left-rail "PyPSA-Earth — whole-country build"
 entry whose panel (right rail) is availability-gated: when configured it submits
 a build for the selected country, polls status, and applies the result via the
 importer `applyFragment` path; when not, it offers a "use this directory" field

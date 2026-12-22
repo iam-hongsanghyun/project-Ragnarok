@@ -16,8 +16,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.run.store import run_store
-from backend.app.studies.results import pivot
-from backend.app.studies.results.time_window import time_bucket
+from backend.app.results.pivot import pivot
+from backend.app.results.assets.time_window import time_bucket
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "pivot_parity.json").read_text(encoding="utf-8"))
 CASES = {c["name"]: c for c in FIXTURE["cases"]}
@@ -117,7 +117,7 @@ def test_a_week_is_named_after_its_monday() -> None:
 
 def test_the_tool_sends_the_card(monkeypatch) -> None:
     from backend.mcp.client import Config, RagnarokClient
-    from backend.mcp.tools.studies import results as tools
+    from backend.mcp.tools.results import results as tools
 
     sent: list[tuple[str, str, dict[str, Any]]] = []
 

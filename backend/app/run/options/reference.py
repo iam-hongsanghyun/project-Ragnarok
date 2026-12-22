@@ -2,7 +2,7 @@
 
 ``POST /api/queue`` / ``/api/validate`` take ``{sessionId, scenario,
 options}``. The browser fills them from a scenario preset
-(``frontend/.../features/scenario/buildRunPayload.ts``); this module documents each
+(``frontend/.../features/run/scenarios/logic/buildRunPayload.ts``); this module documents each
 key and nested field once - type, default, unit, allowed values, meaning, and the
 backend reader that consumes it - and the MCP ``describe_run_options`` tool serves it.
 
@@ -83,7 +83,7 @@ _SCENARIO: list[RunOption] = [
     RunOption("scenario.constraintSpecs[].lhs[]", "object[]", "Left-hand terms. Fields: coef (number), kind (gen|cap|cf|emissions|load_shed|const), carrier (legacy single selector), column + values[] (generator column in the set; column omitted with values = the carrier column).", None, reader="constraint_dsl.py"),
     RunOption("scenario.constraintSpecs[].rhs[]", "object[]", "Right-hand terms, same shape as lhs[].", None, reader="constraint_dsl.py"),
     RunOption("scenario.customDsl", "string", "Constraint DSL as text, one line per constraint, '#' comments (e.g. 'gen(coal) <= 1000', 'cap(solar & wind) >= 500'). Used when constraintSpecs is absent. If BOTH are absent the model's RAGNAROK_CustomDSL sheet text is used (precedence: constraintSpecs > customDsl > sheet). Lines that do not parse REFUSE the run.", None, reader="backend/app/modules/constraints/constraint_dsl.py (apply_dsl_constraints); precedence in backend/app/run/options/guards.py", source="api"),
-    RunOption("scenario.label", "string", "Fallback run label for the queue card when options.runLabel/scenarioLabel are absent.", None, source="api", reader="backend/app/main.py (_queue_label)"),
+    RunOption("scenario.label", "string", "Fallback run label for the queue card when options.runLabel/scenarioLabel are absent.", None, source="api", reader="backend/app/run/queue/queue.py (_queue_label)"),
 ]
 
 # ── options.* scalars ────────────────────────────────────────────────────────
@@ -108,14 +108,14 @@ _SCALARS: list[RunOption] = [
     RunOption("options.modelOverrides[].name", "string", "Row 'name' to patch.", None, reader="backend/app/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].column", "string", "Column (PyPSA attribute) to set, e.g. p_nom.", None, reader="backend/app/run/scenarios/overrides.py"),
     RunOption("options.modelOverrides[].value", "number|string|boolean", "New cell value.", None, reader="backend/app/run/scenarios/overrides.py"),
-    RunOption("options.scenarioLabel", "string", "Label the stored run is tagged with (drives the Comparison pivot).", None, reader="backend/app/run/store/run_store.py, main.py (_queue_label)"),
+    RunOption("options.scenarioLabel", "string", "Label the stored run is tagged with (drives the Comparison pivot).", None, reader="backend/app/run/store/run_store.py, backend/app/run/queue/queue.py (_queue_label)"),
     RunOption("options.runLabel", "string", "Leads the History run-name derivation; give each run of a batch a distinct one.", None, source="ui", reader="backend/app/run/store/run_store.py"),
     RunOption("options.filename", "string", "Source file name; part of the run-name derivation and the export header.", None, reader="backend/app/run/store/run_store.py, backend/app/model/project_file/workbook.py"),
     RunOption("options.dateFormat", "string", "Date format hint stored with the run for re-export.", "auto", allowed=["auto", "dmy", "mdy", "ymd"], reader="backend/app/model/project_file/workbook.py"),
     RunOption("options.currencySymbol", "string", "Symbol shown next to money in results and notes.", "$", reader=_RESULTS),
     RunOption("options.limits", "object", "The user's limits on study size (Settings > Limits): limitEssSteps, limitBidSteps, limitFinanceYears, limitMgaCarriers, limitResultRows. An absent key = no limit; a limit that cuts a study is named in its notes.", None, reader="backend/app/core/settings/limits.py"),
     RunOption("options.solverType", "string", "HiGHS LP method: auto lets HiGHS pick; hipo uses HiPO where the build has it, else ipm. Applies to solverName highs and tz-highs.", "auto", allowed=["auto", "simplex", "ipm", "pdlp", "hipo"], reader=_RESULTS + " (_build_solver_options)"),
-    RunOption("options.solverThreads", "integer", "HiGHS threads. 0 = automatic: the queue splits the machine's cores between concurrent solves.", 0, "threads", reader=_RESULTS + " (_build_solver_options), main.py (_resolve_cores)"),
+    RunOption("options.solverThreads", "integer", "HiGHS threads. 0 = automatic: the queue splits the machine's cores between concurrent solves.", 0, "threads", reader=_RESULTS + " (_build_solver_options), run/queue/queue.py (_resolve_cores)"),
     RunOption("options.solveAcceptance", "string", "lenient also accepts a validated solve whose HiGHS condition is 'unknown' (interior point without crossover); strict needs condition 'optimal'.", "lenient", allowed=["lenient", "strict"], reader=_RESULTS),
     RunOption("options.objectiveAutoScale", "boolean", "Pass HiGHS user_objective_scale=-1 (results-neutral; faster on wide cost ranges). The UI sends true; absent means off.", True, reader=_RESULTS + " (_build_solver_options)"),
     RunOption("options.buildVersion", "integer", "Build schema the run was built under (2 = PyPSA cost semantics; 3 = carbon price as an objective term and e_sum / GlobalConstraint constants as PyPSA horizon totals). 4 = no run-time stride, test-run sampling and rolling in hours as modules, ramps and UC times in RAGNAROK_TimeUnits, PyPSA's own ramp constraint and load shedding. Stamped by the server on every stored run; a run without it is re-derived through the legacy-run migration (including the old stride). Not sent by the UI.", None, source="api", reader=_NETWORK),

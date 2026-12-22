@@ -16,5 +16,6 @@ export const screeningModule: TabModuleDefinition = {
     <path d="M3 13c2-6 4-6 6-2s4 4 8-5" />
     <path d="M3 8c2 5 4 5 6 1s4-3 8 4" />
   </>),
+  area: 'risk',
   order: 85,
 };

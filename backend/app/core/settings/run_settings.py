@@ -134,7 +134,7 @@ _OBJECT_KEYS: dict[str, frozenset[str]] = {
     "cofiringConfig": frozenset({"enabled", "plants", "minShare", "maxShare", "unit", "scope", "perPlant"}),
     "piecewiseOptions": frozenset({"component", "attribute", "method", "name", "sign"}),
 }
-# What the screen fills in for a partly stated object (frontend lib/settings/advancedSolve.ts DEFAULT_*).
+# What the screen fills in for a partly stated object (frontend features/core/settings/logic/advancedSolve.ts DEFAULT_*).
 _OBJECT_DEFAULTS: dict[str, dict[str, Any]] = {
     "riskPreference": {"alpha": 0.95, "omega": 0.5},
     "iterativeExpansion": {"enabled": True, "msqThreshold": 0.05, "minIterations": 1, "maxIterations": 10,
@@ -562,7 +562,7 @@ _SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAccepta
 
 def advanced_options(adv: Any) -> dict[str, Any]:
     """Run options of the Settings object's ``advancedSolve``: port of the screen's ``advancedSolveToOptions``
-    (frontend ``lib/settings/advancedSolve.ts``). An unset option adds nothing."""
+    (frontend ``features/core/settings/logic/advancedSolve.ts``). An unset option adds nothing."""
     if not isinstance(adv, dict):
         return {}
     out: dict[str, Any] = {}

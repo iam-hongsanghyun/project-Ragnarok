@@ -143,7 +143,7 @@ takes a format argument), when a run option is missing from `describe_run_option
 ### 2.7 MCP-only modelling and scenario tools
 
 The MCP server has 274 tools (§2.1–§2.6 group most of them, not all). They are in
-`backend/mcp/tools/<group>/<feature>.py`, with the group and feature names of `backend/app` ([module-map.md](module-map.md) §3.2). The file names in the headings below are relative to `backend/mcp/tools/`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (`studies/results.py`, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
+`backend/mcp/tools/<group>/<feature>.py`, with the group and feature names of `backend/app` ([module-map.md](module-map.md) §3.2). The file names in the headings below are relative to `backend/mcp/tools/`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (`results/results.py`, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
 controls (Forge, the Solver section, the Scenarios panel). This table is a snapshot from 2026-10-28, read from the
 code: the tool name and module from the `@mcp.tool` decorator, the endpoints from the `RagnarokClient` method each
 tool calls, the gate from the `confirm` argument, and the purpose from the first sentence of the description. The
@@ -162,7 +162,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `delete_scenario` | — | confirm | Remove a saved scenario preset from the model (stored runs are untouched) |
 | `set_custom_dsl` | `PUT /api/scenarios/dsl` | confirm | Replace the model's custom-constraint DSL sheet (RAGNAROK_CustomDSL) — one constraint per line, e.g. 'gen("gas") <= 120' or 'emissions() <= 5000' |
 
-**Result metrics (`studies/results.py`)**
+**Result metrics (`results/results.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -171,7 +171,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `get_period_results` | `GET /api/runs/{name}/period/{period}` | — | The result payload of ONE investment period of a pathway run, from that period's slice of `n.statistics` (inactive assets masked, money x the period's objective weight, energy summed); compact sections by default, `fields` for others. Returns `{run, period, result}`. `get_kpis`, `compare_companies`, `get_asset_details` and `get_metric_options` take the same `period` |
 | `get_run_analysis` | `GET /api/runs/{name}/analysis/{topic}` | — | The Analytics-card metrics the browser no longer computes (P28), by `topic`: `load-analysis` (system peak / energy, load factor, coincidence, per-bus shares), `carrier-performance` (nameplate / generated MW, energy, shares, `n.statistics` capacity factor and curtailment, totals), `transition-risk` (company net margin while the carbon price rises; `base_year`, `years`, `base_price`, `escalation_pct`, `stranded_threshold`, `demand_growth_pct`, `fuel_growth_pct`), `duration-curve` (`source` price or load, ranked descending) and `totals` (sums over result rows). `period` picks a pathway investment period. Mean nodal price per bus is `get_asset_details(kind='buses')` field `averageSmp` |
 
-**Analysis and Forge edits (`studies/results.py`, `studies/company.py`, `model/forge.py`, `model/workbook.py`)**
+**Analysis and Forge edits (`results/results.py`, `studies/company.py`, `model/forge.py`, `model/workbook.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -186,7 +186,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `add_conversion` | `POST /api/build/conversion` | confirm | Build: add one conversion technology to the working model - the Link plus any missing carrier bus, carriers and (for gas-fed templates) a fuel-supply generator, reusing existing ones. … |
 | `merge_fragment` | `POST /api/session/merge-fragment` | confirm | Merge a WorkbookFragment (from import_dataset, siting_scan or PyPSA-Earth) into the working model with the GUI's 'Add to workbook' rules: rows are appended with name dedupe (never a … |
 
-**Optimisation options, network analysis and transforms (`run/options.py`, `model/forge.py`, `model/model_check.py`, `modules/constraints.py`, `studies/results.py`)**
+**Optimisation options, network analysis and transforms (`run/options.py`, `model/forge.py`, `model/model_check.py`, `modules/constraints.py`, `results/results.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -259,7 +259,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `set_fuel_price_scenario` | `POST /api/fuel-costs/scenario-price/set` \| `/scenario-price/remove` | cheap | One `RAGNAROK_FuelPriceScenarios` row (scenario, carrier, snapshot, price \| multiplier) |
 | `get_annual_budgets(run_name)` | `GET /api/annual-budgets`; `GET /api/runs/{name}/annual-budgets` | — | The budget rows and horizon values; with `run_name`, what a stored run applied against what it achieved |
 
-**Studies and coverage gaps (`studies/results.py`, `model/plants.py`, `model/p2x.py`, `model/model_check.py`)**
+**Studies and coverage gaps (`results/results.py`, `model/plants.py`, `model/p2x.py`, `model/model_check.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -741,7 +741,7 @@ Recipes:
 | `list_frontend_plugins` | R | List the frontend plugins of the working project (JavaScript that runs in the browser, Plugins tab): id, name, version, description, entry… |
 | `list_plugin_files` | R | List the data files uploaded to a backend plugin (referenced by name in its config) |
 | `list_plugins` | R | List installed backend plugins (Python, run in the backend) and their ids/config |
-| `list_tab_modules` | R | List third-party tab-modules installed on the server: id, label, activity-bar order, whether the tab is shown, and the package's files |
+| `list_tab_modules` | R | List third-party tab-modules installed on the server: id, label, area and order in the top menu, whether the tab is shown, and the package'… |
 | `refresh_plugins` | R | Re-scan the plugins directory (picks up a plugin copied in by hand) and list the loaded backend plugins |
 | `remove_tab_module` | W+confirm | Uninstall a third-party tab-module: deletes its package directory on the server and removes its tab |
 | `run_plugin_action` | W+confirm | Run a backend plugin's named action hook (a manifest 'action' button, e.g. 'Fill table') with a config |
@@ -853,7 +853,7 @@ An agent that silently builds a *wrong* model is worse than none. Layers:
 
 ## 6. UI — the Bifrost surface
 
-A new **Assistant** tab (activity bar), consistent with the existing view shell:
+A new **Assistant** tab (top bar), consistent with the existing view shell:
 - **streaming chat** with tool-call **cards** ("Importing OSM network for KOR…", "Solving — 40s…") so the user sees *what* and *why*, not a black box;
 - **confirmation prompts** inline (Approve / Edit / Skip) for gated tools, with a preview/diff;
 - **inline results** — render the model diff and the actual analytics **cards** (reuse the dashboard cards) in the chat, plus "jump to Model / Analytics";

@@ -1,7 +1,10 @@
 # Module map
 
-This map says where every file goes. It was approved on 2026-12-22. The backend code has moved (stage M2, steps 2.1 to 2.11);
-the API routes and the MCP tools move in M3.
+This map says where every file goes. It was approved on 2026-12-22 and all files have moved (stages M2 to M4). Section 1 is
+current and guarded: `backend/tests/test_module_map.py` reads it and fails when a file stands outside it (stage M5). Sections 2 to 6
+are the record of the move; the old places in them are gone.
+
+To add a feature, see [Where does a new feature go](#where-does-a-new-feature-go).
 
 Stages: **M1** this map, **M2** backend code, **M3** API routes and MCP tools, **M4** screen, **M5** a test that guards the map.
 
@@ -32,6 +35,8 @@ backend/app/
   main.py                 starts the app: middleware, list of routes, web client. Stays at this path.
   __init__.py             process start: loads .env, sets the pandas option. Stays.
   _pandas_compat.py       the pandas option itself. Stays: it must run before anything else.
+  run_store.py            forwards to run/store: an example plugin imports this path
+  sqlite_store.py         forwards to core/session: a script in another repository imports this path
   core/                   what every feature needs
     session/              the working model: session store, SQLite project file store, series windows
     journal/              history of edits, diff and undo
@@ -72,8 +77,15 @@ backend/app/
     scenarios/            saved scenarios, their overrides, carbon library, constraint sheet
     chain/                linked stages LT, PASA, MT, ST
     store/                stored runs and their export
-  studies/                read a solved run
-    results/              KPIs, comparison, statistics, analytics tables
+  results/                a stored run read back
+    stored_run/           the run itself: analytics, one period, weighted totals; loaded once for all cards
+    statistics/           one n.statistics metric
+    assets/               details of each asset, chart metrics
+    pivot/                the pivot table
+    kpis/                 the KPI strip
+    comparison/           runs side by side
+    analysis/             load, carriers, transition risk, duration curves, duals, totals
+  studies/                analyses on a solved run
     reporting/            reports by perspective
     adequacy/             outage Monte Carlo, ELCC, convergence
     market_studies/       bidding, merchant, PPA, price formation
@@ -85,6 +97,9 @@ backend/app/
     screening/            statistics of candidate sites and regions
 ```
 
+The groups are `core`, `model`, `modules`, `run`, `results`, `studies` and `risk`. The screen has one more, `training`: no backend or MCP file is about
+the courses. The script that builds the course projects, `backend/scripts/make_examples.py`, also builds the other examples and stays.
+
 `model/temporal`, `model/pypsa_io` and `model/piecewise` will be thin. Their calculation is in `backend/pypsa`; the folder holds the routes and the edits.
 
 ### The other two places
@@ -94,10 +109,74 @@ backend/pypsa/                             engine. Stays, without its 31 old shi
 backend/mcp/tools/<group>/<feature>.py     MCP tools of one feature
 frontend/Ragnarok_default/src/
   features/<group>/<feature>/              screen, API client and pure logic of one feature
-  shell/                                   app frame: activity bar, panels, welcome screen; tabs/ is the tab registry
+  features/training/, features/results/    two groups that are one feature each, without a subfolder
+  shell/                                   app frame: menus of the top bar, panels, welcome screen; tabs/ is the tab registry
   shared/                                  UI parts used by many features
   lib/                                     pure code used by many features
 ```
+
+### Where does a new feature go
+
+1. Choose the group by what the feature is for: `model` builds the model, `modules` changes what the solve does, `run` sends and keeps
+   runs, `results` reads a stored run, `studies` analyses a solved run, `risk` is about sites and damage, `core` serves every feature.
+2. Is it part of a feature that exists? Then it goes in that folder. A second route file is `routes_<part>.py`.
+3. A new feature: add its line to the tree under [Backend](#backend), with one name in `snake_case`. The test then accepts these
+   places, and no other:
+
+   | Side | Place | Needed |
+   |---|---|---|
+   | Backend | `backend/app/<group>/<feature>/`: calculation, `hooks.py`, `routes.py` | always; an empty `__init__.py` too |
+   | MCP | `backend/mcp/tools/<group>/<feature>.py` | when Claude can use it |
+   | Screen | `frontend/Ragnarok_default/src/features/<group>/<feature>/`: `*View.tsx`, `use*.ts`, `manifest.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
+
+4. Add its router to the list in `main.py`, and its tab to `src/shell/tabs/registry.ts` ([module.md](module.md) §9). `main.py` defines
+   no route, and `App.tsx` makes no server call and has no effect: both only join the features.
+5. If it imports a feature of another group, add a row to [Imports between groups](#imports-between-groups) with the reason. `core` can be
+   imported from everywhere.
+6. Run `pytest backend/tests/test_module_map.py`. Its message names the place a file belongs in.
+
+### Screen groups without feature folders
+
+| Group | Its folders |
+|---|---|
+| `results` | `api`, `cards`, `comparison`, `dashboard`, `logic` |
+| `training` | `logic`, `tour` |
+
+### Files with a name of their own
+
+| File | Belongs to | Reason |
+|---|---|---|
+| `backend/mcp/tools/catalogue.py` | `catalogue` | the `tool_catalogue` tool is about all tools, so it is in no group |
+| `backend/mcp/tools/results/results.py` | `results` | one file for the group: the tools read several features of it |
+| `backend/mcp/tools/model/sheets.py` | `model/workbook` | second tool file of the feature: columns and time-series sheets |
+| `backend/mcp/tools/run/live.py` | `run/scenarios` | second tool file of the feature: the run controls of the project |
+
+### Imports between groups
+
+A group may import another one only by a row of this table; a row that nothing uses fails too. A name without `/` is the whole group.
+`core` is not in the third column because every group may import it.
+
+| From | To | Reason |
+|---|---|---|
+| `core/session` | `model/demand_forecast` | `timeseries.py` uses demand growth. Better: move that function |
+| `core/settings` | `modules/reserves`, `modules/stochastic`, `run/options`, `run/scenarios` | the run settings are checked by the parser of each feature |
+| `core/server` | `run/queue`, `run/store` | status: what is running and what is stored |
+| `core/extensions` | `run/store` | a plugin can read a stored run |
+| `model` | `run/options`, `run/queue`, `run/store` | previews use the run guards; import and export queue and store runs |
+| `model/model_check` | `modules/constraints` | constraint checks |
+| `model/p2x` | `results/assets` | result tables |
+| `modules` | `run/options` | previews use the run guards |
+| `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
+| `modules/constraints` | `run/chain` | budgets across windows |
+| `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
+| `risk/screening` | `model/workbook`, `run/store` | adds chosen sites to the model; reads a stored run |
+| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
+| `run/scenarios` | `modules/constraints` | constraint sheet |
+| `run/store` | `model/project_file`, `model/pypsa_io` | export of a run |
+| `results` | `run/store` | reads the run |
+| `results/assets`, `studies/company`, `studies/market_studies` | `modules` | carbon price and emissions |
+| `studies/company` | `results/stored_run` | its routes read a stored run |
+| `studies/reporting` | `run/store` | reads the run |
 
 ### What changed from the draft, and why
 
@@ -107,7 +186,7 @@ frontend/Ragnarok_default/src/
 | Demand forecast in `modules` | `model/demand_forecast` | It has no hook. It edits the demand series in the workbook before a run. |
 | Siting and screening beside physical risk | Kept in `risk` | They share no code with physical risk. `screening/promote.py` uses `siting`. The group works, but by reading order only. |
 | Hooks mean "module" | Hooks are allowed in every group | Plants, P2X, chain, model check, scenario overrides, company, adequacy, market studies and physical risk all have hooks. |
-| `reporting` only | Added `studies/results` | `results_derived.py` (1,712 lines) and `run_collection.py` had no place. |
+| `reporting` only | Added the group `results` | `results_derived.py` (1,712 lines) and `run_collection.py` had no place. First `studies/results`; a group of its own since 2026-12-22, by decision of the user. |
 | Not named | Added `run/scenarios`, `run/options`, `modules/control_panel`, `core/extensions`, `core/engines`, `core/server`, `model/forge` parts | These exist in the code and are features of their own. |
 | `backend/pypsa` split up | Kept whole | The build and the solve import these files directly. `docs/plugin.md` also tells plugin authors to import `backend.pypsa.network`. |
 
@@ -124,7 +203,7 @@ A folder moves with everything in it unless the table says otherwise.
 |---|---|---|
 | `__init__.py` | Loads `.env`, sets the pandas option | stays |
 | `_pandas_compat.py` | Keeps pandas text columns readable for PyPSA | stays |
-| `main.py` | App start, queue, worker, runs, import and export (2,515 lines) | stays, shrinks; see 3.1 |
+| `main.py` | App start, queue, worker, runs, import and export (2,515 lines; 339 after M3) | stays; see 3.1 |
 | `actor_context.py` | Who is changing the session, through which address | `core/events/` |
 | `adequacy/` | Reliability Monte Carlo studies | `studies/adequacy/` |
 | `analysis.py` | Column statistics for one sheet | `core/session/sheet_stats.py` |
@@ -176,9 +255,9 @@ A folder moves with everything in it unless the table says otherwise.
 | `reporting.py` | Report documents | `studies/reporting/__init__.py` (the code stays one file, like `procurement`) |
 | `reserves/` | Operating reserves | `modules/reserves/` |
 | `result_mappers.py` | Reads other tools' result layouts | `model/project_file/` |
-| `results_derived.py` | KPIs, comparison, asset tables | `studies/results/derived.py` |
-| `routers/` | API addresses | split by feature; see 2.2 |
-| `run_collection.py` | Compares runs with PyPSA | `studies/results/collection.py` |
+| `results_derived.py` | KPIs, comparison, asset tables | split: `results/assets/` (`details.py`, `metric_options.py`), `results/kpis/`, `results/comparison/`, `results/analysis/`; the company comparison to `studies/company/comparison.py` |
+| `routers/` | API addresses | **Done**, the folder is gone. Split by feature; see 2.2 |
+| `run_collection.py` | Compares runs with PyPSA | `results/comparison/collection.py` |
 | `run_estimate.py` | Time estimate from past runs | `run/progress/estimate.py` |
 | `run_guards.py` | Refuses a run that cannot work | `run/options/guards.py` |
 | `run_options_reference.py` | List of every run option | `run/options/reference.py` |
@@ -201,7 +280,8 @@ A folder moves with everything in it unless the table says otherwise.
 
 ### 2.2 `backend/app/routers`
 
-Each file becomes `routes.py` in its feature folder. Four files hold several features and are split.
+Done in steps 3.1 and 3.4. Each file became `routes.py` in its feature folder; a second route file of a feature is `routes_<part>.py`. Files
+with several features are split. The order of the routes did not change, so a split file can hold several routers, one per place in `main.py`.
 
 | Current | Target |
 |---|---|
@@ -213,32 +293,32 @@ Each file becomes `routes.py` in its feature folder. Four files hold several fea
 | `ev_fleet.py` | `modules/ev_fleet/` |
 | `events.py` | `core/events/` |
 | `examples.py` | `model/project_file/routes_examples.py` |
-| `forge_build.py` | **split**: snap, adjust, conversions to `model/forge/`; `/api/session/merge-fragment` to `model/workbook/`; fill discount rate and clean placeholder bounds to `model/model_check/` (they fix what the check reports) |
+| `forge_build.py` | **Done.** **split**: snap, adjust, conversions to `model/forge/`; `/api/session/merge-fragment` to `model/workbook/`; fill discount rate and clean placeholder bounds to `model/model_check/` (they fix what the check reports) |
 | `forge_query.py` | `model/forge/routes_query.py` |
 | `fuel_costs.py` | `modules/fuel_costs/` |
 | `importers.py` | `model/importers/` |
 | `journal.py` | `core/journal/` |
 | `master.py` | `model/master/` |
-| `operations_modules.py` | **split**: demand response to `modules/demand_response/`; time units, weightings, sample, non-cyclic, relax maintenance to `model/temporal/` |
-| `optimise.py` | **split**: options and LP export to `run/options/`; consistency and network analysis to `model/model_check/`; statistics query to `studies/results/`; temporal, slice, merge to `model/forge/` |
+| `operations_modules.py` | **Done.** **split**: demand response to `modules/demand_response/`; time units, weightings, sample, non-cyclic, relax maintenance to `model/temporal/` |
+| `optimise.py` | **Done.** **split**: options and LP export to `run/options/`; consistency and network analysis to `model/model_check/`; statistics query to `results/statistics/`; temporal, slice, merge to `model/forge/` |
 | `p2x.py` | `model/p2x/` |
 | `physical_risk.py` | `risk/physical_risk/` |
 | `piecewise.py` | `model/piecewise/` |
 | `plants.py` | `model/plants/` |
 | `plugins.py` | `core/extensions/routes_plugins.py` |
-| `policy_modules.py` | **split**: carbon price to `modules/carbon_pricing/`; annual budgets to `modules/annual_budgets/` |
+| `policy_modules.py` | **Done.** **split**: carbon price to `modules/carbon_pricing/`; annual budgets to `modules/annual_budgets/` |
 | `procurement.py` | `studies/procurement/` |
 | `project_file.py` | `model/project_file/` |
 | `pypsa_earth.py` | `model/importers/routes_pypsa_earth.py` |
-| `pypsa_io.py` | `model/pypsa_io/`; `/api/transform/seasonal-rating` to `model/forge/` |
+| `pypsa_io.py` | **Done.** `model/pypsa_io/`; `/api/transform/seasonal-rating` to `model/forge/` |
 | `reports.py` | `studies/reporting/` |
-| `results_derived.py` | `studies/results/`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
-| `scenarios.py` | `run/scenarios/`; `/api/run-options` to `run/options/` |
-| `screening.py` | `risk/screening/` |
-| `session.py` | `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |
+| `results_derived.py` | **Done.** split over the features of `results/`, the loader is `results/stored_run/stored_run.py`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
+| `scenarios.py` | **Done.** `run/scenarios/`; `/api/run-options` to `run/options/` |
+| `screening.py` | **Done.** `risk/screening/` |
+| `session.py` | **Done.** `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |
 | `siting.py` | `risk/siting/` |
 | `tab_modules.py` | `core/extensions/routes_tab_modules.py` |
-| `transforms.py` | `model/forge/`; renewable profiles and hydro inflow to `model/importers/` (their code is in `importers/databases/openmeteo_renewable`) |
+| `transforms.py` | **Done.** `model/forge/`; renewable profiles and hydro inflow to `model/importers/` (their code is in `importers/databases/openmeteo_renewable`) |
 
 ### 2.3 `backend/pypsa`
 
@@ -286,7 +366,7 @@ These **31 files were old shims**. Each only pointed to a module that had alread
 The allowed ones are the hook registry, carbon pricing, annual budgets, emissions, stochastic, limits and solve progress.
 That list stays, with new paths. The test checks only those two files. Other engine files reach further:
 
-- `network_ops.py` imports `fuel_costs`, `constraints` and a private function of `routers/transforms.py`.
+- `network_ops.py` imports `fuel_costs` and `constraints`.
 - `network/validators.py` imports `constraints` and `models`.
 - `network/cost_basis.py` imports `annual_budgets`.
 
@@ -326,7 +406,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 
 | Current folder | What it does | Target |
 |---|---|---|
-| `features/analytics` | Analytics screen, comparison, maps | `F/studies/results`; its `cards/` split, see 2.9 |
+| `features/analytics` | Analytics screen, comparison, maps | `F/results`: `dashboard/`, `cards/`, `comparison/`; split of the cards, see 2.9 |
 | `features/build` | Build screen | `F/model/workbook/build`; `TimeUnitsPanel` to `F/model/temporal`; `ConversionPicker` to `F/model/forge` |
 | `features/carbon` | Carbon price preview and schedule | `F/modules/carbon_pricing` |
 | `features/constraints` | Constraint editors | `F/modules/constraints` |
@@ -344,17 +424,17 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `features/settings` | Settings hook | `F/core/settings` |
 | `features/siting` | Siting map | `F/risk/siting` |
 | `features/sld` | Single-line diagram | `F/model/workbook/sld` |
-| `features/tour` | Guided tour | `F/core/training/tour` |
-| `features/training` | Highlight overlay | `F/core/training` |
+| `features/tour` | Guided tour | `F/training/tour` |
+| `features/training` | Highlight overlay | `F/training` |
 | `features/validation` | Model check panels | `F/model/model_check`; `RelaxMaintenancePanel` to `F/model/temporal` |
 
-`F/core/training` exists only on the screen. Training has no backend code.
+`F/training` exists only on the screen. It is a group of its own: it teaches the app and is not part of its foundation. Training has no backend code.
 
 ### 2.6 Screen: `views`
 
 | Current | Target |
 |---|---|
-| `AnalyticsView.tsx`, `AnalyticsView.features` | `F/studies/results` |
+| `AnalyticsView.tsx`, `AnalyticsView.features` | `F/results` |
 | `DataView.tsx` | `F/model/importers` |
 | `ForgeView.tsx`, `ForgeView.features` | `F/model/forge`; `PiecewiseCurveEditor` to `F/model/piecewise`; `WriteSamplePanel` to `F/model/temporal` |
 | `HistoryView.tsx`, `HistoryView.test.ts` | `F/run/store` |
@@ -367,7 +447,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `ScreeningView.tsx` | `F/risk/screening` |
 | `SettingsView.tsx`, `SettingsView.sections` | `F/core/settings`; sections split, see 2.9 |
 | `SitingView.tsx` | `F/risk/siting` |
-| `TrainingView.tsx`, `TrainingView.test.tsx`, `TrainingView.features` | `F/core/training` |
+| `TrainingView.tsx`, `TrainingView.test.tsx`, `TrainingView.features` | `F/training` |
 | `WelcomeView.tsx` | `shell/` |
 
 ### 2.7 Screen: `modules`
@@ -383,7 +463,7 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `physical-risk`, `screening`, `siting` | Tab entry only | `F/risk/physical_risk`, `F/risk/screening`, `F/risk/siting` |
 | `post-analysis` | Tab entry only: shows the analysis sections of Settings | `F/core/settings/postAnalysisManifest.tsx` |
 | `reporting` | Tab entry only | `F/studies/reporting` |
-| `training` | Tab entry only | `F/core/training` |
+| `training` | Tab entry only | `F/training` |
 
 ### 2.8 Screen: `lib`
 
@@ -394,22 +474,23 @@ Every feature folder on the screen has the same inner layout. A part that is not
 | `lib/README.md` | stays; update (it still names `lib/importers`, which is gone) |
 | `lib/embedHost.ts` | `shell/` |
 | `lib/sessionEvents.ts` | `F/core/events` |
-| `lib/charts`, `lib/constants`, `lib/export`, `lib/input`, `lib/map`, `lib/types`, `lib/utils`, `lib/validation`, `lib/workbook` | stay |
+| `lib/charts`, `lib/constants`, `lib/map`, `lib/types`, `lib/utils`, `lib/validation`, `lib/workbook` | stay, without the files that one feature uses: `attributeHints`, `csvFolder`, `mergeFragment`, `mergeSeriesRows`, `temporalSeed` to `F/model/workbook/logic`; `scenarioFilename` to `F/run/scenarios/logic` |
+| `lib/export`, `lib/input` | `exportChart.ts` (was `chart.ts`) to `F/results/logic`; `range.ts`, `tsv.ts` to `F/model/workbook/logic` |
 | `lib/api` | split by feature, next table |
 | `lib/appState` | `F/core/settings/logic` |
 | `lib/build` | `F/model/workbook/logic`; `plants.ts` to `F/model/plants/logic` |
 | `lib/constraints` | `F/modules/constraints/logic` |
-| `lib/dashboard` | `F/studies/results/logic/dashboard` |
+| `lib/dashboard` | `F/results/logic/dashboard` |
 | `lib/data` | `F/model/importers/logic` |
 | `lib/forge` | `F/model/forge/logic`; `piecewise*.ts` to `F/model/piecewise/logic` |
 | `lib/physicalRisk` | `F/risk/physical_risk/logic`; its `api.ts` to `F/risk/physical_risk/api.ts` |
 | `lib/plugins` | `F/core/extensions/logic` |
 | `lib/reporting` | `F/studies/reporting/logic` |
-| `lib/results` | `F/studies/results/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
+| `lib/results` | `F/results/logic`; `pathway.ts`, `rolling.ts`, `sampling.ts`, `resolution.ts`, `snapshotWindow.ts` to `F/run/options/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
 | `lib/screening` | `F/risk/screening/logic` |
 | `lib/settings` | `F/core/settings/logic` |
 | `lib/storage` | `F/core/session/logic` |
-| `lib/training` | `F/core/training/logic` |
+| `lib/training` | `F/training/logic` |
 
 Files of `lib/api` (a test file goes with its source). One file becomes `api.ts` in the feature folder; several go to `api/`:
 
@@ -431,12 +512,12 @@ Files of `lib/api` (a test file goes with its source). One file becomes `api.ts`
 | `F/modules/...` | `controlPanel.ts`, `evFleet.ts`, `fuelCosts.ts` each to its feature; `policyModules.ts` split into `carbon_pricing` and `annual_budgets` |
 | `F/run/chain`, `F/run/store` | `chain.ts`, `runs.ts` |
 | `F/run/options` | `runOptions.ts`, `optimise.ts` |
-| `F/studies/results` | `derivedSeries.ts`, `resultsDerived.ts`, `statistics.ts` |
+| `F/results` | `derivedSeries.ts`, `resultsDerived.ts`, `statistics.ts` |
 | `F/studies/reporting`, `F/studies/procurement` | `reports.ts`, `procurement.ts` |
 | `F/risk/screening`, `F/risk/siting` | `screening.ts`, `siting.ts` |
 
-Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `styles/`, `App.tsx`, `index.tsx` and `ConfigBootstrap.tsx` stay.
-`App.tsx` has 4,880 lines and hands data to every screen. Moving files does not make it smaller. That is a separate job.
+Outside the four folders: `layout/` goes to `shell/`. From `shared/`, `MapPane` goes to `F/model/workbook/sld`, `RunProgressStatus` to `F/run/queue`, `SummaryCards` to `F/studies/reporting`, `pluginOptionsContext` to `F/core/extensions`, `useSessionSync` to `F/core/session`, `ErrorBoundary` and `RagnarokLogo` to `shell/`. The rest of `shared/`, `config/`, `styles/`, `App.tsx`, `index.tsx` and `ConfigBootstrap.tsx` stay.
+`App.tsx` had 4,880 lines. The state and handlers of each feature are now in hooks (`use*.ts`) in the feature's folder; `App.tsx` calls them and hands the values to the screens (about 700 lines). The list is in `docs/frontend.md`, section 2.
 
 ### 2.9 Settings sections and analytics cards
 
@@ -466,7 +547,7 @@ Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `sty
 | `F/studies/company` | `CompanyBreakdownCard`, `CompanyComparisonCard`, `CompanyFinanceCard`, `CompanyStatementCard`, `AssetSwapCard`, `EssCard`, `TransitionRiskCard` |
 | `F/modules/...` | `AnnualBudgetsCard`, `EmissionsBreakdownCard`, `EvFleetsCard`, `ReserveCard`, `StochasticScenariosCard`, each to its feature; `DemandResponseCard` and `PriceElasticCard` to `demand_response` |
 | `F/model/plants`, `F/model/piecewise` | `CompositesCard`, `PiecewiseCard` |
-| `F/studies/results/cards` | every other card |
+| `F/results/cards` | every other card |
 
 ## 3. main.py and the MCP tools
 
@@ -476,16 +557,16 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 
 | Target | Routes and code in `main.py` today |
 |---|---|
-| `core/server` | `/api/health`, `/api/status`, `/api/identity`, `/api/log` (get, delete) |
+| `core/server` | **Done**, with `client_dist.py` (where the built web client is). `/api/health`, `/api/status`, `/api/identity`, `/api/log` (get, delete) |
 | nowhere: delete | `GET /api/backends`. This one never runs, see section 4 |
-| `model/model_check` | `/api/validate`, `/api/model-check` |
+| `model/model_check` | **Done.** `/api/validate`, `/api/model-check` |
 | `run/queue` | `/api/queue` (get, post), `/api/queue/concurrency`, `/api/queue/{item_id}` (delete) and its `cancel`, `rerun`, `import` |
-| `run/queue` (code) | `queue.py`: queue items, files on disk, pump, orphan watch. `worker.py`: `_solve_worker`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
-| `run/store` | `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |
-| `studies/results` | `/api/runs/{name}/analytics`, `/api/runs/{name}/derived/{metric}` |
-| `model/project_file` | `/api/export/project`, `/api/export/workbook`, `/api/import/project`, `/api/import/project/load` |
-| `model/pypsa_io` | `/api/export/netcdf`, `/api/export/hdf5`, `/api/import/netcdf`, `/api/import/hdf5`, and `_model_payload_to_network` |
-| stays in `main.py` | the `app` object, middleware, start and stop, the list of routes, the web client mount (must be last), `log_to_terminal`, the poll-log filter, and `_network_to_model_json` (`docs/plugin.md` names it) |
+| `run/queue` (code) | **Done.** `files.py`: what is on disk (names, payload, outcome), shared by the queue and the worker. `queue.py`: queue items, pump, orphan watch. `worker.py`: `_solve_worker`, `log_to_terminal`. `submit.py`: `_resolve_payload_model`, `_refuse_invalid_model`, `_model_with_session_series`, `_session_series_only`, `app_state_sheet_missing` |
+| `run/store` | **Done**, with `export_jobs.py`, `import_results.py` (an imported result becomes a run) and `media_types.py`. `/api/runs`, `/api/runs/{name}` (get, delete) and its `rename`, `promote`, `series`, `model/sheet`, `xlsx`, `package`; `/api/exports` (post), `/api/exports/{job_id}`, its `download`, and the export jobs; `/api/import/result` |
+| `results/stored_run` | **Done.** `/api/runs/{name}/analytics`, `/api/runs/{name}/derived/{metric}` |
+| `model/project_file` | **Done**, `routes_workbook.py`. `/api/export/project`, `/api/export/workbook`, `/api/import/project`, `/api/import/project/load` |
+| `model/pypsa_io` | **Done**, with `network_files.py` (the conversion). `/api/export/netcdf`, `/api/export/hdf5`, `/api/import/netcdf`, `/api/import/hdf5`, and `_model_payload_to_network` |
+| stays in `main.py` | the `app` object, middleware, start and stop, the list of routes, the web client mount (must be last), the poll-log filter, and `_network_to_model_json` (`docs/plugin.md` names it) |
 
 `_store_bundle_as_run`, `_bundle_has_results` and `_content_hash` serve both project import and result import. Put them in `run/store`; the project import then calls them.
 
@@ -525,7 +606,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `run/scenarios` | | `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios`, `save_scenario`, `set_active_scenario`, `delete_scenario` |
 | `run/chain` | | all 18 in `tools_chain.py`: `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`, `build_chain_paths`, `get_built_chain_paths`, `apply_chain_paths`, `get_chain_definition`, `set_chain_definition`, `preview_chain`, `submit_chain`, `list_chain_runs`, `get_chain_run`, `rerun_chain_st`, `apply_chain_capacities`, `get_maintenance_plan`, `place_maintenance`, `set_maintenance_schedule` |
 | `run/store` | `list_runs`, `rename_run`, `delete_run`, `promote_run`, `export_run`, `import_result`, `get_run_series`, `get_run_model_sheet` | |
-| `studies/results` | `get_analytics`, `get_derived`, `describe_analytics` | `compare_runs`, `get_kpis`, `get_asset_details`, `get_statistics`, `compare_run_statistics`, `get_metric_options`, `get_run_pivot`, `get_period_results`, `get_run_analysis`, `get_run_totals`, `describe_studies`, `get_study_result` |
+| `results` (one file, `results/results.py`) | `get_analytics`, `get_derived`, `describe_analytics` | `compare_runs`, `get_kpis`, `get_asset_details`, `get_statistics`, `compare_run_statistics`, `get_metric_options`, `get_run_pivot`, `get_period_results`, `get_run_analysis`, `get_run_totals`, `describe_studies`, `get_study_result` |
 | `studies/reporting` | `list_report_perspectives`, `get_report` | |
 | `studies/company` | | `compare_companies` |
 | `studies/procurement` | `optimize_procurement` | |
@@ -575,7 +656,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 4 | Imports by text | `backend.app.main:app` in `run.ps1`, `run.command`, `serve.ps1`, `serve.command`, `.claude/launch.json`, `backends_registry.py:40` and `:322`, `mcp/autostart.py:229` and `:376`. `backend.app.chain.one_period` in `chain/runner.py:329`. `backend.app.pypsa_schema_builder` in `frontend/.../scripts/generate-support-matrix.mjs:114` | `main.py` stays. `one_period` is changed (2.8). The schema builder is now `backend.pypsa.pypsa_schema_builder` (2.10); the `.mjs` script is changed with the screen files |
 | 5 | Core rule reads a fixed position in the path | `test_module_hooks.py`: `m.split(".")[2]` would give the group, not the module | Step 0.2, done: `_feature_of` gives `group/feature` for a grouped module, so step 2.4 writes the allowlist rows as `modules/carbon_pricing` and so on |
 | 6 | Data files beside the code | `ev_fleet/defaults.json`, `plants/technologies.json`, `p2x/technologies.json`, `physical_risk/libraries/`, `importers/databases/osm/line_types.json`, `importers/databases/wri_gppd/carrier_map.json`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
-| 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | Goes away when the queue leaves `main.py` (step 3.2) |
+| 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | `chain` and `one_period` no longer import `main` (step 3.2) and `pypsa_io` (3.3) |
 | 8 | Code outside the app uses these paths | `example_plugins/ragnarok-region-analyzer` imports `backend.app.run_store`. `docs/plugin.md` names `backend.pypsa.network`, `backend.pypsa.network.serialize` and `main._network_to_model_json`. Plugins a user installed may do the same. | Keep those paths working |
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |
 | 10 | Installed tab modules | `tab_modules.py:46` finds them by counting folders. On the screen, `registry.ts` and `registry.test.ts` pin the tabs | Risk 2, and keep tab ids |
@@ -611,7 +692,7 @@ Rules for every step:
 | 0.3 | Move `_preserved_config_sheets` out of the router, so the engine imports no route. Delete the 31 shims and correct the tests that use them | those 39 test files |
 | 0.4 | New test: the list of routes (method, address, order) and MCP tool names is unchanged. The stored list is taken after 0.3: 278 routes (279 before, less the dead `GET /api/backends`) and 259 tools | itself |
 
-### Stage M2: backend code (routes stay in `routers/`)
+### Stage M2: backend code (routes moved later, in M3)
 
 Done on 2026-12-22, all steps. The feature tests run once, after the last step.
 
@@ -635,13 +716,13 @@ Steps with several features are done one feature per commit.
 
 | Step | Move | Note |
 |---|---|---|
-| 3.1 | Router files that hold one feature become `routes.py`, one group per commit | Order of the list in `main.py` stays |
-| 3.2 | Queue, worker and submit code out of `main.py` | The hardest step: 77 test files. Alone |
-| 3.3 | The other routes out of `main.py` | One feature per commit |
-| 3.4 | Split the mixed routers | One router per commit |
+| 3.1 | Router files that hold one feature become `routes.py`, one feature per commit | Done. Order of the list in `main.py` stays |
+| 3.2 | Queue, worker and submit code out of `main.py` | Done |
+| 3.3 | The other routes out of `main.py` | Done. One feature per commit |
+| 3.4 | Split the mixed routers | Done. One router per commit. After it, `results` became a group of its own. Two generated OpenAPI schema names, both of a `ClusterRequest`, contain the module path and changed with it |
 | 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | Done |
 | 3.6 | MCP: move the tools out of `server.py`, one group per commit | Done. Name, description, schema, marks and order of the 259 tools compared after each commit |
-| 3.7 | Docs | |
+| 3.7 | Docs | Routes: done |
 
 ### Stage M4: screen
 
@@ -656,30 +737,22 @@ Checks for each M4 step: `npx tsc --noEmit`, and Jest for the moved folder only.
 
 ### Stage M5: guard test
 
-A test that fails when:
+Done on 2026-12-22: `backend/tests/test_module_map.py`. It reads its lists from section 1 and fails when:
 
-- a new file appears directly in `backend/app`, `src/features` or `backend/mcp/tools`;
-- a feature folder is not in this map;
-- a feature has MCP tools or screen code under a different name;
+- a file in `backend/app`, `backend/mcp/tools` or `src/features` is in no group and feature of the map, so also when a feature has
+  another name on one side;
+- the map names a feature, a file or an allowed import that is gone;
+- one group imports another, or `core` imports a group, without a row in [Imports between groups](#imports-between-groups);
 - `backend/mcp` imports `backend.app`;
-- `core` imports another group, or one group imports another without a line in a short allowed list.
+- `main.py` defines a route, or `App.tsx` calls the server, imports an API client or runs an effect.
 
-Imports between groups after M2, to start that list:
+It does not catch:
 
-| From | To | Reason |
-|---|---|---|
-| `core/session` | `model/demand_forecast` | `timeseries.py` uses demand growth. Better: move that function; then `core` imports no group |
-| `studies` | `modules` | company, market studies and results use carbon price and emissions |
-| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
-| `run/scenarios` | `modules/constraints` | constraint sheet |
-| `run/store` | `model/project_file` | Excel export |
-| `modules/constraints` | `run/options`, `run/chain` | guards, budgets across windows |
-| `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
-| `model/model_check` | `modules/constraints` | constraint checks |
-| `model/p2x` | `studies/results` | result tables |
-| `studies/reporting` | `run/store` | reads the run |
-
-This list covers code outside the routes. Routes add more; M3 shows which.
+- code of one feature in the folder of another: it reads places and names, not meaning;
+- a feature without MCP tools or without a screen (see `test_mcp_coverage.py` and [mcp-coverage.md](mcp-coverage.md));
+- imports between features of one group, imports on the screen, and imports by text (`importlib`);
+- feature code in `main.py` that is no route, and state or handlers in `App.tsx`;
+- `backend/pypsa`, and `shared/`, `lib/` and `shell/` of the screen.
 
 ### What must not run at the same time
 

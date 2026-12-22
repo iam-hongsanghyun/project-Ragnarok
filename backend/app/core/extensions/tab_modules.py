@@ -15,14 +15,14 @@ Layout, mirroring :data:`backend.app.core.extensions.plugins.BACKEND_PLUGINS_DIR
 
     backend/data/modules/
       <id>/
-        tabmodule.json     manifest: {id, label, hint?, description?, order?, entry?}
+        tabmodule.json     manifest: {id, label, hint?, description?, area?, order?, entry?}
         index.js           CommonJS entry exporting mount(el, ctx)
         …                  any other files the entry needs
       .state.json          {"<id>": {"enabled": true}}
 
 Discovery never raises: a malformed module is logged and skipped so the app
 always starts. The frontend reads this list, merges it with the built-in modules
-and renders the activity bar from the result.
+and renders the top menu from the result.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ TAB_MODULES_DIR = Path(
 )
 
 # Ids that a third-party module may never take: they would shadow a core tab or
-# a built-in module. Kept in sync with frontend/src/modules/registry.ts (the
+# a built-in module. Kept in sync with frontend/Ragnarok_default/src/shell/tabs/registry.ts (the
 # frontend re-checks too — this is the authoritative gate).
 RESERVED_IDS: frozenset[str] = frozenset({
     # core tabs
@@ -60,7 +60,7 @@ RESERVED_IDS: frozenset[str] = frozenset({
 
 _ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 
-# Where an external module lands on the activity bar when its manifest is silent
+# Where an external module lands in its top menu when its manifest is silent
 # (core occupies 10–110, built-in modules interleave).
 DEFAULT_ORDER = 200
 
@@ -138,6 +138,8 @@ def validate_manifest(raw: dict[str, Any]) -> dict[str, Any]:
         "label": label,
         "hint": str(raw.get("hint") or label),
         "description": str(raw.get("description") or ""),
+        # The area of the screen's top bar; the screen puts an empty or unknown one under "More".
+        "area": str(raw.get("area") or "").strip().lower(),
         "order": order,
         "entry": entry,
     }
@@ -193,7 +195,7 @@ def _installed_at(directory: Path) -> str:
 
 
 def list_modules() -> list[dict[str, Any]]:
-    """Every usable installed module, ordered by activity-bar position then id."""
+    """Every usable installed module, ordered by menu position then id."""
     if not TAB_MODULES_DIR.is_dir():
         return []
     state = _read_state()

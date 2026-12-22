@@ -63,7 +63,7 @@ export type ModulePermission =
  * fields are baked into the type so the model stays in sync with the schema
  * even when PyPSA adds new components.
  *
- * `createEmptyWorkbook()` in `shared/utils/workbook.ts` pre-populates every
+ * `createEmptyWorkbook()` in `lib/workbook/workbook.ts` pre-populates every
  * documented sheet with `[]`, so `model.generators` etc. are always defined
  * at runtime for any component the schema knows about.
  */
@@ -2341,7 +2341,7 @@ export interface QueueJob {
   estimate?: RunEstimate | null;
 }
 
-/** Where a running solve is (backend/app/solve_progress.py). */
+/** Where a running solve is (backend/app/run/progress/solve_progress.py). */
 export interface RunProgress {
   phase: 'building' | 'solving' | 'crossover' | 'results';
   /** The stage of a chain run; the rest counts within it. */
@@ -2364,7 +2364,7 @@ export interface RunProgress {
   remainingSeconds?: number | null;
 }
 
-/** Duration of the stored runs most like a queued one (backend/app/run_estimate.py). */
+/** Duration of the stored runs most like a queued one (backend/app/run/progress/estimate.py). */
 export interface RunEstimate {
   /** Median. */
   seconds: number;

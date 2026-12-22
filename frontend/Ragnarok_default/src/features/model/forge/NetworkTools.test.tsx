@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { SliceNetworkPanel } from './SliceNetworkPanel';
 import { MergeNetworkPanel, parseSkipList } from './MergeNetworkPanel';
 import { WriteSamplePanel, sampleInputError } from 'features/model/temporal/WriteSamplePanel';
-import { defaultSamplingConfig } from 'features/studies/results/logic/sampling';
+import { defaultSamplingConfig } from 'features/run/options/logic/sampling';
 import { button, click, mount, setValue, stubFetch, type Mounted } from 'shared/testing/dom';
 
 let mounted: Mounted | null = null;

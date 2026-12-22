@@ -1,5 +1,5 @@
 /**
- * Optimise-adjacent client: `POST /api/optimise/export-lp` (backend/app/routers/optimise.py).
+ * Optimise-adjacent client: `POST /api/optimise/export-lp` (backend/app/run/options/routes.py).
  *
  * The export builds the session model exactly as a run would and writes the LP file on the server without solving;
  * `downloadExportedLp` then fetches that file so the browser saves it.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-// applyAdjustments / revertAdjustments now live in backend/app/forge_helpers.py;
+// applyAdjustments / revertAdjustments now live in backend/app/model/forge/helpers.py;
 // their parity tests are in backend/tests/test_forge_build_helpers.py.
 import {
   columnsOf,

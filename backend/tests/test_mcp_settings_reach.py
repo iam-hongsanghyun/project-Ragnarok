@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from backend.app.run.options import reference as ref
 from backend.app.core.settings import run_settings as rs
 from backend.app.run.scenarios import presets as sp
-from backend.mcp.tools.studies import results as results_tools
+from backend.mcp.tools.results import results as results_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
@@ -80,18 +80,19 @@ def test_an_empty_object_switches_a_setting_off_and_bad_ones_are_refused() -> No
 
 
 def test_a_saved_scenario_resolves_with_the_projects_solver_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.routers import scenarios
+    from backend.app.core.session import model_store
+    from backend.app.run.scenarios import routes as scenario_routes
 
     state = rs.apply({}, {"solverType": "hipo", "solverThreads": 8, "transmissionLosses": True})
     model = {"snapshots": [{"name": "2030-01-01 00:00"}], "RAGNAROK_Scenarios": sp.upsert_scenario({}, "s", {"label": "S"}, activate=True)[0]}
-    monkeypatch.setattr(scenarios.model_store, "load_full_model", lambda sid: model)
-    monkeypatch.setattr(scenarios.model_store, "get_app_state", lambda sid: state)
-    options = scenarios.resolve(scenarios.ResolveBody(scenarioId="s"))["options"]
+    monkeypatch.setattr(model_store, "load_full_model", lambda sid: model)
+    monkeypatch.setattr(model_store, "get_app_state", lambda sid: state)
+    options = scenario_routes.resolve(scenario_routes.ResolveBody(scenarioId="s"))["options"]
     assert (options["solverType"], options["solverThreads"], options["transmissionLosses"]) == ("hipo", 8, True)
-    stated = scenarios.resolve(scenarios.ResolveBody(scenarioId="s", uiOptions={"solverType": "ipm"}))["options"]
+    stated = scenario_routes.resolve(scenario_routes.ResolveBody(scenarioId="s", uiOptions={"solverType": "ipm"}))["options"]
     assert stated["solverType"] == "ipm" and stated["solverThreads"] == 8
-    monkeypatch.setattr(scenarios.model_store, "get_app_state", lambda sid: None)
-    assert scenarios.resolve(scenarios.ResolveBody(scenarioId="s"))["options"]["solverType"] == "auto"
+    monkeypatch.setattr(model_store, "get_app_state", lambda sid: None)
+    assert scenario_routes.resolve(scenario_routes.ResolveBody(scenarioId="s"))["options"]["solverType"] == "auto"
 
 
 def test_every_registered_backend_and_its_settings_are_documented() -> None:

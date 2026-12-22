@@ -16,5 +16,6 @@ export const sitingModule: TabModuleDefinition = {
     <path d="M10 17s-5-4.6-5-8.2a5 5 0 0 1 10 0C15 12.4 10 17 10 17Z" />
     <circle cx="10" cy="8.6" r="1.8" />
   </>),
+  area: 'risk',
   order: 80,
 };

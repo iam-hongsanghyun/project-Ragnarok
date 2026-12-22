@@ -1,5 +1,5 @@
 /**
- * Client for BACKEND (server-side) plugins — see backend `app/routers/plugins.py`.
+ * Client for BACKEND (server-side) plugins — see backend `app/core/extensions/routes_plugins.py`.
  *
  * Backend plugins run inside the Ragnarok backend and import the bundled PyPSA
  * source directly. They share the unified hook contract with frontend plugins:

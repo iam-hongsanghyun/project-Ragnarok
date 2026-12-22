@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 
 from backend.app import main
 from backend.app.core.session import model_store, session_store
+from backend.app.core.session.payloads import RunPayload
 from backend.app.core.settings import run_settings
+from backend.app.run.queue import queue as run_queue, routes as queue_routes
 from backend.app.run.store import run_store
 
 SID = "window"
@@ -96,7 +98,7 @@ def test_importing_a_queued_model_of_another_project(client: TestClient, tmp_pat
         label = "second.xlsx"
 
     Item.payload_path.write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(main, "_find_queue_item", lambda _id: Item)
-    monkeypatch.setattr(main, "_read_queue_payload", lambda _p: main.RunPayload(model=model(31, 6), options={}, scenario={}))
+    monkeypatch.setattr(run_queue, "_find_queue_item", lambda _id: Item)
+    monkeypatch.setattr(queue_routes, "_read_queue_payload", lambda _p: RunPayload(model=model(31, 6), options={}, scenario={}))
     assert client.post("/api/queue/q1/import", params={"session_id": SID}).status_code == 200
     assert window() is None

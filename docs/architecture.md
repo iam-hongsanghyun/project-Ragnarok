@@ -78,8 +78,8 @@ exhaustive.
 pypsa_gui/
 ├── backend/
 │   ├── app/                         engine-agnostic FastAPI host (no PyPSA imports)
-│   │   ├── main.py                  FastAPI app, run lifecycle, file-converter endpoints
-│   │   ├── routers/                 API routes
+│   │   ├── main.py                  FastAPI app: middleware, start-up, list of routes, web client
+│   │   ├── */*/routes.py            the API routes of each feature
 │   │   ├── core/                    what every feature needs
 │   │   │   ├── session/             working model: stores, series windows, RunPayload (payloads.py)
 │   │   │   ├── settings/            saved settings, limits, config files, data folder, secrets
@@ -89,7 +89,8 @@ pypsa_gui/
 │   │   ├── model/                   build and edit the model (forge, plants, p2x, importers, …)
 │   │   ├── modules/                 change what the solve does (carbon pricing, reserves, constraints, …)
 │   │   ├── run/                     send, follow and keep runs (scenarios, options, progress, chain, store)
-│   │   ├── studies/                 read a solved run (results, adequacy, market studies, company, …)
+│   │   ├── results/                 a stored run read back (KPIs, assets, statistics, comparison, …)
+│   │   ├── studies/                 analyses on a solved run (adequacy, market studies, company, …)
 │   │   └── risk/                    physical risk, siting, screening
 │   ├── pypsa/                       PyPSA reference engine (the only backend today)
 │   │   ├── adapter.py               PypsaBackend — implements the Backend protocol
@@ -98,22 +99,17 @@ pypsa_gui/
 │   │   │   ├── components.py        generic schema-driven component import loop
 │   │   │   ├── network_sheet.py     `network` sheet runtime-import allow-list
 │   │   │   ├── snapshots.py         snapshot index (flat / pathway MultiIndex)
-│   │   │   ├── custom_constraints.py  carrier-share / CO2-cap constraints
-│   │   │   ├── constraint_dsl.py    apply_constraint_specs / apply_dsl_constraints
 │   │   │   ├── load_shedding.py     optional load-shedding backstop generator
 │   │   │   └── validators.py        structural pre-solve validation checks
 │   │   ├── results/                 extract results from the solved network
 │   │   │   ├── __init__.py          public entry: run_pypsa() → RunResults dict
 │   │   │   ├── full_outputs.py      schema-driven solved-output cache
 │   │   │   ├── dispatch.py          carrier- and generator-level dispatch series
-│   │   │   ├── emissions.py         system + per-generator CO2 series
 │   │   │   ├── expansion.py         capacity expansion delta (p_nom_opt − p_nom)
 │   │   │   ├── market.py            merit order, CO2 shadow price, applied constraints
 │   │   │   └── summaries.py         per-scenario / KPI summaries
 │   │   ├── pathway.py               multi-period pathway planning helpers
 │   │   ├── rolling.py               rolling-horizon helpers
-│   │   ├── stochastic.py            two-stage stochastic scenario helpers
-│   │   ├── carbon_price.py          carbon-price schedule parsing/application
 │   │   ├── pypsa_schema.py          PyPSA-facing schema helpers (input/output attributes)
 │   │   ├── constants.py             carrier → colour map shared by builder + extractors
 │   │   └── utils/
@@ -129,22 +125,20 @@ pypsa_gui/
         ├── public/                  CRA static root (index.html)
         ├── scripts/                 build and docs generators (build.mjs, generate-support-matrix.mjs)
         └── src/
-            ├── App.tsx              Root component: state, event handlers, run flow
+            ├── App.tsx              Root component: calls the hooks of the features, wires them to the views
             ├── index.tsx            ReactDOM entry point
             ├── index.css            All CSS (scoped by component prefix)
             ├── config/              frontend-only JSON (app_config.json, currencies.json)
-            ├── lib/                 api clients, schema adapters and constants, workbook I/O,
-            │                          results, forge, utils, and types (lib/types/index.ts)
-            ├── layout/              ActivityBar, Sidebar, and chrome
-            ├── views/               top-level tab views (Model, Forge, Analytics, Settings, …)
-            ├── features/            feature folders: build, input, map, analytics, run,
-            │                          scenario, settings, validation, plugins, …
-            ├── modules/             tab modules (data, forge, siting, training, …)
+            ├── lib/                 pure code used by many features: schema adapters and constants,
+            │                          workbook I/O, utils, types (lib/types/index.ts)
+            ├── shell/               top bar, panels, welcome screen, tab registry
+            ├── features/            <group>/<feature>/: screens, hooks, API client and logic of one feature
             └── shared/              components, hooks, and echarts helpers
 ```
 
 One feature is one folder, `backend/app/<group>/<feature>/`. The full list is in
-[`module-map.md`](module-map.md).
+[`module-map.md`](module-map.md), with the steps for a new feature; `backend/tests/test_module_map.py`
+fails when a file stands outside it.
 
 Per-module function reference for the backend is in
 [`backend.md`](backend.md). Frontend component reference is in
@@ -334,7 +328,7 @@ outputs, map marker availability), see [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
 
 ### 7.1 Opening a workbook
 
-Entry point: `handleOpenWorkbook` in `App.tsx`.
+Entry point: `handleOpenWorkbook` in `features/model/project_file/useWorkbookFile.ts`.
 
 1. On Chromium, `showOpenFilePicker` returns a `FileSystemFileHandle`. On other
    browsers the hidden `<input type="file">` fires `handleImport` instead.
@@ -364,7 +358,7 @@ own branch.
 ### 7.2 Editing the model
 
 All model state lives in a single `model: WorkbookModel` React state value in
-`App.tsx`. Every mutation produces a new object; nothing is mutated in place.
+`features/core/session/useWorkingModel.ts`. Every mutation produces a new object; nothing is mutated in place.
 
 `pushHistory()` snapshots the current model onto `undoStack` (capped at 50 entries).
 `undo()` / `redo()` pop from the respective stacks. Keyboard shortcuts (`Ctrl/Cmd+Z`,
@@ -396,7 +390,7 @@ re-render loops.
 2. `handleRunModel` deep-clones the model and ISO-normalises timestamps via
    `prepareModelForBackend`, then posts `{ model, scenario, options }` to
    `POST /api/validate`.
-3. `backend/app/main.py`'s `validate_case` handler calls `validate_model(payload)` from
+3. `validate_case` in `backend/app/model/model_check/routes.py` calls `validate_model(payload)` from
    `backend/pypsa/network/validators.py`.
 4. `validate_model` performs schema-driven checks without building a `pypsa.Network`:
    unknown sheets, duplicate names, required fields, bus references, numeric sanity,
@@ -409,7 +403,7 @@ re-render loops.
 
 #### Options assembly (frontend)
 
-`handleRunModel` in `App.tsx` assembles:
+`handleRunModel` in `features/run/queue/useRunSubmit.ts` assembles:
 
 - `scenario`: `{ constraints: enabled[], constraintSpecs: compiledSpec[],
   customDsl: string, carbonPrice, discountRate }`. `constraintSpecs` is the compiled
@@ -424,7 +418,7 @@ re-render loops.
 
 #### Starting the job (`POST /api/queue`)
 
-1. `enqueue_run` in `backend/app/main.py` receives `RunPayload`. It validates the backend
+1. `enqueue_run` in `backend/app/run/queue/routes.py` receives `RunPayload`. It validates the backend
    name (`get_backend`, unknown names return 400).
 2. `_resolve_payload_model` copies the session model into the payload, so later session
    edits cannot change a queued run. `_refuse_invalid_model` rejects a model that fails
@@ -567,7 +561,7 @@ multiprocessing queue.
 | `meritOrder` | `build_merit_order` in `results/market.py` |
 | `co2Shadow` | `build_co2_shadow` in `market.py` |
 | `emissionsBreakdown` | `build_emissions_breakdown` in `backend/app/modules/emissions/breakdown.py`, on PyPSA's `primary_energy` accounting (`primary_energy_emissions` in `backend/app/modules/emissions/accounting.py`): generators `sum(w * p / efficiency) * co2_emissions` (signed, investment-period `years` weight in a multi-period solve), plus non-cyclic StorageUnits/Stores `co2_emissions * (initial - final stock)`. `totalTco2` equals the left-hand side of a `primary_energy` GlobalConstraint. **Link and Process flows are deliberately not counted**: PyPSA does not count them, and the fuel-supply generator already carries the fuel's emissions, so emissions stay at the fuel generator. Per-owner emissions (`companyBreakdown`, `companyStatement`) allocate the same terms to owners (`unassignedEmissionsTonnes` = untagged remainder), so they sum to the total. |
-| `generatorEconomics` | `build_generator_economics` in `results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`results/finance.py`) takes Process owners through the same `process_assets` rule |
+| `generatorEconomics` | `build_generator_economics` in `results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`studies/company/finance.py`) takes Process owners through the same `process_assets` rule |
 | `expansionResults` | `build_expansion_results` in `results/expansion.py`: `capex_horizon` = `n.statistics.capex` over the modelled horizon, `capex_annual` = that / `n.nyears` (per year, the only conversion), plus `capex_expanded` / `capex_installed` (new vs sunk), `overnight_total`, `fom_total`, `capital_cost` = `c.capital_cost`; every field is read from PyPSA |
 | `pathway.summaries` | `_pathway_period_summaries` in `results/summaries.py` |
 | `outputs` | `build_full_outputs(network)` in `results/full_outputs.py` |
@@ -593,7 +587,7 @@ demand, reserve position, peak price, system emissions, transmission stress.
 
 ### 7.8 Rendering results in the frontend
 
-**`displayResults` memo** in `App.tsx` is the single transformation point from raw
+**`displayResults` memo** in `features/results/useShownRun.ts` is the single transformation point from raw
 `results` to display-ready data.
 
 - The stored run's analytics payload is the base. The browser computes no metric.
@@ -616,8 +610,8 @@ and deletes entries with `POST /api/runs/{name}/rename` and `DELETE /api/runs/{n
 
 ### 7.10 Export and import pipelines
 
-All exports that produce a file use `saveFileWithPicker` in `App.tsx`, which opens
-`showSaveFilePicker` (Chromium) or falls back to a programmatic `<a>` download.
+Workbook and LP exports open `showSaveFilePicker` (Chromium) or fall back to a programmatic `<a>`
+download; the other exports use the download (`features/model/project_file/files.ts`).
 
 **Export Project (inputs + outputs as one xlsx)**
 
@@ -630,17 +624,12 @@ ordinary `.xlsx` that PyPSA can import natively.
 
 **Export Result Workbook**
 
-`buildFullResultsWorkbook` starts from all input sheets and appends `OUT_*` sheets for
-every result category: `OUT_Summary`, `OUT_Dispatch`, `OUT_GenDispatch`,
-`OUT_SysPrice`, `OUT_Emissions`, `OUT_Storage`, `OUT_CarrierMix`, `OUT_CostBreakdown`,
-`OUT_NodalBalance`, `OUT_LineLoading`, `OUT_GenDetail`, `OUT_StorageDetail`,
-`OUT_BranchFlow`, and conditionally `OUT_MeritOrder`, `OUT_Expansion`,
-`OUT_EmissionsByGen`, `OUT_EmissionsByCarrier`, `OUT_CO2Shadow`.
+The backend writes the result workbook of a stored run (`backend/app/run/store/export_jobs.py`).
 
 **Export / Import CSV Folder**
 
 Each sheet is written as a separate CSV into a zip archive via `exportModelAsCsvFolderZip`
-in `src/lib/workbook/csvFolder.ts`.
+in `src/features/model/workbook/logic/csvFolder.ts`.
 
 **Export / Import netCDF and HDF5**
 
@@ -662,7 +651,7 @@ Both formats require a backend round-trip because the browser has no native pars
 **Imported results are stored runs**
 
 Every result-bearing import (`POST /api/import/project/load`, `/api/import/result`,
-`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`main.py`): the
+`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`run/store/import_results.py`): the
 bundle's analytics are kept verbatim when it carries them, else derived from its outputs
 (`derive_results_from_outputs`, then `derive_imported_result`, then the raw outputs), and
 the run goes through `run_store.store_run`. Why a stored run and not a stateless "derive
@@ -794,7 +783,7 @@ applied by PyPSA's own optimizer without any special backend logic.
 
 The Constraints workspace tab exposes a text-based DSL. Before submission, the frontend
 compiles the DSL text into a `constraintSpecs` JSON array via `dslToSpecs()` in
-`src/lib/constraints/dsl.ts`. The `constraintSpecs` array is sent inside
+`src/features/modules/constraints/logic/dsl.ts`. The `constraintSpecs` array is sent inside
 `scenario.constraintSpecs` in the `RunPayload`. The backend applies them via
 `apply_constraint_specs()` in `backend/app/modules/constraints/constraint_dsl.py` inside
 `extra_functionality`. Older payloads that still contain raw DSL text in
@@ -917,7 +906,7 @@ block, showing the exact `plugins.env` entry the user needs to add.
 A backend plugin is a `.zip` of Python (`manifest.json` + `plugin.py`, plus any
 vendored modules) installed by upload into `backend/data/plugins/` (gitignored)
 and run **inside the backend process** via `/api/plugins/*`
-(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/routers/plugins.py` is
+(`backend/app/core/extensions/plugins.py` is the framework; `backend/app/core/extensions/routes_plugins.py` is
 the router). It may import the bundled PyPSA source directly. Its
 `transform`/`contribute` hooks write into the server-side session, so the model
 never enters the browser — the right kind for heavy builds and the thin-client
@@ -956,7 +945,7 @@ or remote deployment must gate install behind auth/sandboxing.
 
 ## 10. Tab modules — core vs module
 
-Every activity-bar tab is classified as CORE or MODULE (decided 2026-08-01).
+Every view of the top bar is classified as CORE or MODULE (decided 2026-08-01).
 
 **Core** is anything the modelling loop itself needs — the workbook you edit, the run
 you submit, the results you read, and the app chrome. Core tabs are always present and
@@ -975,8 +964,8 @@ can never be switched off:
 
 **Modules** are built-in tools that *consume* the core through its APIs — remove one
 and the loop still works end-to-end. Each has a manifest under
-`src/modules/<id>/manifest.tsx` (id, label, hint, description, icon, bar order),
-aggregated by `src/modules/registry.ts`:
+`src/features/<group>/<feature>/manifest.tsx` (id, label, hint, description, icon, area, order),
+aggregated by `src/shell/tabs/registry.ts`:
 
 | Module tab | id |
 |---|---|
@@ -989,23 +978,23 @@ aggregated by `src/modules/registry.ts`:
 | Training | `Training` |
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
-(`backend/app/model/p2x/chains.py`, served by `routers/p2x.py`) emits an ordinary workbook fragment
+(`backend/app/model/p2x/chains.py`, served by `model/p2x/routes.py`) emits an ordinary workbook fragment
 (buses, carriers, Links, `Process`es for the synthesis, ASU and CO2-capture steps, Stores, Loads and a `RAGNAROK_P2X` registry row) that goes through
 the same fragment merge as the Build conversions, so the core solve, run store and every analytics view
 see plain PyPSA components. RFNBO matching is one more `extra_functionality` fragment in the solve
 (`backend/app/model/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
 (`backend/app/model/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
-**Where Build plants sit.** The plant-type picker in Build -> Generators (`features/build/PlantPicker.tsx`, `PlantList.tsx`) is
-presentation over `/api/build/plant*` (`backend/app/routers/plants.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
+**Where plants sit.** The Composites tab (`features/model/plants/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
+presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/app/model/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
-*change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`lib/build/plants.ts`, one undoable edit) and the session
+*change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`features/model/plants/logic/plants.ts`, one undoable edit) and the session
 applies identically, so MCP (`backend/mcp/tools/model/plants.py`) and the UI share the code. The P2X chain in the picker is built by `model/p2x/chains.py`. The gas + H2
 blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
 the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
 
 Users compose the workspace in **Settings → Modules**: toggling a module adds/removes
-its tab from the activity bar. The set persists in `AppSettings.enabledModules` as a
+its tab from the top bar. The set persists in `AppSettings.enabledModules` as a
 comma-separated id string (a primitive, so it round-trips through the project export's
 `RAGNAROK_Settings` sheet — a shared file reopens with the same tabs). An absent value
 means "all modules" (pre-modules behaviour); the shell bounces any programmatic
@@ -1027,7 +1016,7 @@ is project content: `localStorage` is cleared both by "Clear cache" and by the
 build-id reset that fires on every app update, which would silently uninstall it.
 The same operations are exposed over MCP (`list_tab_modules`,
 `install_tab_module`, `set_tab_module_enabled`, `remove_tab_module`). See
-[module.md](./module.md) for the full contract, and `src/modules/external/` for the
+[module.md](./module.md) for the full contract, and `src/shell/tabs/external/` for the
 client, host and manager.
 
 Direction of travel: tabs consume App state today (prop-drilled); the plan is to move
@@ -1082,7 +1071,7 @@ fixed rem scale; do not introduce new sizes.
 
 **Tables are sized to content.** Data-grid columns are measured from the header and a
 sample of cell values, clamped by `COL_MIN_WIDTH` and `COL_MAX_WIDTH` in
-`src/features/input/grid/DataGrid.tsx`. Fixed uniform widths are avoided.
+`src/features/model/workbook/grid/DataGrid.tsx`. Fixed uniform widths are avoided.
 
 **CSS hygiene.** `src/index.css` has one canonical rule per selector. Appending a
 second top-level block for the same selector is the main source of "I changed it and

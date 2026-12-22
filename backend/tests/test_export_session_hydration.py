@@ -2,7 +2,7 @@
 
 The working model's series live in the session db and page into the grid on
 demand — the React model keeps only the static/topology sheets (see
-``stripSeriesSheets`` in ``App.tsx``). So every export whose payload comes from
+``stripSeriesSheets`` in ``model/workbook/logic/sheets.ts``). So every export whose payload comes from
 the editor arrives series-less, and an export built from that payload alone drops
 the entire temporal input: no ``loads-p_set``, no ``generators-p_max_pu``.
 
@@ -20,7 +20,9 @@ from typing import Any
 
 import pytest
 
-from backend.app import main
+from backend.app.model.project_file import routes_workbook
+from backend.app.model.pypsa_io import network_files
+from backend.app.run.queue import submit
 from backend.app.core.session import model_store, session_store
 from backend.app.core.session.payloads import ExportProjectPayload, RunPayload
 
@@ -64,7 +66,7 @@ def _load_session() -> None:
 
 def test_hydration_fills_empty_series_sheets_from_the_session() -> None:
     _load_session()
-    hydrated = main._model_with_session_series(_editor_model(), "default")
+    hydrated = submit._model_with_session_series(_editor_model(), "default")
     assert hydrated["loads-p_set"] == _full_model()["loads-p_set"]
     assert hydrated["generators-p_max_pu"] == _full_model()["generators-p_max_pu"]
 
@@ -75,7 +77,7 @@ def test_hydration_never_overwrites_static_sheets_or_sent_series() -> None:
     # An unsaved static edit and a client-supplied series must both survive.
     posted["generators"][0]["p_nom"] = 777.0
     posted["loads-p_set"] = [{"snapshot": SNAPS[0], "l": 1.0}]
-    hydrated = main._model_with_session_series(posted, "default")
+    hydrated = submit._model_with_session_series(posted, "default")
     assert hydrated["generators"][0]["p_nom"] == 777.0
     assert hydrated["loads-p_set"] == [{"snapshot": SNAPS[0], "l": 1.0}]
     # The series the client left empty still comes from the session.
@@ -84,9 +86,9 @@ def test_hydration_never_overwrites_static_sheets_or_sent_series() -> None:
 
 def test_hydration_without_a_session_is_a_passthrough() -> None:
     posted = _editor_model()
-    assert main._model_with_session_series(posted, None) == posted
+    assert submit._model_with_session_series(posted, None) == posted
     # An unknown session must not raise — an export can still ship what it has.
-    assert main._model_with_session_series(posted, "nope") == posted
+    assert submit._model_with_session_series(posted, "nope") == posted
 
 
 # ── the endpoints ───────────────────────────────────────────────────────────
@@ -99,7 +101,7 @@ def _zip_bundle(body: bytes) -> dict[str, Any]:
 
 def test_export_project_zip_carries_the_session_series() -> None:
     _load_session()
-    resp = main.export_project(
+    resp = routes_workbook.export_project(
         ExportProjectPayload(
             model=_editor_model(),
             result={},
@@ -119,7 +121,7 @@ def test_export_project_zip_carries_the_session_series() -> None:
 
 def test_export_workbook_xlsx_carries_the_session_series() -> None:
     _load_session()
-    resp = main.export_workbook(
+    resp = routes_workbook.export_workbook(
         ExportProjectPayload(
             model=_editor_model(),
             scenario={"discountRate": 0.05},
@@ -145,6 +147,6 @@ def test_netcdf_export_network_gets_the_session_series() -> None:
         options={"enableLoadShedding": False, "currencySymbol": "$"},
         sessionId="default",
     )
-    network = main._model_payload_to_network(payload)
+    network = network_files._model_payload_to_network(payload)
     # Without hydration the load is static-only and the profile is flat.
     assert list(network.loads_t.p_set["l"]) == [100.0, 101.0]

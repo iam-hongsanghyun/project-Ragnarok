@@ -18,5 +18,6 @@ export const forgeModule: TabModuleDefinition = {
     <circle cx="13" cy="6" r="1.8" />
     <circle cx="7" cy="14" r="1.8" />
   </>),
+  area: 'model',
   order: 30,
 };

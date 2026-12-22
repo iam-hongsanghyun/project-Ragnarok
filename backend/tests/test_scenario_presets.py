@@ -1,7 +1,7 @@
 """WA6: scenario presets, the carbon library and the DSL sheet resolved on the backend.
 
 ``fixtures/scenario_parity.json`` is the golden file shared with the browser's
-``features/scenario/backendParity.test.ts``: this test proves the Python port equals it, the
+``features/run/scenarios/logic/backendParity.test.ts``: this test proves the Python port equals it, the
 jest test proves the TypeScript equals it, so the two cannot drift apart silently.
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main
+from backend.app.run.queue import submit
 from backend.app.core.session import model_store
 from backend.app.run.scenarios import presets as sp
 
@@ -212,5 +213,5 @@ def test_a_resolved_scenario_passes_the_run_guards(api: TestClient) -> None:
     model["buses"] = [{"name": "b"}]
     model["loads"] = [{"name": "L", "bus": "b", "p_set": 10}]
     model["generators"] = [{"name": "g", "bus": "b", "carrier": "coal", "p_nom": 50, "marginal_cost": 1}]
-    resolved = main._resolve_payload_model(RunPayload(model=model, scenario=body["scenario"], options=body["options"]))
-    main._refuse_invalid_model(resolved)
+    resolved = submit._resolve_payload_model(RunPayload(model=model, scenario=body["scenario"], options=body["options"]))
+    submit._refuse_invalid_model(resolved)

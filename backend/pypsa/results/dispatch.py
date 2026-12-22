@@ -721,7 +721,7 @@ def metric_definitions(currency: str = "$") -> dict[str, dict[str, str]]:
         "emissionsBreakdown": {
             "unit": "tCO2e",
             "definition": (
-                "PyPSA primary_energy accounting (see emissions.py): generators sum(w*p/efficiency)*co2_emissions "
+                "PyPSA primary_energy accounting (see backend/app/modules/emissions/accounting.py): generators sum(w*p/efficiency)*co2_emissions "
                 "(signed; investment-period years weighted in a multi-period solve) plus non-cyclic StorageUnit/Store "
                 "co2_emissions*(initial - final stock). Link/Process flows are not counted (emissions stay at the "
                 "fuel generator). Equals the primary_energy constraint LHS; per-owner emissions "

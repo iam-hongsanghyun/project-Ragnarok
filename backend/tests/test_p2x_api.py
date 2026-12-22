@@ -10,9 +10,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main
+from backend.app.core.session import payloads
+from backend.app.run.queue import submit
 from backend.app.core.session import session_store
 from backend.app.run.store import run_store
-from backend.app.routers import results_derived as rd_router
+from backend.app.results.stored_run import stored_run
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import p2x as p2x_tools
@@ -28,7 +30,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path / "data"))
     from backend.app.core.settings import data_root  # noqa: F401  (the store reads the env at call time)
 
-    rd_router._BUNDLE_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
     return TestClient(main.app)
 
 
@@ -92,9 +94,9 @@ def test_rfnbo_settings_checks_and_the_submit_hook(client: TestClient) -> None:
     assert chk["additionality"][0]["status"] == "fail" and chk["dropped"][0]["generator"] == "wind"
     assert chk["willBeRefused"] is True and {a["article"] for a in chk["attest"]} >= {"Art. 5(b)", "Art. 4"}
     # the stored settings ride with a run that sets none; an explicit option wins (even disabled)
-    resolved = main._resolve_payload_model(main.RunPayload(sessionId=sid, scenario={}, options={}))
+    resolved = submit._resolve_payload_model(payloads.RunPayload(sessionId=sid, scenario={}, options={}))
     assert resolved.options["rfnboConfig"]["temporal"] == "monthly"
-    explicit = main._resolve_payload_model(main.RunPayload(sessionId=sid, scenario={}, options={"rfnboConfig": {"enabled": False}}))
+    explicit = submit._resolve_payload_model(payloads.RunPayload(sessionId=sid, scenario={}, options={"rfnboConfig": {"enabled": False}}))
     assert explicit.options["rfnboConfig"] == {"enabled": False}
 
 

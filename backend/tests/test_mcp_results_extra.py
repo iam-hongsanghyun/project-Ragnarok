@@ -7,7 +7,8 @@ import asyncio
 from typing import Any
 
 from backend.mcp import server
-from backend.mcp.tools.studies import company as company_tools, results as results_tools
+from backend.mcp.tools.results import results as results_tools
+from backend.mcp.tools.studies import company as company_tools
 
 
 class _Stub:

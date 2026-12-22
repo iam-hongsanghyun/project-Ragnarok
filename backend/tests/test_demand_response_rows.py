@@ -21,7 +21,8 @@ from backend.app.modules import demand_response as dr
 from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.carbon_pricing import term as cp_term
 from backend.app.modules.emissions import carrier_emission_factors
-from backend.app.routers import operations_modules as ops
+from backend.app.core.session import model_store
+from backend.app.modules.demand_response import routes as demand_response_routes
 from backend.pypsa.network import build_network
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
@@ -140,15 +141,15 @@ def test_a_users_own_dr_named_bus_is_not_the_modules() -> None:
 def test_apply_endpoint_writes_the_changed_sheets(monkeypatch: pytest.MonkeyPatch) -> None:
     store: dict[str, Any] = {}
     base = _model()
-    monkeypatch.setattr(ops, "_model", lambda _sid: {**base, **store})
-    monkeypatch.setattr(ops.model_store, "merge_static_model", lambda sid, sheets: store.update(sheets) or {})
-    prev = ops.demand_response_preview(ops.DemandResponseBody(config={**SHIFT, "loads": ["L"]}))
+    monkeypatch.setattr(demand_response_routes, "_model", lambda _sid: {**base, **store})
+    monkeypatch.setattr(model_store, "merge_static_model", lambda sid, sheets: store.update(sheets) or {})
+    prev = demand_response_routes.demand_response_preview(demand_response_routes.DemandResponseBody(config={**SHIFT, "loads": ["L"]}))
     assert prev["existing"] == {} and [r["name"] for r in prev["rows"]["links"]] == ["drlink_L"]
     assert store == {}                                          # the preview writes nothing
-    out = ops.demand_response_apply(ops.DemandResponseBody(config={**SHIFT, "loads": ["L"]}))
+    out = demand_response_routes.demand_response_apply(demand_response_routes.DemandResponseBody(config={**SHIFT, "loads": ["L"]}))
     assert out["sheetsWritten"] == ["buses", "links", "loads", "stores"]
     assert dr.workbook_rows({**base, **store})["links"] == ["drlink_L"]
-    gone = ops.demand_response_apply(ops.DemandResponseBody(config={}))
+    gone = demand_response_routes.demand_response_apply(demand_response_routes.DemandResponseBody(config={}))
     assert gone["removed"]["links"] == ["drlink_L"] and dr.workbook_rows({**base, **store}) == {}
 
 

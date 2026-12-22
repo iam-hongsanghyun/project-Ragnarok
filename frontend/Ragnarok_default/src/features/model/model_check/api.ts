@@ -1,5 +1,5 @@
 /**
- * Model check client (`POST /api/model-check`, backend/app/model_check/checks.py): the back-brief and the trap
+ * Model check client (`POST /api/model-check`, backend/app/model/model_check/checks.py): the back-brief and the trap
  * findings read from the workbook the session holds. Read-only; a finding may carry the visible workbook step that
  * resolves it (`action`), which the UI offers as a button and never runs by itself.
  */

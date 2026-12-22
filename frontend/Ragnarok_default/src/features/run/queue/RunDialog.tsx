@@ -8,8 +8,8 @@
  */
 import React from 'react';
 import { PathwayConfig, RollingHorizonConfig, SamplingConfig } from 'lib/types';
-import { computeSamplingPreview } from 'features/studies/results/logic/sampling';
-import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'features/studies/results/logic/resolution';
+import { computeSamplingPreview } from 'features/run/options/logic/sampling';
+import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'features/run/options/logic/resolution';
 
 export interface RunDialogProps {
   open: boolean;

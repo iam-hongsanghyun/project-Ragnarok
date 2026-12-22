@@ -18,12 +18,12 @@ You receive a concrete implementation brief from the leader. Your job is to writ
 - Backend network build: `backend/pypsa/network/*.py`
 - Backend results: `backend/pypsa/results/*.py`
 - Backend constraints: `backend/app/modules/constraints/custom_constraints.py`
-- Frontend types: `src/types/index.ts`
-- Frontend run dialog: `src/features/run/RunDialog.tsx`
-- Frontend results dashboard: `src/features/analytics/ResultsDashboard.tsx` (primary) and `src/components/charts/ResultsDashboard.tsx` (legacy, keep in sync)
-- Frontend constants/defaults: `src/constants/index.ts`
+- Frontend types: `src/lib/types/index.ts`
+- Frontend run dialog: `src/features/run/queue/RunDialog.tsx`
+- Frontend results dashboard: `src/features/results/dashboard/AnalyticsDashboard.tsx`
+- Frontend constants/defaults: `src/lib/constants/index.ts`
 - App state and run payload: `src/App.tsx`
-- PyPSA optional attributes: `src/constants/pypsa_attributes.json`
+- PyPSA component attributes: read from the installed PyPSA by `backend/pypsa/pypsa_schema_builder.py`
 
 ## Mandatory rules — violation = reviewer rejection
 
@@ -47,9 +47,9 @@ You receive a concrete implementation brief from the leader. Your job is to writ
 ## Three-file pattern for new PyPSA attributes
 
 When adding optional attributes to an existing component:
-1. `src/constants/pypsa_attributes.json` — add `{col, label, type, default, unit?, desc}` to the correct sheet array
+1. PyPSA's own attributes need no entry: `backend/pypsa/pypsa_schema_builder.py` reads them from the installed PyPSA
 2. `backend/pypsa/network/<component>.py` — read the attribute from the workbook row and pass to `network.add()`
-3. Frontend grid editor picks it up automatically from the JSON — no frontend code change needed
+3. Frontend grid editor picks it up automatically from the schema of `GET /api/config` — no frontend code change needed
 
 ## Data flow: run options
 

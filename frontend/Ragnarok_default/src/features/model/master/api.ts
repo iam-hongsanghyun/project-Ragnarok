@@ -5,7 +5,7 @@
  * Excel project and stored server-side BESIDE the working model. Deriving
  * filters it (years + attribute filters) and REPLACES the working model with
  * the result — the master itself is never touched by editing or solving.
- * See backend `app/routers/master.py` / `app/model_derive.py`.
+ * See backend `app/model/master/routes.py` / `app/model/master/derive.py`.
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID, SessionMeta } from 'features/core/session/api/session';

@@ -128,7 +128,7 @@ def _base_attr(attr: str) -> str:
     return attr.rstrip("0123456789") if attr.rstrip("0123456789") in ("efficiency", "rate") else attr
 
 
-# ── Curve maths (mirrored by frontend/src/lib/forge/piecewise.ts) ─────────────
+# ── Curve maths (mirrored by frontend/Ragnarok_default/src/features/model/piecewise/logic/piecewise.ts) ─────────────
 
 
 def curve_shape(kind: str, xs: Iterable[float], ys: Iterable[float], *, invert: bool = False) -> str:
