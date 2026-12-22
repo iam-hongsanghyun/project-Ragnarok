@@ -80,6 +80,20 @@ def test_one_click_model_adds_or_replaces() -> None:
     assert buses() == ["new"]
 
 
+def test_a_pack_that_replaces_the_model_brings_its_snapshots(client: RagnarokClient, monkeypatch) -> None:
+    # An importer gives its hours as a list beside the sheets.
+    async def fetched(*_a: Any, **_k: Any) -> Any:
+        sheets = {**_model("new"), "loads": [{"name": "d", "bus": "new"}],
+                  "loads-p_set": [{"snapshot": "2024-01-01 00:00", "d": 5.0}, {"snapshot": "2024-01-01 01:00", "d": 6.0}]}
+        sheets.pop("snapshots", None)
+        return {**FETCHED, "fragment": {"sheets": sheets, "snapshots": ["2024-01-01 00:00", "2024-01-01 01:00"]}}
+
+    monkeypatch.setattr(client, "build_starter_pack", fetched)
+    run(importers_tools.build_starter_pack("KOR", "2030", confirm=True))
+    assert len(run(session_tools.read_sheet("snapshots"))["rows"]) == 2
+    assert buses() == ["new"]
+
+
 def test_import_project_loads_the_files_run_controls_and_names_its_run(client: RagnarokClient, monkeypatch, tmp_path: Path) -> None:
     async def parsed(data: bytes, filename: str, *, persist: bool) -> dict[str, Any]:
         return {"model": _model("new"), "filename": filename, "scenario": {"carbonPrice": 70, "discountRate": 0.04},
