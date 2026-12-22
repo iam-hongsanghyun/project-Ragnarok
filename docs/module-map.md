@@ -220,7 +220,7 @@ Each file becomes `routes.py` in its feature folder. Four files hold several fea
 | `journal.py` | `core/journal/` |
 | `master.py` | `model/master/` |
 | `operations_modules.py` | **Done.** **split**: demand response to `modules/demand_response/`; time units, weightings, sample, non-cyclic, relax maintenance to `model/temporal/` |
-| `optimise.py` | **split**: options and LP export to `run/options/`; consistency and network analysis to `model/model_check/`; statistics query to `studies/results/`; temporal, slice, merge to `model/forge/` |
+| `optimise.py` | **Done.** **split**: options and LP export to `run/options/`; consistency and network analysis to `model/model_check/`; statistics query to `studies/results/`; temporal, slice, merge to `model/forge/` |
 | `p2x.py` | `model/p2x/` |
 | `physical_risk.py` | `risk/physical_risk/` |
 | `piecewise.py` | `model/piecewise/` |

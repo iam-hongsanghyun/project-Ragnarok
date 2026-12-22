@@ -1,5 +1,5 @@
 """``/api/validate`` and ``/api/model-check``: the checks before a run, and the two repairs of what they report (fill the
-discount rate, clean placeholder bounds). One router per place in the list of routes in ``main.py``.
+discount rate, clean placeholder bounds), and the consistency check (P37) and network analysis (P38) of PyPSA. One router per place in the list of routes in ``main.py``.
 """
 from __future__ import annotations
 
@@ -8,9 +8,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from ....pypsa import network_ops
 from ....pypsa.network import validate_model
 from ...core.session import model_store
 from ...core.session.payloads import RunPayload
+from ...core.settings import limits
+from ...modules.constraints.constraint_checks import consistency_report
 from ...run.queue import submit
 from ..forge import helpers as fh
 
@@ -109,3 +112,56 @@ def clean_placeholder_bounds(req: CleanPlaceholderBoundsRequest) -> dict[str, An
         result["applied"] = True
     result["sheets"] = {s: len(rows) for s, rows in result["sheets"].items()}
     return result
+
+
+analysis_router = APIRouter(tags=["optimise"])
+
+
+def _model(session_id: str) -> dict[str, list[dict[str, Any]]]:
+    model = model_store.load_full_model(session_id)
+    if not model:
+        raise HTTPException(status_code=400, detail="No working model in this session.")
+    return model
+
+
+class _SessionBody(BaseModel):
+    sessionId: str = "default"
+    scenario: dict[str, Any] | None = None
+    options: dict[str, Any] | None = None
+
+
+class ConsistencyRequest(_SessionBody):
+    strict: list[str] | None = None
+    checkDtypes: bool = False
+
+
+@analysis_router.post("/api/analysis/consistency")
+def consistency(req: ConsistencyRequest) -> dict[str, Any]:
+    """PyPSA ``n.consistency_check`` on the session model: errors and warnings, no solve."""
+    return consistency_report(
+        _model(req.sessionId), req.scenario, req.options, strict=req.strict, check_dtypes=req.checkDtypes
+    )
+
+
+class NetworkAnalysisRequest(_SessionBody):
+    include: list[str] | None = None
+    cycleBasisMethod: str = "bfs-refined"
+    maxBranches: int | None = None  # wins over Settings > Limits; both blank = no limit
+
+
+@analysis_router.post("/api/analysis/network")
+def network_analysis(req: NetworkAnalysisRequest) -> dict[str, Any]:
+    """Sub-networks (slack), PTDF, BODF, cycle matrix, adjacency and incidence of the topology."""
+    try:
+        return network_ops.network_analysis(
+            _model(req.sessionId),
+            scenario=req.scenario,
+            options=req.options,
+            include=req.include,
+            cycle_basis_method=req.cycleBasisMethod,
+            max_branches=req.maxBranches if req.maxBranches is not None else limits.of_session(req.sessionId, "limitMatrixBranches"),
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=f"Network analysis failed: {exc}") from exc

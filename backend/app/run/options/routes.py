@@ -1,19 +1,9 @@
-"""Optimisation-adjacent endpoints on PyPSA 1.4's native APIs (P20, P26, P31, P35-P39).
+"""Run options of the PyPSA 1.4 optimise surface and the LP export (P19-P27, P34, P38, P45).
 
 * ``GET  /api/optimise/options``          solver capability + option-key catalogue (P20/P45)
 * ``POST /api/optimise/export-lp``        write the LP file without solving (P26)
-* ``POST /api/analysis/consistency``      ``n.consistency_check`` pre-flight (P37)
-* ``POST /api/analysis/network``          PTDF / BODF / cycles / adjacency / incidence (P38)
-* ``POST /api/statistics/query``          parametrised ``n.statistics`` on a stored run (P31)
-* ``POST /api/transform/temporal``        temporal clustering: resample/downsample/segment (P35)
-* ``POST /api/transform/slice``           ``n.slice_network`` window / bus subset (P39)
-* ``POST /api/transform/merge``           ``n.merge`` two models (P39)
 
-Thin wrappers: the logic is in :mod:`backend.pypsa.optimise_options`,
-:mod:`backend.pypsa.optimise_extras`, :mod:`backend.pypsa.network_ops` and
-:mod:`backend.pypsa.results.statistics_query`. Transforms return a reduced
-workbook model for the caller to swap into the session (``POST /api/session/model``),
-matching ``/api/transform/cluster``.
+The logic is in :mod:`backend.pypsa.optimise_options` and :mod:`backend.pypsa.optimise_extras`.
 """
 from __future__ import annotations
 
@@ -26,16 +16,26 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from ..core.settings import limits
-from ..core.session import model_store
-from ..run.store import run_store
-from ..core.settings.data_root import data_root
-from ..run.options.reference import RunOption, register_options
-from ...pypsa import network_ops
-from backend.app.modules.constraints.constraint_checks import consistency_report
-from ...pypsa.optimise_options import optimise_option_catalogue, parse_optimise_options
+from ....pypsa.optimise_options import optimise_option_catalogue, parse_optimise_options
+from ...core.session import model_store
+from ...core.settings.data_root import data_root
+from .reference import RunOption, register_options
 
 router = APIRouter(tags=["optimise"])
+
+
+def _model(session_id: str) -> dict[str, list[dict[str, Any]]]:
+    model = model_store.load_full_model(session_id)
+    if not model:
+        raise HTTPException(status_code=400, detail="No working model in this session.")
+    return model
+
+
+class _SessionBody(BaseModel):
+    sessionId: str = "default"
+    scenario: dict[str, Any] | None = None
+    options: dict[str, Any] | None = None
+
 
 _OO = "backend/pypsa/optimise_options.py (parse_optimise_options)"
 _RES = "backend/pypsa/results/__init__.py (run_pypsa)"
@@ -101,23 +101,10 @@ register_options([
 ])
 
 
-def _model(session_id: str) -> dict[str, list[dict[str, Any]]]:
-    model = model_store.load_full_model(session_id)
-    if not model:
-        raise HTTPException(status_code=400, detail="No working model in this session.")
-    return model
-
-
-class _SessionBody(BaseModel):
-    sessionId: str = "default"
-    scenario: dict[str, Any] | None = None
-    options: dict[str, Any] | None = None
-
-
 @router.get("/api/optimise/options")
 def optimise_options() -> dict[str, Any]:
     """Installed engines and solvers (with capability flags) and every ``n.optimize`` option key."""
-    from ..core.engines import available_backends
+    from ...core.engines import available_backends
 
     return {**optimise_option_catalogue(), "backends": available_backends()}
 
@@ -134,8 +121,8 @@ def export_lp(req: ExportLpRequest) -> dict[str, Any]:
     exactly what ``n.optimize`` would hand the solver, including the parsed
     model-building options (transmission losses, linearised UC, ...).
     """
-    from ...pypsa.network import build_network
-    from ...pypsa.optimise_extras import export_lp_file
+    from ....pypsa.network import build_network
+    from ....pypsa.optimise_extras import export_lp_file
 
     options = dict(req.options or {})
     oo = parse_optimise_options(options)
@@ -165,155 +152,3 @@ def export_lp_file_download(fileName: str) -> FileResponse:
     if not stem or not path.is_file():
         raise HTTPException(status_code=404, detail=f"No exported LP file named {stem!r}; export it first.")
     return FileResponse(path, filename=stem, media_type="application/octet-stream")
-
-
-class ConsistencyRequest(_SessionBody):
-    strict: list[str] | None = None
-    checkDtypes: bool = False
-
-
-@router.post("/api/analysis/consistency")
-def consistency(req: ConsistencyRequest) -> dict[str, Any]:
-    """PyPSA ``n.consistency_check`` on the session model: errors and warnings, no solve."""
-    return consistency_report(
-        _model(req.sessionId), req.scenario, req.options, strict=req.strict, check_dtypes=req.checkDtypes
-    )
-
-
-class NetworkAnalysisRequest(_SessionBody):
-    include: list[str] | None = None
-    cycleBasisMethod: str = "bfs-refined"
-    maxBranches: int | None = None  # wins over Settings > Limits; both blank = no limit
-
-
-@router.post("/api/analysis/network")
-def network_analysis(req: NetworkAnalysisRequest) -> dict[str, Any]:
-    """Sub-networks (slack), PTDF, BODF, cycle matrix, adjacency and incidence of the topology."""
-    try:
-        return network_ops.network_analysis(
-            _model(req.sessionId),
-            scenario=req.scenario,
-            options=req.options,
-            include=req.include,
-            cycle_basis_method=req.cycleBasisMethod,
-            max_branches=req.maxBranches if req.maxBranches is not None else limits.of_session(req.sessionId, "limitMatrixBranches"),
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=400, detail=f"Network analysis failed: {exc}") from exc
-
-
-class StatisticsRequest(BaseModel):
-    runName: str
-    metric: str = "energy_balance"
-    groupby: list[str] | None = None
-    busCarrier: list[str] | None = None
-    aggregateTime: str | bool = "sum"
-    atPort: bool = False
-    niceNames: bool = False
-    dropZero: bool = True
-    components: list[str] | None = None
-    carrier: list[str] | None = None
-    roundDigits: int | None = None
-
-
-@router.post("/api/statistics/query")
-def statistics_query(req: StatisticsRequest) -> dict[str, Any]:
-    """One ``n.statistics`` metric with PyPSA's own parameters, on a stored run."""
-    from ...pypsa.results.statistics_query import network_from_outputs, run_statistic
-
-    bundle = run_store.get_run(req.runName)
-    if bundle is None:
-        raise HTTPException(status_code=404, detail=f"Run {req.runName!r} not found.")
-    result = bundle.get("result") or {}
-    try:
-        network = network_from_outputs(
-            bundle.get("model") or {}, bundle.get("scenario") or {}, bundle.get("options") or {},
-            result.get("outputs") or {},
-        )
-        return run_statistic(
-            network,
-            req.metric,
-            groupby=req.groupby,
-            bus_carrier=req.busCarrier,
-            aggregate_time=req.aggregateTime,
-            at_port=req.atPort,
-            nice_names=req.niceNames,
-            drop_zero=req.dropZero,
-            components=req.components,
-            carrier=req.carrier,
-            round_digits=req.roundDigits,
-            max_times=limits.of_request("limitStatisticsTimes"),
-        )
-    except HTTPException:
-        raise
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-class TemporalRequest(_SessionBody):
-    method: str = "resample"
-    offset: str | None = None
-    dropLeapDay: bool = False
-    stride: int | None = None
-    numSegments: int | None = None
-    solver: str = "highs"
-    aggregationRules: dict[str, str] | None = None
-
-
-@router.post("/api/transform/temporal")
-def temporal_cluster(req: TemporalRequest) -> dict[str, Any]:
-    """Native temporal clustering of the session model (weights stay energy-correct)."""
-    return network_ops.temporal_cluster(
-        _model(req.sessionId),
-        method=req.method,
-        scenario=req.scenario,
-        options=req.options,
-        offset=req.offset,
-        drop_leap_day=req.dropLeapDay,
-        stride=req.stride,
-        num_segments=req.numSegments,
-        solver=req.solver,
-        aggregation_rules=req.aggregationRules,
-    )
-
-
-class SliceRequest(_SessionBody):
-    start: int | str | None = None
-    end: int | str | None = None
-    buses: list[str] | None = None
-
-
-@router.post("/api/transform/slice")
-def slice_network(req: SliceRequest) -> dict[str, Any]:
-    """Keep a snapshot window and/or a bus subset of the session model."""
-    return network_ops.slice_model(
-        _model(req.sessionId), scenario=req.scenario, options=req.options,
-        start=req.start, end=req.end, buses=req.buses,
-    )
-
-
-class MergeRequest(_SessionBody):
-    otherRun: str | None = None
-    otherSessionId: str | None = None
-    componentsToSkip: list[str] | None = None
-    withTime: bool = True
-
-
-@router.post("/api/transform/merge")
-def merge_network(req: MergeRequest) -> dict[str, Any]:
-    """Merge a stored run's model (``otherRun``) or another session's model into this one."""
-    if bool(req.otherRun) == bool(req.otherSessionId):
-        raise HTTPException(status_code=400, detail="Give exactly one of otherRun or otherSessionId.")
-    if req.otherRun:
-        run = run_store.get_run_model(req.otherRun)
-        if run is None:
-            raise HTTPException(status_code=404, detail=f"Run {req.otherRun!r} not found.")
-        other = run.get("model") or {}
-    else:
-        other = _model(req.otherSessionId or "")
-    return network_ops.merge_models(
-        _model(req.sessionId), other, scenario=req.scenario, options=req.options,
-        components_to_skip=req.componentsToSkip, with_time=req.withTime,
-    )

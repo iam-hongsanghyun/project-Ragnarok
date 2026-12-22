@@ -4,7 +4,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 
+from ...core.settings import limits
 from ...run.store import run_store
 
 analytics_router = APIRouter()
@@ -40,7 +42,11 @@ def get_backend_run_derived(
     the browser fetches ready-to-plot data instead of crunching thousands of
     per-asset columns for a large network.
     """
-    from ....pypsa.results.derived_series import METRIC_SHEET, carrier_map, derive_series
+    from ....pypsa.results.derived_series import (
+        METRIC_SHEET,
+        carrier_map,
+        derive_series,
+    )
 
     sheet = METRIC_SHEET.get(metric)
     if sheet is None:
@@ -56,3 +62,54 @@ def get_backend_run_derived(
     derived["window"] = window["window"]
     derived["total"] = window["total"]
     return derived
+
+
+statistics_router = APIRouter(tags=["optimise"])
+
+
+class StatisticsRequest(BaseModel):
+    runName: str
+    metric: str = "energy_balance"
+    groupby: list[str] | None = None
+    busCarrier: list[str] | None = None
+    aggregateTime: str | bool = "sum"
+    atPort: bool = False
+    niceNames: bool = False
+    dropZero: bool = True
+    components: list[str] | None = None
+    carrier: list[str] | None = None
+    roundDigits: int | None = None
+
+
+@statistics_router.post("/api/statistics/query")
+def statistics_query(req: StatisticsRequest) -> dict[str, Any]:
+    """One ``n.statistics`` metric with PyPSA's own parameters, on a stored run."""
+    from ....pypsa.results.statistics_query import network_from_outputs, run_statistic
+
+    bundle = run_store.get_run(req.runName)
+    if bundle is None:
+        raise HTTPException(status_code=404, detail=f"Run {req.runName!r} not found.")
+    result = bundle.get("result") or {}
+    try:
+        network = network_from_outputs(
+            bundle.get("model") or {}, bundle.get("scenario") or {}, bundle.get("options") or {},
+            result.get("outputs") or {},
+        )
+        return run_statistic(
+            network,
+            req.metric,
+            groupby=req.groupby,
+            bus_carrier=req.busCarrier,
+            aggregate_time=req.aggregateTime,
+            at_port=req.atPort,
+            nice_names=req.niceNames,
+            drop_zero=req.dropZero,
+            components=req.components,
+            carrier=req.carrier,
+            round_digits=req.roundDigits,
+            max_times=limits.of_request("limitStatisticsTimes"),
+        )
+    except HTTPException:
+        raise
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -257,8 +257,12 @@ app.include_router(_reports_router.router)
 # Optimisation-adjacent PyPSA 1.4 endpoints — solver/option catalogue, LP export,
 # consistency check, network analysis (PTDF/BODF), parametrised statistics,
 # temporal clustering, slice/merge.
-from .routers import optimise as _optimise_router  # noqa: E402
-app.include_router(_optimise_router.router)
+from .run.options import routes as _run_options_routes  # noqa: E402
+from .studies.results import routes as _results_routes  # noqa: E402
+app.include_router(_run_options_routes.router)
+app.include_router(_model_check_routes.analysis_router)
+app.include_router(_results_routes.statistics_router)
+app.include_router(_transform_routes.network_router)
 
 # Scenario presets / carbon library / DSL sheet resolved server-side (WA6), so a
 # client other than the browser can run a saved scenario.
@@ -282,7 +286,6 @@ app.include_router(_queue_router.router)
 # Stored runs: History, results, exports and imports.
 from .run.store import routes as _run_store_routes  # noqa: E402
 app.include_router(_run_store_routes.router)
-from .studies.results import routes as _results_routes  # noqa: E402
 app.include_router(_results_routes.analytics_router)
 
 
