@@ -2130,7 +2130,7 @@ implementations cannot drift apart.
 
 ## 14. External-data importers — `/api/import/*`
 
-**Module:** `backend/app/routers/importers.py`; importer implementations live
+**Module:** `backend/app/model/importers/routes.py`; importer implementations live
 in `backend/app/model/importers/`. The Data view's three-pane shell routes through
 these endpoints: the browser sends only a filter blob (plus any
 bring-your-own-key secrets); fetch and convert run on the backend.

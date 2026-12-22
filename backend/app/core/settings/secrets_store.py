@@ -8,7 +8,7 @@ Two layers (values never leave the server):
    ``backend/data/secrets.json`` (gitignored, 0600) via the
    ``/api/import/secrets`` endpoints, and win over env.
 
-Extracted from ``routers/importers.py`` so the agent's auth resolver
+Extracted from ``model/importers/routes.py`` so the agent's auth resolver
 (:mod:`backend.app.agent.auth`) can read the same store without importing the
 whole importer router.
 """
