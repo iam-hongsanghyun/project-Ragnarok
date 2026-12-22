@@ -97,8 +97,9 @@ export function MarketSimulationCard({ data }: Props) {
       )}
 
       <p className="econ-footnote">
-        Rule-based simulation ({setters} unit(s) ever set the price) on a single zone —
-        network limits are not enforced. Profit = revenue − true marginal cost × energy.
+        {data.auction
+          ? `Auction (${setters} unit(s) ever set the price). Profit = revenue and make-whole payment − true marginal cost × energy − start-up and stand-by cost.`
+          : `Rule-based simulation (${setters} unit(s) ever set the price) on a single zone — network limits are not enforced. Profit = revenue − true marginal cost × energy.`}
       </p>
     </div>
   );

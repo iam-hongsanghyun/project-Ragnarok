@@ -20,6 +20,8 @@ import {
   StrategicBiddingConfig,
   WorkbookModel,
 } from 'lib/types';
+import { defaultAuctionConfig } from 'features/run/scenarios/logic/scenarios';
+import { AuctionSettings } from 'features/studies/market_studies/sections/Auction';
 
 const DEFAULT_STRATEGIC: StrategicBiddingConfig = {
   enabled: false, owner: '', strategy: 'markup',
@@ -84,6 +86,8 @@ function UnitOffers({ cfg, model, set }: { cfg: MarketSimConfig; model?: Workboo
 
 export interface MarketSimulationSectionProps {
   model?: WorkbookModel;
+  onSessionSync?: () => Promise<void>;
+  onSessionReload?: () => Promise<void>;
   marketSimConfig: MarketSimConfig;
   onMarketSimConfigChange: (config: MarketSimConfig) => void;
   powerFlowConfig: PowerFlowConfig;
@@ -107,6 +111,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
 
   const set = (patch: Partial<MarketSimConfig>) =>
     props.onMarketSimConfigChange({ ...cfg, ...patch });
+  const auction = cfg.engine === 'auction';
   const strategic = cfg.strategic ?? DEFAULT_STRATEGIC;
   const setStrategic = (patch: Partial<StrategicBiddingConfig>) =>
     set({ strategic: { ...strategic, ...patch } });
@@ -116,11 +121,9 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
       <header className="constraints-workspace-section-header">
         <h3>Market simulation</h3>
         <p>
-          Step the market through the horizon under explicit rules — generators
-          bid their marginal cost into a single-zone merit order, the marginal
-          unit sets the price, storage arbitrages a price threshold. Not an
-          optimisation: it shows what the <em>rules</em> produce, including who
-          sets the price and what each unit earns.
+          Clear the market hour by hour instead of minimising the system cost.
+          Generators bid their marginal cost or their own offers, and the
+          results show who sets the price and what each unit earns.
         </p>
       </header>
 
@@ -153,7 +156,29 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
         <>
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
-            <label className="sg-setting-label">Clearing model</label>
+            <label className="sg-setting-label">Clearing</label>
+            <div className="sg-btn-row">
+              <button type="button" aria-pressed={!auction} className={`tb-btn sg-solver-btn${auction ? ' tb-btn--muted' : ''}`} onClick={() => set({ engine: 'stack' })}>
+                Merit-order stack
+              </button>
+              <button type="button" aria-pressed={auction} className={`tb-btn sg-solver-btn${auction ? '' : ' tb-btn--muted'}`} onClick={() => set({ engine: 'auction' })}>
+                Auction
+              </button>
+            </div>
+            <p className="sg-setting-hint">
+              {auction
+                ? 'Accepts the offers with the largest total value. Blocks, zones, start-up costs and ramps can take part.'
+                : 'Fills each hour from the cheapest offer up, on one zone. Fast; no blocks, zones or unit limits.'}
+            </p>
+          </div>
+          {auction && (
+            <AuctionSettings
+              value={{ ...defaultAuctionConfig(), ...cfg.auction }} onChange={(patch) => set({ auction: { ...defaultAuctionConfig(), ...cfg.auction, ...patch } })}
+              model={props.model} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload}
+            />
+          )}
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Demand</label>
             <div className="sg-btn-row">
               <button
                 className={`tb-btn sg-solver-btn${cfg.clearingModel !== 'twoSided' ? '' : ' tb-btn--muted'}`}
@@ -271,7 +296,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
             />
             <p className="sg-setting-hint">Price applied in hours where demand cannot be met.</p>
           </div>
-          <div className="sg-setting-row">
+          {!(auction && cfg.auction?.storage === 'cleared') && <div className="sg-setting-row">
             <label className="sg-setting-label">Storage rule (price quantiles)</label>
             <div className="sg-btn-row" style={{ gap: 8 }}>
               <input
@@ -289,7 +314,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               Charge in hours priced at/below the first quantile, discharge at/above the
               second. Storage stays idle when the spread cannot pay for round-trip losses.
             </p>
-          </div>
+          </div>}
 
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
@@ -313,6 +338,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               profit-maximising level (the best response) — showing what market power is
               worth and what it costs consumers. Uses the shared owner column.
             </p>
+            {auction && strategic.enabled && <p className="sg-setting-hint" role="alert">Strategic bidding works on the merit-order stack only. Switch it off to run the auction.</p>}
           </div>
 
           {strategic.enabled && (
