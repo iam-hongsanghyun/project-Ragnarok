@@ -8,7 +8,7 @@
  *
  *   // tabmodule.json
  *   { "id": "my-analysis", "label": "My analysis", "entry": "index.js",
- *     "hint": "...", "description": "...", "order": 130 }
+ *     "hint": "...", "description": "...", "area": "results", "order": 130 }
  *
  *   // index.js
  *   module.exports = {
@@ -32,7 +32,9 @@ export interface ExternalModuleManifest {
   label: string;
   hint?: string;
   description?: string;
-  /** Activity-bar position; external modules default to after Training. */
+  /** Area of the top bar: "model", "setup", "results" or "risk". Without one the view goes under "More". */
+  area?: string;
+  /** Position within the area; external modules default to after the built-in views. */
   order?: number;
   /** Entry file inside the package (default "index.js"). */
   entry?: string;
@@ -42,7 +44,7 @@ export interface ExternalTabModule {
   manifest: ExternalModuleManifest;
   /** Text files of the package, keyed by path relative to the manifest. */
   files: Record<string, string>;
-  /** Shown on the activity bar when true (per-install, localStorage). */
+  /** Shown in the top bar when true. */
   enabled: boolean;
   installedAt: string;
 }

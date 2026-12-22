@@ -17,6 +17,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Spotlight } from 'features/core/training/logic/types';
+import { findTarget, usePointAtView } from 'shell/pointedView';
 
 interface Props {
   stops: Spotlight[];
@@ -44,6 +45,7 @@ export function SpotlightOverlay({ stops, index, onIndexChange, onClose, onCompl
   const [rect, setRect] = useState<Rect | null>(null);
   const [missing, setMissing] = useState(false);
   const rectRef = useRef<Rect | null>(null);
+  usePointAtView(stop?.selector);
 
   // Track the target every frame rather than on scroll/resize events: targets
   // live in views that re-layout for reasons the overlay cannot subscribe to
@@ -55,7 +57,7 @@ export function SpotlightOverlay({ stops, index, onIndexChange, onClose, onCompl
     let firstScrollDone = false;
 
     const measure = () => {
-      const el = document.querySelector(stop.selector);
+      const el = findTarget(stop.selector);
       if (!el) {
         setMissing(true);
         if (rectRef.current !== null) { rectRef.current = null; setRect(null); }

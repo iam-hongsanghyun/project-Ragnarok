@@ -16,5 +16,6 @@ export const chainModule: TabModuleDefinition = {
     <rect x="2.5" y="7" width="8.5" height="6" rx="3" />
     <rect x="9" y="7" width="8.5" height="6" rx="3" />
   </>),
+  area: 'setup',
   order: 46,
 };

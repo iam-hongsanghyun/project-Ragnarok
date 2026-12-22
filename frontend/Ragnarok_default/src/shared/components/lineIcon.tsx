@@ -1,8 +1,8 @@
 /**
- * Shared 20×20 line-icon frame for activity-bar glyphs.
+ * Shared 20×20 line-icon frame for the glyphs of the views.
  *
  * stroke = currentColor so the icon inherits the button's active/hover colour.
- * Used by the core entries in `shell/ActivityBar.tsx` and by every tab-module
+ * Used by the core entries in `shell/tabs/coreViews.tsx` and by every tab-module
  * manifest in its feature folder — one frame, so core and module icons render
  * identically on the bar.
  */

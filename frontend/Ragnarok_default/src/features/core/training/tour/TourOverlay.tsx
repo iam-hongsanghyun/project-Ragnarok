@@ -12,6 +12,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { TourStep } from './engine';
 import { placeCard, type Box } from './placement';
+import { findTarget, usePointAtView } from 'shell/pointedView';
 
 interface Props {
   step: TourStep;
@@ -49,6 +50,8 @@ export function TourOverlay({ step, seq, progress, canGoBack, isLast, satisfied,
   const boxRef = useRef<Box | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
+  usePointAtView(step.target ? `[data-tour="${step.target}"]` : null);
+
   // Track the target every frame: its view re-lays out for reasons the tour cannot
   // subscribe to (panel drags, data arriving, a dialog opening). State is set only when
   // the rectangle actually moved. A target that has not mounted yet (a view still
@@ -57,7 +60,7 @@ export function TourOverlay({ step, seq, progress, canGoBack, isLast, satisfied,
     let raf = 0;
     let scrolledFor: Element | null = null;
     const measure = () => {
-      const el = step.target ? document.querySelector(`[data-tour="${step.target}"]`) : null;
+      const el = step.target ? findTarget(`[data-tour="${step.target}"]`) : null;
       if (!el) {
         scrolledFor = null;
         if (boxRef.current !== null) { boxRef.current = null; setBox(null); }

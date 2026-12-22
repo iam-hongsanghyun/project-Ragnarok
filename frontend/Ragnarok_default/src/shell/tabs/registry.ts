@@ -25,7 +25,7 @@ import { postAnalysisModule } from 'features/core/settings/postAnalysisManifest'
 import { reportingModule } from 'features/studies/reporting/manifest';
 import { trainingModule } from 'features/core/training/manifest';
 
-/** Every registered module, in activity-bar order. */
+/** Every registered module, in menu order. */
 export const TAB_MODULES: readonly TabModuleDefinition[] = [
   dataModule,
   forgeModule,

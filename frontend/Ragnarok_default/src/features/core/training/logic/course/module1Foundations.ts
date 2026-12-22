@@ -56,13 +56,14 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       + 'charts and tables. No code, and nothing hidden — every number the solver sees is one you can '
       + 'see.',
 
-      'Three fixed pieces of chrome. Top bar: the wordmark (click to return here), Run, Clear, Clear '
-      + 'cache — and on the right, the filename and a status line. Watch that status line; most '
+      'One fixed bar at the top. At its right are the filename (its menu holds Clear and Clear cache), a '
+      + 'status line and Run; the wordmark at the left returns here. Watch that status line; most '
       + 'failures announce themselves there first.',
 
-      'Far left is the activity bar — the only way to switch views. Hover an icon for its name and '
-      + 'hint. The order is roughly the order of work: Data and Build make a model, Model and Forge '
-      + 'refine it, Market & Policy and Settings decide how it solves, Analytics reads the result.',
+      'Next to the wordmark are four menus, roughly in the order of work: Model holds the views that make '
+      + 'and refine a model (Data, Build, Model, Forge), Setup decides how it solves (Market & Policy), '
+      + 'Results reads the answer (Analytics, History), Risk & Siting looks at sites and hazards. The open '
+      + 'view stands beside the name of its menu. Training, Plugins and Settings are at the right.',
 
       'Every one of the next 47 steps is the same loop: change the model, validate, run, read. The '
       + 'loop is the skill; the individual settings are details you look up.',
@@ -91,28 +92,28 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
           + 'almost every failure shows up here first. Get into the habit of glancing at it after every action.',
       },
       {
-        selector: '.activity-bar',
-        title: 'Activity bar',
-        note: 'The only way to switch views. Hover any icon for its name and hint. Top to bottom it runs '
-          + 'roughly in the order of work: make a model, refine it, decide how it solves, read the result.',
+        selector: '[data-tour="areas"]',
+        title: 'The four areas',
+        note: 'Roughly in the order of work: make a model, decide how it solves, read the result, look at sites and '
+          + 'hazards. Click one to see its views. The view you are in stands beside the name of its area.',
       },
       {
-        selector: '.activity-bar-btn[aria-label="Build"]',
+        selector: '[data-tour="nav-build"]',
         title: 'Build — where you will start',
-        note: 'Hover it now and read the tooltip. In step 4 you will open this view and author your first '
+        note: 'Build is in the Model menu. In step 4 you will open this view and author your first '
           + 'model here, one sheet at a time.',
       },
       {
-        selector: '.activity-bar-btn[aria-label="Analytics"]',
+        selector: '[data-tour="nav-analytics"]',
         title: 'Analytics — where answers land',
-        note: 'Every result you produce in this course appears here. Notice it can carry a badge: a ✓ when '
+        note: 'Every result you produce in this course appears here, in the Results menu. Notice it can carry a badge: a ✓ when '
           + 'the model validates, or a count of errors and warnings when it does not.',
       },
     ],
     verify: [
       'You can name the three parts of an optimisation model without looking back',
       'You can say in one sentence why electricity must be balanced instant by instant',
-      'You have run the walkthrough above and can point to the status line and the activity bar unprompted',
+      'You have run the walkthrough above and can point to the status line and the four areas unprompted',
     ],
     pitfalls: [
       'A connection or backend error in the status line stops everything downstream — Ragnarok is a '
@@ -393,7 +394,7 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
         selector: '.topbar-file',
         title: 'Confirm the reset',
         note: 'Should now start with "untitled_" followed by a timestamp. If it still shows an old project '
-          + 'name, the reset did not happen — press Clear in the top bar and start again.',
+          + 'name, the reset did not happen — choose Clear in the menu of the filename and start again.',
       },
     ],
     entries: [

@@ -28,7 +28,7 @@ function Harness() {
   const [section, setSection] = usePersistedState<string | null>('ragnarok:training:section', null);
   return (
     <>
-      {/* Stands in for the activity bar: leave Training from anywhere. */}
+      {/* Stands in for the menus of the top bar: leave Training from anywhere. */}
       <button type="button" onClick={() => setTab('Build')}>Activity: Build</button>
       {tab !== 'Training' && activeId && (
         <button

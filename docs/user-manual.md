@@ -96,37 +96,39 @@ automatic documentation page loads, the backend is ready.
 
 The top bar runs the full width of the window.
 
-- **Ragnarok** (brand label, left) — identifies the application.
-- **Run** button — opens the Run dialog. Disabled while a solve is in progress.
-- **Clear** button — discards the loaded model and starts from an empty workbook. Prompts for confirmation.
-- **Elapsed timer** and **Cancel** button — visible only while a solve is running.
-- Filename, snapshot count, and status message — displayed on the right side.
+- **Ragnarok** (left): back to the Welcome page.
+- **Model**, **Setup**, **Results**, **Risk & Siting**: the four areas. Each is a menu with the views of that area.
+- **File name** (right): opens a small menu with **Clear** (discards the loaded model, keeps the settings) and
+  **Clear cache** (also wipes the saved settings and reloads). Both ask first.
+- Snapshot count and status message. The status reads "Ready. Open a workbook or import a project." when no model
+  is loaded.
+- **Training**, **Plugins**, **Settings**: one view each.
+- **Run**: opens the Run dialog. While runs are queued or running, a button beside the file name opens the queue.
 
-The status bar displays "Ready. Open a workbook or import a project." when no
-model is loaded.
+### Areas and views
 
-### Activity bar
+Click an area to open its menu, then a view. With a menu open, moving the pointer to another area opens that one; a
+click elsewhere or Escape closes it. The view you are in stands beside the name of its area, for example
+"Model: Forge". The arrow keys and Enter work too.
 
-The narrow vertical strip on the far left is the only navigation between views.
-Each button shows a single letter and its full name as a tooltip.
+| Area | Views |
+|---|---|
+| Model | Data (import), Build (step-by-step wizard on a map), Model (spreadsheet editor), Composites (plants and conversion chains), Forge (bulk changes) |
+| Setup | Market & Policy (carbon price, constraints), Control Panel (switch constraints off), Chain (plans for rolling runs) |
+| Results | Analytics (dashboard, validation, comparison), Post-analysis (decisions), Reporting (printable reports), History (queue and stored runs) |
+| Risk & Siting | Physical Risk, Siting, Screening |
 
-| Letter | View | Purpose |
-|---|---|---|
-| B | Build | Guided step-by-step wizard for authoring a model from scratch on a map. |
-| M | Model | Spreadsheet editor for all component sheets plus a read-only topology map. |
-| S | Settings | Scenario presets, simulation window, carbon price, planning modes, constraints, solver options, and appearance. |
-| A | Analytics | Results dashboard, validation report, KPI strip, and run comparison. |
-| P | Plugins | Install, use, and uninstall plugins (frontend and backend). |
+A tab switched off under Settings > Modules leaves its menu, and an area without views is not shown. A tab module you
+installed appears in the area it names, otherwise under **More**.
 
-The Analytics button shows a badge with the count of validation errors and
-warnings when validation has been run and found issues. The Plugins button shows
-a badge with the count of installed plugins.
+Analytics, and the Results area with it, shows a badge with the number of validation errors and warnings after a
+validation. Plugins shows the number of installed plugins.
 
 ---
 
 ## 3. Model view — opening, editing, and saving
 
-Click **M** in the activity bar to open the Model view. This is the primary
+Open **Model > Model** in the top bar. This is the primary
 editing surface. It has three resizable columns: sheet tree on the left, table
 editor in the center, and a read-only topology map on the right.
 
@@ -280,7 +282,7 @@ Press **Check again** after editing the model by hand.
 
 ## 4. Build view — guided model construction
 
-Click **B** in the activity bar. The Build view is a step-by-step wizard that
+Open **Model > Build** in the top bar. The Build view is a step-by-step wizard that
 guides you through authoring a model in PyPSA dependency order. It writes
 directly into the same underlying model as the Model view; switching between the
 two views at any point shows the same data.
@@ -457,7 +459,7 @@ plant data).
 
 ## 5. Settings view
 
-Click **S** in the activity bar. The Settings view has a left navigation panel
+Click **Settings** in the top bar. The Settings view has a left navigation panel
 organized into four groups: **Setup**, **Policy**, **Solve**, and **App**. Click
 any item in the nav to open that section.
 
@@ -980,13 +982,13 @@ network interruption retries polling silently and does not kill the solve. If th
 backend restarts during a solve, Ragnarok reports "Run disconnected — server
 restarted" and you must run again.
 
-When the solve completes, click **A** in the activity bar to open Analytics.
+When the solve completes, open **Results > Analytics**.
 
 ---
 
 ## 7. Analytics view
 
-Click **A** in the activity bar after a run. The Analytics view has four
+Open **Results > Analytics** after a run. The Analytics view has four
 sub-tabs across the top: **Validation**, **Result**, **Analytics**, and
 **Comparison**. A run history rail occupies the right side of the view.
 
@@ -1290,7 +1292,7 @@ Click **More formats...** in the file toolbar to expand additional options:
 
 ## 10. Plugins
 
-Click **P** in the activity bar. The Plugins view has a left rail for managing
+Click **Plugins** in the top bar. The Plugins view has a left rail for managing
 installed plugins and a main panel showing the selected plugin's interface.
 
 There are two kinds of plugin. Ragnarok ships neither — plugins are 3rd-party
@@ -1585,7 +1587,7 @@ The job was lost.
 validator (for example, a bus name referenced in a generator that does not exist
 in the buses sheet).
 
-**Fix**: Click **A** to open Analytics, then the **Validation** sub-tab. Review
+**Fix**: Open **Results > Analytics**, then the **Validation** sub-tab. Review
 the listed issues. Click any issue row to navigate to the relevant sheet and row
 in the Model view.
 
@@ -1614,7 +1616,7 @@ manually in that directory. Restart `run.command` after making changes.
 
 P2X is an optional module (Settings → Modules → P2X, on by default). It builds power-to-X use cases into the
 working model as ordinary components and reads the results from the P2X angle; there is no separate solver. Open the
-**P2X** tab (hydrogen molecule icon on the activity bar). It has three sections.
+**P2X** tab. It has three sections.
 
 ### 13.1 Chain designer
 
@@ -1698,7 +1700,7 @@ through **Open in Siting**.
 
 ### 14.1 Screening
 
-Open **Screening** in the activity bar. It answers: which sites (or regions) repeat each other (redundant), which
+Open **Risk & Siting > Screening**. It answers: which sites (or regions) repeat each other (redundant), which
 complement each other, whether spreading across regions buys diversification, and what portfolio is steadiest. It
 uses only the series you upload; nothing touches the model until you add sites.
 
@@ -1808,7 +1810,7 @@ Ticked sites without coordinates are left behind and named.
 
 ### 14.2 Siting
 
-Open **Siting** in the activity bar: draw a candidate region on the map (or arrive with one from Screening's **Open in Siting**), scan it (keyless weather per grid
+Open **Risk & Siting > Siting**: draw a candidate region on the map (or arrive with one from Screening's **Open in Siting**), scan it (keyless weather per grid
 point), add the extendable candidates to the model and run the capacity-expansion solve; the map and table then
 show the built MW per candidate, and zero-built candidates are the rejected locations.
 
@@ -1816,7 +1818,7 @@ show the built MW per candidate, and zero-built candidates are the rejected loca
 
 ## 15. Training — the power-market modelling course
 
-The **Training** tab (activity bar, *Training*; enable it under Settings > Modules) holds one course,
+The **Training** tab (in the top bar; enable it under Settings > Modules) holds one course,
 *Power market modelling with Ragnarok*: nineteen modules from an empty sheet to a policy-tested investment case. It
 teaches the modelling idea and the Ragnarok control together, on the real app, and never edits your model for you.
 

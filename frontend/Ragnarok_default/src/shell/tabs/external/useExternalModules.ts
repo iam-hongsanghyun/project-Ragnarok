@@ -38,7 +38,7 @@ export function useExternalModules(): ExternalModulesApi {
           : next;
       }));
     } catch {
-      // A backend that is still booting must not break the shell — the activity
+      // A backend that is still booting must not break the shell — the top
       // bar simply shows core + built-in modules until the next refresh.
       setInstalled([]);
     } finally {

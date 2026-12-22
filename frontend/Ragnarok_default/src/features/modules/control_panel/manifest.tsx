@@ -18,5 +18,6 @@ export const controlPanelModule: TabModuleDefinition = {
     <rect x="3" y="11.5" width="14" height="4" rx="2" />
     <circle cx="7" cy="13.5" r="1.4" />
   </>),
+  area: 'setup',
   order: 45,
 };

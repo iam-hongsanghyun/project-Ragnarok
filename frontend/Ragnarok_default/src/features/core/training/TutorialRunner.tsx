@@ -44,7 +44,7 @@ interface Props {
   onLoadExample: (id: string) => void | Promise<void>;
 }
 
-/** Human label for a workspace tab, matching the activity-bar wording. */
+/** Human label for a workspace tab, matching the wording of the menus. */
 const TAB_LABEL: Partial<Record<WorkspaceTab, string>> = {
   Welcome: 'Welcome',
   Data: 'Data',

@@ -16,5 +16,6 @@ export const postAnalysisModule: TabModuleDefinition = {
     <path d="M10 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9Z" />
     <path d="M8 17h4M8.5 14.5h3" />
   </>),
+  area: 'results',
   order: 90,
 };

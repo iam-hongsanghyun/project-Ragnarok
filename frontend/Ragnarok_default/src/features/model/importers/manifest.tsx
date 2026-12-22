@@ -17,5 +17,6 @@ export const dataModule: TabModuleDefinition = {
     <path d="M4 5v10c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4V5" />
     <path d="M4 10c0 1.3 2.7 2.4 6 2.4s6-1.1 6-2.4" />
   </>),
+  area: 'model',
   order: 0,
 };

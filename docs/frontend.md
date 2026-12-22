@@ -27,7 +27,7 @@ an architecture overview (see `architecture.md`).
    - 2.14 [customDsl and constraintSpecs](#214-customdsl-and-constraintspecs)
    - 2.15 [Internal Helpers](#215-internal-helpers)
 3. [Layout](#3-layout)
-   - 3.1 [ActivityBar](#31-activitybar)
+   - 3.1 [The top bar menus](#31-the-top-bar-menus)
    - 3.2 [ResizablePanels](#32-resizablepanels)
 4. [Views](#4-views)
    - 4.1 [BuildView](#41-buildview)
@@ -75,10 +75,13 @@ frontend/Ragnarok_default/src/
   App.tsx                    Root component. Holds all shared state.
   index.tsx                  React entry point.
   shell/                     App frame.
-    ActivityBar.tsx          Five-tab vertical nav strip.
+    MenuBar.tsx              The view switches in the top bar: area menus, single views, file menu.
+    PopupMenu.tsx            The menu overlay they share.
+    pointedView.ts           Lets a tour step point at a view inside a closed menu.
     ResizablePanels.tsx      Draggable split container, sizes persisted.
     WelcomeView.tsx          Start screen.
-    tabs/                    registry.ts (list of module tabs), types.ts, external/ (installed tab modules).
+    tabs/                    areas.ts (the areas and their rules), coreViews.tsx, registry.ts (list of module tabs),
+                             viewsOnOffer.tsx, types.ts, external/ (installed tab modules).
   features/<group>/<feature>/   One feature: its screen, API client and pure logic.
                              Groups and names are the same as in the backend: see module-map.md.
     *View.tsx, *Panel.tsx    Screens and panels.
@@ -397,25 +400,29 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 ## 3. Layout
 
-### 3.1 ActivityBar
+### 3.1 The top bar menus
 
-**File:** `shell/ActivityBar.tsx`
+**File:** `shell/MenuBar.tsx`, with `shell/PopupMenu.tsx` and the rules in `shell/tabs/areas.ts`
 
-Vertical far-left strip with five view buttons: Build (B), Model (M),
-Settings (S), Analytics (A), Plugins (P). Each button shows a single-letter
-glyph and the full view name as a title tooltip.
+The views are grouped into four areas, each a menu in the top bar: Model (Data, Build, Model, Composites, Forge),
+Setup (Market & Policy, Control Panel, Chain), Results (Analytics, Post-analysis, Reporting, History) and Risk &
+Siting (Physical Risk, Siting, Screening). Training, Plugins and Settings have an entry of their own at the right.
 
-**Props:**
-
-| Prop | Type | Meaning |
-|---|---|---|
-| `tab` | `WorkspaceTab` | Currently active view |
-| `onTabChange` | `(t: WorkspaceTab) => void` | View switch callback |
-| `validateResult` | `ValidationResult \| null` | When set, shows an ok/error badge on the Analytics button |
-| `pluginCount` | `number` | When non-zero, shows a count badge on the Plugins button |
-
-The Analytics badge shows a green check when `validateResult.valid` is true,
-or the total error + warning count when false.
+- A view names its place itself: core views in `shell/tabs/coreViews.tsx`, module tabs with `area` in their manifest
+  (`bar` = an entry of its own), external modules with `area` in `tabmodule.json`. An external module without a known
+  area goes to **More**, which exists only then.
+- An area whose views are all switched off is not shown. An area with one view opens it without a menu.
+- The open view stands beside the name of its area (`Model: Forge`) and is marked in the menu.
+- `App` holds only the open view (`tab`). Which menu is open is known only inside `AreaMenus`, and the menu is drawn
+  at the end of the page (`position: fixed`, `--z-popover`), so the content neither moves nor renders again.
+- Keys follow the menu-bar pattern: one tab stop, arrows, Home / End, first letter, Enter, Escape. The mouse moves an
+  open menu to the neighbour area; touch opens and closes by tap.
+- Badges: the last validation on Analytics and on Results, the number of plug-ins on Plugins.
+- `data-tour="nav-<view>"` names the entry of a view, `area-<area>` that of an area. While a tour step or a walkthrough
+  stop points at a view (`usePointAtView`), the menu that holds it stays open.
+- `FileMenu` is the file name with Clear and Clear cache below it.
+- In a narrow window the status text shortens first, then the file name; Training, Plugins and Settings become icons.
+  The areas keep their names.
 
 ### 3.2 ResizablePanels
 
