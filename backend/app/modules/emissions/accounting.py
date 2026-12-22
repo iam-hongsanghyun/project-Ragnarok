@@ -29,6 +29,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pypsa
 
@@ -106,6 +107,88 @@ def per_generator_emission_factor(
         lambda c: float(ef_by_carrier.get(str(c), 0.0))
     ).astype(float)
     return thermal_basis_factor(carrier_ef, generator_efficiencies(network)).astype(float)
+
+
+# ── the rate of one pollutant, snapshot by snapshot ───────────────────────────
+
+
+def first_scenario(frame: pd.DataFrame | pd.Series) -> pd.DataFrame | pd.Series:
+    """A stochastic network indexes statics by (scenario, name); carrier and efficiency are shared."""
+    if isinstance(frame.index, pd.MultiIndex) and "scenario" in (frame.index.names or []):
+        first = frame.index.get_level_values("scenario")[0]
+        return frame.xs(first, level="scenario")
+    return frame
+
+
+def column_names(columns: pd.Index) -> list[str]:
+    """The component name of each column: the last level of a stochastic ``(scenario, name)`` pair."""
+    return [str(c[-1]) if isinstance(c, tuple) else str(c) for c in columns]
+
+
+def static_efficiency(network: pypsa.Network) -> pd.Series:
+    """Static efficiency by generator name (1.0 when blank or non-positive)."""
+    gens = first_scenario(network.generators)
+    if "efficiency" not in gens.columns:
+        return pd.Series(1.0, index=gens.index, dtype=float)
+    eta = pd.to_numeric(gens["efficiency"], errors="coerce").fillna(1.0)
+    return eta.where(eta > _MIN_EFFICIENCY, 1.0).astype(float)
+
+
+def fuel_rate_frame(network: pypsa.Network, factors: Mapping[str, float]) -> pd.DataFrame:
+    """Emission per MWh of generator output for factors stated per MWh of fuel. The one rule for CO2 and every other pollutant.
+
+    Algorithm:
+        $$ r_{g,t} = \\frac{f_g}{\\eta_{g,t}} $$
+        ASCII: r[g,t] = f[g] / eta[g,t]
+
+        r: emission (t per MWh of electricity); f: factor (t per MWh of fuel); eta: efficiency (static, or its time series; a blank or
+        non-positive value falls back to the static one, then to 1).
+
+    Args:
+        network: the built network.
+        factors: generator name -> t per MWh of fuel. A generator that is absent or at 0 gets no column.
+
+    Returns:
+        Snapshots x generators (``(scenario, name)`` columns in a stochastic network); empty when nothing emits.
+    """
+    if network.generators.empty:
+        return pd.DataFrame(index=network.snapshots, dtype=float)
+    eta = network.get_switchable_as_dense("Generator", "efficiency")
+    names = np.array(column_names(eta.columns), dtype=object)
+    factor = np.array([float(factors.get(n, 0.0)) for n in names])
+    keep = factor > 0
+    if not keep.any():
+        return pd.DataFrame(index=network.snapshots, dtype=float)
+    eta = eta.loc[:, keep].astype(float)
+    static = static_efficiency(network)
+    static_v = np.array([float(static.get(n, 1.0)) for n in names[keep]])
+    eta_v = eta.to_numpy()
+    eta_v = np.where(eta_v > _MIN_EFFICIENCY, eta_v, static_v[None, :])
+    eta_v = np.where(eta_v > _MIN_EFFICIENCY, eta_v, 1.0)
+    return pd.DataFrame(factor[keep][None, :] / eta_v, index=eta.index, columns=eta.columns)
+
+
+def accounting_weights(network: pypsa.Network) -> tuple[pd.Series, pd.Series]:
+    """``(w, y)``: the ``generators`` snapshot weighting (h) and the ``years`` weighting of the investment period (1 outside pathways).
+
+    PyPSA applies the period ``years`` weights only when the solve was a multi-investment-period one
+    (``n.optimize(multi_investment_periods=True)`` sets ``n._multi_invest``); a network that never solved (rebuilt from
+    stored outputs) has no flag, and Ragnarok's pathway runs always set it.
+    """
+    snaps = network.snapshots
+    w = network.snapshot_weightings["generators"].reindex(snaps).fillna(1.0)
+    if _multi_invest(network):
+        years = network.investment_period_weightings["years"]
+        return w, pd.Series(years.reindex(snaps.get_level_values("period")).to_numpy(), index=snaps).fillna(1.0)
+    return w, pd.Series(1.0, index=snaps)
+
+
+def _multi_invest(network: pypsa.Network) -> bool:
+    return (
+        isinstance(network.snapshots, pd.MultiIndex)
+        and bool(getattr(network, "has_investment_periods", False))
+        and bool(getattr(network, "_multi_invest", True))
+    )
 
 
 # ── PyPSA primary-energy accounting (RB10) ───────────────────────────────────
@@ -188,21 +271,8 @@ def primary_energy_emissions(
     """
     ef = _carrier_emission_map(network, ef_by_carrier)
     snaps = network.snapshots
-    # PyPSA applies the period ``years`` weights only when the solve was a
-    # multi-investment-period one (``n.optimize(multi_investment_periods=True)``
-    # sets ``n._multi_invest``); a network that never solved (rebuilt from stored
-    # outputs) has no flag, and Ragnarok's pathway runs always set it.
-    multi = (
-        isinstance(snaps, pd.MultiIndex)
-        and bool(getattr(network, "has_investment_periods", False))
-        and bool(getattr(network, "_multi_invest", True))
-    )
-    w = network.snapshot_weightings["generators"].reindex(snaps).fillna(1.0)
-    if multi:
-        years = network.investment_period_weightings["years"]
-        y = pd.Series(years.reindex(snaps.get_level_values("period")).to_numpy(), index=snaps).fillna(1.0)
-    else:
-        y = pd.Series(1.0, index=snaps)
+    multi = _multi_invest(network)
+    w, y = accounting_weights(network)
 
     # ── generators ───────────────────────────────────────────────────────────
     gens = network.generators

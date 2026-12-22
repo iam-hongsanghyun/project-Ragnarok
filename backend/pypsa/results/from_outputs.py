@@ -25,6 +25,7 @@ from typing import Any
 import pandas as pd
 
 from ...app.modules import carbon_pricing
+from ...app.modules.emissions import report as pollutant_report
 from ..constants import carrier_color
 from ..network import build_stored_network
 from ..utils.series import weighted_sum
@@ -370,6 +371,7 @@ def derive_imported_result(
         "appliedConstraints": applied_constraints,
         "generatorEconomics": generator_economics,
         "emissionsBreakdown": emissions_breakdown,
+        "pollutants": pollutant_report.build(network, emissions_factors, {}, None),
         "narrative": notes,
         "metricDefinitions": metric_definitions(currency),
         "runMeta": {

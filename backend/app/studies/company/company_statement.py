@@ -114,6 +114,7 @@ def build_company_statement(
     )
     fuel_by_gen = generator_operating_cost(network, weighted=False)
     carbon_by_gen = carbon_pricing.carbon_cost_by_generator(network, cfg, period_weighted=False)
+    pollutant_by_gen = carbon_pricing.pollutant_cost_by_generator(network, period_weighted=False)  # other pollutants and their equipment
     gen_fixed = fixed_cost_table(network, ["Generator"])
 
     gearing = float((debt or {}).get("gearing", 0.0) or 0.0)
@@ -128,7 +129,7 @@ def build_company_statement(
 
     def _bucket() -> dict[str, float]:
         return {
-            "revenue": 0.0, "energyMWh": 0.0, "carbonCost": 0.0, "fuelVomCost": 0.0,
+            "revenue": 0.0, "energyMWh": 0.0, "carbonCost": 0.0, "pollutantCost": 0.0, "fuelVomCost": 0.0,
             "capexAnnual": 0.0, "emissionsTonnes": 0.0,
         }
 
@@ -150,6 +151,7 @@ def build_company_statement(
         b["revenue"] += float((p * pi * weights).sum())
         b["energyMWh"] += energy
         b["carbonCost"] += float(carbon_by_gen.get(str(g), 0.0))
+        b["pollutantCost"] += float(pollutant_by_gen.get(str(g), 0.0))
         b["fuelVomCost"] += float(fuel_by_gen.get(str(g), 0.0))
         # n.statistics: (capex + fom) / n.nyears, installed and expanded capacity alike.
         b["capexAnnual"] += fixed_cost_of(gen_fixed, "Generator", str(g))["annual"]
@@ -193,12 +195,12 @@ def build_company_statement(
 
     # Annualise the window flow lines onto capexAnnual's basis (× 8760/H).
     for v in acc.values():
-        for key in ("revenue", "energyMWh", "carbonCost", "fuelVomCost", "emissionsTonnes"):
+        for key in ("revenue", "energyMWh", "carbonCost", "pollutantCost", "fuelVomCost", "emissionsTonnes"):
             v[key] *= annualize
 
     companies: list[dict[str, Any]] = []
     for company, v in acc.items():
-        variable_cost = v["carbonCost"] + v["fuelVomCost"]
+        variable_cost = v["carbonCost"] + v["pollutantCost"] + v["fuelVomCost"]
         gross_margin = v["revenue"] - variable_cost
         ebit = gross_margin - v["capexAnnual"]
         # Interest is rate × outstanding principal, not rate × annuity. The
@@ -217,6 +219,7 @@ def build_company_statement(
             "revenue": round(v["revenue"], 2),
             "energyMWh": round(v["energyMWh"], 2),
             "carbonCost": round(v["carbonCost"], 2),
+            "pollutantCost": round(v["pollutantCost"], 2),
             "fuelVomCost": round(v["fuelVomCost"], 2),
             "variableCost": round(variable_cost, 2),
             "grossMargin": round(gross_margin, 2),
@@ -234,7 +237,7 @@ def build_company_statement(
 
     totals = {
         k: _tot(k) for k in
-        ("revenue", "carbonCost", "fuelVomCost", "variableCost", "grossMargin",
+        ("revenue", "carbonCost", "pollutantCost", "fuelVomCost", "variableCost", "grossMargin",
          "capexAnnual", "ebit", "interest", "netMargin", "emissionsTonnes", "energyMWh")
     }
     _log.info("company statement: %d companies (carbon=%.1f)", len(companies), co2_price)

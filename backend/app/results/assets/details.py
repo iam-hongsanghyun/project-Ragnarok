@@ -19,7 +19,7 @@ import math
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable
-from ...modules.emissions import thermal_basis_factor
+from ...modules.emissions import pollutants, thermal_basis_factor
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]
@@ -305,7 +305,7 @@ def generator_emission_factor(row: Row, carrier_static: dict[str, Row]) -> float
 class _Ctx:
     def __init__(self, model: Model, outputs: dict[str, Any], currency: str, stats: dict[str, Any] | None,
                  snapshots: list[str], periods: list[int | None], averaging: dict[str, Any] | None) -> None:
-        self.model = model
+        self.model = pollutants.with_equipment(model)  # abatement equipment lowers the efficiency of its run
         self.series: Series = outputs.get("series") or {}
         self.static: dict[str, Any] = outputs.get("static") or {}
         self.currency = currency
@@ -370,6 +370,8 @@ def _build_generators(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
         if total is not None:
             hours = number_value(c.stats.get("modeledHours"))
             mc_text = f"statistics.opex + carbon term ({fmt(number_value(total.get('carbonCost')))} {c.currency} carbon)"
+            if number_value(total.get("pollutantCost")):
+                mc_text += f" + other pollutants and their equipment ({fmt(number_value(total.get('pollutantCost')))} {c.currency})"
             summary = [
                 {"label": "Energy", "value": f"{fmt(number_value(total.get('energyMwh')))} MWh",
                  "detail": f"n.statistics.supply over {fmt(hours, 1)} modelled hours"},

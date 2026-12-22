@@ -13,6 +13,7 @@ from fastapi import HTTPException
 
 from backend.app.modules import annual_budgets
 from backend.app.modules import carbon_pricing
+from backend.app.modules.emissions import pollutants
 from backend.app.modules.constraints import investment_periods, period_budgets
 from backend.app.modules.emissions.accounting import carrier_emission_factors
 from backend.app.core.session.timeseries import is_series_sheet_name
@@ -178,7 +179,7 @@ def use_and_levels(ctx: Any) -> dict[str, Any]:
             factors = period_budgets.budget_factors(n, b)
             used = float((n.generators_t.p.reindex(columns=factors.index).fillna(0.0) * factors).sum(axis=1) @ hours)
             limits.append({"source": b.source, "name": b.name if b.source == "global_constraints" else b.generators[0], "used": used,
-                           "unit": "tCO2" if b.measure == "emissions" else "MWh"})
+                           "unit": b.unit})
     energy = set(_energy_stores(n).index)
     storage = [
         {"sheet": sheet, "name": str(name), "level": float(level), "unit": "MWh" if sheet == "storage_units" or name in energy else "units of the store"}
@@ -259,6 +260,9 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
         one[period_budgets.SHEET] = investment_periods.budgets_of_year(model, [p.period for p in periods.of(options)], year, given["budgets"])
     if own := paths.rows_of_period(model, year):
         one[paths.SHEET] = own
+    if model.get(pollutants.SHEET):
+        one[pollutants.SHEET] = pollutants.of_year(model, year)
+        one.update(pollutants.without(one, {name for sheet, name in given["gone"] if sheet == "generators"}))
     if any(r.get("period") is not None for r in one.get(ms.SHEET) or []):
         one[ms.SHEET] = [{k: v for k, v in r.items() if k != "period"} for r in one[ms.SHEET] if number(r.get("period"), year) == year]
     count = len(one["snapshots"])

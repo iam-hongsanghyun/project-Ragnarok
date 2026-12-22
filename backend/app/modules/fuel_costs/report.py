@@ -93,11 +93,14 @@ def _carbon_source(network: pypsa.Network, plan: FuelPlan, unit: AppliedUnit, ad
     return None
 
 
-def components(network: pypsa.Network, plan: FuelPlan, unit: AppliedUnit, adder: pd.DataFrame) -> pd.DataFrame:
+def components(
+    network: pypsa.Network, plan: FuelPlan, unit: AppliedUnit, adder: pd.DataFrame, charges: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Per-snapshot cost of one MWh of the unit's output, columns ``fuel, vom, carbon, other, total`` and ``priced``.
 
     ``fuel`` is NaN where the unit has a fuel carrier but no price at that snapshot (``priced`` False); ``other`` then
-    carries the workbook's marginal cost that stands there. ``total`` counts NaN as 0.
+    carries the workbook's marginal cost that stands there. ``charges`` (the other pollutants and abatement equipment, currency/MWh)
+    are part of ``other``. ``total`` counts NaN as 0.
     """
     s, idx = unit.spec, unit.mc_new.index
     zero = pd.Series(0.0, index=idx)
@@ -120,8 +123,11 @@ def components(network: pypsa.Network, plan: FuelPlan, unit: AppliedUnit, adder:
                 other = (sup.mc_old / eta).where(~priced, 0.0)
     src = _carbon_source(network, plan, unit, adder)
     carbon = adder[src].reindex(idx).fillna(0.0) if src is not None else zero.copy()
+    src = None if charges is None else _carbon_source(network, plan, unit, charges)
+    charged = charges[src].reindex(idx).fillna(0.0) if src is not None else zero.copy()
     if s.component == LINK:
-        carbon = carbon / eta
+        carbon, charged = carbon / eta, charged / eta
+    other = other + charged
     vom = pd.Series(s.vom, index=idx, dtype=float)
     out = pd.DataFrame({"fuel": fuel, "vom": vom, "carbon": carbon, "other": other})
     out["total"] = out["fuel"].fillna(0.0) + out["vom"] + out["carbon"] + out["other"]
@@ -173,11 +179,12 @@ def unit_row(
     solved: bool,
     fixed: pd.DataFrame | None = None,
     scenario: str | None = None,
+    charges: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
     """One unit's row of the preview (``solved=False``) or of the results (``solved=True``: adds dispatch-weighted
     components, generation and LCOE)."""
     s = unit.spec
-    comp = components(network, plan, unit, adder)
+    comp = components(network, plan, unit, adder, charges)
     priced = comp["priced"]
     basis = "MWh_th" if s.role == ROLE_SUPPLIER else "MWh_el"
     cols = ("fuel", "vom", "carbon", "other", "total")
@@ -226,9 +233,12 @@ def unit_rows(network: pypsa.Network, plan: FuelPlan, *, solved: bool, scenario:
     adder = carbon_pricing.adder_frame(network)
     if scenario is not None and isinstance(adder.columns, pd.MultiIndex) and len(adder.columns):
         adder = adder.xs(scenario, level="scenario", axis=1)
+    charges = carbon_pricing.pollutant_charge_frame(network)
+    if scenario is not None and isinstance(charges.columns, pd.MultiIndex) and len(charges.columns):
+        charges = charges.xs(scenario, level="scenario", axis=1)
     weights = _weights(network)
     fixed = _fixed_costs(network, scenario) if solved else None
-    return [unit_row(network, plan, u, adder, weights, solved=solved, fixed=fixed, scenario=scenario) for u in plan.units]
+    return [unit_row(network, plan, u, adder, weights, solved=solved, fixed=fixed, scenario=scenario, charges=charges) for u in plan.units]
 
 
 def preview(network: pypsa.Network, plan: FuelPlan) -> dict[str, Any]:

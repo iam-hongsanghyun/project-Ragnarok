@@ -319,7 +319,7 @@ def make_plan(ctx: mh.RunContext) -> dict[str, Any]:
         else:
             rows += handoff.limit_path_rows(
                 n, b.name, period_budgets.budget_factors(n, b), b.value, float(n.model.constraints[constraint].dual),
-                sense=b.sense, component=b.component, unit="tCO2" if b.measure == "emissions" else "MWh", start=lo, end=hi,
+                sense=b.sense, component=b.component, unit=b.unit, start=lo, end=hi,
             )
     for name in [*n.storage_units.index, *n.stores.index]:
         reason = _short_storage(n, name, float(stage["minStorageHours"]))
