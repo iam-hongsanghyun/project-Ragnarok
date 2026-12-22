@@ -2,12 +2,14 @@
 
 A block is checked when it is written through ``PUT /api/session/run-settings`` (:mod:`.run_settings`), with what the
 run itself uses: the run-options reference for field names and types, the parsers and guards of the run for the rest.
-Nothing is checked when a project is opened or saved by the screen, so a project saved earlier opens as it was.
+A project that is opened and a setting the screen saves are never refused or changed: :func:`problems` states what a run
+would refuse in them, and the screen, ``get_world_state`` and ``check_model`` show it.
 """
 from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException
@@ -40,8 +42,9 @@ def _is_type(value: Any, kind: str) -> bool:
     return isinstance(value, dict) if kind == "object" else True
 
 
-def _check_fields(key: str, block: dict[str, Any]) -> None:
-    """Every field is one of the run-options reference and has its type (``null`` = not set)."""
+def _check_fields(key: str, block: dict[str, Any], *, unknown_too: bool = True) -> None:
+    """Every field is one of the run-options reference and has its type (``null`` = not set). Without ``unknown_too`` a
+    field the reference does not know is passed over, as the run does (an older project may hold one)."""
     from backend.app.run.options import reference
 
     prefix = f"options.{key}."
@@ -50,12 +53,12 @@ def _check_fields(key: str, block: dict[str, Any]) -> None:
     def walk(item: dict[str, Any], at: str, where: str) -> None:
         here = {p[len(at):].removesuffix("[]"): p for p in fields if p.startswith(at) and "." not in p[len(at):]}
         unknown = sorted(set(item) - set(here))
-        if unknown:
+        if unknown and unknown_too:
             raise _refuse(key, f"unknown field(s) {', '.join(where + u for u in unknown)}; valid: {', '.join(sorted(here))}.")
         for name, value in item.items():
-            entry = fields[here[name]]
-            if value is None:
+            if value is None or name not in here:
                 continue
+            entry = fields[here[name]]
             if not _is_type(value, entry.type):
                 raise _refuse(key, f"{where}{name} must be of type {entry.type}, got {value!r}. {entry.meaning}")
             if entry.allowed and value not in entry.allowed:
@@ -130,14 +133,134 @@ def _check_stochastic(block: dict[str, Any]) -> None:
     from backend.app.modules.stochastic import parse_stochastic_config
 
     parsed = parse_stochastic_config(block)
-    stated = block["scenarios"]
+    stated = block.get("scenarios") or []
     if not parsed.enabled:
         raise _refuse("stochasticConfig", "a stochastic run needs at least two scenarios, each with a name and a weight above 0.")
     if len(parsed.scenarios) != len(stated):
         raise _refuse("stochasticConfig", "every scenario needs a name and a weight above 0.")
     for scenario, raw in zip(parsed.scenarios, stated):
-        if len(scenario.overrides) != len(raw["overrides"]):
+        if len(scenario.overrides) != len(raw.get("overrides") or []):
             raise _refuse("stochasticConfig", f"every override of scenario '{scenario.name}' needs a sheet and an attribute.")
+
+
+def _check_branches(outages: Any, model: dict[str, Any]) -> None:
+    """Every named outage is a line or transformer the network of ``model`` will have."""
+    from backend.pypsa.network import _has_name
+    from backend.pypsa.optimise_options import (
+        parse_branch_outages,
+        refuse_unknown_branches,
+    )
+
+    known = {(cls, str(r["name"])) for cls, sheet in (("Line", "lines"), ("Transformer", "transformers"))
+             for r in model.get(sheet) or [] if _has_name(r)}
+    refuse_unknown_branches(parse_branch_outages(outages) or (), known)
+
+
+def _check_types(options: dict[str, Any]) -> None:
+    for key in MODE_KEYS:
+        block = options.get(key)
+        if isinstance(block, dict) and block.get("enabled"):
+            _check_fields(key, block, unknown_too=False)
+
+
+def _model_errors(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any]) -> list[str]:
+    """The errors of the check every run must pass (``/api/validate``)."""
+    from backend.app.core.session.payloads import RunPayload
+    from backend.app.run.options import guards
+    from backend.pypsa.network import validate_model
+
+    # consistencyCheck would build the network: not for a settings check.
+    payload = RunPayload(model=model, scenario=scenario, options={k: v for k, v in options.items() if k != "consistencyCheck"})
+    return [*validate_model(payload)["errors"], *guards.run_input_problems(model, scenario, options)]
+
+
+def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None) -> list[str]:
+    """Every reason a run of ``model`` with these settings would be refused for before it is solved.
+
+    Args:
+        scenario: a run's ``scenario``.
+        options: its ``options``.
+        model: the session's model (:func:`session_model`), or None when it is not at hand; the checks that read it are
+            then left to the run.
+    """
+    from backend.app.core.hook_registry import module_hooks
+    from backend.app.modules.reserves.hooks import refuse_reserve
+    from backend.app.run.options import guards
+    from backend.pypsa.network.piecewise import refuse_stochastic_piecewise
+    from backend.pypsa.optimise_options import parse_optimise_options
+    from backend.pypsa.run_modes import (
+        mode_conflicts,
+        read_run_modes,
+        refuse_stochastic_constraints,
+    )
+
+    found: list[str] = []
+
+    def attempt(step: Callable[..., Any], *args: Any) -> Any:
+        try:
+            return step(*args)
+        except HTTPException as exc:
+            found.append(str(exc.detail))
+        except (ValueError, TypeError, AttributeError, KeyError) as exc:  # a value the run cannot read either
+            found.append(f"The run cannot read this setting: {exc}")
+        return None
+
+    scenario = guards.apply_model_dsl_fallback(model, scenario)
+    attempt(_check_types, options)
+    modes = attempt(read_run_modes, options)
+    if modes is None:
+        return list(dict.fromkeys(found))
+    if modes.pathway.enabled:
+        attempt(_check_pathway, options["pathwayConfig"], model)
+    if (options.get("stochasticConfig") or {}).get("enabled"):
+        attempt(_check_stochastic, options["stochasticConfig"])
+    found += mode_conflicts(modes)
+    attempt(refuse_stochastic_constraints, modes.stochastic, scenario)
+    attempt(refuse_reserve, options.get("reserveConfig") or {}, modes.stochastic)
+    attempt(lambda: parse_optimise_options(options, require_installed=False))
+    context = module_hooks.RunContext(
+        model=model or {}, scenario=scenario, options=options, pathway=modes.pathway, rolling=modes.rolling,
+        stochastic=modes.stochastic, sampling=modes.sampling, sclopf_enabled=modes.sclopf_enabled, pf_enabled=modes.pf_enabled,
+        contingency_enabled=modes.contingency_enabled, mga_enabled=modes.mga_enabled,
+    )
+    for hook in module_hooks.hooks("guard"):
+        attempt(hook.fn, context)
+    if model:
+        for key, on in (("securityConstrainedConfig", modes.sclopf_enabled), ("contingencyConfig", modes.contingency_enabled)):
+            if on:
+                attempt(_check_branches, options[key].get("branchOutages"), model)
+        if modes.stochastic.enabled:
+            attempt(refuse_stochastic_piecewise, model)
+        if model.get("snapshots"):
+            found += attempt(_model_errors, scenario, options, model) or []
+    return list(dict.fromkeys(found))
+
+
+def modes_on(options: dict[str, Any]) -> list[str]:
+    """The options that are a block switched on (every run mode and study has ``enabled``)."""
+    return [k for k, v in options.items() if isinstance(v, dict) and v.get("enabled") is True]
+
+
+def problems(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None) -> list[dict[str, str]]:
+    """What a run would refuse because of a mode that is on: ``[{setting, reason}]``.
+
+    A reason belongs to a mode when it goes away with that mode switched off, so faults of the model itself are not
+    listed here (``/api/validate`` has them) and a clash of two modes is listed at both.
+    """
+    on = modes_on(options)
+    if not on:
+        return []
+    all_reasons = refusals(scenario, options, model)
+    if not all_reasons:
+        return []
+    out: list[dict[str, str]] = []
+    for key in on:
+        off = {**options, key: {**options[key], "enabled": False}}
+        if key == "pathwayConfig":
+            off[key]["planningMode"] = "single_period"
+        left = set(refusals(scenario, off, model))
+        out += [{"setting": key, "reason": r.removeprefix(f"Run setting {key}: ")} for r in all_reasons if r not in left]
+    return out
 
 
 def check(written: dict[str, dict[str, Any]], scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None) -> None:
@@ -147,33 +270,36 @@ def check(written: dict[str, dict[str, Any]], scenario: dict[str, Any], options:
         written: the blocks just written, complete. One that is off is not checked further.
         scenario: the ``scenario`` a run of this project would get, after the write.
         options: its ``options``, after the write.
-        model: the model's static sheets (only ``snapshots`` is read), or None when they are not at hand.
+        model: the session's model (:func:`session_model`), or None when it is not at hand.
 
     Raises:
         HTTPException: 400 with the run's own message.
     """
-    from backend.app.core.hook_registry import module_hooks
-    from backend.app.modules.reserves.hooks import refuse_reserve
-    from backend.pypsa.run_modes import (
-        read_run_modes,
-        refuse_mode_combinations,
-        refuse_stochastic_constraints,
-    )
-
-    on = {k: b for k, b in written.items() if b.get("enabled")}
-    if not on:
+    if not any(block.get("enabled") for block in written.values()):
         return
-    if "pathwayConfig" in on:
-        _check_pathway(on["pathwayConfig"], model)
-    if "stochasticConfig" in on:
-        _check_stochastic(on["stochasticConfig"])
-    modes = read_run_modes(options)
-    refuse_mode_combinations(modes)
-    refuse_stochastic_constraints(modes.stochastic, scenario)
-    refuse_reserve(options.get("reserveConfig") or {}, modes.stochastic)
-    # The modules' own guards, on the options alone: those about sheets need the whole model and stay with the run.
-    module_hooks.run_guards(module_hooks.RunContext(
-        model={}, scenario=scenario, options=options, pathway=modes.pathway, rolling=modes.rolling, stochastic=modes.stochastic,
-        sampling=modes.sampling, sclopf_enabled=modes.sclopf_enabled, pf_enabled=modes.pf_enabled,
-        contingency_enabled=modes.contingency_enabled, mga_enabled=modes.mga_enabled,
-    ))
+    for problem in problems(scenario, options, model):
+        if problem["setting"] in written:
+            raise _refuse(problem["setting"], problem["reason"])
+
+
+def session_problems(session_id: str) -> list[dict[str, str]]:
+    """:func:`problems` of the project in a session, as it is stored (empty without a project)."""
+    from backend.app.core.session import model_store
+    from backend.app.core.settings import run_settings
+
+    scenario, options = run_settings.payload_defaults(model_store.get_app_state(session_id))
+    return problems(scenario, options, session_model(session_id)) if modes_on(options) else []
+
+
+def session_model(session_id: str) -> dict[str, Any]:
+    """What the checks read of the session's model: its static sheets and the modules' own series sheets."""
+    from backend.app.core.session import model_store
+    from backend.app.core.session.timeseries import MODULE_SERIES_SHEETS
+
+    model = dict(model_store.load_full_model(session_id, static_only=True) or {})
+    for entry in (model_store.get_meta(session_id) or {}).get("sheets") or []:
+        name = entry.get("name") if isinstance(entry, dict) else None
+        if name in MODULE_SERIES_SHEETS and name not in model:
+            page = model_store.get_sheet_page(session_id, name)
+            model[name] = page["rows"] if page else []
+    return model

@@ -139,6 +139,7 @@ export function useRunSubmit({
         // runLabel leads the run-name derivation, so a distinct runLabel per run
         // gives distinct History entries.
         options.runLabel = runLabelFor(preset.label);
+        options.dryRun = false; // the Run dialog's switch, which the project keeps, is not for this button
         const resp = await fetch(`${API_BASE}/api/queue`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options }),
@@ -289,7 +290,8 @@ export function useRunSubmit({
       const resp = await fetch(`${API_BASE}/api/queue${staged ? '?staged=true' : ''}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options }),
+        // Stated, because the project may still hold the switch as it was a moment ago.
+        body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, scenario, options: { ...options, dryRun: false } }),
       });
       if (!resp.ok) {
         throw new Error((await resp.text()) || `Failed to queue run (status ${resp.status}).`);

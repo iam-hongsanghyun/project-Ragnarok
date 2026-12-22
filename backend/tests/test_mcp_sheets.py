@@ -111,6 +111,21 @@ def test_import_series_file_merges_by_time_and_reports_what_does_not_fit(tmp_pat
     assert [(r["L1"], r["L2"]) for r in rows("loads-p_set")] == [(7.0, 2.0), (8.0, 2.0), (1.0, 2.0), (1.0, 2.0)]
 
 
+def test_import_series_file_reads_dates_in_the_projects_format(tmp_path: Path) -> None:
+    from backend.mcp.tools.core.settings import set_run_settings
+
+    model = {**MODEL, "snapshots": [{"snapshot": "2030-04-03T00:00:00"}, {"snapshot": "2030-04-13T00:00:00"}], "loads-p_set": []}
+    run(server.get_client().save_model(model))
+    src = tmp_path / "load.csv"
+    src.write_text("time,L1\n03/04/2030,7\n", encoding="utf-8")
+    assert "error" in run(sheets_tools.import_series_file("loads-p_set", str(src)))  # auto, no proof: month first
+    run(set_run_settings({"dateFormat": "dmy"}, confirm=True))
+    assert run(sheets_tools.import_series_file("loads-p_set", str(src)))["wouldSend"]["rowsMatched"] == 1
+    run(set_run_settings({"dateFormat": "auto"}, confirm=True))
+    src.write_text("time,L1\n03/04/2030,7\n13/04/2030,8\n", encoding="utf-8")
+    assert run(sheets_tools.import_series_file("loads-p_set", str(src)))["wouldSend"]["rowsMatched"] == 2
+
+
 def test_import_series_file_replace(tmp_path: Path) -> None:
     src = tmp_path / "load.csv"
     src.write_text("snapshot;L2\n2030-01-01 01:00;4\n2030-01-01 00:00;3\n", encoding="utf-8")

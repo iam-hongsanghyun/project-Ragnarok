@@ -15,11 +15,15 @@ from ...server import _BUILD_ANN, _RO, _needs_confirm, _preview, get_client, mcp
 
 @mcp.tool(
     annotations=_RO,
-    description="What is loaded right now in the working session: file name, component counts, snapshot window, sheet list with columns and sizes, and costBasisMigration when an older file's costs were converted on load. Empty {} if nothing is loaded.",
+    description="What is loaded right now in the working session: file name, component counts, snapshot window, sheet list with columns and sizes, and costBasisMigration when an older file's costs were converted on load. settingProblems lists the run modes of the project that a run would refuse, each with the reason. Empty {} if nothing is loaded.",
 )
 async def get_world_state() -> Any:
-    meta = await get_client().get_meta()
-    return meta or {"loaded": False}
+    client = get_client()
+    meta = await client.get_meta()
+    if not meta:
+        return {"loaded": False}
+    problems = await client.run_setting_problems()
+    return {**meta, "settingProblems": problems} if problems else meta
 
 
 async def read_sheet(sheet: str) -> dict[str, Any] | None:

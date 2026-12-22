@@ -78,8 +78,9 @@ export function useViews({ settings }: { settings: AppSettings }) {
   // remounts (keyed by variant) and reads the seeded section on mount.
   const handleSettingsNavigate = useCallback((section: string) => {
     const marketSections = new Set(['assetSwap', 'ess', 'carbon', 'constraints', 'constraintsAdvanced']);
-    const dest: WorkspaceTab = marketSections.has(section) ? 'Market' : 'PostAnalysis';
-    const key = dest === 'Market' ? 'ui:market-section' : 'ui:analysis-section';
+    const analysisSections = new Set(['decisions', 'procurement', 'company', 'merchant', 'bidding', 'ppa']);
+    const dest: WorkspaceTab = marketSections.has(section) ? 'Market' : analysisSections.has(section) ? 'PostAnalysis' : 'Settings';
+    const key = dest === 'Market' ? 'ui:market-section' : dest === 'PostAnalysis' ? 'ui:analysis-section' : 'ui:settings-section';
     try { window.localStorage.setItem(key, JSON.stringify(section)); } catch { /* ignore */ }
     setTab(dest);
   }, [setTab]);

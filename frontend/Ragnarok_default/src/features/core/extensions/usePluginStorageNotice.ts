@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useToast } from 'shared/components/Toast';
-import { STORAGE_ERROR_EVENT } from './frontendPlugins';
+import { STORAGE_ERROR_EVENT } from 'features/core/settings/logic/appState';
 
 /** Tells the user when the browser refused to store a plugin. */
 export function usePluginStorageNotice() {

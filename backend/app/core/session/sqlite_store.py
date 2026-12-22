@@ -407,10 +407,16 @@ def save_model(
     # user with nothing. A failed build now leaves the existing session untouched.
     final = _db_path(session_id)
     # A model without its own app state (a plain PyPSA workbook, an importer, an agent) keeps the
-    # session's: the project's settings are not lost because its model was replaced.
+    # session's: the project's settings are not lost because its model was replaced. Only the run window is judged anew.
     if app_state_mod.SHEET not in model:
         previous = get_app_state(session_id)
         if previous:
+            old = load_full_model(session_id, static_only=True) or {}
+            previous = run_settings_mod.window_for_model(
+                previous, run_settings_mod.snapshot_labels(model), filename=filename,
+                previous_filename=str((_raw_meta(session_id) or {}).get("filename") or ""),
+                previous_labels=run_settings_mod.snapshot_labels(old),
+            )
             model = {**model, app_state_mod.SHEET: app_state_mod.to_rows(previous)}
     elif isinstance(model[app_state_mod.SHEET], list):
         own = app_state_mod.name_controls(app_state_mod.from_rows(model[app_state_mod.SHEET]), filename)

@@ -30,7 +30,7 @@ async def describe_optimise_options() -> Any:
 
 @mcp.tool(
     annotations=_EXPORT_ANN,
-    description="Write the working model's LP (or .mps) file WITHOUT solving, for inspection or an external solver. options may carry the same model-building keys as submit_solve (transmissionLosses, linearizedUnitCommitment ...). Give scenario_id to write the problem of a saved scenario with the project's own settings (scenario / options then replace single keys of it); with none of the three the file has PyPSA's defaults, not the project's carbon price, window or constraints. Returns path, bytes, variable and constraint counts.",
+    description="Write the working model's LP (or .mps) file WITHOUT solving, for inspection or an external solver. options may carry the same model-building keys as submit_solve (transmissionLosses, linearizedUnitCommitment ...). Every scenario / options key that is not given comes from the project's own settings, as in submit_solve; scenario_id writes the problem of a saved scenario instead (scenario / options then replace single keys of it). A rolling or two-stage run is written as one problem over the whole window. Returns path, bytes, variable and constraint counts.",
 )
 async def export_lp(file_name: str = "model.lp", scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None, scenario_id: str | None = None) -> Any:
     client = get_client()

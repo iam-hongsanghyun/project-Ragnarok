@@ -59,6 +59,7 @@
   "GET /api/session/app-state",
   "PUT /api/session/app-state",
   "GET /api/session/run-settings",
+  "GET /api/session/run-settings/problems",
   "PUT /api/session/run-settings",
   "POST /api/session/market",
   "POST /api/session/migration/ack",

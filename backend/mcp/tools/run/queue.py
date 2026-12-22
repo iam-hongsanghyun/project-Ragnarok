@@ -33,7 +33,7 @@ async def get_queue() -> Any:
         idempotentHint=False,
         openWorldHint=False,
     ),
-    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…; every key: describe_run_options). A key left out comes from the project's own settings (get_run_settings, get_run_controls), not from the saved scenario marked active: run a saved one with submit_scenario. The dryRun setting stops only the screen's Run button, this tool still solves: use validate_model to check without solving. staged=true puts the run in the queue without starting it (the screen's 'Queue next Run'; no waiting); start it with rerun_queue_item. With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
+    description="Run / solve (optimise) the working model (submits to the queue, which the web UI shows for every session). scenario/options are the run config (carbon price, discount, solve mode…; every key: describe_run_options). A key left out comes from the project's own settings (get_run_settings, get_run_controls), not from the saved scenario marked active: run a saved one with submit_scenario. dryRun (options.dryRun, or the project's setting) builds and checks the run without solving or queueing it and returns status 'checked' with what was built, or the reason the run would fail; options.dryRun=false solves. staged=true puts the run in the queue without starting it (the screen's 'Queue next Run'; no waiting); start it with rerun_queue_item. With wait=true, blocks up to timeout_s then returns the run's analytics; else returns the job id to poll via get_queue.",
 )
 async def submit_solve(
     scenario: dict[str, Any] | None = None,
@@ -51,6 +51,8 @@ async def submit_solve(
         )
     if staged:
         parked = await client.submit_solve(scenario, options, staged=True)
+        if parked.get("dryRun"):
+            return parked
         return {"status": "staged", "jobId": parked.get("id"), "queueStatus": parked.get("status"),
                 "hint": "Not started. rerun_queue_item(jobId) starts it, delete_queue_item removes it."}
     return await follow_job(await client.submit_solve(scenario, options), wait=wait, timeout_s=timeout_s)
@@ -58,6 +60,8 @@ async def submit_solve(
 
 async def follow_job(submitted: dict[str, Any], *, wait: bool, timeout_s: int) -> dict[str, Any]:
     """The outcome of a queued job (``submitted`` = the queue's answer), after it ends or after ``timeout_s`` seconds."""
+    if submitted.get("dryRun"):  # built and checked, nothing to wait for
+        return submitted
     client = get_client()
     job_id = submitted.get("id")
     if not wait:

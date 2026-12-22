@@ -95,6 +95,25 @@ class RunContext:
     state: dict[str, Any] = field(default_factory=dict)
     # Module-declared objective terms evaluated at the solution (post_solve): [{"label", "value"}].
     objective_terms: list[dict[str, Any]] = field(default_factory=list)
+    # Ends a run that is only built (backend/pypsa/prepare.py): ``(network, notes, is_problem)``. None = an ordinary run.
+    before_solve: Callable[[Any, list[str], bool], None] | None = None
+
+    def about_to_solve(self, *, is_problem: bool) -> None:
+        """Everything is built and the run starts to compute now. ``is_problem``: ``network.model`` is what it solves.
+        A ``replace_solve`` hook that takes over calls this first."""
+        if self.before_solve is not None:
+            self.before_solve(self.network, self.notes, is_problem)
+
+    def last_step(self, extra_functionality: Callable[[Any, Any], None]) -> Callable[[Any, Any], None]:
+        """``extra_functionality`` followed by :meth:`about_to_solve`: the problem is complete when it returns."""
+        if self.before_solve is None:
+            return extra_functionality
+
+        def hook(n: Any, snapshots: Any) -> None:
+            extra_functionality(n, snapshots)
+            self.before_solve(n, self.notes, True)
+
+        return hook
 
     @property
     def incompatible_modes(self) -> list[str]:

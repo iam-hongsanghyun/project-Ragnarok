@@ -37,6 +37,7 @@ Option keys (all optional, all top-level in ``options``):
 from __future__ import annotations
 
 import inspect
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -444,6 +445,16 @@ def apply_risk_preference(network: Any, opts: OptimiseOptions) -> str | None:
     )
 
 
+def refuse_unknown_branches(outages: Iterable[tuple[str, str]], known: set[tuple[str, str]]) -> None:
+    """Raise a 400 naming every outage that is not one of the ``known`` passive branches ``(component, name)``."""
+    missing = [f"{c}:{n}" for c, n in outages if (c, n) not in known]
+    if missing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"branchOutages names passive branches not in the network: {', '.join(missing)}.",
+        )
+
+
 def build_branch_outages(network: Any, opts: OptimiseOptions) -> Any:
     """``branch_outages`` argument for ``optimize_security_constrained`` (None = all).
 
@@ -458,12 +469,7 @@ def build_branch_outages(network: Any, opts: OptimiseOptions) -> Any:
     if getattr(network, "has_scenarios", False) and "scenario" in (passive.names or []):
         passive = passive.droplevel("scenario").unique()
     known = set(passive)
-    missing = [f"{c}:{n}" for c, n in opts.branch_outages if (c, n) not in known]
-    if missing:
-        raise HTTPException(
-            status_code=400,
-            detail=f"branchOutages names passive branches not in the network: {', '.join(missing)}.",
-        )
+    refuse_unknown_branches(opts.branch_outages, known)
     return pd.MultiIndex.from_tuples(list(opts.branch_outages))
 
 

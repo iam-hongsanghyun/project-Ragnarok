@@ -285,6 +285,22 @@ def network_piecewise_rows(network: pypsa.Network) -> dict[str, list[dict[str, A
 # ── Build ─────────────────────────────────────────────────────────────────────
 
 
+def _refuse_stochastic(sheet: str) -> None:
+    raise HTTPException(
+        status_code=400,
+        detail=f"Piecewise curves ('{sheet}') cannot be combined with stochastic scenarios "
+        "(PyPSA does not support piecewise data in stochastic networks).",
+    )
+
+
+def refuse_stochastic_piecewise(model: dict[str, list[dict[str, Any]]]) -> None:
+    """Raise the 400 a stochastic run of ``model`` gives for its curves, without building the network."""
+    known = {(r["list_name"], r["attribute"]) for r in piecewise_catalog()}
+    for sheet, rows in model.items():
+        if rows and parse_piecewise_sheet_name(sheet) in known:
+            _refuse_stochastic(sheet)
+
+
 def apply_piecewise_sheets(
     network: pypsa.Network,
     model: dict[str, list[dict[str, Any]]],
@@ -326,11 +342,7 @@ def apply_piecewise_sheets(
                 f"Supported: {known or 'none'}.",
             )
         if stochastic:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Piecewise curves ('{sheet}') cannot be combined with stochastic scenarios "
-                "(PyPSA does not support piecewise data in stochastic networks).",
-            )
+            _refuse_stochastic(sheet)
         try:
             frame, dropped = rows_to_frame(
                 rows, str(spec.x), attr, set(map(str, comp.static.index))

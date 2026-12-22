@@ -5,6 +5,7 @@ import logging
 import math
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -367,8 +368,14 @@ def run_pypsa(
     model: dict[str, list[dict[str, Any]]],
     scenario: dict[str, Any],
     options: dict[str, Any] | None = None,
+    before_solve: Callable[[Any, list[str], bool], None] | None = None,
 ) -> dict[str, Any]:
-    """Build the network from the JSON workbook model, optimise, return results."""
+    """Build the network from the JSON workbook model, optimise, return results.
+
+    ``before_solve(network, notes, is_problem)`` is called when everything is built and the run would start to compute;
+    it may raise to end the run there (:mod:`backend.pypsa.prepare`). ``is_problem``: ``network.model`` is the
+    optimisation problem (false for a power flow, a contingency study and a market simulation).
+    """
     solve_progress.stage(solve_progress.STAGE_BUILDING)
     options = options or {}
     modes = read_run_modes(options)
@@ -380,7 +387,7 @@ def run_pypsa(
     contingency_cfg = options.get("contingencyConfig") or {}
     # P19-P26: solver choice + the remaining n.optimize kwargs (backend/pypsa/optimise_options.py).
     oo = parse_optimise_options(options)
-    if oo.use_tz_highs:
+    if oo.use_tz_highs and before_solve is None:
         tz_highs.activate()  # before anything in this process imports highspy
     # The owner/company column (F1 + B1) is a shared, top-level concern. Fall
     # back to the legacy merchantConfig.ownerColumn for scenarios saved before
@@ -396,6 +403,7 @@ def run_pypsa(
         owner_column=owner_column, oo=oo, io_api=_SOLVER_IO_API, pathway=pathway, rolling=rolling,
         stochastic=stochastic, sampling=sampling, sclopf_enabled=sclopf_enabled, pf_enabled=pf_enabled,
         contingency_enabled=contingency_enabled, mga_enabled=mga_enabled,
+        before_solve=before_solve,
     )
     module_hooks.run_guards(ctx)
 
@@ -441,6 +449,7 @@ def run_pypsa(
     # the cost/price/economics extraction below applies, so delegate to the
     # focused power-flow path and return its payload directly.
     if pf_enabled:
+        ctx.about_to_solve(is_problem=False)
         return run_power_flow(
             network,
             linear=pf_linear,
@@ -456,6 +465,7 @@ def run_pypsa(
     if replaced is not None:
         return replaced
     if contingency_enabled:
+        ctx.about_to_solve(is_problem=False)
         return run_contingency(
             network,
             currency=str(options.get("currencySymbol", "$")),
@@ -537,7 +547,7 @@ def run_pypsa(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
                 solver_options=solve_options if solve_options else {},
-                extra_functionality=rolling_extra,
+                extra_functionality=ctx.last_step(rolling_extra),
                 io_api=oo.io_api(_SOLVER_IO_API),
                 include_objective_constant=False,  # see note on the single-period call
                 assign_all_duals=True,  # populate storage / link duals (mu_energy_balance …)
@@ -573,7 +583,7 @@ def run_pypsa(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
                 solver_options=solve_options if solve_options else {},
-                extra_functionality=extra_functionality,
+                extra_functionality=ctx.last_step(extra_functionality),
                 io_api=oo.io_api(_SOLVER_IO_API),
                 assign_all_duals=True,
                 **oo.optimize_kwargs(),
@@ -587,7 +597,7 @@ def run_pypsa(
                 multi_investment_periods=pathway.enabled,
                 solver_name=oo.solver_name,
                 solver_options=solve_options if solve_options else {},
-                extra_functionality=extra_functionality,
+                extra_functionality=ctx.last_step(extra_functionality),
                 io_api=oo.io_api(_SOLVER_IO_API),
                 # Storage duals (mu_energy_balance …) stay empty otherwise. PyPSA cannot
                 # assign them for scenario-indexed (stochastic) models.
@@ -620,7 +630,7 @@ def run_pypsa(
                 _bounds_ok = oo.solver_name == "highs" and not stochastic.enabled and not pathway.enabled
                 limits = FixedLimits() if oo.fixed_limits_as_bounds and _bounds_ok else None
                 if limits is not None:
-                    _plain_kwargs["extra_functionality"] = limits.wrap(extra_functionality)
+                    _plain_kwargs["extra_functionality"] = ctx.last_step(limits.wrap(extra_functionality))
                 result = network.optimize(**_plain_kwargs)
                 solve_status, solve_condition = _coerce_solve_status(result)
                 if limits is not None and limits.moved:

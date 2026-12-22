@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'features/core/events/sessionEvents';
 import { adoptProjectAppState } from 'features/core/settings/logic/appState';
+import { refreshSettingProblems } from 'features/core/settings/logic/settingProblems';
+import { useSettingProblemsSync } from 'features/core/settings/useSettingProblems';
 import type { Scenarios } from 'features/run/scenarios/useScenarios';
 import { useToast } from 'shared/components/Toast';
 import { useServerChange } from 'shared/hooks/useServerChange';
@@ -35,7 +37,9 @@ export function useOutsideChanges({ scenarios, modelLoad }: { scenarios: Scenari
     window.dispatchEvent(new CustomEvent(SERVER_CHANGED_EVENT, { detail: event }));
   }), []);
 
+  useSettingProblemsSync();
   useSessionSync((event) => {
+    void refreshSettingProblems();
     void (async () => {
       await refreshStaticFromSession();
       if (event.kind === 'model-replace') { // an import brings its own name

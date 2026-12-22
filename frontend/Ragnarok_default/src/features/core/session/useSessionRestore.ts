@@ -6,7 +6,7 @@ import type { Scenarios } from 'features/run/scenarios/useScenarios';
 import { snapshotMaxFromWorkbook } from 'lib/utils/helpers';
 import { DEFAULT_SESSION_ID, getSessionFullModel, getSessionMeta, seriesSheetCounts } from './api/session';
 import { ADOPTION_SETTLE_MS, sessionHasModel } from './api/sessionAdoption';
-import { loadSessionControls, nameFromControls, saveSessionControls } from './logic/sessionStore';
+import { loadSessionControls, nameFromControls, saveSessionControls, windowOfControls } from './logic/sessionStore';
 import type { ModelLoad } from './useModelLoad';
 import type { WorkingModel } from './useWorkingModel';
 
@@ -87,11 +87,11 @@ export function useSessionRestore({
               // The persisted scenario carries EVERY run-mode config (stochastic,
               // SCLOPF, reserve, ramp, MGA, ESS, ...), which the fields below do
               // not. Apply it first; the explicit fields then win where they overlap.
-              if (controls.scenario) {
-                applyScenarioConfigs(controls.scenario, snapshotMaxFromWorkbook(savedModel.snapshots));
-              }
-              setSnapshotStart(controls.snapshotStart);
-              setSnapshotEnd(controls.snapshotEnd);
+              const modelSnapshots = snapshotMaxFromWorkbook(savedModel.snapshots);
+              const runWindow = windowOfControls(controls, modelSnapshots);
+              if (controls.scenario) applyScenarioConfigs({ ...controls.scenario, ...runWindow }, modelSnapshots);
+              setSnapshotStart(runWindow.snapshotStart);
+              setSnapshotEnd(runWindow.snapshotEnd);
             }
             setForceLp(controls.forceLp);
             if (typeof controls.dryRun === 'boolean') setDryRun(controls.dryRun);
