@@ -133,6 +133,7 @@ import pandas as pd
 import pypsa
 
 from backend.pypsa.constants import carrier_color
+from backend.pypsa.rolling import META_RESERVE
 from backend.pypsa.utils.shedding import shedding_names
 
 _log = logging.getLogger("pypsa.solver")
@@ -458,6 +459,10 @@ class SolvedReserve:
         """The same for another product (:mod:`.products`); ``""`` is this one."""
         return self if suffix == self._suffix else self._more.setdefault(suffix, SolvedReserve(suffix))
 
+    def products(self) -> list[tuple[str, SolvedReserve]]:
+        """This product and the others that were in a solve: ``(suffix, its reserve)``."""
+        return [(self._suffix, self), *self._more.items()]
+
     def watch(self, snapshots: Any, model: Any, requirement: pd.Series, providers: list[str], sized: _SizedUnits | None = None,
               errors: pd.DataFrame | None = None) -> None:
         """A model was built for ``snapshots`` with this ``requirement`` (MW); its dual exists after the solve.
@@ -596,6 +601,15 @@ def max_reserve(n: pypsa.Network, names: list[str], model: dict[str, Any] | None
     return r_max
 
 
+def _held_share(n: pypsa.Network, snapshots: Any) -> pd.Series | None:
+    """Share of the requirement that real time still holds in the interval it settles (:mod:`backend.pypsa.day_ahead`); ``None`` = all."""
+    stated = (n.meta or {}).get(META_RESERVE)
+    if stated is None or stated[2] == 1.0:
+        return None
+    first, rows, share = stated
+    return pd.Series(1.0, index=snapshots).where(~snapshots.isin(n.snapshots[first:first + rows]), share)
+
+
 def require(
     n: pypsa.Network,
     reserve_cfg: dict[str, Any],
@@ -620,6 +634,9 @@ def require(
     penalty = shortfall_price(reserve_cfg)
     known = [g for g in eligible if g not in extendable]
     requirement, largest, parts = requirement_series(n, reserve_cfg, snapshots, gens.loc[known, "p_nom"])
+    held_share = _held_share(n, snapshots)
+    if held_share is not None:
+        requirement, largest = requirement * held_share, largest * held_share
     sized = None
     if str(reserve_cfg.get("requirementType")) in ("largestUnit", "both"):
         sized = _SizedUnits.of(n, snapshots, extendable, largest)

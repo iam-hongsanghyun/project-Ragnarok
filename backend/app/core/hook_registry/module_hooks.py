@@ -104,6 +104,8 @@ class RunContext:
     objective_terms: list[dict[str, Any]] = field(default_factory=list)
     # Ends a run that is only built (backend/pypsa/prepare.py): ``(network, notes, is_problem)``. None = an ordinary run.
     before_solve: Callable[[Any, list[str], bool], None] | None = None
+    # Another whole run, ``(model, scenario, options) -> payload``, for a module whose step is a run of its own (a new MT plan during ST).
+    run_again: Callable[[Any, dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None
 
     def about_to_solve(self, *, is_problem: bool) -> None:
         """Everything is built and the run starts to compute now. ``is_problem``: ``network.model`` is what it solves.

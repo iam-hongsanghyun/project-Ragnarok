@@ -76,6 +76,7 @@ from backend.app.modules.emissions.accounting import (
 )
 from backend.pypsa.chain import paths as chain_paths
 from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.rolling import META_SHARE_FROM
 
 SHEET = "RAGNAROK_PeriodBudgets"
 CONSTRAINT_PREFIX = "period_budget_"
@@ -472,14 +473,19 @@ def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> t
     none of the period. See the module docstring for the rule."""
     w = window.weights
     full_mask = in_period(window.times, budget)
+    since = (n.meta or {}).get(META_SHARE_FROM)  # real time uses up the share of its day-ahead window
+    start = window if since is None or since >= window.first else _Window.of(n, n.snapshots[int(since):int(np.flatnonzero(window.inside)[-1]) + 1])
     h_window = float(w[window.inside & full_mask].sum())
     if h_window <= 0:
         return None
     from_start = full_mask.copy()
-    from_start[:window.first] = False
-    used = used_before(n, budget, window, factors, full_mask)
+    from_start[:start.first] = False
+    used = used_before(n, budget, start, factors, full_mask)
     h_left = float(w[from_start].sum())
-    rhs = (budget.value - used) * (h_window / h_left if h_left > 0 else 1.0)
+    h_share = h_window if start is window else float(w[start.inside & full_mask].sum())
+    rhs = (budget.value - used) * (h_share / h_left if h_left > 0 else 1.0)
+    if start is not window:
+        rhs -= used_before(n, budget, window, factors, full_mask) - used
     if budget.sense == "<=":
         rhs = max(rhs, 0.0)
     return rhs, h_window

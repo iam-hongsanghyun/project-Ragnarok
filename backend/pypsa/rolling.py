@@ -13,6 +13,10 @@ from .utils.shedding import shedding_mask
 
 #: Length of a window (snapshots) when the run states none.
 WINDOW_SNAPSHOTS = 168
+#: ``n.meta`` key: first row of the window whose share of a limit real time uses up (:mod:`.day_ahead`).
+META_SHARE_FROM = "ragnarok_share_from"
+#: ``n.meta`` key: ``(first row, rows, share)`` of the reserve requirement that real time still holds.
+META_RESERVE = "ragnarok_reserve_share"
 
 
 @dataclass
@@ -167,6 +171,14 @@ class WindowFailure:
     condition: str
 
 
+def carry_state(n: Any, row: int) -> None:
+    """Start the storages from the level the row before ``row`` ended with."""
+    if not n.c.stores.static.empty:
+        n.c.stores.static.e_initial = n.c.stores.dynamic.e.loc[n.snapshots[row - 1]].values
+    if not n.c.storage_units.static.empty:
+        n.c.storage_units.static.state_of_charge_initial = n.c.storage_units.dynamic.state_of_charge.loc[n.snapshots[row - 1]].values
+
+
 def optimize_windows(
     n: Any, windows: list[tuple[int, int, int]], *, before_window: Callable[[int, int, int], None] | None = None, **kwargs: Any,
 ) -> WindowFailure | None:
@@ -196,12 +208,7 @@ def optimize_windows(
     for i, (start, commit_end, solve_end) in enumerate(windows):
         sns = sns_all[start:solve_end]
         if i:
-            if not n.c.stores.static.empty:
-                n.c.stores.static.e_initial = n.c.stores.dynamic.e.loc[sns_all[start - 1]].values
-            if not n.c.storage_units.static.empty:
-                n.c.storage_units.static.state_of_charge_initial = (
-                    n.c.storage_units.dynamic.state_of_charge.loc[sns_all[start - 1]].values
-                )
+            carry_state(n, start)
             if before_window is not None:
                 before_window(i, start, solve_end)
         if isinstance(n.meta, dict):
@@ -348,6 +355,7 @@ def terminal_soc_hook(
     penalty: float,
     horizon_end: Any,
     notes: list[str] | None = None,
+    every: bool = False,
 ):
     r"""``extra_functionality`` fragment: soft ``soc[end] + shortfall >= initial`` on the last window.
 
@@ -359,12 +367,13 @@ def terminal_soc_hook(
 
     Because the shortfall is unbounded above (up to E0) the constraint can never make a
     window infeasible; it only prices draining the storage. Applied only when the window's
-    last snapshot is the horizon's last snapshot.
+    last snapshot is the horizon's last snapshot. ``every``: in every such window, not only the first (a day-ahead and
+    real-time run solves the end of the horizon many times).
     """
     state = {"done": False}
 
     def hook(n: Any, snapshots: Any) -> None:
-        if len(snapshots) == 0 or snapshots[-1] != horizon_end or state["done"]:
+        if len(snapshots) == 0 or snapshots[-1] != horizon_end or (state["done"] and not every):
             return
         m = n.model
         added = 0
@@ -385,8 +394,8 @@ def terminal_soc_hook(
             m.objective.expression = m.objective.expression + penalty * short.sum()
             added += len(names)
         if added:
-            state["done"] = True
-            if notes is not None:
+            first, state["done"] = not state["done"], True
+            if notes is not None and first:
                 notes.append(
                     f"Rolling horizon: last window ends with a soft terminal SOC target = initial energy "
                     f"for {added} storage unit(s), penalty {penalty:g}/MWh shortfall."

@@ -148,8 +148,6 @@ class _Updates:
 
     def _solve(self, start: int, solve_end: int) -> tuple[list[dict[str, Any]], np.ndarray]:
         """MT from snapshot ``start`` to the end: ``(rows of its plans, outages it assumed)``."""
-        from backend.pypsa.results import run_pypsa  # it calls the hooks of this module
-
         ctx, n = self.ctx, self.ctx.network
         first = int(ctx.options.get("snapshotStart") or 0) + start
         if outages.run_times(ctx.model or {}, {"snapshotStart": first, "snapshotEnd": first + 1})[0] != n.snapshots[start]:
@@ -171,7 +169,7 @@ class _Updates:
         data = stages.prepare({"model": model, "scenario": ctx.scenario, "options": {
             **options, "snapshotStart": first, "snapshotEnd": first + len(n.snapshots) - start, stages.OPTION_KEY: {"kind": stages.KIND, "state": state},
         }})
-        return run_pypsa(data["model"], ctx.scenario, data["options"])[stages.PAYLOAD_KEY]["rows"], assumed
+        return self.ctx.run_again(data["model"], ctx.scenario, data["options"])[stages.PAYLOAD_KEY]["rows"], assumed
 
     def _expected(self, start: int, solve_end: int) -> tuple[list[dict[str, Any]], np.ndarray]:
         """The outages the new MT sees, as rows of the sheet and as shares on the run's snapshots."""

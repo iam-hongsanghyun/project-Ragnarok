@@ -488,6 +488,11 @@ def build_network(
     try:
         maintenance_schedule.apply_to_network(network, model, notes)
         if options.get(outage_samples.OPTION_KEY) is not None:  # forced outages of one sample (RAGNAROK_OutageSamples), set by a chain
+            from .. import day_ahead  # it needs this package
+
+            two_stage = day_ahead.parse(options.get(day_ahead.OPTION_KEY))
+            if two_stage.surprise_outages:
+                day_ahead.keep_before_outages(network, model, int(options[outage_samples.OPTION_KEY]))
             outage_samples.apply_to_network(network, model, int(options[outage_samples.OPTION_KEY]), notes)
     except ValueError as exc:
         from fastapi import HTTPException
