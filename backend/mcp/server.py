@@ -161,6 +161,7 @@ from .tools.model import (  # noqa: F401
     plants,
     project_file,
     pypsa_io,
+    sheets,
     temporal,
     workbook,
 )

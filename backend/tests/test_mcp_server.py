@@ -253,7 +253,7 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 def test_tool_catalog_and_annotations() -> None:
     tools = asyncio.run(mcp.list_tools())
     by_name = {t.name: t for t in tools}
-    assert len(tools) == 264, f"expected 264 tools, got {len(tools)}"
+    assert len(tools) == 270, f"expected 270 tools, got {len(tools)}"
     # check_model: reads the model back so "is this what I asked for?" can be
     # answered against the model rather than against the agent's account of it.
     assert "check_model" in by_name
@@ -310,6 +310,7 @@ def test_tool_catalog_and_annotations() -> None:
         "get_report",
         "list_components",
         "describe_component",
+        "list_standard_types",
         "describe_run_options",
         "list_plugins",
         "describe_analytics",

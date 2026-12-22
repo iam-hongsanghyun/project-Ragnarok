@@ -14,7 +14,7 @@ from ...server import _MUT, _RO, _needs_confirm, _preview, _resolve_in, get_clie
 
 @mcp.tool(
     annotations=_RO,
-    description="Metadata for the multi-year MASTER model stored in this session (its sheets and the calendar 'years' it spans), or {} if none is stored. The master is the multi-year superset a pathway solve derives each year's working model from. Pair with derive_from_master.",
+    description="Metadata for the multi-year MASTER model stored in this session (its sheets and the calendar 'years' it spans), or {} if none is stored. The master is the multi-year superset a pathway solve derives each year's working model from. The values a filter can name (carriers, countries, ...) are in get_distinct_values(master=true). Pair with derive_from_master.",
 )
 async def get_master_meta() -> Any:
     return await get_client().get_master_meta()

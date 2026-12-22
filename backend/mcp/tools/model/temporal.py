@@ -15,6 +15,7 @@ Each write is a visible workbook step: the tool says what it changed.
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
 
 from mcp.types import ToolAnnotations
@@ -77,9 +78,10 @@ async def set_weightings_from_spacing(confirm: bool = False) -> Any:
     "the (averaged) series replace the working model. options.samplingConfig = {enabled: true, mode: count|gap|average, blockSize, blockCount, gapSnapshots, "
     "scaleStartUpCosts} plus an optional snapshotStart/snapshotCount window. Applied on confirm."))
 async def sample_workbook(options: dict[str, Any], confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview("Replace the working model with its sampled test-run version.", {"options": options})
     resp = await _post("/api/transform/sample", {"options": options})
+    if _needs_confirm(cheap=False) and not confirm:
+        return {**_preview("Replace the working model with its sampled test-run version.", {"options": options}),
+                "result": {k: v for k, v in resp.items() if k != "model"}}
     await get_client().save_model(resp["model"])
     return {"status": "applied", "before": resp.get("before"), "after": resp.get("after"), "factor": resp.get("factor"), "notes": resp.get("notes")}
 
@@ -98,7 +100,8 @@ async def make_noncyclic_for_rolling(confirm: bool = False) -> Any:
     "This writes maintainable = false on every generator / link / process and lists what changed. Applied on confirm."))
 async def relax_maintenance(confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview("Set maintainable = false on every component.", {})
+        found = await _post("/api/model/relax-maintenance", {"apply": False})
+        return _preview("Set maintainable = false on every component.", {"changed": found.get("changed")})
     return await _post("/api/model/relax-maintenance", {})
 
 
@@ -126,16 +129,42 @@ async def retarget_snapshots(
 
 @mcp.tool(
     annotations=_BUILD_ANN,
-    description="Set the model's snapshots (time steps) from an explicit list of timestamps, e.g. ['2030-01-01 00:00','2030-01-01 01:00']. Replaces the snapshots sheet. For a dated range + series reindexing use retarget_snapshots instead.",
+    description=(
+        "Set the model's snapshots (time steps), replacing the snapshots sheet. Either an explicit list of timestamps, e.g. ['2030-01-01 00:00','2030-01-01 01:00'], "
+        "or start + step_hours + count (Build -> Snapshots): start='2030-01-01 00:00', step_hours=1, count=8760. weight_hours is written as the snapshot "
+        "weightings (objective, stores, generators), the hours each snapshot stands for; normally step_hours, or more when a few snapshots stand for a year. "
+        "Without it the sheet has no weightings and PyPSA counts every snapshot as 1 hour (set_weightings_from_spacing fills them later). Time-series sheets are not changed: "
+        "to move them onto a new range use retarget_snapshots."
+    ),
 )
-async def set_snapshots(snapshots: list[str], confirm: bool = False) -> Any:
-    rows = [{"snapshot": s} for s in snapshots]
+async def set_snapshots(
+    snapshots: list[str] | None = None,
+    start: str | None = None,
+    step_hours: float | None = None,
+    count: int | None = None,
+    weight_hours: float | None = None,
+    confirm: bool = False,
+) -> Any:
+    ranged = (start, step_hours, count)
+    if (snapshots is None) == (start is None) or (start is not None and None in ranged) or (snapshots is not None and ranged != (None, None, None)):
+        return {"error": "give either snapshots, or start with step_hours and count."}
+    if start is not None:
+        if step_hours <= 0 or count < 1:
+            return {"error": "step_hours must be above 0 and count at least 1."}
+        try:
+            first = datetime.fromisoformat(start.strip()).replace(tzinfo=None)
+        except ValueError:
+            return {"error": f"start {start!r} is not a date such as 2030-01-01 00:00."}
+        snapshots = [(first + timedelta(hours=step_hours * i)).isoformat(timespec="seconds") for i in range(count)]
+    if weight_hours is not None and weight_hours <= 0:
+        return {"error": "weight_hours must be above 0."}
+    weights = {} if weight_hours is None else dict.fromkeys(("objective", "stores", "generators"), weight_hours)
+    rows = [{"snapshot": s, **weights} for s in snapshots]
+    size = {"count": len(rows), "first": snapshots[0] if rows else None, "last": snapshots[-1] if rows else None, "weightHours": weight_hours}
     if _needs_confirm(cheap=True) and not confirm:
-        return _preview(
-            f"Set {len(rows)} snapshot(s).", {"sheet": "snapshots", "count": len(rows)}
-        )
+        return _preview(f"Set {len(rows)} snapshot(s).", {"sheet": "snapshots", **size})
     await get_client().merge_sheets({"snapshots": rows})
-    return {"status": "applied", "snapshots": len(rows)}
+    return {"status": "applied", "snapshots": len(rows), **{k: size[k] for k in ("first", "last", "weightHours")}}
 
 
 # Tool areas (see catalogue.py).

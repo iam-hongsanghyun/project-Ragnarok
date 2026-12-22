@@ -9,6 +9,7 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
+from ...client import RagnarokAPIError
 from ...server import _BUILD_ANN, _RO, _needs_confirm, _preview, get_client, mcp
 
 
@@ -21,17 +22,53 @@ async def get_world_state() -> Any:
     return meta or {"loaded": False}
 
 
+async def read_sheet(sheet: str) -> dict[str, Any] | None:
+    """The whole sheet ``{kind, columns, rows}``, or None when the model has no such sheet."""
+    client = get_client()
+    try:
+        head = await client.get_sheet_page(sheet, 0, 1)
+        rows = (await client.get_sheet_page(sheet, 0, head["total"]))["rows"] if head["total"] > 1 else head["rows"]
+    except RagnarokAPIError as exc:
+        if exc.status == 404:
+            return None
+        raise
+    columns = list(dict.fromkeys([*head["columns"], *(c for r in rows for c in r)]))
+    return {"kind": head["kind"], "columns": columns, "rows": rows}
+
+
 @mcp.tool(
     annotations=_RO,
-    description="Return one page of a sheet's rows (static or time-series). Use offset/limit to page — never dump a whole 8760-row sheet.",
+    description="Return one page of a sheet's rows (static or time-series). Use offset/limit to page — never dump a whole 8760-row sheet. columns = [names] returns only these columns (plus name / snapshot). where = {column: value, or a list of values} returns only matching rows, e.g. {'carrier': ['gas', 'coal']}; offset, limit and total then count the matches, and rowNumbers gives each row's number in the sheet, as edit_sheet takes it.",
 )
-async def get_sheet_page(name: str, offset: int = 0, limit: int = 100) -> Any:
-    return await get_client().get_sheet_page(name, offset=offset, limit=limit)
+async def get_sheet_page(
+    name: str, offset: int = 0, limit: int = 100, columns: list[str] | None = None, where: dict[str, Any] | None = None
+) -> Any:
+    if where:
+        sheet = await read_sheet(name)
+        if sheet is None:
+            return {"error": f"the working model has no sheet {name!r}; get_world_state lists the sheets."}
+        page = {"name": name, "kind": sheet["kind"], "columns": sheet["columns"], "offset": offset, "limit": limit}
+        unknown = [c for c in where if c not in sheet["columns"]]
+        if unknown:
+            return {"error": f"sheet {name!r} has no column {', '.join(unknown)}.", "columns": sheet["columns"]}
+        wanted = {c: {str(v) for v in (value if isinstance(value, list) else [value])} for c, value in where.items()}
+        hits = [(i, r) for i, r in enumerate(sheet["rows"]) if all(str(r.get(c, "")) in v for c, v in wanted.items())]
+        chosen = hits[offset : offset + limit]
+        page.update(total=len(hits), rows=[r for _, r in chosen], rowNumbers=[i for i, _ in chosen])
+    else:
+        page = await get_client().get_sheet_page(name, offset=offset, limit=limit)
+    if columns:
+        keep = [c for c in page["columns"] if c in columns or c in ("name", "snapshot")]
+        missing = [c for c in columns if c not in page["columns"]]
+        page = {**page, "columns": keep, "rows": [{c: r[c] for c in keep if c in r} for r in page["rows"]]}
+        if missing:
+            page["notInSheet"] = missing
+    return page
 
 
 @mcp.tool(
     annotations=_RO,
-    description="Derive a chart-ready series from a sheet, computed server-side. mode ∈ duration | daily_profile | grouped. duration/grouped need 'column'; grouped needs 'group_by'.",
+    description="Derive a chart-ready series from a sheet of the WORKING model (inputs; for a solved run use get_run_series), computed server-side. mode ∈ duration | daily_profile | grouped. duration/grouped need 'column'; grouped needs 'group_by', with agg = sum | mean | max | min | count.",
 )
 async def derive_series(
     name: str,

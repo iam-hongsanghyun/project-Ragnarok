@@ -9,6 +9,7 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
+from ...client import RagnarokAPIError
 from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
@@ -84,6 +85,16 @@ async def delete_import_secret(name: str, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(f"Delete the stored API key {name!r}.", {"name": name})
     return await get_client().delete_import_secret(name)
+
+
+async def project_setting(name: str) -> Any:
+    """The project's value of one run setting; its default when it is not set, None when no project is loaded."""
+    try:
+        table = (await get_client().get_run_settings()).get("settings") or []
+    except RagnarokAPIError:
+        return None
+    row = next((r for r in table if r["setting"] == name), {})
+    return row.get("default") if row.get("value") is None else row["value"]
 
 
 # Tool areas (see catalogue.py).
