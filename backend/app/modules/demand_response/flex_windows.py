@@ -30,6 +30,8 @@ import pandas as pd
 import pypsa
 import xarray as xr
 
+from . import flex_calls
+
 PREFIX = "flex_demand"
 _DIM = "flex_t"
 
@@ -78,6 +80,8 @@ class Move:
     move_cost: float = 0.0
     #: Places the power comes from; empty when it comes from the bus. Their limits are part of ``low`` and ``high`` already.
     sites: list[Site] = field(default_factory=list)
+    #: Limits on the calls of a ``reduce`` resource.
+    calls: flex_calls.Calls | None = None
 
 
 def objective_weights(n: pypsa.Network, snapshots: pd.Index) -> np.ndarray:
@@ -107,6 +111,11 @@ def contribute(n: pypsa.Network, snapshots: pd.Index, moves: list[Move]) -> None
             _cost_of_moving(n, move, snapshots)
         if move.totals is not None:
             _totals(n, move, at)
+        if move.calls is not None and move.power is not None:
+            if move.calls.relaxed:
+                _time_in_calls(n, move, at)
+            else:
+                flex_calls.contribute(n, move.name, move.power[1], move.calls, move.group, move.totals, at, PREFIX)
         if at[-1] < len(n.snapshots) - 1:
             _rest_of_run(n, move, int(at[-1]))
 
@@ -156,19 +165,46 @@ def _totals(n: pypsa.Network, move: Move, at: np.ndarray) -> None:
     done = n.generators_t.p[move.power[1]].to_numpy(float) if move.power[1] in n.generators_t.p.columns else np.zeros(len(hours))
     can = hours * (move.high > 0)
     position = np.arange(len(hours))
+    exact = move.calls if move.calls is not None and not move.calls.relaxed else None
+    low = flex_calls.must_finish(exact, done, int(at[0])) if exact else move.low
     for k in np.unique(move.group[at]):
         if k < 0:
             continue
         own = move.group == k
         window, later = own & np.isin(position, at), own & (position > at[-1])
         used = float(done[own & (position < at[0])] @ hours[own & (position < at[0])])
-        forced, forced_later = float(move.low[window] @ hours[window]), float(move.low[later] @ hours[later])
+        forced, forced_later = float(low[window] @ hours[window]), float(low[later] @ hours[later])
         rest = float((move.totals if move.totals is not None else [])[k]) - used - forced - forced_later
         now, then = float(can[window].sum()), float(can[later].sum())
         limit = forced + max(rest, 0.0) * (now / (now + then) if now + then > 0 else 1.0)
+        if exact:  # a call is not divisible, so a share of one is no use to a window
+            whole = float((move.totals if move.totals is not None else [])[k])
+            limit = max(limit, forced + min(max(rest, 0.0), flex_calls.allowed(whole, used + forced, exact.smallest(), exact, own, int(at[-1]))))
         rows = np.flatnonzero(move.group[at] == k)
         inside = power.isel(snapshot=rows)
         n.model.add_constraints((inside * _along(hours[at][rows], inside)).sum() <= limit, name=f"{PREFIX}-total-{move.name}-{k}")
+
+
+def _time_in_calls(n: pypsa.Network, move: Move, at: np.ndarray) -> None:
+    r"""Call limits without on/off variables: :math:`r_t / \overline r_t` is the part of a snapshot in calls, and calls can last
+    :math:`\tau_k` hours in all (:meth:`.flex_calls.Calls.hours_in_calls`). A window gets its share of what is left, by hours.
+    ASCII: ``sum_{t in k} w[t]*r[t]/rhi[t] <= tau[k]``"""
+    c = move.calls
+    assert c is not None and move.power is not None
+    power = _var(n, "Generator-p", move.power[1])
+    done = n.generators_t.p[move.power[1]].to_numpy(float) if move.power[1] in n.generators_t.p.columns else np.zeros(len(c.can))
+    part = np.where(c.can, c.hours / np.where(c.can, c.high, 1.0), 0.0)
+    position = np.arange(len(part))
+    for k in np.unique(move.group[at]):
+        if k < 0:
+            continue
+        own = move.group == k
+        now, then = float((c.hours * c.can)[own & np.isin(position, at)].sum()), float((c.hours * c.can)[own & (position > at[-1])].sum())
+        left = c.hours_in_calls(move.group, int(k)) - float((done * part)[:at[0]][own[:at[0]]].sum())
+        rows = np.flatnonzero(own[at])
+        inside = power.isel(snapshot=rows)
+        limit = max(0.0, left) * (now / (now + then) if now + then > 0 else 1.0)
+        n.model.add_constraints((inside * _along(part[at][rows], inside)).sum() <= limit, name=f"{PREFIX}-time-{move.name}-{k}")
 
 
 def _rest_of_run(n: pypsa.Network, move: Move, last: int) -> None:

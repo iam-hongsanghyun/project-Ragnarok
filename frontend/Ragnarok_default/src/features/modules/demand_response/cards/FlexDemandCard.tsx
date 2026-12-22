@@ -19,6 +19,11 @@ function perPeriod(r: Resource): string {
   return `${number(least)} to ${number(most)} per ${r.per}`;
 }
 
+function calls(r: Resource): string {
+  if (r.callsRelaxed === undefined) return '';
+  return r.callsRelaxed ? 'relaxed' : `${number(r.calls ?? 0)}${r.calls ? `, longest ${number(r.longestCallH ?? 0)} h` : ''}`;
+}
+
 export function FlexDemandCard({ data, currencySymbol }: { data: FlexDemandResult; currencySymbol: string }) {
   return (
     <div className="econ-card">
@@ -26,7 +31,7 @@ export function FlexDemandCard({ data, currencySymbol }: { data: FlexDemandResul
         <table className="econ-table">
           <thead>
             <tr>
-              <th>Resource</th><th>Load or bus</th><th className="num">Energy (MWh)</th><th className="num">Per period (MWh)</th><th className="num">Not served (MWh)</th>
+              <th>Resource</th><th>Load or bus</th><th className="num">Energy (MWh)</th><th className="num">Per period (MWh)</th><th className="num">Calls</th><th className="num">Not served (MWh)</th>
               <th className="num">Highest power (MW)</th><th className="num">Cost ({currencySymbol})</th>
             </tr>
           </thead>
@@ -34,7 +39,7 @@ export function FlexDemandCard({ data, currencySymbol }: { data: FlexDemandResul
             {data.resources.map((r) => (
               <tr key={r.name}>
                 <td>{r.name}</td><td>{r.serves ? `${r.place} for ${r.serves}` : r.place}</td>
-                <td className="num">{number(r.energyMWh)} {DONE[r.kind]}{r.servedMWh !== undefined && r.servedMWh !== r.energyMWh ? `, ${number(r.servedMWh)} served` : ''}</td><td className="num">{perPeriod(r)}</td><td className="num">{number(r.unservedMWh)}</td>
+                <td className="num">{number(r.energyMWh)} {DONE[r.kind]}{r.servedMWh !== undefined && r.servedMWh !== r.energyMWh ? `, ${number(r.servedMWh)} served` : ''}</td><td className="num">{perPeriod(r)}</td><td className="num">{calls(r)}</td><td className="num">{number(r.unservedMWh)}</td>
                 <td className="num">{number(r.peakMW)}</td><td className="num">{number(r.cost)}</td>
               </tr>
             ))}

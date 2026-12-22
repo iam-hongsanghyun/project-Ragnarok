@@ -77,6 +77,12 @@ export interface FlexResourceRow {
   cost?: number | null;
   /** Only for a site: MWh drawn per MWh served. Blank = 1. */
   factor?: number | null;
+  /** Only for `reduce`: limits on its calls (hours), and the levels it can use, in MW or as a share of the load (`10%, 20%`). */
+  max_calls?: number | null;
+  min_call_h?: number | null;
+  max_call_h?: number | null;
+  rest_h?: number | null;
+  levels?: string | null;
 }
 
 export interface FlexDemandList {
