@@ -14,6 +14,8 @@ and these tools return the same numbers. All read-only:
   in one ``pypsa.NetworkCollection`` (``GET /api/results/compare?topics=statistics``).
 * ``get_metric_options`` - chart-ready metrics (rows + series + colours) of one per-asset
   focus of a stored run (``GET /api/runs/{name}/metrics``).
+* ``get_run_pivot``      - pivot table of any component attribute of a stored run, as the pivot card shows it
+  (``POST /api/runs/{name}/pivot``).
 * ``get_run_analysis`` - the Analytics-card metrics the browser no longer computes: load factor /
   coincidence / per-bus shares, carrier performance, transition risk, duration curves and totals
   (``GET /api/runs/{name}/analysis/{topic}``).
@@ -175,6 +177,42 @@ async def get_metric_options(
         period=period,
         end=end,
         currency=currency,
+    )
+
+
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "Pivot table of a stored run: any attribute of a component, grouped, filtered and aggregated - the numbers of the "
+        "Analytics pivot card, for example the monthly energy of each carrier. 'sheet' is the component (generators, lines, ...); 'values' the "
+        "attributes: per-snapshot outputs (p), solved values (p_nom_opt) or input columns (p_nom). 'group_by' takes model "
+        "columns (carrier, bus, ...); none = one group per component. 'aggregate': sum (default), mean, max, min or count; a sum over "
+        "time counts each snapshot with its own hours, so MW becomes MWh. 'chart_type' sets the shape: line, area or bar = rows over "
+        "time (default), donut = one total per group, grouped-bar or hbar = first group_by column against the others, "
+        "duration = values ranked, daily-profile = mean by hour of day, scatter = values[0] against 'scatter_y'. "
+        "'timeframe' (hourly by default, daily, weekly, monthly, yearly, aggregated) sets the time step of rows over time; hourly returns every "
+        "snapshot. 'filters': [{scope: 'component', field: 'carrier', op: 'in', values: ['wind']}, "
+        "{scope: 'value', op: '>', value: 50}], op one of in > >= < <= =. 'start' / 'end' are snapshot positions, both included; "
+        "'period' picks an investment period of a pathway run (omitted = the rows of every period)."
+    ),
+)
+async def get_run_pivot(
+    run_name: str,
+    sheet: str,
+    values: list[str],
+    group_by: list[str] | None = None,
+    filters: list[dict[str, Any]] | None = None,
+    aggregate: str | None = None,
+    chart_type: str | None = None,
+    timeframe: str | None = None,
+    scatter_y: str | None = None,
+    start: int | None = None,
+    end: int | None = None,
+    period: int | None = None,
+) -> Any:
+    return await get_client().get_run_pivot(
+        run_name, sheet=sheet, valueAttributes=values, groupBy=group_by, filters=filters, aggregate=aggregate,
+        chartType=chart_type, timeframe=timeframe, scatterYAttribute=scatter_y, startIndex=start, endIndex=end, period=period,
     )
 
 
@@ -624,6 +662,7 @@ declare_areas({
     "get_run_totals": "results",
     "compare_run_statistics": "results",
     "get_metric_options": "results",
+    "get_run_pivot": "results",
     "get_period_results": "results",
     "get_run_analysis": "results",
     "describe_studies": "studies",

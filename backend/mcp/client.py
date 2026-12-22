@@ -1049,6 +1049,9 @@ class RagnarokClient:
     async def get_metric_options(self, run_name: str, focus: str, **params: Any) -> Any:
         return await self._get(f"/api/runs/{run_name}/metrics", {"focus": focus, **params})
 
+    async def get_run_pivot(self, run_name: str, **body: Any) -> Any:
+        return await self._post(f"/api/runs/{run_name}/pivot", {k: v for k, v in body.items() if v is not None})
+
     async def compare_companies(self, run_name: str, sort_by: str | None = None, period: int | None = None) -> Any:
         return await self._get(f"/api/runs/{run_name}/companies", {"sort_by": sort_by, "period": period})
 

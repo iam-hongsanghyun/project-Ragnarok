@@ -5,6 +5,7 @@
 * ``GET /api/runs/{name}/companies`` company comparison (F1 + F2 + P&L joined)
 * ``GET /api/runs/{name}/assets``    per-asset details (list, or full series for named assets)
 * ``GET /api/runs/{name}/metrics``   chart metrics of a per-asset focus (the chart card's options)
+* ``POST /api/runs/{name}/pivot``    pivot table of any component attribute (the pivot card's configuration)
 * ``GET /api/runs/{name}/period/{period}``  the result payload of ONE investment period of a pathway run
 * ``GET /api/runs/{name}/derived``   weighted per-asset totals and the snapshot weights, from ``n.statistics``
 * ``GET /api/runs/{name}/annual-budgets``  each annual budget the run applied against the value it achieved and its dual
@@ -23,6 +24,7 @@ import threading
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from ..core.settings import limits
 from ..studies.results import derived as rd
@@ -535,3 +537,56 @@ def get_run_analysis(
             peak = loads[0] if loads else None
         body = rd.result_totals(result, peak)
     return {"run": name, "topic": topic, "period": period, **body}
+
+
+class PivotFilterBody(BaseModel):
+    """One filter of a pivot: ``component`` keeps components by an attribute, ``value`` keeps snapshot values by a threshold."""
+
+    scope: str
+    field: str = ""
+    op: str
+    values: list[str] | None = None
+    value: float | None = None
+
+
+class PivotBody(BaseModel):
+    """Body of ``POST /api/runs/{name}/pivot``: the configuration of the screen's pivot card, under the same names."""
+
+    sheet: str
+    valueAttribute: str = ""
+    valueAttributes: list[str] = []
+    groupBy: list[str] = []
+    filters: list[PivotFilterBody] = []
+    aggregate: str = "sum"
+    chartType: str = "line"
+    timeframe: str = "hourly"
+    scatterYAttribute: str | None = None
+    startIndex: int = Field(0, ge=0)
+    endIndex: int | None = Field(None, ge=0)
+    period: int | None = None
+
+
+@router.post("/api/runs/{name}/pivot")
+def post_run_pivot(name: str, body: PivotBody) -> dict[str, Any]:
+    """Pivot table of a stored run: any attribute of a component, grouped, filtered and aggregated, as the pivot card shows it.
+
+    ``startIndex`` / ``endIndex`` (inclusive) cut the snapshots of the period; without them the whole run is used.
+    The reply's table depends on ``chartType``: ``rows`` + ``series`` (line, area, bar, daily-profile), ``items``
+    (donut), ``labels`` + ``series`` (grouped-bar, hbar), ``points`` (scatter), ``series`` with ranked ``values``
+    (duration). 400 names an unknown component, attribute or option; 404 a run without the needed output.
+    """
+    from ..studies.results import pivot
+
+    bundle = _bundle(name)
+    spec = pivot.PivotSpec(
+        sheet=body.sheet, values=body.valueAttributes or [v for v in [body.valueAttribute] if v], group_by=body.groupBy,
+        filters=[f.model_dump() for f in body.filters], aggregate=body.aggregate, chart_type=body.chartType,
+        timeframe=body.timeframe, scatter_y=body.scatterYAttribute, start=body.startIndex, end=body.endIndex,
+    )
+    try:
+        table = pivot.of_run(spec, bundle, body.period)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"run": name, "sheet": body.sheet, "chartType": body.chartType, "period": body.period, **table}

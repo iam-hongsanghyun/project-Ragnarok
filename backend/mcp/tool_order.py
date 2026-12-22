@@ -189,6 +189,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "set_carrier_growth_limit",
     "compare_run_statistics",
     "get_metric_options",
+    "get_run_pivot",
     "get_period_results",
     "get_run_analysis",
     "get_run_totals",
