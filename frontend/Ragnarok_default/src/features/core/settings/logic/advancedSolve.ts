@@ -89,6 +89,8 @@ export interface AdvancedSolveOptions {
   computeInfeasibilities?: boolean;
   /** The LOLE / EENS readout every run makes; undefined = on. */
   adequacyReadout?: boolean;
+  /** Flexible demand uses none of its flexibility: the system to compare with. */
+  flexDemandFixed?: boolean;
   piecewiseOptions?: PiecewiseOption[];
   /** CVaR in stochastic mode; undefined = risk-neutral. */
   riskPreference?: RiskPreferenceOptions;
@@ -137,6 +139,7 @@ export function advancedSolveToOptions(adv?: AdvancedSolveOptions): Record<strin
   if (adv.cycleBasisMethod && adv.cycleBasisMethod !== 'bfs-refined') out.cycleBasisMethod = adv.cycleBasisMethod;
   if (adv.computeInfeasibilities) out.computeInfeasibilities = true;
   if (adv.adequacyReadout === false) out.adequacyReadout = false;
+  if (adv.flexDemandFixed) out.flexDemandFixed = true;
   const pw = (adv.piecewiseOptions ?? [])
     .filter((p) => p.component && p.attribute)
     .map((p) => ({

@@ -126,6 +126,7 @@
   "GET /api/pypsa-earth/build/{job_id}",
   "GET /api/pypsa-earth/build/{job_id}/result",
   "POST /api/procurement/optimize",
+  "POST /api/procurement/flexibility",
   "GET /api/piecewise/catalog",
   "POST /api/piecewise/check",
   "POST /api/piecewise/options/check",
@@ -579,6 +580,7 @@
   "upload_plugin_file",
   "upload_siting_dataset",
   "validate_model",
-  "validate_siting_dataset"
+  "validate_siting_dataset",
+  "value_flexible_demand"
  ]
 }

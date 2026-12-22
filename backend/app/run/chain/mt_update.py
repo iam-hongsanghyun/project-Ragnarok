@@ -30,6 +30,9 @@ Algorithm:
     :math:`E`: stored energy (MWh), :math:`o`: share of a row that is out (per unit), :math:`\hat o`: the share the plan in force assumed,
     :math:`\bar P`: capacity (MW), :math:`D`: load (MW), :math:`A_k`: use of a limit or level of a storage, :math:`\hat A_k`: its plan.
 
+A module that keeps limits of its own (flexible demand, fuel contracts) hands over what they have used under ``paths.STATE_HAND_OVER`` and reads it
+in the new MT with ``paths.handed_over``; the names and the content are the module's.
+
 A limit whose rest fits into one window gets no new plan, nor does a new MT without a solution: the old plan then stays, and the run says so.
 """
 from __future__ import annotations
@@ -101,7 +104,7 @@ class _Updates:
         used = {
             b.name: period_budgets.used_so_far(n, b, start)
             for b in (self.ctx.state.get(period_budgets.STATE_BUDGETS) or {}).values() if (paths.LIMIT, b.name) in plans
-        }
+        } | {name: use(start) for name, use in (self.ctx.state.get(paths.STATE_USE) or {}).items() if (paths.LIMIT, name) in plans}
         reason = self._reason(i, start, solve_end, plans, used)
         if reason is None:
             return
@@ -134,6 +137,8 @@ class _Updates:
             return None
         now = n.snapshots[start]
         for (kind, name), plan in plans.items():
+            if now >= pd.Timestamp(int(plan.times[-1])):
+                continue  # its period is over
             seen, largest = used[name] if kind == paths.LIMIT else _level(n, name), float(np.abs(plan.values).max())
             away = 100.0 * abs(seen - plan.value(now)) / largest if largest else 0.0
             if away > s.mt_update_pct:
@@ -162,6 +167,7 @@ class _Updates:
                 for c, frame, column in (("storage_units", n.storage_units, "state_of_charge_initial"), ("stores", n.stores, "e_initial"))
             },
             "runHours": float(n.snapshot_weightings["generators"].sum()),
+            "modules": {name: made(start) for name, made in (ctx.state.get(paths.STATE_HAND_OVER) or {}).items()},
         }
         model, options = dict(ctx.model or {}), {k: v for k, v in ctx.options.items() if k != "chainRun"}
         assumed = self.assumed

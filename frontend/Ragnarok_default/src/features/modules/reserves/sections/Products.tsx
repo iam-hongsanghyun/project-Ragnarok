@@ -85,14 +85,40 @@ function ProductFields({ product, at, onChange, onRemove }: { product: ReservePr
       </div>
       <Tick label="Only a generating unit holds it (spinning)" checked={Boolean(product.spinning)} onChange={(spinning) => onChange({ spinning })} />
       <Tick label="Storage units hold it too" checked={Boolean(product.includeStorageUnits)} onChange={(includeStorageUnits) => onChange({ includeStorageUnits })} />
-      {product.includeStorageUnits && (
-        <OptionalNumber label={of('Duration (h)')} value={product.reserveDurationHours} placeholder="1" hint="How long a storage unit must be able to give it."
+      <FlexDemandHolds label={of('Flexible demand resources')} value={product} onChange={onChange} />
+      {(product.includeStorageUnits || product.includeFlexDemand) && (
+        <OptionalNumber label={of('Duration (h)')} value={product.reserveDurationHours} placeholder="1" hint="How long storage and flexible demand must be able to give it."
           onChange={(reserveDurationHours) => onChange({ reserveDurationHours })} />
       )}
       <OptionalNumber label={of('Shortfall price (per MW and hour)')} value={product.shortfallPrice} placeholder="must hold"
         hint="Blank: it must be held in every snapshot." onChange={(shortfallPrice) => onChange({ shortfallPrice })} />
       <OptionalNumber label={of('Reserve cost (per MW and hour)')} value={product.reserveCost} onChange={(reserveCost) => onChange({ reserveCost })} />
     </fieldset>
+  );
+}
+
+/** Flexible demand as a holder of a product: all of it, or the resources that are named. */
+export function FlexDemandHolds({ label, value, onChange }: {
+  label: string;
+  value: Pick<ReserveConfig, 'includeFlexDemand' | 'flexDemandNames'>;
+  onChange: (patch: Pick<ReserveConfig, 'includeFlexDemand' | 'flexDemandNames'>) => void;
+}) {
+  return (
+    <>
+      <Tick label="Flexible demand holds it too" checked={Boolean(value.includeFlexDemand)} onChange={(includeFlexDemand) => onChange({ includeFlexDemand })} />
+      {value.includeFlexDemand && (
+        <div className="sg-setting-row">
+          <label className="sg-setting-label">
+            {label}
+            <input type="text" className="sg-text-input" placeholder="all" value={value.flexDemandNames ?? ''} onChange={(e) => onChange({ flexDemandNames: e.target.value })} />
+          </label>
+          <p className="sg-setting-hint">
+            Names separated by commas, blank for all. Each holds only what it can give and still finish its work: later hours have to make up for it, and a reduction keeps its energy and
+            its limits on calls.
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 

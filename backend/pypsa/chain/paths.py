@@ -445,6 +445,18 @@ def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap
 #: ``RunContext.state`` keys: the plans a rolling run follows, ``(kind, name) -> Path``, and what is called before each window but the first.
 STATE_PLANS = "chain_plans"
 STATE_BEFORE_WINDOW = "before_window"
+#: ``RunContext.state`` key: what a module's limits have used so far. Name -> function ``(first snapshot that is not counted) -> plain data``.
+#: A new MT over the rest of the run gets it back from :func:`handed_over`, under the same name.
+STATE_HAND_OVER = "chain_hand_over"
+#: ``RunContext.state`` key of a module that follows plans of its own limits: name of the limit -> function ``(row) -> use before it``.
+STATE_USE = "chain_use_so_far"
+
+
+def handed_over(options: dict[str, Any] | None, name: str) -> Any | None:
+    """What the rolling run left for the module ``name``; ``None`` in a run that starts from nothing."""
+    stage = (options or {}).get("chainStage")
+    state = stage.get("state") if isinstance(stage, dict) else None
+    return ((state or {}).get("modules") or {}).get(name)
 
 #: Result key: how far a rolling run left each of its plans (a list of :func:`deviation`).
 FOLLOW_KEY = "chainFollow"

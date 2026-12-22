@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 
+from .products import STATE_PROVIDERS
 from .reserves import (
     SolvedReserve,
     apply_reserve_constraints,
@@ -51,7 +52,8 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
 
     def contribute(n: Any, snapshots: Any) -> None:
         try:
-            apply_reserve_constraints(n, reserve_cfg, snapshots, ctx.notes, model=ctx.model, solved=solved)
+            apply_reserve_constraints(n, reserve_cfg, snapshots, ctx.notes, model=ctx.model, solved=solved,
+                                      providers_of_others=ctx.state.get(STATE_PROVIDERS))
         except HTTPException:
             raise
         except Exception as exc:  # any cause: a run is never solved without the reserve it was asked to hold

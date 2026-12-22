@@ -97,6 +97,16 @@ one go, is made of components alone.
 `flex_calls.py` adds the on/off variables for calls, for the resources that state such a limit and no others. A run with them takes longer and has no shadow prices, like a run with unit
 commitment, and its notes say so. PyPSA's own unit commitment is not used, because it has no longest run, no number of starts and no levels.
 
+### Operating reserve
+
+A reserve product with `includeFlexDemand` may be held by `shift`, `reduce` and `serve` resources, all or those in `flexDemandNames` (Settings, Operating reserve, for the first product and under
+*More products*; MCP `set_run_settings`). Up is less draw, down is more. A resource holds only what it can give for `reserveDurationHours` and still do its work: a `shift` or `serve` has to catch
+up before its closing or deadline, a `reduce` keeps its energy and its limits on calls. With sites the reserve is held at the sites, in MW at the grid. Loads that move by the old settings
+(section 5) hold none; add a resource for them. A hold in a run with calls needs one more on/off variable per snapshot.
+
+Results: the block `reserve` lists the resource or site under *Flexible demand*, with its mean MW and revenue. By the hour: series `links-r_flex` (`shift`, `serve`, sites) and
+`generators-r_flex` (`reduce`), in MW, with `r2_flex` and so on for further products. Equations: [ALGORITHM.md](ALGORITHM.md#reserve-from-flexible-demand).
+
 ### Runs that are cut into pieces
 
 | Run | What happens |
@@ -105,6 +115,7 @@ commitment, and its notes say so. PyPSA's own unit commitment is not used, becau
 | MT of a chain | One solve, as before. It makes a level plan of `serve` work, which ST follows like any storage plan. That gives long work its best time. `reduce` totals and `shift` get no plan |
 | Calls in rolling windows and ST | Exact. A window reads the calls before it from the results: whether one lasts, since when, and when the last one ended. It begins a call only if the call can reach its shortest length, also after the window, and leaves the energy for that. Of `max_calls` and `energy_mwh` it may use a part in proportion to the hours so far, rounded up to whole calls |
 | Calls in LT and MT of a chain, and with Force LP | Relaxed, with a note and `callsRelaxed` in the result. These runs are linear on purpose: LT for its size, MT for the prices of its plan, and their long blocks could not show a call of an hour. Only the longest time that calls can last in all is kept, with the upper limit and the energy. The use is an upper estimate, so LT may count on more reduction than ST can deliver |
+| Plans made again during ST (`mtUpdate` of the chain) | The new MT gets what is left of each resource: its energy, its calls, the hours a running call may still last, and the level and base of a `shift` buffer |
 | Rolling without a chain | A window does not see later prices. Work with a far deadline waits until it has to run, or runs where the window happens to be cheap. State `per`, or use a chain |
 | A run over a part of the snapshots | A total without `per` counts for the run, whatever its length. With `per` it is scaled. `start` or `end` outside the run stops the run if one energy amount belongs to the whole window |
 | Investment periods, sampled days | `per` is needed for `serve` and `reduce` with an energy. `shift` closes in every investment period |
@@ -151,12 +162,26 @@ model is still passed over, but the notes of the run now say so.
 | F2 time shifting (done) | `shift` with `energy_mwh`, `start`, `end`, `ramp_mw_per_h`; `serve` with its deadline | `per`; window and cost for `shift`; rolling runs, chains and investment periods |
 | F3 spatial shifting (done) | every kind, with its limits for the cluster | kind `site` and `factor` |
 | F4 reduction limits (done) | `reduce`, its limits, energy, cost and `per` | `max_calls`, `min_call_h`, `max_call_h`, `rest_h`, `levels` |
-| F5 reserves | the distance of the power from `p_min_mw` and `p_max_mw`, and `ramp_mw_per_h` | a column that lets a resource offer reserve |
-| F6 value and purchasing | `cost`, and the result block `flexDemand` | runs with and without the resources; no field |
+| F5 reserves (done) | the distance of the power from its limits, its level and what is left of its energy and calls, `ramp_mw_per_h` | no column: a reserve product says who holds it (`includeFlexDemand`, `flexDemandNames`) |
+| F6 value and purchasing (done) | every limit, and `cost` | no field; the run option `flexDemandFixed` and a study (section 7) |
 
 Each of these columns is added with its step and not before.
 
-## 7. EV fleets
+## 7. What it is worth
+
+| For | How | Where |
+|---|---|---|
+| the buyer | the power bill of the resources without and with their flexibility, at one price for all places and at the price of each bus; at spot, with a PPA, and with a price for energy that is not matched in its hour | Settings, Procurement strategy, *Value of flexible demand*; MCP `value_flexible_demand`; `POST /api/procurement/flexibility` |
+| the system | the difference in total cost between two runs, one of them with *Flexible demand stands still* (`flexDemandFixed`) | Settings, Solver, Advanced; MCP `set_run_settings`; then as above, with the second run to compare with |
+
+Without flexibility means: loads are served as they come, `serve` work is done as soon as its limits allow, nothing is reduced that does not have to be, and a demand with sites draws at its own bus, or at
+its first site if the own bus is not one of them. Both schedules keep the same limits, so a resource that has no choice is worth 0. The fixed run holds the schedule as loads (`flexfixed_<name>` for work and
+further sites), keeps the loads of the old settings where they were, and has no `flexDemand` block.
+
+Take the prices from the fixed run: in a run that already used the flexibility they are flatter. A run with on/off decisions stores no prices and is refused, as are runs with investment periods or
+scenarios. The settings of the screen are saved in the project. Equations: [ALGORITHM.md](ALGORITHM.md#value-of-flexible-demand).
+
+## 8. EV fleets
 
 A fleet that sells to the grid (V2G) stays on its storage unit in the EV module: the format has no discharge to the grid, and a fleet stays at one bus there. A fleet that only charges can
 be stated in the format, and then it can charge in several places. Nothing is converted by itself; the EV module and its results are as before.

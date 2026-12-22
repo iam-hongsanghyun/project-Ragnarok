@@ -19,7 +19,7 @@ needs_frontend = pytest.mark.skipif(not SRC.is_dir(), reason="frontend sources n
 
 VALUES = {
     "solverName": "highs", "crossover": "off", "fixedLimitsAsBounds": True, "transmissionLosses": True, "linearizedUnitCommitment": True, "committableBigM": 5000,
-    "cycleBasisMethod": "paton", "computeInfeasibilities": True, "twoStage": True, "adequacyReadout": False,
+    "cycleBasisMethod": "paton", "computeInfeasibilities": True, "twoStage": True, "adequacyReadout": False, "flexDemandFixed": True,
     "riskPreference": {"alpha": 0.9, "omega": 0.25},
     "iterativeExpansion": {"maxIterations": 4, "links": [{"link": "dc", "unitSize": 500, "threshold": 0.3}]},
     "cofiringConfig": {"maxShare": 0.3},

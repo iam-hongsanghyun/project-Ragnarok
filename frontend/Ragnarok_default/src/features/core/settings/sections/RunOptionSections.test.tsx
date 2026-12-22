@@ -169,6 +169,11 @@ describe('MarketSimulationSection offers of single generators', () => {
   });
 });
 
+it('sends flexDemandFixed only when it is on', () => {
+  expect(advancedSolveToOptions({ flexDemandFixed: false })).toEqual({});
+  expect(advancedSolveToOptions({ flexDemandFixed: true })).toEqual({ flexDemandFixed: true });
+});
+
 it('sends adequacyReadout only when it is off', () => {
   expect(advancedSolveToOptions({})).toEqual({});
   expect(advancedSolveToOptions({ adequacyReadout: false })).toEqual({ adequacyReadout: false });

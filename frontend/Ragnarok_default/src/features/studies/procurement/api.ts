@@ -57,11 +57,11 @@ export interface ProcurementResult {
   error?: string;
 }
 
-export async function optimizeProcurement(req: ProcurementRequest): Promise<ProcurementResult> {
-  const resp = await fetch(`${API_BASE}/api/procurement/optimize`, {
+async function post<T>(path: string, body: unknown, what: string): Promise<T> {
+  const resp = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(req),
+    body: JSON.stringify(body),
   });
   if (!resp.ok) {
     let detail = resp.statusText;
@@ -70,7 +70,73 @@ export async function optimizeProcurement(req: ProcurementRequest): Promise<Proc
     } catch {
       /* non-JSON body */
     }
-    throw new Error(`Procurement optimize failed (${resp.status}): ${detail}`);
+    throw new Error(`${what} failed (${resp.status}): ${detail}`);
   }
   return resp.json();
+}
+
+export function optimizeProcurement(req: ProcurementRequest): Promise<ProcurementResult> {
+  return post('/api/procurement/optimize', req, 'Procurement optimize');
+}
+
+// ── the value of flexible demand ────────────────────────────────────────────
+
+export interface FlexibilityRequest {
+  run: string;
+  /** The same run with the other choice of `flexDemandFixed`; blank: no value to the system. */
+  compareRun?: string;
+  /** Empty: the loads and work that have flexible demand resources. */
+  loads: string[];
+  contract: { strike: number; mw: number; generator: string; excessShare: number; unmatchedPrice: number | null };
+}
+
+/** A bill, in the currency of the run. */
+export interface FlexibilityBill {
+  energyMWh: number;
+  energyCost: number;
+  contractCost: number;
+  unmatchedCost: number;
+  flexibilityCost: number;
+  totalCost: number;
+  averageCost: number | null;
+  peakMW: number;
+  notServedMWh: number;
+  movedMWh: number;
+  /** Shares of the demand, 0 to 1; only with a contract. */
+  matchedByHour?: number;
+  matchedOverRun?: number;
+}
+
+export interface FlexibilityCase {
+  price: 'single' | 'lmp';
+  form: 'spot' | 'ppa' | 'matched';
+  without: FlexibilityBill;
+  with: FlexibilityBill;
+  value: number;
+  valuePct: number | null;
+  /** What the schedule made for the single price saves at the prices of the buses. */
+  valueAtLmp?: number;
+}
+
+export interface FlexibilityResult {
+  run: string;
+  currency: string;
+  buys: string[];
+  hours: number;
+  cases: FlexibilityCase[];
+  system: { without: { totalCost: number; averagePrice: number | null }; with: { totalCost: number; averagePrice: number | null }; value: number } | null;
+  /** By snapshot: `singlePrice`, `contractMW`, `without` and one column `<price>:<form>` for each case (MW). */
+  series: Array<{ snapshot: string } & Record<string, number | string>>;
+  notes: string[];
+}
+
+export function flexibilityValue(req: FlexibilityRequest): Promise<FlexibilityResult> {
+  return post('/api/procurement/flexibility', req, 'Value of flexible demand');
+}
+
+/** Names of the stored runs, newest first as the server lists them. */
+export async function storedRunNames(): Promise<string[]> {
+  const resp = await fetch(`${API_BASE}/api/runs`);
+  if (!resp.ok) throw new Error(`The stored runs could not be listed (${resp.status}).`);
+  return ((await resp.json()).runs ?? []).map((r: { name: string }) => r.name);
 }

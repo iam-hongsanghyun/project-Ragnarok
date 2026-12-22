@@ -50,6 +50,10 @@ class Calls:
     #: Largest change between two snapshots of one call (MW).
     ramp: float | None = None
     relaxed: bool = False
+    #: A run that goes on from another one: calls begun in its first period, hours the call that lasts may go on, hours in calls that are left there.
+    begun: int = 0
+    going_on: float | None = None
+    hours_left: float | None = None
 
     def __post_init__(self) -> None:
         self.can = (self.high >= self.low - _EPS) & (self.high > 0) & (self.low > 0)
@@ -80,16 +84,20 @@ class Calls:
         $$ \tau_k = \min\left( H_k,\; (N + [k > 0])\,D,\; D\,\frac{H_k + R}{D + R} \right) $$
 
         ASCII: tau = min(H, (N + (k > 0))*D, D*(H + R)/(D + R)); H hours that can hold a call, N most calls, D longest call, R rest.
-        A call that runs over from the period before is the 1 in the second term.
+        A call that runs over from the period before is the 1 in the second term. In a run that goes on from another one, the first period has
+        the calls that are left and the hours the running call may still last.
         """
         in_period = (group == k) & self.can
         room = float(self.hours[in_period].sum())
-        if self.longest is None:
-            return room
-        spells = 1 + np.count_nonzero(np.diff(self.stretch[group == k])) if in_period.any() else 1
-        span = float(self.hours[group == k].sum())
-        out = min(room, self.longest * (span + spells * self.rest) / (self.longest + self.rest))
-        return out if self.most is None else min(out, (self.most + (k > 0)) * self.longest)
+        out, most = room, None if self.most is None else self.most - (self.begun if k == 0 else 0)
+        over = (self.going_on or 0.0) if k == 0 else (self.longest or 0.0)
+        if self.longest is not None:
+            spells = 1 + np.count_nonzero(np.diff(self.stretch[group == k])) if in_period.any() else 1
+            span = float(self.hours[group == k].sum())
+            out = min(room, self.longest * (span + spells * self.rest) / (self.longest + self.rest))
+        if most is not None and (self.longest is not None or (k == 0 and most <= 0)):
+            out = min(out, max(most, 0) * (self.longest or 0.0) + over)
+        return out if self.hours_left is None or k > 0 else min(out, self.hours_left)
 
 
 @dataclass
@@ -102,7 +110,7 @@ class _Past:
     rested: float = -math.inf
 
 
-def _past(c: Calls, done: np.ndarray, first: int) -> _Past:
+def past(c: Calls, done: np.ndarray, first: int) -> _Past:
     if first == 0 or c.stretch[first - 1] != c.stretch[first]:
         return _Past()
     on = c.is_on(done)
@@ -121,10 +129,10 @@ def _past(c: Calls, done: np.ndarray, first: int) -> _Past:
 def must_finish(c: Calls, done: np.ndarray, first: int) -> np.ndarray:
     """Least power (MW, by snapshot of the run) that a call which lasts at ``first`` still has to reduce."""
     out = np.zeros(len(done))
-    past = _past(c, done, first)
-    if past.on:
-        power = past.power
-        for t in range(first, past.since + c.lasts[past.since]):
+    seen = past(c, done, first)
+    if seen.on:
+        power = seen.power
+        for t in range(first, seen.since + c.lasts[seen.since]):
             power = max(c.low[t], power - c.ramp if c.ramp is not None else 0.0)
             if c.levels is not None:
                 power = min((x for x in c.levels[:, t] if x >= power - 1e-6), default=power)
@@ -149,9 +157,9 @@ def contribute(n: Any, name: str, generator: str, c: Calls, group: np.ndarray, t
     m, tag = n.model, f"{prefix}-call-{name}"
     first, last = int(at[0]), int(at[-1])
     done = n.generators_t.p[generator].to_numpy(float) if generator in n.generators_t.p.columns else np.zeros(len(c.can))
-    past = _past(c, done, first)
+    seen = past(c, done, first)
     ends = np.arange(len(c.can)) + c.lasts - 1
-    stop = max(last, int(ends[first:last + 1].max()), past.since + int(c.lasts[past.since]) - 1 if past.on else 0)
+    stop = max(last, int(ends[first:last + 1].max()), seen.since + int(c.lasts[seen.since]) - 1 if seen.on else 0)
     pos = np.arange(first, stop + 1)
     size, inside = len(pos), pos <= last
     axis = pd.RangeIndex(size, name=_T)
@@ -170,9 +178,9 @@ def contribute(n: Any, name: str, generator: str, c: Calls, group: np.ndarray, t
         return LinearExpression(data, m)
 
     # u: a call lasts. A call that began before the window has to reach its shortest length.
-    forced = past.on & (pos < past.since + (c.lasts[past.since] if past.on else 0))
-    may_start = inside & (c.lasts[pos] > 0) & (c.begin[pos] >= past.rested - _EPS)
-    if past.on:
+    forced = seen.on & (pos < seen.since + (c.lasts[seen.since] if seen.on else 0))
+    may_start = inside & (c.lasts[pos] > 0) & (c.begin[pos] >= seen.rested - _EPS)
+    if seen.on:
         may_start[0] = False
     if c.levels is None:
         on = m.add_variables(binary=True, coords=[axis], name=f"{tag}-on")
@@ -183,7 +191,7 @@ def contribute(n: Any, name: str, generator: str, c: Calls, group: np.ndarray, t
     start = m.add_variables(lower=0, upper=arr(may_start.astype(float)), name=f"{tag}-start")
     follows = np.append(False, c.stretch[pos[1:]] == c.stretch[pos[:-1]])
     known = np.zeros(size)
-    known[0] = float(past.on)
+    known[0] = float(seen.on)
     before = gather(on, [np.array([i - 1]) if follows[i] else np.array([], dtype=int) for i in range(size)])
     m.add_constraints(1.0 * on - before - start <= arr(known), name=f"{tag}-begins")
     m.add_constraints(start - on <= 0, name=f"{tag}-begins_on")
@@ -208,7 +216,7 @@ def contribute(n: Any, name: str, generator: str, c: Calls, group: np.ndarray, t
         m.add_constraints((level * mw).sum("flex_level") - power == 0, name=f"{tag}-level_power")
     if c.ramp is not None:
         previous = gather(power, [np.array([i - 1]) if follows[i] else np.array([], dtype=int) for i in range(size)])
-        earlier = known * past.power
+        earlier = known * seen.power
         m.add_constraints(1.0 * power - previous - top * start <= arr(c.ramp + earlier), name=f"{tag}-up")
         m.add_constraints(previous - power + top * on <= arr(c.ramp + top - earlier), name=f"{tag}-down")
 
@@ -237,7 +245,7 @@ def contribute(n: Any, name: str, generator: str, c: Calls, group: np.ndarray, t
         m.add_constraints(gather(start, rows) + on <= 1, name=f"{tag}-rest")
 
     # number of calls, and the energy that is left for calls which run on after the window
-    begun = was & ~np.concatenate([[False], was[:-1] & (c.stretch[1:] == c.stretch[:-1])])
+    begun = starts(was, c.stretch)
     if c.most is not None:
         for k in np.unique(group[at]):
             if k < 0:
@@ -263,9 +271,14 @@ def _covering(lasts: np.ndarray) -> list[np.ndarray]:
     return [np.array(x, dtype=int) for x in out]
 
 
+def starts(on: np.ndarray, stretch: np.ndarray) -> np.ndarray:
+    """True where a call begins."""
+    return on & ~np.concatenate([[False], on[:-1] & (stretch[1:] == stretch[:-1])])
+
+
 def count(on: np.ndarray, stretch: np.ndarray, hours: np.ndarray) -> tuple[np.ndarray, float]:
     """``(starts: True where a call begins, longest call in hours)`` of a result."""
-    begins = on & ~np.concatenate([[False], on[:-1] & (stretch[1:] == stretch[:-1])])
+    begins = starts(on, stretch)
     number = np.cumsum(begins)
     longest = max((float(hours[on & (number == i)].sum()) for i in range(1, int(number[-1]) + 1)), default=0.0) if len(on) else 0.0
     return begins, longest

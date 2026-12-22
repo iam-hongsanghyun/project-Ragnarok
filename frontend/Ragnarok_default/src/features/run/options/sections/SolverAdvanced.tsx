@@ -43,7 +43,7 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
   const set = (patch: Partial<AdvancedSolveOptions>) => onChange({ ...adv, ...patch });
   const pw = adv.piecewiseOptions ?? [];
   const setPw = (next: PiecewiseOption[]) => set({ piecewiseOptions: next });
-  const toggle = (label: string, key: 'transmissionLosses' | 'linearizedUnitCommitment' | 'computeInfeasibilities' | 'adequacyReadout', hint: string, startsOn = false) => (
+  const toggle = (label: string, key: 'transmissionLosses' | 'linearizedUnitCommitment' | 'computeInfeasibilities' | 'adequacyReadout' | 'flexDemandFixed', hint: string, startsOn = false) => (
     <div className="sg-setting-row">
       <label className="sg-setting-label">{label}</label>
       <div className="sg-btn-row">
@@ -81,6 +81,7 @@ export function SolverAdvanced({ value, onChange }: SolverAdvancedProps) {
       {toggle('Transmission losses', 'transmissionLosses', 'Secant-based line/link losses (adds constraints per branch).')}
       {toggle('Linearised unit commitment', 'linearizedUnitCommitment', 'Relax committable binaries to an LP.')}
       {toggle('Adequacy readout', 'adequacyReadout', 'Every run also reports LOLE and EENS from its renewable profiles. Off = leave that out. The outage studies are separate.', true)}
+      {toggle('Flexible demand stands still', 'flexDemandFixed', 'Loads and work use no flexibility. Run once with it and once without: the difference in cost is the value of the flexibility.')}
       {toggle('Compute infeasibilities (IIS)', 'computeInfeasibilities', 'On an infeasible solve append the solver IIS (Gurobi / Xpress only).')}
       <div className="sg-setting-row">
         <label className="sg-setting-label">Committable big-M (MW)</label>

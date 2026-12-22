@@ -30,6 +30,7 @@ Result: 259 tools before the audit, 278 now. Every existing tool and parameter n
 | Pivot table | Rows, columns and values of a stored run | New `get_run_pivot` (`POST /api/runs/{name}/pivot`) |
 | Chart card: part of a run | Window and time step | `get_metric_options(start, timeframe)` |
 | Procurement | Prices and load shape from a stored run, load growth | `optimize_procurement(run_name, load_shape_from_run, growth_pct)` |
+| Value of flexible demand | Buyer's bill without and with flexibility by price and form of purchase, value to the system | `value_flexible_demand`, `set_run_settings(flexDemandFixed)` |
 | Plug-in analysis | Only the working model | `run_plugin_analysis(run_name)` |
 | Browser plug-ins | They lived in one browser only | Saved in the project; new `list_frontend_plugins`, `install_frontend_plugin`, `uninstall_frontend_plugin` (`/api/session/frontend-plugins`). The person allows new code once in the browser before it runs |
 
