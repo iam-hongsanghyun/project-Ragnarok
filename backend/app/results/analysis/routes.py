@@ -1,45 +1,21 @@
-"""What a stored run says: its analytics, and the results computed from it on the server (WA7).
-
-* ``GET /api/runs/{name}/analytics``, ``GET /api/runs/{name}/derived/{metric}`` and ``POST /api/statistics/query``
-* ``GET /api/results/compare``       cross-run comparison matrix data
-* ``GET /api/runs/{name}/kpis``      the KPI strip (nine headline metrics)
-* ``GET /api/runs/{name}/assets``    per-asset details (list, or full series for named assets)
-* ``GET /api/runs/{name}/metrics``   chart metrics of a per-asset focus (the chart card's options)
-* ``GET /api/runs/{name}/period/{period}``  the result payload of ONE investment period of a pathway run
-* ``GET /api/runs/{name}/derived``   weighted per-asset totals and the snapshot weights, from ``n.statistics``
-
-``kpis``, ``companies``, ``assets`` and ``metrics`` all take ``period`` (a pathway
-run's investment period); omitted = the whole horizon. KPIs and companies read the
-period payload, assets and metrics slice the stored series to the period.
-
-The maths lives in :mod:`backend.app.results.assets.details` (a port of the TS the
-cards still use); these routes only load the stored run (:mod:`.stored_run`) and call it.
-The companies are in ``studies/company``, the annual budgets in ``modules/annual_budgets``.
-
-One router per place in the list of routes in ``main.py``.
-"""
+"""``GET /api/runs/{name}/analysis/{topic}``: one analysis of a stored run, by topic."""
 from __future__ import annotations
 
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ..run.store import run_store
-from .assets import details as rd
-from .stored_run import stored_run
+from ...run.store import run_store
+from ..assets import details as rd
+from ..stored_run import stored_run
+from . import analysis as card_analysis
 
-
-comparison_router = APIRouter(tags=["results-derived"])
-asset_router = APIRouter(tags=["results-derived"])
-
-
-def _csv(raw: str | None) -> list[str]:
-    return [p.strip() for p in (raw or "").split(",") if p.strip()]
+router = APIRouter(tags=["results-derived"])
 
 
 def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], list[dict[str, Any]], str]:
     """``(columns, rows, index_col)`` of one stored output sheet, one period when given."""
-    from ..core.session import timeseries
+    from ...core.session import timeseries
 
     found = run_store.run_series_sheets(name, lambda s: s == sheet)  # that sheet alone, not the whole run
     if found is None:
@@ -51,7 +27,7 @@ def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], 
 
 def _system_load_values(name: str, period: int | None) -> list[float]:
     """Per-snapshot system load (sum over the ``loads-p`` columns) of a stored run, one period when given."""
-    from ...pypsa.results.derived_series import METRIC_SHEET, derive_series
+    from ....pypsa.results.derived_series import METRIC_SHEET, derive_series
 
     columns, rows, index_col = _series_rows(name, METRIC_SHEET["load"], period)
     if not rows:
@@ -59,7 +35,7 @@ def _system_load_values(name: str, period: int | None) -> list[float]:
     return list(derive_series(columns, rows, index_col, metric="load", carriers={})["series"][0]["values"])
 
 
-@asset_router.get("/api/runs/{name}/analysis/{topic}")
+@router.get("/api/runs/{name}/analysis/{topic}")
 def get_run_analysis(
     name: str,
     topic: str,
@@ -86,8 +62,8 @@ def get_run_analysis(
 
     ``period`` selects one investment period of a pathway run for every topic.
     """
-    if topic not in rd.ANALYSIS_TOPICS:
-        raise HTTPException(status_code=400, detail=f"Unknown topic {topic!r}. Options: {list(rd.ANALYSIS_TOPICS)}.")
+    if topic not in card_analysis.ANALYSIS_TOPICS:
+        raise HTTPException(status_code=400, detail=f"Unknown topic {topic!r}. Options: {list(card_analysis.ANALYSIS_TOPICS)}.")
     if topic == "duration-curve":
         if source not in ("price", "load"):
             raise HTTPException(status_code=400, detail="source must be 'price' or 'load'.")
@@ -96,14 +72,14 @@ def get_run_analysis(
             # The same series the system price chart plots (the load-weighted system price), so the
             # curve and the chart agree; a pathway period reads that period's payload.
             result = stored_run._period_result(name, period, currency) if period is not None else stored
-            values = [rd._num(p.get("value")) for p in result.get("systemPriceSeries") or []]
+            values = [card_analysis._num(p.get("value")) for p in result.get("systemPriceSeries") or []]
         else:
             values = _system_load_values(name, period)
-        values = rd.duration_curve(values, drop_non_positive=source == "load")
+        values = card_analysis.duration_curve(values, drop_non_positive=source == "load")
         return {"run": name, "topic": topic, "period": period, "source": source, "values": values, "total": len(values)}
     analytics = stored_run._analytics(name)
     if topic == "setpoint-duals":
-        found = run_store.run_series_sheets(name, lambda s: bool(rd._DUAL_SHEET.match(s)))  # the dual sheets alone
+        found = run_store.run_series_sheets(name, lambda s: bool(card_analysis._DUAL_SHEET.match(s)))  # the dual sheets alone
         if found is None:
             raise HTTPException(status_code=404, detail="Stored run not found.")
         series = rd.filter_series_by_period(found, period)
@@ -112,7 +88,7 @@ def get_run_analysis(
         weights = ((analytics.get("result") or {}).get("runMeta") or {}).get("snapshotWeights") if period is None else None
         if weights is None:
             weights = (stored_run.run_stats(name, period) or {}).get("weights") or []
-        body = rd.setpoint_duals(series, weights)
+        body = card_analysis.setpoint_duals(series, weights)
         return {"run": name, "topic": topic, "period": period, **body}
     result = stored_run._period_result(name, period, currency) if period is not None else (analytics.get("result") or {})
     if topic == "load-analysis":
@@ -124,27 +100,27 @@ def get_run_analysis(
             bundle.get("model") or {}, stored.get("outputs"), currency, stats, meta.get("sampling"),
             kinds=["buses"], period=period,
         )["buses"]
-        body = rd.load_analysis(
+        body = card_analysis.load_analysis(
             details,
             {b: v["loadMwh"] for b, v in ((stats or {}).get("buses") or {}).items()},
             (stats or {}).get("modeledHours"),
         )
     elif topic == "carrier-performance":
-        body = rd.carrier_performance(
+        body = card_analysis.carrier_performance(
             result, analytics.get("modelStatic"), ((analytics.get("result") or {}).get("outputs") or {}).get("static"), period,
         )
     elif topic == "transition-risk":
         statement = result.get("companyStatement")
         if not statement:
             raise HTTPException(status_code=404, detail="This run has no company P&L (needs owner tags and an LP run).")
-        body = rd.transition_risk(
+        body = card_analysis.transition_risk(
             statement, base_year=base_year, years=years, base_price=base_price, escalation_pct=escalation_pct,
             stranded_threshold=stranded_threshold, demand_growth_pct=demand_growth_pct, fuel_growth_pct=fuel_growth_pct,
         )
     else:
         peak = None
         if result.get("meritOrder"):
-            loads = rd.duration_curve(_system_load_values(name, period), drop_non_positive=True)
+            loads = card_analysis.duration_curve(_system_load_values(name, period), drop_non_positive=True)
             peak = loads[0] if loads else None
-        body = rd.result_totals(result, peak)
+        body = card_analysis.result_totals(result, peak)
     return {"run": name, "topic": topic, "period": period, **body}
