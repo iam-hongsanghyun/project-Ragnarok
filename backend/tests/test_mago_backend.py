@@ -153,14 +153,14 @@ def test_choosing_mago_in_the_run_settings_writes_the_market_and_runs_use_it(ses
 
 
 def test_a_queued_run_carries_the_market_it_writes_into_the_project(session: str, monkeypatch) -> None:
-    from backend.app import main
+    from backend.app.run.queue import queue as run_queue
 
     sent: list[Any] = []
 
     class Item:
         id, status = "x", "queued"
 
-    monkeypatch.setattr(main, "_enqueue_payload", lambda payload: (sent.append(payload), (Item(), 1))[1])
+    monkeypatch.setattr(run_queue, "_enqueue_payload", lambda payload: (sent.append(payload), (Item(), 1))[1])
     body = {"sessionId": session, "scenario": SCENARIO, "options": OPTIONS}
     reply = TestClient(app).post("/api/queue", json=body)
     assert reply.status_code == 200, reply.text

@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from backend.app import main
+from backend.app.run.queue import submit
 from backend.app.core.session import model_store, session_store
 from backend.app.core.session.payloads import ExportProjectPayload, RunPayload
 
@@ -64,7 +65,7 @@ def _load_session() -> None:
 
 def test_hydration_fills_empty_series_sheets_from_the_session() -> None:
     _load_session()
-    hydrated = main._model_with_session_series(_editor_model(), "default")
+    hydrated = submit._model_with_session_series(_editor_model(), "default")
     assert hydrated["loads-p_set"] == _full_model()["loads-p_set"]
     assert hydrated["generators-p_max_pu"] == _full_model()["generators-p_max_pu"]
 
@@ -75,7 +76,7 @@ def test_hydration_never_overwrites_static_sheets_or_sent_series() -> None:
     # An unsaved static edit and a client-supplied series must both survive.
     posted["generators"][0]["p_nom"] = 777.0
     posted["loads-p_set"] = [{"snapshot": SNAPS[0], "l": 1.0}]
-    hydrated = main._model_with_session_series(posted, "default")
+    hydrated = submit._model_with_session_series(posted, "default")
     assert hydrated["generators"][0]["p_nom"] == 777.0
     assert hydrated["loads-p_set"] == [{"snapshot": SNAPS[0], "l": 1.0}]
     # The series the client left empty still comes from the session.
@@ -84,9 +85,9 @@ def test_hydration_never_overwrites_static_sheets_or_sent_series() -> None:
 
 def test_hydration_without_a_session_is_a_passthrough() -> None:
     posted = _editor_model()
-    assert main._model_with_session_series(posted, None) == posted
+    assert submit._model_with_session_series(posted, None) == posted
     # An unknown session must not raise — an export can still ship what it has.
-    assert main._model_with_session_series(posted, "nope") == posted
+    assert submit._model_with_session_series(posted, "nope") == posted
 
 
 # ── the endpoints ───────────────────────────────────────────────────────────

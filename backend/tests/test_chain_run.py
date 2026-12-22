@@ -11,13 +11,15 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app import main
+from backend.app.run.queue import files as queue_files, queue as run_queue, worker
 from backend.app.core.hook_registry import module_hooks
 from backend.app.core.session import model_store, session_store
 from backend.app.run.store import run_store
 from backend.app.run.progress import solve_progress
 from backend.app.run.chain import definition, plans, report, settings
-from backend.app.main import RunPayload, _resolve_payload_model, app
+from backend.app.core.session.payloads import RunPayload
+from backend.app.run.queue.submit import _resolve_payload_model
+from backend.app.main import app
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import paths
 from backend.pypsa.results import run_pypsa
@@ -48,9 +50,9 @@ def _work(folder: Path, model: dict[str, Any], chain: Any = True, **options: Any
     data = module_hooks.run_submit({"model": model, "scenario": dict(SCENARIO), "options": {**BASE, "chainRun": chain, **options}})
     job = folder / "job"
     job.mkdir(exist_ok=True)
-    main._write_json_atomic(job / "payload.json", main._payload_to_dict(RunPayload(**data)))
+    queue_files._write_json_atomic(job / "payload.json", queue_files._payload_to_dict(RunPayload(**data)))
     signal: queue.Queue[Any] = queue.Queue()
-    main._solve_worker(str(job / "payload.json"), signal)  # type: ignore[arg-type]
+    worker._solve_worker(str(job / "payload.json"), signal)  # type: ignore[arg-type]
     return signal.get_nowait()[0], json.loads((job / "outcome.json").read_text(encoding="utf-8"))
 
 
@@ -102,7 +104,7 @@ def test_the_failing_stage_is_named_and_mt_stays(store: Path, monkeypatch: pytes
             return run_pypsa(model, scenario, options)
 
     backend = Backend()
-    monkeypatch.setattr(main, "get_backend", lambda _name: backend)
+    monkeypatch.setattr(worker, "get_backend", lambda _name: backend)
     assert _work(store, _model(limit=True))[1]["error"] == "ST: infeasible"
     assert len(run_store.list_runs()) == 1 and run_store.list_runs()[0]["chainStage"]
     backend.fails = "MT"
@@ -256,7 +258,7 @@ def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatc
     asyncio.run(go())
     payload = _resolve_payload_model(RunPayload(sessionId="default", scenario=dict(SCENARIO), options={**BASE, "chainRun": True}))
     assert payload.options["chainRun"]["definition"] == definition.check(chain)  # the project's own, read by the run
-    assert main._queue_summary(payload)["chain"] is True
+    assert run_queue._queue_summary(payload)["chain"] is True
     assert client.post("/api/chain/definition", json={"definition": {"version": 1, "stages": [], "links": []}}).status_code == 400
     assert client.post("/api/chain/definition", json={"definition": None}).json()["isStandard"]
 

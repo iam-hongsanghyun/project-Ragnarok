@@ -2,18 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 import logging
-import multiprocessing as mp
 import os
-import queue
 import shutil
 import sys
 import time
-import signal
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import Any
 
 import tempfile
@@ -26,7 +21,6 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .core.engines import BackendError, get_backend
 from .core.server.log_capture import (
     clear_buffer as _log_clear,
     get_snapshot as _log_snapshot,
@@ -34,12 +28,10 @@ from .core.server.log_capture import (
 )
 from .core.session.payloads import ExportProjectPayload, RunPayload
 from .core.session import model_store
-from .core.hook_registry import module_hooks
 from .run.store import run_store
-from .run.progress import parallel_parts, estimate as run_estimate, solve_progress
+from .run.queue import files as queue_files, queue as run_queue, submit
 from ..pypsa.network import validate_model
 from ..pypsa.network.serialize import network_to_model as _network_to_model_json
-from ..pypsa.optimise_options import solver_label
 from backend.app.core.settings.data_root import data_root
 
 # xlsx MIME used by the run export endpoint below.
@@ -77,775 +69,7 @@ class _SuppressPollLogs(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(_SuppressPollLogs())
 
 
-# ── Subprocess worker ─────────────────────────────────────────────────────────
-# Must be a module-level function so multiprocessing "spawn" can import it.
-
-def log_to_terminal() -> None:
-    """Python-level solver logs of a child process go to the terminal, next to the output of HiGHS."""
-    root = logging.getLogger()
-    root.setLevel(logging.INFO)
-    if not any(isinstance(h, logging.StreamHandler) for h in root.handlers):
-        stream = logging.StreamHandler()
-        stream.setLevel(logging.INFO)
-        stream.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
-        root.addHandler(stream)
-
-
-def _solve_worker(
-    payload: RunPayload | str,
-    result_queue: "mp.Queue[tuple[str, Any]]",
-    thread_override: int | None = None,
-) -> None:
-    """Run in a child process. Puts ("ok", result) or ("err", message) on the queue.
-
-    Solver output (HiGHS C-stdout, plus linopy / PyPSA Python logs) streams
-    straight to the launching terminal: the child inherits the parent's
-    stdout/stderr, so there is no fd redirection and no temp-file capture.
-    Dropping the capture removes per-solve overhead and the temp-file leak
-    that occurred when a solve was cancelled mid-run; the terminal is the
-    natural place for a developer to watch verbose solver progress.
-
-    A ``StreamHandler`` is attached to the root logger so Python-level solver
-    logs (linopy / PyPSA INFO) reach the terminal alongside the C-level HiGHS
-    output — the import-time capture handler only mirrors into the in-process
-    ring buffer, which this short-lived child discards.
-
-    The backend is selected from ``options["backend"]`` (default PyPSA) via the
-    backend registry, so the worker stays engine-agnostic.
-    """
-    log_to_terminal()
-
-    # Queue runs (payload is a path) also persist their OUTCOME next to the
-    # payload on disk. That makes a solve survive a backend restart: the parent
-    # that spawned us may be gone, but the new backend process finds outcome.json
-    # and flips the queue card to done/error instead of losing the run.
-    outcome_path = Path(payload).parent / _QUEUE_OUTCOME if isinstance(payload, str) else None
-
-    def _write_outcome(status: str, run_name: str | None = None, error: str | None = None) -> None:
-        if outcome_path is None:
-            return
-        try:
-            _write_json_atomic(
-                outcome_path,
-                {
-                    "status": status,
-                    "runName": run_name,
-                    "error": error,
-                    "finishedAt": datetime.now(timezone.utc).isoformat(),
-                },
-            )
-        except Exception:  # noqa: BLE001
-            logging.getLogger("pypsa_gui.queue").exception("Failed to write queue outcome")
-
-    try:
-        if isinstance(payload, str):
-            payload = _read_queue_payload(Path(payload))
-        options = payload.options or {}
-        # The parent resolved this solve's core budget at dispatch (Auto =
-        # cpu // concurrency); pin it so HiGHS uses exactly what the Queue UI
-        # shows and concurrent solves don't oversubscribe the machine.
-        if thread_override is not None and int(thread_override) > 0:
-            options = {**options, "solverThreads": int(thread_override)}
-        backend = get_backend(options.get("backend"))
-        # Queue runs report their phase into the job folder; a backend that announces nothing shows no progress.
-        solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
-        started_at = datetime.now(timezone.utc).isoformat()
-        if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
-            from .run.chain import runner as chain_runner
-
-            payload.model, options, result, started_at = chain_runner.solve(backend.run, payload.model or {}, payload.scenario or {}, options)
-        else:
-            result = backend.run(payload.model, payload.scenario, options)
-        finished_at = datetime.now(timezone.utc).isoformat()
-        timing = {
-            "started_at": started_at,
-            "finished_at": finished_at,
-            "solve_profile": run_estimate.run_profile(payload.model or {}, options),
-        }
-        if outcome_path is not None:
-            # Queue run: the frontend reads the result from run HISTORY, never
-            # from this mp.Queue — so persist first, then signal with a tiny
-            # tuple. Not piping the (huge) result dict also lets an ORPHANED
-            # worker exit cleanly (a big payload with no reader wedges the
-            # queue's feeder thread and the process never exits).
-            meta = None
-            try:
-                meta = run_store.store_run(payload.model, payload.scenario or {}, options, result, **timing)
-            except Exception:  # noqa: BLE001
-                logging.getLogger("pypsa_gui.run_store").exception(
-                    "store_run raised after a successful solve"
-                )
-            run_name = str(meta.get("name")) if isinstance(meta, dict) else None
-            _write_outcome("done", run_name=run_name)
-            result_queue.put(("ok", run_name))
-        else:
-            # Direct run: the caller waits on this queue for the result itself.
-            # Deliver it FIRST so the frontend isn't blocked while we persist.
-            result_queue.put(("ok", result))
-            try:
-                run_store.store_run(payload.model, payload.scenario or {}, options, result, **timing)
-            except Exception:  # noqa: BLE001
-                logging.getLogger("pypsa_gui.run_store").exception(
-                    "store_run raised after a successful solve"
-                )
-    except Exception as exc:  # noqa: BLE001
-        _write_outcome("error", error=str(exc))
-        result_queue.put(("err", str(exc)))
-    finally:
-        solve_progress.activate(None)
-
-
-# ── Run queue (serial, disk-backed payloads) ──────────────────────────────────
-# A single FIFO queue runs one solve at a time. Enqueue returns immediately
-# ("queued, position N"); a background pump runs each job to completion (which
-# also persists it to History via the worker's store_run), then starts the next.
-# Queue metadata is kept in memory for quick polling, but the submitted model
-# payload is written to backend/data/queue/<job_id>/payload.json. That keeps
-# large queued workbooks out of RAM and lets terminal queue rows be rerun until
-# the user explicitly deletes them.
-
-_queue_logger = logging.getLogger("pypsa_gui.queue")
 _REPO_ROOT = REPO_ROOT
-_QUEUE_DIR = data_root() / "queue"
-_QUEUE_PAYLOAD = "payload.json"
-_QUEUE_META = "meta.json"
-# Written by the WORKER when a queue solve finishes ({status, runName, error,
-# finishedAt}) — the disk-based completion signal that lets a solve survive a
-# backend restart (the new process adopts it instead of marking the job lost).
-_QUEUE_OUTCOME = "outcome.json"
-# Server-wide queue settings (currently just the concurrency limit). Persisted at
-# the queue root so a user's Queue-vs-Concurrency choice survives restarts.
-_QUEUE_SETTINGS = "settings.json"
-
-# Cores available to divide between concurrent solves. Also the hard ceiling for
-# the user-set concurrency (more parallel solves than cores only thrashes).
-_CPU_COUNT = max(1, os.cpu_count() or 1)
-
-
-def _read_queue_concurrency() -> int:
-    """Startup default for max concurrent solves, from RAGNAROK_QUEUE_CONCURRENCY.
-
-    Clamped to ``[1, _CPU_COUNT]``; any malformed value falls back to 1 (serial)
-    with a warning rather than crashing module import (a bare ``int()`` would
-    raise on ``"2.0"`` / ``""``). 1 reproduces the original serial queue exactly.
-    """
-    raw = os.environ.get("RAGNAROK_QUEUE_CONCURRENCY", "1")
-    try:
-        n = int(str(raw).strip())
-    except (TypeError, ValueError):
-        _queue_logger.warning(
-            "Invalid RAGNAROK_QUEUE_CONCURRENCY=%r; defaulting to 1 (serial).", raw
-        )
-        return 1
-    return max(1, min(n, _CPU_COUNT))
-
-
-# Mutable at runtime via POST /api/queue/concurrency; seeded from the env var,
-# then overridden by the persisted value (if any) on startup. Read live by the
-# pump each tick, so a change takes effect within one poll interval.
-_queue_concurrency: int = _read_queue_concurrency()
-
-
-def _queue_settings_path() -> Path:
-    return _QUEUE_DIR / _QUEUE_SETTINGS
-
-
-def _save_queue_concurrency() -> None:
-    try:
-        _write_json_atomic(_queue_settings_path(), {"concurrency": _queue_concurrency})
-    except Exception:  # noqa: BLE001
-        _queue_logger.exception("Failed to persist queue concurrency")
-
-
-def _load_queue_concurrency() -> None:
-    """Override the env default with the persisted value, if present and valid."""
-    global _queue_concurrency
-    path = _queue_settings_path()
-    try:
-        if not path.exists():
-            return
-        data = json.loads(path.read_text(encoding="utf-8"))
-        n = int(data.get("concurrency"))
-        _queue_concurrency = max(1, min(n, _CPU_COUNT))
-    except Exception:  # noqa: BLE001
-        _queue_logger.warning("Ignoring unreadable queue settings at %s", path)
-
-
-def _resolve_cores(solver_threads: Any) -> int:
-    """Cores a solve gets: an explicit positive count verbatim, else (Auto / 0)
-    an equal share of the machine, ``cpu // concurrency`` (>= 1). With
-    concurrency 1 the Auto share is all cores — the original behaviour."""
-    try:
-        n = int(solver_threads)
-    except (TypeError, ValueError):
-        n = 0
-    if n > 0:
-        return n
-    return max(1, _CPU_COUNT // max(1, _queue_concurrency))
-
-
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-@dataclass
-class _QueueItem:
-    id: str
-    payload_path: Path
-    label: str
-    summary: dict[str, Any]
-    submitted_at: str
-    status: str = "queued"  # queued | staged | running | done | error | cancelled
-    started_at: str | None = None
-    finished_at: str | None = None
-    error: str | None = None
-    proc: "mp.Process | None" = field(default=None, repr=False)
-    result_queue: Any = field(default=None, repr=False)
-    # OS pid of the worker, persisted in meta.json. After a backend restart the
-    # mp.Process handle is gone, but the pid lets the new process check whether
-    # the orphaned solver is still alive (recovery + cancel).
-    pid: int | None = None
-    # Cores assigned to this solve, resolved at dispatch (see _resolve_cores).
-    # None until dispatched — to_dict then reports a live projection instead.
-    cores: int | None = None
-    # History name of the run a finished solve stored (from the worker), so a
-    # client can open ITS result instead of guessing the newest run.
-    run_name: str | None = None
-    # Dispatch generation. Bumped each time the pump claims the item, so a stale
-    # task from a cancelled attempt can tell it no longer owns the item (a rerun
-    # right after a cancel otherwise had the old task overwrite the new attempt).
-    attempt: int = 0
-    # Solves this item may run at once (a chain over investment periods, see _share_slots),
-    # and the (slots, limit) last written for its worker.
-    slots: int = 1
-    granted: tuple[int, int] | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        # Running/done items report the cores actually assigned at dispatch; a
-        # still-queued item has none yet, so project from its solver-thread
-        # setting + the current concurrency (the UI previews it this way).
-        cores = self.cores if self.cores is not None else _resolve_cores(self.summary.get("solverThreads"))
-        return {
-            "id": self.id,
-            "label": self.label,
-            "status": self.status,
-            "submittedAt": self.submitted_at,
-            "startedAt": self.started_at,
-            "finishedAt": self.finished_at,
-            "error": self.error,
-            "payloadAvailable": self.payload_path.exists(),
-            "cores": cores,
-            "runName": self.run_name,
-            **self.summary,
-            # Live phase / solver progress while running, and about how long runs like this one took.
-            "progress": solve_progress.read_progress(self.payload_path.parent) if self.status == "running" else None,
-            "estimate": (
-                run_estimate.estimate(self.summary.get("solveProfile"), before=self.started_at)
-                if self.status in ("queued", "staged", "running") else None
-            ),
-        }
-
-
-_run_queue: list[_QueueItem] = []
-
-
-def _payload_to_dict(payload: RunPayload) -> dict[str, Any]:
-    """Return a JSON-serialisable dict for Pydantic v1 or v2."""
-    if hasattr(payload, "model_dump"):
-        return payload.model_dump(mode="json")  # type: ignore[attr-defined]
-    return payload.dict()
-
-
-def _queue_item_dir(item_id: str) -> Path:
-    return _QUEUE_DIR / item_id
-
-
-def _queue_payload_path(item_id: str) -> Path:
-    return _queue_item_dir(item_id) / _QUEUE_PAYLOAD
-
-
-def _queue_meta_path(item_id: str) -> Path:
-    return _queue_item_dir(item_id) / _QUEUE_META
-
-
-def _queue_outcome_path(item_id: str) -> Path:
-    return _queue_item_dir(item_id) / _QUEUE_OUTCOME
-
-
-def _read_queue_outcome(item_id: str) -> dict[str, Any] | None:
-    """The worker's on-disk completion record, or None if absent/unreadable."""
-    path = _queue_outcome_path(item_id)
-    try:
-        if not path.exists():
-            return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else None
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def _pid_alive(pid: int | None) -> bool:
-    """True when ``pid`` is a live process we may signal (the orphaned worker).
-
-    Platform split is load-bearing: on POSIX ``os.kill(pid, 0)`` is the
-    standard liveness probe, but on Windows ``os.kill`` with ANY non-console
-    signal — including 0 — calls TerminateProcess, i.e. it would KILL the
-    orphaned solve we are checking on. Windows probes via OpenProcess instead.
-    """
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    if os.name == "nt":
-        import ctypes
-
-        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-        STILL_ACTIVE = 259
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return False
-            return code.value == STILL_ACTIVE
-        finally:
-            kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-
-
-def _pid_is_solver(pid: int | None) -> bool:
-    """``_pid_alive`` AND, where checkable, the pid still names a spawn worker.
-
-    A pid persisted in meta.json can be recycled by an unrelated process after
-    a restart; liveness alone would then keep a dead run "running" forever and,
-    worse, let Cancel SIGTERM/SIGKILL a stranger. multiprocessing "spawn"
-    children run ``python -c 'from multiprocessing.spawn import spawn_main …'``,
-    so that is what the command line must show. Windows has no cheap equivalent
-    and falls back to liveness.
-    """
-    if not _pid_alive(pid):
-        return False
-    if os.name == "nt":
-        return True
-    try:
-        import subprocess
-
-        out = subprocess.run(
-            ["ps", "-p", str(pid), "-o", "command="],
-            capture_output=True, text=True, timeout=5, check=False,
-        ).stdout.strip()
-    except Exception:  # noqa: BLE001 — cannot verify: trust liveness
-        return True
-    return True if not out else "multiprocessing" in out
-
-
-def _adopt_outcome(item: _QueueItem, outcome: dict[str, Any]) -> None:
-    """Apply a worker-written outcome.json to the queue item (done/error)."""
-    status = str(outcome.get("status") or "")
-    item.status = "done" if status == "done" else "error"
-    item.error = str(outcome["error"]) if outcome.get("error") else None
-    item.finished_at = str(outcome.get("finishedAt") or _now_iso())
-    item.run_name = str(outcome["runName"]) if outcome.get("runName") else item.run_name
-
-
-def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
-
-
-def _write_queue_payload(item_id: str, payload: RunPayload) -> Path:
-    path = _queue_payload_path(item_id)
-    _write_json_atomic(path, _payload_to_dict(payload))
-    return path
-
-
-def _read_queue_payload(path: Path) -> RunPayload:
-    return RunPayload(**json.loads(path.read_text(encoding="utf-8")))
-
-
-def _queue_meta(item: _QueueItem) -> dict[str, Any]:
-    return {
-        "id": item.id,
-        "label": item.label,
-        "summary": item.summary,
-        "submittedAt": item.submitted_at,
-        "status": item.status,
-        "startedAt": item.started_at,
-        "finishedAt": item.finished_at,
-        "error": item.error,
-        "pid": item.pid,
-        "cores": item.cores,
-        "runName": item.run_name,
-        "payloadFile": _QUEUE_PAYLOAD,
-    }
-
-
-def _persist_queue_meta(item: _QueueItem) -> None:
-    try:
-        _write_json_atomic(_queue_meta_path(item.id), _queue_meta(item))
-    except Exception:  # noqa: BLE001
-        _queue_logger.exception("Failed to persist queue metadata for %s", item.id)
-
-
-def _load_queue_from_disk() -> None:
-    """Restore queued metadata and payload references from backend/data/queue."""
-    _load_queue_concurrency()
-    if not _QUEUE_DIR.exists():
-        return
-    restored: list[_QueueItem] = []
-    for meta_path in sorted(_QUEUE_DIR.glob(f"*/{_QUEUE_META}")):
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            item_id = str(meta.get("id") or meta_path.parent.name)
-            payload_path = meta_path.parent / str(meta.get("payloadFile") or _QUEUE_PAYLOAD)
-            if not payload_path.exists():
-                _queue_logger.warning("Skipping queue item %s without payload file", item_id)
-                continue
-            status = str(meta.get("status") or "queued")
-            started_at = meta.get("startedAt")
-            finished_at = meta.get("finishedAt")
-            error = meta.get("error")
-            pid_raw = meta.get("pid")
-            pid = pid_raw if isinstance(pid_raw, int) else None
-            cores_raw = meta.get("cores")
-            cores = cores_raw if isinstance(cores_raw, int) else None
-            if status == "running":
-                # The previous backend died mid-solve. Three possibilities:
-                # 1) the worker FINISHED while we were down → adopt its outcome;
-                # 2) the worker is STILL solving (it's a separate OS process and
-                #    survives the parent) → keep "running"; a watcher task
-                #    (started in lifespan) flips it when outcome.json appears;
-                # 3) the worker died with us → error, ask the user to rerun.
-                outcome = _read_queue_outcome(item_id)
-                if outcome is not None:
-                    status = "done" if outcome.get("status") == "done" else "error"
-                    error = outcome.get("error")
-                    finished_at = outcome.get("finishedAt") or _now_iso()
-                    meta["runName"] = outcome.get("runName") or meta.get("runName")
-                    _queue_logger.info("Adopted finished orphan run %s: %s", item_id, status)
-                elif _pid_is_solver(pid):
-                    _queue_logger.info("Queue item %s still solving in orphan pid %s", item_id, pid)
-                else:
-                    status = "error"
-                    finished_at = _now_iso()
-                    error = error or (
-                        "Backend restarted mid-solve and the solver did not survive. "
-                        "Rerun to try again."
-                    )
-            item = _QueueItem(
-                id=item_id,
-                payload_path=payload_path,
-                label=str(meta.get("label") or item_id),
-                summary=meta.get("summary") if isinstance(meta.get("summary"), dict) else {},
-                submitted_at=str(meta.get("submittedAt") or _now_iso()),
-                status=status,
-                started_at=str(started_at) if started_at else None,
-                finished_at=str(finished_at) if finished_at else None,
-                error=str(error) if error else None,
-                pid=pid,
-                cores=cores,
-                run_name=str(meta["runName"]) if meta.get("runName") else None,
-            )
-            restored.append(item)
-            if status != meta.get("status") or finished_at != meta.get("finishedAt"):
-                _persist_queue_meta(item)
-        except Exception:  # noqa: BLE001
-            _queue_logger.exception("Skipping unreadable queue metadata: %s", meta_path)
-    restored.sort(key=lambda item: item.submitted_at)
-    _run_queue[:] = restored
-
-
-def _delete_queue_files(item_id: str) -> None:
-    shutil.rmtree(_queue_item_dir(item_id), ignore_errors=True)
-
-
-def _queue_label(payload: RunPayload) -> str:
-    opts = payload.options or {}
-    scen = payload.scenario or {}
-    return str(
-        opts.get("runLabel")
-        or opts.get("scenarioLabel")
-        or scen.get("label")
-        or opts.get("filename")
-        or "Run"
-    )
-
-
-def _queue_summary(payload: RunPayload) -> dict[str, Any]:
-    """Small, display-only run settings for the Queue card."""
-    opts = payload.options or {}
-    scen = payload.scenario or {}
-    start, end = opts.get("snapshotStart"), opts.get("snapshotEnd")
-    snaps = (
-        end - start
-        if isinstance(start, (int, float)) and isinstance(end, (int, float))
-        else opts.get("snapshotCount")
-    )
-    return {
-        "snapshots": snaps,
-        "snapshotWeight": opts.get("snapshotWeight"),
-        "scenarioLabel": opts.get("scenarioLabel") or scen.get("label"),
-        "solver": solver_label(opts),
-        # Raw solver-thread setting (0 = Auto). Drives the projected core count
-        # in the Queue UI before this job is dispatched.
-        "solverThreads": opts.get("solverThreads", 0),
-        "carbonPrice": scen.get("carbonPrice"),
-        "rolling": bool((opts.get("rollingConfig") or {}).get("enabled")),
-        "pathway": bool((opts.get("pathwayConfig") or {}).get("enabled")),
-        "backend": opts.get("backend"),
-        "filename": opts.get("filename"),
-        "chain": bool(opts.get("chainRun")),
-        # A chain solves twice, so a stored run of either kind says nothing about its time.
-        "solveProfile": None if opts.get("chainRun") else run_estimate.run_profile(payload.model or {}, opts),
-    }
-
-
-def _queue_position() -> int:
-    return sum(1 for it in _run_queue if it.status == "queued")
-
-
-def _enqueue_payload(payload: RunPayload) -> tuple[_QueueItem, int]:
-    item_id = str(uuid.uuid4())
-    item = _QueueItem(
-        id=item_id,
-        payload_path=_write_queue_payload(item_id, payload),
-        label=_queue_label(payload),
-        summary=_queue_summary(payload),
-        submitted_at=_now_iso(),
-    )
-    _persist_queue_meta(item)
-    _run_queue.append(item)
-    return item, _queue_position()
-
-
-def _find_queue_item(item_id: str) -> _QueueItem | None:
-    return next((it for it in _run_queue if it.id == item_id), None)
-
-
-def _finalize_queue_item(item: _QueueItem, attempt: int | None = None) -> None:
-    """Guarantee a dispatched item never stays stuck at "running".
-
-    Each job runs as a fire-and-forget task (see _queue_pump), so an exception
-    thrown before the terminal-status assignment — e.g. ctx.Process(...) or
-    proc.start() raising — would otherwise leave status="running" forever and
-    permanently consume a concurrency slot. Force it to error here; leave
-    already-terminal states (done/error/cancelled) untouched.
-    """
-    if attempt is not None and item.attempt != attempt:
-        return  # a newer dispatch owns the item now
-    solve_progress.clear(_queue_item_dir(item.id))
-    if item.status == "running":
-        item.status = "error"
-        item.error = item.error or "Solve dispatch failed before completion."
-        item.finished_at = _now_iso()
-        _persist_queue_meta(item)
-        _queue_logger.error("Queue item %s forced to error in finalizer", item.id)
-
-
-async def _run_queue_item(item: _QueueItem) -> None:
-    """Run one already-claimed (status=='running') job in a child process.
-
-    The pump sets status/started_at/cores synchronously before scheduling this
-    coroutine (so the same item is never dispatched twice); here we only spawn
-    the worker, await its result, and record the terminal status. The try/finally
-    guarantees the slot is released even on an unexpected failure.
-    """
-    attempt = item.attempt
-    try:
-        ctx = mp.get_context("spawn")
-        result_queue = item.result_queue = ctx.Queue()
-        proc = item.proc = ctx.Process(
-            target=_solve_worker,
-            args=(str(item.payload_path), result_queue, item.cores),
-            daemon=True,
-        )
-        # A rerun reuses this item's dir — drop any outcome from a previous
-        # attempt so restart-recovery can never adopt a stale result.
-        _queue_outcome_path(item.id).unlink(missing_ok=True)
-        solve_progress.clear(_queue_item_dir(item.id))
-        proc.start()
-        item.pid = proc.pid  # persisted so a restarted backend can find the orphan
-        _persist_queue_meta(item)
-
-        # Read the result FIRST. The worker puts a (possibly large) result dict on
-        # the queue and only then exits; a multiprocessing.Queue blocks the child's
-        # exit until that payload is drained by the parent, so calling join() before
-        # reading deadlocks (the job appears stuck "running" forever). Poll
-        # get_nowait without blocking the event loop until the message arrives.
-        status: str | None = None
-        data: Any = None
-        while True:
-            if item.status == "cancelled" or item.attempt != attempt:
-                return
-            try:
-                status, data = result_queue.get_nowait()
-                break
-            except queue.Empty:
-                if not proc.is_alive():
-                    break  # exited without delivering a result
-                await asyncio.sleep(0.3)
-
-        # The result is drained, so the child can now finish persisting (store_run
-        # runs after the put) and exit. Wait for that — process exit guarantees the
-        # run + its xlsx are on disk. Bounded so a stuck child can never wedge its
-        # slot indefinitely; other concurrent jobs are unaffected.
-        await asyncio.to_thread(proc.join, 600)
-        if proc.is_alive():
-            _queue_logger.warning("Queue item %s did not exit within 600s after result", item.id)
-        if item.attempt != attempt:
-            return  # cancelled and re-dispatched meanwhile: not ours to record
-        if item.status == "cancelled":
-            _persist_queue_meta(item)
-            return
-        if status is None:
-            # The worker persists outcome.json before it signals; if the signal
-            # was lost in the exit race, the file still tells what happened.
-            outcome = _read_queue_outcome(item.id)
-            if outcome is not None:
-                _adopt_outcome(item, outcome)
-                _persist_queue_meta(item)
-                _queue_logger.info("Queue item %s finished: %s", item.id, item.status)
-                return
-        if status == "ok":
-            item.status = "done"
-            item.run_name = data if isinstance(data, str) and data else None
-        elif status == "err":
-            item.status = "error"
-            item.error = str(data)
-        else:
-            item.status = "error"
-            item.error = (
-                "Worker exited without delivering a result "
-                f"(exit code {proc.exitcode}) — it likely ran out of memory or crashed."
-            )
-        item.finished_at = _now_iso()
-        _persist_queue_meta(item)
-        _queue_logger.info("Queue item %s finished: %s", item.id, item.status)
-    finally:
-        _finalize_queue_item(item, attempt)
-
-
-async def _watch_orphan(item: _QueueItem) -> None:
-    """Track a solve that survived a backend restart (alive, but not our child).
-
-    We can't ``join()`` a process we didn't spawn, but the worker writes
-    ``outcome.json`` when it finishes — poll for that (or for the pid dying) and
-    flip the queue card to done/error. While this item stays "running" the pump
-    won't start another job, preserving the serial-queue guarantee.
-    """
-    while item.status == "running":
-        outcome = _read_queue_outcome(item.id)
-        if outcome is not None:
-            _adopt_outcome(item, outcome)
-            solve_progress.clear(_queue_item_dir(item.id))
-            _persist_queue_meta(item)
-            _queue_logger.info("Orphan run %s finished: %s", item.id, item.status)
-            return
-        if not _pid_is_solver(item.pid):
-            # Give a just-exited worker a moment to flush its outcome file.
-            await asyncio.sleep(2.0)
-            outcome = _read_queue_outcome(item.id)
-            if outcome is not None:
-                _adopt_outcome(item, outcome)
-            else:
-                item.status = "error"
-                item.error = "The solver process died without delivering a result. Rerun to try again."
-                item.finished_at = _now_iso()
-            _persist_queue_meta(item)
-            _queue_logger.info("Orphan run %s ended: %s", item.id, item.status)
-            return
-        await asyncio.sleep(1.0)
-
-
-# Monotonic timestamp of the pump's last loop iteration — the health check uses
-# it to verify the background queue worker is actually ticking. The pump now
-# dispatches jobs as fire-and-forget tasks and keeps ticking while they run, so
-# the heartbeat stays fresh throughout a solve.
-_PUMP_HEARTBEAT: float | None = None
-
-# Strong references to in-flight job tasks. asyncio holds only weak refs to
-# tasks created with ensure_future, so without this a job task could be
-# garbage-collected mid-run ("Task was destroyed but it is pending"). Discarded
-# in the done-callback.
-_inflight_tasks: "set[asyncio.Task]" = set()
-
-
-def _on_queue_task_done(task: "asyncio.Task") -> None:
-    _inflight_tasks.discard(task)
-    if task.cancelled():
-        return
-    exc = task.exception()
-    if exc is not None:
-        # _run_queue_item's finally already forced a terminal status; just log.
-        _queue_logger.error("Queue job task crashed", exc_info=exc)
-
-
-def _share_slots() -> int:
-    """Give free slots to running chains that can solve investment periods side by side. Returns the slots in use."""
-    active = [it for it in _run_queue if it.status == "running"]
-    wanted = [parallel_parts.wanted(_queue_item_dir(it.id)) if it.summary.get("chain") else 1 for it in active]
-    shares = parallel_parts.share(_queue_concurrency, [(it.slots, it.slots if w is None else w) for it, w in zip(active, wanted)])
-    for it, slots in zip(active, shares):
-        it.slots = slots
-        now = (slots, _queue_concurrency)
-        if it.summary.get("chain") and it.granted != now and parallel_parts.grant(_queue_item_dir(it.id), *now):
-            it.granted = now
-    return sum(shares)
-
-
-async def _queue_pump() -> None:
-    """Background loop: keep up to ``_queue_concurrency`` solves running.
-
-    Each tick fills every free slot by claiming queued items in submitted order.
-    The claim (status→running, started_at, cores) is done SYNCHRONOUSLY before
-    ``ensure_future`` — with no ``await`` in between — so a second pump iteration
-    can never re-dispatch the same item (it already reads as "running"). With
-    concurrency 1 this is exactly the original one-at-a-time behaviour.
-    """
-    global _PUMP_HEARTBEAT
-    while True:
-        try:
-            _PUMP_HEARTBEAT = time.monotonic()
-            dispatched = False
-            free = _queue_concurrency - _share_slots()
-            if free > 0:
-                for it in _run_queue:
-                    if free <= 0:
-                        break
-                    if it.status != "queued":
-                        continue
-                    # --- synchronous claim: no await until ensure_future ---
-                    it.status = "running"
-                    it.attempt += 1
-                    it.slots, it.granted = 1, None
-                    it.started_at = _now_iso()
-                    it.finished_at = None
-                    it.error = None
-                    it.cores = _resolve_cores(it.summary.get("solverThreads"))
-                    _persist_queue_meta(it)
-                    task = asyncio.ensure_future(_run_queue_item(it))
-                    _inflight_tasks.add(task)
-                    task.add_done_callback(_on_queue_task_done)
-                    free -= 1
-                    dispatched = True
-            if not dispatched:
-                await asyncio.sleep(0.4)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001 — the pump must never die
-            _queue_logger.exception("Queue pump iteration failed")
-            await asyncio.sleep(1.0)
-
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 
@@ -862,18 +86,18 @@ async def _lifespan(_app: "FastAPI"):
     ``GET /api/status`` poll sees live progress instead of a hung
     connection. See ``startup_status.warm``.
     """
-    _load_queue_from_disk()
+    run_queue._load_queue_from_disk()
     # Announce this backend so a browser on another one can find it (Settings -> Sessions).
     from .core.server import running_backends as _backends_registry
 
     _backends_registry.register_self()
     task = asyncio.ensure_future(startup_status.warm())
-    pump = asyncio.ensure_future(_queue_pump())
+    pump = asyncio.ensure_future(run_queue._queue_pump())
     sweeper = asyncio.ensure_future(_export_sweeper())
     # Solves that survived a backend restart (status still "running"): watch
     # each orphaned worker until its on-disk outcome appears or its pid dies.
     watchers = [
-        asyncio.ensure_future(_watch_orphan(it)) for it in _run_queue if it.status == "running"
+        asyncio.ensure_future(run_queue._watch_orphan(it)) for it in run_queue._run_queue if it.status == "running"
     ]
     try:
         yield
@@ -959,13 +183,13 @@ def health() -> dict[str, Any]:
     # Queue: job counts + pump liveness. The pump keeps ticking while solves run
     # (they're fire-and-forget tasks), so the heartbeat alone is authoritative;
     # "running > 0" is kept as a harmless extra signal.
-    running = sum(1 for it in _run_queue if it.status == "running")
-    pump_fresh = _PUMP_HEARTBEAT is not None and (time.monotonic() - _PUMP_HEARTBEAT) < 10.0
+    running = sum(1 for it in run_queue._run_queue if it.status == "running")
+    pump_fresh = run_queue._PUMP_HEARTBEAT is not None and (time.monotonic() - run_queue._PUMP_HEARTBEAT) < 10.0
     pump_alive = pump_fresh or running > 0
     checks["queue"] = {
-        "jobs": len(_run_queue),
+        "jobs": len(run_queue._run_queue),
         "running": running,
-        "queued": sum(1 for it in _run_queue if it.status == "queued"),
+        "queued": sum(1 for it in run_queue._run_queue if it.status == "queued"),
         "pumpAlive": pump_alive,
     }
     if not pump_alive:
@@ -1177,166 +401,9 @@ def clear_log() -> dict[str, Any]:
     return {"entries": [], "cursor": cursor, "capacity": capacity}
 
 
-def _model_with_session_series(
-    model: dict[str, list[dict[str, Any]]] | None,
-    session_id: str | None,
-) -> dict[str, list[dict[str, Any]]]:
-    """:func:`_session_series_only`, plus the project's app state as its ``RAGNAROK_AppState`` sheet, so an
-    exported workbook or package carries every setting of the project (``docs/project-file.md``)."""
-    out = _session_series_only(model, session_id)
-    if session_id and app_state_sheet_missing(out):
-        try:
-            from .core.settings import app_state
-
-            from .core.settings import run_settings
-
-            state = model_store.get_app_state(session_id)
-            if state:
-                out[app_state.SHEET] = app_state.to_rows(state)
-            if state is not None:
-                # The settings a person edits in the workbook (applied on top of the app state when it is opened again).
-                out[run_settings.SHEET] = run_settings.sheet_rows(state, run_settings.snapshot_labels(out))
-        except Exception:  # noqa: BLE001 — an export must not fail over the settings
-            logging.getLogger("pypsa_gui.exports").exception("Could not read the app state of session %s", session_id)
-    return out
-
-
-def app_state_sheet_missing(model: dict[str, Any]) -> bool:
-    from .core.settings import app_state
-
-    return not model.get(app_state.SHEET)
-
-
-def _session_series_only(
-    model: dict[str, list[dict[str, Any]]] | None,
-    session_id: str | None,
-) -> dict[str, list[dict[str, Any]]]:
-    """Fill a client-posted model's MISSING time-series sheets from the session.
-
-    The browser deliberately holds no time-series: the working model's series
-    live in the session db and page into the grid on demand (see
-    ``stripSeriesSheets`` in ``App.tsx``). So a model POSTed from the editor
-    arrives with every ``<component>-<attr>`` sheet absent or empty, and an
-    export built from it alone silently drops ``loads-p_set``,
-    ``generators-p_max_pu``, ``storage_units-inflow`` … — the whole temporal
-    input. Re-attach them here from the session, which IS the source of truth.
-
-    Static sheets are left exactly as posted, so unsaved edits held only in the
-    browser still win; a series sheet the client did send (a plugin hand-off, a
-    legacy full-model client) is likewise never overwritten.
-
-    A client that posts NO model at all gets the session's model whole. Hydration
-    alone cannot serve that case: filling series into an absent model yields a
-    model of series and nothing else — no buses, no generators, no snapshots —
-    which exports as a package that imports back as almost nothing. That is what a
-    thin client looks like (Bifrost posts `{sessionId, scenario, options}` and holds
-    no model of its own), and it is indistinguishable from the browser case until
-    you notice the static sheets are gone.
-    """
-    out = dict(model or {})
-    if not session_id:
-        return out
-    if not out:
-        try:
-            return model_store.load_full_model(session_id) or {}
-        except Exception:  # noqa: BLE001 — an export must not fail over this
-            logging.getLogger("pypsa_gui.exports").exception(
-                "Could not read session %s for a model-less export", session_id
-            )
-            return out
-    try:
-        stored = model_store.load_full_model(session_id) or {}
-    except Exception:  # noqa: BLE001 — an export must not fail over hydration
-        logging.getLogger("pypsa_gui.exports").exception(
-            "Could not read session %s while hydrating export series", session_id
-        )
-        return out
-    for sheet, rows in stored.items():
-        if not model_store.is_series_sheet(sheet):
-            continue
-        if not out.get(sheet):
-            out[sheet] = rows
-    return out
-
-
-def _resolve_payload_model(payload: RunPayload) -> RunPayload:
-    """Materialise the model a run will solve.
-
-    A thin client submits only ``{sessionId, scenario, options}`` — the working
-    model lives server-side. Snapshot it into the payload *now* (at submit time)
-    so a later edit to the session never mutates an already-submitted or queued
-    run. A legacy payload carrying an inline ``model`` is returned unchanged.
-    """
-    if payload.model is not None:
-        model = payload.model
-    elif payload.sessionId:
-        model = model_store.load_full_model(payload.sessionId)
-        if not model:
-            raise HTTPException(
-                status_code=400, detail=f"No model loaded in session {payload.sessionId!r}."
-            )
-        # The run keeps the settings it was solved with: the project's app state rides in the
-        # snapshot as its RAGNAROK_AppState sheet (the network build skips RAGNAROK_* sheets).
-        from .core.settings import app_state
-
-        state = model_store.get_app_state(payload.sessionId)
-        if state:
-            model = {**model, app_state.SHEET: app_state.to_rows(state)}
-    else:
-        raise HTTPException(
-            status_code=400, detail="Run payload must include a model or a sessionId."
-        )
-    data = _payload_to_dict(payload)
-    data["model"] = model
-    if payload.sessionId and payload.model is None:
-        # A run that does not state a setting takes the project's own (run_settings.payload_defaults): an agent's
-        # submit_solve or a script runs the project exactly as its settings say. What the submitter states wins.
-        from .core.settings import run_settings
-
-        sc_defaults, opt_defaults = run_settings.payload_defaults(model_store.get_app_state(payload.sessionId))
-        data["scenario"] = {**sc_defaults, **(data.get("scenario") or {})}
-        data["options"] = {**opt_defaults, **(data.get("options") or {})}
-    # Module submit hooks (backend/app/core/hook_registry/module_hooks.py, kind "submit"), in declared order: the scenario cell
-    # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
-    # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
-    # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.
-    data = module_hooks.run_submit(data)
-    if (data.get("options") or {}).get("backend") == "mago":
-        from backend.mago import market_sheets
-
-        data["model"] = {**data["model"], **market_sheets.missing(data["model"])}
-    return RunPayload(**data)
-
-
-def _refuse_invalid_model(payload: RunPayload) -> None:
-    """400 when ``validate_model`` reports errors — the same gate /api/validate shows.
-
-    Runs used to start on any payload, so a model the validator already called
-    broken (duplicate names, dangling bus references, …) solved into wrong
-    results instead of stopping.
-    """
-    report = validate_model(payload)
-    if not report.get("valid", True):
-        errors = [str(e) for e in report.get("errors") or []]
-        shown = "; ".join(errors[:5]) + (f" (+{len(errors) - 5} more)" if len(errors) > 5 else "")
-        raise HTTPException(
-            status_code=400,
-            detail=f"The model has validation errors, so the run was not started: {shown}",
-        )
-    # WA4: the browser-only pre-run guards (empty window, DSL syntax, unresolved
-    # carrier constraint), so a run from MCP/a script is stopped for the same reasons.
-    from .run.options import guards as run_guards
-    problems = run_guards.run_input_problems(payload.model, payload.scenario, payload.options)
-    if problems:
-        raise HTTPException(
-            status_code=400,
-            detail="The run was not started: " + " ".join(problems),
-        )
-
-
 @app.post("/api/validate")
 def validate_case(payload: RunPayload) -> dict[str, Any]:
-    resolved = _resolve_payload_model(payload)
+    resolved = submit._resolve_payload_model(payload)
     report = validate_model(resolved)
     # The same pre-run guards a run is refused for (WA4), so validating first
     # tells an MCP client what submit would reject.
@@ -1375,213 +442,15 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
     from backend.app.model.model_check.checks import check_model
 
     # The resolved payload, not the payload itself: check_model reads the workbook's sheets.
-    model = _resolve_payload_model(payload).model
+    model = submit._resolve_payload_model(payload).model
     if not isinstance(model, dict):
         raise HTTPException(status_code=400, detail="The model to check is not a workbook of sheets.")
     return check_model(model)
 
 
-# ── Run queue endpoints ───────────────────────────────────────────────────────
-
-
-@app.post("/api/queue")
-async def enqueue_run(payload: RunPayload, staged: bool = False) -> dict[str, Any]:
-    """Add a solve to the queue and return immediately.
-
-    ``staged=false`` (default, the "Run" button): the job runs now if the queue
-    is idle, else it's next — the pump picks it up. ``staged=true`` (the "Queue
-    next Run" button): the job is parked as ``staged`` and the pump skips it
-    until the user activates it (per-card Run). Either way the session model is
-    snapshotted into the item now, so later edits can't change it. Returns the
-    new item id, status and 1-based queue position.
-    """
-    try:
-        get_backend((payload.options or {}).get("backend"))
-    except BackendError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    # Snapshot the session model into the payload at submit time (see
-    # _resolve_payload_model) so the queued run is immune to later edits.
-    from_session = bool(payload.sessionId) and payload.model is None
-    payload = _resolve_payload_model(payload)
-    _refuse_invalid_model(payload)
-    if from_session and (payload.options or {}).get("backend") == "mago":
-        from backend.mago import market_sheets
-
-        market_sheets.ensure(payload.sessionId)  # the project keeps the market this run uses
-    item, position = _enqueue_payload(payload)
-    if staged:
-        item.status = "staged"
-        _persist_queue_meta(item)
-    return {"id": item.id, "status": item.status, "position": position}
-
-
-@app.get("/api/queue")
-def get_queue() -> dict[str, Any]:
-    """List queue items, plus the concurrency setting + core budget for the UI."""
-    return {
-        "jobs": [it.to_dict() for it in _run_queue],
-        "concurrency": _queue_concurrency,
-        "maxConcurrency": _CPU_COUNT,
-        "cpuCount": _CPU_COUNT,
-    }
-
-
-@app.post("/api/queue/concurrency")
-def set_queue_concurrency(body: dict[str, Any]) -> dict[str, Any]:
-    """Set max concurrent solves (1 = serial queue). Clamped to [1, cpuCount].
-
-    Lowering it never kills running jobs — they finish and no new ones start
-    until a slot frees. Raising it lets the pump fill the new slots on its next
-    tick. Persisted so the choice survives a restart.
-    """
-    global _queue_concurrency
-    try:
-        n = int(body.get("value"))
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="`value` must be an integer.")
-    _queue_concurrency = max(1, min(n, _CPU_COUNT))
-    _save_queue_concurrency()
-    return {"concurrency": _queue_concurrency, "maxConcurrency": _CPU_COUNT, "cpuCount": _CPU_COUNT}
-
-
-@app.post("/api/queue/{item_id}/cancel")
-async def cancel_queued(item_id: str) -> dict[str, Any]:
-    """Cancel a queued job, or kill it if it is currently running.
-
-    The queue row and payload file are intentionally retained so the user can
-    rerun the same submitted model later. Use DELETE /api/queue/{item_id} to
-    remove the queue record and its payload file.
-    """
-    item = _find_queue_item(item_id)
-    if item is None:
-        return {"id": item_id, "status": "not_found"}
-    if item.status in ("queued", "staged"):
-        item.status = "cancelled"
-        item.finished_at = _now_iso()
-    elif item.status == "running":
-        item.status = "cancelled"
-        item.finished_at = _now_iso()
-        proc = item.proc
-        if proc is not None and proc.is_alive():
-            proc.terminate()
-            await asyncio.to_thread(proc.join, 3)
-            if proc.is_alive():
-                proc.kill()
-                await asyncio.to_thread(proc.join, 3)
-        elif proc is None and _pid_is_solver(item.pid):
-            # Orphaned worker (survived a backend restart) — no mp handle, only
-            # the persisted pid. POSIX: SIGTERM → SIGKILL escalation. Windows:
-            # os.kill with a non-console signal IS TerminateProcess (hard kill),
-            # and SIGKILL does not exist there — one shot is both available and
-            # sufficient.
-            try:
-                os.kill(item.pid, signal.SIGTERM)  # type: ignore[arg-type]
-                if hasattr(signal, "SIGKILL"):
-                    await asyncio.sleep(3.0)
-                    if _pid_is_solver(item.pid):
-                        os.kill(item.pid, signal.SIGKILL)
-            except OSError:
-                pass  # already gone
-    else:
-        return {"id": item_id, "status": item.status}
-    _persist_queue_meta(item)
-    return {"id": item_id, "status": "cancelled"}
-
-
-@app.post("/api/queue/{item_id}/rerun")
-async def rerun_queued(item_id: str) -> dict[str, Any]:
-    """Activate a queue item IN PLACE — re-runs its retained model snapshot.
-
-    Used by the per-card "Run" button on a staged or finished/cancelled card.
-    The SAME card flips back to ``queued`` (no duplicate card, no duplicated
-    model) and the pump picks it up. A running item is left as-is.
-    """
-    item = _find_queue_item(item_id)
-    if item is None:
-        return {"id": item_id, "status": "not_found"}
-    if item.status == "running":
-        return {"id": item_id, "status": "running"}
-    if not item.payload_path.exists():
-        raise HTTPException(status_code=404, detail="Queued payload file is missing.")
-    payload = _read_queue_payload(item.payload_path)
-    try:
-        get_backend((payload.options or {}).get("backend"))
-    except BackendError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    item.status = "queued"
-    item.started_at = None
-    item.finished_at = None
-    item.error = None
-    item.run_name = None   # the previous attempt's History run is not this one's
-    item.pid = None
-    _persist_queue_meta(item)
-    return {"id": item.id, "status": "queued", "position": _queue_position()}
-
-
-@app.post("/api/queue/{item_id}/import")
-async def import_queue_item(item_id: str, session_id: str = "default") -> dict[str, Any]:
-    """Load a queue item's model snapshot into the current working session.
-
-    Lets the user pull a queued/finished run back into the editor to tweak and
-    re-run as a NEW entry (the original card is untouched).
-
-    Returns the session meta **plus the item's scenario and options**, the same
-    way :func:`promote_run_to_session` does: the queued payload is the only place
-    the run window (``snapshotStart`` / ``snapshotEnd`` / ``snapshotWeight``),
-    carbon price, discount rate and constraints survive, so handing back the meta
-    alone silently reset every run control to its default.
-    """
-    item = _find_queue_item(item_id)
-    if item is None or not item.payload_path.exists():
-        raise HTTPException(status_code=404, detail="Queue item not found.")
-    payload = _read_queue_payload(item.payload_path)
-    if not payload.model:
-        raise HTTPException(status_code=400, detail="Queue item has no model to import.")
-    options = payload.options or {}
-    scenario = payload.scenario or {}
-    filename = str(options.get("filename") or item.label)
-    meta = model_store.save_model(
-        session_id,
-        payload.model,
-        filename=filename,
-        scenario_name=str(scenario.get("label") or ""),
-    )
-    return {
-        **meta,
-        "scenario": scenario,
-        "options": options,
-        "snapshotStart": options.get("snapshotStart"),
-        "snapshotEnd": options.get("snapshotEnd"),
-        "snapshotWeight": options.get("snapshotWeight"),
-        "filename": filename,
-    }
-
-
-@app.delete("/api/queue/{item_id}")
-async def delete_queue_item(item_id: str) -> dict[str, Any]:
-    """Delete a queue item and its retained model payload.
-
-    This intentionally does not delete History entries produced by completed
-    runs; History lives under backend/data/runs and has its own endpoint.
-    """
-    item = _find_queue_item(item_id)
-    if item is None:
-        _delete_queue_files(item_id)
-        return {"id": item_id, "deleted": False}
-    if item.status == "running":
-        proc = item.proc
-        item.status = "cancelled"
-        item.finished_at = _now_iso()
-        if proc is not None and proc.is_alive():
-            proc.terminate()
-            await asyncio.to_thread(proc.join, 3)
-            if proc.is_alive():
-                proc.kill()
-                await asyncio.to_thread(proc.join, 3)
-    _run_queue[:] = [it for it in _run_queue if it.id != item_id]
-    _delete_queue_files(item_id)
-    return {"id": item_id, "deleted": True}
+# The run queue: submit, follow, cancel, rerun.
+from .run.queue import routes as _queue_router  # noqa: E402
+app.include_router(_queue_router.router)
 
 
 # ── Backend-stored runs ─────────────────────────────────────────────────────
@@ -1917,7 +786,7 @@ async def create_export_job(payload: dict[str, Any]) -> dict[str, Any]:
         kind=kind,
         parts=parts,
         filename=filename,
-        created_at=_now_iso(),
+        created_at=queue_files._now_iso(),
         created_mono=time.monotonic(),
     )
     _export_jobs[job.id] = job
@@ -1969,7 +838,7 @@ def export_project(payload: ExportProjectPayload) -> Response:
 
     try:
         bundle = {
-            "model": _model_with_session_series(payload.model, payload.sessionId),
+            "model": submit._model_with_session_series(payload.model, payload.sessionId),
             "scenario": payload.scenario or {},
             "options": payload.options or {},
             "result": payload.result or {},
@@ -2001,7 +870,7 @@ def export_workbook(payload: ExportProjectPayload) -> Response:
 
     try:
         bundle = {
-            "model": _model_with_session_series(payload.model, payload.sessionId),
+            "model": submit._model_with_session_series(payload.model, payload.sessionId),
             "scenario": payload.scenario or {},
             "options": payload.options or {},
             "result": {},
@@ -2333,7 +1202,7 @@ def _model_payload_to_network(payload: RunPayload):
     """
     from ..pypsa.network import build_components
 
-    model = _session_series_only(payload.model, payload.sessionId)  # a PyPSA file carries no app settings
+    model = submit._session_series_only(payload.model, payload.sessionId)  # a PyPSA file carries no app settings
     network, _notes = build_components(model, payload.options or {})
     return network
 

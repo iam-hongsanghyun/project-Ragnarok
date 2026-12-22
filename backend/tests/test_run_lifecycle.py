@@ -13,6 +13,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app import main
+from backend.app.run.queue import queue as run_queue, routes as queue_routes, submit
 from backend.app.core.session.payloads import RunPayload
 
 
@@ -31,33 +32,33 @@ def _valid_model() -> dict:
 def test_a_model_with_validation_errors_is_refused() -> None:
     bad = RunPayload(model={"buses": [{"name": "b"}]}, scenario={}, options={})
     with pytest.raises(HTTPException) as exc:
-        main._refuse_invalid_model(bad)
+        submit._refuse_invalid_model(bad)
     assert exc.value.status_code == 400
     assert "validation errors" in exc.value.detail and "No loads defined" in exc.value.detail
 
 
 def test_a_valid_model_passes_the_gate() -> None:
-    main._refuse_invalid_model(RunPayload(model=_valid_model(), scenario={}, options={}))
+    submit._refuse_invalid_model(RunPayload(model=_valid_model(), scenario={}, options={}))
 
 
 def test_enqueue_refuses_an_invalid_model_without_writing_a_queue_item() -> None:
-    before = len(main._run_queue)
+    before = len(run_queue._run_queue)
     with pytest.raises(HTTPException):
-        asyncio.run(main.enqueue_run(RunPayload(model={"buses": [{"name": "b"}]}, scenario={}, options={})))
-    assert len(main._run_queue) == before
+        asyncio.run(queue_routes.enqueue_run(RunPayload(model={"buses": [{"name": "b"}]}, scenario={}, options={})))
+    assert len(run_queue._run_queue) == before
 
 
 # ── RS6: queue races and orphan identity ─────────────────────────────────────
 
 
 def test_a_stale_attempt_cannot_force_the_new_attempt_to_error(tmp_path: Path) -> None:
-    item = main._QueueItem(
+    item = run_queue._QueueItem(
         id="q1", payload_path=tmp_path / "p.json", label="x", summary={}, submitted_at="t", status="running"
     )
     item.attempt = 2
-    main._finalize_queue_item(item, attempt=1)  # the cancelled attempt's task unwinding
+    run_queue._finalize_queue_item(item, attempt=1)  # the cancelled attempt's task unwinding
     assert item.status == "running"
-    main._finalize_queue_item(item, attempt=2)
+    run_queue._finalize_queue_item(item, attempt=2)
     assert item.status == "error"
 
 
@@ -65,19 +66,19 @@ def test_a_recycled_pid_is_not_mistaken_for_the_solver() -> None:
     """This test process is alive but is not a multiprocessing-spawn worker."""
     if os.name == "nt":
         pytest.skip("identity probe is POSIX-only")
-    assert main._pid_alive(os.getpid())
-    assert not main._pid_is_solver(os.getpid())
-    assert not main._pid_is_solver(None)
+    assert run_queue._pid_alive(os.getpid())
+    assert not run_queue._pid_is_solver(os.getpid())
+    assert not run_queue._pid_is_solver(None)
 
 
 def test_rerun_forgets_the_previous_attempts_history_run(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(main, "_refuse_invalid_model", lambda payload: None)
-    r = asyncio.run(main.enqueue_run(RunPayload(model=_valid_model(), scenario={}, options={}), staged=True))
-    item = main._find_queue_item(r["id"])
+    monkeypatch.setattr(submit, "_refuse_invalid_model", lambda payload: None)
+    r = asyncio.run(queue_routes.enqueue_run(RunPayload(model=_valid_model(), scenario={}, options={}), staged=True))
+    item = run_queue._find_queue_item(r["id"])
     item.status, item.run_name, item.pid = "done", "old_run", 4242
-    asyncio.run(main.rerun_queued(r["id"]))
+    asyncio.run(queue_routes.rerun_queued(r["id"]))
     assert item.status == "queued" and item.run_name is None and item.pid is None
-    asyncio.run(main.delete_queue_item(r["id"]))
+    asyncio.run(queue_routes.delete_queue_item(r["id"]))
 
 
 # ── RI5: bundled examples do not depend on the runtime data dir ──────────────

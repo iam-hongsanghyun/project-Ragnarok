@@ -269,7 +269,8 @@ def test_rb8_export_network_is_the_authored_model() -> None:
     """Export of a model with an extendable asset, carbon price and shedding:
     capital_cost stays the authored overnight value, marginal_cost has no carbon
     adder, no load_shedding_* generators, and a re-export is idempotent."""
-    from backend.app.main import RunPayload, _model_payload_to_network
+    from backend.app.core.session.payloads import RunPayload
+    from backend.app.main import _model_payload_to_network
 
     model = _two_gen_model()
     model["generators"][0].update({"p_nom_extendable": True, "capital_cost": 1000.0, "lifetime": 20.0})

@@ -424,7 +424,7 @@ re-render loops.
 
 #### Starting the job (`POST /api/queue`)
 
-1. `enqueue_run` in `backend/app/main.py` receives `RunPayload`. It validates the backend
+1. `enqueue_run` in `backend/app/run/queue/routes.py` receives `RunPayload`. It validates the backend
    name (`get_backend`, unknown names return 400).
 2. `_resolve_payload_model` copies the session model into the payload, so later session
    edits cannot change a queued run. `_refuse_invalid_model` rejects a model that fails

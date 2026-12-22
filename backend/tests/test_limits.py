@@ -101,7 +101,7 @@ def test_limits_save_open_and_clear(client: TestClient) -> None:
 
 
 def _solve(options: dict[str, Any]) -> dict[str, Any]:
-    from backend.app.main import _resolve_payload_model
+    from backend.app.run.queue.submit import _resolve_payload_model
 
     run = _resolve_payload_model(RunPayload(sessionId=SID, scenario={"discountRate": 0.07}, options=options))
     return run_pypsa(run.model, run.scenario, run.options)

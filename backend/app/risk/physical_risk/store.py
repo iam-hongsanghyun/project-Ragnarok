@@ -124,7 +124,7 @@ def _atomic_write_text(path: Path, text: str) -> None:
     truncating write that dies half-done would drop the run entirely on
     restart (and silently disable the outage FOR-uplift) instead of letting
     the intact ``queued`` doc resurface as a "backend restarted mid-run" error.
-    Mirrors ``main.py``'s ``_write_json_atomic``.
+    Mirrors ``run/queue/files.py``'s ``_write_json_atomic``.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")

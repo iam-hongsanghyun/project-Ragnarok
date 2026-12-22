@@ -29,6 +29,7 @@ from ....pypsa.chain import paths, periods
 from ...core.events import events_bus
 from ...core.session import model_store
 from ...core.settings import run_settings
+from ..queue import queue as run_queue, submit
 from ..store import run_store
 from . import (
     capacities,
@@ -268,7 +269,6 @@ def chain_definition_set(body: DefinitionBody) -> dict[str, Any]:
 @router.post("/api/chain/preview")
 def chain_preview(body: PreviewBody) -> dict[str, Any]:
     """What a submit would do, without solving: the same hooks and the same checks."""
-    from ... import main  # the queue's own path to a run; main imports this router
     from ...core.session.payloads import RunPayload
 
     model = _model(body.sessionId)
@@ -278,8 +278,8 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
                            "free": [f"{s} {name}" for s, name in capacities.free(model)]}
     options = {**body.options, runner.OPTION_KEY: body.definition or True}
     try:
-        payload = main._resolve_payload_model(RunPayload(sessionId=body.sessionId, scenario=body.scenario, options=options))
-        main._refuse_invalid_model(payload)
+        payload = submit._resolve_payload_model(RunPayload(sessionId=body.sessionId, scenario=body.scenario, options=options))
+        submit._refuse_invalid_model(payload)
     except HTTPException as exc:
         return {**out, "problem": exc.detail}
     made = payload.options or {}
@@ -314,17 +314,16 @@ def chain_run_compare(run: str | None = None, session_id: str = "default") -> di
 @router.post("/api/chain/runs/st-again")
 def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
     """Queue the ST stage of a stored chain again. Its submit hooks have already changed the stored model, so they do not run twice."""
-    from ... import main  # the queue; main imports this router
     from ...core.session.payloads import RunPayload
 
     data = report.st_again(body.run, body.definition, body.settings)
     payload = RunPayload(**data)
-    main._refuse_invalid_model(payload)
+    submit._refuse_invalid_model(payload)
     chain, used = data["options"][runner.OPTION_KEY], chain_settings.of_run(data["options"])
     out = {"mtRun": chain["mtRun"], "about": chain_definition.about(chain["definition"], data["options"]["rollingConfig"], used.band, used.method)}
     if not body.apply:
         return {**out, "queued": False}
-    item, position = main._enqueue_payload(payload)
+    item, position = run_queue._enqueue_payload(payload)
     return {**out, "queued": True, "id": item.id, "status": item.status, "position": position}
 
 

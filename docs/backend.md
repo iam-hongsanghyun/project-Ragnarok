@@ -199,7 +199,7 @@ and export/import endpoint.
 
 A thin client submits only `{sessionId, scenario, options}` — the working model
 lives server-side (see [Section 11](#11-session-subsystem-server-side-working-model)).
-`_resolve_payload_model` (in `main.py`) snapshots the session model into the
+`_resolve_payload_model` (in `run/queue/submit.py`) snapshots the session model into the
 payload at submit time, so a later session edit never mutates an
 already-submitted or queued run. A payload with neither `model` nor `sessionId`,
 or a `sessionId` with no loaded model, gets HTTP 400.
@@ -291,7 +291,7 @@ Each queued solve spawns a child process using Python's `multiprocessing`
 be pickled) calls `backend.run()` and puts `("ok", result)` or `("err", msg)`
 onto a `multiprocessing.Queue`; the queue runner collects it and transitions the
 item to `done` or `error`. The queue is in-process memory with disk-backed
-payloads; see `_QueueItem` in `backend/app/main.py`.
+payloads; see `_QueueItem` in `backend/app/run/queue/queue.py`.
 
 ---
 
@@ -688,7 +688,7 @@ operation not earlier than 36 months before the electrolyser, tested on calendar
 (`enforceAdditionality`, `enforceGeographic`), never LP constraints; Art. 5(b), 7(1)(b)/(c) are listed as `attest`.
 Art. 4 grid alternatives (zone renewable share above 90 %, emission intensity below 18 gCO2e/MJ) are reported from the
 solved run only. A run with matching on and no electrolyser or no eligible designated generator is refused (400). A run
-that sets no `rfnboConfig` takes the session's stored settings at submit time (`main._resolve_payload_model`); an explicit
+that sets no `rfnboConfig` takes the session's stored settings at submit time (`run/queue/submit.py:_resolve_payload_model`); an explicit
 `rfnboConfig`, even `{"enabled": false}`, wins, and the frozen run options record what was used.
 
 **Results.** Computed from the stored model, outputs and options (`results.py` docstring has the algorithm). The LCOH is

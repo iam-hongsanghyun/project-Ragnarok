@@ -65,7 +65,7 @@ def _pid_alive(pid: int) -> bool:
 
     On Windows ``os.kill(pid, 0)`` is no probe: 0 is ``signal.CTRL_C_EVENT``, so it sent Ctrl+C to the process's
     console group — every ``/api/backends`` call shut this backend down (it is in its own registry) and interrupted
-    its solves. Windows asks the system instead (OpenProcess / GetExitCodeProcess), as ``main._pid_alive`` does.
+    its solves. Windows asks the system instead (OpenProcess / GetExitCodeProcess), as ``run/queue/queue.py:_pid_alive`` does.
     """
     if os.name == "nt":
         import ctypes
