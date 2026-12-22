@@ -23,8 +23,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from .derived import Row, _order_by_carrier_rows, carrier_color, hash_color, number_value
-from .time_window import TIMEFRAMES, bucket_positions, rows_with_hours, total
+from ..assets.details import Row, carrier_color, hash_color, number_value
+from ..assets.metric_options import _order_by_carrier_rows
+from ..assets.time_window import TIMEFRAMES, bucket_positions, rows_with_hours, total
 
 AGGREGATES = ("sum", "mean", "max", "min", "count")
 #: What a chart type of the card returns: rows over time, rows by hour of day, a share per group, a table of categories, points, ranked values.

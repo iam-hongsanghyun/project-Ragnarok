@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.run.store import run_store
 from backend.app.main import app
-from backend.app.studies.results import stored_run
+from backend.app.results.stored_run import stored_run
 from backend.pypsa.network import build_network
 from backend.pypsa.network import cost_basis as cb
 from backend.pypsa.network.serialize import network_to_model

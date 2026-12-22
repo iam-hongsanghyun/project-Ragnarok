@@ -992,7 +992,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/app/run/chain/definition.py` (schema and check), `backend/app/run/chain/runner.py` (MT, then ST), `main.py` (one branch in `_solve_worker`), `backend/app/run/progress/solve_progress.py` (`part`), `run/chain/routes.py`, `backend/mcp/tools/run/chain.py`, `src/modules/chain/` |
+| Files | `backend/app/run/chain/definition.py` (schema and check), `backend/app/run/chain/runner.py` (MT, then ST), `backend/app/run/queue/worker.py` (one branch in `_solve_worker`), `backend/app/run/progress/solve_progress.py` (`part`), `run/chain/routes.py`, `backend/mcp/tools/run/chain.py`, `src/modules/chain/` |
 | Work | One queue item with `options.chainRun`, and both solves in its one worker process. So cancel, restart and rerun work as for any run, and no status `waiting` is needed yet. Several ST runs side by side (step c2) will need separate items |
 | Definition | `_app_state` key `ragnarok:chain:definition`: one `dispatch` and one `rolling` stage, links for `yearly_limits` and `storage_level`. ST settings are `window` (`hours`, `month`), `windowHours`, `overlapHours`, `lookaheadDays`, the fields of the run's own rolling settings; blank = those settings. MT settings stay in `ragnarok:chain:settings`. No number is stated twice |
 | Plans | In the ST run's copy of the model. The project's sheet does not change |
@@ -1018,7 +1018,7 @@ built.
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/run/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/app/run/chain/templates.py`, `backend/app/run/chain/coordinator.py`, `backend/app/run/chain/report.py`, `run/chain/routes.py`, `backend/mcp/tools/run/chain.py` *(all new)*. `main.py` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run/options/reference.py`, Queue and History (one item per chain) |
+| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/run/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/app/run/chain/templates.py`, `backend/app/run/chain/coordinator.py`, `backend/app/run/chain/report.py`, `run/chain/routes.py`, `backend/mcp/tools/run/chain.py` *(all new)*. `run/queue/` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run/options/reference.py`, Queue and History (one item per chain) |
 | Work | Read paths and prices from the solved MT network in a `study` hook. Build the ST model in the worker. Report the gap |
 | Tests | One test per row of the check table in §3.3. Every template passes the check. A kind that is not built yet is refused as such. Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps its chains after save and open |
 | Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h. Measured below |

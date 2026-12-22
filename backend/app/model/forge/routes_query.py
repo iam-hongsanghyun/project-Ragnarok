@@ -8,7 +8,7 @@ linked component), and edit — set / add / multiply / derive-from-attribute.
 writes through the session store (``patch_sheet`` for static, ``transform_series``
 for temporal). The heavy lifting is the pure resolver in :mod:`backend.app.model.forge.resolver`;
 this router is a thin session-loading + execution wrapper (mirrors the
-pure ``cluster_model`` / thin ``cluster_network`` split in :mod:`.transforms`).
+pure ``cluster_model`` / thin ``cluster_network`` split in :mod:`.routes_transform`).
 """
 
 from __future__ import annotations

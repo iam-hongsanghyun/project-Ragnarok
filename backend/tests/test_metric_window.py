@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.run.store import run_store
-from backend.app.studies.results.time_window import window_metric_rows
+from backend.app.results.assets.time_window import window_metric_rows
 
 FIXTURES = Path(__file__).parent / "fixtures"
 WINDOWS = json.loads((FIXTURES / "metric_window_parity.json").read_text(encoding="utf-8"))
@@ -32,7 +32,7 @@ def test_rows_are_reduced_as_on_the_card(case) -> None:
 def metrics(tmp_path, monkeypatch):
     """``metrics(**query)`` of g1, a generator of the small stored run."""
     from backend.app.main import app
-    from backend.app.studies.results import stored_run
+    from backend.app.results.stored_run import stored_run
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(stored_run, "run_stats", lambda name, period=None: None)  # the rows need no PyPSA totals

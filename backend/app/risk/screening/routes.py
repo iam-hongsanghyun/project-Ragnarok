@@ -594,12 +594,6 @@ class ClusterRequest(ScreenBase):
     linkage: str = "average"
 
 
-# Two features have a ClusterRequest, so FastAPI puts the module path into the OpenAPI schema names. These lines keep
-# the name from before the file moved; without them the schema is named after this file.
-ClusterRequest.__module__ = "backend.app.routers.screening"
-ClusterRequest.model_rebuild(force=True, _types_namespace=dict(globals()))
-
-
 @router.post("/cluster")
 def cluster(req: ClusterRequest) -> dict[str, Any]:
     """Hierarchical clustering of sites on 1 - correlation: dendrogram order, labels, linkage."""

@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from .derived import Row, number_value, string_value
+from .details import Row, number_value, string_value
 
 #: The steps a card offers; ``hourly`` = one row per snapshot, ``aggregated`` = one row for the window.
 TIMEFRAMES = ("hourly", "daily", "weekly", "monthly", "yearly", "aggregated")

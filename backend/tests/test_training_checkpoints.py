@@ -1508,7 +1508,7 @@ def test_module_16_baseline_pathway_without_policy(tmp_path: Path) -> None:
 
 def test_module_16_period_views_mask_inactive_assets_and_weight_money(tmp_path: Path) -> None:
     """Steps 5-6: the period selector. Energy is summed, money is x the period's objective weight."""
-    from backend.app.studies.results import derived as rd
+    from backend.app.results.kpis import kpis as kpi_strip
     from backend.pypsa.results import run_pypsa
     from backend.pypsa.results.derive_outputs import derive_results_from_outputs
 
@@ -1519,7 +1519,7 @@ def test_module_16_period_views_mask_inactive_assets_and_weight_money(tmp_path: 
              for p in _M16_PERIODS}
 
     def kpis(result: dict) -> dict:
-        return rd.compute_kpis(result, model["carriers"], set(), "$", list)
+        return kpi_strip.compute_kpis(result, model["carriers"], set(), "$", list)
 
     # Whole-horizon KPI strip: emissions are x years (22,158 kt = 10 x the sum of the annual figures).
     assert kpis(whole)["emissions"] == "22,158 ktCO2e"
@@ -1686,16 +1686,16 @@ def test_module_16_only_ratios_of_objective_weights_matter(tmp_path: Path) -> No
 
 def test_module_16_kpi_strip_strings_the_lessons_quote(tmp_path: Path) -> None:
     """What the KPI strip prints for each run the module has the learner make (whole run and per period)."""
-    from backend.app.studies.results import derived as rd
+    from backend.app.results.kpis import kpis as kpi_strip
     from backend.pypsa.results import run_pypsa
     from backend.pypsa.results.derive_outputs import derive_results_from_outputs
 
     def strip(model: dict, options: dict) -> dict:
         res = run_pypsa(model, _M16_SCENARIO, options)
-        out = {"whole": rd.compute_kpis(res, model["carriers"], set(), "$", list)}
+        out = {"whole": kpi_strip.compute_kpis(res, model["carriers"], set(), "$", list)}
         for p in _M16_PERIODS:
             view = derive_results_from_outputs(model, res["outputs"], _M16_SCENARIO, options, period=p)
-            out[p] = rd.compute_kpis(view, model["carriers"], set(), "$", list)
+            out[p] = kpi_strip.compute_kpis(view, model["carriers"], set(), "$", list)
         return out
 
     base = strip(_m16_model(tmp_path), _m16_options())
@@ -1972,13 +1972,13 @@ def test_module_17_three_answers_to_what_is_a_battery_worth(tmp_path: Path) -> N
 
 def test_module_17_kpi_strip_strings_the_lessons_quote(tmp_path: Path) -> None:
     """What the KPI strip prints for the runs the module has the learner make."""
-    from backend.app.studies.results import derived as rd
+    from backend.app.results.kpis import kpis as kpi_strip
     from backend.pypsa.results import run_pypsa
 
     def strip(example: str = "training_m17", options: dict | None = None, **battery: object) -> dict:
         model = _m17_model(tmp_path, example, **battery)
         res = run_pypsa(model, _M17_SCENARIO, {**OPTIONS, **(options or {})})
-        return rd.compute_kpis(res, model["carriers"], {"battery"}, "$", list)
+        return kpi_strip.compute_kpis(res, model["carriers"], {"battery"}, "$", list)
 
     def prices(k: dict) -> tuple[float, float]:
         return round(k["minPrice"], 1), round(k["maxPrice"], 1)
@@ -2157,9 +2157,9 @@ def _series(res: dict, sheet: str, name: str) -> list[float]:
 
 
 def _kpis(model: dict, res: dict) -> dict:
-    from backend.app.studies.results import derived as rd
+    from backend.app.results.kpis import kpis as kpi_strip
 
-    return rd.compute_kpis(res, model["carriers"], set(), "$", list)
+    return kpi_strip.compute_kpis(res, model["carriers"], set(), "$", list)
 
 
 def test_module_18_technology_data_is_what_the_electrolyser_is_built_from() -> None:
@@ -2740,13 +2740,13 @@ def test_module_19_kpi_strip_strings_the_lessons_quote() -> None:
 def test_module_19_kpi_renewable_share_counts_cofired_output_as_non_renewable() -> None:
     """The cofire turbine is a Link whose carrier (CCGT) has no co2_emissions; its 10,181 MWh is converted
     fuel, so the share is solar / (solar + CCGT + oil) = 3,710 / 15,075, not the 92.1 % it read before."""
-    from backend.app.studies.results import derived as rd
+    from backend.app.results.kpis import kpis as kpi_strip
 
     model, res, _ = _m19("warm")
-    converted = rd._converted_carriers(model)
+    converted = kpi_strip._converted_carriers(model)
     assert converted == {"gas feed", "H2 feed", "CCGT"}
-    before = rd.compute_kpis(res, model["carriers"], set(), "$", list)["renewableSharePct"]
-    after = rd.compute_kpis(res, model["carriers"], set(), "$", list, converted_carriers=converted)["renewableSharePct"]
+    before = kpi_strip.compute_kpis(res, model["carriers"], set(), "$", list)["renewableSharePct"]
+    after = kpi_strip.compute_kpis(res, model["carriers"], set(), "$", list, converted_carriers=converted)["renewableSharePct"]
     assert before == pytest.approx(92.1467, abs=1e-3)
     assert after == pytest.approx(24.6124, abs=1e-3)
 

@@ -1349,7 +1349,7 @@
     "discount_rate": {
       "value": 0.05,
       "unit": "per unit/year",
-      "source": "Ragnarok default; the same fallback as backend/app/routers/transforms.py:_DEFAULT_DISCOUNT_RATE. The UI passes Settings -> Discount rate instead."
+      "source": "Ragnarok default; the same fallback as backend/app/core/settings/run_settings.py (discountRate). The UI passes Settings -> Discount rate instead."
     }
   }
 }

@@ -1,1 +1,1 @@
-"""Studies group: read a solved run (results, reporting, adequacy, market studies, company, procurement). See ``docs/module-map.md``."""
+"""Studies group: analyses on a solved run (adequacy, market studies, company, procurement, reporting). See ``docs/module-map.md``."""

@@ -63,7 +63,7 @@ integrating with the backend. It does not cover end-user steps (see
     - 11.2 [sqlite_store.py — SQLite session store](#112-sqlite_storepy--sqlite-session-store)
     - 11.3 [session_store.py — legacy JSON+Parquet store](#113-session_storepy--legacy-jsonparquet-store)
     - 11.4 [timeseries.py — windowing and downsampling](#114-timeseriespy--windowing-and-downsampling)
-    - 11.5 [routers/session.py — /api/session/*](#115-routerssessionpy--apisession)
+    - 11.5 [Session routes — /api/session/*](#115-session-routes--apisession)
 12. [Run store (History)](#12-run-store-history)
     - 12.1 [run_store.py](#121-run_storepy)
     - 12.2 [Run and export endpoints](#122-run-and-export-endpoints)
@@ -93,7 +93,7 @@ Two plugin kinds exist, with different relationships to the backend:
 ```
 backend/
   app/                   Engine-agnostic host. One feature = one folder: app/<group>/<feature>/
-    main.py              FastAPI app, job store, solve/validate/export endpoints
+    main.py              FastAPI app: middleware, start-up, list of routes, web client
     run_store.py         Forwarding file: the old path of app/run/store/run_store.py, for plugins
     sqlite_store.py      Forwarding file: the old path of app/core/session/sqlite_store.py, for outside scripts
     core/                What every feature needs
@@ -129,17 +129,11 @@ backend/
                          constraints/ reserves/ demand_response/ ev_fleet/ stochastic/ control_panel/
     run/                 Send, follow and keep runs: scenarios/ options/ progress/ chain/
       store/run_store.py Persisted solved-run results
-    studies/             Read a solved run: results/ adequacy/ market_studies/ company/ procurement/
+    results/             A stored run read back: stored_run/ statistics/ assets/ kpis/ comparison/ analysis/
+    studies/             Analyses on a solved run: adequacy/ market_studies/ company/ procurement/
       reporting/         Perspective-based report documents assembled from stored runs
     risk/                physical_risk/ siting/ screening/
-    routers/
-      session.py         /api/session/* — server-side working model (source of truth)
-      plugins.py         /api/plugins/* — backend-plugin lifecycle + hooks
-      tab_modules.py     /api/modules/* — tab-module install/list/enable/remove
-      importers.py       /api/import/* — external-data importer subsystem (Data view)
-      demand_db.py       /api/demand-db/* — self-hosted hourly demand snapshot (coverage, slice)
-      config.py          /api/config — the boot bundle the frontend fetches at startup
-      reports.py         /api/reports/* — report documents (policy maker, investor, …)
+    */*/routes.py          Each feature's API routes, beside its calculation; routes_<part>.py when it has several files
   mago/
     adapter.py           MagoBackend - options.backend = "mago": the project handed to mago's power pack, its run stored
     project_run.py       the run's model and settings written as a project.db; the pack's run .db read back
@@ -175,7 +169,8 @@ backend/
 ```
 
 **Groups.** `core` is what every feature needs, `model` builds and edits the model, `modules` change what the solve does, `run` sends and keeps
-runs, `studies` read a solved run, `risk` holds climate risk and siting. The routes are still in `routers/`. Every folder and its reason:
+runs, `results` reads a stored run back, `studies` analyse a solved run, `risk` holds climate risk and siting. A feature's routes are in its
+`routes.py`; `main.py` lists them in matching order. Every folder and its reason:
 [module-map.md](./module-map.md). Below, a path such as `model/plants/results.py` is under `backend/app/`.
 
 **Forwarding files.** `backend/app/run_store.py` and `backend/app/sqlite_store.py` hand out the real module under its old path, for plugins and
@@ -231,12 +226,15 @@ The PyPSA 1.4 solve options are in [§7.6](#76-other-pypsa-14-solve-options).
 
 ### 2.2 Endpoints
 
-Solve, validate, and export/import endpoints are defined in
-`backend/app/main.py`. Session (`/api/session/*`), backend-plugin
-(`/api/plugins/*`), external-data importer (`/api/import/*`), and boot-config
-(`/api/config`) endpoints live in `backend/app/routers/` — each router module's
+Every endpoint is in the `routes.py` of its feature, `backend/app/<group>/<feature>/`:
+the run queue in `run/queue/`, stored runs in `run/store/`, validation in
+`model/model_check/`, network files in `model/pypsa_io/`, the session in
+`core/session/`, plugins in `core/extensions/`, importers in `model/importers/`,
+the boot config in `core/settings/`. `backend/app/main.py` includes them; the first
+matching route answers, so their order there matters. A route file with addresses
+at several places in that order holds several routers. Each file's
 docstring carries its endpoint table, mirrored in this document: session
-endpoints in [Section 11.5](#115-routerssessionpy--apisession), stored-run and
+endpoints in [Section 11.5](#115-session-routes--apisession), stored-run and
 export endpoints in [Section 12.2](#122-run-and-export-endpoints), importer
 endpoints in [Section 14](#14-external-data-importers--apiimport), and the
 config bundle in [Section 15](#15-boot-config--apiconfig). Backend-plugin
@@ -880,7 +878,7 @@ changing snapshots). The same step warns when the timestamp spacing disagrees wi
 warns, and the notes say which weighting was used. Run option `options.annualBudgets.enabled`. MCP: `get_annual_budgets` (read-only), `set_annual_budget`, `apply_annual_budgets`
 (gated). Routes `/api/annual-budgets[/preview|/set|/apply]`.
 
-**Budget against achieved (results read-back).** `GET /api/runs/{name}/annual-budgets` (`routers/results_derived.py`, `modules/annual_budgets/report.py`
+**Budget against achieved (results read-back).** `GET /api/runs/{name}/annual-budgets` (`modules/annual_budgets/routes_run.py`, `modules/annual_budgets/report.py`
 `budget_report`) rebuilds the stored run's network from its outputs and adds, to each row of `result.annualBudgets`, what the solve achieved: a
 generator `e_sum` = `n.statistics.supply` of that generator (weighted by the `generators` weighting, the one `e_sum` uses); a CO2 `primary_energy`
 GlobalConstraint = `primary_energy_emissions(...).total`, the constraint's left-hand side (only the period's rows when it has an `investment_period`);
@@ -952,7 +950,7 @@ Rules (kept in the module docstring of `module_hooks.py`): order comes from the 
 result key is an error at declaration; every declared `payload_keys` entry is present in the payload (`None` when the study did not run); a module sees only
 `RunContext`. `module_hooks.registered()` returns the declared surface as data; `test_module_hooks.py` pins its hash (a change is a deliberate edit), enforces the
 core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/pypsa`; two are kept in `backend/app` for code outside this repository, §1).
-A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/studies/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
+A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/results/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
 
 | Module package | Contents | Note |
 |---|---|---|
@@ -964,14 +962,14 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
 | `model/p2x/rfnbo.py`, `model/plants/cofiring.py`, `model/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
 | `modules/fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
-| `modules/emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `studies/results/derived.py` and `run_statistics` call these |
+| `modules/emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/derived.py` and `run_statistics` call these |
 | `studies/market_studies/` | market simulation, strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
 | `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
 | `studies/adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model/model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
 | `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/*` | stand-alone (not a network) |
 | `model/demand_forecast/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
-| `model/forge/clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `routers/transforms.py` calls it |
+| `model/forge/clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `cluster_model.py` in the same folder calls it |
 
 The old paths (`backend/pypsa/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,
 `stochastic.py`, `model_check.py`, `utils/emissions.py`, `results/{emissions,diagnostics}.py`) were one-line `sys.modules` shims onto the new modules; they were
@@ -1761,7 +1759,7 @@ raising.
 
 Files of 11.1 to 11.4 are in `backend/app/core/session/`.
 
-All app code (routers, run/queue, plugins) imports `model_store`, never a
+All app code (routes, run/queue, plugins) imports `model_store`, never a
 concrete store. The engine is selected once at import time from the
 `RAGNAROK_STORE` environment variable:
 
@@ -1884,7 +1882,11 @@ browser only receives what it draws.
 | `downsample(df, max_points, agg, index_col)` | Splits the N rows into `min(N, max_points)` contiguous buckets (`numpy.array_split`); each bucket yields one row labelled by its first index value. `agg` is `mean`, `max`, `min` (numeric reduction; non-numeric cells coerce to NaN) or `point` (first row verbatim — decimation). |
 | `slice_and_reduce(df, *, start, end, max_points, agg, index_col)` | Window then downsample. Returns `{indexCol, total, window: {start, end}, returned, agg, columns, rows}`. Invalid `agg` falls back to `"mean"`. |
 
-### 11.5 `routers/session.py` — `/api/session/*`
+### 11.5 Session routes — `/api/session/*`
+
+The model, its sheets and its series are in `core/session/routes.py`. Other features own the rest of the addresses: saved settings and run
+settings `core/settings/routes_project.py`, the market `core/engines/routes.py`, snapshot retarget `model/temporal/routes_snapshots.py`, the
+forecasts `model/demand_forecast/routes.py`, fragment merge `model/workbook/routes.py`.
 
 | Method | Path | Body / Params | Returns |
 |---|---|---|---|
@@ -1940,7 +1942,7 @@ setting in the refusal or in the note.
 | `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
 | `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |
 | `limitUploadMb` | screening dataset, plugin zip, plugin data file, module zip | 413 |
-| `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `studies/results/derived.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
+| `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `results/stored_run/stored_run.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
 | `limitJournalEntries`, `limitJournalMb` | `journal.py` after each edit | the oldest entries, or their undo copies, are removed; `notes` of `GET /api/session/journal`. Blank keeps everything, so the undo copies grow on disk |
 | `limitUndoSteps` | the screen's Undo button | the oldest steps are forgotten |
 
