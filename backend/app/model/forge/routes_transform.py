@@ -158,12 +158,6 @@ class ClusterRequest(BaseModel):
     options: dict[str, Any] | None = None
 
 
-# Two features have a ClusterRequest, so FastAPI puts the module path into the OpenAPI schema names. These lines keep
-# the name from before the file moved; without them the schema is named after this file.
-ClusterRequest.__module__ = "backend.app.routers.transforms"
-ClusterRequest.model_rebuild(force=True, _types_namespace=dict(globals()))
-
-
 @router.post("/cluster")
 async def cluster_network(req: ClusterRequest) -> dict[str, Any]:
     """Cluster the session's working model and return the reduced model."""

@@ -639,7 +639,7 @@ Steps with several features are done one feature per commit.
 | 3.1 | Router files that hold one feature become `routes.py`, one feature per commit | Done. Order of the list in `main.py` stays |
 | 3.2 | Queue, worker and submit code out of `main.py` | Done |
 | 3.3 | The other routes out of `main.py` | Done. One feature per commit |
-| 3.4 | Split the mixed routers | Done. One router per commit. The OpenAPI schema names of the two `ClusterRequest` bodies are pinned to the old module path |
+| 3.4 | Split the mixed routers | Done. One router per commit. Two generated OpenAPI schema names, both of a `ClusterRequest`, contain the module path and changed with it |
 | 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | Done |
 | 3.6 | MCP: move the tools out of `server.py`, one group per commit | Done. Name, description, schema, marks and order of the 259 tools compared after each commit |
 | 3.7 | Docs | Routes: done |
