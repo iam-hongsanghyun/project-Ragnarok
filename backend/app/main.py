@@ -1112,7 +1112,7 @@ from .modules.ev_fleet import routes as _ev_fleet_router  # noqa: E402  (EV flee
 app.include_router(_ev_fleet_router.router)
 from .modules.control_panel import routes as _control_panel_router  # noqa: E402
 app.include_router(_control_panel_router.router)
-from .routers import chain as _chain_router  # noqa: E402
+from .run.chain import routes as _chain_router  # noqa: E402
 app.include_router(_chain_router.router)
 app.include_router(_plants_router.router)
 from .routers import screening as _screening_router  # noqa: E402  (statistical site pre-screen)

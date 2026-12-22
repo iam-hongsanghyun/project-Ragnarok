@@ -23,14 +23,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ...pypsa import maintenance_schedule
-from ...pypsa.chain import outages as outage_samples
-from ...pypsa.chain import paths, periods
-from ..core.events import events_bus
-from ..core.session import model_store
-from ..core.settings import run_settings
-from ..run.store import run_store
-from ..run.chain import (
+from ....pypsa import maintenance_schedule
+from ....pypsa.chain import outages as outage_samples
+from ....pypsa.chain import paths, periods
+from ...core.events import events_bus
+from ...core.session import model_store
+from ...core.settings import run_settings
+from ..store import run_store
+from . import (
     capacities,
     maintenance,
     outages,
@@ -40,9 +40,9 @@ from ..run.chain import (
     stages,
     templates,
 )
-from ..run.chain import definition as chain_definition
-from ..run.chain import settings as chain_settings
-from ..run.options.reference import RunOption, register_options
+from . import definition as chain_definition
+from . import settings as chain_settings
+from ..options.reference import RunOption, register_options
 
 router = APIRouter(tags=["chain"])
 
@@ -268,8 +268,8 @@ def chain_definition_set(body: DefinitionBody) -> dict[str, Any]:
 @router.post("/api/chain/preview")
 def chain_preview(body: PreviewBody) -> dict[str, Any]:
     """What a submit would do, without solving: the same hooks and the same checks."""
-    from .. import main  # the queue's own path to a run; main imports this router
-    from ..core.session.payloads import RunPayload
+    from ... import main  # the queue's own path to a run; main imports this router
+    from ...core.session.payloads import RunPayload
 
     model = _model(body.sessionId)
     found = plans.candidates(model)
@@ -314,8 +314,8 @@ def chain_run_compare(run: str | None = None, session_id: str = "default") -> di
 @router.post("/api/chain/runs/st-again")
 def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
     """Queue the ST stage of a stored chain again. Its submit hooks have already changed the stored model, so they do not run twice."""
-    from .. import main  # the queue; main imports this router
-    from ..core.session.payloads import RunPayload
+    from ... import main  # the queue; main imports this router
+    from ...core.session.payloads import RunPayload
 
     data = report.st_again(body.run, body.definition, body.settings)
     payload = RunPayload(**data)
