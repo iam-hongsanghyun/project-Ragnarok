@@ -137,6 +137,7 @@ hooks it needs, and passes the values to the views as props.
 | `features/model/model_check/useWorkingModelIssues` | The issues of the working model: its static sheets here, its series from the sheet list of the session. |
 | `features/model/importers/useImportedFragments` | Merges imported data into the working model and the session. |
 | `features/model/plants/useComposites` | Adds, edits and removes composites and conversions, and holds which one is open. |
+| `features/model/workbook/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
 
 ### 2.1 State Overview
 
