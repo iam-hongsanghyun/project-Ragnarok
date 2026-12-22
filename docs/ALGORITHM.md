@@ -186,6 +186,10 @@ the auction, and stochastic scenarios (they solve the network again without thes
 solve; power flow and contingency analysis (they decide nothing); a Link whose size was changed outside the plant; a piecewise curve on that Link; `minLoadEfficiency`, `startUpMinutes`
 and `shutDownMinutes` of the plant, which the configurations and transitions state.
 
+**Solve time.** Binaries per snapshot: 3 for the plant, one per configuration, one per stated transition. Measured on 2026-12-23 with HiGHS, 2 threads, gap 0.1 %, neighbouring transitions stated.
+One plant, 168 h: 0.2, 0.6, 0.8, 1.5 and 1.7 s of solver time with 1, 2, 3, 4 and 6 configurations. Three similar plants together are much harder: 96 h took 11 s with 2 configurations, and
+with 3 and 4 a gap of about 6 and 7 % was left after 30 s. Where a transition takes time at a low output, the relaxed problem starts far from the whole one. Shorter windows or a wider gap help.
+
 **Checked** against trying every path of a small plant (`_configurations_enumeration.py`, written without these equations): hand cases for a switch that pays and one that does not, a missing
 transition, time, fuel and output of a transition, minimum times, ramps, plus random plants with three configurations. Also windows, day-ahead, outages, reserve, contracts and emissions.
 
