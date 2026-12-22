@@ -19,7 +19,7 @@ from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.model import model_check as model_check_tools, p2x as p2x_tools, plants as plants_tools
 from backend.mcp.tools.modules import annual_budgets as annual_budgets_tools, fuel_costs as fuel_costs_tools
-from backend.mcp.tools.studies import results as results_tools
+from backend.mcp.tools.results import results as results_tools
 from backend.tests.test_fuel_costs import STAMPS, _model
 
 SID = "test-mcp-module-tools"

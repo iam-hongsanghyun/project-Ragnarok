@@ -949,7 +949,7 @@ Rules (kept in the module docstring of `module_hooks.py`): order comes from the 
 result key is an error at declaration; every declared `payload_keys` entry is present in the payload (`None` when the study did not run); a module sees only
 `RunContext`. `module_hooks.registered()` returns the declared surface as data; `test_module_hooks.py` pins its hash (a change is a deliberate edit), enforces the
 core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/pypsa`; two are kept in `backend/app` for code outside this repository, §1).
-A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/studies/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
+A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/results/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
 
 | Module package | Contents | Note |
 |---|---|---|

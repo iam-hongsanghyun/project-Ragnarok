@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from backend.app.run.options import reference as ref
 from backend.app.core.settings import run_settings as rs
 from backend.app.run.scenarios import presets as sp
-from backend.mcp.tools.studies import results as results_tools
+from backend.mcp.tools.results import results as results_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
