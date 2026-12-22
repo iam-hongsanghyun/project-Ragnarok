@@ -379,6 +379,43 @@ export interface MarketSimConfig {
   withheldMw?: Record<string, number>;
   /** Strategic price-maker analysis (B4) — optional. */
   strategic?: StrategicBiddingConfig;
+  /** How an hour is cleared: from the cheapest offer up on one zone, or as an auction with blocks, zones and unit limits. */
+  engine?: 'stack' | 'auction';
+  auction?: AuctionConfig;
+}
+
+/** Settings of the auction (backend/app/studies/market_studies/auction.py). */
+export interface AuctionConfig {
+  network: 'single' | 'zones' | 'nodes';
+  /** Column of the buses sheet with the zone. */
+  zoneColumn: string;
+  zoneLimits: 'lines' | 'sheet';
+  /** Hours cleared together; 0 = the whole run. */
+  hours: number;
+  unitCommitment: boolean;
+  ramps: boolean;
+  storage: 'rule' | 'cleared';
+  blockLoss: 'mark' | 'drop' | 'exact';
+  makeWhole: boolean;
+  mipGap: number;
+}
+
+export type AuctionBlockStatus = 'accepted' | 'part' | 'loss' | 'rejected' | 'rejectedInTheMoney' | 'dropped' | 'notPossible';
+
+export interface AuctionResult {
+  settings: Pick<AuctionConfig, 'network' | 'hours' | 'unitCommitment' | 'ramps' | 'storage' | 'makeWhole' | 'blockLoss'>;
+  auctions: number;
+  solves: number;
+  gap: number;
+  welfare: number;
+  zones: { zone: string; avgPrice: number; minPrice: number; maxPrice: number; loadMWh: number; generationMWh: number; unservedMWh: number; loadPayment: number | null }[];
+  zonePrices: { label: string; timestamp: string; period: number | null; values: Record<string, number> }[];
+  connections: { name: string; from: string; to: string; forwardMWh: number; backMWh: number; fullHours: number; rent: number | null }[];
+  blocks: {
+    name: string; generator: string; zone: string; from: string; to: string; offerPrice: number; quantityMW: number; accepted: number; energyMWh: number;
+    averagePrice: number | null; surplus: number; status: AuctionBlockStatus; parent: string | null; group: string | null;
+  }[];
+  settlement: { loadPayment: number; unitRevenue: number; storageRevenue: number; congestionRent: number; makeWhole: number; makeWholePerMWh: number };
 }
 
 export interface MarketSimUnit {
@@ -392,6 +429,10 @@ export interface MarketSimUnit {
   profit: number;
   capacityFactor: number;
   priceSettingHours: number;
+  /** Auction only. */
+  makeWhole?: number;
+  starts?: number;
+  startCost?: number;
 }
 
 /** Per-participant (owner) profit from the auction clearing. */
@@ -429,6 +470,8 @@ export interface AuctionBook {
   unservedMW: number;
   curtailedMW: number;
   offers: AuctionOffer[];
+  /** The zone of these offers; null with one zone. */
+  zone?: string | null;
 }
 
 export interface MarketSimulationResult {
@@ -450,6 +493,8 @@ export interface MarketSimulationResult {
   units: MarketSimUnit[];
   participants: MarketParticipant[];
   auctionBook: AuctionBook;
+  /** Null when the merit-order stack cleared the market. */
+  auction?: AuctionResult | null;
   storage: {
     name: string;
     energyChargedMWh: number;

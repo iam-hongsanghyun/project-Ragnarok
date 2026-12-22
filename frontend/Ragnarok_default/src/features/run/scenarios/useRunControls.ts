@@ -57,6 +57,7 @@ import {
   defaultReserveConfig,
   defaultSclopfConfig,
   defaultStochasticConfig,
+  defaultMarketSimConfig,
 } from './logic/scenarios';
 
 /** The live settings of the next run: read as a scenario, and set from one. */
@@ -87,7 +88,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
   const [convergenceConfig, setConvergenceConfig] = useState<ConvergenceConfig>(defaultConvergenceConfig);
   const [lmpDecompositionConfig, setLmpDecompositionConfig] = useState<LmpDecompositionConfig>(defaultLmpDecompositionConfig);
   const [powerFlowConfig, setPowerFlowConfig] = useState<PowerFlowConfig>(defaultPowerFlowConfig);
-  const [marketSimConfig, setMarketSimConfig] = useState<MarketSimConfig>({ enabled: false, pricing: 'uniform' as const, voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided' as const, demandElasticFraction: 0.2, demandWtp: 120 });
+  const [marketSimConfig, setMarketSimConfig] = useState<MarketSimConfig>(defaultMarketSimConfig());
   const [contingencyConfig, setContingencyConfig] = useState<ContingencyConfig>(defaultContingencyConfig);
   const [mgaConfig, setMgaConfig] = useState<MgaConfig>(defaultMgaConfig);
   const [merchantConfig, setMerchantConfig] = useState<MerchantConfig>(defaultMerchantConfig);
@@ -232,7 +233,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     setConvergenceConfig(scenario.convergenceConfig ?? defaultConvergenceConfig());
     setLmpDecompositionConfig(scenario.lmpDecompositionConfig ?? defaultLmpDecompositionConfig());
     setPowerFlowConfig(scenario.powerFlowConfig ?? defaultPowerFlowConfig());
-    setMarketSimConfig(scenario.marketSimConfig ?? { enabled: false, pricing: 'uniform' as const, voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided' as const, demandElasticFraction: 0.2, demandWtp: 120 });
+    setMarketSimConfig(scenario.marketSimConfig ?? defaultMarketSimConfig());
     setContingencyConfig(scenario.contingencyConfig ?? defaultContingencyConfig());
     setMgaConfig(scenario.mgaConfig ?? defaultMgaConfig());
     setMerchantConfig(scenario.merchantConfig ?? defaultMerchantConfig());

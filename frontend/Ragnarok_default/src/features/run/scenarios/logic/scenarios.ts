@@ -18,6 +18,7 @@ import {
   ModelOverride,
   OutageMcConfig,
   PathwayConfig,
+  AuctionConfig,
   MarketSimConfig,
   PowerFlowConfig,
   Primitive,
@@ -154,10 +155,18 @@ export function defaultPowerFlowConfig(): PowerFlowConfig {
   return { enabled: false, linear: false };
 }
 
+export function defaultAuctionConfig(): AuctionConfig {
+  return defaultMarketSimConfig().auction as AuctionConfig;
+}
+
 export function defaultMarketSimConfig(): MarketSimConfig {
   return {
     enabled: false, pricing: 'uniform', voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75,
     clearingModel: 'singleSided', demandElasticFraction: 0.2, demandWtp: 120, demandBids: [],
+    engine: 'stack', auction: {
+      network: 'single', zoneColumn: 'zone', zoneLimits: 'lines', hours: 24, unitCommitment: false, ramps: false,
+      storage: 'rule', blockLoss: 'mark', makeWhole: false, mipGap: 0.0001,
+    },
   };
 }
 
@@ -250,7 +259,7 @@ function clonePowerFlowConfig(config: PowerFlowConfig): PowerFlowConfig {
 function cloneMarketSimConfig(config: MarketSimConfig): MarketSimConfig {
   // Merge over defaults so scenarios saved before the clearing-model fields
   // existed pick them up rather than carrying undefined.
-  return { ...defaultMarketSimConfig(), ...config };
+  return { ...defaultMarketSimConfig(), ...config, auction: { ...defaultAuctionConfig(), ...config.auction } };
 }
 
 function cloneContingencyConfig(config: ContingencyConfig): ContingencyConfig {
