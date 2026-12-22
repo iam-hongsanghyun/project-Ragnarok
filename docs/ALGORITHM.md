@@ -173,3 +173,60 @@ result states the missing reserve by snapshot (MW), and its energy (MWh), hours 
 
 Checked by hand: 200 MW of units, load 90 MW, 130 MW asked: 20 MW are missing and the price is $\pi^{z}$. In a chain, a MW of peak plant for the reserve costs 500
 and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missing in LT, MT and ST; above it LT builds, and none is missing.
+
+## Pollutants (SOx, NOx, dust)
+
+Code: `backend/app/modules/emissions/` (`pollutants.py`, `limits.py`, `report.py`) and the charge in `backend/app/modules/carbon_pricing/term.py`. Input: the
+sheets `RAGNAROK_Pollutants`, `RAGNAROK_EmissionFactors`, `RAGNAROK_Abatement` ([project-file.md](project-file.md)). Tests: `backend/tests/test_pollutants.py`,
+`backend/tests/test_pollutants_chain.py`, `backend/tests/test_co2_only_baseline.py`. CO2 uses the same rules and keeps its own inputs.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $p_{g,t}$ | electric output of generator $g$, abatement equipment taken off | MW |
+| $f_{g,j}$ | factor of pollutant $j$ before abatement, unit `.../MWh_fuel` (converted: 1 kg = 0.001 t) | t per MWh of fuel |
+| $e_{g,j}$ | the same, unit `.../MWh_electric`, stated without the equipment | t per MWh of electricity |
+| $\eta_{g,t}$, $\eta'_{g,t}$ | efficiency of the workbook, and with equipment | per unit |
+| $r_{g,k,j}$ | `removal`: part of $j$ that equipment $k$ removes | per unit |
+| $\ell_{g,k}$ | `efficiency_loss`: part of the electric output equipment $k$ uses | per unit |
+| $v_{g,k}$ | `variable_cost` of equipment $k$ | currency per MWh of electricity |
+| $\pi_{j,t}$ | price in force in the year of $t$; $\pi_t$, $c_g$: carbon price, `co2_emissions` | currency per t; t per MWh of fuel |
+| $L_{j,Y}$ | limit in force in year $Y$ | t per year |
+| $w_t$, $w^{obj}_t$, $\omega_y$ | hours of the snapshot in energy sums and in the objective; objective weight of the investment period | h, h, - |
+
+**Emission per MWh of electricity.** $L_g$ is the output left after the equipment, $K_{g,j}$ the part that leaves the stack:
+
+$$ L_g = \prod_k (1-\ell_{g,k}), \quad \eta'_{g,t} = \eta_{g,t} L_g, \quad K_{g,j} = \prod_k (1-r_{g,k,j}), \quad a_{g,j,t} = K_{g,j}\,\frac{f_{g,j}}{\eta'_{g,t}} \;\text{ or }\; K_{g,j}\,\frac{e_{g,j}}{L_g} $$
+
+ASCII: `L = prod(1 - loss);  eta' = eta * L;  K = prod(1 - removal);  a = K * f / eta'  or  a = K * e / L`
+
+$\eta'$ replaces the efficiency in the built network, so the CO2 of the generator and the fuel cost of the Fuel costs module rise with it. A `marginal_cost`
+typed in the workbook does not follow, and the run notes say so. The equipment always runs, and `p_nom` stays as stated.
+
+**Price and equipment cost.** Before, the objective had the carbon term only; now each priced pollutant and the equipment add to the same coefficient:
+
+$$ \text{before: } \kappa_{g,t} = \pi_t \frac{c_g}{\eta_{g,t}} \qquad \text{after: } \kappa_{g,t} = \pi_t \frac{c_g}{\eta'_{g,t}} + \sum_j \pi_{j,t}\, a_{g,j,t} + \sum_k v_{g,k}, \qquad \min \; \dots + \sum_{g,t} \omega_{y(t)} w^{obj}_t \kappa_{g,t}\, p_{g,t} $$
+
+ASCII: `before kappa = pi*c/eta;  after kappa = pi*c/eta' + sum_j pi[j]*a[g,j] + sum_k v[g,k];  objective += sum omega*w*kappa*p`
+
+Without pollutant rows the two are the same.
+
+**Yearly limit and shadow price.** One row for each limited pollutant and year $Y$ (a calendar year, or an investment period counted as one year):
+
+$$ \sum_{t \in Y} w_t \sum_g a_{g,j}\, p_{g,t} \le L_{j,Y}\, \frac{\sum_{t \in Y} w_t}{8760} \quad (\mu_{j,Y}), \qquad \lambda_{j,Y} = -\mu_{j,Y} / \omega_Y $$
+
+ASCII: `sum w[t]*a[g,j]*p[g,t] <= L * sum(w)/8760;  lambda = -mu/omega`
+
+$\lambda$ (currency per t) is what one more tonne would save. The limit is a period budget (`modules/constraints/period_budgets.py`), the form a CO2 limit has in a
+rolling run. So rolling windows get what is left of it, the MT plan splits it over the year, ST follows that plan, LT holds it in every period, and
+each single year of a pathway gets its own. A rolling run has one price per window. A run with unit commitment has none. With $a$ changing over time (a factor per
+MWh of fuel and an efficiency series) a limit is refused, because the row uses one $a_{g,j}$.
+
+**Not known is not zero.** A generator without a factor is in no sum and is listed as not counted. A limit then holds for the counted generators only.
+Links, storage units and stores are never counted.
+
+Checked by hand: load 100 MW in one hour that stands for 8760 h, `coal` 20 per MWh with $a$ = 2 kg/MWh of fuel / 0.4 = 0.005 t/MWh, `gas` 50 per MWh with
+$a$ = 0.5 / 0.5 kg = 0.001 t/MWh.
+
+- Price: the order turns at $20 + 0.005\pi = 50 + 0.001\pi$, $\pi$ = 7,500 per t. At 7,000 coal runs, at 8,000 gas.
+- Limit of 0.3 t per hour: 50 MW each, and $\lambda = (50-20)/(0.005-0.001)$ = 7,500 per t.
+- Equipment on coal with $r$ = 0.9, $v$ = 3, $\ell$ = 0.04: $\eta'$ = 0.384, $a$ = 0.1 × 0.002 / 0.384 = 0.00052 t/MWh, CO2 0.34 / 0.384 t/MWh. At 8,000 per t coal runs again.

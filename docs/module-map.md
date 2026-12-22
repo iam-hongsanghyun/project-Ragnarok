@@ -223,7 +223,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `demand/` | Demand growth and retargeting | `model/demand_forecast/` |
 | `demand_drivers.py` | Demand forecast from drivers | `model/demand_forecast/drivers.py` |
 | `demand_response/` | Shiftable and price-sensitive load | `modules/demand_response/` |
-| `emissions/` | CO2 factors and accounting | `modules/emissions/` |
+| `emissions/` | CO2 factors and accounting; SOx, NOx, dust: factors, prices, limits, abatement | `modules/emissions/` |
 | `ev_demand.py` | Moves EV demand between regions in the demand series | `model/demand_forecast/ev_movement.py` (question 5) |
 | `ev_fleet/` | EVs at a bus as storage | `modules/ev_fleet/` |
 | `events_bus.py` | Live message channel per session | `core/events/` |
@@ -596,6 +596,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `model/piecewise` | | all 5 in `tools_piecewise.py`: `describe_piecewise`, `get_piecewise_curve`, `set_piecewise_curve`, `clear_piecewise_curve`, `check_piecewise_options` |
 | `modules/carbon_pricing` | | `get_carbon_price`, `set_carbon_price` |
 | `modules/annual_budgets` | | `get_annual_budgets`, `set_annual_budget`, `apply_annual_budgets` |
+| `modules/emissions` | | `get_pollutants`, `set_pollutants` |
 | `modules/fuel_costs` | | `get_fuel_costs`, `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario` |
 | `modules/constraints` | | `set_custom_dsl`, `set_carrier_growth_limit` |
 | `modules/demand_response` | | `get_demand_response`, `apply_demand_response` |
@@ -615,7 +616,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `risk/screening` | | all 14 in `tools_screening.py`: `list_siting_datasets`, `get_siting_dataset`, `validate_siting_dataset`, `upload_siting_dataset`, `delete_siting_dataset`, `siting_correlation`, `siting_lagged_correlation`, `siting_profiles`, `siting_portfolio_metrics`, `siting_optimise_portfolio`, `siting_cluster_sites`, `siting_region_series`, `siting_region_structure`, `promote_siting_sites` |
 | `catalogue.py` | | `tool_catalogue` |
 
-Reserves, stochastic, emissions, adequacy and market studies have no tools of their own.
+Reserves, stochastic, adequacy and market studies have no tools of their own.
 They are switched on through run options and read through `get_study_result`. That does not change.
 
 `server.py` keeps the shared server object, the client, the annotations, the confirm guard, the file paths and the imports of the tool files. A new tool file needs one import there. Each tool file declares its own area.
