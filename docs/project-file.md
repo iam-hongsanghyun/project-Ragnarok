@@ -91,6 +91,9 @@ PyPSA's default.
 | `RAGNAROK_Composites`, `RAGNAROK_CompositeTemplates` | Composite assets |
 | `RAGNAROK_FuelPrices`, `RAGNAROK_FuelPriceScenarios`, `RAGNAROK_VariableOM` | Fuel prices and VOM → marginal cost at run time |
 | `RAGNAROK_FuelContracts` | Fuel contracts: `name`, `carrier`, `from_year`, `to_year`, `price`, `transport`, `unused_price` (currency per MWh of fuel), `quantity`, `take_or_pay` (MWh of fuel per year), `beyond` (`spot` or `none`) |
+| `RAGNAROK_AuctionOffers` | Auction: hourly offer steps. `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to` (snapshots, blank = always), `basis` (`cost` = price is added to the cost) |
+| `RAGNAROK_AuctionBlocks` | Auction: block offers. `name`, `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to`, `repeat` (`daily`), `min_accept` (0 to 1, blank = all or nothing), `parent`, `group` |
+| `RAGNAROK_AuctionLimits` | Auction: limits between zones. `from_zone`, `to_zone`, `capacity`, `capacity_back` (MW, blank = the same) |
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_AnnualBudgets` | Annual budgets |
 | `RAGNAROK_Pollutants` | SOx, NOx, dust ...: `name`, `year` (holds from this year on, blank = always), `price` (currency/t), `limit` (t per year, all generators) |

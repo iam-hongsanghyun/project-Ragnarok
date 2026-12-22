@@ -290,3 +290,80 @@ Checked by hand: load 100 MW in one hour that stands for 8760 h, `coal` 40 per M
 - $c$ = 15, $Q$ = 100 MW × 8760 h: contract gas costs 30 per MWh and gives 50 MW, coal the other 50. $-\mu$ = 0.5 × 40 − 15 = 5.
 - $c$ = 25, $T$ = 100 MW × 8760 h, gas unit of 30 MW: 60 MW of fuel used, 40 not. The payment is 25 × 40 × 8760, and $\nu$ = 25.
 - The same with a gas unit of 150 MW and $c^u$ = 10: the duty is used exactly, 50 MW of gas, and $\nu$ = 25 − 0.5 × 40 = 5. With $c^u$ = 3 no gas runs and all of $T$ is paid for.
+
+## Auction clearing
+
+Code: `backend/app/studies/market_studies/` (`auction_engine.py`, `auction.py`, `auction_inputs.py`). Tests: `backend/tests/test_auction.py`.
+Switched on with `marketSimConfig.engine` = `auction`; settings in `marketSimConfig.auction`; rows in `RAGNAROK_AuctionOffers`, `RAGNAROK_AuctionBlocks` and
+`RAGNAROK_AuctionLimits` ([project-file.md](project-file.md)). The merit-order stack stays the default.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $w_t$, $h_t$ | hours a snapshot stands for; hours between two storage levels | h |
+| $L_{z,t}$, $s_{z,t}$ | firm demand of zone $z$; the part not served (variable) | MW |
+| $V$, $v_d$ | value of lost load; willingness to pay of demand step $d$ | currency/MWh |
+| $d_{d,t}$ | elastic demand served (variable, up to its step) | MW |
+| $b_{k,t}$, $q_{k,t}$ | price and accepted quantity of offer step $k$ (variable, up to its step) | currency/MWh, MW |
+| $p_b$, $Q_b$, $T_b$ | price, quantity and snapshots of block $b$ | currency/MWh, MW, - |
+| $r_b$, $a_b$, $m_b$ | accepted share (variable); accepted or not (yes/no); smallest share `min_accept` | - |
+| $P_{g,t}$, $u_{g,t}$, $y_{g,t}$, $x_{g,t}$ | output of unit $g$; running (yes/no); start; stop | MW, -, -, - |
+| $\bar P_{g,t}$, $\underline P_{g,t}$ | available output; minimum output while running | MW |
+| $S_g$, $D_g$, $N_g$ | start-up, shut-down and stand-by cost | currency, currency, currency/h |
+| $f_{e,t}$, $\eta_{e,z}$ | power entering connection $e$; share arriving in zone $z$ | MW, - |
+| $\lambda_{z,t}$ | price | currency/MWh |
+
+**Clearing.** The hours of one auction (`hours`, 24 by default) are cleared together for the largest welfare:
+
+$$ \max \sum_t w_t \Big( \sum_d v_d d_{d,t} + V \sum_z (L_{z,t} - s_{z,t}) - \sum_k b_{k,t} q_{k,t} \Big) - \sum_b p_b Q_b r_b \sum_{t \in T_b} w_t - \sum_{g,t} (S_g y_{g,t} + D_g x_{g,t} + w_t N_g u_{g,t}) $$
+
+$$ \sum_{k \in z} q_{k,t} + \sum_{b \in z,\, t \in T_b} Q_b r_b + \sum_{e \to z} \eta_{e,z} f_{e,t} + s_{z,t} = L_{z,t} + \sum_{d \in z} d_{d,t} + \sum_{e \leftarrow z} f_{e,t} \quad (\lambda_{z,t}) $$
+
+ASCII: `max sum w*(wtp*d + V*(L - s) - b*q) - sum p*Q*r*hours - start - stop - stand-by;  supply + blocks + imports + shed = load + elastic + exports`
+
+**Offers.** A unit without a row for an hour offers its free output at its cost of the hour (fuel, variable O&M and carbon price included) or at its `bids` entry. What its
+blocks offer is taken out of that first; of an exclusive group the largest block counts. All steps and blocks of a unit together stay within $\bar P_{g,t}$.
+
+**Blocks.** $m_b a_b \le r_b \le a_b$, with $m_b = 1$ for all or nothing. A block that depends on another has $r_b \le r_{parent}$. In a group $\sum_b a_b \le 1$.
+
+**Network.** `single`: one zone. `zones`: a transport model, $-F^{back}_e \le f_{e,t} \le F_e$; the capacity is the sum of the lines, transformers and links between two zones, or
+the sheet. `nodes`: every bus is a zone and lines follow the linear power flow, $X_e f_{e,t} = \theta_{start,t} - \theta_{end,t}$ ($X_e$ scaled, which changes no flow or price).
+
+**Unit limits (optional).** $\underline P_{g,t} u_{g,t} \le P_{g,t} \le \bar P_{g,t} u_{g,t}$, $u_{g,t} - u_{g,t-1} = y_{g,t} - x_{g,t}$, minimum times
+$\sum_{\tau = t - T^{up} + 1}^{t} y_{g,\tau} \le u_{g,t}$ and $\sum_{\tau = t - T^{down} + 1}^{t} x_{g,\tau} \le 1 - u_{g,t}$, and ramps
+$P_{g,t} - P_{g,t-1} \le R^{up}_g u_{g,t-1} + R^{start}_g (u_{g,t} - u_{g,t-1})$, the same downwards. All ramp limits are in MW per snapshot. Unit and storage state goes from one auction to the next.
+
+**Storage.** `rule`: a first clearing without storage gives the prices, the price quantiles of the market simulation set the schedule in the zone of the storage, and the market is cleared again with it. `cleared`: charge $c_t$ and discharge $g_t$ (MW), level $e_t$ (MWh), inflow $i_t$ (MW):
+$e_t = (1 - \ell)^{h_t} e_{t-1} + h_t (\eta^{in} c_t - g_t / \eta^{out} + i_t - \text{spill}_t)$. An auction gives no value to energy left at its end.
+
+**Prices.** $a_b$ and $u_{g,t}$ are yes/no, so the problem above has no prices. They are fixed at their result and the problem is a linear one. Its dual solutions are often
+not unique, so the price is chosen among all of them: all $\lambda$ for which every accepted offer earns at least its price, every rejected offer at most its price, and every connection
+that is not full joins equal prices (corrected for losses). Two linear problems in a row:
+
+$$ \text{1. } \min_\lambda \sum_b \Big[ \sum_{b' \in F(b)} \sum_{t \in T_{b'}} w_t Q_{b'} r_{b'} (p_{b'} - \lambda_{z,t}) \Big]^+ \qquad \text{2. } \min_\lambda \sum_{z,t} w_t \left| \lambda_{z,t} - \lambda^{ref}_{z,t} \right| $$
+
+ASCII: `1. least loss of accepted blocks;  2. closest to the dearest accepted offer of the zone and hour, with 1. kept`
+
+$F(b)$ is $b$ and the accepted blocks that depend on it. $\lambda^{ref}$ is the dearest accepted hourly offer of the zone, $V$ when demand is not served. On a tie the lower price is
+taken. Without blocks, zones and unit limits this is the price of the stack. Start-up costs are not in the price.
+
+**Blocks at a loss** (`blockLoss`). All-or-nothing blocks can be accepted although no price covers all of them. `mark` keeps them. `drop` rejects the one with the largest
+loss and clears again; this need not be the best result. `exact` excludes the combination of accepted blocks and takes the next best one, until none loses; with
+$n$ blocks up to $2^n$ solves, and not together with unit commitment.
+
+**Settlement.** Load pays $\sum w_t \lambda_{z,t} (L_{z,t} - s_{z,t} + d_{z,t})$. Units receive $\sum w_t \lambda_{z,t} P_{g,t}$ (`uniform`) or their own offer price (`payAsBid`). With uniform prices the
+difference between the zones is the congestion rent: $\text{load payment} = \text{units} + \text{storage} + \text{rent}$. With `makeWhole` a unit gets, per auction, what its revenue $R_g$ misses of its
+accepted offers and start-up, shut-down and stand-by costs, and the load pays it:
+
+$$ M_g = \max\Big(0,\; \sum_t w_t \sum_{k \in g} b_{k,t} q_{k,t} + \sum_{b \in g} p_b Q_b r_b \sum_{t \in T_b} w_t + \sum_t (S_g y_{g,t} + D_g x_{g,t} + w_t N_g u_{g,t}) - R_g \Big) $$
+
+ASCII: `M = max(0, accepted offers + start, stop and stand-by cost - revenue)`
+
+**Different from the stack on purpose.** When only a part of an elastic demand step is served, the auction price is the willingness to pay of that step; the stack takes
+the last accepted supply offer. When $V$ is below an offer, the auction leaves demand unserved; the stack still uses the offer.
+
+**Not in the auction:** reserves offered together with energy (several reserve products come first), demand blocks, flow-based zone limits, Stores and piecewise cost curves,
+the optimised size of extendable units (`p_nom` is used), strategic bidding, investment periods, rolling and stochastic runs.
+
+Checked by hand: `coal` 300 MW at 20 in North, `gas` 300 MW at 50 in South, load 50 and 200 MW, 100 MW between them. Coal gives 150, gas 100; prices 20 and 50; load
+pays 50 × 20 + 200 × 50 = 11,000, units receive 3,000 + 5,000, the rent is 100 × 30 = 3,000 per hour. Checked by counting: small random block problems (partial,
+dependent and exclusive blocks) have the welfare of the best of all combinations. Checked against PyPSA: nodal prices, unit commitment, ramps and storage without blocks.
