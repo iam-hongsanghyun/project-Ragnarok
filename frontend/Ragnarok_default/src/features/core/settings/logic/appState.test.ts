@@ -9,6 +9,7 @@ import {
   isProjectKey,
   restoreAtBoot,
   sameAppState,
+  appStateValue,
   snapshotAppState,
   withoutAppStateSheet,
 } from './appState';
@@ -32,7 +33,8 @@ describe('app state (every setting travels with the project)', () => {
     expect(isProjectKey('ragnarok:build-id')).toBe(false);
     expect(isProjectKey('ragnarok:training:progress')).toBe(false);
     expect(isProjectKey('ragnarok:tour:v1')).toBe(false);
-    expect(isProjectKey('ragnarok:fe-plugins:installed')).toBe(false);
+    expect(isProjectKey('ragnarok:fe-plugins:installed')).toBe(true);
+    expect(isProjectKey('ragnarok:fe-plugins:trusted')).toBe(false);
     expect(isProjectKey('project_ragnarok_settings:migrated_solver_auto')).toBe(false);
     expect(isProjectKey('some-other-app')).toBe(false);
   });
@@ -45,6 +47,29 @@ describe('app state (every setting travels with the project)', () => {
     expect(window.localStorage.getItem('ragnarok:secret:KEY')).toBe('sk');
     expect(sameAppState({ a: '1' }, { a: '1' })).toBe(true);
     expect(sameAppState({ a: '1' }, { a: '2' })).toBe(false);
+  });
+
+  test('installed plug-ins: a project that has them is exact, one saved before they travelled keeps the ones here', () => {
+    const KEY = 'ragnarok:fe-plugins:installed';
+    window.localStorage.setItem(KEY, '[{"id":"mine"}]');
+    applyAppState({ 'ui:x': '1' });
+    expect(window.localStorage.getItem(KEY)).toBe('[{"id":"mine"}]');
+    applyAppState({ 'ui:x': '1', [KEY]: '[]', 'ragnarok:fe-plugins:trusted': '{"evil":"1"}' });
+    expect(window.localStorage.getItem(KEY)).toBe('[]');
+    expect(window.localStorage.getItem('ragnarok:fe-plugins:trusted')).toBeNull(); // a project cannot allow its own code
+  });
+
+  test('a value the browser cannot store is used and stays in the project', () => {
+    const KEY = 'ragnarok:fe-plugins:installed';
+    window.localStorage.setItem(KEY, 'old');
+    const spy = jest.spyOn(Object.getPrototypeOf(window.localStorage) as Storage, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
+    applyAppState({ [KEY]: 'large' });
+    spy.mockRestore();
+    expect(appStateValue(KEY)).toBe('large');
+    expect(diffAppState({ [KEY]: 'large' }, snapshotAppState())).toEqual({});
+    applyAppState({ [KEY]: 'small' });
+    expect(appStateValue(KEY)).toBe('small');
+    expect(window.localStorage.getItem(KEY)).toBe('small');
   });
 
   test('a browser sends only the keys it changed (never clobbers another writer)', () => {

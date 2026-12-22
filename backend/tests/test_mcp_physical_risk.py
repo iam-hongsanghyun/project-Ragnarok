@@ -135,6 +135,58 @@ def test_set_scenario_round_trips(in_process_client: RagnarokClient) -> None:
     assert pf["scenario"]["horizonYear"] == 2040
 
 
+def test_set_scenario_reaches_every_field_and_finance_runs(in_process_client: RagnarokClient) -> None:
+    _load_model(in_process_client)
+    asyncio.run(physical_risk_tools.physical_risk_seed())
+    asyncio.run(physical_risk_tools.physical_risk_set_scenario(
+        perils=["tropical_cyclone"], transition="net_zero_2050", anchor_years=[2030, 2050], discount_rate=0.08,
+        vulnerability_overrides={"thermal": {"tcVHalf": 60.0}, "grid": {"wfMaxMdd": 0.4}},
+        financial_profile={"capex": 1e9, "annualEbitda": 1.2e8, "debtFraction": 0.6},
+    ))
+    scen = asyncio.run(physical_risk_tools.physical_risk_set_scenario(
+        vulnerability_overrides={"grid": None}, financial_profile={"horizonYears": 25, "debtFraction": None},
+    ))["scenario"]
+    assert (scen["transition"], scen["anchorYears"], scen["discountRate"]) == ("net_zero_2050", [2030, 2050], 0.08)
+    assert set(scen["vulnerabilityOverrides"]) == {"thermal"} and scen["vulnerabilityOverrides"]["thermal"]["tcVHalf"] == 60.0
+    profile = scen["financialProfile"]
+    assert (profile["capex"], profile["horizonYears"], profile["debtFraction"]) == (1e9, 25, None)
+
+    cost = asyncio.run(physical_risk_tools.physical_risk_transition(discount_rate=0.03))
+    assert cost["years"] and cost != asyncio.run(physical_risk_tools.physical_risk_transition())
+    run = asyncio.run(physical_risk_tools.physical_risk_run(poll_seconds=30.0))
+    calm = asyncio.run(physical_risk_tools.physical_risk_finance(run["runId"]))
+    hit = asyncio.run(physical_risk_tools.physical_risk_finance(run["runId"], transition_cost=5e7))
+    assert calm != hit
+
+
+def test_edit_assets_previews_then_changes_adds_and_removes(in_process_client: RagnarokClient) -> None:
+    _load_model(in_process_client)
+    asyncio.run(physical_risk_tools.physical_risk_seed())
+    edit = physical_risk_tools.physical_risk_edit_assets
+    wanted = {"assets": [{"name": "gasCC", "value": 5.0, "annualEmissionsTco2e": 10.0}, {"name": "sub", "lat": 36.0, "lon": 128.0}],
+              "remove": ["battery1"]}
+    assert asyncio.run(edit(**wanted))["status"] == "preview"
+    assert len(asyncio.run(physical_risk_tools.physical_risk_get_portfolio())["assets"]) == 2
+    out = asyncio.run(edit(**wanted, confirm=True))
+    assert (out["changed"], out["added"], out["removed"]) == (["gasCC"], ["sub"], ["battery1"])
+    assets = {a["name"]: a for a in asyncio.run(physical_risk_tools.physical_risk_get_portfolio())["assets"]}
+    assert set(assets) == {"gasCC", "sub"} and assets["gasCC"]["value"] == 5.0 and assets["gasCC"]["lat"] == 37.5
+    assert "error" in asyncio.run(edit(assets=[{"name": "typo", "value": 1.0}], confirm=True))
+    assert "error" in asyncio.run(edit(remove=["nobody"], confirm=True))
+
+
+def test_run_sends_the_options_of_each_kind(in_process_client: RagnarokClient) -> None:
+    _load_model(in_process_client)
+    asyncio.run(physical_risk_tools.physical_risk_seed())
+    measure = {"name": "Sea wall", "cost": 100.0, "damageReduction": 0.5}
+    out = asyncio.run(physical_risk_tools.physical_risk_run(
+        kind="cost-benefit", measures=[measure], peril="tropical_cyclone", discount_rate=0.02, poll_seconds=30.0))
+    assert out["status"] == "done" and "Sea wall" in str(out["result"])
+    out = asyncio.run(physical_risk_tools.physical_risk_run(
+        kind="supply-chain", perils=["tropical_cyclone"], mriot_type="WIOD16", mriot_year=2011, poll_seconds=30.0))
+    assert out["status"] == "done", out
+
+
 # ── run polls to done and returns a result (fake worker) ─────────────────────
 def test_run_polls_to_done(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)

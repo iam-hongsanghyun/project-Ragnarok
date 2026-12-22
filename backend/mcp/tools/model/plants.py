@@ -27,6 +27,7 @@ from urllib.parse import quote
 
 from ...catalogue import declare_areas
 from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from ..core.settings import project_setting
 
 
 async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -36,7 +37,20 @@ async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
 
 def _trim(res: dict[str, Any]) -> dict[str, Any]:
     keep = ("applied", "plantId", "type", "rowCounts", "removed", "kept", "summary", "warnings", "spec")
-    return {k: res.get(k) for k in keep if k in res}
+    out = {k: res.get(k) for k in keep if k in res}
+    # What was worked out from the inputs, as the form shows it: part-load line, start costs, dams.
+    derived = {k: v for k, v in (res.get("registry") or {}).items() if k in ("partLoad", "startCosts", "hydro") and v}
+    return {**out, "derived": derived} if derived else out
+
+
+async def _with_project_rate(type: str, spec: dict[str, Any] | None) -> dict[str, Any]:
+    """``spec`` with the project's discount rate where it states none, as the form fills it in."""
+    spec = dict(spec or {})
+    if type != "hydro_cascade" and spec.get("discountRate") in (None, ""):
+        rate = await project_setting("discountRate")
+        if rate is not None:
+            spec["discountRate"] = rate
+    return spec
 
 
 @mcp.tool(
@@ -95,14 +109,15 @@ async def list_plants(plant_type: str | None = None, include_spec: bool = False,
         "Add a CCGT, OCGT gas turbine (가스터빈), BESS battery (배터리), plain generator, gas + hydrogen co-firing, P2X plant or hydro cascade (dams on one river) to the model as one unit, with part-load, ramp and start-up characteristics. type (see list_plant_types), bus, capacity and the type's fields in a flat spec, e.g. "
         "{'plantId': 'unit1', 'bus': 'grid', 'pNom': 400, 'committable': true} for a ccgt, or {'pNom': 400, 'committable': true, 'minLoadEfficiency': 0.52, 'startCostWarm': 90, 'startWarmAfterHours': 8, 'startCostCold': 130, 'startColdAfterHours': 48} for a ccgt with part-load efficiency and hot / warm / cold start costs (the preview lists the derived values), or {'turbine': 'ccgt', 'h2Share': 0.3, 'h2ShareUnit': 'vol'} for cofiring_simple, "
         "or {'turbine': 'ccgt', 'blendMax': 0.3, 'blendUnit': 'vol', 'blendScope': 'hourly'} for cofiring_network, or {'plantId': 'river1', 'bus': 'grid', 'dams': [{'name': 'upper', 'downstream': 'lower', 'turbineMw': T1, 'headM': H1, 'reservoirM3': V1, 'inflowM3s': Q1, 'travelTimeH': H}, {'name': 'lower', 'turbineMw': T2, 'energyPerWaterKwhM3': K2}]} for hydro_cascade (one entry per dam, the user's own numbers; inflowM3s is a number in m3/s, a list with one value per snapshot, or {'sheet': time-series sheet, 'column': name} holding m3/s; ask the user for missing dam data, do not invent it). Every component it creates carries the plant id in its "
-        "`plant` column. Without confirm=true it returns the preview of what would be merged."
+        "`plant` column. discountRate is the project's unless the spec states one. `derived` holds the values worked out from the inputs. Without confirm=true it returns the preview of what would be merged."
     ),
 )
 async def add_plant(type: str, spec: dict[str, Any] | None = None, confirm: bool = False) -> Any:
+    spec = await _with_project_rate(type, spec)
     if _needs_confirm(cheap=False) and not confirm:
-        prev = await _post("/api/build/plant", {"type": type, "spec": spec or {}, "apply": False})
+        prev = await _post("/api/build/plant", {"type": type, "spec": spec, "apply": False})
         return _preview(f"Add a {type} plant to the working model.", _trim(prev))
-    return _trim(await _post("/api/build/plant", {"type": type, "spec": spec or {}, "apply": True}))
+    return _trim(await _post("/api/build/plant", {"type": type, "spec": spec, "apply": True}))
 
 
 @mcp.tool(
@@ -169,6 +184,8 @@ def _trim_composite(res: dict[str, Any]) -> dict[str, Any]:
 )
 async def place_composite(buses: list[str], type: str | None = None, spec: dict[str, Any] | None = None, from_plant: str | None = None,
                           template: str | None = None, prefix: str | None = None, share_ports: bool = False, confirm: bool = False) -> Any:
+    if type:
+        spec = await _with_project_rate(type, spec)
     body = {"type": type, "spec": spec or {}, "fromPlant": from_plant, "template": template, "buses": buses, "prefix": prefix, "sharePorts": share_ports}
     if _needs_confirm(cheap=False) and not confirm:
         prev = await _post("/api/build/plant/place", {**body, "apply": False})

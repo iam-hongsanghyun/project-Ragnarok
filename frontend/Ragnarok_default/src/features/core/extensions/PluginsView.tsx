@@ -1,7 +1,7 @@
 /**
  * Plugins view — install + manage plugins of two kinds:
- *   • frontend plugins — browser-evaluated JS (installed from a .zip); run in
- *     the browser and never contact the Ragnarok backend.
+ *   • frontend plugins — browser-evaluated JS (installed from a .zip, saved in
+ *     the project); run in the browser and never contact the Ragnarok backend.
  *   • backend plugins — installed server-side (uploaded .zip → GET /api/plugins);
  *     run in the Ragnarok backend and import the bundled PyPSA source directly. A
  *     backend `transform` plugin writes its model straight into the session.
@@ -12,6 +12,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WorkbookModel } from 'lib/types';
 import { FrontendPluginHost, peekPackageKind } from './frontendPlugins';
+import { PluginConsent } from './PluginConsent';
 import { PluginDetail } from './PluginDetail';
 import { BackendPluginDetail } from './BackendPluginDetail';
 import { useServerChange } from 'shared/hooks/useServerChange';
@@ -170,7 +171,9 @@ export function PluginsView(props: Props) {
       </LeftRail>
 
       <main className="view-main">
-        {activeFe ? (
+        {activeFe && !host.isAllowed(activeFe) ? (
+          <PluginConsent plugin={activeFe} onAllow={() => { if (!host.allow(activeFe)) showToast('Browser storage is full - the permission could not be saved.', 'error'); }} />
+        ) : activeFe ? (
           <PluginDetail
             host={host}
             plugin={activeFe}

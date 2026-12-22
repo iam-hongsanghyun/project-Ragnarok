@@ -20,11 +20,18 @@ from ...server import (
     get_client,
     mcp,
 )
+from ..core.settings import project_setting
+from ..run.live import fields_of_run, load_into_controls
+
+
+def has_components(model: dict[str, Any]) -> bool:
+    """Whether a parsed file holds a model: rows on a sheet other than the time axis and Ragnarok's own."""
+    return any(rows for name, rows in model.items() if name not in ("snapshots", "network") and not name.startswith("RAGNAROK_"))
 
 
 @mcp.tool(
     annotations=_EXPORT_ANN,
-    description="Export the CURRENT working model to a file: format ∈ netcdf | hdf5 | project. netcdf/hdf5 write a PyPSA-native binary (shareable with any PyPSA tooling); project writes a re-importable Ragnarok Project .zip (pass the solved 'result' bundle to embed outputs, else inputs only). 'dest' overrides the path. netcdf/hdf5 build a pypsa.Network first, so they take the same scenario knobs a solve does: discount_rate (default 0.05) and carbon_price feed the derived capital/marginal costs baked into the file; 'options' passes any further solve option through. Returns the written path and byte size. Does not change the model.",
+    description="Export the CURRENT working model to a file: format ∈ netcdf | hdf5 | project. netcdf/hdf5 write a PyPSA-native binary (shareable with any PyPSA tooling); project writes a re-importable Ragnarok Project .zip (pass the solved 'result' bundle to embed outputs, else inputs only). 'dest' overrides the path. netcdf/hdf5 build a pypsa.Network first, so they take the same scenario knobs a solve does: discount_rate (default: the project's) and carbon_price feed the derived capital/marginal costs baked into the file; 'options' passes any further solve option through. Returns the written path and byte size. Does not change the model.",
 )
 async def export_model(
     format: str = "netcdf",
@@ -43,6 +50,8 @@ async def export_model(
     if fmt is None:
         return {"error": "format must be netcdf | hdf5 | project."}
     scenario: dict[str, Any] = {}
+    if discount_rate is None:
+        discount_rate = await project_setting("discountRate")
     if discount_rate is not None:
         scenario["discountRate"] = discount_rate
     if carbon_price is not None:
@@ -62,7 +71,7 @@ async def export_model(
 
 @mcp.tool(
     annotations=_MUT,
-    description="Import a Ragnarok project from disk: a project file .db (model + every app setting; opens as the working project), a Project .zip or a workbook .xlsx. persist=false loads it as the working model (like File→Open — no History entry, overwrites the current model); persist=true stores it as a History run instead (leaves the working model untouched, openable with full analytics). Gates like a model swap — re-call with confirm=true to apply.",
+    description="Import a Ragnarok project from disk: a project file .db (model + every app setting; opens as the working project), a Project .zip or a workbook .xlsx. persist=false loads it as the working model (like File→Open: overwrites the current model, and the run controls the file states become the live ones); when the file holds results they are also stored as a History run, named in `run`. costBasisMigration tells what was converted in a file with overnight costs of the older kind. persist=true stores it as a History run instead (leaves the working model untouched, openable with full analytics). Gates like a model swap — re-call with confirm=true to apply.",
 )
 async def import_project(path: str, persist: bool = False, confirm: bool = False) -> Any:
     src = _resolve_in(path)
@@ -89,8 +98,17 @@ async def import_project(path: str, persist: bool = False, confirm: bool = False
     if persist:
         return {"status": "stored", "run": out.get("name"), "meta": out.get("meta")}
     model = out.get("model") or {}
+    if not has_components(model):
+        return {"error": f"{src.name} holds no component rows, so the working model was not replaced.", "sheets": sorted(model), "run": out.get("runName")}
     await client.save_model(model, filename=str(out.get("filename") or src.name))
-    return {"status": "loaded", "sheets": sorted(model), "filename": out.get("filename")}
+    result = {"status": "loaded", "sheets": sorted(model), "filename": out.get("filename"), "run": out.get("runName")}
+    if out.get("costBasisMigration"):
+        result["costBasisMigration"] = out["costBasisMigration"]
+    # A file with its own settings sheet has them applied by the server on save.
+    controls = fields_of_run(out.get("scenario"), out.get("options"))
+    if controls and "RAGNAROK_RunSettings" not in model:
+        result["runWindow"] = await load_into_controls(controls)
+    return result
 
 
 @mcp.tool(

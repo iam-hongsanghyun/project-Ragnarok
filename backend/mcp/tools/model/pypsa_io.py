@@ -29,6 +29,7 @@ from ...server import (
     get_client,
     mcp,
 )
+from .project_file import has_components
 
 _KIND_BY_SUFFIX = {".xlsx": "pypsa-excel", ".xls": "pypsa-excel", ".zip": "pypsa-csv",
                    ".m": "matpower", ".mat": "matpower", ".json": "pandapower"}
@@ -86,12 +87,14 @@ async def import_pypsa_native(
     except RagnarokSettingUp as exc:
         return {"status": "setting_up", "kind": kind, "source": src.name, "model_changed": False,
                 "retry_after_seconds": exc.retry_after_s, "message": exc.message, "setup": exc.setup}
+    if replace and not has_components(model):
+        return {"error": f"{src.name} holds no component rows, so the working model was not replaced."}
     if replace:
         await client.save_model(model, filename=src.name)
     else:
         await client.merge_sheets(model)
     return {"status": "applied", "mode": "replace" if replace else "merge", "kind": kind,
-            "sheets": sorted(model), "source": src.name}
+            "sheets": sorted(model), "rowsPerSheet": {name: len(rows) for name, rows in model.items()}, "source": src.name}
 
 
 @mcp.tool(
@@ -137,7 +140,7 @@ async def pypsa_io_capabilities() -> Any:
 
 @mcp.tool(
     annotations=_MUT,
-    description="Import a PyPSA-native netCDF (.nc) or HDF5 (.h5) file from disk INTO the working model (format inferred from the extension). replace=true swaps the whole working model; replace=false merges the imported sheets over it. This overwrites session state, so it gates like a model swap — re-call with confirm=true to apply.",
+    description="Import a PyPSA-native netCDF (.nc) or HDF5 (.h5) file from disk INTO the working model (format inferred from the extension). replace=true swaps the whole working model; replace=false merges the imported sheets over it. The results of a solved file are stored as a History run, named in `run`. This overwrites session state, so it gates like a model swap — re-call with confirm=true to apply.",
 )
 async def import_network(path: str, replace: bool = True, confirm: bool = False) -> Any:
     src = _resolve_in(path)
@@ -157,7 +160,10 @@ async def import_network(path: str, replace: bool = True, confirm: bool = False)
             {"path": str(src), "format": fmt, "replace": replace},
         )
     client = get_client()
-    model = await client.import_network_file(fmt, src.read_bytes(), src.name)
+    out = await client.import_network_file(fmt, src.read_bytes(), src.name)
+    model = out.get("model") or {}
+    if replace and not has_components(model):
+        return {"error": f"{src.name} holds no component rows, so the working model was not replaced.", "run": out.get("runName")}
     if replace:
         await client.save_model(model, filename=src.name)
     else:
@@ -167,6 +173,7 @@ async def import_network(path: str, replace: bool = True, confirm: bool = False)
         "mode": "replace" if replace else "merge",
         "sheets": sorted(model),
         "source": src.name,
+        "run": out.get("runName"),
     }
 
 

@@ -23,7 +23,7 @@ from __future__ import annotations
 from typing import Any
 
 from ...catalogue import declare_areas
-from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from ...server import _MUT, _RO, _needs_confirm, _preview, _resolve_in, get_client, mcp
 
 
 def _opts(**kw: Any) -> dict[str, Any]:
@@ -54,6 +54,30 @@ def _sites_bytes(sites_csv: str | None, sites: list[dict[str, Any]] | None) -> b
     return None
 
 
+_PATH_HELP = (
+    " Give large files by path instead of text: series_path and sites_path (CSV, TXT, XLSX or XLS on this machine; sites_path "
+    "is the region table for kind 'regions') and geojson_path."
+)
+
+
+def _upload_parts(
+    series_csv: str | None, series_path: str | None, table_csv: str | None, table: list[dict[str, Any]] | None,
+    sites_path: str | None, geojson: dict[str, Any] | None, geojson_path: str | None,
+) -> dict[str, Any]:
+    """The files of an upload (series, site / region table, polygons) from text or from paths; a path wins."""
+    if not (series_csv or series_path):
+        raise ValueError("give series_csv (CSV text) or series_path (a file).")
+    series_file = _resolve_in(series_path) if series_path else None
+    sites_file = _resolve_in(sites_path) if sites_path else None
+    return {
+        "series": series_file.read_bytes() if series_file else (series_csv or "").encode("utf-8"),
+        "series_name": series_file.name if series_file else "series.csv",
+        "sites": sites_file.read_bytes() if sites_file else _sites_bytes(table_csv, table),
+        "sites_name": sites_file.name if sites_file else "sites.csv",
+        "geojson": _resolve_in(geojson_path).read_text(encoding="utf-8") if geojson_path else _json(geojson),
+    }
+
+
 _LEVEL_HELP = (
     "level: 'site' (default) or 'region' - at region level the series are regions (aggregated from the sites of "
     "a site dataset by weighting equal | capacity | custom [site_weights {site: w}], optionally by_technology, or "
@@ -82,7 +106,7 @@ _BASIS_HELP = (
     description=(
         "List the siting-screening datasets stored for this session (uploaded per-site capacity-factor series + "
         "site table, or reference load / price series): id, name, kind, site count, step, window, warnings. "
-        "Use the id with every siting_* tool. kind='sites' or 'reference' filters."
+        "Use the id with every siting_* tool. kind='sites', 'regions' or 'reference' filters."
     ),
 )
 async def list_siting_datasets(kind: str | None = None) -> Any:
@@ -112,10 +136,11 @@ async def get_siting_dataset(dataset_id: str) -> Any:
         "kind='regions' validates a region-level series (one column per region: a national or zonal CF) with "
         "regions_csv / regions = rows name, optional lat, lon (centroid), technology, unit, capacity_mw and an optional "
         "geometry (GeoJSON polygon); geojson = a FeatureCollection whose properties.name is the region name."
+        + _PATH_HELP
     ),
 )
 async def validate_siting_dataset(
-    series_csv: str,
+    series_csv: str | None = None,
     sites_csv: str | None = None,
     sites: list[dict[str, Any]] | None = None,
     layout: str = "wide",
@@ -127,12 +152,15 @@ async def validate_siting_dataset(
     regions_csv: str | None = None,
     regions: list[dict[str, Any]] | None = None,
     geojson: dict[str, Any] | None = None,
+    series_path: str | None = None,
+    sites_path: str | None = None,
+    geojson_path: str | None = None,
 ) -> Any:
+    parts = _upload_parts(series_csv, series_path, regions_csv or sites_csv, regions or sites, sites_path, geojson, geojson_path)
     return await get_client().screening_upload(
-        series_csv.encode("utf-8"), "series.csv", sites=_sites_bytes(regions_csv or sites_csv, regions or sites),
-        sites_name="sites.csv", validate_only=True,
+        parts["series"], parts["series_name"], sites=parts["sites"], sites_name=parts["sites_name"], validate_only=True,
         form=_opts(layout=layout, timezone=timezone, gapPolicy=gap_policy, maxInterpSteps=max_interp_steps, kind=kind,
-                   defaultUnit=default_unit, geojson=_json(geojson)),
+                   defaultUnit=default_unit, geojson=parts["geojson"]),
     )
 
 
@@ -144,11 +172,12 @@ async def validate_siting_dataset(
         "'load'|'price', unit label) to correlate sites against. Without confirm=true the upload is only validated and "
         "the report returned as a preview; with confirm it is stored and the dataset (id, sites, report) returned. A file over the run setting limitUploadMb, when set, is refused. "
         "kind='regions' stores a region-level dataset (regions_csv / regions / geojson as in validate_siting_dataset)."
+        + _PATH_HELP
     ),
 )
 async def upload_siting_dataset(
-    series_csv: str,
-    name: str,
+    series_csv: str | None = None,
+    name: str = "",
     sites_csv: str | None = None,
     sites: list[dict[str, Any]] | None = None,
     layout: str = "wide",
@@ -163,21 +192,23 @@ async def upload_siting_dataset(
     regions: list[dict[str, Any]] | None = None,
     geojson: dict[str, Any] | None = None,
     confirm: bool = False,
+    series_path: str | None = None,
+    sites_path: str | None = None,
+    geojson_path: str | None = None,
 ) -> Any:
     client = get_client()
+    parts = _upload_parts(series_csv, series_path, regions_csv or sites_csv, regions or sites, sites_path, geojson, geojson_path)
+    files = {k: parts[k] for k in ("sites", "sites_name")}
     form = _opts(layout=layout, timezone=timezone, gapPolicy=gap_policy, maxInterpSteps=max_interp_steps, kind=kind,
-                 defaultUnit=default_unit, unit=unit, name=name, referenceKind=reference_kind, geojson=_json(geojson))
-    sites_data = _sites_bytes(regions_csv or sites_csv, regions or sites)
+                 defaultUnit=default_unit, unit=unit, name=name, referenceKind=reference_kind, geojson=parts["geojson"])
     if _needs_confirm(cheap=False) and not confirm:
-        verdict = await client.screening_upload(series_csv.encode("utf-8"), "series.csv", sites=sites_data,
-                                                sites_name="sites.csv", validate_only=True, form=form)
+        verdict = await client.screening_upload(parts["series"], parts["series_name"], **files, validate_only=True, form=form)
         return _preview(
             f"Store siting dataset {name!r} ({kind}) for this session." if verdict.get("ok")
             else f"Dataset {name!r} does NOT validate and would be rejected: {verdict.get('message')}",
             {"name": name, "kind": kind, "validation": verdict},
         )
-    return await client.screening_upload(series_csv.encode("utf-8"), "series.csv", sites=sites_data,
-                                         sites_name="sites.csv", validate_only=False, form=form)
+    return await client.screening_upload(parts["series"], parts["series_name"], **files, validate_only=False, form=form)
 
 
 @mcp.tool(
@@ -368,7 +399,7 @@ async def siting_optimise_portfolio(
         "(number of clusters, default 3) or threshold (cut height on 1 - r). Returns the dendrogram leaf order, the "
         "cluster of each site and the linkage merges. "
         + _BASIS_HELP
-        + " " + _LEVEL_HELP
+        + " anomaly=true uses hourly anomalies, anomaly_standardise=true divides them by their month-hour deviation. " + _LEVEL_HELP
     ),
 )
 async def siting_cluster_sites(
@@ -391,11 +422,12 @@ async def siting_cluster_sites(
     site_weights: dict[str, float] | None = None,
     by_technology: bool = False,
     technology: str | None = None,
+    anomaly_standardise: bool = False,
 ) -> Any:
     return await get_client().screening_post("cluster", _opts(
         **_level_opts(level, weighting, site_weights, by_technology, technology), datasetId=dataset_id, sites=sites, k=k, threshold=threshold, linkage=linkage, basis=basis, method=method,
         rule=rule, seasonMap=season_map, start=start, end=end, months=months, utcOffsetHours=utc_offset_hours,
-        anomaly=anomaly))
+        anomaly=anomaly, anomalyStandardise=anomaly_standardise or None))
 
 
 @mcp.tool(

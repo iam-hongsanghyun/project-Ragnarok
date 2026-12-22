@@ -865,10 +865,10 @@ matrix scrolls sideways (`.cmp-scroll`) with each column at least 220 px wide.
 
 #### `useFrontendPlugins() -> FrontendPluginHost`
 
-Hook that manages the frontend-only plugin system. Plugins are a pure browser
-concern: installed from a `.zip` file into `localStorage`, configured in the
-Plugins tab, and executed in the browser. They never contact the Ragnarok
-backend directly.
+Hook that manages the frontend plugin system. Plugins are installed from a `.zip`
+file into `localStorage` (saved in the project), configured in the Plugins tab, and
+executed in the browser. They never contact the Ragnarok backend directly. A change
+an agent makes to the list shows without a reload (`APP_STATE_LIVE_EVENT`).
 
 **Returned object (`FrontendPluginHost`):**
 
@@ -876,16 +876,19 @@ backend directly.
 |---|---|---|
 | `installed` | `InstalledPlugin[]` | All currently installed plugins |
 | `install(file)` | `(File) => Promise<{ok, error?, id?}>` | Parse a `.zip` and add to `localStorage`; replaces any existing plugin with the same id |
+| `isAllowed(plugin)`, `allow(plugin)` | `(InstalledPlugin) => boolean` | Whether this browser may run the package's code; record the person's consent (`logic/trust.ts`) |
 | `uninstall(id)` | `(string) => void` | Remove a plugin from `installed` |
 | `getConfig(id)` | `(string) => Record<string, unknown>` | Return stored config for the plugin id (empty object if none) |
 | `setConfig(id, value)` | `(string, Record<string, unknown>) => void` | Replace the entire config for a plugin |
 | `setConfigField(id, key, value)` | `(string, string, unknown) => void` | Update a single config field |
 
 There is no enable/disable toggle. Every installed plugin is available
-immediately.
+immediately, but code that came with a project or from an agent runs only after the person
+allows it: until then `PluginConsent.tsx` stands in for the plugin and `loadPluginModule` refuses.
 
 **localStorage keys:**
 - `ragnarok:fe-plugins:installed` — JSON array of `InstalledPlugin` objects.
+- `ragnarok:fe-plugins:trusted` — plugin id → SHA-256 of the allowed package. Never part of a project.
 - `ragnarok:fe-plugins:configs` — JSON object keyed by plugin id.
 
 `FrontendPluginHost` is the return type of `useFrontendPlugins()` (`ReturnType<typeof useFrontendPlugins>`).
@@ -1406,7 +1409,7 @@ what they return and derives none of it.
 | `fetchRunCompanies(run, sortBy?, period?)` | `GET /api/runs/{name}/companies` | Company comparison |
 | `fetchRunAssets(run, kind, names, currency, period?)` | `GET /api/runs/{name}/assets` | Named assets with series |
 | `fetchRunAssetKind(run, kind, currency, {period, end})` | `GET /api/runs/{name}/assets?series=true` | Every asset of a kind, paged; `end` = first N snapshots |
-| `fetchRunMetrics(run, query)` | `GET /api/runs/{name}/metrics` | Per-asset chart metrics, `period` and `end` |
+| `fetchRunMetrics(run, query)` | `GET /api/runs/{name}/metrics` | Per-asset chart metrics, `period` and `end` (`start` and `timeframe` exist for other callers; the card reduces the rows itself) |
 | `fetchRunDerived(run, period?)` | `GET /api/runs/{name}/derived` | PyPSA's weighted per-asset totals and the per-snapshot weights (`n.statistics`) |
 | `fetchRunAnnualBudgets(run)` | `GET /api/runs/{name}/annual-budgets` | `{run, items, total}`; each item is the module's table row (`annual`, `horizonYears`, `value`, `scope`) with `achieved` / `achievedUnit` (generator energy from `n.statistics.supply`, or the CO2 `primary_energy` left-hand side; `null` where nothing is read back), `dual` (`global_constraints.mu`) and `binding` |
 | `fetchRunAnalysis(run, topic, query)` | `GET /api/runs/{name}/analysis/{topic}` | Typed by topic (`AnalysisTopics`): `load-analysis`, `carrier-performance`, `transition-risk`, `duration-curve`, `setpoint-duals`, `totals`. The cards print these values and compute nothing; `period` selects a pathway period |
