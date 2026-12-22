@@ -24,7 +24,7 @@ NON_NEGATIVE_ATTRS = {
     "p_nom", "p_nom_min", "p_nom_max",
     "s_nom", "s_nom_min", "s_nom_max",
     "e_nom", "e_nom_min", "e_nom_max",
-    "p_set", "q_set", "inflow",
+    "inflow",
     "capital_cost", "marginal_cost", "marginal_cost_quadratic",
     "start_up_cost", "shut_down_cost", "stand_by_cost",
     "co2_emissions",
@@ -152,6 +152,9 @@ def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list
                 continue
             if (field in NON_NEGATIVE_ATTRS or field.endswith("_nom")) and value < 0:
                 errors.append(f"{sheet}: row '{name}' has negative '{field}' ({value}).")
+            if field == "p_set" and value < 0:
+                # A load below zero feeds in (demand net of local generation); q_set has either sign.
+                warnings.append(f"{sheet}: row '{name}' has negative 'p_set' ({value}).")
             if field.endswith("_pu") and (value < 0 or value > 1):
                 warnings.append(f"{sheet}: row '{name}' has '{field}'={value} outside [0, 1].")
             if field == "v_ang_min" and math.isfinite(value):
@@ -392,7 +395,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
             continue
         if name not in ts_load_names:
             p_set = number(row.get("p_set"), None)
-            if p_set is None or p_set <= 0:
+            if p_set is None or p_set == 0:
                 errors.append(f"Load '{name}' has zero or missing p_set with no time-series data — it contributes no demand.")
 
     for sheet in known_static:

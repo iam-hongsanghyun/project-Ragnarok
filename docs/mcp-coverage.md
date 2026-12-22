@@ -131,4 +131,4 @@ The routes in `EXCLUDED` of `test_mcp_coverage.py` were judged again. One was re
 - An answer that takes 150 s, for the workbook, project file, upload and data import calls: no timeout.
 - A storage that is really full, in the browser, with a new plug-in and changed settings: nothing is lost.
 
-`build_starter_pack` could not be tried with live data: KPG193, the only pack, renamed its files at the source and the download answers 404.
+- `build_starter_pack` for Korea with live data. KPG193 is read at a fixed commit, because the source replaced v1.5 with other data (v2.0.0) under other names.

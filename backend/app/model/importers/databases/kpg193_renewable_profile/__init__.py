@@ -43,10 +43,10 @@ from ..kpg193 import (
     _fetch_profile_texts,
     _parse_renewable_csv,
     _profile_renewables_path,
-    _raw_url,
     _resolve_profile_window,
     _resolve_renewable_year,
     _resolve_version_dir,
+    fetch_text,
 )
 
 META = DatabaseMeta(
@@ -58,9 +58,9 @@ META = DatabaseMeta(
     depends_on=["kpg193_renewable_capacity"],
     category="generation",
     subcategory="Hourly profiles",
-    license="See agm-center/kpg-testgrid (academic / research use)",
-    homepage="https://github.com/agm-center/kpg-testgrid",
-    version_hint="latest (discovered)",
+    license="See agm-center/kpg-193 (academic / research use)",
+    homepage="https://github.com/agm-center/kpg-193",
+    version_hint="v1.5 (fixed commit)",
     description=(
         "Hourly per-bus PV / wind / hydro capacity factors, from the "
         "profile/renewables daily CSVs. Lands as a generators-p_max_pu (0-1) "
@@ -75,13 +75,6 @@ META = DatabaseMeta(
     filters=[VERSION_FILTER, RENEWABLE_YEAR_FILTER, PROFILE_START_FILTER,
              PROFILE_DAYS_FILTER],
 )
-
-
-async def _fetch_optional(ctx: ImportContext, path: str) -> str | None:
-    try:
-        return await ctx.http.get_text(_raw_url(path))
-    except Exception:
-        return None
 
 
 class Kpg193RenewableProfile:
@@ -100,9 +93,7 @@ class Kpg193RenewableProfile:
         renewables: list[dict[str, Any]] = []
         for carrier, key in (("solar", "solar_path"), ("wind", "wind_path"),
                              ("hydro", "hydro_path")):
-            text = await _fetch_optional(ctx, caps[key])
-            if text:
-                renewables.extend(_parse_renewable_csv(text, carrier))
+            renewables.extend(_parse_renewable_csv(await fetch_text(ctx, caps[key]), carrier))
         existing_gen_names = {
             g["name"] for g in _build_renewable_generators(renewables)
         }

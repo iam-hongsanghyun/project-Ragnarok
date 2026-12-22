@@ -139,7 +139,7 @@ async def list_importers() -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="Which upstream data sources are reachable right now. Optional comma-separated 'sources' to filter.",
+    description="Which upstream data sources are reachable right now. For a source read as files (KPG193, WRI GPPD) ok also means that the files are there; error names a missing one. Optional comma-separated 'sources' to filter.",
 )
 async def source_health(sources: str | None = None) -> Any:
     return await get_client().source_health(sources)
@@ -283,7 +283,7 @@ async def one_click_model(iso3: str, confirm: bool = False, replace: bool = True
         )
     resp = await client.one_click_model(iso3)
     if replace:
-        await client.save_model(resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} one-click model"))
+        await client.load_fragment(resp["fragment"], filename=str(resp.get("label") or f"{iso3.upper()} one-click model"))
     else:
         await client.apply_fragment(resp["fragment"])
     return {
@@ -313,7 +313,7 @@ async def build_starter_pack(iso3: str, year: str, confirm: bool = False, replac
         )
     resp = await client.build_starter_pack(iso3, year)
     if replace:
-        await client.save_model(resp["fragment"]["sheets"], filename=str(resp.get("label") or f"{iso3.upper()} {year} starter pack"))
+        await client.load_fragment(resp["fragment"], filename=str(resp.get("label") or f"{iso3.upper()} {year} starter pack"))
     else:
         await client.apply_fragment(resp["fragment"])
     return {

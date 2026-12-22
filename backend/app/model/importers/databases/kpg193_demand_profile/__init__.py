@@ -48,9 +48,9 @@ META = DatabaseMeta(
     depends_on=["kpg193_network"],
     category="demand",
     subcategory="Hourly profiles",
-    license="See agm-center/kpg-testgrid (academic / research use)",
-    homepage="https://github.com/agm-center/kpg-testgrid",
-    version_hint="latest (discovered)",
+    license="See agm-center/kpg-193 (academic / research use)",
+    homepage="https://github.com/agm-center/kpg-193",
+    version_hint="v1.5 (fixed commit)",
     description=(
         "Hourly per-bus electricity demand, from the profile/demand daily "
         "CSVs. Lands as loads-p_set (active, MW) and loads-q_set (reactive, "

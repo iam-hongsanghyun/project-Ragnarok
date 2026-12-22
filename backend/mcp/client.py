@@ -1104,6 +1104,14 @@ class RagnarokClient:
         # One merge implementation, server-side (shared with the GUI).
         return await self.merge_fragment(fragment, apply=True)
 
+    async def load_fragment(self, fragment: dict[str, Any], filename: str) -> Any:
+        """Replace the working model by a fragment. The merge into an empty model writes the fragment's
+        ``snapshots`` list and provenance, which are not in its ``sheets``."""
+        built = await self._post(
+            "/api/session/merge-fragment", {"fragment": fragment, "model": {}, "sessionId": self.session_id}
+        )
+        return await self.save_model(built["model"], filename=filename)
+
     async def save_model(self, model: dict[str, list[dict[str, Any]]], filename: str | None = None) -> Any:
         """Replace the session's working model.
 
