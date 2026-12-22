@@ -70,41 +70,18 @@ import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import { SitingView } from 'features/risk/siting/SitingView';
 import { ChainView } from 'features/run/chain/ChainView';
 import { exportAndDownloadLp } from 'features/run/options/api/optimise';
-import {
-  defaultPathwayConfig,
-  getDefaultSelectedPeriod,
-  readPathwayConfigFromModel,
-  samePathwayConfig,
-  writePathwayConfigToModel,
-} from 'features/run/options/logic/pathway';
+import { getDefaultSelectedPeriod, readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'features/run/options/logic/pathway';
 import { resampleOffset, workbookResolution } from 'features/run/options/logic/resolution';
-import {
-  defaultRollingConfig,
-  normalizeRollingConfig,
-  readRollingConfigFromModel,
-  sameRollingConfig,
-  writeRollingConfigToModel,
-} from 'features/run/options/logic/rolling';
-import {
-  defaultSamplingConfig,
-  normalizeSamplingConfig,
-  readSamplingConfigFromModel,
-  sameSamplingConfig,
-  writeSamplingConfigToModel,
-} from 'features/run/options/logic/sampling';
+import { normalizeRollingConfig, readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'features/run/options/logic/rolling';
+import { normalizeSamplingConfig, readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'features/run/options/logic/sampling';
 import { QueueView } from 'features/run/queue/QueueView';
 import { RunDialog } from 'features/run/queue/RunDialog';
 import { buildRunPayload } from 'features/run/scenarios/logic/buildRunPayload';
 import { readCarbonLibraryFromModel, sameCarbonLibrary, writeCarbonLibraryToModel } from 'features/run/scenarios/logic/carbonLibrary';
-import { filenameForScenario, scenarioFilename } from 'features/run/scenarios/logic/scenarioFilename';
-import {
-  buildScenarioPreset,
-  defaultScenarioCatalog,
-  readScenarioCatalogFromModel,
-  sameScenarioCatalog,
-  writeScenarioCatalogToModel,
-} from 'features/run/scenarios/logic/scenarios';
+import { scenarioFilename } from 'features/run/scenarios/logic/scenarioFilename';
+import { buildScenarioPreset, readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from 'features/run/scenarios/logic/scenarios';
 import { useRunControls } from 'features/run/scenarios/useRunControls';
+import { useScenarios } from 'features/run/scenarios/useScenarios';
 import { fetchRunOutputSeriesWindows } from 'features/run/store/api';
 import { HistoryView } from 'features/run/store/HistoryView';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
@@ -116,7 +93,7 @@ import { TourButton } from 'features/training/tour/TourButton';
 import { TourHost } from 'features/training/tour/TourHost';
 import { TrainingView } from 'features/training/TrainingView';
 import { useTraining } from 'features/training/useTraining';
-import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults, RUN_WINDOW, SHEETS } from 'lib/constants';
+import { API_BASE, getDefaultRowForSheet, getNewRowDefaults, RUN_WINDOW, SHEETS } from 'lib/constants';
 import {
   AnalyticsFocus,
   AnalyticsSubTab,
@@ -201,6 +178,7 @@ function AppInner() {
     userLoadedRef, sessionBootChecked, setSessionBootChecked, adoptedAtTickRef, staticResyncTickRef, prepareModelForBackend, sessionSeriesCounts,
     setSessionSeriesCounts, refreshSeriesCounts, handleSessionSync,
   } = useWorkingModel({ settings, tab });
+  const runControls = useRunControls({ settings, updateSettings });
   const {
     maxSnapshots, setMaxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints,
     setConstraints, carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig,
@@ -211,7 +189,13 @@ function AppInner() {
     merchantConfig, setMerchantConfig, ownerColumn, setOwnerColumn, financeConfig, setFinanceConfig, bidStrategyConfig, setBidStrategyConfig,
     assetSwapConfig, setAssetSwapConfig, essConfig, setEssConfig, ppaConfig, setPpaConfig, demandResponseConfig, setDemandResponseConfig,
     carbonPriceSchedule, setCarbonPriceSchedule, carbonLibrary, setCarbonLibrary, captureCurrentScenario, applyScenarioConfigs,
-  } = useRunControls({ settings, updateSettings });
+  } = runControls;
+  const scenarios = useScenarios({ settings, runControls, setStatus });
+  const {
+    scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, loadedScenarioLabelRef, filename, setFilename, applyProjectConfigFromModel,
+    handleSelectScenario, handleDuplicateScenario, handleUpdateActiveScenarioFromCurrent, handleDeleteScenario, handleRenameScenario,
+    handleScenarioNotesChange, handleAddScenarioFromConsole,
+  } = scenarios;
 
   /** A composite the Build map asked to open in the Composites tab. */
   const [compositeFocus, setCompositeFocus] = useState<string | null>(null);
@@ -300,42 +284,6 @@ function AppInner() {
   const seenTerminalRef = useRef<Set<string>>(new Set());
   const queueStatusRef = useRef<Map<string, QueueJob['status']>>(new Map());
 
-  const [scenarioCatalog, setScenarioCatalog] = useState<ScenarioCatalog>(() => defaultScenarioCatalog({
-    snapshotStart: RUN_WINDOW.initialSnapshotStart,
-    snapshotEnd: RUN_WINDOW.defaultSnapshotEnd,
-    snapshotWeight: RUN_WINDOW.defaultSnapshotWeight,
-    carbonPrice: 0,
-    carbonPriceSchedule: [],
-    discountRate: settings.discountRate,
-    forceLp: false,
-    enableLoadShedding: settings.enableLoadShedding,
-    loadSheddingCost: settings.loadSheddingCost,
-    pathwayConfig: defaultPathwayConfig(),
-    rollingConfig: defaultRollingConfig(),
-    samplingConfig: defaultSamplingConfig(),
-    stochasticConfig: { enabled: false, scenarios: [] },
-    securityConstrainedConfig: { enabled: false },
-    reserveConfig: { enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 },
-    outageMcConfig: { enabled: false, nMembers: 200, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, includeRenewableEnsemble: false, physicalRiskUplift: false, physicalRiskSessionId: '' },
-    correlatedSamplingConfig: { enabled: false, nMembers: 200, seed: 42, loadSensitivity: 0.15, renewableSensitivity: 0.3, inflowSensitivity: 0.2, loadStd: 0.05, renewableStd: 0.1, inflowStd: 0.1 },
-    rampConfig: { enabled: false, rampLimitUp: 0.5, rampLimitDown: 0.5, appliesTo: 'all' },
-    elccConfig: { enabled: false, nMembers: 200, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, carriers: [] },
-    convergenceConfig: { enabled: false, targetMetric: 'eue', tolerance: 0.05, batchSize: 50, maxMembers: 2000, seed: 42, forcedOutageRate: 0.05, mttrHours: 48, maintenanceEnabled: false, maintenanceWeeks: 3, maintenanceCarriers: [] },
-    lmpDecompositionConfig: { enabled: false, referenceMode: 'load-weighted', referenceBus: '' },
-    powerFlowConfig: { enabled: false, linear: false },
-    marketSimConfig: { enabled: false, pricing: 'uniform' as const, voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75, clearingModel: 'singleSided' as const, demandElasticFraction: 0.2, demandWtp: 120 },
-    contingencyConfig: { enabled: false },
-    mgaConfig: { enabled: false, slack: 0.05, carriers: [] },
-    merchantConfig: { enabled: false, owner: '', priceSource: 'lmp', flatPrice: 0 },
-    bidStrategyConfig: { enabled: false, mode: 'fixed', owner: '', markupType: 'percent', markup: 0.2, maxMarkup: 2.0, steps: 8 },
-    assetSwapConfig: { enabled: false, removeFilters: [], addCarrier: '', addCapitalCost: 0, addMarginalCost: 0, replaceRatio: 1, sizeReplacement: false, addStorageMW: 0, addStorageHours: 4, addStorageCapexPerMW: 20000 },
-    essConfig: { enabled: false, bus: '', maxHours: 4, capitalCostPerMW: 30000, minSizeMW: 10, maxSizeMW: 100, steps: 6, roundTripEfficiency: 0.9 },
-    ppaConfig: { enabled: false, owner: '', volumeType: 'generation', flatMW: 0, strikePrice: 0 },
-    demandResponseConfig: { enabled: false, loads: [], shiftFraction: 0.2, maxShiftHours: 4, elasticEnabled: false, elasticFraction: 0.2, wtpMax: 200 },
-    ownerColumn: 'owner',
-    financeConfig: { gearing: 0, interestRate: 0.05, tenorYears: 15 },
-    constraints: DEFAULT_CONSTRAINTS,
-  }));
   const frontendPlugins = useFrontendPlugins();
   // A plugin / config write the browser refused (quota) must reach the user.
   useEffect(() => {
@@ -501,21 +449,6 @@ function AppInner() {
     return () => { cancelled = true; };
   }, [results, activeRunName, neededRunWindows, hydratedRunSeries]);
 
-  const activeScenario = useMemo(
-    () => scenarioCatalog.scenarios.find((scenario) => scenario.id === scenarioCatalog.activeScenarioId) ?? null,
-    [scenarioCatalog],
-  );
-
-  const scenarioDirty = useMemo(() => {
-    if (!activeScenario) return false;
-    return JSON.stringify(captureCurrentScenario({
-      id: activeScenario.id,
-      label: activeScenario.label,
-      notes: activeScenario.notes,
-      modelOverrides: activeScenario.modelOverrides,
-    })) !== JSON.stringify(activeScenario);
-  }, [activeScenario, captureCurrentScenario]);
-
   // ── Cost-basis migration notice ─────────────────────────────────────────
   // An OLD Ragnarok workbook (overnight price in `capital_cost`) is migrated ONCE by the server when it
   // is loaded: the number moves to PyPSA's `overnight_cost`. Show what changed, once, then acknowledge
@@ -535,9 +468,6 @@ function AppInner() {
     await alertDialog(formatCostBasisMigration(report), { title: 'Costs moved to PyPSA semantics' });
     await acknowledgeCostBasisMigration();
   }, [alertDialog]);
-
-  /** Label of the active scenario that came in with the loaded project (it does not rename the project). */
-  const loadedScenarioLabelRef = useRef<string | null>(null);
 
   const resetForNewModel = useCallback((
     nextModel: WorkbookModel,
@@ -719,8 +649,9 @@ function AppInner() {
     setCarbonLibrary, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setSessionSeriesCounts, setModel, snapshotWeight, carbonPrice,
     carbonPriceSchedule, forceLp, constraints, stochasticConfig, sclopfConfig, reserveConfig, outageMcConfig, correlatedSamplingConfig, rampConfig,
     elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig, contingencyConfig, mgaConfig, merchantConfig,
-    bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig, ownerColumn, financeConfig, trackModelPush,
-    presentCostBasisMigration, setChartSections, setAnalyticsFocus, applyScenarioConfigs, setPathwayConfig, setRollingConfig, setSamplingConfig,
+    bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig, ownerColumn, financeConfig, loadedScenarioLabelRef,
+    setScenarioCatalog, setFilename, trackModelPush, presentCostBasisMigration, setChartSections, setAnalyticsFocus, applyScenarioConfigs,
+    setPathwayConfig, setRollingConfig, setSamplingConfig,
   ]);
 
   // Forge → network clustering. Sync the working model to the session (same as a
@@ -871,7 +802,7 @@ function AppInner() {
     await refreshSeriesCounts();
   }, [
     settings.dateFormat, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setModel, clearHistory, userLoadedRef, setCustomDsl, setCarbonLibrary,
-    refreshSeriesCounts,
+    refreshSeriesCounts, loadedScenarioLabelRef, setScenarioCatalog,
   ]);
   refreshFromSessionRef.current = refreshStaticFromSession;
 
@@ -1101,20 +1032,6 @@ function AppInner() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [queueJobs.length, model]);
 
-  const [filename, setFilename] = useState('ragnarok_case.xlsx');
-  // The working-file name tracks the ACTIVE scenario, except the one a loaded project brings: that keeps the project's name.
-  // Otherwise:
-  // (`{scenario}_{ISO-T}.xlsx`) — not just at model load. Creating, renaming or
-  // switching the active scenario mints a fresh name; when the current name
-  // already carries this scenario's stem it is kept, so the timestamp stays the
-  // creation time (reloads/restores don't re-stamp).
-  useEffect(() => {
-    const label = activeScenario?.label?.trim();
-    if (!label) return;
-    const loadedLabel = loadedScenarioLabelRef.current;
-    loadedScenarioLabelRef.current = null;
-    setFilename((current) => filenameForScenario(current, label, loadedLabel));
-  }, [activeScenario?.label]);
   // The `{scenario, options}` an export carries — built by the SAME pure builder
   // a run uses, from a snapshot of the live controls. The exported workbook's
   // RAGNAROK_Constraints / _Settings / _RunState sheets are written from these,
@@ -1411,31 +1328,6 @@ function AppInner() {
     }
     setAnalyticsFocus({ type: 'system' });
   }, [displayResults, analyticsFocus, setAnalyticsFocus, activeRunName, analyticsModel]);
-
-  const applyScenarioPreset = useCallback((scenario: ScenarioPreset) => {
-    setScenarioCatalog((current) => ({
-      ...current,
-      activeScenarioId: scenario.id,
-    }));
-    applyScenarioConfigs(scenario, maxSnapshots);
-    setStatus(`Applied scenario: ${scenario.label}`);
-    showToast(`Scenario applied: ${scenario.label}`, 'success');
-  }, [applyScenarioConfigs, maxSnapshots, showToast]);
-
-  // Adopt the model-derived state of a project that was swapped in WITHOUT going
-  // through resetForNewModel (Import Project / History import): the DSL box, the
-  // carbon-schedule library, the scenario catalogue and the ACTIVE scenario's
-  // run-mode configs. Without it they kept describing the previous project and
-  // the next export/scenario edit would write the old ones into the new model.
-  const applyProjectConfigFromModel = useCallback((source: WorkbookModel) => {
-    setCustomDsl(readCustomDslFromModel(source));
-    setCarbonLibrary(readCarbonLibraryFromModel(source));
-    const catalog = readScenarioCatalogFromModel(source);
-    if (catalog.scenarios.length === 0) return;
-    setScenarioCatalog(catalog);
-    const active = catalog.scenarios.find((row) => row.id === catalog.activeScenarioId) ?? catalog.scenarios[0];
-    applyScenarioConfigs(active, snapshotMaxFromWorkbook(source.snapshots));
-  }, [applyScenarioConfigs, setCarbonLibrary, setCustomDsl]);
 
   const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -2966,79 +2858,6 @@ function AppInner() {
     void refreshBackendRuns();
   };
 
-  const handleSelectScenario = (scenarioId: string) => {
-    const scenario = scenarioCatalog.scenarios.find((row) => row.id === scenarioId);
-    if (!scenario) return;
-    applyScenarioPreset(scenario);
-  };
-
-  const handleDuplicateScenario = () => {
-    if (!activeScenario) return;
-    const duplicate = buildScenarioPreset({
-      ...activeScenario,
-      id: undefined,
-      label: `${activeScenario.label} copy`,
-    });
-    setScenarioCatalog((current) => ({
-      activeScenarioId: duplicate.id,
-      scenarios: [...current.scenarios, duplicate],
-    }));
-    showToast(`Scenario duplicated: ${duplicate.label}`, 'success');
-  };
-
-  const handleUpdateActiveScenarioFromCurrent = () => {
-    if (!activeScenario) return;
-    const updated = captureCurrentScenario({
-      id: activeScenario.id,
-      label: activeScenario.label,
-      notes: activeScenario.notes,
-      // "Update from current" refreshes SETTINGS from live controls but keeps the
-      // scenario's model overrides (capacity, etc.) — they aren't live controls.
-      modelOverrides: activeScenario.modelOverrides,
-    });
-    setScenarioCatalog((current) => ({
-      ...current,
-      scenarios: current.scenarios.map((scenario) => (
-        scenario.id === activeScenario.id ? updated : scenario
-      )),
-    }));
-    setStatus(`Updated scenario: ${activeScenario.label}`);
-    showToast(`Scenario updated: ${activeScenario.label}`, 'success');
-  };
-
-  const handleDeleteScenario = () => {
-    if (!activeScenario || scenarioCatalog.scenarios.length <= 1) return;
-    const remaining = scenarioCatalog.scenarios.filter((scenario) => scenario.id !== activeScenario.id);
-    const nextActive = remaining[0] ?? null;
-    setScenarioCatalog({
-      activeScenarioId: nextActive?.id ?? null,
-      scenarios: remaining,
-    });
-    if (nextActive) applyScenarioPreset(nextActive);
-  };
-
-  const handleRenameScenario = (scenarioId: string, label: string) => {
-    setScenarioCatalog((current) => ({
-      ...current,
-      scenarios: current.scenarios.map((scenario) => (
-        scenario.id === scenarioId
-          ? { ...scenario, label: label.trim() || scenario.label }
-          : scenario
-      )),
-    }));
-  };
-
-  const handleScenarioNotesChange = (scenarioId: string, notes: string) => {
-    setScenarioCatalog((current) => ({
-      ...current,
-      scenarios: current.scenarios.map((scenario) => (
-        scenario.id === scenarioId
-          ? { ...scenario, notes }
-          : scenario
-      )),
-    }));
-  };
-
   const handleImportTsSheet = (sheet: TsSheetName, rows: GridRow[]) => {
     // Canonicalise to ISO-`T` snapshots + `snapshot`-first column order at the
     // CSV/manual import boundary so the in-memory model stays PyPSA-canonical.
@@ -3192,19 +3011,6 @@ function AppInner() {
       await saveAsWorkbook();
     }
   };
-
-  // Add the current run configuration as a named scenario, from the Run console.
-  const handleAddScenarioFromConsole = useCallback(async () => {
-    const nextIndex = scenarioCatalog.scenarios.length + 1;
-    const label = (await promptDialog('Name this scenario', {
-      title: 'Add as scenario', defaultValue: `Scenario ${nextIndex}`, confirmText: 'Add',
-    }))?.trim();
-    if (!label) return;
-    const scenario = captureCurrentScenario({ label, notes: '' });
-    setScenarioCatalog((current) => ({ activeScenarioId: scenario.id, scenarios: [...current.scenarios, scenario] }));
-    setStatus(`Added scenario: ${scenario.label}`);
-    showToast(`Scenario added: ${scenario.label}`, 'success');
-  }, [scenarioCatalog.scenarios.length, promptDialog, captureCurrentScenario, showToast]);
 
   // Run a batch of scenarios: set the queue concurrency (1 = in order, N =
   // parallel), sync the model once, then enqueue one run per scenario — each
