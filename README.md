@@ -30,6 +30,7 @@ All documentation lives in [docs/](./docs/) (start at the [docs index](./docs/RE
 | [docs/backend.md](./docs/backend.md) | Backend details: HTTP API, solve pipeline, network build, results, modes, constraints, piecewise curves |
 | [docs/frontend.md](./docs/frontend.md) | Frontend details: App state, views, features, plugin host, `src/lib` layout |
 | [docs/bifrost-agent.md](./docs/bifrost-agent.md) | MCP server (Bifrost): tool catalog, scenario authoring tools, client setup |
+| [docs/mcp-coverage.md](./docs/mcp-coverage.md) | What the MCP tools reach: gaps closed, gaps that need a route, what stays with the person |
 | [docs/plugin.md](./docs/plugin.md) | Building a plugin (frontend JS or backend Python): manifest, GUI schema, hooks, own server, examples |
 | [docs/module.md](./docs/module.md) | Modules: core vs module tabs, Settings → Modules, and authoring a module (a whole tab, first- or third-party) |
 | [docs/project-file.md](./docs/project-file.md) | Project file format: what `project.db` (input) and a run `.db` (output) hold, and building one by script |
@@ -93,7 +94,7 @@ Backend:
 - [backend/pypsa/results/__init__.py](backend/pypsa/results/__init__.py): solve + analytics result assembly
 - [backend/pypsa/results/full_outputs.py](backend/pypsa/results/full_outputs.py): schema-driven solved output extraction
 - [backend/pypsa/pypsa_schema.py](backend/pypsa/pypsa_schema.py): backend schema helpers
-- [backend/mcp/](backend/mcp): MCP server (259 tools) for AI agents; see [docs/bifrost-agent.md](docs/bifrost-agent.md)
+- [backend/mcp/](backend/mcp): MCP server (274 tools) for AI agents; see [docs/bifrost-agent.md](docs/bifrost-agent.md)
 
 ## Current User Flows
 

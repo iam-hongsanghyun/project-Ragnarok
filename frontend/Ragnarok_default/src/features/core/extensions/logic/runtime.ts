@@ -20,6 +20,7 @@
  */
 import { GridRow, WorkbookModel } from 'lib/types';
 import type { InstalledPlugin } from 'features/core/extensions/logic/types';
+import { isTrusted } from 'features/core/extensions/logic/trust';
 
 export interface PluginContribution {
   sheets?: Record<string, GridRow[]>;
@@ -33,15 +34,16 @@ export interface PluginModule {
   analyze?: (result: unknown, config: Record<string, unknown>) => Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
-/** Evaluate a plugin's entry file (CommonJS) and return its exports. */
+/** Evaluate a plugin's entry file (CommonJS) and return its exports. Refuses code this browser was not allowed to run. */
 export function loadPluginModule(plugin: InstalledPlugin): PluginModule {
+  if (!isTrusted(plugin)) throw new Error(`"${plugin.name}" is not allowed to run in this browser yet.`);
   const entry = String(plugin.manifest.entry ?? 'index.js');
   const src = plugin.files[entry];
   if (typeof src !== 'string') {
     throw new Error(`Entry file "${entry}" not found in the plugin package.`);
   }
   const moduleObj: { exports: Record<string, unknown> } = { exports: {} };
-  // Local/single-user app: plugins are user-installed and trusted. Run the
+  // Local/single-user app: the person installed or allowed this package. Run the
   // entry as CommonJS. No Ragnarok internals are injected — only module/exports.
   // eslint-disable-next-line no-new-func
   const factory = new Function('module', 'exports', src);

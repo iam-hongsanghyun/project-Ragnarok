@@ -117,6 +117,7 @@ gate like their peers (`confirm=true`).
 | `import_master(path)` / `clear_master` | `POST /api/session/master/import` \| `/clear` |
 | `get_run_model_sheet(run, sheet)` / `load_queue_item(id)` | `GET /api/runs/{n}/model/sheet/{s}` / `POST /api/queue/{id}/import` |
 | `export_workbook(dest)` / `import_result(path)` | `POST /api/export/workbook` / `POST /api/import/result` |
+| `list_frontend_plugins` / `install_frontend_plugin(path)` / `uninstall_frontend_plugin` | `GET`, `POST`, `DELETE /api/session/frontend-plugins`: the browser plugins saved in the project. The browser runs a new one only after the person allows it |
 | `get_plugin` / `refresh_plugins` / `install_plugin(path)` / `uninstall_plugin` | `GET /api/plugins/{id}` \| `?refresh=true`, `POST /api/plugins/install` (a .zip, or a directory zipped on the fly), `DELETE /api/plugins/{id}` |
 | `list_plugin_files` / `upload_plugin_file` / `delete_plugin_file` | `/api/plugins/{id}/files[/{name}]` |
 | `get_plugin_options` / `run_plugin_action` | `POST /api/plugins/{id}/options` \| `/action` |
@@ -141,7 +142,7 @@ takes a format argument), when a run option is missing from `describe_run_option
 
 ### 2.7 MCP-only modelling and scenario tools
 
-The MCP server has 259 tools (§2.1–§2.6 group most of them, not all). They are in
+The MCP server has 274 tools (§2.1–§2.6 group most of them, not all). They are in
 `backend/mcp/tools/<group>/<feature>.py`, with the group and feature names of `backend/app` ([module-map.md](module-map.md) §3.2). The file names in the headings below are relative to `backend/mcp/tools/`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (`studies/results.py`, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
 controls (Forge, the Solver section, the Scenarios panel). This table is a snapshot from 2026-10-28, read from the
 code: the tool name and module from the `@mcp.tool` decorator, the endpoints from the `RagnarokClient` method each
@@ -165,7 +166,8 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
-| `get_metric_options` | `GET /api/runs/{name}/metrics` | — | Chart-ready metrics (rows, series, colours) of one per-asset focus (generator, bus, storageUnit, store, branch, process, shuntImpedance) of a stored run - the options the Analytics chart card offers; narrow by `keys`, `group_by`, `bus_filter`, `carrier_filter`, `period`, `end`. Returns `{run, focus, items, total}` |
+| `get_metric_options` | `GET /api/runs/{name}/metrics` | — | Chart-ready metrics (rows, series, colours) of one per-asset focus (generator, bus, storageUnit, store, branch, process, shuntImpedance) of a stored run - the options the Analytics chart card offers; narrow by `keys`, `group_by`, `bus_filter`, `carrier_filter`, `period`, `start`, `end`, `timeframe`. Returns `{run, focus, items, total}` |
+| `get_run_pivot` | `POST /api/runs/{name}/pivot` | — | Pivot table of any component attribute of a stored run: grouped by model columns, filtered, aggregated, over time, per category, as shares, ranked or as points. Same numbers as the pivot card (`backend/tests/fixtures/pivot_parity.json` is computed by both) |
 | `get_period_results` | `GET /api/runs/{name}/period/{period}` | — | The result payload of ONE investment period of a pathway run, from that period's slice of `n.statistics` (inactive assets masked, money x the period's objective weight, energy summed); compact sections by default, `fields` for others. Returns `{run, period, result}`. `get_kpis`, `compare_companies`, `get_asset_details` and `get_metric_options` take the same `period` |
 | `get_run_analysis` | `GET /api/runs/{name}/analysis/{topic}` | — | The Analytics-card metrics the browser no longer computes (P28), by `topic`: `load-analysis` (system peak / energy, load factor, coincidence, per-bus shares), `carrier-performance` (nameplate / generated MW, energy, shares, `n.statistics` capacity factor and curtailment, totals), `transition-risk` (company net margin while the carbon price rises; `base_year`, `years`, `base_price`, `escalation_pct`, `stranded_threshold`, `demand_growth_pct`, `fuel_growth_pct`), `duration-curve` (`source` price or load, ranked descending) and `totals` (sums over result rows). `period` picks a pathway investment period. Mean nodal price per bus is `get_asset_details(kind='buses')` field `averageSmp` |
 
@@ -284,26 +286,26 @@ Every tool carries one area tag, declared next to the tool with `declare_areas({
 
 <!-- tool-catalogue:start (generated by scripts/gen_mcp_catalogue_doc.py; do not edit by hand) -->
 
-The server has 259 tools in 17 areas (mode: R read-only, W+confirm preview then confirm=true, W writes without confirm).
+The server has 274 tools in 17 areas (mode: R read-only, W+confirm preview then confirm=true, W writes without confirm).
 
 | Area | Tools | Start with |
 |---|---|---|
-| `inspect` | 12 | `get_world_state`, `check_model`, `get_sheet_page` |
-| `data` | 24 | `list_starter_packs`, `build_starter_pack`, `import_dataset`, `one_click_model` |
+| `inspect` | 13 | `get_world_state`, `check_model`, `get_sheet_page` |
+| `data` | 25 | `list_starter_packs`, `build_starter_pack`, `import_dataset`, `one_click_model` |
 | `files` | 18 | `export_workbook`, `import_project`, `export_model`, `load_example` |
-| `build` | 21 | `add_generator`, `edit_sheet`, `forge_query`, `add_component` |
+| `build` | 25 | `add_generator`, `edit_sheet`, `forge_query`, `add_component` |
 | `composites` | 14 | `list_plants`, `list_plant_types`, `add_plant`, `place_composite`, `get_plant_results` |
 | `p2x` | 8 | `list_p2x_technologies`, `preview_p2x_chain`, `build_p2x_chain`, `get_p2x_results` |
 | `time_ops` | 31 | `get_time_units`, `set_time_units`, `retarget_snapshots` |
 | `transforms` | 11 | `cluster_network`, `temporal_cluster`, `slice_model`, `sample_workbook` |
 | `fuel_costs` | 5 | `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `get_fuel_costs` |
-| `policy` | 11 | `set_carbon_price`, `set_annual_budget`, `set_custom_dsl`, `apply_demand_response` |
-| `run` | 24 | `submit_solve`, `get_queue`, `describe_run_options`, `submit_scenario` |
-| `results` | 17 | `list_runs`, `get_kpis`, `get_analytics`, `get_report` |
+| `policy` | 13 | `set_carbon_price`, `set_annual_budget`, `set_custom_dsl`, `apply_demand_response` |
+| `run` | 26 | `submit_solve`, `get_queue`, `describe_run_options`, `submit_scenario` |
+| `results` | 18 | `list_runs`, `get_kpis`, `get_analytics`, `get_report` |
 | `studies` | 4 | `describe_studies`, `get_study_result`, `describe_analytics`, `optimize_procurement` |
-| `physical_risk` | 9 | `physical_risk_seed`, `physical_risk_run`, `physical_risk_report` |
+| `physical_risk` | 10 | `physical_risk_seed`, `physical_risk_run`, `physical_risk_report` |
 | `siting` | 15 | `siting_scan`, `upload_siting_dataset`, `siting_portfolio_metrics` |
-| `plugins` | 18 | `list_plugins`, `get_plugin`, `run_plugin_analysis`, `list_tab_modules` |
+| `plugins` | 21 | `list_plugins`, `get_plugin`, `run_plugin_analysis`, `list_tab_modules` |
 | `session` | 17 | `tool_catalogue`, `get_journal`, `undo_journal_entry`, `get_server_info` |
 
 **`inspect`** - Inspect the model. Read what is loaded: sheets, component schema, series windows, validity and grid-topology checks. Never changes anything.
@@ -312,14 +314,15 @@ The server has 259 tools in 17 areas (mode: R read-only, W+confirm preview then 
 |---|---|---|
 | `check_model` | R | Answer 'is this the model I asked for?' by READING the model back |
 | `consistency_check` | R | Run PyPSA's n.consistency_check on the working model (no solve): returns errors (strict failures such as maintenance/phase-shift/scenario-i… |
-| `derive_series` | R | Derive a chart-ready series from a sheet, computed server-side |
+| `derive_series` | R | Derive a chart-ready series from a sheet of the WORKING model (inputs |
 | `describe_component` | R | Describe a PyPSA component's full attribute schema (name, type, unit, default, required, description) |
 | `get_distinct_values` | R | Sorted distinct non-empty values of one column in a working-model sheet (master=true: in the master model)  |
 | `get_series_window` | R | A windowed, downsampled slice of an INPUT time-series sheet in the working session (e.g. one asset's year of a demand or p_max_pu sheet) |
 | `get_sheet_page` | R | Return one page of a sheet's rows (static or time-series) |
 | `get_sheet_stats` | R | Per-column statistics for an input sheet (count, nulls, min/max/mean/median/std/quartiles/histogram |
-| `get_world_state` | R | What is loaded right now in the working session: buses, carriers, snapshot window, sheet list and sizes |
+| `get_world_state` | R | What is loaded right now in the working session: file name, component counts, snapshot window, sheet list with columns and sizes, and costB… |
 | `list_components` | R | List every PyPSA component type Ragnarok supports (Bus, Generator, Line, Link, Transformer, StorageUnit, Store, Carrier, GlobalConstraint,… |
+| `list_standard_types` | R | The standard line and transformer types a model may name in the `type` column of its lines and transformers sheets: name, r, x and c per km… |
 | `network_analysis` | R | Grid-analysis outputs of the topology (no solve): include any of subnetworks (slack bus/generator), ptdf, bodf, cycles, adjacency, incidence |
 | `validate_model` | R | Validate the working model WITHOUT solving  |
 
@@ -341,21 +344,22 @@ Recipes:
 | `get_import_provenance` | R | Recent data imports from the persistent provenance log (source, dataset, country, filters, time), newest first |
 | `import_dataset` | W+confirm | Import one source's datasets for a country and merge them into the working model |
 | `import_demand_db` | W+confirm | Import one series from the self-hosted demand database into the working model: a national bus, a Load and an hourly loads-p_set series over… |
+| `import_series_file` | W+confirm | Read a CSV file into ONE time-series sheet of the working model (Tables -> Import CSV), e.g. sheet='loads-p_set' |
 | `list_demand_db` | R | What the self-hosted hourly demand database holds: per series (key 'source/area', e.g. 'opsd/DE', 'eia930/ERCO') the country, years, covera… |
 | `list_import_countries` | R | The country index importers accept (ISO codes and names) |
 | `list_import_databases` | R | The flat dataset registry: one entry per importable dataset across every source (id, source, kind, filters) |
 | `list_import_secrets` | R | Names of the API keys the backend holds for importers (stored on the server or set in its environment) |
 | `list_importers` | R | List the data-import sources Ragnarok knows, with their per-country datasets and filters |
 | `list_starter_packs` | R | Country starter-pack recipes (country → years) that build_starter_pack can assemble |
-| `merge_fragment` | W+confirm | Merge a WorkbookFragment (from import_dataset, siting_scan or PyPSA-Earth) into the working model with the GUI's 'Add to workbook' rules: r… |
+| `merge_fragment` | W+confirm | Merge a WorkbookFragment (from siting_scan with include_fragment, or one you wrote: {sheets: {sheet: rows}, snapshots: [labels]}) into the… |
 | `one_click_model` | W+confirm | One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM ne… |
 | `pypsa_earth_apply` | W+confirm | Load a finished PyPSA-Earth build into Ragnarok |
-| `pypsa_earth_build` | W+confirm | Start a PyPSA-Earth build for a country (country_iso like 'KR'): runs the snakemake workflow in the background (can take hours, downloads d… |
+| `pypsa_earth_build` | W+confirm | Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'KOR'): runs the snakemake workflow in the background (can take hours,… |
 | `pypsa_earth_build_status` | R | Status of one PyPSA-Earth build job (queued / running / done / error / stopped, phase, detail) |
 | `pypsa_earth_configure` | W+confirm | Point Ragnarok at a pypsa-earth checkout on the server (must contain a Snakefile) |
 | `pypsa_earth_status` | R | PyPSA-Earth: whether the workflow is set up on the server (and where), suggested checkout dirs, and every build job this backend knows about |
 | `pypsa_earth_stop` | W+confirm | Stop a running PyPSA-Earth build |
-| `set_import_secret` | W+confirm | Store an importer API key on the backend (e.g. name='entsoe_token') |
+| `set_import_secret` | W+confirm | Store an importer API key on the backend (name = entsoe_key, eia_key, ember_key, or another name a dataset lists under requires_secrets in… |
 | `source_health` | R | Which upstream data sources are reachable right now |
 
 Recipes:
@@ -385,7 +389,7 @@ Recipes:
 | `import_network` | W+confirm | Import a PyPSA-native netCDF (.nc) or HDF5 (.h5) file from disk INTO the working model (format inferred from the extension) |
 | `import_project` | W+confirm | Import a Ragnarok project from disk: a project file .db (model + every app setting |
 | `import_pypsa_native` | W+confirm | Import a PyPSA-native or grid-model file INTO the working model through PyPSA's own importers |
-| `import_result` | W+confirm | Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, or a bare results .xlsx from anothe… |
+| `import_result` | W+confirm | Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, a solved PyPSA file (.nc, .h5, .hdf… |
 | `list_examples` | R | List the bundled example models (id, label, description) |
 | `load_example` | W+confirm | Load an example model (sample network) as the working model (replaces the current model) |
 | `pypsa_io_capabilities` | R | Which PyPSA-native import/export paths the backend offers, the netCDF export option keys, and the state of the isolated pandapower environm… |
@@ -414,16 +418,20 @@ Recipes:
 | `adjust_values` | W+confirm | Increase, decrease or set values in bulk, e.g. scale all gas generator capacity or costs by a percentage (Forge bulk adjust): 'adjustments'… |
 | `apply_seasonal_rating` | W+confirm | Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, via PyPSA's Lines.apply_seasonal_rating |
 | `clean_placeholder_bounds` | W+confirm | Blank every finite placeholder bound of 1e9 or more (1e12 standing for 'no limit') so the row takes PyPSA's inf default (Forge fix |
-| `clear_piecewise_curve` | W+confirm | Remove the piecewise curve of one component (the scalar cost / efficiency applies again) |
+| `clear_piecewise_curve` | W+confirm | Remove the piecewise curve of one component, or of several with names (the scalar cost / efficiency applies again) |
+| `clear_sheet` | W+confirm | Remove every row of one sheet of the working model (the sheet stays, empty): a component sheet, a time-series sheet or a RAGNAROK_ sheet |
 | `describe_piecewise` | R | Reference for piecewise-linear cost / efficiency curves (PyPSA 1.3+): which component attributes accept a curve (marginal_cost on Generator… |
-| `edit_sheet` | W+confirm | Edit a sheet in the working session |
+| `edit_columns` | W+confirm | Add, rename or delete columns of one sheet of the working model, static or time-series (generators-p_max_pu: a column is one component's se… |
+| `edit_sheet` | W+confirm | Edit a sheet in the working session, static or time-series |
 | `fill_discount_rate` | W+confirm | Write the project discount rate (할인율, fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost,… |
 | `forge_query` | W+confirm | Bulk conditional edit — Ragnarok's Forge Query & Edit. Select a component 'target' sheet (e.g. 'generators') and an 'attribute' column; nar… |
 | `get_piecewise_curve` | R | Read piecewise curves from the working model |
 | `remove_component` | W+confirm | Remove components by name (any component type) |
 | `revert_adjustments` | W+confirm | Undo adjust_values: restore the cells targeted by 'adjustments' to their ORIGINAL value from 'baseline' (a cell that was absent originally… |
+| `round_values` | W+confirm | Round the numbers of a sheet (Forge -> Round): op = round (half up) \| ceil \| floor, to `decimals` places |
+| `seed_series_sheet` | W+confirm | Make a time-series sheet to fill in, e.g. sheet='generators-p_max_pu': one row per snapshot of the model and one column per component |
 | `set_component` | W+confirm | Set attributes on an existing component (by name)  |
-| `set_piecewise_curve` | W+confirm | Set (replace) the piecewise curve of ONE component: component 'Generator'\|'Link'\|'Process'\|'StorageUnit'\|'Store' (capital_cost also 'Line'\|… |
+| `set_piecewise_curve` | W+confirm | Set (replace) the piecewise curve of one component, or the same curve on several (names = a list instead of name): component 'Generator'\|'L… |
 | `snap_to_buses` | W+confirm | Forge spatial snap: set bus / bus0 / bus1 of every row on 'sheet' that carries x/y (x0/y0, x1/y1 for branches) to its nearest bus within 'b… |
 
 Recipes:
@@ -508,7 +516,7 @@ Recipes:
 | `set_control_switches` | W+confirm | Store the control-panel rule list in the project (replaces the list |
 | `set_maintenance` | W+confirm | Configure scheduled maintenance (PyPSA 1.3+) on a Generator, Link or Process |
 | `set_maintenance_schedule` | W+confirm | Replace the maintenance schedule, the placement limits, or both (a part left out stays |
-| `set_snapshots` | W+confirm | Set the model's snapshots (time steps) from an explicit list of timestamps, e.g. ['2030-01-01 00:00','2030-01-01 01:00'] |
+| `set_snapshots` | W+confirm | Set the model's snapshots (time steps), replacing the snapshots sheet |
 | `set_time_units` | W+confirm | Set ramp rates and minimum up / down times (hours, minutes, per minute) of generators, links and CCGT units |
 | `set_weightings_from_spacing` | W+confirm | Fill objective / stores / generators of the snapshots sheet from the timestamp spacing (each snapshot weighs the gap to the next |
 | `submit_chain` | W+confirm | Run LT, PASA, MT and ST as one queue item: LT chooses the capacities that are extendable (coarse steps |
@@ -569,12 +577,14 @@ Recipes:
 | `apply_annual_budgets` | W+confirm | Write the module's horizon values (annual x sum(w)/8760) into the e_sum / constant cells of the working model, so the workbook shows what P… |
 | `apply_demand_response` | W+confirm | Write the demand-response module's rows into the working model (buses / links / stores / loads / generators / carriers), replacing its prev… |
 | `apply_ev_fleets` | W+confirm | Add electric-vehicle fleets with smart charging and vehicle-to-grid (EV, V2G) to the working model as storage units: writes one storage_uni… |
+| `delete_carbon_schedule` | W+confirm | Remove a named carbon-price curve from the project's carbon-schedule library (ids: list_scenarios carbonSchedules) |
 | `get_annual_budgets` | R | The annual-budgets sheet (RAGNAROK_AnnualBudgets) and the horizon values the module writes for the model's own horizon: annual x sum(w)/876… |
 | `get_carbon_price` | R | What the carbon-pricing module sends PyPSA for a price: per emitting generator the carbon cost per MWh (price x co2_emissions / efficiency)… |
 | `get_demand_response` | R | Demand response as workbook rows: what the module would write for a config (shiftable load: bus dr_<load>, link drlink_<load> from the pare… |
 | `get_ev_fleets` | R | Electric vehicles, smart charging and vehicle-to-grid (EV, V2G) as workbook rows |
 | `set_annual_budget` | W+confirm | Cap or floor the annual energy (TWh) or CO2 emissions of a generator or carrier (annual budget) |
 | `set_carbon_price` | W+confirm | Set the carbon price (탄소 가격, CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2) and… |
+| `set_carbon_schedule` | W+confirm | Save a named carbon-price curve (탄소 가격 경로) in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{yea… |
 | `set_carrier_growth_limit` | W+confirm | Set a carrier's PyPSA growth limits on the carriers sheet: max_growth (MW of NEW capacity per investment period) and/or max_relative_growth… |
 | `set_custom_dsl` | W+confirm | Add custom constraints, e.g. a CO2 emissions cap or a generation limit per carrier: replace the model's custom-constraint DSL sheet (RAGNAR… |
 
@@ -592,6 +602,7 @@ Recipes:
 |---|---|---|
 | `cancel_solve` | W | Cancel or stop a queued or running solve (kill it)  |
 | `check_piecewise_options` | R | Validate and normalise the piecewise run option |
+| `compare_scenarios` | R | The settings in which saved scenarios differ, the table of the screen's Scenarios panel: {scenarios: [{id, label}], differences: [{setting,… |
 | `delete_queue_item` | W+confirm | Delete a queue item and its retained model payload (prune the queue) |
 | `delete_run` | W+confirm | Delete a stored run from History (bundle + meta) |
 | `delete_scenario` | W+confirm | Remove a saved scenario preset from the model (stored runs are untouched) |
@@ -600,7 +611,8 @@ Recipes:
 | `describe_scenario` | R | One saved scenario in full (every preset field) and the exact {scenario, options} run body submit_scenario would send |
 | `ensure_market` | W+confirm | The working project's power market for the mago engine (backend = mago): returns its sheets RAGNAROK_MarketRules (rule, values, source) and… |
 | `export_lp` | W | Write the working model's LP (or .mps) file WITHOUT solving, for inspection or an external solver |
-| `get_queue` | R | The solve queue: jobs with their status (queued/running/done/error), solver, start / finish times and concurrency settings |
+| `get_queue` | R | The solve queue: jobs with their status (staged/queued/running/done/error), solver, start / finish times and concurrency settings |
+| `get_run_controls` | R | The live run controls of the project, which the screen shows and submit_solve uses for every key it is not given: window, carbon price and… |
 | `get_run_settings` | R | Read the working project's run settings as one table: setting, value (null = app default), unit, default, choices, meaning |
 | `list_scenarios` | R | List the model's saved scenario presets (id, label, window, carbon price, enabled study modes, constraint count, model overrides), its carb… |
 | `load_queue_item` | W+confirm | Load a queue item's model snapshot back into the working model (to tweak and re-run as a new entry) |
@@ -608,7 +620,7 @@ Recipes:
 | `rename_run` | W+confirm | Rename a stored run (its file, identity and display labels together)  |
 | `rerun_queue_item` | W+confirm | Re-run a staged, finished or cancelled queue item in place  |
 | `save_scenario` | W+confirm | Create or update a saved scenario preset  |
-| `set_active_scenario` | W+confirm | Make a saved scenario the model's active one (the preset the web UI loads its run controls from) |
+| `set_active_scenario` | W+confirm | Make a saved scenario the model's active one |
 | `set_queue_concurrency` | W+confirm | Set the maximum number of concurrent solves (1 = serial) |
 | `set_run_settings` | W+confirm | Set run settings of the working project: values = {setting: value} (names and units from get_run_settings |
 | `submit_scenario` | W+confirm | Solve ONE saved scenario exactly as the web UI's scenario run would (preset + the model's DSL sheet + the project's solver settings, see ge… |
@@ -634,13 +646,14 @@ Recipes:
 | `compare_runs` | R | Compare scenarios: side-by-side comparison (base vs alternative) of 2-5 stored runs - the Analytics -> Comparison matrix as data |
 | `get_analytics` | R | Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy |
 | `get_asset_details` | R | Per-asset details of a stored run |
-| `get_derived` | R | A specific derived metric for a stored run: hourly dispatch by carrier (dispatch_by_carrier), duration curve, generation series |
+| `get_derived` | R | A system chart series of a stored run: metric is dispatch_by_carrier (hourly generation per carrier), load or system_price |
 | `get_kpis` | R | Headline results of a stored run: total system cost, emissions, dispatch MWh, load-weighted average price (n.statistics.prices), min/max pr… |
 | `get_metric_options` | R | Chart-ready metrics of one per-asset focus of a stored run - what the Analytics chart card offers: rows, series and colours per metric opti… |
 | `get_period_results` | R | The result payload of ONE investment period of a stored pathway (multi-period) run, extracted from that period's slice of n.statistics: ass… |
 | `get_report` | R | Assemble the deterministic report document for a stored run under a perspective (run_name may be 'latest') |
 | `get_run_analysis` | R | Analytics-card metrics of a stored run, computed on the server (the UI cards show the same numbers) |
 | `get_run_model_sheet` | R | One page of a STORED run's input model sheet (what that run solved), e.g. to compare it with the working model |
+| `get_run_pivot` | R | Pivot table of a stored run: any attribute of a component, grouped, filtered and aggregated - the numbers of the Analytics pivot card, for… |
 | `get_run_series` | R | A windowed, downsampled slice of a stored run's OUTPUT time-series sheet  |
 | `get_run_totals` | R | Weighted per-asset totals of a stored run, read from PyPSA's own n.statistics under the run's snapshot weightings (so a sampled or clustere… |
 | `get_statistics` | R | One PyPSA n.statistics metric on a stored run with PyPSA's own parameters |
@@ -674,14 +687,15 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
+| `physical_risk_edit_assets` | W+confirm | Edit the assets of the physical-risk portfolio (not the model): change, add or remove |
 | `physical_risk_finance` | W | Compute the Climate Risk Premium (finance) for a DONE physical run  |
 | `physical_risk_get_portfolio` | R | The physical-risk portfolio (assets + scenario config) for a session |
 | `physical_risk_get_run` | R | Poll one physical-risk run by id (a pure status read) |
 | `physical_risk_libraries` | R | The physical-risk methodology libraries: perils, climate/NGFS scenarios, vulnerability classes, impact functions and finance reference  |
 | `physical_risk_report` | R | The physical-risk report bundle for a session: portfolio, latest result per run kind, transition and (when available) finance |
-| `physical_risk_run` | W | Submit a physical-risk analysis (kind defaults to 'physical') for the seeded portfolio and POLL to completion up to poll_seconds |
+| `physical_risk_run` | W | Submit a physical-risk analysis (kind: physical (default) \| uncertainty \| cost-benefit \| supply-chain \| calibration \| forecast) for the see… |
 | `physical_risk_seed` | W | Start a physical climate-risk analysis (flood, heatwave, wildfire damage to assets): seed a physical-risk portfolio from the CURRENT workin… |
-| `physical_risk_set_scenario` | W | Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector |
+| `physical_risk_set_scenario` | W | Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, transition (NGFS scena… |
 | `physical_risk_transition` | W | Compute the portfolio's transition (NGFS carbon-cost) risk  |
 
 Recipes:
@@ -720,11 +734,13 @@ Recipes:
 | `delete_plugin_file` | W+confirm | Delete one uploaded data file from a backend plugin |
 | `get_plugin` | R | One backend plugin's manifest: hooks, GUI config schema, actions and options sources |
 | `get_plugin_options` | R | Ask a backend plugin for the choices of one of its dropdowns ('name' = the options source in its manifest), given the current config |
+| `install_frontend_plugin` | W+confirm | Add a FRONTEND plugin to the working project from a .zip or a directory on disk holding module.json and its JavaScript entry file (docs/plu… |
 | `install_plugin` | W+confirm | Install (or update) a BACKEND plugin from a .zip or a directory on disk holding manifest.json + plugin.py |
 | `install_tab_module` | W+confirm | Install a third-party tab-module from a DIRECTORY on this machine  |
 | `install_tab_module_zip` | W+confirm | Install a third-party tab-module from a .zip on disk (the zip form of install_tab_module, which takes a directory) |
+| `list_frontend_plugins` | R | List the frontend plugins of the working project (JavaScript that runs in the browser, Plugins tab): id, name, version, description, entry… |
 | `list_plugin_files` | R | List the data files uploaded to a backend plugin (referenced by name in its config) |
-| `list_plugins` | R | List installed plugins and their ids/config |
+| `list_plugins` | R | List installed backend plugins (Python, run in the backend) and their ids/config |
 | `list_tab_modules` | R | List third-party tab-modules installed on the server: id, label, activity-bar order, whether the tab is shown, and the package's files |
 | `refresh_plugins` | R | Re-scan the plugins directory (picks up a plugin copied in by hand) and list the loaded backend plugins |
 | `remove_tab_module` | W+confirm | Uninstall a third-party tab-module: deletes its package directory on the server and removes its tab |
@@ -733,6 +749,7 @@ Recipes:
 | `run_plugin_contribute` | W+confirm | Run an installed plugin's contribute(model, config) hook and MERGE its produced sheets + DSL constraints into the working model (additive,… |
 | `run_plugin_transform` | W+confirm | Run an installed plugin's transform(model, config) hook, which rewrites the working model and persists it |
 | `set_tab_module_enabled` | W+confirm | Show or hide an installed tab-module's tab |
+| `uninstall_frontend_plugin` | W+confirm | Remove a frontend plugin from the working project |
 | `uninstall_plugin` | W+confirm | Uninstall a backend plugin: deletes its directory and its uploaded data files |
 | `upload_plugin_file` | W+confirm | Upload a data file from disk into a backend plugin's server-side store (e.g. the workbook a dashboard importer reads) |
 
@@ -746,7 +763,7 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
-| `clear_session` | W+confirm | Clear the working model in this session (start from an empty network) |
+| `clear_session` | W+confirm | Clear this session: deletes its whole project (the model, every app and run setting, the scenarios, the edit journal), so undo_journal_entr… |
 | `get_app_state` | R | Read every app setting the working project holds (its app state): {key: value} with values as the browser stores them (JSON strings) |
 | `get_data_folder` | R | Working folders: the folder (RAGNAROK_DATA_DIR) of the backend this agent talks to, this agent's session and the folder remembered for it,… |
 | `get_journal` | R | The mutation journal — newest-first entries of every edit made to the session (by you or the user), with actor, kind and a summary. Read it… |
@@ -849,7 +866,7 @@ A new **Assistant** tab (activity bar), consistent with the existing view shell:
 
 | Phase | Deliverable | Leans on |
 |---|---|---|
-| **0 · MCP prototype** ✅ *shipped* | An MCP server (`backend/mcp/`) — 259 tools spanning the full surface (§2.7 lists the ones added after the first set): introspect + **schema** (`list_components`/`describe_component`/`describe_run_options` over the live PyPSA registry) · data-in · edit · **generic component CRUD** (`add_component`/`set_component`/`remove_component` cover every PyPSA component + attribute) + typed `add_*` conveniences · series transforms · solve (all modes via free-form scenario/options) · analyse · plugins. Drivable from any MCP client with any model. See §10 to connect a client. | existing API |
+| **0 · MCP prototype** ✅ *shipped* | An MCP server (`backend/mcp/`) — 274 tools spanning the full surface (§2.7 lists the ones added after the first set): introspect + **schema** (`list_components`/`describe_component`/`describe_run_options` over the live PyPSA registry) · data-in · edit · **generic component CRUD** (`add_component`/`set_component`/`remove_component` cover every PyPSA component + attribute) + typed `add_*` conveniences · series transforms · solve (all modes via free-form scenario/options) · analyse · plugins. Drivable from any MCP client with any model. See §10 to connect a client. | existing API |
 | **1 · Embedded agent (L1 shell)** | `LLMProvider` abstraction + Claude API adapter + the plan/act/observe loop + a minimal Assistant chat tab (stream + tool cards). Happy path: "build KOR, solve, report." | Phase 0 tools |
 | **2 · Guardrails & grounding** | confirmation gates, budgets, world-state summarisation, schema retrieval tools, exemplars. | pypsa_schema_builder |
 | **3 · Verification loop** | validate-before-solve, Q2 repair loop, Ember/adequacy sanity, cited report generator. | Q2, I7, A2 |

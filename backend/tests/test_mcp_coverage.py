@@ -50,7 +50,6 @@ EXCLUDED: dict[Op, str] = {
     ("DELETE", "/api/log"): "empties the server's log buffer shown in the UI; get_server_log reads it and nothing needs it cleared",
     ("DELETE", "/api/session/journal"): "purges the journal that records the agent's own edits; an agent must not erase its audit trail (undo_journal_entry, revert_session cover recovery)",
     ("POST", "/api/session/migration/ack"): "dismisses the cost-basis migration banner for the human; the notice itself is in get_world_state",
-    ("POST", "/api/session/model/static"): "the browser's thin-client sync of its static sheets before a run; tools edit through edit_sheet / save_model",
 }
 
 #: Operations reached through a path built from a tool parameter. The static map cannot name them, so they are listed with
@@ -72,7 +71,7 @@ PARAMETERISED: dict[Op, str] = {
 MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "adequacy": {"inputs": ("submit_solve",), "reads": ("get_study_result", "describe_studies", "describe_analytics")},
     "annual_budgets": {"inputs": ("set_annual_budget", "apply_annual_budgets"), "reads": ("get_annual_budgets",)},
-    "carbon_pricing": {"inputs": ("set_carbon_price", "save_scenario"), "reads": ("get_carbon_price",)},
+    "carbon_pricing": {"inputs": ("set_carbon_price", "set_carbon_schedule", "delete_carbon_schedule", "save_scenario"), "reads": ("get_carbon_price",)},
     "chain": {"inputs": ("set_chain_path", "delete_chain_path", "set_chain_settings", "build_chain_paths", "apply_chain_paths", "set_chain_definition", "submit_chain", "rerun_chain_st", "place_maintenance", "set_maintenance_schedule", "apply_chain_capacities", "submit_solve"), "reads": ("get_maintenance_plan", "get_chain_paths", "list_chain_runs", "get_chain_run", "get_built_chain_paths", "get_chain_definition", "preview_chain", "get_analytics")},
     "company": {"inputs": ("submit_solve", "edit_sheet"), "reads": ("compare_companies", "get_study_result", "get_run_analysis")},
     "control_panel": {"inputs": ("set_control_switches", "submit_solve"), "reads": ("get_control_switches", "preview_control_switches", "get_column_values")},
@@ -84,7 +83,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "market_studies": {"inputs": ("submit_solve",), "reads": ("get_study_result", "describe_studies", "optimize_procurement")},
     "model_check": {"inputs": ("fill_discount_rate", "clean_placeholder_bounds"), "reads": ("check_model", "validate_model")},
     "p2x": {"inputs": ("build_p2x_chain", "set_rfnbo_config"), "reads": ("preview_p2x_chain", "check_rfnbo", "get_p2x_results")},
-    "physical_risk": {"inputs": ("physical_risk_seed", "physical_risk_set_scenario", "physical_risk_run"), "reads": ("physical_risk_report",)},
+    "physical_risk": {"inputs": ("physical_risk_seed", "physical_risk_edit_assets", "physical_risk_set_scenario", "physical_risk_run"), "reads": ("physical_risk_report",)},
     "plants": {"inputs": ("add_plant", "edit_plant", "remove_plant"), "reads": ("list_plants", "get_plant_results")},
     "reserves": {"inputs": ("submit_solve",), "reads": ("get_study_result",)},
     "scenarios": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},

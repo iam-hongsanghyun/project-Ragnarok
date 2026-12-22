@@ -23,9 +23,10 @@ import json
 import logging
 import os
 import re
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -625,25 +626,29 @@ class RagnarokClient:
         dataset_ids: list[str],
         filters: dict[str, Any] | None = None,
     ) -> Any:
-        return await self._post(
+        return await self._request(
+            "POST",
             "/api/import/run",
-            {
+            json={
                 "country_iso": country_iso,
                 "dataset_ids": dataset_ids,
                 "filters": filters or {},
             },
+            timeout=self._until_done(),
         )
 
     async def one_click_model(self, iso3: str) -> Any:
-        return await self._post(f"/api/import/location-model/{iso3}", {})
+        return await self._request("POST", f"/api/import/location-model/{iso3}", json={}, timeout=self._until_done())
 
     async def build_starter_pack(self, iso3: str, year: str) -> Any:
-        return await self._post(f"/api/import/starter-packs/{iso3}/{year}/build", {})
+        return await self._request("POST", f"/api/import/starter-packs/{iso3}/{year}/build", json={}, timeout=self._until_done())
 
     async def submit_solve(
         self,
         scenario: dict[str, Any] | None = None,
         options: dict[str, Any] | None = None,
+        *,
+        staged: bool = False,
     ) -> Any:
         body: dict[str, Any] = {
             "sessionId": self.session_id,
@@ -651,6 +656,8 @@ class RagnarokClient:
         }
         if options is not None:
             body["options"] = options
+        if staged:  # parked in the queue until it is started
+            return await self._request("POST", "/api/queue", params={"staged": "true"}, json=body)
         return await self._post("/api/queue", body)
 
     # ── physical-risk — a SEPARATE, server-minted session id (not the model one) ──
@@ -693,8 +700,11 @@ class RagnarokClient:
         perils: list[str] | None = None,
         scenario: dict[str, Any] | None = None,
         samples: int | None = None,
+        **kind_options: Any,
     ) -> Any:
+        """``kind_options``: measures, peril, discountRate (cost-benefit), mriotType, mriotYear (supply-chain)."""
         body: dict[str, Any] = {"kind": kind, **({} if samples is None else {"nSamples": samples})}
+        body.update({k: v for k, v in kind_options.items() if v is not None})
         if perils is not None:
             body["perils"] = perils
         if scenario is not None:
@@ -704,18 +714,27 @@ class RagnarokClient:
     async def physical_risk_get_run(self, sid: str, rid: str) -> Any:
         return await self._get(f"/api/physical-risk/session/{sid}/run/{rid}")
 
-    async def physical_risk_transition(self, sid: str) -> Any:
-        return await self._post(f"/api/physical-risk/session/{sid}/transition", {})
-
-    async def physical_risk_finance(self, sid: str, run_id: str) -> Any:
+    async def physical_risk_transition(
+        self, sid: str, scenario: str | None = None, discount_rate: float | None = None
+    ) -> Any:
         return await self._post(
-            f"/api/physical-risk/session/{sid}/finance", {"runId": run_id}
+            f"/api/physical-risk/session/{sid}/transition", _clean({"scenario": scenario, "discountRate": discount_rate}) or {}
+        )
+
+    async def physical_risk_finance(self, sid: str, run_id: str, transition_cost: float | None = None) -> Any:
+        return await self._post(
+            f"/api/physical-risk/session/{sid}/finance", _clean({"runId": run_id, "transitionCost": transition_cost})
         )
 
     async def physical_risk_report(self, sid: str) -> Any:
         return await self._get(f"/api/physical-risk/session/{sid}/report")
 
     # ── file export / import (workbook I/O — binary round-trip) ────────────────
+    def _until_done(self) -> httpx.Timeout:
+        """The configured timeout, but no limit on waiting for the answer: reading or writing a file, and fetching data for a
+        country, take as long as the model is large."""
+        return httpx.Timeout(self.config.timeout, read=None)
+
     async def _request_bytes(
         self, method: str, path: str, **kw: Any
     ) -> tuple[bytes, str | None]:
@@ -724,7 +743,7 @@ class RagnarokClient:
         binary file, not JSON, so they bypass the ``.json()`` path.
         """
         kw["headers"] = {_SESSION_HEADER: self.session_id, **(kw.get("headers") or {})}
-        resp = await self._client.request(method, path, **kw)
+        resp = await self._client.request(method, path, timeout=self._until_done(), **kw)
         if resp.status_code >= 400:
             raise RagnarokAPIError(
                 resp.status_code, _error_detail(resp), method=method, path=path
@@ -791,12 +810,11 @@ class RagnarokClient:
 
     async def import_network_file(
         self, fmt: str, data: bytes, filename: str
-    ) -> dict[str, list[dict[str, Any]]]:
-        """Upload a PyPSA-native ``netcdf``/``hdf5`` file; return the parsed
-        in-memory model JSON (the caller decides replace vs merge)."""
-        files = {"file": (filename, data, "application/octet-stream")}
-        out = await self._request("POST", f"/api/import/{fmt}", files=files)
-        return (out or {}).get("model") or {}
+    ) -> dict[str, Any]:
+        """Upload a PyPSA-native ``netcdf``/``hdf5`` file; return ``{model, runName}``: the
+        parsed model JSON (the caller decides replace vs merge) and, when the file was
+        solved, the name of the run its results were stored as."""
+        return await self._upload(f"/api/import/{fmt}", data, filename) or {}
 
     async def import_project_file(
         self, data: bytes, filename: str, *, persist: bool
@@ -807,9 +825,8 @@ class RagnarokClient:
         load into the working model — no History entry, like File→Open).
         ``persist=True`` → ``/api/import/project`` (stores it as a History run).
         """
-        files = {"file": (filename, data, "application/octet-stream")}
         path = "/api/import/project" if persist else "/api/import/project/load"
-        return await self._request("POST", path, files=files)
+        return await self._upload(path, data, filename)
 
     # ── project file (project.db) and the project's app state ─────────────────
     async def project_file_guide(self) -> Any:
@@ -830,8 +847,9 @@ class RagnarokClient:
     async def get_run_settings(self) -> Any:
         return await self._get("/api/session/run-settings", {"session_id": self.session_id})
 
-    async def set_run_settings(self, values: dict[str, Any]) -> Any:
-        return await self._put("/api/session/run-settings", {"values": values, "sessionId": self.session_id})
+    async def set_run_settings(self, values: dict[str, Any], reset: list[str] | None = None) -> Any:
+        body: dict[str, Any] = {"values": values, "sessionId": self.session_id}
+        return await self._put("/api/session/run-settings", {**body, "reset": reset} if reset else body)
 
     async def ensure_market(self) -> Any:
         return await self._post("/api/session/market", {"sessionId": self.session_id})
@@ -847,7 +865,7 @@ class RagnarokClient:
 
     async def _upload(self, path: str, data: bytes, filename: str, params: dict[str, Any] | None = None) -> Any:
         files = {"file": (filename, data, "application/octet-stream")}
-        return await self._request("POST", path, files=files, params=_clean(params))
+        return await self._request("POST", path, files=files, params=_clean(params), timeout=self._until_done())
 
     # ── server / instance info ─────────────────────────────────────────────────
     async def server_info(self) -> dict[str, Any]:
@@ -985,6 +1003,17 @@ class RagnarokClient:
             f"/api/plugins/{plugin_id}/action", {"hook": hook, "config": config or {}}
         )
 
+    async def list_frontend_plugins(self, plugin_id: str | None = None) -> Any:
+        return await self._get("/api/session/frontend-plugins", {"session_id": self.session_id, "plugin_id": plugin_id})
+
+    async def install_frontend_plugin(self, data: bytes, filename: str, *, dry_run: bool = False) -> Any:
+        params = {"session_id": self.session_id, "dry_run": "true" if dry_run else None}
+        return await self._upload("/api/session/frontend-plugins", data, filename, params)
+
+    async def uninstall_frontend_plugin(self, plugin_id: str) -> Any:
+        path = f"/api/session/frontend-plugins/{quote(plugin_id, safe='')}"
+        return await self._request("DELETE", path, params={"session_id": self.session_id})
+
     async def install_tab_module_zip(self, data: bytes, filename: str) -> Any:
         return await self._upload("/api/modules/install", data, filename)
 
@@ -1032,6 +1061,9 @@ class RagnarokClient:
 
     async def get_metric_options(self, run_name: str, focus: str, **params: Any) -> Any:
         return await self._get(f"/api/runs/{run_name}/metrics", {"focus": focus, **params})
+
+    async def get_run_pivot(self, run_name: str, **body: Any) -> Any:
+        return await self._post(f"/api/runs/{run_name}/pivot", {k: v for k, v in body.items() if v is not None})
 
     async def compare_companies(self, run_name: str, sort_by: str | None = None, period: int | None = None) -> Any:
         return await self._get(f"/api/runs/{run_name}/companies", {"sort_by": sort_by, "period": period})
@@ -1143,6 +1175,10 @@ class RagnarokClient:
         return await self._post(
             "/api/validate", self._sid_body({"scenario": scenario, "options": options})
         )
+
+    async def set_static_sheets(self, sheets: dict[str, list[dict[str, Any]]]) -> Any:
+        """Replace whole static sheets of the working model; every other sheet and every time series stays."""
+        return await self._post("/api/session/model/static", self._sid_body({"model": sheets}))
 
     async def save_scenario(
         self, scenario_id: str, fields: dict[str, Any], *, activate: bool = False

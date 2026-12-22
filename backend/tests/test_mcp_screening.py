@@ -159,3 +159,19 @@ def test_region_upload_sends_the_region_table_and_polygons(fake: Fake) -> None:
     call = fake.calls[-1]
     assert call[1] is False and call[4]["kind"] == "regions" and '"FeatureCollection"' in call[4]["geojson"]
     assert b'""type"": ""Polygon""' in call[3]  # the polygon travels as JSON text in a CSV cell
+
+
+def test_upload_reads_the_files_it_is_given(fake: Fake, tmp_path) -> None:
+    (tmp_path / "cf.xlsx").write_bytes(b"PK-series")
+    (tmp_path / "sites.csv").write_text("name,lat,lon\n")
+    (tmp_path / "zones.geojson").write_text('{"type": "FeatureCollection"}')
+    asyncio.run(t.validate_siting_dataset(
+        series_path=str(tmp_path / "cf.xlsx"), sites_path=str(tmp_path / "sites.csv"), geojson_path=str(tmp_path / "zones.geojson")))
+    assert "PK-series" in str(fake.calls[-1]) and "FeatureCollection" in str(fake.calls[-1])
+    with pytest.raises(ValueError):
+        asyncio.run(t.validate_siting_dataset())
+
+
+def test_cluster_can_standardise_the_anomalies(fake: Fake) -> None:
+    asyncio.run(t.siting_cluster_sites("d1", anomaly=True, anomaly_standardise=True))
+    assert "anomalyStandardise" in str(fake.calls[-1])

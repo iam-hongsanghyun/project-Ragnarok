@@ -19,11 +19,13 @@ MODULE = "reserves"
 STATE_SOLVED = "reserveSolved"
 
 
-def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
-    reserve_cfg: dict[str, Any] = ctx.options.get("reserveConfig") or {}
+def refuse_reserve(reserve_cfg: dict[str, Any], stochastic: Any) -> None:
+    """Raise ``HTTPException(400)`` for a reserve block a run cannot honour: a bad rule, or stochastic scenarios.
+
+    Used by the run (:func:`_prepare`) and by the run settings when the block is written into a project."""
     if not bool(reserve_cfg.get("enabled")):
-        return None
-    if ctx.stochastic is not None and ctx.stochastic.enabled:
+        return
+    if stochastic is not None and stochastic.enabled:
         # Stochastic (set_scenarios) adds a `scenario` dimension to Generator-p, which the reserve builder
         # can't key its variable/constraints against. Refuse explicitly rather than silently dropping reserve.
         raise HTTPException(
@@ -35,6 +37,13 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         validate_reserve_config(reserve_cfg)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
+    reserve_cfg: dict[str, Any] = ctx.options.get("reserveConfig") or {}
+    if not bool(reserve_cfg.get("enabled")):
+        return None
+    refuse_reserve(reserve_cfg, ctx.stochastic)
 
     solved = ctx.state[STATE_SOLVED] = SolvedReserve()
 

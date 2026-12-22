@@ -160,15 +160,15 @@ async def preview_chain(definition: dict[str, Any] | None = None, scenario: dict
 
 @mcp.tool(annotations=_SUBMIT, description=(
     "Run LT, PASA, MT and ST as one queue item: LT chooses the capacities that are extendable (coarse steps; they are then fixed), PASA gives dates to units that need maintenance and have none, MT solves the year on coarse steps and makes the plans, ST follows them in rolling windows. LT, MT and ST "
-    "are stored runs; the project does not change. Returns the ST run. definition: use one that is not stored. Stop it with "
+    "are stored runs; the project does not change. Returns the ST run. definition: use one that is not stored. staged=true queues it without starting it (rerun_queue_item starts it). Stop it with "
     "cancel_solve. With the chain setting outages = samples (set_chain_settings), ST is solved once per outage sample, so allow that many times the time. With adequacyLoop = on, LT and PASA repeat until the LOLE target is met, at most maxRounds more times. With a pathway (pathwayConfig in the run settings or options), LT solves all investment periods together, then PASA, MT and ST run for each period as a year of its own, with its share of every limit; without an LT stage the capacities must be fixed and limits over all periods are divided by years; adequacyLoop = on then holds the LOLE target in every period (it needs the LT stage). RAGNAROK_PeriodBudgets (optional column investment_period), output caps and floors and custom totals hold in LT and in each period; custom ratios (shares, intensity, capacity factors) are refused when there are several periods. The periods are independent unless carryLimits or carryStorage is on (set_chain_settings); the run notes then say what each one got from the period before. Returned is the ST run of the last period. Compare MT and ST with get_chain_run. To look at the plans before they are used, take build_chain_paths and apply_chain_paths instead."))
 async def submit_chain(
     definition: dict[str, Any] | None = None, scenario: dict[str, Any] | None = None, options: dict[str, Any] | None = None,
-    wait: bool = True, timeout_s: int = 600, confirm: bool = False,
+    wait: bool = True, timeout_s: int = 600, confirm: bool = False, staged: bool = False,
 ) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         return _preview("Run the chain as one job (minutes of compute).", await preview_chain(definition, scenario, options))
-    return await submit_solve(scenario=scenario, options={**(options or {}), "chainRun": definition or True}, wait=wait, timeout_s=timeout_s, confirm=True)
+    return await submit_solve(scenario=scenario, options={**(options or {}), "chainRun": definition or True}, wait=wait, timeout_s=timeout_s, confirm=True, staged=staged)
 
 
 @mcp.tool(annotations=_RO, description=(

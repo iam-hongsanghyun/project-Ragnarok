@@ -53,6 +53,10 @@ async def _resolve(component: str, attribute: str | None) -> tuple[dict[str, Any
     return None, f"No piecewise curve {component}.{attribute}. Supported: {', '.join(known)}."
 
 
+def _targets(name: str | None, names: list[str] | None) -> list[str]:
+    return list(dict.fromkeys([*([name] if name else []), *(names or [])]))
+
+
 def _to_points(breakpoints: list[Any]) -> list[tuple[float, float]]:
     pts: list[tuple[float, float]] = []
     for bp in breakpoints:
@@ -135,7 +139,7 @@ async def get_piecewise_curve(
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Set (replace) the piecewise curve of ONE component: component 'Generator'|'Link'|'Process'|"
+        "Set (replace) the piecewise curve of one component, or the same curve on several (names = a list instead of name): component 'Generator'|'Link'|'Process'|"
         "'StorageUnit'|'Store' (capital_cost also 'Line'|'Transformer'), name, attribute "
         "('marginal_cost' | 'capital_cost' | 'efficiency' | 'rate0'...) and breakpoints as [{x, y}] or "
         "[[x, y], ...] in PyPSA's convention (per-unit x from 0 to 1 for marginal_cost/efficiency). "
@@ -146,11 +150,15 @@ async def get_piecewise_curve(
 )
 async def set_piecewise_curve(
     component: str,
-    name: str,
-    attribute: str,
-    breakpoints: list[Any],
+    name: str | None = None,
+    attribute: str = "",
+    breakpoints: list[Any] | None = None,
     confirm: bool = False,
+    names: list[str] | None = None,
 ) -> Any:
+    targets = _targets(name, names)
+    if not targets or not attribute or not breakpoints:
+        return {"error": "give name (or names), attribute and breakpoints."}
     spec, err = await _resolve(component, attribute)
     if spec is None:
         return {"error": err}
@@ -158,10 +166,11 @@ async def set_piecewise_curve(
         pts = _to_points(breakpoints)
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         return {"error": f"breakpoints must be [{{x, y}}, ...] or [[x, y], ...]: {exc}"}
-    rows = [
-        {"name": name, "breakpoint": i, spec["x"]: x, attribute: y}
-        for i, (x, y) in enumerate(sorted(pts))
-    ]
+    curves = {
+        target: [{"name": target, "breakpoint": i, spec["x"]: x, attribute: y} for i, (x, y) in enumerate(sorted(pts))]
+        for target in targets
+    }
+    rows = curves[targets[0]]
     client = get_client()
     checked = await client.piecewise_check(spec["list_name"], attribute, rows)
     if not checked.get("ok"):
@@ -170,33 +179,38 @@ async def set_piecewise_curve(
     sheet = f"{spec['list_name']}-{attribute}-pw"
     if _needs_confirm(cheap=True) and not confirm:
         return _preview(
-            f"Set the {attribute} curve of {spec['component']} {name!r} ({len(rows)} breakpoints, {shape}).",
-            {"sheet": sheet, "rows": rows},
+            f"Set the {attribute} curve of {spec['component']} {', '.join(targets)} ({len(rows)} breakpoints, {shape}).",
+            {"sheet": sheet, "rows": rows, "names": targets},
         )
-    await client.replace_piecewise_curve(sheet, name, rows)
+    for target, target_rows in curves.items():
+        await client.replace_piecewise_curve(sheet, target, target_rows)
     return {
         "status": "set",
         "sheet": sheet,
-        "name": name,
+        "name": targets[0],
+        "names": targets,
         "shape": shape,
         "isMip": shape == "nonconvex",
         "breakpoints": len(rows),
         "note": "Extendable components cannot carry per-unit curves; a scalar cost on this component is ignored."
         if not spec["allow_extendable"]
-        else "Annuitised at build time like the scalar capital_cost.",
+        else "A capital_cost curve is taken as it is: state the periodised cost per MW, it is not annuitised.",
     }
 
 
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Remove the piecewise curve of one component (the scalar cost / efficiency applies again). "
+        "Remove the piecewise curve of one component, or of several with names (the scalar cost / efficiency applies again). "
         "attribute omitted = every curve of that component. Gates like other cheap edits."
     ),
 )
 async def clear_piecewise_curve(
-    component: str, name: str, attribute: str | None = None, confirm: bool = False
+    component: str, name: str | None = None, attribute: str | None = None, confirm: bool = False, names: list[str] | None = None
 ) -> Any:
+    targets = _targets(name, names)
+    if not targets:
+        return {"error": "give name or names."}
     spec, err = await _resolve(component, attribute)
     if spec is None:
         return {"error": err}
@@ -208,14 +222,19 @@ async def clear_piecewise_curve(
         if attribute
         else [r["sheet"] for r in catalog if comp in (r["component"].lower(), r["list_name"].lower())]
     )
-    found = [s for s in sheets if any(str(r.get("name")) == name for r in await client.get_piecewise_rows(s))]
+    found: dict[str, list[str]] = {}
+    for sheet in sheets:
+        held = {str(r.get("name")) for r in await client.get_piecewise_rows(sheet)}
+        if hit := [t for t in targets if t in held]:
+            found[sheet] = hit
     if not found:
-        return {"status": "nothing to clear", "name": name, "sheets": sheets}
+        return {"status": "nothing to clear", "name": targets[0], "names": targets, "sheets": sheets}
     if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Clear the piecewise curve(s) of {spec['component']} {name!r}.", {"sheets": found})
-    for sheet in found:
-        await client.replace_piecewise_curve(sheet, name, [])
-    return {"status": "cleared", "name": name, "sheets": found}
+        return _preview(f"Clear the piecewise curve(s) of {spec['component']} {', '.join(targets)}.", {"sheets": found})
+    for sheet, held_names in found.items():
+        for target in held_names:
+            await client.replace_piecewise_curve(sheet, target, [])
+    return {"status": "cleared", "name": targets[0], "names": targets, "sheets": list(found)}
 
 
 @mcp.tool(

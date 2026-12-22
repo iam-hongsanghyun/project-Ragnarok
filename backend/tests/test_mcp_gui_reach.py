@@ -132,6 +132,13 @@ def test_siting_scan_uses_model_buses_and_window(monkeypatch) -> None:
     assert req["targetSnapshots"] == ["2024-01-01T00:00:00", "2024-01-01T01:00:00"]
 
 
+def test_siting_scan_returns_the_fragment_when_asked(monkeypatch) -> None:
+    _install(monkeypatch)
+    assert "fragment" not in asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38]))
+    out = asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38], include_fragment=True))
+    assert out["fragment"] == {"sheets": {"generators": []}}
+
+
 def test_siting_scan_apply_gates_then_merges(monkeypatch) -> None:
     fake = _install(monkeypatch)
     assert asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38], apply=True))["status"] == "preview"

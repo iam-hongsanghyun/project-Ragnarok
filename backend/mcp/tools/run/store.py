@@ -20,6 +20,7 @@ from ...server import (
     get_client,
     mcp,
 )
+from .live import fields_of_run, load_into_controls
 
 
 @mcp.tool(
@@ -48,13 +49,19 @@ async def get_run_series(
 
 @mcp.tool(
     annotations=_MUT,
-    description="Load a stored run's input model back into the working session as the editable model — the History 'Import project' fast path. Use it to iterate on a past run ('take last month's run and add 2 GW of storage'). REPLACES the current working model. Guarded (it discards the current model).",
+    description="Load a stored run's input model back into the working session as the editable model — the History 'Import project' fast path. Use it to iterate on a past run ('take last month's run and add 2 GW of storage'). REPLACES the current working model. restore_controls=true also makes the run's window, carbon price, constraints and run modes the live run controls (as the screen does), so the next submit_solve repeats them; without it the controls of the model before stay. Guarded (it discards the current model).",
 )
-async def promote_run(run_name: str, confirm: bool = False) -> Any:
+async def promote_run(run_name: str, confirm: bool = False, restore_controls: bool = False) -> Any:
     client = get_client()
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"Replace the working model with stored run {run_name!r}.", {"run": run_name})
-    return await client.promote_run(run_name)
+        return _preview(f"Replace the working model with stored run {run_name!r}.", {"run": run_name, **({"restore_controls": True} if restore_controls else {})})
+    out = await client.promote_run(run_name)
+    if restore_controls:
+        run = await client.get_analytics(run_name)
+        window = {k: run[k] for k in ("snapshotStart", "snapshotEnd") if run.get(k) is not None}
+        fields = {**fields_of_run(run.get("scenario"), run.get("options")), **window}
+        out = {**out, "controls": await load_into_controls(fields)}
+    return out
 
 
 @mcp.tool(
@@ -104,7 +111,7 @@ async def export_run(
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False),
-    description="Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, or a bare results .xlsx from another tool whose analytics are derived from its outputs. The working model is untouched; open the run with get_analytics. Re-call with confirm=true to apply.",
+    description="Import a RESULT-bearing file from disk as a new History run (model + results): a Ragnarok project .zip, a solved PyPSA file (.nc, .h5, .hdf5), or a bare results .xlsx / .xls from another tool whose analytics are derived from its outputs. The working model is untouched; open the run with get_analytics. Re-call with confirm=true to apply.",
 )
 async def import_result(path: str, confirm: bool = False) -> Any:
     src = _resolve_in(path)

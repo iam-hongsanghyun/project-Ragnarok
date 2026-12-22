@@ -29,6 +29,7 @@ from ...app.modules.carbon_pricing import build_notes as carbon_notes, config_fr
 from ...app.modules import annual_budgets
 from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
+from ..run_modes import refuse_stochastic_constraints
 from ..sampling import apply_test_run_sampling, parse_sampling_config
 from ...app.core.hook_registry import module_hooks
 from ...app.modules.stochastic import parse_stochastic_config
@@ -389,30 +390,7 @@ def build_network(
     stochastic = parse_stochastic_config(options.get("stochasticConfig"))
     rolling = parse_rolling_config(options.get("rollingConfig"))
 
-    # RS6: the custom-constraint compilers index ``Generator-p`` by (snapshot,
-    # name); under stochastic mode linopy adds a scenario level, so they would
-    # crash mid-solve with a tuple-index error. Refuse up front, clearly.
-    if stochastic.enabled:
-        active = [
-            what for what, present in (
-                ("custom constraints", any(
-                    isinstance(c, dict) and c.get("enabled", False)
-                    for c in scenario.get("constraints") or []
-                )),
-                ("constraint specs", bool(scenario.get("constraintSpecs"))),
-                ("DSL constraints", bool(str(scenario.get("customDsl") or "").strip())),
-            ) if present
-        ]
-        if active:
-            from fastapi import HTTPException
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Stochastic scenarios cannot be combined with {' / '.join(active)}: "
-                    "they are not scenario-aware yet and would be built on the wrong "
-                    "variable dimensions. Disable them, or turn stochastic mode off."
-                ),
-            )
+    refuse_stochastic_constraints(stochastic, scenario)
 
     # `discountRate` no longer converts anything: costs go to PyPSA as the workbook holds
     # them, and each overnight_cost row carries its own discount_rate. The scenario value

@@ -16,13 +16,17 @@
  *   its set and reloads once (components read their settings when they mount). A project
  *   with no settings of its own takes the current ones.
  *
- * Out of the project (`isProjectKey`): secrets (API keys), caches and build markers, the
- * installed plugin packages (per machine) and the learner's training / tour progress
+ * Out of the project (`isProjectKey`): secrets (API keys), caches and build markers, which plug-in code this
+ * browser may run (a project must not allow its own code) and the learner's training / tour progress
  * (opening a tutorial's project must not roll it back).
+ *
+ * Installed frontend plug-ins travel too. A project saved before they did has no such key: it keeps the ones in
+ * the browser and takes them with the next write.
  */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
+import { INSTALLED_KEY, TRUST_KEY } from 'features/core/extensions/logic/trust';
 import { reloadPage } from './reload';
 
 export type AppState = Record<string, string>;
@@ -49,7 +53,7 @@ const EXCLUDE_PREFIXES = [
   'ragnarok:secret:',
   'ragnarok:training:',
   'ragnarok:tour:',
-  'ragnarok:fe-plugins:installed',
+  TRUST_KEY,
   'project_ragnarok_settings:migrated_',
 ];
 
@@ -60,8 +64,8 @@ export function isProjectKey(key: string): boolean {
 }
 
 /** Settings that their screen takes in while it is open: an agent's change of only these needs no reload. The fields that hold
- *  them must use `usePersistedState`, which listens to `APP_STATE_LIVE_EVENT`. */
-const LIVE_PREFIXES = ['ragnarok:chain:'];
+ *  them must listen to `APP_STATE_LIVE_EVENT` (`usePersistedState` does). */
+const LIVE_PREFIXES = ['ragnarok:chain:', INSTALLED_KEY];
 
 /** Window event after such a change; `detail` = the changed keys. */
 export const APP_STATE_LIVE_EVENT = 'ragnarok-app-state-live';
@@ -74,14 +78,23 @@ function storage(): Storage | null {
   }
 }
 
+/** Project values the browser refused to store (its storage is full), such as a large plug-in. They are used from
+ *  here, and stay in the project: without this the next write would replace them with the browser's older value. */
+const refused = new Map<string, string>();
+
+/** A project setting as this browser holds it. */
+export function appStateValue(key: string): string | null {
+  return refused.get(key) ?? storage()?.getItem(key) ?? null;
+}
+
 /** The project settings currently in this browser. */
 export function snapshotAppState(): AppState {
-  const out: AppState = {};
+  const out: AppState = Object.fromEntries(refused);
   const ls = storage();
   if (!ls) return out;
   for (let i = 0; i < ls.length; i += 1) {
     const key = ls.key(i);
-    if (key && isProjectKey(key)) {
+    if (key && isProjectKey(key) && !refused.has(key)) {
       const value = ls.getItem(key);
       if (value !== null) out[key] = value;
     }
@@ -95,15 +108,28 @@ export function sameAppState(a: AppState, b: AppState): boolean {
   return ka.every((k) => b[k] === a[k]);
 }
 
-/** Make `state` the browser's project settings exactly (keys it lacks are removed). */
+/** Make `state` the browser's project settings exactly (keys it lacks are removed, but for installed plug-ins:
+ *  a state without that key was saved before they were part of a project). */
 export function applyAppState(state: AppState): void {
   const ls = storage();
   if (!ls) return;
   muted += 1;
   try {
     const current = Object.keys(snapshotAppState());
-    for (const key of current) if (!(key in state)) ls.removeItem(key);
-    for (const [key, value] of Object.entries(state)) if (isProjectKey(key)) ls.setItem(key, value);
+    for (const key of current) {
+      if (key in state || key === INSTALLED_KEY) continue;
+      refused.delete(key);
+      ls.removeItem(key);
+    }
+    for (const [key, value] of Object.entries(state)) {
+      if (!isProjectKey(key)) continue;
+      try {
+        ls.setItem(key, value);
+        refused.delete(key);
+      } catch {
+        refused.set(key, value);
+      }
+    }
   } finally {
     muted -= 1;
   }
@@ -181,10 +207,12 @@ export function installAppStateCapture(): void {
   const removeItem = proto.removeItem;
   proto.setItem = function patchedSetItem(this: Storage, key: string, value: string) {
     setItem.call(this, key, value);
+    if (this === ls) refused.delete(key);
     if (this === ls && isProjectKey(key)) schedulePush();
   };
   proto.removeItem = function patchedRemoveItem(this: Storage, key: string) {
     removeItem.call(this, key);
+    if (this === ls) refused.delete(key);
     if (this === ls && isProjectKey(key)) schedulePush();
   };
 }
