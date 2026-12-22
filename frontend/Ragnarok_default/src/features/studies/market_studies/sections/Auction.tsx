@@ -1,15 +1,15 @@
 /**
  * Auction settings of the market simulation: network, hours per auction, unit limits, storage, blocks at a loss, make-whole payment, and the
- * rows of the offers, the blocks and the limits between zones.
+ * rows of the offers, the blocks, the limits between zones and the reserve offers.
  *
  * The settings are part of the market simulation settings. The rows are model sheets (saved with the project): this view edits a draft, Save
  * sends the sheets to the server, which refuses a wrong row with its reason and then writes nothing.
  */
 import React, { useMemo, useState } from 'react';
-import type { AuctionConfig, WorkbookModel } from 'lib/types';
+import type { AuctionConfig, ReserveConfig, WorkbookModel } from 'lib/types';
 import { saveAuctionInputs, type AuctionList, type AuctionRow } from 'features/studies/market_studies/api';
 
-interface Column { key: string; label: string; hint?: string; number?: boolean; list?: 'generators' | 'zones'; options?: { value: string; label: string }[] }
+interface Column { key: string; label: string; hint?: string; number?: boolean; list?: 'generators' | 'zones' | 'products' | 'holders'; options?: { value: string; label: string }[] }
 
 export const AUCTION_LISTS: { key: AuctionList; sheet: string; title: string; add: string; hint: string; columns: Column[] }[] = [
   {
@@ -48,6 +48,18 @@ export const AUCTION_LISTS: { key: AuctionList; sheet: string; title: string; ad
       { key: 'to_zone', label: 'To zone', list: 'zones' },
       { key: 'capacity', label: 'Capacity (MW)', number: true },
       { key: 'capacity_back', label: 'Capacity back (MW)', hint: 'Blank: the same.', number: true },
+    ],
+  },
+  {
+    key: 'reserves', sheet: 'RAGNAROK_AuctionReserves', title: 'Reserve offers', add: 'Add reserve offer',
+    hint: 'What a unit asks for holding a MW for an hour. Do not add the energy margin it gives up: the clearing adds it. A unit without a row offers at the reserve cost of the product, 0 when blank.',
+    columns: [
+      { key: 'product', label: 'Product', list: 'products', hint: 'Name of a product in the reserve settings.' },
+      { key: 'unit', label: 'Unit', list: 'holders', hint: 'Generator or storage unit.' },
+      { key: 'price', label: 'Price (currency/MW and hour)', number: true },
+      { key: 'quantity', label: 'Quantity (MW)', hint: 'Blank: all it can hold.', number: true },
+      { key: 'from', label: 'From', hint: 'First snapshot, for example 2030-01-01 08:00. Blank: always.' },
+      { key: 'to', label: 'To', hint: 'Last snapshot. Blank: no end.' },
     ],
   },
 ];
@@ -107,11 +119,19 @@ export interface AuctionSettingsProps {
   value: AuctionConfig;
   onChange: (patch: Partial<AuctionConfig>) => void;
   model?: WorkbookModel;
+  /** The operating reserve of the run: its products are cleared with energy. */
+  reserve?: ReserveConfig;
   onSessionSync?: () => Promise<void>;
   onSessionReload?: () => Promise<void>;
 }
 
-export function AuctionSettings({ value, onChange, model, onSessionSync, onSessionReload }: AuctionSettingsProps) {
+/** Names of the products as the results and the offers use them. */
+const productsOf = (reserve?: ReserveConfig): string[] =>
+  (reserve?.enabled ? [reserve.name?.trim() || 'Reserve', ...(reserve.products ?? []).map((p) => p.name)] : []);
+
+export function AuctionSettings({ value, onChange, model, reserve, onSessionSync, onSessionReload }: AuctionSettingsProps) {
+  const products = productsOf(reserve);
+  const storageHolds = products.length > 0 && [reserve, ...(reserve?.products ?? [])].some((p) => p?.includeStorageUnits);
   return (
     <>
       <Choice
@@ -161,8 +181,19 @@ export function AuctionSettings({ value, onChange, model, onSessionSync, onSessi
       <Choice
         label="Make-whole payment" value={value.makeWhole ? 'on' : 'off'} onChange={(v) => onChange({ makeWhole: v === 'on' })}
         options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
-        hint="On: a generator whose revenue in an auction is below its offers and start-up costs is paid the difference by the load."
+        hint="On: a generator whose energy and reserve revenue in an auction is below its offers and start-up costs is paid the difference by the load."
       />
+      <div className="sg-setting-row" data-tour="auction-reserve">
+        <label className="sg-setting-label">Reserve</label>
+        <p className="sg-setting-hint">
+          {products.length > 0
+            ? `Cleared together with energy: ${products.join(', ')}. The price of a product holds the energy margin that its dearest holder gives up. With pay as bid a unit gets its offer only, not that margin.`
+            : 'No reserve is cleared. Switch on Operating reserve to clear its products together with energy.'}
+        </p>
+        {storageHolds && value.storage === 'rule' && (
+          <p className="sg-setting-hint" role="note"><strong>Storage units may hold this reserve. Set Storage to Cleared in the auction, or the run stops.</strong></p>
+        )}
+      </div>
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="auction-gap">Allowed gap of block and start decisions</label>
         <input
@@ -171,13 +202,13 @@ export function AuctionSettings({ value, onChange, model, onSessionSync, onSessi
         />
         <p className="sg-setting-hint">A share of the total value. 0 is the proven best result and can take longer.</p>
       </div>
-      <AuctionRows model={model} zones={value.network === 'zones'} zoneColumn={value.zoneColumn} onSessionSync={onSessionSync} onSessionReload={onSessionReload} />
+      <AuctionRows model={model} zones={value.network === 'zones'} zoneColumn={value.zoneColumn} products={products} onSessionSync={onSessionSync} onSessionReload={onSessionReload} />
     </>
   );
 }
 
-function AuctionRows({ model, zones, zoneColumn, onSessionSync, onSessionReload }: {
-  model?: WorkbookModel; zones: boolean; zoneColumn: string; onSessionSync?: () => Promise<void>; onSessionReload?: () => Promise<void>;
+function AuctionRows({ model, zones, zoneColumn, products, onSessionSync, onSessionReload }: {
+  model?: WorkbookModel; zones: boolean; zoneColumn: string; products: string[]; onSessionSync?: () => Promise<void>; onSessionReload?: () => Promise<void>;
 }) {
   const stored = useMemo(() => draftOf(model), [model]);
   const storedKey = JSON.stringify(auctionRowsOf(stored));
@@ -190,7 +221,9 @@ function AuctionRows({ model, zones, zoneColumn, onSessionSync, onSessionReload 
   const [error, setError] = useState<string | null>(null);
   const names = (rows: unknown, key: string) =>
     Array.from(new Set(((rows ?? []) as Array<Record<string, unknown>>).map((r) => text(r[key])).filter(Boolean)));
-  const choices = { generators: names(model?.generators, 'name'), zones: names(model?.buses, zoneColumn) };
+  const generators = names(model?.generators, 'name');
+  const choices = { generators, zones: names(model?.buses, zoneColumn), products, holders: Array.from(new Set([...generators, ...names(model?.storage_units, 'name')])) };
+  const shown = { offers: true, blocks: true, limits: zones, reserves: products.length > 0 };
 
   const change = (list: AuctionList, rows: Record<string, string>[]) => setEdited({ from: storedKey, draft: { ...draft, [list]: rows } });
 
@@ -212,7 +245,7 @@ function AuctionRows({ model, zones, zoneColumn, onSessionSync, onSessionReload 
 
   return (
     <div data-tour="auction-rows">
-      {AUCTION_LISTS.filter((l) => l.key !== 'limits' || zones || draft.limits.length > 0).map(({ key, title, add, hint, columns }) => (
+      {AUCTION_LISTS.filter((l) => shown[l.key] || draft[l.key].length > 0).map(({ key, title, add, hint, columns }) => (
         <div className="sg-setting-row" key={key}>
           <label className="sg-setting-label">{title}</label>
           <p className="sg-setting-hint">{hint}</p>
@@ -253,6 +286,8 @@ function AuctionRows({ model, zones, zoneColumn, onSessionSync, onSessionReload 
         </div>
       ))}
       <datalist id="auction-generators">{choices.generators.map((n) => <option key={n} value={n} />)}</datalist>
+      <datalist id="auction-products">{choices.products.map((n) => <option key={n} value={n} />)}</datalist>
+      <datalist id="auction-holders">{choices.holders.map((n) => <option key={n} value={n} />)}</datalist>
       <datalist id="auction-zones">{choices.zones.map((n) => <option key={n} value={n} />)}</datalist>
       <div className="forge-actions">
         <button type="button" className="run-button" disabled={busy || !changed} onClick={() => void save()}>Save rows</button>

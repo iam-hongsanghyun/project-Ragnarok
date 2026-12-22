@@ -25,6 +25,7 @@ export function AuctionCard({ data }: { data: MarketSimulationResult }) {
   if (!a) return <p className="dashboard-cell-missing">This run used the merit-order stack, not the auction (Market &amp; Policy, Market simulation).</p>;
   const c = data.currency;
   const s = a.settlement;
+  const reserves = a.reserves ?? [];
   const paidExtra = data.units.filter((u) => (u.makeWhole ?? 0) > 0 || (u.starts ?? 0) > 0);
   return (
     <div className="result-table-card" data-tour="auction">
@@ -33,12 +34,33 @@ export function AuctionCard({ data }: { data: MarketSimulationResult }) {
           <th className="sg-table__num">Load pays ({c})</th><th className="sg-table__num">Generators receive ({c})</th><th className="sg-table__num">Storage receives ({c})</th>
           <th className="sg-table__num" title="What the price difference between zones leaves.">Congestion rent ({c})</th><th className="sg-table__num">Make-whole ({c})</th>
           <th className="sg-table__num">Make-whole ({c}/MWh served)</th>
+          {reserves.length > 0 && <th className="sg-table__num" title="Paid by the load to the units and storage that held reserve, next to what it pays for energy.">Reserve ({c})</th>}
         </tr></thead>
         <tbody><tr>
           <td className="sg-table__num">{num(s.loadPayment)}</td><td className="sg-table__num">{num(s.unitRevenue)}</td><td className="sg-table__num">{num(s.storageRevenue)}</td>
           <td className="sg-table__num">{num(s.congestionRent)}</td><td className="sg-table__num">{num(s.makeWhole)}</td><td className="sg-table__num">{num(s.makeWholePerMWh)}</td>
+          {reserves.length > 0 && <td className="sg-table__num">{num(s.reservePayment ?? 0)}</td>}
         </tr></tbody>
       </table>
+      {reserves.length > 0 && (
+        <div className="rows-scroll">
+          <table className="sg-table" data-table="reserves">
+            <thead><tr>
+              <th>Reserve</th><th>Direction</th><th className="sg-table__num">Average price ({c}/MW and hour)</th><th className="sg-table__num">Highest</th>
+              <th className="sg-table__num" title="MW times hours.">Required (MWh)</th><th className="sg-table__num">Held (MWh)</th><th className="sg-table__num">Missing (MWh)</th>
+              <th className="sg-table__num">Paid ({c})</th><th>Held by (MWh, {c})</th>
+            </tr></thead>
+            <tbody>{reserves.map((r) => (
+              <tr key={r.name}>
+                <td>{r.name}</td><td>{r.direction === 'up' ? 'Up' : 'Down'}</td><td className="sg-table__num">{num(r.avgPrice)}</td><td className="sg-table__num">{num(r.maxPrice)}</td>
+                <td className="sg-table__num">{num(r.requiredMWh)}</td><td className="sg-table__num">{num(r.heldMWh)}</td>
+                <td className={`sg-table__num${r.missingMWh > 0 ? ' econ-negative' : ''}`}>{num(r.missingMWh)}</td><td className="sg-table__num">{num(r.payment)}</td>
+                <td>{r.units.map((u) => `${u.name} (${num(u.heldMWh)}, ${num(u.revenue)})`).join('; ')}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
       {a.zones.length > 1 && (
         <div className="rows-scroll">
           <table className="sg-table" data-table="zones">
@@ -83,7 +105,7 @@ export function AuctionCard({ data }: { data: MarketSimulationResult }) {
           <table className="sg-table" data-table="blocks">
             <thead><tr>
               <th>Block</th><th>Generator</th><th>From</th><th>To</th><th className="sg-table__num">Quantity (MW)</th><th className="sg-table__num">Accepted</th>
-              <th className="sg-table__num">Offer ({c}/MWh)</th><th className="sg-table__num">Average price ({c}/MWh)</th><th className="sg-table__num">Above its offer ({c})</th><th>Result</th>
+              <th className="sg-table__num">Offer ({c}/MWh)</th><th className="sg-table__num">Average price ({c}/MWh)</th><th className="sg-table__num" title="Includes what the unit earned with reserve that it could hold only because it was running.">Above its offer ({c})</th><th>Result</th>
             </tr></thead>
             <tbody>{a.blocks.map((b) => (
               <tr key={b.name}>

@@ -476,9 +476,14 @@ export interface AuctionResult {
   connections: { name: string; from: string; to: string; forwardMWh: number; backMWh: number; fullHours: number; rent: number | null }[];
   blocks: {
     name: string; generator: string; zone: string; from: string; to: string; offerPrice: number; quantityMW: number; accepted: number; energyMWh: number;
-    averagePrice: number | null; surplus: number; status: AuctionBlockStatus; parent: string | null; group: string | null;
+    averagePrice: number | null; surplus: number; reserveSurplus?: number; status: AuctionBlockStatus; parent: string | null; group: string | null;
   }[];
-  settlement: { loadPayment: number; unitRevenue: number; storageRevenue: number; congestionRent: number; makeWhole: number; makeWholePerMWh: number };
+  settlement: { loadPayment: number; unitRevenue: number; storageRevenue: number; congestionRent: number; makeWhole: number; makeWholePerMWh: number; reservePayment?: number };
+  /** One entry per reserve product of the run; MWh = MW held times hours. */
+  reserves?: {
+    name: string; direction: 'up' | 'down'; avgPrice: number; maxPrice: number; requiredMWh: number; heldMWh: number; missingMWh: number; payment: number;
+    units: { name: string; heldMWh: number; revenue: number }[];
+  }[];
 }
 
 export interface MarketSimUnit {
@@ -496,6 +501,8 @@ export interface MarketSimUnit {
   makeWhole?: number;
   starts?: number;
   startCost?: number;
+  reserveMWh?: number;
+  reserveRevenue?: number;
 }
 
 /** Per-participant (owner) profit from the auction clearing. */
