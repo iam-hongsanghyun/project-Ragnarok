@@ -133,7 +133,7 @@ A folder moves with everything in it unless the table says otherwise.
 |---|---|---|
 | `__init__.py` | Loads `.env`, sets the pandas option | stays |
 | `_pandas_compat.py` | Keeps pandas text columns readable for PyPSA | stays |
-| `main.py` | App start, queue, worker, runs, import and export (2,515 lines; 332 after M3) | stays; see 3.1 |
+| `main.py` | App start, queue, worker, runs, import and export (2,515 lines; 339 after M3) | stays; see 3.1 |
 | `actor_context.py` | Who is changing the session, through which address | `core/events/` |
 | `adequacy/` | Reliability Monte Carlo studies | `studies/adequacy/` |
 | `analysis.py` | Column statistics for one sheet | `core/session/sheet_stats.py` |
