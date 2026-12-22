@@ -471,7 +471,7 @@ def test_mcp_tools_registered_gated_and_truncating(monkeypatch):
     fake = Fake()
     monkeypatch.setattr(server, "_client", fake)
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "guided")
-    from backend.mcp import tools_demand_db as t
+    from backend.mcp.tools.model import importers as t
 
     out = asyncio.run(t.get_demand_db_slice(series="opsd/DE", max_values=3))
     assert out["load_mw"] == [0, 1, 2] and out["truncated"]["total"] == 10 and out["stats"]["hours"] == 10

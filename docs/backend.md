@@ -706,7 +706,7 @@ is gone). A period slice takes its share of the stored window.
 
 One plant-type picker over the core model; no separate engine. Code: `backend/app/model/plants/` (`technologies.json` +
 `technologies.py`, `thermal.py`, `catalog.py`, `registry.py`, `results.py`, `partload.py`, `startcosts.py`), the router `backend/app/routers/plants.py`, the MCP tools
-`backend/mcp/tools_plants.py` and the solve fragment `backend/app/model/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
+`backend/mcp/tools/model/plants.py` and the solve fragment `backend/app/model/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
 `model/p2x/chains.py` (not duplicated).
 
 | Route | Purpose |
@@ -810,7 +810,7 @@ the H2 share per hour (energy and vol), emissions and the emissions avoided agai
 (`e_g x H2 energy`); BESS charge / discharge and cycles; P2X LCOH. Fuel supplier rows are shared and not booked on a plant; fuel is valued
 at the nodal price of the plant's fuel bus.
 
-**MCP** (`tools_plants.py`): `list_plant_types` (read-only), `get_plant_results` (read-only), `add_plant`, `edit_plant`, `remove_plant`
+**MCP** (`backend/mcp/tools/model/plants.py`): `list_plant_types` (read-only), `get_plant_results` (read-only), `add_plant`, `edit_plant`, `remove_plant`
 (gated by `confirm`). `add_conversion` is unchanged.
 
 **Run list.** `GET /api/runs` entries carry `isPathway` and `pathwayPeriods` (derived from the stored pathway block for runs saved before
@@ -952,7 +952,7 @@ Rules (kept in the module docstring of `module_hooks.py`): order comes from the 
 result key is an error at declaration; every declared `payload_keys` entry is present in the payload (`None` when the study did not run); a module sees only
 `RunContext`. `module_hooks.registered()` returns the declared surface as data; `test_module_hooks.py` pins its hash (a change is a deliberate edit), enforces the
 core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/pypsa`; two are kept in `backend/app` for code outside this repository, §1).
-A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools_studies.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
+A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/studies/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
 
 | Module package | Contents | Note |
 |---|---|---|
@@ -1993,7 +1993,8 @@ poll/reconnect fallback.
 
 ### MCP surface
 
-`backend/mcp/server.py` exposes the backend as MCP tools, and `backend/mcp/client.py`
+`backend/mcp/tools/<group>/<feature>.py` expose the backend as MCP tools, `backend/mcp/server.py` holds what they
+share (server object, confirm guard, file paths), and `backend/mcp/client.py`
 reaches the app purely over HTTP (`RAGNAROK_API_BASE`) — nothing in the tool surface
 requires being in-process, so an external IDE can drive the same contract the GUI uses.
 Coverage is the point: a capability reachable in the GUI but not as a tool is a gap, and
@@ -2171,7 +2172,7 @@ A Ragnarok-owned, offline snapshot of historical hourly load, so users pull dema
 per-user API calls or keys. Code: `backend/app/model/importers/demand_store/` (catalogue, parsers, store,
 refresh CLI), the Data-view importer `model/importers/databases/demand_db/` (dataset id `demand_db`,
 category demand), the router `routers/demand_db.py`, and the MCP tools in
-`backend/mcp/tools_demand_db.py` (`list_demand_db`, `get_demand_db_slice`, gated
+`backend/mcp/tools/model/importers.py` (`list_demand_db`, `get_demand_db_slice`, gated
 `import_demand_db`; see [bifrost-agent.md](./bifrost-agent.md) §2.7).
 
 | Method | Path | Description |
@@ -2243,7 +2244,7 @@ series, before the expansion-based siting (`POST /api/siting/scan`, the Siting t
 (frontend `src/modules/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
 `correlation.py` the statistics, `promote.py` the generator fragment; alignment reuses
 `risk/siting/core.py::align_cf_to_targets`), router `backend/app/routers/screening.py`, MCP tools
-`backend/mcp/tools_screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
+`backend/mcp/tools/risk/screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
 
 **Dataset store.** A dataset is not model sheets. It lives per session under
 `<data root>/screening_datasets/<session id>/<dataset id>/` as `series.parquet` (UTC timestamp index x site

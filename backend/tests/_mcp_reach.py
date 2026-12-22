@@ -8,7 +8,8 @@ module helper) the analysis collects
   ``self.CONST`` prefix is substituted; a path held in a variable is resolved from the assignments in the same function,
   else from the ``/api`` literals of that function), and
 * the functions it calls: ``x.name(...)`` resolves to a ``RagnarokClient`` method, ``name(...)`` to a function of the
-  same module. Tools reach the union over that call graph.
+  same module or to one the module imports by name (``from ...server import name``). Tools reach the union over that call
+  graph.
 
 A template whose placeholder is a function parameter (``/api/export/{}``) cannot name its operation statically; those are
 resolved by ``PARAMETERISED`` below and re-checked against the real client by ``test_mcp_coverage.py`` with a recording
@@ -105,13 +106,32 @@ def _callee(call: ast.Call) -> tuple[str, str] | None:
     return None
 
 
+def _module(file: Path) -> str:
+    """``tools/run/queue.py`` -> ``tools.run.queue``."""
+    return ".".join(file.relative_to(MCP_DIR).with_suffix("").parts)
+
+
+def _imported(tree: ast.Module, module: str) -> dict[str, tuple[str, str]]:
+    """Names a module takes from others of the package by a relative import: ``{name: (module, name there)}``."""
+    out: dict[str, tuple[str, str]] = {}
+    for n in tree.body:
+        if isinstance(n, ast.ImportFrom) and n.level and n.module:
+            package = module.split(".")[: -n.level]
+            for a in n.names:
+                out[a.asname or a.name] = (".".join([*package, n.module]), a.name)
+    return out
+
+
 def analyse() -> tuple[dict[Op, set[str]], set[Op], list[str]]:
     """``(reach, templates, unresolved)``: tools by operation key, every ``(METHOD, template)`` seen, and call sites
     whose path could not be resolved."""
     funcs: list[_Func] = []
     unresolved: list[str] = []
-    for file in sorted(MCP_DIR.glob("*.py")):
+    imported: dict[tuple[str, str], tuple[str, str]] = {}
+    for file in sorted(MCP_DIR.rglob("*.py")):
+        module = _module(file)
         tree = ast.parse(file.read_text(encoding="utf-8"))
+        imported |= {(module, name): there for name, there in _imported(tree, module).items()}
         consts: dict[str, str] = {}
         for cls in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
             for s in cls.body:
@@ -125,7 +145,7 @@ def analyse() -> tuple[dict[Op, set[str]], set[Op], list[str]]:
         for node, in_client in owners:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            f = _Func(file.stem, node.name, node, _is_tool(node), in_client)
+            f = _Func(module, node.name, node, _is_tool(node), in_client)
             for n in ast.walk(node):
                 if not isinstance(n, ast.Call):
                     continue
@@ -147,7 +167,7 @@ def analyse() -> tuple[dict[Op, set[str]], set[Op], list[str]]:
                 if method and path_arg is not None:
                     paths = _resolve(path_arg, node, consts) or _api_literals(node, consts)
                     if not paths and f.name not in ("_get", "_post", "_put", "_patch", "_upload", "_post_json"):
-                        unresolved.append(f"{file.stem}.{f.name}:{n.lineno}")
+                        unresolved.append(f"{module}.{f.name}:{n.lineno}")
                     for p in paths:
                         if p.startswith("/api"):
                             f.requests.add((method, norm(p)))
@@ -171,8 +191,10 @@ def analyse() -> tuple[dict[Op, set[str]], set[Op], list[str]]:
             for kind, name in cur.calls:
                 if kind == "attr" and name in client_methods:
                     stack.append(client_methods[name])
-                elif kind == "name" and (cur.module, name) in by_module:
-                    stack.append(by_module[(cur.module, name)])
+                elif kind == "name":
+                    callee = by_module.get((cur.module, name)) or by_module.get(imported.get((cur.module, name), ("", "")))
+                    if callee is not None:
+                        stack.append(callee)
         return out
 
     reach: dict[Op, set[str]] = {}

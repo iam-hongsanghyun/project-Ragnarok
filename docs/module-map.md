@@ -94,7 +94,7 @@ backend/pypsa/                             engine. Stays, without its 31 old shi
 backend/mcp/tools/<group>/<feature>.py     MCP tools of one feature
 frontend/Ragnarok_default/src/
   features/<group>/<feature>/              screen, API client and pure logic of one feature
-  shell/                                   app frame: activity bar, panels, tab registry
+  shell/                                   app frame: activity bar, panels, welcome screen; tabs/ is the tab registry
   shared/                                  UI parts used by many features
   lib/                                     pure code used by many features
 ```
@@ -299,17 +299,30 @@ The import from a router was the wrong way round. Step 0.3 moved `_preserved_con
 | `__init__.py`, `__main__.py` | Start of the MCP server | stay |
 | `autostart.py` | Starts the backend when it is not running | stays |
 | `catalogue.py` | Areas and recipes of the tools | stays |
+| `tool_order.py` | New in step 3.5: the order in which the server lists the tools, so that it does not depend on the files | stays |
 | `client.py` | HTTP client (1,346 lines) | stays as one file |
 | `requirements-mcp.txt` | Light install list | stays: the connector names this path |
-| `server.py` | Shared server object, guard, and 131 tools (2,840 lines) | stays, shrinks to the shared parts; see 3.2 |
+| `server.py` | Shared server object, client, annotations, confirm guard, file paths, imports of the tool files. Held 131 tools (2,840 lines) before step 3.6 | stays; see 3.2 |
 | `tools_catalogue.py` | The `tool_catalogue` tool | `tools/catalogue.py` |
-| `tools_analysis.py`, `tools_chain.py`, `tools_components.py`, `tools_control_panel.py`, `tools_demand_db.py`, `tools_ev_fleet.py`, `tools_operations_modules.py`, `tools_optimise.py`, `tools_p2x.py`, `tools_piecewise.py`, `tools_plants.py`, `tools_policy_modules.py`, `tools_results_extra.py`, `tools_runspec.py`, `tools_screening.py`, `tools_studies.py` | Tools by topic | `tools/<group>/<feature>.py`; see 3.2 |
+| `tools_analysis.py`, `tools_chain.py`, `tools_components.py`, `tools_control_panel.py`, `tools_demand_db.py`, `tools_ev_fleet.py`, `tools_operations_modules.py`, `tools_optimise.py`, `tools_p2x.py`, `tools_piecewise.py`, `tools_plants.py`, `tools_policy_modules.py`, `tools_results_extra.py`, `tools_runspec.py`, `tools_screening.py`, `tools_studies.py` | Tools by topic. Gone since step 3.5 | `tools/<group>/<feature>.py`; see 3.2 |
 
 Not in this plan: `backend/mago`, `backend/physical_risk_worker`, `backend/scripts`, `backend/config`, `backend/data` and `backend/tests` stay where they are. Only their imports change.
 
 ### 2.5 Screen: `features`
 
 All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `features/`.
+Sections 2.5 to 2.9 are done (steps 4.1 to 4.3). The first column of each table names the old place.
+
+Every feature folder on the screen has the same inner layout. A part that is not needed is left out.
+
+| In the feature folder | What it holds |
+|---|---|
+| `*View.tsx`, `*Panel.tsx` and other files | the screen |
+| `manifest.tsx` | the entry in the tab registry |
+| `sections/` | its sections in Settings (for `physical_risk`: the sections of its own screen) |
+| `cards/` | its cards in Analytics |
+| `api.ts`, or `api/` when there are several files | the API client; in `api/` the files keep their old names |
+| `logic/` | pure code. The lint rule of `lib` applies here too: no React, and from other features only `logic` and `api` |
 
 | Current folder | What it does | Target |
 |---|---|---|
@@ -319,14 +332,14 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `features/constraints` | Constraint editors | `F/modules/constraints` |
 | `features/data` | Data import screen | `F/model/importers` |
 | `features/fuelCosts` | Fuel cost preview | `F/modules/fuel_costs` |
-| `features/input` | Sheet grid and column statistics | `F/model/workbook/grid` |
+| `features/input` | Sheet grid and column statistics | `F/model/workbook/grid` (its own `grid/` subfolder is merged into it) |
 | `features/log` | Log screen | `F/core/server` |
 | `features/map` | Map parts used by many screens | `shared/map` |
 | `features/modules` | List of tab modules in Settings | `F/core/extensions` |
 | `features/physicalRisk` | Risk map and charts | `F/risk/physical_risk` |
 | `features/plugins` | Plugin panels | `F/core/extensions` |
 | `features/run` | Run dialog | `F/run/queue` |
-| `features/scenario` | Scenario fields, run payload | `F/run/scenarios` |
+| `features/scenario` | Scenario fields, run payload | `F/run/scenarios`; `scenarioFields.ts` and `buildRunPayload.ts` to its `logic/` |
 | `features/screening` | Screening panels and maps | `F/risk/screening` |
 | `features/settings` | Settings hook | `F/core/settings` |
 | `features/siting` | Siting map | `F/risk/siting` |
@@ -368,7 +381,7 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `control-panel` | Control Panel tab | `F/modules/control_panel` |
 | `data`, `forge` | Tab entry only | `F/model/importers`, `F/model/forge` |
 | `physical-risk`, `screening`, `siting` | Tab entry only | `F/risk/physical_risk`, `F/risk/screening`, `F/risk/siting` |
-| `post-analysis` | Tab entry only: shows the analysis sections of Settings | `F/core/settings` |
+| `post-analysis` | Tab entry only: shows the analysis sections of Settings | `F/core/settings/postAnalysisManifest.tsx` |
 | `reporting` | Tab entry only | `F/studies/reporting` |
 | `training` | Tab entry only | `F/core/training` |
 
@@ -386,10 +399,10 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `lib/appState` | `F/core/settings/logic` |
 | `lib/build` | `F/model/workbook/logic`; `plants.ts` to `F/model/plants/logic` |
 | `lib/constraints` | `F/modules/constraints/logic` |
-| `lib/dashboard` | `F/studies/results/logic` |
+| `lib/dashboard` | `F/studies/results/logic/dashboard` |
 | `lib/data` | `F/model/importers/logic` |
 | `lib/forge` | `F/model/forge/logic`; `piecewise*.ts` to `F/model/piecewise/logic` |
-| `lib/physicalRisk` | `F/risk/physical_risk/logic` (its `api.ts` sits outside `lib/api` today) |
+| `lib/physicalRisk` | `F/risk/physical_risk/logic`; its `api.ts` to `F/risk/physical_risk/api.ts` |
 | `lib/plugins` | `F/core/extensions/logic` |
 | `lib/reporting` | `F/studies/reporting/logic` |
 | `lib/results` | `F/studies/results/logic`; `scenarios.ts` and `carbonLibrary.ts` to `F/run/scenarios/logic` |
@@ -398,7 +411,7 @@ All screen targets are under `frontend/Ragnarok_default/src/`. `F/` means `featu
 | `lib/storage` | `F/core/session/logic` |
 | `lib/training` | `F/core/training/logic` |
 
-Files of `lib/api` (a test file goes with its source). Each becomes `api.ts` in the feature folder:
+Files of `lib/api` (a test file goes with its source). One file becomes `api.ts` in the feature folder; several go to `api/`:
 
 | Target | Files |
 |---|---|
@@ -414,7 +427,7 @@ Files of `lib/api` (a test file goes with its source). Each becomes `api.ts` in 
 | `F/model/project_file` | `examples.ts` |
 | `F/model/master` | `master.ts` |
 | `F/model/model_check` | `modelCheck.ts` |
-| `F/model/temporal` | `timeUnits.ts`, `operationsModules.ts` (its demand response part to `F/modules/demand_response`) |
+| `F/model/temporal` | `timeUnits.ts`, `operationsModules.ts` as `api/relaxMaintenance.ts` (its demand response part to `F/modules/demand_response/api.ts`) |
 | `F/modules/...` | `controlPanel.ts`, `evFleet.ts`, `fuelCosts.ts` each to its feature; `policyModules.ts` split into `carbon_pricing` and `annual_budgets` |
 | `F/run/chain`, `F/run/store` | `chain.ts`, `runs.ts` |
 | `F/run/options` | `runOptions.ts`, `optimise.ts` |
@@ -427,7 +440,7 @@ Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `sty
 
 ### 2.9 Settings sections and analytics cards
 
-**`views/SettingsView.sections`**
+**`views/SettingsView.sections`**: each file goes to `sections/` in its feature folder.
 
 | Target | Sections |
 |---|---|
@@ -444,7 +457,7 @@ Outside the four folders: `layout/` goes to `shell/`. `shared/`, `config/`, `sty
 | `F/studies/company` | `Company`, `AssetSwap`, `Ess`, `Decisions` |
 | `F/studies/procurement` | `Procurement` |
 
-**`features/analytics/cards`**
+**`features/analytics/cards`**: each file goes to `cards/` in its feature folder.
 
 | Target | Cards |
 |---|---|
@@ -478,7 +491,7 @@ There are 274 routes. `main.py` holds 38 of them. Every address stays the same.
 
 ### 3.2 MCP tools
 
-Targets are under `backend/mcp/tools/`. The second column is what is in `server.py` today. The third is what comes from the `tools_*.py` files.
+Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second column is what came from `server.py`. The third is what came from the `tools_*.py` files.
 
 | Target | From `server.py` | From other files |
 |---|---|---|
@@ -524,7 +537,13 @@ Targets are under `backend/mcp/tools/`. The second column is what is in `server.
 Reserves, stochastic, emissions, adequacy and market studies have no tools of their own.
 They are switched on through run options and read through `get_study_result`. That does not change.
 
-`server.py` keeps the shared server object, the client, the confirm guard and the imports of the tool files. Each tool file declares its own area, as `tools_*.py` files do today.
+`server.py` keeps the shared server object, the client, the annotations, the confirm guard, the file paths and the imports of the tool files. A new tool file needs one import there. Each tool file declares its own area.
+
+- The order of the tool list is written in `tool_order.py`. A new tool that it does not name is listed last.
+- A tool file may use another one: `run/chain` and `run/scenarios` take `submit_solve` (and `follow_job`) from `run/queue`.
+- `tools/__init__.py` loads `server.py`, so any tool file can be imported first.
+- Tests set the client with `monkeypatch.setattr(server, "_client", ...)`, which works for all tool files. Replacing `get_client` works only for the tool file it is replaced in.
+- The descriptions and docstrings of the tools are as before. Backend paths in them are corrected when the backend moves are complete.
 
 ## 4. Split and duplicated features
 
@@ -561,7 +580,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |
 | 10 | Installed tab modules | `tab_modules.py:46` finds them by counting folders. On the screen, `registry.ts` and `registry.test.ts` pin the tabs | Risk 2, and keep tab ids |
 | 11 | Route order | The first matching route answers. `/api/scenarios/dsl` and `/carbon-schedules` must come before `/api/scenarios/{id}`. The web client must be last. | Keep those routes in one file. Step 0.4, done: `test_route_list.py` compares the route list (method, address, matching order) and the MCP tool names with `tests/fixtures/route_list.json`, and checks these orders. Note: FastAPI 0.165 keeps included routers nested, so `app.routes` alone does not list the routes; the test uses `fastapi.routing.iter_route_contexts` |
-| 12 | MCP checks read one folder only | `_mcp_reach.py:113` reads `backend/mcp/*.py`. `test_mcp_settings_reach.py:46` reads `server.py` as text. 21 test files import `tools_*` files. | Step 3.5 |
+| 12 | MCP checks read one folder only | `_mcp_reach.py` read `backend/mcp/*.py`. `test_mcp_settings_reach.py` read `server.py` as text. 22 test files imported `tools_*` files. | Steps 3.5 and 3.6, done: `_mcp_reach.py` reads the subfolders and follows names that one tool file imports from another |
 | 13 | Connector | `connector/server/index.js` starts `python -m backend.mcp` and reads both requirements files. `scripts/connector_manifest.py` and `scripts/gen_mcp_catalogue_doc.py` import `backend.mcp.server`. `test_connector_bundle.py` checks the tool list. | Keep these paths. `backend.mcp` must not import `backend.app` |
 | 14 | Scripts and mago | `scripts/restamp_examples.py` (also imports a router), `backend/scripts/make_examples.py`, `migrate_example_cost_basis.py`, `backend/mago/project_run.py`, `market_sheets.py` | Change in the same step. They are rarely run, so check that each one imports |
 | 15 | Runs in progress | Workers import the code by module name while a run is going. Side-by-side parts pass data that names the classes. | Merge a move only when the queue is empty |
@@ -620,8 +639,8 @@ Steps with several features are done one feature per commit.
 | 3.2 | Queue, worker and submit code out of `main.py` | The hardest step: 77 test files. Alone |
 | 3.3 | The other routes out of `main.py` | One feature per commit |
 | 3.4 | Split the mixed routers | One router per commit |
-| 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | |
-| 3.6 | MCP: move the tools out of `server.py`, one group per commit | Check the connector tool list and the catalogue doc |
+| 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | Done |
+| 3.6 | MCP: move the tools out of `server.py`, one group per commit | Done. Name, description, schema, marks and order of the 259 tools compared after each commit |
 | 3.7 | Docs | |
 
 ### Stage M4: screen

@@ -6,7 +6,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from backend.mcp import server, tools_results_extra
+from backend.mcp import server
+from backend.mcp.tools.studies import company as company_tools, results as results_tools
 
 
 class _Stub:
@@ -20,12 +21,12 @@ class _Stub:
 
 def test_compare_run_statistics_builds_the_request(monkeypatch) -> None:
     stub = _Stub()
-    monkeypatch.setattr(tools_results_extra, "get_client", lambda: stub)
-    out = asyncio.run(tools_results_extra.compare_run_statistics(["a", "b"], ["supply", "capex"], "bus_carrier"))
+    monkeypatch.setattr(results_tools, "get_client", lambda: stub)
+    out = asyncio.run(results_tools.compare_run_statistics(["a", "b"], ["supply", "capex"], "bus_carrier"))
     assert out == {"ok": True}
     assert stub.calls == [("/api/results/compare", {
         "runs": "a,b", "topics": "statistics", "metrics": "supply,capex", "groupby": "bus_carrier"})]
-    asyncio.run(tools_results_extra.compare_run_statistics(["a", "b"]))
+    asyncio.run(results_tools.compare_run_statistics(["a", "b"]))
     assert stub.calls[-1][1]["metrics"] is None and stub.calls[-1][1]["groupby"] == "carrier"
 
 
@@ -49,13 +50,13 @@ def test_get_metric_options_builds_the_request(monkeypatch) -> None:
         return httpx.Response(200, json={"run": "r1", "focus": "generator", "items": [], "total": 0})
 
     client = RagnarokClient(Config(api_base="http://x", session_id="s1", timeout=5), transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(tools_results_extra, "get_client", lambda: client)
+    monkeypatch.setattr(results_tools, "get_client", lambda: client)
 
     async def run() -> Any:
-        out = await tools_results_extra.get_metric_options(
+        out = await results_tools.get_metric_options(
             "r1", "generator", keys=["g1", "g2"], group_by="asset", carrier_filter=["wind"], period=2030, end=24,
         )
-        await tools_results_extra.get_metric_options("r1", "bus")
+        await results_tools.get_metric_options("r1", "bus")
         await client.aclose()
         return out
 
@@ -71,7 +72,6 @@ def test_get_metric_options_builds_the_request(monkeypatch) -> None:
 def test_period_results_kpis_and_companies_forward_the_period(monkeypatch) -> None:
     import httpx
 
-    from backend.mcp import tools_analysis
     from backend.mcp.client import Config, RagnarokClient
 
     seen: list[httpx.Request] = []
@@ -81,22 +81,22 @@ def test_period_results_kpis_and_companies_forward_the_period(monkeypatch) -> No
         return httpx.Response(200, json={"ok": True})
 
     client = RagnarokClient(Config(api_base="http://x", session_id="s1", timeout=5), transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(tools_results_extra, "get_client", lambda: client)
-    monkeypatch.setattr(tools_analysis, "get_client", lambda: client)
+    monkeypatch.setattr(results_tools, "get_client", lambda: client)
+    monkeypatch.setattr(company_tools, "get_client", lambda: client)
 
     async def run() -> None:
-        await tools_results_extra.get_period_results("r1", 2040)
-        await tools_results_extra.get_period_results("r1", 2030, fields=["dispatchSeries"], currency="EUR")
-        await tools_analysis.get_kpis("r1", period=2040)
-        await tools_analysis.compare_companies("r1", period=2040)
-        await tools_analysis.get_kpis("r1")
+        await results_tools.get_period_results("r1", 2040)
+        await results_tools.get_period_results("r1", 2030, fields=["dispatchSeries"], currency="EUR")
+        await results_tools.get_kpis("r1", period=2040)
+        await company_tools.compare_companies("r1", period=2040)
+        await results_tools.get_kpis("r1")
         await client.aclose()
 
     asyncio.run(run())
     compact, custom, kpis, companies, whole = (r.url for r in seen)
     assert compact.path == "/api/runs/r1/period/2040"
     # The default asks for the compact sections, not the per-snapshot series.
-    assert set(dict(compact.params)["fields"].split(",")) == set(tools_results_extra._PERIOD_DEFAULT_FIELDS)
+    assert set(dict(compact.params)["fields"].split(",")) == set(results_tools._PERIOD_DEFAULT_FIELDS)
     assert dict(custom.params) == {"fields": "dispatchSeries", "currency": "EUR"}
     assert (kpis.path, dict(kpis.params)) == ("/api/runs/r1/kpis", {"period": "2040"})
     assert (companies.path, dict(companies.params)) == ("/api/runs/r1/companies", {"period": "2040"})
@@ -115,10 +115,10 @@ def test_get_run_analysis_forwards_the_topic_and_its_parameters(monkeypatch) -> 
         return httpx.Response(200, json={"run": "r1", "topic": "transition-risk"})
 
     client = RagnarokClient(Config(api_base="http://x", session_id="s1", timeout=5), transport=httpx.MockTransport(handler))
-    monkeypatch.setattr(tools_results_extra, "get_client", lambda: client)
+    monkeypatch.setattr(results_tools, "get_client", lambda: client)
 
     async def run() -> None:
-        await tools_results_extra.get_run_analysis("r1", "transition-risk", period=2040, base_price=80.0, years=10)
+        await results_tools.get_run_analysis("r1", "transition-risk", period=2040, base_price=80.0, years=10)
         await client.aclose()
 
     asyncio.run(run())

@@ -10,8 +10,9 @@ import pytest
 
 from backend.app.core.session import session_store
 from backend.app.main import app
-from backend.mcp import server, tools_components  # noqa: F401  (registers the tools)
+from backend.mcp import server  # noqa: F401  (registers the tools)
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import forge as forge_tools, pypsa_io as pypsa_io_tools, workbook as workbook_tools
 from backend.tests.test_pypsa_io import CASE_M
 
 
@@ -32,33 +33,33 @@ def test_import_matpower_then_maintenance_seasonal_export(client: RagnarokClient
     (tmp_path / "case3.m").write_text(CASE_M)
 
     async def go():
-        out = await tools_components.import_pypsa_native("case3.m")
+        out = await pypsa_io_tools.import_pypsa_native("case3.m")
         assert out["status"] == "applied" and out["kind"] == "matpower"
         model = await client.load_full_model()
         gen = model["generators"][0]["name"]
-        res = await tools_components.set_maintenance(
+        res = await workbook_tools.set_maintenance(
             "Generator", gen, maintenance_duration=2, maintenance_events=1, maintenance_pu=0.5
         )
         assert res is not None
         row = (await client.load_full_model())["generators"][0]
         assert row["maintainable"] in (True, "true", "True") and float(row["maintenance_pu"]) == 0.5
-        bad = await tools_components.set_maintenance("Bus", "x")
+        bad = await workbook_tools.set_maintenance("Bus", "x")
         assert "error" in bad
         # seasonal rating needs datetime snapshots + a line
         model = await client.load_full_model()
         line = model["lines"][0]["name"]
         model["snapshots"] = [{"snapshot": f"2030-01-01T0{h}:00:00"} for h in range(4)]
         await client.save_model(model)
-        r = await tools_components.apply_seasonal_rating(
+        r = await forge_tools.apply_seasonal_rating(
             {line: {"summer": 50.0, "winter": 100.0}}, summer_months=[1], compose=False
         )
         assert r["status"] == "applied" and r["snapshots"] == 4
         series = (await client.load_full_model())["lines-s_max_pu"]
         assert len(series) == 4
-        exp = await tools_components.export_pypsa_native("csv", export_standard_types=False)
+        exp = await pypsa_io_tools.export_pypsa_native("csv", export_standard_types=False)
         assert exp["status"] == "exported"
         assert "buses.csv" in zipfile.ZipFile(exp["path"]).namelist()
-        caps = await tools_components.pypsa_io_capabilities()
+        caps = await pypsa_io_tools.pypsa_io_capabilities()
         assert "matpower" in caps["import"]
 
     asyncio.run(go())

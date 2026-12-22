@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from backend.mcp import server
-from backend.mcp import tools_screening as t
 from backend.mcp.server import mcp
+from backend.mcp.tools.risk import screening as t
 
 READ_ONLY = {
     "list_siting_datasets", "get_siting_dataset", "validate_siting_dataset", "siting_correlation",

@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from backend.app.run.options import reference as ref
 from backend.app.core.settings import run_settings as rs
 from backend.app.run.scenarios import presets as sp
-from backend.mcp import tools_studies
+from backend.mcp.tools.studies import results as results_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
@@ -35,15 +35,15 @@ def _interface(rel: str, name: str) -> set[str]:
 
 @needs_frontend
 def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
-    screen = _interface("lib/settings/types.ts", "AppSettings") - {"advancedSolve", "limits", "seenModules"}  # seenModules: the app's own bookkeeping
+    screen = _interface("features/core/settings/logic/types.ts", "AppSettings") - {"advancedSolve", "limits", "seenModules"}  # seenModules: the app's own bookkeeping
     assert screen <= set(rs._SETTINGS_FIELDS.values())
-    assert _interface("lib/settings/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.ADVANCED_FIELDS)
+    assert _interface("features/core/settings/logic/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.ADVANCED_FIELDS)
     assert set(rs.ADVANCED_FIELDS) == set(sp.ADVANCED_OPTION_KEYS)
     assert set(rs.ADVANCED_FIELDS) | set(rs._SETTINGS_FIELDS) <= set(rs.BY_KEY)
 
 
 def test_settings_tool_text_names_every_setting() -> None:
-    text = next(line for line in (ROOT / "backend/mcp/server.py").read_text(encoding="utf-8").splitlines()
+    text = next(line for line in (ROOT / "backend/mcp/tools/core/settings.py").read_text(encoding="utf-8").splitlines()
                 if "run settings as one table" in line)
     missing = [k for k in rs.BY_KEY if not re.search(rf"\b{k}\b", text.replace("windowStart/windowEnd", "windowStart windowEnd"))]
     assert not missing
@@ -114,5 +114,5 @@ _OTHER_TOOLS = {
 @needs_frontend
 def test_every_result_the_screen_shows_is_readable_by_an_agent() -> None:
     shown = _interface("lib/types/index.ts", "RunResults")
-    listed = {k for s in tools_studies.STUDIES for k in s["resultKeys"]}
+    listed = {k for s in results_tools.STUDIES for k in s["resultKeys"]}
     assert not shown - listed - _OTHER_TOOLS

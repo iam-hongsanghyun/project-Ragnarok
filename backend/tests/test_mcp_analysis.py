@@ -1,4 +1,4 @@
-"""Tests for backend/mcp/tools_analysis.py (WA7/WA8): read-only flags, the confirm
+"""Tests for the analysis and Forge tools of backend/mcp/tools (WA7/WA8): read-only flags, the confirm
 gate on the write tools, and the client's request paths (real httpx transport,
 no backend)."""
 
@@ -10,8 +10,10 @@ from typing import Any
 
 import httpx
 
-from backend.mcp import server, tools_analysis
+from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import forge as forge_tools, workbook as workbook_tools
+from backend.mcp.tools.studies import results as results_tools
 
 READ_ONLY = {"compare_runs", "get_kpis", "compare_companies", "get_asset_details", "list_conversions"}
 WRITE = {"snap_to_buses", "adjust_values", "revert_adjustments", "add_conversion", "merge_fragment"}
@@ -66,35 +68,35 @@ def _install(monkeypatch, autonomy: str = "guided") -> Recorder:
 
 def test_write_tools_preview_without_confirm_then_apply(monkeypatch) -> None:
     rec = _install(monkeypatch)
-    out = asyncio.run(tools_analysis.snap_to_buses("generators"))
+    out = asyncio.run(forge_tools.snap_to_buses("generators"))
     assert out["status"] == "preview" and "rows" not in out and rec.calls[-1][1]["apply"] is False
-    out = asyncio.run(tools_analysis.snap_to_buses("generators", confirm=True))
+    out = asyncio.run(forge_tools.snap_to_buses("generators", confirm=True))
     assert out["assigned"] == 1 and rec.calls[-1][1]["apply"] is True
 
     adj = [{"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 50, "filters": []}]
-    out = asyncio.run(tools_analysis.adjust_values(adj))
+    out = asyncio.run(forge_tools.adjust_values(adj))
     assert out["status"] == "preview" and out["sheets"] == {"generators": 2}  # counts, not rows
     assert rec.calls[-1][1]["apply"] is False
-    out = asyncio.run(tools_analysis.adjust_values(adj, confirm=True))
+    out = asyncio.run(forge_tools.adjust_values(adj, confirm=True))
     assert out["baseline"] == {"k": 1} and rec.calls[-1][1]["apply"] is True
-    asyncio.run(tools_analysis.revert_adjustments(adj, {"k": 1}, confirm=True))
+    asyncio.run(forge_tools.revert_adjustments(adj, {"k": 1}, confirm=True))
     assert rec.calls[-1][0] == "revert"
 
-    out = asyncio.run(tools_analysis.add_conversion("electrolyser"))
+    out = asyncio.run(forge_tools.add_conversion("electrolyser"))
     assert out["status"] == "preview" and rec.calls[-1][1]["apply"] is False
-    out = asyncio.run(tools_analysis.merge_fragment({"sheets": {}}))
+    out = asyncio.run(workbook_tools.merge_fragment({"sheets": {}}))
     assert out["status"] == "preview" and "model" not in out
 
 
 def test_auto_autonomy_applies_immediately(monkeypatch) -> None:
     rec = _install(monkeypatch, "auto")
-    asyncio.run(tools_analysis.add_conversion("ccgt"))
+    asyncio.run(forge_tools.add_conversion("ccgt"))
     assert rec.calls[-1][1]["apply"] is True
 
 
 def test_compare_runs_forwards_names_and_topics(monkeypatch) -> None:
     rec = _install(monkeypatch)
-    asyncio.run(tools_analysis.compare_runs(["a", "b"], ["kpi"]))
+    asyncio.run(results_tools.compare_runs(["a", "b"], ["kpi"]))
     assert rec.calls[-1] == ("compare", {"runs": ["a", "b"], "topics": ["kpi"]})
 
 

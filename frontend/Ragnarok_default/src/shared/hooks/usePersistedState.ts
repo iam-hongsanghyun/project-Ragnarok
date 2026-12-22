@@ -1,6 +1,6 @@
 import { Dispatch, SetStateAction, useEffect, useRef, useState } from 'react';
 
-import { APP_STATE_LIVE_EVENT } from 'lib/appState/appState';
+import { APP_STATE_LIVE_EVENT } from 'features/core/settings/logic/appState';
 
 function read<T>(key: string, initial: T): T {
   try {

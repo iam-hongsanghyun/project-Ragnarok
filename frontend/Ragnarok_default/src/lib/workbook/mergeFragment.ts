@@ -31,7 +31,7 @@
  * `mergeWorkbookFragment` below is only the fallback for an unreachable backend.
  */
 import { GridRow, Primitive, WorkbookModel } from '../types';
-import { WorkbookFragment, ProvenanceRow } from '../api/databases';
+import { WorkbookFragment, ProvenanceRow } from 'features/model/importers/api/databases';
 import { PROVENANCE_SHEET } from 'lib/workbook/workbook';
 import { API_BASE } from 'lib/constants';
 

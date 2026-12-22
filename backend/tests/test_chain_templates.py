@@ -34,7 +34,7 @@ def test_the_standard_chain_is_a_template() -> None:
 
 
 def test_templates_and_problems_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
-    from backend.mcp import tools_chain
+    from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
     told: list[Any] = []
@@ -51,15 +51,15 @@ def test_templates_and_problems_over_http_and_mcp(store: Path, monkeypatch: pyte
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(tools_chain, "get_client", Direct)
+    monkeypatch.setattr(chain_tools, "get_client", Direct)
 
     async def go() -> None:
-        await tools_chain.set_chain_definition(template="mt-st/fast", confirm=True)
+        await chain_tools.set_chain_definition(template="mt-st/fast", confirm=True)
         assert ("default", "session.appState", {"keys": [definition.STATE_KEY]}) in told  # what an open tab listens to
-        seen = await tools_chain.get_chain_definition()
+        seen = await chain_tools.get_chain_definition()
         assert (seen["template"], seen["definition"], seen["problems"]) == ("mt-st/fast", templates.get("mt-st/fast"), [])
         assert [(k["label"], "stepHours" in k["settings"]) for k in seen["kinds"]] == [("LT", False), ("PASA", False), ("MT", True), ("ST", False)]
-        full = await tools_chain.get_chain_definition(settings=True)
+        full = await chain_tools.get_chain_definition(settings=True)
         window = next(s for s in full["kinds"][3]["settings"] if s["key"] == "windowHours")
         assert (window["startingValue"], window["onlyWith"]) == (None, ["window", "hours"])
 

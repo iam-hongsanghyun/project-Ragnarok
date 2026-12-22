@@ -16,8 +16,9 @@ from backend.app.core.session import session_store
 from backend.app.run.store import run_store
 from backend.app.model.plants import registry
 from backend.app.routers import results_derived as rd_router
-from backend.mcp import server, tools_plants
+from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import plants as plants_tools
 from backend.pypsa.network import build_components
 from backend.pypsa.network.pypsa_io import export_network_bytes, network_from_csv_zip
 from backend.pypsa.network.serialize import network_to_model
@@ -244,19 +245,19 @@ def test_mcp_add_edit_remove_are_gated_and_write_one_plant(wired: RagnarokClient
     sid = "plants-mcp"
 
     async def go() -> None:
-        types = await tools_plants.list_plant_types()
+        types = await plants_tools.list_plant_types()
         assert {t["id"] for t in types["types"]} >= {"ccgt", "cofiring_network"}
-        gated = await tools_plants.add_plant("ocgt", {"pNom": 80})
+        gated = await plants_tools.add_plant("ocgt", {"pNom": 80})
         assert gated["status"] == "preview" and _names(client, "links", sid) == set()
-        done = await tools_plants.add_plant("ocgt", {"pNom": 80, "plantId": "peaker"}, confirm=True)
+        done = await plants_tools.add_plant("ocgt", {"pNom": 80, "plantId": "peaker"}, confirm=True)
         assert done["applied"] is True and done["plantId"] == "peaker"
-        g2 = await tools_plants.edit_plant("peaker", {"pNom": 120})
+        g2 = await plants_tools.edit_plant("peaker", {"pNom": 120})
         assert g2["status"] == "preview"
         assert next(r for r in _rows(client, "links", sid) if r["name"] == "peaker")["p_nom"] == pytest.approx(80 / 0.41, rel=1e-6)
-        await tools_plants.edit_plant("peaker", {"pNom": 120}, confirm=True)
+        await plants_tools.edit_plant("peaker", {"pNom": 120}, confirm=True)
         assert next(r for r in _rows(client, "links", sid) if r["name"] == "peaker")["p_nom"] == pytest.approx(120 / 0.41, rel=1e-6)
-        assert (await tools_plants.remove_plant("peaker"))["status"] == "preview" and "peaker" in _names(client, "links", sid)
-        gone = await tools_plants.remove_plant("peaker", confirm=True)
+        assert (await plants_tools.remove_plant("peaker"))["status"] == "preview" and "peaker" in _names(client, "links", sid)
+        gone = await plants_tools.remove_plant("peaker", confirm=True)
         assert gone["applied"] is True and _names(client, "links", sid) == set() and _names(client, "buses", sid) == {"grid"}
 
     asyncio.run(go())
@@ -269,9 +270,9 @@ def test_mcp_get_plant_results_is_read_only_and_drops_series_by_default(wired: R
     name = run_store.store_run(model, dict(SCENARIO), {}, res)["name"]
 
     async def go() -> None:
-        lean = await tools_plants.get_plant_results(name, plant_id="hyb")
+        lean = await plants_tools.get_plant_results(name, plant_id="hyb")
         assert [p["plantId"] for p in lean["plants"]] == ["hyb"] and "seriesHint" in lean
-        full = await tools_plants.get_plant_results(name, plant_id="hyb", include_series=True)
+        full = await plants_tools.get_plant_results(name, plant_id="hyb", include_series=True)
         assert len(full["plants"][0]["series"]["h2VolShare"]) == 24
         assert_allclose(max(full["plants"][0]["series"]["h2VolShare"]), 0.30, rtol=1e-6)
 

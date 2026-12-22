@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import React from 'react';
 import { act } from 'react';
 
-import { SERVER_CHANGED_EVENT } from 'lib/sessionEvents';
+import { SERVER_CHANGED_EVENT } from 'features/core/events/sessionEvents';
 import { mount, type Mounted } from '../testing/dom';
 import { useServerChange } from './useServerChange';
 

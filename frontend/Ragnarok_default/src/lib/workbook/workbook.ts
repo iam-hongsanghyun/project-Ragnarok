@@ -1,20 +1,20 @@
 import * as XLSX from 'xlsx';
 import { PYPSA_SCHEMA_META, SHEETS, TS_SHEETS } from 'lib/constants';
-import { isPiecewiseSheet } from 'lib/forge/piecewise';
+import { isPiecewiseSheet } from 'features/model/piecewise/logic/piecewise';
 import {
   isInputTemporalSheet,
   normalizeSheetName,
   stripOutputStaticAttributes,
   PYPSA_COMPONENT_BY_SHEET,
 } from 'lib/constants/pypsa_schema';
-import type { AppSettings, DateFormat } from 'lib/settings/types';
+import type { AppSettings, DateFormat } from 'features/core/settings/logic/types';
 import { CustomConstraint, GridRow, Primitive, ProjectImportProvenance, ProjectRunState, RunResults, WorkbookModel } from '../types';
 import { inferDateOrder, normalizeDateWithOrder } from 'lib/utils/helpers';
 import { parseCsvText } from './csvText';
-import { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'lib/results/pathway';
-import { ROLLING_CONFIG_SHEET } from 'lib/results/rolling';
-import { SCENARIO_SHEET } from 'lib/results/scenarios';
-import { CARBON_LIBRARY_SHEET } from 'lib/results/carbonLibrary';
+import { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'features/studies/results/logic/pathway';
+import { ROLLING_CONFIG_SHEET } from 'features/studies/results/logic/rolling';
+import { SCENARIO_SHEET } from 'features/run/scenarios/logic/scenarios';
+import { CARBON_LIBRARY_SHEET } from 'features/run/scenarios/logic/carbonLibrary';
 
 export const RESULT_META_SHEET = 'RAGNAROK_ResultMeta';
 export const PLUGIN_ANALYTICS_SHEET = 'RAGNAROK_PluginAnalytics';

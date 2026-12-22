@@ -20,8 +20,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.mcp import server, tools_components  # noqa: F401  (registers the tools)
+from backend.mcp import server  # noqa: F401  (registers the tools)
 from backend.mcp.client import Config, RagnarokClient, RagnarokSettingUp
+from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
 from backend.pypsa.network import pandapower_env, pypsa_io
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pandapower_example_simple.json"
@@ -349,7 +350,7 @@ def test_mcp_import_returns_setting_up_and_does_not_replace_model(env: Path, mon
     client.save_model = save_model  # type: ignore[method-assign]
     monkeypatch.setattr(server, "_client", client)
 
-    out = asyncio.run(tools_components.import_pypsa_native("net.json"))
+    out = asyncio.run(pypsa_io_tools.import_pypsa_native("net.json"))
     assert out["status"] == "setting_up"
     assert out["model_changed"] is False
     assert out["retry_after_seconds"] == 15

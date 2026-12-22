@@ -1,5 +1,5 @@
 
-import type { FuelCostsResult } from 'lib/api/fuelCosts';
+import type { FuelCostsResult } from 'features/modules/fuel_costs/api';
 // ── Sheet name types ──────────────────────────────────────────────────────────
 
 export type SheetName = string;
@@ -1741,7 +1741,7 @@ export interface ProjectLoadResponse {
   filename?: string;
   /** An OLD project (no ragnarok_schema_version) whose overnight `capital_cost` the server moved to `overnight_cost`
    *  before returning `model`; null when nothing needed converting. */
-  costBasisMigration?: import('lib/api/session').CostBasisMigration | null;
+  costBasisMigration?: import('features/core/session/api/session').CostBasisMigration | null;
 }
 
 export interface GeneratorEconomicsEntry {
@@ -2441,7 +2441,7 @@ export interface ChartSectionConfig {
   // The per-asset temporal window is the slider range itself: `endIndex` (full-
   // run index) is how much stripped per-component series gets hydrated. A
   // preset's "unbounded" endIndex resolves to a 1-week default for per-asset
-  // charts (DEFAULT_CHART_WINDOW_HOURS); see effectiveEndIndex in lib/api/runs.
+  // charts (DEFAULT_CHART_WINDOW_HOURS); see effectiveEndIndex in features/run/store/api.
 }
 
 // ── Tables pane ───────────────────────────────────────────────────────────────

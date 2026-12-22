@@ -63,7 +63,7 @@ def _set(client: TestClient, **values: Any) -> None:
 def test_every_limit_starts_blank_and_the_screen_has_the_same_ones(client: TestClient) -> None:
     assert list(limits.LIMITS) == KEYS
     assert all(limits.of_session(SID, k) is None and limits.of_session("ghost", k) is None for k in KEYS)
-    ts = Path(__file__).resolve().parents[2] / "frontend/Ragnarok_default/src/lib/settings/limits.ts"
+    ts = Path(__file__).resolve().parents[2] / "frontend/Ragnarok_default/src/features/core/settings/logic/limits.ts"
     if ts.is_file():
         screen = dict(re.findall(r"key: '(\w+)', label: '([^']+)'", ts.read_text(encoding="utf-8")))
         assert screen == {k: v[0] for k, v in limits.LIMITS.items()}

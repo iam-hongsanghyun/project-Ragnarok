@@ -14,6 +14,10 @@ import zipfile
 from typing import Any
 
 from backend.mcp import server
+from backend.mcp.tools.core import extensions as extensions_tools, settings as settings_tools
+from backend.mcp.tools.model import importers as importers_tools, project_file as project_file_tools
+from backend.mcp.tools.risk import siting as siting_tools
+from backend.mcp.tools.run import queue as queue_tools
 
 
 class FakeClient:
@@ -88,15 +92,15 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 
 def test_load_example_gates_then_loads(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    assert asyncio.run(server.load_example("demo"))["status"] == "preview"
+    assert asyncio.run(project_file_tools.load_example("demo"))["status"] == "preview"
     assert not fake.called("load_example")
-    assert asyncio.run(server.load_example("demo", confirm=True))["status"] == "loaded"
+    assert asyncio.run(project_file_tools.load_example("demo", confirm=True))["status"] == "loaded"
     assert fake.last("load_example") == ("load_example", "demo")
 
 
 def test_secret_preview_never_echoes_the_value(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    out = asyncio.run(server.set_import_secret("entsoe_token", "SEKRET"))
+    out = asyncio.run(settings_tools.set_import_secret("entsoe_token", "SEKRET"))
     assert out["status"] == "preview" and "SEKRET" not in repr(out)
     assert not fake.called("put_import_secret")
 
@@ -106,7 +110,7 @@ def test_install_plugin_zips_a_directory(monkeypatch, tmp_path) -> None:
     (tmp_path / "plug").mkdir()
     (tmp_path / "plug" / "manifest.json").write_text('{"id": "p1"}')
     (tmp_path / "plug" / "plugin.py").write_text("def analyze(r, c):\n    return {}\n")
-    asyncio.run(server.install_plugin(str(tmp_path / "plug")))
+    asyncio.run(extensions_tools.install_plugin(str(tmp_path / "plug")))
     _, data, filename = fake.last("install_plugin")
     assert filename == "plug.zip"
     assert sorted(zipfile.ZipFile(io.BytesIO(data)).namelist()) == ["manifest.json", "plugin.py"]
@@ -116,12 +120,12 @@ def test_install_plugin_rejects_other_files(monkeypatch, tmp_path) -> None:
     _install(monkeypatch, "auto")
     f = tmp_path / "x.txt"
     f.write_text("no")
-    assert "error" in asyncio.run(server.install_plugin(str(f)))
+    assert "error" in asyncio.run(extensions_tools.install_plugin(str(f)))
 
 
 def test_siting_scan_uses_model_buses_and_window(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    out = asyncio.run(server.siting_scan(bbox=[126, 37, 128, 38]))
+    out = asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38]))
     assert out["status"] == "scanned" and not fake.called("apply_fragment")
     req = fake.last("siting_scan")[1]
     assert req["buses"] == [{"name": "b1", "x": 127.0, "y": 37.5}]
@@ -130,23 +134,23 @@ def test_siting_scan_uses_model_buses_and_window(monkeypatch) -> None:
 
 def test_siting_scan_apply_gates_then_merges(monkeypatch) -> None:
     fake = _install(monkeypatch)
-    assert asyncio.run(server.siting_scan(bbox=[126, 37, 128, 38], apply=True))["status"] == "preview"
+    assert asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38], apply=True))["status"] == "preview"
     assert not fake.called("siting_scan")
-    out = asyncio.run(server.siting_scan(bbox=[126, 37, 128, 38], apply=True, confirm=True))
+    out = asyncio.run(siting_tools.siting_scan(bbox=[126, 37, 128, 38], apply=True, confirm=True))
     assert out["status"] == "applied" and fake.called("apply_fragment")
 
 
 def test_pypsa_earth_apply_replace_vs_merge(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(server.pypsa_earth_apply("job"))
+    asyncio.run(importers_tools.pypsa_earth_apply("job"))
     assert fake.called("save_model") and not fake.called("apply_fragment")
-    asyncio.run(server.pypsa_earth_apply("job", replace=False))
+    asyncio.run(importers_tools.pypsa_earth_apply("job", replace=False))
     assert fake.called("apply_fragment")
 
 
 def test_submit_solve_reports_its_own_run(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(server.submit_solve(timeout_s=10))
+    out = asyncio.run(queue_tools.submit_solve(timeout_s=10))
     assert out["runName"] == "mine"
     assert not fake.called("list_runs"), "must not guess the newest run"
 
@@ -154,6 +158,6 @@ def test_submit_solve_reports_its_own_run(monkeypatch) -> None:
 def test_submit_solve_unstored_result_is_not_misattributed(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
     fake.queue_job = {"id": "j1", "status": "done", "runName": None}
-    out = asyncio.run(server.submit_solve(timeout_s=10))
+    out = asyncio.run(queue_tools.submit_solve(timeout_s=10))
     assert "runName" not in out and "not stored" in out["note"]
     assert not fake.called("get_analytics")
