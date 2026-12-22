@@ -156,6 +156,7 @@ from .model.workbook import routes as _workbook_routes  # noqa: E402
 from .modules.annual_budgets import routes_run as _annual_budgets_run_routes  # noqa: E402
 from .studies.company import routes as _company_routes  # noqa: E402
 from .results import routes as _results_routes  # noqa: E402
+from .results.statistics import routes as _statistics_routes  # noqa: E402
 from .results.stored_run import routes as _stored_run_routes  # noqa: E402
 app.include_router(_forge_routes.snap_router)
 app.include_router(_model_check_routes.repair_router)
@@ -280,7 +281,7 @@ app.include_router(_reports_router.router)
 from .run.options import routes as _run_options_routes  # noqa: E402
 app.include_router(_run_options_routes.router)
 app.include_router(_model_check_routes.analysis_router)
-app.include_router(_results_routes.statistics_router)
+app.include_router(_statistics_routes.router)
 app.include_router(_transform_routes.network_router)
 
 # Scenario presets / carbon library / DSL sheet resolved server-side (WA6), so a
