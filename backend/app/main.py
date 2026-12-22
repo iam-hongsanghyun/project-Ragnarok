@@ -230,8 +230,10 @@ from .routers import policy_modules as _policy_modules_router  # noqa: E402
 app.include_router(_policy_modules_router.router)
 from .modules.fuel_costs import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
-from .routers import operations_modules as _operations_modules_router  # noqa: E402
-app.include_router(_operations_modules_router.router)
+from .model.temporal import routes as _temporal_routes  # noqa: E402
+app.include_router(_temporal_routes.router)
+from .modules.demand_response import routes as _demand_response_routes  # noqa: E402
+app.include_router(_demand_response_routes.router)
 from .modules.ev_fleet import routes as _ev_fleet_router  # noqa: E402  (EV fleets: smart charging and V2G rows)
 app.include_router(_ev_fleet_router.router)
 from .modules.control_panel import routes as _control_panel_router  # noqa: E402
