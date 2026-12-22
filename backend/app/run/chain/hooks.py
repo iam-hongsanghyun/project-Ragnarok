@@ -13,7 +13,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, water_cuts
 from backend.pypsa.rolling import operating_cost_range
 
 from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run
@@ -30,6 +30,8 @@ MODULE = "chain"
 
 def _guard(ctx: mh.RunContext) -> None:
     plans = paths.read_paths(ctx.model, settings=chain_settings.of_run(ctx.options))  # a malformed row is a 400 before anything is built
+    if any(p.method == paths.CUTS for p in plans):
+        water_cuts.check(water_cuts.read(ctx.model), [p for p in plans if p.kind == paths.STORAGE])
     if (plans or paths.periods_in(ctx.model)) and getattr(ctx.rolling, "enabled", False) and getattr(ctx.pathway, "enabled", False):
         raise HTTPException(
             status_code=400,
@@ -69,14 +71,22 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(_how(p) for p in plans) + ".")
     for plan, _, _ in storages:
         ctx.state.setdefault(paths.STATE_PLANS, {})[plan.kind, plan.name] = plan
+    follow = {plan.name: (component, cap) for plan, component, cap in storages if plan.method == paths.CUTS}
+    cuts = water_cuts.read(ctx.model) if follow else None
+    if cuts is not None:
+        ctx.state[paths.STATE_CUTS] = cuts
+        ctx.notes.append(f"{water_cuts.SHEET}: each window counts the future cost of the water it leaves in {', '.join(follow)}, from {len(cuts.borders)} point(s) in time.")
     mt_update.watch(ctx, settings)
     if not storages:
         return None
     n.meta[paths.META_STORAGE] = [p.name for p, _, _ in storages]
 
     def contribute(net: Any, snapshots: Any) -> None:
+        if cuts is not None:
+            water_cuts.apply(net, cuts, {plan.name: plan for plan, _, _ in storages}, snapshots, follow)
         for plan, component, cap in storages:
-            paths.apply_storage_path(net, plan, snapshots, component, cap)
+            if plan.method != paths.CUTS:
+                paths.apply_storage_path(net, plan, snapshots, component, cap)
 
     return contribute
 

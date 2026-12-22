@@ -41,8 +41,8 @@ from backend.app.run.progress import parallel_parts, estimate as run_estimate, s
 from backend.app.core.hook_registry import module_hooks as mh
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages as samples
-from backend.pypsa.chain import periods
-from backend.pypsa.chain.paths import SHEET, Settings
+from backend.pypsa.chain import periods, water_cuts
+from backend.pypsa.chain.paths import SHEET, STORAGE, Settings
 from backend.pypsa.rolling import make_noncyclic
 
 from . import (
@@ -98,8 +98,13 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         ranking.check(chain_settings.to_settings(settings))
         if settings["adequacyLoop"] == "on" or (settings["outages"] == "samples" and settings["outagePick"] != ranking.FIRST):
             pasa_network.check(model, chain_settings.to_settings(settings))
-    if settings["inflowScenarios"] == "on":
+    if settings["inflowScenarios"] != "off":
         inflow_scenarios.check(model, options)
+    if settings["inflowScenarios"] == "sddp":
+        stages.check_sddp(model)
+        if not any(link["quantity"] == STORAGE for link in chain_definition.plan_links(definition)):
+            raise HTTPException(status_code=400, detail="Chain: SDDP (inflowScenarios = sddp) values stored water, but no storage levels pass from MT to ST. Add that link, "
+                                                        "or switch inflowScenarios off.")
     _, cyclic = make_noncyclic(model)
     if cyclic:  # ST would stop on it, after MT has been solved
         names = ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic)
@@ -114,10 +119,10 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
 
 def st_only(
     model: dict[str, Any], options: dict[str, Any], mt_run: str | None, rows: list[dict[str, Any]], definition: dict[str, Any] | None,
-    settings: dict[str, Any],
+    settings: dict[str, Any], cuts: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(model, options)`` that solve the ST stage of a stored chain again. ``model`` / ``options``: those of its stored ST run;
-    ``rows``: the plans of its MT run; ``definition`` / ``settings``: what changes."""
+    ``rows`` and ``cuts``: the plans of its MT run; ``definition`` / ``settings``: what changes."""
     old = options[OPTION_KEY]
     stated = chain_settings.clean(settings)
     before = chain_settings.with_starting_values(options.get(chain_settings.OPTION_KEY) or {})
@@ -129,7 +134,7 @@ def st_only(
             stated["loleSamples"] = own["loleSamples"]
     after = {**before, **stated}
     ranks = {"loleSamples"} if after["outagePick"] != ranking.FIRST else set()  # PASA ranks for ST again; nothing before ST depends on it
-    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "network", "mt", "water", "loop", "periods") and k not in ranks]
+    wrong = [k for k in stated if chain_settings.BY_KEY[k].group in ("lt", "pasa", "network", "mt", "water", "sddp", "loop", "periods") and k not in ranks]
     if wrong:
         raise HTTPException(status_code=400, detail=f"{', '.join(wrong)} belong to LT, PASA or MT, which are not solved again. Run the chain instead.")
     changed = [k for k in ("defaultOutageRate", "defaultRepairHours") if after["outages"] != "off" and after[k] != before[k]]
@@ -142,10 +147,12 @@ def st_only(
     followed = {(r["kind"], r["name"]) for r in rows if r["kind"] in passed}
     sheet = [r for r in model.get(SHEET) or [] if plans.key(r) not in followed] + (old.get("replaced") or [])
     rolling = old.get("rolling", options.get("rollingConfig"))
+    if "replacedCuts" in old:
+        model = {**model, water_cuts.SHEET: old["replacedCuts"]}
     return {**model, SHEET: sheet}, {
         **options, chain_settings.OPTION_KEY: {**(options.get(chain_settings.OPTION_KEY) or {}), **stated},
         "rollingConfig": chain_definition.rolling_config(definition, rolling),
-        OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows,
+        OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows, "planCuts": cuts,
                      "capacities": old.get("capacities"), "maintenance": old.get("maintenance"), "adequacy": old.get("adequacy"),
                      **{k: old[k] for k in ("period", "periods", "plansLeftOut", "received") if k in old}},
     }
@@ -202,7 +209,7 @@ def solve(
         are stored here.
     """
     chain = dict(options[OPTION_KEY])
-    plan = chain.pop("plan", None)
+    plan, cuts = chain.pop("plan", None), chain.pop("planCuts", None)
     options = {k: v for k, v in options.items() if k != samples.OPTION_KEY}
     settings = chain_settings.of_run(options)
 
@@ -265,8 +272,8 @@ def solve(
     if plan is None:
         mt_run, made = _mt(model, options, chain, coarse, keep)
     else:
-        mt_run, made = chain.get("mtRun"), {"rows": plan}
-    return _st(run, model, scenario, options, chain, settings, mt_run, made["rows"])
+        mt_run, made = chain.get("mtRun"), {"rows": plan, "cuts": cuts}
+    return _st(run, model, scenario, options, chain, settings, mt_run, made)
 
 
 def _mt(
@@ -408,20 +415,22 @@ def _to_target(
 
 def _st(
     run: Callable[..., dict[str, Any]], model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], chain: dict[str, Any],
-    settings: Settings, mt_run: str | None, made: list[dict[str, Any]],
+    settings: Settings, mt_run: str | None, made: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
     """Solve ST on the plans ``made`` by MT: ``(model, options, result, start time)``."""
 
     def follow() -> tuple[dict[str, Any], list[tuple[str, str]]]:
         """The ST run with the plans in its copy of the model, and which plans they are."""
         links = {link["quantity"]: link for link in chain_definition.plan_links(chain["definition"])}
-        rows = [r for r in made if r["kind"] in links]
+        rows = [r for r in made["rows"] if r["kind"] in links]
         sheet, written = plans.apply_rows(model, settings, rows)
         replaced = [r for r in model.get(SHEET) or [] if isinstance(r, dict) and plans.key(r) in written]
         for kind, name in written:
             link = links[kind]
             if "method" in link or "band" in link:
                 sheet = plans.edit({SHEET: sheet}, settings, kind=kind, name=name, method=link.get("method"), band=link.get("band"))
+        cuts = plans.apply_cuts(model, sheet, made.get("cuts"), rows, written)
+        swapped = {"replacedCuts": model.get(water_cuts.SHEET) or []} if made.get("cuts") else {}
         about = chain_definition.about(chain["definition"], options["rollingConfig"], settings.band, settings.method)
         if settings.outages != "off":
             about += "; outages: average loss" if settings.outages == "average" else f"; outages: {settings.outage_samples:g} sample(s), seed {settings.outage_seed:g}"
@@ -429,13 +438,15 @@ def _st(
                 about += f", chosen by PASA's ranking ({settings.outage_pick})"
         if settings.inflow_scenarios == "on":
             about += f"; mean of {len(inflow_scenarios.read(model))} inflow scenario(s)"
+        if settings.inflow_scenarios == "sddp":
+            about += f"; SDDP over {len(inflow_scenarios.read(model))} inflow scenario(s), stages of {settings.sddp_stage_hours:g} h"
         if settings.mt_update != "off":
             when = [f"every {settings.mt_update_windows:g} window(s)"] if settings.mt_update != "deviation" else []
             if settings.mt_update != "every":
                 when.append(f"beyond {settings.mt_update_pct:g} % of a plan or {settings.mt_update_out_pct:g} % of peak load out")
             about += "; plans made again " + " and ".join(when)
-        kept = {**chain, "mtRun": mt_run, "about": about, "replaced": replaced}
-        data = chain_settings.freeze({"model": {**model, SHEET: sheet}, "options": {**options, OPTION_KEY: kept}})
+        kept = {**chain, "mtRun": mt_run, "about": about, "replaced": replaced, **swapped}
+        data = chain_settings.freeze({"model": {**model, SHEET: sheet, **({water_cuts.SHEET: cuts} if cuts or model.get(water_cuts.SHEET) else {})}, "options": {**options, OPTION_KEY: kept}})
         return data, written
 
     name = f"ST{_of(chain)}"

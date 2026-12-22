@@ -11,6 +11,9 @@ the run's own copy of the model; the project's workbook is not touched:
 With the setting ``inflowScenarios``, an MT run also solves the inflow scenarios of the project, one after the other, and its plan is their mean
 (:mod:`backend.pypsa.chain.water_values`). ``chainStage.inflow`` lists them; the inflows are in the run's model (:mod:`.inflow_scenarios`).
 
+With ``sddp``, the same solves give the problem of every scenario, and SDDP finds from them what water is worth when the next inflow is not known
+(:mod:`backend.pypsa.chain.sddp_model`). ``chainStage.sddp`` has where the stages end and the numbers of the method.
+
 With ``state`` in ``chainStage`` the run covers the rest of a rolling run, from the state it has reached (:mod:`.mt_update`).
 
 LT leaves every capacity free that the model leaves free (:mod:`.adequacy_loop` may ask for firm capacity, ``firm``), and ignores maintenance that has no dates yet; :mod:`.capacities` keeps what it
@@ -36,17 +39,26 @@ from backend.app.modules.constraints import (
 from backend.app.core.session.timeseries import MODULE_SERIES_SHEETS
 from backend.app.run.progress import solve_progress
 from backend.pypsa import network_ops
-from backend.pypsa.chain import handoff, periods, water_values
-from backend.pypsa.chain.paths import SHEET, STATE_PLAN_MAKERS, storage_unit
+from backend.pypsa.chain import handoff, periods, sddp, sddp_model, water_cuts, water_values
+from backend.pypsa.chain.paths import SHEET, STATE_PLAN_MAKERS, STORAGE, Settings, storage_unit
 from backend.pypsa.network import time_units
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.pypsa_schema import component_sheets, input_static_attributes
-from backend.pypsa.rolling import WINDOW_SNAPSHOTS, _energy_stores
+from backend.pypsa.rolling import (
+    WINDOW_SNAPSHOTS,
+    _energy_stores,
+    fixed_windows,
+    make_noncyclic,
+    month_windows,
+    parse_rolling_config,
+    resolve_rolling,
+)
 from backend.pypsa.utils.shedding import shedding_names
 
 from . import capacities, figures, inflow_scenarios, maintenance, pathway
 from . import settings as chain_settings
 from .capacities import is_on
+from .outages import run_times
 
 OPTION_KEY = "chainStage"
 PAYLOAD_KEY = "chainPlan"
@@ -117,6 +129,72 @@ def _window_hours(options: dict[str, Any], step: float) -> float:
     if raw.get("horizonHours") not in (None, ""):
         return float(raw["horizonHours"])
     return float(raw.get("horizonSnapshots") or WINDOW_SNAPSHOTS) * step
+
+
+def check_sddp(model: dict[str, Any]) -> None:
+    """A 400 when the water of this model has no future cost SDDP can find."""
+    _, cyclic = make_noncyclic(model)
+    if cyclic:
+        raise _bad("SDDP (inflowScenarios = sddp) needs storage that does not have to end where it starts, because each stage only knows the level it starts from. Cyclic: "
+                   + ", ".join(f"{c['sheet']} {c['name']}" for c in cyclic) + ". Use Make non-cyclic for rolling (Forge -> Operations).")
+    squared = [
+        f"{sheet} {r.get('name')}" for sheet in component_sheets() for r in model.get(sheet) or []
+        if isinstance(r, dict) and r.get("marginal_cost_quadratic") not in (None, "") and abs(float(r["marginal_cost_quadratic"])) > 0
+    ]
+    if squared:
+        raise _bad(f"SDDP (inflowScenarios = sddp) needs linear costs, but marginal_cost_quadratic is set for {', '.join(squared[:4])}"
+                   + (f" (+{len(squared) - 4} more)" if len(squared) > 4 else "") + ". Set it to 0, or use inflowScenarios = on.")
+
+
+def _borders(
+    s: Settings, options: dict[str, Any], run: pd.DatetimeIndex, step: float, blocks: pd.DatetimeIndex, end: pd.Timestamp, *, again: bool,
+) -> list[tuple[pd.Timestamp, bool]]:
+    """Where one stage ends and the next begins: ``(instant, whether it lies inside a stage)``, each the start of a block of MT.
+
+    A stage ends every ``sddpStageHours`` from the start of the run and, with ``sddpWindowEnds``, where a window of ST ends. ``again``: MT is made again during ST; the rest
+    of the run may then be shorter than a stage, and the end of the coming window is used in any case.
+    """
+    length = pd.Timedelta(hours=s.sddp_stage_hours)
+    ends = [run[0] + k * length for k in range(1, math.ceil((end - run[0]) / length))]
+
+    def snapped(times: list[pd.Timestamp]) -> set[pd.Timestamp]:
+        at = blocks.searchsorted(pd.DatetimeIndex(times), side="left") if times else []
+        return {blocks[i] for i in at if 0 < i < len(blocks)}
+
+    whole, windows = snapped(ends), set()
+    if s.sddp_window_ends == "on" or (again and not whole):
+        rolling = resolve_rolling(parse_rolling_config(options.get("rollingConfig")), step)
+        found = month_windows(run, rolling.lookahead_snapshots) if rolling.window_mode == "month" else fixed_windows(len(run), rolling.horizon_snapshots, rolling.overlap_snapshots)
+        windows = snapped([run[e] for *_, e in found if e < len(run)])
+    if not whole and not windows:
+        raise _bad(f"the run is not longer than one stage of SDDP ({s.sddp_stage_hours:g} h), so there is no later stage to value water for. Shorten sddpStageHours or run a longer window.")
+    return [(t, t not in whole) for t in sorted(whole | windows)]
+
+
+def sddp_size(model: dict[str, Any], options: dict[str, Any], s: Settings) -> dict[str, int] | None:
+    """How many stages and inflow outcomes SDDP would solve; ``None`` without it. In a pathway: those of the first period."""
+    if s.inflow_scenarios != "sddp":
+        return None
+    found = periods.of(options)
+    if found:
+        model, options = periods.with_period_column(model, options)
+        model, options = {**model, "snapshots": periods.snapshots_of(model, found[0].period)}, {**options, "snapshotStart": 0, "snapshotEnd": None, "snapshotCount": None}
+    run = run_times(model, options)
+    if len(run) < 2:
+        return None
+    step = float(pd.Series(run[1:] - run[:-1]).median() / pd.Timedelta(hours=1))
+    blocks = run if s.step_hours <= step + _EPS else pd.DatetimeIndex(pd.Series(0, index=run).resample(f"{round(s.step_hours * 60)}min").first().index)
+    borders = _borders(s, options, run, step, blocks, run[-1] + (run[-1] - run[-2]), again=False)
+    return {"stages": len(borders) + 1, "outcomes": len(inflow_scenarios.read(model))}
+
+
+def _sddp_option(s: Settings, borders: list[tuple[pd.Timestamp, bool]]) -> dict[str, Any]:
+    return {
+        "borders": [t.isoformat() for t, _ in borders], "inside": [inside for _, inside in borders], "stageHours": s.sddp_stage_hours, "windowEnds": s.sddp_window_ends == "on",
+        "persistence": s.sddp_persistence,
+        "options": {"samples": int(s.sddp_samples), "iterations": int(s.sddp_iterations), "stable": int(s.sddp_stable), "tolerance": s.sddp_tolerance_pct / 100,
+                    "simulations": int(s.sddp_simulations), "confidence": s.sddp_confidence_pct / 100, "seed": int(s.sddp_seed), "penalty": s.sddp_penalty},
+    }
 
 
 def loosen(model: dict[str, Any], k: float) -> dict[str, Any]:
@@ -228,7 +306,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     if raw.get("stepHours"):  # already prepared: a stored run submitted again
         return data
     whole = data.get("model") or {}
-    model = {k: v for k, v in whole.items() if k not in (SHEET, inflow_scenarios.SHEET, inflow_scenarios.SERIES)}
+    model = {k: v for k, v in whole.items() if k not in (SHEET, water_cuts.SHEET, inflow_scenarios.SHEET, inflow_scenarios.SERIES)}
     labels = [str(r.get("snapshot")) for r in model.get("snapshots") or []]
     try:
         times = pd.DatetimeIndex(parse_snapshot_labels(labels))
@@ -262,6 +340,9 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     step = pathway.step_hours(model, options) if years else float(pd.Series(run[1:] - run[:-1]).median() / pd.Timedelta(hours=1))
     end = run[-1] + (run[-1] - run[-2])
     window = _window_hours(options, step)
+    fine_step, future = step, not lt and s.inflow_scenarios == "sddp"
+    if future:
+        check_sddp(model)
 
     if commitment == "off":
         rules = [
@@ -279,10 +360,11 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         model = _own_columns(_block_means(model, run, fine), fine)
         step = step_hours
     inflow = None
-    if not lt and s.inflow_scenarios == "on":
+    if not lt and s.inflow_scenarios != "off":
         seen_to = (raw.get("state") or {}).get("seenTo")
         inflow, frames = inflow_scenarios.resolve(whole, run, _instants(model["snapshots"]), None if seen_to is None else pd.Timestamp(seen_to))
         model = {**model, inflow_scenarios.SERIES: inflow_scenarios.to_rows(frames, [str(r["snapshot"]) for r in model["snapshots"]])}
+    borders = _borders(s, options, run, fine_step, _instants(model["snapshots"]), end, again=bool(raw.get("state"))) if future else []
     skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
     for key in (*skipped, "rollingConfig", "dayAheadConfig", "twoStage"):
         options[key] = {**(options.get(key) or {}), "enabled": False}
@@ -292,7 +374,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         OPTION_KEY: {
             "kind": raw["kind"], "stepHours": step, "commitment": commitment, "minStorageHours": s.min_storage_hours, "windowHours": window,
             "runStart": run[0].isoformat(), "runEnd": end.isoformat(), "skipped": skipped,
-            "cascades": s.cascade_plans == "on", **({"inflow": inflow} if inflow else {}),
+            "cascades": s.cascade_plans == "on" or future, **({"inflow": inflow} if inflow else {}), **({"sddp": _sddp_option(s, borders)} if future else {}),
             **({"firm": raw["firm"]} if lt and raw.get("firm") else {}), **({"state": raw["state"]} if raw.get("state") else {}),
         },
     })
@@ -317,10 +399,13 @@ def make_plan(ctx: mh.RunContext) -> dict[str, Any]:
         return {}
     rows, left_out, spare = _plan_rows(ctx, stage)
     if stage.get("scenario"):  # one of the scenarios, solved from inside the MT run
-        return {PAYLOAD_KEY: {"rows": rows, "spare": spare, "leftOut": left_out}}
+        return {PAYLOAD_KEY: {"rows": rows, "spare": spare, "leftOut": left_out, **({"lp": _lp(ctx.network)} if stage.get("sddp") else {})}}
     more: dict[str, Any] = {}
     if stage.get("inflow"):
-        rows, left_out, more["water"] = _over_scenarios(ctx, stage, water_values.Solved(0.0, rows, spare), left_out)
+        own = _lp(n) if stage.get("sddp") else None  # before the scenarios are solved: a problem that is not linear stops here
+        rows, left_out, more["water"], lps = _over_scenarios(ctx, stage, water_values.Solved(0.0, rows, spare), left_out)
+        if own is not None:
+            rows, more["cuts"], more["sddp"] = _future_cost(ctx, stage, rows, more["water"], {inflow_scenarios.MODEL: own, **lps})
     plans = len({(r["kind"], r["name"]) for r in rows})
     ctx.notes.append(
         f"MT plan: {plans} plan(s) made from this run ({stage['stepHours']:g} h steps, unit commitment {stage['commitment']}). "
@@ -331,8 +416,8 @@ def make_plan(ctx: mh.RunContext) -> dict[str, Any]:
 
 def _over_scenarios(
     ctx: mh.RunContext, stage: dict[str, Any], own: water_values.Solved, left_out: list[str],
-) -> tuple[list[dict[str, Any]], list[str], dict[str, Any]]:
-    """Solve MT for each inflow scenario: ``(mean plans, what gets none, the water values)``. ``own``: this run, with the inflow of the model.
+) -> tuple[list[dict[str, Any]], list[str], dict[str, Any], dict[str, sddp_model.Read]]:
+    """Solve MT for each inflow scenario: ``(mean plans, what gets none, the water values, the LP of each scenario for SDDP)``. ``own``: this run, with the inflow of the model.
 
     A scenario with the inflow of the model or of another one is not solved again. One without a solution ends the run: a mean without the driest
     year would be too low.
@@ -341,6 +426,7 @@ def _over_scenarios(
     if run is None:
         raise HTTPException(status_code=400, detail="Inflow scenarios: this run cannot solve another one.")
     solved, figures_of = {inflow_scenarios.MODEL: own}, {}
+    lps: dict[str, sddp_model.Read] = {}
     todo = [s["name"] for s in listed if s["sameAs"] is None]
     without = {t.split(": ", 1)[0]: t for t in left_out}  # the reason of the first scenario that has one
     for i, name in enumerate(todo, start=1):
@@ -352,6 +438,8 @@ def _over_scenarios(
             raise HTTPException(status_code=getattr(exc, "status_code", 500), detail=f"MT, inflow scenario '{name}': {getattr(exc, 'detail', None) or exc}") from exc
         made = result[PAYLOAD_KEY]
         solved[name] = water_values.Solved(0.0, made["rows"], made["spare"])
+        if "lp" in made:
+            lps[name] = made["lp"]
         figures_of[name] = figures.of_result(result)
         without = {t.split(": ", 1)[0]: t for t in made["leftOut"]} | without
     for s in listed:
@@ -369,10 +457,53 @@ def _over_scenarios(
         storage["reason"] = without[storage["name"]].split(": ", 1)[1] if storage["name"] in without else None
     scenarios = [{**s, **figures_of.get(s["name"] if s["sameAs"] is None else s["sameAs"], {})} for s in listed]
     ctx.notes.append(
-        f"MT was solved for {len(todo)} inflow scenario(s) besides the inflow of the model. The plans are the mean over: "
+        f"MT was solved for {len(todo)} inflow scenario(s) besides the inflow of the model. The {'plans of limits' if stage.get('sddp') else 'plans'} are the mean over: "
         + ", ".join(f"{s['name']} ({s['probability']:.4g})" for s in listed) + ". The other results of this run are those with the inflow of the model."
     )
-    return rows, list(without.values()), {"scenarios": scenarios, "storages": table}
+    return rows, list(without.values()), {"scenarios": scenarios, "storages": table}, lps
+
+
+def _lp(n: Any) -> sddp_model.Read:
+    try:
+        return sddp_model.read(n)
+    except sddp.SddpError as exc:
+        raise HTTPException(status_code=400, detail=f"MT, SDDP: {exc}") from exc
+
+
+def _future_cost(
+    ctx: mh.RunContext, stage: dict[str, Any], rows: list[dict[str, Any]], water: dict[str, Any], lps: dict[str, sddp_model.Read],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
+    """SDDP over the scenarios MT has solved: ``(plans, rows of the cuts, report)``. Storages get their plan from it; the plans of limits stay."""
+    given = stage["sddp"]
+    chance: dict[str, float] = {}
+    for s in stage["inflow"]:  # scenarios with the same inflow are one outcome
+        name = s["name"] if s["sameAs"] is None else s["sameAs"]
+        chance[name] = chance.get(name, 0.0) + s["probability"]
+    called = {s["sameAs"] if s["sameAs"] is not None else s["name"]: s["name"] for s in reversed(stage["inflow"])}
+    follow = list(dict.fromkeys(r["name"] for r in rows if r["kind"] == STORAGE))
+    without = {s["name"]: s["reason"] for s in water["storages"] if s["name"] not in follow}
+    solve_progress.detail("SDDP")
+    try:
+        found = sddp_model.solve(
+            ctx.network, [(called[k], p, lps[k]) for k, p in chance.items()], follow, without, [pd.Timestamp(t) for t in given["borders"]], given["inside"],
+            stay=given["persistence"], options=sddp.Options(**given["options"]), start=pd.Timestamp(stage["runStart"]), end=pd.Timestamp(stage["runEnd"]),
+            progress=lambda i, bound: solve_progress.detail(f"SDDP iteration {i}, lower bound {bound:,.6g}"),
+        )
+    except sddp.SddpError as exc:
+        raise HTTPException(status_code=400, detail=f"MT, SDDP: {exc}") from exc
+    finally:
+        solve_progress.detail("")
+    report = {k: v for k, v in given.items() if k not in ("borders", "inside")} | found.report
+    ctx.notes.append(
+        f"SDDP: {report['stages']} stages, {len(chance)} inflow outcome(s), {report['iterations']} iteration(s) in {report['seconds']:g} s, "
+        f"{'converged' if report['status'] == 'converged' else 'stopped at the most iterations before it converged'}. Expected cost at least {report['bound']:,.6g}; "
+        f"simulated {report['mean']:,.6g}" + ("" if report["exact"] else f" ± {report['halfWidth']:,.6g} ({100 * report['confidence']:g} %)")
+        + f". ST gets {report['cuts']} cuts for {', '.join(follow) or 'no storage'}."
+    )
+    if report["missed"] > figures.NOISE * max(1.0, abs(report["mean"])):
+        ctx.notes.append("SDDP: some simulated paths could not start a stage from the level they had and paid the penalty for it. Raise sddpPenalty or the iterations, "
+                         "or switch load shedding on.")
+    return [r for r in rows if r["kind"] != STORAGE] + found.rows, found.cuts, report
 
 
 def _plan_rows(ctx: mh.RunContext, stage: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str], list[dict[str, Any]]]:

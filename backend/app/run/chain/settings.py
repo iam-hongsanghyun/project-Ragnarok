@@ -31,7 +31,7 @@ class Spec:
     choices: tuple[str, ...] = ()
     low: float = 0.0
     high: float = math.inf  # exclusive
-    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "network": regions of PASA; "loop": LT builds until PASA measures the target; "periods": what an investment period hands to the next; "water": the value of water MT gives to ST
+    group: str = "follow"  # "follow": how a rolling run follows a plan; "mt": how an MT run makes one; "report": when to warn; "pasa": placing maintenance; "lt": choosing capacities; "outages": units that fail; "network": regions of PASA; "loop": LT builds until PASA measures the target; "periods": what an investment period hands to the next; "water": the value of water MT gives to ST; "sddp": how SDDP finds it
     whole: bool = False  # only whole numbers
     text: bool = False  # any text
 
@@ -84,13 +84,44 @@ SPECS: tuple[Spec, ...] = (
          "off: MT is solved once, with the inflow of the model. on: MT is solved for each inflow scenario of the project (sheet RAGNAROK_InflowScenarios), and ST "
          "gets the mean of their plans by probability: the value of stored water, the levels, and the use and price of limits. To let the mean value of water alone "
          "guide storage, set the method of storage plans to price; target and hard also hold ST near the mean level. Each scenario knows its own future, "
-         "so the value of keeping water back is usually too low.",
-         "One more MT solve for each scenario that differs from the inflow of the model, and again at each update with mtUpdate.",
-         choices=("off", "on"), group="water"),
+         "so the value of keeping water back is usually too low. sddp: the scenarios are what can happen in each stage of the run, and nobody knows the next "
+         "stage. MT finds the future cost of water as a function of all levels, and ST adds that function at the end of each window. Reservoirs of a cascade are "
+         "then always counted. A plan or a link that states a method of its own follows the mean level and value instead.",
+         "One more MT solve for each scenario that differs from the inflow of the model, and again at each update with mtUpdate. sddp solves the stages many "
+         "times after that; the run says how long it took.",
+         choices=("off", "on", "sddp"), group="water"),
     Spec("cascadePlans", "cascade_plans", "", "Plans for the reservoirs of a hydro cascade",
          "off: MT makes no plan for a reservoir that counts water; its end volume on the hydro cascade is what holds it. on: it gets a level in 1000 m3 and a value "
          "per 1000 m3, which holds what the water earns at every dam below.",
          choices=("off", "on"), group="water"),
+    Spec("sddpStageHours", "sddp_stage_hours", "h", "Length of a stage",
+         "The inflow of a stage is known when the stage begins, that of later stages is not. Shorter = less is known ahead and more stages to solve. 168: a week.",
+         low=1.0, group="sddp"),
+    Spec("sddpWindowEnds", "sddp_window_ends", "", "Also cut where an ST window ends",
+         "on: the future cost is also worked out at the end of each ST window, look-ahead included. The inflow stays the same on both sides of such a point. off: ST takes the "
+         "stages before and after the end of its window, weighted by distance.",
+         "On is exact where the window ends, and has more points to solve.", choices=("on", "off"), group="sddp"),
+    Spec("sddpPersistence", "sddp_persistence", "chance", "Chance that a dry or wet stage goes on",
+         "0: each stage draws its inflow anew by the probabilities of the scenarios. Above 0: with this chance the next stage has the same scenario, otherwise it is drawn anew. "
+         "Closer to 1 = a dry year stays dry.", high=1.0, group="sddp"),
+    Spec("sddpSamples", "sddp_samples", "paths", "Sampled paths per iteration",
+         "Each path is one series of inflows. More paths add more cuts per iteration, and each iteration takes longer.", low=1.0, group="sddp", whole=True),
+    Spec("sddpIterations", "sddp_iterations", "iterations", "Most iterations",
+         "SDDP stops here even when it has not converged; the result then says so.", low=1.0, group="sddp", whole=True),
+    Spec("sddpTolerancePct", "sddp_tolerance_pct", "%", "Tolerance",
+         "SDDP ends when the lower bound has risen by less than this and the simulated cost agrees with it within this and its confidence interval.",
+         group="sddp"),
+    Spec("sddpStableIterations", "sddp_stable", "iterations", "Iterations without progress before it checks",
+         "The lower bound has to stay within the tolerance for this many iterations before the cost is simulated.", low=1.0, group="sddp", whole=True),
+    Spec("sddpSimulations", "sddp_simulations", "paths", "Simulated paths",
+         "Paths for the simulated cost, the mean levels and values, and the range of levels. When there are not more possible paths than this, all are "
+         "solved and nothing is drawn.", low=2.0, group="sddp", whole=True),
+    Spec("sddpConfidencePct", "sddp_confidence_pct", "%", "Confidence of the interval",
+         "Of the interval of the simulated cost.", low=1.0, high=100.0, group="sddp"),
+    Spec("sddpSeed", "sddp_seed", "", "Random seed of SDDP", "The same seed gives the same paths and the same result.", group="sddp", whole=True),
+    Spec("sddpPenalty", "sddp_penalty", "x the highest cost", "Price of a level that cannot be kept",
+         "A stage that has no solution from the level it gets may leave that level at this price, and the stages before learn to avoid it. Too low: levels are left "
+         "in earnest, and the result says so.", low=1.0, group="sddp"),
     Spec("ltStepHours", "lt_step_hours", "h", "Time step of the LT run",
          "Capacities are chosen on blocks of this length, each with the mean of its hours. Peaks shorter than a block are not seen, so a "
          "longer step builds less.", low=0.25, group="lt"),

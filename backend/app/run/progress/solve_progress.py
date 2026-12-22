@@ -87,6 +87,14 @@ class ProgressReporter:
         self._state = before
         self._write()
 
+    def detail(self, text: str) -> None:
+        """Show ``text`` behind the current part until the next call; empty = the part alone."""
+        base = self._state.get("of", self._state.get("part"))
+        self._state = {**self._state, "of": base, "part": ", ".join(t for t in (base, text) if t) or None}
+        if not text:
+            del self._state["of"]
+        self._write()
+
     def set_solve_count(self, count: int) -> None:
         """The number of problems this run solves one after another (rolling-horizon windows)."""
         self._state["solveCount"] = int(count)
@@ -136,6 +144,12 @@ def part(name: str) -> None:
     """Start part ``name`` of a run that solves several problems of its own (MT, then ST): its progress counts from zero."""
     if _active is not None:
         _active.part(name)
+
+
+def detail(text: str) -> None:
+    """Say how far a long step that is not one solve has come; empty = it is over. A no-op when nothing is reporting."""
+    if _active is not None:
+        _active.detail(text)
 
 
 def stage(name: str) -> None:

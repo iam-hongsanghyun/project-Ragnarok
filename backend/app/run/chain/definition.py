@@ -53,11 +53,12 @@ WINDOW_SPECS = (
 #: setting of the ST stage -> field of ``rollingConfig``
 ROLLING_FIELDS = {s.key: s.field for s in WINDOW_SPECS}
 #: Groups of chain settings that a stage may state for itself.
-GROUPS = {"invest": ("lt",), "adequacy": ("pasa", "network", "loop"), "dispatch": ("mt", "water"), "rolling": ("outages",)}
+GROUPS = {"invest": ("lt",), "adequacy": ("pasa", "network", "loop"), "dispatch": ("mt", "water", "sddp"), "rolling": ("outages",)}
 #: What the screen asks only when another setting of the same stage has this value.
 ONLY_WITH = {
     "windowHours": ("window", "hours"), "overlapHours": ("window", "hours"), "lookaheadDays": ("window", "month"),
     **dict.fromkeys(("outageSamples", "outagePick", "outageSeed"), ("outages", "samples")),
+    **{s.key: ("inflowScenarios", "sddp") for s in SPECS if s.group == "sddp"},
     "pasaRegionColumn": ("pasaNetwork", "column"), "pasaRegions": ("pasaNetwork", "auto"),
     **dict.fromkeys(("loleTarget", "maxRounds", "toleranceMw", "tolerancePct", "creditSteps"), ("adequacyLoop", "on")),
 }
