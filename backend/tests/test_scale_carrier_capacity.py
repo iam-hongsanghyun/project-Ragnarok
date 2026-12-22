@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.routers.transforms import scale_carrier_capacity
+from backend.app.model.forge.carrier_capacity import scale_carrier_capacity
 
 
 def _model() -> dict[str, list[dict[str, Any]]]:

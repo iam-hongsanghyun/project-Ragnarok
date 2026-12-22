@@ -143,7 +143,7 @@ def test_sse_endpoint_routing_and_headers(monkeypatch) -> None:
         seen["args"] = (session_id, last_id)
         yield events_bus.sse_frame(7, "session.version", {"version": 7})
 
-    from backend.app.routers import events as events_router
+    from backend.app.core.events import routes as events_router
 
     monkeypatch.setattr(events_router.events_bus, "sse_stream", fake_stream)
     client = TestClient(app)

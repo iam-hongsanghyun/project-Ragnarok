@@ -284,7 +284,7 @@ def test_kpg193_grouped_into_one_source():
 def test_dataset_dependency_order():
     """Selecting a profile auto-includes its anchor, dependency-first, so a
     fetch is never a dangling time-series."""
-    from backend.app.routers.importers import _resolve_dataset_order
+    from backend.app.model.importers.routes import _resolve_dataset_order
 
     assert _resolve_dataset_order(["kpg193_demand_profile"]) == [
         "kpg193_network", "kpg193_demand_profile",
@@ -460,7 +460,7 @@ def test_kpg193_matpower_block_parser():
 
 
 def test_server_secrets_from_env(monkeypatch) -> None:
-    from backend.app.routers import importers as imp
+    from backend.app.model.importers import routes as imp
 
     monkeypatch.setenv("RAGNAROK_SECRET_EIA_KEY", "server-eia")
     monkeypatch.setenv("RAGNAROK_SECRET_ENTSOE_KEY", "  server-entsoe  ")
@@ -489,7 +489,7 @@ def test_server_recorded_secrets_roundtrip(tmp_path, monkeypatch) -> None:
 
     from backend.app.core.settings import secrets_store
     from backend.app.main import app
-    from backend.app.routers import importers as imp
+    from backend.app.model.importers import routes as imp
 
     # The store moved to backend/app/core/settings/secrets_store.py (shared with the agent);
     # the importer router re-exports its helpers, so patch the real location.
@@ -552,7 +552,7 @@ def test_location_model_threads_secrets_without_crashing(monkeypatch):
     from backend.app.model.importers.protocol import Region, WorkbookFragment
     from backend.app.model.importers import region as region_mod
     from backend.app.main import app
-    from backend.app.routers import importers as imp_router
+    from backend.app.model.importers import routes as imp_router
 
     captured = {}
 
@@ -584,7 +584,7 @@ def test_location_model_threads_secrets_without_crashing(monkeypatch):
 
 
 def test_build_secrets_payload_has_secrets_map():
-    from backend.app.routers.importers import BuildSecretsPayload
+    from backend.app.model.importers.routes import BuildSecretsPayload
 
     assert BuildSecretsPayload().secrets == {}
     assert BuildSecretsPayload(secrets={"k": "v"}).secrets == {"k": "v"}

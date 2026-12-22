@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app import main
+from backend.app.run.queue import queue as run_queue, routes as queue_routes, submit
 from backend.app.run.options import guards as run_guards
 from backend.app.core.session.payloads import RunPayload
 
@@ -37,27 +37,27 @@ def _payload(model, scenario=None, options=None) -> RunPayload:
 
 
 def test_sheet_dsl_fills_in_when_the_run_names_no_dsl() -> None:
-    resolved = main._resolve_payload_model(_payload(_model("gen(gas) <= 300")))
+    resolved = submit._resolve_payload_model(_payload(_model("gen(gas) <= 300")))
     assert resolved.scenario["customDsl"] == "gen(gas) <= 300"
 
 
 def test_scenario_constraint_specs_win_over_the_sheet_even_when_empty() -> None:
     for specs in ([], [{"lhs": [], "sense": "<=", "rhs": []}]):
-        resolved = main._resolve_payload_model(
+        resolved = submit._resolve_payload_model(
             _payload(_model("gen(gas) <= 300"), {"constraintSpecs": specs})
         )
         assert "customDsl" not in resolved.scenario  # sheet not injected
 
 
 def test_scenario_custom_dsl_wins_over_the_sheet_even_when_blank() -> None:
-    resolved = main._resolve_payload_model(_payload(_model("gen(gas) <= 300"), {"customDsl": ""}))
+    resolved = submit._resolve_payload_model(_payload(_model("gen(gas) <= 300"), {"customDsl": ""}))
     assert resolved.scenario["customDsl"] == ""
-    resolved = main._resolve_payload_model(_payload(_model("gen(gas) <= 300"), {"customDsl": "gen(backup) <= 1"}))
+    resolved = submit._resolve_payload_model(_payload(_model("gen(gas) <= 300"), {"customDsl": "gen(backup) <= 1"}))
     assert resolved.scenario["customDsl"] == "gen(backup) <= 1"
 
 
 def test_no_sheet_means_no_change() -> None:
-    resolved = main._resolve_payload_model(_payload(_model(None)))
+    resolved = submit._resolve_payload_model(_payload(_model(None)))
     assert "customDsl" not in resolved.scenario
 
 
@@ -65,8 +65,8 @@ def test_the_sheet_dsl_actually_binds_in_the_solve() -> None:
     from backend.pypsa.results import run_pypsa
 
     opts = {"snapshotStart": 0, "snapshotCount": 6, "snapshotWeight": 1}
-    free = main._resolve_payload_model(_payload(_model(None), options=opts))
-    capped = main._resolve_payload_model(_payload(_model("gen(gas) <= 300"), options=opts))
+    free = submit._resolve_payload_model(_payload(_model(None), options=opts))
+    capped = submit._resolve_payload_model(_payload(_model("gen(gas) <= 300"), options=opts))
     free_res = run_pypsa(free.model, free.scenario, free.options)
     capped_res = run_pypsa(capped.model, capped.scenario, capped.options)
     blob = str(capped_res.get("notes") or capped_res)
@@ -92,7 +92,7 @@ def test_the_sheet_dsl_actually_binds_in_the_solve() -> None:
 )
 def test_an_empty_window_refuses_the_run(options: dict[str, Any]) -> None:
     with pytest.raises(HTTPException) as exc:
-        main._refuse_invalid_model(_payload(_model(), options=options))
+        submit._refuse_invalid_model(_payload(_model(), options=options))
     assert exc.value.status_code == 400 and "snapshot window is empty" in exc.value.detail
 
 
@@ -101,13 +101,13 @@ def test_an_empty_window_refuses_the_run(options: dict[str, Any]) -> None:
     [None, {}, {"snapshotStart": 0, "snapshotEnd": 6}, {"snapshotCount": 4}, {"snapshotStart": 2, "snapshotEnd": 6, "snapshotCount": 3}],
 )
 def test_a_usable_window_passes(options: dict[str, Any] | None) -> None:
-    main._refuse_invalid_model(_payload(_model(), options=options))
+    submit._refuse_invalid_model(_payload(_model(), options=options))
 
 
 def test_a_dsl_syntax_error_refuses_the_run_and_names_the_line() -> None:
-    resolved = main._resolve_payload_model(_payload(_model("gen(gas) <= 300\ngen(gas) 5\nfoo(x) <= 1")))
+    resolved = submit._resolve_payload_model(_payload(_model("gen(gas) <= 300\ngen(gas) 5\nfoo(x) <= 1")))
     with pytest.raises(HTTPException) as exc:
-        main._refuse_invalid_model(resolved)
+        submit._refuse_invalid_model(resolved)
     assert "line 2" in exc.value.detail and "comparator" in exc.value.detail and "line 3" in exc.value.detail
 
 
@@ -117,13 +117,13 @@ def test_a_dangling_coefficient_is_a_parse_error_not_a_crash() -> None:
 
 
 def test_good_dsl_passes() -> None:
-    main._refuse_invalid_model(main._resolve_payload_model(_payload(_model("# c\ngen(gas) <= 300\n"))))
+    submit._refuse_invalid_model(submit._resolve_payload_model(_payload(_model("# c\ngen(gas) <= 300\n"))))
 
 
 def test_unresolved_carrier_constraint_refuses_the_run() -> None:
     scenario = {"constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "coall", "value": 10, "label": "Coal cap"}]}
     with pytest.raises(HTTPException) as exc:
-        main._refuse_invalid_model(_payload(_model(), scenario))
+        submit._refuse_invalid_model(_payload(_model(), scenario))
     detail = exc.value.detail
     assert "coall" in detail and "Coal cap" in detail and "gas, backup" in detail.replace("backup, gas", "gas, backup")
 
@@ -137,28 +137,28 @@ def test_resolved_disabled_and_non_carrier_constraints_pass() -> None:
             {"enabled": True, "metric": "co2_cap", "carrier": "", "value": 0.4},
         ]
     }
-    main._refuse_invalid_model(_payload(_model(), scenario))
+    submit._refuse_invalid_model(_payload(_model(), scenario))
 
 
 def test_carrier_match_is_exact_and_case_sensitive() -> None:
     scenario = {"constraints": [{"enabled": True, "metric": "carrier_min_gen", "carrier": "Gas", "value": 1}]}
     with pytest.raises(HTTPException):
-        main._refuse_invalid_model(_payload(_model(), scenario))
+        submit._refuse_invalid_model(_payload(_model(), scenario))
 
 
 def test_all_problems_are_reported_together() -> None:
     scenario = {"constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "x", "value": 1}], "customDsl": "bad"}
     with pytest.raises(HTTPException) as exc:
-        main._refuse_invalid_model(_payload(_model(), scenario, {"snapshotStart": 3, "snapshotEnd": 3}))
+        submit._refuse_invalid_model(_payload(_model(), scenario, {"snapshotStart": 3, "snapshotEnd": 3}))
     assert exc.value.detail.count("snapshot window") == 1 and "syntax errors" in exc.value.detail and "carrier no generator" in exc.value.detail
 
 
 def test_enqueue_refuses_a_typod_carrier_cap_without_queueing() -> None:
     import asyncio
 
-    before = len(main._run_queue)
+    before = len(run_queue._run_queue)
     scenario = {"constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "coall", "value": 10}]}
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(main.enqueue_run(_payload(_model(), scenario)))
+        asyncio.run(queue_routes.enqueue_run(_payload(_model(), scenario)))
     assert exc.value.status_code == 400 and "coall" in exc.value.detail
-    assert len(main._run_queue) == before
+    assert len(run_queue._run_queue) == before

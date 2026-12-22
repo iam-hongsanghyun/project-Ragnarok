@@ -3,7 +3,7 @@
 A run submitted by anything other than the browser (MCP, a script, a plugin) must
 be stopped for the same reasons the UI stops it, otherwise the typo'd carrier cap
 "solves" with the cap silently skipped. :func:`run_input_problems` is called from
-``main._refuse_invalid_model`` and returns plain sentences the caller can act on.
+``run/queue/submit.py:_refuse_invalid_model`` and returns plain sentences the caller can act on.
 
 Guards (each mirrors a check in ``handleRunModel``):
 

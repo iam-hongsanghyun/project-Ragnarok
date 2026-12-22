@@ -11,7 +11,8 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from backend.app.routers import operations_modules as ops
+from backend.app.core.session import model_store
+from backend.app.model.temporal import routes as temporal_routes
 from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_network
 from backend.pypsa.network_ops import temporal_cluster
@@ -84,9 +85,9 @@ def test_set_weightings_handles_pathway_rows_and_irregular_spacing() -> None:
 
 def test_the_action_endpoint_writes_the_snapshots_sheet(monkeypatch: pytest.MonkeyPatch) -> None:
     written: dict[str, Any] = {}
-    monkeypatch.setattr(ops, "_model", lambda _sid: _hourly(6, step_h=2.0))
-    monkeypatch.setattr(ops.model_store, "merge_static_model", lambda sid, sheets: written.update(sheets))
-    report = ops.weightings_from_spacing(ops.SessionBody())
+    monkeypatch.setattr(temporal_routes, "_model", lambda _sid: _hourly(6, step_h=2.0))
+    monkeypatch.setattr(model_store, "merge_static_model", lambda sid, sheets: written.update(sheets))
+    report = temporal_routes.weightings_from_spacing(temporal_routes.SessionBody())
     assert report["changed"] == 6 and all(r["generators"] == 2.0 for r in written["snapshots"])
 
 
@@ -129,26 +130,26 @@ def test_the_core_has_no_stride_left() -> None:
 # ── sampling transform (visible) ─────────────────────────────────────────────────────
 
 def test_sample_endpoint_returns_the_workbook_with_the_written_weights(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ops, "_model", lambda _sid: _hourly(48))
-    out = ops.sample_workbook(ops.SampleBody(options={"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 6, "blockCount": 2}}))
+    monkeypatch.setattr(temporal_routes, "_model", lambda _sid: _hourly(48))
+    out = temporal_routes.sample_workbook(temporal_routes.SampleBody(options={"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 6, "blockCount": 2}}))
     assert len(out["model"]["snapshots"]) == 12 and out["factor"] == pytest.approx(4.0)
     with pytest.raises(Exception, match="enabled"):
-        ops.sample_workbook(ops.SampleBody(options={"samplingConfig": {"enabled": False}}))
+        temporal_routes.sample_workbook(temporal_routes.SampleBody(options={"samplingConfig": {"enabled": False}}))
 
 
 def test_time_units_endpoints_round_trip_and_preview(monkeypatch: pytest.MonkeyPatch) -> None:
     store: dict[str, Any] = {}
     base = _hourly(6, step_h=0.25, weights=0.25)
     base["generators"][0].update(committable=True, p_min_pu=0.3)
-    monkeypatch.setattr(ops, "_model", lambda _sid: {**base, **store})
-    monkeypatch.setattr(ops.model_store, "merge_static_model", lambda sid, sheets: store.update(sheets))
+    monkeypatch.setattr(temporal_routes, "_model", lambda _sid: {**base, **store})
+    monkeypatch.setattr(model_store, "merge_static_model", lambda sid, sheets: store.update(sheets))
     rows = [{"component": "generators", "name": "G", "attribute": "min_up_time", "value": 4, "unit": "hours"},
             {"component": "generators", "name": "G", "attribute": "ramp_limit_up", "value": 0.02, "unit": "per_minute"}]
-    assert len(ops.time_units_set(ops.TimeUnitsSet(rows=rows))["rows"]) == 2
-    assert [r["attribute"] for r in ops.time_units_get()["rows"]] == ["min_up_time", "ramp_limit_up"]
-    prev = ops.time_units_preview(ops.TimeUnitsPreview())
+    assert len(temporal_routes.time_units_set(temporal_routes.TimeUnitsSet(rows=rows))["rows"]) == 2
+    assert [r["attribute"] for r in temporal_routes.time_units_get()["rows"]] == ["min_up_time", "ramp_limit_up"]
+    prev = temporal_routes.time_units_preview(temporal_routes.TimeUnitsPreview())
     assert prev["stepHours"] == 0.25
     by_attr = {t["attribute"]: t for t in prev["table"]}
     assert by_attr["min_up_time"]["pypsaValue"] == 16 and by_attr["ramp_limit_up"]["pypsaValue"] == pytest.approx(0.3)
     with pytest.raises(Exception):
-        ops.time_units_set(ops.TimeUnitsSet(rows=[{"component": "generators", "name": "G", "attribute": "p_nom", "value": 1, "unit": "hours"}]))
+        temporal_routes.time_units_set(temporal_routes.TimeUnitsSet(rows=[{"component": "generators", "name": "G", "attribute": "p_nom", "value": 1, "unit": "hours"}]))

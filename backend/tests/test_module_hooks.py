@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CORE_FILES = (
     "backend/pypsa/results/__init__.py",
     "backend/pypsa/network/__init__.py",
+    "backend/pypsa/run_modes.py",
 )
 
 #: core file -> backend.app packages it may import, with the reason (a stale row fails the test).
@@ -34,7 +35,6 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
         "core/hook_registry": "the hook runner: the one door every module goes through",
         "modules/carbon_pricing": "reads the carbon term back (cost breakdown) and refuses carbon price + CVaR",
         "modules/emissions": "summary KPIs read the module's primary_energy totals and the carrier factor map",
-        "modules/stochastic": "parse_stochastic_config: stochastic is a native solve mode, its parser lives with the module",
         "core/settings": "run settings, not a module: the limits the user set on a run's results",
         "run/progress": "run infrastructure, not a module: announces the phases of a queued solve and its solver log",
     },
@@ -42,7 +42,10 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
         "core/hook_registry": "runs the build_step hooks",
         "modules/carbon_pricing": "records the carbon plan on the network (the objective term is added at solve time)",
         "modules/annual_budgets": "writes the per-year budgets into PyPSA as horizon totals at build time",
-        "modules/stochastic": "parse_stochastic_config (see above)",
+        "modules/stochastic": "parse_stochastic_config (see run_modes.py)",
+    },
+    "backend/pypsa/run_modes.py": {
+        "modules/stochastic": "parse_stochastic_config: stochastic is a native solve mode, its parser lives with the module",
     },
 }
 
@@ -78,7 +81,7 @@ def _imported_modules(path: Path) -> set[str]:
 
 
 #: The groups of the module map (docs/module-map.md): ``backend.app.<group>.<feature>``.
-GROUPS = ("core", "model", "modules", "run", "studies", "risk")
+GROUPS = ("core", "model", "modules", "run", "studies", "results", "risk")
 
 
 def _feature_of(dotted: str) -> str | None:

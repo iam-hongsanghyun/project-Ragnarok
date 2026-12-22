@@ -13,7 +13,7 @@ import httpx
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import forge as forge_tools, workbook as workbook_tools
-from backend.mcp.tools.studies import results as results_tools
+from backend.mcp.tools.results import results as results_tools
 
 READ_ONLY = {"compare_runs", "get_kpis", "compare_companies", "get_asset_details", "list_conversions"}
 WRITE = {"snap_to_buses", "adjust_values", "revert_adjustments", "add_conversion", "merge_fragment"}

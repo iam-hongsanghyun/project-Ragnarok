@@ -4,7 +4,7 @@ A scenario preset may carry ``modelOverrides``: a list of
 ``{sheet, name, column, value}`` cell patches (e.g. ``generators · solar1 ·
 p_nom = 500``). They let scenarios differ in the *model* — capacity above all —
 without each scenario carrying a whole network. The patch is applied to the run's
-model snapshot in :func:`main._resolve_payload_model`, so the solved (and stored)
+model snapshot in :func:`backend.app.run.queue.submit._resolve_payload_model`, so the solved (and stored)
 run reflects the override and it shows up in both the scenario diff and the
 results Comparison.
 

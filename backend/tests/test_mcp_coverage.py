@@ -9,7 +9,7 @@ Four maps, each failing when a feature is added without a way for an agent to re
 2. **Run options.** Every key registered in ``run_options_reference`` is served by ``describe_run_options`` (the tool reads
    ``GET /api/run-options``): the index lists its top-level key and a key lookup returns every field.
 3. **Modules.** Every ``backend/app/<module>/hooks.py`` (or ``backend/app/<group>/<module>/hooks.py``) is in ``MODULES`` with the tools that write its inputs and read its
-   preview / results; every study hook's payload key is in ``STUDIES`` (``backend/mcp/tools/studies/results.py``).
+   preview / results; every study hook's payload key is in ``STUDIES`` (``backend/mcp/tools/results/results.py``).
 4. **Server-side input checks of the fuel-costs write tools** live in ``test_fuel_costs_edit.py``.
 
 ``-s`` prints the coverage numbers.
@@ -31,7 +31,7 @@ from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.server import mcp
 from backend.mcp.tools.model import project_file as project_file_tools, pypsa_io as pypsa_io_tools
-from backend.mcp.tools.studies import results as results_tools
+from backend.mcp.tools.results import results as results_tools
 from backend.tests import _mcp_reach as reach
 
 Op = tuple[str, str]
@@ -250,7 +250,7 @@ def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
 def test_every_study_hook_payload_key_is_readable_through_get_study_result() -> None:
     declared = set(mh.declared_payload_keys())
     listed = {k for s in results_tools.STUDIES for k in s["resultKeys"]}
-    assert declared <= listed, f"study payload keys with no entry in STUDIES (backend/mcp/tools/studies/results.py): {sorted(declared - listed)}"
+    assert declared <= listed, f"study payload keys with no entry in STUDIES (backend/mcp/tools/results/results.py): {sorted(declared - listed)}"
     hook_ids = {h["id"] for h in mh.registered().get("study", [])} | {h["id"] for h in mh.registered().get("post_solve", []) if h["payloadKeys"]}
     for s in results_tools.STUDIES:
         if s["hook"] is not None:

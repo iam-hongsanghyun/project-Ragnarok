@@ -313,7 +313,7 @@ def test_temporal_downsample_and_validation() -> None:
 
 # ── P36: HAC clustering through the endpoint function ────────────────────────
 def test_hac_cluster_returns_busmap_and_linemap() -> None:
-    from backend.app.routers.transforms import cluster_model
+    from backend.app.model.forge.clustering.cluster_model import cluster_model
 
     m = _three_bus_model()
     for bus, x in zip(m["buses"], (0.0, 1.0, 10.0), strict=True):

@@ -71,7 +71,7 @@ def _store(model: dict[str, Any]) -> str:
     import warnings
 
     from backend.app.run.store import run_store
-    from backend.app.routers import results_derived as router
+    from backend.app.results.stored_run import stored_run
     from backend.pypsa.results import run_pypsa
 
     logging.disable(logging.CRITICAL)
@@ -80,7 +80,7 @@ def _store(model: dict[str, Any]) -> str:
         result = run_pypsa(model, SCENARIO, OPTIONS)
     finally:
         logging.disable(logging.NOTSET)
-    router._BUNDLE_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
     meta = run_store.store_run(model, SCENARIO, OPTIONS, result)
     assert meta is not None
     return str(meta["name"])

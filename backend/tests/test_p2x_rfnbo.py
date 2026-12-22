@@ -172,7 +172,7 @@ def test_grid_alternatives_are_reported_only() -> None:
 
 
 def test_rfnbo_options_are_documented_for_describe_run_options() -> None:
-    from backend.app.routers import p2x  # noqa: F401  (registers the options on import)
+    from backend.app.model.p2x import routes as p2x  # noqa: F401  (registers the options on import)
 
     paths = documented_paths()
     for key in ("options.rfnboConfig", "options.rfnboConfig.enabled", "options.rfnboConfig.temporal",

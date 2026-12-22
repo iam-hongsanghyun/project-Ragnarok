@@ -83,7 +83,7 @@ def test_upload_refuses_a_non_project(client) -> None:
 
 
 def test_run_snapshot_carries_the_settings(client) -> None:
-    from backend.app.main import _resolve_payload_model
+    from backend.app.run.queue.submit import _resolve_payload_model
     from backend.app.core.session.payloads import RunPayload
 
     model_store.save_model("run", _model())
@@ -106,7 +106,7 @@ def test_template_opens_and_runs_with_the_settings_it_states(client) -> None:
     import pandas as pd
 
     from backend.app.model.project_file import workbook as project_workbook
-    from backend.app.main import _resolve_payload_model
+    from backend.app.run.queue.submit import _resolve_payload_model
     from backend.app.core.session.payloads import RunPayload
     from backend.pypsa.results import run_pypsa
 
@@ -153,7 +153,7 @@ def test_run_settings_round_trip_and_validation(client) -> None:
     scenario, options = run_settings.payload_defaults(model_store.get_app_state("rs"))
     assert options["snapshotStart"] == 1 and options["snapshotEnd"] == 3 and scenario["carbonPrice"] == 30
     # an exported workbook carries the sheet back, and opening it again applies it
-    from backend.app.main import _model_with_session_series
+    from backend.app.run.queue.submit import _model_with_session_series
 
     exported = _model_with_session_series(None, "rs")
     rows = {r["setting"]: r["value"] for r in exported["RAGNAROK_RunSettings"]}
