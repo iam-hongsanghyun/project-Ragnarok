@@ -19,7 +19,7 @@ Algorithm:
 from __future__ import annotations
 
 from contextlib import contextmanager
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 import numpy as np
@@ -27,6 +27,7 @@ import pandas as pd
 
 from backend.app.modules import carbon_pricing
 from backend.app.modules.reserves import products
+from backend.app.modules.reserves.products import OTHERS
 from backend.app.modules.reserves.reserves import _number, shortfall_price
 from backend.pypsa.day_ahead import Outcome
 from backend.pypsa.results.cost_breakdown import statistics_opex_by_component
@@ -70,6 +71,12 @@ def _reserve_cost(n: Any, reserve_cfg: dict[str, Any], short: dict[str, pd.Serie
     return total
 
 
+def _held(frames: Any, attr: str, index: pd.Index) -> pd.Series:
+    """Reserve held by everything that can hold it (MW): units, storage, and flexible demand at its links and reductions."""
+    parts = [frames[key].fillna(0.0).sum(axis=1) for key in (("generators", attr), ("storage_units", attr), ("links", attr + OTHERS), ("generators", attr + OTHERS)) if key in frames]
+    return sum(parts, pd.Series(0.0, index=index))
+
+
 def _flows(n: Any, component: str, name: str) -> list[tuple[str, str, float]]:
     """``(result, bus, sign that makes output positive)`` of one asset."""
     static = n.components[component].static
@@ -95,15 +102,21 @@ def _error(forecast: pd.Series, actual: pd.Series, weight: pd.Series) -> dict[st
     }
 
 
-def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any) -> dict[str, Any] | None:
-    """The result block ``dayAhead``; ``None`` when nothing was solved. A run that stopped is counted up to its last settled row."""
+def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any, others: Sequence[Callable[[Any, bool], float]] = ()) -> dict[str, Any] | None:
+    """The result block ``dayAhead``; ``None`` when nothing was solved. A run that stopped is counted up to its last settled row.
+
+    ``others``: costs that no component carries (:data:`backend.pypsa.day_ahead.STATE_COSTS`)."""
     rows = int(n.meta.get("ragnarok_rolling_committed") or 0)
     if not rows:
         return None
     index = n.snapshots
     if rows < len(index):  # the rows after the stop hold nothing, or a plan that was never operated
-        n = n.copy(snapshots=index[:rows])
-        n.meta = dict(n.meta)
+        model, n._model = n._model, None  # PyPSA copies no network that a solver is attached to
+        try:
+            short = n.copy(snapshots=index[:rows])
+        finally:
+            n._model = model
+        n, short.meta = short, dict(n.meta)
     index = n.snapshots
     plan = {key: frame.iloc[:rows] for key, frame in out.plan.items()}
     out = Outcome(**{**out.__dict__, "plan": plan, "load": out.load.iloc[:rows], "share": out.share.iloc[:rows]})
@@ -111,18 +124,13 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any) -> dic
     w = weight.to_numpy()
     actual = {(c, a): f for c in n.components.keys() for a, f in n.components[c].dynamic.items()}
 
-    held = {}
-    for product in products.of(reserve_cfg):
-        parts = [plan[c, product.attr].fillna(0.0).sum(axis=1) for c in ("generators", "storage_units") if (c, product.attr) in plan]
-        held[product.attr] = sum(parts) if parts else pd.Series(0.0, index=index)
-    used = {
-        p.attr: sum((actual[c, p.attr].fillna(0.0).sum(axis=1) for c in ("generators", "storage_units") if (c, p.attr) in actual), pd.Series(0.0, index=index))
-        for p in products.of(reserve_cfg)
-    }
+    held, used = ({p.attr: _held(frames, p.attr, index) for p in products.of(reserve_cfg)} for frames in (plan, actual))
     reserve = {s: f.reindex(index) for s, f in out.reserve.items()}
     with _planned(n, out):
         cost, lost = _cost(n)
+        cost += sum(other(n, True) for other in others)
     cost_actual, lost_actual = _cost(n)
+    cost_actual += sum(other(n, False) for other in others)
     planned_reserve = _reserve_cost(n, reserve_cfg, {s: f["shortfall"].fillna(0.0) for s, f in reserve.items()}, held)
     actual_reserve = _reserve_cost(n, reserve_cfg, {s: r.shortfall(index) for s, r in solved.products()}, used) if solved is not None else 0.0
 
@@ -146,8 +154,9 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any) -> dic
                     first += float((w * _column(prices, True, bus, index)) @ p)
                     second += float((w * _column(prices, False, bus, index)) @ (q - p))
             for product in products.of(reserve_cfg):
-                if (component, product.attr) in plan and product.suffix in reserve and component in ("generators", "storage_units"):
-                    paid += float((w * reserve[product.suffix]["price"].fillna(0.0).to_numpy()) @ _column(plan, (component, product.attr), name, index))
+                if product.suffix in reserve:
+                    mw = _column(plan, (component, product.attr), name, index) + _column(plan, (component, product.attr + OTHERS), name, index)
+                    paid += float((w * reserve[product.suffix]["price"].fillna(0.0).to_numpy()) @ mw)
             static = n.components[component].static
             assets.append({
                 "component": label, "name": str(name), "carrier": str(static.at[name, "carrier"]) if "carrier" in static else "",
@@ -188,6 +197,7 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any) -> dic
     return {
         "rows": rows, "realTimeSolves": out.solves, "priced": priced, "stopped": out.failed,
         "slowUnits": slow, "fastUnits": fast, "released": out.released,
+        "missedLimits": [{"time": t, "limit": name, "amount": amount} for rows_ in out.missed.values() for t, name, amount in rows_],
         "cost": {
             **totals, "difference": totals["realTime"] - totals["dayAhead"],
             "operatingDayAhead": cost, "operatingRealTime": cost_actual, "sheddingDayAhead": lost, "sheddingRealTime": lost_actual,
@@ -227,6 +237,12 @@ def notes(found: dict[str, Any], currency: str) -> list[str]:
         out.append(
             "Warning: with the actual values no solution kept the day-ahead state of " + ", ".join(sorted({r["name"] for r in found["released"]})[:6])
             + f" ({len(found['released'])} time(s), first at {found['released'][0]['time']}). The unit was free for the rest of that day."
+        )
+    if missed := found["missedLimits"]:
+        out.append(
+            "Warning: with the actual values no solution kept these limits over their window: " + "; ".join(
+                f"{m['limit']} missed by {m['amount']:,.6g} (at {m['time']})" for m in missed)
+            + ". Amounts are in the unit of the limit. What a budget misses is asked for again in the windows after it."
         )
     if found["reserve"] and found["reserveHeldPct"] < 100:
         out.append(f"Reserve: real time holds {found['reserveHeldPct']:g} % of the requirement in the interval it settles. The day-ahead result has what was held.")

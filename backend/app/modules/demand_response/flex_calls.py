@@ -28,6 +28,8 @@ import pandas as pd
 import xarray as xr
 from linopy import LinearExpression
 
+from backend.pypsa.rolling import share_of
+
 _EPS = 1e-9
 _T = "flex_call_t"
 
@@ -247,11 +249,13 @@ def contribute(n: Any, name: str, generator: str, c: Calls, group: np.ndarray, t
     # number of calls, and the energy that is left for calls which run on after the window
     begun = starts(was, c.stretch)
     if c.most is not None:
+        share = share_of(n, n.snapshots[at])
         for k in np.unique(group[at]):
             if k < 0:
                 continue
-            used = np.count_nonzero(begun[:first] & (group[:first] == k))
-            limit = allowed(float(c.most), used, 1.0, c, group == k, last)
+            used = np.count_nonzero(begun[:share.first] & (group[:share.first] == k))
+            limit = allowed(float(c.most), used, 1.0, c, group == k, share.end - 1)
+            limit = max(0.0, limit - np.count_nonzero(begun & share.known & (group == k)))
             m.add_constraints(start.isel({_T: np.flatnonzero(inside & (group[pos] == k))}).sum() <= limit, name=f"{tag}-number-{k}")
     if totals is not None and stop > last:
         counted = n.snapshot_weightings["generators"].to_numpy(float)

@@ -3,10 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
 from backend.app.modules.emissions.accounting import per_generator_emission_factor
+from backend.pypsa.rolling import add_limit, share_of
 from backend.pypsa.utils.shedding import shedding_names
 
 
@@ -65,6 +67,14 @@ class ModelContext:
     # overlap: the first ``horizon - overlap`` rows; later windows re-solve the
     # rest). ``None`` ⇒ the whole window is committed (no overlap / no rolling).
     committed_hours: float | None = None
+    # Real time only: MWh of each generator in the rows of the day-ahead window that are not solved now (:class:`backend.pypsa.rolling.Share`).
+    # ``modeled_hours`` and ``committed_hours`` are those of that window then, so a limit holds over it and not over every interval by itself.
+    known: pd.Series | None = None
+
+    def energy(self, names: list[str]) -> Any:
+        """Weighted energy (MWh) of ``names`` over the window: a linear expression."""
+        total = (self.gen_p.sel({self.dim: names}) * self.weights).sum()
+        return total if self.known is None else total + float(self.known.reindex(names).fillna(0.0).sum())
 
     @property
     def window_fraction(self) -> float:
@@ -118,9 +128,13 @@ def build_model_context(
     modeled_hours = float(weights.sum())
     full_horizon_hours = float((n.meta or {}).get(META_RUN_HOURS) or full_weights.sum())
     committed_hours: float | None = None
-    step = n.meta.get("ragnarok_rolling_step") if isinstance(n.meta, dict) else None
-    if snapshots is not None and step:
-        committed_hours = float(weights.iloc[: int(step)].sum())
+    known: pd.Series | None = None
+    if snapshots is not None and isinstance(n.meta, dict) and n.meta.get("ragnarok_rolling_step"):
+        window = share_of(n, pd.Index(snapshots))
+        committed_hours = float(full_weights.iloc[window.first:window.committed].sum())
+        if window.has():
+            modeled_hours = float(full_weights.iloc[window.rows].sum())
+            known = n.generators_t.p[window.known].mul(full_weights[window.known], axis=0).sum()
     try:
         cap_var = n.model["Generator-p_nom"]
         cap_dim = cap_var.dims[0]
@@ -140,6 +154,7 @@ def build_model_context(
         cap_dim=cap_dim,
         emissions_factors=emissions_factors,
         committed_hours=committed_hours,
+        known=known,
     )
 
 
@@ -208,7 +223,6 @@ def apply_custom_constraints(
     ctx = build_model_context(n, emissions_factors, snapshots)
     gen_p = ctx.gen_p
     dim = ctx.dim
-    weights = ctx.weights
     supply_gens = ctx.supply_gens
     shed_gens = ctx.shed_gens
     modeled_hours = ctx.modeled_hours
@@ -249,15 +263,10 @@ def apply_custom_constraints(
                 if not supply_gens:
                     notes.append(f"Constraint '{label}': no supply generators found — skipped.")
                     continue
-                total_emissions = sum(
-                    co2 * (gen_p.sel({dim: [g]}) * weights).sum()
-                    for g, co2 in emitters
-                )
-                total_dispatch = (gen_p.sel({dim: supply_gens}) * weights).sum()
+                total_emissions = sum(co2 * ctx.energy([g]) for g, co2 in emitters)
+                total_dispatch = ctx.energy(supply_gens)
                 # total_emissions [tCO₂] ≤ value_tco2 [tCO₂/MWh] × total_dispatch [MWh]
-                n.model.add_constraints(
-                    total_emissions - value_tco2 * total_dispatch <= 0, name=cname
-                )
+                add_limit(n, total_emissions - value_tco2 * total_dispatch, "<=", 0.0, cname, label=label, per_mwh=max(co2 for _, co2 in emitters))
                 notes.append(f"Constraint '{label}': CO₂ intensity ≤ {value} tCO₂/MWh added.")
 
             # ── Maximum load shedding ────────────────────────────────────────
@@ -265,9 +274,9 @@ def apply_custom_constraints(
                 if not shed_gens:
                     notes.append(f"Constraint '{label}': no load-shedding generators — skipped.")
                     continue
-                total_shed = (gen_p.sel({dim: shed_gens}) * weights).sum()
+                total_shed = ctx.energy(shed_gens)
                 cap_value = value * ctx.window_fraction
-                n.model.add_constraints(total_shed <= cap_value, name=cname)
+                add_limit(n, total_shed, "<=", cap_value, cname, label=label)
                 msg = f"Constraint '{label}': load shedding ≤ {value} MWh added."
                 if ctx.window_fraction < 1.0:
                     msg += f" (apportioned to {cap_value:.4g} MWh for this rolling-horizon window)"
@@ -279,17 +288,17 @@ def apply_custom_constraints(
                 if not cgens:
                     notes.append(f"Constraint '{label}': no generators with carrier '{carrier}' — skipped.")
                     continue
-                total = (gen_p.sel({dim: cgens}) * weights).sum()
+                total = ctx.energy(cgens)
                 budget = value * ctx.window_fraction
                 window_note = (
                     f" (apportioned to {budget:.4g} MWh for this rolling-horizon window)"
                     if ctx.window_fraction < 1.0 else ""
                 )
                 if metric == "carrier_max_gen":
-                    n.model.add_constraints(total <= budget, name=cname)
+                    add_limit(n, total, "<=", budget, cname, label=label)
                     notes.append(f"Constraint '{label}': {carrier} generation ≤ {value} MWh added.{window_note}")
                 else:
-                    n.model.add_constraints(total >= budget, name=cname)
+                    add_limit(n, total, ">=", budget, cname, label=label)
                     notes.append(f"Constraint '{label}': {carrier} generation ≥ {value} MWh added.{window_note}")
 
             # ── Carrier dispatch share cap / floor (%) ───────────────────────
@@ -298,18 +307,14 @@ def apply_custom_constraints(
                 if not cgens or not supply_gens:
                     notes.append(f"Constraint '{label}': carrier '{carrier}' or supply gens missing — skipped.")
                     continue
-                carrier_total = (gen_p.sel({dim: cgens}) * weights).sum()
-                all_total = (gen_p.sel({dim: supply_gens}) * weights).sum()
+                carrier_total = ctx.energy(cgens)
+                all_total = ctx.energy(supply_gens)
                 frac = value / 100.0
                 if metric == "carrier_max_share":
-                    n.model.add_constraints(
-                        carrier_total - frac * all_total <= 0, name=cname
-                    )
+                    add_limit(n, carrier_total - frac * all_total, "<=", 0.0, cname, label=label)
                     notes.append(f"Constraint '{label}': {carrier} share ≤ {value}% added.")
                 else:
-                    n.model.add_constraints(
-                        carrier_total - frac * all_total >= 0, name=cname
-                    )
+                    add_limit(n, carrier_total - frac * all_total, ">=", 0.0, cname, label=label)
                     notes.append(f"Constraint '{label}': {carrier} share ≥ {value}% added.")
 
             # ── Carrier weighted-average capacity factor cap / floor (%) ─────
@@ -322,16 +327,16 @@ def apply_custom_constraints(
                     notes.append(f"Constraint '{label}': modeled hours are zero — skipped.")
                     continue
 
-                carrier_total = (gen_p.sel({dim: cgens}) * weights).sum()
+                carrier_total = ctx.energy(cgens)
                 capacity_total = _carrier_capacity_expr(n, cgens, cap_var, cap_dim)
 
                 frac = value / 100.0
                 rhs = frac * capacity_total * modeled_hours
                 if metric == "carrier_max_cf":
-                    n.model.add_constraints(carrier_total <= rhs, name=cname)
+                    add_limit(n, carrier_total - rhs, "<=", 0.0, cname, label=label)
                     notes.append(f"Constraint '{label}': {carrier} capacity factor ≤ {value}% added.")
                 else:
-                    n.model.add_constraints(carrier_total >= rhs, name=cname)
+                    add_limit(n, carrier_total - rhs, ">=", 0.0, cname, label=label)
                     notes.append(f"Constraint '{label}': {carrier} capacity factor ≥ {value}% added.")
 
             # ── Carrier total capacity cap / floor (MW) ──────────────────────

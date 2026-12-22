@@ -116,7 +116,9 @@ class LimitPrices:
                     except Exception:  # noqa: BLE001 - a window without a solution has no dual
                         dual = math.nan
             if name in model.constraints and math.isfinite(dual):
-                self._found.setdefault(name, []).append({"start": str(snapshots[0]), "end": str(snapshots[-1]), "dual": dual})
+                start = str(snapshots[0])  # real time replaces its day-ahead solve, which starts at the same hour
+                kept = [w for w in self._found.get(name, []) if w["start"] != start]
+                self._found[name] = [*kept, {"start": start, "end": str(snapshots[-1]), "dual": dual}]
 
     def of(self, name: str) -> list[dict[str, Any]]:
         self.collect()

@@ -34,6 +34,8 @@ from typing import Any
 
 import numpy as np
 
+from backend.pypsa.rolling import add_limit, share_of
+
 REGISTRY_SHEET = "RAGNAROK_PLANTS"
 SCOPES = ("hourly", "period")
 UNITS = ("energy", "vol")
@@ -184,7 +186,7 @@ def apply_cofiring_constraints(n: Any, plan: dict[str, Any] | None, snapshots: A
     """Add the blend-share rows to ``n.model`` (call inside ``extra_functionality``, beside the RFNBO hook).
 
     Hourly: one constraint block per bound over the snapshot dimension (``cofiring_<plant>_<min|max>_hourly``);
-    period: one row per bound, snapshot-weighted (``..._period``). See the module docstring for the equations.
+    period: one row per bound, snapshot-weighted (``..._period``), in real time over the day-ahead window. See the module docstring for the equations.
     """
     if not plan or not plan.get("items"):
         return
@@ -198,6 +200,7 @@ def apply_cofiring_constraints(n: Any, plan: dict[str, Any] | None, snapshots: A
     ldim = next(d for d in link_p.dims if d != "snapshot")
     w = n.snapshot_weightings["generators"].reindex(window).fillna(1.0).to_numpy(dtype=float)
     wx = xr.DataArray(w, coords={"snapshot": window}, dims=["snapshot"])
+    known = n.snapshots[share_of(n, window).known]  # the rest of a day-ahead window, when this is real time
     count = 0
     for it in plan["items"]:
         h = link_p.sel({ldim: it["h2Link"]}, drop=True).sel(snapshot=window)       # drop=True: no clashing scalar `name` coordinate
@@ -211,7 +214,13 @@ def apply_cofiring_constraints(n: Any, plan: dict[str, Any] | None, snapshots: A
             if it["scope"] == "hourly":
                 n.model.add_constraints(lhs <= 0, name=name)
             else:
-                n.model.add_constraints((lhs * wx).sum("snapshot") <= 0, name=name)
+                done = 0.0
+                if len(known):
+                    x = 1.0 - it[f"{bound}EnergyShare"]
+                    burnt = n.links_t.p0.reindex(index=known, columns=[it["h2Link"], it["gasLink"]]).fillna(0.0)
+                    burnt = burnt.mul(n.snapshot_weightings["generators"].reindex(known), axis=0).sum()
+                    done = (x * burnt[it["h2Link"]] - (1.0 - x) * burnt[it["gasLink"]]) * (1.0 if bound == "max" else -1.0)
+                add_limit(n, (lhs * wx).sum("snapshot"), "<=", -float(done), name, label=name)
             count += 1
         lo, hi = it["minEnergyShare"], it["maxEnergyShare"]
         txt = " and ".join(t for t in (f">= {lo * 100:.2f} %" if lo is not None else "", f"<= {hi * 100:.2f} %" if hi is not None else "") if t)

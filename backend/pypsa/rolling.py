@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
+import numpy as np
 from fastapi import HTTPException
 
 from .utils.coerce import number
@@ -13,8 +14,12 @@ from .utils.shedding import shedding_mask
 
 #: Length of a window (snapshots) when the run states none.
 WINDOW_SNAPSHOTS = 168
-#: ``n.meta`` key: first row of the window whose share of a limit real time uses up (:mod:`.day_ahead`).
-META_SHARE_FROM = "ragnarok_share_from"
+#: ``n.meta`` key: ``(first row, end of the committed rows, end)`` of the day-ahead window whose share of each limit real time uses up.
+META_SHARE = "ragnarok_share_window"
+#: ``n.meta`` key: set (to a dict) while the limits of :func:`add_limit` may give way; it gets the name of every limit by its variable.
+META_GIVE_WAY = "ragnarok_limits_give_way"
+#: ``n.meta`` key: the first row that holds a forecast in this solve; none without a day-ahead stage.
+META_FORECAST_FROM = "ragnarok_forecast_from"
 #: ``n.meta`` key: ``(first row, rows, share)`` of the reserve requirement that real time still holds.
 META_RESERVE = "ragnarok_reserve_share"
 
@@ -177,6 +182,83 @@ def carry_state(n: Any, row: int) -> None:
         n.c.stores.static.e_initial = n.c.stores.dynamic.e.loc[n.snapshots[row - 1]].values
     if not n.c.storage_units.static.empty:
         n.c.storage_units.static.state_of_charge_initial = n.c.storage_units.dynamic.state_of_charge.loc[n.snapshots[row - 1]].values
+
+
+@dataclass(frozen=True)
+class Share:
+    r"""The rows whose share of a limit the solve in hand may use, and those among them that have used a part of it.
+
+    A window of a rolling run uses its own share. A real-time solve (:mod:`.day_ahead`) uses the share of its day-ahead window: a new share for every
+    interval would hand out more than there is.
+
+    Algorithm:
+        With the solved rows :math:`[\tau, h)` inside the window :math:`[s, e)`, a limit gets the right-hand side
+
+        $$ B_{[s,e)} - \sum_{t \in [s,\tau) \cup [h,e)} w_t\,a\,p_t $$
+        ASCII: B(s..e) - use in [s, tau) - use in [h, e)
+
+        The first part is what real time did, the second what day-ahead still plans for the rows after a short look-ahead. Both are empty in a rolling run.
+        :math:`B_{[s,e)}`: share of the window (MWh or t), :math:`w_t`: length of a row (h), :math:`a`: use per MWh, :math:`p`: output (MW).
+    """
+
+    first: int  # s
+    committed: int  # end of the rows the window commits
+    end: int  # e
+    #: Rows of the run (bool) outside the solve whose use counts.
+    known: np.ndarray
+
+    @property
+    def rows(self) -> slice:
+        return slice(self.first, self.end)
+
+    def has(self) -> bool:
+        return bool(self.known.any())
+
+
+def share_of(n: Any, snapshots: Any) -> Share:
+    """The :class:`Share` of the solve over ``snapshots`` (consecutive rows of the run)."""
+    at = n.snapshots.get_indexer(snapshots)
+    first, end = int(at[0]), int(at[-1]) + 1
+    known = np.zeros(len(n.snapshots), dtype=bool)
+    meta = n.meta if isinstance(n.meta, dict) else {}
+    stated = meta.get(META_SHARE)
+    if stated is None:
+        step = meta.get("ragnarok_rolling_step")
+        return Share(first, end if not step else min(end, first + int(step)), end, known)
+    start, committed, stop = (int(x) for x in stated)
+    known[start:first] = known[end:stop] = True
+    return Share(start, committed, stop, known)
+
+
+def missed(n: Any, name: str, sense: str, *, label: str, per_mwh: float = 1.0) -> list[tuple[float, Any]]:
+    r"""``(coefficient, variable)`` by which a limit gives way in this solve; empty unless real time has no other solution.
+
+    Real time can find that a limit over the window cannot be kept any more: electricity was used for the wind that was forecast, and the wind stays
+    away. What was done cannot be undone, so the limit is missed by as little as possible, at the price of lost load.
+
+    $$ \sum_t w_t\,a\,p_t - s \le B, \qquad \text{cost} \mathrel{+}= \frac{VOLL}{a_{max}}\,s, \qquad s \ge 0 $$
+    ASCII: use - s <= B (use + s >= B for a minimum, both for ==); cost += VOLL/a_max*s
+
+    :math:`s`: what the limit is missed by (its unit), :math:`a_{max}`: ``per_mwh``, the largest use per MWh, :math:`VOLL`: price of lost load (currency/MWh).
+    """
+    names = n.meta.get(META_GIVE_WAY) if isinstance(n.meta, dict) else None
+    voll = operating_cost_range(n)[1]
+    if names is None or voll is None:
+        return []
+    out = []
+    for coefficient, end in {"<=": [(-1.0, "over")], ">=": [(1.0, "under")]}.get(sense, [(-1.0, "over"), (1.0, "under")]):
+        s = n.model.add_variables(lower=0, name=f"{name}_{end}")
+        n.model.objective.expression = n.model.objective.expression + voll / (per_mwh if per_mwh > 0 else 1.0) * s
+        names[f"{name}_{end}"] = label
+        out.append((coefficient, s))
+    return out
+
+
+def add_limit(n: Any, use: Any, sense: str, rhs: float, name: str, *, label: str, per_mwh: float = 1.0) -> None:
+    """``use`` (a linear expression over the window) ``sense`` ``rhs`` as a row of ``n.model`` that can give way in real time (:func:`missed`)."""
+    for coefficient, s in missed(n, name, sense, label=label, per_mwh=per_mwh):
+        use = use + coefficient * s
+    n.model.add_constraints(use <= rhs if sense == "<=" else use >= rhs if sense == ">=" else use == rhs, name=name)
 
 
 def optimize_windows(

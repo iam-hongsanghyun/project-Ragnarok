@@ -37,6 +37,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
+from ....pypsa.rolling import add_limit, share_of
 from ....pypsa.utils.weightings import spacing_mismatch
 
 SHEET = "RAGNAROK_AnnualBudgets"
@@ -246,7 +247,8 @@ def extra_functionality(n: pypsa.Network, snapshots: Any = None) -> None:
     :math:`V_g` the horizon total written by this module, :math:`H^{commit}_W` the weighted hours the window
     commits (horizon minus overlap), :math:`H^{run}` the run's weighted hours: the shares of the windows add up to
     exactly 1 (the rule ``custom_constraints.ModelContext.window_fraction`` uses for DSL budgets). The reverse
-    sense for ``e_sum_min``. A no-op outside rolling horizon.
+    sense for ``e_sum_min``. Real time uses what its day-ahead window has left (:class:`backend.pypsa.rolling.Share`).
+    A no-op outside rolling horizon.
     """
     step = n.meta.get("ragnarok_rolling_step") if isinstance(n.meta, dict) else None
     table = n.meta.get(META_KEY) if isinstance(n.meta, dict) else None
@@ -257,7 +259,9 @@ def extra_functionality(n: pypsa.Network, snapshots: Any = None) -> None:
     idx = p.indexes["snapshot"]
     full = _weights(n)
     w = full.reindex(idx).fillna(1.0)
-    fraction = float(w.iloc[: int(step)].sum()) / float(full.sum())
+    window = share_of(n, idx)
+    fraction = float(full.iloc[window.first:window.committed].sum()) / float(full.sum())
+    done = n.generators_t.p[window.known].mul(full[window.known], axis=0).sum() if window.has() else pd.Series(dtype=float)
     import xarray as xr
 
     wda = xr.DataArray(w.to_numpy(), coords={"snapshot": idx}, dims=("snapshot",))
@@ -265,9 +269,6 @@ def extra_functionality(n: pypsa.Network, snapshots: Any = None) -> None:
         if t.get("tracked") or t["component"] != "generators" or t["name"] not in set(p.indexes["name"]):
             continue
         energy = (p.sel(name=t["name"]) * wda).sum("snapshot")
-        rhs = t["value"] * fraction
+        rhs = t["value"] * fraction - float(done.get(t["name"], 0.0))
         name = f"annual_budget-{t['name']}-{t['attribute']}"
-        if t["attribute"] == "e_sum_max":
-            m.add_constraints(energy <= rhs, name=name)
-        else:
-            m.add_constraints(energy >= rhs, name=name)
+        add_limit(n, energy, "<=" if t["attribute"] == "e_sum_max" else ">=", rhs, name, label=f"{t['name']} {t['attribute']}")

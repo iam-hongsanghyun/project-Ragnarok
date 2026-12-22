@@ -40,6 +40,7 @@ Counts are the backend schema as shipped: "Input static" and "Input time-series"
 | Multi-period (pathway) capacity expansion | ✓ supported |
 | Rolling-horizon dispatch | ✓ supported |
 | Day-ahead plan on a forecast, then real time with the actual values (`dayAheadConfig`, with rolling horizon) | ✓ supported |
+| Day-ahead guard: market simulation (merit order or auction) at the same time refused (HTTP 400) | ✓ supported |
 | Two-stage stochastic planning (CVaR via `options.riskPreference`) | ✓ supported |
 | Stochastic guard: scenario-invariant attributes refused (HTTP 400) | ✓ supported |
 | Security-constrained LOPF (N-1, branch-outage subset) | ✓ supported |

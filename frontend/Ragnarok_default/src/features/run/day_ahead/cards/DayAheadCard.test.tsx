@@ -13,6 +13,7 @@ jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null
 const error = { forecastMwh: 160, actualMwh: 180, biasMw: -10, meanAbsoluteErrorMw: 10, largestErrorMw: 10 };
 const RESULT: DayAheadResult = {
   rows: 2, realTimeSolves: 2, priced: true, stopped: null, slowUnits: [], fastUnits: [],
+  missedLimits: [{ time: '2030-01-01 02:00', limit: 'coal share', amount: 17 }],
   released: [{ time: '2030-01-01 01:00', component: 'generators', name: 'coal' }],
   cost: {
     dayAhead: 2000, realTime: 3000, difference: 1000, operatingDayAhead: 2000, operatingRealTime: 3000,
@@ -35,6 +36,11 @@ describe('the day-ahead card', () => {
     expect(html).toContain('+1,000 against the plan');
     expect(html).toContain('coal at 2030-01-01 01:00');
     expect(html).toContain('<td class="num">20</td><td class="num">0</td><td class="num">2,000</td><td class="num">1,000</td><td class="num">0</td><td class="num">3,000</td>');
+  });
+
+  it('names a limit that real time could not keep', () => {
+    expect(card({})).toContain('coal share missed by 17 at 2030-01-01 02:00');
+    expect(card({ missedLimits: undefined })).not.toContain('could not be kept');
   });
 
   it('says when there are no prices and leaves the revenue open', () => {

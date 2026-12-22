@@ -1349,6 +1349,8 @@ export interface DayAheadResult {
   fastUnits: { component: string; name: string }[];
   /** Times real time had to give up the day-ahead state of a unit. */
   released: { time: string; component: string; name: string }[];
+  /** Limits that no solution kept with the actual values; the amount is in the unit of the limit. Missing in runs made before it. */
+  missedLimits?: { time: string; limit: string; amount: number }[];
   cost: {
     dayAhead: number; realTime: number; difference: number;
     operatingDayAhead: number; operatingRealTime: number;

@@ -489,7 +489,8 @@ Equations: [ALGORITHM.md](./ALGORITHM.md#plans-made-again-during-a-rolling-run).
 
 With `dayAheadConfig` on, every ST window is solved with the forecast first and then operated with the actual values
 ([ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time)). Both stages follow the plans of MT. LT, PASA and MT, also an MT made again during ST, are solved without it. With
-outage samples, `outages` = `surprise` hides an outage from the day-ahead stage until it has begun.
+outage samples, `outages` = `surprise` hides an outage from the day-ahead stage until it has begun, and from an MT made again too: that MT knows the outages that began before it, with their end, and
+takes the mean for the rest. It starts from what real time left: levels, limits, fuel contracts and flexible demand.
 
 ---
 

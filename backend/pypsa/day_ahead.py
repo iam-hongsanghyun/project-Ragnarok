@@ -34,7 +34,7 @@ Algorithm:
 an optimal plan is optimal for the rest of the window. The run then costs what the rolling run costs, up to the solver's gap and ties.
 
 **Cyclic, planned and limited things** behave as in a rolling run. A limit that a rolling run spreads by hours gives real time what is left of the
-window's share (:data:`.rolling.META_SHARE_FROM`).
+window's share, less what the earlier intervals used and what the plan still uses after a short look-ahead (:class:`.rolling.Share`).
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ import pandas as pd
 from . import maintenance_schedule
 from .chain import outages, paths
 from .day_ahead_config import DEFAULTS, OPTION_KEY, Config, parse  # noqa: F401 - the settings belong to this module
-from .rolling import META_RESERVE, META_SHARE_FROM, WindowFailure, carry_state, operating_cost_range
+from .rolling import META_FORECAST_FROM, META_GIVE_WAY, META_RESERVE, META_SHARE, WindowFailure, carry_state, operating_cost_range
 
 LOAD_SHEET = "RAGNAROK_ForecastLoad"
 AVAILABILITY_SHEET = "RAGNAROK_ForecastAvailability"
@@ -112,6 +112,25 @@ def _sheet(model: dict[str, Any] | None, sheet: str, snapshots: pd.Index, known:
 
 
 @dataclass
+class Versions:
+    """Values of a module that depend on the load: with what happens and with the forecast, dense ``(snapshot x name)``."""
+
+    component: str
+    attr: str
+    actual: pd.DataFrame
+    forecast: pd.DataFrame
+
+
+#: ``RunContext.state`` key of the :class:`Versions` that modules hand to the :class:`Runner`.
+STATE_INPUTS = "day_ahead_inputs"
+#: ``RunContext.state`` key: ``(first row, end)`` functions called after every day-ahead solve, for results that a module keeps itself.
+STATE_KEEP = "day_ahead_keep"
+#: ``RunContext.state`` key: ``(network, planned) -> currency`` functions, for costs that no component of the network carries. The network holds the
+#: results of the stage that ``planned`` names.
+STATE_COSTS = "day_ahead_costs"
+
+
+@dataclass
 class _Table:
     """One input of the network with two versions: what happens and what was forecast. ``write`` puts either into some rows."""
 
@@ -156,8 +175,8 @@ def renewables(n: Any) -> dict[str, list[str]]:
     return out
 
 
-def forecasts(n: Any, model: dict[str, Any] | None, cfg: Config) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The forecast load (MW) and availability (per unit): the sheets first, the error model for what they leave out."""
+def forecast_load(n: Any, model: dict[str, Any] | None, cfg: Config) -> pd.DataFrame:
+    """The forecast load (MW): the sheet first, the error model for what it leaves out."""
     hours = n.snapshot_weightings["generators"].to_numpy(dtype=float)
     load = n.get_switchable_as_dense("Load", "p_set").copy()
     given = _sheet(model, LOAD_SHEET, n.snapshots, n.loads.index, "load")
@@ -165,7 +184,12 @@ def forecasts(n: Any, model: dict[str, Any] | None, cfg: Config) -> tuple[pd.Dat
     if cfg.load_error > 0 and drawn:
         load[drawn] = np.maximum(0.0, load[drawn] * (1.0 + cfg.load_error * errors("load", drawn, hours, cfg)))
     load[given.columns] = given
+    return load
 
+
+def forecasts(n: Any, model: dict[str, Any] | None, cfg: Config) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The forecast load (MW) and availability (per unit): the sheets first, the error model for what they leave out."""
+    hours, load = n.snapshot_weightings["generators"].to_numpy(dtype=float), forecast_load(n, model, cfg)
     kinds = renewables(n)
     pu = n.get_switchable_as_dense("Generator", "p_max_pu")
     given = _sheet(model, AVAILABILITY_SHEET, n.snapshots, n.generators.index, "generator")
@@ -273,6 +297,8 @@ class Outcome:
     plan: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)  # (component, attribute) -> day-ahead values
     reserve: dict[str, pd.DataFrame] = field(default_factory=dict)  # product suffix -> requirement, shortfall and price of day-ahead
     released: list[dict[str, Any]] = field(default_factory=list)
+    #: By window: ``(time, limit, amount in its unit)`` of every limit that real time could not keep.
+    missed: dict[int, list[tuple[str, str, float]]] = field(default_factory=dict)
     solves: int = 0  # of real time
     priced: bool = True
     failed: str | None = None  # where the run stopped
@@ -317,6 +343,7 @@ def _storage_targets(n: Any, start: int, end: int, cfg: Config, cap_share: float
     _, voll = operating_cost_range(n)
     planned = set(n.meta.get(paths.META_STORAGE) or [])  # these follow the plan of a chain
     ends = paths.end_instants(n.snapshots)[start:end].as_unit("ns").asi8
+    lowest = n.get_switchable_as_dense("Store", "e_min_pu").min() * n.stores["e_nom"]  # below 0 for a buffer that counts from the demand
     out = []
     for component, level in (("storage_units", "state_of_charge"), ("stores", "e")):
         dynamic = n.components[component].dynamic
@@ -326,7 +353,7 @@ def _storage_targets(n: Any, start: int, end: int, cfg: Config, cap_share: float
             worth = np.maximum(dynamic["mu_energy_balance"][name].to_numpy(dtype=float)[start:end], 0.0) if name in dynamic["mu_energy_balance"] else np.zeros(end - start)
             path = paths.Path(
                 kind=paths.STORAGE, name=name, method="target", band=cfg.storage_band, times=ends,
-                values=np.maximum(dynamic[level][name].to_numpy(dtype=float)[start:end], 0.0), prices=np.append(worth[1:], 0.0),
+                values=np.maximum(dynamic[level][name].to_numpy(dtype=float)[start:end], min(0.0, float(lowest.get(name, 0.0)))), prices=np.append(worth[1:], 0.0),
             )
             sheet, eta = paths.storage_component(n, path)
             out.append((path, sheet, math.inf if voll is None else cap_share * eta * voll))
@@ -345,6 +372,7 @@ class Runner:
     def __init__(
         self, n: Any, model: dict[str, Any] | None, cfg: Config, *, outage_sample: int | None = None, reserve: Any = None,
         price_cap_share: float = paths.Settings.price_cap_share, on_solves: Callable[[int], None] | None = None,
+        inputs: list[Versions] | None = None, keep: list[Callable[[int, int], None]] | None = None,
     ) -> None:
         """
         Args:
@@ -354,15 +382,22 @@ class Runner:
             outage_sample: the outage sample the run obeys.
             reserve: the run's ``SolvedReserve``, or ``None`` without a reserve.
             price_cap_share: highest price of a storage level, as a share of what avoids load shedding.
+            inputs: further inputs with two versions. For loads they replace the forecast.
+            keep: called with the first row and the end of every day-ahead solve.
             on_solves: told the number of solves when it is known, and again when one is added.
         """
         self.n, self.cfg, self.reserve, self.cap_share, self.on_solves = n, cfg, reserve, price_cap_share, on_solves or (lambda _: None)
         before = n.meta.pop(META_BEFORE_OUTAGES, None)
+        self.keep = keep or []
         load, share = forecasts(n, model, cfg)
+        for given in inputs or []:
+            if (given.component, given.attr) == ("loads", "p_set"):
+                load[given.forecast.columns] = given.forecast
         slow, fast = slow_units(n, model, cfg)
         self.out = Outcome(cfg, slow, fast, load, share)
         self.surprises = _Surprises(n, model or {}, int(outage_sample or 0), before) if cfg.surprise_outages and before else None
         self.tables = self._tables(load, share)
+        self.tables += [_Table(n, v.component, v.attr, v.actual, v.forecast) for v in inputs or [] if v.component != "loads"]
         step = float(n.snapshot_weightings["generators"].median())
         self.interval = 1 if cfg.interval_hours is None else max(1, math.ceil(cfg.interval_hours / step - 1e-9))
         self.ahead = None if cfg.lookahead_hours is None else math.ceil(cfg.lookahead_hours / step - 1e-9)
@@ -387,6 +422,7 @@ class Runner:
 
     def _write(self, start: int, known: int, end: int) -> None:
         """Actual values into the rows from ``start`` to ``known``, the forecast into those up to ``end``."""
+        self.n.meta[META_FORECAST_FROM] = known
         for table in self.tables:
             table.write(slice(start, known), forecast=False)
             table.write(slice(known, end), forecast=True)
@@ -414,6 +450,8 @@ class Runner:
         n = self.n
         self.count = sum(1 + math.ceil((c - s) / self.interval) for s, c, _ in windows)
         self.on_solves(self.count)
+        for table in self.tables:  # nothing is known yet, also of the rows after a window
+            table.write(slice(None), forecast=True)
         try:
             for i, (start, commit_end, solve_end) in enumerate(windows):
                 if start:
@@ -433,14 +471,16 @@ class Runner:
                 n.meta["ragnarok_rolling_committed"] = commit_end
             return None
         finally:
-            for table in self.tables:
+            for table in reversed(self.tables):  # two may change the same input
                 table.restore()
             if self.surprises:
                 self.surprises.restore()
-            for key in (META_SHARE_FROM, META_RESERVE):
+            for key in (META_SHARE, META_RESERVE, META_FORECAST_FROM, META_GIVE_WAY):
                 n.meta.pop(key, None)
 
     def _keep_plan(self, start: int, end: int) -> None:
+        for keep in self.keep:
+            keep(start, end)
         for key, frame in _output_frames(self.n).items():
             kept = self.out.plan.setdefault(key, pd.DataFrame(index=self.n.snapshots, dtype=float))
             for name in frame.columns.difference(kept.columns):
@@ -460,7 +500,7 @@ class Runner:
         n = self.n
         targets = _storage_targets(n, start, solve_end, self.cfg, self.cap_share) if self.ahead is not None else []
         bound = {c: list(names) for c, names in self.out.slow.items()}
-        n.meta[META_SHARE_FROM] = start
+        n.meta[META_SHARE] = (start, commit_end, solve_end)
         for now in range(start, commit_end, self.interval):
             done = min(now + self.interval, commit_end)
             end = solve_end if self.ahead is None else min(solve_end, done + self.ahead)
@@ -479,17 +519,26 @@ class Runner:
 
             self.out.solves += 1
             status, condition = self._solve(now, end, extra, kwargs, self.cfg.pricing)
-            if status != "ok" and any(bound.values()):
+            self.out.missed.pop(i, None)  # the limits hold over the whole window, so the last solve of it counts
+            for hold, give_way in ((False, False), (True, True), (False, True)):
+                if status == "ok" or not (hold or any(bound.values())) or (give_way and operating_cost_range(n)[1] is None):
+                    continue
                 self.count += 1
                 self.on_solves(self.count)
-                status, condition = self._solve(now, end, lambda net, sns, e=extra: e(net, sns, False), kwargs, self.cfg.pricing)
-                if status == "ok":
+                if give_way:
+                    n.meta[META_GIVE_WAY] = {}
+                status, condition = self._solve(now, end, lambda net, sns, e=extra, h=hold: e(net, sns, h), kwargs, self.cfg.pricing)
+                if status == "ok" and not hold:
                     self._release(bound, now, done, commit_end)
+                if status == "ok" and give_way:
+                    found = [(label, float(n.model.variables[v].solution)) for v, label in n.meta[META_GIVE_WAY].items()]
+                    self.out.missed[i] = [(str(n.snapshots[now]), label, amount) for label, amount in found if amount > 1e-6]
+                n.meta.pop(META_GIVE_WAY, None)
             if status != "ok":
                 self.out.failed = f"real time at {n.snapshots[now]}"
                 return WindowFailure(i, status, condition)
             n.meta["ragnarok_rolling_committed"] = done
-        n.meta.pop(META_SHARE_FROM, None)
+        n.meta.pop(META_SHARE, None)
         n.meta.pop(META_RESERVE, None)
         return None
 

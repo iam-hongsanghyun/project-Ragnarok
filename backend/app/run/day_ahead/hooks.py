@@ -27,6 +27,7 @@ def _prepare(ctx: mh.RunContext) -> None:
         runner = day_ahead.Runner(
             ctx.network, ctx.model, cfg, outage_sample=ctx.options.get(outages.OPTION_KEY), reserve=ctx.state.get(STATE_SOLVED),
             price_cap_share=chain_settings.of_run(ctx.options).price_cap_share, on_solves=solve_progress.set_solve_count,
+            inputs=ctx.state.get(day_ahead.STATE_INPUTS), keep=ctx.state.get(day_ahead.STATE_KEEP),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
@@ -37,7 +38,7 @@ def _results(ctx: mh.RunContext) -> dict[str, Any]:
     out = ctx.state.get(day_ahead.STATE_KEY)
     if out is None:
         return {}
-    found = results.build(ctx.network, out, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED))
+    found = results.build(ctx.network, out, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.state.get(day_ahead.STATE_COSTS) or [])
     if found is None:
         return {}
     ctx.notes.extend(results.notes(found, ctx.currency))
