@@ -23,9 +23,10 @@ import json
 import logging
 import os
 import re
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -1001,6 +1002,17 @@ class RagnarokClient:
         return await self._post(
             f"/api/plugins/{plugin_id}/action", {"hook": hook, "config": config or {}}
         )
+
+    async def list_frontend_plugins(self, plugin_id: str | None = None) -> Any:
+        return await self._get("/api/session/frontend-plugins", {"session_id": self.session_id, "plugin_id": plugin_id})
+
+    async def install_frontend_plugin(self, data: bytes, filename: str, *, dry_run: bool = False) -> Any:
+        params = {"session_id": self.session_id, "dry_run": "true" if dry_run else None}
+        return await self._upload("/api/session/frontend-plugins", data, filename, params)
+
+    async def uninstall_frontend_plugin(self, plugin_id: str) -> Any:
+        path = f"/api/session/frontend-plugins/{quote(plugin_id, safe='')}"
+        return await self._request("DELETE", path, params={"session_id": self.session_id})
 
     async def install_tab_module_zip(self, data: bytes, filename: str) -> Any:
         return await self._upload("/api/modules/install", data, filename)

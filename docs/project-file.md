@@ -20,7 +20,7 @@ behave at run time is in [backend.md](./backend.md) §11–12.
 |---|---|
 | Every PyPSA component and time series | API keys (`ragnarok:secret:*`): never leave the browser |
 | Ragnarok and module input sheets (`RAGNAROK_*`) | Caches and build markers (`ragnarok:config:*`, `ragnarok:build-id`) |
-| **Every app setting** (`_app_state`, §5): Settings incl. enabled modules, each module's options, plugin settings, the live run controls, view state | Installed plugin packages (`ragnarok:fe-plugins:installed`): per machine |
+| **Every app setting** (`_app_state`, §5): Settings incl. enabled modules, each module's options, installed frontend plugins and plugin settings, the live run controls, view state | Which plugin code this browser may run (`ragnarok:fe-plugins:trusted`): a consent, which a project must not give itself |
 | | Training and tour progress (`ragnarok:training:*`, `ragnarok:tour:*`): per learner, or opening a tutorial's project would roll it back |
 | | Solved results: the run `.db` (§6) |
 | | The edit history: `backend/data/journal/<session>/journal.jsonl` |
@@ -122,14 +122,15 @@ takes the current ones. Code: `frontend/…/src/lib/appState/appState.ts`.
 |---|---|
 | `project_ragnarok_settings` | Settings: solver, currency, discount rate, load shedding, `enabledModules`, … |
 | `ragnarok:session:controls` | Live run controls: window, carbon price and schedule, constraints, pathway, rolling, sampling, and the full live scenario |
+| `ragnarok:fe-plugins:installed` | Installed frontend plugins, manifest and code. A project saved before this key existed keeps the browser's plugins and takes them with the next change |
 | `ragnarok:fe-plugins:configs`, `ui:be-plugin-cfg:<plugin>`, `ui:be-plugin-runs:<plugin>` | Plugin settings |
 | `ragnarok:p2x:rfnbo` | RFNBO matching settings (P2X) |
 | `ragnarok:data-import:*`, `ragnarok:pypsa-earth:*`, `ragnarok.screening.*`, `ui:screening:*`, `ui:siting:*`, `ui:forge:*`, `ui:forge-*`, `ui:procurement:*`, `ui:carbon:*`, `ui:composites:*`, `ui:physical-risk:*`, `ui:snapshot-builder:*`, `ui:pypsa-earth:*`, `ui:network-analysis:*`, `ui:input-analyser:*`, `ui:tables:*` | Each module's and tool's inputs |
 | `ragnarok:dashboard:*`, `ui:card:*`, `ui:comparison:*`, `ui:reporting:*`, `ui:history:*`, `ui:scenario-diff:*` | Analytics layouts, chart choices, compared runs, reports |
 | `ui:app:*` (`tab`, `active-run-name`, `chart-sections`, `dry-run`), other `ui:*`, `pypsa.*` | Where the screen was: open tab, shown run, panel sizes, column widths, hidden columns, map layers |
 
-Not carried (by design): API keys (`ragnarok:secret:*`) - a security boundary; caches and build markers; installed plugin
-packages and their uploaded files (per machine: a config keeps the file name, the user re-picks the file); training and
+Not carried (by design): API keys (`ragnarok:secret:*`) - a security boundary; caches and build markers; which
+plugin code a browser may run; files uploaded to a plugin (a config keeps the file name, the user re-picks the file); training and
 tour progress (per learner). Data the server keeps per installation - uploaded Screening datasets, physical-risk
 portfolios, the PyPSA-Earth folder, the run History - stays on that machine; the project keeps the reference (its id).
 

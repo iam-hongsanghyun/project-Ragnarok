@@ -15,12 +15,12 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
-from ...server import _MUT, _RO, _needs_confirm, _preview, _resolve_in, get_client, mcp
+from ...server import _MUT, _RO, _gated_preview, _needs_confirm, _preview, _resolve_in, get_client, mcp
 
 
 @mcp.tool(
     annotations=_RO,
-    description="List installed backend plugins (Python, run in the backend) and their ids/config. Plugins written for the browser live in the user's browser only and cannot be listed or run from here. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
+    description="List installed backend plugins (Python, run in the backend) and their ids/config. Plugins that run in the browser are in list_frontend_plugins and cannot be run from here. Run one with run_plugin_analysis (read-only analyze), run_plugin_transform (rewrite the model) or run_plugin_contribute (merge sheets/constraints).",
 )
 async def list_plugins() -> Any:
     return await get_client().list_plugins()
@@ -209,6 +209,37 @@ async def uninstall_plugin(plugin_id: str, confirm: bool = False) -> Any:
 
 @mcp.tool(
     annotations=_RO,
+    description="List the frontend plugins of the working project (JavaScript that runs in the browser, Plugins tab): id, name, version, description, entry file, and the length of each file. plugin_id returns that one with its manifest and code. They are saved in the project. Their settings are in get_app_state(keys=['ragnarok:fe-plugins:configs']).",
+)
+async def list_frontend_plugins(plugin_id: str | None = None) -> Any:
+    return await get_client().list_frontend_plugins(plugin_id)
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
+    description="Add a FRONTEND plugin to the working project from a .zip or a directory on disk holding module.json and its JavaScript entry file (docs/plugin.md); one with the same id is replaced. The first call always returns a preview: what the package holds and what it replaces. Re-call with confirm=true to apply. It then shows in the Plugins tab of open GUIs, but the browser runs its code only after the person allows it there. For plugin.py packages use install_plugin.",
+)
+async def install_frontend_plugin(path: str, confirm: bool = False) -> Any:
+    pkg = _package_bytes(path)
+    if isinstance(pkg, dict):
+        return pkg
+    if confirm:
+        return await get_client().install_frontend_plugin(*pkg)
+    return _gated_preview(await get_client().install_frontend_plugin(*pkg, dry_run=True))
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False),
+    description="Remove a frontend plugin from the working project; its settings stay. Re-call with confirm=true to apply.",
+)
+async def uninstall_frontend_plugin(plugin_id: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Remove the frontend plugin {plugin_id!r} from the working project.", {"plugin_id": plugin_id})
+    return await get_client().uninstall_frontend_plugin(plugin_id)
+
+
+@mcp.tool(
+    annotations=_RO,
     description="Re-scan the plugins directory (picks up a plugin copied in by hand) and list the loaded backend plugins.",
 )
 async def refresh_plugins() -> Any:
@@ -289,6 +320,9 @@ declare_areas({
     "get_plugin": "plugins",
     "install_plugin": "plugins",
     "uninstall_plugin": "plugins",
+    "list_frontend_plugins": "plugins",
+    "install_frontend_plugin": "plugins",
+    "uninstall_frontend_plugin": "plugins",
     "refresh_plugins": "plugins",
     "list_plugin_files": "plugins",
     "upload_plugin_file": "plugins",

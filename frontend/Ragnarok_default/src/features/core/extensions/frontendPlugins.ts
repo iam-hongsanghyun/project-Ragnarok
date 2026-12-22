@@ -1,27 +1,34 @@
 /**
  * Frontend-only plugin host (Phase 3).
  *
- * Plugins are a pure FRONTEND concern: they are installed into a frontend
- * "plugin location" (browser localStorage), configured in the Plugins tab, and
- * run in the browser. A plugin produces inputs for the model and/or reads the
- * run output — it never communicates with the Ragnarok backend. The Ragnarok
- * frontend is the only thing that talks to the Ragnarok backend.
+ * Plugins run only in the browser and are configured in the Plugins tab. A
+ * plugin produces inputs for the model and/or reads the run output — it never
+ * communicates with the Ragnarok backend. The Ragnarok frontend is the only
+ * thing that talks to the Ragnarok backend.
+ *
+ * The installed packages are a setting like any other: a `localStorage` key that
+ * is saved in the project (`features/core/settings/logic/appState.ts`), so they
+ * come back with the project and an agent sees and changes the same list
+ * (`/api/session/frontend-plugins`). Code that did not come in through "Install
+ * plugin…" here waits for the person's consent (`logic/trust.ts`).
  *
  * A plugin package is a `.zip` containing a `module.json` manifest. No sample
  * plugins are bundled — the user installs their own.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { InstalledPlugin } from 'features/core/extensions/logic/types';
+import { INSTALLED_KEY, isTrusted, trustPlugin } from 'features/core/extensions/logic/trust';
+import { APP_STATE_LIVE_EVENT, appStateValue } from 'features/core/settings/logic/appState';
 
 export type { InstalledPlugin } from 'features/core/extensions/logic/types';
 
-const STORE_KEY = 'ragnarok:fe-plugins:installed';
+const STORE_KEY = INSTALLED_KEY;
 const CONFIG_KEY = 'ragnarok:fe-plugins:configs';
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = appStateValue(key);
     return raw === null ? fallback : (JSON.parse(raw) as T);
   } catch {
     return fallback;
@@ -139,6 +146,21 @@ export function useFrontendPlugins() {
 
   const installedRef = useRef(installed);
   installedRef.current = installed;
+  // An agent added or removed one: take the project's list without a reload.
+  useEffect(() => {
+    const take = (event: Event) => {
+      if ((event as CustomEvent<string[]>).detail.includes(STORE_KEY)) setInstalled(loadJson<InstalledPlugin[]>(STORE_KEY, []));
+    };
+    window.addEventListener(APP_STATE_LIVE_EVENT, take);
+    return () => window.removeEventListener(APP_STATE_LIVE_EVENT, take);
+  }, []);
+  const [, setConsents] = useState(0);
+  /** The person allows a package that came with a project or from an agent to run in this browser. */
+  const allow = useCallback((plugin: InstalledPlugin): boolean => {
+    const ok = trustPlugin(plugin);
+    setConsents((n) => n + 1);
+    return ok;
+  }, []);
   const persistInstalled = (next: InstalledPlugin[]) => { setInstalled(next); saveJson(STORE_KEY, next); };
 
   const install = useCallback(async (file: File): Promise<{ ok: boolean; error?: string; id?: string }> => {
@@ -150,6 +172,7 @@ export function useFrontendPlugins() {
       if (!saveJson(STORE_KEY, next)) {
         return { ok: false, error: 'Browser storage is full - the plugin could not be saved. Remove an unused plugin and try again.' };
       }
+      trustPlugin(plugin); // the person chose this file here
       setInstalled(next);
       return { ok: true, id: plugin.id };
     } catch (err) {
@@ -184,6 +207,8 @@ export function useFrontendPlugins() {
 
   return {
     installed,
+    isAllowed: isTrusted,
+    allow,
     install,
     uninstall,
     getConfig: (id: string): Record<string, unknown> => configs[id] ?? {},
