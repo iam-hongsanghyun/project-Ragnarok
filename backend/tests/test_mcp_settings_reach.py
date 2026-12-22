@@ -157,3 +157,15 @@ def test_a_wrong_row_or_block_is_refused_with_the_valid_input(values: dict, reas
     with pytest.raises(HTTPException) as err:
         rs.apply({}, values)
     assert reason in err.value.detail
+
+
+def test_the_defaults_an_agent_reads_are_those_of_the_app() -> None:
+    """get_run_settings states a default per setting; it must be the one the screen starts with."""
+    from pathlib import Path
+
+    from backend.app.core.settings import run_settings
+
+    root = Path(__file__).resolve().parents[2]
+    app = json.loads((root / "frontend/Ragnarok_default/src/config/app_config.json").read_text(encoding="utf-8"))["settings"]["defaults"]
+    pairs = {"loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost", "objectiveAutoScale": "objectiveAutoScale", "discountRate": "discountRate"}
+    assert {s: run_settings.BY_KEY[s].default for s in pairs} == {s: app[a] for s, a in pairs.items()}
