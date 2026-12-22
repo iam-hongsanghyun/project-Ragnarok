@@ -629,7 +629,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`shared/hooks/useAsync.ts`,
-client in `features/studies/results/api/resultsDerived.ts`, routes `backend/app/results/routes.py`):
+client in `features/studies/results/api/resultsDerived.ts`, routes `backend/app/results/<feature>/routes.py`):
 
 | Surface | Endpoint |
 |---|---|

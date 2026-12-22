@@ -89,7 +89,8 @@ pypsa_gui/
 │   │   ├── model/                   build and edit the model (forge, plants, p2x, importers, …)
 │   │   ├── modules/                 change what the solve does (carbon pricing, reserves, constraints, …)
 │   │   ├── run/                     send, follow and keep runs (scenarios, options, progress, chain, store)
-│   │   ├── studies/                 read a solved run (results, adequacy, market studies, company, …)
+│   │   ├── results/                 a stored run read back (KPIs, assets, statistics, comparison, …)
+│   │   ├── studies/                 analyses on a solved run (adequacy, market studies, company, …)
 │   │   └── risk/                    physical risk, siting, screening
 │   ├── pypsa/                       PyPSA reference engine (the only backend today)
 │   │   ├── adapter.py               PypsaBackend — implements the Backend protocol

@@ -129,7 +129,8 @@ backend/
                          constraints/ reserves/ demand_response/ ev_fleet/ stochastic/ control_panel/
     run/                 Send, follow and keep runs: scenarios/ options/ progress/ chain/
       store/run_store.py Persisted solved-run results
-    studies/             Read a solved run: results/ adequacy/ market_studies/ company/ procurement/
+    results/             A stored run read back: stored_run/ statistics/ assets/ kpis/ comparison/ analysis/
+    studies/             Analyses on a solved run: adequacy/ market_studies/ company/ procurement/
       reporting/         Perspective-based report documents assembled from stored runs
     risk/                physical_risk/ siting/ screening/
     */*/routes.py          Each feature's API routes, beside its calculation; routes_<part>.py when it has several files
@@ -168,7 +169,7 @@ backend/
 ```
 
 **Groups.** `core` is what every feature needs, `model` builds and edits the model, `modules` change what the solve does, `run` sends and keeps
-runs, `studies` read a solved run, `risk` holds climate risk and siting. A feature's routes are in its
+runs, `results` reads a stored run back, `studies` analyse a solved run, `risk` holds climate risk and siting. A feature's routes are in its
 `routes.py`; `main.py` lists them in matching order. Every folder and its reason:
 [module-map.md](./module-map.md). Below, a path such as `model/plants/results.py` is under `backend/app/`.
 
@@ -1941,7 +1942,7 @@ setting in the refusal or in the note.
 | `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
 | `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |
 | `limitUploadMb` | screening dataset, plugin zip, plugin data file, module zip | 413 |
-| `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `results/derived.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
+| `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `results/stored_run/stored_run.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
 | `limitJournalEntries`, `limitJournalMb` | `journal.py` after each edit | the oldest entries, or their undo copies, are removed; `notes` of `GET /api/session/journal`. Blank keeps everything, so the undo copies grow on disk |
 | `limitUndoSteps` | the screen's Undo button | the oldest steps are forgotten |
 
