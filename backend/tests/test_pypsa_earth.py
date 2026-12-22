@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.app.routers import pypsa_earth as pe
+from backend.app.model.importers import routes_pypsa_earth as pe
 
 client = TestClient(app)
 

@@ -15,7 +15,7 @@ from backend.app import main
 from backend.app.core.session import session_store
 from backend.app.run.store import run_store
 from backend.app.model.plants import registry
-from backend.app.routers import results_derived as rd_router
+from backend.app.results.stored_run import stored_run
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import plants as plants_tools
@@ -34,7 +34,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path / "data"))
-    rd_router._BUNDLE_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
     return TestClient(main.app)
 
 

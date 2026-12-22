@@ -81,7 +81,7 @@ def _imported_modules(path: Path) -> set[str]:
 
 
 #: The groups of the module map (docs/module-map.md): ``backend.app.<group>.<feature>``.
-GROUPS = ("core", "model", "modules", "run", "studies", "risk")
+GROUPS = ("core", "model", "modules", "run", "studies", "results", "risk")
 
 
 def _feature_of(dotted: str) -> str | None:

@@ -15,7 +15,7 @@ import pytest
 
 from backend.app.modules import ev_fleet as ev
 from backend.app.modules.ev_fleet import fleet as ev_rows
-from backend.app.routers import ev_fleet as ev_api
+from backend.app.modules.ev_fleet import routes as ev_api
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 

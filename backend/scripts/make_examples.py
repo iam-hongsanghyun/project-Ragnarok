@@ -28,7 +28,7 @@ AUTHOR_SESSION = "__example_author__"
 #: Cost columns follow PyPSA: overnight_cost + discount_rate + lifetime, annuitised by PyPSA itself.
 EXAMPLE_DISCOUNT = 0.05
 EXAMPLE_LIFETIME = 20
-EXAMPLE_KV_KEY = "example"  # matches routers/examples.py
+EXAMPLE_KV_KEY = "example"  # matches model/project_file/routes_examples.py
 # Non-input catalogs / computed components the converter may emit; an example
 # carries only user-authored input sheets.
 DROP_SHEETS = ("sub_networks", "line_types", "transformer_types")

@@ -247,7 +247,7 @@ def client(monkeypatch: pytest.MonkeyPatch):
     from fastapi.testclient import TestClient
 
     from backend.app.main import app
-    from backend.app.routers import siting as siting_router
+    from backend.app.risk.siting import routes as siting_router
 
     async def fake_fetch_point(http, lat, lon, date_from, date_to, source="open-meteo", secret=None):
         return {

@@ -18,7 +18,7 @@ from fastapi import HTTPException, UploadFile
 
 from backend.app.core.session import model_store, session_store
 from backend.app.core.extensions import plugins
-from backend.app.routers import plugins as plugins_router
+from backend.app.core.extensions import routes_plugins as plugins_router
 
 GOOD = "def transform(model, config):\n    return {'buses': [{'name': 'b'}]}\n"
 

@@ -188,7 +188,7 @@ def preserved_config_sheets(
     replaces the scenario catalogue with a synthetic base case.
 
     ``network`` and ``snapshots`` are handled by
-    the transform router (``_restore_workbook_only_columns``) instead — the serialiser always emits
+    the clustering transform (``_restore_workbook_only_columns``) instead — the serialiser always emits
     both, so a ``setdefault`` here could never take the source version.
 
     Other component sheets and their ``<component>-<attr>`` time-series are NOT

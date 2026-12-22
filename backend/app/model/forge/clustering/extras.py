@@ -3,7 +3,7 @@
 PyPSA owns the busmaps and ``cluster_by_busmap`` / ``aggregate_one_ports``. This module adds, before the model is
 handed back to the workbook as visible rows: a busmap read from a bus **column** (a user-chosen grouping),
 conflict-aware aggregation strategies for attributes PyPSA's defaults do not cover, and the merge of the parallel
-links that clustering leaves between the same two buses. ``routers/transforms.py`` calls these.
+links that clustering leaves between the same two buses. ``cluster_model.py`` calls these.
 """
 from __future__ import annotations
 

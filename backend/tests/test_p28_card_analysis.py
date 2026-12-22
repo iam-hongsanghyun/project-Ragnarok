@@ -17,10 +17,11 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.studies.results import derived as rd
+from backend.app.results.analysis import analysis as card_analysis
 from backend.app.run.store import run_store
 from backend.app.main import app
-from backend.app.routers import results_derived as rd_router
+from backend.app.core.settings import limits
+from backend.app.results.stored_run import stored_run
 from backend.pypsa.results.statistics_query import network_from_outputs
 from backend.tests.test_p28_period_views import OPTIONS, SCENARIO, solved  # noqa: F401  (fixture)
 
@@ -28,8 +29,8 @@ from backend.tests.test_p28_period_views import OPTIONS, SCENARIO, solved  # noq
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
-    rd_router._BUNDLE_CACHE.clear()
-    rd_router._PERIOD_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
+    stored_run._PERIOD_CACHE.clear()
     return TestClient(app)
 
 
@@ -68,7 +69,7 @@ def test_load_analysis_two_buses_diversity() -> None:
     def bus(name: str, loads: list[float]) -> dict[str, Any]:
         return {"name": name, "netSeries": [{"load": v} for v in loads]}
 
-    out = rd.load_analysis({"a": bus("a", [100.0, 0.0]), "c": bus("c", [0.0, 100.0])}, {"a": 200.0, "c": 200.0}, 4.0)
+    out = card_analysis.load_analysis({"a": bus("a", [100.0, 0.0]), "c": bus("c", [0.0, 100.0])}, {"a": 200.0, "c": 200.0}, 4.0)
     np.testing.assert_allclose(out["systemPeakMw"], 100.0)
     np.testing.assert_allclose(out["coincidenceFactor"], 0.5)
     np.testing.assert_allclose(out["systemLoadFactor"], 1.0)  # flat 100 MW system load
@@ -78,7 +79,7 @@ def test_load_analysis_two_buses_diversity() -> None:
 
 
 def test_load_analysis_without_load_has_no_rows() -> None:
-    out = rd.load_analysis({"a": {"name": "a", "netSeries": [{"load": 0.0}]}}, {"a": 0.0}, 1.0)
+    out = card_analysis.load_analysis({"a": {"name": "a", "netSeries": [{"load": 0.0}]}}, {"a": 0.0}, 1.0)
     assert out["buses"] == [] and out["systemLoadFactor"] is None and out["coincidenceFactor"] is None
 
 
@@ -113,7 +114,7 @@ def test_carrier_performance_nameplate_fallback_and_shedding() -> None:
         {"name": "w1", "carrier": "wind", "p_nom": 10}, {"name": "g1", "carrier": "gas", "p_nom": 50},
         {"name": "load_shedding_b", "carrier": "shed", "p_nom": 1e6},
     ]}
-    out = rd.carrier_performance(result, static, {"generators": {"w1": {"p_nom_opt": 25.0}, "g1": {"p_nom_opt": 0.0}}})
+    out = card_analysis.carrier_performance(result, static, {"generators": {"w1": {"p_nom_opt": 25.0}, "g1": {"p_nom_opt": 0.0}}})
     by = {r["carrier"]: r for r in out["rows"]}
     assert set(by) == {"wind", "gas"}
     assert by["wind"]["nameplateMw"] == 25.0 and by["wind"]["curtailmentMwh"] == 5.0
@@ -130,7 +131,7 @@ STATEMENT = {"currency": "$", "companies": [
 
 def test_transition_risk_closed_form() -> None:
     """margin_i = 1000 - 400 - 150 - 2 * 50 * 2^i = 450 - 100 * 2^i  (price doubles each year)."""
-    out = rd.transition_risk(STATEMENT, base_year=2030, years=3, base_price=50.0, escalation_pct=100.0)
+    out = card_analysis.transition_risk(STATEMENT, base_year=2030, years=3, base_price=50.0, escalation_pct=100.0)
     a = next(c for c in out["companies"] if c["company"] == "A")
     np.testing.assert_allclose([p["netMargin"] for p in a["byYear"]], [350.0, 250.0, 50.0, -350.0])
     assert a["strandedYear"] == 2033
@@ -144,7 +145,7 @@ def test_transition_risk_closed_form() -> None:
 
 
 def test_transition_risk_demand_and_fuel_growth() -> None:
-    out = rd.transition_risk(
+    out = card_analysis.transition_risk(
         STATEMENT, base_year=2030, years=1, base_price=0.0, escalation_pct=0.0,
         demand_growth_pct=10.0, fuel_growth_pct=50.0,
     )
@@ -167,8 +168,8 @@ def test_duration_curve_is_ranked_and_per_period(client: TestClient, name: str) 
     assert price == sorted(price, reverse=True)
     np.testing.assert_allclose(price, [82.0] * 4)  # gas_new marginal 80 + carbon 0.2 * 10
     assert client.get(f"/api/runs/{name}/analysis/duration-curve?source=x").status_code == 400
-    assert rd.duration_curve([3.0, -1.0, 0.0, 5.0], drop_non_positive=True) == [5.0, 3.0]
-    assert rd.duration_curve([3.0, -1.0, 5.0], drop_non_positive=False) == [5.0, 3.0, -1.0]
+    assert card_analysis.duration_curve([3.0, -1.0, 0.0, 5.0], drop_non_positive=True) == [5.0, 3.0]
+    assert card_analysis.duration_curve([3.0, -1.0, 5.0], drop_non_positive=False) == [5.0, 3.0, -1.0]
 
 
 def test_totals_sum_the_result_rows() -> None:
@@ -193,7 +194,7 @@ def test_totals_sum_the_result_rows() -> None:
         ]},
         "maintenance": {"units": [{"hoursInMaintenance": 6.0}, {"hoursInMaintenance": 2.5}]},
     }
-    t = rd.result_totals(result, 12.0)
+    t = card_analysis.result_totals(result, 12.0)
     assert t["expansion"] == {"newBuildCount": 3, "totalCapexAnnual": 20.0, "totalNewBuildMw": 18.0}
     assert t["siting"] == {
         "builtMwBySiteBus": {"b1": 8.0}, "builtTotalMw": 8.0, "capexAnnual": 4.0, "assets": ["siting_a", "siting_b", "siting_c"],
@@ -208,7 +209,7 @@ def test_totals_sum_the_result_rows() -> None:
     np.testing.assert_allclose(t["stochastic"]["expectedOperatingCost"], 70.0)
     np.testing.assert_allclose(t["stochastic"]["expectedLoadShedMwh"], 1.0)
     assert t["maintenance"] == {"hoursInMaintenance": 8.5}
-    empty = rd.result_totals({})
+    empty = card_analysis.result_totals({})
     assert all(v is None for v in empty.values())
 
 
@@ -231,7 +232,7 @@ def test_setpoint_duals_binding_hours_peak_and_strip() -> None:
         {"snapshot": "2030-01-01T03:00:00", "gas": 0, "coal": 0},
         {"snapshot": "2030-01-01T04:00:00", "gas": 5, "coal": 0},
     ]
-    out = rd.setpoint_duals({"generators-mu_ramp_limit_down": rows, "generators-p": rows}, [2.0] * 5)
+    out = card_analysis.setpoint_duals({"generators-mu_ramp_limit_down": rows, "generators-p": rows}, [2.0] * 5)
     assert out["sheets"] == ["generators-mu_ramp_limit_down"]  # only the four dual sheets
     assert out["assetsChecked"] == 2 and out["total"] == 1
     (row,) = out["rows"]
@@ -242,11 +243,11 @@ def test_setpoint_duals_binding_hours_peak_and_strip() -> None:
         {"on": False, "length": 1}, {"on": True, "length": 2}, {"on": False, "length": 1}, {"on": True, "length": 1},
     ]
     np.testing.assert_allclose(out["bindingHours"], 6.0)
-    uneven = rd.setpoint_duals({"generators-mu_ramp_limit_down": rows}, [1.0, 2.0, 3.0, 4.0, 5.0])
+    uneven = card_analysis.setpoint_duals({"generators-mu_ramp_limit_down": rows}, [1.0, 2.0, 3.0, 4.0, 5.0])
     np.testing.assert_allclose(uneven["rows"][0]["bindingHours"], 10.0)
     # Numerical noise is slack; a non-dual sheet is ignored.
-    assert rd.summarise_dual_sheet("generators-mu_p_set", [{"snapshot": "a", "g": 1e-9}], [1.0])["rows"] == []
-    assert rd.summarise_dual_sheet("generators-p", rows, [1.0]) == {"rows": [], "assetsChecked": 0}
+    assert card_analysis.summarise_dual_sheet("generators-mu_p_set", [{"snapshot": "a", "g": 1e-9}], [1.0])["rows"] == []
+    assert card_analysis.summarise_dual_sheet("generators-p", rows, [1.0]) == {"rows": [], "assetsChecked": 0}
 
 
 def test_setpoint_duals_route_reads_the_stored_sheet_per_period(client: TestClient, name: str) -> None:
@@ -258,7 +259,7 @@ def test_series_cards_read_their_sheets_not_the_whole_run(client: TestClient, na
     """The load duration curve, totals and set-point duals read their own sheets: the whole run is never loaded
     (a 2.7 GB run loaded whole by several cards at once took the server down on an 8 GB machine)."""
     whole = _get(client, name, "duration-curve", source="load")["values"]
-    rd_router._BUNDLE_CACHE.clear()
+    stored_run._BUNDLE_CACHE.clear()
 
     def no_whole_run(_name: str) -> None:
         raise AssertionError("the whole run was loaded")
@@ -270,8 +271,8 @@ def test_series_cards_read_their_sheets_not_the_whole_run(client: TestClient, na
 
 
 def test_whole_run_above_the_size_limit_is_refused_not_loaded(client: TestClient, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    rd_router._BUNDLE_CACHE.clear()
-    monkeypatch.setattr(rd_router.limits, "of_request", lambda key: 0.000001 if key == "limitRunFileMb" else None)
+    stored_run._BUNDLE_CACHE.clear()
+    monkeypatch.setattr(limits, "of_request", lambda key: 0.000001 if key == "limitRunFileMb" else None)
     resp = client.get(f"/api/runs/{name}/analysis/load-analysis")
     assert resp.status_code == 413 and "limitRunFileMb" in resp.json()["detail"]
     assert _get(client, name, "duration-curve", source="load")["total"] == 8  # sheet readers are not limited
@@ -355,7 +356,7 @@ def test_carrier_performance_masks_assets_inactive_in_the_period(client: TestCli
 
 def test_active_in_period_rule() -> None:
     row = {"build_year": 2030, "lifetime": 10}
-    assert [rd._active_in_period(row, p) for p in (2020, 2030, 2039, 2040)] == [False, True, True, False]
-    assert rd._active_in_period({}, 1999)  # blank build year 0, unlimited life
-    assert rd._active_in_period({"build_year": 0, "lifetime": float("inf")}, 2100)
-    assert not rd._active_in_period({"build_year": 0, "active": False}, 2030)
+    assert [card_analysis._active_in_period(row, p) for p in (2020, 2030, 2039, 2040)] == [False, True, True, False]
+    assert card_analysis._active_in_period({}, 1999)  # blank build year 0, unlimited life
+    assert card_analysis._active_in_period({"build_year": 0, "lifetime": float("inf")}, 2100)
+    assert not card_analysis._active_in_period({"build_year": 0, "active": False}, 2030)

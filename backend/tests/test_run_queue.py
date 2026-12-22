@@ -1,4 +1,4 @@
-"""Tests for the disk-backed serial run queue (backend/app/main.py).
+"""Tests for the disk-backed serial run queue (backend/app/run/queue/).
 
 Covers enqueue ordering / position, payload retention, cancellation, rerun, and
 explicit deletion. The actual subprocess execution is exercised by the
@@ -12,9 +12,10 @@ import os
 
 import pytest
 
-from backend.app import main
+from backend.app.run.queue import files as queue_files, queue as run_queue, routes as queue_routes, submit
 from backend.app.core.session import model_store, session_store
 from backend.app.core.session.payloads import RunPayload
+from backend.paths import REPO_ROOT
 
 
 @pytest.fixture(autouse=True)
@@ -23,7 +24,7 @@ def _skip_model_validity_gate(monkeypatch):
 
     The pre-run ``validate_model`` gate has its own tests (test_run_lifecycle.py).
     """
-    monkeypatch.setattr(main, "_refuse_invalid_model", lambda payload: None)
+    monkeypatch.setattr(submit, "_refuse_invalid_model", lambda payload: None)
 
 
 def _payload(label: str = "A", snaps: int = 10) -> RunPayload:
@@ -42,76 +43,76 @@ def _payload(label: str = "A", snaps: int = 10) -> RunPayload:
 
 @pytest.fixture(autouse=True)
 def _clear_queue(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, "_QUEUE_DIR", tmp_path / "queue")
+    monkeypatch.setattr(queue_files, "_QUEUE_DIR", tmp_path / "queue")
     # Each test starts from the serial default; monkeypatch restores after.
-    monkeypatch.setattr(main, "_queue_concurrency", 1)
-    main._run_queue.clear()
+    monkeypatch.setattr(run_queue, "_queue_concurrency", 1)
+    run_queue._run_queue.clear()
     yield
-    main._run_queue.clear()
+    run_queue._run_queue.clear()
 
 
 def test_enqueue_appends_in_order_with_positions() -> None:
-    r1 = asyncio.run(main.enqueue_run(_payload("A", 10)))
-    r2 = asyncio.run(main.enqueue_run(_payload("B", 24)))
+    r1 = asyncio.run(queue_routes.enqueue_run(_payload("A", 10)))
+    r2 = asyncio.run(queue_routes.enqueue_run(_payload("B", 24)))
     assert r1["status"] == "queued" and r1["position"] == 1
     assert r2["position"] == 2
 
-    jobs = main.get_queue()["jobs"]
+    jobs = queue_routes.get_queue()["jobs"]
     assert [j["label"] for j in jobs] == ["A", "B"]
     # The display summary is carried through.
     assert jobs[0]["snapshots"] == 10 and jobs[0]["snapshotWeight"] == 1
     assert jobs[1]["snapshots"] == 24
     assert jobs[0]["status"] == "queued"
     assert jobs[0]["payloadAvailable"] is True
-    assert main._queue_payload_path(r1["id"]).exists()
+    assert queue_files._queue_payload_path(r1["id"]).exists()
 
 
 def test_cancel_queued_marks_cancelled() -> None:
-    r = asyncio.run(main.enqueue_run(_payload("A")))
-    res = asyncio.run(main.cancel_queued(r["id"]))
+    r = asyncio.run(queue_routes.enqueue_run(_payload("A")))
+    res = asyncio.run(queue_routes.cancel_queued(r["id"]))
     assert res["status"] == "cancelled"
-    assert main.get_queue()["jobs"][0]["status"] == "cancelled"
-    assert main._queue_payload_path(r["id"]).exists()
+    assert queue_routes.get_queue()["jobs"][0]["status"] == "cancelled"
+    assert queue_files._queue_payload_path(r["id"]).exists()
 
 
 def test_cancel_unknown_is_not_found() -> None:
-    assert asyncio.run(main.cancel_queued("does-not-exist"))["status"] == "not_found"
+    assert asyncio.run(queue_routes.cancel_queued("does-not-exist"))["status"] == "not_found"
 
 
 def test_rerun_reactivates_in_place_no_duplicate() -> None:
-    r = asyncio.run(main.enqueue_run(_payload("Stopped", 12)))
-    asyncio.run(main.cancel_queued(r["id"]))
+    r = asyncio.run(queue_routes.enqueue_run(_payload("Stopped", 12)))
+    asyncio.run(queue_routes.cancel_queued(r["id"]))
 
-    rerun = asyncio.run(main.rerun_queued(r["id"]))
+    rerun = asyncio.run(queue_routes.rerun_queued(r["id"]))
 
     # Same card, flipped back to queued — no duplicate row, no duplicated model.
     assert rerun["status"] == "queued"
     assert rerun["id"] == r["id"]
-    jobs = main.get_queue()["jobs"]
+    jobs = queue_routes.get_queue()["jobs"]
     assert len(jobs) == 1
     assert jobs[0]["status"] == "queued" and jobs[0]["label"] == "Stopped"
 
 
 def test_enqueue_staged_parks_without_running() -> None:
-    r = asyncio.run(main.enqueue_run(_payload("Later", 10), staged=True))
+    r = asyncio.run(queue_routes.enqueue_run(_payload("Later", 10), staged=True))
     assert r["status"] == "staged"
-    jobs = main.get_queue()["jobs"]
+    jobs = queue_routes.get_queue()["jobs"]
     assert jobs[0]["status"] == "staged"
     # The pump only picks "queued" items, so a staged item is never auto-run.
-    nxt = next((it for it in main._run_queue if it.status == "queued"), None)
+    nxt = next((it for it in run_queue._run_queue if it.status == "queued"), None)
     assert nxt is None
 
 
 def test_staged_then_run_activates_in_place() -> None:
-    r = asyncio.run(main.enqueue_run(_payload("Later", 10), staged=True))
-    res = asyncio.run(main.rerun_queued(r["id"]))
+    r = asyncio.run(queue_routes.enqueue_run(_payload("Later", 10), staged=True))
+    res = asyncio.run(queue_routes.rerun_queued(r["id"]))
     assert res["status"] == "queued" and res["id"] == r["id"]
-    assert len(main.get_queue()["jobs"]) == 1
+    assert len(queue_routes.get_queue()["jobs"]) == 1
 
 
 def test_cancel_staged_marks_cancelled() -> None:
-    r = asyncio.run(main.enqueue_run(_payload("Later", 10), staged=True))
-    res = asyncio.run(main.cancel_queued(r["id"]))
+    r = asyncio.run(queue_routes.enqueue_run(_payload("Later", 10), staged=True))
+    res = asyncio.run(queue_routes.cancel_queued(r["id"]))
     assert res["status"] == "cancelled"
 
 
@@ -119,10 +120,10 @@ def test_import_queue_item_loads_model_into_session(_session_dir) -> None:
     # Set up + assert via the model_store facade (the active store production uses).
     model_store.save_model("default", _session_model(), filename="case.xlsx", scenario_name="ref")
     payload = RunPayload(scenario={"label": "ref"}, options={"snapshotStart": 0, "snapshotEnd": 6}, sessionId="default")
-    r = asyncio.run(main.enqueue_run(payload))
+    r = asyncio.run(queue_routes.enqueue_run(payload))
     # Clear the session, then import the queued item's snapshot back into it.
     model_store.clear("default")
-    meta = asyncio.run(main.import_queue_item(r["id"]))
+    meta = asyncio.run(queue_routes.import_queue_item(r["id"]))
     assert meta["componentCounts"].get("buses") == 1
     assert model_store.get_meta("default") is not None
 
@@ -141,8 +142,8 @@ def test_import_queue_item_returns_the_run_controls(_session_dir) -> None:
         options={"snapshotStart": 2, "snapshotEnd": 5, "snapshotWeight": 3, "filename": "queued.xlsx"},
         sessionId="default",
     )
-    r = asyncio.run(main.enqueue_run(payload))
-    meta = asyncio.run(main.import_queue_item(r["id"]))
+    r = asyncio.run(queue_routes.enqueue_run(payload))
+    meta = asyncio.run(queue_routes.import_queue_item(r["id"]))
 
     assert (meta["snapshotStart"], meta["snapshotEnd"], meta["snapshotWeight"]) == (2, 5, 3)
     assert meta["scenario"]["carbonPrice"] == 42.0
@@ -154,14 +155,14 @@ def test_import_queue_item_returns_the_run_controls(_session_dir) -> None:
 
 
 def test_delete_queue_item_removes_payload_files() -> None:
-    r = asyncio.run(main.enqueue_run(_payload("A")))
-    payload_path = main._queue_payload_path(r["id"])
+    r = asyncio.run(queue_routes.enqueue_run(_payload("A")))
+    payload_path = queue_files._queue_payload_path(r["id"])
     assert payload_path.exists()
 
-    res = asyncio.run(main.delete_queue_item(r["id"]))
+    res = asyncio.run(queue_routes.delete_queue_item(r["id"]))
 
     assert res["deleted"] is True
-    assert main.get_queue()["jobs"] == []
+    assert queue_routes.get_queue()["jobs"] == []
     assert not payload_path.exists()
 
 
@@ -189,9 +190,9 @@ def test_enqueue_with_session_id_snapshots_model(_session_dir) -> None:
         options={"snapshotStart": 0, "snapshotEnd": 6},
         sessionId="default",
     )
-    r = asyncio.run(main.enqueue_run(payload))
+    r = asyncio.run(queue_routes.enqueue_run(payload))
     assert r["status"] == "queued"
-    stored = main._read_queue_payload(main._queue_payload_path(r["id"]))
+    stored = queue_files._read_queue_payload(queue_files._queue_payload_path(r["id"]))
     assert stored.model is not None
     assert stored.model["buses"][0]["name"] == "n1"
     assert "generators-p_max_pu" in stored.model
@@ -199,15 +200,15 @@ def test_enqueue_with_session_id_snapshots_model(_session_dir) -> None:
 
 def test_enqueue_without_model_or_session_is_400(_session_dir) -> None:
     payload = RunPayload(scenario={}, options={})
-    with pytest.raises(main.HTTPException) as exc:
-        asyncio.run(main.enqueue_run(payload))
+    with pytest.raises(queue_routes.HTTPException) as exc:
+        asyncio.run(queue_routes.enqueue_run(payload))
     assert exc.value.status_code == 400
 
 
 def test_enqueue_with_unknown_session_is_400(_session_dir) -> None:
     payload = RunPayload(options={}, sessionId="ghost")
-    with pytest.raises(main.HTTPException) as exc:
-        asyncio.run(main.enqueue_run(payload))
+    with pytest.raises(queue_routes.HTTPException) as exc:
+        asyncio.run(queue_routes.enqueue_run(payload))
     assert exc.value.status_code == 400
 
 
@@ -216,21 +217,21 @@ def test_enqueue_with_unknown_session_is_400(_session_dir) -> None:
 
 def _mark_running(item, pid: int | None = None) -> None:
     item.status = "running"
-    item.started_at = main._now_iso()
+    item.started_at = queue_files._now_iso()
     item.pid = pid
-    main._persist_queue_meta(item)
+    run_queue._persist_queue_meta(item)
 
 
 def test_restart_recovery_dead_worker_is_error_not_cancelled() -> None:
     # No outcome on disk and the pid is gone → the job is reported as an ERROR
     # ("rerun"), never silently "cancelled" (the user didn't cancel anything).
-    r = asyncio.run(main.enqueue_run(_payload("A")))
-    _mark_running(main._run_queue[0], pid=2**22 + 12345)  # certainly not alive
+    r = asyncio.run(queue_routes.enqueue_run(_payload("A")))
+    _mark_running(run_queue._run_queue[0], pid=2**22 + 12345)  # certainly not alive
 
-    main._run_queue.clear()
-    main._load_queue_from_disk()
+    run_queue._run_queue.clear()
+    run_queue._load_queue_from_disk()
 
-    jobs = main.get_queue()["jobs"]
+    jobs = queue_routes.get_queue()["jobs"]
     assert jobs[0]["id"] == r["id"]
     assert jobs[0]["status"] == "error"
     assert "Rerun" in jobs[0]["error"]
@@ -239,18 +240,18 @@ def test_restart_recovery_dead_worker_is_error_not_cancelled() -> None:
 def test_restart_recovery_adopts_finished_orphan_outcome() -> None:
     # The worker finished while the backend was down (outcome.json on disk) →
     # the restarted backend adopts it as DONE; the run is already in History.
-    r = asyncio.run(main.enqueue_run(_payload("B")))
-    item = main._run_queue[0]
+    r = asyncio.run(queue_routes.enqueue_run(_payload("B")))
+    item = run_queue._run_queue[0]
     _mark_running(item)
-    main._write_json_atomic(
-        main._queue_outcome_path(item.id),
-        {"status": "done", "runName": "b_2026-01-01T00-00-00", "error": None, "finishedAt": main._now_iso()},
+    queue_files._write_json_atomic(
+        queue_files._queue_outcome_path(item.id),
+        {"status": "done", "runName": "b_2026-01-01T00-00-00", "error": None, "finishedAt": queue_files._now_iso()},
     )
 
-    main._run_queue.clear()
-    main._load_queue_from_disk()
+    run_queue._run_queue.clear()
+    run_queue._load_queue_from_disk()
 
-    jobs = main.get_queue()["jobs"]
+    jobs = queue_routes.get_queue()["jobs"]
     assert jobs[0]["id"] == r["id"]
     assert jobs[0]["status"] == "done"
     assert jobs[0]["error"] is None
@@ -260,31 +261,31 @@ def test_restart_recovery_keeps_live_orphan_running(monkeypatch) -> None:
     # The worker is STILL solving (its pid is alive) → the card stays "running";
     # the lifespan watcher will flip it when outcome.json appears. This process is
     # alive but is not a spawn worker, so stand in for the worker-identity probe.
-    monkeypatch.setattr(main, "_pid_is_solver", main._pid_alive)
-    asyncio.run(main.enqueue_run(_payload("C")))
-    item = main._run_queue[0]
+    monkeypatch.setattr(run_queue, "_pid_is_solver", run_queue._pid_alive)
+    asyncio.run(queue_routes.enqueue_run(_payload("C")))
+    item = run_queue._run_queue[0]
     _mark_running(item, pid=os.getpid())  # this test process: definitely alive
 
-    main._run_queue.clear()
-    main._load_queue_from_disk()
+    run_queue._run_queue.clear()
+    run_queue._load_queue_from_disk()
 
-    jobs = main.get_queue()["jobs"]
+    jobs = queue_routes.get_queue()["jobs"]
     assert jobs[0]["status"] == "running"
 
 
 def test_orphan_watcher_flips_running_to_done() -> None:
     # While "running" with a live pid, the watcher adopts outcome.json as soon
     # as the worker writes it.
-    asyncio.run(main.enqueue_run(_payload("D")))
-    item = main._run_queue[0]
+    asyncio.run(queue_routes.enqueue_run(_payload("D")))
+    item = run_queue._run_queue[0]
     _mark_running(item, pid=os.getpid())
 
     async def run_watch() -> None:
-        watch = asyncio.ensure_future(main._watch_orphan(item))
+        watch = asyncio.ensure_future(run_queue._watch_orphan(item))
         await asyncio.sleep(0.05)
-        main._write_json_atomic(
-            main._queue_outcome_path(item.id),
-            {"status": "done", "runName": "d_run", "error": None, "finishedAt": main._now_iso()},
+        queue_files._write_json_atomic(
+            queue_files._queue_outcome_path(item.id),
+            {"status": "done", "runName": "d_run", "error": None, "finishedAt": queue_files._now_iso()},
         )
         await asyncio.wait_for(watch, timeout=10)
 
@@ -297,69 +298,69 @@ def test_orphan_watcher_flips_running_to_done() -> None:
 
 
 def test_get_queue_reports_concurrency_and_core_budget() -> None:
-    body = main.get_queue()
+    body = queue_routes.get_queue()
     assert body["concurrency"] == 1
-    assert body["maxConcurrency"] == main._CPU_COUNT
-    assert body["cpuCount"] == main._CPU_COUNT
+    assert body["maxConcurrency"] == run_queue._CPU_COUNT
+    assert body["cpuCount"] == run_queue._CPU_COUNT
 
 
 def test_set_concurrency_clamps_and_persists(monkeypatch) -> None:
-    monkeypatch.setattr(main, "_CPU_COUNT", 4)
+    monkeypatch.setattr(run_queue, "_CPU_COUNT", 4)
     # Above the core count clamps down; below 1 clamps up.
-    assert main.set_queue_concurrency({"value": 99})["concurrency"] == 4
-    assert main.set_queue_concurrency({"value": 0})["concurrency"] == 1
+    assert queue_routes.set_queue_concurrency({"value": 99})["concurrency"] == 4
+    assert queue_routes.set_queue_concurrency({"value": 0})["concurrency"] == 1
 
     # A valid value is persisted and survives a reload (restart).
-    main.set_queue_concurrency({"value": 3})
-    monkeypatch.setattr(main, "_queue_concurrency", 1)
-    main._load_queue_concurrency()
-    assert main._queue_concurrency == 3
+    queue_routes.set_queue_concurrency({"value": 3})
+    monkeypatch.setattr(run_queue, "_queue_concurrency", 1)
+    run_queue._load_queue_concurrency()
+    assert run_queue._queue_concurrency == 3
 
 
 def test_set_concurrency_rejects_non_int() -> None:
-    with pytest.raises(main.HTTPException) as exc:
-        main.set_queue_concurrency({"value": "lots"})
+    with pytest.raises(queue_routes.HTTPException) as exc:
+        queue_routes.set_queue_concurrency({"value": "lots"})
     assert exc.value.status_code == 400
 
 
 def test_job_cores_auto_splits_by_concurrency(monkeypatch) -> None:
     # Auto (solverThreads 0) → an equal share of the machine: cpu // concurrency.
-    monkeypatch.setattr(main, "_CPU_COUNT", 8)
-    monkeypatch.setattr(main, "_queue_concurrency", 4)
-    asyncio.run(main.enqueue_run(_payload("Auto")))
-    assert main.get_queue()["jobs"][0]["cores"] == 2  # 8 // 4
+    monkeypatch.setattr(run_queue, "_CPU_COUNT", 8)
+    monkeypatch.setattr(run_queue, "_queue_concurrency", 4)
+    asyncio.run(queue_routes.enqueue_run(_payload("Auto")))
+    assert queue_routes.get_queue()["jobs"][0]["cores"] == 2  # 8 // 4
 
     # An explicit thread count is honoured verbatim, regardless of concurrency.
     pinned = _payload("Pinned")
     pinned.options["solverThreads"] = 5
-    asyncio.run(main.enqueue_run(pinned))
-    assert main.get_queue()["jobs"][1]["cores"] == 5
+    asyncio.run(queue_routes.enqueue_run(pinned))
+    assert queue_routes.get_queue()["jobs"][1]["cores"] == 5
 
 
 def test_pump_fills_up_to_concurrency_without_double_dispatch(monkeypatch) -> None:
     # Replace the real solve with a stub that stays "running" so we can observe
     # how many slots the pump fills, and prove no item is dispatched twice.
-    monkeypatch.setattr(main, "_CPU_COUNT", 8)
-    monkeypatch.setattr(main, "_queue_concurrency", 2)
+    monkeypatch.setattr(run_queue, "_CPU_COUNT", 8)
+    monkeypatch.setattr(run_queue, "_queue_concurrency", 2)
     dispatched: list[str] = []
 
     async def _stub(item) -> None:
         dispatched.append(item.id)
         await asyncio.sleep(30)  # hold the slot; cancelled at teardown
 
-    monkeypatch.setattr(main, "_run_queue_item", _stub)
-    ids = [asyncio.run(main.enqueue_run(_payload(n)))["id"] for n in ("A", "B", "C")]
+    monkeypatch.setattr(run_queue, "_run_queue_item", _stub)
+    ids = [asyncio.run(queue_routes.enqueue_run(_payload(n)))["id"] for n in ("A", "B", "C")]
 
     async def drive() -> None:
-        pump = asyncio.ensure_future(main._queue_pump())
+        pump = asyncio.ensure_future(run_queue._queue_pump())
         await asyncio.sleep(1.0)
         pump.cancel()
-        for t in list(main._inflight_tasks):
+        for t in list(run_queue._inflight_tasks):
             t.cancel()
 
     asyncio.run(drive())
 
-    status = {j["id"]: j["status"] for j in main.get_queue()["jobs"]}
+    status = {j["id"]: j["status"] for j in queue_routes.get_queue()["jobs"]}
     running = [i for i in ids if status[i] == "running"]
     queued = [i for i in ids if status[i] == "queued"]
     assert len(running) == 2          # exactly concurrency slots filled
@@ -367,7 +368,7 @@ def test_pump_fills_up_to_concurrency_without_double_dispatch(monkeypatch) -> No
     assert len(dispatched) == 2       # no over-dispatch
     assert len(set(dispatched)) == 2  # and never the same item twice
     # Each running job recorded its resolved core share (8 // 2 = 4).
-    for it in main._run_queue:
+    for it in run_queue._run_queue:
         if it.status == "running":
             assert it.cores == 4
 
@@ -376,18 +377,18 @@ def test_run_queue_item_finalizer_frees_slot_on_dispatch_failure(monkeypatch) ->
     # If spawning the worker throws, the item must not stay stuck "running"
     # (which would permanently consume a concurrency slot). The try/finally
     # forces it to "error" so the slot is reclaimed.
-    asyncio.run(main.enqueue_run(_payload("Boom")))
-    item = main._run_queue[0]
+    asyncio.run(queue_routes.enqueue_run(_payload("Boom")))
+    item = run_queue._run_queue[0]
     item.status = "running"  # the pump claims it synchronously before dispatch
 
     def _explode(*_a, **_k):
         raise RuntimeError("spawn failed")
 
-    monkeypatch.setattr(main.mp, "get_context", _explode)
+    monkeypatch.setattr(run_queue.mp, "get_context", _explode)
     # The coroutine re-raises (the pump's task done-callback logs it), but the
     # finally clause must have already flipped the item off "running".
     with pytest.raises(RuntimeError):
-        asyncio.run(main._run_queue_item(item))
+        asyncio.run(run_queue._run_queue_item(item))
 
     assert item.status == "error"
     assert item.error is not None
@@ -397,17 +398,17 @@ def test_running_job_shows_progress_and_every_active_job_an_estimate(monkeypatch
     from backend.app.run.progress import estimate as run_estimate, solve_progress
 
     monkeypatch.setattr(run_estimate, "_history", lambda: [(item.summary["solveProfile"], 720.0, "2026-01-01")])
-    r = asyncio.run(main.enqueue_run(_payload("A")))
-    item = main._find_queue_item(r["id"])
-    job = main.get_queue()["jobs"][0]
+    r = asyncio.run(queue_routes.enqueue_run(_payload("A")))
+    item = run_queue._find_queue_item(r["id"])
+    job = queue_routes.get_queue()["jobs"][0]
     assert job["progress"] is None and job["estimate"]["seconds"] == 720.0
 
     _mark_running(item)
-    solve_progress.ProgressReporter(main._queue_item_dir(item.id)).solve_started()
-    assert main.get_queue()["jobs"][0]["progress"]["phase"] == "solving"
+    solve_progress.ProgressReporter(queue_files._queue_item_dir(item.id)).solve_started()
+    assert queue_routes.get_queue()["jobs"][0]["progress"]["phase"] == "solving"
 
     item.status = "done"
-    job = main.get_queue()["jobs"][0]
+    job = queue_routes.get_queue()["jobs"][0]
     assert job["progress"] is None and job["estimate"] is None
 
 
@@ -425,16 +426,16 @@ def test_pump_counts_the_periods_of_a_chain(monkeypatch) -> None:
 
     from backend.app.run.progress import parallel_parts, solve_progress
 
-    monkeypatch.setattr(main, "_queue_concurrency", 3)
-    chain, other = [main._find_queue_item(asyncio.run(main.enqueue_run(_payload(n)))["id"]) for n in ("A", "B")]
+    monkeypatch.setattr(run_queue, "_queue_concurrency", 3)
+    chain, other = [run_queue._find_queue_item(asyncio.run(queue_routes.enqueue_run(_payload(n)))["id"]) for n in ("A", "B")]
     chain.summary["chain"] = True
     _mark_running(chain)
     _mark_running(other)
-    folder = main._queue_item_dir(chain.id)
-    assert main._share_slots() == 2 and parallel_parts.wanted(folder) == 1  # LT: one solve
+    folder = queue_files._queue_item_dir(chain.id)
+    assert run_queue._share_slots() == 2 and parallel_parts.wanted(folder) == 1  # LT: one solve
     parts = [{"name": str(y), "status": "waiting"} for y in (2030, 2040, 2050)]
     (folder / solve_progress.PARTS_FILE).write_text(json.dumps({"parts": parts}), encoding="utf-8")
-    assert main._share_slots() == 3 and json.loads((folder / parallel_parts.SLOTS_FILE).read_text()) == {"slots": 2, "limit": 3}
+    assert run_queue._share_slots() == 3 and json.loads((folder / parallel_parts.SLOTS_FILE).read_text()) == {"slots": 2, "limit": 3}
     parts[0]["status"], parts[1]["status"] = "done", "running"
     (folder / solve_progress.PARTS_FILE).write_text(json.dumps({"parts": parts}), encoding="utf-8")
     (folder / "parts" / "2040").mkdir(parents=True)
@@ -447,15 +448,15 @@ def test_pump_counts_the_periods_of_a_chain(monkeypatch) -> None:
 def test_finalizer_removes_progress_files() -> None:
     from backend.app.run.progress import solve_progress
 
-    r = asyncio.run(main.enqueue_run(_payload("A")))
-    item = main._find_queue_item(r["id"])
-    folder = main._queue_item_dir(item.id)
+    r = asyncio.run(queue_routes.enqueue_run(_payload("A")))
+    item = run_queue._find_queue_item(r["id"])
+    folder = queue_files._queue_item_dir(item.id)
     solve_progress.ProgressReporter(folder).solve_started()
     (folder / solve_progress.SOLVER_LOG_FILE).write_text("log", encoding="utf-8")
-    main._finalize_queue_item(item)
+    run_queue._finalize_queue_item(item)
     assert not (folder / solve_progress.PROGRESS_FILE).exists()
     assert not (folder / solve_progress.SOLVER_LOG_FILE).exists()
-    assert main._queue_payload_path(item.id).exists()
+    assert queue_files._queue_payload_path(item.id).exists()
 
 
 def test_a_part_ends_with_the_run_that_started_it() -> None:
@@ -463,7 +464,7 @@ def test_a_part_ends_with_the_run_that_started_it() -> None:
     import sys
 
     code = "import threading, time; from backend.app.run.progress import parallel_parts as p; threading.Thread(target=p._stop_with_parent).start(); print('up', flush=True); time.sleep(60)"
-    proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=main._REPO_ROOT)
+    proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=REPO_ROOT)
     assert proc.stdout.readline().strip() == b"up"
     proc.stdin.close()
     assert proc.wait(timeout=10) == 1

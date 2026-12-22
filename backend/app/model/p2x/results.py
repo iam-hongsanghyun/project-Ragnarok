@@ -36,7 +36,7 @@ from typing import Any
 import numpy as np
 
 from backend.app.model.p2x import rfnbo as rf
-from ...studies.results import derived as rd
+from ...results.assets import details as rd
 from . import technologies as tech
 from .chains import PRODUCTS, REGISTRY_SHEET
 

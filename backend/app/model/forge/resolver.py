@@ -7,7 +7,7 @@ column such as ``bus``/``bus0``), then edits one attribute — static or tempora
 The logic here is **pure** (no I/O, no FastAPI, no store) so it is unit-tested
 directly against an in-memory ``model: dict[str, list[dict]]`` (the same shape
 ``model_store.load_full_model`` returns, series sheets included). The router in
-``routers/forge_query.py`` is the thin session-loading wrapper that executes the
+``model/forge/routes_query.py`` is the thin session-loading wrapper that executes the
 actions this module returns.
 
 Bounds: one target component, one target attribute, ANDed filters, joins are
@@ -26,8 +26,8 @@ from typing import Any
 
 from ...core.session.timeseries import series_index_col
 
-# Bus-reference columns a one-hop join may traverse (mirrors ``_BUS_REFS`` in
-# routers/transforms.py). These are the natural ``target → buses`` links.
+# Bus-reference columns a one-hop join may traverse (as
+# ``clustering/cluster_model.py`` does). These are the natural ``target → buses`` links.
 BUS_REFS = {"bus", "bus0", "bus1", "bus2", "bus3", "bus4"}
 
 # Operators a filter may use. String operators compare on the stringified,

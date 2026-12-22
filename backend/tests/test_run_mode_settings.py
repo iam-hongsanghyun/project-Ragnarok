@@ -111,7 +111,7 @@ def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, mo
     controls["scenario"]["stochasticConfig"] = broken
     saved = client.put("/api/session/app-state", json={"sessionId": "modes", "state": {**state, rs.CONTROLS_KEY: json.dumps(controls)}})
     assert saved.status_code == 200, saved.text
-    from backend.app.main import _model_with_session_series
+    from backend.app.run.queue.submit import _model_with_session_series
 
     exported = _model_with_session_series(None, "modes")
     assert "stochasticConfig" not in {r["setting"] for r in exported["RAGNAROK_RunSettings"]}
