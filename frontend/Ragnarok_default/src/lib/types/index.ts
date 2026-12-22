@@ -801,14 +801,17 @@ export interface EvFleetsResult {
 export interface FlexDemandResult {
   resources: {
     name: string;
-    kind: 'shift' | 'reduce' | 'serve';
-    /** The load (shift, reduce) or bus (serve). */
+    kind: 'shift' | 'reduce' | 'serve' | 'site';
+    /** The load (shift, reduce) or bus (serve, site). */
     place: string;
     energyMWh: number;
     peakMW: number;
     /** Only for `serve`. */
     unservedMWh: number | null;
     cost: number | null;
+    /** Only for a site: the load or `serve` resource it draws for, and the energy that arrives there after the loss. */
+    serves?: string;
+    servedMWh?: number;
     /** Period of the energy, and what was done in each one, by its first snapshot. Only when the resource states one. */
     per?: string;
     periods?: { from: string; energyMWh: number }[];

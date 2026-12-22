@@ -57,12 +57,13 @@ export const applyDemandResponse = (config: DemandResponseConfig) =>
 
 // ── flexible demand resources ───────────────────────────────────────────────
 
-export type FlexKind = 'shift' | 'reduce' | 'serve';
+export type FlexKind = 'shift' | 'reduce' | 'serve' | 'site';
 
 /** One row of `RAGNAROK_FlexDemand` (docs/flexible-demand.md): MW, MWh, MW/h, currency per MWh. Blank = not stated. */
 export interface FlexResourceRow {
   name: string;
   kind: FlexKind;
+  /** The load; for a site the load or the `serve` resource it draws for. */
   load?: string | null;
   bus?: string | null;
   p_min_mw?: number | null;
@@ -74,6 +75,8 @@ export interface FlexResourceRow {
   end?: string | null;
   ramp_mw_per_h?: number | null;
   cost?: number | null;
+  /** Only for a site: MWh drawn per MWh served. Blank = 1. */
+  factor?: number | null;
 }
 
 export interface FlexDemandList {

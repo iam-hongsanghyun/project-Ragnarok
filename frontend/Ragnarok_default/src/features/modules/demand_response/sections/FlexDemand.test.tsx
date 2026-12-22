@@ -68,6 +68,26 @@ describe('FlexDemand', () => {
       { name: 'lifts', kind: 'shift', load: 'office', p_max_mw: 3, cost: 50, energy_mwh: 4, per: 'day', start: '2030-01-01 06:00' }, null, null);
   });
 
+  it('adds a site of a serve resource: its bus and factor are stored, and energy and period are not offered', async () => {
+    const training = { name: 'training', kind: 'serve' as const, bus: 'north', p_max_mw: 20, energy_mwh: 50, hourlyMin: false, hourlyMax: false };
+    list.mockResolvedValue(stored({ resources: [training], buses: ['north', 'south'] }));
+    save.mockResolvedValue(stored());
+    const root = await show();
+    await click(button(root, 'Add resource'));
+    await setValue(field(root, 'Name'), 'hall');
+    await setValue(root.querySelector('select[aria-label="Kind"]'), 'site');
+    await setValue(root.querySelector('select[aria-label="Load or bus"]'), 'training');
+    expect((button(root, 'Save resource') as HTMLButtonElement).disabled).toBe(true);
+    await setValue(root.querySelector('select[aria-label="Bus of the site"]'), 'south');
+    await setValue(field(root, 'Upper power limit (MW)'), '12');
+    await setValue(field(root, 'Drawn per MWh served'), '1.2');
+    expect(field(root, 'Energy (MWh)')).toBeNull();
+    expect(field(root, 'Energy counts per')).toBeNull();
+    await click(button(root, 'Save resource'));
+    await settle();
+    expect(save).toHaveBeenCalledWith({ name: 'hall', kind: 'site', load: 'training', bus: 'south', p_max_mw: 12, factor: 1.2 }, null, null);
+  });
+
   it('shows why a run would stop and why the server refused, and keeps the form open', async () => {
     list.mockResolvedValue(stored({ problem: "the load 'gone' is not in the model." }));
     save.mockRejectedValue(new Error('cost is needed'));

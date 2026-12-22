@@ -177,7 +177,7 @@ and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missi
 ## Flexible demand
 
 Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`, `flex_windows.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,
-`backend/tests/test_flex_demand_time.py`, `backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
+`backend/tests/test_flex_demand_time.py`, `backend/tests/test_flex_demand_sites.py`, `backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
 The rows up to *Rate of change* are made by ordinary PyPSA components, the ones after it are added to the model.
 
 Sets: snapshots $t$; loads $l$; resources $k$ of kind `reduce`, $K_l$ those on load $l$; $T_0$ and $T$ the first and last snapshot of a window.
@@ -272,6 +272,23 @@ the optional reductions of the same load for `shift`, any amount for `serve` wit
 them can be continued by the next one, which has the same rows from its own start, so the deadline and every total hold over the run. What the rows cannot promise is that the grid
 has the power: the run then stops at that window. They reach to the end of the period, or with a rate of change to the end of the run.
 
+**Sites.** A demand with sites $i$ has the draw $g_t$ (MW) that its rows above give, or $d_t - \sum r_t$ when it does not move in time. Site $i$ draws $h_{i,t}$ (MW) at its bus, with
+$\phi_i$ MWh drawn per MWh served and cost $c_i$:
+
+$$ \sum_i \frac{h_{i,t}}{\phi_i} = g_t, \qquad \underline h_{i,t} \le h_{i,t} \le \overline h_{i,t}, \qquad |h_{i,t} - h_{i,t-1}| \le \rho_i \Delta_t, \qquad
+   C_i = \sum_t w^o_t\, c_i\, h_{i,t} $$
+
+ASCII: `sum_i h[i,t]/phi[i] = g[t];  hmin[i,t] <= h[i,t] <= hmax[i,t];  |h[i,t] - h[i,t-1]| <= rho[i]*Delta[t];  C[i] = sum_t wo[t]*c[i]*h[i,t]`
+
+$h_{i,t}$ is added to the demand at the bus of site $i$. Without a rate of change at a site the hours are independent, and the sites only narrow the limits of $g$:
+
+$$ \max\Big(\underline p_t, \sum_i \underline h_{i,t}/\phi_i\Big) \le g_t \le \min\Big(\overline p_t, \sum_i \overline h_{i,t}/\phi_i\Big) $$
+
+ASCII: `max(pmin[t], sum_i hmin[i,t]/phi[i]) <= g[t] <= min(pmax[t], sum_i hmax[i,t]/phi[i])`
+
+These narrowed limits are the ones the checks before the solve and the rows for rolling windows use. With a rate of change the copy for $t > L$ also holds $h'_{i,t}$ with the first set of
+rows, to the end of the run.
+
 **Checked by hand.** Four hours, a load of 100 MW, energy at 10, 60, 90 and 40 per MWh: 20,000 without flexible demand.
 
 | Resource | Solution by hour (MW) | Objective |
@@ -284,3 +301,7 @@ has the power: the run then stops at that window. They reach to the end of the p
 
 Rolling, prices 90, 60, 40, 10, `serve` 70 MWh at 20 MW at most: drawn 10, 20, 20, 20 with windows of 1, 2 or 3 hours, as in one solve. The first window sees no reason to start; the 10 MWh are
 what the later hours cannot do. A chain test (200 hours, `serve` 2,000 MWh, a `shift`, a `reduce` and an energy limit on the cheap unit) costs 1,040,000 in one solve and in MT and ST, 2,003,900 in windows alone.
+
+Sites, the same prices at bus b and 40 at bus c, demand 100 MW. Site b up to 80 MW; site c up to 60 MW, 1.25 drawn per MWh served, cost 2: a MWh served from c costs 1.25 * (40 + 2) = 52.5. Drawn at b
+80, 52, 52, 80 and at c 25, 60, 60, 25. A cluster with one site at b gives the cost and the generation of the same demand at b. When one site may draw 0 in the last hour and changes by 30 MW
+an hour, it draws 90, 60, 30, 0 also with windows of one hour.

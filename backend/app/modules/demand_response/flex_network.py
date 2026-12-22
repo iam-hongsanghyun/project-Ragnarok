@@ -35,16 +35,19 @@ from .flex import (
     REDUCE,
     SERVE,
     SHIFT,
+    SITE,
     FlexResource,
     HourValues,
     check_places,
     instant,
     per_hours,
 )
-from .flex_windows import Move, objective_weights
+from .flex_windows import Move, Site, objective_weights
 
 LOAD_BUS, LOAD_LINK, LOAD_STORE = "dr_", "drlink_", "drstore_"
 SERVE_BUS, SERVE_LINK, SERVE_STORE = "flex_", "flexlink_", "flexstore_"
+#: The virtual node of a demand with several sites, and the link of each site into it.
+NODE_BUS, SITE_LINK = "flexnode_", "flexsite_"
 #: Demand that is not served, at a price. Results treat the prefix as unserved load and not as generation (``pypsa/utils/shedding.py``).
 UNSERVED = "load_shedding_elastic_"
 UNSERVED_CARRIER = "elastic_demand"
@@ -260,15 +263,19 @@ def apply(network: pypsa.Network, resources: list[FlexResource], notes: list[str
         return []
     check_places(resources, network.loads.index, network.buses.index)
     axis = _Axis(network, coarse)
-    if UNSERVED_CARRIER not in network.carriers.index and any(r.cost is not None and r.kind != SHIFT for r in resources):
+    if UNSERVED_CARRIER not in network.carriers.index and any(r.cost is not None and r.kind in (REDUCE, SERVE) for r in resources):
         network.add("Carrier", UNSERVED_CARRIER)
     built: list[dict[str, Any]] = []
     moves: list[Move] = []
+    sites = {served: [r for r in resources if r.kind == SITE and r.load == served] for served in dict.fromkeys(r.load for r in resources if r.kind == SITE)}
     for load in dict.fromkeys(r.load for r in resources if r.load):
-        _add_on_load(network, axis, load, [r for r in resources if r.load == load], notes, windows, built, moves)
+        if load in network.loads.index:
+            node = _add_sites(network, axis, load, str(network.loads.at[load, "bus"]), sites[load], notes, built) if load in sites else []
+            _add_on_load(network, axis, load, [r for r in resources if r.load == load and r.kind != SITE], node, notes, windows, built, moves)
     for r in resources:
         if r.kind == SERVE:
-            _add_serve(network, axis, r, notes, built, moves)
+            node = _add_sites(network, axis, r.name, r.bus, sites[r.name], notes, built) if r.name in sites else []
+            _add_serve(network, axis, r, node, notes, built, moves)
     if built:
         notes.append("Flexible demand: " + ", ".join(f"{b['name']} ({b['kind']}, {b['place']})" for b in built) + ".")
     network.meta[META_KEY] = built
@@ -283,11 +290,49 @@ def _built(r: FlexResource, axis: _Axis, group: np.ndarray, labels: list[str]) -
     return out
 
 
-def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list[FlexResource], notes: list[str], windows: bool,
+def _add_sites(network: pypsa.Network, axis: _Axis, served: str, own_bus: str, rows: list[FlexResource], notes: list[str], built: list[dict[str, Any]]) -> list[Site]:
+    """The virtual node of ``served`` and a one-way link into it from the bus of each site: 1 MWh served takes ``factor`` MWh there."""
+    node = NODE_BUS + served
+    _refuse_existing(network, rows[0], {"buses": node})
+    network.add("Bus", node, carrier=_bus_carrier(network, own_bus))
+    out = []
+    for r in rows:
+        low, high = _limits(axis, r)
+        link, p_nom, factor = SITE_LINK + r.name, float(high.max()), r.factor or 1.0
+        if p_nom <= 0:
+            notes.append(f"Flexible demand {r.name}: draws nothing in this run, because its window lies outside it or its limit is 0.")
+            continue
+        _refuse_existing(network, r, {"links": link})
+        network.add("Link", link, bus0=r.bus, bus1=node, p_nom=p_nom, efficiency=1.0 / factor, marginal_cost=float(r.cost or 0.0))
+        out.append(Site(link, low, high, factor, _set_limits(network, "links", link, p_nom, low, high, r.ramp_mw_per_h)))
+        built.append({**_built(r, axis, np.zeros(0), []), "serves": served, "factor": factor})
+    if not out:
+        raise ValueError(f"Flexible demand {rows[0].name!r}: no site of {served!r} can draw anything in this run.")
+    notes.append(f"Flexible demand: {served} draws at its sites ({', '.join(dict.fromkeys(r.bus for r in rows))})"
+                 + ("." if any(r.bus == own_bus for r in rows) else f" and no longer at {own_bus}, which is not one of them."))
+    return out
+
+
+def _through_sites(axis: _Axis, who: str, low: np.ndarray, high: np.ndarray, sites: list[Site]) -> tuple[np.ndarray, np.ndarray]:
+    """The limits of a demand, narrowed to what its sites can and have to serve in each hour. Raises when nothing is left."""
+    if not sites:
+        return low, high
+    least = sum((s.low / s.factor for s in sites), np.zeros(len(low)))
+    most = sum((s.high / s.factor for s in sites), np.zeros(len(low)))
+    if (much := np.flatnonzero(least > high + _TOL)).size:
+        i = much[0]
+        raise ValueError(f"{who}: at {axis.instants[i]} the lower limits of the sites serve {least[i]:g} MW, but it can take {high[i]:g} MW at most.")
+    if (short := np.flatnonzero(most < low - _TOL)).size:
+        i = short[0]
+        raise ValueError(f"{who}: at {axis.instants[i]} the sites can serve {most[i]:g} MW together, but it needs {low[i]:g} MW.")
+    return np.maximum(low, least), np.maximum(np.minimum(high, most), np.maximum(low, least))
+
+
+def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list[FlexResource], sites: list[Site], notes: list[str], windows: bool,
                  built: list[dict[str, Any]], moves: list[Move]) -> None:
     demand = _demand(network, load)
     if (demand < -_TOL).any():
-        raise ValueError(f"Flexible demand {resources[0].name!r}: the load {load!r} is below 0 in some hours, so it feeds in and cannot be flexible demand.")
+        raise ValueError(f"Flexible demand {resources[0].name if resources else load!r}: the load {load!r} is below 0 in some hours, so it feeds in and cannot be flexible demand.")
     limits = {r.name: _limits(axis, r) for r in resources}
     groups = {r.name: axis.groups(r, axis.window(r)) for r in resources}
     shift = next((r for r in resources if r.kind == SHIFT), None)
@@ -316,11 +361,24 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         names = ", ".join(r.name for r in reduce if limits[r.name][0][over[0]] > 0)
         raise ValueError(f"Flexible demand {names}: the lower limit asks to reduce {least[over[0]]:g} MW at {axis.instants[over[0]]}, "
                          f"but the load {load!r} is {demand[over[0]]:g} MW.")
+    own_bus = LOAD_LINK + load in network.links.index and str(network.loads.at[load, "bus"]) == LOAD_BUS + load  # moved by the old settings
+    who = f"Flexible demand: the load {load!r} with its sites"
+    if sites and not own_bus:
+        outside = groups[shift.name][0] < 0 if shift is not None else np.ones(len(demand), dtype=bool)
+        fixed = _through_sites(axis, who, np.where(outside, demand - most, 0.0), np.where(outside, demand - least, np.inf), sites)
+        if shift is not None:
+            low, high = limits[shift.name]
+            narrowed = _through_sites(axis, who, np.where(outside, 0.0, low), np.where(outside, np.inf, high), sites)
+            limits[shift.name] = np.where(outside, 0.0, narrowed[0]), np.where(outside, 0.0, narrowed[1])
+        elif any(s.ramp is not None for s in sites):
+            moves.append(Move(load, SITE, fixed[0], fixed[1], np.zeros(len(demand), dtype=int), None, sites=sites))
+        network.loads.at[load, "bus"] = NODE_BUS + load
+    elif sites:
+        network.links.at[LOAD_LINK + load, "bus0"] = NODE_BUS + load
     if shift is None and not reduce:
         return
     if shift is not None:
         _check_shift(axis, shift, load, demand, limits[shift.name], least, most, groups[shift.name])
-    own_bus = LOAD_LINK + load in network.links.index and str(network.loads.at[load, "bus"]) == LOAD_BUS + load
     if own_bus and shift is not None:
         raise ValueError(f"Flexible demand {shift.name!r}: the load {load!r} already moves in time by the demand response settings (link {LOAD_LINK + load}). "
                          "Turn those off for this load, or remove their rows, or remove this resource.")
@@ -330,6 +388,7 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         add_load_bus(network, load, float(demand.max()))
     if shift is not None:
         moves.append(_add_shift(network, axis, shift, load, demand, limits[shift.name], least, most, groups[shift.name], windows))
+        moves[-1].sites = sites
         built.append(_built(shift, axis, groups[shift.name][0], groups[shift.name][2]))
     for r in reduce:
         low, high = limits[r.name]
@@ -402,13 +461,14 @@ def _check_shift(axis: _Axis, r: FlexResource, load: str, demand: np.ndarray, li
         raise ValueError(f"{who}: at {axis.instants[i]} the lower limit ({low[i]:g} MW) is more than the load {load!r} ({demand[i]:g} MW) and energy_mwh can take up.")
 
 
-def _add_serve(network: pypsa.Network, axis: _Axis, r: FlexResource, notes: list[str], built: list[dict[str, Any]], moves: list[Move]) -> None:
+def _add_serve(network: pypsa.Network, axis: _Axis, r: FlexResource, sites: list[Site], notes: list[str], built: list[dict[str, Any]], moves: list[Move]) -> None:
     low, high = _limits(axis, r)
     who = f"Flexible demand {r.name!r}"
     group, hours, labels = axis.groups(r, axis.window(r))
     if not labels:
         notes.append(f"Flexible demand {r.name}: nothing to do in this run, because its window lies outside it.")
         return
+    low, high = _through_sites(axis, who + " with its sites", low, high, sites)
     energy = _totals(r, group, hours, axis.hours)
     for k, needed in enumerate(energy):
         at = group == k
@@ -424,8 +484,8 @@ def _add_serve(network: pypsa.Network, axis: _Axis, r: FlexResource, notes: list
     p_nom = float(high.max())
     if p_nom <= 0:
         raise ValueError(f"{who}: the upper limit is 0 in its whole window.")
-    network.add("Link", link, bus0=r.bus, bus1=bus, p_nom=p_nom, efficiency=1.0, marginal_cost=0.0)
-    move = Move(r.name, SERVE, low, high, group, ("Link", link), store=store, demand=np.zeros(len(low)), relief=None if r.cost is None else np.full(len(low), np.inf),
+    network.add("Link", link, bus0=NODE_BUS + r.name if sites else r.bus, bus1=bus, p_nom=p_nom, efficiency=1.0, marginal_cost=0.0)
+    move = Move(r.name, SERVE, low, high, group, ("Link", link), store=store, demand=np.zeros(len(low)), relief=None if r.cost is None else np.full(len(low), np.inf), sites=sites,
                 ramp=_set_limits(network, "links", link, p_nom, low, high, r.ramp_mw_per_h))
     # The store only fills: nothing on its bus takes energy out. At the end of each period it has to hold the work of all periods so far.
     after = np.cumsum(energy)
@@ -478,6 +538,8 @@ def outcome(network: pypsa.Network) -> dict[str, Any] | None:
         if kind == SHIFT:
             store, power = series(network.stores_t.p, LOAD_STORE + b["place"]), series(network.links_t.p0, LOAD_LINK + b["place"])
             energy, priced = store.clip(min=0.0), np.abs(store) / 2.0
+        elif kind == SITE:
+            energy = power = priced = series(network.links_t.p0, SITE_LINK + name)
         elif kind == SERVE:
             energy = power = series(network.links_t.p0, SERVE_LINK + name)
             priced = given_up
@@ -488,6 +550,8 @@ def outcome(network: pypsa.Network) -> dict[str, Any] | None:
             "unservedMWh": round(float(given_up @ hours), 3) if kind == SERVE else None,
             "cost": None if b["cost"] is None else round(float(priced @ paid) * b["cost"], 2),
         }
+        if kind == SITE:
+            row |= {"serves": b["serves"], "servedMWh": round(float(energy @ hours) / b["factor"], 3)}
         if b.get("per"):
             group = np.asarray(b["group"])
             row |= {"per": b["per"], "periods": [{"from": label, "energyMWh": round(float((energy * hours)[group == k].sum()), 3)} for k, label in enumerate(b["from"])]}
