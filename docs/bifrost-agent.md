@@ -741,7 +741,7 @@ Recipes:
 | `list_frontend_plugins` | R | List the frontend plugins of the working project (JavaScript that runs in the browser, Plugins tab): id, name, version, description, entry… |
 | `list_plugin_files` | R | List the data files uploaded to a backend plugin (referenced by name in its config) |
 | `list_plugins` | R | List installed backend plugins (Python, run in the backend) and their ids/config |
-| `list_tab_modules` | R | List third-party tab-modules installed on the server: id, label, activity-bar order, whether the tab is shown, and the package's files |
+| `list_tab_modules` | R | List third-party tab-modules installed on the server: id, label, area and order in the top menu, whether the tab is shown, and the package's files |
 | `refresh_plugins` | R | Re-scan the plugins directory (picks up a plugin copied in by hand) and list the loaded backend plugins |
 | `remove_tab_module` | W+confirm | Uninstall a third-party tab-module: deletes its package directory on the server and removes its tab |
 | `run_plugin_action` | W+confirm | Run a backend plugin's named action hook (a manifest 'action' button, e.g. 'Fill table') with a config |
