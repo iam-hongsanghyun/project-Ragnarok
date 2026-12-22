@@ -129,6 +129,8 @@ hooks it needs, and passes the values to the views as props.
 | `features/run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
 | `features/run/scenarios/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
 | `features/results/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
+| `features/core/session/useModelLoad` | Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. |
+| `features/core/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
 
 ### 2.1 State Overview
 
