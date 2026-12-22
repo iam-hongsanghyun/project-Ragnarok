@@ -1072,7 +1072,7 @@ app.include_router(_tab_modules_router.router)
 # PyPSA-Earth network builder (I9) — an async, queued build job (own conda env +
 # CDS key). Gated behind RAGNAROK_PYPSA_EARTH_DIR; reports availability so the UI
 # can guide setup.
-from .routers import pypsa_earth as _pypsa_earth_router  # noqa: E402
+from .model.importers import routes_pypsa_earth as _pypsa_earth_router  # noqa: E402
 app.include_router(_pypsa_earth_router.router)
 
 # Power procurement portfolio optimizer (PP2) — CVaR-constrained instrument mix

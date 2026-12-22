@@ -82,7 +82,7 @@ by the existing importer sources.
 
 ## First cut (built, 2026-07)
 
-`backend/app/routers/pypsa_earth.py` implements the **async job seam** and the
+`backend/app/model/importers/routes_pypsa_earth.py` implements the **async job seam** and the
 **network→workbook ingest** — the two architectural pieces — with the heavy
 workflow gated behind an external environment:
 

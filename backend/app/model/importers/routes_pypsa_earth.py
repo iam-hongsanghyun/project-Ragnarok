@@ -163,7 +163,7 @@ def ingest_network(path: str | Path) -> dict[str, list[dict[str, Any]]]:
     """
     import pypsa
 
-    from ...pypsa.network.serialize import network_to_model  # lazy: pypsa off the hot path
+    from ....pypsa.network.serialize import network_to_model  # lazy: pypsa off the hot path
 
     network = pypsa.Network(str(path))
     return network_to_model(network)
@@ -410,7 +410,7 @@ def _run_workflow_and_ingest(env: Path, req: BuildRequest, job_id: str) -> dict[
             "or press Stop on it first."
         )
 
-    from ..model.importers.region import iso2_for
+    from .region import iso2_for
 
     iso2 = iso2_for(req.countryIso)
     if not iso2:
