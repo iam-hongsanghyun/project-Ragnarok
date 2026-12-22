@@ -591,6 +591,9 @@ Rolling horizon cannot be combined with stochastic mode or SCLOPF.
    fast units change. The held reserve may be used.
 3. The next window starts from what real time left.
 
+Limits (budgets, emissions, fuel contracts) and flexible demand count what real time did, not the plan. If a load differs from its forecast, a shifted load can miss its lower power limit; the
+run notes say so, and also when a wrong forecast makes a limit impossible to keep. Market simulation replaces the solve, so it cannot be combined with this: switch one of them off.
+
 Set the forecast errors in %, or give your own forecast in the sheets `RAGNAROK_ForecastLoad` (MW, one column per load) and `RAGNAROK_ForecastAvailability` (share of capacity, one column per
 generator). With all errors at 0 and no sheet, the forecast is perfect. A unit is slow when its minimum up time reaches the number in the settings; the column `day_ahead_slow` (true or false)
 on the generators or links sheet decides for one unit. Only committable units have an on/off state.

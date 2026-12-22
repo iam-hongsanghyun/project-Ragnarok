@@ -78,7 +78,7 @@ from backend.app.modules.emissions.accounting import (
 )
 from backend.pypsa.chain import paths as chain_paths
 from backend.pypsa.network.snapshots import parse_snapshot_labels
-from backend.pypsa.rolling import META_SHARE_FROM
+from backend.pypsa.rolling import Share, missed, share_of
 
 SHEET = "RAGNAROK_PeriodBudgets"
 CONSTRAINT_PREFIX = "period_budget_"
@@ -448,6 +448,7 @@ class _Window:
     weights: np.ndarray  # generator weighting of every snapshot of the run, h
     inside: np.ndarray  # bool, which snapshots of the run are in this window
     first: int  # position of the window's first snapshot in the run
+    share: Share  # the rows whose share of a budget the window may use
 
     @classmethod
     def of(cls, n: Any, window: pd.Index) -> _Window:
@@ -457,18 +458,24 @@ class _Window:
             weights=n.snapshot_weightings["generators"].to_numpy(dtype=float),
             inside=inside,
             first=int(np.argmax(inside)),
+            share=share_of(n, n.snapshots[inside]),
         )
 
 
-def used_before(n: Any, budget: Budget, window: _Window, factors: pd.Series, in_period: np.ndarray) -> float:
-    """What the snapshots before the window used of the budget (MWh or tCO2), from the dispatch committed there."""
+def used_before(n: Any, budget: Budget, window: _Window, factors: pd.Series, in_period: np.ndarray, first: int | None = None) -> float:
+    """What the snapshots before the window (or before the row ``first``) used of the budget (MWh or tCO2), from the dispatch committed there."""
     before = in_period.copy()
-    before[window.first:] = False
-    if not before.any() or not len(factors):
+    before[window.first if first is None else first:] = False
+    return _used_in(n, budget, window, factors, before)
+
+
+def _used_in(n: Any, budget: Budget, window: _Window, factors: pd.Series, rows: np.ndarray) -> float:
+    """What the results on ``rows`` (bool, one per snapshot of the run) use of the budget (MWh or tCO2)."""
+    if not rows.any() or not len(factors):
         return 0.0
     src = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
-    rows = src.reindex(columns=factors.index).fillna(0.0).loc[n.snapshots[before]]
-    return float((rows.mul(window.weights[before], axis=0) * factors).to_numpy().sum())
+    power = src.reindex(columns=factors.index).fillna(0.0).loc[n.snapshots[rows]]
+    return float((power.mul(window.weights[rows], axis=0) * factors).to_numpy().sum())
 
 
 def used_so_far(n: Any, budget: Budget, rows: int) -> float:
@@ -485,28 +492,21 @@ def key_of(b: Budget) -> str:
 def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> tuple[float, float] | None:
     """``(right-hand side for this window, weighted hours of the period inside it)``; ``None`` when the window holds
     none of the period. See the module docstring for the rule."""
-    w = window.weights
+    w, share = window.weights, window.share
     full_mask = in_period(window.times, budget)
-    since = (n.meta or {}).get(META_SHARE_FROM)  # real time uses up the share of its day-ahead window
-    start = window if since is None or since >= window.first else _Window.of(n, n.snapshots[int(since):int(np.flatnonzero(window.inside)[-1]) + 1])
     h_window = float(w[window.inside & full_mask].sum())
     if h_window <= 0:
         return None
-    from_start = full_mask.copy()
-    from_start[:start.first] = False
-    used = used_before(n, budget, start, factors, full_mask)
-    h_left = float(w[from_start].sum())
-    h_share = h_window if start is window else float(w[start.inside & full_mask].sum())
-    rhs = (budget.value - used) * (h_share / h_left if h_left > 0 else 1.0)
-    if start is not window:
-        rhs -= used_before(n, budget, window, factors, full_mask) - used
+    h_left, h_share = (float((w * full_mask)[rows].sum()) for rows in (slice(share.first, None), share.rows))
+    used = used_before(n, budget, window, factors, full_mask, share.first)
+    rhs = (budget.value - used) * (h_share / h_left if h_left > 0 else 1.0) - _used_in(n, budget, window, factors, full_mask & share.known)
     if budget.sense == "<=":
         rhs = max(rhs, 0.0)
     return rhs, h_window
 
 
 def _budget_row(
-    model: Any, labels: np.ndarray, factors: np.ndarray, weights: np.ndarray, sense: str, rhs: float
+    model: Any, labels: np.ndarray, factors: np.ndarray, weights: np.ndarray, sense: str, rhs: float, more: list[tuple[float, Any]] | None = None
 ) -> Any:
     r"""One budget as a linopy constraint whose terms are only the snapshots of its period.
 
@@ -526,13 +526,15 @@ def _budget_row(
         weights: ``w``, one per snapshot in the period.
         sense: ``<=``, ``>=`` or ``==``.
         rhs: ``B``.
+        more: ``(coefficient, variable)`` pairs added to the left side (:func:`backend.pypsa.rolling.missed`).
     """
     import linopy
     import xarray as xr
 
+    more = more or []
     row = xr.Dataset({
-        "coeffs": ("_term", np.outer(weights, factors).ravel()),
-        "vars": ("_term", labels.ravel()),
+        "coeffs": ("_term", np.append(np.outer(weights, factors), [c for c, _ in more])),
+        "vars": ("_term", np.append(labels, [int(v.labels) for _, v in more]).astype(labels.dtype)),
         "sign": ((), "=" if sense == "==" else sense),
         "rhs": ((), rhs),
     })
@@ -672,7 +674,8 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             if i in plans:
                 _follow_plan(net, b, plans[i], cap_share, var, rows, factors, w, window, name)
                 continue
-            row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs)
+            more = missed(net, name, b.sense, label=b.name, per_mwh=float(factors.abs().max()))
+            row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs, more)
             # freeze: kept as a sparse row, so linopy's clean-up before the solve does not walk it through xarray.
             net.model.add_constraints(row, name=name, freeze=True)
 

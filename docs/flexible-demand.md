@@ -97,6 +97,9 @@ one go, is made of components alone.
 `flex_calls.py` adds the on/off variables for calls, for the resources that state such a limit and no others. A run with them takes longer and has no shadow prices, like a run with unit
 commitment, and its notes say so. PyPSA's own unit commitment is not used, because it has no longest run, no number of starts and no levels.
 
+`flex_forecast.py` builds the resources a second time with the forecast load, when a run has a day-ahead stage ([ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time)). Every solve takes
+each hour from the version it knows, and what is left of energy, calls and buffers follows real time.
+
 ### Operating reserve
 
 A reserve product with `includeFlexDemand` may be held by `shift`, `reduce` and `serve` resources, all or those in `flexDemandNames` (Settings, Operating reserve, for the first product and under

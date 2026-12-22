@@ -946,7 +946,8 @@ dependent and exclusive blocks) have the welfare of the best of all combinations
 ## Day-ahead and real time
 
 Code: `backend/pypsa/day_ahead.py`, settings in `backend/pypsa/day_ahead_config.py`, results in `backend/app/run/day_ahead/results.py`. Run option: `dayAheadConfig`, off to
-start: a rolling run is then the one of before. Tests: `backend/tests/test_day_ahead.py`.
+start: a rolling run is then the one of before. Tests: `backend/tests/test_day_ahead.py`, and `backend/tests/test_day_ahead_together.py` for the features that carry something
+from window to window.
 
 Every rolling window is one day-ahead decision. It is solved with the forecast of load, wind and solar. That fixes the on/off state of the slow units for the rows the window
 commits. These rows are then solved again in short intervals with the actual values. The storage levels and unit states that real time leaves are the start of the next window.
@@ -978,9 +979,35 @@ ASCII: `u[g,t] = u^[g,t] for slow g and t < c; actual values for t < tau+k+m, el
 - Without `lookaheadHours`, $h = e$. With a number, storage follows its day-ahead level by the rule for chain plans ([optimisation-chain.md](./optimisation-chain.md) §1.6), priced at the
   day-ahead value of a stored MWh, with the band `storageBandPct`. A storage that follows a plan of a chain keeps that plan.
 - When no solution keeps $\hat u$, the interval is solved without that condition. The units that left their state are free for the rest of the window and are listed in `dayAhead.released`.
-- A limit that a rolling run spreads by hours gives real time what is left of the window's share.
+- A limit that a rolling run spreads by hours gives real time what is left of the window's share (next part).
+- Demand that flexible demand can move or cut follows the load a solve knows (part after that).
 - Outages of a sample (`outages`): `known` puts them into both stages. With `surprise`, a solve knows only those that began before the end of its known rows, with their end.
 - A problem with on/off decisions is solved once more with them fixed, for its prices (`pricing`).
+
+**Limits.** A limit over the run or a period gives each window a share $B_{[s,e)}$. All real-time solves of the window use this one share (`backend/pypsa/rolling.py`, `Share`):
+
+$$ B_{[s,e)} = (B - U_s)\,\frac{H_{[s,e)}}{H_{[s,T)}}, \qquad \sum_{t \in [\tau,h)} w_t\,a\,p_t \;\le\; B_{[s,e)} - \sum_{t \in [s,\tau)} w_t\,a\,p_t - \sum_{t \in [h,e)} w_t\,a\,\hat p_t $$
+
+ASCII: `share = (B - used before s) * hours[s,e) / hours[s,T); use in the solve <= share - use of real time in [s,tau) - use the plan still has in [h,e)`
+
+$B$: the limit (MWh, MWh of fuel or t), $U_s$: used before the window by real time, $H$: hours of the period inside the rows (h), $T$: end of the period, $a$: use per MWh. The last sum is
+empty without `lookaheadHours`. The rule holds for period budgets, emission limits, annual limits, custom and typed constraints, fuel contracts (maximum and take-or-pay), totals and calls
+of flexible demand, monthly RFNBO matching and co-firing over the run. Earlier each interval got a new share, so a limit could be left unused, kept hour by hour, or passed.
+
+After a wrong forecast it can be too late to keep a limit: hydrogen was made for wind that did not come. The interval then has no solution, and it is solved again with
+$\sum w_t\,a\,p_t - s \le B$ (for a minimum $+s \ge B$) and $s$ priced at $VOLL/a_{max}$, so the limit is missed by as little as possible (`rolling.py`, `missed`). The run notes and
+`dayAhead.missedLimits` say which limit and by how much. A period budget gets the amount back: $U$ is what was really used, and later windows share all that is left. Without load shedding in the
+run there is no such price, and the run stops there. A limit that already has no solution with the forecast stops the run too, as in a rolling run.
+
+**Flexible demand.** Its limits depend on the load, so they are built for both loads and every solve takes each row from the version it knows (`flex_forecast.py`):
+
+$$ x_t = \begin{cases} x_t(D) & t < \tau+k+m \\ x_t(\hat D) & \text{else} \end{cases} \qquad x \in \{\underline p,\ \overline p,\ \text{levels},\ \text{call sizes},\ \text{ramps}\} $$
+
+ASCII: `x[t] = x[t](actual load) for t < tau+k+m, else x[t](forecast load)`
+
+Work done, energy, calls, running calls, rests and buffer levels are read from the rows before $\tau$, which hold what real time did. A buffer that was filled or emptied for the forecast can
+leave a `shift` without a schedule. With load shedding in the run, demand that the draw cannot cover is then lost, and the draw may fall below its lower limit by $s_t$, both at $VOLL$:
+$g_t + s_t \ge \underline p_t$. The run notes say by how many MWh. Without load shedding the run stops there. With `flexDemandFixed`, the day-ahead schedule is the one of the forecast load.
 
 **Forecast.** A column of the sheet `RAGNAROK_ForecastLoad` (MW) or `RAGNAROK_ForecastAvailability` (share of capacity) is used as it is. All others come from
 
@@ -997,6 +1024,8 @@ $$ \sum_t w_t\big(\hat\lambda_{b,t}\hat p_t + \lambda_{b,t}(p_t - \hat p_t)\big)
 
 ASCII: `sum w*(price_DA * p_DA + price_RT * (p - p_DA)) + sum w * reserve price_DA * reserve_DA`
 
+$\hat r$ includes reserve held by flexible demand. The cost of both stages includes what fuel contracts cost beyond the market price, take-or-pay payments and the cost of moving demand.
+
 A link sums the first part over its buses. The payments of all assets at one bus add up to 0 apart from the reserve.
 
 **What the result can be compared with.**
@@ -1006,6 +1035,7 @@ A link sums the first part over its buses. The payments of all assets at one bus
   run sets it in the first of them), and equally good solutions of one window can leave a different start for the next.
 - *Errors cost the same or more* when one window covers the run, $h = e$ and the same reserve is held: real time is then one of the solutions the solve with full knowledge could choose. With several
   windows this holds only against one solve of the whole run. A rolling run is itself short-sighted, so an error can be cheaper by chance.
+- *With `lookaheadHours`* the schedules can differ even with a perfect forecast: storage and buffers follow a level and a value of energy, not the whole plan. Limits are used the same.
 - With $\sigma < 1$ the reserve requirement is lower than in the rolling run, so the cost can be lower too.
 
 Checked by hand: 6 h, load 60 MW, forecast 20 MW. Coal: 100 MW, at least 40 MW when on, 10/MWh, 1,000 per start, slow. Gas: 100 MW, 50/MWh. Day-ahead leaves coal off, so gas serves the

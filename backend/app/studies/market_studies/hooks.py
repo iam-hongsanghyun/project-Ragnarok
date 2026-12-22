@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.core.settings import limits
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.pypsa import day_ahead_config
 
 _log = logging.getLogger(__name__)
 MODULE = "market-studies"
@@ -33,6 +34,14 @@ def _guard_bid(ctx: mh.RunContext) -> None:
     # Bid-strategy re-clears the full market with modified offers, so like merchant it needs the plain path.
     _refuse_with_core_modes(ctx, bool((ctx.options.get("bidStrategyConfig") or {}).get("enabled", False)),
                             "Bid-strategy simulation")
+
+
+def _guard_day_ahead(ctx: mh.RunContext) -> None:
+    """Market simulation takes the place of the solve, so there would be no day-ahead and no real time whose results it could read."""
+    if (ctx.options.get("marketSimConfig") or {}).get("enabled") and day_ahead_config.parse(ctx.options.get(day_ahead_config.OPTION_KEY)).enabled:
+        raise HTTPException(status_code=400, detail=(
+            "Market simulation (merit order or auction) clears the hours from the model in place of the solve, so day-ahead and real-time runs would "
+            "have no effect on it. Switch off day-ahead and rolling horizon to simulate the market, or switch off market simulation to run both stages."))
 
 
 def _guard_auction(ctx: mh.RunContext) -> None:
@@ -218,6 +227,7 @@ def _lmp_decomposition(ctx: mh.RunContext) -> dict[str, Any]:
 
 mh.register("guard", "merchant", _guard_merchant, module=MODULE, order=10)
 mh.register("guard", "bid-strategy", _guard_bid, module=MODULE, order=20)
+mh.register("guard", "market-sim-day-ahead", _guard_day_ahead, module=MODULE, order=25)
 mh.register("guard", "auction", _guard_auction, module=MODULE, order=30)
 mh.register("build_step", "bid-carbon-curve", _bid_with_carbon_curve, module=MODULE, order=100)
 mh.register("replace_solve", "market-sim", _market_sim, module=MODULE, order=10)

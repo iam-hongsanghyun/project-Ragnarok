@@ -50,6 +50,7 @@ from backend.app.modules.constraints.custom_constraints import (
     raise_on_compile_failures,
 )
 from backend.app.modules.emissions.accounting import per_generator_emission_factor
+from backend.pypsa.rolling import add_limit
 from backend.pypsa.utils.shedding import shedding_names
 
 _FUNC_ATOMS = ("gen", "cap", "cf", "emissions")
@@ -268,7 +269,7 @@ def _gen_expr(ctx: ModelContext, term: Term):
     gens = _selected_gens(ctx, term)
     if not gens:
         raise ConstraintSkipped(f"no generators with {_selector_desc(term)}")
-    return (ctx.gen_p.sel({ctx.dim: gens}) * ctx.weights).sum()
+    return ctx.energy(gens)
 
 
 def _cap_expr(ctx: ModelContext, term: Term):
@@ -301,13 +302,13 @@ def _emissions_expr(ctx: ModelContext, term: Term):
         sel = _selector_desc(term)
         suffix = "" if sel == "all supply" else f" for {sel}"
         raise ConstraintSkipped(f"no CO₂-emitting generators{suffix}")
-    return sum(co2 * (ctx.gen_p.sel({ctx.dim: [g]}) * ctx.weights).sum() for g, co2 in emitters)
+    return sum(co2 * ctx.energy([g]) for g, co2 in emitters)
 
 
 def _load_shed_expr(ctx: ModelContext):
     if not ctx.shed_gens:
         raise ConstraintSkipped("no load-shedding generators (enable load shedding in Settings)")
-    return (ctx.gen_p.sel({ctx.dim: ctx.shed_gens}) * ctx.weights).sum()
+    return ctx.energy(ctx.shed_gens)
 
 
 def _term_expr(ctx: ModelContext, term: Term):
@@ -375,9 +376,7 @@ def _apply_parsed(ctx: ModelContext, pc: ParsedConstraint, model, name: str) -> 
     """Compile one ParsedConstraint to linopy and add it to the model."""
     if _is_cf_line(pc):
         lin, sense, rhs = _compile_cf(ctx, pc)
-        model.add_constraints(
-            {"<=": lin <= rhs, ">=": lin >= rhs, "==": lin == rhs}[sense], name=name
-        )
+        add_limit(ctx.network, lin - rhs, sense, 0.0, name, label=pc.raw.strip())
         return
     lhs_lin, lhs_c = _combine(ctx, pc.lhs)
     rhs_lin, rhs_c = _combine(ctx, pc.rhs)
@@ -399,7 +398,10 @@ def _apply_parsed(ctx: ModelContext, pc: ParsedConstraint, model, name: str) -> 
         combined = (-rhs_lin) if combined is None else (combined - rhs_lin)
     if combined is None:
         raise ValueError("constraint has no decision variables")
-    _add(model, combined, pc.sense, rhs_c - lhs_c, name)
+    if energy:
+        add_limit(ctx.network, combined, pc.sense, rhs_c - lhs_c, name, label=pc.raw.strip())
+    else:
+        _add(model, combined, pc.sense, rhs_c - lhs_c, name)
 
 
 def _spec_to_parsed(spec: dict, idx: int) -> ParsedConstraint:

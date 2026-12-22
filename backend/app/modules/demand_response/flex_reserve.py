@@ -45,6 +45,7 @@ Algorithm:
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -59,7 +60,7 @@ from backend.pypsa.network import time_units
 
 from . import flex_calls
 from .flex_windows import PREFIX as MOVES
-from .flex_windows import Move, Site
+from .flex_windows import Move, Site, under_name
 
 PREFIX = "flex_reserve"
 _ROW = "flex_reserve_row"
@@ -86,11 +87,12 @@ def names_of(cfg: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(x.strip() for x in str(cfg.get("flexDemandNames") or "").split(",") if x.strip()))
 
 
-def provide(n: pypsa.Network, snapshots: pd.Index, products: list[Product], notes: list[str], *, moves: list[Move],
+def provide(n: pypsa.Network, snapshots: pd.Index, products: list[Product], notes: list[str], *, moves: list[Move] | Callable[[pypsa.Network], list[Move]],
             known: list[str]) -> dict[int, list[Any]]:
     """Add the reserve of flexible demand to ``n.model``. Returns the variables that hold each product, by its index (MW at the grid).
 
-    ``moves``: the resources that act in this run; ``known``: all names of the project that can hold reserve."""
+    ``moves``: the resources that act in this run, or a function that gives them for this solve; ``known``: all names of the project that can hold reserve."""
+    moves = moves(n) if callable(moves) else moves
     wanted = {p.index: chosen(p, moves, known) for p in products}
     if not any(wanted.values()):
         if any(p.cfg.get("includeFlexDemand") for p in products):
@@ -140,6 +142,8 @@ class _Power:
     ramp: np.ndarray | None
     #: Power in the snapshot before the axis, from an earlier window.
     before: float | None = None
+    #: How far the power may be below ``low`` (labels), when the limit gives way (:func:`.flex_windows._draw_less`).
+    under: np.ndarray | None = None
 
 
 class _Draw:
@@ -245,6 +249,10 @@ class _Draw:
                 parts[m.name] = self._reserve(*m.power, mine)
         total: dict[int, list[Term]] = {p.index: [(1.0, part[p.index]) for part in parts.values() if p.index in part] for p in self.products}
         draw = self._power("Link", self.link, self.energy.ramp if self.energy else None, f"{self.copy}-p" if self.copy else "")
+        if self.energy is not None and self.energy.under is not None:
+            draw.low = np.maximum(draw.low, self.energy.low[self.pos])
+            if (less := under_name(self.energy)) in self.m.variables:
+                draw.under = self.m.variables[less].labels.to_numpy().ravel()
         self._room(draw, total, self.sign)
         self._rate(draw, total, self.sign)
         places = []
@@ -278,7 +286,8 @@ class _Draw:
             s = self.t + j
             here = self.take(p.labels, s)
             most = self.take(p.high, s, np.inf) if sign > 0 else -self.take(p.low, s, -np.inf)
-            self.rows("room", [*self._sum(reserve, j), (sign, here)], most, here >= 0)
+            less = [(-1.0, self.take(p.under, s))] if sign < 0 and p.under is not None else []
+            self.rows("room", [*self._sum(reserve, j), (sign, here), *less], most, here >= 0)
 
     def _rate(self, p: _Power, reserve: dict[int, list[Term]], sign: float) -> None:
         """The rate of change into the call, inside it and out of it, and within a response time."""

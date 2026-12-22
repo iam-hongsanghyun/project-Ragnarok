@@ -65,6 +65,12 @@ export function DayAheadCard({ data, currencySymbol = '$' }: { data: DayAheadRes
           {data.released.map((r) => `${r.name} at ${r.time}`).join(', ')}.
         </p>
       )}
+      {!!data.missedLimits?.length && (
+        <p className="econ-note">
+          With the actual values these limits could not be kept over their window:{' '}
+          {data.missedLimits.map((m) => `${m.limit} missed by ${num(m.amount, 1)} at ${m.time}`).join(', ')}. Amounts are in the unit of the limit.
+        </p>
+      )}
       <div className="econ-body">
         <div className="econ-table-col" style={{ flex: '1 1 320px' }}><p className="econ-section-label">Load</p><Lines data={data} lines={LOAD} unit="MW" /></div>
         <div className="econ-table-col" style={{ flex: '1 1 320px' }}><p className="econ-section-label">Wind and solar</p><Lines data={data} lines={RENEWABLE} unit="MW" /></div>

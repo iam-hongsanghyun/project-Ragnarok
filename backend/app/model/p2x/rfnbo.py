@@ -50,6 +50,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from backend.pypsa.rolling import add_limit, share_of
+
 REGISTRY_SHEET = "RAGNAROK_P2X"
 #: Art. 6(2): hourly correlation applies from this date unless the Member State applies it earlier (1 July 2027).
 HOURLY_FROM_DEFAULT = "2030-01-01"
@@ -349,7 +351,8 @@ def apply_rfnbo_constraints(n: Any, plan: dict[str, Any] | None, snapshots: Any,
     One row per matching period ``T``: ``sum_{t in T} w_t (sum_e p_el[e,t] - sum_g p_gen[g,t]) <= 0``
     (see the module docstring). Hourly periods are vectorised into a single constraint block
     ``rfnbo_hourly``; each monthly period is its own row in ``rfnbo_monthly``. With rolling horizon the
-    periods are cut at the window edge (a month spanning two windows is matched per window).
+    periods are cut at the window edge (a month spanning two windows is matched per window). Real time matches a month over its day-ahead window:
+    the rows that are not solved now count with their results (:class:`backend.pypsa.rolling.Share`).
     """
     if not plan:
         return
@@ -388,9 +391,14 @@ def apply_rfnbo_constraints(n: Any, plan: dict[str, Any] | None, snapshots: Any,
         lhs = (link_p.sel({ldim: ely}).isel(snapshot=hourly_pos).sum(ldim)
                - gen_p.sel({gdim: des}).isel(snapshot=hourly_pos).sum(gdim))
         n.model.add_constraints(lhs <= 0, name="rfnbo_hourly")
-    for j, (k, positions) in enumerate(monthly.items()):
+    known = np.flatnonzero(share_of(n, window).known) if monthly else np.zeros(0, dtype=int)
+    known_keys = period_keys(n.snapshots[known], cfg["temporal"], cfg["hourlyFrom"]) if len(known) else []
+    for k, positions in monthly.items():
         lhs = _energy(link_p, ldim, ely, positions).sum() - _energy(gen_p, gdim, des, positions).sum()
-        n.model.add_constraints(lhs <= 0, name=f"rfnbo_monthly_{k[1]}_{k[2]:02d}")
+        rows = n.snapshots[[i for i, key in zip(known, known_keys) if key == k]]
+        over = sum(sign * float((frame.reindex(index=rows, columns=names).fillna(0.0).sum(axis=1) * n.snapshot_weightings["generators"].reindex(rows)).sum())
+                   for sign, frame, names in ((1.0, n.links_t.p0, ely), (-1.0, n.generators_t.p, des))) if len(rows) else 0.0
+        add_limit(n, lhs, "<=", -over, label=f"renewable matching {k}", name=f"rfnbo_monthly_{k[1]}_{k[2]:02d}")
     notes.append(
         f"RFNBO matching ({cfg['temporal']}): {len(ely)} electrolyser(s) <= {len(des)} designated generator(s) "
         f"over {len(hourly_pos)} hourly and {len(monthly)} monthly period(s) (Delegated Reg. (EU) 2023/1184 Art. 6)."

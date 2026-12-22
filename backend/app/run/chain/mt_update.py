@@ -20,6 +20,14 @@ Algorithm:
 
     ST itself knows no more than the first line, so the plan gives nothing away. The mean tends to the average loss, which MT used at first.
 
+    With a day-ahead stage whose outages come as a surprise (:mod:`backend.pypsa.day_ahead`), ST knows only the outages that have begun, with their
+    end. With :math:`h_\tau(t)` the mean of a unit that is up at :math:`\tau`, and :math:`n` equal units in the row:
+
+    $$ o'_{g,t} = \Big(1 - \frac{|K|}{n}\Big) h_{t_0}(t) + \sum_{k \in K} \begin{cases} o_k & t < \bar t_k \\ h_{\bar t_k}(t)/n & t \ge \bar t_k \end{cases} $$
+    ASCII: out' = (1 - |K|/n)*h(t; t0) + sum over K of (o[k] before its end tend[k], h(t; tend[k])/n after it)
+
+    :math:`K`: outages that began before :math:`t_0` and last beyond it, :math:`o_k`: their share of the row, :math:`\bar t_k`: their end.
+
     With ``deviation``, the plan is made again when one of these is above its setting:
 
     $$ 100\,\frac{|A_k(t_0) - \hat A_k(t_0)|}{\max_t |\hat A_k(t)|}, \qquad
@@ -49,7 +57,7 @@ from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.constraints import period_budgets
 from backend.app.modules.constraints.custom_constraints import META_RUN_HOURS
 from backend.app.run.progress import solve_progress
-from backend.pypsa import maintenance_schedule
+from backend.pypsa import day_ahead_config, maintenance_schedule
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.chain import paths
 
@@ -78,11 +86,14 @@ class _Updates:
     assumed: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))  # the same, as the plan in force has it
     capacity: np.ndarray = field(default_factory=lambda: np.zeros(0))  # MW
     peak: float = 0.0  # MW
+    surprise: bool = False  # outages are not known before they begin
 
     def __post_init__(self) -> None:
         n = self.ctx.network
         sample = self.ctx.options.get(samples.OPTION_KEY)
         load = n.get_switchable_as_dense("Load", "p_set").sum(axis=1)
+        two_stages = day_ahead_config.parse(self.ctx.options.get(day_ahead_config.OPTION_KEY))
+        self.surprise = two_stages.enabled and two_stages.surprise_outages
         self.peak = float(load.max()) if len(load) else 0.0
         if sample is None or int(sample) == samples.AVERAGE:
             return
@@ -146,7 +157,8 @@ class _Updates:
         if self.units and self.peak > 0:
             here = slice(start, solve_end)
             hours = n.snapshot_weightings["generators"].to_numpy(dtype=float)[here]
-            more = float(self.capacity @ (self.out - self.assumed)[:, here] @ hours / hours.sum())
+            now_out = self._out_after(start) if self.surprise else self.out
+            more = float(self.capacity @ (now_out - self.assumed)[:, here] @ hours / hours.sum())
             if 100.0 * abs(more) / self.peak > s.mt_update_out_pct:
                 return f"{abs(more):,.6g} MW {'more' if more > 0 else 'less'} out in this window than the plan assumed"
         return None
@@ -183,6 +195,13 @@ class _Updates:
         """The outages the new MT sees, as rows of the sheet and as shares on the run's snapshots."""
         n = self.ctx.network
         begins, ends = n.snapshots, paths.end_instants(n.snapshots)
+        if self.surprise:
+            fails, assumed = {(u.component, u.name) for u in self.units}, self._out_after(start)
+            rows = [
+                {"sample": samples.AVERAGE, "component": o.component, "name": o.name, "start": o.start.isoformat(), "end": o.end.isoformat(), "share_out": o.share}
+                for key, found in self.events.items() if key not in fails for o in _begun(found, begins[start])
+            ]
+            return rows + self._mean_rows(assumed[:, start:], start), assumed
         seen_to = ends[solve_end - 1]
         rows = [
             {"sample": samples.AVERAGE, "component": o.component, "name": o.name, "start": o.start.isoformat(), "end": min(o.end, seen_to).isoformat(), "share_out": o.share}
@@ -195,6 +214,32 @@ class _Updates:
         hours = np.asarray((ends[solve_end:] - later) / pd.Timedelta(hours=1), dtype=float)
         after = samples.expected_shares(self.units, samples.states_at(self.units, self.events, begins[solve_end - 1]), hours)
         assumed[:, solve_end:] = after
+        return rows + self._mean_rows(after, solve_end), assumed
+
+    def _out_after(self, start: int) -> np.ndarray:
+        """Share of each row that is out from snapshot ``start`` on, as far as it is known there: the outages that have begun, and the mean of the rest."""
+        begins, ends = self.ctx.network.snapshots, paths.end_instants(self.ctx.network.snapshots)
+        hours = np.asarray((ends - begins) / pd.Timedelta(hours=1), dtype=float)
+        out = np.zeros_like(self.out)
+        for i, u in enumerate(self.units):
+            def mean(first: int, u: samples.Unit = u) -> np.ndarray:
+                """Of a unit that is up at ``first``."""
+                line = np.zeros(len(hours))
+                line[first:] = samples.expected_shares([u], np.array([[1.0, 0.0, 0.0]]), hours[first:])[0]
+                return line
+
+            begun = _begun(self.events.get((u.component, u.name), []), begins[start])
+            out[i] = max(0.0, 1.0 - len(begun) / u.count) * mean(start)
+            for o in begun:
+                back = int(begins.searchsorted(o.end))
+                out[i] += maintenance_schedule.out_share([o], begins) + mean(back) / u.count
+        return np.clip(out, 0.0, 1.0)
+
+    def _mean_rows(self, after: np.ndarray, first: int) -> list[dict[str, Any]]:
+        """``after`` (units, snapshots from ``first`` on) as rows of the outage sheet, one per block of the MT."""
+        n, rows = self.ctx.network, []
+        later, ends = n.snapshots[first:], paths.end_instants(n.snapshots)[first:]
+        hours = np.asarray((ends - later) / pd.Timedelta(hours=1), dtype=float)
         block = np.asarray((later - later[0]) / pd.Timedelta(hours=self.settings.step_hours), dtype=int)
         edges = [0, *(np.flatnonzero(np.diff(block)) + 1), len(later)]
         for u, line in zip(self.units, after):
@@ -206,8 +251,13 @@ class _Updates:
                 share = float(line[a:b] @ hours[a:b] / hours[a:b].sum()) if a < settled else u.mean_out
                 if share > 0:
                     rows.append({"sample": samples.AVERAGE, "component": u.component, "name": u.name, "start": later[a].isoformat(),
-                                 "end": ends[solve_end + b - 1].isoformat(), "share_out": min(share, 1.0)})
-        return rows, assumed
+                                 "end": ends[b - 1].isoformat(), "share_out": min(share, 1.0)})
+        return rows
+
+
+def _begun(events: list[maintenance_schedule.Outage], at: pd.Timestamp) -> list[maintenance_schedule.Outage]:
+    """The dated outages that began before ``at`` and go on at ``at``."""
+    return [o for o in events if o.start is not None and o.end is not None and o.start < at < o.end]
 
 
 def _level(n: Any, name: str) -> float:

@@ -9,9 +9,10 @@ from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.reserves.products import STATE_PROVIDERS
+from backend.pypsa import day_ahead
 from backend.pypsa.chain import paths
 
-from . import flex, flex_alone, flex_network, flex_reserve, flex_rest, flex_windows
+from . import flex, flex_alone, flex_forecast, flex_network, flex_reserve, flex_rest, flex_windows
 from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
 from .shift import (
     apply_demand_response,
@@ -98,35 +99,51 @@ def _in_windows(ctx: mh.RunContext) -> bool:
     return bool(getattr(ctx.rolling, "enabled", False))
 
 
-def _flex_apply(ctx: mh.RunContext, network: Any, notes: list[str]) -> list[flex_windows.Move]:
-    return flex_network.apply(network, flex.read(ctx.model), notes, windows=_in_windows(ctx), coarse=bool((ctx.options or {}).get("chainStage")),
+def _forecast_load(ctx: mh.RunContext) -> Any | None:
+    """The load the day-ahead stage of this run expects (MW); ``None`` without that stage."""
+    cfg = day_ahead.parse((ctx.options or {}).get(day_ahead.OPTION_KEY))
+    return day_ahead.forecast_load(ctx.network, ctx.model, cfg) if cfg.enabled and _in_windows(ctx) else None
+
+
+def _flex_apply(ctx: mh.RunContext, network: Any, notes: list[str]) -> tuple[flex_forecast.Both, list[day_ahead.Versions]]:
+    resources = flex.read(ctx.model) if flex.has_resources(ctx.model) else []
+    return flex_forecast.apply(network, resources, notes, _forecast_load(ctx), windows=_in_windows(ctx), coarse=bool((ctx.options or {}).get("chainStage")),
                               relaxed=any(ctx.options.get(k) for k in ("forceLp", "linearizedUnitCommitment")),
                               rest=flex_rest.read(paths.handed_over(ctx.options, flex_rest.NAME)))
 
 
 def _hold_still(ctx: mh.RunContext) -> None:
     """``options.flexDemandFixed``: the system without flexibility, the resources and the loads of the old settings alike."""
-    options = ctx.options or {}
+    options, n = ctx.options or {}, ctx.network
     try:
-        plan = flex_alone.hold(ctx.network, flex.read(ctx.model) if flex.has_resources(ctx.model) else [], ctx.notes, coarse=bool(options.get("chainStage")),
-                               relaxed=any(options.get(k) for k in ("forceLp", "linearizedUnitCommitment")), given=paths.handed_over(options, flex_alone.REST_NAME))
+        resources = flex.read(ctx.model) if flex.has_resources(ctx.model) else []
+        how = {"coarse": bool(options.get("chainStage")), "relaxed": any(options.get(k) for k in ("forceLp", "linearizedUnitCommitment"))}
+        load, expected = _forecast_load(ctx), None
+        if load is not None and resources:  # what day-ahead expects is the schedule of the forecast load, not the load
+            other = n.copy()
+            for name in load.columns:
+                other.loads_t.p_set[name] = load[name].to_numpy(float)
+            expected = flex_alone.hold(other, resources, [], **how)
+        plan = flex_alone.hold(n, resources, ctx.notes, **how, given=paths.handed_over(options, flex_alone.REST_NAME))
     except ValueError as exc:
         raise _bad(exc) from exc
-    setattr(ctx.network, _MOVES, [])
+    setattr(n, _MOVES, flex_forecast.Both([]))
+    setattr(n, _INPUTS, [] if expected is None or plan.empty else [day_ahead.Versions("loads", "p_set", plan, expected[plan.columns])])
     setattr(ctx.network, _FIXED, plan)
 
 
 def _flex_build(ctx: mh.RunContext) -> None:
     if (ctx.options or {}).get("flexDemandFixed"):
         return _hold_still(ctx)
-    if not flex.has_resources(ctx.model):
-        return
     try:
-        moves = _flex_apply(ctx, ctx.network, ctx.notes)
+        both, inputs = _flex_apply(ctx, ctx.network, ctx.notes)
     except ValueError as exc:
         raise _bad(exc) from exc
-    setattr(ctx.network, _MOVES, moves)
-    if _in_windows(ctx) and moves:
+    setattr(ctx.network, _INPUTS, inputs)
+    if not flex.has_resources(ctx.model):
+        return
+    setattr(ctx.network, _MOVES, both)
+    if _in_windows(ctx) and both.actual:
         ctx.notes.append(
             "Flexible demand: energy, deadlines and limits hold over the whole run. Each window keeps what the windows before it did, and leaves "
             "enough room to finish later. It does not see later prices, so work without a period (per) or a plan of a chain may wait until it has to run."
@@ -135,23 +152,28 @@ def _flex_build(ctx: mh.RunContext) -> None:
 
 #: Attribute of the built network: what the build step worked out for its solve. The two phases do not share a ``RunContext``.
 _MOVES = "_ragnarok_flex_moves"
+#: The inputs of the network that are others with the forecast load.
+_INPUTS = "_ragnarok_flex_inputs"
 #: The reference schedule in a run whose flexible demand stands still.
 _FIXED = "_ragnarok_flex_fixed"
 
 
 def _flex_constraints(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
-    moves = getattr(ctx.network, _MOVES, None)
-    if moves is None:
+    ctx.state.setdefault(day_ahead.STATE_INPUTS, []).extend(getattr(ctx.network, _INPUTS, []))
+    both = getattr(ctx.network, _MOVES, None)
+    if both is None:
         return None
+    moves = both.actual
+    ctx.state.setdefault(day_ahead.STATE_COSTS, []).append(lambda n, _planned: flex_windows.cost_of_moving(n, moves))
     known = [r.name for r in (flex.read(ctx.model) if flex.has_resources(ctx.model) else []) if r.kind != flex.SITE]
-    ctx.state.setdefault(STATE_PROVIDERS, []).append(functools.partial(flex_reserve.provide, moves=moves, known=known))
+    ctx.state.setdefault(STATE_PROVIDERS, []).append(functools.partial(flex_reserve.provide, moves=both.now, known=known))
     if (plan := getattr(ctx.network, _FIXED, None)) is not None and not plan.empty:
         ctx.state.setdefault(paths.STATE_HAND_OVER, {})[flex_alone.REST_NAME] = functools.partial(flex_alone.so_far, ctx.network, plan)
     if not moves:
         return None
     ctx.state[STATE_MOVES] = moves
     ctx.state.setdefault(paths.STATE_HAND_OVER, {})[flex_rest.NAME] = functools.partial(flex_rest.so_far, ctx.network, moves)
-    return functools.partial(flex_windows.contribute, moves=moves)
+    return flex_forecast.contribute(both)
 
 
 def _flex_cost(ctx: mh.RunContext) -> dict[str, Any]:
@@ -159,6 +181,9 @@ def _flex_cost(ctx: mh.RunContext) -> dict[str, Any]:
     moves = ctx.state.get(STATE_MOVES) or []
     if any(m.move_cost > 0 for m in moves):
         ctx.objective_terms.append({"label": "Moving demand in time", "value": flex_windows.cost_of_moving(ctx.network, moves)})
+    if less := flex_forecast.drawn_less(ctx.network, moves):
+        ctx.notes.append("Flexible demand: the load came in away from its forecast, and the draw fell below its lower limit: "
+                         + ", ".join(f"{name} by {mwh:,.4g} MWh" for name, mwh in less.items()) + ".")
     return {}
 
 

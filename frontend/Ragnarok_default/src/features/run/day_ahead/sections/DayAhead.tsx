@@ -43,7 +43,7 @@ export function DayAheadSection({ dayAheadConfig, onDayAheadConfigChange, rollin
       </header>
       {toggle('Mode', cfg.enabled, (enabled) => set({ enabled }))}
       {!rollingConfig.enabled && (
-        <p className="sg-setting-hint"><strong>Needs Rolling horizon.</strong> Each rolling window is one day-ahead decision, for example 24 hours.</p>
+        <p className="sg-setting-hint"><strong>Needs Rolling horizon.</strong> Each rolling window is one day-ahead decision, for example 24 hours. It cannot be combined with market simulation.</p>
       )}
       {cfg.enabled && (
         <>

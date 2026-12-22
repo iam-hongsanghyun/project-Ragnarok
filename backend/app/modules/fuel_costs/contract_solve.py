@@ -14,7 +14,9 @@ Algorithm:
     w: snapshot weight (h); omega: objective weight of the investment period (1 outside pathways); H_Y: hours of the run in year Y.
 
 Rolling windows: each window gets what is left of Q and T, times its hours over the hours left in the year, so the year as a whole keeps both. A
-window that follows a plan of the MT stage (:mod:`backend.pypsa.chain.paths`, names ``<contract> maximum <year>`` and ``<contract> take <year>``)
+real-time
+interval uses what its day-ahead window has left (:class:`backend.pypsa.rolling.Share`). A window that follows a plan of the MT stage
+(:mod:`backend.pypsa.chain.paths`, names ``<contract> maximum <year>`` and ``<contract> take <year>``)
 is guided by the plan's price instead, and may still never pass Q. The payment is computed once, from what the whole year used.
 """
 from __future__ import annotations
@@ -33,6 +35,8 @@ from fastapi import HTTPException
 from backend.app.run.chain import settings as chain_settings
 from backend.pypsa.chain import handoff
 from backend.pypsa.chain import paths as chain_paths
+from backend.pypsa.day_ahead import STATE_COSTS, STATE_KEEP
+from backend.pypsa.rolling import share_of
 
 from .contracts import NONE, SHEET, Term, fuel_use
 from .plan import FuelPlan
@@ -57,6 +61,7 @@ class ContractRun:
         self.names = list(dict.fromkeys(t.contract.name for t in terms))
         self.carriers = list(dict.fromkeys(t.contract.carrier for t in terms))
         self.taken = np.zeros((len(network.snapshots), len(self.names)))  # MW of fuel
+        self.planned = np.zeros_like(self.taken)  # the same, as a day-ahead stage planned it
         self.hours = network.snapshot_weightings["generators"].to_numpy(dtype=float)
         self.paths: dict[tuple[int, str], chain_paths.Path] = {}
         self._open: tuple[Any, np.ndarray] | None = None
@@ -87,12 +92,19 @@ class ContractRun:
                     if values and math.isfinite(sum(values)):
                         self._duals[first][name] = sum(values)
 
+    def keep_plan(self, first: int, end: int) -> None:
+        """After a day-ahead solve, before real time puts its own quantities in place of these."""
+        self.collect()
+        self.planned[first:end] = self.taken[first:end]
+
     def _column(self, i: int) -> np.ndarray:
         return self.taken[:, self.names.index(self.terms[i].contract.name)]
 
-    def used(self, i: int, before: int | None = None) -> float:
-        """MWh the contract delivered in its year, up to the row ``before``."""
+    def used(self, i: int, before: int | None = None, within: np.ndarray | None = None) -> float:
+        """MWh the contract delivered in its year, up to the row ``before``, on the rows ``within`` (bool)."""
         keep = self.terms[i].rows.copy()
+        if within is not None:
+            keep &= within
         if before is not None:
             keep[before:] = False
         return float((self._column(i) * self.hours)[keep].sum())
@@ -168,15 +180,14 @@ class ContractRun:
     def _quantities(self, n: Any, i: int, use: Any, rows: np.ndarray) -> Any | None:
         """The maximum and the take-or-pay duty of one term in this window. Returns the variable of the unused fuel, if it has one."""
         t, m, first = self.terms[i], n.model, int(rows[0])
-        left = t.rows.copy()
-        left[:first] = False
-        here = np.zeros_like(left)
-        here[rows] = True
-        hours_left = float(self.hours[left].sum())
+        window = share_of(n, n.snapshots[rows])
+        hours = self.hours * t.rows
+        hours_left = float(hours[window.first:].sum())
         if hours_left <= 0:
             return None
-        share, before = float(self.hours[left & here].sum()) / hours_left, self.used(i, first)
-        closes = not (left & ~here).any()
+        share, before = float(hours[window.rows].sum()) / hours_left, self.used(i, first)
+        used, known = self.used(i, window.first), self.used(i, within=window.known)
+        closes = not t.rows[int(rows[-1]) + 1:].any()
         end = None if not self.paths else chain_paths.end_instants(n.snapshots)[int(rows[-1])]
         plan = self.paths.get((i, "maximum"))
         if t.quantity is not None and plan is not None:
@@ -184,13 +195,13 @@ class ContractRun:
             cap = chain_paths.price_cap(n, rate, self.cap_share) if t.contract.beyond == NONE else math.inf  # with a spot market no load is at stake
             chain_paths.apply_limit_path(n, plan, use, sense="<=", total=t.quantity, used=before, end=end, closes=closes, cap=cap, name=f"{_MAX}{i}")
         elif t.quantity is not None:
-            m.add_constraints(use <= max(t.quantity - before, 0.0) * share, name=f"{_MAX}{i}")
+            m.add_constraints(use <= max(max(t.quantity - used, 0.0) * share - known, 0.0), name=f"{_MAX}{i}")
         if not t.take:
             return None
         unused = m.add_variables(lower=0.0, name=f"fuel_contract_unused_{i}")
         plan = self.paths.get((i, "take"))
         if plan is None or closes:
-            m.add_constraints(use + unused >= (t.take - before) * share, name=f"{_DUTY}{i}")
+            m.add_constraints(use + unused >= (t.take - used) * share - known, name=f"{_DUTY}{i}")
         else:  # guided by the plan; ``unused`` lets a plan with method hard be missed at the price of the contract
             chain_paths.apply_limit_path(n, plan, use + unused if plan.method == "hard" else use, sense=">=", total=t.take, used=before, end=end,
                                          closes=False, cap=math.inf, name=f"{_DUTY}{i}")
@@ -333,6 +344,16 @@ class ContractRun:
                 out += flow[unit].reindex(self.n.snapshots).fillna(0.0).to_numpy(dtype=float) * rate.to_numpy(dtype=float)
         return out
 
+    def cost_of_stage(self, _: Any, planned: bool) -> float:
+        """What the contracts cost beyond the market price of their fuel, in the day-ahead plan or in what was done."""
+        self.collect()
+        done = self.taken
+        self.taken = self.planned if planned else done
+        try:
+            return sum(line["value"] for line in self.objective_terms())
+        finally:
+            self.taken = done
+
     def objective_terms(self) -> list[dict[str, Any]]:
         """The lines of the cost breakdown, with the weights of the objective."""
         difference = payments = 0.0
@@ -358,5 +379,7 @@ def go_on(found: list[Term], left: dict[str, float] | None) -> list[Term]:
 def prepare(run: ContractRun, ctx: Any) -> Callable[[Any, Any], None]:
     run.follow(ctx)
     ctx.state.setdefault(chain_paths.STATE_PLAN_MAKERS, []).append(run.plan_rows)
+    ctx.state.setdefault(STATE_KEEP, []).append(run.keep_plan)
+    ctx.state.setdefault(STATE_COSTS, []).append(run.cost_of_stage)
     ctx.state.setdefault(chain_paths.STATE_HAND_OVER, {})[HAND_OVER] = run.left
     return run.contribute
