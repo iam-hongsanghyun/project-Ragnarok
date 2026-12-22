@@ -480,6 +480,13 @@ class SolvedReserve:
         self.used = True
         self._open = (snapshots, model, sized, errors)
 
+    def state(self, n: pypsa.Network, requirement: np.ndarray, providers: list[str], price: np.ndarray, missing: np.ndarray) -> None:
+        """Take the result of something other than a solve (the auction): MW and currency per MW and hour on every snapshot of ``n``."""
+        self._need = dict(zip(n.snapshots, map(float, requirement)))
+        self._short = dict(zip(n.snapshots, map(float, missing)))
+        self._values = dict(zip(n.snapshots, map(float, price * _objective_weights(n, n.snapshots).to_numpy(dtype=float))))
+        self.providers, self.used = providers, True
+
     def collect(self) -> None:
         """Read the dual and the shortfall of the watched model and let go of the model. Later solves of a snapshot replace earlier ones."""
         if self._open is None:

@@ -288,7 +288,7 @@ def test_a_full_connection_splits_the_price_and_leaves_a_rent() -> None:
     r = run_auction(n, cfg(network="zones"), m)
     zones = by_name(r["auction"]["zones"], "zone")
     assert (zones["North"]["avgPrice"], zones["South"]["avgPrice"]) == (20.0, 50.0)
-    assert r["auction"]["settlement"] | {} == {"loadPayment": 11_000.0, "unitRevenue": 8_000.0, "storageRevenue": 0.0, "congestionRent": 3_000.0, "makeWhole": 0.0, "makeWholePerMWh": 0.0}
+    assert r["auction"]["settlement"] | {} == {"loadPayment": 11_000.0, "unitRevenue": 8_000.0, "storageRevenue": 0.0, "congestionRent": 3_000.0, "makeWhole": 0.0, "makeWholePerMWh": 0.0, "reservePayment": 0.0}
     line = r["auction"]["connections"][0]
     assert (line["name"], line["forwardMWh"], line["fullHours"], line["rent"]) == ("North - South", 100.0, 1.0, 3000.0)
     assert r["summary"]["avgPrice"] == pytest.approx((50 * 20 + 200 * 50) / 250)

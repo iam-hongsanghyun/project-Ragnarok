@@ -18,6 +18,7 @@ const num = (v: number) => Math.round(v).toLocaleString();
 export function MarketSimulationCard({ data }: Props) {
   const c = data.currency;
   const s = data.summary;
+  const reserve = (data.auction?.reserves?.length ?? 0) > 0;
   const setters = data.units.filter((u) => u.priceSettingHours > 0).length;
 
   return (
@@ -54,7 +55,7 @@ export function MarketSimulationCard({ data }: Props) {
           <thead>
             <tr>
               <th>Unit</th><th>Carrier</th><th>Bid</th><th>Energy (MWh)</th>
-              <th>Revenue</th><th>Profit</th><th>CF</th><th>Price-setting h</th>
+              <th>Revenue</th>{reserve && <th>Reserve</th>}<th>Profit</th><th>CF</th><th>Price-setting h</th>
             </tr>
           </thead>
           <tbody>
@@ -65,6 +66,7 @@ export function MarketSimulationCard({ data }: Props) {
                 <td>{c}{u.bid.toFixed(1)}</td>
                 <td>{num(u.energyMWh)}</td>
                 <td>{c}{num(u.revenue)}</td>
+                {reserve && <td>{c}{num(u.reserveRevenue ?? 0)}</td>}
                 <td className={u.profit < 0 ? 'econ-negative' : undefined}>{c}{num(u.profit)}</td>
                 <td>{(u.capacityFactor * 100).toFixed(0)}%</td>
                 <td>{u.priceSettingHours}</td>

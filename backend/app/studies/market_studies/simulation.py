@@ -47,9 +47,10 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import pypsa
 
+import pypsa
 from backend.app.modules import carbon_pricing
+from backend.app.modules.reserves import products
 from backend.pypsa.results.dispatch import _snapshot_label
 
 from . import auction_inputs
@@ -516,7 +517,7 @@ def _aggregate_participants(
             "capacityMW": 0.0, "priceSettingHours": 0.0, "units": 0.0,
         })
         b["energyMWh"] += float(u["energyMWh"])
-        b["revenue"] += float(u["revenue"])
+        b["revenue"] += float(u["revenue"]) + float(u.get("reserveRevenue", 0.0)) + float(u.get("makeWhole", 0.0))
         b["cost"] += float(u["cost"])
         b["profit"] += float(u["profit"])
         b["capacityMW"] += p_nom_of.get(str(u["name"]), 0.0)
@@ -540,6 +541,18 @@ def _aggregate_participants(
     return participants
 
 
+def _present(network: pypsa.Network) -> pypsa.Network:
+    """``network`` without what is switched off (``active`` = false); the same object when nothing is."""
+    off = {c.name: list(c.static.index[~c.static["active"].astype(bool)]) for c in network.components if "active" in c.static and len(c.static)}
+    if not any(off.values()):
+        return network
+    out = network.copy()
+    for component, names in off.items():
+        if names:
+            out.remove(component, names)
+    return out
+
+
 def run_market_sim_study(
     network: pypsa.Network,
     config: dict[str, Any],
@@ -550,6 +563,7 @@ def run_market_sim_study(
     notes: list[str],
     model: dict[str, Any] | None = None,
     owner_column: str = "owner",
+    reserve_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The market-simulation STUDY payload (mirrors ``run_power_flow``'s shape).
 
@@ -562,16 +576,23 @@ def run_market_sim_study(
     from backend.pypsa.results.market import build_merit_order
     from backend.pypsa.results.power_flow import EMPTY_OPTIMISE_FIELDS
 
+    whole, network = network, _present(network)
     auction = str(config.get("engine") or "stack") == "auction"
     if auction:
         from .auction import run_auction
 
-        sim = run_auction(network, config, model)
+        sim = run_auction(network, config, model, reserve_cfg)
+        for p in products.of(reserve_cfg) if network is not whole else []:  # the hourly reserve belongs to the results of the whole model
+            for part, all_of in ((network.generators_t, (whole.generators_t, whole.generators)), (network.storage_units_t, (whole.storage_units_t, whole.storage_units))):
+                if p.attr in part:
+                    all_of[0][p.attr] = part[p.attr].reindex(columns=all_of[1].index, fill_value=0.0)
     else:
         sim = run_market_simulation(network, config)
         unread = [sheet for sheet in (auction_inputs.OFFERS, auction_inputs.BLOCKS) if (model or {}).get(sheet)]
         if unread:
             notes = [*notes, f"The merit-order stack does not read {' and '.join(unread)}. Choose the auction in the market simulation settings to use them."]
+        if (reserve_cfg or {}).get("enabled"):
+            notes = [*notes, "The merit-order stack holds no operating reserve. Choose the auction to clear energy and reserve together."]
     s = sim["summary"]
 
     # Per-participant (owner) profit — aggregate the per-unit auction results by
@@ -606,6 +627,9 @@ def run_market_sim_study(
         found = sim["auction"]
         where = {"single": "one zone without network limits", "zones": f"{len(found['zones'])} zones", "nodes": f"{len(found['zones'])} nodes"}
         narrative.append(f"Auction: offers accepted for the largest welfare, {where[found['settings']['network']]}, {found['auctions']} auction(s), {sim['pricing']} settlement.")
+        for r in found["reserves"]:
+            narrative.append(f"Reserve {r['name']} ({r['direction']}): average price {currency}{r['avgPrice']:,.2f} per MW and hour, "
+                             f"{currency}{r['payment']:,.0f} paid by the load" + (f", {r['missingMWh']:,.1f} MWh missing." if r["missingMWh"] > 0 else "."))
         losing = [b["name"] for b in found["blocks"] if b["status"] == "loss"]
         if losing:
             narrative.append(f"{len(losing)} accepted block(s) earn less than their offer at the price: {', '.join(losing)}.")
@@ -668,6 +692,7 @@ def run_market_sim_study(
             "auction": sim.get("auction"),
         },
         "strategicBidding": strategic,
+        **({"reserve": sim["reserve"]} if sim.get("reserve") else {}),
         "narrative": narrative,
         "runMeta": {
             "snapshotCount": snapshot_count,
@@ -675,5 +700,5 @@ def run_market_sim_study(
             "modeledHours": snapshot_count * snapshot_weight,
             "studyMode": "marketSim",
         },
-        "outputs": build_full_outputs(network),
+        "outputs": build_full_outputs(whole),
     }

@@ -13,6 +13,7 @@ import {
   MarketSimConfig,
   PathwayConfig,
   PowerFlowConfig,
+  ReserveConfig,
   RollingHorizonConfig,
   SamplingConfig,
   SecurityConstrainedConfig,
@@ -96,6 +97,7 @@ export interface MarketSimulationSectionProps {
   pathwayConfig: PathwayConfig;
   samplingConfig: SamplingConfig;
   sclopfConfig: SecurityConstrainedConfig;
+  reserveConfig?: ReserveConfig;
 }
 
 export function MarketSimulationSection(props: MarketSimulationSectionProps) {
@@ -167,14 +169,14 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
             </div>
             <p className="sg-setting-hint">
               {auction
-                ? 'Accepts the offers with the largest total value. Blocks, zones, start-up costs and ramps can take part.'
-                : 'Fills each hour from the cheapest offer up, on one zone. Fast; no blocks, zones or unit limits.'}
+                ? 'Accepts the offers with the largest total value. Blocks, zones, start-up costs, ramps and reserve can take part.'
+                : 'Fills each hour from the cheapest offer up, on one zone. Fast; no blocks, zones, unit limits or reserve.'}
             </p>
           </div>
           {auction && (
             <AuctionSettings
               value={{ ...defaultAuctionConfig(), ...cfg.auction }} onChange={(patch) => set({ auction: { ...defaultAuctionConfig(), ...cfg.auction, ...patch } })}
-              model={props.model} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload}
+              model={props.model} reserve={props.reserveConfig} onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload}
             />
           )}
           <div className="sg-setting-row">

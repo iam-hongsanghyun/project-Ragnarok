@@ -923,9 +923,10 @@ method `price` then runs D in the first window and keeps the water: 600,000. In 
 
 ## Auction clearing
 
-Code: `backend/app/studies/market_studies/` (`auction_engine.py`, `auction.py`, `auction_inputs.py`). Tests: `backend/tests/test_auction.py`.
-Switched on with `marketSimConfig.engine` = `auction`; settings in `marketSimConfig.auction`; rows in `RAGNAROK_AuctionOffers`, `RAGNAROK_AuctionBlocks` and
-`RAGNAROK_AuctionLimits` ([project-file.md](project-file.md)). The merit-order stack stays the default.
+Code: `backend/app/studies/market_studies/` (`auction_engine.py`, `auction.py`, `auction_inputs.py`, `auction_reserves.py`). Tests: `backend/tests/test_auction.py`,
+`backend/tests/test_auction_reserves.py`.
+Switched on with `marketSimConfig.engine` = `auction`; settings in `marketSimConfig.auction`; rows in `RAGNAROK_AuctionOffers`, `RAGNAROK_AuctionBlocks`,
+`RAGNAROK_AuctionLimits` and `RAGNAROK_AuctionReserves` ([project-file.md](project-file.md)). The merit-order stack stays the default.
 
 | Symbol | Meaning | Unit |
 |---|---|---|
@@ -950,7 +951,7 @@ $$ \sum_{k \in z} q_{k,t} + \sum_{b \in z,\, t \in T_b} Q_b r_b + \sum_{e \to z}
 
 ASCII: `max sum w*(wtp*d + V*(L - s) - b*q) - sum p*Q*r*hours - start - stop - stand-by;  supply + blocks + imports + shed = load + elastic + exports`
 
-**Offers.** A unit without a row for an hour offers its free output at its cost of the hour (fuel, variable O&M and carbon price included) or at its `bids` entry. What its
+**Offers.** A unit without a row for an hour offers its free output at its cost of the hour (fuel, variable O&M, carbon, pollutant and abatement prices included) or at its `bids` entry. What its
 blocks offer is taken out of that first; of an exclusive group the largest block counts. All steps and blocks of a unit together stay within $\bar P_{g,t}$.
 
 **Blocks.** $m_b a_b \le r_b \le a_b$, with $m_b = 1$ for all or nothing. A block that depends on another has $r_b \le r_{parent}$. In a group $\sum_b a_b \le 1$.
@@ -964,6 +965,42 @@ $P_{g,t} - P_{g,t-1} \le R^{up}_g u_{g,t-1} + R^{start}_g (u_{g,t} - u_{g,t-1})$
 
 **Storage.** `rule`: a first clearing without storage gives the prices, the price quantiles of the market simulation set the schedule in the zone of the storage, and the market is cleared again with it. `cleared`: charge $c_t$ and discharge $g_t$ (MW), level $e_t$ (MWh), inflow $i_t$ (MW):
 $e_t = (1 - \ell)^{h_t} e_{t-1} + h_t (\eta^{in} c_t - g_t / \eta^{out} + i_t - \text{spill}_t)$. An auction gives no value to energy left at its end.
+
+**Reserve.** The products of `reserveConfig` (`reserveConfig.products`, up and down) are cleared in the same problem, for the whole system also when there are zones.
+Requirement, providers, response time, duration, ceilings and the spinning rule are those of the reserves module, read with its own functions.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $R_{k,t}$, $m_{k,t}$ | requirement of product $k$; the part that is missing (variable, only with a shortfall price) | MW |
+| $\rho_{j,t}$, $c_{j,t}$ | accepted quantity of reserve offer $j$ (variable, up to its quantity); its price | MW, currency per MW and hour |
+| $r_{g,k,t}$ | reserve that unit $g$ holds of product $k$, the sum of its accepted offers | MW |
+| $\Pi_k$ | shortfall price | currency per MW and hour |
+| $\mu_{k,t}$ | reserve price | currency per MW and hour |
+| $\sigma_g$ | least stable load, share of the available output (spinning products) | - |
+| $H_k$ | hours a storage unit must sustain the reserve | h |
+
+$$ \text{objective} \;\; - \sum_{k,t} w_t \Big( \sum_{j \in k} c_{j,t} \rho_{j,t} + \Pi_k m_{k,t} \Big), \qquad \sum_{j \in k} \rho_{j,t} + m_{k,t} \ge R_{k,t} \quad (\mu_{k,t}) $$
+
+$$ P_{g,t} + \sum_{k\,up} r_{g,k,t} \le \bar P_{g,t}, \qquad P_{g,t} - \sum_{k\,down} r_{g,k,t} \ge 0 $$
+
+$$ \text{spinning: } \sigma_g \sum_{k\,up} r_{g,k,t} + \sum_{k\,down} r_{g,k,t} \le (1 - \sigma_g) P_{g,t}, \qquad \text{response: } \sum_{k:\,\tau_k \le \tau} r_{g,k,t} \le \text{ramp}_g\, \tau $$
+
+ASCII: `held + missing >= required;  output + up <= available;  output - down >= 0;  s*up + down <= (1-s)*output;  reserve within the response time <= ramp * time`
+
+With unit commitment the room downwards is $P_{g,t} - \sum r \ge \underline P_{g,t} u_{g,t}$ and a unit holds spinning reserve only while it runs. **Without unit commitment minimum output
+is not part of the clearing**, so the room downwards goes to 0. Storage units hold reserve only with `storage` = `cleared`: charge, discharge and reserve share the power,
+and energy stored covers $H_k$ hours ($H_k r / \eta^{out} \le e_t$ upwards, free space downwards).
+
+*Reserve offers* are rows of `RAGNAROK_AuctionReserves`, at 0 or more. A unit without a row offers all it can hold at the holding cost of the product (`reserveCost`, 0 when blank).
+That is all that holding costs. The energy margin a unit gives up is not part of an offer: the clearing finds it, and an offer that had it would count it twice.
+
+*Reserve price.* The price is the dual of the requirement: the offer of the dearest holder plus the energy margin it gives up by not producing,
+$\mu = c + (\lambda - b)$ for a unit that would otherwise produce at cost $b < \lambda$. Reserve and energy prices are chosen from the same set of dual solutions: first the energy prices
+as below, then the lowest reserve prices that go with them. With blocks these can be spread over the hours of a block in many ways; the lowest peak is taken.
+$\mu \le \Pi$ where reserve is missing, and there energy costs $\Pi$ more too, because each MWh takes a MW of reserve. Missing reserve is counted, not paid.
+
+*Blocks.* A block may run only because its unit has to produce to hold spinning or downward reserve. What the unit earns with that reserve is credited to the block in the loss
+below (`reserveSurplus`), shared over the output of the unit in the hour.
 
 **Prices.** $a_b$ and $u_{g,t}$ are yes/no, so the problem above has no prices. They are fixed at their result and the problem is a linear one. Its dual solutions are often
 not unique, so the price is chosen among all of them: all $\lambda$ for which every accepted offer earns at least its price, every rejected offer at most its price, and every connection
@@ -982,21 +1019,34 @@ $n$ blocks up to $2^n$ solves, and not together with unit commitment.
 
 **Settlement.** Load pays $\sum w_t \lambda_{z,t} (L_{z,t} - s_{z,t} + d_{z,t})$. Units receive $\sum w_t \lambda_{z,t} P_{g,t}$ (`uniform`) or their own offer price (`payAsBid`). With uniform prices the
 difference between the zones is the congestion rent: $\text{load payment} = \text{units} + \text{storage} + \text{rent}$. With `makeWhole` a unit gets, per auction, what its revenue $R_g$ misses of its
-accepted offers and start-up, shut-down and stand-by costs, and the load pays it:
+accepted offers and start-up, shut-down and stand-by costs, and the load pays it. Reserve counts on both sides: $R_g$ has its payment, the costs its accepted offers:
 
 $$ M_g = \max\Big(0,\; \sum_t w_t \sum_{k \in g} b_{k,t} q_{k,t} + \sum_{b \in g} p_b Q_b r_b \sum_{t \in T_b} w_t + \sum_t (S_g y_{g,t} + D_g x_{g,t} + w_t N_g u_{g,t}) - R_g \Big) $$
 
 ASCII: `M = max(0, accepted offers + start, stop and stand-by cost - revenue)`
 
+Reserve is paid $\sum w_t \mu_{k,t} r_{g,k,t}$ (`uniform`) or $\sum w_t c_{j,t} \rho_{j,t}$ (`payAsBid`) and the load pays it on top (`reservePayment`). Under pay-as-bid a holder gets its own offer
+only, not the margin it gave up, so a unit that offers at 0 gets nothing.
+
+**Demand, contracts and prices of other modules.** Refused with a reason: flexible demand resources (`RAGNAROK_FlexDemand`), loads that can be moved in time (fix them with
+`flexDemandFixed`), fuel contracts, and limits on CO₂ or pollutants, because all of them need the whole period in one optimisation. Prices on CO₂ and pollutants, abatement cost and fuel
+prices are in the cost of the hour. Price-elastic load blocks are given up at their willingness to pay. Electric vehicle fleets are storage units that lose energy to driving: they
+need `storage` = `cleared`, and `hours` = 0 when their level must return to the start.
+
 **Different from the stack on purpose.** When only a part of an elastic demand step is served, the auction price is the willingness to pay of that step; the stack takes
 the last accepted supply offer. When $V$ is below an offer, the auction leaves demand unserved; the stack still uses the offer.
 
-**Not in the auction:** reserves offered together with energy (several reserve products come first), demand blocks, flow-based zone limits, Stores and piecewise cost curves,
+**Not in the auction:** reserve requirements per zone, reserve from flexible demand, reserve offers that depend on an energy offer, demand blocks, flow-based zone limits, Stores and piecewise cost curves,
 the optimised size of extendable units (`p_nom` is used), strategic bidding, investment periods, rolling and stochastic runs.
 
 Checked by hand: `coal` 300 MW at 20 in North, `gas` 300 MW at 50 in South, load 50 and 200 MW, 100 MW between them. Coal gives 150, gas 100; prices 20 and 50; load
 pays 50 × 20 + 200 × 50 = 11,000, units receive 3,000 + 5,000, the rent is 100 × 30 = 3,000 per hour. Checked by counting: small random block problems (partial,
 dependent and exclusive blocks) have the welfare of the best of all combinations. Checked against PyPSA: nodal prices, unit commitment, ramps and storage without blocks.
+
+Reserve by hand: `a` 100 MW at 10, `b` 100 MW at 50, load 90, 20 MW of reserve that only `a` may hold. `a` gives 80, `b` 10 and the price is 50; a MW held costs `a` 50 − 10 = 40,
+which is the reserve price, and `a` earns (80 + 20) × 40 = 4,000 per hour as if it had sold everything as energy. With an offer of 5 the price is 45. Reserve against PyPSA: five products (up
+and down, response times, spinning, ceilings, storage) without blocks give its cost, its energy prices and its reserve prices; where more than one reserve price is possible the
+auction has the lowest, which equals what a slightly smaller requirement saves. With unit commitment the cost is compared.
 
 ## Day-ahead and real time
 

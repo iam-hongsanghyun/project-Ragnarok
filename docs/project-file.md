@@ -94,6 +94,7 @@ PyPSA's default.
 | `RAGNAROK_AuctionOffers` | Auction: hourly offer steps. `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to` (snapshots, blank = always), `basis` (`cost` = price is added to the cost) |
 | `RAGNAROK_AuctionBlocks` | Auction: block offers. `name`, `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to`, `repeat` (`daily`), `min_accept` (0 to 1, blank = all or nothing), `parent`, `group` |
 | `RAGNAROK_AuctionLimits` | Auction: limits between zones. `from_zone`, `to_zone`, `capacity`, `capacity_back` (MW, blank = the same) |
+| `RAGNAROK_AuctionReserves` | Auction: reserve offers. `product` (name in `reserveConfig`), `unit` (generator or storage unit), `price` (currency per MW and hour, 0 or more), `quantity` (MW, blank = all it can hold), `from`, `to` |
 | `RAGNAROK_CarrierOutputCap` | Per-snapshot output cap by carrier |
 | `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability` | Day-ahead forecast: MW per load, share of capacity per generator. Used by `dayAheadConfig` |
 | `RAGNAROK_InflowScenarios` | Inflows MT is solved for (chain setting `inflowScenarios`): `name` (without `:`), `probability` (a weight, blank in every row = equal), `source` (`model`, `year`, `series`), `year`, `factor` (blank = 1) |

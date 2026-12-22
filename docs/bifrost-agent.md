@@ -259,8 +259,8 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `set_fuel_price_scenario` | `POST /api/fuel-costs/scenario-price/set` \| `/scenario-price/remove` | cheap | One `RAGNAROK_FuelPriceScenarios` row (scenario, carrier, snapshot, price \| multiplier) |
 | `get_fuel_contracts` | `GET /api/fuel-costs/contracts` | — | The `RAGNAROK_FuelContracts` rows, what is wrong with them, and the quantities for the hours of the model |
 | `set_fuel_contracts` | `POST /api/fuel-costs/contracts/set` | cheap | Contract quantity, price, transport and take-or-pay per fuel (MWh of fuel per year) |
-| `get_auction_inputs(zone_column)` | `GET /api/market/auction-inputs` | — | The offers, blocks and zone limits of the auction, what is wrong with them, and the zones of the buses |
-| `set_auction_inputs` | `POST /api/market/auction-inputs/set` | cheap | Hourly offer steps, block offers and limits between zones of the auction |
+| `get_auction_inputs(zone_column)` | `GET /api/market/auction-inputs` | — | The offers, blocks, zone limits and reserve offers of the auction, what is wrong with them, and the zones of the buses |
+| `set_auction_inputs` | `POST /api/market/auction-inputs/set` | cheap | Hourly offer steps, block offers, limits between zones and reserve offers of the auction |
 | `get_annual_budgets(run_name)` | `GET /api/annual-budgets`; `GET /api/runs/{name}/annual-budgets` | — | The budget rows and horizon values; with `run_name`, what a stored run applied against what it achieved |
 
 **Studies and coverage gaps (`results/results.py`, `model/plants.py`, `model/p2x.py`, `model/model_check.py`)**
@@ -687,7 +687,7 @@ Recipes:
 - compare two runs: list_runs -> compare_runs -> compare_run_statistics
 - who produced what, and at what cost: get_run_totals -> get_asset_details -> compare_companies
 
-**`studies`** - Reliability, market and company studies. Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand. Auction clearing with block offers, zones and settlement.
+**`studies`** - Reliability, market and company studies. Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand. Auction clearing with block offers, zones, reserve and settlement.
 
 | Tool | Mode | What it does |
 |---|---|---|
@@ -696,7 +696,7 @@ Recipes:
 | `get_auction_inputs` | R | Inputs of the auction clearing (경매 클리어링, 블록 호가, 구역, 정산 |
 | `get_study_result` | R | One study's result of a stored run (연구 결과 읽기), without the rest of the analytics payload: study is an id from describe_studies (adequacy, r… |
 | `optimize_procurement` | R | Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus… |
-| `set_auction_inputs` | W+confirm | Set the offers, block offers and zone limits of the auction (호가, 블록 호가, 구역 간 용량) |
+| `set_auction_inputs` | W+confirm | Set the offers, block offers, zone limits and reserve offers of the auction (호가, 블록 호가, 구역 간 용량, 예비력 호가) |
 | `value_flexible_demand` | R | What the flexible demand of a stored run (list_flex_demand) is worth |
 
 Recipes:
@@ -707,7 +707,7 @@ Recipes:
 - storage business case: describe_studies(study=ess) -> submit_solve(confirm=true) -> get_study_result(study=ess)
 - hedge power procurement: optimize_procurement
 - value of flexible demand: set_run_settings(flexDemandFixed=true) -> submit_solve(confirm=true) -> set_run_settings(flexDemandFixed=false) -> submit_solve(confirm=true) -> value_flexible_demand
-- clear a day-ahead auction with block offers and zones: get_auction_inputs -> set_auction_inputs(confirm=true) -> set_run_settings(confirm=true) -> submit_solve(confirm=true) -> get_study_result(study=market-simulation)
+- clear a day-ahead auction with block offers, zones and reserve: get_auction_inputs -> set_auction_inputs(confirm=true) -> set_run_settings(confirm=true) -> submit_solve(confirm=true) -> get_study_result(study=market-simulation)
 
 **`physical_risk`** - Physical climate risk. A separate subsystem (own session id): seed a portfolio from the model, set perils/climate/horizon, run, read damage, transition and finance results.
 

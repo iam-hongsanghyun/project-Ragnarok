@@ -15,8 +15,14 @@ from the set of all prices that agree with the accepted quantities (complementar
 then closest to the dearest accepted offer of the zone, and the lower price on a tie. That is the price of the merit-order stack when there
 are no blocks and no zones.
 
-Another product (reserves) needs its own columns next to ``unit_output`` (one output column per unit and hour, on request) and its own balance
-rows; ``_Problem`` and the price step do not depend on what the rows mean.
+**Reserve** products are cleared in the same problem (:class:`Reserve`): offers :math:`\\pi_o` for holding :math:`r`, a requirement per product, and the
+capacity a unit has once:
+    $$ \\sum_o r_{k,o,t} + m_{k,t} \\ge R_{k,t}, \\qquad p_{g,t} + \\sum_{k \\in up} r_{k,g,t} \\le \\overline P_{g,t}, \\qquad
+       p_{g,t} - \\sum_{k \\in down} r_{k,g,t} \\ge \\underline P_{g,t} $$
+    ASCII: sum r + missing >= R;  p + sum_up r <= Pmax;  p - sum_down r >= Pmin
+The price of a product is the dual of its requirement over the hours of the snapshot: the offer of the dearest holder plus the energy margin it gives
+up. Where more than one value agrees with the result, the energy prices are chosen first and the lowest reserve prices next
+(with blocks: of those, the ones with the lowest peak).
 """
 from __future__ import annotations
 
@@ -110,6 +116,36 @@ class Storage:
 
 
 @dataclass
+class Reserve:
+    """A reserve product: its requirement and one entry per step and snapshot of the offers. A holder is a unit (0 .. G-1) or a storage (G + position)."""
+
+    name: str
+    up: bool
+    required: np.ndarray  # (T,) MW
+    holder: np.ndarray
+    hour: np.ndarray
+    price: np.ndarray  # currency per MW and hour
+    mw: np.ndarray
+    penalty: float | None = None  # currency per MW and hour of missing reserve, None = it must be held
+    spinning: bool = False  # only a unit that runs holds it
+    hours: float = 1.0  # how long a storage must be able to give it
+
+    @property
+    def needs_output(self) -> bool:
+        """A unit holds it only while it produces."""
+        return self.spinning or not self.up
+
+
+@dataclass
+class ReserveCap:
+    """Most MW (T,) that a unit may hold of ``products`` together."""
+
+    unit: int
+    products: tuple[int, ...]
+    most: np.ndarray
+
+
+@dataclass
 class Auction:
     """The offers and limits of the hours cleared together. T snapshots, Z zones, G units."""
 
@@ -133,6 +169,9 @@ class Auction:
     ramps: list[Ramp] = field(default_factory=list)
     storages: list[Storage] = field(default_factory=list)
     must_run: np.ndarray | None = None  # (T, G) MW, units without commitment
+    reserves: list[Reserve] = field(default_factory=list)
+    reserve_caps: list[ReserveCap] = field(default_factory=list)
+    stable_load: np.ndarray | None = None  # (G,) least output as a share of what is available, for spinning reserve without commitment
 
 
 @dataclass
@@ -151,6 +190,10 @@ class Cleared:
     gap: float  # largest relative gap of the yes/no problems
     solves: int = 1  # yes/no problems solved
     dropped: list[int] = field(default_factory=list)  # blocks rejected because they would lose
+    reserve: list[np.ndarray] = field(default_factory=list)  # per product: MW held per entry of its offers
+    reserve_price: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))  # (T, K) currency per MW and hour
+    reserve_missing: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))  # (T, K) MW
+    block_reserve: np.ndarray = field(default_factory=lambda: np.zeros(0))  # (B,) currency, see :func:`block_surplus`
 
 
 class _Problem:
@@ -244,6 +287,9 @@ class _Columns:
     discharge: np.ndarray
     level: np.ndarray
     status: np.ndarray
+    reserve: list[np.ndarray]
+    need: np.ndarray  # (T, K) rows of the requirements
+    missing: np.ndarray  # (T, K), -1 = not allowed
 
 
 def _build(a: Auction) -> tuple[_Problem, _Columns]:
@@ -287,14 +333,17 @@ def _build(a: Auction) -> tuple[_Problem, _Columns]:
         p.add(p.rows(1, hi=1.0)[0], take[members])
 
     status = np.zeros((T, len(a.commitments)), int)
-    _units(p, a, offer, share, status)
+    unit_output, running = _units(p, a, offer, share, status)
     flow = _network(p, a, balance)
     charge, discharge, level = _storage(p, a, balance)
-    return p, _Columns(balance, offer, demand, shed, take, share, flow, charge, discharge, level, status)
+    held, need, missing = _reserves(p, a, unit_output, running, charge, discharge, level)
+    return p, _Columns(balance, offer, demand, shed, take, share, flow, charge, discharge, level, status, held, need, missing)
 
 
-def _units(p: _Problem, a: Auction, offer: np.ndarray, share: np.ndarray, status: np.ndarray) -> None:
-    """Capacity, commitment and ramps. A unit that needs one of them gets a column for its output per snapshot."""
+def _units(p: _Problem, a: Auction, offer: np.ndarray, share: np.ndarray, status: np.ndarray) -> tuple[np.ndarray, dict[int, tuple[np.ndarray, float]]]:
+    """Capacity, commitment and ramps. A unit that needs one of them, or offers reserve, gets a column for its output per snapshot.
+
+    Returns those columns (T, G; -1 = none), and per committed unit its on/off columns and whether it was on before."""
     T, G = a.available.shape
     offered, steps = np.zeros((T, G)), np.zeros((T, G), int)
     np.add.at(offered, (a.offer_hour, a.offer_unit), a.offer_mw)
@@ -306,6 +355,8 @@ def _units(p: _Problem, a: Auction, offer: np.ndarray, share: np.ndarray, status
     needed = (offered > a.available + 1e-9) | (low > 0.0)
     for x in [*a.commitments, *a.ramps]:
         needed[:, x.unit] = True
+    for k in a.reserves:
+        needed[:, k.holder[k.holder < G]] = True
     where = np.argwhere(needed)
     unit_output = np.full((T, G), -1)
     if len(where):
@@ -378,6 +429,81 @@ def _units(p: _Problem, a: Auction, offer: np.ndarray, share: np.ndarray, status
                     else:
                         bound += then * before
                 p.add(p.rows(1, hi=bound)[0], cols, values)
+    return unit_output, running
+
+
+def _reserves(p: _Problem, a: Auction, unit_output: np.ndarray, running: dict[int, tuple[np.ndarray, float]], charge: np.ndarray, discharge: np.ndarray,
+              level: np.ndarray) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+    """Requirements, and what a unit or a storage can hold next to its energy."""
+    T, G = a.available.shape
+    K, S = len(a.reserves), len(a.storages)
+    w = a.weights
+    held, need, missing = [], np.zeros((T, K), int), np.full((T, K), -1)
+    for k, x in enumerate(a.reserves):
+        held.append(p.cols(len(x.mw), w[x.hour] * x.price, 0.0, x.mw))
+        need[:, k] = p.rows(T, lo=x.required)
+        p.add(need[x.hour, k], held[k])
+        if x.penalty is not None:
+            missing[:, k] = p.cols(T, w * x.penalty)
+            p.add(need[:, k], missing[:, k])
+
+    def bind(products: list[int], holders: list[int], limit: Any, factor: Any = lambda k, g: 1.0) -> np.ndarray:
+        """Rows ``sum over products of factor * r <= limit`` (T, len(holders)) for the caller to add energy to; no row for a holder that offers none."""
+        rows = np.full((T, G + S), -1)
+        rows[:, holders] = p.rows(T * len(holders), hi=np.broadcast_to(limit, (T, len(holders))).ravel()).reshape(T, len(holders))
+        for k in products:
+            x = a.reserves[k]
+            mine = rows[x.hour, x.holder] >= 0
+            p.add(rows[x.hour[mine], x.holder[mine]], held[k][mine], factor(k, x.holder[mine]))
+        return rows[:, holders]
+
+    def holders(products: list[int], start: int, end: int) -> list[int]:
+        return sorted({int(h) for k in products for h in np.unique(a.reserves[k].holder) if start <= h < end})
+
+    up, down = ([k for k, x in enumerate(a.reserves) if x.up == way] for way in (True, False))
+    if units := holders(up, 0, G):
+        p.add(bind(up, units, np.maximum(a.available[:, units], 0.0)), unit_output[:, units])
+    if units := holders(down, 0, G):
+        low = np.zeros((T, G)) if a.must_run is None else a.must_run.copy()
+        rows = bind(down, units, -low[:, units])
+        p.add(rows, unit_output[:, units], -1.0)
+        for c in a.commitments:
+            if c.unit in units:
+                p.add(rows[:, units.index(c.unit)], running[c.unit][0], c.minimum)
+    spinning = [k for k, x in enumerate(a.reserves) if x.spinning]
+    if on := [g for g in holders([k for k in spinning if k in up], 0, G) if g in running]:
+        rows = bind([k for k in spinning if k in up], on, 0.0)
+        p.add(rows, unit_output[:, on])
+        for i, g in enumerate(on):
+            p.add(rows[:, i], running[g][0], -np.maximum(a.available[:, g], 0.0))
+    if free := [g for g in holders(spinning, 0, G) if g not in running]:
+        m = np.zeros(G + S)
+        if a.stable_load is not None:
+            m[:G] = np.nan_to_num(a.stable_load)
+        rows = bind(spinning, free, 0.0, lambda k, g: m[g] if a.reserves[k].up else 1.0)
+        p.add(rows, unit_output[:, free], -(1.0 - m[free]))
+    for cap in a.reserve_caps:
+        bind(list(cap.products), [cap.unit], cap.most[:, None])
+
+    def store(name: str) -> np.ndarray:
+        return np.array([getattr(s, name) for s in a.storages], dtype=float)
+
+    if some := holders(up, G, G + S):
+        i = [h - G for h in some]
+        p.add(bind(up, some, np.column_stack([a.storages[s].discharge for s in i])), discharge[:, i])
+        eta = np.append(np.ones(G), store("eta_dispatch"))
+        p.add(bind(up, some, 0.0, lambda k, h: a.reserves[k].hours / eta[h]), level[:, i], -1.0)
+    if some := holders(down, G, G + S):
+        i = [h - G for h in some]
+        rows = bind(down, some, np.column_stack([a.storages[s].charge for s in i]))
+        p.add(rows, discharge[:, i], -1.0)
+        p.add(rows, charge[:, i])
+        eta = store("eta_store")[i]
+        rows = bind(down, some, store("energy")[i] / eta, lambda k, h: a.reserves[k].hours)
+        p.add(rows, level[:, i], 1.0 / eta)
+        for j, h in enumerate(some):  # less discharge needs no room in the store
+            p.add(rows[:, j], discharge[:, i[j]], -min(a.reserves[k].hours for k in down if h in a.reserves[k].holder))
+    return held, need, missing
 
 
 def _network(p: _Problem, a: Auction, balance: np.ndarray) -> np.ndarray:
@@ -435,9 +561,37 @@ def families(parents: list[int | None]) -> list[list[int]]:
     return out
 
 
-def block_surplus(a: Auction, price: np.ndarray, share: np.ndarray) -> np.ndarray:
-    """What each block earns above its offer at the prices (currency): sum_t w * r * Q * (price - offer)."""
-    return np.array([float((a.weights[b.hours] * share[i] * b.quantity * (price[b.hours, a.unit_zone[b.unit]] - b.price)).sum())
+def _blocks_and_reserve(a: Auction, x: np.ndarray, cols: _Columns) -> list[list[tuple[int, int, float, float]]]:
+    """Per block ``(hour, product, MW held, offer in currency)``: the part of the reserve that its unit could not hold without producing.
+
+    That is spinning and downward reserve; it is shared over the output of the unit in the hour, accepted offers and blocks alike."""
+    out: list[list[tuple[int, int, float, float]]] = [[] for _ in a.blocks]
+    if not a.blocks or not any(k.needs_output for k in a.reserves):
+        return out
+    T, G = a.available.shape
+    output = np.zeros((T, G))
+    np.add.at(output, (a.offer_hour, a.offer_unit), x[cols.offer])
+    share = x[cols.share]
+    for i, b in enumerate(a.blocks):
+        output[b.hours, b.unit] += share[i] * b.quantity
+    for k, r in enumerate(a.reserves):
+        if not r.needs_output:
+            continue
+        held, asked = np.zeros((T, G + len(a.storages))), np.zeros((T, G + len(a.storages)))
+        np.add.at(held, (r.hour, r.holder), x[cols.reserve[k]])
+        np.add.at(asked, (r.hour, r.holder), a.weights[r.hour] * r.price * x[cols.reserve[k]])
+        for i, b in enumerate(a.blocks):
+            for t in b.hours[(held[b.hours, b.unit] > _TOL) & (output[b.hours, b.unit] > _TOL)]:
+                part = float(share[i] * b.quantity / output[t, b.unit])
+                if part > _TOL:
+                    out[i].append((int(t), k, part * float(held[t, b.unit]), part * float(asked[t, b.unit])))
+    return out
+
+
+def block_surplus(a: Auction, price: np.ndarray, share: np.ndarray, reserve: np.ndarray | float = 0.0) -> np.ndarray:
+    """What each block earns above its offer at the prices (currency): sum_t w * r * Q * (price - offer), plus ``reserve``: what the reserve that its
+    unit could only hold by producing earns above its offers."""
+    return reserve + np.array([float((a.weights[b.hours] * share[i] * b.quantity * (price[b.hours, a.unit_zone[b.unit]] - b.price)).sum())
                      for i, b in enumerate(a.blocks)])
 
 
@@ -445,9 +599,9 @@ def _loss_tolerance(a: Auction, b: Block) -> float:
     return 1e-6 * max(1.0, float((a.weights[b.hours] * b.quantity).sum()) * max(1.0, abs(b.price)))
 
 
-def losing_blocks(a: Auction, price: np.ndarray, share: np.ndarray) -> dict[int, float]:
+def losing_blocks(a: Auction, price: np.ndarray, share: np.ndarray, reserve: np.ndarray | float = 0.0) -> dict[int, float]:
     """Accepted blocks that lose at the prices -> their loss. The surplus of accepted dependent blocks counts for the block they depend on."""
-    surplus = block_surplus(a, price, share)
+    surplus = block_surplus(a, price, share, reserve)
     out = {}
     for i, family in enumerate(families([b.parent for b in a.blocks])):
         if share[i] > _TOL and (loss := -float(surplus[family].sum())) > _loss_tolerance(a, a.blocks[i]):
@@ -455,8 +609,10 @@ def losing_blocks(a: Auction, price: np.ndarray, share: np.ndarray) -> dict[int,
     return out
 
 
-def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, problem: tuple[np.ndarray, ...], matrix: sp.csc_matrix) -> np.ndarray:
-    """Choose prices among all that agree with the accepted quantities ``x`` (see the module text). (T, Z) currency/MWh."""
+def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, problem: tuple[np.ndarray, ...], matrix: sp.csc_matrix,
+            with_reserve: list[list[tuple[int, int, float, float]]]) -> tuple[np.ndarray, np.ndarray]:
+    """Choose prices among all that agree with the accepted quantities ``x`` (see the module text): energy (T, Z) in currency/MWh, reserve (T, K)
+    in currency per MW and hour. ``with_reserve``: :func:`_blocks_and_reserve`."""
     cost, lo, hi, _, row_lo, row_hi = problem
     T, Z = a.load.shape
 
@@ -506,11 +662,14 @@ def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, proble
             continue
         loss_cols.append(q.cols(1)[0])
         need = sum(float((a.weights[a.blocks[k].hours]).sum()) * a.blocks[k].quantity * a.blocks[k].price * x[cols.share[k]] for k in family)
+        need += sum(asked for k in family for *_, asked in with_reserve[k])
         row = q.rows(1, lo=need)[0]
         q.add(row, loss_cols[-1])
         for k in family:
             b = a.blocks[k]
             q.add(row, y[cols.balance[b.hours, a.unit_zone[b.unit]]], b.quantity * x[cols.share[k]])
+            for t, product, mw, _ in with_reserve[k]:
+                q.add(row, y[cols.need[t, product]], mw)
     m = q.matrix()
     c, lower, upper, _, rl, ru = q.arrays()
     if loss_cols:
@@ -527,7 +686,38 @@ def _prices(a: Auction, cols: _Columns, x: np.ndarray, duals: np.ndarray, proble
     if status != "optimal":  # rounding left the set of prices empty: the solver's own duals are one valid set
         _log.warning("auction prices: %s, using the duals of the fixed problem", status)
         found = duals
-    return found[cols.balance] / a.weights[:, None]
+    elif cols.need.size:  # the energy prices stay; of the reserve prices that go with them, the lowest
+        c[under], c[over] = 0.0, 0.0
+        c[y[cols.need.ravel()]] = 1.0
+        fixed = y[cols.balance.ravel()]
+        lower, upper = lower.copy(), upper.copy()
+        lower[fixed] = upper[fixed] = found[fixed]
+        status, lowest, _, _ = _solve(c, lower, upper, m, rl, ru)
+        if status == "optimal":
+            found = lowest
+            if a.blocks:  # a block spans hours, so the same sum can be spread over them in many ways: the one with the lowest peak
+                total = float(c @ lowest)
+                peak = np.append(np.zeros(q.n), 1.0)
+                each = sp.csc_matrix((np.ones(cols.need.size), (np.arange(cols.need.size), y[cols.need.ravel()])), shape=(cols.need.size, q.n))
+                below = sp.csc_matrix(-np.repeat(a.weights, cols.need.shape[1])[:, None])
+                m = sp.vstack([sp.hstack([m, sp.csc_matrix((m.shape[0], 1))]), sp.hstack([each, below]), sp.csc_matrix(np.append(c, 0.0)[None, :])]).tocsc()
+                rl = np.concatenate([rl, np.full(cols.need.size + 1, -_INF)])
+                ru = np.concatenate([ru, np.zeros(cols.need.size), [total + 1e-9 * max(1.0, total)]])
+                status, spread, _, _ = _solve(peak, np.append(lower, 0.0), np.append(upper, _INF), m, rl, ru)
+                found = spread[:-1] if status == "optimal" else found
+    return found[cols.balance] / a.weights[:, None], np.maximum(found[cols.need], 0.0) / a.weights[:, None]
+
+
+def _why_not(a: Auction, status: str) -> str:
+    text = ("The auction cannot be cleared: units that must run (minimum output, minimum up time, ramps) produce more than the demand and "
+            f"the connections can take, or they need more than they offer ({status}).")
+    if hard := [k.name for k in a.reserves if k.penalty is None and k.required.max(initial=0.0) > 0]:
+        text += (f" Or the reserve cannot be held in every hour ({', '.join(hard)}): demand that is not served frees no reserve. Set a shortfall price in the "
+                 "reserve settings to see when and how much is missing.")
+    if drained := [s.name for s in a.storages if (s.inflow < 0).any()]:
+        text += (f" Or a storage that is drained by itself cannot charge enough in time ({', '.join(drained)}). An auction does not look past its end: "
+                 "clear more hours together (hours, 0 = the whole run).")
+    return text
 
 
 def clear(a: Auction, *, gap: float = 0.0, on_loss: str = "mark") -> Cleared:
@@ -551,17 +741,18 @@ def clear(a: Auction, *, gap: float = 0.0, on_loss: str = "mark") -> Cleared:
         status, fixed, duals, left = _solve(cost, lo, hi, matrix, row_lo, row_hi, whole, gap)
         solves, worst_gap = solves + 1, max(worst_gap, left)
         if status != "optimal":
-            raise AuctionError("The auction cannot be cleared: units that must run (minimum output, minimum up time, ramps) produce more than the demand and "
-                               f"the connections can take, or they need more than they offer ({status}).")
+            raise AuctionError(_why_not(a, status) + (f" {len(dropped)} losing block(s) had been rejected before; 'mark' keeps them." if dropped else ""))
         lo1, hi1 = lo.copy(), hi.copy()
         lo1[whole] = hi1[whole] = np.round(fixed[whole])
         if whole.any():
             again, fixed, duals, _ = _solve(cost, lo1, hi1, matrix, row_lo, row_hi)
             if again != "optimal":
                 raise AuctionError(f"The auction prices could not be computed: the problem with fixed decisions is {again}.")
-        price = _prices(a, cols, fixed, duals, (cost, lo1, hi1, whole, row_lo, row_hi), matrix)
+        with_reserve = _blocks_and_reserve(a, fixed, cols)
+        price, reserve_price = _prices(a, cols, fixed, duals, (cost, lo1, hi1, whole, row_lo, row_hi), matrix, with_reserve)
         share = fixed[cols.share] if len(a.blocks) else np.zeros(0)
-        losing = losing_blocks(a, price, share) if on_loss != "mark" else {}
+        block_reserve = np.array([sum(a.weights[t] * reserve_price[t, k] * mw - asked for t, k, mw, asked in parts) for parts in with_reserve])
+        losing = losing_blocks(a, price, share, block_reserve) if on_loss != "mark" else {}
         if not losing:
             break
         if on_loss == "drop":
@@ -582,5 +773,6 @@ def clear(a: Auction, *, gap: float = 0.0, on_loss: str = "mark") -> Cleared:
         discharge=fixed[cols.discharge] if a.storages else np.zeros((T, 0)),
         level=fixed[cols.level] if a.storages else np.zeros((T, 0)),
         status=np.round(fixed[cols.status]) if a.commitments else np.zeros((T, 0)),
-        welfare=welfare, gap=worst_gap, solves=solves, dropped=dropped,
+        welfare=welfare, gap=worst_gap, solves=solves, dropped=dropped, reserve=[fixed[c] for c in cols.reserve], reserve_price=reserve_price,
+        reserve_missing=np.where(cols.missing >= 0, fixed[cols.missing], 0.0), block_reserve=block_reserve,
     )

@@ -6,18 +6,20 @@ from one to the next, and settles the result in the shape of :func:`.simulation.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 import pandas as pd
-import pypsa
 
+import pypsa
 from backend.app.modules import carbon_pricing
+from backend.app.modules.demand_response.rows import LINK_PREFIX
 from backend.pypsa.results.dispatch import _snapshot_label
 
 from . import auction_engine as engine
 from . import auction_inputs as sheets
+from . import auction_reserves
 from .auction_engine import AuctionError
 from .simulation import DEFAULT_VOLL, _as_series, _storage_schedule, _time_mean
 
@@ -194,12 +196,7 @@ def _offers(rows: list[sheets.OfferRow], blocks: list[sheets.PlacedBlock], names
         if r.generator not in index:
             continue
         g = index[r.generator]
-        covered = np.ones(T, bool)
-        if r.start is not None:
-            covered &= times >= r.start
-        if r.end is not None:
-            covered &= times <= r.end
-        t = np.flatnonzero(covered)
+        t = sheets.covered(r, times)
         stated[t, g] = True
         if r.quantity > 0:
             parts.append((np.full(len(t), g), t, r.price + (cost[t, g] if r.on_cost else np.zeros(len(t))), np.full(len(t), r.quantity)))
@@ -275,11 +272,13 @@ def _storages(network: pypsa.Network, of_bus: dict[str, int], whole_run: bool, n
     return out
 
 
-def _part(whole: engine.Auction, h: np.ndarray, blocks: list[engine.Block]) -> tuple[engine.Auction, np.ndarray, np.ndarray]:
-    """The hours ``h`` of the run as one auction, and which offer and demand entries it holds."""
+def _part(whole: engine.Auction, h: np.ndarray, blocks: list[engine.Block]) -> tuple[engine.Auction, np.ndarray, np.ndarray, list[np.ndarray]]:
+    """The hours ``h`` of the run as one auction, and which offer, demand and reserve entries it holds."""
     first, last = int(h[0]), int(h[-1])
     offers = np.flatnonzero((whole.offer_hour >= first) & (whole.offer_hour <= last))
     demand = np.flatnonzero((whole.demand_hour >= first) & (whole.demand_hour <= last))
+
+    held = [np.flatnonzero((k.hour >= first) & (k.hour <= last)) for k in whole.reserves]
 
     def cut(x: Any, names: tuple[str, ...]) -> Any:
         return type(x)(**{**x.__dict__, **{n: getattr(x, n)[h] for n in names if getattr(x, n) is not None}})
@@ -294,7 +293,10 @@ def _part(whole: engine.Auction, h: np.ndarray, blocks: list[engine.Block]) -> t
         commitments=[cut(c, ("minimum",)) for c in whole.commitments], ramps=[cut(r, ("up", "down")) for r in whole.ramps],
         storages=[cut(s, ("charge", "discharge", "inflow", "cost")) for s in whole.storages],
         must_run=None if whole.must_run is None else whole.must_run[h],
-    ), offers, demand
+        reserves=[engine.Reserve(k.name, k.up, k.required[h], k.holder[i], k.hour[i] - first, k.price[i], k.mw[i], k.penalty, k.spinning, k.hours)
+                  for k, i in zip(whole.reserves, held, strict=True)],
+        reserve_caps=[cut(c, ("most",)) for c in whole.reserve_caps], stable_load=whole.stable_load,
+    ), offers, demand, held
 
 
 def _carry(whole: engine.Auction, cleared: engine.Cleared, output: np.ndarray, next_hours: float) -> None:
@@ -333,6 +335,10 @@ class _Run:
     gap: float = 0.0
     solves: int = 0
     dropped: tuple[int, ...] = ()
+    reserve: list[np.ndarray] = field(default_factory=list)  # as in engine.Cleared
+    reserve_price: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))
+    reserve_missing: np.ndarray = field(default_factory=lambda: np.zeros((0, 0)))
+    block_reserve: np.ndarray = field(default_factory=lambda: np.zeros(0))
 
 
 def _clear_all(whole: engine.Auction, parts: list[np.ndarray], blocks: list[sheets.PlacedBlock], names: list[str], times: pd.DatetimeIndex,
@@ -341,7 +347,8 @@ def _clear_all(whole: engine.Auction, parts: list[np.ndarray], blocks: list[shee
     Z = whole.load.shape[1]
     out = _Run(np.zeros((T, Z)), np.zeros(len(whole.offer_mw)), np.zeros(len(whole.demand_mw)), np.zeros((T, Z)), np.zeros(len(blocks)),
                np.zeros((T, len(whole.edges))), np.zeros((T, len(whole.storages))), np.zeros((T, len(whole.storages))),
-               np.zeros((T, len(whole.commitments))), np.zeros((T, G)))
+               np.zeros((T, len(whole.commitments))), np.zeros((T, G)), reserve=[np.zeros(len(k.mw)) for k in whole.reserves],
+               reserve_price=np.zeros((T, len(whole.reserves))), reserve_missing=np.zeros((T, len(whole.reserves))), block_reserve=np.zeros(len(blocks)))
     index = {n: i for i, n in enumerate(names)}
     start_state = ([(c.on, c.since) for c in whole.commitments], [r.before for r in whole.ramps], [s.level for s in whole.storages])
     for h in parts:
@@ -358,7 +365,7 @@ def _clear_all(whole: engine.Auction, parts: list[np.ndarray], blocks: list[shee
                 raise AuctionError(f"{sheets.BLOCKS}: block {b.name!r} and the block it depends on, {b.parent!r}, are in different auctions")
             mine.append(engine.Block(b.name, index[b.row.generator], b.hours - h[0], b.row.price, b.row.quantity, b.row.min_accept,
                                      position[b.parent] if b.parent else None, b.group))
-        part, offers, demand = _part(whole, h, mine)
+        part, offers, demand, held = _part(whole, h, mine)
         try:
             c = engine.clear(part, gap=settings.gap, on_loss=settings.on_loss)
         except AuctionError as exc:
@@ -370,6 +377,9 @@ def _clear_all(whole: engine.Auction, parts: list[np.ndarray], blocks: list[shee
         out.price[h], out.shed[h], out.flow[h], out.charge[h], out.discharge[h], out.status[h], out.output[h] = (
             c.price, c.shed, c.flow, c.charge, c.discharge, c.status, output)
         out.offer[offers], out.demand[demand], out.block[inside] = c.offer, c.demand, c.block
+        out.reserve_price[h], out.reserve_missing[h], out.block_reserve[inside] = c.reserve_price, c.reserve_missing, c.block_reserve
+        for k, i in enumerate(held):
+            out.reserve[k][i] = c.reserve[k]
         out.welfare += c.welfare
         out.gap, out.solves = max(out.gap, c.gap), out.solves + c.solves
         out.dropped += tuple(inside[k] for k in c.dropped)
@@ -395,8 +405,17 @@ def _demand_steps(config: dict[str, Any], voll: float) -> list[tuple[float, floa
     return out
 
 
-def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Clear the run as auctions and settle them. ``config`` is ``marketSimConfig``; raises ``ValueError`` with what to change."""
+def _refuse_moving_demand(network: pypsa.Network) -> None:
+    if moved := [str(x)[len(LINK_PREFIX):] for x in network.links.index if str(x).startswith(LINK_PREFIX)]:
+        raise AuctionError(f"Demand that can be moved in time ({', '.join(moved)}) is not in the auction: it would be cleared in the hour it is stated for, "
+                           "as if it could not move. Remove the demand response rows, or set the option flexDemandFixed to clear it as fixed demand")
+
+
+def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str, Any] | None = None, reserve_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Clear the run as auctions and settle them. ``config`` is ``marketSimConfig``, ``reserve_cfg`` is ``reserveConfig``.
+
+    Raises ``ValueError`` with what to change."""
+    _refuse_moving_demand(network)
     model = model or {}
     settings = AuctionSettings.parse(config.get("auction"))
     rows = sheets.read(model)
@@ -449,6 +468,15 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
         demand_zone, demand_hour, demand_price, demand_mw, edges=grid.edges, commitments=commitments, ramps=ramps,
         storages=_storages(network, grid.of_bus, len(parts) == 1, notes) if settings.storage == "cleared" else [], must_run=must_run,
     )
+    if settings.storage == "rule" and len(network.storage_units):
+        names_su = list(network.storage_units.index)
+        if drained := [str(n) for n, x in zip(names_su, _dense(network, "StorageUnit", "inflow", names_su).T, strict=True) if (x < 0).any()]:
+            raise AuctionError(f"The price rule cannot charge {', '.join(drained)} in time: energy is taken from it (inflow below 0, as with electric vehicles). "
+                               "Set auction.storage to 'cleared'")
+    try:
+        reserve = auction_reserves.build(network, reserve_cfg or {}, model, rows.reserves, times, whole, storage_cleared=settings.storage == "cleared", notes=notes)
+    except ValueError as exc:
+        raise AuctionError(str(exc)) from None
     run = _clear_all(whole, parts, blocks, names, times, settings)
     schedule = np.zeros((T, len(network.storage_units)))
     storage_zone = np.array([grid.of_bus[str(b)] for b in network.storage_units["bus"]], dtype=int) if len(network.storage_units) else np.zeros(0, int)
@@ -467,7 +495,9 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
         notes.append(f"Stores are not in the auction: {', '.join(map(str, network.stores.index))}.")
     if network.components["generators"].has_piecewise("marginal_cost"):
         notes.append("Piecewise cost curves are not read by the auction. State them as steps in the offers.")
-    return _settle(network, config, settings, whole, run, blocks, grid, names, cost, load, weights, schedule, storage_zone, p_nom, notes, steps)
+    result = _settle(network, config, settings, whole, run, blocks, grid, names, cost, load, weights, schedule, storage_zone, p_nom, notes, steps, reserve)
+    result["reserve"] = auction_reserves.standard_result(network, reserve_cfg or {}, model, reserve, whole, run.reserve, run.reserve_price, run.reserve_missing)
+    return result
 
 
 def _rule_schedule(network: pypsa.Network, price: np.ndarray, weights: np.ndarray, config: dict[str, Any]) -> np.ndarray:
@@ -484,7 +514,7 @@ def _rule_schedule(network: pypsa.Network, price: np.ndarray, weights: np.ndarra
 
 def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSettings, a: engine.Auction, run: _Run, blocks: list[sheets.PlacedBlock],
             grid: _Grid, names: list[str], cost: np.ndarray, load: np.ndarray, weights: np.ndarray, schedule: np.ndarray, storage_zone: np.ndarray,
-            p_nom: np.ndarray, notes: list[str], steps: list[tuple[float, float]]) -> dict[str, Any]:
+            p_nom: np.ndarray, notes: list[str], steps: list[tuple[float, float]], reserve: auction_reserves.ReserveMarket) -> dict[str, Any]:
     """Money: what loads pay, what units, storage and connections receive."""
     T, G = a.available.shape
     Z = len(grid.names)
@@ -501,6 +531,7 @@ def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSet
     for i, b in enumerate(blocks):
         asked[b.hours, index[b.row.generator]] += b.row.price * b.row.quantity * run.block[i]
     unit_price = run.price[:, a.unit_zone] if G else np.zeros((T, 0))
+    held = auction_reserves.settle(a, reserve, run.reserve, run.reserve_price, weights, pay_as_bid, len(network.storage_units))
     revenue = (asked if pay_as_bid else run.output * unit_price) * weights[:, None]
     fixed = np.zeros((T, G))  # start-up, shut-down and stand-by cost, currency
     starts = np.zeros(G, int)
@@ -512,7 +543,7 @@ def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSet
     make_whole = np.zeros(G)
     if settings.make_whole:
         for h in parts:
-            make_whole += np.clip((asked[h] * weights[h, None] + fixed[h]).sum(axis=0) - revenue[h].sum(axis=0), 0.0, None)
+            make_whole += np.clip((asked[h] * weights[h, None] + fixed[h] + held.asked[h, :G]).sum(axis=0) - (revenue[h] + held.paid[h, :G]).sum(axis=0), 0.0, None)
 
     refused = np.zeros((T, Z))
     if len(a.demand_mw):
@@ -570,7 +601,8 @@ def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSet
         offered_money[b.hours, g] += b.row.quantity * b.row.price
     units = []
     for i, n in enumerate(names):
-        spent = float((run.output[:, i] * cost[:, i] * weights).sum() + fixed[:, i].sum())
+        spent = float((run.output[:, i] * cost[:, i] * weights).sum() + fixed[:, i].sum() + held.cost[:, i].sum())
+        for_reserve = float(held.paid[:, i].sum())
         got = float(revenue[:, i].sum())
         volume = float((offered_mw[:, i] * weights).sum())
         units.append({
@@ -578,13 +610,15 @@ def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSet
             "bid": round(float((offered_money[:, i] * weights).sum()) / volume if volume > _EPS else float(mean_cost[i]), 4),
             "marginalCost": round(float(mean_cost[i]), 4), "energyMWh": round(float(produced[i]), 3), "revenue": round(got, 2), "cost": round(spent, 2),
             "makeWhole": round(float(make_whole[i]), 2), "starts": int(starts[i]), "startCost": round(float(fixed[:, i].sum()), 2),
-            "profit": round(got + float(make_whole[i]) - spent, 2),
+            "reserveMWh": round(float(held.mwh[:, i].sum()), 3), "reserveRevenue": round(for_reserve, 2),
+            "profit": round(got + for_reserve + float(make_whole[i]) - spent, 2),
             "capacityFactor": round(float(produced[i]) / (float(p_nom[i]) * hours_total), 4) if p_nom[i] > _EPS and hours_total > _EPS else 0.0,
             "priceSettingHours": int(setting[:, i].sum()),
         })
     storage = [{
         "name": str(s), "energyChargedMWh": round(float((np.clip(-schedule[:, i], 0, None) * weights).sum()), 3),
         "energyDischargedMWh": round(float((np.clip(schedule[:, i], 0, None) * weights).sum()), 3), "arbitrageRevenue": round(float(storage_money[i]), 2),
+        "reserveRevenue": round(float(held.paid[:, G + i].sum()), 2),
     } for i, s in enumerate(network.storage_units.index)]
 
     served_mwh = float((served * weights[:, None]).sum())
@@ -595,7 +629,7 @@ def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSet
         "summary": {
             "avgPrice": round(float((price * weights).sum() / hours_total), 4) if hours_total > _EPS else 0.0,
             "peakPrice": round(float(run.price.max()), 4) if run.price.size else 0.0,
-            "totalLoadMWh": round(float((total_load * weights).sum()), 3), "totalCost": round(load_payment + uplift, 2),
+            "totalLoadMWh": round(float((total_load * weights).sum()), 3), "totalCost": round(load_payment + uplift + float(held.paid.sum()), 2),
             "unservedMWh": round(float((run.shed * weights[:, None]).sum()), 3), "unservedHours": int((run.shed.sum(axis=1) > _EPS).sum()),
             "curtailedMWh": round(float((refused * weights[:, None]).sum()), 3),
         },
@@ -616,9 +650,11 @@ def _settle(network: pypsa.Network, config: dict[str, Any], settings: AuctionSet
             "zonePrices": [{**head[t], "values": {n: round(float(run.price[t, z]), 4) for z, n in enumerate(grid.names)}} for t in range(T)] if Z > 1 else [],
             "connections": [_connection(e, f, r, grid, weights, pay_as_bid) for (e, f), r in zip(flows, rents, strict=True)],
             "blocks": _block_results(a, run, blocks, grid, index, weights, times),
+            "reserves": auction_reserves.per_product(a, run.reserve, run.reserve_price, run.reserve_missing, weights, held, names,
+                                                     [str(s) for s in network.storage_units.index]),
             "settlement": {
                 "loadPayment": round(load_payment, 2), "unitRevenue": round(units_revenue, 2), "storageRevenue": round(float(storage_money.sum()), 2),
-                "congestionRent": round(rent, 2), "makeWhole": round(uplift, 2),
+                "congestionRent": round(rent, 2), "makeWhole": round(uplift, 2), "reservePayment": round(float(held.paid.sum()), 2),
                 "makeWholePerMWh": round(uplift / served_mwh, 4) if served_mwh > _EPS else 0.0,
             },
         },
@@ -643,7 +679,7 @@ def _block_results(a: engine.Auction, run: _Run, blocks: list[sheets.PlacedBlock
     family = engine.families([position[b.parent] if b.parent else None for b in blocks])
     zone = [int(a.unit_zone[index[b.row.generator]]) for b in blocks]
     full = np.array([float((weights[b.hours] * b.row.quantity * (run.price[b.hours, z] - b.row.price)).sum()) for b, z in zip(blocks, zone, strict=True)])
-    earned = full * run.block
+    earned = full * run.block + run.block_reserve
     group_taken = {b.group for i, b in enumerate(blocks) if b.group and run.block[i] > _EPS}
     out = []
     for i, b in enumerate(blocks):
@@ -664,7 +700,7 @@ def _block_results(a: engine.Auction, run: _Run, blocks: list[sheets.PlacedBlock
             "name": b.name, "generator": row.generator, "zone": grid.names[zone[i]], "from": times[b.hours[0]].isoformat(), "to": times[b.hours[-1]].isoformat(),
             "offerPrice": row.price, "quantityMW": row.quantity, "accepted": round(share, 6), "energyMWh": round(volume * share, 3),
             "averagePrice": round(float((w * run.price[b.hours, zone[i]]).sum() / w.sum()), 4) if w.sum() > 0 else None,
-            "surplus": round(float(earned[i]), 2), "status": status, "parent": b.parent or None, "group": b.group or None,
+            "surplus": round(float(earned[i]), 2), "reserveSurplus": round(float(run.block_reserve[i]), 2), "status": status, "parent": b.parent or None, "group": b.group or None,
         })
     return out
 
