@@ -287,7 +287,7 @@ These **31 files were old shims**. Each only pointed to a module that had alread
 The allowed ones are the hook registry, carbon pricing, annual budgets, emissions, stochastic, limits and solve progress.
 That list stays, with new paths. The test checks only those two files. Other engine files reach further:
 
-- `network_ops.py` imports `fuel_costs`, `constraints` and `cluster_model` of `model/forge/clustering`.
+- `network_ops.py` imports `fuel_costs` and `constraints`.
 - `network/validators.py` imports `constraints` and `models`.
 - `network/cost_basis.py` imports `annual_budgets`.
 
