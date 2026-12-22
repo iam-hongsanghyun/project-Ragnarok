@@ -37,8 +37,8 @@ _MAX_RETRIES = 2
 _SESSION_HEADER = "X-Ragnarok-Session"
 # ``build_network`` requires ``scenario.discountRate`` and the GUI fills it from
 # Settings. Format-conversion exports have no Settings to read, so they fall back
-# to the same default the cluster transform uses
-# (``backend/app/routers/transforms.py:_DEFAULT_DISCOUNT_RATE``).
+# to the default of the run settings
+# (``backend/app/core/settings/run_settings.py``, ``discountRate``).
 DEFAULT_DISCOUNT_RATE = 0.05
 
 

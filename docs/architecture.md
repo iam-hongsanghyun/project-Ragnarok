@@ -78,8 +78,8 @@ exhaustive.
 pypsa_gui/
 ├── backend/
 │   ├── app/                         engine-agnostic FastAPI host (no PyPSA imports)
-│   │   ├── main.py                  FastAPI app, run lifecycle, file-converter endpoints
-│   │   ├── routers/                 API routes
+│   │   ├── main.py                  FastAPI app: middleware, start-up, list of routes, web client
+│   │   ├── */*/routes.py            the API routes of each feature
 │   │   ├── core/                    what every feature needs
 │   │   │   ├── session/             working model: stores, series windows, RunPayload (payloads.py)
 │   │   │   ├── settings/            saved settings, limits, config files, data folder, secrets

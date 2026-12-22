@@ -1,7 +1,7 @@
 # Module map
 
-This map says where every file goes. It was approved on 2026-12-22. The backend code has moved (stage M2, steps 2.1 to 2.11);
-the API routes and the MCP tools move in M3.
+This map says where every file goes. It was approved on 2026-12-22. The backend code (stage M2), the API routes and the MCP
+tools (stage M3) have moved.
 
 Stages: **M1** this map, **M2** backend code, **M3** API routes and MCP tools, **M4** screen, **M5** a test that guards the map.
 
@@ -124,7 +124,7 @@ A folder moves with everything in it unless the table says otherwise.
 |---|---|---|
 | `__init__.py` | Loads `.env`, sets the pandas option | stays |
 | `_pandas_compat.py` | Keeps pandas text columns readable for PyPSA | stays |
-| `main.py` | App start, queue, worker, runs, import and export (2,515 lines) | stays, shrinks; see 3.1 |
+| `main.py` | App start, queue, worker, runs, import and export (2,515 lines; 332 after M3) | stays; see 3.1 |
 | `actor_context.py` | Who is changing the session, through which address | `core/events/` |
 | `adequacy/` | Reliability Monte Carlo studies | `studies/adequacy/` |
 | `analysis.py` | Column statistics for one sheet | `core/session/sheet_stats.py` |
@@ -177,7 +177,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `reserves/` | Operating reserves | `modules/reserves/` |
 | `result_mappers.py` | Reads other tools' result layouts | `model/project_file/` |
 | `results_derived.py` | KPIs, comparison, asset tables | `studies/results/derived.py` |
-| `routers/` | API addresses | split by feature; see 2.2 |
+| `routers/` | API addresses | **Done**, the folder is gone. Split by feature; see 2.2 |
 | `run_collection.py` | Compares runs with PyPSA | `studies/results/collection.py` |
 | `run_estimate.py` | Time estimate from past runs | `run/progress/estimate.py` |
 | `run_guards.py` | Refuses a run that cannot work | `run/options/guards.py` |
@@ -201,7 +201,8 @@ A folder moves with everything in it unless the table says otherwise.
 
 ### 2.2 `backend/app/routers`
 
-Each file becomes `routes.py` in its feature folder. Four files hold several features and are split.
+Done in steps 3.1 and 3.4. Each file became `routes.py` in its feature folder; a second route file of a feature is `routes_<part>.py`. Files
+with several features are split. The order of the routes did not change, so a split file can hold several routers, one per place in `main.py`.
 
 | Current | Target |
 |---|---|
@@ -286,7 +287,7 @@ These **31 files were old shims**. Each only pointed to a module that had alread
 The allowed ones are the hook registry, carbon pricing, annual budgets, emissions, stochastic, limits and solve progress.
 That list stays, with new paths. The test checks only those two files. Other engine files reach further:
 
-- `network_ops.py` imports `fuel_costs`, `constraints` and a private function of `routers/transforms.py`.
+- `network_ops.py` imports `fuel_costs`, `constraints` and `cluster_model` of `model/forge/clustering`.
 - `network/validators.py` imports `constraints` and `models`.
 - `network/cost_basis.py` imports `annual_budgets`.
 
@@ -611,7 +612,7 @@ Rules for every step:
 | 0.3 | Move `_preserved_config_sheets` out of the router, so the engine imports no route. Delete the 31 shims and correct the tests that use them | those 39 test files |
 | 0.4 | New test: the list of routes (method, address, order) and MCP tool names is unchanged. The stored list is taken after 0.3: 278 routes (279 before, less the dead `GET /api/backends`) and 259 tools | itself |
 
-### Stage M2: backend code (routes stay in `routers/`)
+### Stage M2: backend code (routes moved later, in M3)
 
 Done on 2026-12-22, all steps. The feature tests run once, after the last step.
 
@@ -635,13 +636,13 @@ Steps with several features are done one feature per commit.
 
 | Step | Move | Note |
 |---|---|---|
-| 3.1 | Router files that hold one feature become `routes.py`, one feature per commit | Done; `screening.py` follows with 3.4. Order of the list in `main.py` stays |
+| 3.1 | Router files that hold one feature become `routes.py`, one feature per commit | Done. Order of the list in `main.py` stays |
 | 3.2 | Queue, worker and submit code out of `main.py` | Done |
-| 3.3 | The other routes out of `main.py` | One feature per commit |
-| 3.4 | Split the mixed routers | One router per commit |
+| 3.3 | The other routes out of `main.py` | Done. One feature per commit |
+| 3.4 | Split the mixed routers | Done. One router per commit. The OpenAPI schema names of the two `ClusterRequest` bodies are pinned to the old module path |
 | 3.5 | MCP: make `tools/<group>/`, let `_mcp_reach.py` read subfolders, move the `tools_*.py` files | Done |
 | 3.6 | MCP: move the tools out of `server.py`, one group per commit | Done. Name, description, schema, marks and order of the 259 tools compared after each commit |
-| 3.7 | Docs | |
+| 3.7 | Docs | Routes: done |
 
 ### Stage M4: screen
 

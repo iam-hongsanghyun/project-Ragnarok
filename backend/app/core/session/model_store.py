@@ -1,6 +1,6 @@
 """Model-store facade — selects the session storage backend at startup.
 
-All app code (routers, run/queue) goes through this module instead of importing
+All app code (routes, run/queue) goes through this module instead of importing
 a concrete store, so the storage engine is a one-line config flip:
 
 * ``RAGNAROK_STORE=sqlite`` (**default**) — one ``project.db`` per session
