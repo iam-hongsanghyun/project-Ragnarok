@@ -155,7 +155,7 @@ def test_d20_build_components_snaps_no_placeholder_and_keeps_v_ang_min() -> None
 
 def test_d20_netcdf_export_is_one_to_one() -> None:
     """The export builds with build_components: the costs and the e_sum caps are the workbook's own."""
-    from backend.app.main import _model_payload_to_network
+    from backend.app.model.pypsa_io.network_files import _model_payload_to_network
     from backend.app.core.session.payloads import RunPayload
 
     model = _gen_model(capital_cost=1000.0)
@@ -169,7 +169,8 @@ def test_d20_netcdf_export_is_one_to_one() -> None:
 
 def test_d17_an_imported_extendable_pypsa_network_resolves_to_the_same_objective(tmp_path: Path) -> None:
     """A PyPSA file's capital_cost is already per horizon; the session must not annuitise it a second time."""
-    from backend.app.main import _network_to_model_json, _read_network_file
+    from backend.app.model.pypsa_io.network_files import _read_network_file
+    from backend.app.main import _network_to_model_json
 
     n = pypsa.Network()
     n.set_snapshots(pd.date_range("2030-01-01", periods=48, freq="h"))

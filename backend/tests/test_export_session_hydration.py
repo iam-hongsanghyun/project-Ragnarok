@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from backend.app import main
+from backend.app.model.pypsa_io import network_files
 from backend.app.run.queue import submit
 from backend.app.core.session import model_store, session_store
 from backend.app.core.session.payloads import ExportProjectPayload, RunPayload
@@ -146,6 +147,6 @@ def test_netcdf_export_network_gets_the_session_series() -> None:
         options={"enableLoadShedding": False, "currencySymbol": "$"},
         sessionId="default",
     )
-    network = main._model_payload_to_network(payload)
+    network = network_files._model_payload_to_network(payload)
     # Without hydration the load is static-only and the profile is flat.
     assert list(network.loads_t.p_set["l"]) == [100.0, 101.0]

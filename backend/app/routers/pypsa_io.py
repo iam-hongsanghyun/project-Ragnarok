@@ -28,7 +28,7 @@ from ..run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["pypsa-io"])
 
-_EXPORT_READER = "backend/pypsa/network/pypsa_io.py (export options), backend/app/main.py (netCDF/HDF5 export)"
+_EXPORT_READER = "backend/pypsa/network/pypsa_io.py (export options), backend/app/model/pypsa_io/routes.py (netCDF/HDF5 export)"
 register_options(
     [
         RunOption(
@@ -141,10 +141,10 @@ async def pypsa_io_capabilities() -> dict[str, Any]:
 
 
 async def _export(payload: RunPayload, fmt: str) -> Response:
-    from .. import main as _main
+    from ..model.pypsa_io import network_files
 
     try:
-        network = await asyncio.to_thread(_main._model_payload_to_network, payload)
+        network = await asyncio.to_thread(network_files._model_payload_to_network, payload)
         data, media, filename = await asyncio.to_thread(
             pypsa_io.export_network_bytes, network, fmt, payload.options or {}
         )

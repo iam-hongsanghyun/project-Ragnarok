@@ -2147,7 +2147,7 @@ bring-your-own-key secrets); fetch and convert run on the backend.
 | `DELETE` | `/api/import/secrets/{name}` | Remove a server-recorded key |
 
 (`POST /api/import/netcdf` / `/api/import/hdf5` share the prefix but are the
-binary format converters in `main.py` — see [Section 2.2](#22-endpoints).)
+binary format converters in `model/pypsa_io/routes.py` — see [Section 2.2](#22-endpoints).)
 
 **`POST /run`** body: `{dataset_ids, country_iso, filters, convert_options?,
 secrets?}` (`database_id` is the back-compat single-dataset form). The

@@ -6,8 +6,6 @@ import time
 import uuid
 from typing import Any
 
-import tempfile
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,9 +16,10 @@ from starlette.background import BackgroundTask
 from .core.server.log_capture import (
     install as _install_log_capture,
 )
-from .core.session.payloads import ExportProjectPayload, RunPayload
+from .core.session.payloads import ExportProjectPayload
 from .core.session import model_store
 from .run.store import run_store
+from .model.pypsa_io.network_files import _store_network_file
 from .run.store.export_jobs import _EXPORT_PARTS, _ExportJob, _discard_export_job, _export_jobs, _export_sweeper, _run_export_job
 from .run.store.import_results import _bundle_has_results, _content_hash, _store_bundle_as_run
 from .run.store.media_types import _XLSX_MEDIA_TYPE, _ZIP_MEDIA_TYPE
@@ -829,175 +828,8 @@ def download_backend_run_package(name: str) -> Response:
     )
 
 
-# ── PyPSA-native binary formats (netCDF / HDF5) ──────────────────────────────
-#
-# Browsers cannot read/write netCDF or HDF5 reliably (the only mature readers
-# are Python-side: xarray for netCDF, pytables for HDF5). Ragnarok solves this
-# by hosting the conversion on the backend: the frontend POSTs the in-memory
-# workbook model, the backend builds a `pypsa.Network` with the existing
-# schema-driven import path, calls `network.export_to_<format>(...)`, and
-# returns the bytes. Import is the inverse — receive a file upload, parse with
-# PyPSA, and return the in-memory model JSON. No solve happens here; these are
-# pure format converters.
-
-
-def _model_payload_to_network(payload: RunPayload):
-    """Build the AUTHORED `pypsa.Network` from a RunPayload, without solving.
-
-    Uses :func:`build_components` - the 1:1 hand-over to PyPSA with none of the run-time
-    steps (snapshot window, carbon adder, load shedding, e_sum scaling, Force-LP, ...). So
-    ``capital_cost`` / ``overnight_cost`` / ``fom_cost`` / ``discount_rate`` / ``lifetime``
-    land in the file exactly as the workbook holds them, and a downstream PyPSA tool reads the
-    same costs Ragnarok solves.
-
-    The model's time-series sheets are re-attached from the session first - the
-    editor posts static sheets only, so without this the exported .nc / .h5
-    carries the topology and no profiles at all.
-    """
-    from ..pypsa.network import build_components
-
-    model = submit._session_series_only(payload.model, payload.sessionId)  # a PyPSA file carries no app settings
-    network, _notes = build_components(model, payload.options or {})
-    return network
-
-
-@app.post("/api/export/netcdf")
-async def export_netcdf(payload: RunPayload) -> Response:
-    """Return the model as a PyPSA-native netCDF file."""
-    try:
-        network = _model_payload_to_network(payload)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"netCDF build failed: {exc}") from exc
-    with tempfile.NamedTemporaryFile(suffix=".nc", delete=False) as tmp:
-        path = Path(tmp.name)
-    try:
-        from ..pypsa.network.pypsa_io import netcdf_export_kwargs
-
-        network.export_to_netcdf(str(path), **netcdf_export_kwargs(payload.options))
-        data = path.read_bytes()
-    finally:
-        path.unlink(missing_ok=True)
-    return Response(
-        content=data,
-        media_type="application/x-netcdf",
-        headers={"Content-Disposition": 'attachment; filename="ragnarok_network.nc"'},
-    )
-
-
-@app.post("/api/export/hdf5")
-async def export_hdf5(payload: RunPayload) -> Response:
-    """Return the model as a PyPSA-native HDF5 file."""
-    try:
-        network = _model_payload_to_network(payload)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"HDF5 build failed: {exc}") from exc
-    with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as tmp:
-        path = Path(tmp.name)
-    try:
-        network.export_to_hdf5(str(path), export_standard_types=bool((payload.options or {}).get("exportStandardTypes")))
-        data = path.read_bytes()
-    finally:
-        path.unlink(missing_ok=True)
-    return Response(
-        content=data,
-        media_type="application/x-hdf5",
-        headers={"Content-Disposition": 'attachment; filename="ragnarok_network.h5"'},
-    )
-
-
-# `_network_to_model_json` (network → workbook-model JSON) now lives in
-# `backend/pypsa/network/serialize.py` and is imported above — it's shared with
-# the clustering transform. Imported under the old name to keep call sites stable.
-
-
-def _read_network_file(raw: bytes, filename: str) -> Any:
-    """Read an uploaded PyPSA netCDF / HDF5 file into a ``pypsa.Network``."""
-    import pypsa
-
-    suffix = ".h5" if filename.lower().endswith((".h5", ".hdf5")) else ".nc"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(raw)
-        path = Path(tmp.name)
-    try:
-        network = pypsa.Network()
-        if suffix == ".h5":
-            network.import_from_hdf5(str(path))
-        else:
-            network.import_from_netcdf(str(path))
-        return network
-    finally:
-        path.unlink(missing_ok=True)
-
-
-def _store_network_file(raw: bytes, filename: str) -> dict[str, Any] | None:
-    """Store a SOLVED PyPSA network file as a run (see :func:`_store_bundle_as_run`)."""
-    return _store_network(_read_network_file(raw, filename), filename, _content_hash(raw))
-
-
-def _store_network(network: Any, filename: str, content_hash: str | None = None) -> dict[str, Any] | None:
-    """Store a solved ``pypsa.Network`` as a run; ``ValueError`` when it has no solution."""
-    from ..pypsa.results.derive_outputs import solved_network_to_bundle
-
-    bundle = solved_network_to_bundle(network, filename)
-    return _store_bundle_as_run(
-        {k: bundle[k] for k in ("model", "scenario", "options")} | {"result": {"outputs": bundle["outputs"]}},
-        filename,
-        origin="netcdf_import",
-        content_hash=content_hash,
-    )
-
-
-async def _import_network(file: UploadFile, kind: str) -> dict[str, Any]:
-    raw = await file.read()
-    filename = file.filename or f"imported_network.{kind}"
-
-    def _load() -> tuple[dict[str, Any], dict[str, Any] | None]:
-        network = _read_network_file(raw, filename)
-        model = _network_to_model_json(network)
-        # A network written after a solve carries its solution: store it as a run so
-        # the results are served by the run routes (see `_store_bundle_as_run`).
-        # One without a solution is an input-only case and stores nothing.
-        try:
-            meta = _store_network(network, filename, _content_hash(raw))
-        except ValueError:
-            meta = None
-        return model, meta
-
-    label = "netCDF" if kind == "nc" else "HDF5"
-    try:
-        model, meta = await asyncio.to_thread(_load)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=400, detail=f"{label} import failed: {exc}") from exc
-    return {"model": model, "runName": meta.get("name") if meta else None}
-
-
-@app.post("/api/import/netcdf")
-async def import_netcdf(file: UploadFile) -> dict[str, Any]:
-    """Accept a PyPSA-native netCDF upload; return the model JSON (+ ``runName`` if solved).
-
-    A file written after ``optimize`` carries its solution; that is stored as a run
-    (``origin="netcdf_import"``) and ``runName`` names it - the browser reads the
-    results from the run routes. An unsolved file returns ``runName: null``.
-    """
-    return await _import_network(file, "nc")
-
-
-@app.post("/api/import/hdf5")
-async def import_hdf5(file: UploadFile) -> dict[str, Any]:
-    """Accept a PyPSA-native HDF5 upload; same contract as :func:`import_netcdf`."""
-    return await _import_network(file, "h5")
-
-
-# Note: the external-data importer subsystem (Data view) lives in the
-# browser under ``frontend/Ragnarok_default/src/features/data/databases/``.
-# Fetch + convert run client-side; the backend no longer exposes
-# ``/api/import/databases``, ``/api/import/countries``,
-# ``/api/import/boundaries/countries.geojson``, or ``/api/import/run``.
-#
-# The two endpoints retained above — ``POST /api/import/netcdf`` and
-# ``POST /api/import/hdf5`` — accept a user-uploaded PyPSA-native file and
-# convert it to the in-memory model JSON; they are not part of the external-
-# data registry.
+from .model.pypsa_io import routes as _pypsa_io_routes  # noqa: E402
+app.include_router(_pypsa_io_routes.network_files_router)
 
 
 # ── Serve the built client (server mode) ─────────────────────────────────────
