@@ -1009,7 +1009,7 @@ def status() -> dict[str, Any]:
 # in one boot call.
 from .core.settings import routes as _config_router  # noqa: E402
 app.include_router(_config_router.router)
-from .routers import project_file as _project_file_router  # noqa: E402
+from .model.project_file import routes as _project_file_router  # noqa: E402
 app.include_router(_project_file_router.router)
 
 # External-data importer subsystem (Data view). The browser POSTs a

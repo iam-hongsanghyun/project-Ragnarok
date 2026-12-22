@@ -22,7 +22,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from ..core.session import model_store, sqlite_store
+from ...core.session import model_store, sqlite_store
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ async def upload(file: UploadFile = File(...), session_id: str = Query("default"
     if not model_store.USE_SQLITE:
         raise HTTPException(status_code=409, detail="Project files need the SQLite store (RAGNAROK_STORE=sqlite).")
     data = await file.read()
-    from ..core.journal import journal
+    from ...core.journal import journal
 
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "upload.db"
@@ -129,7 +129,7 @@ def template(format: str = Query("xlsx")) -> Response:
     """The project template: a small model that runs as it is, with every sheet a person fills in - the model, the
     run settings (``RAGNAROK_RunSettings``) and period limits (``RAGNAROK_PeriodBudgets``). ``format`` = xlsx (fill
     in Excel) or db (a project file)."""
-    from ..model.project_file import template as project_template
+    from . import template as project_template
 
     fmt = format.lower().strip()
     if fmt == "xlsx":
