@@ -43,6 +43,25 @@ describe('CompositesCard', () => {
     expect(mockResults).toHaveBeenCalledWith('r', undefined, null);
   });
 
+  it('shows what a plant did in each configuration and transition, and when', async () => {
+    const use = { variableOmCost: 10, fuelMwhTh: 100, meanEfficiency: 0.4 };
+    const found = {
+      used: true, single: false, capacityMw: 200, start: 'gt', offHours: 1, transitionCount: 1, transitionCost: 150, generationMwh: 400, fuelMwhTh: 800, meanEfficiency: 0.5,
+      byConfiguration: [{ ...use, name: 'gt', minMw: 20, maxMw: 60, hours: 2, generationMwh: 40, entries: 0 }, { ...use, name: 'cc', minMw: 80, maxMw: 200, hours: 1, generationMwh: 180, entries: 1 }],
+      transitions: [{ ...use, from: 'gt', to: 'cc', hours: 1, generationMwh: 60, count: 1, cost: 150 }],
+      series: { snapshots: ['t0', 't1', 't2', 't3', 't4'], configuration: ['gt', 'gt', 'gt -> cc', 'cc', 'off'], generationMw: [], fuelMw: [] },
+    };
+    mockResults.mockResolvedValue({ ...payload, plants: [{ ...base, plantId: 'multi', type: 'ccgt', label: 'multi', totalCost: 0, configurations: found }] });
+    mounted = await mount(<CompositesCard runName="r" />);
+    await settle();
+    const table = mounted.container.querySelector('table[aria-label="Configurations of multi"]') as HTMLElement;
+    const rows = Array.from(table.querySelectorAll('tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent));
+    expect(rows.map((r) => r[0])).toEqual(['gt', 'cc', 'gt → cc', 'off', 'Plant']);
+    expect(rows[2]).toEqual(['gt → cc', '1', '1', '60', '100', '40 %', '10', '150']);
+    const bars = Array.from(mounted.container.querySelectorAll('.cmp-strip rect title')).map((t) => t.textContent);
+    expect(bars).toEqual(['gt: t0 to t1 (2 snapshots)', 'gt -> cc: t2 to t2 (1 snapshots)', 'cc: t3 to t3 (1 snapshots)', 'off: t4 to t4 (1 snapshots)']);
+  });
+
   it('shows the water balance of every dam of a hydro cascade', async () => {
     const dam = { bus: 'grid', capacityMw: 50, capacityFactor: 0.5, revenueAtBusPrice: 1, balanceErrorM3: 0, underWayAtEndM3: 0, storageChangeM3: -100 };
     mockResults.mockResolvedValue({ ...payload, plants: [{ ...base, plantId: 'river', type: 'hydro_cascade', label: 'river', totalCost: 0, dams: [

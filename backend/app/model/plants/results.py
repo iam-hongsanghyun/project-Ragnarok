@@ -33,6 +33,7 @@ from backend.app.model.plants import cofiring as cf
 from backend.app.model.plants import startcosts as sc
 
 from ..p2x.results import P2XResultsError, _f, _Run
+from . import configurations_results
 from .hydro import TYPE_ID as HYDRO
 from .hydro import flow_factor, volume_factor
 from .registry import plant_ids, plant_rows, registry_map
@@ -277,6 +278,13 @@ def _plant(run: _Run, pid: str, reg: dict[str, Any] | None, include_series: bool
         if tiers_out is not None:
             out["startCosts"] = tiers_out
         main_comp = next((p for p in parts if p["name"] == main["name"] and p["sheet"] == main["sheet"]), {})
+        found = configurations_results.of_plant(run, reg or {}, gen, include_series)
+        if found is not None:
+            out["configurations"] = found
+            if found["used"] and not found["single"]:
+                out["starts"], out["startsBasis"] = found["starts"], "transitions out of off"
+                out["operatingCost"] += found["variableOmCost"] - main_comp.get("operatingCost", 0.0)
+                main_comp["operatingCost"] = found["variableOmCost"]
         if "standByCost" in main_comp:
             out["standByCost"] = main_comp["standByCost"]
         ef = _gas_ef(run, reg or {})
@@ -328,6 +336,8 @@ def _plant(run: _Run, pid: str, reg: dict[str, Any] | None, include_series: bool
     # An opted-in plant (part-load stand-by cost, hot / warm / cold start tiers) carries its commitment cost in the total; a plant without
     # them keeps the legacy total (operating + fixed + fuel), which has never included start-up costs.
     commitment = out.get("standByCost", 0.0) + (out["startCosts"]["startCost"] if "startCosts" in out else 0.0)
+    if (cfg := out.get("configurations")) and cfg["used"] and not cfg["single"]:
+        commitment += cfg["transitionCost"]
     if commitment:
         out["commitmentCost"] = commitment
     out["totalCost"] = out["operatingCost"] + out["fixedCost"] + out["fuelCost"] + commitment

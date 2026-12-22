@@ -287,6 +287,17 @@ class FuelPlan:
         return None
 
 
+#: The :class:`FuelPlan` of a network that has fuel prices.
+PLAN_ATTR = "_ragnarok_fuel_plan"
+
+
+def price_on_link(network: pypsa.Network, name: str) -> pd.Series | None:
+    """The fuel price (currency/MWh_th) that is part of the ``marginal_cost`` of Link ``name``; ``None`` when a supplier or nobody carries it."""
+    plan = getattr(network, PLAN_ATTR, None)
+    unit = None if plan is None else plan.get(LINK, name)
+    return unit.fuel.fillna(0.0) if unit is not None and unit.changed and unit.spec.role == ROLE_LINK_DIRECT and unit.fuel is not None else None
+
+
 def _dense(network: pypsa.Network, component: str, attr: str) -> pd.DataFrame:
     return network.get_switchable_as_dense(component, attr).astype(float)
 

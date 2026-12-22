@@ -26,9 +26,9 @@ from . import (
     stochastic_results,
 )
 from . import contract_solve, contracts
+from .plan import PLAN_ATTR
 
 MODULE = "fuel-costs"
-PLAN_ATTR = "_ragnarok_fuel_plan"
 PLANS_ATTR = "_ragnarok_fuel_plans"          # stochastic: {scenario: FuelPlan}
 CONTRACTS_ATTR = "_ragnarok_fuel_contracts"   # contract_solve.ContractRun
 CAPTURE_ATTR = "_ragnarok_fuel_scenarios"    # stochastic: per-scenario results read before the collapse

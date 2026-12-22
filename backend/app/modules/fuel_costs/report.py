@@ -95,16 +95,17 @@ def _carbon_source(network: pypsa.Network, plan: FuelPlan, unit: AppliedUnit, ad
 
 def components(
     network: pypsa.Network, plan: FuelPlan, unit: AppliedUnit, adder: pd.DataFrame, charges: pd.DataFrame | None = None,
+    burnt: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Per-snapshot cost of one MWh of the unit's output, columns ``fuel, vom, carbon, other, total`` and ``priced``.
 
     ``fuel`` is NaN where the unit has a fuel carrier but no price at that snapshot (``priced`` False); ``other`` then
     carries the workbook's marginal cost that stands there. ``charges`` (the other pollutants and abatement equipment, currency/MWh)
-    are part of ``other``. ``total`` counts NaN as 0.
+    are part of ``other``. ``total`` counts NaN as 0. ``burnt``: the efficiency at which a solved Link ran, when that is not the one stated.
     """
     s, idx = unit.spec, unit.mc_new.index
     zero = pd.Series(0.0, index=idx)
-    eta = unit.eta
+    eta = unit.eta if burnt is None else burnt
     if s.role == ROLE_VOM_ONLY or unit.fuel is None:
         fuel = zero.copy()
         priced = pd.Series(True, index=idx)
@@ -150,6 +151,16 @@ def _output_mw(network: pypsa.Network, unit: AppliedUnit, scenario: str | None =
     return (-col).reindex(idx).fillna(0.0).astype(float) if col is not None else pd.Series(0.0, index=idx)
 
 
+def _efficiency_run(network: pypsa.Network, unit: AppliedUnit) -> pd.Series | None:
+    """Output over fuel of a Link that ran in operating configurations (:mod:`backend.app.model.plants.configurations_solve`); the stated efficiency where
+    it was off. ``None`` for every other unit."""
+    outputs = network.links_t.get("config_mw")
+    if unit.spec.component != LINK or outputs is None or unit.spec.name not in outputs:
+        return None
+    fuel, output = network.links_t.p0[unit.spec.name].reindex(unit.eta.index), outputs[unit.spec.name].reindex(unit.eta.index)
+    return (output / fuel.where(fuel > _TINY)).where(output > _TINY, unit.eta).fillna(unit.eta)
+
+
 def _fixed_costs(network: pypsa.Network, scenario: str | None = None) -> pd.DataFrame:
     """``(component, name)`` -> capex / fom over the horizon; in a stochastic network the ``scenario`` slice of PyPSA's table."""
     from ....pypsa.results.stat_metrics import fixed_cost_table
@@ -184,7 +195,7 @@ def unit_row(
     """One unit's row of the preview (``solved=False``) or of the results (``solved=True``: adds dispatch-weighted
     components, generation and LCOE)."""
     s = unit.spec
-    comp = components(network, plan, unit, adder, charges)
+    comp = components(network, plan, unit, adder, charges, _efficiency_run(network, unit) if solved and scenario is None else None)
     priced = comp["priced"]
     basis = "MWh_th" if s.role == ROLE_SUPPLIER else "MWh_el"
     cols = ("fuel", "vom", "carbon", "other", "total")

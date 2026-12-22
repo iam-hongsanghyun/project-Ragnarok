@@ -34,24 +34,71 @@ function seriesSummary(v: unknown): string | null {
   return null;
 }
 
+const refersTo = (f: PlantField, table: string): boolean => f.kind === 'row' && f.of === table;
+
+/**
+ * The form values after table `key` got `rows`. A renamed row is followed by everything that names it. A removed one takes along the rows of other tables
+ * that name it (a transition to a configuration that is gone) and empties the single fields that do.
+ */
+export function withTable(fields: PlantField[], values: Record<string, unknown>, key: string, rows: TableRow[]): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...values, [key]: rows };
+  const before = ((values[key] as TableRow[] | undefined) ?? []).map((r) => String(r.name ?? ''));
+  const after = rows.map((r) => String(r.name ?? ''));
+  const at = before.findIndex((n, i) => n !== after[i]);
+  const old = before[at];
+  if (at < 0 || !old || before.filter((n) => n === old).length > 1) return out;
+  const renamed = after.length === before.length ? after[at] : null;
+  if (renamed === null && after.length > before.length) return out;
+  for (const f of fields) {
+    if (refersTo(f, key) && values[f.key] === old) out[f.key] = renamed ?? '';
+    const columns = f.kind === 'table' && f.key !== key ? (f.columns ?? []).filter((c) => refersTo(c, key)) : [];
+    if (columns.length === 0) continue;
+    const others = (values[f.key] as TableRow[] | undefined) ?? [];
+    out[f.key] = renamed === null
+      ? others.filter((r) => !columns.some((c) => r[c.key] === old))
+      : others.map((r) => ({ ...r, ...Object.fromEntries(columns.filter((c) => r[c.key] === old).map((c) => [c.key, renamed])) }));
+  }
+  return out;
+}
+
+/** The choices of a `row` field that picks from another table. */
+export const rowNames = (f: PlantField, values: Record<string, unknown>): string[] =>
+  [...((values[f.of ?? ''] as TableRow[] | undefined) ?? []).map((r) => String(r.name ?? '')).filter(Boolean), ...(f.also ?? [])];
+
+export function RowSelect({ id, field, value, names, onChange }: { id: string; field: PlantField; value: unknown; names: string[]; onChange: (v: string) => void }) {
+  const chosen = String(value ?? '');
+  return (
+    <select id={id} className="ss-input" value={chosen} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{field.blank ? `(${field.blank})` : '(none)'}</option>
+      {(chosen && !names.includes(chosen) ? [chosen, ...names] : names).map((n) => <option key={n} value={n}>{n}</option>)}
+    </select>
+  );
+}
+
 interface Props {
   field: PlantField;
   rows: TableRow[];
   buses: GridRow[];
+  /** All values of the form, for a column that picks from another table. */
+  values?: Record<string, unknown>;
   onChange: (rows: TableRow[]) => void;
 }
 
-export function TableField({ field, rows, buses, onChange }: Props) {
+export function TableField({ field, rows, buses, values = {}, onChange }: Props) {
   const columns = field.columns ?? [];
-  const noun = columns[0]?.label ?? 'Row';                                     // the first column names the row ("Dam")
+  const noun = field.noun ?? columns[0]?.label ?? 'Row';                       // the first column names the row ("Dam")
+  const own = (c: PlantField) => c.kind === 'row' && !c.of;
+  const ends = columns.filter((c) => c.kind === 'row' && c.of).slice(0, 2);
+  /** The name of a row; a row without one is named by the two rows it links ("a → b"). */
+  const title = (row: TableRow, i: number) => String(row.name || (!columns.some((c) => c.key === 'name') && ends.some((c) => row[c.key]) ? ends.map((c) => row[c.key] || '?').join(' → ') : `${noun} ${i + 1}`));
   const setCell = (i: number, key: string, v: unknown) => onChange(rows.map((r, k) => {
     if (k === i) return { ...r, [key]: v };
-    const renamed = key === 'name' ? Object.fromEntries(columns.filter((c) => c.kind === 'row' && r[c.key] && r[c.key] === rows[i].name).map((c) => [c.key, v])) : {};
+    const renamed = key === 'name' ? Object.fromEntries(columns.filter((c) => own(c) && r[c.key] && r[c.key] === rows[i].name).map((c) => [c.key, v])) : {};
     return { ...r, ...renamed };                                               // a renamed dam stays the downstream dam of the others
   }));
   const add = () => onChange([...rows, Object.fromEntries(columns.map((c) => [c.key, c.default ?? '']))]);
   const remove = (i: number) => onChange(rows.filter((_, k) => k !== i).map((r) => ({
-    ...r, ...Object.fromEntries(columns.filter((c) => c.kind === 'row' && r[c.key] && r[c.key] === rows[i].name).map((c) => [c.key, ''])),
+    ...r, ...Object.fromEntries(columns.filter((c) => own(c) && r[c.key] && r[c.key] === rows[i].name).map((c) => [c.key, ''])),
   })));
 
   const cell = (row: TableRow, i: number, c: PlantField) => {
@@ -63,14 +110,9 @@ export function TableField({ field, rows, buses, onChange }: Props) {
     }
     let control: React.ReactNode;
     if (c.kind === 'bus' || c.kind === 'row') {
-      const names = c.kind === 'bus' ? buses.map((b) => stringValue(b.name)) : rows.filter((_, k) => k !== i).map((r) => String(r.name ?? '')).filter(Boolean);
-      const chosen = String(value ?? '');
-      control = (
-        <select id={id} className="ss-input" value={chosen} onChange={onText}>
-          <option value="">{c.blank ? `(${c.blank})` : '(none)'}</option>
-          {(chosen && !names.includes(chosen) ? [chosen, ...names] : names).map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-      );
+      const names = c.kind === 'bus' ? buses.map((b) => stringValue(b.name)) : c.of ? rowNames(c, values)
+        : rows.filter((_, k) => k !== i).map((r) => String(r.name ?? '')).filter(Boolean);
+      control = <RowSelect id={id} field={c} value={value} names={names} onChange={(v) => setCell(i, c.key, v)} />;
     } else if (c.kind === 'series') {
       const summary = seriesSummary(value);
       control = summary
@@ -89,9 +131,9 @@ export function TableField({ field, rows, buses, onChange }: Props) {
       {rows.map((row, i) => (
         // eslint-disable-next-line react/no-array-index-key -- a row has no identity but its place; its name is being typed
         <fieldset key={i} className="cmp-tablerow">
-          <legend>{String(row.name || `${noun} ${i + 1}`)}</legend>
+          <legend>{title(row, i)}</legend>
           <div className="cmp-grid">{columns.map((c) => cell(row, i, c))}</div>
-          <div className="cmp-actions"><button type="button" className="ghost-button sm" aria-label={`Remove ${noun.toLowerCase()} ${String(row.name || i + 1)}`} onClick={() => remove(i)}>Remove</button></div>
+          <div className="cmp-actions"><button type="button" className="ghost-button sm" aria-label={`Remove ${noun.toLowerCase()} ${row.name ? String(row.name) : title(row, i) === `${noun} ${i + 1}` ? i + 1 : title(row, i)}`} onClick={() => remove(i)}>Remove</button></div>
         </fieldset>
       ))}
       <div className="cmp-actions"><button type="button" className="ghost-button sm" onClick={add}>{`Add ${noun.toLowerCase()}`}</button></div>

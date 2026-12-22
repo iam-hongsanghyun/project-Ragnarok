@@ -17,7 +17,7 @@ import {
 } from 'features/model/plants/api';
 import { fetchTechnologies, type TechCatalogue, type TechEntry } from 'features/model/p2x/api';
 import { ConnectionSchematic } from './ConnectionSchematic';
-import { parseSeries, TableField, type TableRow } from './TableField';
+import { parseSeries, rowNames, RowSelect, TableField, withTable, type TableRow } from './TableField';
 
 interface Props {
   model: WorkbookModel;
@@ -193,10 +193,12 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
 
   const set = (key: string, v: unknown) => setValues((prev) => ({ ...prev, [key]: v }));
   const extendable = Boolean(values.extendable);
-  const ports = type.fields.filter((f) => f.port);
-  const tables = type.fields.filter((f) => f.kind === 'table');
-  const params = type.fields.filter((f) => !f.port && !f.advanced && f.kind !== 'table');
-  const advanced = type.fields.filter((f) => !f.port && f.advanced);
+  const shown = type.fields.filter((f) => !f.of || ((values[f.of] as TableRow[] | undefined) ?? []).length > 0);
+  const ports = shown.filter((f) => f.port);
+  const tables = shown.filter((f) => f.kind === 'table');
+  const params = shown.filter((f) => !f.port && !f.advanced && f.kind !== 'table' && !f.of);
+  const advanced = shown.filter((f) => !f.port && f.advanced);
+  const ofTables = shown.filter((f) => f.of && f.kind !== 'table');               // settings of a table, shown under the tables
 
   // A port offers the buses whose carrier fits it (the chosen one always stays listed); "Show all buses" lifts the filter.
   const busesFor = (f: PlantField): GridRow[] => {
@@ -276,13 +278,15 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
     let control: React.ReactNode;
     if (f.kind === 'select') {
       control = <select id={id} className="ss-input" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)}>{(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>;
+    } else if (f.kind === 'row') {
+      control = <RowSelect id={id} field={f} value={values[f.key]} names={rowNames(f, values)} onChange={(v) => set(f.key, v)} />;
     } else if (f.kind === 'carrier') {
       const names = ((model.carriers ?? []) as GridRow[]).map((c) => stringValue(c.name));
       control = <><input id={id} className="ss-input" list={`${id}-list`} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} /><datalist id={`${id}-list`}>{names.map((c) => <option key={c} value={c} />)}</datalist></>;
     } else if (f.kind === 'json') {
       control = <textarea id={id} className="ss-input" value={String(values[f.key] ?? '')} placeholder="{}" onChange={(e) => set(f.key, e.target.value)} />;
     } else if (f.kind === 'number') {
-      control = <input id={id} className="ss-input" type="number" min={f.min} step="any" disabled={f.key === 'pNom' && extendable} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />;
+      control = <input id={id} className="ss-input" type="number" min={f.min} step="any" disabled={f.key === 'pNom' && (extendable || ((values.configurations as TableRow[] | undefined) ?? []).length > 0)} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />;
     } else {
       control = <input id={id} className="ss-input" value={String(values[f.key] ?? '')} disabled={Boolean(editing) && f.key === 'plantId'} placeholder={f.key === 'plantId' ? type.id : undefined} onChange={(e) => set(f.key, e.target.value)} />;
     }
@@ -343,8 +347,9 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
 
       {tables.map((f) => (
         <TableField key={f.key} field={f} rows={(values[f.key] as TableRow[] | undefined) ?? []} buses={showAllBuses ? buses : buses.filter((b) => isElectricCarrier(stringValue(b.carrier)))}
-          onChange={(rows) => set(f.key, rows)} />
+          values={values} onChange={(rows) => setValues((prev) => withTable(type.fields, prev, f.key, rows))} />
       ))}
+      {ofTables.length > 0 && <section className="cmp-section"><div className="cmp-grid">{ofTables.map(renderField)}</div></section>}
 
       {preview?.technologies && <TechnologyData keys={preview.technologies} />}
 
