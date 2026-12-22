@@ -224,7 +224,8 @@ Project File** writes one. A folder `backend/data/examples/<id>/` holding a
 **`RAGNAROK_RunSettings`**: one row per setting (`setting`, `value`; `unit` and `description` are for people and
 ignored on read). A blank value keeps the app default. Opening a file applies the sheet on top of the project's
 settings; an exported workbook writes it back, so an edited workbook round-trips. The same table is
-`GET`/`PUT /api/session/run-settings` and the MCP tools `get_run_settings` / `set_run_settings`.
+`GET`/`PUT /api/session/run-settings` and the MCP tools `get_run_settings` / `set_run_settings`. In `PUT`, a `null`
+value leaves a setting as it is; `reset` lists settings to put back to their default, or to blank where they have none.
 
 | Setting | Unit | Meaning |
 |---|---|---|

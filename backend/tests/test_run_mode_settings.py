@@ -119,3 +119,23 @@ def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, mo
     assert rs.read(model_store.get_app_state("modes2"))["stochasticConfig"] == broken
     # another setting can still be written
     assert client.put("/api/session/run-settings", json={"sessionId": "modes2", "values": {"carbonPrice": 5}}).status_code == 200
+
+
+def test_reset_puts_every_setting_back() -> None:
+    labels = ["a", "b", "c"]
+    fresh = rs.apply({}, {}, labels=labels, reset=list(rs.BY_KEY))
+    values = {"windowStart": "b", "windowEnd": "b", "carbonPrice": 9, "rolling": True, "rollingWindowHours": 5, "rollingOverlapHours": 1,
+              "enabledModules": "Data", "queuePollSeconds": 7, "limitResultRows": 5, "crossover": "off", "adequacyReadout": False,
+              "riskPreference": {"alpha": 0.9}, "discountRate": 0.2, "reserveConfig": {"enabled": True, "fraction": 0.5}}
+    changed = rs.apply(fresh, values, labels=labels)
+    assert all(rs.read(changed, labels)[k] != rs.read(fresh, labels)[k] for k in values)
+    back = rs.apply(changed, {}, labels=labels, reset=list(rs.BY_KEY))
+    assert rs.read(back, labels) == rs.read(fresh, labels)
+    assert rs.read(back, labels)["windowStart"] == "a" and rs.read(back, labels)["windowEnd"] == "c"
+    assert rs.read(back)["enabledModules"] is None and "enabledModules" not in json.loads(back[rs.SETTINGS_KEY])
+    assert json.loads(back[rs.CONTROLS_KEY])["scenario"]["discountRate"] == 0.05  # the screen applies the live scenario first
+    # a stated value wins, null still means "leave"
+    kept = rs.apply(changed, {"carbonPrice": 3, "discountRate": None}, reset=["carbonPrice"])
+    assert rs.read(kept)["carbonPrice"] == 3 and rs.read(kept)["discountRate"] == 0.2
+    with pytest.raises(HTTPException):
+        rs.apply({}, {}, reset=["nope"])

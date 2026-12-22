@@ -846,8 +846,9 @@ class RagnarokClient:
     async def get_run_settings(self) -> Any:
         return await self._get("/api/session/run-settings", {"session_id": self.session_id})
 
-    async def set_run_settings(self, values: dict[str, Any]) -> Any:
-        return await self._put("/api/session/run-settings", {"values": values, "sessionId": self.session_id})
+    async def set_run_settings(self, values: dict[str, Any], reset: list[str] | None = None) -> Any:
+        body: dict[str, Any] = {"values": values, "sessionId": self.session_id}
+        return await self._put("/api/session/run-settings", {**body, "reset": reset} if reset else body)
 
     async def ensure_market(self) -> Any:
         return await self._post("/api/session/market", {"sessionId": self.session_id})

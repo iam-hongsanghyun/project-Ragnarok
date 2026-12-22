@@ -12,7 +12,7 @@ import pytest
 from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.mcp import server
-from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.core import session as session_tools
 from backend.mcp.tools.core import settings as settings_tools
 from backend.mcp.tools.model import importers as importers_tools
@@ -116,7 +116,11 @@ def test_reset_puts_settings_back_to_their_default() -> None:
     table = {r["setting"]: r for r in run(settings_tools.get_run_settings())["settings"]}
     assert table["loadSheddingCost"]["value"] == table["loadSheddingCost"]["default"]
     assert table["windowEnd"]["value"] == SNAPS[-1] and table["limitResultRows"]["value"] is None
-    assert "no stated default" in run(settings_tools.set_run_settings(reset=["enabledModules"], confirm=True))["error"]
+    run(settings_tools.set_run_settings({"enabledModules": "Data", "queuePollSeconds": 9}, confirm=True))
+    out = run(settings_tools.set_run_settings({"queuePollSeconds": 4}, reset=["enabledModules", "queuePollSeconds"], confirm=True))
+    assert out["settings"] and _value("enabledModules") is None and _value("queuePollSeconds") == 4
+    with pytest.raises(RagnarokAPIError, match="nope"):
+        run(settings_tools.set_run_settings(reset=["nope"], confirm=True))
 
 
 def test_get_app_state_can_be_narrowed(client: RagnarokClient) -> None:

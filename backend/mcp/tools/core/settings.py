@@ -21,44 +21,18 @@ async def get_run_settings() -> Any:
     return await get_client().get_run_settings()
 
 
-async def _defaults(names: list[str]) -> tuple[dict[str, Any], str | None]:
-    """The values that put these settings back to their default, or the reason one cannot be."""
-    client = get_client()
-    table = {r["setting"]: r for r in (await client.get_run_settings()).get("settings") or []}
-    unknown = [n for n in names if n not in table]
-    if unknown:
-        return {}, f"no such setting: {', '.join(unknown)}."
-    meta = await client.get_meta() or {} if {"windowStart", "windowEnd"} & set(names) else {}
-    out: dict[str, Any] = {}
-    for name in names:
-        if name in ("windowStart", "windowEnd"):
-            value = meta.get("snapshotStart" if name == "windowStart" else "snapshotEnd")
-        elif name.startswith("limit"):
-            value = 0  # clears a limit
-        else:
-            value = table[name].get("default")
-        if value is None:
-            return {}, f"{name} has no stated default, so it cannot be put back here; set the value you want."
-        out[name] = value
-    return out, None
-
-
 @mcp.tool(
     annotations=_MUT,
-    description="Set run settings of the working project: values = {setting: value} (names and units from get_run_settings; null leaves one as it is). reset = [setting names] puts these back to their default (get_run_settings lists it; windowStart and windowEnd go to the first and last snapshot); a setting whose default is null cannot be put back with this tool and is refused. currencyCode does not change currencySymbol: set both. enabledModules is a comma list of Data, Forge, PhysicalRisk, Siting, Screening, Composites, ControlPanel, Chain, PostAnalysis, Reporting, Training. Validated (a bad value is refused naming the valid input), saved in the project and applied in open GUIs. Object settings (riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions) take an object or list; an empty one switches it off. A run mode (pathwayConfig, stochasticConfig, reserveConfig, essConfig, securityConstrainedConfig) takes the fields to change, the others keep their value; a list is replaced whole; describe_run_options(key='reserveConfig') lists every field. It is checked as a run checks it, also against the modes that are already on: switch the other one off in the same call. A limit... setting takes a whole number; 0 clears it. Example: {solverName: 'tz-highs', solverType: 'hipo', rolling: true, rollingWindowHours: 744, rollingOverlapHours: 24, carbonPrice: 30}. Re-call with confirm=true to apply.",
+    description="Set run settings of the working project: values = {setting: value} (names and units from get_run_settings; null leaves one as it is). reset = [setting names] puts these back to their default (get_run_settings lists it), and to blank where the default is null; windowStart and windowEnd go to the first and last snapshot. A value given for the same setting wins. currencyCode does not change currencySymbol: set both. enabledModules is a comma list of Data, Forge, PhysicalRisk, Siting, Screening, Composites, ControlPanel, Chain, PostAnalysis, Reporting, Training. Validated (a bad value is refused naming the valid input), saved in the project and applied in open GUIs. Object settings (riskPreference, iterativeExpansion, cofiringConfig, piecewiseOptions) take an object or list; an empty one switches it off. A run mode (pathwayConfig, stochasticConfig, reserveConfig, essConfig, securityConstrainedConfig) takes the fields to change, the others keep their value; a list is replaced whole; describe_run_options(key='reserveConfig') lists every field. It is checked as a run checks it, also against the modes that are already on: switch the other one off in the same call. A limit... setting takes a whole number; 0 clears it. Example: {solverName: 'tz-highs', solverType: 'hipo', rolling: true, rollingWindowHours: 744, rollingOverlapHours: 24, carbonPrice: 30}. Re-call with confirm=true to apply.",
 )
 async def set_run_settings(values: dict[str, Any] | None = None, confirm: bool = False, reset: list[str] | None = None) -> Any:
     values = dict(values or {})
-    if reset:
-        defaults, problem = await _defaults(reset)
-        if problem:
-            return {"error": problem}
-        values = {**defaults, **values}
-    if not values:
+    if not values and not reset:
         return {"error": "give values or reset."}
     if _needs_confirm(cheap=True) and not confirm:
-        return _preview(f"Set {len(values)} run setting(s) of the working project.", {"values": values})
-    return await get_client().set_run_settings(values)
+        effect = " and ".join([*([f"Set {len(values)} run setting(s)"] if values else []), *([f"put {len(reset)} back to blank or default"] if reset else [])])
+        return _preview(f"{effect[0].upper()}{effect[1:]} in the working project.", {"values": values, "reset": reset or []})
+    return await get_client().set_run_settings(values, reset)
 
 
 @mcp.tool(

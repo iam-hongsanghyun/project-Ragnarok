@@ -306,6 +306,34 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     return out
 
 
+def _reset(names: list[str], labels: list[str]) -> tuple[dict[str, Any], set[str]]:
+    """``(values, blanks)`` that put these settings back: the stated default, the whole window, else nothing stored."""
+    unknown = [n for n in names if n not in BY_KEY]
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown run setting(s) in reset: {', '.join(unknown)}. Known: {', '.join(BY_KEY)}.")
+    values: dict[str, Any] = {}
+    blanks: set[str] = set()
+    for name in names:
+        if name in ("windowStart", "windowEnd"):
+            if labels:
+                values[name] = labels[0 if name == "windowStart" else -1]
+        elif name in LIMITS or name in ADVANCED_FIELDS or BY_KEY[name].default is None:
+            blanks.add(name)
+        else:
+            values[name] = {} if name in run_modes.MODE_KEYS else BY_KEY[name].default
+    return values, blanks
+
+
+def _blank_out(settings: dict[str, Any], blanks: set[str]) -> None:
+    """Take settings without a stated default out of the Settings object, as an empty box on the screen does."""
+    for name in blanks:
+        group = "limits" if name in LIMITS else "advancedSolve" if name in ADVANCED_FIELDS else None
+        if group is None:
+            settings.pop(_SETTINGS_FIELDS[name], None)
+        elif isinstance(settings.get(group), dict):
+            settings[group] = {k: v for k, v in settings[group].items() if k != name}
+
+
 def apply(
     state: dict[str, str] | None,
     values: dict[str, Any],
@@ -314,17 +342,23 @@ def apply(
     step_hours: float = 1.0,
     filename: str | None = None,
     model: dict[str, Any] | None = None,
+    reset: list[str] | None = None,
 ) -> dict[str, str]:
     """``state`` with ``values`` written into it (a ``None`` value leaves that setting as it is). Validates first.
 
+    ``reset`` names settings to put back to blank or their default; a value stated for the same setting wins.
     ``model`` (its static sheets) lets a pathway's periods be checked against the snapshots."""
     clean = {k: coerce(k, v) for k, v in values.items()}
+    stated = {k for k, v in clean.items() if v is not None}
+    defaults, blanks = _reset([n for n in reset or [] if n not in stated], labels or [])
+    clean = {**clean, **defaults}
     out = dict(state or {})
     settings, controls = _json(out, SETTINGS_KEY), _json(out, CONTROLS_KEY)
     scenario = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else None
     rolling = dict(controls.get("rollingConfig") or {}) if isinstance(controls.get("rollingConfig"), dict) else {}
     labels = labels or []
-    touched_settings = touched_controls = False
+    touched_settings, touched_controls = bool(blanks), False
+    _blank_out(settings, blanks)
     modes: dict[str, dict[str, Any]] = {}
     for k, v in clean.items():
         if v is None:

@@ -254,9 +254,11 @@ def put_app_state(payload: AppStatePayload) -> dict:
 
 class RunSettingsPayload(BaseModel):
     """Body for ``PUT /api/session/run-settings``: ``values`` maps a setting (see ``GET``) to its value; ``null``
-    leaves a setting as it is. Open browsers re-apply the project's settings."""
+    leaves a setting as it is. ``reset`` lists settings to put back to blank or their default (the window to every
+    snapshot). Open browsers re-apply the project's settings."""
 
-    values: dict[str, Any]
+    values: dict[str, Any] = {}
+    reset: list[str] = []
     sessionId: str = "default"
 
 
@@ -288,13 +290,14 @@ def put_run_settings(payload: RunSettingsPayload) -> dict:
 
     state, static, step, name = _run_settings_context(payload.sessionId)
     labels = run_settings.snapshot_labels(static)
-    new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None, model=static)
+    new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None, model=static,
+                                   reset=payload.reset)
     model_store.set_app_state(payload.sessionId, new_state)
     if payload.values.get("backend") == "mago":
         from backend.mago import market_sheets
 
         market_sheets.ensure(payload.sessionId)
-    events_bus.publish(payload.sessionId, "session.appState", {"keys": sorted(payload.values)})
+    events_bus.publish(payload.sessionId, "session.appState", {"keys": sorted({*payload.values, *payload.reset})})
     return {"settings": run_settings.table(new_state, labels), "sheet": run_settings.SHEET}
 
 
