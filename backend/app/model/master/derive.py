@@ -2,7 +2,7 @@
 
 A *master* model is an ordinary ``{sheet: rows}`` workbook model — typically
 imported from a multi-year Excel project — stored under its own session slot
-(``<session>__master``, see :mod:`backend.app.routers.master`). This module
+(``<session>__master``, see :mod:`backend.app.model.master.routes`). This module
 carves a working model out of it:
 
 * **Year selection** filters the ``snapshots`` sheet and every time-series

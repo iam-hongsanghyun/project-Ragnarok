@@ -1051,7 +1051,7 @@ app.include_router(_events_router.router)
 
 # Master model + derive-by-filter: a multi-year model imported once, from which
 # year/attribute-filtered working models are carved (Model view → Master…).
-from .routers import master as _master_router  # noqa: E402
+from .model.master import routes as _master_router  # noqa: E402
 app.include_router(_master_router.router)
 
 # Bundled starter projects ("Start with Examples" on the welcome screen).
