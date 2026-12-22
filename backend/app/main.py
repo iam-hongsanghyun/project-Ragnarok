@@ -137,8 +137,10 @@ from .model.importers import routes as _importers_router  # noqa: E402
 app.include_router(_importers_router.router)
 from .model.importers import routes_demand_db as _demand_db_router  # noqa: E402  (D2: self-hosted hourly demand snapshot)
 app.include_router(_demand_db_router.router)
-from .routers import transforms as _transforms_router  # noqa: E402
-app.include_router(_transforms_router.router)
+from .model.forge import routes_transform as _transform_routes  # noqa: E402
+app.include_router(_transform_routes.router)
+from .model.importers import routes_profiles as _profiles_routes  # noqa: E402
+app.include_router(_profiles_routes.router)
 
 # Forge "Query & Edit" — database-query-like bulk edits (filters + one-hop joins,
 # static or temporal attributes). Pure resolver in app/model/forge/resolver.py.
@@ -226,7 +228,6 @@ app.include_router(_piecewise_router.router)
 
 # PyPSA-native Excel/CSV/MATPOWER/pandapower I/O + seasonal-rating transform (P18, P41-P43).
 from .model.pypsa_io import routes as _pypsa_io_routes  # noqa: E402
-from .model.forge import routes_transform as _transform_routes  # noqa: E402
 app.include_router(_pypsa_io_routes.router)
 app.include_router(_transform_routes.seasonal_router)
 

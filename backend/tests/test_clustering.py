@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.routers.transforms import cluster_model
+from backend.app.model.forge.clustering.cluster_model import cluster_model
 from backend.pypsa.network import build_network
 from backend.pypsa.network.serialize import network_to_model
 
@@ -747,7 +747,7 @@ def test_cluster_count_guard_rejects_a_partial_reduction() -> None:
     # community per bus (216 "clusters" for a requested 5). The guard must turn
     # that silent no-op into an explicit 400.
     import pandas as pd
-    from backend.app.routers.transforms import _require_cluster_count
+    from backend.app.model.forge.clustering.cluster_model import _require_cluster_count
     singletons = pd.Series({f"b{i}": str(i) for i in range(216)})
     with pytest.raises(HTTPException) as exc:
         _require_cluster_count(singletons, 5)

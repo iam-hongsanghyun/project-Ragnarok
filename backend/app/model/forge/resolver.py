@@ -26,8 +26,8 @@ from typing import Any
 
 from ...core.session.timeseries import series_index_col
 
-# Bus-reference columns a one-hop join may traverse (mirrors ``_BUS_REFS`` in
-# routers/transforms.py). These are the natural ``target → buses`` links.
+# Bus-reference columns a one-hop join may traverse (as
+# ``clustering/cluster_model.py`` does). These are the natural ``target → buses`` links.
 BUS_REFS = {"bus", "bus0", "bus1", "bus2", "bus3", "bus4"}
 
 # Operators a filter may use. String operators compare on the stringified,
