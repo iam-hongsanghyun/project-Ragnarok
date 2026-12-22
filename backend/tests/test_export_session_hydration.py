@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from backend.app import main
+from backend.app.model.project_file import routes_workbook
 from backend.app.model.pypsa_io import network_files
 from backend.app.run.queue import submit
 from backend.app.core.session import model_store, session_store
@@ -101,7 +101,7 @@ def _zip_bundle(body: bytes) -> dict[str, Any]:
 
 def test_export_project_zip_carries_the_session_series() -> None:
     _load_session()
-    resp = main.export_project(
+    resp = routes_workbook.export_project(
         ExportProjectPayload(
             model=_editor_model(),
             result={},
@@ -121,7 +121,7 @@ def test_export_project_zip_carries_the_session_series() -> None:
 
 def test_export_workbook_xlsx_carries_the_session_series() -> None:
     _load_session()
-    resp = main.export_workbook(
+    resp = routes_workbook.export_workbook(
         ExportProjectPayload(
             model=_editor_model(),
             scenario={"discountRate": 0.05},
