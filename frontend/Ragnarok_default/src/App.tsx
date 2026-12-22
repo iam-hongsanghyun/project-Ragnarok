@@ -1,10 +1,10 @@
-import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
 import { STORAGE_ERROR_EVENT, useFrontendPlugins } from 'features/core/extensions/frontendPlugins';
 import { PluginsView } from 'features/core/extensions/PluginsView';
 import { JournalView } from 'features/core/journal/JournalView';
-import { clearSessionModel, DEFAULT_SESSION_ID, getSessionFullModel, getSessionMeta, putSessionModel, putStaticModel } from 'features/core/session/api/session';
+import { clearSessionModel, DEFAULT_SESSION_ID, getSessionFullModel, putSessionModel, putStaticModel } from 'features/core/session/api/session';
 import { clearSession, clearSessionModelOnly } from 'features/core/session/logic/sessionStore';
 import { useModelLoad } from 'features/core/session/useModelLoad';
 import { useOutsideChanges } from 'features/core/session/useOutsideChanges';
@@ -22,22 +22,19 @@ import type { ClusterResult } from 'features/model/forge/logic/transforms';
 import type { WorkbookFragment } from 'features/model/importers/api/databases';
 import { DataView } from 'features/model/importers/DataView';
 import { useImportedFragments } from 'features/model/importers/useImportedFragments';
-import type { DeriveReport } from 'features/model/master/api';
 import { MasterModelDialog } from 'features/model/master/MasterModelDialog';
 import { useWorkingModelIssues } from 'features/model/model_check/useWorkingModelIssues';
 import { CompositeEditModal } from 'features/model/plants/CompositeEditModal';
 import { CompositesView } from 'features/model/plants/CompositesView';
 import { useComposites } from 'features/model/plants/useComposites';
-import { loadExample } from 'features/model/project_file/api';
-import { downloadBytes, projectBaseName, XLSX_MEDIA_TYPE } from 'features/model/project_file/files';
-import { EXPORT_ENDPOINT, PypsaExportKind } from 'features/model/pypsa_io/api';
+import { useProjectFiles } from 'features/model/project_file/useProjectFiles';
+import { useWorkbookFile } from 'features/model/project_file/useWorkbookFile';
 import { PypsaIoDialog } from 'features/model/pypsa_io/PypsaIoDialog';
+import { usePypsaFiles } from 'features/model/pypsa_io/usePypsaFiles';
 import { BuildView } from 'features/model/workbook/build/BuildView';
-import { countComponentRows, withSessionSeries } from 'features/model/workbook/logic/sheets';
 import { ModelView } from 'features/model/workbook/ModelView';
 import { useModelFacts } from 'features/model/workbook/useModelFacts';
 import { useSheetEdits } from 'features/model/workbook/useSheetEdits';
-import { dslToSpecs } from 'features/modules/constraints/logic/dsl';
 import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
 import { AnalyticsView } from 'features/results/AnalyticsView';
 import { useShownRun } from 'features/results/useShownRun';
@@ -69,9 +66,8 @@ import { TourHost } from 'features/training/tour/TourHost';
 import { TrainingView } from 'features/training/TrainingView';
 import { useTraining } from 'features/training/useTraining';
 import { API_BASE, SHEETS } from 'lib/constants';
-import { BrowserFileHandle, GridRow, ProjectLoadResponse, RunResults, WorkbookModel } from 'lib/types';
-import { snapshotMaxFromWorkbook } from 'lib/utils/helpers';
-import { createEmptyWorkbook, normalizeInputDatesToIso, parseWorkbook } from 'lib/workbook/workbook';
+import { GridRow, WorkbookModel } from 'lib/types';
+import { createEmptyWorkbook } from 'lib/workbook/workbook';
 import { DialogProvider, useDialog } from 'shared/components/Dialog';
 import { ViewPaneHeader } from 'shared/components/primitives';
 import { ToastProvider, useToast } from 'shared/components/Toast';
@@ -87,7 +83,7 @@ import { WelcomeView } from 'shell/WelcomeView';
 
 function AppInner() {
   const { showToast } = useToast();
-  const { prompt: promptDialog, confirm: confirmDialog } = useDialog();
+  const { confirm: confirmDialog } = useDialog();
   const [settings, updateSettings] = useSettings();
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
   const [runDialogOpen, setRunDialogOpen] = useState(false);
@@ -117,9 +113,8 @@ function AppInner() {
   } = runControls;
   const scenarios = useScenarios({ settings, runControls, setStatus });
   const {
-    scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, filename, setFilename, applyProjectConfigFromModel, handleSelectScenario,
-    handleDuplicateScenario, handleUpdateActiveScenarioFromCurrent, handleDeleteScenario, handleRenameScenario, handleScenarioNotesChange,
-    handleAddScenarioFromConsole,
+    scenarioCatalog, setScenarioCatalog, activeScenario, scenarioDirty, filename, handleSelectScenario, handleDuplicateScenario,
+    handleUpdateActiveScenarioFromCurrent, handleDeleteScenario, handleRenameScenario, handleScenarioNotesChange, handleAddScenarioFromConsole,
   } = scenarios;
   const shownRun = useShownRun({ settings, workingModel, runControls });
   const {
@@ -128,7 +123,7 @@ function AppInner() {
     periodStatus, displayResults, systemDispatchRows, systemDispatchSeries, storageRows,
   } = shownRun;
   const modelLoad = useModelLoad({ settings, workingModel, runControls, scenarios, shownRun });
-  const { resetForNewModel, presentCostBasisMigration, reloadSessionModel, refreshStaticFromSession } = modelLoad;
+  const { resetForNewModel, reloadSessionModel, refreshStaticFromSession } = modelLoad;
   const { settingsPendingReload, setSettingsPendingReload } = useOutsideChanges({ scenarios, modelLoad });
   useConfigSheets({ workingModel, runControls, scenarios });
   useSessionRestore({ workingModel, runControls, scenarios, modelLoad, setStatus });
@@ -145,17 +140,28 @@ function AppInner() {
     backendRuns, refreshBackendRuns, convertingImports, runActivity, handleRenameBackendRun, handleDownloadBackendXlsx, handleExportBackendProject,
     handleDeleteBackendRuns,
   } = storedRuns;
-  const {
-    resultImportInputRef, handleRestoreRun, handleOpenBackendRun, handleViewSelectedRuns, handleImportResultXlsx,
-  } = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
+  const openRun = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
+  const { resultImportInputRef, handleOpenBackendRun, handleViewSelectedRuns, handleImportResultXlsx } = openRun;
   const runQueue = useRunQueue({ settings, updateSettings, workingModel, runControls, modelLoad, storedRuns, setTab });
   const {
     queueJobs, activeQueueJobs, queueConcurrency, queueCpuCount, refreshQueue, handleSetQueueConcurrency, handleCancelQueueItem,
     handleRerunQueueItem, handleDeleteQueueItem, handleImportQueueItem,
   } = runQueue;
+  const runSubmit = useRunSubmit({ settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, setRunDialogOpen });
+  const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
   const {
-    buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp,
-  } = useRunSubmit({ settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, setRunDialogOpen });
+    setFileHandle, fileInputRef, handleImport, handleOpenWorkbook, saveWorkbook, saveAsWorkbook,
+  } = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });
+  const {
+    projectImportInputRef, handleImportProject, handleExportProjectFile, handleExportProject, handleStartFromScratch, handleLoadExample,
+    handleMasterDerived,
+  } = useProjectFiles({
+    settings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, openRun, runSubmit, setStatus, setTab,
+  });
+  const {
+    pypsaIoOpen, setPypsaIoOpen, csvFolderImportInputRef, netcdfImportInputRef, hdf5ImportInputRef, handlePypsaIoImported, handlePypsaIoExport,
+    handleExportNetcdf, handleExportHdf5, handleImportNetcdf, handleImportHdf5, handleExportCsvFolder, handleImportCsvFolder,
+  } = usePypsaFiles({ settings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, openRun, setStatus, setTab });
 
   const [physicalRiskSubTab, setPhysicalRiskSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
   // History top-tab sub-navigation: the live run Queue, or the persisted run History.
@@ -163,8 +169,6 @@ function AppInner() {
   // Master-model dialog (Model toolbar → Master…): import a multi-year master
   // and derive a filtered working model from it.
   const [masterDialogOpen, setMasterDialogOpen] = useState(false);
-  const [pypsaIoOpen, setPypsaIoOpen] = useState(false);
-  const [fileHandle, setFileHandle] = useState<BrowserFileHandle | null>(null);
   const [jumpTo, setJumpTo] = useState<{ sheet: string; rowIndex: number } | null>(null);
 
   const frontendPlugins = useFrontendPlugins();
@@ -476,314 +480,6 @@ function AppInner() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [queueJobs.length, model]);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const projectImportInputRef = useRef<HTMLInputElement | null>(null);
-
-  // No workbook is auto-loaded — the user must explicitly Open a file or
-  // Import Project. This avoids surprising the user with someone else's data
-  // and keeps assumptions out of the empty starting state.
-
-  const handleImport = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const nextModel = await parseWorkbook(file);
-      // A workbook with no recognizable component rows must NOT look like a
-      // silent success ("import does nothing") — report it as an empty import.
-      if (countComponentRows(nextModel) === 0) {
-        const msg = `${file.name}: no component rows found. Expected sheets like "buses", "generators", "loads".`;
-        setStatus(msg);
-        showToast(msg, 'error');
-        return;
-      }
-      normalizeInputDatesToIso(nextModel, settings.dateFormat);
-      resetForNewModel(nextModel, file.name || 'ragnarok_case.xlsx');
-      setFileHandle(null);
-      setStatus(`Imported workbook: ${file.name} (${countComponentRows(nextModel)} rows). Analytics will populate after the next run.`);
-      showToast(`Opened ${file.name}`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Workbook import failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    } finally {
-      if (event.target) event.target.value = '';
-    }
-  };
-
-  const handleImportProject = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    // Progress feedback (mirrors the export flow): a persistent topbar status +
-    // a bottom-right toast, since parsing a full-year project takes a moment.
-    setStatus(`Importing ${file.name}…`);
-    showToast(`Importing ${file.name} — this can take a moment for a full run.`, 'info');
-    if (/\.(db|sqlite3?)$/i.test(file.name)) {
-      // A project file: the server makes it the session's project (model + every setting); the editor
-      // rehydrates from the session like an example, and adopting its settings reloads the page once.
-      try {
-        const form = new FormData();
-        form.append('file', file);
-        const resp = await fetch(`${API_BASE}/api/project-file?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`, { method: 'POST', body: form });
-        if (!resp.ok) throw new Error((await resp.text()) || `Open failed (HTTP ${resp.status})`);
-        const savedModel = await getSessionFullModel({ staticOnly: true });
-        if (!savedModel) throw new Error('The project could not be read back from the session.');
-        resetForNewModel(savedModel, file.name.replace(/\.(db|sqlite3?)$/i, '.xlsx'), { pushToSession: false });
-        await refreshSeriesCounts();
-        setStatus(`Opened project file ${file.name}.`);
-        showToast(`Project opened (${file.name})`, 'success');
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to open the project file.';
-        setStatus(message);
-        showToast(message, 'error');
-      } finally {
-        event.target.value = '';
-      }
-      return;
-    }
-    try {
-      // Importing a project is OPENING A FILE — load its model + solved results
-      // into the editor (like File→Open). It does NOT create a History entry:
-      // History is an audit trail of solves + explicit result imports, not of
-      // files the user opened. Re-run the loaded model to put it in History.
-      // The backend parses the project (.zip / .xlsx) and returns the bundle
-      // WITHOUT persisting; the heavy load-into-editor happens client-side.
-      const form = new FormData();
-      form.append('file', file);
-      const resp = await fetch(`${API_BASE}/api/import/project/load`, { method: 'POST', body: form });
-      if (!resp.ok) {
-        throw new Error((await resp.text()) || `Import failed (HTTP ${resp.status})`);
-      }
-      const bundle = (await resp.json()) as ProjectLoadResponse;
-      // A file that carries solved results is stored as a run by the server (`runName`):
-      // open it exactly like History's "Import project" (model into the editor, results
-      // read from the run routes), so the browser never derives a metric from the upload.
-      if (bundle.runName) {
-        await refreshBackendRuns();
-        await handleOpenBackendRun(bundle.runName, { asProject: true, restoreConstraints: true });
-        setStatus(`Imported project: ${file.name} — model loaded into the editor, results stored in History.`);
-        showToast(`Project loaded (${file.name})`, 'success');
-        return;
-      }
-      const importedModel = bundle.model;
-      // Input dates land canonical (ISO) for Ragnarok-exported projects; a
-      // hand-built workbook may not — normalise before loading, as the CSV /
-      // netCDF import paths do.
-      if (importedModel) normalizeInputDatesToIso(importedModel, settings.dateFormat);
-      // Adopt the project's DSL / scenario catalogue / carbon library and its
-      // active scenario's run-mode configs BEFORE the run-specific values below,
-      // which are the run's own record and win where they overlap.
-      if (importedModel) applyProjectConfigFromModel(importedModel);
-      // No recorded window (a plain PyPSA workbook has no RunState sheet) must
-      // default to the whole snapshot axis - `?? 0` made the next run solve one hour.
-      const importedSnapshotCount = importedModel ? snapshotMaxFromWorkbook(importedModel.snapshots) : 1;
-      const importedEnd = bundle.options?.snapshotEnd;
-      handleRestoreRun(
-        {
-          label: bundle.filename || file.name,
-          results: (bundle.result ?? {}) as RunResults,
-          model: importedModel,
-          carbonPrice: bundle.scenario?.carbonPrice ?? 0,
-          discountRate: bundle.scenario?.discountRate,
-          carbonPriceSchedule: bundle.options?.carbonPriceSchedule ?? bundle.scenario?.carbonPriceSchedule,
-          snapshotStart: bundle.options?.snapshotStart ?? 0,
-          snapshotEnd: typeof importedEnd === 'number' && importedEnd > 0 ? importedEnd : importedSnapshotCount,
-          snapshotWeight: bundle.options?.snapshotWeight ?? 1,
-        },
-        { loadIntoEditor: true },
-      );
-      // No backing stored run — clear the active-run pin so Export Project falls
-      // back to the live {model, result} path and Comparison won't highlight a
-      // run that doesn't exist.
-      setActiveRunName(null);
-      // Restore the project's custom constraints so a re-run uses them.
-      const importedConstraints = bundle.scenario?.constraints;
-      if (Array.isArray(importedConstraints)) {
-        setConstraints(importedConstraints);
-      }
-      setStatus(`Imported project: ${file.name} — loaded into the editor.`);
-      showToast(`Project loaded (${file.name})`, 'success');
-      // An old project's overnight capital_cost was moved to overnight_cost by the server: say what changed.
-      void presentCostBasisMigration(bundle.costBasisMigration ?? undefined);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Project import failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    } finally {
-      if (event.target) event.target.value = '';
-    }
-  };
-
-  // Save Project File: the session's project.db — model plus every app setting — as one file.
-  const handleExportProjectFile = async () => {
-    try {
-      // The editor's unsynced static edits go in first, so the file is what the screen shows.
-      await putStaticModel(prepareModelForBackend(model));
-      const resp = await fetch(`${API_BASE}/api/project-file?session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`);
-      if (!resp.ok) throw new Error((await resp.text()) || `Save failed (HTTP ${resp.status})`);
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${projectBaseName(filename)}.db`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast('Project file saved (.db: model + settings)', 'success');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Failed to save the project file.', 'error');
-    }
-  };
-
-  const handleExportProject = async () => {
-    // Export the currently viewed run as a Ragnarok Project package (.zip): the
-    // canonical JSON bundle (lossless, re-importable) + a readable xlsx. Built
-    // SERVER-SIDE so the heavy build never OOMs the tab.
-    //
-    // When the view IS a stored run (the common case after a solve or a History
-    // open), stream its package straight from the canonical bundle on disk — so
-    // NOTHING is dropped and it re-imports identically. Only an unsaved,
-    // never-run model falls back to POSTing the live {model, result}.
-    if (activeRunName) {
-      window.open(`${API_BASE}/api/runs/${encodeURIComponent(activeRunName)}/package`, '_blank');
-      showToast('Project exported (.zip from stored run)', 'success');
-      return;
-    }
-    const out = `${projectBaseName(filename)}_project.zip`;
-    try {
-      // `sessionId` matters: the browser holds only the static sheets, so the
-      // server re-attaches this session's time-series (loads-p_set,
-      // generators-p_max_pu, …) before packing — without it the zip carried the
-      // topology and no profiles. scenario/options make the config sheets and
-      // the run window round-trip.
-      const resp = await fetch(`${API_BASE}/api/export/project`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: DEFAULT_SESSION_ID,
-          model: analyticsModel,
-          result: displayResults ?? {},
-          ...buildExportBody(),
-        }),
-      });
-      if (!resp.ok) {
-        const detail = await resp.text();
-        throw new Error(detail || `Export failed (HTTP ${resp.status})`);
-      }
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = out;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 0);
-      const successMsg = displayResults?.outputs
-        ? 'Project (inputs + solved outputs) exported'
-        : 'Project (inputs only) exported';
-      showToast(`${successMsg} → ${out}`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Export failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    }
-  };
-
-  const csvFolderImportInputRef = useRef<HTMLInputElement | null>(null);
-  const netcdfImportInputRef = useRef<HTMLInputElement | null>(null);
-  const hdf5ImportInputRef = useRef<HTMLInputElement | null>(null);
-
-  async function exportViaBackend(endpoint: string, filenameOut: string, exportOptions: Record<string, unknown> = {}): Promise<void> {
-    const scenarioForExport = {
-      constraints: constraints.filter((c) => c.enabled),
-      constraintSpecs: dslToSpecs(customDsl),
-      carbonPrice,
-      discountRate: settings.discountRate,
-    };
-    const modelForBackend = prepareModelForBackend(model);
-    try {
-      // `sessionId`: the posted model has no time-series (the browser holds
-      // none), so the backend re-attaches this session's series before building
-      // the network — otherwise the .nc / .h5 exports topology with no profiles.
-      // `options` stays empty on purpose: a PyPSA-native export is the whole
-      // authored case, not the windowed run.
-      const resp = await fetch(`${API_BASE}${endpoint}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: DEFAULT_SESSION_ID,
-          model: modelForBackend,
-          scenario: scenarioForExport,
-          options: exportOptions,
-        }),
-      });
-      if (!resp.ok) {
-        const detail = await resp.text();
-        throw new Error(detail || `Export failed (HTTP ${resp.status})`);
-      }
-      const blob = await resp.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filenameOut;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast(`Exported ${filenameOut}`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Export failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    }
-  }
-
-  async function importViaBackend(endpoint: string, file: File): Promise<void> {
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      const resp = await fetch(`${API_BASE}${endpoint}`, { method: 'POST', body: form });
-      if (!resp.ok) {
-        const detail = await resp.text();
-        throw new Error(detail || `Import failed (HTTP ${resp.status})`);
-      }
-      const json = (await resp.json()) as { model: WorkbookModel; runName?: string | null };
-      const nextModel = json.model;
-      normalizeInputDatesToIso(nextModel, settings.dateFormat);
-      resetForNewModel(nextModel, file.name.replace(/\.(nc|h5|hdf5)$/i, '.xlsx'));
-      // A network written after a solve carries its solution: the server stored it as a run,
-      // so show it through the run routes like any solved run.
-      if (json.runName) {
-        await refreshBackendRuns();
-        await handleOpenBackendRun(json.runName);
-        setTab('Analytics');
-        setAnalyticsSubTab('Result');
-        setStatus(`Imported ${file.name} with its results — stored in History.`);
-        showToast(`Imported ${file.name} with its results`, 'success');
-        return;
-      }
-      setStatus(`Imported ${file.name}`);
-      showToast(`Imported ${file.name}`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Import failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    }
-  }
-
-  // PyPSA I/O dialog: the importers answer the converted workbook (the session is untouched), the dialog shows what it
-  // will create and calls this only after the user confirms.
-  const handlePypsaIoImported = (nextModel: WorkbookModel, importedName: string) => {
-    normalizeInputDatesToIso(nextModel, settings.dateFormat);
-    resetForNewModel(nextModel, importedName.replace(/\.[^.]+$/, '.xlsx'));
-    setActiveRunName(null);
-    setStatus(`Imported ${importedName}`);
-    showToast(`Imported ${importedName}`, 'success');
-  };
-  const handlePypsaIoExport = (kind: PypsaExportKind, exportOptions: Record<string, unknown>) =>
-    exportViaBackend(EXPORT_ENDPOINT[kind], `${projectBaseName(filename)}${kind === 'pypsa-excel' ? '_pypsa.xlsx' : '_pypsa_csv.zip'}`, exportOptions);
-
   // Forge session-side transforms (slice, merge, written sample) return a whole model: a full replace, like clustering.
   const handleReplaceModel = useCallback(
     (next: WorkbookModel, message: string) => {
@@ -793,83 +489,6 @@ function AppInner() {
     },
     [resetForNewModel, showToast, setActiveRunName],
   );
-
-  const handleExportNetcdf = () =>
-    exportViaBackend('/api/export/netcdf', `${projectBaseName(filename)}.nc`);
-  const handleExportHdf5 = () =>
-    exportViaBackend('/api/export/hdf5', `${projectBaseName(filename)}.h5`);
-
-  const handleImportNetcdf = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (file) await importViaBackend('/api/import/netcdf', file);
-  };
-  const handleImportHdf5 = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (file) await importViaBackend('/api/import/hdf5', file);
-  };
-
-  const handleExportCsvFolder = async () => {
-    const archive = `${projectBaseName(filename)}_csv_folder`;
-    try {
-      const { exportModelAsCsvFolderZip } = await import('features/model/workbook/logic/csvFolder');
-      // The CSV folder is assembled in the browser, and the browser's model has
-      // no time-series — pull the FULL model (series included) from the session
-      // first, or the zip ships component CSVs with no profile CSVs at all.
-      // Static edits held only in React still win over the stored copy.
-      const stored = await getSessionFullModel().catch(() => null);
-      const blob = exportModelAsCsvFolderZip(withSessionSeries(model, stored), archive);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${archive}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast(`Exported PyPSA CSV folder to ${archive}.zip`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'CSV folder export failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    }
-  };
-
-  const handleImportCsvFolder = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    try {
-      const { importCsvFolderZip } = await import('features/model/workbook/logic/csvFolder');
-      const { model: nextModel, unknownFiles, importedSheets } = await importCsvFolderZip(file);
-      normalizeInputDatesToIso(nextModel, settings.dateFormat);
-      // Refuse an import that produced no components — the same guard Open and
-      // Import Project already have. A .zip that isn't a PyPSA CSV folder
-      // otherwise parsed to nothing and REPLACED the working model (and the
-      // backend session) with an empty one: a silent, unrecoverable wipe.
-      if (countComponentRows(nextModel) === 0) {
-        const detail = unknownFiles.length
-          ? ` It contains ${unknownFiles.length} file(s) that are not PyPSA component CSVs.`
-          : '';
-        throw new Error(
-          `${file.name} has no PyPSA component data, so it was not imported —`
-          + ` the current model is untouched.${detail}`
-          + ' A CSV folder export contains one .csv per component sheet (buses.csv, generators.csv, …).',
-        );
-      }
-      resetForNewModel(nextModel, file.name.replace(/\.zip$/i, '.xlsx'));
-      const note = unknownFiles.length
-        ? ` (${unknownFiles.length} unknown file${unknownFiles.length === 1 ? '' : 's'} skipped)`
-        : '';
-      setStatus(`Imported ${importedSheets.length} sheet(s) from CSV folder${note}.`);
-      showToast(`Imported PyPSA CSV folder: ${importedSheets.length} sheets${note}`, 'success');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'CSV folder import failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-    }
-  };
 
   // Forge → attach Open-Meteo renewable profiles to the existing fleet by
   // coordinate. Sync static sheets first (the backend resolves each generator's
@@ -944,194 +563,6 @@ function AppInner() {
     },
     [model, prepareModelForBackend, handleApplyImportedFragment],
   );
-
-  const handleOpenWorkbook = async () => {
-    const picker = (window as any).showOpenFilePicker;
-    if (!picker) {
-      fileInputRef.current?.click();
-      return;
-    }
-    try {
-      const [handle] = await picker({
-        // Keep the "All Files" option so the OS open panel always has a
-        // non-greyed escape hatch — macOS dims type-restricted files until it
-        // finishes resolving each file's UTI / Gatekeeper quarantine, which on
-        // first open can leave even valid .xlsx files unselectable.
-        excludeAcceptAllOption: false,
-        multiple: false,
-        types: [{ description: 'Excel Workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
-      });
-      const file = await handle.getFile();
-      const nextModel = await parseWorkbook(file);
-      if (countComponentRows(nextModel) === 0) {
-        const msg = `${file.name}: no component rows found. Expected sheets like "buses", "generators", "loads".`;
-        setStatus(msg);
-        showToast(msg, 'error');
-        return;
-      }
-      normalizeInputDatesToIso(nextModel, settings.dateFormat);
-      resetForNewModel(nextModel, file.name || 'ragnarok_case.xlsx');
-      setFileHandle(handle);
-      setStatus(`Opened workbook: ${file.name} (${countComponentRows(nextModel)} rows)`);
-      showToast(`Opened ${file.name}`, 'success');
-    } catch (error) {
-      if ((error as Error)?.name !== 'AbortError') {
-        setStatus('Workbook open failed.');
-        showToast('Workbook open failed.', 'error');
-      }
-    }
-  };
-
-  // Welcome → "Start from scratch": a fresh empty model, straight into Build.
-  const handleStartFromScratch = useCallback(() => {
-    resetForNewModel(createEmptyWorkbook(), 'untitled.xlsx');
-    setTab('Build');
-    showToast('Started a new model', 'success');
-  }, [resetForNewModel, setTab, showToast]);
-
-  // Welcome → "Start with an example": the backend copies the example's
-  // project.db into the session; we rehydrate the editor from there (same path
-  // as Import project) and open the guided builder.
-  //
-  // `stayOnTab` keeps the caller's view. Training loads a module checkpoint or
-  // the prebuilt-data shortcut from inside the tutorial, and being thrown into
-  // Build mid-course loses the learner's place — the whole point of the load is
-  // to carry on reading the step that offered it.
-  const handleLoadExample = useCallback(async (id: string, opts?: { stayOnTab?: boolean }) => {
-    try {
-      const { label } = await loadExample(id);
-      const savedModel = await getSessionFullModel({ staticOnly: true });
-      if (!savedModel) throw new Error('Example could not be read back from the session.');
-      resetForNewModel(savedModel, label, { pushToSession: false });
-      await refreshSeriesCounts();
-      if (!opts?.stayOnTab) setTab('Build');
-      showToast(`Loaded "${label}"`, 'success');
-      // A bundled / older example written before the cost-basis schema is migrated on read.
-      void getSessionMeta().then((meta) => presentCostBasisMigration(meta.costBasisMigration)).catch(() => undefined);
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Failed to load example.', 'error');
-    }
-  }, [resetForNewModel, setTab, showToast, refreshSeriesCounts, presentCostBasisMigration]);
-
-  // Master dialog → "Derive working model": the backend has already filtered the
-  // master into the session (source of truth); rehydrate the editor from there,
-  // exactly like loading an example (static sheets only — series page on demand).
-  const handleMasterDerived = useCallback(async (report: DeriveReport, filename?: string) => {
-    const savedModel = await getSessionFullModel({ staticOnly: true });
-    if (!savedModel) throw new Error('Derived model could not be read back from the session.');
-    resetForNewModel(savedModel, filename, { pushToSession: false });
-    await refreshSeriesCounts();
-    const excluded = Object.values(report.excluded ?? {}).reduce((a, b) => a + b, 0);
-    const summary = `Derived working model — ${report.snapshots} snapshots`
-      + (report.years?.length ? ` (years ${report.years.join(', ')})` : '')
-      + (excluded > 0 ? `, ${excluded} components set inactive` : '');
-    setStatus(summary);
-    showToast(summary, 'success');
-    setTab('Model');
-  }, [resetForNewModel, setTab, showToast, refreshSeriesCounts]);
-
-  /**
-   * The input workbook's bytes, built by the BACKEND from the session.
-   *
-   * Save used to serialise the React model with SheetJS, but the browser holds
-   * no time-series (they live in the session db and page into the grid), so
-   * every saved file came out with `loads-p_set`, `generators-p_max_pu`, … and
-   * the rest of the temporal input missing. The server has the whole model, so
-   * it writes the workbook (and a full-year build never touches the tab's heap).
-   * Static edits still win: they travel in the posted `model`.
-   */
-  const inputWorkbookBytes = useCallback(async (): Promise<ArrayBuffer> => {
-    const resp = await fetch(`${API_BASE}/api/export/workbook`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: DEFAULT_SESSION_ID,
-        model: prepareModelForBackend(model),
-        result: {},
-        ...buildExportBody(),
-      }),
-    });
-    if (!resp.ok) {
-      throw new Error((await resp.text()) || `Save failed (HTTP ${resp.status})`);
-    }
-    return await resp.arrayBuffer();
-  }, [buildExportBody, model, prepareModelForBackend]);
-
-  const saveAsWorkbook = async () => {
-    const saver = (window as any).showSaveFilePicker;
-    const suggestedName = filename || 'ragnarok_case.xlsx';
-    if (!saver) {
-      const requestedRaw = await promptDialog('Save workbook as', { title: 'Save workbook', defaultValue: suggestedName, confirmText: 'Save' });
-      // Cancel (null) must abort: it used to fall back to the suggested name and
-      // save anyway.
-      if (requestedRaw === null || requestedRaw === undefined) return;
-      const requested = requestedRaw.trim() || suggestedName;
-      try {
-        const bytes = await inputWorkbookBytes();
-        downloadBytes(bytes, requested, XLSX_MEDIA_TYPE);
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Save failed.';
-        setStatus(msg);
-        showToast(msg, 'error');
-        return;
-      }
-      setFilename(requested);
-      setStatus(`Saved workbook as ${requested}.`);
-      showToast(`Saved as ${requested}`, 'success');
-      return;
-    }
-    try {
-      // Pick FIRST, build after: showSaveFilePicker needs the click's transient
-      // user activation, which awaiting the build would spend.
-      const handle = await saver({
-        suggestedName,
-        types: [{ description: 'Excel Workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
-      });
-      const bytes = await inputWorkbookBytes();
-      const writable = await handle.createWritable();
-      await writable.write(bytes);
-      await writable.close();
-      setFileHandle(handle);
-      setFilename(handle.name || suggestedName);
-      setStatus(`Saved workbook as ${handle.name || suggestedName}.`);
-      showToast(`Saved as ${handle.name || suggestedName}`, 'success');
-    } catch (error) {
-      if ((error as Error)?.name !== 'AbortError') {
-        // Surface the server's reason — the workbook is built there now, so
-        // "Save failed." on its own leaves the user nothing to act on.
-        const msg = error instanceof Error && error.message ? error.message : 'Save failed.';
-        setStatus(`Save As failed: ${msg}`);
-        showToast(msg, 'error');
-      }
-    }
-  };
-
-  const saveWorkbook = async () => {
-    if (!fileHandle) {
-      await saveAsWorkbook();
-      return;
-    }
-    let bytes: ArrayBuffer;
-    try {
-      bytes = await inputWorkbookBytes();
-    } catch (error) {
-      // The workbook is built server-side (it's the only place the full model
-      // lives) — a build failure must surface, never fall through to Save As
-      // with a half-written file.
-      const msg = error instanceof Error ? error.message : 'Save failed.';
-      setStatus(msg);
-      showToast(msg, 'error');
-      return;
-    }
-    try {
-      const writable = await fileHandle.createWritable();
-      await writable.write(bytes);
-      await writable.close();
-      setStatus(`Saved workbook ${filename}.`);
-    } catch {
-      await saveAsWorkbook();
-    }
-  };
 
   // File menu: Clear drops the model, Clear cache also wipes every saved preference and reloads.
   const handleClearModel = async () => {

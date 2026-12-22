@@ -142,6 +142,9 @@ hooks it needs, and passes the values to the views as props.
 | `features/run/store/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
 | `features/run/queue/useRunQueue` | The queue on the backend: polling, notices when a run ends, and the actions on its rows. |
 | `features/run/queue/useRunSubmit` | Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. |
+| `features/model/project_file/useWorkbookFile` | Open and Save of the input workbook (.xlsx). |
+| `features/model/project_file/useProjectFiles` | Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. |
+| `features/model/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
 
 ### 2.1 State Overview
 
