@@ -145,6 +145,8 @@ hooks it needs, and passes the values to the views as props.
 | `features/model/project_file/useWorkbookFile` | Open and Save of the input workbook (.xlsx). |
 | `features/model/project_file/useProjectFiles` | Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. |
 | `features/model/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
+| `features/model/forge/useForgeActions` | The Forge actions that change the working model on the server and bring the result back. |
+| `features/run/options/useTimeAxisActions` | Visible changes to the workbook's time axis and storage flags that a run asks for. |
 
 ### 2.1 State Overview
 
