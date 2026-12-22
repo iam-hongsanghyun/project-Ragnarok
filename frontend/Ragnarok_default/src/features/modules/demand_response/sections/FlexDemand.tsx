@@ -19,8 +19,8 @@ export interface FlexDemandProps {
   onSessionReload: () => Promise<void>;
 }
 
-type NumberColumn = 'p_min_mw' | 'p_max_mw' | 'energy_mwh' | 'ramp_mw_per_h' | 'cost' | 'factor';
-type TextColumn = 'per' | 'start' | 'end';
+type NumberColumn = 'p_min_mw' | 'p_max_mw' | 'energy_mwh' | 'ramp_mw_per_h' | 'cost' | 'factor' | 'max_calls' | 'min_call_h' | 'max_call_h' | 'rest_h';
+type TextColumn = 'per' | 'start' | 'end' | 'levels';
 /** `place`: the load, or the bus of `serve`; for a site what it draws for. `site`: the bus of a site. */
 type Draft = { name: string; kind: FlexKind; place: string; site: string } & Record<NumberColumn | TextColumn, string>;
 type Hourly = { text: string; remove: boolean };
@@ -32,27 +32,34 @@ const KINDS: { id: FlexKind; label: string; hint: string }[] = [
   { id: 'site', label: 'Site', hint: 'A place where a load or work may draw, such as one of several data centres. The sites of one demand share it in every hour and replace its own bus. List that bus too if it may draw there.' },
 ];
 
+const NONE = { shift: null, serve: null, site: null };
+
 const FIELDS: { key: NumberColumn; label: string; hint: Record<FlexKind, string | null> }[] = [
   { key: 'p_max_mw', label: 'Upper power limit (MW)', hint: { shift: 'Most the load may draw from the grid.', reduce: 'Most that may be reduced at once.', serve: 'Most the work may draw.', site: 'Most that is drawn here, loss included.' } },
-  { key: 'p_min_mw', label: 'Lower power limit (MW)', hint: { shift: 'Least the load draws. Blank = 0.', reduce: 'Reduction that always happens. Blank = 0.', serve: 'Least the work draws in its window. Blank = 0.', site: 'Least that is drawn here. Blank = 0.' } },
+  { key: 'p_min_mw', label: 'Lower power limit (MW)', hint: { shift: 'Least the load draws. Blank = 0.', reduce: 'Reduction that always happens; with limits on calls, the least while a call lasts. Blank = 0.', serve: 'Least the work draws in its window. Blank = 0.', site: 'Least that is drawn here. Blank = 0.' } },
   { key: 'energy_mwh', label: 'Energy (MWh)', hint: { shift: 'Most energy that can be ahead or behind.', reduce: 'Most that is reduced in the run, or in each period. Blank = no limit.', serve: 'Energy the work needs, or needs in each period.', site: null } },
   { key: 'cost', label: 'Cost (per MWh)', hint: { shift: 'Per MWh moved. Blank = free.', reduce: 'Per MWh reduced.', serve: 'Per MWh not served by the deadline. Blank = all of it must be served.', site: 'Per MWh drawn here, on top of the price of power. Blank = 0.' } },
   { key: 'ramp_mw_per_h', label: 'Rate of change (MW per hour)', hint: { shift: 'Up and down. Blank = no limit.', reduce: 'Up and down. Blank = no limit.', serve: 'Up and down. Blank = no limit.', site: 'Up and down. Blank = no limit.' } },
   { key: 'factor', label: 'Drawn per MWh served', hint: { shift: null, reduce: null, serve: null, site: 'Loss or overhead: 1.2 draws a fifth more than it serves. Blank = 1.' } },
+  { key: 'max_calls', label: 'Most calls', hint: { ...NONE, reduce: 'In the run, or in each period. A call is a stretch of hours with a reduction. Limits on calls need the lower power limit, or levels. They make the run slower, and it gives no reliable prices.' } },
+  { key: 'min_call_h', label: 'Shortest call (h)', hint: { ...NONE, reduce: 'Blank = no limit.' } },
+  { key: 'max_call_h', label: 'Longest call (h)', hint: { ...NONE, reduce: 'Blank = no limit.' } },
+  { key: 'rest_h', label: 'Rest between calls (h)', hint: { ...NONE, reduce: 'Least time from the end of a call to the next. Blank = no limit.' } },
 ];
 
-const EMPTY: Draft = { name: '', kind: 'reduce', place: '', site: '', p_min_mw: '', p_max_mw: '', energy_mwh: '', ramp_mw_per_h: '', cost: '', factor: '', per: '', start: '', end: '' };
+const EMPTY: Draft = { name: '', kind: 'reduce', place: '', site: '', p_min_mw: '', p_max_mw: '', energy_mwh: '', ramp_mw_per_h: '', cost: '', factor: '', max_calls: '', min_call_h: '', max_call_h: '', rest_h: '', levels: '', per: '', start: '', end: '' };
 const KEEP: Hourly = { text: '', remove: false };
 const shown = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 
 const toDraft = (r: FlexResourceRow): Draft => ({
   name: r.name, kind: r.kind, place: shown(r.kind === 'serve' ? r.bus : r.load), site: shown(r.kind === 'site' ? r.bus : ''), p_min_mw: shown(r.p_min_mw), p_max_mw: shown(r.p_max_mw),
-  energy_mwh: shown(r.energy_mwh), ramp_mw_per_h: shown(r.ramp_mw_per_h), cost: shown(r.cost), factor: shown(r.factor), per: shown(r.per), start: shown(r.start), end: shown(r.end),
+  energy_mwh: shown(r.energy_mwh), ramp_mw_per_h: shown(r.ramp_mw_per_h), cost: shown(r.cost), factor: shown(r.factor),
+  max_calls: shown(r.max_calls), min_call_h: shown(r.min_call_h), max_call_h: shown(r.max_call_h), rest_h: shown(r.rest_h), levels: shown(r.levels), per: shown(r.per), start: shown(r.start), end: shown(r.end),
 });
 
 const PER_HINT: Record<FlexKind, string | null> = {
   shift: 'What moved is settled at the end of each period. Blank = at the end of the run.',
-  reduce: 'The energy above counts for each period. Blank = for the whole run.',
+  reduce: 'The energy and the most calls above count for each period. Blank = for the whole run.',
   serve: 'The energy above is needed in each period, as in a factory with a daily output. Blank = once.',
   site: null,
 };
@@ -62,6 +69,7 @@ export function toRow(d: Draft): FlexResourceRow {
   const row: FlexResourceRow = { name: d.name.trim(), kind: d.kind, [d.kind === 'serve' ? 'bus' : 'load']: d.place };
   if (d.kind === 'site') row.bus = d.site;
   for (const f of FIELDS) if (f.hint[d.kind] !== null && d[f.key].trim() !== '') row[f.key] = Number(d[f.key]);
+  if (d.kind === 'reduce' && d.levels.trim() !== '') row.levels = d.levels.trim();
   for (const k of ['per', 'start', 'end'] as const) if ((k !== 'per' || PER_HINT[d.kind] !== null) && d[k].trim() !== '') row[k] = d[k].trim();
   return row;
 }
@@ -74,6 +82,14 @@ export function hourlyValues(h: Hourly, label: string): number[] | null {
   const wrong = parts.find((p) => !Number.isFinite(Number(p)));
   if (wrong !== undefined) throw new Error(`${label}: ${wrong} is not a number.`);
   return parts.map(Number);
+}
+
+/** The limits on the calls of a reduction in a few words. */
+function callLimits(r: FlexResourceRow): string {
+  return [
+    r.max_calls ? `${r.max_calls} at most` : '', r.min_call_h ? `${r.min_call_h} h or more` : '', r.max_call_h ? `${r.max_call_h} h or less` : '',
+    r.rest_h ? `${r.rest_h} h apart` : '', r.levels ? `levels ${r.levels}` : '',
+  ].filter(Boolean).join(', ');
 }
 
 export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) {
@@ -133,14 +149,14 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
       </header>
       {list && list.resources.length > 0 && (
         <div className="rows-scroll"><table className="sg-table">
-          <thead><tr><th>Name</th><th>Kind</th><th>Load or bus</th><th>Limits (MW)</th><th>Energy (MWh)</th><th>Window</th><th>Rate (MW/h)</th><th>Cost (per MWh)</th><th>Drawn per MWh served</th><th /></tr></thead>
+          <thead><tr><th>Name</th><th>Kind</th><th>Load or bus</th><th>Limits (MW)</th><th>Energy (MWh)</th><th>Window</th><th>Rate (MW/h)</th><th>Cost (per MWh)</th><th>Drawn per MWh served</th><th>Calls</th><th /></tr></thead>
           <tbody>
             {list.resources.map((r, i) => (
               <tr key={`${r.name}-${i}`}>
                 <td>{shown(r.name)}</td><td>{shown(r.kind)}</td><td>{r.kind === 'site' ? `${shown(r.bus)} for ${shown(r.load)}` : shown(r.kind === 'serve' ? r.bus : r.load)}</td>
                 <td>{r.hourlyMin ? 'hourly' : shown(r.p_min_mw ?? 0)} to {r.hourlyMax ? 'hourly' : shown(r.p_max_mw)}</td>
                 <td>{shown(r.energy_mwh)}{r.per ? ` per ${r.per}` : ''}</td><td>{r.start || r.end ? `${shown(r.start) || 'start'} to ${shown(r.end) || 'end'}` : ''}</td>
-                <td>{shown(r.ramp_mw_per_h)}</td><td>{shown(r.cost)}</td><td>{shown(r.factor)}</td>
+                <td>{shown(r.ramp_mw_per_h)}</td><td>{shown(r.cost)}</td><td>{shown(r.factor)}</td><td>{callLimits(r)}</td>
                 <td>
                   <button type="button" className="tb-btn" disabled={busy} onClick={() => open(toDraft(r), r.name)}>Change</button>
                   <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => void write(() => removeFlexDemand(r.name))}>Remove</button>
@@ -196,6 +212,13 @@ export function FlexDemand({ onSessionSync, onSessionReload }: FlexDemandProps) 
               <p className="sg-setting-hint">{f.hint[draft.kind]}</p>
             </div>
           ))}
+          {draft.kind === 'reduce' && (
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Levels</label>
+              <input className="sg-text-input" aria-label="Levels" placeholder="any power" value={draft.levels} onChange={(e) => set({ levels: e.target.value })} />
+              <p className="sg-setting-hint">The only reductions it can make, in MW (10, 20) or as shares of the load (10%, 20%), such as slower inference. The upper power limit may then stay blank.</p>
+            </div>
+          )}
           {PER_HINT[draft.kind] !== null && <div className="sg-setting-row">
             <label className="sg-setting-label">Energy counts per</label>
             <input className="sg-text-input" aria-label="Energy counts per" list="flex-demand-periods" placeholder="whole run" value={draft.per} onChange={(e) => set({ per: e.target.value })} />

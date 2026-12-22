@@ -40,8 +40,10 @@ from .flex import (
     HourValues,
     check_places,
     instant,
+    level_values,
     per_hours,
 )
+from .flex_calls import Calls, count
 from .flex_windows import Move, Site, objective_weights
 
 LOAD_BUS, LOAD_LINK, LOAD_STORE = "dr_", "drlink_", "drstore_"
@@ -117,7 +119,7 @@ class _Axis:
         """True on the snapshots from ``start`` to ``end``, both included."""
         who = f"Flexible demand {r.name!r}"
         #: One amount of energy for the whole window has to fit into the run. The energy of a period does not, nor does a load that moves.
-        whole = r.energy_mwh is not None and not r.per and r.kind != SHIFT
+        whole = (r.energy_mwh is not None or r.max_calls is not None) and not r.per and r.kind != SHIFT
         inside = np.ones(len(self.instants), dtype=bool)
         bounds: dict[str, int] = {}
         for column in ("start", "end"):
@@ -148,6 +150,14 @@ class _Axis:
         if not inside.any() and whole:
             raise ValueError(f"{who}: no snapshot of the run lies in its window ({r.start or 'start of the run'} to {r.end or 'end of the run'}).")
         return inside
+
+    def stretches(self) -> np.ndarray:
+        """A number for each snapshot that goes up where the one before does not lead into it: another investment period, or a gap in time."""
+        breaks = np.zeros(len(self.instants), dtype=int)
+        for i in range(1, len(breaks)):
+            gap = self.dated and (self.instants[i] - self.instants[i - 1]) / pd.Timedelta(hours=1) > self.hours[i - 1] * (1 + 1e-6)
+            breaks[i] = gap or self.periods[i] != self.periods[i - 1]
+        return np.cumsum(breaks)
 
     def groups(self, r: FlexResource, inside: np.ndarray) -> tuple[np.ndarray, list[float], list[str]]:
         """The periods of ``r``: ``(period of each snapshot, -1 outside the window; hours of each period; label of each)``.
@@ -202,7 +212,7 @@ def _limits(axis: _Axis, r: FlexResource) -> tuple[np.ndarray, np.ndarray]:
     """``(lower, upper)`` in MW by snapshot; both 0 outside the window."""
     inside = axis.window(r)
     low = np.where(inside, axis.values(r, r.p_min_mw or 0.0, r.p_min_by_hour, "lower"), 0.0)
-    high = np.where(inside, axis.values(r, r.p_max_mw, r.p_max_by_hour, "upper"), 0.0)
+    high = np.where(inside, axis.values(r, math.inf if r.p_max_mw is None and r.levels else r.p_max_mw, r.p_max_by_hour, "upper"), 0.0)
     if (wrong := np.flatnonzero(low > high + _TOL)).size:
         i = wrong[0]
         raise ValueError(f"Flexible demand {r.name!r}: the lower limit ({low[i]:g} MW) is above the upper limit ({high[i]:g} MW) at {axis.instants[i]}.")
@@ -252,11 +262,13 @@ def _refuse_existing(network: pypsa.Network, r: FlexResource, names: dict[str, s
 
 # ── build ───────────────────────────────────────────────────────────────────────────
 
-def apply(network: pypsa.Network, resources: list[FlexResource], notes: list[str], *, windows: bool = False, coarse: bool = False) -> list[Move]:
+def apply(network: pypsa.Network, resources: list[FlexResource], notes: list[str], *, windows: bool = False, coarse: bool = False,
+          relaxed: bool = False) -> list[Move]:
     """Add the components of every resource. Raises ``ValueError`` when one contradicts the network or itself.
 
     ``windows``: the run is solved in windows, so whole-run conditions of PyPSA (a cyclic store, ``e_sum_max``) are not used.
     ``coarse``: the snapshots are block means of a chain stage.
+    ``relaxed``: limits on calls without on/off variables (chain stages, Force LP).
     Returns what the solve needs to know (:mod:`.flex_windows`). The resources as built are kept in ``network.meta``.
     """
     if not resources:
@@ -271,7 +283,7 @@ def apply(network: pypsa.Network, resources: list[FlexResource], notes: list[str
     for load in dict.fromkeys(r.load for r in resources if r.load):
         if load in network.loads.index:
             node = _add_sites(network, axis, load, str(network.loads.at[load, "bus"]), sites[load], notes, built) if load in sites else []
-            _add_on_load(network, axis, load, [r for r in resources if r.load == load and r.kind != SITE], node, notes, windows, built, moves)
+            _add_on_load(network, axis, load, [r for r in resources if r.load == load and r.kind != SITE], node, notes, windows, relaxed or coarse, built, moves)
     for r in resources:
         if r.kind == SERVE:
             node = _add_sites(network, axis, r.name, r.bus, sites[r.name], notes, built) if r.name in sites else []
@@ -329,13 +341,18 @@ def _through_sites(axis: _Axis, who: str, low: np.ndarray, high: np.ndarray, sit
 
 
 def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list[FlexResource], sites: list[Site], notes: list[str], windows: bool,
-                 built: list[dict[str, Any]], moves: list[Move]) -> None:
+                 relaxed: bool, built: list[dict[str, Any]], moves: list[Move]) -> None:
     demand = _demand(network, load)
     if (demand < -_TOL).any():
         raise ValueError(f"Flexible demand {resources[0].name if resources else load!r}: the load {load!r} is below 0 in some hours, so it feeds in and cannot be flexible demand.")
     limits = {r.name: _limits(axis, r) for r in resources}
     groups = {r.name: axis.groups(r, axis.window(r)) for r in resources}
     shift = next((r for r in resources if r.kind == SHIFT), None)
+    calls = {}
+    for r in resources:
+        if r.in_calls:
+            calls[r.name] = c = _calls(axis, r, demand, limits[r.name], shift is not None, groups[r.name], relaxed)
+            limits[r.name] = np.zeros(len(demand)), np.where(c.can, c.high, 0.0)  # nothing happens outside a call
     if shift is not None and not (groups[shift.name][0] >= 0).any():
         notes.append(f"Flexible demand {shift.name}: nothing moves in this run, because its window lies outside it.")
         shift = None
@@ -361,6 +378,8 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         names = ", ".join(r.name for r in reduce if limits[r.name][0][over[0]] > 0)
         raise ValueError(f"Flexible demand {names}: the lower limit asks to reduce {least[over[0]]:g} MW at {axis.instants[over[0]]}, "
                          f"but the load {load!r} is {demand[over[0]]:g} MW.")
+    # A window counts on the reductions of later ones. Those that come in calls may not be there, so it does without them where it can.
+    sure = np.minimum(sum((limits[r.name][1] for r in reduce if r.name not in calls), np.zeros(len(demand))), demand)
     own_bus = LOAD_LINK + load in network.links.index and str(network.loads.at[load, "bus"]) == LOAD_BUS + load  # moved by the old settings
     who = f"Flexible demand: the load {load!r} with its sites"
     if sites and not own_bus:
@@ -371,6 +390,8 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
             narrowed = _through_sites(axis, who, np.where(outside, 0.0, low), np.where(outside, np.inf, high), sites)
             limits[shift.name] = np.where(outside, 0.0, narrowed[0]), np.where(outside, 0.0, narrowed[1])
         elif any(s.ramp is not None for s in sites):
+            can = sum((s.high / s.factor for s in sites), np.zeros(len(demand)))
+            fixed = np.minimum(np.maximum(fixed[0], demand - sure), np.maximum(can, fixed[0])), fixed[1]
             moves.append(Move(load, SITE, fixed[0], fixed[1], np.zeros(len(demand), dtype=int), None, sites=sites))
         network.loads.at[load, "bus"] = NODE_BUS + load
     elif sites:
@@ -387,7 +408,11 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         _refuse_existing(network, some, {"buses": LOAD_BUS + load, "links": LOAD_LINK + load, "stores": LOAD_STORE + load})
         add_load_bus(network, load, float(demand.max()))
     if shift is not None:
-        moves.append(_add_shift(network, axis, shift, load, demand, limits[shift.name], least, most, groups[shift.name], windows))
+        try:
+            _check_shift(axis, shift, load, demand, limits[shift.name], least, sure, groups[shift.name])
+        except ValueError:  # it needs the calls as well
+            sure = most
+        moves.append(_add_shift(network, axis, shift, load, demand, limits[shift.name], least, sure, groups[shift.name], windows))
         moves[-1].sites = sites
         built.append(_built(shift, axis, groups[shift.name][0], groups[shift.name][2]))
     for r in reduce:
@@ -395,14 +420,73 @@ def _add_on_load(network: pypsa.Network, axis: _Axis, load: str, resources: list
         group, hours, labels = groups[r.name]
         _refuse_existing(network, r, {"generators": UNSERVED + r.name})
         generator = add_unserved(network, r.name, LOAD_BUS + load, float(high.max()), float(r.cost or 0.0))
-        ramp = _set_limits(network, "generators", generator, float(high.max()), low, high, r.ramp_mw_per_h)
-        move = Move(r.name, REDUCE, low, np.minimum(high, demand), group, ("Generator", generator), ramp=ramp)
+        c = calls.get(r.name)
+        ramp = _set_limits(network, "generators", generator, float(high.max()), low, high, r.ramp_mw_per_h if c is None else None)
+        move = Move(r.name, REDUCE, low, np.minimum(high, demand), group, ("Generator", generator), ramp=ramp, calls=c)
+        if c is not None:
+            _note_calls(axis, r, c, group, notes)
         if r.energy_mwh is not None and (windows or r.per):
             move.totals = _totals(r, group, hours, axis.counted)
         elif r.energy_mwh is not None:
             network.generators.at[generator, "e_sum_max"] = r.energy_mwh
         moves.append(move)
         built.append(_built(r, axis, group, labels))
+        if c is not None:
+            built[-1]["relaxed"] = c.relaxed
+            if not c.relaxed:
+                built[-1] |= {"onAbove": float(c.low[c.can].min()) / 2 if c.can.any() else 0.0, "stretch": [int(x) for x in c.stretch]}
+
+
+def _calls(axis: _Axis, r: FlexResource, demand: np.ndarray, limits: tuple[np.ndarray, np.ndarray], moves_too: bool,
+           groups: tuple[np.ndarray, list[float], list[str]], relaxed: bool) -> Calls:
+    """The limits on the calls of ``r``. Raises when no call can keep them."""
+    who = f"Flexible demand {r.name!r}"
+    low, high = limits
+    inside = groups[0] >= 0
+    if not moves_too:  # the load can only be reduced by what it uses; a buffer could take more
+        high = np.minimum(high, demand)
+    levels = None
+    if r.levels:
+        mw = np.array([value * demand if share else np.full(len(demand), value) for value, share in level_values(r.levels)])
+        levels = np.where((mw >= low - _TOL) & (mw <= high + _TOL) & inside, mw, 0.0)
+        high = levels.max(axis=0)
+        low = np.where(levels > _TOL, levels, np.inf).min(axis=0)
+        low = np.where(np.isfinite(low), low, 0.0)
+    elif (blank := np.flatnonzero(inside & (high > 0) & (low <= 0))).size:
+        raise ValueError(f"{who}: limits on calls need a lower limit above 0 in every hour in which it can be called, but it is 0 at {axis.instants[blank[0]]}.")
+    step = _step(axis)
+    if not relaxed and r.max_call_h is not None and r.max_call_h < step - _TOL:
+        raise ValueError(f"{who}: the longest call ({r.max_call_h:g} h) is shorter than a snapshot ({step:g} h). Use shorter snapshots, or a longer call.")
+    ramp = None if r.ramp_mw_per_h is None or relaxed else r.ramp_mw_per_h * step
+    c = Calls(low, high, axis.hours, axis.stretches(), levels, None if r.max_calls is None else int(r.max_calls), r.min_call_h or 0.0, r.max_call_h, r.rest_h or 0.0, ramp, relaxed)
+    if relaxed:
+        return c
+    if c.longest is not None and (long := next((k for t, k in enumerate(c.lasts) if k and c.end[t + k - 1] - c.begin[t] > c.longest + _TOL), None)):
+        raise ValueError(f"{who}: in snapshots of {step:g} h the shortest call takes {long} of them, longer than the longest call ({c.longest:g} h).")
+    if r.energy_mwh is not None and c.smallest() > r.energy_mwh + _TOL:
+        raise ValueError(f"{who}: the smallest call takes {c.smallest():g} MWh, more than energy_mwh ({r.energy_mwh:g}).")
+    if c.most is not None and (axis.counted > axis.hours * (1 + 1e-9)).any():
+        for k, length in enumerate(groups[1]):
+            if math.isnan(length) or float(axis.hours[groups[0] == k].sum()) < length - _TOL:
+                raise ValueError(f"{who}: this run solves a sample of the time, so max_calls can only be kept in a period that it solves in full, such as per day.")
+    return c
+
+
+def _step(axis: _Axis) -> float:
+    """The time step of the run in hours: its shortest snapshot."""
+    return float(axis.hours[axis.hours > 0].min())
+
+
+def _note_calls(axis: _Axis, r: FlexResource, c: Calls, group: np.ndarray, notes: list[str]) -> None:
+    if c.relaxed:
+        kept = "the longest time that calls can last in all" if c.longest is not None else "only the upper limit and the energy"
+        notes.append(f"Flexible demand {r.name}: this run has no on/off decisions (a chain's LT and MT, or Force LP), so its limits on calls are relaxed. Kept: {kept}. "
+                     "The levels, the least reduction, the rate of change and the calls themselves are not kept, so its use here is an upper estimate.")
+        return
+    if not c.lasts.any():
+        notes.append(f"Flexible demand {r.name}: no call fits into this run, because its limits or the load leave no stretch as long as the shortest call.")
+    notes.append(f"Flexible demand {r.name}: its limits on calls need on/off variables ({int(c.can.sum()) * (1 if c.levels is None else len(c.levels))}). A run with "
+                 "on/off variables has no shadow prices, so its marginal prices are not reliable; run with Force LP for prices.")
 
 
 def _add_shift(network: pypsa.Network, axis: _Axis, r: FlexResource, load: str, demand: np.ndarray, limits: tuple[np.ndarray, np.ndarray],
@@ -552,8 +636,16 @@ def outcome(network: pypsa.Network) -> dict[str, Any] | None:
         }
         if kind == SITE:
             row |= {"serves": b["serves"], "servedMWh": round(float(energy @ hours) / b["factor"], 3)}
+        begins = None
+        if "relaxed" in b:
+            row |= {"callsRelaxed": b["relaxed"]}
+            if not b["relaxed"]:
+                begins, longest = count(power > b["onAbove"], np.asarray(b["stretch"]), network.snapshot_weightings["stores"].reindex(network.snapshots).to_numpy(float))
+                row |= {"calls": int(begins.sum()), "longestCallH": round(longest, 3)}
         if b.get("per"):
             group = np.asarray(b["group"])
-            row |= {"per": b["per"], "periods": [{"from": label, "energyMWh": round(float((energy * hours)[group == k].sum()), 3)} for k, label in enumerate(b["from"])]}
+            row |= {"per": b["per"], "periods": [
+                {"from": label, "energyMWh": round(float((energy * hours)[group == k].sum()), 3), **({} if begins is None else {"calls": int(begins[group == k].sum())})}
+                for k, label in enumerate(b["from"])]}
         rows.append(row)
     return {"resources": rows}

@@ -843,7 +843,11 @@ export interface FlexDemandResult {
     servedMWh?: number;
     /** Period of the energy, and what was done in each one, by its first snapshot. Only when the resource states one. */
     per?: string;
-    periods?: { from: string; energyMWh: number }[];
+    periods?: { from: string; energyMWh: number; calls?: number }[];
+    /** Only for a reduction with limits on its calls. Relaxed (chain LT and MT, Force LP): there are no calls to count. */
+    callsRelaxed?: boolean;
+    calls?: number;
+    longestCallH?: number;
   }[];
 }
 

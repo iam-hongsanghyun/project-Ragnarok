@@ -290,8 +290,8 @@ year. With `largestUnit` (80 MW) every outage is short: $P = 0.28$, LOLE 2,452.8
 
 ## Flexible demand
 
-Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`, `flex_windows.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,
-`backend/tests/test_flex_demand_time.py`, `backend/tests/test_flex_demand_sites.py`, `backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
+Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`, `flex_windows.py`, `flex_calls.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,
+`backend/tests/test_flex_demand_time.py`, `backend/tests/test_flex_demand_sites.py`, `backend/tests/test_flex_demand_calls.py`, `backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
 The rows up to *Rate of change* are made by ordinary PyPSA components, the ones after it are added to the model.
 
 Sets: snapshots $t$; loads $l$; resources $k$ of kind `reduce`, $K_l$ those on load $l$; $T_0$ and $T$ the first and last snapshot of a window.
@@ -403,6 +403,31 @@ ASCII: `max(pmin[t], sum_i hmin[i,t]/phi[i]) <= g[t] <= min(pmax[t], sum_i hmax[
 These narrowed limits are the ones the checks before the solve and the rows for rolling windows use. With a rate of change the copy for $t > L$ also holds $h'_{i,t}$ with the first set of
 rows, to the end of the run.
 
+**Calls of a reduction** (`flex_calls.py`), only for a resource with `max_calls`, `min_call_h`, `max_call_h`, `rest_h` or `levels`. $u_t \in \{0,1\}$: a call lasts; $v_t \in [0,1]$: it begins;
+$y_{l,t} \in \{0,1\}$: level $l$ of $L_{l,t}$ MW is in use; $a_t, b_t$: begin and end of snapshot $t$ (h); $N$: `max_calls`; $D_-, D_+, R$: `min_call_h`, `max_call_h`, `rest_h` (h).
+
+$$ u_t - u_{t-1} \le v_t \le \min(u_t, 1 - u_{t-1}), \qquad \underline r_t u_t \le r_t \le \overline r_t u_t \;\text{ or }\; r_t = \sum_l L_{l,t} y_{l,t},\; \sum_l y_{l,t} = u_t $$
+$$ \sum_{s \le t:\; s \text{ still covers } t} v_s \le u_t, \qquad \sum_{\tau \in T_t} u_\tau \le |T_t| - 1, \qquad u_t + \sum_{s > t:\; a_s - b_t < R} v_s \le 1, \qquad \sum_{t \in k} v_t \le N $$
+$$ r_t - r_{t-1} \le \rho\Delta + \overline r\, v_t, \qquad r_{t-1} - r_t \le \rho\Delta + \overline r\,(1 - u_t) $$
+
+ASCII: `u[t]-u[t-1] <= v[t] <= min(u[t], 1-u[t-1]);  rlo[t]*u[t] <= r[t] <= rhi[t]*u[t]  or  r[t] = sum_l L[l,t]*y[l,t], sum_l y[l,t] = u[t];`
+`sum_{s<=t, s covers t} v[s] <= u[t];  sum_{tau in T[t]} u[tau] <= |T[t]|-1;  u[t] + sum_{s>t, a[s]-b[t]<R} v[s] <= 1;  sum_{t in k} v[t] <= N;`
+`r[t]-r[t-1] <= rho*Delta + rmax*v[t];  r[t-1]-r[t] <= rho*Delta + rmax*(1-u[t])`
+
+A start $s$ covers the snapshots up to the first $t$ with $b_t - a_s \ge D_-$; where one of them cannot be reduced, or the run ends before, $v_s = 0$. $T_t$ is the shortest stretch that ends with
+$t$ and lasts longer than $D_+$. In a window that ends at $L$ the variables go on to the last snapshot that a start in the window covers, and values before the window are results. Of a total $X$
+($N$ calls, or $E_k$ MWh) with $U$ used before, the window may use
+
+$$ \min\Big(X,\; s\Big\lceil \frac{X}{s} \frac{H_{\le L}}{H} \Big\rceil\Big) - U, \qquad s = 1 \text{ call, or the energy of the smallest call} $$
+
+ASCII: `min(X, s*ceil(X/s * H[<=L]/H)) - U`
+
+For energy it is the larger of this and the share by hours stated under *Rolling windows*. *Relaxed* (LT and MT of a chain, Force LP), with $n_k$ stretches in period $k$ and no $u, v, y$:
+
+$$ \sum_{t \in k} w_t \frac{r_t}{\overline r_t} \le \min\Big(H_k,\; (N + [k > 0])\,D_+,\; D_+ \frac{H_k + n_k R}{D_+ + R}\Big) $$
+
+ASCII: `sum_{t in k} w[t]*r[t]/rhi[t] <= min(H[k], (N + (k>0))*Dmax, Dmax*(H[k] + n[k]*R)/(Dmax + R))`
+
 **Checked by hand.** Four hours, a load of 100 MW, energy at 10, 60, 90 and 40 per MWh: 20,000 without flexible demand.
 
 | Resource | Solution by hour (MW) | Objective |
@@ -419,6 +444,10 @@ what the later hours cannot do. A chain test (200 hours, `serve` 2,000 MWh, a `s
 Sites, the same prices at bus b and 40 at bus c, demand 100 MW. Site b up to 80 MW; site c up to 60 MW, 1.25 drawn per MWh served, cost 2: a MWh served from c costs 1.25 * (40 + 2) = 52.5. Drawn at b
 80, 52, 52, 80 and at c 25, 60, 60, 25. A cluster with one site at b gives the cost and the generation of the same demand at b. When one site may draw 0 in the last hour and changes by 30 MW
 an hour, it draws 90, 60, 30, 0 also with windows of one hour.
+
+Calls, 8 hours at 10, 90, 20, 80, 10, 100, 20, 70, a reduction of 10 to 30 MW at 50 per MWh. Two calls: 0, 30, 10, 30, 0, 30, 10, 30, because going on through a cheap hour costs 300 and saves a call.
+Two calls of 1 hour: hours 1 and 5. Calls of 1 hour, 4 hours apart: hours 1 and 7 (40 + 20 a MWh, hour 5 alone 50). On 12 hours with random prices the result equals the best of all 4,096 on/off schedules that
+keep the limits.
 
 ## Forced outages with a partial state
 

@@ -72,15 +72,20 @@ async def list_flex_demand() -> Any:
     "cost per MWh: reduce = of a reduced MWh (needed), serve = of a MWh not served by the deadline (blank = all must be served), shift = of a MWh moved (blank = free), site = of a MWh drawn there (blank = 0). "
     "site: load = the load or serve resource it draws for, bus = where it draws, factor = MWh drawn per MWh served (loss, overhead; blank = 1), no energy_mwh or per; "
     "the sites replace the demand's own bus, so list that bus as a site too if it may draw there. "
+    "Limits on calls, reduce only (a call = a stretch of hours with a reduction): max_calls (in the run, or in each per), min_call_h / max_call_h = shortest / longest call in hours, "
+    "rest_h = least hours between two calls, levels = the only reductions it can make, '10, 20' in MW or '10%, 20%' of the load (slow-down steps; p_max_mw may then stay blank). They need p_min_mw above 0 "
+    "(the least while a call lasts) or levels, and use on/off variables, so the run is slower and has no reliable prices; LT and MT of a chain and Force LP relax them. "
     "p_min_series / p_max_series: MW by hour, one number per snapshot in order; [] removes them, omitted keeps them. The run builds the resource by itself, there is no apply step. "
     "Without confirm=true it returns a preview."))
 async def set_flex_demand(
     name: str, kind: str, load: str | None = None, bus: str | None = None, p_min_mw: float | None = None, p_max_mw: float | None = None,
     energy_mwh: float | None = None, per: str | None = None, start: str | None = None, end: str | None = None, ramp_mw_per_h: float | None = None, cost: float | None = None,
-    factor: float | None = None, p_min_series: list[float | None] | None = None, p_max_series: list[float | None] | None = None, confirm: bool = False,
+    factor: float | None = None, max_calls: int | None = None, min_call_h: float | None = None, max_call_h: float | None = None, rest_h: float | None = None,
+    levels: str | None = None, p_min_series: list[float | None] | None = None, p_max_series: list[float | None] | None = None, confirm: bool = False,
 ) -> Any:
     row = {"name": name, "kind": kind, "load": load, "bus": bus, "p_min_mw": p_min_mw, "p_max_mw": p_max_mw, "energy_mwh": energy_mwh,
-           "per": per, "start": start, "end": end, "ramp_mw_per_h": ramp_mw_per_h, "cost": cost, "factor": factor}
+           "per": per, "start": start, "end": end, "ramp_mw_per_h": ramp_mw_per_h, "cost": cost, "factor": factor,
+           "max_calls": max_calls, "min_call_h": min_call_h, "max_call_h": max_call_h, "rest_h": rest_h, "levels": levels}
     row = {k: v for k, v in row.items() if v is not None}
     if _needs_confirm(cheap=True) and not confirm:
         return _preview("Add or replace this flexible demand resource.", {

@@ -88,6 +88,28 @@ describe('FlexDemand', () => {
     expect(save).toHaveBeenCalledWith({ name: 'hall', kind: 'site', load: 'training', bus: 'south', p_max_mw: 12, factor: 1.2 }, null, null);
   });
 
+  it('stores limits on the calls of a reduction, and drops them for another kind', async () => {
+    save.mockResolvedValue(stored());
+    const root = await show();
+    await click(button(root, 'Change'));
+    await setValue(field(root, 'Most calls'), '5');
+    await setValue(field(root, 'Longest call (h)'), '4');
+    await setValue(field(root, 'Rest between calls (h)'), '20');
+    await setValue(field(root, 'Levels'), '10%, 20%');
+    await click(button(root, 'Save resource'));
+    await settle();
+    expect(save).toHaveBeenCalledWith(
+      { name: 'lifts', kind: 'reduce', load: 'office', p_max_mw: 3, cost: 50, max_calls: 5, max_call_h: 4, rest_h: 20, levels: '10%, 20%' }, null, null);
+    await click(button(root, 'Change'));
+    await setValue(field(root, 'Most calls'), '5');
+    await setValue(root.querySelector('select[aria-label="Kind"]'), 'shift');
+    expect(field(root, 'Most calls')).toBeNull();
+    expect(field(root, 'Levels')).toBeNull();
+    await click(button(root, 'Save resource'));
+    await settle();
+    expect(save).toHaveBeenLastCalledWith({ name: 'lifts', kind: 'shift', load: 'office', p_max_mw: 3, cost: 50 }, null, null);
+  });
+
   it('shows why a run would stop and why the server refused, and keeps the form open', async () => {
     list.mockResolvedValue(stored({ problem: "the load 'gone' is not in the model." }));
     save.mockRejectedValue(new Error('cost is needed'));

@@ -38,6 +38,10 @@ The run builds the resources from these sheets. Nothing is written into the PyPS
 | `ramp_mw_per_h` | MW/h | largest change of power, up and down. Blank: no limit |
 | `cost` | currency/MWh | see below |
 | `factor` | MWh/MWh | only `site`: energy drawn there per energy served, for loss or overhead. Blank: 1 |
+| `max_calls` | - | only `reduce`: most calls in the run, or in each `per` |
+| `min_call_h`, `max_call_h` | h | only `reduce`: shortest and longest call |
+| `rest_h` | h | only `reduce`: least time from the end of a call to the start of the next |
+| `levels` | MW or % | only `reduce`: the only reductions it can make, `10, 20` in MW or `10%, 20%` of the load in that hour |
 
 What the power, the energy and the cost belong to:
 
@@ -62,6 +66,12 @@ charge and discharge. So the solve gets a variable for the size of the store's p
 `factor`. The sites replace the bus the demand had. A load at bus A with sites at B and C no longer draws at A; add a site at A if it may. The notes of the run say so. What moves in space
 can also move in time: a `shift` or `reduce` row on the load, or the `serve` row, stays as it is and its limits count for the cluster as a whole.
 
+**Calls.** A call is a stretch of hours with a reduction. Any of the last five columns makes a `reduce` resource come in calls: it reduces nothing, or at least `p_min_mw`, or one of its
+levels. So `p_min_mw` has another meaning here: not a reduction that always happens, but the least while a call lasts. It has to be above 0, or `levels` given; otherwise an hour with no
+reduction could count as a call. `ramp_mw_per_h` then holds inside a call; a call begins and ends at any power. A call lies wholly inside the run, its window, its investment period and its
+sampled block, and counts in the period in which it begins. Two calls with no hour between them are one call. A level above `p_max_mw`, below `p_min_mw` or above the load is not available in
+that hour. Levels suit slower inference: `20%, 40%` of the load.
+
 Several `reduce` rows may name the same load: that is a stepped curve. One load can have one `shift`.
 
 ## 3. What it becomes in PyPSA
@@ -84,12 +94,17 @@ A site link has efficiency 1 / `factor` and the cost of the site. The link only 
 `shift` that closes at the end of periods, and the condition below for rolling runs. A resource without `per`, without a window or cost on `shift`, in a run that is solved in
 one go, is made of components alone.
 
+`flex_calls.py` adds the on/off variables for calls, for the resources that state such a limit and no others. A run with them takes longer and has no shadow prices, like a run with unit
+commitment, and its notes say so. PyPSA's own unit commitment is not used, because it has no longest run, no number of starts and no levels.
+
 ### Runs that are cut into pieces
 
 | Run | What happens |
 |---|---|
 | Rolling windows, ST of a chain | Every limit holds over the whole run. Stores carry their level from window to window. A window may use only what earlier windows left of a `reduce` total, in proportion to its hours. And each window contains the resource alone for the time after it, without the grid and without a cost: it has to be able to finish. So a deadline three windows ahead is met, also with a rate of change |
 | MT of a chain | One solve, as before. It makes a level plan of `serve` work, which ST follows like any storage plan. That gives long work its best time. `reduce` totals and `shift` get no plan |
+| Calls in rolling windows and ST | Exact. A window reads the calls before it from the results: whether one lasts, since when, and when the last one ended. It begins a call only if the call can reach its shortest length, also after the window, and leaves the energy for that. Of `max_calls` and `energy_mwh` it may use a part in proportion to the hours so far, rounded up to whole calls |
+| Calls in LT and MT of a chain, and with Force LP | Relaxed, with a note and `callsRelaxed` in the result. These runs are linear on purpose: LT for its size, MT for the prices of its plan, and their long blocks could not show a call of an hour. Only the longest time that calls can last in all is kept, with the upper limit and the energy. The use is an upper estimate, so LT may count on more reduction than ST can deliver |
 | Rolling without a chain | A window does not see later prices. Work with a far deadline waits until it has to run, or runs where the window happens to be cheap. State `per`, or use a chain |
 | A run over a part of the snapshots | A total without `per` counts for the run, whatever its length. With `per` it is scaled. `start` or `end` outside the run stops the run if one energy amount belongs to the whole window |
 | Investment periods, sampled days | `per` is needed for `serve` and `reduce` with an energy. `shift` closes in every investment period |
@@ -105,6 +120,7 @@ A row is never skipped. The run stops before it solves, and names the resource a
 - the load or bus does not exist, or the load already moves by the old settings;
 - a lower limit is above the upper one, the window is empty or outside the run, or the energy cannot be reached or avoided with the limits;
 - the sites of a demand can serve less than it needs in an hour, or their lower limits more than it takes; `load` of a site is unknown, or is both a load and a `serve` resource;
+- a limit on calls is on another kind, has no least reduction, or leaves no possible call (the longest shorter than a snapshot or than the shortest, the smallest call above `energy_mwh`);
 - the run type cannot honour it: in a pathway and in sampled days one energy amount of `serve` or `reduce` would count again in every part, so `per` is needed; stochastic runs change the load after the limits are checked; power flow, contingency and
   the rule-based market simulation solve no optimisation.
 
@@ -134,7 +150,7 @@ model is still passed over, but the notes of the run now say so.
 |---|---|---|
 | F2 time shifting (done) | `shift` with `energy_mwh`, `start`, `end`, `ramp_mw_per_h`; `serve` with its deadline | `per`; window and cost for `shift`; rolling runs, chains and investment periods |
 | F3 spatial shifting (done) | every kind, with its limits for the cluster | kind `site` and `factor` |
-| F4 reduction limits | `reduce`, its limits, energy and cost; several rows on one load as levels | number and length of calls |
+| F4 reduction limits (done) | `reduce`, its limits, energy, cost and `per` | `max_calls`, `min_call_h`, `max_call_h`, `rest_h`, `levels` |
 | F5 reserves | the distance of the power from `p_min_mw` and `p_max_mw`, and `ramp_mw_per_h` | a column that lets a resource offer reserve |
 | F6 value and purchasing | `cost`, and the result block `flexDemand` | runs with and without the resources; no field |
 

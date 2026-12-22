@@ -80,6 +80,11 @@ def _flex_guard(ctx: mh.RunContext) -> None:
         "sampled": bool(getattr(ctx.sampling, "enabled", False)),
     }.items() if active]
     for r in resources:
+        if years and r.max_calls is not None and not r.per:
+            raise _bad(ValueError(
+                f"Flexible demand {r.name!r}: max_calls is one number for the whole run, which a {' and '.join(years)} run cannot keep. "
+                "State the period it belongs to in the column per (day, week, month, year)."
+            ))
         if years and r.kind != flex.SHIFT and r.energy_mwh is not None and not r.per:
             raise _bad(ValueError(
                 f"Flexible demand {r.name!r}: energy_mwh is one amount for the whole run, which a {' and '.join(years)} run cannot keep: "
@@ -92,7 +97,8 @@ def _in_windows(ctx: mh.RunContext) -> bool:
 
 
 def _flex_apply(ctx: mh.RunContext, network: Any, notes: list[str]) -> list[flex_windows.Move]:
-    return flex_network.apply(network, flex.read(ctx.model), notes, windows=_in_windows(ctx), coarse=bool((ctx.options or {}).get("chainStage")))
+    return flex_network.apply(network, flex.read(ctx.model), notes, windows=_in_windows(ctx), coarse=bool((ctx.options or {}).get("chainStage")),
+                              relaxed=any(ctx.options.get(k) for k in ("forceLp", "linearizedUnitCommitment")))
 
 
 def _flex_build(ctx: mh.RunContext) -> None:
