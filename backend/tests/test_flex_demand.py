@@ -176,8 +176,8 @@ def _series(sheet: str, name: str, values: list[Any]) -> dict[str, Any]:
     ([{**JOB, "end": "2030-01-02T00:00:00"}], {}, "outside the run"),
     ([{**JOB, "end": "tomorrow"}], {}, "not a date and time"),
     ([{**JOB, "ramp_mw_per_h": 0}], {}, "ramp_mw_per_h is 0"),
-    ([{**MOVE, "cost": 3}], {}, "a cost on a shift resource is not supported yet"),
-    ([{**MOVE, "end": SNAPS[1]}], {}, "a window .* on a shift resource is not supported yet"),
+    ([{**JOB, "per": "fortnight"}], {}, "per 'fortnight' is not day, week, month, year or a number of hours"),
+    ([{**CUT, "energy_mwh": None, "per": "day"}], {}, "per day needs energy_mwh"),
     ([MOVE, {**MOVE, "name": "again"}], {}, "already moves by 'move'"),
     ([{**MOVE, "p_max_mw": 95}], {}, "draw 380 MWh, but it needs 400 MWh"),
     ([{**MOVE, "p_min_mw": 110}], {}, "draw 440 MWh, but it uses only 400 MWh"),
@@ -200,9 +200,9 @@ def test_a_reduction_outside_the_run_is_noted() -> None:
 
 
 @pytest.mark.parametrize(("row", "active", "refused"), [
-    (CUT, {"rolling": SimpleNamespace(enabled=True)}, "rolling-horizon"),
-    ({**CUT, "energy_mwh": None}, {"rolling": SimpleNamespace(enabled=True)}, None),
-    (MOVE, {"options": {"chainRun": {}, "chainStage": {"kind": "invest"}}}, "chain"),
+    (CUT, {"rolling": SimpleNamespace(enabled=True)}, None),
+    (MOVE, {"options": {"chainRun": {}, "chainStage": {"kind": "invest"}}}, None),
+    ({**JOB, "per": "day"}, {"pathway": SimpleNamespace(enabled=True)}, None),
     (MOVE, {"pathway": SimpleNamespace(enabled=True)}, None),
     (JOB, {"pathway": SimpleNamespace(enabled=True)}, "multi-investment-period"),
     (JOB, {"sampling": SimpleNamespace(enabled=True)}, "sampled"),

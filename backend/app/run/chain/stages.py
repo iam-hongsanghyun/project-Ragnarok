@@ -344,6 +344,8 @@ def _short_storage(n: Any, name: str, min_hours: float) -> str | None:
     row = (n.storage_units if unit else n.stores).loc[name]
     if not bool(row.get("active", True)):
         return "not active"
+    if not unit and name.startswith("drstore_"):  # its level is counted another way in a rolling run (modules/demand_response/flex_windows.py)
+        return "moves a load in time and is not a storage. State a period (per) for how often it closes"
     if not unit and name not in _energy_stores(n).index:
         return "holds water, not energy, so a price per MWh does not fit. Its end volume is set on the hydro cascade"
     if unit:

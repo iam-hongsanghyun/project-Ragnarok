@@ -28,9 +28,12 @@ SHEET_MAX = "RAGNAROK_FlexDemandMax"
 SHIFT, REDUCE, SERVE = "shift", "reduce", "serve"
 KINDS = (SHIFT, REDUCE, SERVE)
 
-TEXT_COLUMNS = ("name", "kind", "load", "bus", "start", "end")
+TEXT_COLUMNS = ("name", "kind", "load", "bus", "per", "start", "end")
 NUMBER_COLUMNS = ("p_min_mw", "p_max_mw", "energy_mwh", "ramp_mw_per_h", "cost")
-COLUMNS = ("name", "kind", "load", "bus", "p_min_mw", "p_max_mw", "energy_mwh", "start", "end", "ramp_mw_per_h", "cost")
+COLUMNS = ("name", "kind", "load", "bus", "p_min_mw", "p_max_mw", "energy_mwh", "per", "start", "end", "ramp_mw_per_h", "cost")
+
+#: Periods of the calendar that ``per`` can name; any other length is given in hours, as ``36h``.
+CALENDAR = ("day", "week", "month", "year")
 
 #: (investment period or None, snapshot) -> MW
 HourValues = dict[tuple[int | None, Any], float]
@@ -50,6 +53,7 @@ class FlexResource:
     p_min_mw: float | None = None
     p_max_mw: float | None = None
     energy_mwh: float | None = None
+    per: str = ""
     start: str = ""
     end: str = ""
     ramp_mw_per_h: float | None = None
@@ -91,6 +95,12 @@ def instant(label: Any) -> Any:
         return parse_snapshot_labels([str(label).strip()])[0]
     except (ValueError, TypeError):
         return str(label).strip()
+
+
+def per_hours(per: str) -> float | None:
+    """Length in hours of a ``per`` that is not a calendar period (``36h``). ``None`` when it cannot be read."""
+    hours = _number(per[:-1]) if per.endswith("h") else None
+    return hours if hours and hours > 0 else None
 
 
 def _by_hour(model: Model | None, sheet: str) -> dict[str, HourValues]:
@@ -147,9 +157,10 @@ def check(r: FlexResource) -> None:
         raise ValueError(f"{who}: energy_mwh above 0 is needed ({meaning}).")
     if r.kind == REDUCE and r.cost is None:
         raise ValueError(f"{who}: cost is needed, per MWh reduced (0 is allowed).")
-    if r.kind == SHIFT and (r.cost is not None or r.start or r.end):
-        stated = "a cost" if r.cost is not None else "a window (start, end)"
-        raise ValueError(f"{who}: {stated} on a shift resource is not supported yet (step F2). Clear it.")
+    if r.per and r.per not in CALENDAR and per_hours(r.per) is None:
+        raise ValueError(f"{who}: per {r.per!r} is not {', '.join(CALENDAR)} or a number of hours such as 36h.")
+    if r.per and r.energy_mwh is None:
+        raise ValueError(f"{who}: per {r.per} needs energy_mwh, the energy of each period.")
     if r.ramp_mw_per_h == 0:
         raise ValueError(f"{who}: ramp_mw_per_h is 0, so the power could never change. Leave it blank for no limit.")
     if r.start and r.end:
@@ -174,7 +185,7 @@ def parse_row(row: dict[str, Any], where: str, by_hour: tuple[dict[str, HourValu
         if numbers[c] is None and not blank(row.get(c)):
             raise ValueError(f"Flexible demand {text['name']!r}: {c} is not a number ({row[c]!r}).")
     lows, highs = by_hour
-    out = FlexResource(**{**text, "kind": text["kind"].lower()}, **numbers,
+    out = FlexResource(**{**text, "kind": text["kind"].lower(), "per": text["per"].lower()}, **numbers,
                        p_min_by_hour=lows.get(text["name"], {}), p_max_by_hour=highs.get(text["name"], {}))
     check(out)
     return out

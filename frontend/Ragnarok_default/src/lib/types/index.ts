@@ -809,6 +809,9 @@ export interface FlexDemandResult {
     /** Only for `serve`. */
     unservedMWh: number | null;
     cost: number | null;
+    /** Period of the energy, and what was done in each one, by its first snapshot. Only when the resource states one. */
+    per?: string;
+    periods?: { from: string; energyMWh: number }[];
   }[];
 }
 

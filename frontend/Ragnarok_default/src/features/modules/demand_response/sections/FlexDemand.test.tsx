@@ -47,7 +47,7 @@ describe('FlexDemand', () => {
     expect(order).toEqual(['sync', 'set', 'reload']);
   });
 
-  it('changes a resource and keeps its hourly values, and offers no cost or window for a shift', async () => {
+  it('changes a resource and keeps its hourly values, and a shift takes a period, a window and a cost', async () => {
     save.mockResolvedValue(stored());
     const root = await show();
     expect(root.textContent).toContain('0 to hourly');
@@ -59,8 +59,13 @@ describe('FlexDemand', () => {
     expect(save).toHaveBeenCalledWith({ name: 'lifts', kind: 'reduce', load: 'office', p_max_mw: 3, cost: 60 }, null, null);
     await click(button(root, 'Change'));
     await setValue(root.querySelector('select[aria-label="Kind"]'), 'shift');
-    expect(field(root, 'Cost (per MWh)')).toBeNull();
-    expect(field(root, 'Last snapshot')).toBeNull();
+    await setValue(field(root, 'Energy (MWh)'), '4');
+    await setValue(field(root, 'Energy counts per'), 'day');
+    await setValue(field(root, 'First snapshot'), '2030-01-01 06:00');
+    await click(button(root, 'Save resource'));
+    await settle();
+    expect(save).toHaveBeenLastCalledWith(
+      { name: 'lifts', kind: 'shift', load: 'office', p_max_mw: 3, cost: 50, energy_mwh: 4, per: 'day', start: '2030-01-01 06:00' }, null, null);
   });
 
   it('shows why a run would stop and why the server refused, and keeps the form open', async () => {

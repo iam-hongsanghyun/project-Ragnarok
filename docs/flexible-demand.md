@@ -33,6 +33,7 @@ The run builds the resources from these sheets. Nothing is written into the PyPS
 | `p_min_mw` | MW | lower power limit, 0 when blank |
 | `p_max_mw` | MW | upper power limit, needed (fixed or as a series) |
 | `energy_mwh` | MWh | the energy, see below |
+| `per` | - | period of the energy: `day`, `week` (from Monday), `month`, `year`, or hours such as `36h`, counted from `start` or the start of the run. Blank: the whole run |
 | `start`, `end` | snapshot | first and last snapshot in which it may act. `end` is the deadline: the work is done when that snapshot ends. Blank: the ends of the run |
 | `ramp_mw_per_h` | MW/h | largest change of power, up and down. Blank: no limit |
 | `cost` | currency/MWh | see below |
@@ -41,13 +42,19 @@ What the power, the energy and the cost belong to:
 
 | `kind` | Power limits | `energy_mwh` | `cost` |
 |---|---|---|---|
-| `shift`: the load is served in full, its draw moves in time | the draw from the grid | the most energy that can be ahead or behind, needed | must be blank |
-| `reduce`: a part of the load is not served | the reduction | the most that is reduced in the run, blank for no limit | per MWh reduced, needed (0 is allowed) |
-| `serve`: work that needs an amount of energy | the draw from the grid | the energy the work needs, needed | per MWh not served by the deadline; blank: all of it must be served |
+| `shift`: the load is served in full, its draw moves in time | the draw from the grid | the most energy that can be ahead or behind, needed | per MWh moved, blank for free |
+| `reduce`: a part of the load is not served | the reduction | the most that is reduced in the run or in each period, blank for no limit | per MWh reduced, needed (0 is allowed) |
+| `serve`: work that needs an amount of energy | the draw from the grid | the energy the work needs, once or in each period, needed | per MWh not served by the deadline; blank: all of it must be served |
 
-`shift` takes no cost and no window yet. A cost on the link would be the same in every solution, because the total draw is fixed; a cost on the store
-cancels between charge and discharge. A real cost per MWh moved needs separate variables for both directions, which F2 decides together with the
-deadline of moved energy. A row that states one stops the run and says so.
+**`per`.** For `serve` the energy is needed in every period, no more and no less: the pace of a factory. For `reduce` it is the most of every period.
+For `shift` it says how often what moved is settled: at the end of each period the load has drawn what it used in it. `energy_mwh` of `shift` stays the
+size of the buffer. A period that the run or the window covers in part counts with that part of its hours: half a day needs half of a daily total. In a run with
+sampled days the hours each snapshot stands for count, except for `serve`, which works through the hours that are modelled.
+
+**A window on `shift`.** Outside `start` to `end` the load draws what it uses. At `end` everything that moved is settled.
+
+**The cost of `shift`.** A cost on the link would be the same in every solution, because the total draw is fixed, and a cost on the store cancels between
+charge and discharge. So the solve gets a variable for the size of the store's power. Half of it is the energy moved: what goes in comes out.
 
 Several `reduce` rows may name the same load: that is a stepped curve. One load can have one `shift`.
 
@@ -62,8 +69,23 @@ serve:           bus --link flexlink_<name>--> bus flex_<name> --> store flexsto
                                                           |-- generator load_shedding_elastic_<name>  (when cost is given)
 ```
 
-The link only runs towards the load, so a reduction can never be larger than the load and never sells energy to the grid. Everything is an ordinary
-PyPSA component; no linopy constraint is added.
+The link only runs towards the load, so a reduction can never be larger than the load and never sells energy to the grid.
+
+`flex_windows.py` adds what no component can state, and only where it is needed: totals per period of `reduce`, the cost of moving, the free start level of a
+`shift` that closes at the end of periods, and the condition below for rolling runs. A resource without `per`, without a window or cost on `shift`, in a run that is solved in
+one go, is made of components alone.
+
+### Runs that are cut into pieces
+
+| Run | What happens |
+|---|---|
+| Rolling windows, ST of a chain | Every limit holds over the whole run. Stores carry their level from window to window. A window may use only what earlier windows left of a `reduce` total, in proportion to its hours. And each window contains the resource alone for the time after it, without the grid and without a cost: it has to be able to finish. So a deadline three windows ahead is met, also with a rate of change |
+| MT of a chain | One solve, as before. It makes a level plan of `serve` work, which ST follows like any storage plan. That gives long work its best time. `reduce` totals and `shift` get no plan |
+| Rolling without a chain | A window does not see later prices. Work with a far deadline waits until it has to run, or runs where the window happens to be cheap. State `per`, or use a chain |
+| A run over a part of the snapshots | A total without `per` counts for the run, whatever its length. With `per` it is scaled. `start` or `end` outside the run stops the run if one energy amount belongs to the whole window |
+| Investment periods, sampled days | `per` is needed for `serve` and `reduce` with an energy. `shift` closes in every investment period |
+
+In a rolling run, and where a `shift` has a period or a window, the level of `drstore_<load>` counts from the demand: above 0 the load has drawn ahead, below 0 it is behind.
 
 ## 4. When a run stops
 
@@ -73,11 +95,11 @@ A row is never skipped. The run stops before it solves, and names the resource a
 - a name is used twice, or a series column names no resource;
 - the load or bus does not exist, or the load already moves by the old settings;
 - a lower limit is above the upper one, the window is empty or outside the run, or the energy cannot be reached or avoided with the limits;
-- the run type cannot honour it: rolling horizon and chains solve windows, and an energy amount would count again in each one; a pathway and sampled
-  days do the same to the energy of `serve` and `reduce`; stochastic runs change the load after the limits are checked; power flow, contingency and
+- the run type cannot honour it: in a pathway and in sampled days one energy amount of `serve` or `reduce` would count again in every part, so `per` is needed; stochastic runs change the load after the limits are checked; power flow, contingency and
   the rule-based market simulation solve no optimisation.
 
-One case is a note and not a stop: a `reduce` row whose window lies outside the run, or whose limit is 0 there, has nothing to do.
+One case is a note and not a stop: a resource whose window lies outside the run, or a `reduce` whose limit is 0 there, has nothing to do. (`serve` and `reduce` with one energy amount for
+the whole window stop, see above.) A rolling run that fails in a window names flexible demand as a possible cause.
 
 ## 5. The old settings
 
@@ -100,7 +122,7 @@ model is still passed over, but the notes of the run now say so.
 
 | Step | Uses | Adds |
 |---|---|---|
-| F2 time shifting | `shift` with `energy_mwh`, `start`, `end`, `ramp_mw_per_h`; `serve` with its deadline | window and cost for `shift`; totals per day, month or investment period, which also opens rolling runs and chains; pace levels |
+| F2 time shifting (done) | `shift` with `energy_mwh`, `start`, `end`, `ramp_mw_per_h`; `serve` with its deadline | `per`; window and cost for `shift`; rolling runs, chains and investment periods |
 | F3 spatial shifting | `serve` and `shift` with their limits per site | a `group` column: rows with one group share the virtual node, each keeps its own link, limits and bus |
 | F4 reduction limits | `reduce`, its limits, energy and cost; several rows on one load as levels | number and length of calls |
 | F5 reserves | the distance of the power from `p_min_mw` and `p_max_mw`, and `ramp_mw_per_h` | a column that lets a resource offer reserve |
