@@ -1077,7 +1077,7 @@ app.include_router(_pypsa_earth_router.router)
 
 # Power procurement portfolio optimizer (PP2) — CVaR-constrained instrument mix
 # over a price series. A decision surface on top of prices, not a solve option.
-from .routers import procurement as _procurement_router  # noqa: E402
+from .studies.procurement import routes as _procurement_router  # noqa: E402
 app.include_router(_procurement_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)

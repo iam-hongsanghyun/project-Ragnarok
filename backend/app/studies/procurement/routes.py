@@ -18,7 +18,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ..studies.procurement import generate_scenarios, optimize_portfolio
+from . import generate_scenarios, optimize_portfolio
 
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 
