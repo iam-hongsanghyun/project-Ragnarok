@@ -1,13 +1,15 @@
 """Demand-response module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 
-from . import flex, flex_network
+from . import flex, flex_network, flex_windows
 from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
 from .shift import (
     apply_demand_response,
@@ -17,6 +19,7 @@ from .shift import (
 )
 
 MODULE = "demand-response"
+STATE_MOVES = "flexDemandMoves"
 
 _APPLY_HINT = "Write them into the workbook with the demand-response apply step (POST /api/demand-response/apply)."
 
@@ -72,30 +75,66 @@ def _flex_guard(ctx: mh.RunContext) -> None:
             f"{flex.SHEET} holds flexible demand, which a {' and '.join(modes)} run cannot honour "
             "(a scenario changes the load the limits belong to; the others solve no optimisation). Remove the resources or change the run type."
         ))
-    windows = [m for m, active in {
-        "rolling-horizon": bool(getattr(ctx.rolling, "enabled", False)),
-        "chain": bool(ctx.options.get("chainRun") or ctx.options.get("chainStage")),
-    }.items() if active]
-    totals = windows + [m for m, active in {
+    years = [m for m, active in {
         "multi-investment-period": bool(getattr(ctx.pathway, "enabled", False)),
         "sampled": bool(getattr(ctx.sampling, "enabled", False)),
     }.items() if active]
     for r in resources:
-        refused = windows if r.kind == flex.SHIFT else totals
-        if r.energy_mwh is not None and refused:
+        if years and r.kind != flex.SHIFT and r.energy_mwh is not None and not r.per:
             raise _bad(ValueError(
-                f"Flexible demand {r.name!r}: energy_mwh is one amount for the whole run, which a {' and '.join(refused)} run cannot keep: "
-                "it would count again in every part. Solve one period in one go, or remove the resource."
+                f"Flexible demand {r.name!r}: energy_mwh is one amount for the whole run, which a {' and '.join(years)} run cannot keep: "
+                "it would count again in every part. State the period it belongs to in the column per (day, week, month, year)."
             ))
+
+
+def _in_windows(ctx: mh.RunContext) -> bool:
+    return bool(getattr(ctx.rolling, "enabled", False))
+
+
+def _flex_apply(ctx: mh.RunContext, network: Any, notes: list[str]) -> list[flex_windows.Move]:
+    return flex_network.apply(network, flex.read(ctx.model), notes, windows=_in_windows(ctx), coarse=bool((ctx.options or {}).get("chainStage")))
 
 
 def _flex_build(ctx: mh.RunContext) -> None:
     if not flex.has_resources(ctx.model):
         return
     try:
-        flex_network.apply(ctx.network, flex.read(ctx.model), ctx.notes)
+        moves = _flex_apply(ctx, ctx.network, ctx.notes)
     except ValueError as exc:
         raise _bad(exc) from exc
+    setattr(ctx.network, _MOVES, moves)
+    if _in_windows(ctx) and moves:
+        ctx.notes.append(
+            "Flexible demand: energy, deadlines and limits hold over the whole run. Each window keeps what the windows before it did, and leaves "
+            "enough room to finish later. It does not see later prices, so work without a period (per) or a plan of a chain may wait until it has to run."
+        )
+
+
+#: Attribute of the built network: what the build step worked out for its solve. The two phases do not share a ``RunContext``.
+_MOVES = "_ragnarok_flex_moves"
+
+
+def _flex_constraints(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
+    moves = getattr(ctx.network, _MOVES, None)
+    if not moves:
+        return None
+    ctx.state[STATE_MOVES] = moves
+    return functools.partial(flex_windows.contribute, moves=moves)
+
+
+def _flex_cost(ctx: mh.RunContext) -> dict[str, Any]:
+    """The cost of moving demand for the cost breakdown: n.statistics does not see it."""
+    moves = ctx.state.get(STATE_MOVES) or []
+    if any(m.move_cost > 0 for m in moves):
+        ctx.objective_terms.append({"label": "Moving demand in time", "value": flex_windows.cost_of_moving(ctx.network, moves)})
+    return {}
+
+
+def _flex_hint(ctx: mh.RunContext) -> str | None:
+    if not ctx.state.get(STATE_MOVES):
+        return None
+    return ("The flexible demand resources may be the cause: work that has to be done by a deadline, a lower limit or a rate of change can ask for more "
+            "than the system can supply. Preview them, or give the work a cost for energy that is not served.")
 
 
 def _outcome(ctx: mh.RunContext) -> dict[str, Any]:
@@ -108,6 +147,9 @@ def _outcome(ctx: mh.RunContext) -> dict[str, Any]:
 mh.register("build_step", "demand-response", _rewire, module=MODULE, order=10)
 mh.register("guard", "flex-demand-guard", _flex_guard, module=MODULE, order=32)
 mh.register("build_step", "flex-demand", _flex_build, module=MODULE, order=11)  # after the old settings: it sees which loads they moved
+mh.register("constraints", "flex-demand", _flex_constraints, module=MODULE, order=38)
+mh.register("post_solve", "flex-demand", _flex_cost, module=MODULE, order=38)
+mh.register("hint", "flex-demand", _flex_hint, module=MODULE, order=38)
 mh.register("study", "demand-response", _outcome, module=MODULE, order=10,
             payload_keys=("demandResponse", "priceElastic"))
 mh.register("study", "flex-demand", lambda ctx: {"flexDemand": flex_network.outcome(ctx.network)}, module=MODULE, order=11,

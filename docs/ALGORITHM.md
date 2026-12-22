@@ -226,9 +226,9 @@ year. With `largestUnit` (80 MW) every outage is short: $P = 0.28$, LOLE 2,452.8
 
 ## Flexible demand
 
-Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,
-`backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
-Every row below is made by an ordinary PyPSA component.
+Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`, `flex_windows.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,
+`backend/tests/test_flex_demand_time.py`, `backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
+The rows up to *Rate of change* are made by ordinary PyPSA components, the ones after it are added to the model.
 
 Sets: snapshots $t$; loads $l$; resources $k$ of kind `reduce`, $K_l$ those on load $l$; $T_0$ and $T$ the first and last snapshot of a window.
 
@@ -282,6 +282,46 @@ ASCII: `|g[t] - g[t-1]| <= rho*Delta`
 
 The power is 0 outside the window, so it also rises and falls at this rate at the edges of the window that lie inside the run.
 
+**Totals per period** (`per`). $k$ is a period, $H_k$ its length (h) and $E_k$ its energy; $\overline\tau_k$ is its last snapshot in the window:
+
+$$ E_k = E\,\frac{\sum_{t \in k} w_t}{H_k}, \qquad \text{serve: } \sum_{j<k} E_j \le s_t \le \sum_{j \le k} E_j \;\; \forall t \in k, \quad s_{\overline\tau_k} = \sum_{j \le k} E_j,
+   \qquad \text{reduce: } \sum_{t \in k} w_t r_t \le E_k $$
+
+ASCII: `E[k] = E * sum_{t in k} w[t] / H[k];  serve: S[k-1] <= s[t] <= S[k], s[last of k] = S[k] = E[1]+...+E[k];  reduce: sum_{t in k} w[t]*r[t] <= E[k]`
+
+**`shift` with a period or a window.** The level counts from the demand, and a base $b_k$ (MWh) per period is free:
+
+$$ \tilde e_t = \tilde e_{t-1} + w_t (g_t + \textstyle\sum r_{t} - d_t), \qquad 0 \le b_k + \tilde e_t \le E \;\; \forall t \in k, \qquad \tilde e_{\overline\tau_k} = 0 $$
+
+ASCII: `e~[t] = e~[t-1] + w[t]*(g[t] + sum r[t] - d[t]);  0 <= b[k] + e~[t] <= E;  e~[last of k] = 0`
+
+With one period this is the cyclic store above. Outside the window $\tilde e_t = 0$, so $g_t = d_t - \sum r_t$.
+
+**Cost of moving**, $p_t$ the power of the store (MW):
+
+$$ C = \frac{c}{2} \sum_t w^o_t\, q_t, \qquad q_t \ge p_t, \quad q_t \ge -p_t $$
+
+ASCII: `C = c/2 * sum_t wo[t]*q[t];  q[t] >= p[t];  q[t] >= -p[t]`
+
+**Rolling windows.** Window $W$ ends at $L$. $U_k$ is what earlier windows committed of period $k$, $F$ the energy of the lower limit and $H$ the hours in which the resource can act, in the
+window ($W$) and in the rest of the period ($>$):
+
+$$ \sum_{t \in k \cap W} w_t r_t \le F_W + (E_k - U_k - F_W - F_{>})\,\frac{H_W}{H_W + H_{>}} $$
+
+ASCII: `sum_{t in k and W} w[t]*r[t] <= F_W + (E[k] - U[k] - F_W - F_later) * H_W/(H_W + H_later)`
+
+The limits of one hour say nothing about time after $L$. So the window also holds a draw $g'_t$ and a level $e'_t$ for $t > L$, for the resource alone:
+
+$$ e'_L = e_L, \quad g'_L = g_L, \quad e'_t = e'_{t-1} + w_t (g'_t + u'_t - d'_t), \quad \underline e_t \le e'_t \le \overline e_t, \quad \underline p_t \le g'_t \le \overline p_t,
+   \quad |g'_t - g'_{t-1}| \le \rho\Delta $$
+
+ASCII: `e'[L] = e[L]; g'[L] = g[L]; e'[t] = e'[t-1] + w[t]*(g'[t] + u'[t] - d'[t]); elo[t] <= e'[t] <= ehi[t]; pmin[t] <= g'[t] <= pmax[t]; |g'[t] - g'[t-1]| <= rho*Delta`
+
+$\underline e, \overline e$ are the bounds of the level stated above, $d'$ the demand less the lower limits of its reductions (0 for `serve`), and $u'$ (MW) what may stay unserved:
+the optional reductions of the same load for `shift`, any amount for `serve` with a cost, else 0. The copy does not count $u'$ against the total $E_k$ of a reduction. These rows have no cost. A window that meets
+them can be continued by the next one, which has the same rows from its own start, so the deadline and every total hold over the run. What the rows cannot promise is that the grid
+has the power: the run then stops at that window. They reach to the end of the period, or with a rate of change to the end of the run.
+
 **Checked by hand.** Four hours, a load of 100 MW, energy at 10, 60, 90 and 40 per MWh: 20,000 without flexible demand.
 
 | Resource | Solution by hour (MW) | Objective |
@@ -290,3 +330,7 @@ The power is 0 outside the window, so it also rises and falls at this rate at th
 | `shift` 15 MWh, draw 90 to 120 MW | drawn 115, 95, 90, 100: 10 MWh leave the third hour, down to the lower limit, and 5 the second | 20,000 + 150 - 900 - 300 = 18,950 |
 | `serve` 50 MWh from the second hour on, 5 to 20 MW | drawn 0, 20, 10, 20 | 20,000 + 1,200 + 900 + 800 = 22,900 |
 | the same work, 70 per MWh not served | drawn 0, 20, 5, 20: in the third hour only the lower limit, 5 MWh given up | 22,900 - 450 + 350 = 22,800 |
+| `shift` as above, cost 60 per MWh moved | drawn 110, 100, 90, 100: moving to hour 1 saves 80 from the third hour, but only 50 from the second | 20,000 + 100 - 900 + 600 = 19,800 |
+
+Rolling, prices 90, 60, 40, 10, `serve` 70 MWh at 20 MW at most: drawn 10, 20, 20, 20 with windows of 1, 2 or 3 hours, as in one solve. The first window sees no reason to start; the 10 MWh are
+what the later hours cannot do. A chain test (200 hours, `serve` 2,000 MWh, a `shift`, a `reduce` and an energy limit on the cheap unit) costs 1,040,000 in one solve and in MT and ST, 2,003,900 in windows alone.

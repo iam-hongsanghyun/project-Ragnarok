@@ -68,6 +68,8 @@ export interface FlexResourceRow {
   p_min_mw?: number | null;
   p_max_mw?: number | null;
   energy_mwh?: number | null;
+  /** Period of `energy_mwh`: day, week, month, year or hours such as 36h. Blank = the whole run. */
+  per?: string | null;
   start?: string | null;
   end?: string | null;
   ramp_mw_per_h?: number | null;
