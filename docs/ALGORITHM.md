@@ -174,6 +174,70 @@ result states the missing reserve by snapshot (MW), and its energy (MWh), hours 
 Checked by hand: 200 MW of units, load 90 MW, 130 MW asked: 20 MW are missing and the price is $\pi^{z}$. In a chain, a MW of peak plant for the reserve costs 500
 and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missing in LT, MT and ST; above it LT builds, and none is missing.
 
+### Several reserve products
+
+Code: `backend/app/modules/reserves/products.py`. Settings: the fields of `reserveConfig` are product 1, upward; `reserveConfig.products` lists the others. Tests:
+`backend/tests/test_reserve_products.py`. Without a list and without `responseMinutes`, no variable and no row is added: the problem is the one above.
+
+Each product $k$ has its own reserve $r_k$, requirement $R_k$, missing reserve $z_k$, penalty and price, with the equations above. Only what a unit can give is shared.
+
+| symbol | meaning | unit |
+|---|---|---|
+| $U$, $D$ | upward and downward products; the index *spin*: those with the spinning rule | |
+| $T_k$, $h_k$ | `responseMinutes`, `reserveDurationHours` of product $k$ | min, h |
+| $\rho^{up}_g$, $\rho^{down}_g$ | ramp rate, share of $P_g$: `RAGNAROK_TimeUnits`, else `ramp_limit_up` / `ramp_limit_down` divided by the length of a snapshot | 1/h |
+| $\underline p_{g,t}$ | `p_min_pu`: lowest output while on; for storage 0 or below, the charging power | per unit |
+| $m_g$ | minimum stable load | per unit |
+| $\varepsilon^{w}_k$, $\varepsilon^{s}_k$ | `windError`, `solarError` | per unit |
+| $W_t$, $S_t$ | available output of wind and of solar (capacity times `p_max_pu`, not what is dispatched) | MW |
+| $E_s$, $e_{s,t}$ | energy capacity and stored energy | MWh |
+| $\eta^{dis}_s$, $\eta^{sto}_s$ | efficiency of discharge and of charging | per unit |
+
+**Requirement.** The forecast error is added to the terms of the requirement type. The size of a wind or solar unit that the run chooses is a variable there:
+
+$$ R_{k,t} = \text{(fraction, largest unit, fixed MW)} + \varepsilon^{w}_k W_t + \varepsilon^{s}_k S_t $$
+
+ASCII: `R[k,t] = (fraction, largest unit, fixed MW) + e_wind[k]*W[t] + e_solar[k]*S[t]`
+
+**One headroom, one room down.** The same MW cannot serve two products of a direction:
+
+$$ p_{g,t} + \sum_{k \in U} r_{k,g,t} \le P_g\,\overline p_{g,t}, \qquad p_{g,t} - \sum_{k \in D} r_{k,g,t} \ge P_g\,\underline p_{g,t} $$
+
+ASCII: `p + sum_up r[k] <= P*pmax;  p - sum_down r[k] >= P*pmin`
+
+A committable unit has its status $u_{g,t}$ on the right: $P\,\underline p\,u$ (for a size that the run chooses $P\,\underline p - M(1-u)$, and at least 0), and
+$p + \sum_{U,spin} r \le P\,\overline p\,u$. A unit that is off may hold an upward product without the spinning rule, never a downward one. Capacity that PyPSA's own
+maintenance takes out is deducted on both sides.
+
+**Response time.** What is called within $T$ minutes comes out of one ramp, so for every stated time $T$
+
+$$ \sum_{k \in U,\,T_k \le T} r_{k,g,t} \le \rho^{up}_g \frac{T}{60} P_g, \qquad \sum_{k \in D,\,T_k \le T} r_{k,g,t} \le \rho^{down}_g \frac{T}{60} P_g $$
+
+ASCII: `sum over products with T[k] <= T of r[k,g,t] <= ramp[g]*T/60*P[g]`
+
+A `ramp_limit` of 1 or more per snapshot says only that the unit crosses its range within a snapshot: no rate is known, and there is no ramp row. `reserve_max_pu`
+then bounds the sum of all products of a direction; for a unit with a rate it bounds the products without a response time. Storage units have no ramp limit.
+
+**Spinning rule** for a unit without a status. There must be an on-share $u$ with $m P u \le p - \sum_D r$ and $p + \sum_U r \le P u$:
+
+$$ m_g \sum_{k \in U,\,spin} r_{k,g,t} + \sum_{k \in D,\,spin} r_{k,g,t} \le (1 - m_g)\,p_{g,t} $$
+
+ASCII: `m*sum_up r + sum_down r <= (1 - m)*p`
+
+**Storage units.** Down is less discharge and more charging. Only the charging needs room in the store:
+
+$$ p^{dis}_{s,t} + \sum_U r_{k,s,t} \le P_s \overline p_{s,t}, \qquad \sum_U h_k r_{k,s,t} / \eta^{dis}_s \le e_{s,t} $$
+$$ \sum_D r_{k,s,t} \le p^{dis}_{s,t} + P_s |\underline p_{s,t}| - p^{sto}_{s,t}, \qquad \sum_D h_k r_{k,s,t} \le (E_s - e_{s,t}) / \eta^{sto}_s + \min_{k \in D}(h_k)\, p^{dis}_{s,t} $$
+
+ASCII: `pdis + sum_up r <= P*pmax;  sum_up h*r/eta_dis <= e;  sum_down r <= pdis + P*|pmin| - psto;  sum_down h*r <= (E - e)/eta_sto + min(h)*pdis`
+
+**In PASA** (`pasaReserve`), $R_t$ below is the sum over the upward products. Storage holds the part of the products that allow it, for the longest of their durations.
+Downward products leave capacity free for load and count nothing.
+
+Checked by hand with three units of 100 MW at 10, 30 (minimum 50 MW) and 50 per MWh. Load 150 MW, 20 MW down from the second and third: the second unit goes from 50 to
+70 MW, and the price is $30 - 10 = 20$. Load 270 MW, 30 and 20 MW up: 30 MW are free, so 20 MW of the product with the lower penalty (200) are missing, and 200 is the price
+of both. A unit with 0.6 per hour holds 8 MW within 10 min and 22 of 25 MW within 30 min. MT and ST of one chain give the same two prices (170).
+
 ### Operating reserve in PASA
 
 Code: `backend/app/run/chain/reserve_share.py`, `storage_dispatch` in `backend/app/studies/adequacy/adequacy.py`. Setting: `pasaReserve` (`off` to start, `on`).

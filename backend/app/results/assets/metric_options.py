@@ -1,6 +1,7 @@
 """Chart metrics of a per-asset focus: rows, series and colours (the server twin of ``useMetricOptions``)."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .details import carrier_color, hash_color, Model, number_value, Row, string_value
@@ -21,6 +22,13 @@ FOCUS_SHEETS: dict[str, list[str]] = {
     "process": ["processes-p0", "processes-p1"],
     "shuntImpedance": ["shunt_impedances-p", "shunt_impedances-q"],
 }
+
+
+def reads(focus: str, sheet: str) -> bool:
+    """Whether the charts of ``focus`` use the output series ``sheet``; ``-r2``, ``-r3``, ... are further reserve products."""
+    return sheet in FOCUS_SHEETS[focus] or re.sub(r"-r\d+$", "-r", sheet) in FOCUS_SHEETS[focus]
+
+
 _GEN_FIELDS = [
     ("output", "Output", "MW", "mean", "outputSeries"),
     ("available", "Available output", "MW", "mean", "availableSeries"),
@@ -44,10 +52,11 @@ def _col_rows(points: list[Row], *fields: str) -> list[Row]:
 
 
 def _reserve_option(detail: Row) -> list[Row]:
-    """Operating reserve held; no metric for an asset that held none."""
-    points = detail.get("reserveSeries")
-    return [_opt("reserve", "Reserve held", "MW", _col_rows(points, "reserve"),
-                 [{"key": "reserve", "label": "Reserve MW", "color": "#7c3aed"}], "mean")] if points else []
+    """Operating reserve held, one metric per product; none for a product that the asset held nothing of."""
+    held = [("reserve", "Reserve held", detail.get("reserveSeries"))]
+    held += [(f"reserve_{attr}", f"Reserve held, {p['name']}", p["points"]) for attr, p in (detail.get("moreReserve") or {}).items()]
+    return [_opt(key, label, "MW", _col_rows(points, "reserve"), [{"key": "reserve", "label": "Reserve MW", "color": "#7c3aed"}], "mean")
+            for key, label, points in held if points]
 
 
 def _single_asset_options(details: dict[str, dict[str, Any]], focus: str, key: str, currency: str, carriers: list[Row]) -> list[Row]:
@@ -217,6 +226,11 @@ def build_metric_options(
         if holders := [n for n in names if gens[n].get("reserveSeries")]:
             rows, series = _generator_group_rows(gens, holders, "reserve", "reserveSeries", group_by, carriers)
             out.append(_opt("reserve", "Reserve held", "MW", rows, series, "mean", group_by == "carrier"))
+        more = {attr: p["name"] for n in names for attr, p in (gens[n].get("moreReserve") or {}).items()}
+        for attr, title in sorted(more.items(), key=lambda kv: int(kv[0][1:])):
+            held = {n: {**gens[n], "held": gens[n]["moreReserve"][attr]["points"]} for n in names if attr in (gens[n].get("moreReserve") or {})}
+            rows, series = _generator_group_rows(held, list(held), "reserve", "held", group_by, carriers)
+            out.append(_opt(f"reserve_{attr}", f"Reserve held, {title}", "MW", rows, series, "mean", group_by == "carrier"))
         return out
     if focus in ("storageUnit", "store"):
         group = details.get(kind, {})

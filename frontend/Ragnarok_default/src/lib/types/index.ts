@@ -215,6 +215,35 @@ export interface ReserveConfig {
   reserveCost: number;
   /** Penalty for missing reserve, currency per MW and hour. Absent or null: the requirement must hold. */
   shortfallPrice?: number | null;
+  /** Name of this product in the results (default Reserve). */
+  name?: string;
+  /** Shares of the available wind and solar output added to the requirement, for their forecast error. */
+  windError?: number | null;
+  solarError?: number | null;
+  /** Minutes: a generator holds at most what it ramps in this time. Absent or null: no such limit. */
+  responseMinutes?: number | null;
+  /** Further products, up or down, held at the same time. */
+  products?: ReserveProduct[];
+}
+
+/** One more reserve product; its fields mean what they mean in ReserveConfig. */
+export interface ReserveProduct {
+  name: string;
+  direction: 'up' | 'down';
+  /** fixed when absent; a downward product takes fraction or fixed. */
+  requirementType?: ReserveConfig['requirementType'];
+  fraction?: number | null;
+  requirementMw?: number | null;
+  windError?: number | null;
+  solarError?: number | null;
+  responseMinutes?: number | null;
+  reserveDurationHours?: number | null;
+  providers?: ReserveConfig['providers'];
+  providerSelector?: string;
+  spinning?: boolean;
+  includeStorageUnits?: boolean;
+  reserveCost?: number | null;
+  shortfallPrice?: number | null;
 }
 
 /** Thermal forced-outage Monte-Carlo reliability run — samples random generator
@@ -1222,6 +1251,13 @@ export interface ReserveResult {
   shortfallHours?: number | null;
   shortfallCost?: number | null;
   note: string | null;
+  /** Only in a run with more than one product: what this one is, and the others. */
+  name?: string;
+  direction?: 'up' | 'down';
+  responseMinutes?: number | null;
+  /** Hourly reserve per unit: output series generators-<series>. */
+  series?: string;
+  products?: ReserveResult[];
 }
 
 /** P50/P90/P95/mean/max across the Monte-Carlo ensemble for one metric. */

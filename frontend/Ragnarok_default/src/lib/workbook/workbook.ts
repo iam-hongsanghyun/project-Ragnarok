@@ -592,10 +592,10 @@ function outputStaticAttrSet(sheet: string): Set<string> {
   );
 }
 
-/** Hourly results a module adds to a PyPSA component: r = operating reserve held (MW). Same as MODULE_SERIES in pypsa_schema.py. */
-const MODULE_OUTPUT_SERIES: Record<string, string[]> = { generators: ['r'], storage_units: ['r'] };
+/** Hourly results a module adds to a PyPSA component: r = operating reserve held (MW), r2, r3, ... that of further products. Same as MODULE_SERIES in pypsa_schema.py. */
+const isModuleOutputSeries = (sheet: string, attr: string) => (sheet === 'generators' || sheet === 'storage_units') && /^r\d*$/.test(attr);
 
-/** Set of output series attributes per component sheet: those of the schema and those of the modules. */
+/** Set of output series attributes per component sheet. */
 function outputSeriesAttrSet(sheet: string): Set<string> {
   const comp = PYPSA_COMPONENT_BY_SHEET[sheet];
   if (!comp) return new Set();
@@ -603,7 +603,6 @@ function outputSeriesAttrSet(sheet: string): Set<string> {
     ...comp.attributes
       .filter((a) => a.status === 'output' && a.storage !== 'static')
       .map((a) => a.attribute),
-    ...(MODULE_OUTPUT_SERIES[sheet] ?? []),
   ]);
 }
 
@@ -918,7 +917,7 @@ export function parseProjectWorkbook(
     if (dashIndex > 0) {
       const componentSheet = canonical.slice(0, dashIndex);
       const attr = canonical.slice(dashIndex + 1);
-      if (outputSeriesAttrSet(componentSheet).has(attr)) {
+      if (outputSeriesAttrSet(componentSheet).has(attr) || isModuleOutputSeries(componentSheet, attr)) {
         outputs.series[canonical] = rawRows.map((row) =>
           Object.fromEntries(
             Object.entries(row).map(([k, v]) => [k, normalizeCell(v)]),

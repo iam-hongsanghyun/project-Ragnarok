@@ -77,9 +77,25 @@ function RequirementChart({ data }: { data: ReserveResult }) {
   return <div ref={hostRef} className="echart-host" role="img" style={{ minHeight: 220 }} />;
 }
 
+/** One block per product; a run with one product has no titles. */
 export function ReserveCard({ data, currencySymbol = '$' }: Props) {
   if (!data.enabled) return null;
+  if (!data.products?.length) return <ProductResult data={data} currencySymbol={currencySymbol} />;
+  return (
+    <>
+      {[data, ...data.products].map((p) => (
+        <section key={p.series ?? p.name}>
+          <h4>
+            {p.name} ({p.direction === 'down' ? 'down' : 'up'}{p.responseMinutes == null ? '' : `, within ${p.responseMinutes.toLocaleString()} min`})
+          </h4>
+          {p.enabled ? <ProductResult data={p} currencySymbol={currencySymbol} /> : <p className="econ-note">{p.note}</p>}
+        </section>
+      ))}
+    </>
+  );
+}
 
+function ProductResult({ data, currencySymbol }: { data: ReserveResult; currencySymbol: string }) {
   return (
     <div className="econ-card">
       <div className="econ-kpi-row">

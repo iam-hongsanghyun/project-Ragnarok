@@ -418,6 +418,11 @@ def _clone_list_field(field: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     return clone
 
 
+def _clone_reserve(config: dict[str, Any]) -> dict[str, Any]:
+    """The list of products is copied; a block without one stays without."""
+    return {**config, **({"products": [dict(p) for p in config["products"]]} if config.get("products") else {})}
+
+
 def _clone_market_sim(config: dict[str, Any]) -> dict[str, Any]:
     return {**default_market_sim_config(), **config}
 
@@ -460,7 +465,7 @@ CONFIG_BLOCKS: dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str,
     "rollingConfig": (default_rolling_config, lambda c: normalize_rolling_config(dict(c))),
     "stochasticConfig": (default_stochastic_config, _clone_stochastic),
     "securityConstrainedConfig": (default_sclopf_config, _clone_flat),
-    "reserveConfig": (default_reserve_config, _clone_flat),
+    "reserveConfig": (default_reserve_config, _clone_reserve),
     "outageMcConfig": (default_outage_mc_config, _clone_flat),
     "correlatedSamplingConfig": (default_correlated_sampling_config, _clone_flat),
     "rampConfig": (default_ramp_config, _clone_flat),

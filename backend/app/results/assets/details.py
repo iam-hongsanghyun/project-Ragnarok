@@ -315,6 +315,8 @@ class _Ctx:
         self.labels = [_iso_to_label(s) for s in snapshots]
         self.periods = periods
         self.averaging = averaging
+        #: Names of the reserve products, by series (``r2``, ...).
+        self.products: dict[str, str] = outputs.get("reserveProducts") or {}
 
     def period(self, i: int) -> int | None:
         return self.periods[i] if i < len(self.periods) else None
@@ -329,6 +331,16 @@ def _reserve_points(c: _Ctx, rows: list[Row] | None, name: str) -> list[dict[str
     if not rows or not any(name in row for row in rows):
         return []
     return [{"label": c.labels[i], "timestamp": stamp, "reserve": _series_value(rows, i, name)} for i, stamp in enumerate(c.snapshots)]
+
+
+def _more_reserve(c: _Ctx, sheet: str, name: str) -> dict[str, Any]:
+    """``{"moreReserve": {series: {name, points}}}`` for the further reserve products that the asset held; nothing when it held none."""
+    found = {}
+    for key in sorted((k for k in c.series if re.fullmatch(rf"{sheet}-r\d+", k)), key=lambda k: int(k.rsplit("r", 1)[1])):
+        if points := _reserve_points(c, c.series[key], name):
+            attr = key.partition("-")[2]
+            found[attr] = {"name": c.products.get(attr, attr), "points": points}
+    return {"moreReserve": found} if found else {}
 
 
 def _build_generators(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
@@ -386,7 +398,7 @@ def _build_generators(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
             "summary": summary,
             "outputSeries": output_s, "emissionsSeries": emis_s,
             "availableSeries": avail_s, "curtailmentSeries": curt_s,
-            "reserveSeries": _reserve_points(c, r_series, name),
+            "reserveSeries": _reserve_points(c, r_series, name), **_more_reserve(c, "generators", name),
         }
         if total is not None:
             detail["totals"] = {k: number_value(v) for k, v in total.items()}
@@ -509,7 +521,7 @@ def _build_storage_units(c: _Ctx, names: set[str] | None) -> dict[str, Any]:
             ],
             "dispatchSeries": dispatch, "chargeSeries": charge,
             "dischargeSeries": discharge, "stateSeries": state,
-            "reserveSeries": _reserve_points(c, r_series, name),
+            "reserveSeries": _reserve_points(c, r_series, name), **_more_reserve(c, "storage_units", name),
         }
     return out
 
