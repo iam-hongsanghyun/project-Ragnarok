@@ -38,6 +38,7 @@ def run_contingency(
     snapshot_count: int,
     snapshot_weight: float,
     notes: list[str],
+    model: dict[str, list[dict[str, Any]]] | None = None,
     config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run N-1 contingency analysis and return the focused result payload.
@@ -229,5 +230,5 @@ def run_contingency(
             "modeledHours": snapshot_count * snapshot_weight,
             "studyMode": "contingency",
         },
-        "outputs": build_full_outputs(network),
+        "outputs": build_full_outputs(network, model),
     }

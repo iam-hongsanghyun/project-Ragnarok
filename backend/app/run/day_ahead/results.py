@@ -249,7 +249,8 @@ def notes(found: dict[str, Any], currency: str) -> list[str]:
         out.append(
             "Warning: with the actual values no solution kept these limits over their window: " + "; ".join(
                 f"{m['limit']} missed by {m['amount']:,.6g} (at {m['time']})" for m in missed)
-            + ". Amounts are in the unit of the limit. What a budget misses is asked for again in the windows after it."
+            + ". Amounts are in the unit of the limit. What a budget misses is asked for again in the windows after it. "
+            "The price in such an hour holds the price of lost load for the limit, so it can be far above any offer or below 0."
         )
     if found["reserve"] and found["reserveHeldPct"] < 100:
         out.append(f"Reserve: real time holds {found['reserveHeldPct']:g} % of the requirement in the interval it settles. The day-ahead result has what was held.")

@@ -654,7 +654,7 @@ def run_market_sim_study(
         where = {"single": "one zone without network limits", "zones": f"{len(found['zones'])} zones", "nodes": f"{len(found['zones'])} nodes"}
         narrative.append(f"Auction: offers accepted for the largest welfare, {where[found['settings']['network']]}, {found['auctions']} auction(s), {sim['pricing']} settlement.")
         for r in found["reserves"]:
-            narrative.append(f"Reserve {r['name']} ({r['direction']}): average price {currency}{r['avgPrice']:,.2f} per MW and hour, "
+            narrative.append(f"Reserve product {r['name']} ({r['direction']}): average price {currency}{r['avgPrice']:,.2f} per MW and hour, "
                              f"{currency}{r['payment']:,.0f} paid by the load" + (f", {r['missingMWh']:,.1f} MWh missing." if r["missingMWh"] > 0 else "."))
         losing = [b["name"] for b in found["blocks"] if b["status"] == "loss"]
         if losing:
@@ -728,5 +728,5 @@ def run_market_sim_study(
             "studyMode": "marketSim",
             "averageSystemPrice": average,
         },
-        "outputs": build_full_outputs(whole),
+        "outputs": build_full_outputs(whole, model),
     }

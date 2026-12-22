@@ -43,3 +43,13 @@ def test_processes_time_series_extracted_via_dynamic_fallback() -> None:
     assert len(p0_rows) == 2
     assert p0_rows[0]["electrolyser"] == 10.0
     assert p0_rows[1]["electrolyser"] == 20.0
+
+
+def test_a_run_states_the_carrier_of_the_units_it_added() -> None:
+    n = pypsa.Network()
+    n.add("Bus", "b1")
+    n.add("Generator", ["g1", "load_shedding_b1"], bus="b1", carrier=["gas", "Load shedding"])
+    model = {"buses": [{"name": "b1"}], "generators": [{"name": "g1", "carrier": "gas", "bus": "b1"}]}
+
+    assert build_full_outputs(n, model)["added"] == {"generators": {"load_shedding_b1": {"carrier": "Load shedding", "bus": "b1"}}}
+    assert "added" not in build_full_outputs(n)

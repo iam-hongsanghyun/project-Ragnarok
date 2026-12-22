@@ -66,6 +66,20 @@ describe('pivot engine', () => {
     expect(pivotSeriesSheet('generators', 'p_nom_opt')).toBeNull();
   });
 
+  test('a unit that the run added is shown under its own carrier', () => {
+    const run = {
+      ...results,
+      outputs: {
+        ...results.outputs,
+        series: { 'generators-p': [{ snapshot: 't0', g1: 10, shed: 2 }] },
+        added: { generators: { shed: { carrier: 'Load shedding' } } },
+      },
+    } as unknown as RunResults;
+    expect(buildPivotSeries(base, run, model, 1).series.map((s) => s.key)).toEqual(['wind', 'Load shedding']);
+    expect(buildPivotMix(base, run, model, 1).data.map((d) => d.label)).toEqual(['wind', 'Load shedding']);
+    expect(buildPivotCategory(base, run, model, 1).labels).toEqual(['wind', 'Load shedding']);
+  });
+
   test('generation by carrier (sum across components per snapshot)', () => {
     const { rows, series } = buildPivotSeries(base, results, model, 1);
     expect(series.map((s) => s.key)).toEqual(['wind', 'solar']); // carrier order

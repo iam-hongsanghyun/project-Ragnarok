@@ -14,7 +14,11 @@ The dict shape mirrors what the frontend already understands:
                        { "snapshot": "<timestamp>", "<component_name>": value, ... },
                        ...
                      ], ... },
+        "added":   { "<list_name>": { "<component_name>": { "carrier": ..., "bus": ... }, ... }, ... },
     }
+
+``added`` states carrier and buses of the components that the run added itself (load shedding, demand
+reduction, ...). The model has no rows for them, so this is where a chart by carrier finds their name.
 
 The frontend combines `model[<list_name>]` (input columns the user
 provided) with `outputs.static[<list_name>]` (output columns PyPSA
@@ -165,19 +169,33 @@ def _series_snapshot_row(snapshot: Any) -> dict[str, Any]:
     return {"snapshot": _iso_timestamp(snapshot)}
 
 
-def build_full_outputs(network: pypsa.Network) -> dict[str, Any]:
+def _added(rows: list[dict[str, Any]] | None, static_frame: pd.DataFrame) -> dict[str, dict[str, str]]:
+    """Carrier and buses of the components of ``static_frame`` that have no row in the model's sheet.
+
+    Those with neither (PyPSA's own line types) are left out.
+    """
+    stated = {str(r.get("name")) for r in rows or []}
+    columns = [c for c in static_frame.columns if c in ("carrier", "bus") or re.fullmatch(r"bus\d+", str(c))]
+    new = static_frame.loc[[str(n) not in stated for n in static_frame.index], columns]
+    stated_of = ((str(name), {c: v for c, v in row.items() if isinstance(v, str) and v}) for name, row in new.iterrows())
+    return {name: values for name, values in stated_of if values}
+
+
+def build_full_outputs(network: pypsa.Network, model: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     """Walk every documented component and return its solved output values.
 
     Args:
         network: solved ``pypsa.Network`` instance.
+        model: sheets the network was built from; with them ``added`` is filled.
 
     Returns:
-        ``{"static": {...}, "series": {...}}`` — see module docstring.
+        ``{"static": {...}, "series": {...}, "added": {...}}`` — see module docstring; ``added`` only when there is any.
     """
     schema = load_pypsa_schema()
     skip = non_component_sheets()
     static_out: dict[str, dict[str, dict[str, Any]]] = {}
     series_out: dict[str, list[dict[str, Any]]] = {}
+    added_out: dict[str, dict[str, dict[str, str]]] = {}
 
     for list_name in schema.get("components", {}).keys():
         if list_name in skip:
@@ -188,6 +206,8 @@ def build_full_outputs(network: pypsa.Network) -> dict[str, Any]:
         static_attrs, series_attrs = _component_output_attrs(list_name)
         comp = network.components[list_name]
         static_frame: pd.DataFrame = comp.static
+        if model is not None and (own := _added(model.get(list_name), static_frame)):
+            added_out[list_name] = own
 
         # ── Static output attributes ─────────────────────────────────────
         if static_attrs and not static_frame.empty:
@@ -234,4 +254,4 @@ def build_full_outputs(network: pypsa.Network) -> dict[str, Any]:
             if rows:
                 series_out[f"{list_name}-{attr}"] = rows
 
-    return {"static": static_out, "series": series_out}
+    return {"static": static_out, "series": series_out, **({"added": added_out} if added_out else {})}

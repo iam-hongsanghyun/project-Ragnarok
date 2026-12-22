@@ -240,6 +240,7 @@ def test_a_limit_that_real_time_can_no_longer_keep(line: dict[str, Any]) -> None
     (row,) = res["dayAhead"]["missedLimits"]
     assert row["amount"] == pytest.approx(17, abs=1e-4) and row["time"].startswith("2030-01-01 02:00")
     assert any("no solution kept these limits" in x and f"{row['limit']} missed by 17" in x for x in res["narrative"])
+    assert len(res["narrative"]) == len(set(res["narrative"]))  # the note of a constraint once, not once per solve
     with pytest.raises(HTTPException, match="infeasible"):  # no price of lost load, so the run stops where the limit cannot be kept
         _run(model, {}, window=3, enableLoadShedding=False, **line)
 

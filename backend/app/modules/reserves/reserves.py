@@ -1124,9 +1124,9 @@ def _extract(
             {
                 "label": "Mean reserve provided",
                 "value": f"{mean_provided:,.1f} MW",
-                "detail": f"held by {len(eligible)} generator(s)"
+                "detail": f"{len(eligible)} generator(s)"
                 + (f" + {len(storage_names)} storage unit(s)" if storage_names else "")
-                + (f" + {flex.shape[1]} flexible demand resource(s)" if flex.shape[1] else ""),
+                + (f" + {flex.shape[1]} flexible demand resource(s)" if flex.shape[1] else "") + " may hold it",
             },
             {
                 "label": "Mean reserve price",

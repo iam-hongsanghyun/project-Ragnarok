@@ -178,6 +178,7 @@ def run_power_flow(
     snapshot_count: int,
     snapshot_weight: float,
     notes: list[str],
+    model: dict[str, list[dict[str, Any]]] | None = None,
     pf_options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run a power-flow study and return the focused result payload.
@@ -188,6 +189,7 @@ def run_power_flow(
         currency: symbol for formatted summary strings.
         snapshot_count / snapshot_weight: modelled-window meta for ``runMeta``.
         notes: the build-phase narrative to append flow notes to.
+        model: sheets the network was built from, to name what the run added.
         pf_options: ``powerFlowConfig`` extras (P34) - ``xTol`` (Newton tolerance),
             ``useSeed`` (start from the previous solution), ``distributeSlack`` +
             ``slackWeights`` (``p_set`` | ``p_nom`` | ``p_nom_opt``-style weighting of
@@ -369,5 +371,5 @@ def run_power_flow(
             "modeledHours": snapshot_count * snapshot_weight,
             "studyMode": "lpf" if linear else "pf",
         },
-        "outputs": build_full_outputs(network),
+        "outputs": build_full_outputs(network, model),
     }

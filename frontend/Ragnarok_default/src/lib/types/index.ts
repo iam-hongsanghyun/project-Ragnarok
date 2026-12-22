@@ -2448,6 +2448,8 @@ export interface RunResults {
      *  refetch the full bundle to client-derive analytics. Absent on a full
      *  bundle, where `series` itself is populated. */
     seriesSheets?: string[];
+    /** Carrier and buses of the components that the run added itself, by list name: the model has no rows for them. */
+    added?: Record<string, Record<string, Record<string, Primitive>>>;
   };
 }
 

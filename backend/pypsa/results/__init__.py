@@ -459,6 +459,7 @@ def run_pypsa(
             snapshot_count=snapshot_count,
             snapshot_weight=snapshot_weight,
             notes=notes,
+            model=model,
             pf_options=powerflow_cfg,  # P34: xTol / useSeed / distributeSlack / slackWeights / skipPre
         )
     # A module may take over the run instead of an LP solve (the rule-based market simulation): same delegation
@@ -474,6 +475,7 @@ def run_pypsa(
             snapshot_count=snapshot_count,
             snapshot_weight=snapshot_weight,
             notes=notes,
+            model=model,
             config=contingency_cfg,  # P38: snapshot / branchOutages
         )
 
@@ -1485,7 +1487,7 @@ def _build_solved_payload(
         "phaseShifters": phase_shifters,
         "ramp": ramp,
         "energyBalance": energy_balance,
-        "narrative": notes,
+        "narrative": list(dict.fromkeys(notes)),  # a rolling run writes the note of a constraint once per solve
         "metricDefinitions": metric_definitions(currency),
         "runMeta": {
             "averageSystemPrice": float(average_price),
@@ -1566,5 +1568,5 @@ def _build_solved_payload(
     }
     payload.update(module_payload)  # the modules' result blocks (see the study / post_solve hooks)
     payload = _sanitize_nonfinite(payload)
-    payload["outputs"] = build_full_outputs(network)
+    payload["outputs"] = build_full_outputs(network, model)
     return payload

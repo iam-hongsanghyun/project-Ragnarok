@@ -97,9 +97,15 @@
 :where(.sg-table) :where(.sg-text-input) { width: 130px; }
 :where(.sg-table) :where(.sg-num-input) { width: 100px; }
 :where(.sg-setting-row) > :where(input.sg-text-input) { max-width: 420px; }
+/* The row is a column, which would stretch a number box or a button of its own over the whole page. */
+:where(.sg-setting-row) > :where(input.sg-number-input) { max-width: 240px; }
+:where(.sg-setting-row) > :where(button) { align-self: flex-start; }
 /* A box written inside its label stands under the text, at one width. */
 label.sg-setting-label > :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { display: block; margin-top: 4px; min-width: 240px; }
 .flex-demand-editor { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+/* A chart fills the height of what it stands in, and a card with tables has none of its own to give. */
+.auction-chart { height: 280px; }
+.sg-table td.auction-holders { white-space: normal; min-width: 260px; }
 /* A wide table of rows to edit: its buttons stay in view while the table scrolls sideways. */
 .rows-scroll .sg-table td:last-child:has(button) { position: sticky; right: 0; background: var(--surface); }
 .flex-demand .rows-scroll .sg-table th { white-space: normal; }

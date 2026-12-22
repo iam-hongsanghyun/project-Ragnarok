@@ -130,3 +130,15 @@ def test_the_tool_sends_the_card(monkeypatch) -> None:
     asyncio.run(tools.get_run_pivot("r1", "generators", ["p"], group_by=["carrier"], timeframe="monthly", end=23))
     assert sent == [("POST", "/api/runs/r1/pivot", {
         "sheet": "generators", "valueAttributes": ["p"], "groupBy": ["carrier"], "timeframe": "monthly", "endIndex": 23})]
+
+
+def test_a_unit_the_run_added_keeps_its_carrier() -> None:
+    component = {"list_name": "generators", "attributes": [{"attribute": "p", "unit": "MW"}, {"attribute": "carrier"}],
+                 "output_attributes": ["p"], "temporal_attributes": ["p"]}
+    outputs = {"series": {"generators-p": [{"snapshot": "2030-01-01T00:00:00", "g1": 5.0, "shed": 2.0}]},
+               "added": {"generators": {"shed": {"carrier": "Load shedding"}}}}
+    spec = pivot.PivotSpec(sheet="generators", values=["p"], group_by=["carrier"])
+    model = {"generators": [{"name": "g1", "carrier": "gas"}]}
+
+    row = pivot.Pivot(spec, component, model, outputs, None, 1.0).over_time("p", "hourly")["rows"][0]
+    assert row["gas"] == 5.0 and row["Load shedding"] == 2.0 and "Unknown" not in row

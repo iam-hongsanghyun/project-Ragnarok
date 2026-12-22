@@ -77,6 +77,7 @@ export function InflowScenariosPanel({ version, on, busy, settings, onSave }: {
             </div>
           ))}
           {info.problem && (info.rows.length > 0 || on) && <p className={on ? 'chain-error' : 'chain-warning'} role={on ? 'alert' : 'status'}>{on ? 'A run would stop. ' : ''}{info.problem}</p>}
+          {on && !info.problem && info.rows.length === 0 && <p className="chain-error" role="alert">A run would stop. No inflow scenario is stated: add one, or switch the setting off.</p>}
           {info.used.length > 0 && info.inflow.length > 0 && (
             <table className="chain-table">
               <thead><tr><th>Inflow in the run window</th><th>Model</th>{info.used.map((s) => <th key={s.name}>{s.name} ({share(s.probability)})</th>)}<th>Unit</th></tr></thead>

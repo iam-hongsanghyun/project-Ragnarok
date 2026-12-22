@@ -67,7 +67,7 @@ const sheets = (patch: Partial<api.MaintenanceInfo> = {}): api.MaintenanceInfo =
 });
 
 const inflow = (patch: Partial<api.InflowScenarios> = {}): api.InflowScenarios => ({
-  rows: [], sources: ['model', 'year', 'series'], used: [], problem: 'no scenario is stated', inflow: [], years: [2030], assets: [], columns: [], leftover: [], series: 'RAGNAROK_InflowSeries', ...patch,
+  rows: [], sources: ['model', 'year', 'series'], used: [], problem: null, inflow: [], years: [2030], assets: [], columns: [], leftover: [], series: 'RAGNAROK_InflowSeries', ...patch,
 });
 
 let mounted: Mounted | null = null;
@@ -715,10 +715,10 @@ describe('water values from inflow scenarios', () => {
   it('keeps the setting in the project and stays quiet about missing scenarios while it is off', async () => {
     mocked.getChainPaths.mockResolvedValue(info({ settings: [method, band, step, { ...method, key: 'inflowScenarios', label: 'Several inflows', startingValue: 'off', choices: ['off', 'on'], group: 'water' }] }));
     const root = await show();
-    expect(root.textContent).not.toContain('no scenario is stated');
+    expect(root.textContent).not.toContain('No inflow scenario is stated');
     await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Several inflows"]'), 'on');
     expect(stored()).toEqual({ inflowScenarios: 'on' });
-    expect(root.textContent).toContain('A run would stop. no scenario is stated');
+    expect(root.textContent).toContain('A run would stop. No inflow scenario is stated');
   });
 
   it('shows the probabilities and the water, and writes rows, years and series through the backend', async () => {

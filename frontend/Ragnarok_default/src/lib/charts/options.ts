@@ -246,7 +246,7 @@ export function buildTimeSeriesOption(input: TimeSeriesOptionInput): EChartsCore
     animationDuration: 250,
     animationDurationUpdate: 200,
     grid: {
-      left: yAxisTitle ? 22 : 8,
+      left: yAxisTitle ? 32 : 8,  // the name lies past the ticks by its gap and its own height
       right: 16,
       top: 36,
       bottom: xAxisTitle ? 46 : 28,
@@ -287,6 +287,8 @@ export function buildTimeSeriesOption(input: TimeSeriesOptionInput): EChartsCore
         show: showAxisLabels,
         rotate: Math.abs(xLabelAngle),
         hideOverlap: true,
+        // A line starts and ends at the edge of the plot: its first and last label would reach past the card.
+        ...(mode !== 'bar' && !xLabelAngle ? { alignMinLabel: 'left' as const, alignMaxLabel: 'right' as const } : {}),
       },
     },
     yAxis: {
