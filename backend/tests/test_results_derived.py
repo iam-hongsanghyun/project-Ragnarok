@@ -1,4 +1,4 @@
-"""Parity tests for backend/app/results/derived.py (+ its /api routes) against the
+"""Parity tests for backend/app/results/assets/details.py (+ its /api routes) against the
 fixtures of the TS suites (lib/results/assetDetails.test.ts) and the logic of
 KpiStripCard / CompanyComparisonCard / ComparisonPane."""
 
@@ -7,7 +7,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.results import derived as rd
+from backend.app.results.assets import details as rd
+from backend.app.results.assets import metric_options
 
 # ── assetDetails.test.ts fixtures ────────────────────────────────────────────
 
@@ -372,7 +373,7 @@ def test_collection_statistics_matches_single_network() -> None:
 
 def test_colours_match_helpers_ts() -> None:
     """``hash_color`` / ``carrier_color`` reproduce helpers.ts (values captured from node, int32 shift included)."""
-    from backend.app.results import derived as rd
+    from backend.app.results.assets import details as rd
 
     assert rd.hash_color("generator:G1:output") == "hsl(298 65% 46%)"
     assert rd.hash_color("bus:Seoul:load") == "hsl(314 65% 46%)"  # negative int32 intermediate
@@ -420,11 +421,11 @@ def _metric_fixture():
 
 def _options(focus, keys, **kw):
     model, outputs = _metric_fixture()
-    kinds = [rd.FOCUS_KINDS[focus], "generators"]
+    kinds = [metric_options.FOCUS_KINDS[focus], "generators"]
     details = {}
     for kind in kinds:
         details.update({k: v for k, v in rd.derive_asset_details(model, outputs, kinds=[kind]).items() if v})
-    return {o["key"]: o for o in rd.build_metric_options(details, model, focus, keys, **kw)}
+    return {o["key"]: o for o in metric_options.build_metric_options(details, model, focus, keys, **kw)}
 
 
 def test_single_generator_options_use_the_carrier_colour() -> None:

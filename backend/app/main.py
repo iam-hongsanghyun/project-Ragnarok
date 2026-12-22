@@ -156,6 +156,7 @@ from .model.workbook import routes as _workbook_routes  # noqa: E402
 from .modules.annual_budgets import routes_run as _annual_budgets_run_routes  # noqa: E402
 from .studies.company import routes as _company_routes  # noqa: E402
 from .results import routes as _results_routes  # noqa: E402
+from .results.assets import routes as _asset_result_routes  # noqa: E402
 from .results.statistics import routes as _statistics_routes  # noqa: E402
 from .results.stored_run import routes as _stored_run_routes  # noqa: E402
 app.include_router(_forge_routes.snap_router)
@@ -166,6 +167,7 @@ app.include_router(_results_routes.comparison_router)
 app.include_router(_company_routes.router)
 app.include_router(_stored_run_routes.period_router)
 app.include_router(_annual_budgets_run_routes.router)
+app.include_router(_asset_result_routes.router)
 app.include_router(_results_routes.asset_router)
 
 # Server-side working model ("session"). The backend is the source of truth for

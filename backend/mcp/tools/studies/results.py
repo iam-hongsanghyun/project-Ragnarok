@@ -2,7 +2,7 @@
 
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-The maths lives in ``backend/app/results/derived.py`` and ``backend/app/results/collection.py``, so the UI
+The maths lives in ``backend/app/results/assets/details.py`` and ``backend/app/results/collection.py``, so the UI
 and these tools return the same numbers. All read-only:
 
 * ``get_analytics`` / ``get_derived`` / ``describe_analytics`` - a run's full analytics, one derived series, and what an analytics option writes.

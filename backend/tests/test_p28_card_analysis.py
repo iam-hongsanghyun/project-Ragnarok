@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.results import derived as rd
+from backend.app.results.assets import details as rd
 from backend.app.run.store import run_store
 from backend.app.main import app
 from backend.app.core.settings import limits

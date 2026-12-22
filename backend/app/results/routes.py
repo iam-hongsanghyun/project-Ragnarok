@@ -12,7 +12,7 @@
 run's investment period); omitted = the whole horizon. KPIs and companies read the
 period payload, assets and metrics slice the stored series to the period.
 
-The maths lives in :mod:`backend.app.results.derived` (a port of the TS the
+The maths lives in :mod:`backend.app.results.assets.details` (a port of the TS the
 cards still use); these routes only load the stored run (:mod:`.stored_run`) and call it.
 The companies are in ``studies/company``, the annual budgets in ``modules/annual_budgets``.
 
@@ -27,7 +27,7 @@ from fastapi import APIRouter, HTTPException, Query
 from ..core.settings import limits
 from ..run.store import run_store
 from . import collection as run_collection
-from . import derived as rd
+from .assets import details as rd
 from .stored_run import stored_run
 
 
@@ -112,101 +112,6 @@ def get_run_kpis(name: str, currency: str = "$", period: int | None = None) -> d
         converted_carriers=rd._converted_carriers(model_static),
     )
     return {"run": name, "period": period, "kpis": kpis}
-
-
-@asset_router.get("/api/runs/{name}/assets")
-def get_run_assets(
-    name: str,
-    kind: str | None = Query(None, description=f"One of {list(rd.ASSET_KINDS)}; default all."),
-    names: str | None = Query(None, description="Comma-separated asset names; with these, full series are returned."),
-    series: bool = Query(False, description="Include the per-snapshot series (always on when `names` is given)."),
-    period: int | None = Query(None, description="Pathway investment period; default all rows."),
-    end: int | None = Query(None, ge=1, description="Derive from only the first `end` snapshots (of the period)."),
-    currency: str = "$",
-    offset: int = Query(0, ge=0),
-    limit: int = Query(200, ge=1),
-) -> dict[str, Any]:
-    """Per-asset details of a stored run: summaries by default, series for named assets."""
-    if kind is not None and kind not in rd.ASSET_KINDS:
-        raise HTTPException(status_code=400, detail=f"Unknown kind {kind!r}. Options: {list(rd.ASSET_KINDS)}.")
-    wanted = set(_csv(names)) or None
-    bundle = stored_run._bundle(name)
-    result = bundle.get("result") or {}
-    meta = result.get("runMeta") or {}
-    outputs = result.get("outputs")
-    if end is not None and outputs and outputs.get("series"):
-        # Same windowing as /metrics: keep the period, then the first `end` snapshots.
-        outputs = {**outputs, "series": {
-            k: v[:end] for k, v in rd.filter_series_by_period(outputs["series"], period).items()
-        }}
-        period = None
-    stats = stored_run.run_stats(name, period)
-    details = rd.derive_asset_details(
-        bundle.get("model") or {}, outputs, currency, stats, meta.get("sampling"),
-        kinds=[kind] if kind else None, names=wanted, period=period,
-    )
-    with_series = series or wanted is not None
-    items: list[dict[str, Any]] = []
-    for k, group in details.items():
-        for asset_name, detail in group.items():
-            row = {"kind": k, **detail}
-            if not with_series:
-                row = {key: v for key, v in row.items() if not key.endswith("Series")}
-            items.append(row)
-    total = len(items)
-    return {"run": name, "items": items[offset : offset + limit], "total": total, "offset": offset, "limit": limit}
-
-
-@asset_router.get("/api/runs/{name}/metrics")
-def get_run_metrics(
-    name: str,
-    focus: str = Query(..., description=f"Asset type: one of {list(rd.FOCUS_KINDS)}."),
-    keys: str | None = Query(None, description="Comma-separated asset names; one = that asset, none = every asset of the type."),
-    group_by: str = Query("carrier", alias="groupBy", description=f"Multi-generator grouping, one of {list(rd.GROUP_BYS)}."),
-    bus_filter: str | None = Query(None, alias="busFilter", description="Narrow generators / storage units / stores to these buses."),
-    carrier_filter: str | None = Query(None, alias="carrierFilter", description="Narrow generators to these carriers."),
-    period: int | None = Query(None, description="Pathway investment period; default all rows."),
-    end: int | None = Query(None, ge=1, description="Return only the first `end` snapshots (of the period)."),
-    currency: str = "$",
-) -> dict[str, Any]:
-    """Chart-ready metrics (rows + series + colours) of a per-asset focus of a stored run.
-
-    The server twin of ``useMetricOptions`` for ``focus != system``: the browser plots
-    ``items`` instead of hydrating output series and deriving them. Only the sheets
-    the focus reads are touched, and only the first ``end`` snapshots are derived.
-    """
-    if focus not in rd.FOCUS_KINDS:
-        raise HTTPException(status_code=400, detail=f"Unknown focus {focus!r}. Options: {list(rd.FOCUS_KINDS)}.")
-    if group_by not in rd.GROUP_BYS:
-        raise HTTPException(status_code=400, detail=f"Unknown groupBy {group_by!r}. Options: {list(rd.GROUP_BYS)}.")
-    asset_keys = _csv(keys)
-    bundle = stored_run._bundle(name)
-    model = bundle.get("model") or {}
-    result = bundle.get("result") or {}
-    meta = result.get("runMeta") or {}
-    outputs = result.get("outputs") or {}
-    series = rd.filter_series_by_period(
-        {k: v for k, v in (outputs.get("series") or {}).items() if k in rd.FOCUS_SHEETS[focus]}, period,
-    )
-    if end is not None:
-        series = {k: v[:end] for k, v in series.items()}
-    stats = stored_run.run_stats(name, period)
-    sliced = {**outputs, "series": series}
-    wanted: set[str] | None = set(asset_keys) if asset_keys else None
-
-    def derive(kind: str, names: set[str] | None) -> dict[str, Any]:
-        return rd.derive_asset_details(model, sliced, currency, stats, meta.get("sampling"), kinds=[kind], names=names)
-
-    details = derive(rd.FOCUS_KINDS[focus], wanted)
-    if focus == "bus" and len(asset_keys) != 1:
-        # Several buses also chart the generators attached to them.
-        attached = {rd.string_value(g.get("name")) for g in model.get("generators") or []
-                    if wanted is None or rd.string_value(g.get("bus")) in wanted}
-        details["generators"] = derive("generators", attached)["generators"]
-    items = rd.build_metric_options(
-        details, model, focus, asset_keys, group_by, currency, _csv(bus_filter), _csv(carrier_filter),
-    )
-    return {"run": name, "focus": focus, "items": items, "total": len(items)}
 
 
 def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], list[dict[str, Any]], str]:
