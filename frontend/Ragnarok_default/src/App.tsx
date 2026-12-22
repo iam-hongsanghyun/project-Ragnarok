@@ -52,7 +52,7 @@ import {
 } from 'lib/types';
 import { isEmbedded, listenForShowRequests } from 'shell/embedHost';
 import { useSessionSync } from 'shared/hooks/useSessionSync';
-import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'features/core/settings/logic/appState';
+import { adoptProjectAppState, disarmAppStateCapture, STORAGE_ERROR_EVENT, withoutAppStateSheet } from 'features/core/settings/logic/appState';
 import { isAppLeaving, reloadPage } from 'features/core/settings/logic/reload';
 import { readLimit } from 'features/core/settings/logic/limits';
 import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'features/core/events/sessionEvents';
@@ -149,7 +149,7 @@ import { isTabModule, parseEnabledModules, TAB_MODULES } from 'shell/tabs/regist
 import { useExternalModules } from 'shell/tabs/external/useExternalModules';
 import { ExternalModuleHost } from 'shell/tabs/external/ExternalModuleHost';
 import { useModelIssues, sessionSeriesIssues } from 'features/model/model_check/useModelIssues';
-import { useFrontendPlugins, STORAGE_ERROR_EVENT } from 'features/core/extensions/frontendPlugins';
+import { useFrontendPlugins } from 'features/core/extensions/frontendPlugins';
 import { ToastProvider, useToast } from './shared/components/Toast';
 import { DialogProvider, useDialog } from './shared/components/Dialog';
 import { ErrorBoundary } from './shared/components/ErrorBoundary';

@@ -114,6 +114,10 @@ the browser's exactly and the page reloads once so every view reads it. A
 project that carries no settings (a plain PyPSA workbook, an importer's model)
 takes the current ones. Code: `frontend/…/src/lib/appState/appState.ts`.
 
+When the browser's storage is full, a setting it refuses is used from memory and still saved in the project, and a
+message says so. What is not part of a project (an API key, the permission to run a plug-in, training progress), or
+cannot reach one, lasts until the page is closed; the message says that too.
+
 ## 5. `_app_state`
 
 `key` and `value` are the browser's strings, verbatim; most values are JSON.

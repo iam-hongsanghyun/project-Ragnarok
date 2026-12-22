@@ -20,6 +20,10 @@
  * browser may run (a project must not allow its own code) and the learner's training / tour progress
  * (opening a tutorial's project must not roll it back).
  *
+ * A browser whose storage is full refuses a write. The value is then kept in memory, read from there by every
+ * `localStorage.getItem`, and sent to the project like any other; the person is told where it is kept
+ * (`STORAGE_ERROR_EVENT`), so nothing is lost silently.
+ *
  * Installed frontend plug-ins travel too. A project saved before they did has no such key: it keeps the ones in
  * the browser and takes them with the next write.
  */
@@ -81,9 +85,53 @@ function storage(): Storage | null {
   }
 }
 
-/** Project values the browser refused to store (its storage is full), such as a large plug-in. They are used from
- *  here, and stay in the project: without this the next write would replace them with the browser's older value. */
+/** Values the browser refused to store (its storage is full), such as a large plug-in. They are used from here, and
+ *  project settings among them stay in the project: without this the next write would replace them with the
+ *  browser's older value. */
 const refused = new Map<string, string>();
+const refusedSettings = () => Array.from(refused).filter(([key]) => isProjectKey(key));
+
+/** Window event with a sentence for the person (`detail`): the browser's storage refused something of theirs. */
+export const STORAGE_ERROR_EVENT = 'ragnarok:storage-error';
+
+/** The person's own values that are not part of a project, by key prefix. */
+const PRIVATE_VALUES: Record<string, string> = {
+  'ragnarok:secret:': 'The API key',
+  'ragnarok:training:': 'The training progress',
+  'ragnarok:tour:': 'The tour progress',
+  [TRUST_KEY]: 'The permission to run the plug-in',
+};
+const privateValue = (key: string) => Object.keys(PRIVATE_VALUES).find((p) => key.startsWith(p));
+
+/** What the person was told last, so that a hundred refused writes are one message. */
+const told = new Set<string>();
+let settingsKept: 'project' | 'page' | null = null;
+const tell = (detail: string) => window.dispatchEvent(new CustomEvent<string>(STORAGE_ERROR_EVENT, { detail }));
+
+function tellSettingsKept(where: 'project' | 'page'): void {
+  if (refusedSettings().length === 0) {
+    settingsKept = null;
+    return;
+  }
+  if (settingsKept === where) return;
+  settingsKept = where;
+  tell(where === 'project'
+    ? 'Browser storage is full. Your changes are saved in the project instead.'
+    : 'Browser storage is full and no project could take your changes: they last until this page is closed. '
+      + 'Load a model or free browser storage to keep them.');
+}
+
+/** The browser refused `value`. True when it is kept here instead. */
+function keepRefused(key: string, value: string): boolean {
+  const own = privateValue(key);
+  if (!own && !isProjectKey(key)) return false;
+  refused.set(key, value);
+  if (own && !told.has(own)) {
+    told.add(own);
+    tell(`Browser storage is full. ${PRIVATE_VALUES[own]} lasts until this page is closed. To keep it, free browser storage and do this again.`);
+  }
+  return true;
+}
 
 /** A project setting as this browser holds it. */
 export function appStateValue(key: string): string | null {
@@ -92,7 +140,7 @@ export function appStateValue(key: string): string | null {
 
 /** The project settings currently in this browser. */
 export function snapshotAppState(): AppState {
-  const out: AppState = Object.fromEntries(refused);
+  const out: AppState = Object.fromEntries(refusedSettings());
   const ls = storage();
   if (!ls) return out;
   for (let i = 0; i < ls.length; i += 1) {
@@ -126,9 +174,9 @@ export function applyAppState(state: AppState): void {
     }
     for (const [key, value] of Object.entries(state)) {
       if (!isProjectKey(key)) continue;
+      refused.delete(key);
       try {
-        ls.setItem(key, value);
-        refused.delete(key);
+        ls.setItem(key, value); // once capture is installed this keeps a refused value itself
       } catch {
         refused.set(key, value);
       }
@@ -156,9 +204,11 @@ export async function pushAppState(
   state: Record<string, string | null>,
   replace: boolean,
   sessionId: string = DEFAULT_SESSION_ID,
+  keepalive = false,
 ): Promise<boolean> {
   const resp = await fetch(`${API_BASE}/api/session/app-state`, {
     method: 'PUT',
+    ...(keepalive ? { keepalive } : {}),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sessionId, state, replace, source: 'browser' }),
   });
@@ -176,30 +226,50 @@ export function diffAppState(base: AppState, next: AppState): Record<string, str
 // ── capture (every localStorage write -> debounced PUT) ─────────────────────────
 
 const PUSH_DEBOUNCE_MS = 600;
+/** A setting the browser could not store exists only in this page: when the project was out of reach it is sent again. */
+const RETRY_MS = 5000;
 let armed = false;
 let muted = 0;
 let timer: number | undefined;
 let lastPushed: AppState | null = null;
 
-function schedulePush(): void {
-  if (!armed || muted > 0) return;
+function schedulePush(delay: number = PUSH_DEBOUNCE_MS): void {
+  if (muted > 0 || (!armed && refusedSettings().length === 0)) return;
   if (timer !== undefined) window.clearTimeout(timer);
-  timer = window.setTimeout(() => {
-    timer = undefined;
-    if (!armed) return;
-    const state = snapshotAppState();
-    // Only what THIS browser changed is sent (merged), so a setting another writer (an agent) changed in
-    // the meantime is never overwritten by this browser's older copy. The first write of a project that
-    // holds no settings yet stores the whole set.
-    const base = lastPushed;
-    const changes = base ? diffAppState(base, state) : state;
-    if (base && Object.keys(changes).length === 0) return;
-    void pushAppState(changes, base === null).then((ok) => {
-      if (!ok) return;
-      lastPushed = state;
-      window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_SAVED_EVENT, { detail: Object.keys(changes) }));
-    }).catch(() => undefined);
-  }, PUSH_DEBOUNCE_MS);
+  timer = window.setTimeout(() => push(), delay);
+}
+
+function push(leaving = false): void {
+  if (timer !== undefined) window.clearTimeout(timer);
+  timer = undefined;
+  if (!armed) {
+    tellSettingsKept('page');
+    return;
+  }
+  const state = snapshotAppState();
+  // Only what THIS browser changed is sent (merged), so a setting another writer (an agent) changed in
+  // the meantime is never overwritten by this browser's older copy. The first write of a project that
+  // holds no settings yet stores the whole set.
+  const base = lastPushed;
+  const changes = base ? diffAppState(base, state) : state;
+  if (base && Object.keys(changes).length === 0) {
+    tellSettingsKept('project');
+    return;
+  }
+  const unsent = () => {
+    if (refusedSettings().length === 0) return;
+    tellSettingsKept('page');
+    if (timer === undefined) schedulePush(RETRY_MS);
+  };
+  void pushAppState(changes, base === null, undefined, leaving).then((ok) => {
+    if (!ok) {
+      unsent();
+      return;
+    }
+    lastPushed = state;
+    tellSettingsKept('project');
+    window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_SAVED_EVENT, { detail: Object.keys(changes) }));
+  }).catch(unsent);
 }
 
 let installed = false;
@@ -210,18 +280,28 @@ export function installAppStateCapture(): void {
   if (!ls) return;
   installed = true;
   const proto = Object.getPrototypeOf(ls) as Storage;
+  const getItem = proto.getItem;
   const setItem = proto.setItem;
   const removeItem = proto.removeItem;
   proto.setItem = function patchedSetItem(this: Storage, key: string, value: string) {
-    setItem.call(this, key, value);
-    if (this === ls) refused.delete(key);
+    try {
+      setItem.call(this, key, value);
+      if (this === ls) refused.delete(key);
+    } catch (err) {
+      if (this !== ls || !keepRefused(key, String(value))) throw err;
+    }
     if (this === ls && isProjectKey(key)) schedulePush();
+  };
+  proto.getItem = function patchedGetItem(this: Storage, key: string) {
+    return (this === ls ? refused.get(key) : undefined) ?? getItem.call(this, key);
   };
   proto.removeItem = function patchedRemoveItem(this: Storage, key: string) {
     removeItem.call(this, key);
     if (this === ls) refused.delete(key);
     if (this === ls && isProjectKey(key)) schedulePush();
   };
+  // A change made just before the page is left is still sent.
+  window.addEventListener('pagehide', () => { if (armed && timer !== undefined) push(true); });
 }
 
 /** Start writing settings into the project (after it is known which project's they are). */
@@ -281,7 +361,10 @@ export async function adoptProjectAppState(
     if (lastPushed) armAppStateCapture(lastPushed);
     return false;
   }
-  if (state === null) return false; // no project: nothing to write into
+  if (state === null) {
+    schedulePush(); // no project: nothing to write into, which matters to a value only this page has
+    return false;
+  }
   if (Object.keys(state).length === 0) {
     armAppStateCapture(null); // the project carries no settings: it takes the current ones
     return false;
