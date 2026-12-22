@@ -1023,7 +1023,7 @@ app.include_router(_transforms_router.router)
 
 # Forge "Query & Edit" — database-query-like bulk edits (filters + one-hop joins,
 # static or temporal attributes). Pure resolver in app/model/forge/resolver.py.
-from .routers import forge_query as _forge_query_router  # noqa: E402
+from .model.forge import routes_query as _forge_query_router  # noqa: E402
 app.include_router(_forge_query_router.router)
 
 # Forge/Build helpers (snap, adjust, conversions) + the single fragment merge, and

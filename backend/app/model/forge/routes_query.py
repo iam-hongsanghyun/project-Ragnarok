@@ -18,8 +18,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..model.forge import resolver as fr
-from ..core.session import model_store
+from . import resolver as fr
+from ...core.session import model_store
 
 router = APIRouter(prefix="/api/forge", tags=["forge"])
 
