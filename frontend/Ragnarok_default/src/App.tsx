@@ -107,14 +107,14 @@ import {
 import { fetchRunOutputSeriesWindows } from 'features/run/store/api';
 import { HistoryView } from 'features/run/store/HistoryView';
 import { ReportingView } from 'features/studies/reporting/ReportingView';
-import { findTutorial, positionInModule, resumeTarget } from 'features/training/logic/catalog';
-import { clearGuideStop, emptyProgress, guideStopFor, resolveCurrentStepId, setGuideStop } from 'features/training/logic/progress';
-import type { Spotlight, TutorialProgress } from 'features/training/logic/types';
+import { resumeTarget } from 'features/training/logic/catalog';
+import { emptyProgress } from 'features/training/logic/progress';
 import { SpotlightOverlay } from 'features/training/SpotlightOverlay';
 import { hasNetwork } from 'features/training/tour/engine';
 import { TourButton } from 'features/training/tour/TourButton';
 import { TourHost } from 'features/training/tour/TourHost';
 import { TrainingView } from 'features/training/TrainingView';
+import { useTraining } from 'features/training/useTraining';
 import { API_BASE, DEFAULT_CONSTRAINTS, getDefaultRowForSheet, getNewRowDefaults, RUN_WINDOW, SHEETS } from 'lib/constants';
 import {
   AnalyticsFocus,
@@ -214,6 +214,11 @@ function AppInner() {
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const views = useViews({ settings });
   const { tab, setTab, enabledModules, externalModules, activeExternalModule, viewGroups, handleSettingsNavigate } = views;
+  const training = useTraining({ setTab, setRunDialogOpen });
+  const {
+    guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
+    setTrainingSection, activeTutorial, activeTutorialPosition,
+  } = training;
   const [model, setModel] = useState<WorkbookModel>(() => createEmptyWorkbook());
   // Cell-level undo/redo. Each entry is a full (immutable) model snapshot;
   // since every mutation already builds a fresh object this is cheap to retain.
@@ -312,67 +317,6 @@ function AppInner() {
   const [compositeFocus, setCompositeFocus] = useState<string | null>(null);
   /** A composite whose edit form is open in a popup over the current tab. */
   const [compositePopup, setCompositePopup] = useState<string | null>(null);
-  // Training walkthrough. Lives here, not in TrainingView, so a walkthrough can
-  // switch views and keep running — TrainingView unmounts the moment it does.
-  // `stepId` ties the walkthrough to the tutorial step it belongs to, so the
-  // stop reached can be persisted and resumed after the learner closes it to do
-  // the work.
-  const [guide, setGuide] = useState<{ stops: Spotlight[]; index: number; stepId?: string } | null>(null);
-  const startGuide = useCallback((stops: Spotlight[], stepId?: string, startIndex = 0) => {
-    if (stops.length > 0) setGuide({ stops, index: Math.min(Math.max(startIndex, 0), stops.length - 1), stepId });
-  }, []);
-  // Put the app where the current walkthrough stop needs it. Navigation only —
-  // switching a view and opening a dialog. Values and runs stay the learner's.
-  // `dryRun` is deliberately untouched: a step may be telling them to toggle it.
-  useEffect(() => {
-    const stop = guide?.stops[guide.index];
-    if (!stop) return;
-    if (stop.tab) setTab(stop.tab);
-    if (stop.runDialog === 'open') setRunDialogOpen(true);
-    else if (stop.runDialog === 'closed') setRunDialogOpen(false);
-  }, [guide, setTab]);
-  // Training state lives here, not in TrainingView: a learner spends most of a
-  // tutorial in OTHER views doing the work, and the top bar has to offer a way
-  // back the whole time. TrainingView is unmounted for most of that.
-  const [trainingActiveId, setTrainingActiveId] = usePersistedState<string | null>('ragnarok:training:active', null);
-  const [trainingProgress, setTrainingProgress] = usePersistedState<Record<string, TutorialProgress>>('ragnarok:training:progress', {});
-  // The module open in the Training view. Persisted for the same reason: the
-  // view unmounts while the learner does a step, and returning must reopen it.
-  const [trainingSection, setTrainingSection] = usePersistedState<string | null>('ragnarok:training:section', null);
-  const activeTutorial = findTutorial(trainingActiveId);
-  // A stored id the catalog no longer defines would strand the learner: no chip,
-  // and the Training view falls back to the picker with no explanation. Clear it.
-  useEffect(() => {
-    if (trainingActiveId && !findTutorial(trainingActiveId)) setTrainingActiveId(null);
-  }, [trainingActiveId, setTrainingActiveId]);
-  // Counted within the module, like the runner's "Step 3 of 10".
-  const activeTutorialPosition = activeTutorial
-    ? positionInModule(
-      activeTutorial,
-      resolveCurrentStepId(activeTutorial, trainingProgress[activeTutorial.id] ?? emptyProgress()),
-    )
-    : null;
-  // Persist the stop a tutorial walkthrough reaches, so closing it to do the
-  // work does not lose the stage — "Back to tutorial" resumes right there.
-  useEffect(() => {
-    if (!guide?.stepId || !activeTutorial) return;
-    const current = trainingProgress[activeTutorial.id] ?? emptyProgress();
-    if (guideStopFor(current, guide.stepId) === guide.index) return;
-    setTrainingProgress({
-      ...trainingProgress,
-      [activeTutorial.id]: setGuideStop(current, guide.stepId, guide.index),
-    });
-    // trainingProgress is read, not a trigger — only the walkthrough moving matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guide]);
-  // A finished walkthrough should not "resume" — completion forgets the stage.
-  const completeGuide = useCallback(() => {
-    if (guide?.stepId && activeTutorial) {
-      const current = trainingProgress[activeTutorial.id] ?? emptyProgress();
-      setTrainingProgress({ ...trainingProgress, [activeTutorial.id]: clearGuideStop(current, guide.stepId) });
-    }
-    setGuide(null);
-  }, [guide, activeTutorial, trainingProgress, setTrainingProgress]);
 
   // Ctrl/Cmd+Z / Ctrl+Y (or Shift+Z) undo-redo for model edits, only on the
   // Model/Build tabs and never while a text field is focused (so it doesn't
