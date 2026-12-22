@@ -1,4 +1,4 @@
-"""The sheets of the auction (offers, blocks, limits between zones): read, checked and edited.
+"""The sheets of the auction (offers, blocks, limits between zones, reserve offers): read, checked and edited.
 
 * ``GET  /api/market/auction-inputs`` - the rows of the session, what is wrong with them, and the zones of the buses.
 * ``POST /api/market/auction-inputs/set`` - add, change or remove rows, or replace whole sheets. Nothing is written when a row is wrong.
@@ -17,7 +17,7 @@ from . import auction_inputs as sheets
 router = APIRouter(tags=["market-studies"])
 
 #: request field -> sheet
-LISTS = {"offers": sheets.OFFERS, "blocks": sheets.BLOCKS, "limits": sheets.LIMITS}
+LISTS = {"offers": sheets.OFFERS, "blocks": sheets.BLOCKS, "limits": sheets.LIMITS, "reserves": sheets.RESERVES}
 
 
 def _model(session_id: str) -> dict[str, Any]:
@@ -53,12 +53,13 @@ def auction_inputs_get(session_id: str = "default", zone_column: str = "zone") -
 
 class AuctionInputsSet(BaseModel):
     """Rows per sheet; a list that is not given stays as it is. A row changes the one with the same key (offers: generator, from, to, price; blocks:
-    name; limits: from_zone, to_zone) and keeps the columns it does not name; ``remove: true`` deletes it."""
+    name; limits: from_zone, to_zone; reserves: product, unit, from, to, price) and keeps the columns it does not name; ``remove: true`` deletes it."""
 
     sessionId: str = "default"
     offers: list[dict[str, Any]] | None = None
     blocks: list[dict[str, Any]] | None = None
     limits: list[dict[str, Any]] | None = None
+    reserves: list[dict[str, Any]] | None = None
     #: Each given list is the whole sheet.
     replace: bool = False
 

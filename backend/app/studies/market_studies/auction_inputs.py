@@ -8,6 +8,9 @@
     nothing), ``parent`` (accepted only when that block is), ``group`` (at most one of a group).
 ``RAGNAROK_AuctionLimits``
     ``from_zone``, ``to_zone``, ``capacity`` (MW), ``capacity_back`` (MW, blank = the same).
+``RAGNAROK_AuctionReserves``
+    ``product`` (name of a reserve product of the run), ``unit`` (generator or storage unit), ``price`` (currency per MW and hour), ``quantity``
+    (MW, blank = all it can hold), ``from``, ``to``. Every row that covers a snapshot is one step.
 """
 from __future__ import annotations
 
@@ -19,12 +22,15 @@ import numpy as np
 import pandas as pd
 
 OFFERS, BLOCKS, LIMITS = "RAGNAROK_AuctionOffers", "RAGNAROK_AuctionBlocks", "RAGNAROK_AuctionLimits"
+RESERVES = "RAGNAROK_AuctionReserves"
 #: The columns that name a row, per sheet (one change of a row finds it by these).
-KEYS = {OFFERS: ("generator", "from", "to", "price"), BLOCKS: ("name",), LIMITS: ("from_zone", "to_zone")}
+KEYS = {OFFERS: ("generator", "from", "to", "price"), BLOCKS: ("name",), LIMITS: ("from_zone", "to_zone"),
+        RESERVES: ("product", "unit", "from", "to", "price")}
 COLUMNS = {
     OFFERS: ("generator", "price", "quantity", "from", "to", "basis"),
     BLOCKS: ("name", "generator", "price", "quantity", "from", "to", "repeat", "min_accept", "parent", "group"),
     LIMITS: ("from_zone", "to_zone", "capacity", "capacity_back"),
+    RESERVES: ("product", "unit", "price", "quantity", "from", "to"),
 }
 
 
@@ -61,10 +67,21 @@ class LimitRow:
 
 
 @dataclass(frozen=True)
+class ReserveRow:
+    product: str
+    unit: str
+    price: float
+    quantity: float  # inf = all it can hold
+    start: pd.Timestamp | None
+    end: pd.Timestamp | None
+
+
+@dataclass(frozen=True)
 class AuctionSheets:
     offers: list[OfferRow]
     blocks: list[BlockRow]
     limits: list[LimitRow]
+    reserves: list[ReserveRow]
 
 
 @dataclass(frozen=True)
@@ -135,8 +152,18 @@ def _order(start: pd.Timestamp | None, end: pd.Timestamp | None, where: str) -> 
         raise ValueError(f"{where}: to is before from")
 
 
+def covered(row: OfferRow | ReserveRow, times: pd.DatetimeIndex) -> np.ndarray:
+    """Positions of the snapshots that the row covers."""
+    inside = np.ones(len(times), bool)
+    if row.start is not None:
+        inside &= times >= row.start
+    if row.end is not None:
+        inside &= times <= row.end
+    return np.flatnonzero(inside)
+
+
 def read(model: dict[str, Any]) -> AuctionSheets:
-    """The rows of the three sheets. Raises ``ValueError`` naming the row and what is wrong."""
+    """The rows of the four sheets. Raises ``ValueError`` naming the row and what is wrong."""
     names = {_text(r.get("name")) for r in model.get("generators") or [] if isinstance(r, dict)}
 
     def generator(row: dict[str, Any], where: str) -> str:
@@ -176,7 +203,22 @@ def read(model: dict[str, Any]) -> AuctionSheets:
             raise ValueError(f"{where}: the pair {a} - {b} is stated twice. One row holds both directions (capacity, capacity_back)")
         forward = _number(r, "capacity", where, least=0.0)
         limits.append(LimitRow(a, b, forward, _number(r, "capacity_back", where, least=0.0, default=forward)))
-    return AuctionSheets(offers, blocks, limits)
+    stores = {_text(r.get("name")) for r in model.get("storage_units") or [] if isinstance(r, dict)}
+    reserves = []
+    for where, r in _rows(model, RESERVES):
+        product, unit = _text(r.get("product")), _text(r.get("unit"))
+        if not product:
+            raise ValueError(f"{where}: product is missing (the name of a reserve product, as the reserve settings state it)")
+        if not unit or unit not in names | stores:
+            raise ValueError(f"{where}: {'unit is missing' if not unit else f'the model has no generator or storage unit {unit!r}'}")
+        if unit in names and unit in stores:
+            raise ValueError(f"{where}: a generator and a storage unit are both called {unit!r}. Rename one of them")
+        start, end = _time(r, "from", where), _time(r, "to", where)
+        _order(start, end, where)
+        # The requirement is a least amount, so an offer below 0 would be bought without end.
+        reserves.append(ReserveRow(product, unit, _number(r, "price", where, least=0.0),
+                                   math.inf if _blank(r.get("quantity")) else _number(r, "quantity", where, least=0.0), start, end))
+    return AuctionSheets(offers, blocks, limits, reserves)
 
 
 def _check_parents(blocks: list[BlockRow]) -> None:

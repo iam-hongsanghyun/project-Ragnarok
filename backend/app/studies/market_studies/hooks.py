@@ -6,8 +6,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.core.settings import limits
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.app.core.settings import limits
 
 _log = logging.getLogger(__name__)
 MODULE = "market-studies"
@@ -37,8 +37,10 @@ def _guard_bid(ctx: mh.RunContext) -> None:
 
 def _guard_auction(ctx: mh.RunContext) -> None:
     """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
-    from .auction import AuctionSettings
+    from backend.app.modules.reserves.reserves import validate_reserve_config
+
     from . import auction_inputs
+    from .auction import AuctionSettings
 
     cfg = ctx.options.get("marketSimConfig") or {}
     if not cfg.get("enabled") or cfg.get("engine") != "auction":
@@ -49,6 +51,7 @@ def _guard_auction(ctx: mh.RunContext) -> None:
         raise HTTPException(status_code=400, detail="The auction clears the hours of one year and cannot be combined with investment periods")
     _refuse_with_core_modes(ctx, True, "The auction")
     try:
+        validate_reserve_config(ctx.options.get("reserveConfig") or {})
         AuctionSettings.parse(cfg.get("auction"))
         auction_inputs.read(ctx.model or {})
     except ValueError as exc:
@@ -91,6 +94,7 @@ def _market_sim(ctx: mh.RunContext) -> dict[str, Any] | None:
             notes=ctx.notes,
             model=ctx.model,
             owner_column=ctx.owner_column,
+            reserve_cfg=ctx.options.get("reserveConfig"),
         )
     except AuctionError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
