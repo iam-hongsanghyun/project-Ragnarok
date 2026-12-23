@@ -6,6 +6,7 @@ import calendar
 from dataclasses import dataclass
 
 from ..exchange import ExchangeError, Tables, check
+from ..exchange.market_names import entry, limits
 from ..project_finance.inputs import LINES, Cells, rows_of
 
 SETTINGS, PERIODS = "RAGNAROK_SimBaseline", "RAGNAROK_SimBaselinePeriods"
@@ -66,6 +67,7 @@ def settings_of(tables: Tables) -> Settings:
 
 def in_force(tables: Tables, name: str, year: int) -> Cells | None:
     """The row of a market rule on the first day of ``year``: the latest that has begun."""
+    entry(name)  # a name no user is shown must not be read
     day = f"{year:04d}-01-01"
     rows = [c for c in rows_of(tables, "RAGNAROK_SimMarket") if c.row["name"] == name and (not c.has("from_date") or str(c.row["from_date"])[:10] <= day)]
     return max(rows, key=lambda c: str(c.row["from_date"]) if c.has("from_date") else "", default=None)
@@ -74,7 +76,7 @@ def in_force(tables: Tables, name: str, year: int) -> Cells | None:
 def shortage_value(tables: Tables, year: int) -> float | None:
     """Currency/MWh of load that is not served; ``None``: all load must be served, as in the daily dispatch."""
     c = in_force(tables, "shortage_value", year)
-    return None if c is None else c.number_in("value", 0)
+    return None if c is None else c.number_in("value", limits("shortage_value")["least"])
 
 
 def hours_in_year(year: int) -> float:

@@ -20,6 +20,7 @@ from ..exchange.lookups import (
     types,
     window,
 )
+from ..exchange.market_names import NO, YES
 
 ALL = "all"
 #: Values everyone may see.
@@ -31,7 +32,6 @@ RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "inco
 OFFERED = ("offered_mw", "offered_price")
 #: MW an owner could not sell yesterday: too dear, and held back by the grid. Columns of ``dispatch``.
 REFUSED = ("refused_price_mw", "refused_grid_mw")
-_YES, _NO = ("yes", "true", "1", "1.0"), ("no", "false", "0", "0.0")
 #: What an owner learns of an asset, summed over a day, a month or a year.
 _SUMS = ("mwh", "accepted", "constrained", "income", "cost")
 _MONEY = "currency/MWh"
@@ -49,9 +49,9 @@ def published_after(tables: Tables, day: str) -> int | None:
     """
     said = market_value(tables, "offers_published", {"start": day}, needed=False)
     word = "no" if said is None else said.strip().lower()
-    if word not in (*_YES, *_NO):
+    if word not in (*YES, *NO):
         raise ExchangeError(f"RAGNAROK_SimMarket: value of offers_published is {said!r}, not yes or no")
-    if word in _NO:
+    if word in NO:
         return None
     value = market_value(tables, "offers_published_after_days", {"start": day}, needed=False)
     return 1 if value is None else _days(value)
@@ -154,7 +154,7 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
     today = str(step["start"])[:10]
     offers = _offers(tables, step)
     everyone: list[Row] = []
-    if any(r.get("name") == "offers_published" and str(r.get("value")).strip().lower() in _YES for r in tables.get("RAGNAROK_SimMarket", [])):
+    if any(r.get("name") == "offers_published" and str(r.get("value")).strip().lower() in YES for r in tables.get("RAGNAROK_SimMarket", [])):
         everyone = _keep_offers(tables, past["offers"], today)
         if shown := _all_offers(tables, step):
             everyone = [*everyone, {"made": today, "rows": shown}]

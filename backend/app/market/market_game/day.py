@@ -15,6 +15,7 @@ import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import market_value, window
+from ..exchange.market_names import choices
 from ..market_clock import pack
 from ..market_clock.calendar import plan
 from ..market_clock.parts import resolve
@@ -53,7 +54,7 @@ class Day:
         self._sim = Simulation(source.sheets, settings, resolve(source.sheets, pack.NAME), source.run or "game", source.state)
         self.given = self._sim.ask_day()
         self.step: Row = self.given["step"][0]
-        if market_value(source.sheets, "offer_rule", self.step, ("cost", "offer"), needed=False) != "offer":
+        if market_value(source.sheets, "offer_rule", self.step, choices("offer_rule"), needed=False) != "offer":
             raise ExchangeError("RAGNAROK_SimMarket: offer_rule is not offer, so units are dispatched by their cost and a markup changes nothing")
 
     def value(self, decisions: list[Row]) -> tuple[Tables, dict[str, float], dict[str, Any]]:

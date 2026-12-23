@@ -13,10 +13,15 @@ from typing import Any
 import pandas as pd
 
 from backend.app.market.exchange import ExchangeError, Row, is_blank
-
-SHEET = "RAGNAROK_SimMarket"
-RESERVE = "reserve."
-YES, NO = ("true", "yes", "1", "1.0"), ("false", "no", "0", "0.0")
+from backend.app.market.exchange.market_names import (
+    NO,
+    RESERVE,
+    SHEET,
+    YES,
+    choices,
+    entry,
+    limits,
+)
 
 
 @dataclass(frozen=True)
@@ -104,11 +109,18 @@ def in_force(rows: list[Row], day: pd.Timestamp) -> dict[str, tuple[Any, str]]:
     return {name: (value, where) for name, (_, value, where) in best.items()}
 
 
+def reserve_items() -> set[str]:
+    """The settings of the reserves module that ``reserve.<item>`` can name."""
+    from backend.app.modules.reserves import products
+
+    return {*products.FIELDS, "minStableLoad"}
+
+
 def _reserve(stated: dict[str, tuple[Any, str]]) -> dict[str, Any]:
     """``reserve.<setting>`` and ``reserve.<product>.<setting>`` as the reserves module reads them."""
-    from backend.app.modules.reserves import products, reserves
+    from backend.app.modules.reserves import reserves
 
-    known = {*products.FIELDS, "minStableLoad"}
+    known = reserve_items()
     first: dict[str, Any] = {}
     more: dict[str, dict[str, Any]] = {}
     for name, (value, where) in stated.items():
@@ -141,38 +153,39 @@ def read(rows: list[Row], day: pd.Timestamp) -> Market:
     stated = in_force(rows, day)
 
     def get(name: str) -> tuple[Any, str] | None:
+        entry(name)  # a name no user is shown must not be read
         return stated.get(name)
 
     if (rule := get("price_rule")) is None:
         raise ExchangeError(f"{SHEET}: price_rule is not stated for {day.date()}")
-    found: dict[str, Any] = {"price_rule": _word(*rule, ("uniform", "zonal"))}
+    found: dict[str, Any] = {"price_rule": _word(*rule, choices("price_rule"))}
     if v := get("offer_rule"):
-        found["offer_rule"] = _word(*v, ("cost", "offer"))
+        found["offer_rule"] = _word(*v, choices("offer_rule"))
     if v := get("payment_rule"):
-        found["payment_rule"] = _word(*v, ("market_price", "as_offered"))
+        found["payment_rule"] = _word(*v, choices("payment_rule"))
         if found["payment_rule"] == "as_offered" and found.get("offer_rule", "cost") != "offer":
             raise ExchangeError(f"{v[1]}: as_offered needs offer_rule = offer. Under offer_rule = cost nobody offers a price that could be paid")
     for name in ("price_cap", "price_floor"):
         if v := get(name):
             found[name] = number(*v)
     if v := get("offer_above_cap"):
-        found["offer_above_cap"] = _word(*v, ("at_cost", "refuse"))
+        found["offer_above_cap"] = _word(*v, choices("offer_above_cap"))
     if None not in (cap := found.get("price_cap"), floor := found.get("price_floor")) and floor > cap:
         raise ExchangeError(f"{SHEET}: price_floor {floor:g} is above price_cap {cap:g}")
     if v := get("lookahead_hours"):
-        found["lookahead_hours"] = number(*v, least=0)
+        found["lookahead_hours"] = number(*v, **limits("lookahead_hours"))
     if v := get("shortage_value"):
-        found["shortage_value"] = number(*v, least=0)
+        found["shortage_value"] = number(*v, **limits("shortage_value"))
     if v := get("shortage_sets_price"):
         found["shortage_sets_price"] = _yes(*v)
     if v := get("commitment_in_price"):
-        found["commitment_in_price"] = _word(*v, ("none", "no_load", "no_load_and_start"))
+        found["commitment_in_price"] = _word(*v, choices("commitment_in_price"))
     if v := get("price_setters"):
         found["price_setters"] = tuple(c.strip() for c in str(v[0]).split(",") if c.strip())
     if v := get("reserve_in_market"):
         found["reserve_in_market"] = _yes(*v)
     if v := get("mip_gap"):
-        found["mip_gap"] = number(*v, least=0, most=1)
+        found["mip_gap"] = number(*v, **limits("mip_gap"))
     if v := get("outage_sample"):
-        found["outage_sample"] = int(number(*v, least=0))
+        found["outage_sample"] = int(number(*v, **limits("outage_sample")))
     return Market(**found, reserve=_reserve(stated))
