@@ -6,7 +6,6 @@ import { SolveAcceptance, SolverType } from 'features/core/settings/useSettings'
 import { SETTINGS_CONFIG } from 'lib/constants';
 import { NumberDraftInput } from 'shared/components/NumberDraftInput';
 import type { AdvancedSolveOptions, CrossoverMode } from 'features/core/settings/logic/advancedSolve';
-import { EngineSection } from 'features/core/engines/sections/Engine';
 import { SolverAdvanced } from './SolverAdvanced';
 import { RelaxMaintenancePanel } from 'features/model/temporal/RelaxMaintenancePanel';
 
@@ -17,6 +16,7 @@ const CROSSOVER_MODES: Array<{ value: CrossoverMode; label: string }> = [
 ];
 
 export interface SolverSectionProps {
+  /** The engine the project names. Only pypsa runs; an old project can still name one that is gone. */
   backend: string;
   onBackendChange: (v: string) => void;
   solverThreads: number;
@@ -34,7 +34,6 @@ export interface SolverSectionProps {
   /** Visible workbook steps read and write the session: push the working model first, pull it back after. */
   onSessionSync?: () => Promise<void>;
   onSessionReload?: () => Promise<void>;
-  onWorkbookChanged?: () => void;
 }
 
 export function SolverSection(props: SolverSectionProps) {
@@ -45,14 +44,20 @@ export function SolverSection(props: SolverSectionProps) {
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
         <h3>Solver settings</h3>
-        <p>The engine that runs the project, and the HiGHS configuration of the optimisation.</p>
+        <p>The HiGHS configuration of the optimisation.</p>
       </header>
-      <EngineSection
-        backend={props.backend}
-        onBackendChange={props.onBackendChange}
-        onSessionSync={props.onSessionSync}
-        onWorkbookChanged={props.onWorkbookChanged}
-      />
+      {props.backend !== 'pypsa' && (
+        <div className="sg-setting-row" role="status">
+          <label className="sg-setting-label">Engine</label>
+          <div className="sg-btn-row">
+            <button type="button" className="tb-btn" onClick={() => props.onBackendChange('pypsa')}>Use PyPSA</button>
+          </div>
+          <p className="sg-setting-hint">
+            This project is set to the engine &quot;{props.backend}&quot;, which Ragnarok does not have. A run is refused until
+            the project uses PyPSA (least-cost dispatch, so other results). Its sheets and stored runs stay as they are.
+          </p>
+        </div>
+      )}
       <div className="sg-setting-row">
         <label className="sg-setting-label">Threads</label>
         <div className="sg-btn-row">

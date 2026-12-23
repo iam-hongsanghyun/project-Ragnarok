@@ -351,22 +351,6 @@ export async function listServerSessions(): Promise<ServerSession[]> {
   return Array.isArray(body.sessions) ? body.sessions : [];
 }
 
-/** The sheets that hold the market the mago engine runs. */
-export interface MarketSheets {
-  RAGNAROK_MarketRules: Array<Record<string, unknown>>;
-  RAGNAROK_MarketParameters: Array<Record<string, unknown>>;
-}
-
-/** The project's market; a sheet it lacks is written into the project with assumed values first. */
-export async function ensureMarket(sessionId: string = DEFAULT_SESSION_ID): Promise<MarketSheets> {
-  const resp = await fetch(`${API_BASE}/api/session/market`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId }),
-  });
-  return (await jsonOrThrow<{ sheets: MarketSheets }>(resp, 'Could not read the market')).sheets;
-}
-
 /** One Ragnarok backend on this machine with its sessions (`GET /api/backends`). */
 export interface ServerBackend {
   apiBase: string;
