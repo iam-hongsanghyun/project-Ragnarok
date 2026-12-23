@@ -2070,6 +2070,103 @@ Not booked: subsidies, taxes and a carbon price as payments of their own (a carb
 
 Checked by hand: the two regions of [market-exchange.md](market-exchange.md) §6, day 1 at one price and day 2 at zonal prices.
 
+## PPAs and the RPS (market simulation)
+
+Code: `market/exchange/contract_terms.py`, `market/market_ledger/periods.py` and `certificates.py`, `market/project_finance/coverage.py`, `contract_price.py` and
+`certificate_income.py`, `market/market_contracts/`. Tests by hand: `test_market_contract_terms.py`, `test_market_contract_finance.py`, `test_market_contract_matching.py`, `test_market_obligations.py`.
+
+**A settlement period of a ppa.** Sums over the simulated hours of an hour, month or year, each with the days it stands for:
+
+$$ Q^{st} = \sum_t w h_t \bar q_t, \quad Q^{of} = \sum_t w h_t s_t, \quad Q^{tk} = \sum_t w h_t \min(s_t, d_t), \quad Q^{c} = \min(Q^{of}, Q^{st})\ \text{as produced, or}\ Q^{st}\ \text{fixed} $$
+
+ASCII: `Q_st = sum w*h*q; Q_of = sum w*h*s; Q_tk = sum w*h*min(s,d); Q_c = min(Q_of, Q_st) or Q_st`
+
+$$ M = \min(\alpha Q^{c}, Q^{of}), \quad X = \max(M - Q^{tk}, 0), \quad Y = \min(K, \max(Q^{tk} - M, 0)), \quad B = p\,(Q^{tk} + X - Y), \quad K' = K + X - Y $$
+
+ASCII: `M = min(top*Q_c, Q_of); X = max(M - Q_tk, 0); Y = min(K, max(Q_tk - M, 0)); bill = p*(Q_tk + X - Y); K' = K + X - Y`
+
+$$ S = \max(\beta Q^{st} - Q^{of} - G,\ 0), \qquad \text{penalty } p^{pen} S, \quad \text{or the seller pays } \bar\pi S \text{ and the buyer } p\,S $$
+
+ASCII: `S = max(least*Q_st - Q_of - G, 0); penalty = p_pen*S; replacement: seller pays mean(price)*S, buyer pays p*S`
+
+| Symbol | Meaning | Column | Unit |
+|---|---|---|---|
+| $\bar q_t$, $s_t$, $d_t$ | stated quantity, output offered, use of the buyer | `quantity` | MW |
+| $\alpha$, $\beta$ | take-or-pay share, minimum supply | `take_or_pay`, `min_supply` | - |
+| $M$, $X$, $Y$, $K$ | least energy paid for, paid and not taken, taken against credit, credit (only `carry_over`, else 0) | | MWh |
+| $G$ | output the grid held back, where `curtailment_counts` | `refused_grid_mw` | MWh |
+| $S$ | energy missing from the minimum supply | | MWh |
+| $p$, $p^{pen}$, $\bar\pi$ | contract price, penalty, mean market price of the hours in which it was missing | `price`, `shortfall_price` | currency/MWh |
+| $w$, $h_t$ | days a day stands for, hours | | -, h |
+
+$Q^{tk}$ is paid day by day, the rest when the period is over: a month on the first simulated day after it, a year and whatever is open at the end of the year. Hours that are not simulated are in none of the
+sums. Energy paid for and not taken is sold in the market; the money goes to the seller, or with `untaken` = `buyer` to the buyer. A credit left when the contract ends lapses. Reasons in the ledger: `ppa`,
+`take_or_pay`, `carry_over`, `resale`, `shortfall`, `replacement`, `grid_charge` (energy through the grid), `other_charge` (all energy taken). An on-site ppa gives its site $\min(s_t, d^{site}_t)$ whatever the
+price is (a floor under the output of the plant, which is at the bus of the site); the market has the rest.
+
+**The same in the finance.** Before a project is built its ppas are laid over a typical year in the order of the table, each on what the ones before left:
+
+$$ s_{c,t} = \min\Big(\sum_{g \in c} \big(P_g a_{g,t} - \sum_{k<c} x_{k,g,t}\big),\ Q_c\Big), \qquad x_{c,t} = \min\Big(s_{c,t},\ d_{b,t} - \sum_{k<c} x_{k,b,t}\Big) $$
+
+ASCII: `s[c,t] = min(output left, Q[c]); x[c,t] = min(s[c,t], use left of the buyer)`
+
+$P$: size (MW), $a$: availability (-), $x$: taken (MW). A project whose ppas state none of the optional terms keeps the older rule: its ppas cover its energy up to their quantity, whatever the buyer uses.
+
+**Lowest price of a seller.** For a project, $NPV^E(p)$ is the profit of equity at the contract price $p$ with the loan the contract brings, and $NPV^E_0$ that of its best other way:
+
+$$ p^{low}:\ NPV^E(p^{low}) = NPV^E_0 \ \text{ if } NPV^E_0 \ge 0, \qquad NPV^E(p^{low}) = 0 \ \text{ else} $$
+
+ASCII: `p_low: NPV_E(p_low) = NPV_E0 if NPV_E0 >= 0, else NPV_E(p_low) = 0` (currency/MW)
+
+For a plant that stands, whose investment is spent, with $F^0 + F^1 p$ the penalties and the payments for energy not taken, $Q^s$ the energy that leaves the market and $r^o$, $r^c$ its certificate income
+in the market and under the ppa (currency/MWh):
+
+$$ p^{low} = \frac{\sum_y (\pi + r^{o})\,Q^{s}_y - \sum_y (F^0_y + r^{c}\,Q^{tk}_y)}{\sum_y (Q^{s}_y + F^1_y)} $$
+
+ASCII: `p_low = (sum (pi + r_o)*Q_s - sum (F0 + r_c*Q_tk)) / sum (Q_s + F1)`
+
+**Highest price of a buyer.**
+
+$$ p^{high} = \frac{\sum_y v^y \Big[\sum_t h_t\big(x^{on}_t T^{on}_{y,t} + x^{gr}_t (T_{y,t} - g)\big) + (u - o)\,Q^{tk}_y + R_y\Big]}{\sum_y v^y\,Q^{p}_y}, \qquad v = \frac{1}{1+\rho} $$
+
+ASCII: `p_high = sum v^y*[sum h*(x_on*T_on + x_gr*(T - g)) + (u - o)*Q_tk + R] / sum v^y*Q_p`
+
+$T$: supply tariff no longer paid, by hour and year (currency/MWh), $x^{on}$, $x^{gr}$: MW taken at the site and through the grid, $g$, $o$: grid and other charges, $u$: `renewable_value` (0 where the seller keeps
+the certificates; currency/MWh), $R$: penalties, replacement and resale received (currency), $Q^p$: energy paid for (MWh), $\rho$: `discount_rate` (1/yr), needed where the years differ.
+
+**Who signs.** Of the pairs with $p^{low} \le p^{high}$ the one with the largest gain signs, and every pair with the same plant or buyer is worked out again on what is left, until none fits:
+
+$$ G_{ij} = (p^{high}_{ij} - p^{low}_{ij})\,Q_{ij}, \qquad p = p^{low} + \sigma\,(p^{high} - p^{low}) $$
+
+ASCII: `gain = (p_high - p_low)*Q; price = p_low + sigma*(p_high - p_low)`
+
+$Q$: energy taken in the first year (MWh), $\sigma$: share of the seller (0, 1, 0.5 or `ppa_seller_share`). This takes the best pair at each step; it does not search for the set of contracts with the largest sum.
+
+**Obligation and certificates.** Over the simulated days of a year,
+
+$$ I_k = \omega_k \sum_t w h_t q_{k,t}, \qquad O_{a,o} = \alpha_o \sum_t w h_t b_{a,t}, \qquad D(p) = \sum_{o:\,P_o \ge p} (O_{a,o} - H_a)^+, \qquad S(p) = \sum_{k:\,a_k \le p} I_k $$
+
+ASCII: `issued = weight*sum(w*h*q); owed = share*sum(w*h*base); D(p) = still owed at penalties >= p; S(p) = offered at p or less`
+
+$$ p^* = \max P_o \ \text{of who is not served, when certificates are short}; \quad \text{else the last ask that is traded}; \quad 0 \ \text{when nobody buys} $$
+
+ASCII: `price = highest penalty left unserved, else last ask traded, else 0`
+
+$\omega$: `weight` (certificates/MWh), $q$: output (MW), $\alpha$: `share` (-), $b$: generation, use or sales under a tariff (MW), $P$: `penalty_price`, $a$: `ask_price` (currency/certificate), $H$: certificates the
+actor holds itself, which serve first. With `certificate_price_rule` = `stated` the price is typed; who has a penalty of at least the price buys, who asks no more sells, and the longer side is cut in proportion.
+What is missing pays $P$. Reasons in the ledger: `certificates` and `certificate_shortfall`, at the end of the year.
+
+One MWh gives certificates once. $q$ is the output without a contract; energy under a ppa or cfd gives them to whom `under_ppa` and `under_long_contract` say; and energy for which a policy pays `rec_price` gives
+them to its payer. A project expects
+
+$$ r_y = \frac{\omega\,p^{c}}{E}\Big[(E\lambda - Q^{ppa}_y - Q^{cfd}_y)^+ + Q^{ppa}_y\,[\text{seller}] + Q^{cfd}_y\,[\text{seller}]\Big] $$
+
+ASCII: `r = weight*price/E*[max(E*let_out - Q_ppa - Q_cfd, 0) + Q_ppa*(seller has them) + Q_cfd*(seller has them)]`
+
+in currency/MWh, with $E$ the energy paid for and $Q$ that under contracts (MWh/MW/yr), $\lambda$ the share the grid lets out (-) and $p^c$ the stated price or the one found last. The first term is 0 where a policy pays for the certificates.
+
+Checked by hand: a plant that makes 960 MWh a day against an obligation of 600 (ask 10, penalty 40: price 10; ask 50: nobody buys, $600 \cdot 40$) and of 1,200 (price 40, 240 missing).
+
 ## The offers of a day as a game (market simulation)
 
 Code: `backend/app/market/market_game/`. The search is Mago's (`model_game_players`, over `mago_ragnarok.game`); Ragnarok says what each set of markups earns.

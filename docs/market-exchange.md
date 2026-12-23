@@ -931,10 +931,39 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 적용 대상, 지역, 기간, 제외할 이름을 바꾸거나 같은 값을 다른 대상에도 둔다 | Policies | `move_policy_instrument` |
 | 묶음을 복사하고, 이름을 바꾸고, 지운다 | Policies | `change_policy_set` |
 | 묶음을 정책이 없을 때나 다른 묶음과 견준다(WACC, 필요한 가격) | Policies, Finance of projects | `compare_project_policies` |
+| 계약, 시간대 요금, 맺을 수 있는 PPA, 의무, 인증서의 줄과 줄마다 틀리거나 빠진 것 | Contracts, PPAs and RPS | `list_market_contracts` |
+| 그 줄의 칸을 적거나 지우고, 줄을 더한다 | Contracts, PPAs and RPS | `set_market_contract` |
+| 줄을 뺀다 | Contracts, PPAs and RPS | `remove_market_contract` |
+| 한 해에 누가 누구와 얼마에 PPA를 맺는지 본다(가격 범위, 이익, 맺지 못한 까닭) | Contracts, PPAs and RPS | `find_ppa_partners` |
+| 찾은 PPA를 계약에 넣는다 | Contracts, PPAs and RPS | `add_ppa_contracts` |
 
 주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.
 
 정책 묶음의 수정은 화면과 MCP가 모두 서버의 `/api/market/policies/plan`에서 받는다. 같은 대상과 지역에 같은 해의 줄이 둘 생기는 수정은 받지 않는다. 묶음의 이름을 바꾸면 실행 설정의 `policy`도 따라 바뀐다. 읽는 곳이 없는 수단의 줄은 보이고 남는다.
+
+## 3나. PPA와 RPS
+
+식과 기호는 [ALGORITHM.md](ALGORITHM.md#ppas-and-the-rps-market-simulation)에 있다. 여기의 시트가 비어 있으면 아무것도 달라지지 않는다.
+
+**계약의 조건.** `RAGNAROK_SimContracts`의 조건 열은 `ppa`에만 쓰고 모두 비울 수 있다. 비우면 같은 시각에 쓴 전기만 값을 낸다. 한 조건이 다른 칸을 필요로 하면(예: `take_or_pay`에는 `settlement`와 `untaken`) 그 칸의 이름을 말하고 멈춘다.
+
+- **정산 기간.** 쓴 전기는 날마다 낸다. 덜 쓴 만큼과 모자란 공급은 기간이 끝날 때 한 번 낸다. 달은 그 달이 지난 뒤 처음 계산하는 날에, 해는 해의 끝에 정산한다.
+- **기간 중간에 끝나는 실행.** 그해의 끝에 열려 있는 기간은 거기까지 계산한 시간만으로 정산한다. 약속한 물량도 그 시간만큼만 센다. 해의 끝 전에 멈춘 실행은 `state_contract_periods`에 두고, 이어서 하면 그대로 이어진다.
+- **대표일.** 하루가 여러 날을 대신하면 전기, 물량, 돈에 그 날수를 똑같이 곱한다. 계산하지 않은 날은 의무에도 실적에도 들어가지 않는다.
+- **내놓지 않은 전기.** 구매자는 판매자가 내놓지 않은 전기의 값을 내지 않는다. 날씨 때문에 적게 나온 태양광은 take-or-pay가 아니라 `min_supply`의 일이다.
+- **온사이트.** `on_site`의 사업장이 먼저 쓰고, 그 전기는 급전에서 가격과 상관없이 나오고 망 이용료가 없다. 나머지와 다른 모든 PPA의 전기는 계통에 그대로 있다.
+- **두 번 세지 않기.** 장부와 금융은 같은 함수(`exchange/contract_terms.py`)로 정산한다. 한 MWh는 앞선 계약이 가져가면 뒤의 계약과 시장에 남지 않는다.
+
+**짝 찾기.** `RAGNAROK_SimPpaOffers`는 누가 누구와 어떤 조건으로 맺을 수 있는지만 적는다. 판매자의 최저 가격은 다른 방법으로 팔 때와 자기자본의 이익이 같아지는 가격이고, 다른 방법이 손해면 그 계약으로 필요한 가격이다. 구매자의 최고 가격은 설비가 내고 사업장이 쓰는 시각에 안 내게 된 공급 요금에서 망 이용료와 부과금을 빼고 재생에너지 사용의 값을 더한 것이다. 최저가 최고보다 높지 않으면 맺고, 가격은 `ppa_price_rule`로 정한다. 이익이 큰 짝부터 맺고, 남은 물량으로 나머지를 다시 판단한다. 맺은 계약은 기간 동안 이어지므로 다음 해에는 남은 물량만 판단한다.
+
+지금은 화면과 MCP에서 찾아 계약에 넣는다. 시계는 스스로 부르지 않는다. 부를 자리는 LT에서 금융의 첫 계산 뒤, 주체의 결정 앞이다(`market_contracts.match(tables, year, policy)`).
+
+알고 있을 한계: 쓰는 양은 지금의 것이다. 공급 요금의 앞날은 `RAGNAROK_SimTariffs`의 해마다의 줄이고, 없는 시각이 있으면 이름을 말한다. 새 설비가 시장에서 손해라면 한 짝의 계약이 필요한 돈을 모두 채워야 한다.
+
+**의무(RPS).** 날마다 의무의 바탕이 되는 전기와 발급한 인증서를 더하고, 해의 끝에 맞춘다. 자기 인증서를 먼저 쓰고, 모자라면 사고, 그래도 모자라면 과징금을 낸다. `certificate_price_rule`이 `stated`면 적은 가격에서, `found`면 의무와 공급이 만나는 가격에서 거래한다. 모자라면 과징금 단가가 가격이고, 남으면 마지막에 팔린 것의 `ask_price`다. 과징금보다 비싼 인증서는 아무도 사지 않는다. 해마다의 결과는 `state_certificate_years`에 있다.
+
+- 한 MWh의 인증서는 한 번만 나온다. PPA와 CfD로 판 전기는 `under_ppa`와 `under_long_contract`가 정한 쪽이 갖는다. 정책의 `rec_price`가 이미 값을 내는 전기의 인증서는 낸 주체의 것이고, 그 주체가 `outside`면 모형 안에는 없다.
+- 프로젝트는 적은 가격이나 지난해에 찾은 가격이 이어진다고 본다. 찾은 가격이 아직 없으면 `certificate_price`가 필요하다. 비교용 최적화는 이 수입을 세지 않는다.
 
 ## 4. Ragnarok이 답을 검사하는 것
 
@@ -1004,7 +1033,7 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 가. 시계와 상태 | 모두 | `step`, `seen`, `demand`, 상태 |
 | PASA (시계가 부른다) | 그해의 모든 시트, 상태, `decisions` | `pasa` |
-| 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
+| 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 요금, 의무, 인증서, 대출 | `ledger`, `state_accounts`, `state_balances`, `state_contract_periods`, `state_obligations`, `state_certificates`, `state_certificate_years` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
 | 바. 비교용 최적화 (마의 자리에 넣는다) | 프로젝트의 모든 시트, `step`, 상태 | `decisions`, `state_memory` |
 
