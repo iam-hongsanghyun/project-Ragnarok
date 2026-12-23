@@ -91,6 +91,8 @@ class History:
         for a in self.tables.get("state_assets") or []:
             if not is_blank(a.get("project")) and str(a["project"]) in projects:
                 out[str(a["asset"])] = projects[str(a["project"])]
+            elif is_blank(a.get("project")) and str(a["asset"]) in projects:  # built from the project of the same name
+                out.setdefault(str(a["asset"]), projects[str(a["asset"])])
         return out
 
     def place(self, asset: Row) -> tuple[str, str]:
@@ -116,11 +118,14 @@ class History:
 
     @cached_property
     def weight(self) -> Callable[[str], float]:
-        """Hours a snapshot stands for; 1 without a ``snapshots`` table, as in PyPSA."""
+        """Hours of energy a snapshot stands for: column ``generators`` of ``snapshots``, 1 where it is blank or there is no table, as in PyPSA.
+
+        A day that stands for several counts that often: past rows of ``step`` with a ``weight`` say so.
+        """
         rows = self.tables.get("snapshots") or []
-        if not rows or all(is_blank(r.get("objective")) for r in rows):
-            return lambda _snapshot: 1.0
-        return self._lookup(rows, "objective", "snapshots")
+        hours = self._lookup([{**r, "generators": 1.0 if is_blank(r.get("generators")) else r["generators"]} for r in rows], "generators", "snapshots") if rows else None
+        days = {str(r["start"])[:10]: float(r["weight"]) for r in self.tables.get("step") or [] if r["stage"] == "ST" and not is_blank(r.get("weight"))}
+        return lambda snapshot: (hours(snapshot) if hours else 1.0) * days.get(str(snapshot)[:10], 1.0)
 
     def prices(self, rule: str, bus: str, year: int) -> dict[str, float]:
         """The price a plant at ``bus`` received, by snapshot of ``year``."""

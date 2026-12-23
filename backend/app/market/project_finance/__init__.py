@@ -58,7 +58,15 @@ def run(tables: Tables, step: Row) -> Tables:
     check_inputs(tables, (ASSETS, LOANS, PAYMENTS, "decisions"))
     date, year = str(step["start"]), year_of(step["start"])
     policy = "" if is_blank(step.get("policy")) else str(step["policy"])
+    for c in rows_of(tables, "decisions"):
+        if c.row["kind"] == "expand_line":
+            raise c.stop("no part of the simulation expands lines yet")
     assets, loans, payments = ([dict(r) for r in tables.get(name) or []] for name in (ASSETS, LOANS, PAYMENTS))
+
+    names = {str(p.row["project"]) for p in rows_of(tables, PROJECTS)}
+    for a in assets:
+        if is_blank(a.get("project")) and str(a["asset"]) in names:
+            a["project"] = a["asset"]  # a blank project means the one of the same name
 
     advance(assets, year)
     retire(tables, step, assets, year)

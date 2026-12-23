@@ -246,8 +246,8 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
     used: list[str] = []
     for c in rows_of(case.tables, CONTRACTS):
         kind, name = str(c.row["kind"]), str(c.row["contract"])
-        if kind not in ("ppa", "cfd", "capacity") or (name in opened and name != named):
-            continue
+        if kind not in ("ppa", "cfd", "capacity") or (name in opened and name != named) or c.row.get("status") == "offered":
+            continue  # an offered contract is in force only once it is signed
         if str(c.row["seller"]) not in (case.actor, case.actor_type, "all") or (c.has("subject") and str(c.row["subject"]) != case.name):
             continue
         same_terms(c, terms)
@@ -357,6 +357,9 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
     subsidy = _subsidy(rows, capex + connection)
     sale = contracts_of(case, energy, life, terms, rows)
     share = f.number_in("max_debt_share", 0, 1)
+    chosen = rows.get("long_contract")
+    if chosen is not None and find(case.tables, CONTRACTS, "contract", chosen.row["value"], POLICIES).row.get("status") == "offered":
+        notes.append(f"{chosen.row['value']} is offered and not signed yet, so the policy changes nothing.")
     support = _value(rows, "interest_support", terms) or 0.0
     guaranteed = _value(rows, "guarantee", terms) or 0.0
     policy_share = _value(rows, "policy_loan_share", terms) or 0.0

@@ -21,6 +21,7 @@ from backend.app.market.project_finance.cashflow import (
     wacc,
     yearly_cost,
 )
+from backend.app.market.project_finance.inputs import Case, contracts_of, rows_of
 
 EXAMPLE = json.loads((Path(__file__).resolve().parents[2] / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
 
@@ -392,3 +393,47 @@ def test_the_api_answers_and_names_what_is_missing() -> None:
     bad = client.post("/api/market/project-finance", json={**body, "project": "pv"})
     assert bad.status_code == 422 and "RAGNAROK_SimFinance, row 1: tax_rate is blank" in bad.json()["detail"]
     assert client.post("/api/market/project-finance", json={**body, "tables": {}, "project": "pv"}).status_code == 422
+
+
+# ── as the market clock calls it ───────────────────────────────────────────────
+def test_an_offered_contract_waits_for_its_signature() -> None:
+    tables = with_policies()
+    row = tables["RAGNAROK_SimContracts"][0]
+    pv = next(c for c in rows_of(tables, "RAGNAROK_SimProjects") if c.row["project"] == "pv")
+    named = rows_of({"RAGNAROK_SimPolicies": [rule("p", "long_contract", "auction", "contract")]}, "RAGNAROK_SimPolicies")[0]
+
+    def sale() -> tuple[str, ...]:
+        return contracts_of(Case(tables, pv, "Sun", "entrant", 2030, "p"), 1000.0, 25, "real", {"long_contract": named}).names
+
+    row["terms"] = "real"
+    assert sale() == ("auction",)
+    row["status"] = "offered"
+    assert sale() == ()
+
+
+def test_a_plant_without_a_project_name_belongs_to_the_project_of_its_name() -> None:
+    tables = world()
+    tables["state_assets"] = [{"asset": "pv", "component": "generators", "actor": "Sun", "status": "building", "mw": 60, "online_year": 2031}]
+    out = run_part("project_finance", run, tables, step(2030))
+    assert seen(out, "buildable_mw", "pv") == 40 and seen(out, "under_construction", "solar") == 60
+    assert out["state_assets"][0]["project"] == "pv"
+    with pytest.raises(ExchangeError, match="would have 110 MW"):
+        decide(tables, 2030, ("build", "pv", 50))
+
+
+def test_lines_cannot_be_expanded_yet() -> None:
+    tables = {**world(), "decisions": [{"step": "1", "actor": "Sun", "kind": "expand_line", "subject": "NS", "quantity": 10, "unit": "MW"}]}
+    with pytest.raises(ExchangeError, match="decisions, row 1: no part of the simulation expands lines"):
+        run(tables, step(2030))
+
+
+def test_hours_of_energy_and_days_that_stand_for_several() -> None:
+    """Weights of the energy sum, not of the objective: (3 * 20 + 1 * 60) / 4. With the first day standing for 5: (5 * 3 * 20 + 60) / 16."""
+    tables = world()
+    tables["RAGNAROK_SimOutlooks"][0]["price"] = "last_year"
+    times = ("2029-01-01 00:00", "2029-01-02 00:00")
+    tables["snapshots"] = [{"snapshot": times[0].replace("2029", "2030"), "objective": 1, "generators": 3}, {"snapshot": times[1].replace("2029", "2030"), "objective": 9}]
+    tables["prices"] = [{"name": "smp", "place": "", "snapshot": t, "value": v} for t, v in zip(times, (20, 60))]
+    assert describe(tables, "pv", 2030)["numbers"]["expected_price"] == pytest.approx(30)
+    tables["step"] = [{"step": n, "stage": "ST", "start": t, "end": t, "run": "t", "seed": 1, "weight": w} for n, t, w in ((2, times[0], 5), (3, times[1], 1))]
+    assert describe(tables, "pv", 2030)["numbers"]["expected_price"] == pytest.approx(360 / 16)
