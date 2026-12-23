@@ -35,6 +35,7 @@ from ..exchange.lookups import (
 from ..exchange.market_names import choices
 from ..exchange.policy_reach import Certificates, acts_on
 from ..exchange.tariffs import Tariffs
+from .allowances import Allowances
 from .book import Book, accounts_after
 from .certificates import Obliged
 from .contracts import Contract, Covered, balances_after, in_force
@@ -64,6 +65,9 @@ class _Supply:
     cfd_mw: Hours | float = 0.0
     #: Market output that the grid held back.
     refused: Hours | float = 0.0
+    #: The part of ``cost`` that is carbon (currency/MWh) and the emissions (t/MWh), where carbon is a payment of its own.
+    carbon: Hours | float = 0.0
+    co2: Hours | None = None
     #: Output under contracts: kind, buyer and MW.
     under: list[tuple[str, str, Hours]] = field(default_factory=list)
 
@@ -204,6 +208,7 @@ class _Day:
         offers: dict[str, Hours] = {}
         refused: dict[str, Hours] = {}
         commitment: dict[str, float] = {}
+        carbon: dict[str, dict[str, Hours]] = {"carbon_cost": {}, "co2": {}}
         for i, r in enumerate(self.tables.get("dispatch", []), start=1):
             arrays = rows.setdefault(r["asset"], (np.zeros(n), np.zeros(n), np.zeros(n)))
             for array, column in zip(arrays, ("mw", "market_mw", "available_mw")):
@@ -214,6 +219,9 @@ class _Day:
                 offers.setdefault(r["asset"], np.full(n, np.nan))[self._slot("dispatch", i, r)] = number("dispatch", i, r, "offer_price")
             held = max(float(r["market_mw"]) - float(r["mw"]), 0.0) if is_blank(r.get("refused_grid_mw")) else number("dispatch", i, r, "refused_grid_mw")
             refused.setdefault(r["asset"], np.zeros(n))[self._slot("dispatch", i, r)] = held
+            for column, found in carbon.items():
+                if not is_blank(r.get(column)):
+                    found.setdefault(r["asset"], np.full(n, np.nan))[self._slot("dispatch", i, r)] = number("dispatch", i, r, column)
             commitment[r["asset"]] = commitment.get(r["asset"], 0.0) + number("dispatch", i, r, "commitment_cost", blank=0.0)
         out = []
         for name, (actual, market, available) in rows.items():
@@ -234,7 +242,8 @@ class _Day:
             else:
                 cost = np.array([plants.running_cost(plant, t) if np.isnan(c) else c for t, c in zip(self.labels, cost)])
             out.append(_Supply(name, plant.actor, plant.bus, actual, market, available, np.minimum(actual, market), cost, False,
-                               self.covered.project(name), self.covered.online(name), commitment[name], offers.get(name), refused=refused[name]))
+                               self.covered.project(name), self.covered.online(name), commitment[name], offers.get(name), refused=refused[name],
+                               carbon=np.nan_to_num(carbon["carbon_cost"].get(name, np.zeros(n))), co2=carbon["co2"].get(name)))
         return out
 
     def _reduction(self, name: str, actual: Hours, market: Hours, available: Hours, offer: Hours | None) -> _Supply:
@@ -278,14 +287,16 @@ def settle(tables: Tables, step: Row) -> Tables:
             if contract.kind == kind:
                 act(day, book, contract)
     _run_periods(day, periods)
-    _market(day, book)
+    allowances = Allowances(tables, step, day.covered)
+    _market(day, book, allowances)
     _certificates(day, book)
     obliged = Obliged(tables, day.year)
     if obliged:
         _obligations(day, obliged)
     _moves(day, book)
-    ledger = book.rows() + periods.ledger
-    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year), **periods.state(), **obliged.state()}
+    ledger = book.rows() + periods.ledger + allowances.ledger
+    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year), **periods.state(), **obliged.state(),
+            **allowances.state()}
 
 
 def _share(parts: list[Hours], taken: Hours) -> list[Hours]:
@@ -504,8 +515,11 @@ def _reduction_sold(day: _Day, book: Book, c: Contract) -> None:
         supply.open_mw = np.minimum(supply.open_mw, supply.actual)
 
 
-def _market(day: _Day, book: Book) -> None:
-    """What no contract covers, at the market price or as offered, with the payments for grid limits and the running cost."""
+def _market(day: _Day, book: Book, allowances: Allowances) -> None:
+    """What no contract covers, at the market price or as offered, with the payments for grid limits and the running cost.
+
+    Carbon is a part of the fuel cost, or a payment of its own where the policy says more than a price (:mod:`.allowances`).
+    """
     for s in day.supplies:
         price = day.paid(s)
         mwh = s.open_mw * day.hours
@@ -524,7 +538,13 @@ def _market(day: _Day, book: Book) -> None:
         if s.is_reduction:
             continue
         burnt = np.maximum(s.actual, 0) * day.hours
-        book.pay(s.actor, OUTSIDE, "fuel", s.name, float((burnt * s.cost).sum()), float(burnt.sum()))
+        own = allowances.of(s.name) is not None
+        if own:
+            co2 = np.full(len(burnt), np.nan) if s.co2 is None else s.co2
+            if (np.isnan(co2) & (burnt > 0)).any():
+                raise ExchangeError(f"dispatch: co2 of {s.name} is blank, and the policy says what its emissions cost")
+            allowances.add(s.name, s.actor, float(burnt.sum()) * day.weight, float((burnt * np.nan_to_num(co2)).sum()) * day.weight, float(day.hours.sum()) * day.weight)
+        book.pay(s.actor, OUTSIDE, "fuel", s.name, float((burnt * (s.cost - s.carbon if own else s.cost)).sum()), float(burnt.sum()))
         book.pay(s.actor, OUTSIDE, "commitment", s.name, s.commitment, 0.0, "-")
     for u in day.uses:
         mwh = u.open_mw * day.hours

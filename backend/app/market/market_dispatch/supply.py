@@ -11,6 +11,8 @@ Algorithm:
 
     What it can give: :math:`\bar P_{g,t} = \min(\bar p_{g,t} P_g,\ q_{g,t})`. ASCII: Pmax[g,t] = min(pmax[g,t]*P[g], q[g,t])
 
+    With a floor, paid shares or free allowances the last term is :math:`c` of :mod:`...exchange.carbon`.
+
     :math:`m`: marginal cost with fuel and O&M, :math:`\kappa`: charges on pollutants, :math:`\pi`: carbon price of the policy (currency/t), :math:`r`: emission
     (t/MWh), :math:`b`: price of the offer (all in currency/MWh but :math:`\pi`), :math:`q`: offered quantity (MW), :math:`P`: size (MW), :math:`\bar p`: available share.
 
@@ -37,6 +39,7 @@ from backend.app.market.exchange import (
     definitions,
     is_blank,
 )
+from backend.app.market.exchange.carbon import Carbon, on_fuel, subject_of
 from backend.app.market.exchange.lookups import step_year
 from backend.app.market.exchange.policy_instruments import acting
 from backend.app.market.exchange.policy_reach import Reach, Subject, holds_in
@@ -102,6 +105,9 @@ class Supply:
     offered: dict[str, np.ndarray] = field(default_factory=dict)
     #: What being on really costs a generator (``start_up_cost`` ...), also where an offer stands for it in the dispatch.
     on_cost: dict[str, pd.DataFrame] = field(default_factory=dict)
+    #: The part of ``cost`` that is carbon (currency/MWh) and the emissions (t/MWh) of the generators whose carbon is a payment of its own.
+    carbon: pd.DataFrame = field(default_factory=pd.DataFrame)
+    co2: pd.DataFrame = field(default_factory=pd.DataFrame)
 
     def dense(self, component: str, attr: str) -> pd.DataFrame:
         """An input of a component on the solved rows."""
@@ -359,8 +365,43 @@ def _reductions(tables: Tables, step: Row, w: Window, demand: Demand, market: Ma
     return rows, series, whose
 
 
+def _emitters(n: pypsa.Network, tables: Tables, state: list[Row]) -> list[tuple[str, Subject, pd.Series | None]]:
+    """Every generator as a row of a policy can name it, with its emissions (t/MWh, by row); ``None``: it has none."""
+    held = {str(r["asset"]): r for r in state}
+    projects = {str(r["project"]): r for r in tables.get("RAGNAROK_SimProjects") or []}
+    sheet = {str(r.get("name")) for r in tables.get("generators") or []}
+    rate = adder_frame(n, CarbonPriceConfig(scalar=1.0, schedule=(), enabled=True))  # at a price of 1: t/MWh
+    out = []
+    for g in n.generators.index:
+        row = held.get(g, {})
+        project = str(g if is_blank(row.get("project")) else row["project"])
+        plant = subject_of(tables, g, *(n.generators.at[g, c] for c in ("carrier", "bus")), row, project if project in projects else "")
+        own = projects.get(project) if g not in sheet else None
+        if own is not None and not is_blank(own.get("co2")):
+            out.append((g, plant, pd.Series(number(own["co2"], f"RAGNAROK_SimProjects ({project}): co2", least=0), index=n.snapshots)))
+        else:
+            out.append((g, plant, rate[g] if g in rate else None))
+    return out
+
+
+def _own_carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The carbon in the cost (currency/MWh) and the emissions (t/MWh) of the generators whose carbon is a payment of its own (:mod:`...exchange.carbon`)."""
+    carbon = Carbon(tables, step.get("policy"))
+    cost, co2 = {}, {}
+    electric = electric_buses(n) if carbon else set()
+    for g, plant, rate in _emitters(n, tables, state) if carbon else ():
+        if g.endswith(SUFFIX) or n.generators.at[g, "carrier"] == REDUCTION_CARRIER or not carbon.on(plant):
+            continue
+        terms = carbon.terms(plant, year, max(str(step["start"])[:10], f"{year:04d}-01-01"))
+        if plant.bus not in electric:
+            on_fuel(terms, plant)
+        co2[g] = pd.Series(0.0, index=n.snapshots) if rate is None else rate
+        cost[g] = pd.Series(terms.offered(co2[g].to_numpy(dtype=float)), index=n.snapshots)
+    return pd.DataFrame(cost, index=n.snapshots, dtype=float), pd.DataFrame(co2, index=n.snapshots, dtype=float)
+
+
 def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year: int) -> pd.DataFrame:
-    """Currency/MWh that the carbon price of the policy adds to each generator. The narrowest row counts (:mod:`...exchange.policy_reach`)."""
+    """Currency/MWh that the policy adds to each generator for carbon. The narrowest row counts (:mod:`...exchange.policy_reach`)."""
     empty = pd.DataFrame(index=n.snapshots, dtype=float)
     rows: list[tuple[int, Row]] = []
     prices: dict[int, float] = {}
@@ -372,25 +413,17 @@ def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year:
             raise ExchangeError(f"{where}: unit is {row['unit']!r}, not currency/t")
         rows.append((i, row))
         prices[i] = number(row["value"], f"{where}: value", least=0)
+    own, _ = _own_carbon(n, tables, step, state, year)
     if not prices:
-        return empty
-    kinds = {str(r["actor"]): str(r["type"]) for r in tables.get("RAGNAROK_SimActors") or []}
-    held = {str(r["asset"]): r for r in state}
-    projects = {str(r["project"]): r for r in tables.get("RAGNAROK_SimProjects") or []}
-    sheet = {str(r.get("name")) for r in tables.get("generators") or []}
-    rate = adder_frame(n, CarbonPriceConfig(scalar=1.0, schedule=(), enabled=True))  # at a price of 1: t/MWh
-    out, reach = {}, Reach(tables)
-    for g in n.generators.index:
-        row = held.get(g, {})
-        actor, project = str(row.get("actor", "")), str(g if is_blank(row.get("project")) else row["project"])
-        plant = Subject(g, project if project in projects else "", actor, kinds.get(actor, ""), *(str(n.generators.at[g, c]) for c in ("carrier", "bus")))
+        return empty if own.empty else own
+    out, reach = {g: own[g] for g in own}, Reach(tables)
+    for g, plant, rate in _emitters(n, tables, state):
+        if g in own:
+            continue
         narrowest = reach.winner(rows, plant, year)
         price = prices[narrowest.number] if narrowest else 0.0
-        own = projects.get(project) if g not in sheet else None
-        if price and own is not None and not is_blank(own.get("co2")):
-            out[g] = pd.Series(price * number(own["co2"], f"RAGNAROK_SimProjects ({project}): co2", least=0), index=n.snapshots)
-        elif price and g in rate:
-            out[g] = price * rate[g]
+        if price and rate is not None:
+            out[g] = price * rate
     return pd.DataFrame(out, index=n.snapshots, dtype=float)
 
 
@@ -501,6 +534,7 @@ def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
     if missing := [k for k in unlisted if k in listed]:
         raise ExchangeError(f"state_assets: no row for {missing[0][1]} ({missing[0][0]}, row {unlisted[missing[0]]})")
     _charge(s, tables, step, state, market)
+    s.carbon, s.co2 = (x.loc[sns] for x in _own_carbon(n, tables, step, state, int(window.day[0].year)))
     _start(n, tables, window)
     _offers(tables, step, s, market)
     _on_site(tables, step, s, state, demand)

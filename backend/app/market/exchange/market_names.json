@@ -22,6 +22,15 @@
    "about": "Largest relative gap of an on/off problem.", "unstated": "the solver's own", "meaning": "기동정지 문제의 허용 오차.", "blank": "비우면 HiGHS의 기본값"},
   {"name": "outage_sample", "group": "dispatch", "kind": "whole", "unit": "-", "least": 0,
    "about": "Sample of RAGNAROK_OutageSamples that happens.", "unstated": "no forced outage", "meaning": "고장 표본(`RAGNAROK_OutageSamples`)의 번호.", "blank": "비우면 고장 없음"},
+  {"name": "carbon_in_offer", "group": "dispatch", "kind": "choice", "unit": "-", "when": "a policy gives a share of the emissions of a plant free (carbon_paid_share below 1 without a benchmark or an amount)",
+   "about": "Whether the value of free allowances is in the cost a plant is dispatched by. Free allowances per MWh lower that cost and yearly ones do not, whatever is chosen here.",
+   "meaning": "무상 배출권의 값을 급전 비용에 넣을지. MWh마다 주는 무상 배출권은 여기서 무엇을 골라도 비용을 낮추고, 한 해의 양으로 주는 것은 낮추지 않는다. `carbon_paid_share`가 1보다 작고 그런 무상 할당이 없으면 꼭 정한다.",
+   "choices": [
+    {"value": "full", "about": "yes: every tonne counts at the full price, as a free allowance could be sold", "meaning": "넣는다. 모든 배출에 탄소가격을 다 매긴다"},
+    {"value": "paid", "about": "no: only what is paid counts", "meaning": "넣지 않는다. 내는 돈만 센다"},
+    {"value": "share", "about": "the share carbon_offer_share of it", "meaning": "`carbon_offer_share`만큼 넣는다"}]},
+  {"name": "carbon_offer_share", "group": "dispatch", "kind": "number", "unit": "0-1", "least": 0, "most": 1, "when": "carbon_in_offer is share",
+   "about": "Share of the value of free allowances that is in the cost: 0 = only what is paid, 1 = the full price.", "meaning": "무상 배출권의 값 중 비용에 넣는 몫. 0은 내는 돈만, 1은 탄소가격 전부. `carbon_in_offer`가 `share`면 꼭 정한다."},
 
   {"name": "price_rule", "group": "price", "kind": "choice", "unit": "-", "need": "yes",
    "about": "How the price is set.", "meaning": "가격을 정하는 방식.",

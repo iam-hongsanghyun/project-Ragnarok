@@ -1952,6 +1952,58 @@
   ]
  },
  {
+  "name": "state_carbon",
+  "part": "state",
+  "row": "한 설비가 올해 지금까지 배출하고 산 양",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "설비"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "소유한 주체"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "emissions_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "배출"
+   },
+   {
+    "name": "free_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "발전량이나 배출에 따라 받은 무상 배출권. 한 해의 양으로 주는 것은 해가 끝날 때 센다"
+   },
+   {
+    "name": "bought_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "산 배출권"
+   },
+   {
+    "name": "hours",
+    "unit": "h",
+    "need": "yes",
+    "meaning": "계산한 시간. 하루가 대신하는 날수를 곱한다"
+   }
+  ]
+ },
+ {
   "name": "state_memory",
   "part": "state",
   "row": "한 주체의 한 규칙이 기억하는 값 하나",
@@ -2260,6 +2312,18 @@
     "unit": "통화/MWh",
     "need": "no",
     "meaning": "평가된 변동비. 탄소와 오염 비용을 넣고, 기동비와 무부하비는 뺀다"
+   },
+   {
+    "name": "carbon_cost",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "`cost` 중 탄소의 몫. `carbon_price` 말고 다른 탄소 수단이 걸린 설비에만 있고, 그 돈은 장부에 따로 적힌다"
+   },
+   {
+    "name": "co2",
+    "unit": "t/MWh",
+    "need": "no",
+    "meaning": "낸 전력 1 MWh의 배출. `carbon_cost`와 함께 있다"
    },
    {
     "name": "commitment_cost",

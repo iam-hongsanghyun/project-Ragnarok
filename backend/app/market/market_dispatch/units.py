@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -33,6 +33,8 @@ class Fleet:
     no_load: pd.DataFrame  # currency per hour while it is on
     bus: pd.Series  # the electric bus it sells at
     share: pd.DataFrame  # MW at the electric bus per MW of the problem's variable: the efficiency of a link, else 1
+    carbon: pd.DataFrame = field(default_factory=pd.DataFrame)  # part of ``cost`` that is carbon, of the units whose carbon is a payment of its own
+    co2: pd.DataFrame = field(default_factory=pd.DataFrame)  # t/MWh of the same units
 
 
 def _join(parts: list[pd.DataFrame], sns: pd.Index) -> pd.DataFrame:
@@ -72,17 +74,40 @@ def fleet(s: Supply, market: Values) -> Fleet:
     c = {k: pd.concat(v) if v else pd.Series(dtype=object) for k, v in series.items()}
     return Fleet(
         [*generators, *links], c["carrier"], c["size"], f["most"], f["least"], f["price"], f["cost"], f["up"], f["down"], c["before"], c["committable"],
-        f["start"], f["stop"], f["idle"], c["bus"], f["share"],
+        f["start"], f["stop"], f["idle"], c["bus"], f["share"], *_carbon(s, market, links),
     )
+
+
+def _carbon(s: Supply, market: Values, links: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The carbon in the cost (currency/MWh) and the emissions (t/MWh) at the electric bus; a link takes both from the supply that sets its fuel price."""
+    if s.carbon.columns.empty:
+        return pd.DataFrame(index=s.sns), pd.DataFrame(index=s.sns)
+    mine = [g for g in s.generators if g in s.carbon]
+    out = [{g: x[g] for g in mine} for x in (s.carbon, s.co2)]
+    share, price = s.dense("Link", "efficiency"), s.dense("Generator", "marginal_cost")
+    for link in links:
+        here = _supplies(s, link)
+        if not any(g in s.carbon for g in here):
+            continue
+        used = price[here].where(market["Generator-p"][here] > 1e-6)
+        first = np.where(used.notna().any(axis=1), used.fillna(-np.inf).to_numpy().argmax(axis=1), price[here].to_numpy().argmin(axis=1))
+        for frame, x in zip(out, (s.carbon, s.co2), strict=True):
+            frame[link] = pd.Series(x.reindex(columns=here).to_numpy()[np.arange(len(first)), first], index=s.sns) / share[link].where(share[link] > 0)
+    return pd.DataFrame(out[0], index=s.sns), pd.DataFrame(out[1], index=s.sns)
+
+
+def _supplies(s: Supply, link: str) -> list[str]:
+    """What supplies the fuel bus of a link."""
+    g = s.n.generators
+    return [x for x in g.index[(g["bus"] == s.n.links.at[link, "bus0"]) & g["active"].astype(bool)] if x not in s.shedding]
 
 
 def _fuel_prices(s: Supply, market: Values, links: list[str]) -> pd.DataFrame:
     """Currency per MWh of fuel at each link: the dearest supply in use on its fuel bus, else the cheapest one there. NaN where nothing is supplied."""
     out = pd.DataFrame(np.nan, index=s.sns, columns=links)
-    g = s.n.generators
     cost = s.dense("Generator", "marginal_cost")
     for link in links:
-        here = [x for x in g.index[(g["bus"] == s.n.links.at[link, "bus0"]) & g["active"].astype(bool)] if x not in s.shedding]
+        here = _supplies(s, link)
         if here:
             used = cost[here].where(market["Generator-p"][here] > 1e-6).max(axis=1)
             out[link] = used.fillna(cost[here].min(axis=1))

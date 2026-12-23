@@ -295,6 +295,7 @@ class Simulation:
     def _year_ends(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         step = step_row(entry, self._run, self._settings)
         money = self._part("market_ledger", self._parts.ledger, self._tables(entry, state, step), step, state)
+        state["past"] = seen.record_year(state["past"], money["ledger"], entry.year)
         done.results = {"ledger": money["ledger"]}
 
 

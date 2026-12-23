@@ -158,6 +158,7 @@ def _dispatch(s: Supply, f: Fleet, market: Values, actual: Values, rules: dict[s
         stated = s.offered.get(g, np.full(k, np.nan))
         one = {
             "market_mw": planned[g], "mw": given[g], "available_mw": f.most[g], "cost": f.cost[g], "offer_price": f.price[g],
+            **({"carbon_cost": f.carbon[g], "co2": f.co2[g]} if g in f.carbon else {}),
             **({"commitment_cost": being_on[g]} if f.committable[g] else {}),
             "offer_mw": np.where(np.isnan(stated), most, stated), "refused_price_mw": refused[0][g], "refused_grid_mw": refused[1][g],
         }

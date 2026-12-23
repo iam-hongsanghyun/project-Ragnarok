@@ -21,6 +21,7 @@ from ..exchange.lookups import (
     window,
 )
 from ..exchange.market_names import NO, YES
+from ..market_ledger.allowances import REASONS as CARBON
 
 ALL = "all"
 #: Values everyone may see.
@@ -135,7 +136,7 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
         if name in assets and name in owned:
             owner = plants.get(name, "ledger").actor
             sign = (r["receiver"] == owner) - (r["payer"] == owner)
-            if r["reason"] in ("fuel", "commitment"):
+            if r["reason"] in ("fuel", "commitment", *CARBON):
                 assets[name]["cost"] -= sign * r["amount"]
             else:
                 assets[name]["income"] += sign * r["amount"]
@@ -170,6 +171,19 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
     return {"day": {"date": today, "weight": weight, "prices": prices_now, "assets": assets, "offers": offers, "output": output, "sold": sold, "refused": refused},
             "offers": everyone,
             "months": kept | {str(step["start"])[:7]: month}}
+
+
+def record_year(past: dict[str, Any], ledger: list[Row], year: int) -> dict[str, Any]:
+    """The past with what plants got back or sold for carbon at the end of a year; it lowers their cost of the last month of that year."""
+    month = max((m for m in past["months"] if int(m[:4]) == year), default=None)
+    rows = [r for r in ledger if r["reason"] in CARBON]
+    if month is None or not rows:
+        return past
+    assets = dict(past["months"][month]["assets"])
+    for r in rows:
+        if r["subject"] in assets:
+            assets[r["subject"]] = assets[r["subject"]] | {"cost": assets[r["subject"]]["cost"] - r["amount"]}
+    return past | {"months": past["months"] | {month: past["months"][month] | {"assets": assets}}}
 
 
 def _row(actor: str, name: str, item: Any, time: Any, value: float, unit: str) -> Row:

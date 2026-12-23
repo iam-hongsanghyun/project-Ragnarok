@@ -1,0 +1,122 @@
+r"""What plants pay for carbon, day by day, and what the end of a year changes (:mod:`...exchange.carbon` says what a tonne costs whom).
+
+Algorithm:
+    With the emissions :math:`E`, the output :math:`Q` and the free allowances :math:`N(Q, E)` of the year so far, a day pays for the change of what is short:
+
+    $$ B_d = (E_d - N_d)^+, \qquad \Delta C_d = (a + u)\,(B_d - B_{d-1}) $$
+    ASCII: B[d] = max(E[d] - N[d], 0);  payment of the day = (a + u)*(B[d] - B[d-1]);  a goes to carbon_receiver, u to carbon_floor_receiver
+
+    At the end of the year the yearly amount :math:`A` counts, for the simulated part of the year, and what is left is sold where someone buys it:
+
+    $$ A' = A\,\frac{H}{8760\text{ or }8784}, \qquad B = (E - N - A')^+, \qquad R = (a + u)\,(B_{last} - B), \qquad Y = \sigma\,a\,(N + A' - E)^+ $$
+    ASCII: A' = A*H/hours of the year;  B = max(E-N-A', 0);  paid back = (a + u)*(B_last - B);  sale = sigma*a*max(N+A'-E, 0)
+
+    :math:`E, N, A, B` in t, :math:`a, u` in currency/t, :math:`H`: simulated hours of the plant with the days a day stands for (h), :math:`\sigma`: 1 with a buyer, else 0.
+"""
+
+from __future__ import annotations
+
+from ..exchange import Row, Tables, is_blank
+from ..exchange.carbon import Carbon, Terms, fuel_terms, subject_of
+from ..exchange.lookups import hours_in_year, number, step_year
+from ..exchange.policy_reach import Subject, name_of
+from .book import Book
+from .contracts import Covered
+
+#: Reasons of the ledger. A plant pays ``carbon`` for allowances and ``carbon_floor``, the charge on top up to the floor. It gets ``carbon_returned`` for what it
+#: paid and had free after all, and ``carbon_surplus`` for allowances it sold.
+BOUGHT, TOP_UP, RETURNED, SOLD = REASONS = ("carbon", "carbon_floor", "carbon_returned", "carbon_surplus")
+_SUMS = ("emissions_t", "free_t", "bought_t", "hours")
+
+
+class Allowances:
+    """The carbon payments of a step. Where a policy has only a carbon price it does nothing and returns no state: carbon is then in the fuel cost."""
+
+    def __init__(self, tables: Tables, step: Row, covered: Covered | None = None) -> None:
+        self.year, self._tables = step_year(step), tables
+        self._carbon = Carbon(tables, step.get("policy"))
+        self._covered = covered or (Covered(tables, step) if self._carbon else None)
+        self._states = {str(r["asset"]): r for r in tables.get("state_assets") or []}
+        self._rows = {str(r["asset"]): dict(r) for r in tables.get("state_carbon") or [] if int(r["year"]) == self.year}
+        self._book = Book(str(step["start"])[:10] if step.get("stage") == "ST" else f"{self.year:04d}")
+        self._terms: dict[str, Terms | None] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self._carbon)
+
+    def of(self, plant: str) -> Terms | None:
+        """What holds for a plant this year; ``None``: its carbon is in its fuel cost, or it has none."""
+        if not self._carbon or self._covered is None:
+            return None
+        if plant not in self._terms:
+            sheet = str(self._states[plant]["component"])
+            found = None
+            if sheet == "generators":
+                subject, year = self._covered.target(plant, "carbon_price")
+                found = self._carbon.terms(subject, year) if self._carbon.on(subject) else None
+            elif sheet == "links":
+                found = fuel_terms(self._carbon, self._fuel(plant), self.year, plant)
+            self._terms[plant] = found
+        return self._terms[plant]
+
+    def _fuel(self, link: str) -> list[Subject]:
+        """The supplies of the fuel a link burns, as rows of a policy can name them."""
+        bus = next((name_of(r.get("bus0")) for r in self._tables.get("links") or [] if name_of(r.get("name")) == link), "")
+        return [subject_of(self._tables, name_of(r.get("name")), r.get("carrier"), r.get("bus"), self._states.get(name_of(r.get("name"))))
+                for r in self._tables.get("generators") or [] if bus and name_of(r.get("bus")) == bus]
+
+    def add(self, plant: str, actor: str, output: float, emissions: float, hours: float) -> None:
+        """Put the output (MWh) and emissions (t) of a day into the year of a plant and pay for what is short. ``hours``: that the day stands for."""
+        terms = self.of(plant)
+        if terms is None:
+            return
+        row = self._rows.setdefault(plant, {"asset": plant, "actor": actor, "year": self.year} | dict.fromkeys(_SUMS, 0.0))
+        free = terms.free_per_mwh * output if terms.allotted else (1 - terms.share) * emissions
+        row |= {"actor": actor, "emissions_t": row["emissions_t"] + emissions, "free_t": row["free_t"] + free, "hours": row["hours"] + hours}
+        self._settle(row, terms, max(row["emissions_t"] - row["free_t"], 0.0))
+
+    def _settle(self, row: Row, terms: Terms, short: float) -> None:
+        change, row["bought_t"] = short - row["bought_t"], short
+        for receiver, price, reason in ((terms.receiver, terms.price, BOUGHT), (terms.floor_receiver, terms.top_up, TOP_UP)):
+            if change > 0:
+                self._book.pay(row["actor"], receiver, reason, row["asset"], change * price, change, "t")
+            elif change < 0:
+                self._book.pay(receiver, row["actor"], RETURNED, row["asset"], -change * price, -change if reason == BOUGHT else 0.0, "t")
+
+    def close(self) -> None:
+        """The end of the year: yearly amounts count, what was bought for them is paid back, and what is left is sold or lapses."""
+        for name, row in self._rows.items():
+            terms = self.of(name)
+            if terms is None:
+                continue
+            held = self._states.get(name, {})
+            mw = 0.0 if is_blank(held.get("mw")) else number("state_assets", 0, held, "mw")
+            free = row["free_t"] + terms.yearly(mw) * row["hours"] / hours_in_year(self.year)
+            self._settle(row, terms, max(row["emissions_t"] - free, 0.0))
+            if terms.buyer is not None and (left := free - row["emissions_t"]) > 0:
+                self._book.pay(terms.buyer, row["actor"], SOLD, name, left * terms.price, left, "t")
+        self._rows = {}
+
+    @property
+    def ledger(self) -> list[Row]:
+        return self._book.rows()
+
+    def state(self) -> Tables:
+        """The year so far, for the next step; nothing where no policy needs it."""
+        return {"state_carbon": list(self._rows.values())} if self._carbon or self._tables.get("state_carbon") else {}
+
+
+def carbon_income(ledger: list[Row]) -> dict[tuple[str, int], dict[str, float]]:
+    """What carbon brought by receiver and year, from the rows of the ledger: ``(receiver, year) -> {"received", "returned", "bought", "net"}`` (currency).
+
+    ``received``: allowances and the charge on top; ``returned``: paid back to plants; ``bought``: surplus it took over; net = received - returned - bought.
+    """
+    out: dict[tuple[str, int], dict[str, float]] = {}
+    for r in ledger:
+        if r["reason"] not in REASONS:
+            continue
+        what = {RETURNED: "returned", SOLD: "bought"}.get(r["reason"], "received")
+        row = out.setdefault((r["receiver" if what == "received" else "payer"], int(str(r["time"])[:4])), {"received": 0.0, "returned": 0.0, "bought": 0.0, "net": 0.0})
+        row[what] += r["amount"]
+        row["net"] += r["amount"] if what == "received" else -r["amount"]
+    return out
