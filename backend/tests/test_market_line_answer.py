@@ -141,7 +141,7 @@ def test_a_debt_limit_holds_back_a_plant_too_and_the_next_in_the_queue_goes() ->
 
     status = {a["asset"]: (a["status"], a.get("note")) for a in run(14e6, 5e6)["state_assets"]}
     assert status["next"] == ("building", None) and status["new"][0] == "waiting"
-    assert status["new"][1] == "10 MW of new are not begun in 2030: E would owe 1.5e+07, more than its debt limit of 1.4e+07"
+    assert status["new"][1] == "debt limit: 10 MW of new are not begun in 2030: E would owe 1.5e+07, more than its debt limit of 1.4e+07"
     status = {a["asset"]: (a["status"], a.get("note")) for a in run(16e6, 5e6)["state_assets"]}
     assert status["new"] == ("building", None) and status["next"] == ("waiting", None)
 

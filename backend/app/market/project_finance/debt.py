@@ -19,6 +19,13 @@ from .inputs import PROJECTS, Cells, rows_of
 
 LIMITS = "RAGNAROK_SimDebtLimits"
 _NEAR = 1e-9
+#: How ``note`` of a plant in ``state_assets`` begins when a debt limit holds it back. A note that begins otherwise is somebody else's.
+HELD = "debt limit: "
+
+
+def is_held(asset: Row) -> bool:
+    """Whether a plant waits because of the debt limit of its owner."""
+    return asset["status"] == "waiting" and str(asset.get("note") or "").startswith(HELD)
 
 
 def debt_limit(tables: Tables, actor: str, year: int) -> float | None:

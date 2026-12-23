@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from ..exchange import ExchangeError, Row, Tables, check, is_blank
 from ..project_finance.assets import ASSETS, finish_lines, is_expansion, start_building
+from ..project_finance.debt import is_held
 from ..project_finance.inputs import LIMITS, PROJECTS, Cells, in_years, rows_of
 
 #: Component sheets whose rows are plants, with the column of their size.
@@ -83,7 +84,7 @@ def fleet(tables: Tables, year: int, last: int) -> Fleet:
     room: dict[tuple[int, int], float] = {}
     for y in range(year, last + 1):
         # What the finance part held back this year for the debt limit of its owner (``note``) does not begin in it.
-        start_building(tables, [a for a in rows if y > year or is_blank(a.get("note"))], y)
+        start_building(tables, [a for a in rows if y > year or not is_held(a)], y)
         for k in (k for k, x in enumerate(limits) if in_years(x, y)):
             own = [(a, projects[str(a["project"])]) for a in rows if str(a.get("project")) in projects and not is_expansion(a) and counts(limits[k], projects[str(a["project"])])]
             if any(a["status"] == "waiting" for a, _ in own):

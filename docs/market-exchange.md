@@ -759,7 +759,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `online_year` | 년 |  | 가동하는 해 |
 | `retire_year` | 년 |  | 폐지하는 해 |
 | `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다 |
-| `note` | - |  | Why a plant that waits has not begun this year: the debt limit of its owner |
+| `note` | - |  | Why a plant that waits has not begun this year. `debt limit: ...`: its owner would owe more than it may |
 
 #### `state_accounts`
 

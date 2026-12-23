@@ -26,6 +26,7 @@ from ..exchange.lookups import market_value, number, window
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
 from ..market_baseline import line_answer
+from ..project_finance.debt import is_held
 from . import answer, apply, seen
 from .calendar import END, Entry, plan, step_row, year_sheets
 from .parts import Parts
@@ -186,7 +187,7 @@ class Simulation:
             done.results["decisions"] = done.results["decisions"] + rows
             self._part("project_finance", self._parts.finance, tables | state["books"] | state["tables"] | {"decisions": done.results["decisions"]}, step, state)
         done.notes += [str(r["note"]) for r in state["tables"].get("state_grid", []) if r["status"] == "held" and r["begun"] == entry.year]
-        done.notes += [str(a["note"]) for a in state["tables"]["state_assets"] if a["status"] == "waiting" and not is_blank(a.get("note"))]
+        done.notes += [str(a["note"]) for a in state["tables"]["state_assets"] if is_held(a)]
 
     def _month(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         step = step_row(entry, self._run, self._settings)

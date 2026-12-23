@@ -7,7 +7,7 @@ from collections.abc import Callable
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
-from .debt import debt_limit, over, position, total
+from .debt import HELD, debt_limit, over, position, total
 from .grid import Grid
 from .inputs import LIMITS, LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
 from .project import Finance
@@ -237,13 +237,14 @@ def begin_within_limits(tables: Tables, assets: list[Row], year: int, loans: lis
             later = {id(x) for x in begun[k + 1:]}
             now = [x for x in assets if id(x) not in later]
             if why := over(tables, str(a["actor"]), total(*position(tables, str(a["actor"]), now, grid, lent, plan, year)), year):
-                held[id(a)] = f"{a['mw']:g} MW of {a['asset']} are not begun in {year}: {why}"
+                held[id(a)] = f"{HELD}{a['mw']:g} MW of {a['asset']} are not begun in {year}: {why}"
                 break
         else:
             loans[:], payments[:] = lent, plan
             for a in assets:
-                a.pop("note", None)
-                if id(a) in held:
+                if id(a) not in held and str(a.get("note") or "").startswith(HELD):
+                    del a["note"]
+                elif id(a) in held:
                     a["note"] = held[id(a)]
             return begun
         for a in begun:
