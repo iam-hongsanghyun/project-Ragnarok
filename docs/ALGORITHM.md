@@ -1626,7 +1626,7 @@ not give $p^*$.
 **Yearly cost for a capacity optimisation**, found backwards: $A = (p^* - v)\,E$, fixed cost included (currency/MW/yr). It gives $p^*$ exactly. `yearly_cost` holds the connection cost and `yearly_cost_without_connection` does not: use the second where
 the connection is a variable of the optimisation.
 
-**Expected price.** The market price of the start-up year by the outlook, held (nominal: rising with $i$) over the life. With contracts, the one price with the same worth at $r_e$:
+**Expected price.** The market price of the start-up year by the outlook (without simulated days: [Price outlook without a daily market](#price-outlook-without-a-daily-market)), held (nominal: rising with $i$) over the life. With contracts, the one price with the same worth at $r_e$:
 
 $$ \bar p = \frac{\sum_t (q_t P_t + (1-q_t)\,p_t)(1+r_e)^{-t}}{\sum_t (1+i)^t (1+r_e)^{-t}} $$
 
@@ -1804,6 +1804,51 @@ storage and start costs by hours of rest stop with the reason. Storage does not 
 third is priced out; paid as offered the hour costs $30 \cdot 40 + 100 \cdot 35 = 4{,}700$ in place of 5,200. The two-region example gives its dispatch and prices under both rules. One unit must be on in a region: gas gives its minimum of 30 MW
 for 4 h at 80 in place of coal at 40, so the rule costs $4 \cdot 30 \cdot (80-40) = 4{,}800$ and the price stays 40. A unit of 60 MW for 4 h with a start of 1,200 and 300/h at 20/MWh sets 20, 25 or 30.
 Days solved in turn equal `optimize_windows` with the same window, with unit commitment, ramps, storage and wind, hour by hour within $2 \cdot 10^{-5}$ MW.
+
+## Price outlook without a daily market
+
+Code: `backend/app/market/market_price_outlook/`. When no daily market (ST) has run, a yearly decision rests on a price worked out from costs and the market structure. A project decided in year $Y$ with a lead of $L$ years sells from $y = Y + L$, and only these years are looked at.
+
+**Fleet and offers.** What is known on the first day of $Y$ goes on to $y$: plants on their way begin and finish within the yearly limits of building, those whose retirement is decided leave. No new decision, no random outage. Every plant offers its variable cost, also where `offer_rule` is `offer`:
+
+$$ G_y = \{\, g : on_g \le y < off_g \,\}, \qquad b_{g,t} = c_{g,t} = m_{g,t} + \kappa_{g,t} + \pi_y\, r_{g,t} $$
+
+ASCII: `G[y] = plants with online year <= y < retirement year; b[g,t] = c[g,t] = m[g,t] + kappa[g,t] + pi[y]*r[g,t]`
+
+**Dispatch and price.** The days $d$ of `RAGNAROK_SimOutlookDays`, each for $w_d$ days, are solved one after the other by the day of the section above, with the market rules in force on that day (price rule, network, price cap, value of lost load):
+
+$$ (p_d, \lambda_d, s_d) = \mathrm{dispatch}(G_y,\, b,\, D_d,\, s_{d-1}) $$
+
+ASCII: `(p[d], lambda[d], s[d]) = dispatch(G[y], b, D[d], s[d-1])`
+
+**What finance reads.** The hours of a chosen day count $w_d h_t$, as those of a simulated day do. For a project that can give the share $a_t$ of its capacity (with `sells = in_merit` only where $\lambda_t$ is at least its variable cost):
+
+$$ \bar\lambda_y = \frac{\sum_d w_d \sum_{t\in d} h_t\, a_t\, \lambda_t}{\sum_d w_d \sum_{t\in d} h_t\, a_t} $$
+
+ASCII: `mean price[y] = sum(w*h*a*lambda) / sum(w*h*a)`
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $on_g$, $off_g$ | first year in service, first year out of service | year |
+| $b$, $c$, $m$, $\kappa$ | offer, variable cost, fuel and operation, other charges | currency/MWh |
+| $\pi_y$, $r$ | carbon price of the policy in $y$, emission factor | currency/t, t/MWh |
+| $p$, $D$, $\lambda$ | output, demand, price | MW, MW, currency/MWh |
+| $s$ | storage levels and on/off state | MWh, - |
+| $h_t$, $w_d$ | hours of a snapshot, days that a chosen day stands for | h, - |
+
+**One price for the life.** The cash flow takes one price level, so a project is judged at the price of its first year, held for its life. Plants known to come or leave later are named in a note and are not in the price. Prices are money of 1 January of $Y$, since the costs are those known then.
+
+**Nothing counted twice.** A plant the outlook knew is in its price. `building = counted` then lowers the price only by what was decided after the outlook, in $Y$ itself. A plant decided earlier but not begun is in the fleet, so also in the price its own loan is sized at.
+
+**What the market structure does to it**
+
+- As-offered payment: each plant would be paid only its cost. The project is still judged at the dearest accepted offer, and a note says so.
+- A price of variable costs does not repay the fixed cost of the plant that sets it. What repays it is a capacity contract (`RAGNAROK_SimContracts`, `kind = capacity`), which finance reads as income and which leaves the energy price as it is, or a shortage price (`shortage_value`). No mark-up is added.
+- Load that cannot be met without a stated `shortage_value` stops the outlook with the year, the day and what to state.
+
+**Limits.** Demand, weather and fuel series of a later year are those of $Y$ moved to its dates; only the demand path, carbon price, contracts and rules by date change. Chosen days that do not follow each other hand storage levels and on/off state to the next chosen day as if they did, so storage over seasons is not in the price; a note counts the gaps. One dispatch is solved per day and year (two where the price rule is `uniform`), so the time grows with days times start-up years.
+
+**Checks** (`backend/tests/test_market_price_outlook.py`): coal 100 MW at 30 and gas 100 MW at 70 with loads of 80, 150, 80 and 80 MW in 12 h snapshots, days of weight 100 and 265: $\bar\lambda = 310800/8760 = 35.48$, by hand. All days of a year equal the prices and dispatch of a real run at cost, a battery included. The same rows as days of a past year give the same finance.
 
 ## Optimisation baselines and the three ways (market simulation)
 

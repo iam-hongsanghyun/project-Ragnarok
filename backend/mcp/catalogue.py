@@ -631,6 +631,10 @@ AREAS: dict[str, Area] = {
                     ("list_market_rules", "set_market_rule", "try_market_day", "try_market_day(compare_rules=true)"),
                 ),
                 (
+                    "the price that investments can expect from costs and market rules, without a daily market",
+                    ("get_sheet_page(sheet=RAGNAROK_SimOutlookDays)", "edit_sheet(sheet=RAGNAROK_SimOutlookDays)", "get_price_outlook", "get_project_finance"),
+                ),
+                (
                     "what an optimiser would build in the place of the actors, and what foresight and the actors cost",
                     ("get_sheet_page(sheet=RAGNAROK_SimBaseline)", "decide_market_baseline(way=yearly)", "decide_market_baseline(way=whole)", "compare_market_ways"),
                 ),
@@ -871,8 +875,9 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
     "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "compare_project_policies", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
-    "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
+    "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_price_outlook", "check_market_inputs")),
     "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimOutlookDays": ("market simulation: days whose dispatch gives the expected price when no daily market has run", ("get_sheet_page", "edit_sheet", "get_price_outlook")),
     "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimLines": ("market simulation: lines that may be widened, with their cost", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),

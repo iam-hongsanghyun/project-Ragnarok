@@ -12,6 +12,14 @@ ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_
 _KINDS = ("building", "connection")
 
 
+def name_projects(tables: Tables, assets: list[Row]) -> None:
+    """A blank project means the one of the same name."""
+    names = {str(p.row["project"]) for p in rows_of(tables, PROJECTS)}
+    for a in assets:
+        if is_blank(a.get("project")) and str(a["asset"]) in names:
+            a["project"] = a["asset"]
+
+
 def advance(assets: list[Row], year: int) -> None:
     """What falls due on the first day of ``year``: plants come online and plants retire."""
     for c in (Cells(ASSETS, i, a) for i, a in enumerate(assets, start=1) if not is_expansion(a)):
