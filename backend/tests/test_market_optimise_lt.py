@@ -9,6 +9,7 @@ import pytest
 from backend.app.market.exchange import ExchangeError, Row, Tables
 from backend.app.market.exchange.policy_instruments import entries
 from backend.app.market.market_baseline import decide_year
+from backend.app.market.market_baseline.solve import Task, _Model
 from backend.app.market.market_optimise import lt, notes, policy
 from backend.app.market.market_optimise.lt import of_year
 from backend.tests.test_market_baseline import path, project, settings, step, system
@@ -93,3 +94,14 @@ def test_a_row_that_is_off_or_of_other_years_is_no_instrument_of_the_step() -> N
     rows[0]["active"], rows[1]["from_year"] = "no", 2031
     assert policy.chosen(system(RAGNAROK_SimPolicies=rows), step(2030, "P")) == ["investment_subsidy"]
     assert policy.chosen(system(RAGNAROK_SimPolicies=rows), _long(2030, 2031, "P")) == ["carbon_price", "investment_subsidy"]
+
+
+def test_the_optimised_lt_charges_what_the_dispatch_charges() -> None:
+    """A price for the region of A, another for one plant, one left out, and a row that is off: the numbers of the same case in the dispatch, MT and ST."""
+    price = {"policy": "P", "instrument": "carbon_price", "unit": "currency/t"}
+    units = [{"name": n, "bus": b, "carrier": "coal", "owner": "G", "p_nom": 100, "marginal_cost": 10} for n, b in (("a", "A"), ("own", "A"), ("free", "A"), ("b", "B"))]
+    sheets = system(generators=units, buses=[{"name": "A", "region": "RA"}, {"name": "B", "region": "RB"}], carriers=[{"name": "coal", "co2_emissions": 1.0}], RAGNAROK_SimPolicies=[
+        {**price, "applies_to": "coal", "region": "RA", "leave_out": "free", "value": 30}, {**price, "applies_to": "own", "value": 70}, {**price, "applies_to": "all", "value": 99, "active": "no"}])
+    sheets["RAGNAROK_SimMarket"].append({"name": "pasa_region_column", "value": "region"})
+    charge = _Model(Task(sheets, 2030, [2030], "P")).parts[0].carbon
+    assert charge.iloc[0][["a", "own", "free", "b"]].to_dict() == {"a": 30, "own": 70, "free": 0, "b": 0}

@@ -24,7 +24,7 @@ from ..exchange.market_names import NO, YES
 
 ALL = "all"
 #: Values everyone may see.
-PUBLIC = ("price", "sold_mw", "load_forecast", "availability_forecast", "under_construction")
+PUBLIC = ("price", "sold_mw", "load_forecast", "availability_forecast", "under_construction", "room_mw")
 #: Results: a row about a time that has not ended before the step began is refused.
 RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "income", "variable_cost", "output_mw", "sold_mw", "offer_price", "offer_mw",
            "offered_price", "offered_mw", "refused_price_mw", "refused_grid_mw")

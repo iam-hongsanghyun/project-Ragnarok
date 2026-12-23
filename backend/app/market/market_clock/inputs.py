@@ -19,6 +19,8 @@ from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
 from ..project_finance.inputs import lacking_certificates
 from ..project_finance.outlook import lacking
+from ..project_finance.total_limits import Totals
+from ..project_finance.total_limits import faults as limit_faults
 from . import pack
 from .calendar import plan, step_row
 from .parts import TABLE, connected, not_connected
@@ -60,7 +62,7 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
             found.attempt(lambda name=name: check(name, sheets[name]))  # type: ignore[misc]
     found.attempt(lambda: switched_on(sheets.get("RAGNAROK_SimPolicies", [])))
     _links(sheets, found)
-    _opening(sheets, found)
+    _opening(sheets, found, settings.get("fromYear") or 0)
     _orders(sheets, found)
     steps = _steps(sheets, settings, found)
     there = connected()
@@ -98,6 +100,9 @@ def _links(sheets: Tables, found: _Found) -> None:
         for i, r in enumerate(sheets.get(table, []), start=1):
             if not is_blank(r.get(column)) and str(r[column]) not in known:
                 found.problems.append(f"{table}, row {i}: {column} {r[column]} is not in {where}")
+    wrong, odd = limit_faults(sheets)
+    found.problems += wrong.values()
+    found.notes += odd.values()
     owner = {r.get("site"): r.get("actor") for r in sheets.get("RAGNAROK_SimSites", [])}
     home = {r.get("demand"): r.get("site") for r in sheets.get("RAGNAROK_SimDemands", [])}
     for i, r in enumerate(sheets.get("RAGNAROK_SimMoves", []), start=1):
@@ -107,7 +112,7 @@ def _links(sheets: Tables, found: _Found) -> None:
     found.attempt(lambda: groups(sheets.get("RAGNAROK_SimActors", [])))
 
 
-def _opening(sheets: Tables, found: _Found) -> None:
+def _opening(sheets: Tables, found: _Found, since: int) -> None:
     """The opening states, and what the books need of them."""
     actors = {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}
     stated = {name: found.attempt(lambda name=name: opening_rows(sheets, name)) or [] for name in (*state_tables(), "seen", "decisions")}  # type: ignore[misc]
@@ -115,6 +120,9 @@ def _opening(sheets: Tables, found: _Found) -> None:
     for a in assets:
         if a["actor"] not in actors:
             found.problems.append(f"{'state_assets' if stated['state_assets'] else a['component']}: owner {a['actor']} of {a['asset']} is not in RAGNAROK_SimActors")
+    if not limit_faults(sheets)[0]:
+        totals = Totals(sheets)
+        found.notes += found.attempt(lambda: totals.exceeded(totals.standing(assets), since)) or []
     accounts = {(r["actor"], r["account"]): (i, r) for i, r in enumerate(stated["state_accounts"], start=1)}
     sheet = f"{OPENING}state_accounts"
     for (actor, account), (i, r) in accounts.items():

@@ -47,6 +47,7 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
     return Promise.resolve(reply({ groups: [{ group: 'price', title: 'Price' }], names: [{ name: 'price_cap', group: 'price', kind: 'number', unit: 'currency/MWh', about: 'Highest price.' }] }));
   }
   if (path === '/rules/companies') return Promise.resolve(reply({ connected: true, why: null, decisions: [], rules: [], missing: [] }));
+  if (path === '/capacity-limits') return Promise.resolve(reply({ sheet: '', year: null, rows: [], notes: [], carriers: [], buses: [], regions: [], region_hint: null }));
   if (path === '/policies') return Promise.resolve(reply({ groups: [], blocks: [], instruments: [], targets: [], contracts: [], actors: [], plants: [], regions: [], region_columns: [], region_hint: null, look: null, sets: [], asks: [], policy: '', year: null, rows: [], projects: [], unreached: [], problems: [] }));
   if (path === '/project-finance/formulas') return Promise.resolve(reply({ kinds: {}, seen: {}, formulas: [] }));
   if (path === '/games') return Promise.resolve(reply({ games: [] }));

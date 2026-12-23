@@ -508,6 +508,13 @@ class RagnarokClient:
     async def plan_policy_choice(self, kind: str, choice: dict[str, Any]) -> Any:
         return await self._post("/api/market/policies/plan", {"sessionId": self.session_id, "kind": kind, "choice": choice})
 
+    # ── market simulation: limits on new capacity ──────────────────────────────
+    async def get_capacity_limits(self, year: int | None) -> Any:
+        return await self._post("/api/market/capacity-limits", {"sessionId": self.session_id, "year": year})
+
+    async def plan_capacity_limit(self, choice: dict[str, Any]) -> Any:
+        return await self._post("/api/market/capacity-limits/plan", {"sessionId": self.session_id, "choice": choice})
+
     # ── market simulation: the offers of a day as a game ───────────────────────
     async def check_market_game(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/games/check", {"sessionId": self.session_id, **req})

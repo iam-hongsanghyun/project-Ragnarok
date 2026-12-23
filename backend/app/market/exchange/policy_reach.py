@@ -87,6 +87,10 @@ class Reach:
     def __init__(self, tables: Tables) -> None:
         self._tables = tables
 
+    def sheet(self, name: str) -> list[Row]:
+        """The rows of a sheet the rule reads."""
+        return self._tables.get(name) or []
+
     @cached_property
     def columns(self) -> tuple[str, ...]:
         """The columns of ``buses`` with regions; none: every bus is one."""

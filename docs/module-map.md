@@ -106,6 +106,7 @@ backend/app/
     market_optimise/      LT, PASA, MT and ST solved for least cost in the place of the simulated ones
     market_rules/         choosing the rules of the market and of each company
     market_policies/      policy sets: their instruments, which row holds for a project, and edits
+    market_capacity_limits/ limits on new capacity: room used and left at a bus, in a region or by carrier, and edits
     market_ledger/        settlement and the accounts of the actors
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift

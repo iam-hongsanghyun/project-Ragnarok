@@ -1670,6 +1670,27 @@ Grid financing by KEPCO, paid allocation, tariffs and refunds are not project fi
 **Building.** A decided plant waits until the yearly limits of its carrier and its bus let it begin, first decided first; nobody behind a waiting plant in the same queue goes first. It comes online `lead_years` after it begins. Its loan is made
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
 
+**Greatest total at a place** (`project_finance/total_limits.py`, rows of `RAGNAROK_SimBuildLimits` with `kind` `total`). A row $k$ names a carrier or `all`, a bus, regions or neither, a capacity and years. A plant of project $p$ that comes
+online in $Y$ may begin only when its whole capacity fits in every year in which it would stand:
+
+$$C_{k,y} = \sum_{i \in k:\ on_i \le y < off_i} P_i, \qquad R(p, Y) = \min_{k \ni p}\ \min_{y \ge Y,\ y \in k} \left( \bar C_k - C_{k,y} \right), \qquad P_p \le R(p, Y)$$
+
+ASCII: `C[k,y] = sum of P[i] over the assets of k with on[i] <= y < off[i]`; `R(p,Y) = min over the rows k of p and the years y >= Y of k: Cmax[k] - C[k,y]`; begin when `P[p] <= R(p,Y)`
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $\bar C_k$, $C_{k,y}$ | the limit; what it counts in year $y$ | MW |
+| $P_i$ | capacity: `mw` of `state_assets`, for a storage its output `p_nom` (not its MWh), for a link that makes power `p_nom` x `efficiency` | MW |
+| $on_i$ | first year of operation: always for what stands, `online_year` for what is being built, the first year it can be online for what is decided and waits | yr |
+| $off_i$ | the year it retires (`retire_year`); its place is free from that year on | yr |
+| $R(p,Y)$ | room left; below 0 where more stands than the limit: nothing is torn down and nothing begins | MW |
+
+A plant that retires by $Y$ leaves its place to the new one, though both are on the books while the new one is being built. A limit that is stated to fall later binds a new plant from now on. A decision that does not fit is never cut. It waits when
+a known retirement or the end of the limit will make room, keeps its place from then on and holds up nobody behind it; otherwise it ends (`retired` without `online_year`, the reason in `note`, `not_begun_mw` to its owner). Decisions are taken in
+the order of the queue. Lines, and links that make no power on an electric bus, are not counted.
+
+Checked by hand (`backend/tests/test_market_total_limits.py`): 10 GW at a bus with 6 GW of solar leave 4 GW for wind, whose own limit is 5 GW; 80 MW that close in 2032 let 100 MW decided in 2030 with a lead of 2 years begin at once.
+
 Checked by hand (`backend/tests/test_market_project_finance.py`): 1,000 per MW, 10 MWh/yr, 2 years, half lent for 1 year at 5 %, tax 20 % with refund, $r_e$ 10 %. $605 = 0.88R - 462 + 0.8R + 100$, so $R = 575.60$ and $p^* = 57.56$.
 From risk: 1,000 per MW, 1 year, half lent, $r_e$ 10 %, base 3 %, $m$ 1 %, $k$ 0.5, $LGD$ 0.4 and $cv = 0.3974$. With $s = 3\,\%$ the service is $500 \cdot 1.06 = 530$ and $R = 550 + 530 = 1{,}080$, so $1 - 1/DSCR = 550/1{,}080 = 1.2816\,cv$,
 $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 108$ for 10 MWh.
@@ -1884,11 +1905,16 @@ $$q_{p,t} \le a_{p,t} \sum_{v+\ell_p \le y(t)} b_{p,v}, \qquad q_{g,t} \le a_{g,
 
 $$\sum_v b_{p,v} \le \bar B_p, \qquad \sum_{p \in k} b_{p,v} \le M_{k,v}, \qquad \sum_{v+\ell_\ell \le y} e_{\ell,v} \ge \Pi_{\ell,y}, \qquad z_{g,y+1} \le z_{g,y}$$
 
+$$\sum_{p \in k,\ v \le u,\ v+\ell_p \le y} b_{p,v} \le \max\Big(0,\ \bar C_k - C_{k,y} - \sum_{g \in k} P_g\, z_{g,\min(y,\,u+\nu)}\Big) \qquad \forall\, k, y, u$$
+
 ASCII: `min sum_y beta*( sum A*b + sum A*e + sum F*P*z + sum_t w*(sum c*q + V*u) )`; `q[p,t] <= a*sum(b decided by y - lead)`; `q[g,t] <= a*P*z`; `|f| <= a*(S + sum e)`;
-`sum_v b <= Bmax`; `sum over limit k of b[.,v] <= M[k,v]`; `sum e >= Pi`; `z[y+1] <= z[y]`
+`sum_v b <= Bmax`; `sum over limit k of b[.,v] <= M[k,v]`; `sum e >= Pi`; `z[y+1] <= z[y]`;
+`sum of b of k decided by u and online by y <= max(0, Cmax[k] - C[k,y] - sum P*z[g, min(y, u + nu)])`
 
 | Symbol | Meaning | Unit |
 |---|---|---|
+| $\bar C_k$, $C_{k,y}$ | greatest total of limit $k$; what it counts already, without the plants that may close ([greatest total at a place](#finance-of-a-candidate-project-market-simulation)); $y$ runs over the solved years and the later ones in which either changes | MW |
+| $u$, $\nu$ | year of a decision; years a closing is told ahead (`retire_years`): a plant takes the place of one whose closing is known when it is decided | yr |
 | $\ell_p$, $\ell_\ell$ | years from decision to operation | yr |
 | $A_{p,v,y}$ | yearly cost of a project; only its fixed cost after `life_years` | currency/MW/yr |
 | $A_\ell$ | $I_\ell\, r / (1-(1+r)^{-N}) + F_\ell$ (`capex`, `rate`, `life_years`, `fixed_cost`) | currency/MW/yr |

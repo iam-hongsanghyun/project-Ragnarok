@@ -6,6 +6,8 @@ optimised while PASA, MT and ST are simulated.
 
 from __future__ import annotations
 
+import json
+
 from ..exchange import ExchangeError, Row, Tables, check, is_blank
 from ..market_baseline import ways
 from ..market_baseline.demand import yearly_decisions
@@ -50,12 +52,13 @@ def lt(tables: Tables, step: Row, way: str) -> Tables:
             memory += found["state_memory"]
             known = {**known, "state_memory": [*(known.get("state_memory") or []), *found["state_memory"]]}
             decided += found["decisions"]
+        texts += [t for r in memory if r["decision"] == ways.EXPECTED for t in json.loads(r["value"])["notes"]]
     decided, again = _once(tables, decided)
     if again:
         texts.append(f"Decided before in the same year and not again: {', '.join(again)}.")
     for year in range(first, last + 1):
         decided += yearly_decisions(tables, settings, step, year)
-    out = {"decisions": decided, "state_memory": [*memory, *notes.rows("LT", step, texts)]}
+    out = {"decisions": decided, "state_memory": [*memory, *notes.rows("LT", step, list(dict.fromkeys(texts)))]}
     for name, rows in out.items():
         check(name, rows)
     return out

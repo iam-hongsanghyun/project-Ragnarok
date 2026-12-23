@@ -12,6 +12,7 @@ from ..exchange import Row, Tables, is_blank
 from .assets import (
     ASSETS,
     LOANS,
+    NEVER,
     PAYMENTS,
     advance,
     build,
@@ -22,6 +23,7 @@ from .assets import (
     new_loans,
     retire,
     start_building,
+    waiting_in_order,
 )
 from .cashflow import NoAnswer
 from .inputs import (
@@ -37,6 +39,7 @@ from .inputs import (
 )
 from .outlook import History, year_of
 from .project import compare, describe, work_out
+from .total_limits import Held, Totals
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
 _log = logging.getLogger("pypsa.solver")
@@ -97,6 +100,11 @@ def run(tables: Tables, step: Row) -> Tables:
             building[carrier] = building.get(carrier, 0.0) + float(a["mw"])
     seen += [{"actor": "all", "name": "under_construction", "item": c, "time": year, "value": mw, "unit": "MW"} for c, mw in building.items()]
 
+    totals = Totals(now)
+    held = totals.queue(assets, waiting_in_order(assets, year), year)[0] if totals else []
+    if totals:
+        seen += _limits_seen(totals, assets, held, year)
+
     projects = rows_of(now, PROJECTS)
     if projects:
         one_basis(now, [p.text("finance") for p in projects])
@@ -105,6 +113,11 @@ def run(tables: Tables, step: Row) -> Tables:
         left = p.number_in("max_mw", 0) - sum(float(a["mw"]) for a in assets if a.get("project") == name and a["status"] != "retired")
         if left <= 0:
             continue
+        if totals:
+            left = min(left, totals.room(totals.of_project(p), year + p.whole("lead_years"), held))
+            if left <= 0:  # it may be decided again when there is room
+                seen += [{"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"} for actor, _ in actors_of(now, p)]
+                continue
         for actor, kind in actors_of(now, p):
             try:
                 f = work_out(Case(now, p, actor, kind, year, policy, mw=left), history, date)
@@ -118,3 +131,14 @@ def run(tables: Tables, step: Row) -> Tables:
                 ("needed_price", f.needed, "currency/MWh"), ("expected_price", f.expected, "currency/MWh"), ("buildable_mw", left, "MW"))]
     _log.info("project finance %d: %d assets, %d begun, %d loans, %d rows seen", year, len(assets), len(begun), len(loans), len(seen))
     return {"seen": seen, ASSETS: assets, LOANS: loans, PAYMENTS: payments}
+
+
+def _limits_seen(totals: Totals, assets: list[Row], held: list[Held], year: int) -> list[Row]:
+    """What is left of each total, to all; and to its owner the MW of a decision that ended this year or last because there is no room. ``note`` of its row says why."""
+    out = [{"actor": "all", "name": "room_mw", "item": item, "time": year, "value": mw, "unit": "MW"} for item, mw in totals.left(held, year).items()]
+    for a in assets:
+        if str(a.get("note") or "").startswith(NEVER) and int(a["retire_year"]) >= year - 1:
+            out.append({"actor": a["actor"], "name": "not_begun_mw", "item": a["asset"], "time": a["retire_year"], "value": float(a["mw"]), "unit": "MW"})
+    for text in totals.exceeded(held, year):
+        _log.warning("project finance: %s", text)
+    return out

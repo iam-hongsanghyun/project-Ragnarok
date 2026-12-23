@@ -6,6 +6,7 @@
  */
 import type React from 'react';
 import { WayComparisonCard } from '../market_baseline/WayComparisonCard';
+import { CapacityLimitsCard } from '../market_capacity_limits/CapacityLimitsCard';
 import { CompanyRulesCard } from '../market_rules/CompanyRulesCard';
 import { MarketRulesCard } from '../market_rules/MarketRulesCard';
 import type { OnEdit, Sheets } from '../market_rules/ruleEdits';
@@ -40,6 +41,7 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'market-rules', title: 'Market rules', place: 'inputs', Card: MarketRulesCard },
   { id: 'company-rules', title: 'Company rules', place: 'inputs', Card: CompanyRulesCard },
   { id: 'policies', title: 'Policies', place: 'inputs', Card: PoliciesCard },
+  { id: 'capacity-limits', title: 'Limits on new capacity', place: 'inputs', Card: CapacityLimitsCard },
   { id: 'project-finance', title: 'Finance of projects', place: 'inputs', Card: ProjectFinanceCard },
   { id: 'price-outlook', title: 'Expected price without a daily market', place: 'inputs', Card: PriceOutlookCard },
   { id: 'try-day', title: 'Try one day', place: 'inputs', Card: TryDayCard },

@@ -59,7 +59,9 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `output`, `constrained_mwh` | 설비 | 소유자 |
 | `needed_price` | 프로젝트. `time`은 준공할 해 | 그 프로젝트를 지을 수 있는 주체 |
 | `expected_price` | 프로젝트. 준공할 해의 값. 계약이 있으면 계약 가격과 시장 가격을 합친 하나의 단가 | 그 프로젝트를 지을 수 있는 주체 |
-| `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
+| `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. `max_mw`에서 남은 것과, 준공할 해부터 합계 한도가 남기는 것 가운데 작은 쪽. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
+| `room_mw` | 합계 한도(`RAGNAROK_SimBuildLimits`의 `total`). `solar@bus:N`, `all@region:north`, `wind@everywhere`처럼 carrier와 곳. `time`인 해부터 그곳에 더 서 있을 수 있는 MW. 넘었으면 0. 한도가 있는 곳만 | `all` |
+| `not_begun_mw` | 설비. 올해나 지난해에 합계 한도 때문에 짓지 못하고 끝난 결정의 MW. 까닭은 `state_assets`의 `note` | 소유자 |
 | `under_construction` | carrier. 결정했지만 아직 돌지 않는 MW (`waiting`과 `building`) | `all` |
 | `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
 | `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
@@ -70,6 +72,8 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `refused_price_mw`, `refused_grid_mw` | 설비나 수요. 어제 시각별로 가격이 비싸서 못 판 양과 송전 한계로 못 낸 양(MW) | 소유자 |
 | `capacity_short` | 지역. PASA의 부족 MW. `time`은 모자란 달이고, LT에서는 달마다 한 줄이다 | 시장운영자. 공개로 바꿀 수 있다 |
 | `base_demand` | 수요. 움직이기 전의 시간별 MW | 소유자 |
+
+**합계 한도와 규칙.** 규칙은 프로젝트마다 `buildable_mw`를, 곳과 기술을 고를 때 `room_mw`를 읽는다. 결정이 `buildable_mw`보다 크면 줄여서 짓지 않는다. 이미 정해진 폐지나 한도의 끝이 자리를 내면 그해까지 기다리고(`note`에 해와 까닭), 아니면 그 결정은 끝난다. 기다리는 동안에도 뒤의 결정은 남은 자리만큼 짓는다. 끝난 결정은 다음 해에 다시 할 수 있다.
 
 다 지은 프로젝트와 `buildable_mw`가 0인 프로젝트는 가격 줄이 없고, 파워팩은 이 둘을 선택지에서 뺀다. 이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
 
@@ -314,15 +318,17 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 #### `RAGNAROK_SimBuildLimits`
 
-한 줄: 한 해에 새로 짓기 시작할 수 있는 양의 한도 하나. 줄이 없으면 한도가 없다. 키: `kind`, `applies_to`, `from_year`
+한 줄: 용량 한도 하나: 한 해에 새로 짓기 시작할 수 있는 양, 또는 한곳에 서 있을 수 있는 합계. 줄이 없으면 한도가 없다. 키: `kind`, `applies_to`, `bus`, `region`, `from_year`
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
-| `kind` | - | 예 | `building`: carrier의 건설 한도. `connection`: 모선의 접속 한도 |
-| `applies_to` | - | 예 | `building`이면 carrier, `connection`이면 모선. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다 |
-| `mw` | MW/년 | 예 | 그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다 |
-| `from_year` | 년 |  | 시작 |
-| `to_year` | 년 |  | 마지막 해 |
+| `kind` | - | 예 | `building`: carrier의 건설 한도. `connection`: 모선의 접속 한도. `total`: 합계 한도 |
+| `applies_to` | - | 예 | `building`이면 carrier, `connection`이면 모선, `total`이면 carrier. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다 |
+| `bus` | - |  | `total`만: 이 모선. `region`과 함께 쓰지 않는다. 둘 다 비면 전국 |
+| `region` | - |  | `total`만: 이 지역(쉼표로 여럿이면 합쳐 센다). 이름은 `RAGNAROK_SimPolicies`의 `region`과 같다 |
+| `mw` | MW/년. `total`이면 MW | 예 | 그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다. `total`이면 서 있는 것, 짓는 것, 결정하고 기다리는 것을 더한 가장 큰 용량. 폐지하는 해부터 자리가 빈다. 이미 넘으면 아무것도 헐지 않고 새로 짓지 않는다 |
+| `from_year` | 년 |  | 시작. 비면 처음부터 |
+| `to_year` | 년 |  | 마지막 해. 비면 끝까지 |
 | `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimFinance`
@@ -555,12 +561,13 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `asset` | - | 예 | 발전기, 저장, 선로, 짓는 프로젝트 |
 | `component` | - | 예 | PyPSA 표 이름 |
 | `actor` | - | 예 | 소유자 |
-| `status` | - | 예 | `waiting`(접속 대기), `building`, `running`, `mothballed`, `retired` |
+| `status` | - | 예 | `waiting`(접속 대기), `building`, `running`, `mothballed`, `retired`. 결정했지만 자리가 없어 짓지 못하고 끝난 것도 `retired`이고, 그때는 `online_year`가 비고 `note`에 까닭이 있다 |
 | `mw` | MW | 예 | 용량 |
 | `decided_year` | 년 |  | 결정한 해 |
 | `online_year` | 년 |  | 가동하는 해 |
-| `retire_year` | 년 |  | 폐지하는 해 |
+| `retire_year` | 년 |  | 폐지하는 해. 짓지 못한 결정이면 끝난 해 |
 | `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다 |
+| `note` | - |  | 합계 한도 때문에 기다리는 해와 까닭, 또는 짓지 못하고 끝난 까닭 |
 
 #### `state_accounts`
 
@@ -793,6 +800,8 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 수단이나 함께 쓰는 수단 전체를 켜고 끈다 | Policies | `switch_policy_instrument` |
 | 적용 대상, 지역, 기간, 제외할 이름을 바꾸거나 같은 값을 다른 대상에도 둔다 | Policies | `move_policy_instrument` |
 | 묶음을 복사하고, 이름을 바꾸고, 지운다 | Policies | `change_policy_set` |
+| 용량 한도와 해마다 쓴 자리, 남은 자리, 잘못된 줄 | Limits on new capacity | `get_capacity_limits` |
+| 모선, 지역, carrier의 합계 한도나 한 해 건설 한도를 적고 지운다 | Limits on new capacity | `set_capacity_limit` |
 | 묶음을 정책이 없을 때나 다른 묶음과 견준다(WACC, 필요한 가격) | Policies, Finance of projects | `compare_project_policies` |
 
 주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.
