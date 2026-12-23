@@ -6,6 +6,8 @@
                  the later stages with what it decided. Not stated = ``loop``
 ``timing``       ``{stage: {every, ahead, hours}}``: how often a stage decides, how far it looks beyond that, both in years (LT), months
                  (PASA, MT) or days (ST), and the length of its time steps in hours. See :data:`EVERY` for what is not stated
+``ltPlan``       of an optimised LT. ``yearly``: solved at every LT with what is known then; ``whole``: all years solved together in the first one, and
+                 carried out year by year. Not stated = ``whole`` with ``order`` = ``once``, else ``yearly``
 ``years``        ``[{year, standsFor}]``: with LT less often than every year, the years from one LT to the next that the later stages run,
                  counted from 1, and how many years each stands for. Not stated = all of them
 ``fromYear``     first year
@@ -19,8 +21,8 @@
 ``actors``       where decisions come from (a name of :mod:`.parts`)
 ===============  ==========================================================================================
 
-The clock runs what is ``simulate``. ``optimise`` can be stored and is not connected in a run of the clock yet, which :func:`missing` says.
-A run is only asked for what a stage that runs needs: ``days`` and ``periods`` for ST, ``seed`` and ``actors`` for LT, MT and ST.
+The clock runs every stage that is not off. An optimised one is solved for the least cost of the whole system (:mod:`..market_optimise`) and asks nobody.
+A run is only asked for what a stage that runs needs: ``days`` and ``periods`` for ST, ``seed`` and ``actors`` for a simulated LT, MT or ST.
 """
 
 from __future__ import annotations
@@ -36,19 +38,21 @@ from ..exchange import is_blank
 
 #: The key in the project's app state (the screen's ``localStorage`` key).
 STATE_KEY = "ragnarok:market:settings"
-KEYS = ("stages", "order", "timing", "years", "fromYear", "toYear", "days", "periods", "seriesYear", "policy", "policies", "seed", "actors")
+KEYS = ("stages", "order", "ltPlan", "timing", "years", "fromYear", "toYear", "days", "periods", "seriesYear", "policy", "policies", "seed", "actors")
 DAYS = ("all", "periods")
 #: The stages a user can switch, in the order of a run.
 STAGES = ("LT", "PASA", "MT", "ST")
 #: How a stage is done.
 OFF, OPTIMISE, SIMULATE = WAYS = ("off", "optimise", "simulate")
 LOOP, ONCE = ORDERS = ("loop", "once")
+#: How an optimised LT looks at the years.
+YEARLY, WHOLE = LT_PLANS = ("yearly", "whole")
 #: What ``every`` and ``ahead`` of a stage count, and the most it can be: the steps of a year lie within the year.
 UNITS = {"LT": "years", "PASA": "months", "MT": "months", "ST": "days"}
 _MOST = {"PASA": 12, "MT": 12, "ST": 366}
 #: How often a stage decides when it is not stated. PASA has an interval of its own only where neither LT nor MT runs.
 EVERY = {"LT": 1, "PASA": 12, "MT": 1, "ST": 1}
-#: Stages in which somebody decides.
+#: Stages in which somebody decides when they are simulated.
 DECIDING = ("LT", "MT", "ST")
 _DAY = re.compile(r"^\d\d-\d\d$")
 
@@ -109,8 +113,28 @@ def choices(settings: dict[str, Any]) -> dict[str, str]:
 
 
 def running(settings: dict[str, Any]) -> tuple[str, ...]:
-    """The stages the clock runs."""
+    """The stages the clock runs, optimised or simulated."""
+    return tuple(s for s, way in choices(settings).items() if way != OFF)
+
+
+def optimised(settings: dict[str, Any]) -> tuple[str, ...]:
+    """The stages that are solved for the least cost of the whole system."""
+    return tuple(s for s, way in choices(settings).items() if way == OPTIMISE)
+
+
+def simulated(settings: dict[str, Any]) -> tuple[str, ...]:
+    """The stages in which companies decide, and a PASA that only looks."""
     return tuple(s for s, way in choices(settings).items() if way == SIMULATE)
+
+
+def deciding(settings: dict[str, Any]) -> tuple[str, ...]:
+    """The stages in which somebody is asked."""
+    return tuple(s for s in simulated(settings) if s in DECIDING)
+
+
+def lt_plan(settings: dict[str, Any]) -> str:
+    """How an optimised LT looks at the years, one of :data:`LT_PLANS`."""
+    return settings.get("ltPlan", WHOLE if settings.get("order") == ONCE else YEARLY)
 
 
 def _timing(value: Any) -> dict[str, dict[str, Any]]:
@@ -179,9 +203,9 @@ def is_once(settings: dict[str, Any]) -> bool:
 
 
 def pasa_alone(settings: dict[str, Any]) -> bool:
-    """Whether PASA has steps of its own: where LT or MT runs it looks at the end of theirs."""
+    """Whether PASA has steps at an interval of its own: where LT or MT runs it looks at the end of theirs, and an optimised one always takes a whole year."""
     stages = running(settings)
-    return "PASA" in stages and not {"LT", "MT"} & set(stages)
+    return "PASA" in simulated(settings) and not {"LT", "MT"} & set(stages)
 
 
 def lt_year(settings: dict[str, Any], year: int) -> int:
@@ -200,6 +224,8 @@ def stand_in(settings: dict[str, Any], year: int) -> int | None:
 
 def period(settings: dict[str, Any]) -> tuple[int, str]:
     """How long one round of the loop is: the interval of LT, without LT the longest of the stages that run."""
+    if running(settings) == ("PASA",) and not pasa_alone(settings):
+        return EVERY["PASA"], UNITS["PASA"]
     stage = next((s for s in running(settings) if s != "PASA" or pasa_alone(settings)), "LT")
     return every(settings, stage), UNITS[stage]
 
@@ -272,6 +298,10 @@ def clean(values: dict[str, Any]) -> dict[str, Any]:
             if value not in ORDERS:
                 raise SettingsError(f"order: {value!r} is not one of {', '.join(ORDERS)}")
             out[key] = value
+        elif key == "ltPlan":
+            if value not in LT_PLANS:
+                raise SettingsError(f"ltPlan: {value!r} is not one of {', '.join(LT_PLANS)}")
+            out[key] = value
         elif key == "days":
             if value not in DAYS:
                 raise SettingsError(f"days: {value!r} is not one of {', '.join(DAYS)}")
@@ -314,14 +344,12 @@ def one_each(settings: dict[str, Any]) -> list[dict[str, Any]]:
 
 def missing(settings: dict[str, Any]) -> list[str]:
     """What the stages that run need and is not stated."""
-    stages, ways = running(settings), choices(settings)
-    not_built = [f"stages: {s} is set to {OPTIMISE}, which is not connected yet; choose {SIMULATE} or {OFF}" for s in STAGES if ways[s] == OPTIMISE]
+    stages, asked = running(settings), deciding(settings)
     if not stages:
-        return not_built or [f"stages: every stage is off; at least one of {', '.join(STAGES)} must run"]
-    needed = [("fromYear", "first year", STAGES), ("toYear", "last year", STAGES), ("days", "which days ST does: all or periods", ("ST",)),
-              ("seed", "seed", DECIDING), ("actors", "where the decisions come from", DECIDING)]
-    out = [f"{key} is not set ({text})" for key, text, by in needed if key not in settings and set(by) & set(stages)]
-    out = not_built + out
+        return [f"stages: every stage is off; at least one of {', '.join(STAGES)} must run"]
+    needed = [("fromYear", "first year", stages), ("toYear", "last year", stages), ("days", "which days ST does: all or periods", "ST" in stages),
+              ("seed", "seed", asked), ("actors", "where the decisions come from", asked)]
+    out = [f"{key} is not set ({text})" for key, text, by in needed if by and key not in settings]
     if "ST" in stages and settings.get("days") == "periods" and not settings.get("periods"):
         out.append("periods is not set (days is periods)")
     if "fromYear" in settings and "toYear" in settings and settings["toYear"] < settings["fromYear"]:

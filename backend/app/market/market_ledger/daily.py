@@ -201,7 +201,8 @@ class _Day:
         for i, r in enumerate(self.tables.get("dispatch", []), start=1):
             arrays = rows.setdefault(r["asset"], (np.zeros(n), np.zeros(n), np.zeros(n)))
             for array, column in zip(arrays, ("mw", "market_mw", "available_mw")):
-                array[self._slot("dispatch", i, r)] = number("dispatch", i, r, column)
+                # without a schedule of its own (an optimised ST) the market is what was done: nothing was constrained
+                array[self._slot("dispatch", i, r)] = number("dispatch", i, r, "mw" if column == "market_mw" and is_blank(r.get(column)) else column)
             if not is_blank(r.get("cost")):
                 stated.setdefault(r["asset"], np.full(n, np.nan))[self._slot("dispatch", i, r)] = number("dispatch", i, r, "cost")
             if not is_blank(r.get("offer_price")):

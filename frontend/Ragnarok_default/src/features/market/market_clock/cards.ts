@@ -7,11 +7,12 @@
  *
  * `inputs`: what the user states or tries before a run; it gets the stored runs, how often to ask about work, the project's sheets and a way to edit one.
  * `run`: a result of the run that is open; it gets its name and what it has done (`done` changes while the run works, so a card that reads results reads
- * them again). `stages`: the stages that give what a `run` card shows; it is there only for a run in which one of them ran.
+ * them again). `asks`: a card about what companies do in that stage; it is there only while the stage is simulated. `stages`: the stages that give what a `run` card shows; it is there only for a run in which one of them ran.
  */
 import type React from 'react';
 import { SideBySideCard } from '../market_baseline/SideBySideCard';
 import { WayComparisonCard } from '../market_baseline/WayComparisonCard';
+import { CapacityLimitsCard } from '../market_capacity_limits/CapacityLimitsCard';
 import { AdequacyRulesCard, DayRulesCard } from '../market_rules/MarketRulesCard';
 import { LtRulesCard, MtRulesCard, StRulesCard } from '../market_rules/CompanyRulesCard';
 import type { OnEdit, Sheets } from '../market_rules/ruleEdits';
@@ -49,22 +50,23 @@ export interface InputCardProps {
 export interface RunCardProps { run: string; done: number; detail: MarketRunDetail }
 
 interface Placed { id: string; title: string; tabs: readonly MarketTab[] }
-export type InputCard = Placed & { place: 'inputs'; Card: React.ComponentType<InputCardProps> };
+export type InputCard = Placed & { place: 'inputs'; asks?: Stage; Card: React.ComponentType<InputCardProps> };
 export type ResultCard = Placed & { place: 'run'; stages: readonly Stage[]; Card: React.ComponentType<RunCardProps> };
 export type MarketCard = InputCard | ResultCard;
 
 export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'policies', title: 'Policies', tabs: ['policies'], place: 'inputs', Card: PoliciesCard },
-  { id: 'lt-rules', title: 'Company rules of LT', tabs: ['LT'], place: 'inputs', Card: LtRulesCard },
+  { id: 'lt-rules', title: 'Company rules of LT', tabs: ['LT'], place: 'inputs', asks: 'LT', Card: LtRulesCard },
+  { id: 'capacity-limits', title: 'Limits on new capacity', tabs: ['LT'], place: 'inputs', Card: CapacityLimitsCard },
   { id: 'project-finance', title: 'Finance of projects', tabs: ['LT'], place: 'inputs', Card: ProjectFinanceCard },
   { id: 'price-outlook', title: 'Expected price without a daily market', tabs: ['LT'], place: 'inputs', Card: PriceOutlookCard },
   { id: 'adequacy-rules', title: 'Market rules of PASA', tabs: ['PASA'], place: 'inputs', Card: AdequacyRulesCard },
-  { id: 'mt-rules', title: 'Company rules of MT', tabs: ['MT'], place: 'inputs', Card: MtRulesCard },
+  { id: 'mt-rules', title: 'Company rules of MT', tabs: ['MT'], place: 'inputs', asks: 'MT', Card: MtRulesCard },
   // Without ST the expected price of LT is made by the same rules of the market.
   { id: 'day-rules', title: 'Market rules', tabs: ['ST', 'LT'], place: 'inputs', Card: DayRulesCard },
-  { id: 'st-rules', title: 'Company rules of ST', tabs: ['ST'], place: 'inputs', Card: StRulesCard },
+  { id: 'st-rules', title: 'Company rules of ST', tabs: ['ST'], place: 'inputs', asks: 'ST', Card: StRulesCard },
   { id: 'try-day', title: 'Try one day', tabs: ['ST'], place: 'inputs', Card: TryDayCard },
-  { id: 'offers-game', title: 'Offers of a day as a game', tabs: ['ST'], place: 'inputs', Card: OffersGameCard },
+  { id: 'offers-game', title: 'Offers of a day as a game', tabs: ['ST'], place: 'inputs', asks: 'ST', Card: OffersGameCard },
   { id: 'side-by-side', title: 'Runs side by side', tabs: ['run'], place: 'inputs', Card: SideBySideCard },
   { id: 'three-ways', title: 'Three ways side by side', tabs: ['run'], place: 'inputs', Card: WayComparisonCard },
   { id: 'years', title: 'Plants, finance and loans', tabs: ['LT'], place: 'run', stages: ['LT'], Card: YearsCard },

@@ -5,11 +5,13 @@ from __future__ import annotations
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
-from .inputs import LIMITS, LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
+from .inputs import LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
 from .project import Finance
+from .total_limits import YEARLY, Totals, yearly_rows
 
 ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_payments", "decisions"
-_KINDS = ("building", "connection")
+#: How ``note`` of a plant begins whose decision ended because no total leaves room for it.
+NEVER = "never began"
 
 
 def name_projects(tables: Tables, assets: list[Row]) -> None:
@@ -155,11 +157,20 @@ def retire(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
             asset["status"] = "retired"
 
 
+def waiting_in_order(assets: list[Row], year: int) -> list[Row]:
+    """The plants that wait, first decided first; decided in the same year, in the order of the decisions."""
+    return sorted((a for a in assets if a["status"] == "waiting"), key=lambda a: int(a["decided_year"]) if not is_blank(a.get("decided_year")) else year)
+
+
 def start_building(tables: Tables, assets: list[Row], year: int) -> list[Row]:
-    """Begin the plants whose turn it is, first decided first, within the yearly limits. Returns those that begin now."""
-    limits = [c for c in rows_of(tables, LIMITS) if in_years(c, year)]
+    """Begin the plants whose turn it is, first decided first, within the yearly limits and those on the total. Returns those that begin now.
+
+    One that no total leaves room for waits while a known retirement or the end of the limit will make room, and holds up nobody behind it. Where nothing will,
+    the decision ends: its row becomes ``retired`` without an ``online_year``, with the reason in ``note``. It is never cut to fit.
+    """
+    limits = [c for c in yearly_rows(tables) if in_years(c, year)]
     for c in limits:
-        c.text("kind", _KINDS)
+        c.text("kind", YEARLY)
         c.number_in("mw", 0)
     projects = {str(c.row["project"]): c for c in rows_of(tables, PROJECTS)}
 
@@ -180,9 +191,19 @@ def start_building(tables: Tables, assets: list[Row], year: int) -> list[Row]:
                 used = [u + (float(a["mw"]) if counts(x, project) else 0) for u, x in zip(used, limits)]
     closed: set[int] = set()
     begun = []
-    waiting = [a for a in assets if a["status"] == "waiting"]
-    for a in sorted(waiting, key=lambda a: int(a["decided_year"]) if not is_blank(a.get("decided_year")) else year):
+    waiting = waiting_in_order(assets, year)
+    totals = Totals(tables)
+    turns = totals.queue(assets, waiting, year)[1] if totals else [(year, "")] * len(waiting)
+    for a, (turn, why) in zip(waiting, turns):
         project, mw = project_of(a), float(a["mw"])
+        if turn is None:
+            a |= {"status": "retired", "retire_year": year, "note": f"{NEVER}: {why}"}
+            continue
+        if turn > year:
+            if not str(a.get("note") or "").startswith(f"waits until {turn}:"):  # asked twice, it says the same
+                a["note"] = f"waits until {turn}: {why}"
+            continue
+        a.pop("note", None)
         mine = [k for k, x in enumerate(limits) if counts(x, project)]
         full = []
         for k in mine:

@@ -20,7 +20,7 @@ from ..market_clock import pack
 from ..market_clock.calendar import plan
 from ..market_clock.parts import resolve
 from ..market_clock.runner import Simulation, figures
-from ..market_clock.settings import missing, running
+from ..market_clock.settings import missing, simulated
 from ..market_clock.state import opening
 from ..market_ledger.book import net_payments
 
@@ -38,7 +38,7 @@ class Source:
 
 def from_opening(sheets: Tables, settings: dict[str, Any], day: str) -> Source:
     """A day of the project with its opening state, as if nothing had been decided before."""
-    if "ST" not in running(settings):
+    if "ST" not in simulated(settings):
         raise ExchangeError("stages: the game is about one day of ST, and ST is not simulated in the settings of the market run")
     if gaps := [g for g in missing(settings) if not g.startswith("actors ")]:
         raise ExchangeError("; ".join(gaps))

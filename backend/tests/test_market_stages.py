@@ -118,12 +118,14 @@ def test_the_setting_asks_only_for_what_its_stages_need() -> None:
             clean({"stages": wrong})
 
 
-def test_optimise_is_kept_and_the_check_says_that_it_is_not_connected() -> None:
+def test_an_optimised_stage_runs_and_asks_for_nobody() -> None:
     settings = clean(_settings(("PASA", "ST")) | {"stages": {"LT": "optimise", "MT": "off"}})
-    assert choices(settings) == {"LT": "optimise", "PASA": "simulate", "MT": "off", "ST": "simulate"} and running(settings) == ("PASA", "ST")
+    assert choices(settings) == {"LT": "optimise", "PASA": "simulate", "MT": "off", "ST": "simulate"} and running(settings) == ("LT", "PASA", "ST")
     found = check_inputs(sheets("zonal"), settings)
-    assert found["problems"] == ["stages: LT is set to optimise, which is not connected yet; choose simulate or off"]
-    assert missing(BASE | {"stages": _ways((), "optimise")}) == [f"stages: {s} is set to optimise, which is not connected yet; choose simulate or off" for s in STAGES]
+    assert found["optimised"] == ["LT"] and any("RAGNAROK_SimBaseline" in p for p in found["problems"])  # what the solve needs, not that it is refused
+    assert missing({**BASE, "days": "all", "stages": _ways((), "optimise")}) == []
+    step = step_row(plan(sheets("zonal"), settings)[0], "r", settings)
+    assert step["optimised"] == "LT" and "optimised" not in step_row(plan(sheets("zonal"), settings)[0], "r", _settings(("LT",)))
 
 
 def test_a_change_of_one_stage_leaves_the_others() -> None:

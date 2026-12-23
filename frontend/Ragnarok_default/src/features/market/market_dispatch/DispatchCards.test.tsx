@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'shared/testing/dom';
 import type { DayTables, TriedDay } from './api';
-import { unitDays } from './DayResult';
+import { DayResult, unitDays } from './DayResult';
 import { RunDispatchCard, TryDayCard } from './DispatchCards';
 
 jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
@@ -54,6 +54,14 @@ it('solves a day and shows the market against the actual dispatch', async () => 
 it('shows which value is missing', async () => {
   stubFetch(() => ({ status: 422, json: { detail: 'RAGNAROK_SimMarket: price_rule is blank' } }));
   expect((await ask()).querySelector('[role="alert"]')?.textContent).toBe('RAGNAROK_SimMarket: price_rule is blank');
+});
+
+it('shows a day of an optimised ST, which has no market schedule', async () => {
+  const dispatch = tables.dispatch.map(({ market_mw: _none, refused_price_mw: _price, refused_grid_mw: _grid, ...r }) => ({ ...r, market_mw: null }));
+  mounted = await mount(<DayResult tables={{ ...tables, dispatch }} />);
+  expect(mounted.container.textContent).toContain('there is no market schedule without it');
+  expect(mounted.container.querySelector('select')).toBeNull();
+  expect(mounted.container.textContent).toContain('coal-200.0----');
 });
 
 it('reads every page of a day of a run', async () => {

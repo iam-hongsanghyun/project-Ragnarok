@@ -11,6 +11,7 @@ Any of the stages can be off (``stages`` of the settings):
 
 * without ``LT`` the year begins with ``OPEN``, which decides nothing and carries out what is due;
 * ``PASA`` looks at the end of the steps ``LT`` and ``MT``; it is a step of its own, over the whole year, when neither of them runs;
+* a ``PASA`` that is optimised places the maintenance of a year at its begin: at the end of ``LT``, and in a step of its own in a year without one;
 * without ``MT`` the days follow each other; without ``ST`` ``MT`` has every month that has snapshots.
 
 Every year, month and day takes its number whatever runs and however often, and ``PASA`` and ``END`` use the one of their year. So a day has the
@@ -34,6 +35,7 @@ from .settings import (
     every,
     is_once,
     lt_year,
+    optimised,
     pasa_alone,
     running,
     stand_in,
@@ -149,10 +151,13 @@ def plan(sheets: Tables, settings: dict[str, Any]) -> list[Entry]:
             begin = Entry(whole, "LT", year, first, last, stages=decided if once else None, look_to=f"{year + far:04d}-12-31" if far else None)
         else:
             begin = Entry(whole, OPEN, year, first, last, stages=tuple(s for s in decided if s != "LT") if "LT" in stages else None)
+        alone = "PASA" in optimised(settings) and begin.stage != "LT"
         if once:
             before.append(replace(begin, early=True))
             begin = Entry(whole, OPEN, year, first, last, given=True)
         steps, number = _within(labels, days, settings, year, number)
+        if alone:
+            steps = [Entry(whole, "PASA", year, first, last), *steps]
         out += [begin, *(steps if like is None else []), Entry(whole, END, year, first, last, like=like)]
     return before + out
 
@@ -206,14 +211,15 @@ def _within(labels: list[str], days: list[tuple[str, str, str, float]], settings
 def step_row(entry: Entry, run: str, settings: dict[str, Any]) -> Row:
     """The ``step`` table of an entry. Whatever is done for a whole year has the year's ``LT`` step.
 
-    ``stages`` is there when not all of them give results by then, so that a part knows what nobody works out. ``look_to`` is there when the step
-    looks beyond its end.
+    ``stages`` is there when not all of them give results by then, so that a part knows what nobody works out, and ``optimised`` when one of them is.
+    ``look_to`` is there when the step looks beyond its end.
     """
     seed, stages = settings.get("seed"), entry.stages if entry.stages is not None else running(settings)
     out: Row = {
         "step": entry.number, "stage": "LT" if entry.stage in (END, OPEN, "PASA") else entry.stage, "start": entry.start, "end": entry.end, "run": run,
         "policy": settings.get("policy"), "seed": None if seed is None else step_seed(seed, entry.number), "weight": entry.weight,
     }
+    out |= {"optimised": ", ".join(solved)} if (solved := optimised(settings)) else {}
     out |= {} if entry.look_to is None else {"look_to": entry.look_to}
     out |= {} if entry.like is None or "ST" not in stages else {"like": entry.like}
     return out if stages == STAGES else out | {"stages": ", ".join(stages)}

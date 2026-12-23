@@ -10,7 +10,7 @@ from ..exchange import ExchangeError, Tables
 from .calendar import plan
 from .files import ACTIVE, RunError, Workers
 from .parts import resolve
-from .settings import missing, running
+from .settings import missing, optimised, running
 from .state import opening
 from .store import RunStore, runs
 
@@ -28,7 +28,7 @@ def _steps(sheets: Tables, settings: dict[str, Any]) -> int:
     if gaps:
         raise ExchangeError("; ".join(gaps))
     steps = len(plan(sheets, settings))
-    resolve(sheets, settings.get("actors"), running(settings))
+    resolve(sheets, settings.get("actors"), running(settings), optimised(settings))
     opening(sheets)
     return steps
 
@@ -64,7 +64,7 @@ def describe(run: str) -> dict[str, Any]:
     meta = store.meta()
     status, error = _workers.status(store, meta)
     return {"run": run, "title": meta["title"], "session": meta["session"], "created": meta["created"], "status": status, "error": error,
-            "settings": meta["settings"], "stages": list(running(meta["settings"])), "together": meta.get("together"), "steps": meta["steps"], **store.progress()}
+            "settings": meta["settings"], "stages": list(running(meta["settings"])), "optimised": list(optimised(meta["settings"])), "together": meta.get("together"), "steps": meta["steps"], **store.progress()}
 
 
 def listed() -> list[dict[str, Any]]:

@@ -8,7 +8,7 @@ export const MARKET_SETTINGS_KEY = 'ragnarok:market:settings';
 /** The stages, in the order they run in a year. */
 export const STAGES = ['LT', 'PASA', 'MT', 'ST'] as const;
 export type Stage = typeof STAGES[number];
-/** How a stage is done. A run of the market does not have `optimise` yet; the input check says so. */
+/** How a stage is done. `optimise`: solved for the least cost of the whole system, and no company decides in it. */
 export const WAYS = ['off', 'optimise', 'simulate'] as const;
 export type Way = typeof WAYS[number];
 export type StageWays = Partial<Record<Stage, Way>>;
@@ -28,6 +28,8 @@ export interface MarketSettings {
   stages?: StageWays;
   /** `loop`: LT, PASA, MT, ST, then the next LT, which sees their results. `once`: LT of all years first. Not stated = `loop`. */
   order?: 'loop' | 'once';
+  /** Of an optimised LT. `yearly`: solved at every LT with what is known then; `whole`: all years together in the first. Not stated: `whole` with `once`, else `yearly`. */
+  ltPlan?: 'yearly' | 'whole';
   timing?: Partial<Record<Stage, Timing>>;
   /** Not stated = every year is run. */
   years?: RunYear[];
@@ -43,7 +45,7 @@ export interface MarketSettings {
   seed?: number;
   actors?: string;
 }
-const KEYS: (keyof MarketSettings)[] = ['stages', 'order', 'timing', 'years', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'policies', 'seed', 'actors'];
+const KEYS: (keyof MarketSettings)[] = ['stages', 'order', 'ltPlan', 'timing', 'years', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'policies', 'seed', 'actors'];
 
 /** The policy sets a run is started with; '' = no policy. Always at least one. */
 export const setsOf = (settings: MarketSettings): string[] => (settings.policies?.length ? settings.policies : [settings.policy ?? '']);

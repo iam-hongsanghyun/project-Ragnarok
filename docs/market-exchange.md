@@ -38,7 +38,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 금융은 지난해들의 `prices`와 `dispatch`를 받고, 그 날들의 `weight`는 `step`의 지난 ST 줄에 있다. 급전은 그해의 정비(`outage`)와 월간 연료 결정도 `decisions`로 받는데, 이 줄의 `step`은 결정한 때의 번호다. 결정이 없는 것과 수량 0은 다르다: 줄이 없으면 하던 대로이고, `demand` 0은 쓰지 않는다는 결정이다.
 
-**단계 켜고 끄기.** 프로젝트 설정 `stages`가 LT, PASA, MT, ST마다 `off`(끔), `optimise`(최적화), `simulate`(시뮬레이션) 가운데 하나를 정한다. 어떤 조합이든 되고, 적지 않은 단계는 시뮬레이션한다. `optimise`는 아직 시계에 연결되지 않아 입력 검사가 그렇게 말한다. 꺼진 단계는 결과를 남기지 않고, 뒤 단계는 모델에 적힌 것을 쓴다.
+**단계 켜고 끄기.** 프로젝트 설정 `stages`가 LT, PASA, MT, ST마다 `off`(끔), `optimise`(최적화), `simulate`(시뮬레이션) 가운데 하나를 정한다. 어떤 조합이든 되고, 적지 않은 단계는 시뮬레이션한다. No company decides in an optimised stage: it takes the answer of least cost for the whole system, so `seed`, `actors` and company rules are not asked for. An optimised LT is solved with the settings of `RAGNAROK_SimBaseline`, and `ltPlan` says whether every year is solved anew (`yearly`) or all years at once (`whole`). An optimised PASA places the maintenance of units with `maintainable` on, every year. The days follow the plan of an optimised MT. An optimised ST is solved with the grid and without offers, and settled at its prices. 꺼진 단계는 결과를 남기지 않고, 뒤 단계는 모델에 적힌 것을 쓴다.
 
 - **LT가 꺼지면** 해마다 금융만 `decisions` 없이 부른다. 짓고 있던 설비의 준공, 적어 둔 폐지, 대출 상환이 제 날짜에 처리된다. 주체에게는 묻지 않는다.
 - **MT가 꺼지면** 정비는 `RAGNAROK_MaintenanceSchedule`의 날짜대로다.
@@ -80,7 +80,9 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `output`, `constrained_mwh` | 설비 | 소유자 |
 | `needed_price` | 프로젝트. `time`은 준공할 해 | 그 프로젝트를 지을 수 있는 주체 |
 | `expected_price` | 프로젝트. 준공할 해의 값. 계약이 있으면 계약 가격과 시장 가격을 합친 하나의 단가 | 그 프로젝트를 지을 수 있는 주체 |
-| `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
+| `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. `max_mw`에서 남은 것과, 준공할 해부터 합계 한도가 남기는 것 가운데 작은 쪽. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
+| `room_mw` | 합계 한도(`RAGNAROK_SimBuildLimits`의 `total`). `solar@bus:N`, `all@region:north`, `wind@everywhere`처럼 carrier와 곳. `time`인 해부터 그곳에 더 서 있을 수 있는 MW. 넘었으면 0. 한도가 있는 곳만 | `all` |
+| `not_begun_mw` | 설비. 올해나 지난해에 합계 한도 때문에 짓지 못하고 끝난 결정의 MW. 까닭은 `state_assets`의 `note` | 소유자 |
 | `under_construction` | carrier. 결정했지만 아직 돌지 않는 MW (`waiting`과 `building`) | `all` |
 | `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
 | `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
@@ -91,6 +93,8 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `refused_price_mw`, `refused_grid_mw` | 설비나 수요. 어제 시각별로 가격이 비싸서 못 판 양과 송전 한계로 못 낸 양(MW) | 소유자 |
 | `capacity_short` | 지역. PASA의 부족 MW. `time`은 모자란 달이고, LT에서는 달마다 한 줄이다 | 시장운영자. 공개로 바꿀 수 있다 |
 | `base_demand` | 수요. 움직이기 전의 시간별 MW | 소유자 |
+
+**합계 한도와 규칙.** 규칙은 프로젝트마다 `buildable_mw`를, 곳과 기술을 고를 때 `room_mw`를 읽는다. 결정이 `buildable_mw`보다 크면 줄여서 짓지 않는다. 이미 정해진 폐지나 한도의 끝이 자리를 내면 그해까지 기다리고(`note`에 해와 까닭), 아니면 그 결정은 끝난다. 기다리는 동안에도 뒤의 결정은 남은 자리만큼 짓는다. 끝난 결정은 다음 해에 다시 할 수 있다.
 
 다 지은 프로젝트와 `buildable_mw`가 0인 프로젝트는 가격 줄이 없고, 파워팩은 이 둘을 선택지에서 뺀다. 이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
 
@@ -198,13 +202,13 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 
 ### 비교용 최적화의 설정(`RAGNAROK_SimBaseline.name`)
 
-주체의 결정 자리에 최적화를 넣는 두 방식(`market_baseline`)이 쓴다. `whole`은 전 기간을 한 번에, `yearly`는 해마다 그때 아는 것만으로 다시 푼다. 정해 둔 기본값은 없다. 필요한 값이 비면 멈춘다.
+주체의 결정 자리에 최적화를 넣는 두 방식(`market_baseline`)이 쓴다. An optimised LT uses them too. `whole`은 전 기간을 한 번에, `yearly`는 해마다 그때 아는 것만으로 다시 푼다. 정해 둔 기본값은 없다. 필요한 값이 비면 멈춘다.
 
 | 이름 | 값 |
 |---|---|
 | `time` | `all`: 스냅숏을 모두 푼다. `periods`: `RAGNAROK_SimBaselinePeriods`의 대표 기간만 푼다 |
 | `peak_days` | `periods`일 때 수요가 가장 높은 며칠을 하루짜리 기간으로 더하는가. 더한 날은 자기 하루만 대신한다 |
-| `series_year` | 모든 해가 쓰는 시계열의 해. 없으면 해마다 자기 시계열. 실행 설정의 `seriesYear`와 같아야 한다 |
+| `series_year` | 모든 해가 쓰는 시계열의 해. 없으면 해마다 자기 시계열. 실행 설정의 `seriesYear`와 같아야 한다. An optimised LT takes the `seriesYear` of the run when this is blank |
 | `demand` | `uses`: 용도별 사용량과 모양에서 만든다. `run`: 다른 실행의 `demand` 표를 `RAGNAROK_Sim_demand`에 넣어 모든 방식이 같은 시간별 수요를 쓴다 |
 | `retirement` | `whole`: 발전기를 통째로 폐지할 수 있다. `none`: 폐지하지 않는다 |
 | `retire_years` | 폐지를 정하고 닫기까지의 햇수 |
@@ -335,15 +339,17 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 
 #### `RAGNAROK_SimBuildLimits`
 
-한 줄: 한 해에 새로 짓기 시작할 수 있는 양의 한도 하나. 줄이 없으면 한도가 없다. 키: `kind`, `applies_to`, `from_year`
+한 줄: 용량 한도 하나: 한 해에 새로 짓기 시작할 수 있는 양, 또는 한곳에 서 있을 수 있는 합계. 줄이 없으면 한도가 없다. 키: `kind`, `applies_to`, `bus`, `region`, `from_year`
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
-| `kind` | - | 예 | `building`: carrier의 건설 한도. `connection`: 모선의 접속 한도 |
-| `applies_to` | - | 예 | `building`이면 carrier, `connection`이면 모선. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다 |
-| `mw` | MW/년 | 예 | 그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다 |
-| `from_year` | 년 |  | 시작 |
-| `to_year` | 년 |  | 마지막 해 |
+| `kind` | - | 예 | `building`: carrier의 건설 한도. `connection`: 모선의 접속 한도. `total`: 합계 한도 |
+| `applies_to` | - | 예 | `building`이면 carrier, `connection`이면 모선, `total`이면 carrier. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다 |
+| `bus` | - |  | `total`만: 이 모선. `region`과 함께 쓰지 않는다. 둘 다 비면 전국 |
+| `region` | - |  | `total`만: 이 지역(쉼표로 여럿이면 합쳐 센다). 이름은 `RAGNAROK_SimPolicies`의 `region`과 같다 |
+| `mw` | MW/년. `total`이면 MW | 예 | 그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다. `total`이면 서 있는 것, 짓는 것, 결정하고 기다리는 것을 더한 가장 큰 용량. 폐지하는 해부터 자리가 빈다. 이미 넘으면 아무것도 헐지 않고 새로 짓지 않는다 |
+| `from_year` | 년 |  | 시작. 비면 처음부터 |
+| `to_year` | 년 |  | 마지막 해. 비면 끝까지 |
 | `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimFinance`
@@ -576,12 +582,13 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `asset` | - | 예 | 발전기, 저장, 선로, 짓는 프로젝트 |
 | `component` | - | 예 | PyPSA 표 이름 |
 | `actor` | - | 예 | 소유자 |
-| `status` | - | 예 | `waiting`(접속 대기), `building`, `running`, `mothballed`, `retired` |
+| `status` | - | 예 | `waiting`(접속 대기), `building`, `running`, `mothballed`, `retired`. 결정했지만 자리가 없어 짓지 못하고 끝난 것도 `retired`이고, 그때는 `online_year`가 비고 `note`에 까닭이 있다 |
 | `mw` | MW | 예 | 용량 |
 | `decided_year` | 년 |  | 결정한 해 |
 | `online_year` | 년 |  | 가동하는 해 |
-| `retire_year` | 년 |  | 폐지하는 해 |
+| `retire_year` | 년 |  | 폐지하는 해. 짓지 못한 결정이면 끝난 해 |
 | `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다 |
+| `note` | - |  | 합계 한도 때문에 기다리는 해와 까닭, 또는 짓지 못하고 끝난 까닭 |
 
 #### `state_accounts`
 
@@ -651,11 +658,13 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
-| `asset` | - | 예 | 발전기나 저장 |
+| `asset` | - | 예 | 발전기나 저장. `limit: <이름>`은 계획을 따르는 긴 기간 제한 |
 | `on` | 0/1 |  | 켜져 있나 |
 | `hours` | h |  | 그 상태로 있은 시간 |
 | `mw` | MW |  | 마지막 출력 |
 | `mwh` | MWh |  | 저장량 |
+| `used` | 제한의 단위 |  | 그 제한에서 지금까지 쓴 양 |
+| `until` | - |  | 제한의 기간이 끝나는 시각. 지나면 쓴 양은 0부터 다시 센다 |
 
 ### Ragnarok이 묻는 표
 
@@ -674,6 +683,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `seed` | - |  | 난수 시작값. 실행의 값과 차례 번호로 정해진다. 아무도 결정하지 않는 실행에서는 비어 있을 수 있다 |
 | `weight` | 일 |  | 이 차례의 하루하루가 대신하는 날 수. 장부의 금액과 양에 곱한다. 비우면 1 |
 | `stages` | - |  | 이 실행이 돌리는 단계(`LT, ST` 등). 네 단계를 모두 돌리면 비운다. 없는 단계의 값은 아무도 계산하지 않는다 |
+| `optimised` | - |  | Those of them that are optimised (such as `LT, PASA`). No company decides in them. Blank when there is none |
 | `look_to` | - |  | `end` 뒤로 더 내다보는 마지막 시각(LT는 날). 그 뒤의 결과는 남기지 않는다. 더 보지 않으면 비운다 |
 | `like` | - |  | 날을 돌리지 않는 해의 끝에서, 그 해를 대신한 해. 그 날들의 지급은 이미 적혀 있다 |
 
@@ -719,7 +729,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 |---|---|---|---|
 | `asset` | - | 예 | 설비 |
 | `snapshot` | - | 예 | 시각 |
-| `market_mw` | MW | 예 | 제약 없이 정한 양 |
+| `market_mw` | MW |  | 제약 없이 정한 양. 제약 없는 급전을 따로 풀지 않은 결과(최적화한 ST)에는 없다 |
 | `mw` | MW | 예 | 제약을 넣고 실제로 낸 양 |
 | `available_mw` | MW | 예 | 낼 수 있던 양 |
 | `cost` | 통화/MWh |  | 평가된 변동비. 탄소와 오염 비용을 넣고, 기동비와 무부하비는 뺀다 |
@@ -751,7 +761,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `what` | - | 예 | `load`(공급하지 못한 수요), `reserve`(못 채운 예비력), `rule`(못 지킨 규칙) |
 | `name` | - | 예 | 모선, 예비력 상품, 규칙 |
 | `snapshot` | - | 예 | 시각 |
-| `market` | unit 열 | 예 | 제약 없이 정할 때 모자란 양 |
+| `market` | unit 열 |  | 제약 없이 정할 때 모자란 양. 제약 없는 급전을 따로 풀지 않은 결과에는 없다 |
 | `actual` | unit 열 | 예 | 제약을 넣고 모자란 양 |
 | `unit` | - | 예 | `MW` 또는 `units` |
 | `value` | 통화/MWh |  | 한 단위가 모자랄 때의 값 |
@@ -870,6 +880,8 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | 수단이나 함께 쓰는 수단 전체를 켜고 끈다 | Policies | `switch_policy_instrument` |
 | 적용 대상, 지역, 기간, 제외할 이름을 바꾸거나 같은 값을 다른 대상에도 둔다 | Policies | `move_policy_instrument` |
 | 묶음을 복사하고, 이름을 바꾸고, 지운다 | Policies | `change_policy_set` |
+| 용량 한도와 해마다 쓴 자리, 남은 자리, 잘못된 줄 | Limits on new capacity | `get_capacity_limits` |
+| 모선, 지역, carrier의 합계 한도나 한 해 건설 한도를 적고 지운다 | Limits on new capacity | `set_capacity_limit` |
 | 묶음을 정책이 없을 때나 다른 묶음과 견준다(WACC, 필요한 가격) | Policies, Finance of projects | `compare_project_policies` |
 
 주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.

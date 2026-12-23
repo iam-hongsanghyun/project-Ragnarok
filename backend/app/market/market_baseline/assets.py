@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 
 from ..exchange import ExchangeError, Row, Tables, check, is_blank
 from ..project_finance.assets import ASSETS, finish_lines, is_expansion, start_building
-from ..project_finance.inputs import LIMITS, PROJECTS, Cells, in_years, rows_of
+from ..project_finance.inputs import PROJECTS, Cells, in_years, rows_of
+from ..project_finance.total_limits import YEARLY, yearly_rows
 
 #: Component sheets whose rows are plants, with the column of their size.
 PLANTS = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom"}
@@ -65,7 +66,7 @@ def in_service(asset: Row, year: int) -> bool:
 
 def counts(limit: Cells, project: Cells) -> bool:
     """Whether a yearly limit counts a project."""
-    column = "carrier" if limit.text("kind", ("building", "connection")) == "building" else "bus"
+    column = "carrier" if limit.text("kind", YEARLY) == "building" else "bus"
     return str(limit.row["applies_to"]) in ("all", str(project.row[column]))
 
 
@@ -79,7 +80,7 @@ def fleet(tables: Tables, year: int, last: int) -> Fleet:
         if a["status"] in ("waiting", "building") and not is_expansion(a) and str(a.get("project")) not in projects:
             raise ExchangeError(f"{ASSETS}: {a['asset']} is {a['status']}, but its project {a.get('project')!r} is not in {PROJECTS}")
     finish_lines(tables, rows, year)
-    limits = rows_of(tables, LIMITS)
+    limits = yearly_rows(tables)
     room: dict[tuple[int, int], float] = {}
     for y in range(year, last + 1):
         start_building(tables, rows, y)

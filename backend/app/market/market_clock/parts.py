@@ -108,24 +108,24 @@ def table_actors(sheets: Tables) -> Part:
     return run
 
 
-def needed(stages: Collection[str]) -> tuple[str, ...]:
-    """The parts without which a run of these stages cannot begin."""
-    return tuple(name for name, by in (("dispatch", {"ST"}), ("ledger", {"LT", "ST"})) if by & set(stages))
+def needed(stages: Collection[str], solved: Collection[str] = ()) -> tuple[str, ...]:
+    """The parts without which a run of these stages cannot begin. ``solved``: those of them that are optimised, which need no dispatch of a day."""
+    return tuple(name for name, there in (("dispatch", "ST" in set(stages) - set(solved)), ("ledger", {"LT", "ST"} & set(stages))) if there)
 
 
-def resolve(sheets: Tables, actors: str | None, stages: Collection[str] = STAGES) -> Parts:
-    """The parts of a run of ``stages`` whose decisions come from ``actors``."""
+def resolve(sheets: Tables, actors: str | None, stages: Collection[str] = STAGES, solved: Collection[str] = ()) -> Parts:
+    """The parts of a run of ``stages`` whose decisions come from ``actors``. In those that are ``solved`` (optimised) nobody decides."""
     stated = paths()
 
     def get(name: str) -> Any:
         return _load(stated[name]) if name in stated else None
 
     who = table_actors(sheets) if actors == TABLE else get(f"actors.{actors}")
-    if who is None and set(DECIDING) & set(stages):
+    if who is None and set(DECIDING) & set(stages) - set(solved):
         raise ExchangeError(not_connected(str(actors)))
     if hasattr(who, "with_sheets"):
         who = who.with_sheets(sheets)
-    for name in needed(stages):
+    for name in needed(stages, solved):
         if get(name) is None:
             raise ExchangeError(f"{name}: the part is not connected ({stated[name]})")
     return Parts(who, get("dispatch"), get("ledger"), get("finance"), get("pasa"), get("outlook"))

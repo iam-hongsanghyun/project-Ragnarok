@@ -12,10 +12,11 @@ from __future__ import annotations
 import logging
 
 from ..exchange import Row, Tables, is_blank
-from ..exchange.lookups import runs_in
+from ..exchange.lookups import is_optimised, runs_in
 from .assets import (
     ASSETS,
     LOANS,
+    NEVER,
     PAYMENTS,
     advance,
     build,
@@ -26,6 +27,7 @@ from .assets import (
     new_loans,
     retire,
     start_building,
+    waiting_in_order,
 )
 from .cashflow import NoAnswer
 from .inputs import (
@@ -41,6 +43,7 @@ from .inputs import (
 )
 from .outlook import History, NoPrice, year_of
 from .project import Finance, compare, describe, work_out
+from .total_limits import Held, Totals
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
 _log = logging.getLogger("pypsa.solver")
@@ -107,6 +110,11 @@ def run(tables: Tables, step: Row) -> Tables:
             building[carrier] = building.get(carrier, 0.0) + float(a["mw"])
     seen += [{"actor": "all", "name": "under_construction", "item": c, "time": year, "value": mw, "unit": "MW"} for c, mw in building.items()]
 
+    totals = Totals(now)
+    held = totals.queue(assets, waiting_in_order(assets, year), year)[0] if totals else []
+    if totals:
+        seen += _limits_seen(totals, assets, held, year)
+
     projects = rows_of(now, PROJECTS)
     if projects:
         one_basis(now, [p.text("finance") for p in projects])
@@ -115,6 +123,11 @@ def run(tables: Tables, step: Row) -> Tables:
         left = p.number_in("max_mw", 0) - sum(float(a["mw"]) for a in assets if a.get("project") == name and a["status"] != "retired")
         if left <= 0:
             continue
+        if totals:
+            left = min(left, totals.room(totals.of_project(p), year + p.whole("lead_years"), held))
+            if left <= 0:  # it may be decided again when there is room
+                seen += [{"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"} for actor, _ in actors_of(now, p)]
+                continue
         for actor, kind in actors_of(now, p):
             try:
                 f, _ = _worked_out(Case(now, p, actor, kind, year, policy, mw=left), history, date, step)
@@ -123,7 +136,7 @@ def run(tables: Tables, step: Row) -> Tables:
                 seen.append({"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"})
                 numbers.append({"time": year, "project": name, "actor": actor, "start_year": year + p.whole("lead_years"), "mw": left, "note": str(why)})
                 continue
-            if f.expected is None and runs_in(step, "ST"):
+            if f.expected is None and _is_read(step):
                 raise p.stop("RAGNAROK_SimOutlooks has no row for it, so it has no expected price")
             seen += [{"actor": actor, "name": n, "item": name, "time": f.case.start, "value": v, "unit": u} for n, v, u in (
                 ("needed_price", f.needed, "currency/MWh"), ("expected_price", f.expected, "currency/MWh"), ("buildable_mw", left, "MW")) if v is not None]
@@ -134,11 +147,27 @@ def run(tables: Tables, step: Row) -> Tables:
     return {"seen": seen, "project_finance": numbers, ASSETS: assets, LOANS: loans, PAYMENTS: payments}
 
 
+def _is_read(step: Row) -> bool:
+    """Whether companies decide by the expected price, which ST can give."""
+    return runs_in(step, "ST") and not is_optimised(step, "LT")
+
+
 def _worked_out(case: Case, history: History, date: str, step: Row) -> tuple[Finance, NoPrice | None]:
-    """The finance of a project, and why it has no expected price: only a run without ST may go on without one."""
+    """The finance of a project, and why it has no expected price: only where nobody decides by it, or without ST, may a run go on without one."""
     try:
         return work_out(case, history, date), None
     except NoPrice as why:
-        if runs_in(step, "ST"):
+        if _is_read(step):
             raise
         return work_out(case, history, date, expect=False), why
+
+
+def _limits_seen(totals: Totals, assets: list[Row], held: list[Held], year: int) -> list[Row]:
+    """What is left of each total, to all; and to its owner the MW of a decision that ended this year or last because there is no room. ``note`` of its row says why."""
+    out = [{"actor": "all", "name": "room_mw", "item": item, "time": year, "value": mw, "unit": "MW"} for item, mw in totals.left(held, year).items()]
+    for a in assets:
+        if str(a.get("note") or "").startswith(NEVER) and int(a["retire_year"]) >= year - 1:
+            out.append({"actor": a["actor"], "name": "not_begun_mw", "item": a["asset"], "time": a["retire_year"], "value": float(a["mw"]), "unit": "MW"})
+    for text in totals.exceeded(held, year):
+        _log.warning("project finance: %s", text)
+    return out

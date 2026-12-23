@@ -37,18 +37,23 @@ def _leads(tables: Tables, settings: Settings) -> list[int]:
     return sorted(found)
 
 
-def decide_year(tables: Tables, year: int, policy: str = "") -> tuple[Choice, dict[int, Answer]]:
-    """Way 2 for one year: what must be decided in ``year``, and the solve behind every target year."""
+def decide_year(tables: Tables, year: int, policy: str = "", span: int = 1) -> tuple[Choice, dict[int, Answer]]:
+    """Way 2 for one step: what must be decided in ``year``, and the solve behind every target year.
+
+    ``span``: years that the step covers. All of them are decided in ``year``, with what is known then: the target years are solved in order, and what was decided for
+    an earlier one holds in the next.
+    """
     settings, fixed, answers = settings_of(tables), {}, {}
     last = settings.whole("last_year", 1)  # the same end as way 1, which decides nothing that comes online later
     leads: dict[tuple[str, str], int] = {("build", str(p.row["project"])): p.whole("lead_years") for p in rows_of(tables, PROJECTS)}
     leads |= {("expand_line", name): c.whole("lead_years", 1) for name, c in lines(tables).items()}
-    for lead in (n for n in _leads(tables, settings) if year + n <= last):
-        answer = solve(Task(tables, year, [year + lead], policy, fixed=dict(fixed)))
-        answers[year + lead] = answer
-        # What has this lead time comes online in the solved year only when it is decided now. The rest can still be decided later.
-        fixed |= {(kind, name, year): answer.choice.get((kind, name, year), 0.0) for (kind, name), own in leads.items() if own == lead}
-        fixed |= {k: mw for k, mw in answer.choice.items() if k[0] == "retire" and k[2] - settings.whole("retire_years", 0) == year and k not in fixed}
+    now = range(year, year + span)
+    for target in sorted({y + n for y in now for n in _leads(tables, settings) if y + n <= last}):
+        answer = solve(Task(tables, year, [target], policy, fixed=dict(fixed)))
+        answers[target] = answer
+        # What comes online in the solved year only when it is decided in this step. The rest can still be decided later.
+        fixed |= {(kind, name, target - own): answer.choice.get((kind, name, target - own), 0.0) for (kind, name), own in leads.items() if target - own in now}
+        fixed |= {k: mw for k, mw in answer.choice.items() if k[0] == "retire" and k[2] - settings.whole("retire_years", 0) in now and k not in fixed}
     return {k: v for k, v in fixed.items() if v > 0}, answers
 
 
@@ -90,7 +95,7 @@ def decisions(tables: Tables, step: Row, choice: Choice, answers: dict[int, Answ
     return out
 
 
-def _expected(way: str, answers: dict[int, Answer]) -> list[Row]:
+def expected(way: str, answers: dict[int, Answer]) -> list[Row]:
     """What the solves expect of each year, kept with the state so that the comparison can hold it against what happened."""
     return [{"actor": OWNER, "decision": EXPECTED, "name": way, "item": str(y), "value": json.dumps({**figures, "notes": a.notes})}
             for a in answers.values() for y, figures in a.years.items()]
@@ -113,12 +118,12 @@ def _load(text: str) -> Answer:
     return Answer({(k, n, int(v)): mw for k, n, v, mw in kept["choice"]}, {}, costs, {y: {} for y in kept["years"]}, 0.0, kept["notes"])
 
 
-def _whole_year(tables: Tables, step: Row, year: int) -> Tables:
+def whole_year(tables: Tables, step: Row, year: int) -> Tables:
     kept = next((r for r in tables.get("state_memory") or [] if _is_plan(r)), None)
     memory: list[Row] = []
     if kept is None:
         answer = decide_all(tables, year, _policy(step))
-        memory = [{"actor": OWNER, "decision": PLAN_ROW, "name": "whole", "value": _dump(answer)}, *_expected("whole", {year: answer})]
+        memory = [{"actor": OWNER, "decision": PLAN_ROW, "name": "whole", "value": _dump(answer)}, *expected("whole", {year: answer})]
     else:
         answer = _load(str(kept["value"]))
         if year not in answer.years:
@@ -128,7 +133,7 @@ def _whole_year(tables: Tables, step: Row, year: int) -> Tables:
 
 def _yearly_year(tables: Tables, step: Row, year: int) -> Tables:
     choice, answers = decide_year(tables, year, _policy(step))
-    return {"decisions": decisions(tables, step, choice, answers, year) if answers else [], "state_memory": _expected("yearly", answers)}
+    return {"decisions": decisions(tables, step, choice, answers, year) if answers else [], "state_memory": expected("yearly", answers)}
 
 
 def _run(way: Callable[[Tables, Row, int], Tables], tables: Tables, step: Row) -> Tables:
@@ -151,7 +156,7 @@ def run_yearly(tables: Tables, step: Row) -> Tables:
 
 def run_whole(tables: Tables, step: Row) -> Tables:
     """Way 1 as the actors of a run."""
-    return _run(_whole_year, tables, step)
+    return _run(whole_year, tables, step)
 
 
 def _with(run: Callable[[Tables, Row], Tables], sheets: Tables) -> Callable[[Tables, Row], Tables]:

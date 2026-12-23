@@ -29,10 +29,10 @@ function option(data: ReturnType<typeof series>, unit: string, stacked: boolean)
   });
 }
 
-export interface UnitDay { asset: string; market: number; actual: number; onCost: number | null; rules: string[]; byPrice: number | null; byGrid: number | null }
+export interface UnitDay { asset: string; market: number | null; actual: number; onCost: number | null; rules: string[]; byPrice: number | null; byGrid: number | null }
 
 /** The mean over the hours that have the value; null where none has. */
-const mean = (values: (number | undefined)[]): number | null => {
+const mean = (values: (number | null | undefined)[]): number | null => {
   const some = values.filter((v): v is number => v != null);
   return some.length ? some.reduce((s, v) => s + v, 0) / some.length : null;
 };
@@ -44,7 +44,7 @@ export function unitDays(rows: readonly DispatchRow[]): UnitDay[] {
   return Array.from(by, ([asset, own]) => {
     const on = own.filter((r) => r.commitment_cost != null);
     return {
-      asset, market: own.reduce((s, r) => s + r.market_mw, 0) / own.length, actual: own.reduce((s, r) => s + r.mw, 0) / own.length,
+      asset, market: mean(own.map((r) => r.market_mw)), actual: own.reduce((s, r) => s + r.mw, 0) / own.length,
       onCost: on.length ? on.reduce((s, r) => s + (r.commitment_cost ?? 0), 0) : null, rules: distinct(own.flatMap((r) => (r.rule ? [r.rule] : []))),
       byPrice: mean(own.map((r) => r.refused_price_mw)), byGrid: mean(own.map((r) => r.refused_grid_mw)),
     };
@@ -60,10 +60,13 @@ function Chart({ data, unit, stacked, label }: { data: ReturnType<typeof series>
 }
 
 export function DayResult({ tables }: { tables: DayTables }) {
-  const [shown, setShown] = React.useState<'mw' | 'market_mw'>('mw');
+  const [chosen, setShown] = React.useState<'mw' | 'market_mw'>('mw');
   const { dispatch, prices, shortage } = tables;
+  // An optimised ST solves with the grid at once, so there is no market schedule to compare with.
+  const hasMarket = dispatch.some((r) => r.market_mw != null);
+  const shown = hasMarket ? chosen : 'mw';
   const price = React.useMemo(() => series(prices.map((p) => ({ key: priceName(p), snapshot: p.snapshot, value: p.value }))), [prices]);
-  const power = React.useMemo(() => series(dispatch.map((r) => ({ key: r.asset, snapshot: r.snapshot, value: r[shown] }))), [dispatch, shown]);
+  const power = React.useMemo(() => series(dispatch.map((r) => ({ key: r.asset, snapshot: r.snapshot, value: r[shown] ?? 0 }))), [dispatch, shown]);
   const units = React.useMemo(() => unitDays(dispatch), [dispatch]);
   const setters = distinct(prices.flatMap((p) => (p.set_by ? [p.set_by] : [])));
 
@@ -73,7 +76,8 @@ export function DayResult({ tables }: { tables: DayTables }) {
       <Chart data={price} unit="currency/MWh" stacked={false} label="Price by hour" />
       {setters.length > 0 && <p className="econ-footnote">Set by {setters.join(', ')}.</p>}
 
-      <div className="sg-setting-row">
+      {!hasMarket && dispatch.length > 0 && <p className="econ-note">This day was optimised with the grid, so there is no market schedule without it.</p>}
+      {hasMarket && <div className="sg-setting-row">
         <label className="sg-setting-label">
           Dispatch
           <select className="sg-text-input" value={shown} onChange={(e) => setShown(e.target.value as 'mw' | 'market_mw')}>
@@ -81,7 +85,7 @@ export function DayResult({ tables }: { tables: DayTables }) {
             <option value="market_mw">Market, without them</option>
           </select>
         </label>
-      </div>
+      </div>}
       <Chart data={power} unit="MW" stacked label="Dispatch by hour" />
 
       <div className="econ-table-wrap">
@@ -96,7 +100,7 @@ export function DayResult({ tables }: { tables: DayTables }) {
           <tbody>
             {units.map((u) => (
               <tr key={u.asset}>
-                <td>{u.asset}</td><td className="num">{num(u.market)}</td><td className="num">{num(u.actual)}</td><td className="num">{signed(u.actual - u.market)}</td>
+                <td>{u.asset}</td><td className="num">{u.market == null ? '-' : num(u.market)}</td><td className="num">{num(u.actual)}</td><td className="num">{u.market == null ? '-' : signed(u.actual - u.market)}</td>
                 <td className="num">{u.byPrice == null ? '-' : num(u.byPrice)}</td><td className="num">{u.byGrid == null ? '-' : num(u.byGrid)}</td>
                 <td className="num">{u.onCost == null ? '-' : num(u.onCost, 0)}</td><td>{u.rules.join(', ')}</td>
               </tr>

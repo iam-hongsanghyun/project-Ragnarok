@@ -417,10 +417,12 @@
  {
   "name": "RAGNAROK_SimBuildLimits",
   "part": "input",
-  "row": "한 해에 새로 짓기 시작할 수 있는 양의 한도 하나. 줄이 없으면 한도가 없다",
+  "row": "용량 한도 하나: 한 해에 새로 짓기 시작할 수 있는 양, 또는 한곳에 서 있을 수 있는 합계. 줄이 없으면 한도가 없다",
   "key": [
    "kind",
    "applies_to",
+   "bus",
+   "region",
    "from_year"
   ],
   "columns": [
@@ -428,31 +430,43 @@
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`building`: carrier의 건설 한도. `connection`: 모선의 접속 한도"
+    "meaning": "`building`: carrier의 건설 한도. `connection`: 모선의 접속 한도. `total`: 합계 한도"
    },
    {
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "`building`이면 carrier, `connection`이면 모선. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다"
+    "meaning": "`building`이면 carrier, `connection`이면 모선, `total`이면 carrier. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다"
+   },
+   {
+    "name": "bus",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`total`만: 이 모선. `region`과 함께 쓰지 않는다. 둘 다 비면 전국"
+   },
+   {
+    "name": "region",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`total`만: 이 지역(쉼표로 여럿이면 합쳐 센다). 이름은 `RAGNAROK_SimPolicies`의 `region`과 같다"
    },
    {
     "name": "mw",
-    "unit": "MW/년",
+    "unit": "MW/년. `total`이면 MW",
     "need": "yes",
-    "meaning": "그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다"
+    "meaning": "그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다. `total`이면 서 있는 것, 짓는 것, 결정하고 기다리는 것을 더한 가장 큰 용량. 폐지하는 해부터 자리가 빈다. 이미 넘으면 아무것도 헐지 않고 새로 짓지 않는다"
    },
    {
     "name": "from_year",
     "unit": "년",
     "need": "no",
-    "meaning": "시작"
+    "meaning": "시작. 비면 처음부터"
    },
    {
     "name": "to_year",
     "unit": "년",
     "need": "no",
-    "meaning": "마지막 해"
+    "meaning": "마지막 해. 비면 끝까지"
    },
    {
     "name": "source",
@@ -1136,7 +1150,7 @@
     "name": "status",
     "unit": "-",
     "need": "yes",
-    "meaning": "`waiting`(접속 대기), `building`, `running`, `mothballed`, `retired`"
+    "meaning": "`waiting`(접속 대기), `building`, `running`, `mothballed`, `retired`. 결정했지만 자리가 없어 짓지 못하고 끝난 것도 `retired`이고, 그때는 `online_year`가 비고 `note`에 까닭이 있다"
    },
    {
     "name": "mw",
@@ -1160,13 +1174,19 @@
     "name": "retire_year",
     "unit": "년",
     "need": "no",
-    "meaning": "폐지하는 해"
+    "meaning": "폐지하는 해. 짓지 못한 결정이면 끝난 해"
    },
    {
     "name": "project",
     "unit": "-",
     "need": "no",
     "meaning": "이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "합계 한도 때문에 기다리는 해와 까닭, 또는 짓지 못하고 끝난 까닭"
    }
   ]
  },
@@ -1399,7 +1419,7 @@
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "발전기나 저장"
+    "meaning": "발전기나 저장. `limit: <이름>`은 계획을 따르는 긴 기간 제한"
    },
    {
     "name": "on",
@@ -1424,6 +1444,18 @@
     "unit": "MWh",
     "need": "no",
     "meaning": "저장량"
+   },
+   {
+    "name": "used",
+    "unit": "제한의 단위",
+    "need": "no",
+    "meaning": "그 제한에서 지금까지 쓴 양"
+   },
+   {
+    "name": "until",
+    "unit": "-",
+    "need": "no",
+    "meaning": "제한의 기간이 끝나는 시각. 지나면 쓴 양은 0부터 다시 센다"
    }
   ]
  },
@@ -1488,6 +1520,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "이 실행이 돌리는 단계(`LT, ST` 등). 네 단계를 모두 돌리면 비운다. 없는 단계의 값은 아무도 계산하지 않는다"
+   },
+   {
+    "name": "optimised",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Those of them that are optimised (such as `LT, PASA`). No company decides in them. Blank when there is none"
    },
    {
     "name": "look_to",
@@ -1651,8 +1689,8 @@
    {
     "name": "market_mw",
     "unit": "MW",
-    "need": "yes",
-    "meaning": "제약 없이 정한 양"
+    "need": "no",
+    "meaning": "제약 없이 정한 양. 제약 없는 급전을 따로 풀지 않은 결과(최적화한 ST)에는 없다"
    },
    {
     "name": "mw",
@@ -1783,8 +1821,8 @@
    {
     "name": "market",
     "unit": "unit 열",
-    "need": "yes",
-    "meaning": "제약 없이 정할 때 모자란 양"
+    "need": "no",
+    "meaning": "제약 없이 정할 때 모자란 양. 제약 없는 급전을 따로 풀지 않은 결과에는 없다"
    },
    {
     "name": "actual",

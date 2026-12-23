@@ -673,8 +673,8 @@ AREAS: dict[str, Area] = {
                 "get_market_statement",
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
-            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments off optimise simulate 단계 켜기 끄기 투자만 최적화 시뮬레이션 선택 order loop once interval quarter look ahead resolution hours representative year 순서 간격 분기 앞보기 시간해상도 대표 연도 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서 "
-            "policy set instrument subsidy guarantee interest support carbon price switch on off copy scenario 정책 묶음 수단 보조금 보증 이차보전 정책대출 켜기 끄기 복사",
+            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments off optimise optimize least cost mix simulate 단계 켜기 끄기 투자만 최적화 시뮬레이션 선택 order loop once interval quarter look ahead resolution hours representative year 순서 간격 분기 앞보기 시간해상도 대표 연도 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서 "
+            "policy set instrument subsidy guarantee interest support carbon price switch on off copy scenario 정책 묶음 수단 보조금 보증 이차보전 정책대출 켜기 끄기 복사 capacity limit total bus region grid connection room left 용량 한도 합계 모선 지역 접속 남은 자리",
             (
                 (
                     "choose the rules of the market and what each company decides by",
@@ -684,6 +684,10 @@ AREAS: dict[str, Area] = {
                     "make a policy set, copy it with more in it, and compare the two",
                     ("list_policy_sets", "set_policy_values", "change_policy_set(action=copy)", "set_policy_values", "switch_policy_instrument", "list_policy_sets", "compare_project_policies",
                      "set_market_settings"),
+                ),
+                (
+                    "limit how much capacity may stand at a bus, in a region or of a technology, and see the room left",
+                    ("get_capacity_limits", "set_capacity_limit", "get_capacity_limits", "check_market_inputs"),
                 ),
                 (
                     "simulate how companies decide",
@@ -901,7 +905,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_price_outlook", "check_market_inputs")),
     "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
     "RAGNAROK_SimOutlookDays": ("market simulation: days whose dispatch at cost gives LT the expected price where no simulated or stated one is there", ("get_sheet_page", "edit_sheet", "get_price_outlook", "check_market_inputs")),
-    "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
+    "RAGNAROK_SimBuildLimits": ("market simulation: greatest total MW by bus, region and carrier, and MW that may begin per year", ("get_capacity_limits", "set_capacity_limit", "get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimLines": ("market simulation: lines that may be widened, with their cost", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimLinePlan": ("market simulation: stated line plan, the least the optimisations build", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),

@@ -24,7 +24,7 @@ from ..exchange.market_names import NO, YES
 
 ALL = "all"
 #: Values everyone may see.
-PUBLIC = ("price", "sold_mw", "load_forecast", "availability_forecast", "under_construction")
+PUBLIC = ("price", "sold_mw", "load_forecast", "availability_forecast", "under_construction", "room_mw")
 #: Results: a row about a time that has not ended before the step began is refused.
 RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "income", "variable_cost", "output_mw", "sold_mw", "offer_price", "offer_mw",
            "offered_price", "offered_mw", "refused_price_mw", "refused_grid_mw")
@@ -113,6 +113,11 @@ def _key(place: Any) -> str:
     return "" if is_blank(place) else str(place)
 
 
+def _accepted(r: Row) -> float:
+    """MW the market took. An optimised ST has no schedule without the grid: what runs is what was taken."""
+    return float(r["mw"] if is_blank(r.get("market_mw")) else r["market_mw"])
+
+
 def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> dict[str, Any]:
     """The past with one more finished day: prices, and per asset its output, what was accepted, what the grid held back, income and variable cost.
 
@@ -129,10 +134,11 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
     parts: dict[str, dict[str, dict[str, float]]] = {m: {} for m in months}
     for r in tables["dispatch"]:
         h = hours[str(r["snapshot"])] * weight
+        market = _accepted(r)
         for a in (part.setdefault(r["asset"], dict.fromkeys(_SUMS, 0.0)) for part in (assets, parts[str(r["snapshot"])[:7]])):
             a["mwh"] += r["mw"] * h
-            a["accepted"] += r["market_mw"] * h
-            a["constrained"] += max(r["market_mw"] - r["mw"], 0) * h
+            a["accepted"] += market * h
+            a["constrained"] += max(market - r["mw"], 0) * h
     about = {c["contract"]: c.get("subject") for c in tables.get("RAGNAROK_SimContracts", [])}
     owned = set(plants.names())
     for r in tables["ledger"]:
@@ -173,7 +179,7 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
         if r["asset"] in output:
             output[r["asset"]][str(r["snapshot"])] = r["mw"]
         if r["asset"] in generators:
-            sold[str(r["snapshot"])] += r["market_mw"]
+            sold[str(r["snapshot"])] += _accepted(r)
     return {"day": {"date": today, "weight": weight, "prices": prices_now, "assets": assets, "offers": offers, "output": output, "sold": sold, "refused": refused},
             "offers": everyone,
             "months": kept | done}
