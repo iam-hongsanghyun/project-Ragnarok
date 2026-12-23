@@ -268,7 +268,7 @@
     "block": "rec_income",
     "group": "income",
     "title": "REC income",
-    "about": "Energy without a contract also earns a certificate price, times a weight."
+    "about": "Energy sold in the market without a contract also earns a certificate price, times a weight: it counts when a project is judged, and is paid day by day to the projects that were built and the plants that stand. It changes no offer and no dispatch: whether a plant offers lower for it is a rule of its company."
    },
    {
     "block": "carbon_price",
@@ -581,7 +581,8 @@
      "storage_units",
      "stores",
      "links"
-    ]
+    ],
+    "plant_year": "decided"
    },
    {
     "name": "rec_price",
@@ -591,13 +592,20 @@
      "currency/MWh"
     ],
     "need": "yes",
-    "about": "Price of a certificate.",
-    "meaning": "REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다",
+    "about": "Price of a certificate. For a built project, and a plant whose year of decision is known, the row of that year holds as long as it runs; for another plant the row of the year of operation.",
+    "meaning": "REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다",
     "formulas": [
      "rec_income",
      "avoided_rec"
     ],
-    "least": 0
+    "least": 0,
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
+    ],
+    "plant_year": "decided"
    },
    {
     "name": "rec_weight",
@@ -612,7 +620,35 @@
     "formulas": [
      "rec_income"
     ],
-    "least": 0
+    "least": 0,
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
+    ],
+    "plant_year": "decided"
+   },
+   {
+    "name": "rec_payer",
+    "block": "rec_income",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "yes",
+    "about": "Who pays for the certificates: an actor, or outside.",
+    "meaning": "REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside`",
+    "formulas": [
+     "rec_income"
+    ],
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
+    ],
+    "plant_year": "decided"
    },
    {
     "name": "carbon_price",
@@ -820,7 +856,8 @@
      "rec_income": {
       "needed": [
        "rec_price",
-       "rec_weight"
+       "rec_weight",
+       "rec_payer"
       ],
       "optional": [],
       "unused": []
@@ -913,7 +950,8 @@
      "rec_income": {
       "needed": [
        "rec_price",
-       "rec_weight"
+       "rec_weight",
+       "rec_payer"
       ],
       "optional": [],
       "unused": []

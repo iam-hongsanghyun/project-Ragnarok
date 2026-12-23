@@ -121,6 +121,8 @@ def work_out(case: Case, history: History, date: str) -> Finance:
     outlook = look(case, history, variable_cost(case, rows), basis(finance_row(case)), date, rec_income(rows))
     energy = outlook.energy if outlook else HOURS * history.yearly_availability(case.project)
     s = setup(case, rows, energy)
+    if s.rec and outlook and outlook.delivered < 1:
+        s = replace(s, rec=s.rec * outlook.delivered)
     path = _path(s, outlook.price) if outlook else None
     given, expected_loan = s.terms, None
     try:

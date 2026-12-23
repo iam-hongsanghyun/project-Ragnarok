@@ -17,6 +17,7 @@ from ..exchange.policy_reach import faults, ties
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
+from ..project_finance.inputs import lacking_certificates
 from ..project_finance.outlook import lacking
 from . import pack
 from .calendar import plan, step_row
@@ -204,6 +205,7 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
         else:
             for year in dict.fromkeys(e.year for e in entries):
                 found.problems += [t for t in found.attempt(lambda year=year: ties(sheets, policy, year)) or [] if t not in found.problems]  # type: ignore[misc]
+                found.problems += [t for t in found.attempt(lambda year=year: lacking_certificates(sheets, policy, year)) or [] if t not in found.problems]  # type: ignore[misc]
     years = {}
     for e in entries:
         y = years.setdefault(str(e.year), {"days": 0, "standFor": 0.0, "daysInYear": 366 if calendar.isleap(e.year) else 365})

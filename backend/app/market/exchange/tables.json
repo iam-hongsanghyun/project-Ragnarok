@@ -897,7 +897,7 @@
     "name": "value",
     "unit": "unit 열",
     "need": "yes",
-    "meaning": "값. `long_contract`면 계약 이름, `policy_loan_lender`면 주체 이름"
+    "meaning": "값. `long_contract`면 계약 이름, `policy_loan_lender`와 `rec_payer`면 주체 이름"
    },
    {
     "name": "unit",

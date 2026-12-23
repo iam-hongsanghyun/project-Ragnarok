@@ -20,7 +20,15 @@ from ..exchange.policy_instruments import (
     rows_of_set,
     unit_of,
 )
-from ..exchange.policy_reach import Reach, Subject, name_of
+from ..exchange.policy_reach import (
+    Certificates,
+    Reach,
+    Subject,
+    acts_on,
+    name_of,
+    standing,
+    year_for,
+)
 from .cashflow import Loan, Terms
 from .risk import Rate, Risk
 
@@ -364,7 +372,8 @@ class Setup:
     fee: float = 0.0  # guarantee fee on the domestic market loan (1/yr)
     foreign_share: float = 0.0  # of the market loan
     public_connection: float = 0.0  # connection cost paid by the public (currency/MW)
-    rec: float = 0.0  # income from certificates, weight x price (currency/MWh)
+    rec: float = 0.0  # income from certificates, weight x price, per MWh that is paid for (currency/MWh)
+    rec_payer: str = OUTSIDE
     payer_rate: float | None = None  # discount rate of who pays (1/yr); None = not stated
     carbon_price: float = 0.0  # of the policy, in the variable cost (currency/t)
     #: What the loan terms follow from; ``None`` = they are stated, or there is no loan.
@@ -393,6 +402,20 @@ def _public_connection(rows: dict[str, Cells], connection: float) -> float:
     if amount > connection:
         raise c.stop(f"value is {amount:g} per MW, more than the connection cost of {connection:g}")
     return amount
+
+
+def lacking_certificates(tables: Tables, policy: str, year: int) -> list[str]:
+    """Why the certificates of a policy cannot be paid in a year, to a plant that stands or to a project decided then: each reason once, with one it is about."""
+    rows = Certificates(tables, policy)
+    if not rows:
+        return []
+    subjects = [(s, year_for("rec_price", decided, year)) for s, sheet, decided in standing(tables) if acts_on("rec_price", sheet)]
+    subjects += [(Case(tables, p, actor, kind, year).subject(), year) for p in rows_of(tables, PROJECTS) for actor, kind in actors_of(tables, p)]
+    out: dict[str, str] = {}
+    for s, at in subjects:
+        if why := rows.fault(rows.held(s, at)):
+            out.setdefault(why, f"{why} ({s})")
+    return list(out.values())
 
 
 def rec_income(rows: dict[str, Cells]) -> float:
@@ -552,5 +575,6 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
         default_rate=value_of(rows, "guarantee_default", terms) or 0.0, loss_share=value_of(rows, "guarantee_loss", terms) or 0.0,
         risk_price=value_of(rows, "guarantee_risk_price", terms) or 0.0, lender=lender, policy_lender=policy_lender, notes=tuple(notes),
         fee=fee, foreign_share=foreign_share, public_connection=public, rec=rec_income(rows),
+        rec_payer=rows["rec_payer"].text("value") if "rec_payer" in rows else OUTSIDE,
         payer_rate=f.number_in("payer_discount_rate", 0) if f.has("payer_discount_rate") else None, risk=risk, carbon_price=value_of(rows, "carbon_price", "") or 0.0,
     )

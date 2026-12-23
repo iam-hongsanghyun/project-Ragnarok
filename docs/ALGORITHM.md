@@ -1645,7 +1645,7 @@ $$ \bar p = \frac{\sum_t (q_t P_t + (1-q_t)\,p_t)(1+r_e)^{-t}}{\sum_t (1+i)^t (1
 
 ASCII: `p_bar = sum((q*P + (1-q)*p)/(1+r_e)^t) / sum((1+i)^t/(1+r_e)^t)`
 
-$P_t$: contract price (currency/MWh). With `rec_price` and `rec_weight` the market price of the energy without a contract is $P = SMP + w\,P^{REC}$. This is one possible way to treat the RPS. The obligation as a quantity
+$P_t$: contract price (currency/MWh). With `rec_price` and `rec_weight` the market price of the energy without a contract is $P = SMP + w\,P^{REC}$, and the daily ledger pays the second part (Market ledger, Certificates). $SMP$ is from past `prices`, which hold no certificates, so they count once. Curtailed energy that earns its margin ($c = 1$) earns no certificates: then $w\,P^{REC}$ is multiplied by the share that is let out. This is one possible way to treat the RPS. The obligation as a quantity
 is an open decision of the user and is not modelled. A contract price is taken as the whole income of its energy, certificates included. So a contract acts once on each side: its risk on the loan, in $p^*$; its price on the income, in $\bar p$. Comparing $\bar p$ with $p^*$ is exact without debt and tax; the exact test with them is
 `equity_value_at_expected_price`, the worth of equity at the expected prices.
 
@@ -2032,6 +2032,16 @@ plants without an offer have their running cost as $o$, so storage earns nothing
 ASCII: `cfd = w * sum_t h*x*(k - price)`; the others `w * sum_t h*x*k`
 
 With a price per MW and year (`tariff`, `reduction`, `capacity`) the payment is $\kappa\,w\sum_t h_t x_t / H_y$. ASCII: `k * w * sum_t h*x / H[y]`
+
+**Certificates.** Where the policy has `rec_price`, `rec_weight` and `rec_payer` for a plant, the payer pays, beside the market price,
+
+$$ C_g = w\,w_g P^{REC}_g \sum_t h_t \max\big(\min(q_{g,t}, m_{g,t}) - x_{g,t},\ 0\big) $$
+
+ASCII: `C[g] = w * weight * P_rec * sum_t h * max(min(q,m) - x, 0)`
+
+$P^{REC}_g$: `rec_price` (currency/MWh), $w_g$: `rec_weight` (-), $x_{g,t}$: output of $g$ under a `ppa` or a `cfd` (MW). A contract price is the whole income of its energy. What the grid asks for beyond
+the market ($q > m$) and what it holds back earn none. The reason in the ledger is `certificates` and the subject is the plant, so its owner sees it in `income` and `margin`; `price` does not hold it.
+The rows are those of the year the plant was decided where that is known, else of the year of operation, and the amount is paid as stated, without inflation, like a contract price. Offers and dispatch do not change.
 
 **Moved demand.** Its owner pays to `outside`, with `factor` the MWh used at the other site per MWh taken away from home:
 

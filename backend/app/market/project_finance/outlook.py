@@ -38,6 +38,11 @@ class Expected:
     from_building: float  # price change by plants that are being built (currency/MWh)
     years: tuple[int, ...]
 
+    @property
+    def delivered(self) -> float:
+        """Share of the paid energy that is let out. Curtailed energy that earns its margin earns no certificates."""
+        return 1 - self.curtailed_share if self.compensated else 1.0
+
 
 def year_of(snapshot: Any) -> int:
     """The year of a snapshot or a date."""

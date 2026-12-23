@@ -277,7 +277,7 @@ def test_a_plant_is_a_target_only_of_what_acts_on_it() -> None:
     tables = world() | {"generators": [{"name": "old", "carrier": "coal"}]}
     made = choose(tables, "values", policy="p", applies_to="old", values={"carbon_price": 30})
     assert view.policies(made, "p", 2030)["rows"][0]["wrong"] is None and view.policies(made, "p", 2030)["rows"][0]["target"] == "plant"
-    with pytest.raises(ExchangeError, match="base_rate acts only when something is built or financed, so it does not reach old, which already stands. What can: long_contract, carbon_price"):
+    with pytest.raises(ExchangeError, match="base_rate acts only when something is built or financed, so it does not reach old, which already stands. What can: long_contract, rec_price, rec_weight, rec_payer, carbon_price"):
         edit.values(tables, {"policy": "p", "applies_to": "old", "values": {"base_rate": 0.01}})
 
 

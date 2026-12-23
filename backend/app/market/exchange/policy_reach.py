@@ -23,9 +23,9 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from . import ExchangeError, Row, Tables, is_blank
+from . import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from .lookups import PLANT_SHEETS, number, types
-from .policy_instruments import SHEET, acting, entries
+from .policy_instruments import SHEET, acting, blocks, cell, entries
 
 #: From narrow to wide: what ``applies_to`` of a row can name.
 PLACES = ("plant", "project", "actor", "type", "carrier", "all")
@@ -193,8 +193,47 @@ def standing(tables: Tables) -> list[tuple[Subject, str, int | None]]:
 
 
 def year_for(instrument: str, decided: int | None, year: int) -> int:
-    """The year that counts for a plant that stands: a contract goes by the year a plant was decided where that is known, all else by the year of operation."""
-    return decided if instrument == "long_contract" and decided is not None else year
+    """The year that counts for a plant that stands: what was part of the decision (a contract, certificates) goes by its year where that is known, all else by the year of operation."""
+    return decided if decided is not None and entries().get(instrument, {}).get("plant_year") == "decided" else year
+
+
+class Certificates:
+    """What the certificates of a policy (block ``rec_income``) pay and who pays them, by the same rule as every other instrument."""
+
+    def __init__(self, tables: Tables, policy: object) -> None:
+        self._rows = {n: rows for n in blocks()["rec_income"] if (rows := acting(tables, policy, n))}
+        self._reach, self._payers = Reach(tables), {*types(tables), OUTSIDE}
+
+    def __bool__(self) -> bool:
+        return bool(self._rows)
+
+    def held(self, s: Subject, year: int) -> dict[str, Fit]:
+        """The rows that hold for a subject in a year; none: it earns no certificates."""
+        return {n: f for n, rows in self._rows.items() if (f := self._reach.winner(rows, s, year))}
+
+    def fault(self, held: dict[str, Fit]) -> str | None:
+        """What keeps the rows from being paid: a missing part, or a value that cannot be."""
+        if not held:
+            return None
+        first = next(iter(held.values()))
+        where = f"{SHEET}, row {first.number} ({first.row['instrument']})"
+        if missing := [n for n in blocks()["rec_income"] if n not in held]:
+            return f"{where}: no row of {', '.join(missing)} goes with it." + (" State who pays for the certificates: an actor, or outside" if "rec_payer" in missing else "")
+        for name, f in held.items():
+            try:
+                value = cell(name, f.row.get("value"), str(f.row.get("unit")))
+            except ValueError as exc:
+                return f"{SHEET}, row {f.number}: {exc}"
+            if name == "rec_payer" and value not in self._payers:
+                return f"{SHEET}, row {f.number}: rec_payer {value!r} is not in RAGNAROK_SimActors, and is not outside"
+        return None
+
+    def of(self, s: Subject, year: int) -> tuple[float, str] | None:
+        """Income per MWh (weight x price, currency/MWh) and its payer; ``None``: the policy has none for it."""
+        held = self.held(s, year)
+        if why := self.fault(held):
+            raise ExchangeError(f"{why} ({s})")
+        return (float(held["rec_price"].row["value"]) * float(held["rec_weight"].row["value"]), name_of(held["rec_payer"].row["value"])) if held else None
 
 
 def acts_on(instrument: str, sheet: str) -> bool:

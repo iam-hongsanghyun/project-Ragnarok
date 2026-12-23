@@ -134,7 +134,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 지역은 `buses`의 열의 값이다. `RAGNAROK_SimMarket`의 `pasa_region_column`과 `reserve.regionColumn`이 적은 열을 쓴다. 적은 열이 없으면 PASA처럼 모선 하나가 한 지역이다. 프로젝트와 설비의 지역은 그 `bus`의 지역이다. 없는 지역이나 없는 이름을 적으면 멈춘다.
 
-대부분의 수단은 결정하거나 자금을 구할 때만 작용하므로 이미 있는 설비에는 걸리지 않고, 있는 설비를 대상으로 고르면 그렇다고 말한다. 있는 설비에도 작용하는 것은 `carbon_price`와 `long_contract`다. 연도는 프로젝트면 결정한 해, 있는 설비면 운영하는 해로 본다. `long_contract`는 `state_assets.decided_year`가 있는 설비면 결정한 해로 본다. 정책이 여는 계약은 그 줄이 걸리는 설비의 전력에만 정산된다. REC 수입은 하루의 정산에 없어서 있는 설비에 걸리지 않는다.
+대부분의 수단은 결정하거나 자금을 구할 때만 작용하므로 이미 있는 설비에는 걸리지 않고, 있는 설비를 대상으로 고르면 그렇다고 말한다. 있는 설비에도 작용하는 것은 `carbon_price`, `long_contract`, REC 수입(`rec_price`, `rec_weight`, `rec_payer`)이다. 연도는 프로젝트면 결정한 해, 있는 설비면 운영하는 해로 본다. `long_contract`와 REC 수입은 `state_assets.decided_year`가 있는 설비면 결정한 해로 본다. 정책이 여는 계약은 그 줄이 걸리는 설비의 전력에만 정산된다. REC 값은 계약 없이 시장에 판 전력에만, `rec_payer`가 날마다 낸다(`ledger.reason` = `certificates`). 내는 주체가 없으면 실행 전 검사가 말하고 멈춘다. 소유자가 보는 `income`과 `margin`에는 들어가고 `price`에는 들어가지 않는다. 입찰가와 급전은 바뀌지 않는다.
 
 `active`가 꺼진 줄(`no`)은 값만 남고 아무도 쓰지 않는다. 금융 계산, 하루의 시장, 장기계약, 비교용 최적화, 실행 전 검사, 팩이 받는 표가 모두 그렇다. 좁은 줄을 끄면 다음으로 좁은 줄이 그 자리를 갖는다. 꺼진 `long_contract` 줄에 적힌 계약은 정책이 여는 계약으로 남으므로 계속 닫혀 있다. 한 묶음의 줄이 모두 꺼져 있으면 그 묶음은 아무것도 바꾸지 않고, 검사가 그렇게 알린다.
 
@@ -163,8 +163,9 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 대출 조건 | `hedging_cost` | `0-1` | `foreign_share`, `foreign_rate` | 환헤지 비용 |
 | 대출 조건 | `base_rate` | `0-1` |  | 기준금리를 이 값으로 바꾼다 |
 | 수입의 확실성과 수준 | `long_contract` | `계약` |  | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다 |
-| 수입의 확실성과 수준 | `rec_price` | `통화/MWh` | `rec_weight` | REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다 |
-| 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price` | REC 가중치 |
+| 수입의 확실성과 수준 | `rec_price` | `통화/MWh` | `rec_weight`, `rec_payer` | REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다 |
+| 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price`, `rec_payer` | REC 가중치 |
+| 수입의 확실성과 수준 | `rec_payer` | `주체` | `rec_price`, `rec_weight` | REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside` |
 | 운영 비용 | `carbon_price` | `통화/t` |  | 프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다 |
 <!-- policy-instruments:end -->
 
@@ -419,7 +420,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `policy` | - | 예 | 정책 묶음 이름. 실행 설정에서 하나를 고른다 |
 | `instrument` | - | 예 | 수단의 이름. 아래 정책 수단 목록 |
 | `applies_to` | - | 예 | 있는 설비, 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
-| `value` | unit 열 | 예 | 값. `long_contract`면 계약 이름, `policy_loan_lender`면 주체 이름 |
+| `value` | unit 열 | 예 | 값. `long_contract`면 계약 이름, `policy_loan_lender`와 `rec_payer`면 주체 이름 |
 | `unit` | - | 예 | 단위 |
 | `from_year` | 년 |  | 시작 |
 | `to_year` | 년 |  | 마지막 해 |

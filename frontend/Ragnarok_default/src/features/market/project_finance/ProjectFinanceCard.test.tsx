@@ -39,10 +39,10 @@ const risky: PolicyComparison = {
   ...answer, against: 'REC',
   projects: [{
     ...answer.projects[0], base: { ...numbers(63.5, 0.07), loan_rate: 0.06, lowest_dscr: 1.5 }, base_from_risk: risk(0.25), formulas: ['shortfall_chance'],
-    base_who_pays: { ...pays, items: [{ item: 'rec_payment', payer: 'buyers of certificates', value: 290 }], total: 290, total_with_risk_price: 290 },
+    base_who_pays: { ...pays, items: [{ item: 'rec_payment', payer: 'State', value: 290 }], total: 290, total_with_risk_price: 290 },
     policies: [{
       ...answer.projects[0].policies[0], policy: 'CfD', from_risk: risk(0), formulas: ['shortfall_chance', 'cfd'],
-      who_pays: { ...pays, items: [{ item: 'cfd', payer: 'State', value: 294 }, { item: 'avoided_rec_payment', payer: 'buyers of certificates', value: -290 }], total: 4, total_with_risk_price: 4 },
+      who_pays: { ...pays, items: [{ item: 'cfd', payer: 'State', value: 294 }, { item: 'avoided_rec_payment', payer: 'State', value: -290 }], total: 4, total_with_risk_price: 4 },
     }],
   }],
 };
@@ -91,7 +91,7 @@ it('shows the steps from risk, who pays, and the formulas with their sources', a
   expect(root.textContent).toContain('Volatility of CFADS (cv)25.00%0.00%');
   expect(root.textContent).toContain('Chance of a shortfalli10.00%10.00%');
   expect(root.textContent).toContain('CfDiState-294');
-  expect(root.textContent).toContain('REC payment avoidedbuyers of certificates--290');
+  expect(root.textContent).toContain('REC payment avoidedState--290');
   expect(root.textContent).toContain('Total2904');
   expect(root.textContent).toContain('CfDi(P_strike - SMP) * QDefinition');
   expect(root.textContent).not.toContain('Foreign capital');
