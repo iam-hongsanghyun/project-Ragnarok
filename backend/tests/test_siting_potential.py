@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -11,11 +12,11 @@ import pandas as pd
 import pytest
 from shapely.geometry import Polygon, box
 
-from backend.app.risk.siting import entry, sphere
+from backend.app.risk.siting import files, entry, sphere
 from backend.app.risk.siting.availability import align
 from backend.app.risk.siting.cut import Slice, cut
 from backend.app.risk.siting.plan import Plan, Series, compute
-from backend.app.risk.siting.potential import Mapping, Place, Places, PotentialError, fingerprint, places_of, propose, read
+from backend.app.risk.siting.potential import Mapping, Place, Places, PotentialError, Source, fingerprint, places_of, propose, read
 from backend.app.risk.siting.share import Bus, Sharing, share
 
 R = 6371.0
@@ -213,7 +214,7 @@ def test_built_capacity_is_taken_off_as_stated() -> None:
 def test_every_row_that_cannot_be_used_is_named_with_its_reason(tmp_path: Path) -> None:
     f = tmp_path / "x.csv"
     f.write_text("site,lat,lon,tech,MW,cf\na,37,127,solar,10,0.2\nb,95,127,solar,10,0.2\nc,37,127,,10,0.2\nd,37,127,solar,ten,0.2\ne,37,127,solar,0,0.2\nf,37,127,solar,5,20\ng,,127,solar,5,0.2\n")
-    source = read(f, "x.csv")
+    source = read(tmp_path, ["x.csv"])
     guess = propose(source.columns)
     assert guess == {"name": "site", "lat": "lat", "lon": "lon", "carrier": "tech", "mw": "MW", "availability": "cf"}
     out = places_of(source, Mapping(**guess))
@@ -225,6 +226,14 @@ def test_every_row_that_cannot_be_used_is_named_with_its_reason(tmp_path: Path) 
         places_of(source, Mapping(**{**guess, "mw": "nope"}))
     with pytest.raises(PotentialError, match="the column with the capacity"):
         places_of(source, Mapping())
+
+
+def kept(folder: Path, name: str, layer: str = "", crs: str = "") -> Source:
+    """A file as an upload keeps it: a zip unpacked."""
+    into = folder / f"kept_{name}"
+    into.mkdir(exist_ok=True)
+    shutil.copy(folder / name, into / name)
+    return read(into, files.unpack(into, name) if name.endswith(".zip") else [name], layer, crs)
 
 
 def test_areas_from_geojson_geopackage_and_zipped_shapefile(tmp_path: Path) -> None:
@@ -244,19 +253,19 @@ def test_areas_from_geojson_geopackage_and_zipped_shapefile(tmp_path: Path) -> N
             if f.suffix != ".prj":
                 z.write(f, f"bare/b{f.suffix}")
     how = Mapping(name="id", mw="mw", carrierValue="solar")
-    seen = [places_of(read(tmp_path / n, n, layer), how) for n, layer in (("a.geojson", ""), ("a.gpkg", "one"), ("a.zip", "a"))]
+    seen = [places_of(kept(tmp_path, n, layer), how) for n, layer in (("a.geojson", ""), ("a.gpkg", "one"), ("a.zip", "a"))]
     assert all([p.name for p in s.places] == ["x", "y"] and "1 area(s) had an outline that crosses itself" in s.notes[0] for s in seen)
     np.testing.assert_allclose([sphere.area(s.places[0].shape).surface_km2() for s in seen], band_km2(1, 36, 37), rtol=1e-6)
-    assert read(tmp_path / "a.gpkg", "a.gpkg").layers == ["one", "two"]
+    assert read(tmp_path, ["a.gpkg"]).layers == ["one", "two"]
     with pytest.raises(PotentialError, match="2 layers. Choose one: one, two"):
-        places_of(read(tmp_path / "a.gpkg", "a.gpkg"), how)
+        places_of(read(tmp_path, ["a.gpkg"]), how)
     with pytest.raises(PotentialError, match="no coordinate system"):
-        places_of(read(tmp_path / "a.zip", "a.zip", "b"), how)
-    assert len(places_of(read(tmp_path / "a.zip", "a.zip", "b", "EPSG:4326"), how).places) == 2
+        places_of(kept(tmp_path, "a.zip", "b"), how)
+    assert len(places_of(kept(tmp_path, "a.zip", "b", "EPSG:4326"), how).places) == 2
     (tmp_path / "line.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {"mw": 1}, "geometry": {"type": "LineString", "coordinates": [[0, 0], [1, 1]]}},
         {"type": "Feature", "properties": {"mw": 1}, "geometry": {"type": "Point", "coordinates": [3, 4]}}]}))
-    out = places_of(read(tmp_path / "line.geojson", "line.geojson"), Mapping(mw="mw", carrierValue="wind"))
+    out = places_of(read(tmp_path, ["line.geojson"]), Mapping(mw="mw", carrierValue="wind"))
     assert out.problems[0]["reason"].startswith("it is a LineString") and (out.places[0].lat, out.places[0].lon, out.places[0].shape) == (4, 3, None)
 
 

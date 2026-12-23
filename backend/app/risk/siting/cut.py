@@ -1,8 +1,8 @@
 r"""Cutting what a bus gets into plants.
 
 Algorithm:
-    The parts of one bus and carrier (and class, where asked) stand in a row: highest mean availability first, then the shorter distance, then the earlier row of the
-    file. The row is cut every :math:`S` MW, so plant :math:`k` holds of part :math:`j`
+    The parts of one bus and carrier (and class, where asked) stand in a row: highest mean availability first, then the best class where the user says which one it is, then the higher availability
+    stated in the file (it differs where the hourly series is the same), then the shorter distance, then the earlier row of the file. The row is cut every :math:`S` MW, so plant :math:`k` holds of part :math:`j`
 
     $$ m_{k,j} = \left| [c_{j-1}, c_j] \cap [(k-1) S, k S] \right|, \qquad c_j = \sum_{j' \le j} P_{j'}, \qquad
        x_k = \frac{\sum_j m_{k,j}\, x_j}{\sum_j m_{k,j}} $$
@@ -14,12 +14,14 @@ Algorithm:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-#: Share of the size below which a remainder is rounding, not a plant.
-_NOTHING = 1e-9
+#: A remainder below this share of what the bus gets is rounding of the shares, not a plant. It stays with the plant before it, so no MW is lost.
+_ROUNDING = 1e-8
+#: And it is never more than this share of the size of a plant.
+_OVER = 1e-6
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,8 @@ class Slice:
     km: float
     cost: float | None
     row: int
+    #: Mean availability the file states, where the hourly series takes its place.
+    stated: float = 0.0
 
 
 @dataclass
@@ -60,7 +64,20 @@ class Piece:
                 "distanceKm": self.mean("km"), "cost": self.mean("cost"), "places": len({s.key for s, _ in self.holds})}
 
 
-def cut(slices: Sequence[Slice], size: dict[str, float], by_class: bool = False) -> list[Piece]:
+def order(best_class: str = "") -> Callable[[Slice], tuple[Any, ...]]:
+    """The key that puts the best places first; ``best_class``: '', lowest or highest."""
+    def rank(klass: str) -> tuple[int, float, str]:
+        if not best_class or not klass:
+            return (1 if best_class else 0, 0.0, "")
+        try:
+            return (0, float(klass) * (1 if best_class == "lowest" else -1), "")
+        except ValueError:
+            return (0, 0.0, klass if best_class == "lowest" else "".join(chr(0x10FFFF - ord(c)) for c in klass) + chr(0x10FFFF))
+
+    return lambda s: (-s.availability, rank(s.klass), -s.stated, s.km, s.row, s.key)
+
+
+def cut(slices: Sequence[Slice], size: dict[str, float], by_class: bool = False, best_class: str = "") -> list[Piece]:
     """The plants, see the module text; ``size`` is the greatest MW by carrier, and a carrier without one gets one plant."""
     groups: dict[tuple[str, str, str], list[Slice]] = defaultdict(list)
     for s in slices:
@@ -68,18 +85,20 @@ def cut(slices: Sequence[Slice], size: dict[str, float], by_class: bool = False)
             groups[s.bus, s.carrier, s.klass if by_class else ""].append(s)
     out: list[Piece] = []
     for (bus, carrier, klass), row in groups.items():
-        row.sort(key=lambda s: (-s.availability, s.km, s.row, s.key))
+        row.sort(key=order(best_class))
         most = size.get(carrier) or float("inf")
-        nothing = _NOTHING * min(most, sum(s.mw for s in row))
+        nothing = min(_OVER * most, _ROUNDING * sum(s.mw for s in row))
         number, piece = 1, Piece(bus, carrier, klass, 1)
         for s in row:
             rest = s.mw
-            while rest > nothing:
-                if most - piece.mw <= nothing:
+            while rest > 0:
+                room = most - piece.mw
+                if rest > room + nothing and room <= nothing:
                     out.append(piece)
                     number += 1
                     piece = Piece(bus, carrier, klass, number)
-                take = min(rest, most - piece.mw)
+                    room = most
+                take = rest if rest <= room + nothing else room
                 piece.holds.append((s, take))
                 piece.mw += take
                 rest -= take

@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-353 tools reach 336 of 347 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
+354 tools reach 337 of 348 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -93,7 +93,7 @@ A new button that works only in the browser is not seen by a test.
 | Feature | Screen | Routes start with | Tools | Called |
 |---|---|---|---|---|
 | Physical climate risk | Physical Risk | `/api/physical-risk/libraries`, `/api/physical-risk/seed-from-model`, `/api/physical-risk/session` | `physical_risk_libraries`, `physical_risk_seed`, `physical_risk_get_portfolio`, `physical_risk_set_scenario`, `physical_risk_edit_assets`, `physical_risk_run`², `physical_risk_get_run`², `physical_risk_transition`, `physical_risk_finance`², `physical_risk_report` | 7 of 10 |
-| Renewable potential to plants | Siting | `/api/siting/potentials`, `/api/siting/potentials/{id}`, `/api/siting/potentials/{id}/plan`, `/api/siting/potentials/{id}/availability`, `/api/siting/potentials/from-screening`, `/api/siting/weather`, `/api/siting/preview`, `/api/siting/apply`, `/api/siting/remove` | `list_siting_potentials`, `get_siting_potential`, `upload_siting_potential`, `set_siting_availability`, `fill_siting_availability`, `set_siting_plan`, `preview_siting_potential`, `apply_siting_potential`, `remove_siting_plants`, `delete_siting_potential`, `promote_siting_sites` | all 11 |
+| Renewable potential to plants | Siting | `/api/siting/potentials`, `/api/siting/potentials/{id}`, `/api/siting/potentials/{id}/plan`, `/api/siting/potentials/{id}/files`, `/api/siting/potentials/{id}/availability`, `/api/siting/potentials/from-screening`, `/api/siting/weather`, `/api/siting/preview`, `/api/siting/apply`, `/api/siting/remove` | `list_siting_potentials`, `get_siting_potential`, `upload_siting_potential`, `add_siting_files`, `set_siting_availability`, `fill_siting_availability`, `set_siting_plan`, `preview_siting_potential`, `apply_siting_potential`, `remove_siting_plants`, `delete_siting_potential`, `promote_siting_sites` | all 12 |
 | Screening of sites | Screening | `/api/screening/cluster`, `/api/screening/correlation`, `/api/screening/datasets`, `/api/screening/lagged`, `/api/screening/metrics`, `/api/screening/optimise`, `/api/screening/profiles`, `/api/screening/regions`, `/api/screening/validate` | `list_siting_datasets`, `get_siting_dataset`, `validate_siting_dataset`, `upload_siting_dataset`, `delete_siting_dataset`, `siting_correlation`, `siting_lagged_correlation`, `siting_profiles`, `siting_portfolio_metrics`, `siting_optimise_portfolio`, `siting_cluster_sites`, `siting_region_series`, `siting_region_structure`, `promote_siting_sites` | all 14 |
 
 ### App

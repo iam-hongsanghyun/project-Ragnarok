@@ -1183,8 +1183,15 @@ class RagnarokClient:
     async def siting_potential(self, potential_id: str) -> Any:
         return await self._get(f"/api/siting/potentials/{potential_id}", self._of_session())
 
-    async def siting_upload(self, data: bytes, filename: str, name: str) -> Any:
-        return await self._request("POST", "/api/siting/potentials", **self._with_file(data, filename, {"name": name}))
+    def _with_files(self, files: list[tuple[str, Any]], form: dict[str, Any]) -> dict[str, Any]:
+        """Several files as streams: a large raster is not read into memory."""
+        return {**self._with_file(b"", "", form), "files": [("file", (name, data, "application/octet-stream")) for name, data in files]}
+
+    async def siting_upload(self, files: list[tuple[str, Any]], name: str) -> Any:
+        return await self._request("POST", "/api/siting/potentials", **self._with_files(files, {"name": name}))
+
+    async def siting_add_files(self, potential_id: str, files: list[tuple[str, Any]]) -> Any:
+        return await self._request("POST", f"/api/siting/potentials/{potential_id}/files", **self._with_files(files, {}))
 
     async def siting_from_screening(self, body: dict[str, Any]) -> Any:
         return await self._post("/api/siting/potentials/from-screening", {**body, "sessionId": self.session_id})

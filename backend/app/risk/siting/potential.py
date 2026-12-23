@@ -6,8 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import math
-import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -17,10 +16,8 @@ import shapely
 from pydantic import BaseModel, Field
 
 from ..screening import datasets as ds
-from . import sphere
+from . import files, sphere
 
-TABLES = (".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls")
-MAPS = (".geojson", ".json", ".gpkg", ".zip")
 #: What a column can mean, with the names it often has. Only a proposal: the user sees it and can change it.
 ALIASES: dict[str, tuple[str, ...]] = {
     "name": ("name", "site", "site_name", "id", "site_id", "location", "fid"),
@@ -36,8 +33,8 @@ ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 
-class PotentialError(ValueError):
-    """The file, the columns or a setting cannot be used; the text says why."""
+#: The file, the columns or a setting cannot be used; the text says why.
+PotentialError = files.FileProblem
 
 
 class Mapping(BaseModel):
@@ -45,7 +42,7 @@ class Mapping(BaseModel):
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
 
-    layer: str = Field("", description="Layer of a GeoPackage or a zip with several files. Blank = the only one.")
+    layer: str = Field("", description="Layer to read where the files hold several: a layer of a GeoPackage, a shapefile, a variable of a NetCDF file. Blank = the only one.")
     crs: str = Field("", description="Coordinate system of a file that states none, such as EPSG:5179.")
     name: str = ""
     lat: str = Field("", description="Latitude, WGS84 degrees (points in a table).")
@@ -66,6 +63,25 @@ class Mapping(BaseModel):
 
 
 @dataclass(frozen=True)
+class RasterFile:
+    """A raster as it states itself."""
+
+    address: str
+    width: int
+    height: int
+    #: Name of each band, from 1 on.
+    bands: tuple[str, ...]
+    #: Coordinate system as text (WKT); '' = the file states none.
+    wkt: str
+    #: (a, b, c, d, e, f): x = a column + b row + c, y = d column + e row + f.
+    transform: tuple[float, ...]
+    #: Every raster layer of the files by name, for the second one.
+    others: tuple[tuple[str, str], ...] = ()
+    #: Changes when a file changes.
+    stamp: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class Source:
     """What a file holds: a table, with outlines (WGS84) where it is a map."""
 
@@ -74,6 +90,8 @@ class Source:
     layers: list[str]
     layer: str = ""
     crs: str = ""
+    #: The raster, where the layer is one; it has no table.
+    raster: RasterFile | None = None
 
     @property
     def columns(self) -> list[str]:
@@ -105,70 +123,105 @@ class Places:
     places: list[Place] = field(default_factory=list)
     problems: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    #: A raster is shared cell by cell while it is read: its parts, what no bus gets, what is missing for it, and the area of each bus for the map.
+    shared: tuple[list[Any], list[Any]] | None = None
+    missing: list[str] = field(default_factory=list)
+    outlines: list[tuple[str, Any]] = field(default_factory=list)
+    cells: int = 0
+    mark: str = ""
+
+    def fingerprint(self) -> str:
+        """The same for the same potential, see :func:`fingerprint`."""
+        return self.mark or fingerprint(self.places)
 
 
-def _zip_layers(path: Path) -> dict[str, str]:
-    """Layer -> address of each map in a zip."""
+def _raster(folder: Path, layer: files.Layer, every: list[files.Layer], crs: str) -> tuple[RasterFile, str]:
+    """A raster, and its coordinate system as the user reads it."""
+    from pyproj import CRS
+
+    with files.opened(layer.address) as data:
+        if data.transform.is_identity:
+            raise PotentialError(f"{layer.name}: the raster does not say where it lies (no regular grid with a position).")
+        wkt = data.crs.to_wkt() if data.crs else ""
+        if not wkt and crs:
+            wkt = _system(crs).to_wkt()
+        bands = tuple(d or f"Band {i}" for i, d in enumerate(data.descriptions, 1))
+        found = RasterFile(layer.address, data.width, data.height, bands, wkt, tuple(data.transform)[:6], tuple((x.name, x.address) for x in every if x.kind == "raster"),
+                           tuple(n for f in sorted(folder.rglob("*")) for n in (f.stat().st_mtime_ns, f.stat().st_size)))
+    if not wkt:
+        return found, ""
+    code = CRS.from_wkt(wkt).to_authority()
+    return found, ":".join(code) if code else CRS.from_wkt(wkt).name
+
+
+def _system(crs: str) -> Any:
+    from pyproj import CRS
+
     try:
-        with zipfile.ZipFile(path) as z:
-            names = [n for n in z.namelist() if not n.startswith("__MACOSX")]
-    except zipfile.BadZipFile as exc:
-        raise PotentialError("The zip cannot be opened.") from exc
-    maps = [n for n in names if Path(n).suffix.lower() in (".shp", ".geojson", ".gpkg")]
-    if not maps:
-        raise PotentialError("The zip has no shapefile (.shp), GeoJSON or GeoPackage in it.")
-    return {(Path(n).stem if len({Path(m).stem for m in maps}) == len(maps) else n): f"/vsizip/{path.as_posix()}/{n}" for n in maps}
+        return CRS.from_user_input(crs)
+    except Exception as exc:  # noqa: BLE001
+        raise PotentialError(f"{crs!r} is no coordinate system. Write it like EPSG:4326.") from exc
 
 
-def read(path: Path, filename: str, layer: str = "", crs: str = "") -> Source:
-    """The table or the map in a file.
+def read(folder: Path, names: list[str], layer: str = "", crs: str = "") -> Source:
+    """The table, the map or the raster in the files of a potential.
 
     Args:
-        path: Where the file is.
-        filename: Its own name; the ending says what it is.
+        folder: Where the files are.
+        names: Their names in it.
         layer: Layer to read; needed when there are several.
         crs: Coordinate system, only used where the file states none.
 
     Raises:
-        PotentialError: the file cannot be read, or it has several layers and none is chosen (the text names them).
+        PotentialError: the files cannot be read, or have no such layer. With several layers and none chosen the source has no columns and names the layers.
     """
-    ending = Path(filename).suffix.lower()
-    if ending in TABLES:
-        try:
-            return Source(ds.read_table(path.read_bytes(), filename), None, [])
-        except ds.DatasetError as exc:
-            raise PotentialError(str(exc)) from exc
-    if ending not in MAPS:
-        raise PotentialError(f"{filename}: {ending or 'no ending'} is not read. Use .csv, .xlsx, .geojson, .gpkg or a zipped shapefile.")
+    every = files.layers(folder, names)
+    if len(every) == 1 and every[0].kind == "table":
+        return _table(every[0])
+    titles = [x.name for x in every]
+    if layer and layer not in titles:
+        raise PotentialError(f"There is no layer {layer!r}; there is {', '.join(titles)}.")
+    chosen = next((x for x in every if x.name == layer), every[0] if len(every) == 1 else None)
+    if chosen is None:
+        return Source(pd.DataFrame(), None, titles)
+    if chosen.kind == "table":
+        return replace(_table(chosen), layers=titles, layer=chosen.name)
+    if chosen.kind == "raster":
+        found, stated = _raster(folder, chosen, every, crs)
+        return Source(pd.DataFrame(), None, titles, chosen.name, stated, found)
     import geopandas
-    import pyogrio
 
     try:
-        found: dict[str, Any] = _zip_layers(path) if ending == ".zip" else {str(x[0]): path for x in pyogrio.list_layers(path)}
-        layers = list(found)
-        if layer and layer not in layers:
-            raise PotentialError(f"{filename} has no layer {layer!r}; it has {', '.join(layers)}.")
-        chosen = layer or (layers[0] if len(layers) == 1 else "")
-        if not chosen:
-            return Source(pd.DataFrame(), None, layers)
-        frame = geopandas.read_file(found[chosen], **({} if ending == ".zip" else {"layer": chosen}))
-    except PotentialError:
-        raise
+        if Path(chosen.file).suffix.lower() in files.PARQUET:
+            try:
+                frame = geopandas.read_parquet(chosen.address)
+            except ValueError as exc:
+                if "geo" not in str(exc).lower():
+                    raise
+                table = pd.read_parquet(chosen.address)
+                return Source(table, None, titles if len(titles) > 1 else [], chosen.name if len(titles) > 1 else "")
+        else:
+            frame = geopandas.read_file(chosen.address, layer=chosen.inner)
     except Exception as exc:  # noqa: BLE001 - whatever GDAL says is the reason
-        raise PotentialError(f"{filename} cannot be read: {exc}") from exc
-    if "geometry" not in frame:
-        raise PotentialError(f"{filename}: layer {chosen} has no geometry.")
-    stated = frame.crs
+        raise PotentialError(f"{chosen.file} cannot be read: {exc}") from exc
+    if not isinstance(frame, geopandas.GeoDataFrame):
+        raise PotentialError(f"{chosen.file}: layer {chosen.name} has no geometry.")
+    stated, column = frame.crs, frame.geometry.name
     if stated is None:
         if not crs:
-            return Source(pd.DataFrame(frame.drop(columns="geometry")), np.asarray(frame.geometry), layers, chosen, "")
-        try:
-            frame = frame.set_crs(crs)
-        except Exception as exc:  # noqa: BLE001
-            raise PotentialError(f"{crs!r} is no coordinate system. Write it like EPSG:4326.") from exc
-        stated = frame.crs
+            return Source(pd.DataFrame(frame.drop(columns=column)), np.asarray(frame.geometry), titles, chosen.name, "")
+        stated = _system(crs)
+        frame = frame.set_crs(stated)
     frame = frame.to_crs(4326)
-    return Source(pd.DataFrame(frame.drop(columns="geometry")), np.asarray(frame.geometry), layers, chosen, stated.to_string())
+    code = stated.to_authority()
+    return Source(pd.DataFrame(frame.drop(columns=column)), np.asarray(frame.geometry), titles, chosen.name, ":".join(code) if code else stated.name)
+
+
+def _table(layer: files.Layer) -> Source:
+    try:
+        return Source(ds.read_table(Path(layer.address).read_bytes(), layer.file), None, [])
+    except ds.DatasetError as exc:
+        raise PotentialError(str(exc)) from exc
 
 
 def propose(columns: list[str]) -> dict[str, str]:
@@ -205,6 +258,12 @@ def _number(rec: dict[str, Any], column: str, what: str, *, needed: bool = False
     return x
 
 
+def _turned(shape: Any) -> Any:
+    """An outline that lies on both sides of 180 degrees with longitudes that run on (179, 181) instead of jumping (179, -179)."""
+    x0, _, x1, _ = shape.bounds
+    return shapely.transform(shape, lambda xy: np.column_stack([np.where(xy[:, 0] < 0, xy[:, 0] + 360, xy[:, 0]), xy[:, 1]])) if x1 - x0 > 180 else shape
+
+
 def _outline(shape: Any) -> tuple[Any, bool]:
     """``(area, repaired)`` of a map feature; a point stays a point."""
     if shape is None or shape.is_empty:
@@ -218,6 +277,7 @@ def _outline(shape: Any) -> tuple[Any, bool]:
         return shape, False
     if shape.geom_type not in ("Polygon", "MultiPolygon", "GeometryCollection"):
         raise _Row(f"it is a {shape.geom_type}; a point or an area is needed")
+    shape = _turned(shape)
     repaired = not shape.is_valid
     if repaired:
         shape = shapely.make_valid(shape)
@@ -270,8 +330,8 @@ def places_of(source: Source, mapping: Mapping) -> Places:
                     lat, lon, shape = shape.y, shape.x, None
                 else:
                     x0, y0, x1, y1 = shape.bounds
-                    if x0 < -180 or x1 > 180 or y0 < -90 or y1 > 90:
-                        raise _Row("a corner is outside latitude -90..90, longitude -180..180")
+                    if x0 < -360 or x1 > 360 or y0 < -90 or y1 > 90:
+                        raise _Row("a corner is outside latitude -90..90, longitude -360..360")
                     try:
                         where = sphere.lat_lon(sphere.area(shape).centre())
                     except ValueError as exc:

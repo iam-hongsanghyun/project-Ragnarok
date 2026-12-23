@@ -763,11 +763,11 @@ AREAS: dict[str, Area] = {
         Area(
             "siting",
             "Siting and screening",
-            "Add a renewable potential from a file (points or areas with MW) as plants: share it among the buses, cut it into plants, for expansion, as existing plants or for the market simulation. "
+            "Add a renewable potential from a file (points or areas with MW, or a raster) as plants: share it among the buses, cut it into plants, for expansion, as existing plants or for the market simulation. "
             "Screen sites on their history: correlation, portfolio diversification.",
             ("upload_siting_potential", "set_siting_plan", "apply_siting_potential", "upload_siting_dataset", "siting_portfolio_metrics"),
             "siting site screening solar wind capacity factor correlation complementarity portfolio diversification "
-            "location renewable potential shapefile geojson geopackage area nearest bus region attach plants",
+            "location renewable potential shapefile geojson geopackage kml raster geotiff netcdf area nearest bus region attach plants",
             (
                 (
                     "add a renewable potential from a file as plants",
@@ -776,6 +776,15 @@ AREAS: dict[str, Area] = {
                         "get_siting_potential",
                         "set_siting_plan",
                         "preview_siting_potential",
+                        "apply_siting_potential(confirm=true)",
+                    ),
+                ),
+                (
+                    "add a renewable potential from a raster, best cells first",
+                    (
+                        "upload_siting_potential(confirm=true)",
+                        "add_siting_files(confirm=true)",
+                        "set_siting_plan",
                         "apply_siting_potential(confirm=true)",
                     ),
                 ),

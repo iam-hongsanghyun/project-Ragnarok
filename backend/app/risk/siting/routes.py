@@ -1,6 +1,7 @@
 """``/api/siting``: upload a renewable potential, state how it is shared, see the plants, add them to the model and take them out again."""
 from __future__ import annotations
 
+import io
 import json
 import math
 from typing import Annotated, Any
@@ -16,7 +17,7 @@ from ...core.session import model_store
 from ...core.settings import limits, run_settings
 from ..screening import datasets as ds
 from . import entry, potential, store, weather
-from .plan import EXPANSION, Model, Plan, Result, compute, find_series
+from .plan import EXPANSION, Model, Plan, Result, compute, find_series, locate
 from .potential import Places, PotentialError
 
 router = APIRouter(prefix="/api/siting", tags=["siting"])
@@ -56,6 +57,14 @@ def _bytes(file: UploadFile, session: str) -> bytes:
     return data
 
 
+def _chosen(files: list[UploadFile], session: str) -> list[tuple[str, Any]]:
+    """The uploaded files as streams: a large raster never lies in memory."""
+    cap, size = limits.of_session(session, "limitUploadMb"), sum(f.size or 0 for f in files)
+    if cap is not None and size > cap * 1e6:
+        raise HTTPException(413, f"The upload is {size / 1e6:.1f} MB; {limits.name_of('limitUploadMb')} is {cap} MB.")
+    return [(f.filename or "", f.file) for f in files]
+
+
 def _plan(session: str, potential_id: str, given: Plan | None) -> Plan:
     return given or store.stored_plan(session, potential_id) or store.first_plan(session, potential_id)
 
@@ -66,14 +75,18 @@ def _plan(session: str, potential_id: str, given: Plan | None) -> Plan:
 def _described(session: str, potential_id: str, plan: Plan | None = None) -> dict[str, Any]:
     """What the screen needs to let the user map the columns."""
     meta, plan = store.get(session, potential_id), _plan(session, potential_id, plan)
-    out = {**meta, "columns": [], "rows": 0, "sample": [], "crs": "", "error": "", "plan": plan.model_dump(by_alias=True)}
+    out = {**meta, "columns": [], "rows": 0, "sample": [], "crs": "", "error": "", "kind": "map", "raster": None, "plan": plan.model_dump(by_alias=True)}
     out["weather"] = {k: v for k, v in (meta.get("weather") or {}).items() if k != "places"} or None
     out["availability"] = meta.get("availability")
     try:
         found = store.source(session, potential_id, plan.mapping)
     except PotentialError as exc:
         return out | {"error": str(exc)}
-    return out | {"columns": found.columns, "rows": len(found.table), "sample": found.table.head(5).to_dict("records"), "crs": found.crs, "layer": found.layer,
+    if found.raster is not None:
+        r = found.raster
+        return out | {"kind": "raster", "crs": found.crs, "layer": found.layer, "points": False, "proposal": {},
+                      "raster": {"width": r.width, "height": r.height, "bands": list(r.bands), "others": [{"name": n, "bands": store.bands(a, r.stamp)} for n, a in r.others]}}
+    return out | {"kind": "points" if found.shapes is None and not (found.layers and not found.layer) else "map", "columns": found.columns, "rows": len(found.table), "sample": found.table.head(5).to_dict("records"), "crs": found.crs, "layer": found.layer,
                   "points": found.shapes is None, "proposal": potential.propose(found.columns)}
 
 
@@ -81,16 +94,28 @@ def _described(session: str, potential_id: str, plan: Plan | None = None) -> dic
 def list_potentials(session_id: Session = "default") -> dict[str, Any]:
     """The uploaded potentials of the session, and what was added to the model from them."""
     model = model_store.load_full_model(session_id, static_only=True) or {}
-    keys = ("id", "name", "filename", "createdAt", "kind", "layers", "madeFrom")
+    keys = ("id", "name", "filename", "files", "createdAt", "layers", "madeFrom")
     return _clean({"potentials": [{k: m.get(k) for k in keys} for m in _answer(store.listed, session_id)], "applied": entry.applied(model)})
 
 
 @router.post("/potentials")
-def upload(file: UploadFile, sessionId: Annotated[str, Form()] = "default", name: Annotated[str, Form()] = "") -> dict[str, Any]:
-    """Keep a file with points (CSV, XLSX) or areas (GeoJSON, GeoPackage, zipped shapefile). Nothing goes into the model."""
-    meta = _answer(store.save, sessionId, _bytes(file, sessionId), file.filename or "", name)
+def upload(file: list[UploadFile], sessionId: Annotated[str, Form()] = "default", name: Annotated[str, Form()] = "") -> dict[str, Any]:
+    """Keep a potential: a table with points (CSV, XLSX), a map (GeoPackage, shapefile, GeoJSON, KML, KMZ, FlatGeobuf, GML, GeoParquet, TopoJSON, zipped file geodatabase), a raster (GeoTIFF, ASCII grid,
+    NetCDF, Erdas Imagine), or a zip with them. Files that belong together, such as .shp, .shx, .dbf and .prj, are sent as several ``file`` parts. Nothing goes into the model."""
+    meta = _answer(store.save, sessionId, _chosen(file, sessionId), name)
     store.keep_plan(sessionId, meta["id"], store.first_plan(sessionId, meta["id"]))
     return _clean(_described(sessionId, meta["id"]))
+
+
+@router.post("/potentials/{potential_id}/files")
+def add_files(potential_id: str, file: list[UploadFile], sessionId: Annotated[str, Form()] = "default") -> dict[str, Any]:
+    """Put more files to a potential, such as a second raster with the class or the mean availability. A file of the same name is replaced."""
+    before = _answer(store.add_files, sessionId, potential_id, _chosen(file, sessionId))[1]
+    plan = _plan(sessionId, potential_id, None)
+    if before and not plan.mapping.layer:
+        plan = plan.model_copy(update={"mapping": plan.mapping.model_copy(update={"layer": before})})
+        store.keep_plan(sessionId, potential_id, plan)
+    return _clean(_described(sessionId, potential_id, plan))
 
 
 class Handed(BaseModel):
@@ -115,7 +140,7 @@ def from_screening(req: Handed) -> dict[str, Any]:
     chosen = [by_name[s] for s in dict.fromkeys(req.sites)]
     table = pd.DataFrame([{"name": s["name"], "lat": s["lat"], "lon": s["lon"], "carrier": s["technology"], "mw": req.mw.get(s["name"], s.get("capacityMw")), "region": s.get("region") or ""} for s in chosen])
     title = req.name.strip() or f"{meta['name']} ({len(chosen)} sites)"
-    made = _answer(store.save, req.sessionId, table.to_csv(index=False).encode(), "screening.csv", title, {"module": "screening", "datasetId": req.datasetId})
+    made = _answer(store.save, req.sessionId, [("screening.csv", io.BytesIO(table.to_csv(index=False).encode()))], title, {"module": "screening", "datasetId": req.datasetId})
     store.keep_series(req.sessionId, made["id"], store.OWN, series[[s["name"] for s in chosen]].copy())
     store.note(req.sessionId, made["id"], **{store.OWN: {"filename": meta["name"], "series": len(chosen), "steps": len(series), "start": str(series.index[0]), "end": str(series.index[-1]), "timezone": "UTC", "notes": []}})
     store.keep_plan(req.sessionId, made["id"], store.first_plan(req.sessionId, made["id"]))
@@ -177,10 +202,11 @@ class PlanRequest(BaseModel):
 async def fill_weather(req: PlanRequest) -> dict[str, Any]:
     """Get the hourly availability that the user's file does not have from the weather, for the places without one."""
     plan = _answer(_plan, req.sessionId, req.potentialId, req.plan)
-    found = _places(req.sessionId, req.potentialId, plan)
+    found = _places(req.sessionId, req.potentialId, plan, model_store.load_full_model(req.sessionId) or {})
     series = store.series(req.sessionId, req.potentialId)
     own = find_series(found.places, series, plan, [])[0]
-    need = [p for i, p in enumerate(found.places) if i not in own]
+    idle = {x.place for x in found.shared[1]} if found.shared else set()
+    need = [p for i, p in enumerate(found.places) if i not in own and i not in idle]
     if not need:
         raise HTTPException(422, "Every place has hourly availability of its own.")
     try:
@@ -204,19 +230,19 @@ class RemoveRequest(BaseModel):
     applications: list[str] = Field(..., min_length=1)
 
 
-def _places(session: str, potential_id: str, plan: Plan) -> Places:
-    return _answer(lambda: potential.places_of(store.source(session, potential_id, plan.mapping), plan.mapping))
+def _places(session: str, potential_id: str, plan: Plan, model: Model) -> Places:
+    return _answer(lambda: locate(store.source(session, potential_id, plan.mapping), model, plan))
 
 
 def _calculated(req: ApplyRequest, model: Model) -> tuple[Plan, Result, Model, float | None, list[dict[str, Any]]]:
     """Plan, result, the model it was calculated on (without what is being replaced), discount rate, and earlier additions of the same potential."""
     plan = _answer(_plan, req.sessionId, req.potentialId, req.plan)
-    found = _places(req.sessionId, req.potentialId, plan)
+    found = _places(req.sessionId, req.potentialId, plan, model)
     settings = run_settings.read(model_store.get_app_state(req.sessionId))
     rate = plan.entry.discountRate if plan.entry.discountRate is not None else settings.get("discountRate")
     path = settings.get("pathwayConfig") or {}
     periods = [int(p["period"]) for p in path.get("periods") or [] if p.get("period") is not None] if path.get("enabled") else []
-    earlier = entry.same(model, req.potentialId, potential.fingerprint(found.places))
+    earlier = entry.same(model, req.potentialId, found.fingerprint())
     if earlier and req.ifApplied == "replace":
         model = entry.remove(model, [a["application"] for a in earlier])[0]
     out = _answer(compute, found, store.series(req.sessionId, req.potentialId), model, plan, discount_rate=rate, periods=periods)
@@ -235,7 +261,14 @@ def _sums(rows: list[dict[str, Any]], by: tuple[str, ...]) -> list[dict[str, Any
 
 
 def _on_map(out: Result) -> dict[str, Any]:
-    """Points, and the parts of areas, with the bus that gets them; what no bus gets has none."""
+    """Points, and the parts of areas, with the bus that gets them; what no bus gets has none. A raster is drawn as the area each bus takes of it."""
+    if out.cells:
+        got: dict[str, float] = {}
+        for part, bus in out.parts:
+            got[bus] = got.get(bus, 0.0) + out.places[part.place].mw
+        lost, carrier = sum(x["mw"] for x in out.left), out.places[0].carrier
+        areas = [{"name": "raster", "carrier": carrier, "mw": got.get(bus, 0.0) if bus else lost, "bus": bus or None, "distanceKm": None, "geometry": shape} for bus, shape in out.outlines if bus or lost > 0]
+        return {"points": [], "areas": _drawn(areas)}
     points: dict[int, dict[str, Any]] = {i: {"name": p.name, "carrier": p.carrier, "mw": p.mw, "lat": p.lat, "lon": p.lon, "buses": []} for i, p in enumerate(out.places) if p.shape is None}
     areas, drawn = [], set()
     for part, bus in out.parts:
@@ -247,9 +280,13 @@ def _on_map(out: Result) -> dict[str, Any]:
         drawn.add(part.place)
     areas = [{"name": p.name, "carrier": p.carrier, "mw": p.mw, "bus": None, "distanceKm": None, "geometry": p.shape} for i, p in enumerate(out.places)
              if p.shape is not None and (i not in drawn or any(x["row"] == p.row for x in out.left))] + areas
+    return {"points": list(points.values()), "areas": _drawn(areas)}
+
+
+def _drawn(areas: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for a in areas:
         a["geometry"] = json.loads(shapely.to_geojson(shapely.transform(a["geometry"], lambda xy: np.round(xy, _MAP_DIGITS))))
-    return {"points": list(points.values()), "areas": areas}
+    return areas
 
 
 @router.post("/preview")
@@ -281,7 +318,7 @@ def preview(req: ApplyRequest, with_map: Annotated[bool, Query(description="Send
         carriers[p["carrier"]]["plants"] += 1
     return _clean({
         "canApply": not out.missing and not blocked and bool(facts), "missing": out.missing, "blocked": blocked, "alreadyApplied": earlier, "notes": out.notes, "discountRate": rate,
-        "totals": {"places": len(out.places), "givenMw": given, "attachedMw": attached, "leftOutMw": sum(x["mw"] for x in out.left), "plants": len(facts), "buses": len({p["bus"] for p in facts}),
+        "totals": {"places": len(out.places), "cells": out.cells, "givenMw": given, "attachedMw": attached, "leftOutMw": sum(x["mw"] for x in out.left), "plants": len(facts), "buses": len({p["bus"] for p in facts}),
                    "busesTakingPart": out.buses, "rows": {k: len(made[k]) for k in ("generators", "projects", "limits")}, "hourlyColumns": len(made["series"])},
         "carriers": list(carriers.values()), "groups": sorted(groups.values(), key=lambda g: (g["bus"], g["carrier"])), "plants": facts, "limits": made["limits"],
         "leftOut": out.left, "leftOutByReason": _sums(out.left, ("reason", "carrier")), "problems": out.problems, **({"map": _on_map(out)} if with_map else {}),

@@ -1,6 +1,6 @@
 """The potentials a session has uploaded, with their hourly availability.
 
-``<data root>/siting_potentials/<session>/<id>/`` holds ``meta.json``, the file as it came, ``availability.parquet`` (from the user) and ``weather.parquet``. The files stay
+``<data root>/siting_potentials/<session>/<id>/`` holds ``meta.json``, ``files/`` with the files as they came (a zip unpacked), ``availability.parquet`` (from the user) and ``weather.parquet``. The files stay
 on this installation, like the datasets of Screening. What the user states about a potential (the plan) is a setting of the project, under ``ui:siting:plan:<id>``.
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import uuid
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import numpy as np
 import pandas as pd
@@ -19,7 +19,7 @@ import pandas as pd
 from ...core.session import model_store
 from ...core.settings.data_root import data_root
 from ..screening import datasets as ds
-from . import potential
+from . import files, potential
 from .plan import Plan, Series
 from .potential import Mapping, PotentialError, Source
 
@@ -44,26 +44,63 @@ def _write(folder: Path, meta: dict[str, Any]) -> dict[str, Any]:
     return meta
 
 
-def save(session: str, data: bytes, filename: str, name: str = "", made_from: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Keep an uploaded file; it has to be readable. Returns its meta.
+def _put(folder: Path, chosen: list[tuple[str, BinaryIO]]) -> list[str]:
+    """Write files into a folder without holding them in memory; returns their names there, those of a zip unpacked."""
+    names: list[str] = []
+    for filename, data in chosen:
+        name = Path(filename.replace("\\", "/")).name
+        if not name or name in (".", ".."):
+            raise PotentialError("A file has no name.")
+        with (folder / name).open("wb") as out:
+            shutil.copyfileobj(data, out, 1 << 20)
+        if (folder / name).stat().st_size == 0:
+            raise PotentialError(f"{name} is empty.")
+        names += files.unpack(folder, name) if name.lower().endswith(".zip") else [name]
+    return list(dict.fromkeys(names))
+
+
+def save(session: str, chosen: list[tuple[str, BinaryIO]], name: str = "", made_from: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Keep uploaded files that belong together; they have to be readable. Returns the meta.
 
     Raises:
-        PotentialError: the file cannot be read.
+        PotentialError: they cannot be read.
     """
-    if not data:
-        raise PotentialError(f"{filename or 'The file'} is empty.")
+    if not chosen:
+        raise PotentialError("Choose a file.")
     potential_id = f"sp_{uuid.uuid4().hex[:10]}"
     folder = _folder(session, potential_id)
-    folder.mkdir(parents=True)
+    (folder / "files").mkdir(parents=True)
     try:
-        path = folder / f"source{Path(filename).suffix.lower()}"
-        path.write_bytes(data)
-        source = potential.read(path, filename)
-        return _write(folder, {"id": potential_id, "name": name.strip() or Path(filename).stem, "filename": filename, "createdAt": datetime.now(UTC).isoformat(timespec="seconds"),
-                               "kind": "points" if source.shapes is None and not source.layers else "map", "layers": source.layers, "bytes": len(data), "madeFrom": made_from})
+        names = _put(folder / "files", chosen)
+        found = potential.read(folder / "files", names)
+        given = [Path(f).name for f, _ in chosen]
+        main = next((g for g in given if Path(g).suffix.lower() not in files.SIDE), given[0])
+        return _write(folder, {"id": potential_id, "name": name.strip() or Path(main).stem, "filename": main, "files": names, "createdAt": datetime.now(UTC).isoformat(timespec="seconds"),
+                               "layers": found.layers, "madeFrom": made_from})
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise
+
+
+def add_files(session: str, potential_id: str, chosen: list[tuple[str, BinaryIO]]) -> tuple[dict[str, Any], str]:
+    """Put more files to a potential, such as a second raster. A file of the same name is replaced. Returns the meta, and the layer that was the only one before.
+
+    Raises:
+        PotentialError: the files cannot be read; then the potential stays as it was.
+    """
+    meta, folder = get(session, potential_id), _folder(session, potential_id)
+    trial = folder / "trial"
+    shutil.rmtree(trial, ignore_errors=True)
+    shutil.copytree(folder / "files", trial)
+    try:
+        only = files.layers(folder / "files", meta["files"])
+        names = list(dict.fromkeys([*meta["files"], *_put(trial, chosen)]))
+        found = potential.read(trial, names)
+        shutil.rmtree(folder / "files")
+        trial.rename(folder / "files")
+    finally:
+        shutil.rmtree(trial, ignore_errors=True)
+    return _write(folder, {**meta, "files": names, "layers": found.layers}), only[0].name if len(only) == 1 else ""
 
 
 def get(session: str, potential_id: str) -> dict[str, Any]:
@@ -92,15 +129,23 @@ def delete(session: str, potential_id: str) -> None:
 
 
 @lru_cache(maxsize=4)
-def _read(path: Path, _changed: int, filename: str, layer: str, crs: str) -> Source:
-    return potential.read(path, filename, layer, crs)
+def _read(folder: Path, _changed: tuple[int, ...], names: tuple[str, ...], layer: str, crs: str) -> Source:
+    return potential.read(folder, list(names), layer, crs)
 
 
 def source(session: str, potential_id: str, mapping: Mapping) -> Source:
-    """The file, read with the layer and the coordinate system of the mapping."""
-    meta = get(session, potential_id)
-    path = next(_folder(session, potential_id).glob("source.*"))
-    return _read(path, path.stat().st_mtime_ns, meta["filename"], mapping.layer, mapping.crs)
+    """The files, read with the layer and the coordinate system of the mapping."""
+    meta, folder = get(session, potential_id), _folder(session, potential_id) / "files"
+    names = tuple(meta["files"])
+    stamp = tuple((folder / n).stat().st_mtime_ns for n in names)
+    return _read(folder, stamp, names, mapping.layer, mapping.crs)
+
+
+@lru_cache(maxsize=64)
+def bands(address: str, _stamp: tuple[int, ...]) -> list[str]:
+    """Names of the bands of a raster."""
+    with files.opened(address) as data:
+        return [d or f"Band {i}" for i, d in enumerate(data.descriptions, 1)]
 
 
 def save_own_series(session: str, potential_id: str, data: bytes, filename: str, layout: str, timezone: str) -> dict[str, Any]:
@@ -175,4 +220,4 @@ def first_plan(session: str, potential_id: str) -> Plan:
         found = source(session, potential_id, Mapping())
     except PotentialError:
         return Plan()
-    return Plan(mapping=Mapping(**{k: v for k, v in potential.propose(found.columns).items() if found.shapes is None or k not in ("lat", "lon")}))
+    return Plan(mapping=Mapping(**{k: v for k, v in potential.propose(found.columns).items() if found.shapes is None and found.raster is None or k not in ("lat", "lon")}))

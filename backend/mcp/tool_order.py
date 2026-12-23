@@ -135,6 +135,7 @@ TOOL_ORDER: tuple[str, ...] = (
     "list_siting_potentials",
     "get_siting_potential",
     "upload_siting_potential",
+    "add_siting_files",
     "set_siting_availability",
     "fill_siting_availability",
     "set_siting_plan",

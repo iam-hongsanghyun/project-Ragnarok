@@ -4,6 +4,7 @@ Thin wrappers over ``/api/siting/*`` via :class:`RagnarokClient`; nothing here i
 """
 from __future__ import annotations
 
+from contextlib import ExitStack
 from typing import Any
 
 from ...catalogue import declare_areas
@@ -11,10 +12,12 @@ from ...server import _MUT, _RO, _gated_preview, _needs_confirm, _preview, _reso
 
 _PLAN_HELP = (
     "Fields of the plan (blank or null = not stated; what is still needed is listed in `missing`, and numbers are the user's: ask, do not make them up): "
-    "mapping {layer, crs, name, lat, lon, carrier | carrierValue, mw, availability, class, cost, built, region} = columns of the file; "
+    "mapping {layer, crs, name, lat, lon, carrier | carrierValue, mw, availability, class, cost, built, region} = columns of the file (a raster takes only layer, crs and carrierValue); "
+    "raster {band, holds: mw | mw_per_km2 | share | percent = what a cell holds, mwPerKm2 = MW per km2 of usable surface for share and percent, nodata, second: availability | availability_percent | class, "
+    "secondLayer, secondBand} = only for a raster, shared by nearest bus; "
     "sharing {method: nearest | region, within: nearest | equal | load, regionColumn: column of the sheet buses, maxDistanceKm}; "
     "buses {names, carriers, minKv, maxKv} = which take part; "
-    "cut {sizeMw: {carrier: MW}, byClass, wholeUnits}; "
+    "cut {sizeMw: {carrier: MW}, byClass, bestClass: lowest | highest, wholeUnits}; "
     "availability {utcOffset, missing: leave_out | flat, flat: {carrier: 0-1}}; "
     "weather {source: open-meteo | pvgis | nasa-power, dateFrom, dateTo, kinds: {carrier: solar | wind}, performanceRatio, gridPoints}; "
     "standing {mode: none | column | model, take: best | share} = what is taken off for plants that stand; "
@@ -54,18 +57,37 @@ async def get_siting_potential(potential_id: str) -> Any:
     return await get_client().siting_potential(potential_id)
 
 
+def _parts(files: list[Any]) -> list[dict[str, Any]]:
+    return [{"file": f.name, "bytes": f.stat().st_size} for f in files]
+
+
 @mcp.tool(annotations=_MUT, description=(
-    "Upload a renewable potential to Siting: points (CSV or XLSX with latitude and longitude) or areas (GeoJSON, GeoPackage, zipped shapefile), each with a carrier and a greatest capacity in MW. "
-    "Ragnarok does not work out potentials itself. path = a file on this machine, or text with a filename such as sites.csv or areas.geojson. Nothing goes into the model: set_siting_plan says how it is "
+    "Upload a renewable potential to Siting. Points: CSV or XLSX with latitude and longitude, or any map with points. Areas: GeoPackage, shapefile (a zip, or its .shp, .shx, .dbf and .prj in `paths`), "
+    "GeoJSON, KML, KMZ, FlatGeobuf, GML, GeoParquet, TopoJSON, a zipped file geodatabase. Each place needs a carrier and a greatest capacity in MW. Raster: GeoTIFF (also cloud-optimised), ASCII grid, NetCDF, "
+    "Erdas Imagine; what a cell holds is stated in the plan (raster). Ragnarok does not work out potentials itself. path = a file on this machine, paths = files that belong together, or text with a filename "
+    "such as sites.csv or areas.geojson. A map that states no coordinate system needs mapping.crs in the plan: ask the user, do not assume one. Nothing goes into the model: set_siting_plan says how it is "
     "shared, preview_siting_potential shows the plants, apply_siting_potential adds them. Re-call with confirm=true to store it."))
-async def upload_siting_potential(path: str | None = None, text: str | None = None, filename: str = "potential.csv", name: str = "", confirm: bool = False) -> Any:
-    if not (path or text):
-        return {"error": "give path (a file) or text with its filename."}
-    file = _resolve_in(path) if path else None
-    data, title = (file.read_bytes(), file.name) if file else ((text or "").encode("utf-8"), filename)
+async def upload_siting_potential(path: str | None = None, paths: list[str] | None = None, text: str | None = None, filename: str = "potential.csv", name: str = "", confirm: bool = False) -> Any:
+    chosen = [_resolve_in(p) for p in [*([path] if path else []), *(paths or [])]]
+    if not (chosen or text):
+        return {"error": "give path or paths (files), or text with its filename."}
     if _needs_confirm(cheap=False) and not confirm:
-        return _preview("Store the file as a potential of this session.", {"file": title, "bytes": len(data), "name": name})
-    return await get_client().siting_upload(data, title, name)
+        return _preview("Store the files as a potential of this session.", {"files": _parts(chosen) or [{"file": filename, "bytes": len(text or "")}], "name": name})
+    if not chosen:
+        return await get_client().siting_upload([(filename, (text or "").encode("utf-8"))], name)
+    with ExitStack() as stack:
+        return await get_client().siting_upload([(f.name, stack.enter_context(f.open("rb"))) for f in chosen], name)
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Put more files to an uploaded potential, such as a second raster of the same place with the class or the mean availability (then state raster.second and raster.secondLayer in the plan). A file of the "
+    "same name is replaced. Re-call with confirm=true."))
+async def add_siting_files(potential_id: str, paths: list[str], confirm: bool = False) -> Any:
+    chosen = [_resolve_in(p) for p in paths]
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview("Store these files with the potential.", {"potential_id": potential_id, "files": _parts(chosen)})
+    with ExitStack() as stack:
+        return await get_client().siting_add_files(potential_id, [(f.name, stack.enter_context(f.open("rb"))) for f in chosen])
 
 
 @mcp.tool(annotations=_MUT, description=(
@@ -141,5 +163,5 @@ async def delete_siting_potential(potential_id: str, confirm: bool = False) -> A
 
 # Tool areas (see catalogue.py).
 declare_areas(dict.fromkeys((
-    "list_siting_potentials", "get_siting_potential", "upload_siting_potential", "set_siting_availability", "fill_siting_availability", "set_siting_plan", "preview_siting_potential",
+    "list_siting_potentials", "get_siting_potential", "upload_siting_potential", "add_siting_files", "set_siting_availability", "fill_siting_availability", "set_siting_plan", "preview_siting_potential",
     "apply_siting_potential", "remove_siting_plants", "delete_siting_potential"), "siting"))

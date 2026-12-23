@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field
 from scipy import sparse
 
 from . import availability as av
-from .cut import Piece, Slice, cut
-from .potential import Mapping, Place, Places, PotentialError, fingerprint
-from .share import BusChoice, Left, Part, Sharing, choose_buses, share
+from . import raster as rasters
+from .cut import Piece, Slice, cut, order
+from .potential import Mapping, Place, Places, PotentialError, Source, places_of
+from .share import NEAREST, Bus, BusChoice, Left, Part, Sharing, choose_buses, share
 
 EXPANSION, EXISTING, MARKET = "expansion", "existing", "market"
 Model = dict[str, list[dict[str, Any]]]
@@ -27,6 +28,7 @@ class Cut(BaseModel):
 
     sizeMw: dict[str, float] = Field({}, description="Carrier -> greatest size of one plant (MW). A carrier without one gets one plant per bus.")
     byClass: bool = Field(False, description="Plants hold places of one class only.")
+    bestClass: Literal["", "lowest", "highest"] = Field("", description="Which class is the best, for the order of places with the same availability. Blank = the class says nothing.")
     wholeUnits: bool = Field(False, description="Expansion: a plant is built whole or not at all (p_nom_mod). Makes the run an integer problem.")
 
 
@@ -99,6 +101,7 @@ class Plan(BaseModel):
     model_config = {"extra": "forbid"}
 
     mapping: Mapping = Mapping()
+    raster: rasters.Raster = rasters.Raster()
     sharing: Sharing = Sharing()
     buses: BusChoice = BusChoice()
     cut: Cut = Cut()
@@ -140,6 +143,9 @@ class Result:
     standing: dict[tuple[str, str], float] = field(default_factory=dict)
     buses: int = 0
     how: dict[str, int] = field(default_factory=dict)
+    #: A raster: cells with capacity, and the area of each bus for the map.
+    cells: int = 0
+    outlines: list[tuple[str, Any]] = field(default_factory=list)
 
     def left_out(self, place: int | None, mw: float, reason: str) -> None:
         if mw > 0:
@@ -320,7 +326,7 @@ def _take_off(slices: list[Slice], out: Result, plan: Plan) -> list[Slice]:
         off = min(stands, total)
         if stands > total * (1 + 1e-9):
             out.notes.append(f"{at[0]}, {at[1]}: {stands:,.6g} MW stand in the model, more than the {total:,.6g} MW of its potential. Nothing is left to add there.")
-        own.sort(key=lambda s: (-s.availability, s.km, s.row, s.key))
+        own.sort(key=order(plan.cut.bestClass))
         for s in own:
             cutoff = s.mw * off / total if plan.standing.take == "share" else min(off, s.mw)
             if plan.standing.take != "share":
@@ -379,6 +385,26 @@ def _say(out: Result, plan: Plan, grow: dict[tuple[str, str], int], periods: lis
         out.notes.append(f"{sum(stands.values()):,.6g} MW of the same carriers stand at these buses and are not taken off, as chosen.")
 
 
+def _buses(model: Model, plan: Plan) -> tuple[list[Bus], list[str]]:
+    by_region = plan.sharing.method == "region"
+    return choose_buses(model.get("buses") or [], plan.buses, plan.sharing.regionColumn if by_region else "", mean_load(model) if by_region and plan.sharing.within == "load" else {})
+
+
+def locate(source: Source, model: Model, plan: Plan) -> Places:
+    """The places of the files: its rows, or for a raster what each bus gets of its cells.
+
+    Raises:
+        PotentialError: something that is needed to read them is not stated.
+    """
+    if source.raster is None:
+        return places_of(source, plan.mapping)
+    buses = _buses(model, plan)[0]
+    why = "" if plan.sharing.method == NEAREST else "How the raster is shared: by nearest bus. Its cells have no region." if plan.sharing.method else "How the potential is shared: a raster by nearest bus."
+    if not why and not buses:
+        why = "No bus with coordinates takes part."
+    return rasters.places(source.raster, plan.raster, plan.mapping.carrierValue.strip(), [] if why else buses, plan.sharing.maxDistanceKm, why)
+
+
 def compute(found: Places, series: Series, model: Model, plan: Plan, *, discount_rate: float | None = None, periods: list[int] | None = None) -> Result:
     """The plants a plan makes from a potential on a model.
 
@@ -396,19 +422,21 @@ def compute(found: Places, series: Series, model: Model, plan: Plan, *, discount
     Raises:
         PotentialError: a choice does not fit the file or the model.
     """
-    out = Result(found.places, found.problems, fingerprint(found.places), list(found.notes))
+    out = Result(found.places, found.problems, found.fingerprint(), list(found.notes), cells=found.cells, outlines=found.outlines)
     if any(x <= 0 or not math.isfinite(x) for x in plan.cut.sizeMw.values()):
         raise PotentialError("The size of a plant must be above 0 MW. Leave it blank for one plant per bus.")
-    has_load = plan.sharing.method == "region" and plan.sharing.within == "load"
-    buses, said = choose_buses(model.get("buses") or [], plan.buses, plan.sharing.regionColumn if plan.sharing.method == "region" else "", mean_load(model) if has_load else {})
+    buses, said = _buses(model, plan)
     out.notes += said
     out.buses = len(buses)
     without = _availability(out, series, plan, model)
+    if found.shared:
+        without -= {x.place for x in found.shared[1]}
     if without and plan.availability.missing == "":
         kinds = sorted({out.places[i].carrier for i in without})
         out.missing.append(f"The availability of {len(without)} place(s) ({', '.join(kinds)}): upload hourly series, fill them from the weather, leave these places out, or state a flat value.")
     try:
-        parts, left = share(out.places, buses, plan.sharing)
+        parts, left = found.shared or share(out.places, buses, plan.sharing)
+        out.missing += found.missing
     except PotentialError as exc:
         out.missing.append(str(exc))
         parts, left = [], [Left(i, 1.0, "not shared yet") for i in range(len(out.places))]
@@ -434,7 +462,7 @@ def compute(found: Places, series: Series, model: Model, plan: Plan, *, discount
         out.parts.append((part, bus))
         if part.place not in without and net[part.place] > 0:
             cost = p.cost if p.cost is not None else terms[p.carrier].overnightCost if p.carrier in terms else None
-            slices.append(Slice(part.place, bus, p.carrier, p.klass, net[part.place] * part.share, out.mean[part.place], part.km, cost, p.row))
+            slices.append(Slice(part.place, bus, p.carrier, p.klass, net[part.place] * part.share, out.mean[part.place], part.km, cost, p.row, p.availability or 0.0))
     out.standing, grow = standing_in(model)
     at = {(s.bus, s.carrier) for s in slices}
     if plan.standing.mode == "" and (built or any(k in at for k in out.standing)):
@@ -445,9 +473,9 @@ def compute(found: Places, series: Series, model: Model, plan: Plan, *, discount
         if not plan.standing.take:
             out.missing.append("Where the standing capacity is taken off: the best places first, or all in proportion.")
         slices = _take_off(slices, out, plan)
-    if plan.cut.byClass and not plan.mapping.klass:
+    if plan.cut.byClass and not plan.mapping.klass and plan.raster.second != "class":
         out.missing.append("The column with the class, for plants by class.")
-    out.pieces = cut(slices, plan.cut.sizeMw, plan.cut.byClass)
+    out.pieces = cut(slices, plan.cut.sizeMw, plan.cut.byClass, plan.cut.bestClass)
     _asked(out, plan, discount_rate)
     _say(out, plan, grow, periods or [])
     return out

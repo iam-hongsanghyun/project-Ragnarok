@@ -57,7 +57,7 @@ def test_from_a_file_to_plants_and_back(client: TestClient) -> None:
     assert p["proposal"] == {"name": "site", "lat": "lat", "lon": "lon", "carrier": "carrier", "mw": "mw"} == {k: v for k, v in p["plan"]["mapping"].items() if v}
     before = model_store.load_full_model("default")
     seen = post(client, "preview", p, stated(p)).json()
-    assert seen["canApply"] and seen["totals"] | {"rows": 0} == {"places": 2, "givenMw": 990, "attachedMw": 990, "leftOutMw": 0, "plants": 11, "buses": 2, "busesTakingPart": 2, "rows": 0, "hourlyColumns": 0}
+    assert seen["canApply"] and seen["totals"] | {"rows": 0} == {"places": 2, "cells": 0, "givenMw": 990, "attachedMw": 990, "leftOutMw": 0, "plants": 11, "buses": 2, "busesTakingPart": 2, "rows": 0, "hourlyColumns": 0}
     assert [(g["bus"], g["mw"], g["plants"]) for g in seen["groups"]] == [("north", 950, 10), ("south", 40, 1)]
     assert seen["problems"] == [{"row": 4, "name": "bad", "reason": "the latitude is blank"}]
     assert [x["buses"] for x in seen["map"]["points"]] == [["north"], ["south"]]
@@ -273,3 +273,66 @@ def test_an_agent_goes_from_a_file_to_plants(mcp_on: TestClient, tmp_path: Path,
     assert asyncio.run(tools.list_siting_potentials()) == {"potentials": [], "applied": []}
     made = call(screening_tools.promote_siting_sites, dataset(mcp_on), ["S1"], mw={"S1": 12})
     assert asyncio.run(tools.preview_siting_potential(made["id"]))["totals"]["givenMw"] == 12
+
+
+# ── maps in several files, and rasters ─────────────────────────────────────────
+SQUARES = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"carrier": "solar", "mw": 60}, "geometry": {
+    "type": "Polygon", "coordinates": [[[127, 37.4], [127.1, 37.4], [127.1, 37.5], [127, 37.5], [127, 37.4]]]}}]}
+
+
+def test_the_parts_of_a_shapefile_in_one_upload(client: TestClient, tmp_path: Path) -> None:
+    import geopandas
+
+    geopandas.GeoDataFrame.from_features(SQUARES, crs=4326).to_file(tmp_path / "land.shp")
+    parts = sorted(tmp_path.glob("land.*"))
+    p = client.post("/api/siting/potentials", files=[("file", (f.name, f.read_bytes())) for f in parts]).json()
+    assert (p["kind"], p["name"], p["crs"], p["plan"]["mapping"]["mw"]) == ("map", "land", "EPSG:4326", "mw")
+    assert [(g["bus"], g["mw"]) for g in post(client, "preview", p, stated(p)).json()["groups"]] == [("north", 60)]
+    lone = client.post("/api/siting/potentials", files=[("file", (f.name, f.read_bytes())) for f in parts if f.suffix == ".shp"])
+    assert lone.status_code == 422 and "Choose the .shp, .shx, .dbf and .prj together" in lone.json()["detail"]
+    assert len(client.get("/api/siting/potentials").json()["potentials"]) == 1  # what cannot be read is not kept
+
+
+def tif(path: Path, value: Any) -> Path:
+    import rasterio
+    from rasterio.transform import from_origin
+
+    a = np.broadcast_to(np.asarray(value, "f8"), (4, 10)).copy()
+    with rasterio.open(path, "w", driver="GTiff", width=10, height=4, count=1, dtype="float64", crs=4326, transform=from_origin(127, 37.5, 0.01, 0.01)) as out:
+        out.write(a, 1)
+    return path
+
+
+@pytest.mark.parametrize("way", ["expansion", "existing", "market"])
+def test_a_raster_with_a_second_one_to_plants_and_back(client: TestClient, tmp_path: Path, way: str) -> None:
+    pytest.importorskip("rasterio")
+    p = client.post("/api/siting/potentials", files={"file": ("mw.tif", tif(tmp_path / "mw.tif", 5).read_bytes())}).json()
+    assert (p["kind"], p["raster"]["width"], p["raster"]["height"], p["raster"]["bands"], p["crs"]) == ("raster", 10, 4, ["Band 1"], "EPSG:4326")
+    p = client.post(f"/api/siting/potentials/{p['id']}/files", files={"file": ("cf.tif", tif(tmp_path / "cf.tif", [0.1] * 5 + [0.3] * 5).read_bytes())}).json()
+    assert p["layers"] == ["mw", "cf"] and p["plan"]["mapping"]["layer"] == "mw" and p["kind"] == "raster"
+    plan = stated(p, mapping={"layer": "mw", "carrierValue": "solar"}, raster={"holds": "mw", "second": "availability", "secondLayer": "cf"}, cut={"sizeMw": {"solar": 80}}, availability={},
+                  entry={"way": way, "discountRate": 0.05, "terms": {"solar": {**TERMS["solar"], "fixedCost": 0, "marginalCost": 0, "leadYears": 1, "finance": "f"}}})
+    seen = post(client, "preview", p, plan).json()
+    assert seen["canApply"] and (seen["totals"]["cells"], seen["totals"]["givenMw"]) == (40, pytest.approx(200))
+    assert [(round(x["mw"], 6), round(x["availability"], 6)) for x in seen["plants"]] == [(80, 0.3), (80, 0.15), (40, 0.1)]
+    assert [a["bus"] for a in seen["map"]["areas"]] == ["north"] and seen["map"]["points"] == []
+    before = model_store.load_full_model("default")
+    done = post(client, "apply", p, plan).json()
+    assert done["attachedMw"] == pytest.approx(200) and post(client, "apply", p, plan).status_code == 409
+    q = client.post("/api/siting/potentials", files={"file": ("same.tif", (tmp_path / "mw.tif").read_bytes())}).json()
+    assert post(client, "preview", q, {**plan, "mapping": {"carrierValue": "solar"}, "raster": {"holds": "mw"}}).json()["alreadyApplied"]
+    assert client.post(f"/api/session/journal/{done['journalEntry']}/undo", params={"session_id": "default"}).status_code == 200
+    after = model_store.load_full_model("default")
+    assert after["generators"] == before["generators"] and not after.get(entry.PROJECTS) and not after.get(entry.RECORD)
+
+
+def test_a_raster_by_mcp(tmp_path: Path, mcp_on: TestClient) -> None:
+    pytest.importorskip("rasterio")
+    a, b = tif(tmp_path / "mw.tif", 0.5), tif(tmp_path / "grade.tif", [1] * 5 + [2] * 5)
+    p = asyncio.run(tools.upload_siting_potential(paths=[str(a)], confirm=True))
+    assert "confirm" in json.dumps(asyncio.run(tools.add_siting_files(p["id"], [str(b)])))
+    p = asyncio.run(tools.add_siting_files(p["id"], [str(b)], confirm=True))
+    seen = asyncio.run(tools.set_siting_plan(p["id"], {"mapping": {"carrierValue": "solar"}, "raster": {"holds": "share", "mwPerKm2": 10, "second": "class", "secondLayer": "grade"},
+                                                       "sharing": {"method": "nearest"}, "cut": {"byClass": True}, "availability": {"missing": "flat", "flat": {"solar": 0.2}}, "entry": {"way": "existing"}}, include_plants=True))
+    assert seen["canApply"] and [x["class"] for x in seen["plants"]] == ["1", "2"]
+    assert seen["totals"]["attachedMw"] == pytest.approx(0.5 * 10 * 40 * 0.98163, rel=1e-4)  # 0.01 degrees at 37.48 north are 1.10985 km by 0.88447 km
