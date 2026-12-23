@@ -31,6 +31,7 @@ from fastapi import HTTPException
 from backend.app.core.settings import app_state
 from backend.app.modules import control_panel
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.app.modules.retirement import config as retirement
 from backend.app.modules.constraints import (
     carrier_output_cap,
     investment_periods,
@@ -321,8 +322,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
             model, options = periods.with_period_column(periods.for_lt(model, carry_storage=s.carry_storage == "on"), options)
             model = investment_periods.state_periods(model, [p.period for p in periods.of(options)])
             times = pd.DatetimeIndex(parse_snapshot_labels([str(r.get("snapshot")) for r in model["snapshots"]]))
-        elif not capacities.free(model):
-            raise _bad("no asset is extendable, so LT has nothing to choose.")
+        elif not capacities.free(model) and not retirement.is_on(options):
+            raise _bad("no asset is extendable and no unit may retire, so LT has nothing to choose.")
         model = _without_undated_maintenance(model)
     check(model, options, sizes=lt)
     step_hours, commitment = (s.lt_step_hours, s.lt_commitment) if lt else (s.step_hours, s.commitment)

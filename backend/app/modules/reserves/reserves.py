@@ -95,6 +95,8 @@ Algorithm:
 
     More products (``products``): up and down, with response times, on the same units - see :mod:`.products`.
 
+    Regions (``regionColumn``): one requirement per region instead of one for the system - see :mod:`.regions`.
+
 Eligibility: ``eligible = supply_gens - shed_gens`` (never let the
 load-shedding backstop provide reserve), further restricted to
 non-variable-renewable carriers when ``providers == "thermal"``, and to the
@@ -128,6 +130,7 @@ empty rather than raising.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -138,6 +141,8 @@ import pypsa
 from backend.pypsa.constants import carrier_color
 from backend.pypsa.rolling import META_RESERVE
 from backend.pypsa.utils.shedding import shedding_names
+
+from . import regions
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -226,14 +231,15 @@ def _activity(n: pypsa.Network, component: str, snapshots: Any, names: list[str]
     return n.components[component].get_activity_mask(snapshots, pd.Index(names)).reindex(index=snapshots, columns=names).astype(float)
 
 
-def forecast_error(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any) -> pd.DataFrame | None:
-    """MW of reserve asked for per MW of each wind and solar generator (snapshot x generator); ``None`` without such a term."""
+def forecast_error(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any, area: regions.Area | None = None) -> pd.DataFrame | None:
+    """MW of reserve asked for per MW of each wind and solar generator (snapshot x generator); ``None`` without such a term.
+    ``area``: only what is in a region."""
     shares = {key: _number(reserve_cfg, key, 0.0) for key in ("windError", "solarError")}
     if not any(v > 0 for v in shares.values()):
         return None
     shed, carriers = set(shedding_names(n.generators)), n.generators["carrier"].astype(str)
     share = {g: shares["windError" if "wind" in carriers[g].lower() else "solarError"]
-             for g in n.generators.index if g not in shed and _is_variable_renewable(carriers[g])}
+             for g in n.generators.index if g not in shed and _is_variable_renewable(carriers[g]) and (area is None or area.has("generators", g))}
     names = [g for g, v in share.items() if v > 0]
     available = n.get_switchable_as_dense("Generator", "p_max_pu").reindex(index=snapshots, columns=names) * _activity(n, "generators", snapshots, names)
     return available * pd.Series(share, dtype=float)[names]
@@ -308,7 +314,7 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
                          "Leave it blank when the reserve must always be held.")
     if not np.isfinite(req_mw) or req_mw < 0:
         raise ValueError(f"reserveConfig.requirementMw must be a finite MW >= 0, got {cfg.get('requirementMw')!r}.")
-    if rtype == "fixed" and req_mw <= 0 and not any(v > 0 for v in errors.values()):
+    if rtype == "fixed" and req_mw <= 0 and not any(v > 0 for v in errors.values()) and not regions.stated(cfg):
         raise ValueError("reserveConfig.requirementType 'fixed' needs requirementMw > 0.")
     if response is not None and not 0.0 < response < np.inf:
         raise ValueError(f"reserveConfig.responseMinutes must be > 0 (minutes), got {cfg.get('responseMinutes')!r}. Leave it blank for no ramp limit.")
@@ -327,6 +333,7 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
             raise ValueError(f"reserveConfig.providerSelector {selector!r}: {getattr(exc, 'detail', exc)}") from None
         if parsed is None:
             raise ValueError(f"reserveConfig.providerSelector {selector!r} must be column=value (e.g. fuel=coal|lng).")
+    regions.validate(cfg)
     if not cfg.get(PRODUCT_MARK):
         from .products import validate_products
 
@@ -339,12 +346,14 @@ def requirement_series(
     snapshots: Any,
     sizes: pd.Series,
     capacity: pd.Series | None = None,
+    area: regions.Area | None = None,
 ) -> tuple[pd.Series, pd.Series, list[str]]:
     """The reserve requirement R_t (MW) on ``snapshots``, the largest unit in it, and the words for the other terms.
 
     R_t = [fraction * load_t] + [largest unit] + [requirementMw] - see the module docstring. ``sizes``: capacity (MW) of
     the generators that may hold reserve; those the solve still has to size are left out. ``capacity``: MW of every
-    generator, for the forecast error of wind and solar; ``None``: ``p_nom``, and nothing for those the solve sizes.
+    generator, for the forecast error of wind and solar; ``None``: ``p_nom``, and nothing for those the solve sizes. ``area``: a region, whose
+    load, wind and solar count.
     """
     cfg = reserve_cfg or {}
     rtype = str(cfg.get("requirementType", "fraction") or "fraction")
@@ -357,14 +366,15 @@ def requirement_series(
     requirement = pd.Series(0.0, index=snapshots)
     parts: list[str] = []
     if use_fraction:
-        load_t = n.get_switchable_as_dense("Load", "p_set").reindex(snapshots).sum(axis=1).fillna(0.0)
+        load = n.get_switchable_as_dense("Load", "p_set").reindex(snapshots)
+        load_t = (load if area is None else load[[x for x in load.columns if area.has("loads", x)]]).sum(axis=1).fillna(0.0)
         requirement = requirement + fraction * load_t
-        parts.append(f"{fraction:.1%} of load")
+        parts.append(f"{fraction:.1%} of {'load' if area is None else 'its load'}")
     largest = _largest_unit(n, snapshots, sizes) if use_largest_unit and len(sizes) else pd.Series(0.0, index=snapshots)
     if req_mw > 0:
         requirement = requirement + req_mw
         parts.append(f"{req_mw:,.6g} MW fixed")
-    if (errors := forecast_error(n, cfg, snapshots)) is not None:
+    if (errors := forecast_error(n, cfg, snapshots, area)) is not None:
         if capacity is None:
             capacity = n.generators["p_nom"].where(~n.generators["p_nom_extendable"].astype(bool), 0.0)
         requirement = requirement + (errors * capacity.reindex(errors.columns).astype(float).fillna(0.0)).sum(axis=1)
@@ -387,6 +397,8 @@ def providers_of_network(n: pypsa.Network, reserve_cfg: dict[str, Any], model: d
     eligible = _eligible_generators(n, list(gens.index), shedding_names(gens), str(reserve_cfg.get("providers") or "all"))
     if selector := str(reserve_cfg.get("providerSelector") or "").strip():
         eligible = _select_providers(n, eligible, selector, model)
+    if (found := regions.plan(n, reserve_cfg, model)) is not None:
+        eligible = [g for g in eligible if found.holds("generators", g)]
     return eligible
 
 
@@ -400,9 +412,20 @@ def requirement_of_network(n: pypsa.Network, reserve_cfg: dict[str, Any], snapsh
         snapshots: the snapshots to state it for.
         model: the workbook rows, for ``providerSelector``.
         sizes: capacity (MW) of every generator; ``None``: ``p_nom``. A unit counts with its rating while it exists, also when it is out.
+
+    With regions it is the sum of theirs: reserve held for another region is held once, so sharing does not change it.
     """
     sizes = n.generators["p_nom"] if sizes is None else sizes
+    if (found := regions.plan(n, reserve_cfg, model)) is not None:
+        return sum((requirement_of_region(n, r, providers_of_network(n, reserve_cfg, model), snapshots, sizes) for r in found.regions if r.asks),
+                   pd.Series(0.0, index=snapshots))
     return requirement_series(n, reserve_cfg, snapshots, sizes[providers_of_network(n, reserve_cfg, model)], sizes)[0]
+
+
+def requirement_of_region(n: pypsa.Network, region: regions.Region, providers: list[str], snapshots: Any, sizes: pd.Series) -> pd.Series:
+    """The requirement (MW) of one region whose capacities are known. ``providers``: the generators that may hold the product."""
+    mine = [g for g in providers if region.area.has("generators", g)]
+    return requirement_series(n, region.cfg, snapshots, sizes[mine], sizes, region.area)[0]
 
 
 def _storage_providers(n: pypsa.Network) -> list[str]:
@@ -452,6 +475,7 @@ class SolvedReserve:
 
     def __init__(self, suffix: str = "") -> None:
         self._suffix = suffix  # of the names of this product's rows in the model
+        self.root: SolvedReserve = self  # the entry of product 1, which has all others
         self._more: dict[str, SolvedReserve] = {}
         self._open: tuple[Any, Any, _SizedUnits | None, pd.DataFrame | None] | None = None  # snapshots and linopy model whose solution is not read yet
         self._values: dict[Any, float] = {}
@@ -459,22 +483,35 @@ class SolvedReserve:
         self._short: dict[Any, float] = {}
         self.providers: list[str] = []  # generators that could hold the reserve
         self.used = False  # the reserve is in at least one solve
+        self.plan: regions.Plan | None = None  # the regions of this product; each then has its own entry in ``_more``
+        self.region: regions.Region | None = None  # the region this entry is for
+        self._traded: regions.Traded | None = None
+        self._pairs: dict[Any, np.ndarray] = {}  # MW of every pair of the product
+        self._received: dict[Any, float] = {}
+        self._lent: dict[Any, float] = {}
+        self._above: dict[Any, float] = {}  # dual of "what it lends is held": what a MW held here is worth above the price
 
     def of(self, suffix: str) -> SolvedReserve:
         """The same for another product (:mod:`.products`); ``""`` is this one."""
-        return self if suffix == self._suffix else self._more.setdefault(suffix, SolvedReserve(suffix))
+        if suffix == self._suffix:
+            return self
+        if suffix not in self._more:
+            self._more[suffix] = SolvedReserve(suffix)
+            self._more[suffix].root = self.root
+        return self._more[suffix]
 
     def products(self) -> list[tuple[str, SolvedReserve]]:
-        """This product and the others that were in a solve: ``(suffix, its reserve)``."""
-        return [(self._suffix, self), *self._more.items()]
+        """This product and the others that were in a solve: ``(suffix, its reserve)``. A product with regions has one entry for each of them."""
+        return [(s, r) for s, r in ((self._suffix, self), *self._more.items()) if r.plan is None]
 
     def watch(self, snapshots: Any, model: Any, requirement: pd.Series, providers: list[str], sized: _SizedUnits | None = None,
-              errors: pd.DataFrame | None = None) -> None:
+              errors: pd.DataFrame | None = None, region: regions.Region | None = None, traded: regions.Traded | None = None) -> None:
         """A model was built for ``snapshots`` with this ``requirement`` (MW); its dual exists after the solve.
 
         With ``sized``, the requirement holds the largest fixed unit, and the solve adds what it builds above that; ``errors``: MW per MW
-        of the wind and solar that it sizes."""
+        of the wind and solar that it sizes. ``traded``: where the model has what the region holds for others and they for it."""
         self.collect()
+        self.region, self._traded = region, traded
         self._need.update(zip(snapshots, requirement.astype(float)))
         self.providers = providers
         self.used = True
@@ -493,8 +530,8 @@ class SolvedReserve:
             return
         (snapshots, model, sized, errors), self._open = self._open, None
         for t in snapshots:
-            self._values.pop(t, None)
-            self._short.pop(t, None)
+            for kept in (self._values, self._short, self._received, self._lent, self._above, self._pairs):
+                kept.pop(t, None)
         if sized is not None or errors is not None:
             try:
                 p_nom = model.variables["Generator-p_nom"].solution
@@ -515,7 +552,25 @@ class SolvedReserve:
             except Exception:  # noqa: BLE001 - a failed window has no solution
                 return
             self._short.update((t, float(v)) for t, v in zip(snapshots, short) if not np.isnan(v))
+        traded = self._traded
+        if traded is not None and (traded.into or traded.out):
+            try:
+                moved = np.nan_to_num(np.asarray(model.variables[traded.variable].solution.values, dtype=float), nan=0.0)
+            except Exception:  # noqa: BLE001 - a failed window has no solution
+                return
+            for kept, at in ((self._received, traded.into), (self._lent, traded.out)):
+                kept.update(zip(snapshots, map(float, moved[:, at].sum(axis=1))))
+            self._pairs.update(zip(snapshots, moved))
         if len(model.binaries) or len(model.integers):  # no dual exists; HiGHS hands back zeros, which are not prices
+            return
+        if traded is not None and traded.row:
+            try:
+                above = np.asarray(model.constraints[traded.row].dual.values, dtype=float)
+            except Exception:  # noqa: BLE001 - as below
+                return
+            self._above.update((t, -float(v)) for t, v in zip(snapshots, above) if not np.isnan(v))
+        if self.region is not None and not self.region.asks:  # it has no requirement, so only what is held there has a price
+            self._values.update((t, 0.0) for t in self._above)
             return
         try:
             dual = np.asarray(model.constraints["reserve_requirement" + self._suffix].dual.values, dtype=float)
@@ -533,11 +588,34 @@ class SolvedReserve:
         self.collect()
         return pd.Series([self._short.get(t, 0.0) for t in snapshots], index=snapshots, dtype=float)
 
+    def moved(self, snapshots: Any) -> tuple[pd.Series, pd.Series]:
+        """``(held elsewhere for this region, held here for others)``, MW."""
+        self.collect()
+        return tuple(pd.Series([kept.get(t, 0.0) for t in snapshots], index=snapshots, dtype=float) for kept in (self._received, self._lent))  # type: ignore[return-value]
+
+    def traded_pairs(self, snapshots: Any, number: int) -> np.ndarray:
+        """``(T, pairs)`` MW held for another region, in the order of the plan of this product."""
+        assert self.plan is not None
+        found: dict[Any, np.ndarray] = {}
+        for r in self.plan.regions:
+            entry = self.root.of(r.suffix)
+            entry.collect()
+            found.update(entry._pairs)
+        return np.array([found.get(t, np.zeros(number)) for t in snapshots]).reshape(len(snapshots), number)
+
     def prices(self, n: pypsa.Network) -> pd.Series:
         """Price per MW and hour on the snapshots that have a dual (the module docstring has the equation)."""
+        return self.held_prices(n) if self.region is not None and not self.region.asks else self._per_hour(n, self._values)
+
+    def held_prices(self, n: pypsa.Network) -> pd.Series:
+        """What a MW held is paid, per hour: the price, or more in a region that holds all it has for others (:mod:`.regions`)."""
+        self.collect()
+        return self._per_hour(n, {t: v + self._above.get(t, 0.0) for t, v in self._values.items()} if self._above else self._values)
+
+    def _per_hour(self, n: pypsa.Network, duals: dict[Any, float]) -> pd.Series:
         self.collect()
         weight = _objective_weights(n, n.snapshots)
-        dual = pd.Series([self._values.get(t, np.nan) for t in n.snapshots], index=n.snapshots, dtype=float)
+        dual = pd.Series([duals.get(t, np.nan) for t in n.snapshots], index=n.snapshots, dtype=float)
         return (dual / weight.where(weight > 0)).dropna()
 
 
@@ -553,11 +631,14 @@ def who_can_hold(n: pypsa.Network, reserve_cfg: dict[str, Any], model: dict[str,
     built = set(gen_p.indexes[next(d for d in gen_p.dims if d != "snapshot")])
     eligible = [g for g in named if g in built]
     storage = _storage_providers(n) if include_storage else []
+    if (found := regions.plan(n, reserve_cfg, model)) is not None:
+        storage = [s for s in storage if found.holds("storage_units", s)]
 
     if not eligible and ((selector and not named) or (not storage and not others and (shortfall_price(reserve_cfg) is None or not named))):
         raise ValueError(
             f"no generator {'or storage unit ' if include_storage else ''}of this run can hold it"
             + (f" (providerSelector {selector!r}, providers {providers!r})" if selector else f" (providers {providers!r})")
+            + (" in a region that asks for reserve or may hold it for one that does" if found is not None else "")
         )
     return eligible, storage
 
@@ -631,11 +712,34 @@ def require(
     solved: SolvedReserve | None,
     notes: list[str],
     suffix: str = "",
+    model: dict[str, Any] | None = None,
 ) -> list[str]:
     """Add the requirement of one product, its shortfall and its costs to ``n.model``. Returns the words for its terms.
 
-    ``held``: the reserve variables. ``eligible``: the generators among those that hold it. ``suffix``: of the names in the model.
+    ``held``: the reserve variables. ``eligible``: the generators among those that hold it. ``suffix``: of the names in the model. ``model``: the
+    workbook rows, for the regions.
     """
+    if (found := regions.plan(n, reserve_cfg, model, suffix)) is not None:
+        return regions.require(n, found, reserve_cfg, snapshots, held, eligible, solved, notes, suffix)
+    return require_one(n, reserve_cfg, snapshots, held, eligible, solved, notes, suffix)
+
+
+def require_one(
+    n: pypsa.Network,
+    reserve_cfg: dict[str, Any],
+    snapshots: Any,
+    held: list[Any],
+    eligible: list[str],
+    solved: SolvedReserve | None,
+    notes: list[str],
+    suffix: str = "",
+    *,
+    region: regions.Region | None = None,
+    extra: list[Any] | None = None,
+    traded: regions.Traded | None = None,
+    can_receive: bool = False,
+) -> list[str]:
+    """:func:`require` for the whole system or for one ``region``. ``extra``: MW by snapshot that count beside what is held there."""
     gens = n.generators
     gen_p = n.model["Generator-p"]
     dim = next(d for d in gen_p.dims if d != "snapshot")
@@ -645,17 +749,25 @@ def require(
     reserve_cost = _number(reserve_cfg, "reserveCost", 0.0)
     penalty = shortfall_price(reserve_cfg)
     known = [g for g in eligible if g not in extendable]
-    requirement, largest, parts = requirement_series(n, reserve_cfg, snapshots, gens.loc[known, "p_nom"])
+    asks, area = region is None or region.asks, None if region is None else region.area
+    if asks:
+        requirement, largest, parts = requirement_series(n, reserve_cfg, snapshots, gens.loc[known, "p_nom"], *(() if area is None else (None, area)))
+    else:  # this region only holds reserve for others
+        requirement, largest, parts = pd.Series(0.0, index=snapshots), pd.Series(0.0, index=snapshots), []
     held_share = _held_share(n, snapshots)
     if held_share is not None:
         requirement, largest = requirement * held_share, largest * held_share
     sized = None
-    if str(reserve_cfg.get("requirementType")) in ("largestUnit", "both"):
+    if asks and str(reserve_cfg.get("requirementType")) in ("largestUnit", "both"):
         sized = _SizedUnits.of(n, snapshots, extendable, largest)
         parts.append("largest unit (the capacity this run chooses"
                      + (f", at least {largest.max():.4g} MW)" if largest.max() > 0 else ")") if sized else f"largest unit ({largest.max():.4g} MW)")
 
-    if sized is None and float(requirement.abs().sum()) <= _EPS:
+    if region is not None:
+        if asks and not held and not can_receive and penalty is None and float(requirement.max()) > _EPS:
+            raise ValueError(f"{requirement.max():,.6g} MW are asked for, but nothing there can hold it and no other region may hold it for this one. "
+                             "Let others share, name other providers, or set a shortfall price.")
+    elif sized is None and float(requirement.abs().sum()) <= _EPS:
         notes.append(
             "Operating reserve: requirement evaluates to zero at every "
             "snapshot (no load and no eligible capacity) — reserve "
@@ -668,6 +780,12 @@ def require(
     total_r = sum(held[1:], held[0]) if held else None
     if reserve_cost > 0 and total_r is not None:
         n.model.objective.expression = n.model.objective.expression + reserve_cost * (total_r * weights).sum()
+    if not asks:
+        if solved is not None:
+            solved.of(suffix).watch(snapshots, n.model, requirement, eligible, region=region, traded=traded)
+        return parts
+    for more in extra or []:
+        total_r = more if total_r is None else total_r + more
     if penalty is not None:
         short = n.model.add_variables(lower=0, coords=per_snapshot.coords, name=SHORTFALL + suffix)
         total_r = 1.0 * short if total_r is None else total_r + short
@@ -686,7 +804,7 @@ def require(
                               coords={**per_snapshot.coords, "reserve_group": groups}, dims=["snapshot", "reserve_group"])
         total_r = total_r - (unit * member).sum("reserve_group")
         rhs = requirement - largest
-    errors = forecast_error(n, reserve_cfg, snapshots)
+    errors = forecast_error(n, reserve_cfg, snapshots, area)
     if errors is not None:  # the size is a variable: its share of the forecast error moves to the left
         built = set(gen_p.indexes[dim])
         errors = errors[[g for g in errors.columns if g in built and bool(gens["p_nom_extendable"].get(g, False))]]
@@ -694,11 +812,13 @@ def require(
     if errors is not None:
         names = list(errors.columns)
         total_r = total_r - (cap_var.sel({cap_dim: names}) * _dense(errors, names, gen_p)).sum(dim)
+    if total_r is None:  # a region without load and without anything that holds reserve
+        return parts
     n.model.add_constraints(
         total_r >= per_snapshot.copy(data=rhs.to_numpy(dtype=float)), name="reserve_requirement" + suffix
     )
     if solved is not None:
-        solved.of(suffix).watch(snapshots, n.model, requirement, eligible, sized, errors)
+        solved.of(suffix).watch(snapshots, n.model, requirement, eligible, sized, errors, region, traded)
     return parts
 
 
@@ -869,7 +989,7 @@ def apply_reserve_constraints(
     if r_storage is not None:
         held.append(r_storage)
     held += others.get(1, [])
-    parts = require(n, reserve_cfg, snapshots, held, eligible, solved, notes)
+    parts = require(n, reserve_cfg, snapshots, held, eligible, solved, notes, model=model)
 
     providers_note = "all supply generators" if providers != "thermal" else "thermal generators only"
     if selector:
@@ -887,6 +1007,28 @@ def apply_reserve_constraints(
     products.add(n, reserve_cfg, snapshots, notes, model, solved, others)
 
 
+@dataclass(frozen=True)
+class Part:
+    """A product, or one region of it: what has a requirement, a price and a shortfall of its own."""
+
+    suffix: str
+    name: str
+    cfg: dict[str, Any]
+    region: regions.Region | None = None
+
+    def has(self, sheet: str, name: Any) -> bool:
+        """Whether a unit is in this part."""
+        return self.region is None or self.region.area.has(sheet, name)
+
+
+def parts_of(product: Any, solved: SolvedReserve | None) -> list[Part]:
+    """The parts of a product (:class:`.products.Product`) in the solve that ``solved`` kept: its regions, or the product itself."""
+    found = None if solved is None else solved.of(product.suffix).plan
+    if found is None:
+        return [Part(product.suffix, product.name, product.cfg)]
+    return [Part(r.suffix, f"{product.name}, {r.name}", r.cfg, r) for r in found.regions]
+
+
 def objective_terms(n: pypsa.Network, reserve_cfg: dict[str, Any], solved: SolvedReserve) -> list[dict[str, Any]]:
     """What the reserve added to the objective, at the solution (currency): per product the shortfall penalty and the holding cost."""
     from . import products
@@ -895,8 +1037,9 @@ def objective_terms(n: pypsa.Network, reserve_cfg: dict[str, Any], solved: Solve
     terms = []
     for product in products.of(reserve_cfg):
         of = "" if product.index == 1 else f", {product.name}"
-        if (penalty := shortfall_price(product.cfg)) is not None:
-            terms.append({"label": f"Reserve shortfall{of}", "value": penalty * float((solved.of(product.suffix).shortfall(n.snapshots) * weights).sum())})
+        penalties = [(price, part.suffix) for part in parts_of(product, solved) if (price := shortfall_price(part.cfg)) is not None]
+        if penalties:
+            terms.append({"label": f"Reserve shortfall{of}", "value": sum(price * float((solved.of(suffix).shortfall(n.snapshots) * weights).sum()) for price, suffix in penalties)})
         if (cost := _number(product.cfg, "reserveCost", 0.0)) > 0:
             flex = product.attr + products.OTHERS
             held = sum(float(t[a].sum(axis=1).mul(weights).sum()) for t, a in (
@@ -922,31 +1065,111 @@ def extract_reserve_results(
     were built).
 
     With more products, ``name`` and ``direction`` say what this one is, and ``products`` holds the same block for each of the others.
+    With regions, a block states the sums, and ``regions`` holds the same block for each region (:func:`_by_region`).
     """
     from . import products
 
     every = products.of(reserve_cfg)
     if len(every) <= 1:
-        return _extract(n, reserve_cfg, solved, model)
+        return _result(n, reserve_cfg, solved, model)
     blocks = [
         {"name": p.name, "direction": "up" if p.up else "down", "responseMinutes": p.minutes,
-         "series": p.attr, **_extract(n, p.cfg, solved.of(p.suffix) if solved is not None else None, model, p.attr)}
+         "series": p.attr, **_result(n, p.cfg, solved.of(p.suffix) if solved is not None else None, model, p.attr)}
         for p in every
     ]
     return {**blocks[0], "products": blocks[1:]}
 
 
-def _held_by_plants(n: pypsa.Network, attr: str) -> pd.DataFrame:
+def _result(n: pypsa.Network, cfg: dict[str, Any], solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str = "r") -> dict[str, Any]:
+    """The block of one product, with its regions when it has some."""
+    if not regions.stated(cfg):
+        return _extract(n, cfg, solved, model, attr)
+    try:
+        found = solved.plan if solved is not None else regions.plan(n, cfg, model)
+    except ValueError as exc:
+        found, why = None, str(exc)
+    else:
+        why = "it was not added to the solve (see run notes)."
+    if found is None:
+        return {**_extract(n, {"enabled": False}, None, None), "requirementType": cfg.get("requirementType") or "fraction",
+                "note": f"The reserve by region cannot be shown: {why}"}
+    return _by_region(n, cfg, found, solved, model, attr)
+
+
+def _by_region(n: pypsa.Network, cfg: dict[str, Any], found: regions.Plan, solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str) -> dict[str, Any]:
+    """A product with regions: ``regions`` has a block for each, ``sharing`` who may hold for whom, and the block itself the sums over them.
+
+    A block of a region also states ``name``, ``receivedMwSeries`` (held elsewhere for it), ``lentMwSeries`` (held there for others) and
+    ``heldPriceSeries`` (what a MW held there is paid). There is no price of the sum."""
+    blocks = [{"name": r.name, "asks": r.asks, **_extract(n, r.cfg, None if solved is None else _solved_of(solved, r.suffix), model, attr, r, cfg)} for r in found.regions]
+    failed = next((b for b in blocks if not b["enabled"]), None)
+    if failed is not None:
+        return failed
+
+    def total(key: str) -> list[dict[str, Any]]:
+        each = [b[key] for b in blocks if b[key]]
+        return [{"label": row[0]["label"], "value": float(sum(x["value"] for x in row))} for row in zip(*each)]
+
+    def merged(key: str, name: str, *amounts: str) -> list[dict[str, Any]]:
+        out: dict[tuple[str, ...], dict[str, Any]] = {}
+        for row in (row for b in blocks for row in b[key]):
+            have = out.setdefault((row[name], str(row.get("carrier", ""))), {**row, **dict.fromkeys(amounts, 0.0)})
+            for a in amounts:
+                have[a] += row[a]
+        return sorted(out.values(), key=lambda row: row[amounts[0]], reverse=True)
+
+    missing = [b for b in blocks if b["shortfallMwh"] is not None]
+    scarce = {row["label"] for b in blocks for row in b["priceSeries"] if row["value"] > 1e-6}
+    priced = any(b["priceSeries"] for b in blocks)
+    short = {k: total(k) if k.endswith("Series") else sum(b[k] for b in missing) if missing else None for k in ("shortfallMwSeries", "shortfallMwh", "shortfallCost")}
+    hours = n.snapshot_weightings["generators"].to_numpy(dtype=float)
+    gone = np.array([row["value"] for row in short["shortfallMwSeries"]] or [0.0] * len(hours))
+    prices = {b["shortfallPrice"] for b in missing}
+    need, held = total("requirementMwSeries"), total("providedMwSeries")
+
+    def mean(rows: list[dict[str, Any]]) -> float:
+        return float(np.mean([r["value"] for r in rows])) if rows else 0.0
+
+    summary = [
+        {"label": "Mean reserve requirement", "value": f"{mean(need):,.1f} MW", "detail": f"{sum(b['asks'] for b in blocks)} of {len(blocks)} region(s) ask for reserve"},
+        {"label": "Mean reserve provided", "value": f"{mean(held):,.1f} MW", "detail": "a MW held for another region counts once"},
+        {"label": "Mean reserve price", "value": "by region" if priced else "not reported", "detail": "each region has its own" if priced else "this run has no shadow prices"},
+        {"label": "Scarcity hours", "value": f"{len(scarce)} of {len(hours)}" if priced else "not reported", "detail": "snapshots in which holding the reserve costs something in a region"},
+    ]
+    if missing:
+        summary.append({"label": "Reserve shortfall", "value": f"{short['shortfallMwh']:,.1f} MWh", "detail": f"{float(hours[gone > 0].sum()):,.6g} h, up to {gone.max():,.1f} MW"})
+    names = [r.name for r in found.regions]
+    sharing = []
+    if solved is not None:
+        moved = solved.traded_pairs(n.snapshots, len(found.pairs))
+        sharing = [{"from": names[a], "to": names[b], "mostMw": mw, "meanMw": float(moved[:, k].mean()), "maxMw": float(moved[:, k].max(initial=0.0))}
+                   for k, (a, b, mw) in enumerate(found.pairs)]
+    return {
+        "enabled": True, "requirementType": blocks[0]["requirementType"] if len({b["requirementType"] for b in blocks}) == 1 else "by region",
+        "requirementMwSeries": need, "providedMwSeries": held, "priceSeries": [],
+        "byCarrier": merged("byCarrier", "label", "value"), "byGenerator": merged("byGenerator", "name", "meanReserveMw", "meanReservePriceRevenue"),
+        "summary": summary, "scarcityHours": len(scarce), "shortfallPrice": prices.pop() if len(prices) == 1 else None, **short,
+        "shortfallHours": float(hours[gone > 0].sum()) if missing else None,
+        "note": "; ".join(dict.fromkeys(b["note"] for b in blocks if b["note"] and b["asks"])) or None,
+        "regionColumn": found.column, "regions": blocks, "sharing": sharing,
+    }
+
+
+def _solved_of(solved: SolvedReserve, suffix: str) -> SolvedReserve:
+    return solved.root.of(suffix)
+
+
+def _held_by_plants(n: pypsa.Network, attr: str, here: Callable[[str, Any], bool]) -> pd.DataFrame:
     """Reserve of plants with operating configurations (MW, by Link) for the series ``attr``: a column for each that held some."""
     from .products import PLANTS
 
     held = getattr(n.links_t, attr + PLANTS, None)
     if held is None or held.empty:
         return pd.DataFrame(index=n.snapshots, dtype=float)
-    return held.loc[:, (held.abs() > _EPS).any()].reindex(n.snapshots).fillna(0.0).astype(float)
+    return held.loc[:, (held.abs() > _EPS).any() & np.array([here("links", x) for x in held.columns], dtype=bool)].reindex(n.snapshots).fillna(0.0).astype(float)
 
 
-def _held_by_demand(n: pypsa.Network, attr: str) -> pd.DataFrame:
+def _held_by_demand(n: pypsa.Network, attr: str, here: Callable[[str, Any], bool]) -> pd.DataFrame:
     """Reserve of flexible demand (MW at the grid, by resource or site) for the series ``attr``: a column for each that held some."""
     from backend.pypsa.utils.shedding import LEGACY_PREFIX
 
@@ -954,13 +1177,13 @@ def _held_by_demand(n: pypsa.Network, attr: str) -> pd.DataFrame:
 
     built = {str(b["place"]): str(b["name"]) for b in (n.meta.get("ragnarok_flex_demand") or [] if isinstance(n.meta, dict) else []) if b.get("kind") == "shift"}
     out: dict[str, pd.Series] = {}
-    for frame in (n.links_t, n.generators_t):
+    for sheet, frame in (("links", n.links_t), ("generators", n.generators_t)):
         held = getattr(frame, attr + OTHERS, None)
         if held is None or held.empty:
             continue
         for column in held.columns:
             prefix = next((p for p in ("drlink_", "flexlink_", "flexsite_", f"{LEGACY_PREFIX}elastic_") if str(column).startswith(p)), None)
-            if prefix is None or not (held[column].abs() > _EPS).any():  # PyPSA gives every link and generator a column
+            if prefix is None or not here(sheet, column) or not (held[column].abs() > _EPS).any():  # PyPSA gives every link and generator a column
                 continue
             name = str(column)[len(prefix):]
             out[built.get(name, name) if prefix == "drlink_" else name] = held[column].reindex(n.snapshots).fillna(0.0).astype(float)
@@ -969,10 +1192,15 @@ def _held_by_demand(n: pypsa.Network, attr: str) -> pd.DataFrame:
 
 def _extract(
     n: pypsa.Network, reserve_cfg: dict[str, Any], solved: SolvedReserve | None, model: dict[str, Any] | None, attr: str = "r",
+    region: regions.Region | None = None, product_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The result block of one product, whose hourly reserve is the series ``attr``."""
+    """The result block of one product, whose hourly reserve is the series ``attr``; with ``region`` that of one of its regions, and
+    ``product_cfg`` is then the product."""
     enabled = bool((reserve_cfg or {}).get("enabled"))
-    requirement_type = str((reserve_cfg or {}).get("requirementType", "fraction") or "fraction")
+    requirement_type = str((reserve_cfg or {}).get("requirementType", "fraction") or "fraction") if region is None or region.asks else regions.NONE
+
+    def here(sheet: str, name: Any) -> bool:
+        return region is None or region.area.has(sheet, name)
 
     base: dict[str, Any] = {
         "enabled": False,
@@ -1002,11 +1230,11 @@ def _extract(
         # across rolling-horizon windows (each window rebuilds n.model from
         # scratch, so a later window's extra_functionality call never sees an
         # earlier window's solved Generator-r).
-        plants = _held_by_plants(n, attr)
-        flex = pd.concat([_held_by_demand(n, attr), plants], axis=1)  # everything that is no generator or storage unit
+        plants = _held_by_plants(n, attr, here)
+        flex = pd.concat([_held_by_demand(n, attr, here), plants], axis=1)  # everything that is no generator or storage unit
         label_of = {name: str(n.links.at[name, "carrier"]) if name in plants else FLEX_LABEL for name in flex.columns}
         r_t = getattr(n.generators_t, attr, None)
-        if (solved is not None and solved.used) or flex.shape[1]:  # every reserve may be missing, or held by storage alone
+        if region is not None or (solved is not None and solved.used) or flex.shape[1]:  # every reserve may be missing, or held by storage alone
             r_t = pd.DataFrame(index=n.snapshots) if r_t is None else r_t
         elif r_t is None or r_t.empty:
             base["note"] = "Operating reserve was enabled but not added to the solve (see run notes)."
@@ -1014,11 +1242,11 @@ def _extract(
 
         snapshots = n.snapshots
         labels = [_snapshot_label(s) for s in snapshots]
-        gen_names = [str(g) for g in r_t.columns if g in n.generators.index]
+        gen_names = [str(g) for g in r_t.columns if g in n.generators.index and here("generators", g)]
         provided = r_t.reindex(index=snapshots, columns=gen_names).fillna(0.0)
         # Storage units that held reserve (includeStorageUnits): StorageUnit-r, persisted the same way.
         rs_t = getattr(n.storage_units_t, attr, None)
-        storage_names = [str(s) for s in rs_t.columns if s in n.storage_units.index] if rs_t is not None and not rs_t.empty else []
+        storage_names = [str(s) for s in rs_t.columns if s in n.storage_units.index and here("storage_units", s)] if rs_t is not None and not rs_t.empty else []
         provided_storage = (rs_t.reindex(index=snapshots, columns=storage_names).fillna(0.0)
                             if storage_names else pd.DataFrame(index=snapshots))
         provided_total = provided.sum(axis=1) + (provided_storage.sum(axis=1) if storage_names else 0.0) + flex.sum(axis=1)
@@ -1029,12 +1257,19 @@ def _extract(
             eligible, requirement = solved.providers, solved.requirement(snapshots)
         else:  # a stored result: the capacities are the chosen ones
             sizes = gens["p_nom_opt"].where(gens["p_nom_extendable"].astype(bool), gens["p_nom"])
-            eligible = providers_of_network(n, reserve_cfg, model)
-            requirement = requirement_of_network(n, reserve_cfg, snapshots, model, sizes)
+            eligible = providers_of_network(n, product_cfg or reserve_cfg, model)
+            if region is None:
+                requirement = requirement_of_network(n, reserve_cfg, snapshots, model, sizes)
+            else:
+                requirement = requirement_of_region(n, region, eligible, snapshots, sizes) if region.asks else pd.Series(0.0, index=snapshots)
+                eligible = [g for g in eligible if here("generators", g)]
 
         price_of_missing = shortfall_price(reserve_cfg)
         short = None
-        if price_of_missing is not None:
+        moved = solved.moved(snapshots) if solved is not None and region is not None else None
+        # A stored run does not keep what regions hold for each other, so what was missing is not known where they may.
+        unknown = region is not None and solved is None and bool((product_cfg or {}).get(regions.SHARING))
+        if price_of_missing is not None and (region is None or region.asks) and not unknown:
             short = solved.shortfall(snapshots) if solved is not None else (requirement - provided_total).clip(lower=0.0)
             short = short.where(short > _EPS * requirement.clip(lower=1.0), 0.0)  # below that: solver noise
 
@@ -1047,6 +1282,7 @@ def _extract(
 
         # ── Price: dual of the requirement constraint ───────────────────────
         prices = solved.prices(n) if solved is not None else pd.Series(dtype=float)
+        paid = solved.held_prices(n).reindex(snapshots).to_numpy(dtype=float) if solved is not None and region is not None else None
         price_by_position = {i: float(prices[t]) for i, t in enumerate(snapshots) if t in prices.index}
 
         dual_partial = 0 < len(price_by_position) < len(snapshots)
@@ -1059,6 +1295,7 @@ def _extract(
             if price_by_position
             else None
         )
+        paid_values = price_values if paid is None or price_values is None else paid
 
         # ── Per-carrier / per-generator aggregates ──────────────────────────
         carriers = gens["carrier"].reindex(gen_names).fillna("")
@@ -1087,8 +1324,8 @@ def _extract(
                 continue
             weights = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0)
             revenue = 0.0
-            if price_values is not None:
-                revenue = float((provided[g].to_numpy() * np.nan_to_num(price_values) * weights.to_numpy()).sum())
+            if paid_values is not None:
+                revenue = float((provided[g].to_numpy() * np.nan_to_num(paid_values) * weights.to_numpy()).sum())
             by_generator.append(
                 {
                     "name": g,
@@ -1103,8 +1340,8 @@ def _extract(
                 continue
             weights = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0)
             revenue = 0.0
-            if price_values is not None:
-                revenue = float((provided_storage[s_name].to_numpy() * np.nan_to_num(price_values) * weights.to_numpy()).sum())
+            if paid_values is not None:
+                revenue = float((provided_storage[s_name].to_numpy() * np.nan_to_num(paid_values) * weights.to_numpy()).sum())
             by_generator.append(
                 {
                     "name": s_name,
@@ -1116,7 +1353,7 @@ def _extract(
         weights = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
         by_generator += [
             {"name": str(name), "carrier": label_of[name], "meanReserveMw": float(flex[name].mean()),
-             "meanReservePriceRevenue": 0.0 if price_values is None else float((flex[name].to_numpy() * np.nan_to_num(price_values) * weights).sum())}
+             "meanReservePriceRevenue": 0.0 if paid_values is None else float((flex[name].to_numpy() * np.nan_to_num(paid_values) * weights).sum())}
             for name in flex.columns if float(flex[name].mean()) > 0.0
         ]
         by_generator.sort(key=lambda row: row["meanReserveMw"], reverse=True)
@@ -1174,7 +1411,16 @@ def _extract(
             )
 
         note = None
-        if price_values is None:
+        between: dict[str, Any] = {}
+        if region is not None:
+            between = {key: [{"label": lbl, "value": float(v)} for lbl, v in zip(labels, values, strict=True)] for key, values in zip(("receivedMwSeries", "lentMwSeries"), moved or ())}
+            between["heldPriceSeries"] = [] if paid_values is None else [{"label": lbl, "value": float(v)} for lbl, v in zip(labels, paid_values, strict=True) if not np.isnan(v)]
+            for key, label in (("receivedMwSeries", "Mean reserve from other regions"), ("lentMwSeries", "Mean reserve held for other regions")):
+                if any(row["value"] > _EPS for row in between.get(key, [])):
+                    summary.append({"label": label, "value": f"{np.mean([row['value'] for row in between[key]]):,.1f} MW", "detail": ""})
+        if unknown:
+            note = "What regions hold for each other is not stored with the run, so the missing reserve is not stated here."
+        elif price_values is None:
             note = (
                 "Reserve price unavailable: this run has no linopy dual for "
                 "reserve_requirement (typical for MILP/committable solves). "
@@ -1198,6 +1444,7 @@ def _extract(
             "scarcityHours": scarcity_hours,
             **{k: base[k] for k in base if k.startswith("shortfall")},
             **shortfall,
+            **between,
             "note": note,
         }
     except Exception as exc:

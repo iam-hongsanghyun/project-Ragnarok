@@ -582,6 +582,13 @@ total windows, horizon length, and step size.
 
 Rolling horizon cannot be combined with stochastic mode or SCLOPF.
 
+#### Operating reserve by region
+
+*Settings → Operating reserve*. *Requirement for* is the whole system, or each region of a column of the buses sheet. By region, a table lists the regions: a blank field has the value of
+the product, and *None* is a region without a requirement. *Add sharing* states how many MW for a region may be held in another one, or in all others together; without a row a region holds
+all of its own. The lines between the regions are not checked, so state what they allow. Further products have the same choice. The result shows for each region the requirement, what is held
+there, what comes from other regions, what is missing, the price and the income of the units.
+
 #### Day-ahead and real time
 
 *Settings → Day-ahead and real time*. Needs rolling horizon: each window (for example 24 hours) is one day-ahead decision.
@@ -693,6 +700,28 @@ joins the list. If the MT run was deleted, only the ST numbers remain and *Run c
 comparison existed have no table of plans.
 
 ### 5.2 Policy group
+
+#### Economic retirement
+
+*Settings → Economic retirement*. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
+
+1. Give each unit its yearly fixed cost of staying open in the column `retirement_fixed_cost` (currency per MW and year). A unit without it cannot retire.
+2. Say which units may retire: all with a stated cost, by rule (sheet, column, values), or one by one with the column `can_retire` (true or false).
+3. Choose any MW or whole units. The size of a unit is `p_nom_mod`, else `outage_unit_mw`.
+
+The investment of the past is not in the cost. The answer is for the modelled period: it is not a year of closure. The card **Economic retirement** shows MW kept and retired and the fixed cost saved.
+
+#### Capacity market
+
+*Settings → Capacity market*. Units also earn money for capacity, which decides with energy which ones stay and which are built.
+
+- **Requirement with a price**: the credited capacity of all units must reach the highest load + a margin, a number of MW, or what the reliability target of the chain asks for. The
+  price is what one more MW would cost. *Price of missing capacity* is the highest price; blank = none may be missing.
+- **Fixed payment**: a stated amount per credited MW and year.
+- **Capacity credit**: the share of a unit's MW that counts, by carrier or in the column `capacity_credit` (0 to 1). With the reliability target PASA gives it.
+
+The payment goes from consumers to units, so it is not in the system cost. The card **Capacity market** shows the price, the credited MW and the income of each unit; the company statement has a
+line for it. The numbers have no starting value: a run asks for them.
 
 #### Carbon price
 

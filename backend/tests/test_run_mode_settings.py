@@ -248,3 +248,17 @@ def test_the_auction_is_saved_field_by_field_and_checked() -> None:
     refused({}, {"marketSimConfig": {"auction": {"network": "planets"}}}, "auction.network", "zones")
     refused({}, {"marketSimConfig": {"auction": {"hour": 24}}}, "auction.hour", "hours")
     assert options(rs.apply(state, {"marketSimConfig": {}}))["marketSimConfig"]["enabled"] is False
+
+
+def test_retirement_and_the_capacity_market_are_saved_reach_a_run_and_are_checked() -> None:
+    assert set(rs.run_modes.MODE_KEYS) <= set(rs._SCENARIO_OPTION_KEYS)  # a saved block that is not in this list never reaches a run
+    refused({}, {"capacityMarketConfig": {"enabled": True}}, "marginPct is not stated")
+    refused({}, {"capacityMarketConfig": {"enabled": True, "mode": "fixed"}}, "payment is not stated")
+    refused({}, {"retirementConfig": {"enabled": True, "rules": [{"component": "generators", "column": "carrier", "values": []}]}}, "at least one value")
+    rules = [{"component": "generators", "column": "carrier", "values": ["coal"]}]
+    market = {"enabled": True, "marginPct": 10, "credits": [{"carrier": "coal", "credit": 0.9}]}
+    state = rs.apply({}, {"retirementConfig": {"enabled": True, "rules": rules}, "capacityMarketConfig": market}, labels=["a", "b"])
+    assert options(state)["retirementConfig"] == {**presets.default_retirement_config(), "enabled": True, "rules": rules}
+    assert options(state)["capacityMarketConfig"] == {**presets.default_capacity_market_config(), **market}
+    # Rolling is no reason to refuse the setting: a chain needs it for ST.
+    assert options(rs.apply(state, {"rolling": True}))["retirementConfig"]["enabled"]

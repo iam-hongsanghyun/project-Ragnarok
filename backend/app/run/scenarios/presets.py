@@ -27,6 +27,7 @@ Porting notes (JavaScript semantics kept on purpose):
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -183,6 +184,15 @@ def default_day_ahead_config() -> dict[str, Any]:
     from backend.pypsa.day_ahead_config import DEFAULTS
 
     return {k: int(v) if isinstance(v, float) and v == int(v) else v for k, v in DEFAULTS.items()}
+
+
+def default_retirement_config() -> dict[str, Any]:
+    return {"enabled": False, "units": "selected", "rules": [], "wholeUnits": False}
+
+
+def default_capacity_market_config() -> dict[str, Any]:
+    # The numbers are blank: a run asks for them, because none of them has a usual value.
+    return {"enabled": False, "mode": "clearing", "requirement": "peak", "marginPct": None, "requirementMw": None, "shortfallPrice": None, "payment": None, "credits": []}
 
 
 def default_outage_mc_config() -> dict[str, Any]:
@@ -442,8 +452,8 @@ def _clone_list_field(field: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
 
 
 def _clone_reserve(config: dict[str, Any]) -> dict[str, Any]:
-    """The list of products is copied; a block without one stays without."""
-    return {**config, **({"products": [dict(p) for p in config["products"]]} if config.get("products") else {})}
+    """The lists (products, regions, sharing) are copied; a block without one stays without."""
+    return copy.deepcopy(config)
 
 
 def _clone_market_sim(config: dict[str, Any]) -> dict[str, Any]:
@@ -490,6 +500,8 @@ CONFIG_BLOCKS: dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str,
     "securityConstrainedConfig": (default_sclopf_config, _clone_flat),
     "reserveConfig": (default_reserve_config, _clone_reserve),
     "dayAheadConfig": (default_day_ahead_config, lambda c: {**default_day_ahead_config(), **c}),
+    "retirementConfig": (default_retirement_config, lambda c: {**default_retirement_config(), **c, "rules": [{**r, "values": list(r.get("values") or [])} for r in c.get("rules") or []]}),
+    "capacityMarketConfig": (default_capacity_market_config, lambda c: {**default_capacity_market_config(), **c, "credits": [dict(r) for r in c.get("credits") or []]}),
     "outageMcConfig": (default_outage_mc_config, _clone_flat),
     "correlatedSamplingConfig": (default_correlated_sampling_config, _clone_flat),
     "rampConfig": (default_ramp_config, _clone_flat),
@@ -865,7 +877,7 @@ def build_run_payload(
         "samplingConfig": normalize_sampling_config(preset["samplingConfig"]),
     }
     for key in (
-        "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "outageMcConfig",
+        "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
         "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig",
         "lmpDecompositionConfig", "powerFlowConfig", "marketSimConfig", "contingencyConfig",
         "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",

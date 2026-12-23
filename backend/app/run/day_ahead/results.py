@@ -28,7 +28,7 @@ import pandas as pd
 from backend.app.modules import carbon_pricing
 from backend.app.modules.reserves import products
 from backend.app.modules.reserves.products import OTHERS, PLANTS
-from backend.app.modules.reserves.reserves import _number, shortfall_price
+from backend.app.modules.reserves.reserves import _number, parts_of, shortfall_price
 from backend.pypsa.day_ahead import Outcome
 from backend.pypsa.results.cost_breakdown import statistics_opex_by_component
 from backend.pypsa.utils.shedding import backstop_names
@@ -63,10 +63,11 @@ def _cost(n: Any) -> tuple[float, float]:
     return total - lost, lost
 
 
-def _reserve_cost(n: Any, reserve_cfg: dict[str, Any], short: dict[str, pd.Series], held: dict[str, pd.Series]) -> float:
+def _reserve_cost(n: Any, reserve_cfg: dict[str, Any], short: dict[str, pd.Series], held: dict[str, pd.Series], solved: Any) -> float:
     weight, total = n.snapshot_weightings["objective"], 0.0
     for product in products.of(reserve_cfg):
-        total += (shortfall_price(product.cfg) or 0.0) * float((short.get(product.suffix, 0.0) * weight).sum())
+        for part in parts_of(product, solved):
+            total += (shortfall_price(part.cfg) or 0.0) * float((short.get(part.suffix, 0.0) * weight).sum())
         total += _number(product.cfg, "reserveCost", 0.0) * float((held.get(product.attr, 0.0) * weight).sum())
     return total
 
@@ -138,8 +139,8 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any, others
         cost += sum(other(n, True) for other in others)
     cost_actual, lost_actual = _cost(n)
     cost_actual += sum(other(n, False) for other in others)
-    planned_reserve = _reserve_cost(n, reserve_cfg, {s: f["shortfall"].fillna(0.0) for s, f in reserve.items()}, held)
-    actual_reserve = _reserve_cost(n, reserve_cfg, {s: r.shortfall(index) for s, r in solved.products()}, used) if solved is not None else 0.0
+    planned_reserve = _reserve_cost(n, reserve_cfg, {s: f["shortfall"].fillna(0.0) for s, f in reserve.items()}, held, solved)
+    actual_reserve = _reserve_cost(n, reserve_cfg, {s: r.shortfall(index) for s, r in solved.products()}, used, solved) if solved is not None else 0.0
 
     prices = {True: plan.get(("buses", "marginal_price")), False: actual.get(("buses", "marginal_price"))}
     priced = out.priced and all(p is not None and not p.empty for p in prices.values()) and (out.cfg.pricing or not (out.slow or out.fast))
@@ -161,9 +162,10 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any, others
                     first += float((w * _column(prices, True, bus, index)) @ p)
                     second += float((w * _column(prices, False, bus, index)) @ (q - p))
             for product in products.of(reserve_cfg):
-                if product.suffix in reserve:
-                    mw = sum(_column(plan, (component, product.attr + of), name, index) for of in ("", OTHERS, PLANTS))
-                    paid += float((w * reserve[product.suffix]["price"].fillna(0.0).to_numpy()) @ mw)
+                for part in parts_of(product, solved):
+                    if part.suffix in reserve and part.has(component, name):
+                        mw = sum(_column(plan, (component, product.attr + of), name, index) for of in ("", OTHERS, PLANTS))
+                        paid += float((w * reserve[part.suffix]["paid"].fillna(0.0).to_numpy()) @ mw)
             static = n.components[component].static
             assets.append({
                 "component": label, "name": str(name), "carrier": str(static.at[name, "carrier"]) if "carrier" in static else "",
@@ -199,7 +201,7 @@ def build(n: Any, out: Outcome, reserve_cfg: dict[str, Any], solved: Any, others
         for i, t in enumerate(index)
     ]
     slow, fast = ([{"component": c, "name": g} for c, names in units.items() for g in names] for units in (out.slow, out.fast))
-    names = {p.suffix: p.name for p in products.of(reserve_cfg)}
+    names = {part.suffix: part.name for p in products.of(reserve_cfg) for part in parts_of(p, solved)}
     totals = {"dayAhead": cost + lost + planned_reserve, "realTime": cost_actual + lost_actual + actual_reserve}
     return {
         "rows": rows, "realTimeSolves": out.solves, "priced": priced, "stopped": out.failed,

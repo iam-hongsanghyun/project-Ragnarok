@@ -8,6 +8,8 @@ from fastapi import HTTPException
 from backend.app.core.settings import limits
 from backend.app.core.hook_registry import module_hooks as mh
 
+from .company import _owner_map
+
 MODULE = "company"
 _MODES = "rolling horizon, stochastic, security-constrained, sampled-block, power-flow, or contingency modes."
 
@@ -81,13 +83,26 @@ def _ess(ctx: mh.RunContext) -> dict[str, Any]:
     )}
 
 
+def _capacity(ctx: mh.RunContext, key: str) -> dict[str, float] | None:
+    """Income in the capacity market by company, from ``incomePerYear`` or ``incomeRun`` of its units; ``None`` without a market or a price."""
+    market = ctx.state.get("capacityMarket")
+    if not market or market["price"] is None:
+        return None
+    column, out = (ctx.owner_column or "owner").strip() or "owner", {}
+    owners = {s: _owner_map(ctx.model or {}, s, column) for s in {r["component"] for r in market["rows"]}}
+    for r in market["rows"]:
+        if company := owners[r["component"]].get(r["name"]):
+            out[company] = out.get(company, 0.0) + r[key]
+    return out
+
+
 def _company_breakdown(ctx: mh.RunContext) -> dict[str, Any]:
     """Per-company KPIs whenever assets carry an owner tag (F1); reads only solved dataframes."""
     from .company import build_company_breakdown
 
     return {"companies": build_company_breakdown(
         ctx.network, ctx.model,
-        owner_column=ctx.owner_column, currency=ctx.currency, emissions_factors=ctx.emissions_factors,
+        owner_column=ctx.owner_column, currency=ctx.currency, emissions_factors=ctx.emissions_factors, capacity=_capacity(ctx, "incomeRun"),
     )}
 
 
@@ -95,6 +110,7 @@ def _company_finance(ctx: mh.RunContext) -> dict[str, Any]:
     """Company-level financial model (F2): NPV / IRR / payback / DSCR per owner."""
     from .finance import build_company_finance
 
+    market, retired = ctx.state.get("capacityMarket"), ctx.state.get("retirement")
     return {"companyFinance": build_company_finance(
         ctx.network, ctx.model,
         owner_column=ctx.owner_column,
@@ -102,6 +118,8 @@ def _company_finance(ctx: mh.RunContext) -> dict[str, Any]:
         currency=ctx.currency,
         debt=ctx.options.get("financeConfig") or None,
         max_years=limits.of_run(ctx.options, "limitFinanceYears"),
+        capacity={(r["component"], r["name"]): r["incomePerYear"] for r in market["rows"]} if market and market["price"] is not None else None,
+        avoidable={(r["component"], r["name"]) for r in retired["rows"]} if retired else None,
     )}
 
 
@@ -115,6 +133,7 @@ def _company_statement(ctx: mh.RunContext) -> dict[str, Any]:
         currency=ctx.currency,
         emissions_factors=ctx.emissions_factors,
         debt=ctx.options.get("financeConfig") or None,
+        capacity=_capacity(ctx, "incomePerYear"),
     )}
 
 

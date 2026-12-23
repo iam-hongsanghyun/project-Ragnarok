@@ -59,6 +59,8 @@ export type CardKind =
   | 'contingency'
   | 'reserve'
   | 'day-ahead'
+  | 'retirement'
+  | 'capacity-market'
   | 'outage-mc'
   | 'correlated-sampling'
   | 'ramp'
@@ -325,6 +327,14 @@ export interface DayAheadCardData extends CardBase {
   kind: 'day-ahead';
 }
 
+export interface RetirementCardData extends CardBase {
+  kind: 'retirement';
+}
+
+export interface CapacityMarketCardData extends CardBase {
+  kind: 'capacity-market';
+}
+
 export interface OutageMcCardData extends CardBase {
   kind: 'outage-mc';
 }
@@ -446,6 +456,8 @@ export type Card =
   | ContingencyCardData
   | ReserveCardData
   | DayAheadCardData
+  | RetirementCardData
+  | CapacityMarketCardData
   | OutageMcCardData
   | CorrelatedSamplingCardData
   | RampCardData

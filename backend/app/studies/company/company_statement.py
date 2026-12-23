@@ -77,6 +77,7 @@ def build_company_statement(
     currency: str,
     emissions_factors: dict[str, float],
     debt: dict[str, Any] | None = None,
+    capacity: dict[str, float] | None = None,
 ) -> dict[str, Any] | None:
     """Per-company annual P&L from the solved network.
 
@@ -87,6 +88,8 @@ def build_company_statement(
         currency: Currency symbol (passthrough).
         emissions_factors: carrier → tCO2/MWh (fuel basis), for the emissions line.
         debt: Optional ``{gearing, interestRate, tenorYears}`` for the interest line.
+        capacity: what each company earns in the capacity market (currency per year). It is part of the gross margin and a line of its own; ``None`` = no
+            market, and there is no such line.
 
     Returns:
         ``{ownerColumn, currency, carbonPrice, companies: [...], totals}`` or
@@ -190,6 +193,8 @@ def build_company_statement(
             else:
                 unassigned += float(tco2)
 
+    for company in capacity or {}:
+        acc.setdefault(company, _bucket())
     if not acc:
         return None
 
@@ -201,7 +206,7 @@ def build_company_statement(
     companies: list[dict[str, Any]] = []
     for company, v in acc.items():
         variable_cost = v["carbonCost"] + v["pollutantCost"] + v["fuelVomCost"]
-        gross_margin = v["revenue"] - variable_cost
+        gross_margin = v["revenue"] + (capacity or {}).get(company, 0.0) - variable_cost
         ebit = gross_margin - v["capexAnnual"]
         # Interest is rate × outstanding principal, not rate × annuity. The
         # debt principal is reconstructed from the annualised capex via the
@@ -217,6 +222,7 @@ def build_company_statement(
         companies.append({
             "company": company,
             "revenue": round(v["revenue"], 2),
+            **({} if capacity is None else {"capacityIncome": round(capacity.get(company, 0.0), 2)}),
             "energyMWh": round(v["energyMWh"], 2),
             "carbonCost": round(v["carbonCost"], 2),
             "pollutantCost": round(v["pollutantCost"], 2),
@@ -237,7 +243,7 @@ def build_company_statement(
 
     totals = {
         k: _tot(k) for k in
-        ("revenue", "carbonCost", "pollutantCost", "fuelVomCost", "variableCost", "grossMargin",
+        ("revenue", *(() if capacity is None else ("capacityIncome",)), "carbonCost", "pollutantCost", "fuelVomCost", "variableCost", "grossMargin",
          "capexAnnual", "ebit", "interest", "netMargin", "emissionsTonnes", "energyMWh")
     }
     _log.info("company statement: %d companies (carbon=%.1f)", len(companies), co2_price)

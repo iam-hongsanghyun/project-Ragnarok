@@ -34,6 +34,7 @@ from ....pypsa.chain import paths, periods, water_cuts
 from ...core.events import events_bus
 from ...core.session import model_store
 from ...core.settings import run_settings
+from ...modules.retirement import config as retirement
 from ..queue import queue as run_queue, submit
 from ..store import run_store
 from . import (
@@ -323,6 +324,7 @@ def chain_preview(body: PreviewBody) -> dict[str, Any]:
     return {
         **out, "canRun": True, "definition": made[runner.OPTION_KEY]["definition"],
         "lt": {k: used[k] for k in ("ltStepHours", "ltCommitment")},
+        "retirement": retirement.is_on(made),
         "mt": {**{k: used[k] for k in ("stepHours", "commitment", "minStorageHours", "cascadePlans")},
                "inflowScenarios": len(inflow_scenarios.read(payload.model or model)) if used["inflowScenarios"] != "off" else 0,
                "sddp": stages.sddp_size(payload.model or model, made, chain_settings.to_settings(used))},

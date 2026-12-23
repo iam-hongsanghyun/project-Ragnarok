@@ -23,7 +23,9 @@ import {
   MerchantConfig,
   MgaConfig,
   OutageMcConfig,
+  CapacityMarketConfig,
   DayAheadConfig,
+  RetirementConfig,
   PathwayConfig,
   PowerFlowConfig,
   PpaConfig,
@@ -55,7 +57,9 @@ import {
   defaultPowerFlowConfig,
   defaultPpaConfig,
   defaultRampConfig,
+  defaultCapacityMarketConfig,
   defaultDayAheadConfig,
+  defaultRetirementConfig,
   defaultReserveConfig,
   defaultSclopfConfig,
   defaultStochasticConfig,
@@ -84,6 +88,8 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
   const [sclopfConfig, setSclopfConfig] = useState<SecurityConstrainedConfig>(defaultSclopfConfig);
   const [reserveConfig, setReserveConfig] = useState<ReserveConfig>(defaultReserveConfig);
   const [dayAheadConfig, setDayAheadConfig] = useState<DayAheadConfig>(defaultDayAheadConfig);
+  const [retirementConfig, setRetirementConfig] = useState<RetirementConfig>(defaultRetirementConfig);
+  const [capacityMarketConfig, setCapacityMarketConfig] = useState<CapacityMarketConfig>(defaultCapacityMarketConfig);
   const [outageMcConfig, setOutageMcConfig] = useState<OutageMcConfig>(defaultOutageMcConfig);
   const [correlatedSamplingConfig, setCorrelatedSamplingConfig] = useState<CorrelatedSamplingConfig>(defaultCorrelatedSamplingConfig);
   const [rampConfig, setRampConfig] = useState<RampConfig>(defaultRampConfig);
@@ -129,6 +135,8 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
       securityConstrainedConfig: sclopfConfig,
       reserveConfig,
       dayAheadConfig,
+      retirementConfig,
+      capacityMarketConfig,
       outageMcConfig,
       correlatedSamplingConfig,
       rampConfig,
@@ -169,6 +177,8 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     sclopfConfig,
     reserveConfig,
     dayAheadConfig,
+    retirementConfig,
+    capacityMarketConfig,
     outageMcConfig,
     correlatedSamplingConfig,
     rampConfig,
@@ -232,6 +242,8 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     setSclopfConfig(scenario.securityConstrainedConfig ?? defaultSclopfConfig());
     setReserveConfig(scenario.reserveConfig ?? defaultReserveConfig());
     setDayAheadConfig({ ...defaultDayAheadConfig(), ...scenario.dayAheadConfig });
+    setRetirementConfig({ ...defaultRetirementConfig(), ...scenario.retirementConfig });
+    setCapacityMarketConfig({ ...defaultCapacityMarketConfig(), ...scenario.capacityMarketConfig });
     setOutageMcConfig(scenario.outageMcConfig ?? defaultOutageMcConfig());
     setCorrelatedSamplingConfig(scenario.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig());
     setRampConfig(scenario.rampConfig ?? defaultRampConfig());
@@ -256,7 +268,8 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     maxSnapshots, setMaxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints,
     setConstraints, carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig,
     setRollingConfig, samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig,
-    setSclopfConfig, dayAheadConfig, setDayAheadConfig, reserveConfig, setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig,
+    setSclopfConfig, dayAheadConfig, setDayAheadConfig, retirementConfig, setRetirementConfig, capacityMarketConfig, setCapacityMarketConfig,
+    reserveConfig, setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig,
     rampConfig, setRampConfig, elccConfig, setElccConfig, convergenceConfig, setConvergenceConfig, lmpDecompositionConfig, setLmpDecompositionConfig,
     powerFlowConfig, setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig,
     merchantConfig, setMerchantConfig, ownerColumn, setOwnerColumn, financeConfig, setFinanceConfig, bidStrategyConfig, setBidStrategyConfig,

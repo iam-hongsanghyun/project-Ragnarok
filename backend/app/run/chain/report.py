@@ -344,7 +344,8 @@ def _sized(chain: dict[str, Any], st_cost: float | None) -> dict[str, Any] | Non
     name = _mt_of({"id": chain.get("id")}, run_store.list_runs(), "lt")
     bundle = run_store.get_run_analytics(name) if name else None
     stage = ((bundle or {}).get("options") or {}).get(stages.OPTION_KEY) or {}
-    total = None if st_cost is None else st_cost + chosen["investment"]
+    missing = (chain.get("capacityMarket") or {}).get("shortfallCostRun") or 0.0  # LT paid it for capacity that is not there; ST does not see it
+    total = None if st_cost is None else st_cost + chosen["investment"] + missing
     lt = figures.of_result(bundle.get("result") or {}) if bundle else {}
     return {
         "run": name, **lt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment"), "capacities": chosen["rows"],

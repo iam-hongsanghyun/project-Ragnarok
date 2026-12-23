@@ -1,5 +1,7 @@
 import {
+  CapacityMarketConfig,
   DayAheadConfig,
+  RetirementConfig,
   CarbonPriceScheduleEntry,
   ContingencyConfig,
   AssetSwapConfig,
@@ -88,6 +90,23 @@ export function defaultSclopfConfig(): SecurityConstrainedConfig {
 
 export function defaultReserveConfig(): ReserveConfig {
   return { enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 };
+}
+
+export function defaultRetirementConfig(): RetirementConfig {
+  return { enabled: false, units: 'selected', rules: [], wholeUnits: false };
+}
+
+/** The numbers are blank: a run asks for them, because none of them has a usual value. */
+export function defaultCapacityMarketConfig(): CapacityMarketConfig {
+  return { enabled: false, mode: 'clearing', requirement: 'peak', marginPct: null, requirementMw: null, shortfallPrice: null, payment: null, credits: [] };
+}
+
+function cloneRetirementConfig(config?: Partial<RetirementConfig>): RetirementConfig {
+  return { ...defaultRetirementConfig(), ...config, rules: (config?.rules ?? []).map((r) => ({ ...r, values: [...(r.values ?? [])] })) };
+}
+
+function cloneCapacityMarketConfig(config?: Partial<CapacityMarketConfig>): CapacityMarketConfig {
+  return { ...defaultCapacityMarketConfig(), ...config, credits: (config?.credits ?? []).map((r) => ({ ...r })) };
 }
 
 /** Mirrors backend/pypsa/day_ahead_config.py DEFAULTS. */
@@ -247,7 +266,15 @@ function cloneSclopfConfig(config: SecurityConstrainedConfig): SecurityConstrain
 }
 
 function cloneReserveConfig(config: ReserveConfig): ReserveConfig {
-  return { ...config, ...(config.products?.length ? { products: config.products.map((p) => ({ ...p })) } : {}) };
+  return { ...cloneReserveRegions(config), ...(config.products?.length ? { products: config.products.map(cloneReserveRegions) } : {}) };
+}
+
+function cloneReserveRegions<T extends Pick<ReserveConfig, 'regions' | 'regionSharing'>>(product: T): T {
+  return {
+    ...product,
+    ...(product.regions ? { regions: product.regions.map((r) => ({ ...r })) } : {}),
+    ...(product.regionSharing ? { regionSharing: product.regionSharing.map((r) => ({ ...r })) } : {}),
+  };
 }
 
 function cloneOutageMcConfig(config: OutageMcConfig): OutageMcConfig {
@@ -354,6 +381,8 @@ export function buildScenarioPreset(input: {
   stochasticConfig?: StochasticConfig;
   securityConstrainedConfig?: SecurityConstrainedConfig;
   dayAheadConfig?: DayAheadConfig;
+  retirementConfig?: RetirementConfig;
+  capacityMarketConfig?: CapacityMarketConfig;
   reserveConfig?: ReserveConfig;
   outageMcConfig?: OutageMcConfig;
   correlatedSamplingConfig?: CorrelatedSamplingConfig;
@@ -396,6 +425,8 @@ export function buildScenarioPreset(input: {
     securityConstrainedConfig: cloneSclopfConfig(input.securityConstrainedConfig ?? defaultSclopfConfig()),
     reserveConfig: cloneReserveConfig(input.reserveConfig ?? defaultReserveConfig()),
     dayAheadConfig: { ...defaultDayAheadConfig(), ...input.dayAheadConfig },
+    retirementConfig: cloneRetirementConfig(input.retirementConfig),
+    capacityMarketConfig: cloneCapacityMarketConfig(input.capacityMarketConfig),
     outageMcConfig: cloneOutageMcConfig(input.outageMcConfig ?? defaultOutageMcConfig()),
     correlatedSamplingConfig: cloneCorrelatedSamplingConfig(input.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig()),
     rampConfig: cloneRampConfig(input.rampConfig ?? defaultRampConfig()),
@@ -454,6 +485,8 @@ function normalizeScenarioCatalog(catalog: ScenarioCatalog): ScenarioCatalog {
       securityConstrainedConfig: cloneSclopfConfig(scenario.securityConstrainedConfig ?? defaultSclopfConfig()),
       reserveConfig: cloneReserveConfig(scenario.reserveConfig ?? defaultReserveConfig()),
       dayAheadConfig: { ...defaultDayAheadConfig(), ...scenario.dayAheadConfig },
+      retirementConfig: cloneRetirementConfig(scenario.retirementConfig),
+      capacityMarketConfig: cloneCapacityMarketConfig(scenario.capacityMarketConfig),
       outageMcConfig: cloneOutageMcConfig(scenario.outageMcConfig ?? defaultOutageMcConfig()),
       correlatedSamplingConfig: cloneCorrelatedSamplingConfig(scenario.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig()),
       rampConfig: cloneRampConfig(scenario.rampConfig ?? defaultRampConfig()),
@@ -507,6 +540,8 @@ export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCata
         securityConstrainedConfig: payload.securityConstrainedConfig ?? defaultSclopfConfig(),
         reserveConfig: payload.reserveConfig ?? defaultReserveConfig(),
         dayAheadConfig: payload.dayAheadConfig ?? defaultDayAheadConfig(),
+        retirementConfig: payload.retirementConfig ?? defaultRetirementConfig(),
+        capacityMarketConfig: payload.capacityMarketConfig ?? defaultCapacityMarketConfig(),
         outageMcConfig: payload.outageMcConfig ?? defaultOutageMcConfig(),
         correlatedSamplingConfig: payload.correlatedSamplingConfig ?? defaultCorrelatedSamplingConfig(),
         rampConfig: payload.rampConfig ?? defaultRampConfig(),
@@ -569,6 +604,8 @@ export function writeScenarioCatalogToModel(
       securityConstrainedConfig: scenario.securityConstrainedConfig,
       reserveConfig: scenario.reserveConfig,
       dayAheadConfig: scenario.dayAheadConfig,
+      retirementConfig: scenario.retirementConfig,
+      capacityMarketConfig: scenario.capacityMarketConfig,
       outageMcConfig: scenario.outageMcConfig,
       correlatedSamplingConfig: scenario.correlatedSamplingConfig,
       rampConfig: scenario.rampConfig,

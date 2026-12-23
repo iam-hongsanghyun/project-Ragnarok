@@ -33,7 +33,9 @@ import {
   OutageMcConfig,
   Primitive,
   RampConfig,
+  CapacityMarketConfig,
   DayAheadConfig,
+  RetirementConfig,
   ReserveConfig,
   RollingHorizonConfig,
   SamplingConfig,
@@ -58,7 +60,9 @@ import { DayAheadSection } from 'features/run/day_ahead/sections/DayAhead';
 import { RollingSection } from 'features/run/options/sections/Rolling';
 import { StochasticSection } from 'features/modules/stochastic/sections/Stochastic';
 import { SclopfSection } from 'features/run/options/sections/Sclopf';
+import { CapacityMarketSection } from 'features/modules/capacity_market/sections/CapacityMarket';
 import { ReserveSection } from 'features/modules/reserves/sections/Reserve';
+import { RetirementSection } from 'features/modules/retirement/sections/Retirement';
 import { OutageMcSection } from 'features/studies/adequacy/sections/OutageMc';
 import { CorrelatedSamplingSection } from 'features/studies/adequacy/sections/CorrelatedSampling';
 import { RampSection } from 'features/run/options/sections/Ramp';
@@ -106,6 +110,8 @@ type SectionId =
   | 'planning'
   | 'rolling'
   | 'dayAhead'
+  | 'retirement'
+  | 'capacityMarket'
   | 'demandResponse'
   | 'evFleets'
   | 'stochastic'
@@ -165,6 +171,8 @@ const SECTIONS: Section[] = [
   { id: 'planning',   label: 'Multi-year planning', group: 'Setup' },
   { id: 'rolling',    label: 'Rolling horizon',     group: 'Setup' },
   { id: 'dayAhead',   label: 'Day-ahead and real time', group: 'Setup' },
+  { id: 'retirement', label: 'Economic retirement', group: 'Setup' },
+  { id: 'capacityMarket', label: 'Capacity market', group: 'Setup' },
   { id: 'demandResponse', label: 'Demand response',  group: 'Setup' },
   { id: 'evFleets',   label: 'EV fleets',           group: 'Setup' },
   // Policy — economic / regulatory assumptions imposed on the model
@@ -252,6 +260,10 @@ export interface SettingsViewProps {
   onSclopfConfigChange: (config: SecurityConstrainedConfig) => void;
   dayAheadConfig: DayAheadConfig;
   onDayAheadConfigChange: (config: DayAheadConfig) => void;
+  retirementConfig: RetirementConfig;
+  onRetirementConfigChange: (config: RetirementConfig) => void;
+  capacityMarketConfig: CapacityMarketConfig;
+  onCapacityMarketConfigChange: (config: CapacityMarketConfig) => void;
   reserveConfig: ReserveConfig;
   onReserveConfigChange: (config: ReserveConfig) => void;
   outageMcConfig: OutageMcConfig;
@@ -449,6 +461,8 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'planning'       && <PlanningSection {...props} />}
         {section === 'rolling'        && <RollingSection {...props} />}
         {section === 'dayAhead'       && <DayAheadSection {...props} />}
+        {section === 'retirement'     && <RetirementSection {...props} />}
+        {section === 'capacityMarket' && <CapacityMarketSection {...props} />}
         {section === 'stochastic'     && <StochasticSection {...props} />}
         {section === 'sclopf'         && <SclopfSection {...props} />}
         {section === 'riskTwoStage'   && <RiskTwoStageSection {...props} />}

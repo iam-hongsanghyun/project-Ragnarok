@@ -53,11 +53,13 @@ import pypsa
 
 from backend.pypsa.network import time_units
 
+from . import regions
 from . import reserves as base
 
 #: The fields of a product. The minimum stable load belongs to the units, so it is stated once, for all products.
 FIELDS = ("name", "direction", "requirementType", "fraction", "requirementMw", "windError", "solarError", "responseMinutes", "reserveDurationHours",
-          "providers", "providerSelector", "spinning", "includeStorageUnits", "includeFlexDemand", "flexDemandNames", "reserveCost", "shortfallPrice")
+          "providers", "providerSelector", "spinning", "includeStorageUnits", "includeFlexDemand", "flexDemandNames", "reserveCost", "shortfallPrice",
+          *regions.FIELDS)
 #: ``ctx.state`` key: other modules that hold reserve, as ``fn(n, snapshots, products, notes) -> {index of the product: [variables in MW]}``.
 #: They run after the rows of their own module are in the model. Their variables are named ``<Component>-<attr of the product>`` + :data:`OTHERS`.
 STATE_PROVIDERS = "reserveProviders"
@@ -207,7 +209,7 @@ def add(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any, notes: li
                 if storage:
                     p_dis = n.model["StorageUnit-p_dispatch"]
                     held.r_storage = n.model.add_variables(lower=0, coords=p_dis.sel({_dim(p_dis): storage}).labels.coords, name=f"StorageUnit-{product.attr}")
-                parts = base.require(n, product.cfg, snapshots, [*(v for v in (held.r, held.r_storage) if v is not None), *more], gens, solved, notes, product.suffix)
+                parts = base.require(n, product.cfg, snapshots, [*(v for v in (held.r, held.r_storage) if v is not None), *more], gens, solved, notes, product.suffix, model)
                 notes.append(_said(product, parts, held))
         except ValueError as exc:
             raise ValueError(f"{product.name}: {exc}") from None

@@ -111,6 +111,9 @@ ASCII: `P[i] = P_hat[i]` for every extendable asset i.
 - Investment-only global constraints (`tech_capacity_expansion_limit`, `transmission_expansion_cost_limit`,
   `transmission_volume_expansion_limit`) have no variables left. The chain drops them from MT and ST and says so.
   Today rolling refuses a run that still has them (`_rolling_unsupported`).
+- Existing units that may retire (`retirementConfig`) and the capacity market (`capacityMarketConfig`) are decided by LT with the rest. MT and ST take the reduced sizes, and the ST run
+  carries what LT decided and the capacity price. With `adequacyLoop` on, the price is the dual of the row of the reliability target
+  ([ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market)).
 
 ### 1.5 Maintenance and outages: a fixed derating
 
@@ -468,6 +471,9 @@ The chain results add the missing reserve over the products. PASA adds the requi
 
 Flexible demand holds reserve in LT, MT and ST when a product has `includeFlexDemand`
 ([ALGORITHM.md](./ALGORITHM.md#reserve-from-flexible-demand)). In LT and MT its calls keep only their total time and energy. PASA does not count it.
+
+A product by region (`regionColumn`) has its requirement, prices and sharing in every region of LT, MT and ST ([ALGORITHM.md](./ALGORITHM.md#reserve-by-region)). PASA on one bus adds the
+requirements of the regions and says so; with `pasaNetwork` on it refuses to count them (set `pasaReserve` or `pasaNetwork` to `off`).
 
 ### 1.11 Making the plan again during ST
 

@@ -92,7 +92,8 @@ function AppInner() {
   const {
     maxSnapshots, snapshotStart, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, setSnapshotWeight, constraints, setConstraints,
     carbonPrice, setCarbonPrice, forceLp, setForceLp, dryRun, setDryRun, pathwayConfig, setPathwayConfig, rollingConfig, setRollingConfig,
-    samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig, setSclopfConfig, dayAheadConfig, setDayAheadConfig, reserveConfig,
+    samplingConfig, setSamplingConfig, customDsl, setCustomDsl, stochasticConfig, setStochasticConfig, sclopfConfig, setSclopfConfig, dayAheadConfig, setDayAheadConfig,
+    retirementConfig, setRetirementConfig, capacityMarketConfig, setCapacityMarketConfig, reserveConfig,
     setReserveConfig, outageMcConfig, setOutageMcConfig, correlatedSamplingConfig, setCorrelatedSamplingConfig, rampConfig, setRampConfig,
     elccConfig, setElccConfig, convergenceConfig, setConvergenceConfig, lmpDecompositionConfig, setLmpDecompositionConfig, powerFlowConfig,
     setPowerFlowConfig, marketSimConfig, setMarketSimConfig, contingencyConfig, setContingencyConfig, mgaConfig, setMgaConfig, merchantConfig,
@@ -249,6 +250,10 @@ function AppInner() {
               onSclopfConfigChange={setSclopfConfig}
               dayAheadConfig={dayAheadConfig}
               onDayAheadConfigChange={setDayAheadConfig}
+              retirementConfig={retirementConfig}
+              onRetirementConfigChange={setRetirementConfig}
+              capacityMarketConfig={capacityMarketConfig}
+              onCapacityMarketConfigChange={setCapacityMarketConfig}
               reserveConfig={reserveConfig}
               onReserveConfigChange={setReserveConfig}
               outageMcConfig={outageMcConfig}
