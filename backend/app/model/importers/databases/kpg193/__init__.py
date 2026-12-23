@@ -153,6 +153,7 @@ class Kpg193Network:
             notes.append(f"In the source but not imported: {edition.left_out}.")
         else:
             loads = _build_loads(bus_rows)
+            generators = _in_service_generators(generators, None, name)
 
         # Renewable carriers come with the renewable-capacity dataset.
         carriers = {"AC", "load", *(g["carrier"] for g in generators if g["carrier"])}

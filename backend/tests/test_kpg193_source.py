@@ -103,6 +103,10 @@ def test_the_sample_gives_the_four_datasets() -> None:
     assert [b["name"] for b in network["buses"]] == ["1", "2", "3", "4"]
     assert len(network["generators"]) == 4
     assert len(network["loads"]) == 4
+    # A load consumes, and a generator is free: the case's operating point is no limit.
+    assert not any("sign" in load for load in network["loads"])
+    fleet = network["generators"] + _fetch(source, "capacity", **V1_5)["generators"]
+    assert not any(k in g for g in fleet for k in ("p_set", "q_set", "p_nom_min"))
     gas = network["generators"][0]
     assert (gas["start_up_cost"], gas["shut_down_cost"]) == (pytest.approx(47398.56), 0)  # $ per start / stop
     assert gas["marginal_cost"] == pytest.approx(50.24290385)
@@ -146,7 +150,7 @@ def test_a_load_that_feeds_in_does_not_stop_the_run() -> None:
     model = _fetch(Source(), "network", **V1_5)
     model["snapshots"] = [{"snapshot": "2024-01-01 00:00"}]
     model["loads"][0]["p_set"] = -176.4
-    assert any(g["q_set"] < 0 for g in model["generators"])
+    model["generators"][0]["q_set"] = -12.5
     report = validate_model(RunPayload(model=model, scenario={}, options={}))
     assert report["errors"] == []
     assert any("negative 'p_set'" in w for w in report["warnings"])

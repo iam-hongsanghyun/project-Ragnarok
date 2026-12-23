@@ -27,7 +27,7 @@ import io
 import json
 import math
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from ...context import ImportContext
@@ -380,13 +380,10 @@ def extract_scalar(text: str, key: str) -> str:
         if not line.startswith(marker):
             continue
         rhs = line[len(marker):].strip()
-        if rhs.endswith(";"):
-            rhs = rhs[:-1]
+        rhs = rhs.removesuffix(";")
         rhs = rhs.strip()
-        if rhs.startswith("'"):
-            rhs = rhs[1:]
-        if rhs.endswith("'"):
-            rhs = rhs[:-1]
+        rhs = rhs.removeprefix("'")
+        rhs = rhs.removesuffix("'")
         return rhs
     raise ValueError(f"MATPOWER scalar not found: mpc.{key}")
 
@@ -479,7 +476,7 @@ def _num(v: Any) -> float:
 
 def _int_str(v: Any) -> str:
     """JS ``String(Number(v))`` for an integer-valued field."""
-    return str(int(round(_num(v))))
+    return str(round(_num(v)))
 
 
 # ── Bus location CSV ───────────────────
@@ -694,7 +691,7 @@ def _build_renewable_profile(
 
 def _control_from_matpower_type(t: float) -> str:
     # MATPOWER bus.type: 1=PQ, 2=PV, 3=Slack/Reference, 4=Isolated.
-    rounded = int(round(t))
+    rounded = round(t)
     return {1: "PQ", 2: "PV", 3: "Slack", 4: "Isolated"}.get(rounded, "PQ")
 
 
@@ -703,7 +700,7 @@ def _build_buses(
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for row in bus_rows:
-        bus_id = int(round(_num(row.get("bus_i"))))
+        bus_id = round(_num(row.get("bus_i")))
         loc = locations.get(bus_id)
         lon = loc["longitude"] if loc else math.nan
         lat = loc["latitude"] if loc else math.nan
@@ -735,19 +732,17 @@ def _build_loads(
     takes the place of the case's ``Pd`` / ``Qd`` where those are net of local generation."""
     out: list[dict[str, Any]] = []
     for row in bus_rows:
-        bus_id = int(round(_num(row.get("bus_i"))))
+        bus_id = round(_num(row.get("bus_i")))
         if demand is None:
             p, q = _num(row.get("Pd")), _num(row.get("Qd"))
         elif bus_id in demand:
             p, q = demand[bus_id]
         else:
             raise ValueError(f"{source}: the demand profile has no row for bus {bus_id}")
-        load = {"name": f"load_{bus_id}", "bus": str(bus_id), "carrier": "load", "p_set": p, "q_set": q}
-        if demand is None:
-            # As v1.5 has always been imported. PyPSA reads +1 as feeding in, so the later editions
-            # leave the column out and get its default of -1 (a load consumes).
-            load["sign"] = 1
-        out.append({**load, "source": source})
+        # No ``sign`` column: PyPSA's default of -1 means that a load consumes, +1 would feed in.
+        out.append({
+            "name": f"load_{bus_id}", "bus": str(bus_id), "carrier": "load", "p_set": p, "q_set": q, "source": source,
+        })
     return out
 
 
@@ -963,7 +958,7 @@ def _build_links(
 def _in_service_generators(
     generators: list[dict[str, Any]], unit_rows: list[dict[str, str]] | None, source: str
 ) -> list[dict[str, Any]]:
-    """The generators of a v2 case that have capacity, without the case's operating point.
+    """The generators of a case that have capacity, without the case's operating point.
 
     A retired unit keeps its row with a capacity of 0, so names count the rows and stay the same over the years.
     ``p_set`` / ``q_set`` belong to one hour with net loads, and ``Pmin`` is a limit of operation (``p_min_pu``),
@@ -1077,11 +1072,10 @@ async def fetch_fleet(ctx: ImportContext, edition: Edition) -> Fleet:
                 f"states {stated:,.0f} MW, with capacity at pumped-storage plants, so it would count those twice."
             )
         rows.extend(found)
-    if not edition.operating_point_case:
-        return Fleet(_build_renewable_generators(rows), [], notes)
-
     source = edition.source
     generators = [_without_operating_point(g) for g in _build_renewable_generators(rows, f"{source} (renewables CSV)")]
+    if not edition.operating_point_case:
+        return Fleet(generators, [], notes)
     groups = _csv_rows(await fetch_text(ctx, edition, "groups"))
     storage = _build_storage_units(units, groups, source)
     notes.append(
@@ -1144,6 +1138,6 @@ def provenance(result: FetchResult, **more_counts: Any) -> Provenance:
         country_name=result.region.country_name,
         filters_json=json.dumps(result.filters, sort_keys=True, default=str),
         convert_options_json=json.dumps({"version": result.payload["edition"]}, sort_keys=True),
-        fetch_timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        fetch_timestamp=datetime.now(UTC).isoformat(timespec="seconds"),
         row_counts_json=json.dumps(counts, sort_keys=True, default=str),
     )
