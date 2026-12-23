@@ -233,8 +233,12 @@ class RunStore:
         return False
 
     def delete(self) -> None:
-        for suffix in (".db", ".db-wal", ".db-shm", ".lock", ".log"):
-            self.path.with_suffix(suffix).unlink(missing_ok=True)
+        """Remove the files of the run. The log and the lock go first: when a process still has one open, the run is left whole."""
+        try:
+            for suffix in (".log", ".lock", ".db-wal", ".db-shm", ".db"):
+                self.path.with_suffix(suffix).unlink(missing_ok=True)
+        except PermissionError as exc:
+            raise RunError(f"{self.run}: another process still has its files open; try again") from exc
 
 
 def runs() -> list[str]:

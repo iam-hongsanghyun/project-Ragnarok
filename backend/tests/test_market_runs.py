@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -142,3 +143,31 @@ def test_the_check_lists_every_problem(client: TestClient) -> None:
                  "RAGNAROK_SimContracts, row 1: price is blank", "no row named buyer", "generators, row 1: owner is blank",
                  "RAGNAROK_Sim_state_accounts, row 2: rate is blank", "actors: 'nobody' is not connected"):
         assert part in text, part
+
+
+def test_a_run_that_just_ended_can_be_deleted_and_continued_at_once(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The process writes its status a moment before it closes its files; both calls wait for it."""
+    waited: list[float | None] = []
+
+    class Closing:
+        def poll(self) -> None:
+            return None
+
+        def wait(self, timeout: float | None = None) -> int:
+            waited.append(timeout)
+            return 0
+
+    store = _new(sheets())
+    store.set(status="stopped")
+    monkeypatch.setattr(jobs, "_launch", lambda s: s.set(status="starting"))
+    monkeypatch.setitem(jobs._started, "r", Closing())  # type: ignore[arg-type]
+    assert client.post("/api/market/runs/r/continue").status_code == 200 and len(waited) == 1
+    store.set(status="stopped")
+    monkeypatch.setitem(jobs._started, "r", Closing())  # type: ignore[arg-type]
+    with store.path.with_suffix(".log").open("ab"):
+        code = client.delete("/api/market/runs/r").status_code
+        assert code == 409 if os.name == "nt" else code == 200  # Windows keeps an open file
+    if os.name == "nt":
+        assert client.get("/api/market/runs/r").json()["status"] == "stopped"
+        assert client.delete("/api/market/runs/r").status_code == 200
+    assert len(waited) == 2

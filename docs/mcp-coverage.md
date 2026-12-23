@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-291 tools reach 286 of 297 API operations; the other 11 have a reason (section 4). 278 tools were called for real on a separate server with small models.
+291 tools reach 286 of 297 API operations; the other 11 have a reason (section 4). 278 tools were called for real on a separate server with small models. The market simulation added 13 tools and 12 operations after that audit.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 

@@ -20,6 +20,8 @@ from .store import RunError, RunStore, runs
 
 #: Processes this server started: a new one is not yet in the lock file.
 _started: dict[str, subprocess.Popen[bytes]] = {}
+#: How long a process may take to close its files after it wrote the last status (s).
+_CLOSING_SECONDS = 10.0
 
 
 def _launch(store: RunStore) -> None:
@@ -79,6 +81,17 @@ def stop(run: str) -> dict[str, Any]:
     return describe(run)
 
 
+def _let_close(run: str) -> None:
+    """Wait for the process of a run that has ended: it holds the run and its log a moment longer than it takes to write its status."""
+    mine = _started.pop(run, None)
+    if mine is not None:
+        try:
+            mine.wait(_CLOSING_SECONDS)
+        except subprocess.TimeoutExpired:
+            _started[run] = mine
+            raise RunError(f"{run} has ended and its process is still closing; try again") from None
+
+
 def go_on(run: str) -> dict[str, Any]:
     """Go on from the last whole step, with the inputs and settings the run began with."""
     now = describe(run)
@@ -86,6 +99,7 @@ def go_on(run: str) -> dict[str, Any]:
         raise RunError(f"{run} is running")
     if now["status"] == "done":
         raise RunError(f"{run} is done")
+    _let_close(run)
     _launch(RunStore(run))
     return describe(run)
 
@@ -93,5 +107,5 @@ def go_on(run: str) -> dict[str, Any]:
 def delete(run: str) -> None:
     if describe(run)["status"] in ("starting", "running", "stopping"):
         raise RunError(f"{run} is running; stop it first")
-    _started.pop(run, None)
+    _let_close(run)
     RunStore(run).delete()
