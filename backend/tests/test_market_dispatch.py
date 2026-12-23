@@ -52,10 +52,10 @@ def test_storage_keeps_energy_over_midnight_when_it_sees_the_morning() -> None:
     load = {"A": [60.0] * 24 + [120.0] * 2 + [60.0] * 22}
     blind = case(load, FLAT, storage_units=[BATTERY])
     out = run(blind, step_of(0))
-    assert [r for r in out["state_operation"] if r["asset"] == "bat"][0]["mwh"] == 0
+    assert next(r for r in out["state_operation"] if r["asset"] == "bat")["mwh"] == 0
     tables = case(load, FLAT, {"lookahead_hours": 4}, storage_units=[BATTERY])
     first = run(tables, step_of(0))
-    assert [r for r in first["state_operation"] if r["asset"] == "bat"][0]["mwh"] == pytest.approx(40)
+    assert next(r for r in first["state_operation"] if r["asset"] == "bat")["mwh"] == pytest.approx(40)
     second = run({**tables, "state_operation": first["state_operation"]}, step_of(1))
     assert by(second["dispatch"], "mw")["bat"][:2] == pytest.approx([20, 20])
     assert by(second["dispatch"], "mw")["peak"][:2] == pytest.approx([0, 0])

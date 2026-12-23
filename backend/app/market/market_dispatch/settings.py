@@ -6,6 +6,7 @@ the table in ``docs/market-exchange.md`` gives for a blank; nothing here is a tu
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -66,7 +67,7 @@ def number(value: Any, where: str, *, least: float | None = None, most: float | 
         out = float(value)
     except (TypeError, ValueError):
         raise ExchangeError(f"{where}: {value!r} is not a number") from None
-    if out != out or out in (float("inf"), float("-inf")):
+    if not math.isfinite(out):
         raise ExchangeError(f"{where}: {value!r} is not a number")
     if (least is not None and out < least) or (most is not None and out > most):
         raise ExchangeError(f"{where}: {out:g} must be {f'{least:g} or more' if most is None else f'between {least:g} and {most:g}'}")

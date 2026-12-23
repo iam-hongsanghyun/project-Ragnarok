@@ -30,8 +30,18 @@ import pypsa
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
-from backend.app.market.exchange import ExchangeError, Row, Tables, definitions, is_blank
-from backend.app.modules.carbon_pricing import CarbonPriceConfig, adder_frame, charge_frame
+from backend.app.market.exchange import (
+    ExchangeError,
+    Row,
+    Tables,
+    definitions,
+    is_blank,
+)
+from backend.app.modules.carbon_pricing import (
+    CarbonPriceConfig,
+    adder_frame,
+    charge_frame,
+)
 from backend.app.modules.emissions import pollutants
 from backend.app.run.chain.maintenance import electric_buses
 from backend.app.studies.adequacy.adequacy import store_link_pairs

@@ -28,6 +28,12 @@ READS = (
     "RAGNAROK_SimMarket", "RAGNAROK_SimMustRun", "RAGNAROK_SimDemands", "RAGNAROK_SimSites", "RAGNAROK_SimPolicies", "RAGNAROK_SimProjects", "state_assets",
     "state_operation", "decisions", "demand",
 )
+#: What a dispatch is charged for: component, variable of the problem, rate.
+_CHARGED = (
+    ("Generator", "Generator-p", "marginal_cost"), ("Link", "Link-p", "marginal_cost"), ("Store", "Store-p", "marginal_cost"),
+    ("StorageUnit", "StorageUnit-p_dispatch", "marginal_cost"), ("StorageUnit", "StorageUnit-state_of_charge", "marginal_cost_storage"),
+    ("Store", "Store-e", "marginal_cost_storage"), ("StorageUnit", "StorageUnit-spill", "spill_cost"),
+)
 #: MW and currency are written to this many digits: below the tolerance of the solver there is only noise.
 _DIGITS = 6
 
@@ -37,6 +43,10 @@ class Day:
     """A solved day: the exchanged tables, and what a person wants to see of how they came about."""
 
     tables: Tables
+    price_rule: str
+    #: Labels and hours of the snapshots of the day.
+    labels: list[Any]
+    hours: list[float]
     #: Currency of the day (without the look-ahead), for ``market`` and ``actual``: ``energy``, ``commitment``, ``shortage``, ``rules``, ``total``.
     costs: dict[str, dict[str, float]]
     #: Currency that the must-run rules add to the actual day; ``None`` when it was not asked for.
@@ -56,11 +66,16 @@ def _clean(values: Any) -> np.ndarray:
 def _costs(s: Supply, f: Fleet, problem: Problem, market: Market, values: Values, *, obliged: bool) -> dict[str, float]:
     """What a schedule costs on the day, at evaluated cost."""
     k, w = s.window.days, problem.hours[: s.window.days]
-    p, on, starts, stops = output(s, f, values), *(switches(s, f, values, x) for x in ("status", "start_up", "shut_down"))
-    energy = float(((p * f.cost.fillna(0.0)).iloc[:k].sum(axis=1).to_numpy() * w).sum())
-    for net, _, cost, _ in storage(s, values).values():
-        if net is not None:
-            energy += float((net.clip(lower=0.0) * cost).iloc[:k].to_numpy() @ w)
+    on, starts, stops = (switches(s, f, values, x) for x in ("status", "start_up", "shut_down"))
+    energy = 0.0
+    for component, variable, attr in _CHARGED:
+        if variable not in values:
+            continue
+        used = values[variable].drop(columns=s.shedding, errors="ignore")
+        rate = s.dense(component, attr).reindex(columns=used.columns)
+        if component == "Generator":  # evaluated at cost, also when offers decide the dispatch
+            rate = rate.assign(**{g: s.cost[g] for g in s.cost.columns.intersection(used.columns)})
+        energy += float((used * rate).iloc[:k].sum(axis=1).to_numpy() @ w)
     commitment = float((starts * f.start_cost + stops * f.stop_cost).iloc[:k].to_numpy().sum() + (on * f.no_load).iloc[:k].sum(axis=1).to_numpy() @ w)
     lost = values["Generator-p"][s.shedding].iloc[:k].sum(axis=1).to_numpy() if s.shedding else np.zeros(k)
     missed = sum(
@@ -89,7 +104,7 @@ def _rule_names(s: Supply, f: Fleet, rules: list[must_run.Rule], market: Values,
             here = binds & kept.to_numpy()
             if here.any():
                 names = out.setdefault(g, np.full(len(p), None, dtype=object))
-                names[here & (names == None)] = rule.name  # noqa: E711 - element by element
+                names[here & (names == None)] = rule.name
     return out
 
 
@@ -292,4 +307,4 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False) -> Day:
     costs = {"market": _costs(s, f, problem, market, planned, obliged=not uniform), "actual": _costs(s, f, problem, market, actual, obliged=True)}
     seconds = {"build": built, **problem.times, "all": time.perf_counter() - begun}
     _log.debug("day %s: %d rows, %d units, %.2f s", window.day[0].date(), len(s.sns), len(f.names), seconds["all"])
-    return Day(out, costs, None if rule_cost is None else round(rule_cost, _DIGITS), _flows(s, actual, problem.hub), fits, s.notes, {k: round(v, 3) for k, v in seconds.items()})
+    return Day(out, market.price_rule, window.day_labels, [float(x) for x in problem.hours[: window.days]], costs, None if rule_cost is None else round(rule_cost, _DIGITS), _flows(s, actual, problem.hub), fits, s.notes, {k: round(v, 3) for k, v in seconds.items()})

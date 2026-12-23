@@ -584,7 +584,7 @@ AREAS: dict[str, Area] = {
             "studies",
             "Reliability, market and company studies",
             "Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, "
-            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand. "
+            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand; one day of the market simulation. "
             "Auction clearing with block offers, zones, reserve and settlement.",
             ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement", "value_flexible_demand", "set_auction_inputs"),
             "study adequacy reliability lole eens reserve outage monte carlo elcc lmp congestion price formation merchant bid ppa "
@@ -625,6 +625,10 @@ AREAS: dict[str, Area] = {
                 (
                     "hedge power procurement",
                     ("optimize_procurement",),
+                ),
+                (
+                    "one day of the market: price, dispatch with and without the grid, cost of must-run rules",
+                    ("get_sheet_page(sheet=RAGNAROK_SimMarket)", "edit_sheet", "try_market_day", "try_market_day(compare_rules=true)"),
                 ),
                 (
                     "value of flexible demand",
@@ -816,6 +820,12 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_Pathway": ("pathway set-up of a stored run", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_PathwayPeriods": ("its investment periods", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_Rolling": ("rolling set-up of a stored run", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
+    "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
+    "RAGNAROK_SimDemands": ("market simulation: demands of a site, by use", ("get_sheet_page", "edit_sheet", "try_market_day")),
+    "RAGNAROK_SimSites": ("market simulation: sites of a company, with bus and limits", ("get_sheet_page", "edit_sheet", "try_market_day")),
+    "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "try_market_day")),
+    "RAGNAROK_SimProjects": ("market simulation: candidate projects with their own costs", ("get_sheet_page", "edit_sheet", "try_market_day")),
 }
 
 
