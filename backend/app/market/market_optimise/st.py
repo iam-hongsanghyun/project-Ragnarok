@@ -139,7 +139,7 @@ def _view(s: Supply, start: int, commit: int, end: int) -> Supply:
     w, sns = s.window, s.sns[start:end]
     return replace(
         s, window=Window(w.labels, w.all_times, w.all_hours, w.first + start, w.first + commit, w.first + end), sns=sns,
-        cost=s.cost.loc[sns], on_cost={k: v.loc[sns] for k, v in s.on_cost.items()},
+        cost=s.cost.loc[sns], carbon=s.carbon.loc[sns], co2=s.co2.loc[sns], on_cost={k: v.loc[sns] for k, v in s.on_cost.items()},
     )
 
 

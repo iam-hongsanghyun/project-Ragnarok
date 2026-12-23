@@ -530,7 +530,8 @@ class Simulation:
         assert self._parts.ledger is not None
         step = step_row(entry, self._run, self._settings)
         tables = self._tables(entry, state, step)
-        if "like" in step:
+        stands = "like" in step
+        if stands:
             paid = state["paid"]
             tables |= paid.get("states", {}) | {"ledger": paid["rows"]}
             state["past"] = seen.as_in(state["past"], paid["year"], entry.year)
@@ -538,6 +539,10 @@ class Simulation:
         elif self._stood_for and "paid" in state:
             state["paid"] = state["paid"] | {"states": books.handed_over(tables)}
         money = self._part("market_ledger", self._parts.ledger, tables, step, state)
+        if not stands:  # the past of a year that is not run has it already, from the year that stands for it
+            state["past"] = seen.record_year(state["past"], money["ledger"], entry.year)
+            if self._stood_for and "paid" in state:
+                state["paid"] = state["paid"] | {"rows": [*state["paid"]["rows"], *books.of_close(money["ledger"])]}
         done.results = {"ledger": money["ledger"]}
 
 
@@ -567,7 +572,7 @@ def _holding(tables: Tables, step: Row, year: int) -> list[str]:
 def _stood_for(paid: dict[str, Any], tables: Tables, step: Row, year: int) -> list[str]:
     """What the payments of another year do not know of a year that is not run."""
     out = [f"{year}: its days are not run. What the days of {paid['year']} paid is booked as its own, by month; fixed cost, building and loans are its own"]
-    out += books.remarks(tables, year, paid["year"])
+    out += books.remarks(tables, year, paid["year"], step.get("policy"))
     now, then = _running(tables), paid["running"]
     odd = [f"{n} ({now.get(n, 0.0):g} MW, {then.get(n, 0.0):g} MW in {paid['year']})" for n in dict.fromkeys([*then, *now]) if now.get(n, 0.0) != then.get(n, 0.0)]
     if odd:

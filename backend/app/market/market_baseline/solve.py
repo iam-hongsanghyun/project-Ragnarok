@@ -226,6 +226,7 @@ class _Model:
         self._scale(n, "lines", "s_nom", ("s_max_pu",), axis)
         carbon = np.concatenate([p.carbon.reindex(columns=n.generators.index, fill_value=0.0).to_numpy()[p.at] for p in self.parts])
         self.charge = carbon
+        self.paid = np.concatenate([p.paid.reindex(columns=n.generators.index, fill_value=0.0).to_numpy()[p.at] for p in self.parts])
         if carbon.any():
             n.generators_t["marginal_cost"] = pd.DataFrame(self.dense("generators", "marginal_cost") + carbon, index=axis, columns=n.generators.index)
         hours = np.concatenate([p.hours.hours for p in self.parts])
@@ -528,7 +529,7 @@ class _Model:
                 "generation_mwh": {k: v for k, v in made.items() if abs(v) > _SMALL}, "emissions_t": float(w @ (q * rate).sum(axis=1)),
                 "running_cost": float(w @ (running[:, ~shed].sum(axis=1) + other)), "new_plants_cost": built, "new_lines_cost": wider, "kept_plants_cost": kept,
                 "shortage_mwh": float(w @ q[:, shed].sum(axis=1)), "shortage_cost": float(w @ running[:, shed].sum(axis=1)),
-                "carbon_payments": float(w @ (q * self.charge).sum(axis=1)),
+                "carbon_payments": float(w @ (q * self.paid).sum(axis=1)),
                 "peak_mw": self.parts[i].peak, "peak_solved_mw": self.parts[i].peak_solved,
             }
         return out

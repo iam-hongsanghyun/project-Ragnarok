@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables
+from ..exchange.carbon import BLOCK
 from ..exchange.policy_instruments import acting, blocks, entries
 from ..exchange.policy_reach import Reach
 from ..exchange.policy_rules import CHOSEN, MATCHED
@@ -34,6 +35,7 @@ from .inputs import (
     Setup,
     actors_of,
     basis,
+    carbon_rows,
     check_inputs,
     finance_row,
     find,
@@ -129,9 +131,15 @@ def prepare(case: Case, history: History, date: str, expect: bool = True) -> tup
     rows = policy_rows(case)
     certificates = Income.of(case)
     free = 0.0 if rec_income(rows) else certificates.free
+    carbon, subject = carbon_rows(case), case.subject()
+
+    def offered(year: int) -> float:
+        terms = carbon.terms(subject, year)  # type: ignore[union-attr]
+        return float(terms.offered(case.project.number_in("co2", 0, why=f"the carbon price of {case.policy or case.against} is for this project"))) if terms.paid else 0.0
+
     cost, paid = variable_cost(case, rows), rec_income(rows) + free
-    outlook = history.once(("outlook", case.name, case.actor, case.actor_type, case.year, date, cost, paid),
-                           lambda: look(case, history, cost, basis(finance_row(case)), date, paid)) if expect else None
+    outlook = history.once(("outlook", case.name, case.actor, case.actor_type, case.year, date, cost, paid, None if carbon is None else carbon.key),
+                           lambda: look(case, history, cost, basis(finance_row(case)), date, paid, offered if carbon else None)) if expect else None
     energy = outlook.energy if outlook else HOURS * history.yearly_availability(case.project)
     s = setup(case, rows, energy, _held(case, history, outlook))
     if s.rec and outlook and outlook.delivered < 1:
@@ -217,7 +225,7 @@ def _numbers(f: Finance) -> dict[str, Any]:
     cost = yearly_cost(s.terms, f.needed)
     no_connection = replace(s, terms=replace(s.terms, connection=0.0))
     by_annuity = yearly_cost_by_annuity(s.terms, f.wacc.first_year)
-    unit = s.terms.variable_cost * float(s.terms.index(0))
+    unit = s.terms.variable_level
     return {
         "needed_price": f.needed, "expected_price": f.expected, "wacc_after_tax": f.wacc.after_tax, "wacc_before_tax": f.wacc.before_tax,
         "wacc_first_year": f.wacc.first_year, "debt_share": flow.debt_share, "loan_rate": f.wacc.parts["loan_rate"], "debt_per_mw": flow.debt,
@@ -257,6 +265,16 @@ def _table(f: Finance, flow: CashFlow) -> list[Row]:
                "tax": flow.tax, "cfads": flow.cfads, "repaid": flow.repaid, "debt_service": flow.service, "equity": flow.equity,
                "loan_left": sum(flow.balances.values(), np.zeros(f.setup.terms.life + 1))[1:]}
     return [{"year": f.case.start + t, **{k: float(v[t]) for k, v in columns.items()}} for t in range(f.setup.terms.life)]
+
+
+def _carbon(f: Finance) -> dict[str, Any]:
+    """What carbon costs the project by year (currency/MW as paid), where the policy says more than a price; nothing else."""
+    t = f.setup.terms
+    if not t.carbon:
+        return {}
+    cost = t.carbon_cost(t.energy) * t.index(np.arange(1, t.life + 1))
+    return {"carbon": [{"year": f.case.start + i, "price": c.market, "floor": c.floor, "allowance_price": c.price, "top_up": c.top_up, "emissions_t": t.co2 * t.energy,
+                        "free_t": c.free(t.energy, t.co2 * t.energy), "sells_surplus": c.buyer is not None, "cost": float(cost[i])} for i, c in enumerate(t.carbon)]}
 
 
 def _elsewhere(case: Case) -> list[str]:
@@ -307,7 +325,7 @@ def describe(tables: Tables, project: str, year: int, policy: str = "", actor: s
         "outlook": None if look_ is None else {"market_price": look_.price, "sold_share": look_.sold_share, "curtailed_share": look_.curtailed_share,
                                                "curtailed_is_paid": look_.compensated, "price_change_by_building": look_.from_building, "years": list(look_.years)},
         "cash_flow": _table(f, f.flow), "cash_flow_at_expected_price": _table(f, f.at_expected) if f.at_expected else None,
-        "not_used_here": _elsewhere(case),
+        "not_used_here": _elsewhere(case), **_carbon(f),
         "notes": [*f.setup.notes, *_no_loan(f), *not_counted(case), *([] if look_ else ["RAGNAROK_SimOutlooks has no row for the project: all available energy is sold and there is no expected price."])],
     }
 
@@ -376,8 +394,9 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
             together = _step(base, full)
             alone = []
             theirs = policy_rows(whole)
-            for name in dict.fromkeys(lever(i) for i in (*theirs, *own)):
-                if {i: c.row for i, c in own.items() if lever(i) == name} == {i: c.row for i, c in theirs.items() if lever(i) == name}:
+            by_year = carbon_rows(whole) is not None or carbon_rows(case) is not None  # rows of later years count too
+            for name in dict.fromkeys([*(lever(i) for i in (*theirs, *own)), *([BLOCK] if by_year else [])]):
+                if not (by_year and name == BLOCK) and {i: c.row for i, c in own.items() if lever(i) == name} == {i: c.row for i, c in theirs.items() if lever(i) == name}:
                     continue
                 if name in blocks():
                     alone.append({"instrument": name, **_step(base, work_out(Case(**{**whole.__dict__, "levers": frozenset({name}), "against": against}), history, date))})
@@ -386,8 +405,8 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
             results.append({"policy": policy, "numbers": _numbers(full), "public_money": _public(full.setup, full.flow),
                             "from_risk": _loan_terms(full.loan, full), "who_pays": who_pays(full.setup, full.flow, full.outlook.price if full.outlook else None, base_pays),
                             "formulas": used_by(full.setup, full.loan is not None), "contracts": list(full.setup.sale.names),
-                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), "notes": [*full.setup.notes, *_no_loan(full), *not_counted(whole)]})
+                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), **_carbon(full), "notes": [*full.setup.notes, *_no_loan(full), *not_counted(whole)]})
         out.append({"project": case.name, "actor": case.actor, "equity_return": base.setup.terms.equity_return, "base": _numbers(base), "policies": results,
                     "loan_terms": "from_risk" if follows_risk(finance_row(case)) else "stated", "base_from_risk": _loan_terms(base.loan, base), "base_who_pays": base_pays,
-                    "base_notes": [*base.setup.notes, *_no_loan(base)], "formulas": used_by(base.setup, base.loan is not None)})
+                    "base_notes": [*base.setup.notes, *_no_loan(base)], "formulas": used_by(base.setup, base.loan is not None), **{f"base_{k}": v for k, v in _carbon(base).items()}})
     return {"year": year, "against": against, "money": {"terms": terms, "inflation": inflation, "money_year": money_year}, "projects": out}

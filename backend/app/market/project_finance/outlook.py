@@ -311,10 +311,11 @@ def _in_outlook(asset: Row, history: History, case: Case) -> bool:
 
 
 def look(case: Case, history: History, variable_cost: float, money: tuple[str, float, int | None], date: str,
-         certificates: float = 0.0) -> Expected | None:
+         certificates: float = 0.0, carbon: Callable[[int], float] | None = None) -> Expected | None:
     """The outlook of one project, or ``None`` when ``RAGNAROK_SimOutlooks`` has no row for it.
 
     ``certificates`` is earned beside the price (currency/MWh in money of the start-up day), so the project sells at a price that much lower.
+    ``carbon`` is what the offered cost holds for it in a year (currency/MWh, in the money of ``variable_cost``), where that changes from year to year.
     """
     row = narrowest(rows_of(case.tables, OUTLOOKS), case.places())
     if row is None:
@@ -353,7 +354,7 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
             same_terms(row, terms)
             return (c.number_in("price"), c.number_in("sold_share", 0, 1, "sells is in_merit") if in_merit else 1.0,
                     0.0 if curtail == "ignored" else c.number_in("curtailed_share", 0, 1, f"curtailment is {curtail}"))
-        cost = variable_cost * (1 + inflation) ** (money_of(year) - money_year if money_year is not None else 0)
+        cost = (variable_cost + carbon(year) if carbon and in_merit else variable_cost) * (1 + inflation) ** (money_of(year) - money_year if money_year is not None else 0)
         if certificates:
             cost -= certificates * (1 + inflation) ** (money_of(year) - case.start)
         could = sold = paid = 0.0

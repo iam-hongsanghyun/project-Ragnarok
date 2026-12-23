@@ -736,7 +736,7 @@ Recipes:
 | `find_ppa_partners` | R | Who would sign a PPA with whom in a year, and at which price (PPA 짝 찾기, 가격 범위) |
 | `get_capacity_limits` | R | Limits on new capacity in the market simulation (용량 한도: 모선, 지역, 기술별 합계와 한 해 건설 한도) with the room used and left |
 | `get_market_game` | R | One game of a day's offers, or all stored ones without game |
-| `get_market_ledger` | R | A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, comm… |
+| `get_market_ledger` | R | A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, carb… |
 | `get_market_run` | R | One market run: status (queued = waits for the run before it, starting, running, stopping, stopped, interrupted, failed, done), the stages… |
 | `get_market_settings` | R | Settings of market runs in this project, how each stage (LT, PASA, MT, ST) is done, which settings are missing, and the connected parts (di… |
 | `get_market_state` | R | States of a market run: plants with status and years, accounts, loans, contract balances, what rules remember, last output |

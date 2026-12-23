@@ -24,7 +24,7 @@ from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
 from ..market_price_outlook import lacking as lacking_days
-from ..project_finance.inputs import OUTLOOK_DAYS, lacking_certificates
+from ..project_finance.inputs import OUTLOOK_DAYS, lacking_carbon, lacking_certificates
 from ..project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
 from ..project_finance.total_limits import Totals
 from ..project_finance.total_limits import faults as limit_faults
@@ -284,6 +284,7 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
             for year in dict.fromkeys(e.year for e in entries):
                 found.problems += [t for t in found.attempt(lambda year=year: ties(sheets, policy, year)) or [] if t not in found.problems]  # type: ignore[misc]
                 found.problems += [t for t in found.attempt(lambda year=year: lacking_certificates(sheets, policy, year)) or [] if t not in found.problems]  # type: ignore[misc]
+                found.problems += [t for t in found.attempt(lambda year=year: lacking_carbon(sheets, policy, year)) or [] if t not in found.problems]  # type: ignore[misc]
     years = {}
     for e in entries:
         if "ST" not in stages:

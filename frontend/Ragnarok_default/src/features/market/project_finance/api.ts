@@ -57,6 +57,11 @@ export interface PolicyStep {
   results: Record<'wacc_after_tax' | 'needed_price' | 'debt_share', Move> & Record<string, Move>;
 }
 
+/** What carbon costs a MW in a year of operation, as paid; prices in currency/t in the money of the costs. */
+export interface CarbonYear {
+  year: number; price: number; floor: number | null; allowance_price: number; top_up: number; emissions_t: number; free_t: number; sells_surplus: boolean; cost: number;
+}
+
 export interface PolicyResult {
   policy: string;
   numbers: FinanceNumbers;
@@ -69,6 +74,8 @@ export interface PolicyResult {
   notes: string[];
   from_risk?: FromRisk | null;
   who_pays?: WhoPays;
+  /** Only where the policy has more than a carbon price. */
+  carbon?: CarbonYear[];
   /** Ids in the registry. */
   formulas?: string[];
 }
@@ -81,6 +88,7 @@ export interface ProjectResult {
   policies: PolicyResult[];
   base_from_risk?: FromRisk | null;
   base_who_pays?: WhoPays;
+  base_carbon?: CarbonYear[];
   base_notes?: string[];
   formulas?: string[];
 }

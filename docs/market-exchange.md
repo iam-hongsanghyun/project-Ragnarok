@@ -110,6 +110,8 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | 급전 | `lookahead_hours` | h |  | 하루 뒤로 더 푸는 시간. 결과로는 그날만 쓴다. 비우면 0. |
 | 급전 | `mip_gap` | 0-1 |  | 기동정지 문제의 허용 오차. 비우면 HiGHS의 기본값. |
 | 급전 | `outage_sample` | - |  | 고장 표본(`RAGNAROK_OutageSamples`)의 번호. 비우면 고장 없음. |
+| 급전 | `carbon_in_offer` | - |  | Whether the value of free allowances counts in the dispatch cost. Free allowances per MWh lower the cost whatever is chosen here, a yearly amount never does. Needed where `carbon_paid_share` is below 1 and no such free allowances are stated. `full`: yes, every tonne counts at the full price. `paid`: no, only what is paid counts. `share`: the share `carbon_offer_share` of it. |
+| 급전 | `carbon_offer_share` | 0-1 |  | Share of the value of free allowances that counts in the cost: 0 = only what is paid, 1 = the full price. Needed when `carbon_in_offer` is `share`. |
 | 가격 | `price_rule` | - | 예 | 가격을 정하는 방식. `uniform`: 송전 한계를 빼고 정한 전국 하나의 가격. `zonal`: 모선별 가격. |
 | 가격 | `price_cap` | currency/MWh |  | 입찰과 감축 판매 가격의 상한. 벗어난 가격은 고치지 않고, 그 행을 밝히고 멈춘다. 비우면 없음. |
 | 가격 | `price_floor` | currency/MWh |  | 입찰과 감축 판매 가격의 하한. 벗어나면 상한과 같다. 비우면 없음. |
@@ -167,6 +169,21 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 
 대부분의 수단은 결정하거나 자금을 구할 때만 작용하므로 이미 있는 설비에는 걸리지 않고, 있는 설비를 대상으로 고르면 그렇다고 말한다. 있는 설비에도 작용하는 것은 `carbon_price`, `long_contract`, REC 수입(`rec_price`, `rec_weight`, `rec_payer`)이다. 연도는 프로젝트면 결정한 해, 있는 설비면 운영하는 해로 본다. `long_contract`와 REC 수입은 `state_assets.decided_year`가 있는 설비면 결정한 해로 본다. 정책이 여는 계약은 그 줄이 걸리는 설비의 전력에만 정산된다. REC 값은 계약 없이 시장에 판 전력에만, `rec_payer`가 날마다 낸다(`ledger.reason` = `certificates`). 내는 주체가 없으면 실행 전 검사가 말하고 멈춘다. 소유자가 보는 `income`과 `margin`에는 들어가고 `price`에는 들어가지 않는다. 입찰가와 급전은 바뀌지 않는다.
 
+**Carbon price floor and paid allocation.** With `carbon_price` alone nothing changes: every tonne costs that price, which goes to `outside` with the fuel cost. As soon as one of the rows below reaches a plant, its carbon cost is worked out and booked by itself. These rows also act on plants that stand.
+
+| To do this | State |
+|---|---|
+| Set a lowest price of a tonne | `carbon_floor`. The higher of market price and floor is paid |
+| Collect the difference up to the floor as a charge | `carbon_floor_receiver` = who gets it. Without this row the allowance price itself does not fall below the floor |
+| Raise the paid share over the years | a row of `carbon_paid_share` for each span of years (`from_year`, `to_year`) |
+| Give free allowances per MWh, or a fixed amount a year | `carbon_free_benchmark` (t/MWh), `carbon_free_amount` (t/year or t/MW/year). A `carbon_paid_share` beside them cuts them by that share |
+| Say who gets the money | `carbon_receiver`. Needed with any of the rows above |
+| Let surplus allowances be sold | `carbon_surplus_buyer` = who buys them. Without it they lapse |
+
+With a paid share alone, `carbon_in_offer` (`full`, `paid`, `share`) in `RAGNAROK_SimMarket` must say whether the value of free allowances counts in the offered cost. If it is missing, the run stops and names it. Free allowances per MWh come with every further MWh, so they lower the offer; a yearly amount does not change it. This rule changes dispatch and prices only: what is paid is always price x (emissions - free allowances).
+
+The ledger's `reason` is `carbon` (allowances), `carbon_floor` (the charge up to the floor) or `carbon_surplus` (allowances sold). What is given back at the end of the year has the same `reason`; the receiver pays it and its `quantity` is below 0. A yearly amount is settled at the end of the year, and only for the part of the year that was simulated. These rows hold by year of operation for projects too. With a blank `to_year` the last value goes on; in a year without a row of `carbon_price` carbon costs nothing, and the finance names that year. Equations: [ALGORITHM.md](ALGORITHM.md#carbon-price-with-a-floor-and-free-allowances-market-simulation).
+
 `active`가 꺼진 줄(`no`)은 값만 남고 아무도 쓰지 않는다. 금융 계산, 하루의 시장, 장기계약, 비교용 최적화, 실행 전 검사, 팩이 받는 표가 모두 그렇다. 좁은 줄을 끄면 다음으로 좁은 줄이 그 자리를 갖는다. 꺼진 `long_contract` 줄에 적힌 계약은 정책이 여는 계약으로 남으므로 계속 닫혀 있다. 한 묶음의 줄이 모두 꺼져 있으면 그 묶음은 아무것도 바꾸지 않고, 검사가 그렇게 알린다.
 
 목록은 `backend/app/market/exchange/policy_instruments.json` 하나다. "함께 있어야 하는 것"은 `loan_terms`가 `stated`인 프로젝트의 것이다.
@@ -199,6 +216,13 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price`, `rec_payer` | REC 가중치 |
 | 수입의 확실성과 수준 | `rec_payer` | `주체` | `rec_price`, `rec_weight` | REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside` |
 | 운영 비용 | `carbon_price` | `통화/t` |  | 프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다 |
+| 운영 비용 | `carbon_floor` | `통화/t` | `carbon_price` | Lowest price of a tonne of CO2. Each year the higher of `carbon_price` and this is paid |
+| 운영 비용 | `carbon_floor_receiver` | `주체` | `carbon_price` | Who gets the charge on top, from the market price up to the floor; `outside` = not in the model |
+| 운영 비용 | `carbon_paid_share` | `0-1` | `carbon_price` | Share of the allowances that must be bought; the rest is free. With `carbon_free_benchmark` or `carbon_free_amount`, those are multiplied by 1 less this share |
+| 운영 비용 | `carbon_free_benchmark` | `t/MWh` | `carbon_price` | Free allowances for each MWh of output. They grow with the output, so they lower the marginal cost. A plant without emissions gets them too if the row reaches it |
+| 운영 비용 | `carbon_free_amount` | `t/년` 또는 `t/MW/년` | `carbon_price` | Free allowances of a year, for each plant or each MW. They do not depend on the output, so the marginal cost stays. Settled at the end of the year |
+| 운영 비용 | `carbon_receiver` | `주체` | `carbon_price` | Who is paid for allowances; `outside` = not in the model. Needed with any other carbon instrument |
+| 운영 비용 | `carbon_surplus_buyer` | `주체` | `carbon_price` | Who buys the allowances left at the end of the year, at the allowance price; `outside` = not in the model |
 <!-- policy-instruments:end -->
 
 자금 조건의 `loan_terms`가 `from_risk`면 `guarantee`에는 `guarantee_risk_price`만 함께 있으면 된다. 가산금리, 부도 확률, 손실률은 변동성에서 계산하므로 적어도 쓰지 않는다. `guarantee_dscr`는 `dscr_rule`이 `stated`일 때 있으면 쓴다. 계산식과 출처는 [ALGORITHM.md](ALGORITHM.md)의 "Finance of a candidate project"에 있다.
@@ -992,6 +1016,20 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 | `year` | 년 | 예 | 이 해를 마쳤을 때 |
 | `left` | limit의 단위 | 예 | 다음 해로 넘어가는 양 |
 
+#### `state_carbon`
+
+한 줄: what a plant emitted and bought this year so far. 키: `asset`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `asset` | - | 예 | plant |
+| `actor` | - | 예 | its owner |
+| `year` | year | 예 | year of the sums |
+| `emissions_t` | t | 예 | emissions |
+| `free_t` | t | 예 | free allowances that follow output or emissions; a yearly amount is counted at the end of the year |
+| `bought_t` | t | 예 | allowances bought |
+| `hours` | h | 예 | simulated hours, times the days that a day stands for |
+
 ### Ragnarok이 묻는 표
 
 #### `step`
@@ -1068,6 +1106,8 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 | `refused_price_mw` | MW |  | 낼 수 있었지만 가격 순서에 밀려 못 판 양 |
 | `refused_grid_mw` | MW |  | 가격은 맞았지만 송전 한계 때문에 못 낸 양 |
 | `rule` | - |  | 실제 급전에서 이 설비를 켜 두거나 묶은 규칙. `RAGNAROK_SimMustRun`의 이름 |
+| `carbon_cost` | currency/MWh |  | the part of `cost` that is carbon. Only for plants with a carbon instrument beside `carbon_price`; the ledger books that money by itself |
+| `co2` | t/MWh |  | emissions of a MWh of output. Comes with `carbon_cost` |
 
 #### `prices`
 

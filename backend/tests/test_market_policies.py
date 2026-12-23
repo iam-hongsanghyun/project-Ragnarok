@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from backend.app.core.session.session_store import _apply_ops
 from backend.app.main import app
 from backend.app.market import market_ledger
-from backend.app.market.exchange import ExchangeError, Tables, definitions
+from backend.app.market.exchange import ExchangeError, Tables, carbon, definitions
 from backend.app.market.exchange import policy_instruments as listed
 from backend.app.market.exchange.policy_reach import Reach, standing
 from backend.app.market.market_baseline.costs import project_cost
@@ -100,7 +100,8 @@ def _instruments_read() -> set[str]:
 
 
 def test_every_instrument_that_is_read_is_in_the_list_and_every_listed_one_is_read() -> None:
-    assert _instruments_read() == set(listed.entries())
+    assert _instruments_read() | set(carbon.READ) == set(listed.entries())
+    assert set(carbon.READ) == set(listed.blocks()[carbon.BLOCK])
     with pytest.raises(LookupError):
         listed.entry("guarante")
 

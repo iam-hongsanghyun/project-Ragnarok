@@ -8,6 +8,8 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, check, is_blank
+from ..exchange.carbon import BLOCK, FLOOR, PRICE, TO, Carbon
+from ..exchange.carbon import Terms as CarbonTerms
 from ..exchange.contract_terms import read as terms_of
 from ..exchange.policy_instruments import (
     EQUITY_RETURN,
@@ -248,6 +250,10 @@ def lacking_parts(case: Case, found: dict[str, Cells]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for name in dict.fromkeys(lever(i) for i in found if i in entries()):
         parts = blocks()[name]
+        if name == BLOCK and set(found) & set(parts) != {PRICE}:  # its rows hold year by year, so only what is wrong in this one is said
+            lost = [PRICE] if FLOOR in found and PRICE not in found else [TO] if PRICE in found and TO not in found else []
+            out |= {name: lost} if lost else {}
+            continue
         # only where a row can be missing does the finance row matter
         from_risk = any(entry(p)["need"] == "stated" for p in parts) and follows_risk(finance_row(case))
         if missing := [p for p in needed(name, from_risk) if p not in found]:
@@ -531,9 +537,48 @@ def _risk(f: Cells, rows: dict[str, Cells], rate: Rate, guaranteed: float, cover
     )
 
 
+def carbon_rows(case: Case) -> Carbon | None:
+    """The carbon rows for the project where they say more than a price; ``None``: a price of the year of the decision is all, and it holds for the whole life."""
+    own = case.levers is None or BLOCK in case.levers
+    found = Carbon(case.tables, case.policy if own else case.against, case.taken if own else None)
+    return found if found and found.on(case.subject()) else None
+
+
+def carbon_by_year(case: Case, carbon: Carbon, life: int) -> tuple[tuple[CarbonTerms, ...], float, list[str]]:
+    """What carbon costs one MW of the project in each year of operation, its emissions (t/MWh), and a note on the years without a price."""
+    s, last = case.subject(), case.start + life - 1
+    terms = tuple(carbon.terms(s, y).per_mw(case.size) for y in range(case.start, last + 1))
+    gone = carbon.without_price(s, case.start, last)
+    co2 = case.project.number_in("co2", 0, why=f"the carbon price of {case.policy or case.against} is for this project") if len(gone) < life else 0.0
+    if not gone:
+        return terms, co2, []
+    spans = [y for y in gone if y - 1 not in gone], [y for y in gone if y + 1 not in gone]
+    said = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in zip(*spans))
+    return terms, co2, [f"No row of {PRICE} holds in {said}, so a tonne costs nothing there. Leave to_year of the last row blank to keep its value for all later years."]
+
+
+def lacking_carbon(tables: Tables, policy: str, year: int) -> list[str]:
+    """Why the carbon rows of a policy cannot be charged in a year to a plant that stands or a project: each reason once, with one it is about."""
+    carbon = Carbon(tables, policy)
+    if not carbon:
+        return []
+    subjects = [s for s, sheet, _ in standing(tables) if acts_on(PRICE, sheet)]
+    subjects += [Case(tables, p, actor, kind, year).subject() for p in rows_of(tables, PROJECTS) for actor, kind in actors_of(tables, p)]
+    out: dict[str, str] = {}
+    for s in subjects:
+        try:
+            if carbon.on(s):
+                carbon.terms(s, year).offered(0.0)
+        except ExchangeError as exc:
+            out.setdefault(str(exc).replace(f" for {s} ", " "), str(exc))
+    return list(out.values())
+
+
 def variable_cost(case: Case, rows: dict[str, Cells]) -> float:
-    """Variable cost with the carbon price of the policy (currency/MWh)."""
+    """Variable cost with the carbon price of the policy (currency/MWh). Where carbon goes by year (:func:`carbon_rows`) it is not in it."""
     own = case.project.number_in("variable_cost")
+    if carbon_rows(case) is not None:
+        return own
     price = value_of(rows, "carbon_price", "")
     return own if price is None else own + price * case.project.number_in("co2", 0, why=f"the carbon price of {case.policy} is for this project")
 
@@ -629,15 +674,21 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         f.text("return_basis", ("after_tax",), why)
         wear = f.whole("depreciation_years", 1, why)
         losses = f.text("tax_losses", ("carry", "refund", "none"), why)
+    carbon, co2 = (), 0.0
+    if (by_year := carbon_rows(case)) is not None:
+        carbon, co2, more = carbon_by_year(case, by_year, life)
+        notes += more
     result = Terms(
         capex=capex, connection=connection, subsidy=subsidy, fixed_cost=p.number_in("fixed_cost"), variable_cost=variable_cost(case, rows),
         energy=energy, life=life, building_years=building, equity_return=f.number_in("equity_return", 0), tax_rate=tax,
         max_debt_share=share, debt_energy=debt_energy, dscr=dscr, contract_dscr=contract_dscr, loans=loans, covered=sale.covered, capacity_income=sale.capacity,
         depreciation_years=wear, tax_losses=losses, inflation=inflation, years_to_start=case.start - money_year if money_year is not None else 0,
+        carbon=carbon, co2=co2,
     )
+    carbon_mean = float(result.carbon_cost(energy).mean()) / energy if carbon and energy > 0 else 0.0
     weight = covered_share if share > 0 else sum(sale.covered) / life
     items = {
-        "net_investment": (result.net_investment, "currency/MW"), "variable_cost": (result.variable_cost, "currency/MWh"),
+        "net_investment": (result.net_investment, "currency/MW"), "variable_cost": (result.variable_cost + carbon_mean if carbon else result.variable_cost, "currency/MWh"),
         "base_rate": (base, "0-1"), "spread": (spread, "0-1"), "interest_support": (support, "0-1"),
         "loan_rate": (sum(x.share * x.rate for x in loans) if loans else 0.0, "0-1"),
         "policy_loan_share": (policy_share if loans else 0.0, "0-1"), "tenor": (float(max((x.tenor for x in loans if x.share > 0), default=0)), "year"),
@@ -655,5 +706,5 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         risk_price=value_of(rows, "guarantee_risk_price", terms) or 0.0, lender=lender, policy_lender=policy_lender, notes=tuple(notes),
         fee=fee, foreign_share=foreign_share, public_connection=public, rec=rec_income(rows),
         rec_payer=rows["rec_payer"].text("value") if "rec_payer" in rows else OUTSIDE,
-        payer_rate=f.number_in("payer_discount_rate", 0) if f.has("payer_discount_rate") else None, risk=risk, carbon_price=value_of(rows, "carbon_price", "") or 0.0,
+        payer_rate=f.number_in("payer_discount_rate", 0) if f.has("payer_discount_rate") else None, risk=risk, carbon_price=0.0 if carbon else value_of(rows, "carbon_price", "") or 0.0,
     )

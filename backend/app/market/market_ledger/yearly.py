@@ -1,4 +1,4 @@
-"""The end of a year: fixed costs, building costs, loans and the interest of debt.
+"""The end of a year: fixed costs, building costs, loans, the interest of debt, and the yearly free allowances for carbon (:mod:`.allowances`).
 
 Algorithm:
     $$F_k = f_k P_k,\\qquad C_{k,y} = \\phi_{k,y}\\,(x_k + x^{con}_k)\\,P_k,\\qquad \\phi_{k,y} = \\frac{1}{n_k}\\ (o_k - n_k \\le y < o_k),\\qquad J_a = b_a\\,j_a$$
@@ -13,6 +13,7 @@ from __future__ import annotations
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import Plants, number, runs_in, step_year
 from . import stand_in
+from .allowances import Allowances
 from .book import Book, accounts_after, debt_of
 from .certificates import Obliged
 from .contracts import Covered, in_force, selected_prices
@@ -48,9 +49,11 @@ def close(tables: Tables, step: Row) -> Tables:
     periods.close()
     obliged = Obliged(tables, year)
     obliged.close(book)
-    ledger = book.rows() + periods.ledger
+    allowances = Allowances(tables, step)
+    allowances.close()
+    ledger = book.rows() + periods.ledger + allowances.ledger
     return {"ledger": before + ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])],
-            **periods.state(), **obliged.state()}
+            **periods.state(), **obliged.state(), **allowances.state()}
 
 
 def _assets(tables: Tables, book: Book, year: int) -> None:

@@ -109,3 +109,15 @@ it('keeps the result where the formulas cannot be read, and says so', async () =
   expect(root.textContent).toContain('No policy7.00%');
   expect(root.querySelector('[role="status"]')?.textContent).toBe('The formulas could not be read: broken');
 });
+
+it('shows what carbon costs by year where the policy has more than a price', async () => {
+  const year = { year: 2030, price: 20, floor: 30, allowance_price: 20, top_up: 10, emissions_t: 5, free_t: 2.5, sells_surplus: false, cost: 75 };
+  const project = answer.projects[0];
+  const carbon = { ...answer, projects: [{ ...project, policies: [{ ...project.policies[0], carbon: [year, { ...year, year: 2031, floor: null, top_up: 0, cost: 50 }] }] }] };
+  stubFetch((url) => ({ json: url.endsWith('/formulas') ? registry : carbon }));
+  const root = await ask();
+  expect(root.textContent).toContain('Carbon by year, K2');
+  expect(root.textContent).toContain('203020.0030.0010.005.02.575');
+  expect(root.textContent).toContain('203120.00-0.005.02.550');
+  expect(root.textContent).toContain('Free allowances that are left lapse.');
+});

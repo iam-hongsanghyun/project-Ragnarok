@@ -22,6 +22,15 @@
    "about": "Largest relative gap of an on/off problem.", "unstated": "the solver's own", "meaning": "기동정지 문제의 허용 오차.", "blank": "비우면 HiGHS의 기본값"},
   {"name": "outage_sample", "group": "dispatch", "kind": "whole", "unit": "-", "least": 0,
    "about": "Sample of RAGNAROK_OutageSamples that happens.", "unstated": "no forced outage", "meaning": "고장 표본(`RAGNAROK_OutageSamples`)의 번호.", "blank": "비우면 고장 없음"},
+  {"name": "carbon_in_offer", "group": "dispatch", "kind": "choice", "unit": "-", "when": "a policy gives a share of the emissions of a plant free (carbon_paid_share below 1 without a benchmark or an amount)",
+   "about": "Whether the value of free allowances is in the cost a plant is dispatched by. Free allowances per MWh lower that cost and yearly ones do not, whatever is chosen here.",
+   "meaning": "Whether the value of free allowances counts in the dispatch cost. Free allowances per MWh lower the cost whatever is chosen here, a yearly amount never does. Needed where `carbon_paid_share` is below 1 and no such free allowances are stated.",
+   "choices": [
+    {"value": "full", "about": "yes: every tonne counts at the full price, as a free allowance could be sold", "meaning": "yes, every tonne counts at the full price"},
+    {"value": "paid", "about": "no: only what is paid counts", "meaning": "no, only what is paid counts"},
+    {"value": "share", "about": "the share carbon_offer_share of it", "meaning": "the share `carbon_offer_share` of it"}]},
+  {"name": "carbon_offer_share", "group": "dispatch", "kind": "number", "unit": "0-1", "least": 0, "most": 1, "when": "carbon_in_offer is share",
+   "about": "Share of the value of free allowances that is in the cost: 0 = only what is paid, 1 = the full price.", "meaning": "Share of the value of free allowances that counts in the cost: 0 = only what is paid, 1 = the full price. Needed when `carbon_in_offer` is `share`."},
 
   {"name": "price_rule", "group": "price", "kind": "choice", "unit": "-", "need": "yes",
    "about": "How the price is set.", "meaning": "가격을 정하는 방식.",

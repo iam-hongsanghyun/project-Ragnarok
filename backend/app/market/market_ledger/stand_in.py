@@ -5,6 +5,8 @@ quantities of :math:`L` and with the terms and the balances of :math:`y`, so not
 
 * a settlement period of a ppa: the energy of the same period of :math:`L`, charged with the credit that :math:`y` begins with;
 * a ppa settled hour by hour: the payments of :math:`L`, but no more energy is made up than was paid for before;
+* carbon that is a payment of its own: what the days of :math:`L` paid and what the end of :math:`L` gave back or sold, once more. Emissions, output and the prices of the days
+  are those of :math:`L`, so its terms go with them; where the carbon rows of :math:`y` are others, a remark says so;
 * obligations and certificates: the energy counted and the certificates issued in :math:`L` as of :math:`y`, served and cleared with the share, the penalties and the bank of :math:`y`.
 
 Algorithm:
@@ -16,8 +18,12 @@ Algorithm:
 
 from __future__ import annotations
 
-from ..exchange import Row, Tables
+from ..exchange import Row, Tables, is_blank
+from ..exchange.carbon import BLOCK
 from ..exchange.obligations import obligations, used
+from ..exchange.policy_instruments import acting, entries
+from ..exchange.policy_reach import holds_in
+from .allowances import REASONS as CARBON
 from .book import accounts_after
 from .contracts import Contract
 from .periods import STATE as PERIODS
@@ -35,6 +41,11 @@ def of_days(ledger: list[Row]) -> list[Row]:
     return [r for r in ledger if len(str(r["time"])) >= _DAY]
 
 
+def of_close(ledger: list[Row]) -> list[Row]:
+    """The payments of the end of a year that settle what its days began and that no state carries on: the carbon of the year."""
+    return [dict(r) for r in ledger if r["reason"] in CARBON]
+
+
 def handed_over(tables: Tables) -> Tables:
     """The states of a year before it is closed, as :func:`begin` reads them for a year it stands for."""
     return {OF + n: [dict(r) for r in tables.get(n) or []] for n in KEPT}
@@ -43,13 +54,13 @@ def handed_over(tables: Tables) -> Tables:
 def begin(tables: Tables, year: int, like: int) -> tuple[list[Row], Tables]:
     """The payments of the days of ``like`` as those of ``year``, and the tables with the states as they are after them.
 
-    ``ledger`` holds them by month. They reach the accounts month by month, not day by day, so a debt within a month is not seen.
+    ``ledger`` holds them by month, and those of :func:`of_close` by year. They reach the accounts month by month, not day by day, so a debt within a month is not seen.
     """
     rows, periods = _made_up(tables)
     out: list[Row] = []
     accounts = tables.get("state_accounts") or []
-    for month in sorted({str(r["time"])[5:7] for r in rows}):
-        mine = [r | {"time": f"{year:04d}-{month}"} for r in rows if str(r["time"])[5:7] == month]
+    for month in sorted({str(r["time"])[5:7] for r in rows}, key=lambda m: m or "13"):
+        mine = [r | {"time": f"{year:04d}-{month}" if month else f"{year:04d}"} for r in rows if str(r["time"])[5:7] == month]
         accounts = accounts_after(tables | {"state_accounts": accounts}, mine)
         out += mine
     shift = year - like
@@ -88,14 +99,18 @@ def add_periods(tables: Tables, periods: Periods, contracts: list[Contract], yea
             periods.add(c, f"{year:04d}{str(r['period'])[4:]}", sums_of(r))
 
 
-def remarks(tables: Tables, year: int, like: int) -> list[str]:
+def remarks(tables: Tables, year: int, like: int, policy: object = None) -> list[str]:
     """What the year that stands for another does not know of it, besides its plants and contracts."""
+    rows = [] if is_blank(policy) else [(i, r) for i, r in acting(tables, policy) if entries()[str(r["instrument"])]["block"] == BLOCK]
+    odd = [str(i) for i, r in rows if holds_in(i, r, year) != holds_in(i, r, like)]
+    said = [(f"{year}: a tonne of CO2 costs what it did in {like}, because the prices and the output of its days go with that; row {', '.join(odd)} of the policies would "
+            "change it")] if odd else []
     if not used(tables):
-        return []
+        return said
     then = {o.name for o in obligations(tables, like)}
     new = list(dict.fromkeys(o.name for o in obligations(tables, year) if o.name not in then))
-    out = [f"{year}: obligations count the energy and the certificates of {like}, with the share, the penalty and the certificates left over of their own year"]
+    out = [*said, f"{year}: obligations count the energy and the certificates of {like}, with the share, the penalty and the certificates left over of their own year"]
     return out + ([f"{year}: {', '.join(new)} did not hold in {like}, so its energy was not counted and nothing is owed under it"] if new else [])
 
 
-__all__ = ["KEPT", "OF", "add_periods", "begin", "handed_over", "of_days", "remarks"]
+__all__ = ["KEPT", "OF", "add_periods", "begin", "handed_over", "of_close", "of_days", "remarks"]

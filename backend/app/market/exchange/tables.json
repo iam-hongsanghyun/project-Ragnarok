@@ -1854,6 +1854,18 @@
     "unit": "-",
     "need": "no",
     "meaning": "실제 급전에서 이 설비를 켜 두거나 묶은 규칙. `RAGNAROK_SimMustRun`의 이름"
+   },
+   {
+    "name": "carbon_cost",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "the part of `cost` that is carbon. Only for plants with a carbon instrument beside `carbon_price`; the ledger books that money by itself"
+   },
+   {
+    "name": "co2",
+    "unit": "t/MWh",
+    "need": "no",
+    "meaning": "emissions of a MWh of output. Comes with `carbon_cost`"
    }
   ]
  },
@@ -3956,6 +3968,58 @@
     "unit": "-",
     "need": "no",
     "meaning": "신청을 막거나 줄인 한도. 비용이면 그 해도 적는다. 비우면 막은 것이 없다"
+   }
+  ]
+ },
+ {
+  "name": "state_carbon",
+  "part": "state",
+  "row": "what a plant emitted and bought this year so far",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "plant"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "its owner"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "year of the sums"
+   },
+   {
+    "name": "emissions_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "emissions"
+   },
+   {
+    "name": "free_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "free allowances that follow output or emissions; a yearly amount is counted at the end of the year"
+   },
+   {
+    "name": "bought_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "allowances bought"
+   },
+   {
+    "name": "hours",
+    "unit": "h",
+    "need": "yes",
+    "meaning": "simulated hours, times the days that a day stands for"
    }
   ]
  }

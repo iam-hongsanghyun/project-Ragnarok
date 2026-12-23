@@ -6,12 +6,15 @@ year to year (contracts, certificates, balances) is the year's own, and nothing 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
+from backend.app.market import market_dispatch
 from backend.app.market.exchange import Row, Tables
 from backend.app.market.market_clock.runner import Done, Simulation
+from backend.app.market.market_ledger.allowances import REASONS
 from backend.app.market.market_ledger.book import net_payments
 from backend.tests._market_example import sheets
 from backend.tests.test_market_stages import _run
@@ -115,3 +118,53 @@ def test_every_payment_is_in_the_accounts_once() -> None:
         if (actor, "cash") in now:
             before, after = (a.get((actor, "cash"), 0.0) - a.get((actor, "debt"), 0.0) for a in (opening, now))
             assert after - before == pytest.approx(net), actor
+
+
+# carbon that is a payment of its own
+
+
+def _with_carbon(*, later_price: float | None = None) -> tuple[Tables, dict[str, Any]]:
+    """Coal emits 0.9 t/MWh, gas 0.4. A tonne costs at least 30: 20 for the allowance and 10 on top; half is bought, and 5 t a MW and year are free."""
+    out = tables((24, 96))
+    out["carriers"] = [{"name": "coal", "co2_emissions": 0.9}, {"name": "gas", "co2_emissions": 0.4}]
+    out["RAGNAROK_SimActors"] = [*out["RAGNAROK_SimActors"], {"actor": "State", "type": "state"}, {"actor": "Fund", "type": "state"}]
+    out["RAGNAROK_SimProjects"] = [r | {"co2": 0} for r in out["RAGNAROK_SimProjects"]]
+    out["RAGNAROK_SimMarket"].append({"name": "shortage_value", "value": 3000})
+    last = {"to_year": 2030} if later_price is not None else {}
+    parts: list[Row] = [
+        {"instrument": "carbon_price", "value": 20, "unit": "currency/t"} | last, {"instrument": "carbon_floor", "value": 30, "unit": "currency/t"},
+        {"instrument": "carbon_floor_receiver", "value": "Fund", "unit": "actor"}, {"instrument": "carbon_paid_share", "value": 0.5, "unit": "0-1"},
+        {"instrument": "carbon_free_amount", "value": 5, "unit": "t/MW/year"}, {"instrument": "carbon_receiver", "value": "State", "unit": "actor"},
+        {"instrument": "carbon_surplus_buyer", "value": "State", "unit": "actor"}]
+    if later_price is not None:
+        parts.append({"instrument": "carbon_price", "value": later_price, "unit": "currency/t", "from_year": 2031})
+    out["RAGNAROK_SimPolicies"] = [{"policy": "C", "applies_to": "all"} | p for p in parts]
+    return out, {"policy": "C"}
+
+
+def _carbon_runs(given: Tables, more: dict[str, Any]) -> list[tuple[list[Done], Simulation]]:
+    parts = replace(NOBODY, dispatch=market_dispatch.run)
+    out = []
+    for name, years in (("run", EVERY_SECOND), ("stood", ONE_FOR_TWO)):
+        _, done, sim = _run(("LT", "ST"), given, parts, name, **years, **more)
+        out.append((done, sim))
+    return out
+
+
+def test_the_carbon_of_a_year_is_settled_once_with_what_its_end_gives_back() -> None:
+    (run, one), (stood, two) = _carbon_runs(*_with_carbon())
+    first, later = (sums([r for r in ledger_of(stood, y) if r["reason"] in REASONS]) for y in ("2030", "2031"))
+    assert later == pytest.approx(first)
+    assert later == pytest.approx(sums([r for r in ledger_of(run, "2031") if r["reason"] in REASONS]))
+    assert {k[2] for k in later} == {"carbon", "carbon_floor", "carbon_surplus"}
+    assert sums(ledger_of(stood, "2031")) == pytest.approx(sums(ledger_of(run, "2031")))
+    costs = [{m[5:]: {a: x["cost"] for a, x in v["assets"].items()} for m, v in s.state["past"]["months"].items() if m[:4] == "2031"} for s in (one, two)]
+    assert costs[0] and all(costs[1][m] == pytest.approx(costs[0][m]) for m in costs[0])  # what the owner sees counts the end of the year once
+    accounts = [{(r["actor"], r["account"]): r["value"] for r in s.state["tables"]["state_accounts"]} for s in (one, two)]
+    assert accounts[1] == pytest.approx(accounts[0])
+
+
+def test_another_carbon_price_in_a_year_not_run_is_said() -> None:
+    given, more = _with_carbon(later_price=80)
+    _, (stood, _) = _carbon_runs(given, more)
+    assert any(n.startswith("2031: a tonne of CO2 costs what it did in 2030") for d in stood for n in d.notes)
