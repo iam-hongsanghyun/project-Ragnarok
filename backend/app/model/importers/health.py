@@ -24,7 +24,8 @@ from typing import Any
 
 import httpx
 
-from .databases import kpg193, wri_gppd
+from .databases import wri_gppd
+from .databases.kpg193.family import BPESD11, KPG193
 
 _TIMEOUT_S = 6.0
 
@@ -48,7 +49,8 @@ HEALTH_PROBES: dict[str, str] = {
 
 # source_id → the files its importers read (one of each kind).
 REQUIRED_FILES: dict[str, Callable[[], list[str]]] = {
-    "kpg193": kpg193.required_file_urls,
+    "kpg193": KPG193.required_file_urls,
+    "kpg193_bpesd11": BPESD11.required_file_urls,
     "wri_gppd": lambda: [wri_gppd._csv_url()],
 }
 

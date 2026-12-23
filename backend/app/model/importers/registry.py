@@ -26,6 +26,10 @@ def _factories() -> list[Callable[[], Database]]:
     from .databases.kpg193_renewable_capacity import build as build_kpg_rencap
     from .databases.kpg193_demand_profile import build as build_kpg_demand
     from .databases.kpg193_renewable_profile import build as build_kpg_renprof
+    from .databases.kpg193 import build_bpesd11 as build_bpesd11_network
+    from .databases.kpg193_renewable_capacity import build_bpesd11 as build_bpesd11_rencap
+    from .databases.kpg193_demand_profile import build_bpesd11 as build_bpesd11_demand
+    from .databases.kpg193_renewable_profile import build_bpesd11 as build_bpesd11_renprof
     from .databases.eia_demand import build as build_eia
     from .databases.entsoe_load import build as build_entsoe
     from .databases.entsoe_capacity import build as build_entsoe_cap
@@ -47,6 +51,7 @@ def _factories() -> list[Callable[[], Database]]:
     return [
         build_osm, build_osm_pp, build_wri, build_wb,
         build_kpg_network, build_kpg_rencap, build_kpg_demand, build_kpg_renprof,
+        build_bpesd11_network, build_bpesd11_rencap, build_bpesd11_demand, build_bpesd11_renprof,
         build_eia, build_entsoe, build_entsoe_cap, build_entsoe_genprof, build_entsoe_price,
         build_oe_demand, build_oe_renewable,
         build_elexon_demand, build_elexon_renewable,
@@ -83,7 +88,7 @@ def available_sources() -> list[dict[str, Any]]:
 
     Each source carries its datasets and ``common_filters`` — the filters whose
     ``id`` is declared by ≥2 of the source's datasets (e.g. version /
-    renewable_year / profile window for KPG193). The frontend renders those once
+    profile window for KPG193). The frontend renders those once
     as a shared "Common settings" group and each dataset's remaining filters
     (``filters`` minus ``common_filter_ids``) under that dataset's own group.
     Singletons get one dataset and no common filters.

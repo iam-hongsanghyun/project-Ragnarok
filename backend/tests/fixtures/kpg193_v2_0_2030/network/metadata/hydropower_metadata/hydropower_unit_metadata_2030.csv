@@ -1,0 +1,7 @@
+﻿unit_id,group_id,gen_type,bus_id,plant_name_kor,unit_name,unit_number,gen_pmax_mw,gen_pmin_mw,pump_pmax_mw,pump_pmin_mw,efficiency_ratio
+1,1,psh,5,name in Korean,#1,1,200,60,200,200,0.723
+2,1,psh,5,name in Korean,#2,2,200,60,200,200,0.723
+17,8,hydro,5,name in Korean,#1,1,19.8,0,,,
+18,8,hydro,5,name in Korean,#2,2,19.8,0,,,
+19,8,hydro,5,name in Korean,#3,3,41,0,,,
+20,8,hydro,5,name in Korean,#4,4,60,0,,,

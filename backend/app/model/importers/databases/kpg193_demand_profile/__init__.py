@@ -1,103 +1,82 @@
-"""KPG193 — hourly per-bus demand profile (loads-p_set / loads-q_set).
+"""KPG193 and KPG193 BPESD11: hourly demand per bus (loads-p_set / loads-q_set).
 
-One of the four KPG193 datasets (siblings: ``kpg193`` [network],
-``kpg193_renewable_capacity``, ``kpg193_renewable_profile``). Reads the
-daily ``profile/demand/daily_demand_<d>.csv`` files for the selected
-window and emits the hourly time series for the per-bus loads — pair it
-with the KPG193 network dataset (whose loads, ``load_<bus>``, these
-columns drive).
-
-Shared parsing / discovery helpers live in the ``kpg193`` package.
+One of the four datasets of each source (see ``kpg193``). Reads one demand CSV per day of the chosen window and
+emits the time series of the network's loads (``load_<bus>``).
 """
 from __future__ import annotations
 
-import json
-from datetime import datetime, timezone
 from typing import Any
 
 from ...context import ImportContext
 from ...protocol import (
     ConvertOptions,
     Database,
-    DatabaseMeta,
     FetchResult,
     PreviewSummary,
-    Provenance,
     Region,
     WorkbookFragment,
 )
-from ..kpg193 import (
-    KPG193_SOURCE_ID,
-    KPG193_SOURCE_LABEL,
-    PROFILE_DAYS_FILTER,
-    PROFILE_START_FILTER,
-    VERSION_FILTER,
+from ..kpg193.family import (
+    BPESD11,
+    KPG193,
+    Source,
     _build_load_profile,
-    _fetch_profile_texts,
-    _profile_demand_path,
     _resolve_profile_window,
-    _resolve_version_dir,
-)
-
-META = DatabaseMeta(
-    id="kpg193_demand_profile",
-    name="KPG193 — hourly demand profile (per bus)",
-    short_name="Demand profile",
-    source_id=KPG193_SOURCE_ID,
-    source_label=KPG193_SOURCE_LABEL,
-    depends_on=["kpg193_network"],
-    category="demand",
-    subcategory="Hourly profiles",
-    license="See agm-center/kpg-193 (academic / research use)",
-    homepage="https://github.com/agm-center/kpg-193",
-    version_hint="v1.5 (fixed commit)",
-    description=(
-        "Hourly per-bus electricity demand, from the profile/demand daily "
-        "CSVs. Lands as loads-p_set (active, MW) and loads-q_set (reactive, "
-        "MVAr) time series, one column per bus load (load_<bus>), driving the "
-        "network's loads. Choose the start date and number of days."
-    ),
-    targets=["loads-p_set", "loads-q_set"],
-    available=True,
-    country_coverage=["KOR"],
-    requires_secrets=[],
-    filters=[VERSION_FILTER, PROFILE_START_FILTER, PROFILE_DAYS_FILTER],
+    dataset_meta,
+    fetch_days,
+    provenance,
 )
 
 
 class Kpg193DemandProfile:
-    meta = META
+    def __init__(self, source: Source) -> None:
+        self.source = source
+        self.meta = dataset_meta(
+            source,
+            "demand_profile",
+            name="hourly demand profile (per bus)",
+            short_name="Demand profile",
+            category="demand",
+            subcategory="Hourly profiles",
+            description=(
+                "Hourly electricity demand per bus as loads-p_set (active, MW) and loads-q_set (reactive, MVAr), "
+                "one column per load of the network (load_<bus>). Choose the start and the number of days."
+            ),
+            targets=["loads-p_set", "loads-q_set"],
+            filters=[source.edition_filter, *source.filters_for_profiles()],
+            depends_on=("network",),
+        )
 
     async def fetch(
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
-        vd = await _resolve_version_dir(ctx, filters)
-        window = _resolve_profile_window(filters)
-        paths = [_profile_demand_path(vd["version_dir"], d) for d in window]
-        texts = await _fetch_profile_texts(ctx, paths)
-        p_set_rows, q_set_rows, snapshots = _build_load_profile(window, texts)
+        edition = self.source.resolve(filters)
+        window = _resolve_profile_window(filters, edition)
+        texts = await fetch_days(ctx, edition, "demand", window)
+        p_set_rows, q_set_rows, snapshots = _build_load_profile(window, texts, edition.calendar_year)
 
         sheets: dict[str, list[dict[str, Any]]] = {}
         if p_set_rows:
             sheets["loads-p_set"] = p_set_rows
         if any(len(r) > 1 for r in q_set_rows):
             sheets["loads-q_set"] = q_set_rows
-
-        load_series = max((len(r) - 1 for r in p_set_rows), default=0)
         payload = {
-            "version_tag": vd["version_tag"],
+            "edition": edition.label,
             "sheets": sheets,
             "snapshots": snapshots,
-            "counts": {"snapshots": len(snapshots), "load_series": load_series},
+            "counts": {
+                "snapshots": len(snapshots),
+                "load_series": max((len(r) - 1 for r in p_set_rows), default=0),
+            },
         }
-        return FetchResult(META.id, region, dict(filters), payload)
+        return FetchResult(self.meta.id, region, dict(filters), payload)
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         counts = result.payload["counts"]
         snaps = result.payload["snapshots"]
         span = f"{snaps[0]} → {snaps[-1]}" if snaps else "—"
         note = (
-            f"KPG193 {result.payload['version_tag']} demand: "
+            f"{self.source.name} {result.payload['edition']} demand: "
             f"{counts['snapshots']} hourly snapshots ({span}), "
             f"{counts['load_series']} bus-load series."
         )
@@ -114,23 +93,17 @@ class Kpg193DemandProfile:
     def to_sheets(
         self, result: FetchResult, options: ConvertOptions
     ) -> WorkbookFragment:
-        sheets = result.payload["sheets"]
         frag = WorkbookFragment()
-        frag.sheets = sheets
-        snapshots = result.payload.get("snapshots") or []
-        if snapshots:
-            frag.snapshots = list(snapshots)
-        row_counts = {k: len(v) for k, v in sheets.items()}
-        frag.provenance = Provenance(
-            META.id, result.region.country_iso, result.region.country_name,
-            json.dumps(result.filters, sort_keys=True, default=str),
-            json.dumps({"version": result.payload["version_tag"]},
-                       sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            json.dumps(row_counts, sort_keys=True),
-        )
+        frag.sheets = result.payload["sheets"]
+        if result.payload["snapshots"]:
+            frag.snapshots = list(result.payload["snapshots"])
+        frag.provenance = provenance(result)
         return frag
 
 
 def build() -> Database:
-    return Kpg193DemandProfile()
+    return Kpg193DemandProfile(KPG193)
+
+
+def build_bpesd11() -> Database:
+    return Kpg193DemandProfile(BPESD11)
