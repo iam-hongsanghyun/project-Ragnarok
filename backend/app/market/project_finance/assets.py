@@ -1,11 +1,11 @@
-"""Applies the decisions to build and to retire, and keeps the state of plants and loans."""
+"""Applies the decisions to build, to retire and to expand a line, and keeps the state of plants, lines and loans."""
 
 from __future__ import annotations
 
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
-from .inputs import LIMITS, PROJECTS, Cells, actors_of, find, in_years, rows_of
+from .inputs import LIMITS, LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
 from .project import Finance
 
 ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_payments", "decisions"
@@ -14,12 +14,66 @@ _KINDS = ("building", "connection")
 
 def advance(assets: list[Row], year: int) -> None:
     """What falls due on the first day of ``year``: plants come online and plants retire."""
-    for c in (Cells(ASSETS, i, a) for i, a in enumerate(assets, start=1)):
+    for c in (Cells(ASSETS, i, a) for i, a in enumerate(assets, start=1) if not is_expansion(a)):
         status = c.text("status", ("waiting", "building", "running", "mothballed", "retired"))
         if status == "building" and c.whole("online_year", why="it is being built") <= year:
             c.row["status"] = "running"
         if status != "retired" and c.has("retire_year") and c.whole("retire_year") <= year:
             c.row["status"] = "retired"
+
+
+def line_of(tables: Tables, name: str, asked_by: str) -> tuple[str, float]:
+    """The sheet of a line or link and the MW stated there."""
+    found = [(sheet, c) for sheet in ("lines", "links") for c in rows_of(tables, sheet) if str(c.row.get("name")) == name]
+    if not found:
+        raise ExchangeError(f"{asked_by}: {name} is in neither lines nor links")
+    if len(found) > 1:
+        raise ExchangeError(f"{asked_by}: {name} is in {' and '.join(s for s, _ in found)}, so it is not known which one is meant")
+    sheet, c = found[0]
+    return sheet, c.number_in("s_nom" if sheet == "lines" else "p_nom", 0)
+
+
+def is_expansion(asset: Row) -> bool:
+    """Whether a row of ``state_assets`` is MW being added to a line, not a line or a plant of its own."""
+    return asset["component"] in ("lines", "links") and asset["status"] == "building" and not is_blank(asset.get("project"))
+
+
+def finish_lines(tables: Tables, assets: list[Row], year: int) -> None:
+    """Expansions that come online by ``year`` become MW of their line, and their own row goes."""
+    for c in (Cells(ASSETS, i, a) for i, a in enumerate(list(assets), start=1)):
+        if not is_expansion(c.row) or c.whole("online_year", why="it is being built") > year:
+            continue
+        line = str(c.row["project"])
+        own = next((a for a in assets if str(a["asset"]) == line and a["component"] == c.row["component"]), None)
+        if own is None:
+            own = {"asset": line, "component": c.row["component"], "actor": c.row["actor"], "status": "running", "mw": line_of(tables, line, f"{ASSETS}, row {c.number}")[1]}
+            assets.append(own)
+        own["mw"] = float(own["mw"]) + c.number_in("mw", 0)
+        assets.remove(c.row)
+
+
+def expand(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
+    """Begin the decided expansions. The MW come online ``lead_years`` later. One that is there already is not taken twice."""
+    for c in _own_decisions(tables, step, "expand_line"):
+        name, mw = str(c.row["subject"]), c.number_in("quantity")
+        spec = find(tables, LINES, "line", name, f"{DECISIONS}, row {c.number}")
+        if str(c.row["actor"]) != spec.text("actor"):
+            raise c.stop(f"{c.row['actor']} may not expand {name}; {spec.row['actor']} may")
+        if _year_of_decision(c, year) != year:
+            raise c.stop(f"time is {c.row['time']}, but the step decides for {year}")
+        mine = [a for a in assets if is_expansion(a) and str(a["project"]) == name]
+        same = next((a for a in mine if a.get("decided_year") == year), None)
+        if same is not None:
+            if abs(float(same["mw"]) - mw) > 1e-9 * mw:
+                raise c.stop(f"{same['mw']:g} MW of {name} were already decided in {year}, now {mw:g} MW")
+            continue
+        sheet, stated = line_of(tables, name, f"{LINES}, row {spec.number}")
+        now = next((float(a["mw"]) for a in assets if str(a["asset"]) == name and a["component"] == sheet), stated)
+        added, most = now - stated + sum(float(a["mw"]) for a in mine), spec.number_in("max_mw", 0)
+        if added + mw > most * (1 + 1e-9):
+            raise c.stop(f"{name} would have {added + mw:g} MW more than its sheet says, and max_mw is {most:g}")
+        assets.append({"asset": f"{name} {year}", "component": sheet, "actor": spec.row["actor"], "status": "building", "mw": mw, "decided_year": year,
+                       "online_year": year + spec.whole("lead_years", 1), "project": name})
 
 
 def _own_decisions(tables: Tables, step: Row, kind: str) -> list[Cells]:

@@ -882,6 +882,215 @@
   ]
  },
  {
+  "name": "RAGNAROK_SimLines",
+  "part": "input",
+  "row": "늘릴 수 있는 송전선 하나",
+  "key": [
+   "line"
+  ],
+  "columns": [
+   {
+    "name": "line",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`lines`나 `links`의 이름"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "늘리기로 정하고 짓는 주체"
+   },
+   {
+    "name": "max_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "`lines`나 `links`에 적힌 용량에 더할 수 있는 최대. 계획도 이 안에 있다"
+   },
+   {
+    "name": "capex",
+    "unit": "통화/MW",
+    "need": "yes",
+    "meaning": "투자비. 사업자가 내는 접속비는 넣지 않는다. 프로젝트의 비용과 같은 해의 돈"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "통화/MW/년",
+    "need": "yes",
+    "meaning": "고정 운영비"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "투자비를 해마다의 비용으로 나누는 할인율. 물가를 뺀 값"
+   },
+   {
+    "name": "life_years",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "투자비를 나누는 햇수"
+   },
+   {
+    "name": "lead_years",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "결정에서 가동까지. 1 이상"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimLinePlan",
+  "part": "input",
+  "row": "이미 정해진 송전 계획의 한 해. 비교용 최적화는 이보다 적게 지을 수 없다",
+  "key": [
+   "line",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "line",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`RAGNAROK_SimLines`의 선로"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "가동하는 해"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "그해에 새로 더하는 용량"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimDemandPath",
+  "part": "input",
+  "row": "한 수요의 한 해 사용량. 줄이 하나도 없는 수요는 `annual_mwh`가 이어진다. 줄이 있는 수요는 푸는 해마다 줄이 있어야 한다",
+  "key": [
+   "demand",
+   "year",
+   "known_from"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`RAGNAROK_SimDemands`의 수요"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "쓰는 해"
+   },
+   {
+    "name": "annual_mwh",
+    "unit": "MWh/년",
+    "need": "yes",
+    "meaning": "그해의 사용량"
+   },
+   {
+    "name": "known_from",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 값을 알게 되는 해. 결정하는 해까지 알려진 가장 나중의 값으로 결정하고, 가장 나중의 값이 실제가 된다. 비우면 처음부터 안다"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimBaseline",
+  "part": "input",
+  "row": "비교용 최적화의 한 설정",
+  "key": [
+   "name"
+  ],
+  "columns": [
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "항목. 아래 비교용 최적화의 설정 목록"
+   },
+   {
+    "name": "value",
+    "unit": "unit 열",
+    "need": "yes",
+    "meaning": "값"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "단위"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimBaselinePeriods",
+  "part": "input",
+  "row": "투자 최적화가 푸는 대표 기간 하나",
+  "key": [
+   "from"
+  ],
+  "columns": [
+   {
+    "name": "from",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "첫날 `MM-DD`"
+   },
+   {
+    "name": "to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "마지막 날 `MM-DD`"
+   },
+   {
+    "name": "weight",
+    "unit": "일",
+    "need": "yes",
+    "meaning": "기간의 하루가 대신하는 날 수. 모두 더하면 한 해의 날 수여야 한다"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
   "name": "state_assets",
   "part": "state",
   "row": "설비 하나의 지금 상태",
@@ -941,7 +1150,7 @@
     "name": "project",
     "unit": "-",
     "need": "no",
-    "meaning": "이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다"
+    "meaning": "이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다"
    }
   ]
  },

@@ -13,7 +13,10 @@ from .cashflow import Loan, Terms
 ACTORS, PROJECTS, FINANCE = "RAGNAROK_SimActors", "RAGNAROK_SimProjects", "RAGNAROK_SimFinance"
 CONTRACTS, POLICIES, MARKET = "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket"
 OUTLOOKS, OUTLOOK_VALUES, LIMITS = "RAGNAROK_SimOutlooks", "RAGNAROK_SimOutlookValues", "RAGNAROK_SimBuildLimits"
-READS = (ACTORS, PROJECTS, FINANCE, CONTRACTS, POLICIES, MARKET, OUTLOOKS, OUTLOOK_VALUES, LIMITS)
+LINES = "RAGNAROK_SimLines"
+READS = (ACTORS, PROJECTS, FINANCE, CONTRACTS, POLICIES, MARKET, OUTLOOKS, OUTLOOK_VALUES, LIMITS, LINES)
+#: Component sheets of the grid. Their rows in ``state_assets`` are no plants.
+GRID = ("lines", "links", "transformers")
 HOURS = 8760.0
 
 #: What each policy instrument is stated in. ``guarantee`` is the share of the loan that is guaranteed.
