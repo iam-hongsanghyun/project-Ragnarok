@@ -24,6 +24,7 @@ import xarray as xr
 from fastapi import HTTPException
 
 from backend.app.market.exchange import ExchangeError, Row, is_blank
+from backend.app.market.exchange.lookups import listed_numbers
 from backend.app.modules.constraints.carrier_output_cap import (
     group_members,
     model_frames,
@@ -58,28 +59,10 @@ class Rule:
         return "units" if self.kind == "min_units" else "MW"
 
 
-def _numbers(value: Any, where: str, low: int, high: int) -> set[int]:
-    """``12,1-3`` as numbers; blank = all of them."""
-    if is_blank(value):
-        return set(range(low, high + 1))
-    out: set[int] = set()
-    text = str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
-    for part in text.split(","):
-        first, dash, last = part.strip().partition("-")
-        try:
-            a, b = int(first), int(last if dash else first)
-        except ValueError:
-            raise ExchangeError(f"{where}: {value!r} is not a list like 12,1-3") from None
-        if not (low <= a <= high and low <= b <= high):
-            raise ExchangeError(f"{where}: {value!r} is not within {low}-{high}")
-        out |= set(range(a, b + 1)) if a <= b else {*range(a, high + 1), *range(low, b + 1)}
-    return out
-
-
 def _holds(row: Row, times: pd.DatetimeIndex, where: str) -> np.ndarray:
     """The solved rows in which a rule holds. A row belongs to the hour it begins in."""
-    out = np.isin(times.month, list(_numbers(row.get("months"), f"{where}: months", 1, 12)))
-    out &= np.isin(times.hour, list(_numbers(row.get("hours"), f"{where}: hours", 0, 23)))
+    out = np.isin(times.month, list(listed_numbers(row.get("months"), f"{where}: months", 1, 12)))
+    out &= np.isin(times.hour, list(listed_numbers(row.get("hours"), f"{where}: hours", 0, 23)))
     if not is_blank(row.get("from_date")):
         out &= times >= date_of(row["from_date"], f"{where}: from_date")
     if not is_blank(row.get("to_date")):

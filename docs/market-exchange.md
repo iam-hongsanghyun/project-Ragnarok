@@ -410,6 +410,98 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `years` | 년 |  | 프로젝트의 가동부터 이어지는 햇수. `to_year`와 함께 있으면 먼저 끝나는 쪽 |
 | `terms` | - |  | `real`(물가를 따라 오르는 가격) 또는 `nominal`(고정 금액). 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
 | `status` | - |  | `offered`면 `sign` 결정이 있어야 시작한다. 비우면 이미 맺은 계약 |
+| `take_or_pay` | 0-1 |  | take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만 |
+| `min_supply` | 0-1 |  | 최소 공급 비율. 판매자가 정산 기간에 `quantity`의 이 비율만큼 공급해야 한다. 비우면 의무 없음 |
+| `shortfall_rule` | - |  | 최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요 |
+| `shortfall_price` | 통화/MWh |  | 모자란 전기의 위약금 단가. `penalty`면 필요 |
+| `settlement` | - |  | 정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요 |
+| `untaken` | - |  | 돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요 |
+| `curtailment_counts` | - |  | 계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요 |
+| `quantity_form` | - |  | `as_produced`(나온 만큼, 물량은 상한), `fixed`(정한 물량이 take-or-pay의 기준). 비우면 `as_produced` |
+| `min_mw` | MW |  | 맺을 수 있는 가장 작은 크기. 비우면 없음 |
+| `grid_charge` | 통화/MWh |  | 구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음 |
+| `grid_charge_to` | - |  | 망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요 |
+| `other_charge` | 통화/MWh |  | 구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음 |
+| `other_charge_to` | - |  | 부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요 |
+| `on_site` | - |  | 온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님 |
+
+#### `RAGNAROK_SimTariffs`
+
+한 줄: 공급 요금 계약 하나의 한 시간대 단가. 행이 있는 계약은 모든 시각이 꼭 한 행에 들어야 한다. 행이 없는 계약은 `RAGNAROK_SimContracts`의 `price`. 키: `contract`, `from_year`, `to_year`, `months`, `weekdays`, `hours`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `contract` | - | 예 | `tariff` 계약의 이름 |
+| `from_year` | 년 |  | 이 해부터. 비우면 처음부터 |
+| `to_year` | 년 |  | 이 해까지. 비우면 끝까지 |
+| `months` | - |  | 달. `12,1-3`처럼 쓴다. 비우면 모든 달 |
+| `weekdays` | - |  | 요일. 1(월)-7(일). 비우면 모든 요일 |
+| `hours` | - |  | 시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각 |
+| `price` | 통화/MWh | 예 | 단가 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimPpaOffers`
+
+한 줄: PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다. 키: `offer`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `offer` | - | 예 | 이름 |
+| `seller` | - |  | 판매할 수 있는 주체나 유형. 비우면 모든 주체 |
+| `buyer` | - |  | 구매할 수 있는 주체나 유형. 비우면 수요가 있는 모든 주체 |
+| `subject` | - |  | 설비나 프로젝트. 쉼표로 여럿. 비우면 판매자의 프로젝트와 발전기 전부 |
+| `years` | 년 | 예 | 계약 기간. 프로젝트는 가동한 해부터, 있는 설비는 맺은 해부터 |
+| `from_year` | 년 |  | 이 해부터 맺을 수 있다 |
+| `to_year` | 년 |  | 이 해까지 맺을 수 있다 |
+| `renewable_value` | 통화/MWh |  | 구매자가 재생에너지 사용에 두는 값. 비우면 0 |
+| `discount_rate` | 1/년 |  | 구매자의 할인율. 계약 기간의 해마다 값이 다를 때만 필요 |
+| `take_or_pay` | 0-1 |  | take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만 |
+| `min_supply` | 0-1 |  | 최소 공급 비율. 판매자가 정산 기간에 맺은 물량의 이 비율만큼 공급해야 한다. 비우면 의무 없음 |
+| `shortfall_rule` | - |  | 최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요 |
+| `shortfall_price` | 통화/MWh |  | 모자란 전기의 위약금 단가. `penalty`면 필요 |
+| `settlement` | - |  | 정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요 |
+| `untaken` | - |  | 돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요 |
+| `curtailment_counts` | - |  | 계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요 |
+| `min_mw` | MW |  | 맺을 수 있는 가장 작은 크기. 비우면 없음 |
+| `grid_charge` | 통화/MWh |  | 구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음 |
+| `grid_charge_to` | - |  | 망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요 |
+| `other_charge` | 통화/MWh |  | 구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음 |
+| `other_charge_to` | - |  | 부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요 |
+| `on_site` | - |  | 온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimObligations`
+
+한 줄: 재생에너지 의무(RPS) 하나. 키: `obligation`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `obligation` | - | 예 | 이름 |
+| `applies_to` | - | 예 | 의무가 있는 주체나 유형 |
+| `share` | 0-1 | 예 | 의무 비율 |
+| `base` | - | 예 | 비율을 곱하는 양: `generation`(발전량), `use`(사용량), `sales`(공급 요금 계약으로 판 양) |
+| `left_out` | - |  | `generation`에서 뺄 carrier. 쉼표로 여럿. 비우면 모두 센다 |
+| `from_year` | 년 |  | 이 해부터 |
+| `to_year` | 년 |  | 이 해까지 |
+| `penalty_price` | 통화/인증서 | 예 | 인증서가 모자란 만큼의 과징금 단가. 인증서 가격의 상한이다 |
+| `penalty_to` | - | 예 | 과징금을 받는 주체 또는 `outside` |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimCertificates`
+
+한 줄: 인증서를 받는 설비. 좁은 행이 앞선다. 키: `applies_to`, `from_year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `applies_to` | - | 예 | 설비, 프로젝트, 주체, 유형, carrier, `all` |
+| `weight` | 인증서/MWh | 예 | 가중치 |
+| `ask_price` | 통화/인증서 |  | 주인이 팔려는 가장 낮은 가격. `certificate_price_rule`이 `found`면 필요 |
+| `valid_years` | 년 |  | 발급한 해 다음에도 쓸 수 있는 햇수. 0이나 빈칸이면 발급한 해에만 |
+| `under_ppa` | - |  | `ppa`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요 |
+| `under_long_contract` | - |  | `cfd`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요 |
+| `from_year` | 년 |  | 이 해부터 |
+| `to_year` | 년 |  | 이 해까지 |
+| `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimPolicies`
 
@@ -598,6 +690,62 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `left` | unit 열 | 예 | 남은 양 |
 | `unit` | - | 예 | 단위 |
 | `until` | - | 예 | 마감 |
+
+#### `state_contract_periods`
+
+한 줄: 정산 기간이 끝나지 않은 PPA 하나와, 다음 기간으로 넘긴 전기. 키: `contract`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `contract` | - | 예 | 계약 |
+| `period` | - | 예 | 정산 기간: `2030-01` 또는 `2030` |
+| `stated` | MWh | 예 | 모사한 시간만큼의 계약 물량 |
+| `offered` | MWh | 예 | 계약으로 내놓은 전기 |
+| `curtailed` | MWh | 예 | 공급한 것으로 보는, 계통 때문에 못 낸 전기 |
+| `taken` | MWh | 예 | 구매자가 쓴 전기 |
+| `untaken_value` | 통화 | 예 | 쓰지 않은 전기의 시장 판매 수입 |
+| `short` | MWh | 예 | 시간마다 계약 물량에 모자란 전기 |
+| `short_value` | 통화 | 예 | 그 전기의 시장 가격 |
+| `credit` | MWh | 예 | 앞 기간에 돈을 냈지만 쓰지 않은 전기 |
+
+#### `state_obligations`
+
+한 줄: 올해 의무 하나의 한 주체가 지금까지 쌓은 양. 키: `obligation`, `actor`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `obligation` | - | 예 | 의무 |
+| `actor` | - | 예 | 주체 |
+| `year` | 년 | 예 | 해 |
+| `mwh` | MWh | 예 | 비율을 곱할 양 |
+
+#### `state_certificates`
+
+한 줄: 한 주체가 가진 인증서. 키: `actor`, `plant`, `issued`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | 가진 주체 |
+| `plant` | - | 예 | 발급받은 설비 |
+| `issued` | 년 | 예 | 발급한 해 |
+| `number` | 인증서 | 예 | 수량 |
+| `ask_price` | 통화/인증서 |  | 팔려는 가장 낮은 가격 |
+| `until` | 년 | 예 | 쓸 수 있는 마지막 해 |
+
+#### `state_certificate_years`
+
+한 줄: 한 해의 인증서 거래. 키: `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `price` | 통화/인증서 | 예 | 가격. 사려는 주체가 없으면 0 |
+| `rule` | - | 예 | `stated`(적은 가격), `found`(의무와 공급이 만난 가격) |
+| `obliged` | 인증서 | 예 | 의무량 |
+| `own` | 인증서 | 예 | 가진 인증서로 채운 양 |
+| `traded` | 인증서 | 예 | 사고판 양 |
+| `short` | 인증서 | 예 | 모자라 과징금을 낸 양 |
+| `left` | 인증서 | 예 | 다음 해로 넘긴 양 |
 
 #### `state_memory`
 

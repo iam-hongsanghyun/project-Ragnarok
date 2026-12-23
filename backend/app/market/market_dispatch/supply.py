@@ -37,6 +37,7 @@ from backend.app.market.exchange import (
     definitions,
     is_blank,
 )
+from backend.app.market.exchange.lookups import step_year
 from backend.app.market.exchange.policy_instruments import acting
 from backend.app.market.exchange.policy_reach import Reach, Subject, holds_in
 from backend.app.modules.carbon_pricing import (
@@ -44,6 +45,7 @@ from backend.app.modules.carbon_pricing import (
     adder_frame,
     charge_frame,
 )
+from backend.app.market.market_ledger.contracts import Covered, in_force
 from backend.app.modules.emissions import pollutants
 from backend.app.run.chain.maintenance import electric_buses
 from backend.app.studies.adequacy.adequacy import store_link_pairs
@@ -501,6 +503,7 @@ def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
     _charge(s, tables, step, state, market)
     _start(n, tables, window)
     _offers(tables, step, s, market)
+    _on_site(tables, step, s, state, demand)
     _limit_shedding(s, demand)
     n.meta["ragnarok_rolling_step"] = window.days
     left = [k for k in (*LONG_LIMITS, *OTHER_DEMAND) if tables.get(k)]
@@ -530,6 +533,46 @@ def _charge(s: Supply, tables: Tables, step: Row, state: list[Row], market: Mark
             cost[g] = cost[g] + charges[g]
             n.generators_t.marginal_cost[g] = cost[g]
     s.cost = cost.loc[s.sns]
+
+
+def _on_site(tables: Tables, step: Row, s: Supply, state: list[Row], demand: Demand) -> None:
+    """Keep what a site uses of its own plant (an on-site ppa) out of the order of prices: the plant gives at least that much.
+
+    Plant and site are at one bus, so a floor under the output is the same as taking both the output and the use away before the dispatch: neither the
+    grid nor the price sees them. A unit held up by a floor does not set the market price.
+    """
+    if not any(not is_blank(r.get("on_site")) for r in tables.get("RAGNAROK_SimContracts") or []):
+        return
+    w, g = s.window, s.n.generators
+    weight = 1.0 if is_blank(step.get("weight")) else float(step["weight"])
+    whose = Covered(tables, step)
+    most, least = s.dense("Generator", "p_max_pu"), s.dense("Generator", "p_min_pu")
+    left = {site: sum((mw for (_, place), mw in demand.mw.items() if place == site), np.zeros(len(s.sns))) for site in demand.sites}
+    floor: dict[str, np.ndarray] = {}
+    for c in in_force(tables, step_year(step), step.get("policy")):
+        site = c.terms.on_site
+        if c.kind != "ppa" or site is None:
+            continue
+        where, bus = f"RAGNAROK_SimContracts, row {c.index}", demand.bus(site)
+        plants = whose.plants_of(c, [(str(r["asset"]), str(r["actor"])) for r in state if r["status"] == "running"])
+        for name in plants:
+            if name not in s.generators:
+                raise ExchangeError(f"{where}: {name} is no generator, so it cannot serve the site {site} first")
+            if str(g.at[name, "bus"]) != bus:
+                raise ExchangeError(f"{where}: {name} is at {g.at[name, 'bus']}, not at the site {site} ({bus})")
+            if bool(g.at[name, "committable"]):
+                raise ExchangeError(f"{where}: {name} is switched on and off (committable), so its supply of the site {site} is not certain. Use a plant without on/off")
+        can = {name: np.maximum(most[name].to_numpy() * float(g.at[name, "p_nom"]) - floor.get(name, 0.0), 0.0) for name in plants}
+        takes = c.take(np.minimum(sum(can.values(), np.zeros(len(s.sns))), left[site]), w.hours, weight)
+        left[site] = left[site] - takes
+        for name, mw in can.items():
+            part = np.minimum(mw, takes)
+            takes = takes - part
+            floor[name] = floor.get(name, 0.0) + part
+    for name, mw in floor.items():
+        size = float(g.at[name, "p_nom"])
+        if size > 0 and mw.any():
+            _put(s.n, "generators", "p_min_pu", name, np.clip(mw / size, least[name].to_numpy(), most[name].to_numpy()), s.sns)
 
 
 def _limit_shedding(s: Supply, demand: Demand) -> None:

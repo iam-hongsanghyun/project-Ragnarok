@@ -183,6 +183,24 @@ class Plants:
         return None if found is None else self._projects[found]
 
 
+def listed_numbers(value: Any, where: str, low: int, high: int) -> set[int]:
+    """``12,1-3`` as numbers; blank = all of them."""
+    if is_blank(value):
+        return set(range(low, high + 1))
+    out: set[int] = set()
+    text = str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
+    for part in text.split(","):
+        first, dash, last = part.strip().partition("-")
+        try:
+            a, b = int(first), int(last if dash else first)
+        except ValueError:
+            raise ExchangeError(f"{where}: {value!r} is not a list like 12,1-3") from None
+        if not (low <= a <= high and low <= b <= high):
+            raise ExchangeError(f"{where}: {value!r} is not within {low}-{high}")
+        out |= set(range(a, b + 1)) if a <= b else {*range(a, high + 1), *range(low, b + 1)}
+    return out
+
+
 def index_rows(rows: list[Row], *keys: str) -> dict[tuple[Any, ...], tuple[int, Row]]:
     """Rows by the values of ``keys``, with their row number."""
     return {tuple(r.get(k) for k in keys): (i, r) for i, r in enumerate(rows, start=1)}

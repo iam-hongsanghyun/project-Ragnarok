@@ -218,3 +218,40 @@ def test_who_may_set_the_price() -> None:
     assert smp(out) == [10] * 2 and out["prices"][0]["set_by"] == "base"
     with pytest.raises(ExchangeError, match="price_setters.*wind"):
         run(case({"A": [130.0]}, FLAT, {"price_setters": "wind"}), step_of(0, hours=1))
+
+
+def _site(price_rule: str = "uniform", owner: str = "Roof", **contract) -> dict:
+    """Unit base at 10, the plant ``roof`` of the works at 60. The works at A uses 30 MW, B uses 40 MW over a line."""
+    flat = {"annual_mwh": 30 * 8760, "shape": "flat", "use": "base"}
+    tables = case(
+        {"A": [0.0] * 4, "B": [40.0] * 4}, [{"name": "base", "p_nom": 100, "marginal_cost": 10}, {"name": "roof", "p_nom": 50, "marginal_cost": 60, "owner": owner}],
+        {"price_rule": price_rule}, lines=WIRE, RAGNAROK_SimSites=[{"site": "works", "actor": "Factory", "bus": "A"}], RAGNAROK_SimDemands=[{"demand": "work", "site": "works", **flat}],
+        RAGNAROK_SimActors=[{"actor": "Roof", "type": "entrant"}, {"actor": "Factory", "type": "company"}],
+    )
+    tables["RAGNAROK_SimShapes"] = [{"snapshot": r["snapshot"], "flat": 1} for r in tables["snapshots"]]
+    row = {"contract": "c", "kind": "ppa", "seller": "Roof", "buyer": "Factory", "subject": "roof", "price": 70, "price_unit": "currency/MWh", "on_site": "works"}
+    return {**tables, "RAGNAROK_SimContracts": [row | contract]}
+
+
+@pytest.mark.parametrize("rule", ["uniform", "zonal"])
+def test_an_on_site_plant_serves_its_site_whatever_the_price(rule) -> None:
+    """The works takes its 30 MW from the roof although base is cheaper; base gives the 40 MW of B, and the price stays 10."""
+    step = step_of(0, hours=4)
+    out = run(_site(rule), step)
+    assert by(out["dispatch"], "mw") == {"base": pytest.approx([40] * 4), "roof": pytest.approx([30] * 4)}
+    assert {r["value"] for r in out["prices"]} == {10}
+    # up to the size of the contract, and not at all when the grid is between them
+    assert by(run(_site(rule, quantity=20, quantity_unit="MW"), step)["dispatch"], "mw")["roof"] == pytest.approx([20] * 4)
+    assert by(run(_site(rule, on_site=None), step)["dispatch"], "mw")["roof"] == pytest.approx([0] * 4)
+
+
+def test_an_on_site_ppa_needs_a_plant_at_the_site_without_on_off() -> None:
+    step = step_of(0, hours=4)
+    tables = _site()
+    tables["generators"][1]["bus"] = "B"
+    with pytest.raises(ExchangeError, match="roof is at B, not at the site works"):
+        run(tables, step)
+    tables = _site()
+    tables["generators"][1]["committable"] = True
+    with pytest.raises(ExchangeError, match="switched on and off"):
+        run(tables, step)

@@ -27,6 +27,7 @@ from .inputs import (
     POLICIES,
     PROJECTS,
     Case,
+    Held,
     Setup,
     actors_of,
     basis,
@@ -110,6 +111,13 @@ def _with_loan(s: Setup, terms: Terms, loan: Settled | None) -> Setup:
     return replace(s, terms=terms, items=items, default_rate=loan.default_rate, loss_share=s.risk.loss_share)
 
 
+def _held(case: Case, history: History, outlook: Expected | None) -> Held:
+    """What the grid holds back, for contracts that count it as supplied."""
+    if outlook is None:
+        return Held(history=history)
+    return Held(HOURS * history.yearly_availability(case.project) * outlook.sold_share * outlook.curtailed_share, outlook.compensated, history)
+
+
 def work_out(case: Case, history: History, date: str) -> Finance:
     """Finance of the project for its actor, the year of the decision and the policy.
 
@@ -120,7 +128,7 @@ def work_out(case: Case, history: History, date: str) -> Finance:
     rows = policy_rows(case)
     outlook = look(case, history, variable_cost(case, rows), basis(finance_row(case)), date, rec_income(rows))
     energy = outlook.energy if outlook else HOURS * history.yearly_availability(case.project)
-    s = setup(case, rows, energy)
+    s = setup(case, rows, energy, _held(case, history, outlook))
     if s.rec and outlook and outlook.delivered < 1:
         s = replace(s, rec=s.rec * outlook.delivered)
     path = _path(s, outlook.price) if outlook else None
