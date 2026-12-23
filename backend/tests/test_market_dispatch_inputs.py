@@ -29,7 +29,7 @@ def test_demand_is_the_decision_else_the_base_demand() -> None:
     out = run({**tables, "decisions": [decision("demand", "use", 70, place="plant", time="2030-01-01 01:00")]}, step_of(0, hours=3))
     assert by(out["dispatch"], "mw")["base"] == pytest.approx([30, 100, 30])
     # the table that the clock makes of all decisions counts before them
-    clock = [{"demand": "use", "site": "plant", "snapshot": t["snapshot"], "mw": 5.0 * i} for i, t in enumerate(tables["snapshots"])]
+    clock = [{"demand": "use", "site": "plant", "snapshot": t["snapshot"], "mw": 5.0 * i, "base_mw": 20} for i, t in enumerate(tables["snapshots"])]
     assert by(run({**tables, "demand": clock}, step_of(0, hours=3))["dispatch"], "mw")["base"] == pytest.approx([30, 35, 40])
 
 
