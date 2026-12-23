@@ -47,8 +47,8 @@ export function PreviewTables({ preview, currency }: { preview: Preview; currenc
           )}
           {problems.length > 0 && (
             <>
-              <h3>Rows that cannot be used ({problems.length})</h3>
-              <Table head={['Row', 'Place', 'Why']} numbers={[0]} rows={problems.map((r) => [r.row, r.name, r.reason])} />
+              <h3>{preview.totals.cells ? 'Cells' : `${problems.length} rows`} that cannot be used</h3>
+              <Table head={['Row', 'Place', 'Why']} numbers={[0]} rows={problems.map((r) => [r.row ?? '', r.name, r.reason])} />
             </>
           )}
         </div>

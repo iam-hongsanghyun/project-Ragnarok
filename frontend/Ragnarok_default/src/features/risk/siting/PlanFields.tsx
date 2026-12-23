@@ -5,7 +5,7 @@ import { usePersistedState } from 'shared/hooks/usePersistedState';
 import type { GridRow, WorkbookModel } from 'lib/types';
 import { stringValue } from 'lib/utils/helpers';
 import type { Potential } from './api';
-import { change, type Plan, TERMS, type Terms, type Way, withNumber, yearsOf } from './logic/plan';
+import { ACCEPT, change, type Plan, type Raster, TERMS, type Terms, type Way, withNumber, yearsOf } from './logic/plan';
 
 interface Props {
   potential: Potential;
@@ -16,6 +16,7 @@ interface Props {
   currency: string;
   projectDiscountRate?: number;
   busy: string;
+  onFiles: (files: File[]) => void;
   onAvailability: (file: File, layout: string, timezone: string) => void;
   onForget: (kind: 'availability' | 'weather') => void;
   onWeather: () => void;
@@ -52,14 +53,55 @@ function Step({ title, children }: { title: string; children: React.ReactNode })
 
 const valuesOf = (rows: GridRow[], column: string) => Array.from(new Set(rows.map((r) => stringValue(r[column])).filter(Boolean))).sort();
 
-export function PlanFields({ potential, plan, onPlan, model, carriers, currency, projectDiscountRate, busy, onAvailability, onForget, onWeather }: Props) {
+/** Bands to choose from; one band needs no choice. */
+function Band({ label, bands, value, onChange }: { label: string; bands: string[]; value: number | null; onChange: (v: number | null) => void }) {
+  if (bands.length < 2) return null;
+  return (
+    <Line label={label}>
+      <Choice label={label} value={value === null ? '' : String(value)} options={[['', 'Choose'], ...bands.map((b, i): [string, string] => [String(i + 1), `${i + 1}: ${b}`])]} onChange={(v) => onChange(v ? Number(v) : null)} />
+    </Line>
+  );
+}
+
+function RasterFields({ info, layer, raster, onRaster, busy, onFiles }: {
+  info: NonNullable<Potential['raster']>; layer: string; raster: Raster; onRaster: (fields: Partial<Raster>) => void; busy: string; onFiles: (files: File[]) => void;
+}) {
+  const second = raster.secondLayer ? info.others.find((o) => o.name === raster.secondLayer)?.bands ?? [] : info.bands;
+  return (
+    <>
+      <p className="scr-hint">{info.width.toLocaleString('en-US')} x {info.height.toLocaleString('en-US')} cells. A raster is shared by nearest bus.</p>
+      <Band label="Band with the potential" bands={info.bands} value={raster.band} onChange={(band) => onRaster({ band })} />
+      <Line label="A cell holds">
+        <Choice label="A cell holds" value={raster.holds} options={[['', 'Choose'], ['mw', 'MW'], ['mw_per_km2', 'MW per km2'], ['share', 'usable share of its surface (0-1)'], ['percent', 'usable share of its surface (%)']]} onChange={(holds) => onRaster({ holds })} />
+      </Line>
+      {(raster.holds === 'share' || raster.holds === 'percent') && <Line label="MW per km2 of usable surface"><Num label="MW per km2" value={raster.mwPerKm2} onChange={(mwPerKm2) => onRaster({ mwPerKm2 })} /></Line>}
+      <Line label="Empty value, if the file does not say it"><Num label="Empty value" placeholder="none" value={raster.nodata} onChange={(nodata) => onRaster({ nodata })} /></Line>
+      <Line label="A second raster holds">
+        <Choice label="A second raster holds" value={raster.second} options={[['', 'Nothing'], ['availability', 'mean availability (0-1)'], ['availability_percent', 'mean availability (%)'], ['class', 'class']]} onChange={(next) => onRaster({ second: next })} />
+      </Line>
+      {raster.second && (
+        <>
+          <Line label="Second raster">
+            <Choice label="Second raster" value={raster.secondLayer} options={[['', 'the same file'], ...info.others.filter((o) => o.name !== layer).map((o): [string, string] => [o.name, o.name])]} onChange={(secondLayer) => onRaster({ secondLayer, secondBand: null })} />
+          </Line>
+          <Band label="Band of the second raster" bands={second} value={raster.secondBand} onChange={(secondBand) => onRaster({ secondBand })} />
+          <label className="tb-btn siting-file">{busy === 'files' ? 'Reading...' : 'Add a raster file'}
+            <input type="file" accept={ACCEPT} multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) onFiles(f); }} />
+          </label>
+        </>
+      )}
+    </>
+  );
+}
+
+export function PlanFields({ potential, plan, onPlan, model, carriers, currency, projectDiscountRate, busy, onFiles, onAvailability, onForget, onWeather }: Props) {
   const [layout, setLayout] = usePersistedState('ui:siting:series-layout', 'wide');
   const [timezone, setTimezone] = usePersistedState('ui:siting:series-timezone', 'UTC');
   const [years, setYears] = useState(plan.entry.years.join(', '));
   const buses = model.buses ?? [];
   const busColumns = useMemo(() => Array.from(new Set(buses.flatMap((b) => Object.keys(b)))).sort(), [buses]);
   const set = <K extends keyof Plan>(section: K, fields: Partial<Plan[K]>) => onPlan(change(plan, section, fields));
-  const { mapping, sharing, cut, availability, weather, standing, entry } = plan;
+  const { mapping, raster, sharing, cut, availability, weather, standing, entry } = plan;
   const way = entry.way;
   const terms = way ? TERMS[way] : [];
   const setTerm = (carrier: string, key: keyof Terms, value: number | string | null) =>
@@ -68,18 +110,19 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
 
   return (
     <>
-      <Step title="1. Columns of the file">
+      <Step title={potential.kind === 'raster' ? '1. What the raster holds' : '1. Columns of the file'}>
         {potential.layers.length > 1 && (
           <Line label="Layer">
             <Choice label="Layer" value={mapping.layer} options={[['', 'Choose'], ...potential.layers.map((l): [string, string] => [l, l])]} onChange={(layer) => set('mapping', { layer })} />
           </Line>
         )}
-        {potential.kind === 'map' && (
+        {potential.kind !== 'points' && (
           <Line label="Coordinate system, if the file has none">
             <input className="scr-input siting-num" aria-label="Coordinate system" placeholder={potential.crs || 'EPSG:5179'} value={mapping.crs} onChange={(e) => set('mapping', { crs: e.target.value.trim() })} />
           </Line>
         )}
-        {COLUMNS.filter(([key]) => potential.kind === 'points' || (key !== 'lat' && key !== 'lon')).map(([key, label]) => (
+        {potential.raster && <RasterFields info={potential.raster} layer={mapping.layer} raster={raster} onRaster={(fields) => set('raster', fields)} busy={busy} onFiles={onFiles} />}
+        {potential.kind !== 'raster' && COLUMNS.filter(([key]) => potential.kind === 'points' || (key !== 'lat' && key !== 'lon')).map(([key, label]) => (
           <Line key={key} label={label}>
             <Choice label={label} value={mapping[key] ?? ''} options={[['', key === 'carrier' ? 'One for all' : 'No column'], ...potential.columns.map((c): [string, string] => [c, c])]}
               onChange={(column) => set('mapping', { [key]: column })} />
@@ -100,7 +143,7 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
           </p>
         ) : (
           <>
-            <p className="scr-hint">A CSV or XLSX with a time column and one column for each place (0-1), named as the place.</p>
+            <p className="scr-hint">A CSV or XLSX with a time column and one column for each place (0-1), named as the place{potential.kind === 'raster' ? ' (for a raster: as the bus)' : ''}.</p>
             <Line label="Layout"><Choice label="Layout of the series" value={layout} options={[['wide', 'One column a place'], ['long', 'site, timestamp, value']]} onChange={setLayout} /></Line>
             <Line label="Time zone of the file"><input className="scr-input siting-num" aria-label="Time zone of the series" value={timezone} onChange={(e) => setTimezone(e.target.value.trim())} /></Line>
             <label className="tb-btn siting-file">Upload series
@@ -173,6 +216,11 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
         {perCarrier((c) => (
           <Line key={c} label={`${c} (MW)`}><Num label={`Plant size of ${c} (MW)`} value={cut.sizeMw[c]} placeholder="none" onChange={(v) => set('cut', { sizeMw: withNumber(cut.sizeMw, c, v) })} /></Line>
         ))}
+        {(mapping.class || raster.second === 'class') && (
+          <Line label="Best class, where the availability is the same">
+            <Choice label="Best class" value={cut.bestClass} options={[['', 'Not stated'], ['lowest', 'the lowest'], ['highest', 'the highest']]} onChange={(bestClass) => set('cut', { bestClass })} />
+          </Line>
+        )}
         <label className="scr-label"><input type="checkbox" checked={cut.byClass} onChange={(e) => set('cut', { byClass: e.target.checked })} /> One class to a plant</label>
         <label className="scr-label"><input type="checkbox" checked={cut.wholeUnits} onChange={(e) => set('cut', { wholeUnits: e.target.checked })} /> Expansion builds whole plants only (integer run)</label>
       </Step>

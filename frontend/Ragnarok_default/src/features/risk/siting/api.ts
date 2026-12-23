@@ -11,7 +11,9 @@ export interface PotentialSummary { id: string; name: string; filename: string; 
 export interface Applied { application: string; potential: string; name: string; way: string; mw: number; pieces: number; addedAt: string }
 
 export interface Potential extends PotentialSummary {
-  kind: 'points' | 'map';
+  kind: 'points' | 'map' | 'raster';
+  /** The raster that is read, and every raster of the files with its bands. */
+  raster: { width: number; height: number; bands: string[]; others: Array<{ name: string; bands: string[] }> } | null;
   layers: string[];
   columns: string[];
   rows: number;
@@ -32,13 +34,13 @@ export interface Preview {
   blocked: string[];
   notes: string[];
   discountRate: number | null;
-  totals: { places: number; givenMw: number; attachedMw: number; leftOutMw: number; plants: number; buses: number; busesTakingPart: number; hourlyColumns: number };
+  totals: { places: number; /** Cells with capacity; 0 where the potential is no raster. */ cells: number; givenMw: number; attachedMw: number; leftOutMw: number; plants: number; buses: number; busesTakingPart: number; hourlyColumns: number };
   carriers: Array<{ carrier: string; givenMw: number; attachedMw: number; leftOutMw: number; plants: number }>;
   groups: Array<{ bus: string; carrier: string; mw: number; plants: number; availability: number; distanceKm: number; stands: number }>;
   plants: Array<{ name: string; bus: string; carrier: string; class: string; mw: number; availability: number; distanceKm: number; cost: number | null }>;
   leftOut: Array<{ row: number | null; name: string; carrier: string; mw: number; reason: string }>;
   leftOutByReason: Array<{ reason: string; carrier: string; mw: number; places: number }>;
-  problems: Array<{ row: number; name: string; reason: string }>;
+  problems: Array<{ row: number | null; name: string; reason: string }>;
   limits: Row[];
   map: {
     points: Array<{ name: string; carrier: string; mw: number; lat: number; lon: number; buses: string[] }>;
@@ -66,22 +68,24 @@ async function ask<T>(route: string, init?: RequestInit): Promise<T> {
 const post = <T>(route: string, body: object) =>
   ask<T>(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }) });
 
-const send = <T>(route: string, file: File, fields: Record<string, string>) => {
+const send = <T>(route: string, files: File[], fields: Record<string, string>) => {
   const form = new FormData();
-  form.append('file', file);
+  files.forEach((f) => form.append('file', f));
   form.append('sessionId', DEFAULT_SESSION_ID);
   Object.entries(fields).forEach(([k, v]) => form.append(k, v));
   return ask<T>(route, { method: 'POST', body: form });
 };
 
 export const listPotentials = () => ask<{ potentials: PotentialSummary[]; applied: Applied[] }>(`potentials?${session}`);
-export const uploadPotential = (file: File) => send<Potential>('potentials', file, {});
+/** Files that belong together, such as .shp with .dbf, .shx and .prj, go in one upload. */
+export const uploadPotential = (files: File[]) => send<Potential>('potentials', files, {});
+export const addFiles = (id: string, files: File[]) => send<Potential>(`potentials/${id}/files`, files, {});
 export const deletePotential = (id: string) => ask<{ deleted: string }>(`potentials/${id}?${session}`, { method: 'DELETE' });
 /** `layer` and `crs` read the file in another way than the stored plan says. */
 export const getPotential = (id: string, layer: string, crs: string) =>
   ask<Potential>(`potentials/${id}?${session}&layer=${encodeURIComponent(layer)}&crs=${encodeURIComponent(crs)}`);
 export const uploadAvailability = (id: string, file: File, layout: string, timezone: string) =>
-  send<Potential>(`potentials/${id}/availability`, file, { layout, timezone });
+  send<Potential>(`potentials/${id}/availability`, [file], { layout, timezone });
 export const forgetAvailability = (id: string, kind: 'availability' | 'weather') =>
   ask<Potential>(`potentials/${id}/availability?${session}&kind=${kind}`, { method: 'DELETE' });
 export const fillWeather = (id: string, plan: Plan) => post<Potential>('weather', { potentialId: id, plan });

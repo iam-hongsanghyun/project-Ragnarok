@@ -14,11 +14,26 @@ export interface Terms {
   priority: string;
 }
 
+/** What the cells of a raster hold. */
+export interface Raster {
+  band: number | null;
+  holds: '' | 'mw' | 'mw_per_km2' | 'share' | 'percent';
+  mwPerKm2: number | null;
+  nodata: number | null;
+  second: '' | 'availability' | 'availability_percent' | 'class';
+  secondLayer: string;
+  secondBand: number | null;
+}
+
+/** What the file chooser offers; the server says what it can read. */
+export const ACCEPT = '.csv,.xlsx,.zip,.gpkg,.geojson,.json,.geojsonl,.topojson,.kml,.kmz,.fgb,.gml,.parquet,.geoparquet,.shp,.shx,.dbf,.prj,.cpg,.tif,.tiff,.asc,.nc,.nc4,.img,.tfw,.aux,.xml';
+
 export interface Plan {
   mapping: Record<string, string>;
+  raster: Raster;
   sharing: { method: '' | 'nearest' | 'region'; within: '' | 'nearest' | 'equal' | 'load'; regionColumn: string; maxDistanceKm: number | null };
   buses: { names: string[]; carriers: string[]; minKv: number | null; maxKv: number | null };
-  cut: { sizeMw: Record<string, number>; byClass: boolean; wholeUnits: boolean };
+  cut: { sizeMw: Record<string, number>; byClass: boolean; bestClass: '' | 'lowest' | 'highest'; wholeUnits: boolean };
   availability: { utcOffset: number | null; missing: '' | 'leave_out' | 'flat'; flat: Record<string, number> };
   weather: { source: string; dateFrom: string; dateTo: string; kinds: Record<string, string>; performanceRatio: number | null; gridPoints: number | null };
   standing: { mode: '' | 'none' | 'column' | 'model'; take: '' | 'best' | 'share' };

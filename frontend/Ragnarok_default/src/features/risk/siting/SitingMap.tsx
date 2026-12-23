@@ -1,4 +1,4 @@
-/** Map of a potential: each place in the colour of the bus that gets it, what is left out in outline, and after a run a ring for what was built. */
+/** Map of a potential: each place in the colour of the bus that gets it, what is left out in outline. */
 import React, { useMemo } from 'react';
 import { CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip } from 'react-leaflet';
 import type { LatLngBoundsExpression } from 'leaflet';
@@ -16,18 +16,16 @@ interface Props {
   shown: Preview['map'] | null;
   /** Changes with every preview: drawn outlines cannot be changed in place. */
   version: number;
-  builtMwByBus: Record<string, number>;
 }
 
 const LEFT = '#b91c1c';
 const blank = (v: unknown) => v === undefined || v === null || v === '';
 
-export function SitingMap({ buses, bounds, shown, version, builtMwByBus }: Props) {
+export function SitingMap({ buses, bounds, shown, version }: Props) {
   const points = useMemo(
     () => buses.filter((b) => !blank(b.x) && !blank(b.y) && (Number(b.x) !== 0 || Number(b.y) !== 0)).map((b) => ({ name: stringValue(b.name), lat: Number(b.y), lon: Number(b.x) })),
     [buses],
   );
-  const most = Math.max(1, ...Object.values(builtMwByBus));
   return (
     <div className="scr-map">
       <MapContainer center={[20, 10]} zoom={2} className="leaflet-map" preferCanvas scrollWheelZoom zoomAnimation={false} zoomSnap={0.25} zoomDelta={0.25} wheelPxPerZoomLevel={120}>
@@ -53,16 +51,9 @@ export function SitingMap({ buses, bounds, shown, version, builtMwByBus }: Props
           </CircleMarker>
         ))}
         {points.map((b) => (
-          <React.Fragment key={b.name}>
-            {(builtMwByBus[b.name] ?? 0) > 0 && (
-              <CircleMarker center={[b.lat, b.lon]} radius={8 + 10 * Math.sqrt(builtMwByBus[b.name] / most)} pathOptions={{ color: '#b45309', weight: 2, fillOpacity: 0 }}>
-                <Tooltip>{b.name} · built {mw(builtMwByBus[b.name])} MW</Tooltip>
-              </CircleMarker>
-            )}
-            <CircleMarker center={[b.lat, b.lon]} radius={4} pathOptions={{ color: '#0f172a', fillColor: shown ? busColour(b.name) : '#475569', fillOpacity: 1, weight: 1.5 }}>
-              <Tooltip>bus {b.name}</Tooltip>
-            </CircleMarker>
-          </React.Fragment>
+          <CircleMarker key={b.name} center={[b.lat, b.lon]} radius={4} pathOptions={{ color: '#0f172a', fillColor: shown ? busColour(b.name) : '#475569', fillOpacity: 1, weight: 1.5 }}>
+            <Tooltip>bus {b.name}</Tooltip>
+          </CircleMarker>
         ))}
       </MapContainer>
     </div>
