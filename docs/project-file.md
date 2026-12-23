@@ -94,6 +94,7 @@ PyPSA's default.
 | `RAGNAROK_SimActors`, `SimRules`, `SimRuleValues`, `SimSites`, `SimDemands`, `SimShapes`, `SimMoves`, `SimProjects`, `SimFinance`, `SimContracts`, `SimTariffs`, `SimTariffRules`, `SimTariffGroups`, `SimRefunds`, `SimLines`, `SimLinePlan`, `SimGridFinance`, `SimGridAssets`, `SimDebtLimits`, `SimPpaOffers`, `SimObligations`, `SimCertificates`, `SimPolicies`, `SimPolicyRules`, `SimPolicyPairs`, `SimPolicyLimits`, `SimMarket` (each with the prefix `RAGNAROK_`) | Market simulation with companies that decide. Columns, units and keys: [market-exchange.md](market-exchange.md) §3 |
 | `RAGNAROK_Sim_<state table>`, such as `RAGNAROK_Sim_state_accounts` | Market simulation: opening rows of a state table, with its columns ([market-exchange.md](market-exchange.md) §3) |
 | `RAGNAROK_Sim_decisions` | Market simulation: decisions written down beforehand, by step number (`check_market_inputs(include_plan=true)` lists the numbers) |
+| `RAGNAROK_SitingPotential` | What Siting added from a renewable potential: a row for each generator, project and limit, with `application`, `potential`, `fingerprint`, `way`, `sheet`, `name`, `piece`, `bus`, `carrier`, `class`, `mw`, `year`. A run reads it to hold the potential of a plant over its building years |
 | `RAGNAROK_AuctionOffers` | Auction: hourly offer steps. `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to` (snapshots, blank = always), `basis` (`cost` = price is added to the cost) |
 | `RAGNAROK_AuctionBlocks` | Auction: block offers. `name`, `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to`, `repeat` (`daily`), `min_accept` (0 to 1, blank = all or nothing), `parent`, `group` |
 | `RAGNAROK_AuctionLimits` | Auction: limits between zones. `from_zone`, `to_zone`, `capacity`, `capacity_back` (MW, blank = the same) |
@@ -152,13 +153,14 @@ cannot reach one, lasts until the page is closed; the message says that too.
 | `ui:market:side-by-side` | Names of the stored runs that are compared side by side |
 | `ui:market:*` | Inputs of the market cards, such as `ui:market:price-outlook` (`year`, `years`) and `ui:market:capacity-limits` (`year` whose room is shown; the limits are in `RAGNAROK_SimBuildLimits`). The days of the price outlook are model data: sheet `RAGNAROK_SimOutlookDays` |
 | `ragnarok:p2x:rfnbo` | RFNBO matching settings (P2X) |
-| `ragnarok:data-import:*`, `ragnarok:pypsa-earth:*`, `ragnarok.screening.*`, `ui:screening:*`, `ui:siting:*`, `ui:forge:*`, `ui:forge-*`, `ui:procurement:*`, `ui:carbon:*`, `ui:composites:*`, `ui:physical-risk:*`, `ui:snapshot-builder:*`, `ui:pypsa-earth:*`, `ui:network-analysis:*`, `ui:input-analyser:*`, `ui:tables:*` | Each module's and tool's inputs |
+| `ragnarok:data-import:*`, `ragnarok:pypsa-earth:*`, `ragnarok.screening.*`, `ui:screening:*`, `ui:forge:*`, `ui:forge-*`, `ui:procurement:*`, `ui:carbon:*`, `ui:composites:*`, `ui:physical-risk:*`, `ui:snapshot-builder:*`, `ui:pypsa-earth:*`, `ui:network-analysis:*`, `ui:input-analyser:*`, `ui:tables:*` | Each module's and tool's inputs |
+| `ui:siting:*` | Siting: `ui:siting:potential` (id of the open potential) and `ui:siting:plan:<id>` (columns, sharing, plant sizes, costs and way of each). What was added is in the sheet `RAGNAROK_SitingPotential` |
 | `ragnarok:dashboard:*`, `ui:card:*`, `ui:comparison:*`, `ui:reporting:*`, `ui:history:*`, `ui:scenario-diff:*` | Analytics layouts, chart choices, compared runs, reports |
 | `ui:app:*` (`tab`, `active-run-name`, `chart-sections`, `dry-run`), other `ui:*`, `pypsa.*` | Where the screen was: open tab, shown run, panel sizes, column widths, hidden columns, map layers |
 
 Not carried (by design): API keys (`ragnarok:secret:*`) - a security boundary; caches and build markers; which
 plugin code a browser may run; files uploaded to a plugin (a config keeps the file name, the user re-picks the file); training and
-tour progress (per learner). Data the server keeps per installation - uploaded Screening datasets, physical-risk
+tour progress (per learner). Data the server keeps per installation - uploaded Screening datasets and Siting potentials, physical-risk
 portfolios, the PyPSA-Earth folder, the run History - stays on that machine; the project keeps the reference (its id).
 
 Outside `project.db` the same pairs travel as a `RAGNAROK_AppState` sheet

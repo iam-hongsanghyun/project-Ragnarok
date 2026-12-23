@@ -992,7 +992,7 @@ one; clear the box to remove it. The limits are saved in the project. When one a
 
 | Limit | What happens beyond it |
 |---|---|
-| Siting candidate sites | The scan samples this many sites and says so |
+| Siting weather points | A larger weather grid is cut to this many points and says so; without a grid, more places are refused |
 | ESS sweep steps, Bid sweep steps | The sweep solves this many points and the result says so |
 | Company finance horizon (years) | Cash flows stop there and the result says so |
 | Runs compared side by side | No more runs can be added in Analytics → Comparison |
@@ -1003,7 +1003,7 @@ one; clear the box to remove it. The limits are saved in the project. When one a
 | Result table rows | Ranked tables (LMP lines, worst adequacy periods, fuel-cost notes, frequent values, sectors) show this many rows and say so |
 | Statistics time steps | A statistics time series is averaged into this many steps and says so |
 | Series in one chart | The chart draws this many lines or bar groups and says so |
-| Uploaded file size | A larger screening dataset, plugin, plugin data file or tab module is refused |
+| Uploaded file size | A larger screening dataset, Siting potential, plugin, plugin data file or tab module is refused |
 | Run file loaded whole | Result cards that need the whole run are refused for a larger run. Set it when the server has little memory |
 | Edit history entries, Edit history size | The oldest Journal edits, or their undo copies, are removed. Blank keeps all of them, and they take disk space |
 | Undo steps on the screen | The Undo button goes back this many edits |
@@ -1760,11 +1760,8 @@ or not matching was on in the solve), the additionality and geographic checks an
 
 Two separate tabs (both modules, switched on under Settings > Modules): **Screening** (a statistical
 pre-screen of solar and wind sites, and of the regions they sit in, on the history you already hold) and
-**Siting** (scan candidate locations, add them to the model and let the capacity-expansion solve choose).
-Screening answers *which sites and regions repeat each other*; Siting answers *where the solve builds*.
-Screening hands sites to the model through **Add selected sites to model**, which can add them as
-zero-capacity expansion candidates, the same candidates Siting then works with, and hands them to the Siting tab
-through **Open in Siting**.
+**Siting** (a renewable potential from your file becomes plants in the model).
+Screening only analyses. **Open in Siting** hands the sites you tick to Siting, which adds plants.
 
 ### 14.1 Screening
 
@@ -1857,30 +1854,53 @@ What the region panels show:
   region* filters to them).
 - **Region portfolio.** The Portfolio panel on region series: weights per region, metrics, duration curve, and
   *Optimise* with a per-region weight cap and region caps (with one series per region and technology, a cap limits
-  the region's total across technologies). Region portfolios are for screening: *Add to model* is offered at the
-  site level only.
+  the region's total across technologies). Region portfolios are for screening only.
 
-**Add selected sites to model.** Opens a preview: each selected site becomes a generator (carrier = its
-technology) on the nearest bus with a `p_max_pu` profile from the dataset, aligned to the model's snapshots.
-Set the model clock (UTC + n hours), a capacity per site (default: the site's own capacity, else 100 MW), a
-marginal cost, or make them zero-capacity *expansion candidates* with a capex. **Preview** shows, per site,
-how many snapshots matched exactly, by the same calendar hour of another year, by the hour-of-day mean, or
-not at all, with warnings; **Add to model** merges them (the same rules as Data > Add to workbook). Then run
-the model as usual.
-
-**Open in Siting.** With sites ticked in the table (site level; a region series has no place to site), the
-button next to *Select all* opens the Siting tab with those sites carried over: the candidate region becomes
-their envelope plus about 0.25 degrees on every side, the Solar / Wind switches follow the technologies the
-sites use, and the sites are drawn on the Siting map as the screened shortlist (listed in the left rail, with
-*Clear screened sites*). Siting still samples its candidates over that region, so the screened sites are
-context for the scan, not forced candidates; nothing in the model changes until you scan and add candidates.
-Ticked sites without coordinates are left behind and named.
+**Open in Siting.** Tick sites in the table (site level) and press the button next to *Select all*. State the greatest
+capacity of each site in MW; a site with a capacity in the site table keeps it. The sites become a potential in
+Siting, with their hourly series. A site without a capacity is listed there as a row that cannot be used.
+Nothing is in the model until you add it in Siting.
 
 ### 14.2 Siting
 
-Open **Risk & Siting > Siting**: draw a candidate region on the map (or arrive with one from Screening's **Open in Siting**), scan it (keyless weather per grid
-point), add the extendable candidates to the model and run the capacity-expansion solve; the map and table then
-show the built MW per candidate, and zero-built candidates are the rejected locations.
+Open **Risk & Siting > Siting**. Ragnarok does not work out a potential itself: it has no land cover, slope or
+exclusion data. You bring the result of such an analysis, and Siting attaches it to your buses.
+
+**The file.** Points as CSV or XLSX (latitude and longitude), or areas as GeoJSON, GeoPackage or zipped shapefile. Each
+place needs a carrier and its greatest capacity in MW. It can also have a name, a mean availability (0-1), a class, an
+overnight cost, a capacity already built and a region. The left side then asks, in this order:
+
+1. **Columns of the file.** Columns that fit by name are set; check them. A file without a carrier column can have one carrier for all.
+2. **Hourly availability.** A CSV or XLSX with a time column and one column for each place, named as the place (`name:carrier` where a
+   name has several carriers). State how many hours the clock of the model is ahead of UTC. For places without a series you can leave
+   them out, use one value all year, or *fill them from the weather* (source, days, solar or wind, performance ratio of solar). The screen says
+   which places took the weather.
+3. **Share among the buses.** *Nearest bus*: an area that crosses the border between two buses is split by its surface, and the MW go with it. *Buses of the same
+   region*: choose the region column of the sheet `buses`, and nearest, equally or by mean load inside a region. A greatest distance can be set on
+   top of either. You can choose the buses by voltage, carrier or name.
+4. **Cut into plants.** The greatest size of one plant, for each carrier. 950 MW with a size of 100 are nine plants of 100 and one of 50, the best availability first.
+   Plants that are alike do not change a linear run and only make it slower; the screen says how many are. *Whole plants only* makes a size matter, and the run an integer problem.
+5. **Capacity that stands.** Whether the MW of the file can all still be built, or include what is built: from a column of the file, or from the plants in the model.
+6. **Into the model.** One of three ways:
+
+| Way | What is added | What it needs |
+|---|---|---|
+| Expansion | extendable generators with `p_nom_max` and overnight cost | cost, life, discount rate. With *years it can be built in*, one copy for each year; together they never pass the potential |
+| Existing plants | generators with `p_nom` | nothing more |
+| Market simulation | rows of `RAGNAROK_SimProjects`, and a `total` for each bus and carrier in `RAGNAROK_SimBuildLimits` | cost, life, fixed and variable cost, years from decision to operation, a row of `RAGNAROK_SimFinance` |
+
+A connection cost per MW and km is added by distance. No number is filled in for you; *Still needed* lists what is missing.
+
+**The preview** changes with every answer: MW given, attached and left out, a map with each place in the colour of its bus, the MW and plants for each
+bus and carrier, what is left out and why, and rows of the file that cannot be used.
+
+**Add to the model** is one edit, and **Undo the last change** or the Journal takes it back. The same potential, also from another copy of the file, is not added twice
+unseen: you choose *Replace it* or *Add it once more*. *In the model* lists what was added; **Take out** removes the plants with their series, projects and limits, and
+nothing else.
+
+The answers are saved in the project. The uploaded file stays on the computer; on another one, upload it again. Plants that were added need no file.
+
+After a run the table *Built in the shown run* shows what was built of these plants.
 
 ---
 

@@ -2803,3 +2803,95 @@ At a tie the company with 40 MW gains by moving, so the four equilibria are (20,
 
 **A line changes it.** A at cost 10 in N, B at cost 12 in S with the use, price by zone. Without a limit the same four. With 50 MW from N to S, A cannot use the price of B: below it, A is paid its own offer for 50 MW
 (0, 500, 1000), so (0, 20) and (10, 20) are gone, and (20, 0) and (20, 10) are left with 800 for A and 1080 for B.
+
+## Renewable potential shared among buses
+
+Code: `backend/app/risk/siting/` (`sphere.py`, `share.py`, `availability.py`, `cut.py`, `plan.py`, `entry.py`, `hooks.py`). Tests: `backend/tests/test_siting_potential.py`, `test_siting.py`.
+Ragnarok does not work out a potential. The user gives places $i$ (points or areas), each with a carrier and a greatest capacity; Siting shares them among buses, cuts what a bus gets into
+plants, and writes the plants.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $P_i$ | greatest capacity of place $i$, less what is built there where the user says so | MW |
+| $u_i$, $v_b$ | place and bus as unit vectors from the centre of the sphere | - |
+| $R$ | radius of the sphere, 6371.0088 | km |
+| $d_{i,b}$ | distance | km |
+| $D$ | greatest distance the user states, or none | km |
+| $A_i$, $A_{i,b}$ | surface of an area, and of its part nearest to bus $b$ and within $D$ | km2 |
+| $s_{i,b}$ | share of place $i$ that bus $b$ gets | - |
+| $L_b$ | mean load at a bus | MW |
+| $B_i$ | buses that take part and have the region of place $i$ | - |
+| $S$ | greatest size of one plant, or none | MW |
+| $m_{k,j}$ | MW that plant $k$ holds of part $j$ | MW |
+| $x$ | availability in a snapshot (0-1), distance (km) or overnight cost (currency/MW) | |
+| $c_k$, $r$, $K_k$ | overnight cost of a plant, connection cost per distance, both together | currency/MW, currency/MW/km, currency/MW |
+| $\bar P_k$, $P_{k,y}$ | size of plant $k$; capacity of its copy of building year $y$ | MW |
+| $S_{b,c}$ | what stands at bus $b$ of carrier $c$ | MW |
+
+**Distance** is that of the sphere, never of degrees:
+
+$$ d_{i,b} = 2R \arcsin\frac{|u_i - v_b|}{2} $$
+
+ASCII: `d[i,b] = 2 R arcsin(|u[i] - v[b]| / 2)`
+
+**Nearest bus.** A point goes whole to its nearest bus. An area is split along the lines that are as far from one bus as from another. On the sphere such a line is a great circle, the
+plane $u \cdot (v_b - v_a) = 0$. In a gnomonic projection great circles are straight, so the split is a cut of polygons by half-planes and has no error beyond rounding. The surface of each part is
+measured in the Lambert azimuthal equal-area projection around the area. The MW go with the surface:
+
+$$ s_{i,b} = \frac{A_{i,b}}{A_i}, \qquad A_{i,b} = \big|\{u \in i : u \cdot v_b \ge u \cdot v_{b'}\ \forall b',\ d(u, v_b) \le D\}\big| $$
+
+ASCII: `s[i,b] = A[i,b] / A[i];  A[i,b] = surface of place i that is nearest to bus b and within D of it`
+
+Edges are straight lines in the projection of the file's corners, that is, great circles between them. The circle of $D$ is a polygon whose surface is that of the circle. An area that reaches more than 60
+degrees from its centre is refused.
+
+**By region.** Only the buses of the same region take part, and within $D$ of the place (its middle, for an area) where a distance is stated. Inside the region the nearest bus takes it as above, or
+
+$$ s_{i,b} = \frac{1}{|B_i|} \quad\text{(equally)}, \qquad s_{i,b} = \frac{L_b}{\sum_{b' \in B_i} L_{b'}} \quad\text{(by load)} $$
+
+ASCII: `s[i,b] = 1 / |B[i]|   or   L[b] / sum of L over B[i]`
+
+What no bus takes is left out with its MW and the reason. Nothing is lost:
+
+$$ \sum_b P_i\, s_{i,b} + \text{left out}_i = P_i $$
+
+ASCII: `sum over b of P[i] s[i,b] + left out[i] = P[i]`
+
+**Cutting into plants.** The parts of one bus and carrier (and class, where asked) stand in a row: highest mean availability first, then the shorter distance, then the earlier row of the file.
+The row is cut every $S$ MW, and a plant has the mean of its parts by MW:
+
+$$ m_{k,j} = \big|[C_{j-1}, C_j] \cap [(k-1)S, kS]\big|, \quad C_j = \sum_{j' \le j} P_{j'}, \qquad x_k = \frac{\sum_j m_{k,j}\,x_j}{\sum_j m_{k,j}} $$
+
+ASCII: `m[k,j] = length of [C[j-1], C[j]] within [(k-1) S, k S];  x[k] = sum of m[k,j] x[j] / sum of m[k,j]`
+
+950 MW with $S$ = 100 MW are nine plants of 100 MW and one of 50 MW. Plants with the same availability, cost and bus are one plant to a linear run: their sum is all that counts. They add variables and
+change nothing. A size matters where the parts differ, or when a plant is built whole (`p_nom_mod` = $\bar P_k$), which makes the run an integer problem.
+
+**Into the model.** For expansion and for the market the connection is part of the investment:
+
+$$ K_k = c_k + r\,d_k $$
+
+ASCII: `K[k] = c[k] + r d[k]`
+
+For expansion a plant is a generator with `p_nom_max` = $\bar P_k$ and `overnight_cost` = $K_k$, which PyPSA turns into a yearly cost with the stated life and discount rate. In the market simulation it is a
+project with `max_mw` = $\bar P_k$, `capex` = $c_k$ and `connection_cost` = $r\,d_k$.
+
+**The potential over the years.** PyPSA holds `p_nom_max` for each generator alone. A plant that can be built in several years has a copy for each, so two years would give twice the potential. Every run
+adds, for each plant $k$ and investment period $t$,
+
+$$ \sum_{y:\ y \le t < y + n_k} P_{k,y} \le \bar P_k $$
+
+ASCII: `sum of P[k,y] over the copies y that stand in period t <= Pmax[k]`
+
+with $n_k$ the life in years. When a copy has reached the end of its life, its place can be built again. Summed over the plants of a bus and carrier this is their potential in every period. Studies that build a model of
+their own without the limits of the run are refused with such plants. In the market simulation the total at a bus is held by a row `total` of `RAGNAROK_SimBuildLimits`:
+
+$$ \bar C_{b,c} = S_{b,c} + \sum_k \bar P_k $$
+
+ASCII: `Cmax[b,c] = S[b,c] + sum of Pmax[k]`
+
+**What stands.** The user says whether the potential of the file still has it in: no (`none`), as a column of the file (taken off each place), or as the plants of the same carrier at the bus in the model (taken off
+the best places first, or off all in proportion).
+
+**Example.** An area of 100 MW lies half on each side of the line between buses A and B: 50 MW each. At A a point of 60 MW (availability 0.30) and the half area (0.20) are cut at 100 MW: plant 1 holds
+60 + 40 MW with (60 x 0.30 + 40 x 0.20) / 100 = 0.26, plant 2 holds 10 MW with 0.20.

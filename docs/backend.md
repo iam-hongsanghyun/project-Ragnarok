@@ -850,7 +850,7 @@ as the original solve did. No legacy code path is kept; the stored run is never 
 **`build_components`** is the 1:1 builder (network sheet, snapshots, components, time series, nothing else) used by every build that is
 serialised back to a workbook: Forge transforms (`backend/app/model/forge/routes_transform.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
 discount rate** (`POST /api/forge/fill-discount-rate`) writes the Settings rate into `discount_rate` for rows with an `overnight_cost`.
-Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M × `horizon_years`; the Siting scan and the Screening promote write their candidates' `overnight_cost` + `lifetime` (25 y, connection 40 y) + the `discount_rate` the caller passes and refuse without one).
+Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M × `horizon_years`; Siting writes the `overnight_cost`, `lifetime` and `discount_rate` the user states and refuses expansion plants without them).
 
 
 ### 5.12 `annual_budgets` — yearly energy and emission budgets as PyPSA horizon totals
@@ -1954,7 +1954,7 @@ setting in the refusal or in the note.
 
 | Setting | Place | Over the limit |
 |---|---|---|
-| `limitSitingCandidates` | `POST /api/siting/scan` `gridPoints` | samples this many sites, note in `preview.notes` |
+| `limitSitingCandidates` | `POST /api/siting/weather` | cuts `gridPoints` to this many with a note; without a grid, 422 above it |
 | `limitEssSteps` | `studies/company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
 | `limitBidSteps` | `studies/market_studies/optimal_bid.py` | sweeps this many markups, note in `optimalBid.notes` |
 | `limitFinanceYears` | `studies/company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
@@ -1969,7 +1969,7 @@ setting in the refusal or in the note.
 | `limitResultRows` | `lmpDecomposition.lines`, `adequacy.worstPeriods`, fuel-cost notes and `GET /api/fuel-costs/inputs`, sheet statistics (`top`), supply-chain sectors | shorter list; said in `note` / `notes` / `truncated` / `topLimit` / `detail` |
 | `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
 | `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |
-| `limitUploadMb` | screening dataset, plugin zip, plugin data file, module zip | 413 |
+| `limitUploadMb` | screening dataset, Siting potential, plugin zip, plugin data file, module zip | 413 |
 | `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `results/stored_run/stored_run.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
 | `limitJournalEntries`, `limitJournalMb` | `journal.py` after each edit | the oldest entries, or their undo copies, are removed; `notes` of `GET /api/session/journal`. Blank keeps everything, so the undo copies grow on disk |
 | `limitUndoSteps` | the screen's Undo button | the oldest steps are forgotten |
@@ -2294,10 +2294,9 @@ network). The live OPSD check is marked `integration`: `RAGNAROK_INTEGRATION=1 p
 ### 14.2 Screening — `/api/screening/*`
 
 A statistical pre-screen of solar and wind sites, and of the regions they sit in, on uploaded historical
-series, before the expansion-based siting (`POST /api/siting/scan`, the Siting tab). A tab module of its own
+series. It only analyses; chosen sites go to Siting (§14.3). A tab module of its own
 (frontend `src/features/risk/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
-`correlation.py` the statistics, `promote.py` the generator fragment; alignment reuses
-`risk/siting/core.py::align_cf_to_targets`), router `backend/app/risk/screening/routes.py`, MCP tools
+`correlation.py` the statistics), router `backend/app/risk/screening/routes.py`, MCP tools
 `backend/mcp/tools/risk/screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
 
 **Dataset store.** A dataset is not model sheets. It lives per session under
@@ -2382,15 +2381,7 @@ w\le w_{max}$, region sums $\le c_r$ (SLSQP; or $\max\mu^\top w$ s.t. $w^\top\Si
 are found first with an LP / the minimum variance and the error states the reachable value; clustering is
 average-linkage (scipy) on $D=1-r$ with optimal leaf ordering. `scipy` is in `requirements.txt`.
 
-**Promotion.** `POST /promote` builds one `WorkbookFragment` (carriers, generators, `generators-p_max_pu`,
-snapshots, provenance) and returns it with an alignment report. Each site attaches to the nearest bus with
-coordinates (or `busOverrides`); `pNomMw` defaults to the site capacity, else 100 MW; `extendable` makes
-zero-capacity candidates (`p_nom_max`, `capitalCost`). Profiles go through
-`risk/siting/core.py::align_cf_to_targets` (UTC shifted by `utcOffset`, then exact hour, the same month-day-hour
-of another year, or the hour-of-day mean); `report` lists per site the exact / calendar / hour-mean / unmatched
-counts and `warnings` (no overlap, non-hourly dataset or model, name clashes, an empty model). The GUI keeps the
-fragment and merges it itself (the Data-view path); `apply=true` (API, MCP) merges server-side through
-`fragment_merge.merge_fragment` and answers 409 when `report.ok` is false unless `force=true`.
+**To the model.** Screening does not touch it. `POST /api/siting/potentials/from-screening` makes a potential of chosen sites (§14.3).
 
 **Limits** (environment variables, defaults): `RAGNAROK_SITING_MAX_CHART_POINTS` 500, `RAGNAROK_SITING_MAX_INTERP_STEPS` 48. Upload size, sites per dataset, sites per analysis
 (regions count as sites) and the longest lag are limited only by the user's own settings (§11.7).
@@ -2398,7 +2389,33 @@ fragment and merges it itself (the Data-view path); `apply=true` (API, MCP) merg
 Tests: `test_screening_correlation.py` (analytical), `test_screening_regions.py` (region statistics: identical regions = 1,
 one site repeated k times = that site, capacity weighting by hand, two independent blocks: within 0.80 +- 0.03 and
 between 0.00 +- 0.03 at seed 7, leave-one-out, odd site, polygon centroid), `test_screening.py` (validation, routes, region
-level, region upload, old-folder migration, promotion), `test_mcp_screening.py`.
+level, region upload, old-folder migration), `test_mcp_screening.py`.
+
+### 14.3 Siting — `/api/siting/*`
+
+A renewable potential from the user's file is shared among the buses, cut into plants and added to the model. Equations: [ALGORITHM.md](ALGORITHM.md#renewable-potential-shared-among-buses).
+Code: `backend/app/risk/siting/`: `potential.py` reads the file (pandas; geopandas, pyogrio and pyproj for maps) and reports each row that cannot be used, `share.py` and `sphere.py` share it, `availability.py`
+puts hourly series on the snapshots, `weather.py` fills missing ones on request, `cut.py` cuts, `plan.py` holds the user's choices (`Plan`) and joins the steps (`compute`), `entry.py` writes and removes the rows,
+`hooks.py` holds the potential over the building years, `store.py` keeps the files.
+
+| Route | What it does |
+|---|---|
+| `GET /potentials` | uploaded potentials, and `applied`: what is in the model from them |
+| `POST /potentials` (multipart `file`, `sessionId`, `name`) | keep a file; answers its columns, sample, a proposal for the mapping |
+| `GET`, `DELETE /potentials/{id}` | `layer` and `crs` read the file in another way than the plan |
+| `POST /potentials/from-screening` `{datasetId, sites, mw}` | sites of a screening dataset with their hourly series |
+| `PUT /potentials/{id}/plan` | keep the plan in the project (`ui:siting:plan:<id>`) |
+| `POST`, `DELETE /potentials/{id}/availability` | hourly series (`layout` wide or long, `timezone`); `kind=weather` removes the filled ones |
+| `POST /weather` `{potentialId, plan}` | fetch weather for places without a series (Open-Meteo, PVGIS, NASA POWER) |
+| `POST /preview` `{potentialId, plan, ifApplied}` | totals, groups by bus and carrier, plants, left out with reason, problems, `missing`, `blocked`, `map` (`with_map=false` leaves it out) |
+| `POST /apply` | the same body. One journal entry. 409 where the potential is in the model and `ifApplied` is blank (`replace`, `add`); 422 with what is missing |
+| `POST /remove` `{applications}` | take out what was added; one journal entry |
+
+`plan` blank = the one the project holds. A potential counts as the same by its id or by a fingerprint of its places, whatever the order of rows or the file name. The record is the sheet `RAGNAROK_SitingPotential`: a row for each generator,
+project and limit, with the application, the way, the bus, the carrier and the MW. The hook reads it at every run; without the sheet, copies for several years are no longer held together. Files are in
+`<data root>/siting_potentials/<session>/<id>/`.
+
+Tests: `test_siting_potential.py` (split by surface, MW kept, order and size of plants, weighted availability, two investment years through the run path, a small market run), `test_siting.py` (routes, twice, undo, weather, Screening, MCP).
 
 ---
 

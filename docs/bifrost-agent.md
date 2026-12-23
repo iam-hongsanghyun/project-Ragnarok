@@ -122,10 +122,10 @@ gate like their peers (`confirm=true`).
 | `list_plugin_files` / `upload_plugin_file` / `delete_plugin_file` | `/api/plugins/{id}/files[/{name}]` |
 | `get_plugin_options` / `run_plugin_action` | `POST /api/plugins/{id}/options` \| `/action` |
 | `install_tab_module_zip(path)` | `POST /api/modules/install` |
-| `siting_scan(bbox, …, apply)` | `POST /api/siting/scan` — buses and target snapshots default to the working model's |
+| `upload_siting_potential`, `set_siting_availability`, `fill_siting_availability`, `set_siting_plan`, `preview_siting_potential`, `apply_siting_potential`, `remove_siting_plants`, `delete_siting_potential`, `list_siting_potentials`, `get_siting_potential` | `/api/siting/*`: a renewable potential from a file becomes plants. `set_siting_plan` takes only the fields that change and answers with the preview |
 | `pypsa_earth_status` / `_configure` / `_build` / `_build_status` / `_stop` / `_apply(job, replace)` | `/api/pypsa-earth/*` |
 
-Fragments from `import_dataset`, `siting_scan` and `pypsa_earth_apply(replace=false)`
+Fragments from `import_dataset` and `pypsa_earth_apply(replace=false)`
 merge through `POST /api/session/merge-fragment` (`backend/app/model/workbook/fragment_merge.py`,
 the same implementation the GUI uses): rows are appended with name dedupe (never a whole-sheet
 replace), carriers and snapshots are unioned, temporal sheets are widened.
@@ -184,7 +184,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `adjust_values` | `POST /api/forge/adjust` | confirm | Forge bulk adjust: 'adjustments' is a list of {sheet, attribute, action: multiply\|add\|set, amount, filters: [{column, value}]} (filters are ANDed equality matches; multiply amount is a … |
 | `revert_adjustments` | `POST /api/forge/adjust/revert` | confirm | Undo adjust_values: restore the cells targeted by 'adjustments' to their ORIGINAL value from 'baseline' (a cell that was absent originally is removed). 'adjustments' is a list of {sheet, … |
 | `add_conversion` | `POST /api/build/conversion` | confirm | Build: add one conversion technology to the working model - the Link plus any missing carrier bus, carriers and (for gas-fed templates) a fuel-supply generator, reusing existing ones. … |
-| `merge_fragment` | `POST /api/session/merge-fragment` | confirm | Merge a WorkbookFragment (from import_dataset, siting_scan or PyPSA-Earth) into the working model with the GUI's 'Add to workbook' rules: rows are appended with name dedupe (never a … |
+| `merge_fragment` | `POST /api/session/merge-fragment` | confirm | Merge a WorkbookFragment (from import_dataset or PyPSA-Earth) into the working model with the GUI's 'Add to workbook' rules: rows are appended with name dedupe (never a … |
 
 **Optimisation options, network analysis and transforms (`run/options.py`, `model/forge.py`, `model/model_check.py`, `modules/constraints.py`, `results/results.py`)**
 
@@ -238,7 +238,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `siting_correlation`, `siting_lagged_correlation`, `siting_profiles` | — | Pearson/Spearman matrices on a chosen basis, lagged cross-correlation, diurnal/seasonal profiles |
 | `siting_portfolio_metrics`, `siting_optimise_portfolio`, `siting_cluster_sites` | — | Portfolio complementarity metrics, min-variance / max-CF weights, hierarchical clusters |
 | `siting_region_series`, `siting_region_structure` | — | Region series in use (members, weights, centroid); within- vs between-region correlation and site-vs-region table |
-| `promote_siting_sites` | confirm | Add selected sites as generators with `p_max_pu` aligned to the model's snapshots |
+| `promote_siting_sites` | confirm | Hand selected sites with their series to Siting as a potential |
 
 **P2X and plants (`model/p2x.py`, `model/plants.py`)**
 

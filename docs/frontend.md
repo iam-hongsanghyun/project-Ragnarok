@@ -743,16 +743,15 @@ view falls back to `installed[0]`.
 
 ---
 
-### 4.6 Screening to Siting hand-off
+### 4.6 Siting, and the way from Screening
 
-`ScreeningPane` takes an optional `onOpenInSiting(handoff)`; its **Open in Siting** button (next to *Select all* in the site table,
-site level only) builds the hand-off with the pure `buildSitingHandoff(units)` in `features/risk/screening/logic/screening.ts` and App stores it
-(`sitingHandoff`) and switches to the Siting tab. A `SitingHandoff` is `{sites, bbox, technologies, withoutLocation}`: the located
-selected sites, their envelope grown by `HANDOFF_MARGIN_DEG` (0.25 degrees), the solar / wind technologies they use, and the ticked
-units left behind for lack of coordinates. `SitingView` applies it once per hand-off (candidate region = `bbox`, Solar / Wind
-switches = `technologies`, any earlier scan cleared), lists the sites in the left rail with *Clear screened sites*, and passes them to
-`SitingMap` (`screenedSites`), which draws them as the shortlist. The backend scan is unchanged: it still samples a grid of candidates
-over the region, so the screened sites are context for the scan, not forced candidates. Nothing in the model changes.
+**Files:** `features/risk/siting/`: `SitingView.tsx` (potentials, preview, add, take out, undo), `PlanFields.tsx` (the questions), `SitingMap.tsx`, `PreviewTables.tsx`, `logic/plan.ts` (the plan as the
+server keeps it), `useSitingActions.ts`, `api.ts`.
+
+The server calculates. The view puts the browser's edits on the server (`onSyncModel`), asks `POST /api/siting/preview` 0.4 s after the last change, and shows the answer. After *Add*, *Take out* or *Undo* it reads the model
+again (`onModelChanged`). State in the project: `ui:siting:potential` (the open one) and `ui:siting:plan:<id>`. Keys of the old scan (`ui:siting:bbox` and others) are ignored.
+
+In Screening, **Open in Siting** opens `HandOverDialog` for the MW of each site, posts `potentials/from-screening` and opens the Siting tab on the new potential.
 
 ## 5. Features
 
