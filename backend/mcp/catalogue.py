@@ -500,16 +500,11 @@ AREAS: dict[str, Area] = {
             ("submit_solve", "get_queue", "describe_run_options", "submit_scenario"),
             "solve run optimise queue scenario solver options linear programming mip dispatch capacity expansion "
             "pathway multi-period stochastic rolling horizon sclopf mga lp run settings window carbon price discount load shedding "
-            "mago market rules price cap agent-based 시장 규칙 "
             "period budget monthly limit 실행 최적화 시나리오 솔버 확률론 다기간 롤링 실행설정 윈도우 월별 제약",
             (
                 (
                     "set how the project runs (window, rolling, carbon price, solver)",
                     ("get_run_settings", "set_run_settings", "set_run_settings(confirm=true)", "submit_solve"),
-                ),
-                (
-                    "run a power market on mago instead of the optimisation",
-                    ("ensure_market", "ensure_market(confirm=true)", "edit_sheet", "set_run_settings(confirm=true)", "submit_solve(confirm=true)", "get_study_result"),
                 ),
                 (
                     "solve the working model and read the cost",
@@ -798,8 +793,6 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_AuctionBlocks": ("auction: block offers", ("get_auction_inputs", "set_auction_inputs")),
     "RAGNAROK_AuctionLimits": ("auction: limits between zones", ("get_auction_inputs", "set_auction_inputs")),
     "RAGNAROK_AuctionReserves": ("auction: reserve offers", ("get_auction_inputs", "set_auction_inputs")),
-    "RAGNAROK_MarketRules": ("rules of the market the mago engine runs", ("ensure_market", "edit_sheet")),
-    "RAGNAROK_MarketParameters": ("prices and tolerances of that market", ("ensure_market", "edit_sheet")),
     "RAGNAROK_InflowScenarios": ("inflows the medium-term stage is solved for", ("get_inflow_scenarios", "set_inflow_scenarios")),
     "RAGNAROK_InflowSeries": ("inflow series of those scenarios", ("get_sheet_page", "edit_sheet", "get_inflow_scenarios")),
     "RAGNAROK_WaterCuts": ("future cost of stored water found by SDDP", ("get_water_values", "apply_chain_paths", "get_sheet_page")),

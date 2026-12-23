@@ -41,8 +41,8 @@ class Spec:
 _MODE_TEXT = "Fields that are not stated keep their value, a list is replaced whole, {} = off. Every field: GET /api/run-options?key=<setting>."
 
 SPECS: tuple[Spec, ...] = (
-    Spec("backend", "choice", "", "pypsa", "Engine: pypsa (cost optimisation) or mago (agent-based power market; its rules are the sheets "
-         "RAGNAROK_MarketRules and RAGNAROK_MarketParameters, written with assumed values when the project has none).", ("pypsa", "mago")),
+    Spec("backend", "choice", "", "pypsa", "Engine that runs the project. An old project can still name one that is gone: a run of it is "
+         "refused until this is set to pypsa.", ("pypsa",)),
     Spec("windowStart", "snapshot", "snapshot label", None,
          "First snapshot the run solves (a label from the snapshots sheet). Blank = the first snapshot."),
     Spec("windowEnd", "snapshot", "snapshot label", None,
@@ -392,8 +392,12 @@ def apply(
 
     ``reset`` names settings to put back to blank or their default; a value stated for the same setting wins.
     ``model`` (:func:`.run_modes.session_model`) lets a run mode, or rolling horizon, be checked against it as a run does;
-    without it (a workbook being opened) only what the settings alone show is refused."""
-    clean = {k: coerce(k, v) for k, v in values.items()}
+    without it (a workbook being opened) only what the settings alone show is refused, and an engine that is gone is kept as
+    the workbook names it: the project opens, and a run of it is refused."""
+    from backend.app.core.engines import is_removed
+
+    opened_as_is = {"backend"} if model is None and is_removed(values.get("backend")) else set()
+    clean = {k: str(v).strip().lower() if k in opened_as_is else coerce(k, v) for k, v in values.items()}
     stated = {k for k, v in clean.items() if v is not None}
     defaults, blanks = _reset([n for n in reset or [] if n not in stated], labels or [])
     clean = {**clean, **defaults}

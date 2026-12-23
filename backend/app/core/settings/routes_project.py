@@ -103,9 +103,5 @@ def put_run_settings(payload: RunSettingsPayload) -> dict:
     new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None, model=static,
                                    reset=payload.reset)
     model_store.set_app_state(payload.sessionId, new_state)
-    if payload.values.get("backend") == "mago":
-        from backend.mago import market_sheets
-
-        market_sheets.ensure(payload.sessionId)
     events_bus.publish(payload.sessionId, "session.appState", {"keys": sorted({*payload.values, *payload.reset})})
     return {"settings": run_settings.table(new_state, labels), "sheet": run_settings.SHEET}

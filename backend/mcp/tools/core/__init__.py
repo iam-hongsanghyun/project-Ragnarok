@@ -1,1 +1,1 @@
-"""Tools of what every feature needs: session, journal, settings, engines, server, extensions."""
+"""Tools of what every feature needs: session, journal, settings, server, extensions."""

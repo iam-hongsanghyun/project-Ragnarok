@@ -405,8 +405,6 @@ STUDIES: tuple[dict[str, Any], ...] = (
      "enable": "Maintenance set on units (set_maintenance)."},
     {"id": "ramp", "title": "Ramp-rate limits and which bind", "optionKey": "rampConfig", "resultKeys": ("ramp",), "hook": None,
      "enable": "options.rampConfig={enabled: true, ...} or per-unit ramp rows (set_time_units)."},
-    {"id": "mago", "title": "Agent-based market on mago: prices, settlements, totals by generator, storage, link and owner, line loading", "optionKey": "backend", "resultKeys": ("mago",), "hook": None,
-     "enable": "options.backend='mago' or set_run_settings({backend: 'mago'}) (instead of the LP). The market is the project's sheets RAGNAROK_MarketRules and RAGNAROK_MarketParameters (ensure_market, edit_sheet); assumed values are written when they are absent."},
     {"id": "market-simulation", "title": "Market simulation: merit-order stack or auction (zone prices, blocks, reserve, settlement), and strategic bidding", "optionKey": "marketSimConfig", "resultKeys": ("marketSimulation", "strategicBidding"), "hook": None,
      "enable": "options.marketSimConfig={enabled: true, engine: 'stack' | 'auction', ...} (replaces the LP). Auction rows: set_auction_inputs."},
     {"id": "power-flow", "title": "Power flow and AC feasibility", "optionKey": "powerFlowConfig", "resultKeys": ("powerFlow", "acFeasibility"), "hook": None,
@@ -454,7 +452,7 @@ def _cap(value: Any, max_rows: int, path: str, cut: list[str]) -> Any:
     annotations=_RO,
     description=(
         "Index of the studies a solve can carry (연구·분석 모듈: 공급 신뢰도 adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, "
-        "asset swap, ESS business case, company finance and P&L, demand response, emissions, fuel costs, stochastic, near-optimal, commitment, maintenance, ramp, market simulation, agent-based market on mago, power flow, N-1 contingency, SCLOPF, pathway, rolling): per study its id, the options.* key that enables it, "
+        "asset swap, ESS business case, company finance and P&L, demand response, emissions, fuel costs, stochastic, near-optimal, commitment, maintenance, ramp, market simulation, power flow, N-1 contingency, SCLOPF, pathway, rolling): per study its id, the options.* key that enables it, "
         "the result key(s) it writes into the run payload and how to turn it on. Studies are run options of submit_solve, not separate calls; describe_run_options(key='options.<key>') lists every field of an option, "
         "get_study_result(run, study) reads one study's result. optional 'study' narrows to one id."
     ),

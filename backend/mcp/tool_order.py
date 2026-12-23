@@ -98,7 +98,6 @@ TOOL_ORDER: tuple[str, ...] = (
     "get_run_controls",
     "get_run_settings",
     "set_run_settings",
-    "ensure_market",
     "get_app_state",
     "set_app_state",
     "export_workbook",
