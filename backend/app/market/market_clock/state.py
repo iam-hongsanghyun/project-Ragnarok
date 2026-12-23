@@ -16,6 +16,8 @@ from .seen import empty_past
 OPENING = "RAGNAROK_Sim_"
 #: Sheets that decisions change: a run has its own copy.
 BOOKS = ("RAGNAROK_SimDemands", "RAGNAROK_SimSites", "RAGNAROK_SimContracts")
+#: Carriers of a bus that make it electric (:func:`backend.app.run.chain.maintenance.electric_buses`).
+_ELECTRIC = ("ac", "dc", "", "electricity")
 _CAPACITY = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom", "lines": "s_nom", "transformers": "s_nom"}
 
 
@@ -40,14 +42,22 @@ def _is_off(row: Row) -> bool:
 
 
 def assets_of(sheets: Tables) -> list[Row]:
-    """``state_assets`` at the start: every plant of the model, running, with its ``owner``, and the lines and links that have an owner."""
+    """``state_assets`` at the start: every plant of the model, running, with its ``owner``, and the lines and links that have an owner.
+
+    A link from a fuel to an electric bus is a plant and needs one; a supply of fuel sells no electricity and needs none.
+    """
     out: list[Row] = []
+    carrier = {str(b.get("name")): "" if is_blank(b.get("carrier")) else str(b["carrier"]).strip().lower() for b in sheets.get("buses", [])}
+    electric = {b for b, c in carrier.items() if c in _ELECTRIC} or set(carrier)
+    stored = {str(s.get("bus")) for s in sheets.get("stores", [])}
     for sheet in ASSET_SHEETS:
         for i, r in enumerate(sheets.get(sheet, []), start=1):
             if is_blank(r.get("name")) or _is_off(r):
                 continue
             if is_blank(r.get("owner")):
-                if sheet in PLANT_SHEETS:
+                burns = sheet == "links" and str(r.get("bus1")) in electric and str(r.get("bus0")) not in electric | stored
+                sells = sheet in PLANT_SHEETS and (sheet == "stores" or str(r.get("bus")) in electric)
+                if burns or sells:
                     raise blank_error(sheet, i, "owner", f"the actor that owns {r['name']}")
                 continue
             if sheet == "stores":
@@ -65,7 +75,7 @@ def opening(sheets: Tables) -> dict[str, Any]:
         tables["state_assets"] = assets_of(sheets)
     return {
         "next": 0, "tables": tables, "books": {b: copy.deepcopy(sheets.get(b, [])) for b in BOOKS},
-        "monthly": {}, "standing": [], "past": empty_past(), "notes": [],
+        "monthly": {}, "standing": [], "short": [], "past": empty_past(), "notes": [],
     }
 
 

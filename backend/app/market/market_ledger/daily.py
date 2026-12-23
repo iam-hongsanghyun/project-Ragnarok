@@ -176,12 +176,18 @@ class _Day:
                 out.append(self._reduction(name, actual, market, available, offers.get(name)))
                 continue
             plant = plants.get(name, "dispatch")
-            if plant.sheet not in PLANT_SHEETS:
-                raise ExchangeError(f"dispatch: {name} is in {plant.sheet}; only {', '.join(PLANT_SHEETS)} and sold reductions are settled")
-            if plant.sheet != "generators":
+            if plant.sheet not in (*PLANT_SHEETS, "links"):
+                raise ExchangeError(f"dispatch: {name} is in {plant.sheet}; only {', '.join(PLANT_SHEETS)}, links and sold reductions are settled")
+            if plant.sheet in ("storage_units", "stores"):
                 market = actual  # storage is paid for what it does: a changed schedule has no output of its own to pay for
             cost = stated.get(name, np.full(n, np.nan))
-            cost = np.array([plants.running_cost(plant, t) if np.isnan(c) else c for t, c in zip(self.labels, cost)])
+            if plant.sheet == "links":  # its own marginal_cost is per MWh of fuel and leaves the fuel out
+                gap = np.isnan(cost) & (np.maximum(actual, market) > 0)
+                if gap.any():
+                    raise ExchangeError(f"dispatch: cost of {name} is blank at {self.labels[int(gap.argmax())]}; the cost of a link comes with its fuel from the dispatch")
+                cost = np.nan_to_num(cost)
+            else:
+                cost = np.array([plants.running_cost(plant, t) if np.isnan(c) else c for t, c in zip(self.labels, cost)])
             project, online = plants.project(name), states[name].get("online_year")
             out.append(_Supply(name, plant.actor, plant.bus, actual, market, available, np.minimum(actual, market), cost, False,
                                project[1]["project"] if project else None, None if is_blank(online) else int(online), commitment[name], offers.get(name)))

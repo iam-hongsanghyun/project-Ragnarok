@@ -10,7 +10,7 @@ from typing import Any
 
 from . import ExchangeError, Row, Tables, is_blank
 
-#: Component sheets whose rows can produce or store power. Lines and links are assets too, but they are not settled.
+#: Component sheets whose rows always produce or store power. A link does when the dispatch gives it an output, as a plant that burns a fuel.
 PLANT_SHEETS = ("generators", "storage_units", "stores")
 #: Component sheets an asset can come from.
 ASSET_SHEETS = (*PLANT_SHEETS, "links", "lines", "transformers")
@@ -148,9 +148,10 @@ class Plants:
             table, (row, values) = "RAGNAROK_SimProjects", self._projects[project]
         else:
             raise ExchangeError(f"state_assets, row {index}: {name} is neither in {sheet} nor a project")
-        bus = values.get("bus") if "bus" in values else values.get("bus0")
+        column = "bus" if "bus" in values or sheet in PLANT_SHEETS else "bus1" if sheet == "links" else "bus0"  # a link sells where it delivers
+        bus = values.get(column)
         if is_blank(bus):
-            raise blank_error(table, row, "bus")
+            raise blank_error(table, row, column)
         return Plant(name, state["actor"], sheet, table, row, str(bus), values, state["status"],
                      number("state_assets", index, state, "mw"))
 
