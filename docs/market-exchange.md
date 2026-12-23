@@ -59,6 +59,8 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `expected_price` | 프로젝트. 준공할 해의 값. 계약이 있으면 계약 가격과 시장 가격을 합친 하나의 단가 | 그 프로젝트를 지을 수 있는 주체 |
 | `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
 | `tariff`, `tariff_capacity` | 수요. 요금 규칙(`RAGNAROK_SimTariffRules`)이 있을 때 `time`의 해에 낼 요금. 전력량 요금의 평균(통화/MWh)과 가장 높은 MW에 매기는 요금(통화/MW/년). 첫해에는 없다 | 소유자 |
+| `refund_per_mwh` | 수요. 한 MWh를 더 살 때 돌려받는 금액(통화/MWh). 한계 가격을 낮춘다. 연말에 주는 환급이면 지난해의 단가 | 소유자 |
+| `refund_lump` | 비운다. 쓰는 양과 상관없이 받는 금액(통화). `time`은 받는 해. 연말에 주는 환급이면 지난해 | 받는 주체 |
 | `under_construction` | carrier. 결정했지만 아직 돌지 않는 MW (`waiting`과 `building`) | `all` |
 | `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
 | `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
@@ -258,6 +260,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `bus` | - | 예 | 모선 |
 | `capacity_mw` | MW |  | 설비 용량. 비우면 한도 없음 |
 | `connection_mw` | MW |  | 접속 용량. 비우면 한도 없음 |
+| `customers` | 호 |  | 고객의 수. 고객마다 주는 환급이 있으면 필요. 0이면 없음 |
 | `open_year` | 년 |  | 이해부터 있다 |
 | `close_year` | 년 |  | 이해부터 없다 |
 
@@ -479,6 +482,27 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `by` | - | 예 | `use`, `voltage`, `site`, `actor`, `type`, `all` |
 | `value` | - |  | 그 이름들. 전압은 모선의 `v_nom`(kV). 쉼표로 나눈다. `all`이면 비운다 |
 | `weight` | - | 예 | 이 무리의 1 MWh나 1 MW가 지는 원가의 비율. 모두 같으면 같은 단가 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimRefunds`
+
+한 줄: 한 환급. 한 무리의 소비자에게 한 방식으로 돌려준다. 키: `policy`, `refund`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - |  | 이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다 |
+| `refund` | - | 예 | 이름 |
+| `payer` | - | 예 | 돌려주는 주체. 아래 수입을 받은 주체이다 |
+| `incomes` | - |  | 나누어 줄 수입: 장부의 이유. 쉼표로 나눈다. 비우려면 `amount`와 `rest_payer`가 있어야 한다 |
+| `share` | 0-1 |  | 그 수입 가운데 돌려줄 몫. `amount`와 둘 가운데 하나 |
+| `amount` | 통화/년 |  | 돌려줄 금액. 들어온 돈보다 많으면 들어온 만큼만 |
+| `rest_payer` | - |  | 모자란 돈을 내는 주체 또는 `outside`. 비우면 아무도 내지 않는다 |
+| `by` | - | 예 | 받는 무리: `use`, `voltage`, `site`, `actor`, `type`, `all` |
+| `value` | - |  | 그 이름들. 전압은 kV. 쉼표로 나눈다. `all`이면 비운다 |
+| `way` | - | 예 | `customer`(고객마다 같은 금액, `RAGNAROK_SimSites`의 `customers`), `site`(사업장마다 같은 금액), `mwh`(산 전기에 비례), `bill`(요금에 비례, 요금까지만) |
+| `pay` | - | 예 | `year_end`(그해 말), `next_year`(다음 해. 전기에 비례하면 정해진 단가로 돈이 다할 때까지) |
+| `from_year` | 년 |  | 수입의 첫해. 비우면 처음부터 |
+| `to_year` | 년 |  | 수입의 마지막 해. 비우면 끝까지 |
 | `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimPpaOffers`
@@ -897,6 +921,43 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `capacity_price` | 통화/MW/년 | 예 | 해의 가장 높은 MW에 매기는 요금 |
 | `level` | 통화/MWh | 예 | 둘을 합친 1 MWh의 평균 |
 | `cost_level` | 통화/MWh | 예 | 원가를 모두 메울 요금 |
+
+#### `state_refunds`
+
+한 줄: 한 해의 수입에서 나온 환급 하나. 키: `year`, `refund`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 수입의 해 |
+| `refund` | - | 예 | 환급 |
+| `payer` | - | 예 | 돌려주는 주체 |
+| `income` | 통화 | 예 | 그해의 수입 |
+| `fund` | 통화 | 예 | 그 가운데 돌려줄 돈 |
+| `rest_payer` | - |  | 모자란 돈을 내는 주체 |
+| `rest` | 통화 | 예 | 그가 내는 돈 |
+| `way` | - | 예 | 방식 |
+| `pay` | - | 예 | 주는 때 |
+| `by` | - | 예 | 무리를 가르는 기준 |
+| `value` | - |  | 그 이름들 |
+| `to_year` | 년 |  | 수입의 마지막 해 |
+| `base` | - | 예 | 나누는 수: 고객, 사업장, MWh, 요금 |
+| `rate` | - | 예 | 그 하나에 주는 금액. `mwh`면 통화/MWh, `bill`이면 요금에 대한 몫 |
+| `paid` | 통화 | 예 | 지금까지 준 돈 |
+| `note` | - |  | 덜 준 까닭 |
+
+#### `state_refund_shares`
+
+한 줄: 한 사업장의 환급. 키: `year`, `refund`, `site`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 수입의 해 |
+| `refund` | - | 예 | 환급 |
+| `site` | - | 예 | 사업장 |
+| `actor` | - | 예 | 받는 주체 |
+| `base` | - | 예 | 나누는 수 가운데 이 사업장의 것 |
+| `amount` | 통화 | 예 | 금액 |
+| `paid` | - | 예 | 주었는지 |
 
 #### `state_year_money`
 

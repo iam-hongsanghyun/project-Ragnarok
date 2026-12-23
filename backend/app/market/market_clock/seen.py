@@ -21,6 +21,7 @@ from ..exchange.lookups import (
     window,
 )
 from ..exchange.market_names import NO, YES
+from ..exchange.refund_rules import SHARES, STATE, Worth, at_margin
 from ..exchange.tariff_rules import PRICES, Groups
 
 ALL = "all"
@@ -241,7 +242,7 @@ def gather(tables: Tables, step: Row, past: dict[str, Any], opening: list[Row], 
                     old = assets.get(n, {k: 0.0 for k in a})
                     assets[n] = {k: old[k] + a[k] for k in a}
             out += _mean_prices(prices, sum(m["hours"] for m in months), str(year - 1)) + _assets(tables, assets, str(year - 1), per_mw=True)
-        out += _under_construction(tables) + _tariffs(tables, year)
+        out += _under_construction(tables) + _tariffs(tables, year) + _refunds(tables, year)
     have = {(r["actor"], r["name"], _key(r["item"]), _key(r["time"])) for r in out}
     out += [dict(r) for r in opening if (r["actor"], r["name"], _key(r.get("item")), _key(r.get("time"))) not in have]
     return out
@@ -271,6 +272,37 @@ def _tariffs(tables: Tables, year: int) -> list[Row]:
             out[demand, "tariff"] = _row(owner, "tariff", demand, str(year), float(r["stated"]) + float(r["adder"]), _MONEY)
             out[demand, "tariff_capacity"] = _row(owner, "tariff_capacity", demand, str(year), float(r["capacity_price"]), "currency/MW/year")
     return list(out.values())
+
+
+def _refunds(tables: Tables, year: int) -> list[Row]:
+    """What refunds are worth, to who gets them, the two kinds apart: ``refund_per_mwh`` of a demand lowers the price of a further MWh, ``refund_lump`` comes whatever is used.
+
+    A refund for next year is known when that year begins. One paid at year end is shown as it was for the year before.
+    """
+    last = {str(r["refund"]): r for r in tables.get(STATE) or [] if int(r["year"]) == year - 1}
+    if not last:
+        return []
+    worth, groups, out = Worth(tables), Groups(tables), []
+    drawn: dict[tuple[str, str], list[float]] = {}
+    for u in tables.get("state_year_use") or []:
+        sums = drawn.setdefault((str(u["demand"]), str(u["site"])), [0.0, 0.0])
+        sums[0] += float(u["bill"])
+        sums[1] += float(u["mwh"])
+    of_demand: dict[str, list[float]] = {}
+    for (demand, site), (bill, mwh) in drawn.items():
+        if worth and mwh > 0 and (value := worth.per_mwh(demand, site, year, bill / mwh)):
+            sums = of_demand.setdefault(demand, [0.0, 0.0])
+            sums[0] += value * mwh
+            sums[1] += mwh
+    home = {str(d["demand"]): str(d["site"]) for d in tables.get("RAGNAROK_SimDemands") or []}
+    out += [_row(groups.users.actor(home[d]), "refund_per_mwh", d, str(year), value / mwh, _MONEY) for d, (value, mwh) in of_demand.items() if d in home]
+    lumps: dict[tuple[str, str], float] = {}
+    for s in tables.get(SHARES) or []:
+        r = last.get(str(s["refund"]))
+        if r is not None and int(s["year"]) == year - 1 and not at_margin(r["way"], r["pay"]):
+            key = (str(s["actor"]), str(year if r["pay"] == "next_year" else year - 1))
+            lumps[key] = lumps.get(key, 0.0) + float(s["amount"])
+    return out + [_row(actor, "refund_lump", None, time, amount, "currency") for (actor, time), amount in lumps.items()]
 
 
 def _under_construction(tables: Tables) -> list[Row]:

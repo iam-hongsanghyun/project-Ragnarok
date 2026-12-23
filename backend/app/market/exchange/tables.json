@@ -168,6 +168,12 @@
     "meaning": "접속 용량. 비우면 한도 없음"
    },
    {
+    "name": "customers",
+    "unit": "호",
+    "need": "no",
+    "meaning": "고객의 수. 고객마다 주는 환급이 있으면 필요. 0이면 없음"
+   },
+   {
     "name": "open_year",
     "unit": "년",
     "need": "no",
@@ -1121,6 +1127,101 @@
     "unit": "-",
     "need": "yes",
     "meaning": "이 무리의 1 MWh나 1 MW가 지는 원가의 비율. 모두 같으면 같은 단가"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRefunds",
+  "part": "input",
+  "row": "한 환급. 한 무리의 소비자에게 한 방식으로 돌려준다",
+  "key": [
+   "policy",
+   "refund"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다"
+   },
+   {
+    "name": "refund",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "돌려주는 주체. 아래 수입을 받은 주체이다"
+   },
+   {
+    "name": "incomes",
+    "unit": "-",
+    "need": "no",
+    "meaning": "나누어 줄 수입: 장부의 이유. 쉼표로 나눈다. 비우려면 `amount`와 `rest_payer`가 있어야 한다"
+   },
+   {
+    "name": "share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "그 수입 가운데 돌려줄 몫. `amount`와 둘 가운데 하나"
+   },
+   {
+    "name": "amount",
+    "unit": "통화/년",
+    "need": "no",
+    "meaning": "돌려줄 금액. 들어온 돈보다 많으면 들어온 만큼만"
+   },
+   {
+    "name": "rest_payer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "모자란 돈을 내는 주체 또는 `outside`. 비우면 아무도 내지 않는다"
+   },
+   {
+    "name": "by",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "받는 무리: `use`, `voltage`, `site`, `actor`, `type`, `all`"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 이름들. 전압은 kV. 쉼표로 나눈다. `all`이면 비운다"
+   },
+   {
+    "name": "way",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`customer`(고객마다 같은 금액, `RAGNAROK_SimSites`의 `customers`), `site`(사업장마다 같은 금액), `mwh`(산 전기에 비례), `bill`(요금에 비례, 요금까지만)"
+   },
+   {
+    "name": "pay",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`year_end`(그해 말), `next_year`(다음 해. 전기에 비례하면 정해진 단가로 돈이 다할 때까지)"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "수입의 첫해. 비우면 처음부터"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "수입의 마지막 해. 비우면 끝까지"
    },
    {
     "name": "source",
@@ -2359,6 +2460,167 @@
     "unit": "통화/MWh",
     "need": "yes",
     "meaning": "원가를 모두 메울 요금"
+   }
+  ]
+ },
+ {
+  "name": "state_refunds",
+  "part": "state",
+  "row": "한 해의 수입에서 나온 환급 하나",
+  "key": [
+   "year",
+   "refund"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "수입의 해"
+   },
+   {
+    "name": "refund",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "환급"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "돌려주는 주체"
+   },
+   {
+    "name": "income",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그해의 수입"
+   },
+   {
+    "name": "fund",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그 가운데 돌려줄 돈"
+   },
+   {
+    "name": "rest_payer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "모자란 돈을 내는 주체"
+   },
+   {
+    "name": "rest",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그가 내는 돈"
+   },
+   {
+    "name": "way",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "방식"
+   },
+   {
+    "name": "pay",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주는 때"
+   },
+   {
+    "name": "by",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "무리를 가르는 기준"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 이름들"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "수입의 마지막 해"
+   },
+   {
+    "name": "base",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "나누는 수: 고객, 사업장, MWh, 요금"
+   },
+   {
+    "name": "rate",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "그 하나에 주는 금액. `mwh`면 통화/MWh, `bill`이면 요금에 대한 몫"
+   },
+   {
+    "name": "paid",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "지금까지 준 돈"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "덜 준 까닭"
+   }
+  ]
+ },
+ {
+  "name": "state_refund_shares",
+  "part": "state",
+  "row": "한 사업장의 환급",
+  "key": [
+   "year",
+   "refund",
+   "site"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "수입의 해"
+   },
+   {
+    "name": "refund",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "환급"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "사업장"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "받는 주체"
+   },
+   {
+    "name": "base",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "나누는 수 가운데 이 사업장의 것"
+   },
+   {
+    "name": "amount",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "금액"
+   },
+   {
+    "name": "paid",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주었는지"
    }
   ]
  },

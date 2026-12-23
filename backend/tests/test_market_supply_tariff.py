@@ -32,15 +32,15 @@ def town(*rules: Row, **more: Any) -> Tables:
     } | more
 
 
-def year(tables: Tables, y: int, price: float = 50, steel: float = 10, homes: float = 0, policy: str | None = None) -> tuple[Tables, list[Row]]:
-    """One day of two halves that stands for the year, and its end. ``steel`` and ``homes`` in MW."""
+def year(tables: Tables, y: int, price: float = 50, steel: float = 10, homes: float = 0, policy: str | None = None, flats: float = 0) -> tuple[Tables, list[Row]]:
+    """One day of two halves that stands for the year, and its end. ``steel`` and ``homes`` in MW, ``flats`` where a third site is."""
     times = [f"{y}-01-01 00:00", f"{y}-01-01 12:00"]
     step = {"step": 2, "stage": "ST", "start": times[0], "end": times[1], "run": "t", "seed": 1, "weight": 1, "policy": policy}
-    mw = steel + homes
+    mw = steel + homes + flats
     day = tables | {
         "snapshots": [{"snapshot": t, "generators": 12} for t in times], "decisions": [],
         "dispatch": [{"asset": "g", "snapshot": t, "mw": mw, "market_mw": mw, "available_mw": 100} for t in times], "prices": [{"name": "smp", "snapshot": t, "value": price} for t in times],
-        "demand": [{"demand": d, "site": s, "snapshot": t, "mw": x, "base_mw": x} for d, s, x in (("steel", "mill", steel), ("town", "homes", homes)) for t in times]}
+        "demand": [{"demand": d, "site": s, "snapshot": t, "mw": x, "base_mw": x} for d, s, x in (("steel", "mill", steel), ("town", "homes", homes), ("flats", "flats", flats))[: len(tables["RAGNAROK_SimSites"])] for t in times]}
     out = run_part("market_ledger", market_ledger.run, day, step)
     ledger = out.pop("ledger")
     tables = tables | out
@@ -172,3 +172,6 @@ def test_the_most_a_consumer_pays_for_a_ppa_goes_with_its_new_tariff() -> None:
     assert ranges(tables, 2030)[0].highest.price == pytest.approx(100)
     tables["state_tariff_prices"] = [{"year": 2030, "seller": seller, "group": "all", "stated": 100, "adder": -15, "capacity_price": 900, "level": 90, "cost_level": 90}]
     assert ranges(tables, 2030)[0].highest.price == pytest.approx(85)  # the capacity part stays to be paid
+    back = {"year": 2029, "refund": "r", "payer": "Retail", "income": 9, "fund": 9, "rest": 0, "way": "mwh", "pay": "next_year", "by": "all", "base": 1, "rate": 4, "paid": 0}
+    assert ranges(tables | {"state_refunds": [back]}, 2030)[0].highest.price == pytest.approx(81)  # a MWh under a ppa loses the refund
+    assert ranges(tables | {"state_refunds": [back | {"way": "site"}]}, 2030)[0].highest.price == pytest.approx(85)  # a lump sum is paid either way

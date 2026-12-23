@@ -15,6 +15,7 @@ from ..exchange.market_names import choices, needed
 from ..exchange.obligations import check_year
 from ..exchange.policy_instruments import acting, rows_of_set, switched_on
 from ..exchange.policy_reach import faults, ties
+from ..exchange.refund_rules import lacking as refunds_lack
 from ..exchange.tariff_rules import lacking as tariffs_lack
 from ..exchange.tariffs import Tariffs
 from ..market_ledger.contracts import in_force
@@ -113,6 +114,8 @@ def _links(sheets: Tables, found: _Found) -> None:
         ("RAGNAROK_SimTariffRules", "seller", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimTariffRules", "grid_owner", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimTariffGroups", "seller", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimRefunds", "payer", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimRefunds", "rest_payer", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimContracts", "subject", plants | projects | demands, "the plants, projects and demands"),
     ):
         for i, r in enumerate(sheets.get(table, []), start=1):
@@ -239,7 +242,7 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
             found.attempt(lambda r=r, rows=rows: published_after({"RAGNAROK_SimMarket": [*rows, r]}, "9999-12-31"))  # type: ignore[misc]
     found.problems += found.attempt(lambda: grid_lacks(sheets, "" if is_blank(settings.get("policy")) else str(settings["policy"]), dict.fromkeys(e.year for e in entries))) or []
     lost, said = found.attempt(lambda: tariffs_lack(sheets, settings.get("policy"))) or ([], [])
-    found.problems += lost
+    found.problems += lost + (found.attempt(lambda: refunds_lack(sheets, settings.get("policy"))) or [])
     found.notes += said
     pool = next((r.get("value") for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == "buyer"), None)
     if pool and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:

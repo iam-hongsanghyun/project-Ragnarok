@@ -10,10 +10,10 @@ from collections.abc import Iterable
 import numpy as np
 
 from ..exchange import Row, Tables
+from ..exchange.refund_rules import RULES as REFUNDS
 from ..exchange.tariff_rules import RULES
 
 MONEY, USE = "state_year_money", "state_year_use"
-REFUNDS = "RAGNAROK_SimRefunds"
 
 
 def wanted(tables: Tables) -> bool:

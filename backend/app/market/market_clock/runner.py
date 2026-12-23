@@ -297,6 +297,7 @@ class Simulation:
         step = step_row(entry, self._run, self._settings)
         money = self._part("market_ledger", self._parts.ledger, self._tables(entry, state, step), step, state)
         done.results = {"ledger": money["ledger"]}
+        done.notes += [f"refund {r['note']}" for r in state["tables"].get("state_refunds", []) if r["year"] == entry.year and r.get("note")]
 
 
 def _short_text(r: Row, still: str = "") -> str:
