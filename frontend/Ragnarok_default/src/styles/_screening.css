@@ -165,6 +165,7 @@
 }
 
 .scr-map {
+  flex-shrink: 0;
   height: 440px;
   position: relative;
   border: 1px solid var(--border);

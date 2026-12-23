@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { busColour, change, mw, type Plan, withNumber, yearsOf } from './plan';
+import { busColours, change, mw, type Plan, withNumber, yearsOf } from './plan';
 
 describe('plan of a potential', () => {
   test('a change keeps the other fields and the old plan', () => {
@@ -20,8 +20,9 @@ describe('plan of a potential', () => {
   });
 
   test('a bus keeps its colour, and MW are short', () => {
-    expect(busColour('A')).toBe(busColour('A'));
-    expect(busColour('A')).not.toBe(busColour('B'));
+    const colour = busColours(['A', 'B']);
+    expect(colour('A')).toBe(colour('A'));
+    expect(colour('A')).not.toBe(colour('B'));
     expect([mw(950), mw(12.345), mw(1234.6)]).toEqual(['950', '12.35', '1,235']);
   });
 });

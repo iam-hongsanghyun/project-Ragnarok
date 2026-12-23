@@ -45,6 +45,8 @@ export function SitingView(props: Props) {
   const [applied, setApplied] = useState<Applied[]>([]);
   const [lastEdit, setLastEdit] = useState<number | null>(null);
   const [busy, setBusy] = useState('');
+  /** The next model comes from the server. Saving it back would put an edit on top of the one that Undo takes back. */
+  const fromServer = useRef(false);
   const { model, onModelChanged } = props;
 
   const reload = useCallback(async () => {
@@ -67,7 +69,7 @@ export function SitingView(props: Props) {
     setActive(null);
     await reload();
   });
-  const changed = async (edit: number | null) => { setLastEdit(edit); await onModelChanged(); await reload(); };
+  const changed = async (edit: number | null) => { setLastEdit(edit); fromServer.current = true; await onModelChanged(); await reload(); };
   const takeOut = (a: Applied) => act('remove', async () => {
     await props.onSyncModel();
     const done = await api.removeApplied([a.application]);
@@ -82,7 +84,7 @@ export function SitingView(props: Props) {
       <div className="analytics-view-main">
         <ViewPaneHeader variant="analytics"><div><p className="eyebrow">Siting</p><h2>Renewable potential to plants</h2></div></ViewPaneHeader>
         <Pane
-          key={here ? active : 'none'} {...props} id={here ? active : null} busy={busy} act={act} onApplied={changed}
+          key={here ? active : 'none'} {...props} id={here ? active : null} busy={busy} act={act} onApplied={changed} fromServer={fromServer}
           head={(
             <section className="scr-card">
               <h3>Potential</h3>
@@ -122,6 +124,7 @@ type PaneProps = Props & {
   busy: string;
   act: (what: string, fn: () => Promise<void>) => Promise<void>;
   onApplied: (journalEntry: number | null) => Promise<void>;
+  fromServer: React.MutableRefObject<boolean>;
 };
 
 function Pane({ id, head, ...rest }: PaneProps) {
@@ -143,7 +146,7 @@ function Pane({ id, head, ...rest }: PaneProps) {
   );
 }
 
-function Planner({ potential, onPotential, head, model, bounds, onSyncModel, currencySymbol, discountRate, busy, act, onApplied, ...rest }: Omit<PaneProps, 'id'> & { potential: Potential; onPotential: (p: Potential) => void }) {
+function Planner({ potential, onPotential, head, model, bounds, onSyncModel, currencySymbol, discountRate, busy, act, onApplied, fromServer, ...rest }: Omit<PaneProps, 'id'> & { potential: Potential; onPotential: (p: Potential) => void }) {
   const { showToast } = useToast();
   const { id } = potential;
   const [stored, setPlan] = usePersistedState<Plan>(`ui:siting:plan:${id}`, potential.plan);
@@ -174,7 +177,11 @@ function Planner({ potential, onPotential, head, model, bounds, onSyncModel, cur
     const mine = asked.current;
     (async () => {
       try {
-        if (synced.current !== model) { await onSyncModel(); synced.current = model; }
+        if (synced.current !== model) {
+          if (!fromServer.current) await onSyncModel();
+          fromServer.current = false;
+          synced.current = model;
+        }
         const got = await api.previewPlan(id, settled, ifApplied);
         if (mine !== asked.current) return;
         setPreview(got);
@@ -184,7 +191,7 @@ function Planner({ potential, onPotential, head, model, bounds, onSyncModel, cur
         if (mine === asked.current) { setPreview(null); setError(said(e)); }
       }
     })();
-  }, [id, settled, ifApplied, model, onSyncModel, potential]);
+  }, [id, settled, ifApplied, model, onSyncModel, potential, fromServer]);
 
   const carriers = useMemo(() => preview?.carriers.map((c) => c.carrier) ?? [], [preview]);
   const waiting = settled !== plan;

@@ -85,11 +85,10 @@ export function yearsOf(text: string): number[] {
   return Array.from(new Set((text.match(/\d{4}/g) ?? []).map(Number))).sort((a, b) => a - b);
 }
 
-/** Colour of a bus on the map: the same for the same name, spread over the wheel. */
-export function busColour(bus: string): string {
-  let h = 0;
-  for (let i = 0; i < bus.length; i += 1) h = (h * 31 + bus.charCodeAt(i)) % 100003;
-  return `hsl(${Math.round((h * 137.508) % 360)} 62% 42%)`;
+/** Colour of each bus on the map, by its place in the list, so that no two of a small model look alike. */
+export function busColours(buses: string[]): (bus: string) => string {
+  const place = new Map(buses.map((b, i) => [b, i]));
+  return (bus) => `hsl(${Math.round((210 + (place.get(bus) ?? buses.length) * 137.508) % 360)} 62% 42%)`;
 }
 
 /** MW for reading: no more digits than help. */
