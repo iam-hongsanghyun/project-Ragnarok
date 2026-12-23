@@ -13,8 +13,8 @@ def groups(actors: list[Row]) -> dict[str, list[str]]:
     """Parent -> itself and every actor under it, at any depth. Only actors that are someone's parent."""
     parent = {r["actor"]: None if is_blank(r.get("parent")) else r["parent"] for r in actors}
     out: dict[str, list[str]] = defaultdict(list)
-    for actor in parent:
-        seen, up = [actor], parent[actor]
+    for actor, first in parent.items():
+        seen, up = [actor], first
         while up is not None:
             if up in seen:
                 raise ExchangeError(f"RAGNAROK_SimActors: {actor} is its own parent through {' > '.join(seen)}")

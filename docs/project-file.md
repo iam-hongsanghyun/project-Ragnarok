@@ -91,6 +91,9 @@ PyPSA's default.
 | `RAGNAROK_Composites`, `RAGNAROK_CompositeTemplates` | Composite assets |
 | `RAGNAROK_FuelPrices`, `RAGNAROK_FuelPriceScenarios`, `RAGNAROK_VariableOM` | Fuel prices and VOM → marginal cost at run time |
 | `RAGNAROK_FuelContracts` | Fuel contracts: `name`, `carrier`, `from_year`, `to_year`, `price`, `transport`, `unused_price` (currency per MWh of fuel), `quantity`, `take_or_pay` (MWh of fuel per year), `beyond` (`spot` or `none`) |
+| `RAGNAROK_SimActors`, `SimRules`, `SimRuleValues`, `SimSites`, `SimDemands`, `SimShapes`, `SimMoves`, `SimProjects`, `SimFinance`, `SimContracts`, `SimPolicies`, `SimMarket` (each with the prefix `RAGNAROK_`) | Market simulation with companies that decide. Columns, units and keys: [market-exchange.md](market-exchange.md) §3 |
+| `RAGNAROK_Sim_<state table>`, such as `RAGNAROK_Sim_state_accounts` | Market simulation: opening rows of a state table, with its columns ([market-exchange.md](market-exchange.md) §3) |
+| `RAGNAROK_Sim_decisions` | Market simulation: decisions written down beforehand, by step number (`check_market_inputs(include_plan=true)` lists the numbers) |
 | `RAGNAROK_AuctionOffers` | Auction: hourly offer steps. `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to` (snapshots, blank = always), `basis` (`cost` = price is added to the cost) |
 | `RAGNAROK_AuctionBlocks` | Auction: block offers. `name`, `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to`, `repeat` (`daily`), `min_accept` (0 to 1, blank = all or nothing), `parent`, `group` |
 | `RAGNAROK_AuctionLimits` | Auction: limits between zones. `from_zone`, `to_zone`, `capacity`, `capacity_back` (MW, blank = the same) |
@@ -141,6 +144,7 @@ cannot reach one, lasts until the page is closed; the message says that too.
 | `ragnarok:session:controls` | Live run controls: window, carbon price and schedule, constraints, pathway, rolling, sampling, and the full live scenario |
 | `ragnarok:fe-plugins:installed` | Installed frontend plugins, manifest and code. A project saved before this key existed keeps the browser's plugins and takes them with the next change |
 | `ragnarok:fe-plugins:configs`, `ui:be-plugin-cfg:<plugin>`, `ui:be-plugin-runs:<plugin>` | Plugin settings |
+| `ragnarok:market:settings` | Market simulation: `fromYear`, `toYear`, `days` (`all` / `periods`), `periods` (`from`, `to` as MM-DD, `weight` in days), `seriesYear`, `policy`, `seed`, `actors`. No defaults. The runs are not in the project: they are files in `<data>/market_runs` |
 | `ragnarok:p2x:rfnbo` | RFNBO matching settings (P2X) |
 | `ragnarok:data-import:*`, `ragnarok:pypsa-earth:*`, `ragnarok.screening.*`, `ui:screening:*`, `ui:siting:*`, `ui:forge:*`, `ui:forge-*`, `ui:procurement:*`, `ui:carbon:*`, `ui:composites:*`, `ui:physical-risk:*`, `ui:snapshot-builder:*`, `ui:pypsa-earth:*`, `ui:network-analysis:*`, `ui:input-analyser:*`, `ui:tables:*` | Each module's and tool's inputs |
 | `ragnarok:dashboard:*`, `ui:card:*`, `ui:comparison:*`, `ui:reporting:*`, `ui:history:*`, `ui:scenario-diff:*` | Analytics layouts, chart choices, compared runs, reports |

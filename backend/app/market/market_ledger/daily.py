@@ -334,9 +334,8 @@ def _market(day: _Day, book: Book) -> None:
                 raise ExchangeError(f"decisions: {s.name} was reduced for the grid, but the price it was offered at is blank")
             if rule != "none":
                 book.pay(day.pool, s.actor, "constrained_on", s.name, float((more * (np.nan_to_num(s.cost) if rule == "cost" else price)).sum()), float(more.sum()))
-        if less.any() and not s.is_reduction:
-            if market_value(day.tables, "constrained_off", day.step, ("lost_margin", "none")) == "lost_margin":
-                book.pay(day.pool, s.actor, "constrained_off", s.name, float((less * np.maximum(price - s.cost, 0)).sum()), float(less.sum()))
+        if less.any() and not s.is_reduction and market_value(day.tables, "constrained_off", day.step, ("lost_margin", "none")) == "lost_margin":
+            book.pay(day.pool, s.actor, "constrained_off", s.name, float((less * np.maximum(price - s.cost, 0)).sum()), float(less.sum()))
         if s.is_reduction:
             continue
         burnt = np.maximum(s.actual, 0) * day.hours

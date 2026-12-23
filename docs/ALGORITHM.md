@@ -1361,3 +1361,109 @@ A link sums the first part over its buses. The payments of all assets at one bus
 Checked by hand: 6 h, load 60 MW, forecast 20 MW. Coal: 100 MW, at least 40 MW when on, 10/MWh, 1,000 per start, slow. Gas: 100 MW, 50/MWh. Day-ahead leaves coal off, so gas serves the
 load: $6 \cdot 60 \cdot 50 = 18{,}000$. With the load known, coal runs: $1{,}000 + 6 \cdot 60 \cdot 10 = 4{,}600$. With forecast 60 and load 20 MW, coal at 40 MW fits no solution. It is
 switched off and gas gives $6 \cdot 20 \cdot 50 = 6{,}000$.
+
+## Market clock
+
+Code: `backend/app/market/market_clock/`, use of demands in `backend/app/market/exchange/demands.py`. Tables: [market-exchange.md](market-exchange.md).
+Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`.
+
+A year $y$ is one LT step, one MT step per month that has simulated days, one ST step per simulated day, and its closing. The step numbers of a plan are
+fixed by the settings alone.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $E_d$ | yearly energy of a demand, `annual_mwh` | MWh/year |
+| $s_{d,t}$ | its shape at snapshot $t$ | - |
+| $h_t$ | hours of a snapshot, column `generators` of `snapshots`, blank = 1 | h |
+| $H_y$, $H_m$ | hours of the calendar year and month | h |
+| $E_{d,m}$ | energy decided for month $m$ (`monthly_demand`) | MWh |
+| $w_k$ | days that simulated day $k$ stands for | - |
+| $S$, $n$ | seed of the run, number of the step | - |
+
+**Use before it is moved.**
+
+$$ P_{d,t} = \frac{E_d}{H_y}\,\frac{s_{d,t}}{\bar s_{d,y}}, \qquad \bar s_{d,y} = \frac{\sum_{t \in y} s_{d,t} h_t}{\sum_{t \in y} h_t} $$
+
+ASCII: `P[d,t] = E[d]/H[y] * s[d,t]/mean_y(s[d]); mean weighted by h[t]`
+
+A month with a decided energy keeps its shape and is scaled to that energy:
+
+$$ P'_{d,t} = P_{d,t}\,\frac{E_{d,m}}{\bar P_{d,m}\,H_m}, \qquad \bar P_{d,m} = \frac{E_d}{H_y}\,\frac{\bar s_{d,m}}{\bar s_{d,y}} $$
+
+ASCII: `P'[d,t] = P[d,t] * E[d,m] / (mean_m(P[d]) * H[m])`
+
+The mean is over the snapshots of the series that exist, so a series with representative days gives the power of those days and not less.
+
+**Weights.** With `days` = `all`, $w_k = 1$. With stated periods it is the weight of the period. Only the ledger multiplies by it: amounts and quantities of the day
+are $w_k$ times those of one day. Yearly costs are for the whole year. When $\sum_k w_k$ is not the number of days of the year, the check says so; nothing is scaled.
+
+**Seed.** Step $n$ gets the first 32-bit word of NumPy's `SeedSequence([S, n])`. It depends on nothing drawn before, so a run that is stopped and goes on
+gives the same rows.
+
+**Adequacy.** The clock calls a PASA function with the decisions carried out. When a returned shortage is above 0 MW, the actor named `operator` is asked once more,
+and its answer replaces its first one. There is no second round. Without a PASA function each step keeps the remark that adequacy was not checked.
+
+## Market ledger
+
+Code: `backend/app/market/market_ledger/`. Tests: `backend/tests/test_market_ledger.py` (two regions, a loan, a contract for difference; all by hand).
+Every payment has a payer and a receiver, so all payments add up to 0 with `outside` counted.
+
+| Symbol | Meaning | Column | Unit |
+|---|---|---|---|
+| $q_{g,t}$, $m_{g,t}$ | output, and output without grid limits | `dispatch.mw`, `market_mw` | MW |
+| $\hat q_{g,t}$ | what it could produce | `dispatch.available_mw` | MW |
+| $\pi_{b,t}$ | price at the bus of $g$: `smp` (`uniform`) or `zone` (`zonal`) | `prices.value` | currency/MWh |
+| $c_{g,t}$ | running cost: `dispatch.cost`, blank = from the plant | | currency/MWh |
+| $K_g$ | start-up and other costs of the day not per MWh | `dispatch.commitment_cost` | currency |
+| $P_{d,b,t}$ | use of a demand at a site | `demand.mw` | MW |
+| $\kappa$, $Q$ | contract price and quantity | `price`, `quantity` | currency/MWh or currency/MW/year; MW or MWh/year |
+| $h_t$, $w$ | hours of a snapshot, days the day stands for | `step.weight` | h, - |
+
+**Energy.** What no contract has taken is sold to and bought from the market's `buyer`:
+
+$$ R_g = w\sum_t h_t \big[ \min(q_{g,t}, m_{g,t})\,\pi_{b,t} + \max(q_{g,t}-m_{g,t}, 0)\,u_{g,t} + \max(m_{g,t}-q_{g,t}, 0)\,\max(\pi_{b,t}-c_{g,t}, 0) \big] $$
+
+ASCII: `R[g] = w * sum_t h[t] * ( min(q,m)*price + max(q-m,0)*u + max(m-q,0)*max(price-c,0) )`
+
+$u$ is $c$, $\pi$ or 0 for `constrained_on` = `cost`, `price`, `none`. The last term is there only with `constrained_off` = `lost_margin`. Storage is paid for what it
+does ($m = q$). The plant pays $w(\sum_t h_t \max(q,0)\,c + K_g)$ to `outside`. A user pays $w\sum_t h_t P_{d,b,t}\,\pi_{b,t}$.
+
+**Contracts**, in this order; $x_t$ is what the contract covers in an hour, at most $Q$ MW, or everything from the first hour of the year until $Q$ MWh are used up:
+
+| Kind | Covers | Payment for the day |
+|---|---|---|
+| `ppa` | output of the seller; with a consumer as buyer, at most its use in the same hour | $w\sum h_t x_t \kappa$, in place of the market |
+| `tariff` | use of the buyer | $w\sum h_t x_t \kappa$; a seller other than the market's `buyer` pays that one $w\sum h_t x_t \pi$ |
+| `reduction` | reduction that was called | $w\sum h_t x_t \kappa$, in place of the market |
+| `cfd` | output or use it names, or a fixed $Q$ MW | $w\sum h_t x_t (\kappa - \pi)$; below 0 the seller pays |
+| `capacity` | $\hat q$ of the seller | $w\sum h_t x_t \kappa$ |
+
+ASCII: `cfd = w * sum_t h*x*(k - price)`; the others `w * sum_t h*x*k`
+
+With a price per MW and year (`tariff`, `reduction`, `capacity`) the payment is $\kappa\,w\sum_t h_t x_t / H_y$. ASCII: `k * w * sum_t h*x / H[y]`
+
+**Moved demand.** Its owner pays to `outside`, with `factor` the MWh used at the other site per MWh taken away from home:
+
+$$ w\sum_t h_t \frac{P_{d,b,t}}{\text{factor}}\,\text{cost} \ \text{(to site } b), \qquad w\,\text{shift\_cost}\sum_t h_t \max(P^{base}_{d,t} - P^{done}_{d,t}, 0) $$
+
+ASCII: `move = w * sum_t h*P/factor*cost;  shift = w * shift_cost * sum_t h*max(base - done, 0)`, done = work of the hour at all sites (MW at home)
+
+**End of the year.** For a plant of $M$ MW with fixed cost $f$ (currency/MW/year), building cost $\chi$ and connection cost $\chi^c$ (currency/MW), online in year $o$, and `building_years` $n$:
+
+$$ F = f M \ \text{(running plants)}, \qquad C_y = \frac{(\chi+\chi^c) M}{n} \ \text{for } o-n \le y < o, \qquad C_o = (\chi+\chi^c) M \ \text{if } n \text{ is blank} $$
+
+ASCII: `F = f*M;  C[y] = (chi + chi_c)*M/n for o-n <= y < o;  all in o when n is blank`
+
+A loan moves the amounts of its rows in `state_loan_payments`: `drawn` to the borrower, `interest` and `repaid` to the lender. The account `debt` pays its balance
+times `rate` (1/year).
+
+**Balances.** With the net payments $N_a$ of a call (currency):
+
+$$ \text{cash}' = \max(0,\ \text{cash} + N_a), \qquad \text{debt}' = \text{debt} + \max(0,\ -(\text{cash} + N_a)) $$
+
+ASCII: `cash' = max(0, cash + N);  debt' = debt + max(0, -(cash + N))`
+
+Cash left over does not repay `debt` by itself. In a statement, the change of cash less the change of debt less the net payments is 0.
+Not booked: subsidies, taxes and a carbon price as payments of their own (a carbon price reaches the books through the running cost).
+
+Checked by hand: the two regions of [market-exchange.md](market-exchange.md) §6, day 1 at one price and day 2 at zonal prices.

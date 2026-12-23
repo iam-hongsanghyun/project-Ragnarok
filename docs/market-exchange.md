@@ -1,6 +1,6 @@
 # Ragnarok과 전력 팩이 주고받는 표
 
-[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](../backend/app/market/exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 아직 이 표를 읽는 프로그램은 없다.
+[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](../backend/app/market/exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 시계(`market_clock`)와 장부(`market_ledger`)가 이 표로 움직인다. 식은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
 
 ## 1. 원칙
 
@@ -21,7 +21,16 @@
 | MT | 달마다 한 번 | `outage`, `monthly_demand`, `monthly_fuel` | 정비를 넣고 PASA로 다시 확인 |
 | ST | 날마다 한 번 | `demand`, `offer`, `sell_reduction` | 모선별로 합쳐 PyPSA로 급전, 가격과 정산 계산, 상태 저장 |
 
-PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, 용량 확보)는 시장운영자의 결정이다. 같은 차례를 시장운영자에게만 한 번 더 묻는다. 반복해서 균형을 찾지는 않는다.
+PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, 용량 확보)는 시장운영자의 결정이다. 같은 차례를 시장운영자에게만 한 번 더 묻는다. 반복해서 균형을 찾지는 않는다. 시장운영자는 `RAGNAROK_SimMarket`의 `operator`가 정하고, 두 번째 물음에는 모두의 이번 `decisions`도 함께 받는다. 이때는 다른 주체의 설비에 대해서도 `retire`와 `outage`를 정할 수 있다.
+
+시계가 부르는 순서는 이렇다.
+
+1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 주체 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
+2. **MT**: 주체 → PASA
+3. **ST**: 주체 → 급전 → 장부
+4. **한 해의 끝**: 장부를 그해의 LT `step`으로 한 번 더 부른다. 고정비, 건설비, 대출, 차입 이자를 적는다.
+
+금융은 지난해들의 `prices`와 `dispatch`를 받고, 그 날들의 `weight`는 `step`의 지난 ST 줄에 있다. 급전은 그해의 정비(`outage`)와 월간 연료 결정도 `decisions`로 받는데, 이 줄의 `step`은 결정한 때의 번호다. 결정이 없는 것과 수량 0은 다르다: 줄이 없으면 하던 대로이고, `demand` 0은 쓰지 않는다는 결정이다.
 
 **하루(ST) 한 차례**
 
@@ -59,6 +68,7 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
 | `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
 | `buyer` | 전력을 사서 파는 주체 |
+| `operator` | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다 |
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
 
@@ -501,11 +511,11 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 
 | 갈래 | 읽는 표 | 쓰는 표 |
 |---|---|---|
-| 가. 시계와 상태 | 모두 | `step`, `seen`, 상태 |
+| 가. 시계와 상태 | 모두 | `step`, `seen`, `demand`, 상태 |
 | 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, PyPSA의 표 | `dispatch`, `prices`, `state_operation` |
-| 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약 | `seen`의 `needed_price`, `state_assets`, `state_loans` |
-| 라. 정산과 장부 | `dispatch`, `prices`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
+| 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약 | `seen`의 `needed_price`, `state_assets`, `state_loans`, `state_loan_payments` |
+| 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
 
 모든 갈래는 `run(tables, step) -> tables` 모양의 함수 하나다. 자기 표만 돌려준다(`backend/app/market/exchange/__init__.py`의 `WRITES`).
-`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
+`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 사용자가 상태의 첫 값을 넣을 때는 `RAGNAROK_Sim_<상태 표>` 시트에 적는다. 예: `RAGNAROK_Sim_state_accounts`. 설비의 첫 상태를 적지 않으면 PyPSA 표의 소유자 열에서 만든다. 결정을 손으로 적어 돌릴 때는 `RAGNAROK_Sim_decisions`에 적고 설정의 `actors`를 `table`로 둔다. 다른 표는 두 갈래가 쓰지 않는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
