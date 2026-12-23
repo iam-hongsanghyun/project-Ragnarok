@@ -14,6 +14,10 @@ Algorithm:
 Downward products leave capacity free for load and count nothing. Storage holds only what the products that allow it ask for, for the longest of
 their durations.
 
+**Regions** (``regionColumn`` of a product). On one bus :math:`R_t` is the sum of the requirements of the regions: reserve held for another region is
+held once, so sharing does not change it. A region that is short because the others may not hold enough for it is not seen. With transmission limits in
+PASA (``pasaNetwork``) such a product is refused: the cuts count a reserve that any region may hold.
+
 **The largest unit** is the largest rating (``p_nom``) among the units that may hold reserve and exist, whether they run, are in maintenance or
 have failed. The requirement is set beforehand and does not fall because a unit is out. LT, MT and ST do the same.
 
@@ -29,7 +33,7 @@ import numpy as np
 from fastapi import HTTPException
 
 from backend.app.modules.reserves.reserves import requirement_of_network, validate_reserve_config
-from backend.app.modules.reserves import products
+from backend.app.modules.reserves import products, regions
 from backend.pypsa.chain.paths import Settings
 
 
@@ -64,6 +68,10 @@ def of(n: Any, model: dict[str, Any], options: dict[str, Any] | None, settings: 
     try:
         validate_reserve_config(cfg)
         upward = [p for p in products.of(cfg) if p.up]
+        by_region = [p.name for p in upward if regions.stated(p.cfg)]
+        if by_region and settings.pasa_network != "off":
+            raise ValueError(f"{', '.join(by_region)} has a requirement by region, and with transmission limits (pasaNetwork) PASA counts only reserve that "
+                             "any region may hold. Set pasaReserve or pasaNetwork to off")
         each = [requirement_of_network(n, p.cfg, n.snapshots, model).to_numpy(dtype=float) for p in upward]
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"PASA cannot count the operating reserve: {exc}") from None
@@ -72,5 +80,7 @@ def of(n: Any, model: dict[str, Any], options: dict[str, Any] | None, settings: 
         return Share(None, "PASA counted no operating reserve: the requirement is 0 MW.")
     stored = [(p, r) for p, r in zip(upward, each) if p.cfg.get("includeStorageUnits")]
     several = f" ({len(upward)} upward products)" if len(upward) > 1 else ""
-    return Share(mw, f"PASA kept the operating reserve free, up to {mw.max():,.6g} MW{several}.",
+    summed = (f" The requirements of the regions ({', '.join(by_region)}) are added up; PASA sees one bus, so it does not check in which region the reserve is held."
+              if by_region else "")
+    return Share(mw, f"PASA kept the operating reserve free, up to {mw.max():,.6g} MW{several}.{summed}",
                  sum((r for _, r in stored[1:]), stored[0][1]) if stored else None, max((p.hours for p, _ in stored), default=1.0))

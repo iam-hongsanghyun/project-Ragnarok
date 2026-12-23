@@ -2,7 +2,8 @@
  * Further reserve products — up or down, held at the same time as the first one. The backend shares each unit between them.
  */
 import React from 'react';
-import { ReserveConfig, ReserveProduct } from 'lib/types';
+import { ReserveConfig, ReserveProduct, WorkbookModel } from 'lib/types';
+import { ReserveRegions } from './Regions';
 
 type Patch = Partial<ReserveProduct>;
 
@@ -47,7 +48,7 @@ function Tick({ label, checked, onChange }: { label: string; checked: boolean; o
   );
 }
 
-function ProductFields({ product, at, onChange, onRemove }: { product: ReserveProduct; at: number; onChange: (patch: Patch) => void; onRemove: () => void }) {
+function ProductFields({ product, at, buses, onChange, onRemove }: { product: ReserveProduct; at: number; buses?: WorkbookModel['buses']; onChange: (patch: Patch) => void; onRemove: () => void }) {
   const type = product.requirementType ?? 'fixed';
   const of = (label: string) => `${label}, product ${at}`;
   return (
@@ -93,6 +94,7 @@ function ProductFields({ product, at, onChange, onRemove }: { product: ReservePr
       <OptionalNumber label={of('Shortfall price (per MW and hour)')} value={product.shortfallPrice} placeholder="must hold"
         hint="Blank: it must be held in every snapshot." onChange={(shortfallPrice) => onChange({ shortfallPrice })} />
       <OptionalNumber label={of('Reserve cost (per MW and hour)')} value={product.reserveCost} onChange={(reserveCost) => onChange({ reserveCost })} />
+      <ReserveRegions value={product} buses={buses} down={product.direction === 'down'} of={of} onChange={onChange} />
     </fieldset>
   );
 }
@@ -122,7 +124,7 @@ export function FlexDemandHolds({ label, value, onChange }: {
   );
 }
 
-export function ReserveProducts({ config, onChange }: { config: ReserveConfig; onChange: (patch: Partial<ReserveConfig>) => void }) {
+export function ReserveProducts({ config, buses, onChange }: { config: ReserveConfig; buses?: WorkbookModel['buses']; onChange: (patch: Partial<ReserveConfig>) => void }) {
   const products = config.products ?? [];
   const spinning = products.some((p) => p.spinning) && !config.spinning;
   return (
@@ -141,7 +143,7 @@ export function ReserveProducts({ config, onChange }: { config: ReserveConfig; o
       </div>
       {products.map((p, i) => (
         // eslint-disable-next-line react/no-array-index-key -- a product has no other identity while its name is typed
-        <ProductFields key={i} product={p} at={i + 2} onChange={(patch) => onChange({ products: products.map((q, k) => (k === i ? { ...q, ...patch } : q)) })}
+        <ProductFields key={i} product={p} at={i + 2} buses={buses} onChange={(patch) => onChange({ products: products.map((q, k) => (k === i ? { ...q, ...patch } : q)) })}
           onRemove={() => onChange({ products: products.filter((_, k) => k !== i) })} />
       ))}
       {spinning && (

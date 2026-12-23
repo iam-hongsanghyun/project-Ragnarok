@@ -1,8 +1,12 @@
 import React from 'react';
 import { describe, expect, it, jest } from '@jest/globals';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ReserveConfig, ReserveResult, StochasticConfig } from 'lib/types';
+import { ReserveConfig, ReserveRegionResult, ReserveResult, StochasticConfig, WorkbookModel } from 'lib/types';
 import { ReserveSection } from '../sections/Reserve';
+import { regionColumns, regionNames, setRegion } from '../sections/Regions';
+import { defaultPathwayConfig } from 'features/run/options/logic/pathway';
+import { defaultRollingConfig } from 'features/run/options/logic/rolling';
+import { buildScenarioPreset } from 'features/run/scenarios/logic/scenarios';
 import { ReserveCard } from './ReserveCard';
 
 jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
@@ -82,5 +86,62 @@ describe('more products', () => {
     expect(down).not.toContain('value="largestUnit"');
     expect(show({ products: [{ name: 'Fast', direction: 'up' }] })).toContain('value="largestUnit"');
     expect(show({ products: [{ name: 'Fast', direction: 'up', spinning: true }] })).toContain('Minimum stable load (%)');
+  });
+});
+
+describe('by region', () => {
+  const buses = [{ name: 'n', carrier: 'AC', region: 'north', zone: 1 }, { name: 's', carrier: 'AC', region: 'south', zone: 2 }, { name: 'h', carrier: 'H2', region: '', zone: null }];
+  const off = { enabled: false, scenarios: [] } as unknown as StochasticConfig;
+  const show = (patch: Partial<ReserveConfig>) => renderToStaticMarkup(
+    <ReserveSection stochasticConfig={off} onReserveConfigChange={() => undefined} model={{ buses } as unknown as WorkbookModel}
+      reserveConfig={{ enabled: true, requirementType: 'fixed', requirementMw: 50, fraction: 0.1, providers: 'all', reserveCost: 0, ...patch }} />);
+
+  it('takes the columns and the regions from the buses', () => {
+    expect(regionColumns(buses)).toEqual(['carrier', 'region', 'zone']);
+    expect(regionNames(buses, 'region')).toEqual(['north', 'south']);
+    expect(regionNames(buses, 'zone')).toEqual(['1', '2']);
+  });
+
+  it('keeps a row only while it states something', () => {
+    const rows = setRegion([], 'north', { requirementMw: 60 });
+    expect(rows).toEqual([{ region: 'north', requirementMw: 60 }]);
+    expect(setRegion(rows, 'south', { requirementMw: null })).toBe(rows);
+    expect(setRegion(rows, 'north', { requirementMw: null })).toEqual([]);
+    expect(setRegion(rows, 'north', { requirementType: 'none' })).toEqual([{ region: 'north', requirementMw: 60, requirementType: 'none' }]);
+  });
+
+  it('shows regions and sharing once a column is chosen, for product 1 and for the others', () => {
+    expect(show({})).toContain('the whole system');
+    expect(show({})).not.toContain('Add sharing');
+    const html = show({ regionColumn: 'region', regions: [{ region: 'south', requirementMw: 80 }, { region: 'west', fraction: 0.07 }],
+      regionSharing: [{ to: 'south', from: 'north', mostMw: 20 }] });
+    expect(html).toContain('aria-label="MW, south" min="0" step="any" placeholder="as product" value="80"');
+    expect(html).toContain('west (no bus)');
+    expect(html).toContain('value="7"');
+    expect(html).toContain('aria-label="Sharing 1, most MW" min="0" step="any" placeholder="none" value="20"');
+    expect(html).toContain('1 bus(es) have no value in region');
+    const down = show({ products: [{ name: 'Down', direction: 'down', requirementMw: 5, regionColumn: 'region' }] });
+    expect(down).toContain('aria-label="Requirement, north, product 2"');
+    expect(down).not.toContain('value="largestUnit"');
+  });
+
+  it('is copied whole into a scenario', () => {
+    const reserveConfig: ReserveConfig = { enabled: true, requirementType: 'fixed', fraction: 0.1, providers: 'all', reserveCost: 0, regionColumn: 'region',
+      regions: [{ region: 'north', requirementMw: 60 }], products: [{ name: 'B', direction: 'up', regionColumn: 'region', regionSharing: [{ to: 'north', mostMw: 5 }] }] };
+    const copy = buildScenarioPreset({ reserveConfig, constraints: [], pathwayConfig: defaultPathwayConfig(), rollingConfig: defaultRollingConfig() } as unknown as Parameters<typeof buildScenarioPreset>[0]).reserveConfig;
+    expect(copy).toEqual(reserveConfig);
+    expect(copy?.regions?.[0]).not.toBe(reserveConfig.regions?.[0]);
+    expect(copy?.products?.[0].regionSharing?.[0]).not.toBe(reserveConfig.products?.[0].regionSharing?.[0]);
+  });
+
+  it('shows requirement, held, shared, missing, price and income of each region', () => {
+    const region = (name: string, patch: Partial<ReserveRegionResult>): ReserveRegionResult => ({
+      ...result({}), name, asks: true, receivedMwSeries: point(0), lentMwSeries: point(0), heldPriceSeries: point(0), ...patch });
+    const html = card({ priceSeries: [], regionColumn: 'region', shortfallPrice: null, shortfallMwh: 12, shortfallHours: 1, shortfallCost: 360,
+      sharing: [{ from: 'north', to: 'south', mostMw: 25, meanMw: 20, maxMw: 22 }],
+      regions: [region('north', { asks: false, requirementMwSeries: point(0), lentMwSeries: point(21) }),
+        region('south', { receivedMwSeries: point(19), priceSeries: point(71), byGenerator: [{ name: 'as', carrier: 'gas', meanReserveMw: 60, meanReservePriceRevenue: 4260 }] })] });
+    for (const text of ['north (no requirement)', '>21<', '>19<', '>71<', '4,260', '>25<', 'all regions', 'At the shortfall prices of the regions that costs EUR 360']) expect(html).toContain(text);
+    expect(html).not.toContain('No reserve price series');
   });
 });

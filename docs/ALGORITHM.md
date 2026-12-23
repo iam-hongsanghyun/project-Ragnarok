@@ -196,7 +196,7 @@ transition, time, fuel and output of a transition, minimum times, ramps, plus ra
 ## Operating reserve
 
 Code: `backend/app/modules/reserves/reserves.py`. Settings: `reserveConfig`. Tests: `backend/tests/test_reserves.py`, `backend/tests/test_chain_reserves.py`.
-The reserve is held inside the solve, on one bus for the whole system, in every mode that solves with PyPSA except stochastic scenarios.
+The reserve is held inside the solve, for the whole system or for each region ([below](#reserve-by-region)), in every mode that solves with PyPSA except stochastic scenarios.
 
 Sets: generators $g$ and storage units $s$ that may hold reserve; snapshots $t$; $y(t)$ the investment period of $t$.
 
@@ -430,6 +430,63 @@ of work only 10 MWh can be caught up; it holds 10 MW in hours 0 to 2 and none in
 an LP of its own finds a schedule after every call that is held; without the rows for $A$ or for the rate of change it finds none.
 
 PASA does not count flexible demand as a holder of reserve, as it does not know flexible demand at all.
+
+### Reserve by region
+
+Code: `backend/app/modules/reserves/regions.py`. Settings: `regionColumn`, `regions`, `regionSharing`, of `reserveConfig` (product 1) and of each entry of `reserveConfig.products`.
+Tests: `backend/tests/test_reserve_regions.py`. With `regionColumn` blank no variable and no row is added: the problem is the one above.
+
+`regionColumn` names a column of the sheet `buses`; its values are the regions. `regions` states what differs from the product in a region (`requirementType`, also `none`, `fraction`,
+`requirementMw`, `windError`, `solarError`, `shortfallPrice`; blank = the value of the product). `regionSharing` states `mostMw` that may be held for region `to` in region `from`, or
+in all others together (`from` blank). Blank or 0 = none.
+
+| symbol | meaning | unit |
+|---|---|---|
+| $z$, $y$ | regions | |
+| $H_{z,t}$ | reserve held by the generators, storage units, flexible demand and plants at the buses of $z$: $\sum_{g \in z} r_{g,t}$ | MW |
+| $x_{y,z,t}$ | part of $H_{y,t}$ that is held for $z$ | MW |
+| $s_{z,t}$ | reserve that is missing in $z$, only with a shortfall price | MW |
+| $R_{z,t}$ | requirement of $z$, from the load, the largest unit and the wind and solar at its buses, and its fixed MW | MW |
+| $\overline X_{y,z}$, $\overline X_z$ | `mostMw` of a pair, and from all others together | MW |
+| $\lambda_{z,t}$, $\mu_{z,t}$ | duals of the first and the second row, 0 or more | currency per MW |
+
+$$ H_{z,t} - \sum_y x_{z,y,t} + \sum_y x_{y,z,t} + s_{z,t} \ge R_{z,t}, \qquad \sum_y x_{z,y,t} \le H_{z,t} $$
+$$ 0 \le x_{y,z,t} \le \overline X_{y,z}, \qquad \sum_y x_{y,z,t} \le \overline X_z $$
+
+ASCII: `H[z] - sum_y x[z,y] + sum_y x[y,z] + s[z] >= R[z];  sum_y x[z,y] <= H[z];  0 <= x[y,z] <= Xmax[y,z];  sum_y x[y,z] <= Xmax[z]`
+
+A MW is held by one unit and counts for one region. The second row keeps a region from passing on what it received and from lending what is missing there. A region without a
+requirement has only the second row, and only when it may hold for another. Units in a region that neither asks nor may lend, and units at buses without a region, hold nothing.
+
+**Several products.** A product by region and one for the whole system can be used together. A MW held for a region does not count for the system, nor the other way round: as between
+any two products, the rows above share the headroom, ramp and stored energy of a unit. To have the system requirement contain those of the regions, state only what comes on top of them.
+
+**Prices** (currency per MW and hour):
+
+$$ \pi_{z,t} = \frac{\lambda_{z,t}}{w_t\,\omega_{y(t)}}, \qquad \pi^{held}_{z,t} = \frac{\lambda_{z,t} + \mu_{z,t}}{w_t\,\omega_{y(t)}} $$
+
+ASCII: `price[z] = lambda[z]/(w*omega);  held price[z] = (lambda[z] + mu[z])/(w*omega)`
+
+$\pi_z$ is the cost of one more MW of requirement in $z$. $\pi^{held}_z$ is what one more MW held there is worth, and what its units are paid, also in the day-ahead settlement. They
+differ only where a region lends everything it holds. A region without a requirement reports $\pi^{held}$. In the limit of enough sharing all prices are equal.
+
+**Not modelled: the lines.** Sharing does not ask for free line capacity between the regions. How a call spreads over a meshed network depends on where the units are and on what failed,
+so a row on the flow of the plan would be neither safe nor needed in general. `mostMw` is the statement of what the lines allow.
+
+**Refused, with the reason, before the solve:** `regions` or `regionSharing` without a column; a column without values; a region that no bus has; a region or a pair stated twice; no region
+that asks for reserve; an electric bus with a load or a unit and no region; the largest unit in a downward product; a region that asks, has nothing that can hold reserve, may not receive any
+and has no shortfall price; the auction (`marketSimConfig.engine` = `auction`), which clears each product for the whole system; and `pasaReserve` with `pasaNetwork` other than `off`.
+
+**In PASA** on one bus, $R_t$ is the sum $\sum_z R_{z,t}$: reserve for another region is held once, so sharing does not change it. PASA does not see in which region the reserve is, and
+says so. With transmission limits its cuts count reserve that any region may hold, so the two are refused together.
+
+A stored run keeps the reserve of every unit, not $x$. A result derived again from the stored series states the requirement and the reserve held by region; where sharing is allowed it does not
+state what was missing.
+
+Checked by hand with two regions of 100 MW of load. North: 150 MW at 10 and 100 MW at 50; south: 150 MW at 20 and 100 MW at 90; only the cheap units hold reserve, so 50 MW are free in each,
+and more costs $50 - 10 = 40$ and $90 - 20 = 70$. 60 and 80 MW asked: the prices are 40 and 70. With up to 20 MW from the north the cost falls by $20 (70 - 40) = 600$ per hour and the prices
+stay; with up to 100 MW, 30 MW come and both prices are 40. With a shortfall price of 30 in the south, 30 MW are missing there at 30, and the north keeps 40. One region with every bus gives
+the result of the system product. LT, MT and ST of one chain hold the same amounts, and LT builds the peak plant in the region where it is cheaper up to the limit of sharing.
 
 ### Operating reserve in PASA
 

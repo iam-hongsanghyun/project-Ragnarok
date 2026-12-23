@@ -27,6 +27,7 @@ Porting notes (JavaScript semantics kept on purpose):
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
@@ -451,8 +452,8 @@ def _clone_list_field(field: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
 
 
 def _clone_reserve(config: dict[str, Any]) -> dict[str, Any]:
-    """The list of products is copied; a block without one stays without."""
-    return {**config, **({"products": [dict(p) for p in config["products"]]} if config.get("products") else {})}
+    """The lists (products, regions, sharing) are copied; a block without one stays without."""
+    return copy.deepcopy(config)
 
 
 def _clone_market_sim(config: dict[str, Any]) -> dict[str, Any]:

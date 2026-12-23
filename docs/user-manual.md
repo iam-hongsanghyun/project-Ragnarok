@@ -582,6 +582,13 @@ total windows, horizon length, and step size.
 
 Rolling horizon cannot be combined with stochastic mode or SCLOPF.
 
+#### Operating reserve by region
+
+*Settings → Operating reserve*. *Requirement for* is the whole system, or each region of a column of the buses sheet. By region, a table lists the regions: a blank field has the value of
+the product, and *None* is a region without a requirement. *Add sharing* states how many MW for a region may be held in another one, or in all others together; without a row a region holds
+all of its own. The lines between the regions are not checked, so state what they allow. Further products have the same choice. The result shows for each region the requirement, what is held
+there, what comes from other regions, what is missing, the price and the income of the units.
+
 #### Day-ahead and real time
 
 *Settings → Day-ahead and real time*. Needs rolling horizon: each window (for example 24 hours) is one day-ahead decision.

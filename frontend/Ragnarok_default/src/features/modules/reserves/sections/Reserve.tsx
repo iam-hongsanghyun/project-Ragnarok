@@ -2,13 +2,16 @@
  * Operating-reserve section — spinning-reserve co-optimization.
  */
 import React from 'react';
-import { ReserveConfig, StochasticConfig } from 'lib/types';
+import { ReserveConfig, StochasticConfig, WorkbookModel } from 'lib/types';
 import { FlexDemandHolds, OptionalNumber, ReserveProducts } from './Products';
+import { ReserveRegions } from './Regions';
 
 export interface ReserveSectionProps {
   reserveConfig: ReserveConfig;
   onReserveConfigChange: (config: ReserveConfig) => void;
   stochasticConfig: StochasticConfig;
+  /** The working model, for the regions its buses have. */
+  model?: WorkbookModel;
 }
 
 export function ReserveSection(props: ReserveSectionProps) {
@@ -30,7 +33,7 @@ export function ReserveSection(props: ReserveSectionProps) {
         <p>
           Co-optimizes energy and spinning reserve: units keep headroom so the
           system can cover a contingency. Surfaces a reserve price ($/MW).
-          Copper-plate reserve requirement (single zone).
+          The requirement is for the whole system or for each region.
         </p>
       </header>
       <div className="sg-setting-row">
@@ -290,7 +293,8 @@ export function ReserveSection(props: ReserveSectionProps) {
           <OptionalNumber label="Solar forecast error (%)" percent value={cfg.solarError} onChange={(solarError) => set({ solarError })} />
           <OptionalNumber label="Response time (min)" value={cfg.responseMinutes} placeholder="no ramp limit"
             hint="A generator holds at most what it ramps in this time. Blank = no ramp limit on the reserve." onChange={(responseMinutes) => set({ responseMinutes })} />
-          <ReserveProducts config={cfg} onChange={set} />
+          <ReserveRegions value={cfg} buses={props.model?.buses} onChange={set} />
+          <ReserveProducts config={cfg} buses={props.model?.buses} onChange={set} />
         </>
       )}
     </section>

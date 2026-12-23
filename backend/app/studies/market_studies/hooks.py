@@ -46,6 +46,7 @@ def _guard_day_ahead(ctx: mh.RunContext) -> None:
 
 def _guard_auction(ctx: mh.RunContext) -> None:
     """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
+    from backend.app.modules.reserves import products, regions
     from backend.app.modules.reserves.reserves import validate_reserve_config
 
     from . import auction_inputs
@@ -59,8 +60,13 @@ def _guard_auction(ctx: mh.RunContext) -> None:
     if ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
         raise HTTPException(status_code=400, detail="The auction clears the hours of one year and cannot be combined with investment periods")
     _refuse_with_core_modes(ctx, True, "The auction")
+    reserve_cfg = ctx.options.get("reserveConfig") or {}
+    if by_region := [p.name for p in products.of(reserve_cfg) if regions.stated(p.cfg)]:
+        raise HTTPException(status_code=400, detail=(
+            f"The auction clears each reserve product for the whole system and cannot clear one by region: {', '.join(by_region)}. Clear "
+            "reserveConfig.regionColumn of these products, or run the cost optimisation, which holds and prices reserve by region."))
     try:
-        validate_reserve_config(ctx.options.get("reserveConfig") or {})
+        validate_reserve_config(reserve_cfg)
         AuctionSettings.parse(cfg.get("auction"))
         auction_inputs.read(ctx.model or {})
     except ValueError as exc:
