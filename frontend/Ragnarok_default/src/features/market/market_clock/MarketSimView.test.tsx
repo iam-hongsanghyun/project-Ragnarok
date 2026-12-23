@@ -47,6 +47,8 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
     return Promise.resolve(reply({ groups: [{ group: 'price', title: 'Price' }], names: [{ name: 'price_cap', group: 'price', kind: 'number', unit: 'currency/MWh', about: 'Highest price.' }] }));
   }
   if (path === '/rules/companies') return Promise.resolve(reply({ connected: true, why: null, decisions: [], rules: [], missing: [] }));
+  if (path === '/policies') return Promise.resolve(reply({ groups: [], blocks: [], instruments: [], targets: [], contracts: [], actors: [], sets: [], asks: [], policy: '', year: null, rows: [], projects: [], unreached: [], problems: [] }));
+  if (path === '/project-finance/formulas') return Promise.resolve(reply({ kinds: {}, seen: {}, formulas: [] }));
   if (path === '/games') return Promise.resolve(reply({ games: [] }));
   if (path === '/runs' && method === 'POST') return Promise.resolve(refused ? reply({ detail: refused }, 422) : reply(run));
   if (path === '/runs') return Promise.resolve(reply({ runs: [run] }));

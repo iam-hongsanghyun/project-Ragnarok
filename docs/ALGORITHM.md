@@ -1554,6 +1554,17 @@ $E$: energy that is paid for (MWh/MW/yr), $C$: capacity contracts (currency/MW/y
 Energy of a site: $E = 8760\,\bar a\,\sigma\,(1 - \kappa(1-c))$ with $\bar a$ the mean availability, $\sigma$ the share sold (1, or the hours with a price of at least $v$), $\kappa$ the share the grid holds
 back and $c = 1$ where `constrained_off` is `lost_margin`, else 0. A curtailed MWh with $c = 1$ earns $p - v$, the same as one that is sold.
 
+**Which row of a policy holds.** Of the rows of the policy set $\pi$ that are switched on (`active` blank or yes), each instrument $k$ takes one for project $j$ of actor $a$ decided in year $y$:
+
+$$ r_k(j,a,y) = \arg\min_{r \in \pi_k,\ from_r \le y \le to_r}\ n(r), \qquad n = 1..5 \text{ for } applies\_to_r = j,\ a,\ type(a),\ carrier(j),\ all $$
+
+ASCII: `row = the narrowest of project, actor, type, carrier, all, among the rows that are on and hold in year y`
+
+A blank `from_year` or `to_year` is no bound. Two rows at the same place stop the calculation. The parts of a block (policy loan, guarantee, foreign capital, certificates) are taken one by one in this way, and the block must then be whole;
+what a guarantee needs depends on `loan_terms`. A row that is off counts as if it were not there, with one exception: a contract named by any `long_contract` row, on or off, is in force only under a policy with such a row
+that is on. A project no row reaches is worked out as without a policy. $y$ is the year of the decision; the carbon price of the daily market takes the year of operation and also has the plant itself as its narrowest place. The one implementation is
+`project_finance/inputs.py` (`row_for`, `lacking_parts`), which the card *Policies* and `list_policy_sets` show as it is.
+
 **Loan.** With net investment $I = $ capex + connection − public connection cost $C_{pub}$ − subsidy and parts $k$ (market loan, policy loan) with share $s_k$, rate $r_k$, tenor $N_k$:
 
 $$ g_k = \tfrac1B\sum_\tau (1+r_k)^{-\tau}, \qquad D_0 = \min\Big(\delta I \sum_k s_k g_k,\ \sum_k\sum_{t \le N_k} \frac{S^{max}_{k,t}}{(1+r_k)^t}\Big), \qquad
@@ -1684,6 +1695,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Terms that agree with each other** `(spread, DSCR) = f(price, debt, tax, interest) of the project with that spread and DSCR` | assumption | No reference found: This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for. |
 | **Public connection cost** `I = capex + (connection - C_pub) - subsidy` | definition | No reference found: It is bookkeeping: who pays an amount. |
 | **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
+| **Carbon price in the variable cost** `v = variable cost + co2 * carbon price` | definition | No reference found: It is bookkeeping: a price times a quantity. |
 | **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
 | **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |
 | **Guarantee, mean loss less fee** `C = sum((phi * PD * LGD - fee) * balance / (1 + rho)^t)` | practice | Basel Committee on Banking Supervision 2005 (opened): Writes expected loss, as a share of the exposure, as PD * LGD (section 2, page 4). The guarantee itself is not treated there.<br>Merton, R. C. 1977 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support. |

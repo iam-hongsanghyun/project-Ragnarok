@@ -103,6 +103,7 @@ backend/app/
     project_finance/      WACC and needed price of a project, loan terms from risk, who pays, formulas and references, projects and lines under construction
     market_baseline/      optimisation in the place of the actors, and the three ways side by side
     market_rules/         choosing the rules of the market and of each company
+    market_policies/      policy sets: their instruments, which row holds for a project, and edits
     market_ledger/        settlement and the accounts of the actors
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift

@@ -8,6 +8,7 @@ import numpy as np
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import is_named, number, types
+from ..exchange.policy_instruments import closed_contracts
 
 TABLE = "RAGNAROK_SimContracts"
 KINDS = ("tariff", "ppa", "cfd", "capacity", "reduction")
@@ -56,18 +57,12 @@ class Contract:
         return out
 
 
-def _closed_by_policy(tables: Tables, policy: object) -> set[str]:
-    """Contracts that only a policy opens (instrument ``long_contract``) and the policy of the run does not."""
-    rows = [r for r in tables.get("RAGNAROK_SimPolicies", []) if r["instrument"] == "long_contract"]
-    return {str(r["value"]) for r in rows} - {str(r["value"]) for r in rows if r["policy"] == policy}
-
-
 def in_force(tables: Tables, year: int, policy: object = None) -> list[Contract]:
     """The contracts that hold in a year, in the order of the table, with what the balances say is left of a yearly quantity.
 
     A seller that is a type (or ``all``) stands for each actor of it. ``years`` counts from the first year of the plant and is applied plant by plant.
     """
-    kinds, closed = types(tables), _closed_by_policy(tables, policy)
+    kinds, closed = types(tables), closed_contracts(tables, policy)
     left = {r["contract"]: r for r in tables.get("state_balances", [])}
     out = []
     for i, r in enumerate(tables.get(TABLE, []), start=1):

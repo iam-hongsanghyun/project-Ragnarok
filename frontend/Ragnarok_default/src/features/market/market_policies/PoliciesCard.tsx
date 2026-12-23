@@ -1,0 +1,188 @@
+/**
+ * Policy sets (`RAGNAROK_SimPolicies`): make, copy, rename and delete one, state its instruments for whom and when, switch them, and see which row holds
+ * for each project. The server says which instruments there are, resolves what holds and turns every choice into the edits; nothing is filled in here.
+ */
+import React from 'react';
+import { usePersistedState } from 'shared/hooks/usePersistedState';
+import type { MarketSettings } from '../market_clock/api';
+import { Fold, OtherRows } from '../market_rules/MarketRulesCard';
+import { removeRows, rowsOf, text, type OnEdit, type Row, type Sheets as Model } from '../market_rules/ruleEdits';
+import { getFormulas, type FormulaRegistry } from '../project_finance/api';
+import { About, ComparePolicies } from '../project_finance/ProjectFinanceCard';
+import { getPolicies, planPolicy, type Kind, type Plan, type Policies, type Sheets } from './api';
+import { BlockPart, type Choose } from './Block';
+import { Holding } from './Holding';
+
+const POLICIES = 'RAGNAROK_SimPolicies';
+const READS = [POLICIES, 'RAGNAROK_SimActors', 'RAGNAROK_SimProjects', 'RAGNAROK_SimFinance', 'RAGNAROK_SimContracts'];
+
+interface PoliciesCardProps {
+  model: Model;
+  onEdit: OnEdit;
+  settings: MarketSettings;
+  onSettings: (settings: MarketSettings) => void;
+  saved: () => Promise<unknown>;
+}
+/** `made`: a set that has no row yet, so that only this card knows its name. */
+interface Shown { policy: string; made?: string; year?: string; against?: string; actor?: string }
+
+/** The sheets a policy is read with; of the plants only their names and carriers. */
+function useSheets(model: Model): Sheets {
+  const rows = [...READS, 'generators'].map((sheet) => rowsOf(model, sheet));
+  return React.useMemo(() => {
+    const [plants, ...read] = [rows[READS.length], ...rows.slice(0, READS.length)];
+    return { ...Object.fromEntries(READS.map((sheet, i) => [sheet, read[i]])), generators: plants.map((r): Row => ({ name: r.name, carrier: r.carrier })) };
+  }, rows); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: PoliciesCardProps) {
+  const [cfg, setCfg] = usePersistedState<Shown>('ui:market:policies', { policy: '' });
+  const [answer, setAnswer] = React.useState<{ said: Policies; of: Sheets } | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [notes, setNotes] = React.useState<string[]>([]);
+  const [registry, setRegistry] = React.useState<FormulaRegistry | null>(null);
+  const [name, setName] = React.useState('');
+  const sheets = useSheets(model);
+  const now = React.useRef(sheets);
+  now.current = sheets;
+  const run = React.useRef(settings);
+  run.current = settings;
+  const queue = React.useRef<Promise<unknown>>(Promise.resolve());
+
+  const sets = React.useMemo(() => Array.from(new Set(sheets[POLICIES].filter((r) => text(r.policy)).map((r) => String(r.policy)))), [sheets]);
+  const policy = sets.includes(cfg.policy) || (cfg.made && cfg.made === cfg.policy) ? cfg.policy : sets[0] ?? '';
+  const year = cfg.year ? Number(cfg.year) : settings.fromYear ?? null;
+
+  React.useEffect(() => { getFormulas().then(setRegistry).catch(() => setRegistry(null)); }, []);
+  React.useEffect(() => {
+    let live = true;
+    getPolicies(sheets, policy, year)
+      .then((found) => { if (live) { setAnswer({ said: found, of: sheets }); setError(null); } })
+      .catch((e: Error) => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, [sheets, policy, year]);
+
+  /** Plan a choice and make its edits, one after the other. Where the rows changed while the server worked, it is planned again. */
+  const choose = (kind: Kind, choice: Record<string, unknown>): Promise<Plan> => {
+    const work = async () => {
+      for (;;) {
+        const from = now.current;
+        const plan = await planPolicy(from, kind, choice);
+        if (now.current[POLICIES] !== from[POLICIES]) continue;
+        setNotes(plan.notes);
+        if (plan.ops.length) await onEdit(plan.sheet, plan.ops);
+        return plan;
+      }
+    };
+    const done = queue.current.then(work);
+    queue.current = done.catch(() => undefined);
+    return done;
+  };
+  /** The same as an answer for a field: why it was refused, or nothing. */
+  const change: Choose = (kind, choice) => choose(kind, { policy, ...choice }).then(() => null, (e: Error) => e.message);
+
+  const whole = async (kind: 'copy' | 'rename' | 'delete') => {
+    setError(null);
+    try {
+      const plan = await choose(kind, { policy, ...(kind === 'delete' ? {} : { new_name: name }) });
+      setCfg((c) => ({
+        ...c, policy: kind === 'delete' ? '' : plan.policy, made: undefined, against: plan.renamed && c.against === plan.renamed.from ? plan.renamed.to : c.against,
+      }));
+      if (plan.renamed && run.current.policy === plan.renamed.from) onSettings({ ...run.current, policy: plan.renamed.to });
+      setName('');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const make = () => {
+    const made = name.trim();
+    if (sets.includes(made)) { setError(`There is a policy set ${made} already.`); return; }
+    setError(null);
+    setNotes([]);
+    setCfg({ ...cfg, policy: made, made });
+    setName('');
+  };
+
+  const named = name.trim() !== '';
+  const stated = sets.includes(policy);
+  const shown = answer && answer.said.policy === policy ? answer.said : null;
+  const entry = shown?.sets.find((s) => s.policy === policy);
+  const formulas = registry?.formulas ?? [];
+  const comparing = React.useMemo(() => ({}), [sheets, policy, year, cfg.against, cfg.actor]); // eslint-disable-line react-hooks/exhaustive-deps
+  const other = shown?.rows.filter((r) => !r.block || !text(r.applies_to)) ?? [];
+  return (
+    <>
+      <div className="msim-row">
+        <label className="msim-field"><span>Policy set</span>
+          <select aria-label="Policy set" value={policy} onChange={(e) => { setNotes([]); setError(null); setCfg({ ...cfg, policy: e.target.value }); }}>
+            {!policy && <option value="">None yet</option>}
+            {cfg.made && !sets.includes(cfg.made) && <option value={cfg.made}>{cfg.made} (no rows yet)</option>}
+            {sets.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </label>
+        <label className="msim-field"><span>Year of the decision</span>
+          <input type="number" aria-label="Year of the decision" value={cfg.year ?? ''} placeholder={settings.fromYear ? String(settings.fromYear) : ''} onChange={(e) => setCfg({ ...cfg, year: e.target.value })} />
+        </label>
+        {stated && (settings.policy === policy
+          ? <span className="msim-note">The run uses this set.</span>
+          : <button type="button" className="ghost-button sm" onClick={() => onSettings({ ...settings, policy })}>Use it in the run</button>)}
+        {stated && <button type="button" className="ghost-button sm" onClick={() => void whole('delete')}>Delete {policy}</button>}
+      </div>
+      <div className="msim-row">
+        <label className="msim-field"><span>Name</span><input aria-label="Name of a policy set" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <button type="button" className="ghost-button sm" disabled={!named} onClick={make}>New set</button>
+        {stated && <button type="button" className="ghost-button sm" disabled={!named} onClick={() => void whole('copy')}>Copy {policy}</button>}
+        {stated && <button type="button" className="ghost-button sm" disabled={!named} onClick={() => void whole('rename')}>Rename {policy}</button>}
+      </div>
+      {error && <p className="msim-error" role="alert">{error}</p>}
+      {notes.map((n) => <p key={n} className="msim-warning" role="status">{n}</p>)}
+      {!policy && <p className="msim-note">There is no policy set yet: name one.</p>}
+      {policy && !shown && !error && <p className="msim-note">Reading the policies.</p>}
+      {policy && shown && (
+        <>
+          {entry && entry.on === 0 && <p className="msim-warning" role="status">Every row of {policy} is off, so it changes nothing.</p>}
+          {shown.problems.map((p) => <p key={p} className="msim-warning" role="status">{p}</p>)}
+          {shown.groups.map((g) => {
+            const blocks = shown.blocks.filter((b) => b.group === g.group);
+            const names = new Set(blocks.map((b) => b.block));
+            const rows = shown.rows.filter((r) => r.block && names.has(r.block)).length;
+            return (
+              <Fold key={`${policy}/${g.group}`} title={g.title} note={rows ? `${rows} row(s)` : 'nothing stated'} open={rows > 0}>
+                {blocks.map((b) => (
+                  <BlockPart key={b.block} block={b} said={shown} choose={change} about={(ids) => <About ids={ids} formulas={formulas} registry={registry} />} />
+                ))}
+              </Fold>
+            );
+          })}
+          {other.length > 0 && (
+            <OtherRows
+              note="No part reads the instrument of these rows, or they are for nobody. They are kept." columns={['instrument', 'applies_to', 'value', 'unit', 'active']}
+              rows={other.map((r) => ({ at: r.row - 1, row: { ...r, active: r.on === false ? 'off' : '' } }))}
+              onRemove={(at) => { if (answer?.of[POLICIES] === sheets[POLICIES]) void onEdit(POLICIES, removeRows([at])); }}
+            />
+          )}
+          {stated && <Fold key={`${policy}/holds`} title="What holds for each project" note={shown.year === null ? '' : `decided in ${shown.year}`} open><Holding said={shown} /></Fold>}
+          {stated && (
+            <Fold key={`${policy}/compare`} title="WACC and needed price" note={`${policy} against ${cfg.against || 'no policy'}`} open={false}>
+              <ComparePolicies year={year ?? NaN} actor={cfg.actor ?? ''} against={cfg.against ?? ''} policies={[policy]} label={`Compare ${policy}`} saved={saved} of={comparing}>
+                <label className="msim-field"><span>Compare with</span>
+                  <select aria-label="Compare with" value={cfg.against ?? ''} onChange={(e) => setCfg({ ...cfg, against: e.target.value })}>
+                    <option value="">No policy</option>
+                    {cfg.against && !sets.includes(cfg.against) && <option value={cfg.against}>{cfg.against} (gone)</option>}
+                    {sets.filter((p) => p !== policy).map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </label>
+                <label className="msim-field"><span>Company</span>
+                  <select aria-label="Company that builds" value={cfg.actor ?? ''} onChange={(e) => setCfg({ ...cfg, actor: e.target.value })}>
+                    <option value="">The only one who may build</option>
+                    {shown.targets.filter((t) => t.kind === 'actor').map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+                  </select>
+                </label>
+              </ComparePolicies>
+            </Fold>
+          )}
+        </>
+      )}
+    </>
+  );
+}

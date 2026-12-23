@@ -12,6 +12,7 @@ from typing import Any
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.lookups import PLANT_SHEETS, market_value, number
 from ..exchange.market_names import choices, needed
+from ..exchange.policy_instruments import acting, rows_of_set, switched_on
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
@@ -55,6 +56,7 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
         if table["part"] == "input" and sheets.get(name):
             counts[name] = len(sheets[name])
             found.attempt(lambda name=name: check(name, sheets[name]))  # type: ignore[misc]
+    found.attempt(lambda: switched_on(sheets.get("RAGNAROK_SimPolicies", [])))
     _links(sheets, found)
     _opening(sheets, found)
     _orders(sheets, found)
@@ -191,8 +193,10 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     if pool and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:
         found.problems.append(f"RAGNAROK_SimMarket: buyer {pool} is not in RAGNAROK_SimActors")
     policy = settings.get("policy")
-    if policy and policy not in {r.get("policy") for r in sheets.get("RAGNAROK_SimPolicies", [])}:
+    if policy and not rows_of_set(sheets, policy):
         found.problems.append(f"policy: {policy} is not in RAGNAROK_SimPolicies")
+    elif policy and found.attempt(lambda: acting(sheets, policy)) == []:
+        found.notes.append(f"policy: every row of {policy} in RAGNAROK_SimPolicies is off (active), so it changes nothing")
     years = {}
     for e in entries:
         y = years.setdefault(str(e.year), {"days": 0, "standFor": 0.0, "daysInYear": 366 if calendar.isleap(e.year) else 365})

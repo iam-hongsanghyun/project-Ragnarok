@@ -1,0 +1,195 @@
+/** PoliciesCard with an answer of the server (policies.fixture.json, kept up to date by backend/tests/test_market_policies.py): every choice is planned there, and its edits go through `onEdit`. */
+import React, { act } from 'react';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { afterEach, beforeEach, expect, it } from '@jest/globals';
+import { applyOps } from 'features/model/workbook/sheetOps';
+import type { GridRow } from 'lib/types';
+import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'shared/testing/dom';
+import type { MarketSettings } from '../market_clock/api';
+import type { Plan, Policies } from './api';
+import { PoliciesCard } from './PoliciesCard';
+
+const SHEET = 'RAGNAROK_SimPolicies';
+const fixture = JSON.parse(readFileSync(resolve(process.cwd(), 'src/features/market/market_policies/policies.fixture.json'), 'utf-8')) as { sheets: Record<string, GridRow[]>; answer: Policies };
+const registry = {
+  kinds: { definition: 'true by definition' }, seen: {},
+  formulas: [{ id: 'public_connection', name: 'Net investment', formula: 'I - s', says: 'The state pays a part.', kind: 'definition', symbols: '', references: [], no_reference: 'Bookkeeping.' }],
+};
+
+let view: Mounted;
+let sheets: Record<string, GridRow[]>;
+let settings: MarketSettings;
+let answer: Policies;
+let plan: (body: Record<string, unknown>) => Partial<Plan> | string;
+let edits: unknown[];
+let calls: ReturnType<typeof stubFetch>;
+beforeEach(() => { localStorage.clear(); edits = []; answer = fixture.answer; settings = { fromYear: 2030, policy: 'K0' }; plan = () => ({}); });
+afterEach(async () => { await view.unmount(); });
+
+const show = async (start = fixture.sheets) => {
+  sheets = start;
+  calls = stubFetch((url, body) => {
+    if (url.endsWith('/formulas')) return { json: registry };
+    if (url.endsWith('/compare')) return { json: { year: 2030, money: { terms: 'real' }, projects: [] } };
+    if (!url.endsWith('/plan')) return { json: { ...answer, policy: body.policy, rows: body.policy === answer.policy ? answer.rows : [] } };
+    const made = plan(body);
+    return typeof made === 'string' ? { status: 422, json: { detail: made } } : { json: { sheet: SHEET, ops: [], notes: [], policy: 'K0', ...made } };
+  });
+  function Held() {
+    const [model, setModel] = React.useState(start);
+    const [now, setNow] = React.useState(settings);
+    return (
+      <PoliciesCard
+        model={model} settings={now} saved={async () => undefined} onSettings={(s) => { settings = s; setNow(s); }}
+        onEdit={async (sheet, ops) => { edits.push(ops); sheets = { ...sheets, [sheet]: applyOps(sheets[sheet] ?? [], ops) }; setModel(sheets); }}
+      />
+    );
+  }
+  view = await mount(<Held />);
+  await wait();
+};
+const wait = async () => { for (let i = 0; i < 4; i += 1) await settle(); };
+const at = <T extends HTMLElement = HTMLInputElement>(label: string) => view.container.querySelector<T>(`[aria-label="${label}"]`);
+const text = () => view.container.textContent ?? '';
+const planned = () => calls.filter((c) => c.url.endsWith('/plan')).map((c) => ({ kind: c.body.kind, ...(c.body.choice as object) }));
+const type = async (label: string, value: string) => {
+  await setValue(at(label), value);
+  await act(async () => { at(label)?.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+  await wait();
+};
+
+it('shows every instrument by group with its formula, what holds and why, and what is missing', async () => {
+  await show();
+  for (const g of answer.groups) expect(text()).toContain(g.title);
+  for (const b of answer.blocks) expect(at(b.title)).toBeTruthy();
+  expect(text()).toContain('Row 2, for the project itself (pv); narrower than row 1');
+  expect(text()).toContain('Row 1, for all');
+  expect(text()).toContain('Loan terms stated (pv): needs Guarantee, Guarantee spread, Guarantee dscr, Guarantee default, Guarantee loss, Guarantee risk price.');
+  expect(text()).toContain('Loan terms from risk (pv2): needs Guarantee, Guarantee risk price. Does not use Guarantee spread, Guarantee default, Guarantee loss.');
+  expect(text()).toContain('Still missing for pv2: Guarantee.');
+  expect(at('Other rows')?.textContent).toContain('grid_fee');
+  expect(at('On: Guarantee for all')?.checked).toBe(false);
+  expect(at('On: Guarantee risk price for all')?.checked).toBe(true);
+  await click(at('About Net investment'));
+  expect(text()).toContain('I - s');
+  // of the plants only what a target needs is sent
+  expect(calls.find((c) => c.url.endsWith('/policies'))?.body).toMatchObject({ policy: 'K0', year: 2030, sheets: { generators: [{ name: 'old', carrier: 'coal' }] } });
+});
+
+it('sends a value to be planned and makes the edits; what is refused stays with its reason', async () => {
+  plan = () => ({ ops: [{ op: 'set', row: 1, column: 'value', value: 0.25 }] });
+  await show();
+  await type('Investment subsidy for pv', '0.25');
+  expect(planned()).toEqual([{ kind: 'values', policy: 'K0', applies_to: 'pv', from_year: '', values: { investment_subsidy: '0.25' }, units: { investment_subsidy: '0-1' } }]);
+  expect(sheets[SHEET][1]).toEqual({ ...fixture.sheets[SHEET][1], value: 0.25 });
+  expect(sheets[SHEET][0]).toBe(fixture.sheets[SHEET][0]);
+  plan = () => 'investment_subsidy: 80 must be 0 or more and 1 or less';
+  await type('Investment subsidy for all', '80');
+  expect(at('Investment subsidy for all')?.value).toBe('80');
+  expect(text()).toContain('must be 0 or more and 1 or less');
+  expect(edits).toHaveLength(1);
+});
+
+it('switches a block or a part, moves it and removes it', async () => {
+  await show();
+  await click(at('On: Guarantee risk price for all'));
+  await click(at('On: Guarantee for all'));
+  await setValue(at<HTMLSelectElement>('Target: Investment subsidy for pv') as unknown as HTMLSelectElement, 'solar');
+  await type('To year: Investment subsidy for pv', '2035');
+  await click(at('Remove Investment subsidy for pv'));
+  await wait();
+  const where = { policy: 'K0', applies_to: 'pv', from_year: '' };
+  expect(planned()).toEqual([
+    { kind: 'switch', policy: 'K0', applies_to: 'all', from_year: '', instrument: 'guarantee_risk_price', active: false },
+    { kind: 'switch', policy: 'K0', applies_to: 'all', from_year: '', instrument: 'guarantee', active: true },
+    { kind: 'move', ...where, instrument: 'investment_subsidy', to: { applies_to: 'solar' } },
+    { kind: 'move', ...where, instrument: 'investment_subsidy', to: { to_year: '2035' } },
+    { kind: 'values', ...where, values: { investment_subsidy: null } },
+  ]);
+});
+
+it('states a block for another target, with choices from the project', async () => {
+  await show();
+  await click(at('Add Long contract'));
+  const target = at<HTMLSelectElement>('Target: Long contract for all');
+  expect(Array.from(target?.querySelectorAll('option') ?? []).map((o) => o.value)).toEqual(['all', 'solar', 'entrant', 'finance', 'Sun', 'Wind', 'Bank', 'pv', 'pv2']);
+  await setValue(target, 'Sun');
+  await type('From year: Long contract for Sun', '2031');
+  await setValue(at('Long contract for Sun from 2031'), 'auction');
+  await wait();
+  expect(planned()).toEqual([{ kind: 'values', policy: 'K0', applies_to: 'Sun', from_year: '2031', to_year: '', values: { long_contract: 'auction' }, units: { long_contract: 'contract' } }]);
+  await click(at('Add Carbon price'));
+  expect(Array.from(at('Target: Carbon price for all')?.querySelectorAll('option') ?? []).map((o) => o.value)).toContain('old');
+});
+
+it('copies, renames with the run setting, and deletes a set', async () => {
+  await show();
+  plan = (body) => {
+    const name = (body.choice as { new_name?: string }).new_name ?? '';
+    if (body.kind === 'copy') return { ops: [{ op: 'addRow', values: { ...sheets[SHEET][0], policy: name } }], policy: name };
+    if (body.kind === 'delete') return { ops: [{ op: 'deleteRows', rows: [6] }], policy: 'K2', notes: ['A contract is open now.'] };
+    return { ops: sheets[SHEET].flatMap((r, row) => (r.policy === 'K0' ? [{ op: 'set' as const, row, column: 'policy', value: name }] : [])), policy: name, renamed: { from: 'K0', to: name } };
+  };
+  await setValue(at('Name of a policy set'), 'K2');
+  await click(button(view.container, 'Copy K0'));
+  await wait();
+  expect(at('Policy set')?.value).toBe('K2');
+  expect(settings.policy).toBe('K0');
+  await click(button(view.container, 'Delete K2'));
+  await wait();
+  expect(text()).toContain('A contract is open now.');
+  await setValue(at('Policy set'), 'K0');
+  await setValue(at('Name of a policy set'), 'K9');
+  await click(button(view.container, 'Rename K0'));
+  await wait();
+  expect(sheets[SHEET].filter((r) => r.policy === 'K9')).toHaveLength(5);
+  expect(at('Policy set')?.value).toBe('K9');
+  expect(settings).toEqual({ fromYear: 2030, policy: 'K9' });
+  expect(text()).toContain('The run uses this set.');
+});
+
+it('names a new set before it has rows, and says so', async () => {
+  await show({ ...fixture.sheets, [SHEET]: [] });
+  expect(text()).toContain('There is no policy set yet: name one.');
+  await setValue(at('Name of a policy set'), ' K5 ');
+  await click(button(view.container, 'New set'));
+  await wait();
+  expect(at('Policy set')?.textContent).toContain('K5 (no rows yet)');
+  await click(at('Add Base rate'));
+  await type('Base rate for all', '0.02');
+  expect(planned()[0]).toMatchObject({ kind: 'values', policy: 'K5', values: { base_rate: '0.02' } });
+  expect(edits).toEqual([]);
+});
+
+it('plans again where the rows changed while the server worked', async () => {
+  await show();
+  const seen: number[] = [];
+  let push: (rows: GridRow[]) => void = () => {};
+  await view.unmount();
+  function Held() {
+    const [model, setModel] = React.useState(fixture.sheets);
+    push = (rows) => setModel({ ...fixture.sheets, [SHEET]: rows });
+    return <PoliciesCard model={model} settings={settings} saved={async () => undefined} onSettings={() => undefined} onEdit={async (_, ops) => { edits.push(ops); }} />;
+  }
+  plan = (body) => {
+    const rows = (body.sheets as Record<string, GridRow[]>)[SHEET];
+    seen.push(rows.length);
+    if (seen.length === 1) push([{ policy: 'K0', instrument: 'x' }, ...fixture.sheets[SHEET]]);
+    return { ops: [{ op: 'set', row: rows.length - 5, column: 'value', value: 1 }] };
+  };
+  view = await mount(<Held />);
+  await wait();
+  await type('Investment subsidy for pv', '1');
+  await wait();
+  expect(seen).toEqual([6, 7]);
+  expect(edits).toEqual([[{ op: 'set', row: 2, column: 'value', value: 1 }]]);
+});
+
+it('compares the set that is shown with another one', async () => {
+  await show();
+  await setValue(at('Compare with'), 'K1');
+  await click(button(view.container, 'Compare K0'));
+  await wait();
+  expect(calls.find((c) => c.url.endsWith('/compare'))?.body).toMatchObject({ year: 2030, actor: null, against: 'K1', policies: ['K0'] });
+});

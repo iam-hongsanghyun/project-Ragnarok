@@ -93,12 +93,12 @@ export interface PolicyComparison {
   projects: ProjectResult[];
 }
 
-/** All projects the actor may build and all policies of the model, decided in `year`, each against the policy `against` or none. */
-export function comparePolicies(year: number, actor: string, against: string): Promise<PolicyComparison> {
+/** All projects the actor may build and all policies of the model (or `policies`), decided in `year`, each against the policy `against` or none. */
+export function comparePolicies(year: number, actor: string, against: string, policies: readonly string[] = []): Promise<PolicyComparison> {
   return answer('/compare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, year, actor: actor || null, against }),
+    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, year, actor: actor || null, against, policies }),
   });
 }
 

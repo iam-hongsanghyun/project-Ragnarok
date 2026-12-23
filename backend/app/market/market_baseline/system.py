@@ -20,6 +20,7 @@ from backend.pypsa.network import build_network
 from backend.pypsa.utils.shedding import SUFFIX
 
 from ..exchange import ExchangeError, Row, Tables, definitions, is_blank
+from ..exchange.policy_instruments import acting, unit_of
 from ..project_finance.assets import is_expansion, line_of
 from ..project_finance.inputs import (
     ACTORS,
@@ -30,7 +31,6 @@ from ..project_finance.inputs import (
     in_years,
     narrowest,
     rows_of,
-    unit_of,
 )
 from .assets import PLANTS, Fleet
 from .demand import loads
@@ -93,7 +93,7 @@ def _project_row(name: str, mw: float, c: Cells, model: dict[str, Any]) -> Row:
 
 def policy_charge(tables: Tables, policy: str, year: int) -> list[Cells]:
     """The carbon prices of the policy in a year of operation."""
-    rows = [c for c in rows_of(tables, POLICIES) if policy and str(c.row["policy"]) == policy and c.row["instrument"] == "carbon_price" and in_years(c, year)]
+    rows = [c for c in (Cells(POLICIES, i, r) for i, r in acting(tables, policy, "carbon_price")) if in_years(c, year)]
     for c in rows:
         if unit_of(c.text("unit")) != "currency/t":
             raise c.stop(f"unit of carbon_price is {c.row['unit']!r}; it must be currency/t")

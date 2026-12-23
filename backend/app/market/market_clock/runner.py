@@ -23,6 +23,8 @@ from ..exchange import (
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, window
+from ..exchange.policy_instruments import SHEET as POLICIES
+from ..exchange.policy_instruments import switched_on
 from . import answer, apply, seen
 from .calendar import END, Entry, plan, step_row, year_sheets
 from .parts import Parts
@@ -125,6 +127,7 @@ class Simulation:
         """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
         given = {n: tables.get(n, []) for n in names} | {"step": [step]}
+        given[POLICIES] = switched_on(given[POLICIES])  # a rule of the user may read them
         if step["stage"] == "ST":
             given["snapshots"] = [{"snapshot": t, "generators": h} for t, h in window(tables, step)]
             given["generators"] = [{"name": g["name"], "bus": g["bus"]} for g in tables.get("generators", [])]

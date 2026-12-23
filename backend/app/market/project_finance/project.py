@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables
+from ..exchange.policy_instruments import acting, blocks, entries
 from .cashflow import (
     Array,
     CashFlow,
@@ -23,7 +24,6 @@ from .cashflow import (
 from .formulas import used_by
 from .inputs import (
     HOURS,
-    INSTRUMENTS,
     POLICIES,
     PROJECTS,
     Case,
@@ -214,7 +214,7 @@ def _table(f: Finance, flow: CashFlow) -> list[Row]:
 
 def _elsewhere(case: Case) -> list[str]:
     """Instruments of the policy that this part does not use: they act in the market, the grid or a tariff."""
-    return sorted({str(r["instrument"]) for r in case.tables.get(POLICIES) or [] if case.policy and str(r["policy"]) == case.policy} - set(INSTRUMENTS))
+    return sorted({str(r["instrument"]) for _, r in acting(case.tables, case.policy)} - set(entries()))
 
 
 def cases(tables: Tables, project: str, year: int, policy: str, actor: str | None = None, mw: float | None = None) -> Case:
@@ -321,7 +321,7 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
             for name in dict.fromkeys(lever(i) for i in (*theirs, *own)):
                 if {i: c.row for i, c in own.items() if lever(i) == name} == {i: c.row for i, c in theirs.items() if lever(i) == name}:
                     continue
-                if name in {lever(i) for i in INSTRUMENTS}:
+                if name in blocks():
                     alone.append({"instrument": name, **_step(base, work_out(Case(**{**whole.__dict__, "levers": frozenset({name}), "against": against}), history, date))})
             left = {k: together["results"][k]["change"] - sum(x["results"][k]["change"] for x in alone)
                     for k in ("wacc_after_tax", "needed_price") if together["results"][k]["change"] is not None and all(x["results"][k]["change"] is not None for x in alone)}

@@ -37,6 +37,7 @@ from backend.app.market.exchange import (
     definitions,
     is_blank,
 )
+from backend.app.market.exchange.policy_instruments import acting
 from backend.app.modules.carbon_pricing import (
     CarbonPriceConfig,
     adder_frame,
@@ -357,14 +358,9 @@ def _reductions(tables: Tables, step: Row, w: Window, demand: Demand, market: Ma
 
 def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year: int) -> pd.DataFrame:
     """Currency/MWh that the carbon price of the policy adds to each generator. The most particular row counts: plant, owner, type, carrier, all."""
-    policy, name = tables.get("RAGNAROK_SimPolicies") or [], step.get("policy")
     empty = pd.DataFrame(index=n.snapshots, dtype=float)
     prices: dict[str, float] = {}
-    if is_blank(name):
-        return empty
-    for i, row in enumerate(policy, start=1):
-        if str(row["policy"]) != str(name) or row["instrument"] != "carbon_price":
-            continue
+    for i, row in acting(tables, step.get("policy"), "carbon_price"):
         where = f"RAGNAROK_SimPolicies, row {i} (carbon_price)"
         begins, ends = (None if is_blank(row.get(k)) else number(row[k], f"{where}: {k}") for k in ("from_year", "to_year"))
         if (begins is not None and year < begins) or (ends is not None and year > ends):
