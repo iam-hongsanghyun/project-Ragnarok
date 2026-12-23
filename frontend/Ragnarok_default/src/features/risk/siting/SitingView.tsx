@@ -146,7 +146,9 @@ function Pane({ id, head, ...rest }: PaneProps) {
 function Planner({ potential, onPotential, head, model, bounds, onSyncModel, currencySymbol, discountRate, busy, act, onApplied, ...rest }: Omit<PaneProps, 'id'> & { potential: Potential; onPotential: (p: Potential) => void }) {
   const { showToast } = useToast();
   const { id } = potential;
-  const [plan, setPlan] = usePersistedState<Plan>(`ui:siting:plan:${id}`, potential.plan);
+  const [stored, setPlan] = usePersistedState<Plan>(`ui:siting:plan:${id}`, potential.plan);
+  // A plan kept by an earlier version has no part for what came later.
+  const plan = useMemo<Plan>(() => ({ ...potential.plan, ...stored }), [potential.plan, stored]);
   const [ifApplied, setIfApplied] = useState<IfApplied>('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
