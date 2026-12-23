@@ -17,6 +17,7 @@ from .inputs import (
     PROJECTS,
     Case,
     Cells,
+    actors_of,
     find,
     narrowest,
     rows_of,
@@ -170,6 +171,34 @@ class History:
         return lost / sold if sold else 0.0
 
 
+def _years(case: Case, row: Cells, method: str) -> tuple[int, ...]:
+    """The years whose prices an outlook looks at."""
+    if method == "stated":
+        return (case.start,)
+    return tuple(case.year - k for k in range(1, 1 + (1 if method == "last_year" else row.whole("years", 1, "price is mean_years"))))
+
+
+def lacking(tables: Tables, year: int, there: dict[str, float]) -> list[str]:
+    """What the outlooks need for decisions in ``year``, before which nothing was simulated, and the user did not state.
+
+    ``there`` is the MW each project has already: one that is complete needs no price.
+    """
+    out: list[str] = []
+    for p in rows_of(tables, PROJECTS):
+        if p.number_in("max_mw", 0) <= there.get(str(p.row["project"]), 0.0):
+            continue
+        for actor, kind in actors_of(tables, p):
+            case = Case(tables, p, actor, kind, year)
+            row = narrowest(rows_of(tables, OUTLOOKS), case.places())
+            if row is None:
+                continue
+            for y in _years(case, row, row.text("price", ("last_year", "mean_years", "stated"))):
+                fit = [c for c in rows_of(tables, OUTLOOK_VALUES) if c.whole("year") == y]
+                if narrowest(fit, [{case.name}, {str(p.row["bus"])}, {str(p.row["carrier"])}, {"all"}]) is None:
+                    out.append(f"{OUTLOOK_VALUES}: no row for {case.name} in {y}, which {OUTLOOKS}, row {row.number}, needs for decisions in {year}")
+    return list(dict.fromkeys(out))
+
+
 def look(case: Case, history: History, variable_cost: float, money: tuple[str, float, int | None], date: str) -> Expected | None:
     """The outlook of one project, or ``None`` when ``RAGNAROK_SimOutlooks`` has no row for it."""
     row = narrowest(rows_of(case.tables, OUTLOOKS), case.places())
@@ -182,10 +211,7 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
     curtail = row.text("curtailment", ("ignored", "bus", "bus_carrier"))
     counted = row.text("building", ("ignored", "counted")) == "counted"
     bus, carrier = str(case.project.row["bus"]), str(case.project.row["carrier"])
-    if method == "stated":
-        years: tuple[int, ...] = (case.start,)
-    else:
-        years = tuple(case.year - k for k in range(1, 1 + (1 if method == "last_year" else row.whole("years", 1, "price is mean_years"))))
+    years = _years(case, row, method)
     available = history.availability(case.project)
 
     def one(year: int) -> tuple[float, float, float]:

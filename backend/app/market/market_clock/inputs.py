@@ -13,6 +13,7 @@ from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.lookups import PLANT_SHEETS, market_value, number
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
+from ..project_finance.outlook import lacking
 from . import pack
 from .calendar import plan, step_row
 from .parts import TABLE, connected, not_connected
@@ -226,6 +227,15 @@ def _hours(sheets: Tables, entries: list[Any], settings: dict[str, Any], found: 
         found.notes.append(f"snapshots: column generators gives {hours[odd[0]]:g} hours for {odd[0]}" + (f" and {len(odd) - 1} more days do not have 24 either" if len(odd) > 1 else ""))
 
 
+def _built(sheets: Tables) -> dict[str, float]:
+    """MW each project has when the run begins."""
+    out: dict[str, float] = {}
+    for i, a in enumerate(opening_rows(sheets, "state_assets"), start=1):
+        if a["status"] != "retired" and not is_blank(a.get("project")):
+            out[a["project"]] = out.get(a["project"], 0.0) + number("state_assets", i, a, "mw")
+    return out
+
+
 def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any], found: _Found) -> None:
     for name in ("dispatch", "ledger"):
         if not there[name]:
@@ -237,6 +247,8 @@ def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any
         _rules(sheets, found)
     if not there["finance"]:
         found.notes.append("finance: not connected; a decision to build or retire stops the run")
+    elif settings.get("fromYear") and sheets.get("RAGNAROK_SimProjects"):
+        found.problems += found.attempt(lambda: lacking(sheets, int(settings["fromYear"]), _built(sheets))) or []
     if not there["pasa"]:
         found.notes.append("PASA: not connected; adequacy is not checked")
     if actors == TABLE:

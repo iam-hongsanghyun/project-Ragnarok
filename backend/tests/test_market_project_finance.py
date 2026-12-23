@@ -246,7 +246,7 @@ def test_a_plant_that_sells_only_when_the_price_pays_its_cost() -> None:
     assert got["outlook"]["sold_share"] == 0.5 and got["numbers"]["expected_price"] == pytest.approx(80)
     for p in tables["prices"]:
         p["value"] = 10
-    assert not [r for r in run(tables, step(2030))["seen"] if r["item"] == "pv"]
+    assert [(r["name"], r["value"]) for r in run(tables, step(2030))["seen"] if r["item"] == "pv"] == [("buildable_mw", 0)]
 
 
 # ── what is refused ────────────────────────────────────────────────────────────

@@ -112,7 +112,8 @@ def run(tables: Tables, step: Row) -> Tables:
             try:
                 f = work_out(Case(now, p, actor, kind, year, policy, mw=left), history, date)
             except NoAnswer as why:
-                _log.warning("project finance: %s is left out of the prices %s sees in %d: %s", name, actor, year, why)
+                _log.warning("project finance: %s cannot be built by %s in %d: %s", name, actor, year, why)
+                seen.append({"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"})
                 continue
             if f.expected is None:
                 raise p.stop("RAGNAROK_SimOutlooks has no row for it, so it has no expected price")

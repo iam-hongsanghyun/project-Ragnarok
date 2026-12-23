@@ -26,6 +26,8 @@ def sheets(rule: str = "uniform", **more: list[Row]) -> Tables:
     accounts[1]["rate"] = 0.1
     out["RAGNAROK_Sim_state_accounts"] = accounts
     out["RAGNAROK_Sim_seen"] = copy.deepcopy(EXAMPLE["seen_months"])
+    day = EXAMPLE["answers"][rule]["price"]["day1"]  # the year before the run had the prices of the first day
+    out["RAGNAROK_SimOutlookValues"] = [{"applies_to": f"wind_{b.lower()}", "year": 2029, "price": (day["night"][b] + day["day"][b]) / 2} for b in "NS"]
     return out | copy.deepcopy(more)
 
 

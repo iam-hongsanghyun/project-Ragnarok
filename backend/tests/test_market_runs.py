@@ -15,7 +15,7 @@ from backend.app.main import app
 from backend.app.market import market_ledger
 from backend.app.market.market_clock import jobs, worker
 from backend.app.market.market_clock.inputs import check_inputs
-from backend.app.market.market_clock.parts import Parts
+from backend.app.market.market_clock.parts import Parts, resolve
 from backend.app.market.market_clock.runner import Simulation
 from backend.app.market.market_clock.store import RunStore
 from backend.tests._market_example import actors, dispatch, sheets
@@ -99,7 +99,7 @@ def test_a_stopped_run_goes_on_to_the_same_rows(client: TestClient) -> None:
     parted = _new(sheets("zonal"))
     parted.set(stop=True)
     assert worker.work("r") == "stopped" and parted.progress()["done"] == 0
-    sim = Simulation(parted.sheets(), SETTINGS, Parts(actors, dispatch, market_ledger.run), "r")
+    sim = Simulation(parted.sheets(), SETTINGS, resolve(parted.sheets(), "example"), "r", history=parted.history)
     for _ in range(3):  # LT, MT and the first day, then the process is gone
         before = sim.state
         parted.save(sim.advance(), before, sim.state, 0.0)
