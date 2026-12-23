@@ -1,0 +1,352 @@
+"""One day: energy at the market rule, contracts, fuel and moved demand (equations in ``docs/ALGORITHM.md``, Market ledger).
+
+Algorithm:
+    $$R_g = \\sum_t h_t\\big[\\min(q_{g,t}, m_{g,t})\\,\\pi_{b,t} + \\max(q_{g,t}-m_{g,t},0)\\,u_{g,t} + \\max(m_{g,t}-q_{g,t},0)\\max(\\pi_{b,t}-c_{g,t},0)\\big]$$
+    ASCII: R[g] = sum_t h * ( min(q,m)*price + max(q-m,0)*u + max(m-q,0)*max(price-c,0) )
+    q: actual output (MW), m: output without grid limits (MW), h: hours (h), price and running cost c in currency/MWh,
+    u: c, price or 0 by the rule ``constrained_on``; the last term only with ``constrained_off`` = ``lost_margin``
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
+from ..exchange.demands import decided_demand
+from ..exchange.lookups import PLANT_SHEETS, Plants, hours_in_year, market_value, number, step_year, types, window
+from .book import Book, accounts_after
+from .contracts import Contract, balances_after, in_force
+
+Hours = np.ndarray
+
+
+@dataclass
+class _Supply:
+    """What one asset sells. ``open_mw``: the part no contract has taken over yet, settled at the market price."""
+
+    name: str
+    actor: str
+    bus: str
+    actual: Hours
+    market: Hours
+    available: Hours
+    open_mw: Hours
+    cost: Hours
+    is_reduction: bool
+
+
+@dataclass
+class _Use:
+    """What one demand draws at one site; ``open_mw`` as above."""
+
+    demand: str
+    actor: str
+    bus: str
+    open_mw: Hours
+    total: Hours
+
+
+class _Day:
+    """The tables of a day as arrays over its snapshots."""
+
+    def __init__(self, tables: Tables, step: Row) -> None:
+        self.tables, self.step = tables, step
+        self.year = step_year(step)
+        self.weight = number("step", 1, step, "weight", blank=1.0)
+        spans = window(tables, step)
+        self.at = {label: i for i, (label, _) in enumerate(spans)}
+        self.labels = [label for label, _ in spans]
+        self.hours = np.array([h for _, h in spans])
+        self.kinds = types(tables)
+        self.pool = str(market_value(tables, "buyer", step))
+        self.zonal = market_value(tables, "price_rule", step, ("uniform", "zonal")) == "zonal"
+        self.sites = {r["site"]: r for r in tables.get("RAGNAROK_SimSites", [])}
+        self.demands = {r["demand"]: (i, r) for i, r in enumerate(tables.get("RAGNAROK_SimDemands", []), start=1)}
+        self._prices = self._read_prices()
+        self.uses = self._read_uses()
+        self.supplies = self._read_supplies()
+
+    def _slot(self, table: str, i: int, row: Row) -> int:
+        slot = self.at.get(str(row["snapshot"]))
+        if slot is None:
+            raise ExchangeError(f"{table}, row {i}: {row['snapshot']} is not in step {self.step['step']}")
+        return slot
+
+    def _read_prices(self) -> dict[str, Hours]:
+        wanted = "zone" if self.zonal else "smp"
+        out: dict[str, Hours] = {}
+        for i, r in enumerate(self.tables.get("prices", []), start=1):
+            if r["name"] == wanted:
+                place = "" if is_blank(r.get("place")) else str(r["place"])
+                out.setdefault(place, np.full(len(self.labels), np.nan))[self._slot("prices", i, r)] = number("prices", i, r, "value")
+        return out
+
+    def price(self, bus: str) -> Hours:
+        """Market price at a bus, currency/MWh."""
+        name, place = ("zone", bus) if self.zonal else ("smp", "")
+        found = self._prices.get(place)
+        if found is None:
+            raise ExchangeError(f"prices: no {name} price" + (f" for {bus}" if self.zonal else ""))
+        gap = np.isnan(found)
+        if gap.any():
+            raise ExchangeError(f"prices: no {name} price{f' for {bus}' if self.zonal else ''} at {self.labels[int(gap.argmax())]}")
+        return found
+
+    def _read_uses(self) -> list[_Use]:
+        rows = self.tables.get("demand") or decided_demand(self.tables, self.step)
+        found: dict[tuple[str, str], _Use] = {}
+        for i, r in enumerate(rows, start=1):
+            key = (r["demand"], r["site"])
+            if key not in found:
+                site = self.sites[r["site"]]
+                found[key] = _Use(r["demand"], site["actor"], str(site["bus"]), np.zeros(len(self.labels)), np.zeros(len(self.labels)))
+            found[key].open_mw[self._slot("demand", i, r)] = number("demand", i, r, "mw")
+        for use in found.values():
+            use.total = use.open_mw.copy()
+        self.demand_rows = rows
+        return list(found.values())
+
+    def _read_supplies(self) -> list[_Supply]:
+        plants, n = Plants(self.tables), len(self.labels)
+        rows: dict[str, tuple[Hours, Hours, Hours]] = {}
+        for i, r in enumerate(self.tables.get("dispatch", []), start=1):
+            arrays = rows.setdefault(r["asset"], (np.zeros(n), np.zeros(n), np.zeros(n)))
+            for array, column in zip(arrays, ("mw", "market_mw", "available_mw")):
+                array[self._slot("dispatch", i, r)] = number("dispatch", i, r, column)
+        out = []
+        for name, (actual, market, available) in rows.items():
+            if name in self.demands:
+                out.append(self._reduction(name, actual, market, available))
+                continue
+            plant = plants.get(name, "dispatch")
+            if plant.sheet not in PLANT_SHEETS:
+                raise ExchangeError(f"dispatch: {name} is in {plant.sheet}; only {', '.join(PLANT_SHEETS)} and sold reductions are settled")
+            if plant.sheet != "generators":
+                market = actual  # storage is paid for what it does: a changed schedule has no output of its own to pay for
+            cost = np.array([plants.running_cost(plant, t) for t in self.labels])
+            out.append(_Supply(name, plant.actor, plant.bus, actual, market, available, np.minimum(actual, market), cost, False))
+        return out
+
+    def _reduction(self, name: str, actual: Hours, market: Hours, available: Hours) -> _Supply:
+        """A sold reduction: supply of the demand's owner, and as much less use, shared over its sites by their use."""
+        mine = [u for u in self.uses if u.demand == name]
+        total = sum((u.open_mw for u in mine), np.zeros(len(self.labels)))
+        if (actual > total * (1 + 1e-9) + 1e-6).any():
+            raise ExchangeError(f"dispatch: {name} is reduced by more than it uses")
+        keep = 1 - np.divide(actual, total, out=np.zeros_like(total), where=total > 0)
+        for u in mine:
+            u.open_mw = u.open_mw * np.clip(keep, 0, 1)
+            u.total = u.open_mw.copy()
+        _, demand = self.demands[name]
+        site = self.sites[demand["site"]]
+        return _Supply(name, site["actor"], str(site["bus"]), actual, market, available, np.minimum(actual, market), self._asked(name), True)
+
+    def _asked(self, name: str) -> Hours:
+        """The price a reduction was offered at, currency/MWh; not a number where it was not offered."""
+        out = np.full(len(self.labels), np.nan)
+        for i, r in enumerate(self.tables.get("decisions", []), start=1):
+            if r["kind"] == "sell_reduction" and r["step"] == self.step["step"] and r["subject"] == name and not is_blank(r.get("price")):
+                slots = slice(None) if is_blank(r.get("time")) else self.at[str(r["time"])]
+                out[slots] = number("decisions", i, r, "price")
+        return out
+
+
+def settle(tables: Tables, step: Row) -> Tables:
+    """The ledger of one day. ``step.weight`` multiplies every amount and quantity: a day may stand for several."""
+    day = _Day(tables, step)
+    book = Book(str(step["start"])[:10], day.weight)
+    contracts = in_force(tables, day.year)
+    for kind, act in (("ppa", _ppa), ("tariff", _tariff), ("reduction", _reduction_sold), ("cfd", _cfd), ("capacity", _capacity)):
+        for contract in contracts:
+            if contract.kind == kind:
+                act(day, book, contract)
+    _market(day, book)
+    _moves(day, book)
+    ledger = book.rows()
+    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year)}
+
+
+def _share(parts: list[Hours], taken: Hours) -> list[Hours]:
+    """``taken`` divided over ``parts`` in proportion to them, hour by hour."""
+    total = sum(parts, np.zeros_like(taken))
+    ratio = np.divide(taken, total, out=np.zeros_like(total), where=total > 0)
+    return [p * ratio for p in parts]
+
+
+def _sold_by(day: _Day, c: Contract, *, reductions: bool = False) -> list[_Supply]:
+    """The assets of the seller the contract is about."""
+    found = [s for s in day.supplies if s.is_reduction == reductions and s.actor == c.seller and c.subject in (None, s.name)]
+    return found
+
+
+def _bought_by(day: _Day, c: Contract) -> list[_Use]:
+    """The uses the contract can cover: those of its buyer, or the one it names."""
+    named = c.subject if c.subject in day.demands else None
+    return [u for u in day.uses if c.buys(u.actor, day.kinds) and named in (None, u.demand)]
+
+
+def _standing(day: _Day, book: Book, c: Contract, buyer: str, mw: Hours, reason: str) -> None:
+    """A price per MW and year, paid for the hours of the day."""
+    part = float((mw * day.hours).sum()) / hours_in_year(day.year)
+    book.pay(buyer, c.seller, reason, c.name, part * c.price, part, "MW-year")
+
+
+def _one_buyer(day: _Day, c: Contract) -> str:
+    """The buyer of a contract that does not follow anyone's use: it must be an actor, not a type."""
+    if c.buyer not in day.kinds:
+        raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: buyer {c.buyer!r} of a {c.kind} must be one actor")
+    return c.buyer
+
+
+def _ppa(day: _Day, book: Book, c: Contract) -> None:
+    """The seller's output goes to the buyer at the contract price instead of through the market.
+
+    With the market's ``buyer`` as buyer it only changes the price of that output. With a consumer, output and use must be there in the
+    same hour, and neither is settled at the market price.
+    """
+    if c.per_mw_year:
+        raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: a ppa has a price per MWh")
+    supplies = _sold_by(day, c)
+    output = [np.maximum(s.open_mw, 0) for s in supplies]
+    have = sum(output, np.zeros(len(day.labels)))
+    if c.buyer == day.pool:
+        taken = c.take(have, day.hours, day.weight)
+        mwh = float((taken * day.hours).sum())
+        book.pay(day.pool, c.seller, "ppa", c.name, mwh * c.price, mwh)
+    else:
+        uses = _bought_by(day, c)
+        need = [u.open_mw for u in uses]
+        taken = c.take(np.minimum(have, sum(need, np.zeros(len(day.labels)))), day.hours, day.weight)
+        for use, part in zip(uses, _share(need, taken)):
+            mwh = float((part * day.hours).sum())
+            book.pay(use.actor, c.seller, "ppa", c.name, mwh * c.price, mwh)
+            use.open_mw = use.open_mw - part
+    for supply, part in zip(supplies, _share(output, taken)):
+        supply.open_mw = supply.open_mw - part
+
+
+def _tariff(day: _Day, book: Book, c: Contract) -> None:
+    """The buyer's use at the contract price. A seller that is not the market's ``buyer`` pays that one the market price for it."""
+    if c.per_mw_year:
+        if c.cap_mw is None:
+            raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: quantity is blank (MW, for a price per MW and year)")
+        _standing(day, book, c, _one_buyer(day, c), np.full(len(day.labels), c.cap_mw), "tariff")
+        return
+    uses = _bought_by(day, c)
+    need = [u.open_mw for u in uses]
+    taken = c.take(sum(need, np.zeros(len(day.labels))), day.hours, day.weight)
+    for use, part in zip(uses, _share(need, taken)):
+        mwh = float((part * day.hours).sum())
+        book.pay(use.actor, c.seller, "tariff", c.name, mwh * c.price, mwh)
+        if c.seller != day.pool:
+            book.pay(c.seller, day.pool, "energy", c.name, float((part * day.hours * day.price(use.bus)).sum()), mwh)
+        use.open_mw = use.open_mw - part
+
+
+def _cfd(day: _Day, book: Book, c: Contract) -> None:
+    """The difference between the contract price and the market price, on the output (or use) the contract names or on a fixed MW."""
+    if c.per_mw_year:
+        raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: a cfd has a price per MWh")
+    buyer = _one_buyer(day, c)
+    if c.subject in day.demands:
+        legs = [(u.bus, u.total) for u in day.uses if u.demand == c.subject]
+    else:
+        legs = [(s.bus, np.maximum(s.actual, 0)) for s in _sold_by(day, c)]
+    if c.cap_mw is not None:  # a fixed quantity does not depend on the output
+        buses = {bus for bus, _ in legs}
+        if day.zonal and len(buses) != 1:
+            raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: subject must name one asset, because prices differ by bus")
+        legs = [(buses.pop() if buses else "", np.full(len(day.labels), c.cap_mw))]
+    for bus, mw in legs:
+        mwh = (mw if c.cap_mw is not None else c.take(mw, day.hours, day.weight)) * day.hours
+        book.pay(buyer, c.seller, "cfd", c.name, float((mwh * (c.price - day.price(bus))).sum()), float(mwh.sum()))
+
+
+def _capacity(day: _Day, book: Book, c: Contract) -> None:
+    """A price for what the seller's assets could have produced, up to the quantity."""
+    buyer = _one_buyer(day, c)
+    ready = sum((s.available for s in _sold_by(day, c)), np.zeros(len(day.labels)))
+    taken = c.take(ready, day.hours, day.weight)
+    if c.per_mw_year:
+        _standing(day, book, c, buyer, taken, "capacity")
+        return
+    mwh = float((taken * day.hours).sum())
+    book.pay(buyer, c.seller, "capacity", c.name, mwh * c.price, mwh)
+
+
+def _reduction_sold(day: _Day, book: Book, c: Contract) -> None:
+    """The contract price for the reduction that was called, or per MW and year for having offered it."""
+    buyer = _one_buyer(day, c)
+    supplies = _sold_by(day, c, reductions=True)
+    if c.per_mw_year:
+        offered = sum((s.available for s in supplies), np.zeros(len(day.labels)))
+        _standing(day, book, c, buyer, c.take(offered, day.hours, day.weight), "reduction")
+        return
+    called = [s.actual for s in supplies]
+    taken = c.take(sum(called, np.zeros(len(day.labels))), day.hours, day.weight)
+    mwh = float((taken * day.hours).sum())
+    book.pay(buyer, c.seller, "reduction", c.name, mwh * c.price, mwh)
+    for supply, part in zip(supplies, _share(called, taken)):
+        supply.actual = supply.actual - part
+        supply.market = np.minimum(supply.market, supply.actual)
+        supply.open_mw = np.minimum(supply.open_mw, supply.actual)
+
+
+def _market(day: _Day, book: Book) -> None:
+    """What no contract covers, at the market price, with the payments for grid limits and the running cost."""
+    for s in day.supplies:
+        price = day.price(s.bus)
+        mwh = s.open_mw * day.hours
+        book.pay(day.pool, s.actor, "energy", s.name, float((mwh * price).sum()), float(mwh.sum()))
+        more = np.maximum(s.actual - s.market, 0) * day.hours
+        less = np.maximum(s.market - s.actual, 0) * day.hours
+        if more.any():
+            rule = market_value(day.tables, "constrained_on", day.step, ("cost", "price", "none"))
+            if rule == "cost" and np.isnan(s.cost[more > 0]).any():
+                raise ExchangeError(f"decisions: {s.name} was reduced for the grid, but the price it was offered at is blank")
+            if rule != "none":
+                book.pay(day.pool, s.actor, "constrained_on", s.name, float((more * (np.nan_to_num(s.cost) if rule == "cost" else price)).sum()), float(more.sum()))
+        if less.any() and not s.is_reduction:
+            if market_value(day.tables, "constrained_off", day.step, ("lost_margin", "none")) == "lost_margin":
+                book.pay(day.pool, s.actor, "constrained_off", s.name, float((less * np.maximum(price - s.cost, 0)).sum()), float(less.sum()))
+        if s.is_reduction:
+            continue
+        burnt = np.maximum(s.actual, 0) * day.hours
+        book.pay(s.actor, OUTSIDE, "fuel", s.name, float((burnt * s.cost).sum()), float(burnt.sum()))
+    for u in day.uses:
+        mwh = u.open_mw * day.hours
+        book.pay(u.actor, day.pool, "energy", u.demand, float((mwh * day.price(u.bus)).sum()), float(mwh.sum()))
+
+
+def _moves(day: _Day, book: Book) -> None:
+    """What moving demand costs its owner: to another site (``cost`` of the pair) and to another time (``shift_cost``)."""
+    pairs = {(r["demand"], r["to_site"]): (i, r) for i, r in enumerate(day.tables.get("RAGNAROK_SimMoves", []), start=1)}
+    work: dict[str, Hours] = {}
+    base: dict[str, Hours] = {}
+    for r in day.demand_rows:
+        name, slot = r["demand"], day.at[str(r["snapshot"])]
+        index, demand = day.demands[name]
+        work.setdefault(name, np.zeros(len(day.labels)))
+        base.setdefault(name, np.zeros(len(day.labels)))
+        base[name][slot] += float(r["base_mw"])
+        if r["site"] == demand["site"]:
+            work[name][slot] += float(r["mw"])
+            continue
+        if r["mw"] == 0:
+            continue
+        if (name, r["site"]) not in pairs:
+            raise ExchangeError(f"demand: {name} is at {r['site']}, which is not in RAGNAROK_SimMoves")
+        i, pair = pairs[name, r["site"]]
+        moved = float(r["mw"]) / number("RAGNAROK_SimMoves", i, pair, "factor", blank=1.0)
+        work[name][slot] += moved
+        mwh = moved * day.hours[slot]
+        owner = day.sites[demand["site"]]["actor"]
+        book.pay(owner, OUTSIDE, "move", name, mwh * number("RAGNAROK_SimMoves", i, pair, "cost", blank=0.0), mwh)
+    for name, before in base.items():
+        shifted = float((np.maximum(before - work[name], 0) * day.hours).sum())
+        if shifted > 1e-9:
+            index, demand = day.demands[name]
+            cost = number("RAGNAROK_SimDemands", index, demand, "shift_cost", blank=0.0)
+            book.pay(day.sites[demand["site"]]["actor"], OUTSIDE, "shift", name, shifted * cost, shifted)

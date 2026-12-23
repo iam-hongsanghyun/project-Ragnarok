@@ -1,0 +1,183 @@
+"""Values the parts read from the tables, each with the table, row and column to name when it is missing."""
+
+from __future__ import annotations
+
+import calendar
+import math
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from . import ExchangeError, Row, Tables, is_blank
+
+#: Component sheets whose rows can produce or store power. Lines and links are assets too, but they are not settled.
+PLANT_SHEETS = ("generators", "storage_units", "stores")
+#: Component sheets an asset can come from.
+ASSET_SHEETS = (*PLANT_SHEETS, "links", "lines", "transformers")
+
+
+def blank_error(table: str, row: int, column: str, why: str = "") -> ExchangeError:
+    """The error for a value that is needed and not there. ``row`` counts from 1."""
+    return ExchangeError(f"{table}, row {row}: {column} is blank" + (f" ({why})" if why else ""))
+
+
+def number(table: str, index: int, row: Row, column: str, *, blank: float | None = None, why: str = "") -> float:
+    """The number in a cell. ``blank``: what a blank cell means where the table says so; without it a blank cell stops."""
+    value = row.get(column)
+    if is_blank(value):
+        if blank is None:
+            raise blank_error(table, index, column, why)
+        return blank
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        raise ExchangeError(f"{table}, row {index}: {column} is not a number ({value!r})") from None
+    if not math.isfinite(out):
+        raise ExchangeError(f"{table}, row {index}: {column} is not a finite number")
+    return out
+
+
+def when(label: Any, table: str = "snapshots", index: int = 0) -> datetime:
+    """A time label as a time."""
+    try:
+        return datetime.fromisoformat(str(label))
+    except ValueError:
+        raise ExchangeError(f"{table}, row {index}: {label!r} is not a time such as 2030-01-01 00:00") from None
+
+
+def step_year(step: Row) -> int:
+    """The year a step belongs to."""
+    return when(step["start"], "step", 1).year
+
+
+def hours_in_year(year: int) -> int:
+    """8760, or 8784 in a leap year."""
+    return 8784 if calendar.isleap(year) else 8760
+
+
+def snapshot_hours(row: Row, index: int) -> float:
+    """Hours of energy of a snapshot: column ``generators`` of ``snapshots``; blank = 1, as in PyPSA."""
+    return number("snapshots", index, row, "generators", blank=1.0)
+
+
+def window(tables: Tables, step: Row) -> list[tuple[str, float]]:
+    """The snapshots of a step in order, with their hours."""
+    first, last = str(step["start"]), str(step["end"])
+    out = [(str(r["snapshot"]), snapshot_hours(r, i)) for i, r in enumerate(tables.get("snapshots", []), start=1)
+           if first <= str(r.get("snapshot")) <= last]
+    if not out:
+        raise ExchangeError(f"snapshots: no row between {first} and {last}")
+    return out
+
+
+def market_value(tables: Tables, name: str, step: Row, choices: tuple[str, ...] = (), *, needed: bool = True) -> str | None:
+    """The value of a market rule on the first day of the step: the row with the latest ``from_date`` that has come."""
+    day = str(step["start"])[:10]
+    best: tuple[str, int, Any] | None = None
+    for i, row in enumerate(tables.get("RAGNAROK_SimMarket", []), start=1):
+        if row.get("name") != name:
+            continue
+        since = "" if is_blank(row.get("from_date")) else str(row["from_date"])[:10]
+        if since <= day and (best is None or since > best[0]):
+            best = (since, i, row.get("value"))
+    if best is None:
+        if needed:
+            raise ExchangeError(f"RAGNAROK_SimMarket: no row named {name} that holds on {day}")
+        return None
+    if choices and best[2] not in choices:
+        raise ExchangeError(f"RAGNAROK_SimMarket, row {best[1]}: value of {name} is {best[2]!r}, not one of {', '.join(choices)}")
+    return str(best[2])
+
+
+def types(tables: Tables) -> dict[str, str]:
+    """Actor -> type."""
+    return {r["actor"]: r["type"] for r in tables.get("RAGNAROK_SimActors", [])}
+
+
+def is_named(value: Any, actor: str, kinds: dict[str, str]) -> bool:
+    """Whether a cell that holds an actor or a type (blank = everyone) means ``actor``."""
+    return is_blank(value) or value == actor or value == kinds.get(actor)
+
+
+def project_of(asset: Row, projects: dict[str, Any]) -> str | None:
+    """The project an asset was built from: column ``project``, else the project of the same name."""
+    name = asset["asset"] if is_blank(asset.get("project")) else asset["project"]
+    return name if name in projects else None
+
+
+@dataclass(frozen=True)
+class Plant:
+    """What the settlement needs of one asset. ``table`` and ``row`` say where its values stand."""
+
+    name: str
+    actor: str
+    sheet: str
+    table: str
+    row: int
+    bus: str
+    values: Row
+    status: str
+    mw: float
+
+
+class Plants:
+    """The assets of ``state_assets``, with the bus and costs from their PyPSA row or, once built, from their project."""
+
+    def __init__(self, tables: Tables) -> None:
+        self._tables = tables
+        self._state = {r["asset"]: (i, r) for i, r in enumerate(tables.get("state_assets", []), start=1)}
+        self._rows = {s: {str(r.get("name")): (i, r) for i, r in enumerate(tables.get(s, []), start=1)} for s in ASSET_SHEETS}
+        self._projects = {r["project"]: (i, r) for i, r in enumerate(tables.get("RAGNAROK_SimProjects", []), start=1)}
+        self._series: dict[str, dict[str, Row]] = {}
+
+    def names(self) -> list[str]:
+        return list(self._state)
+
+    def get(self, name: str, asked_by: str) -> Plant:
+        """One asset. ``asked_by`` names the table that mentions it."""
+        if name not in self._state:
+            raise ExchangeError(f"{asked_by}: {name} is not in state_assets")
+        index, state = self._state[name]
+        sheet = str(state["component"])
+        project = project_of(state, self._projects)
+        if name in self._rows.get(sheet, {}):
+            table, (row, values) = sheet, self._rows[sheet][name]
+        elif project is not None:
+            table, (row, values) = "RAGNAROK_SimProjects", self._projects[project]
+        else:
+            raise ExchangeError(f"state_assets, row {index}: {name} is neither in {sheet} nor a project")
+        bus = values.get("bus") if "bus" in values else values.get("bus0")
+        if is_blank(bus):
+            raise blank_error(table, row, "bus")
+        return Plant(name, state["actor"], sheet, table, row, str(bus), values, state["status"],
+                     number("state_assets", index, state, "mw"))
+
+    def running_cost(self, plant: Plant, snapshot: str) -> float:
+        """Currency/MWh at one snapshot: the project's ``variable_cost``, or PyPSA's ``marginal_cost`` (its series before its cell; blank = 0)."""
+        if plant.table == "RAGNAROK_SimProjects":
+            return number(plant.table, plant.row, plant.values, "variable_cost")
+        sheet = f"{plant.sheet}-marginal_cost"
+        if self._tables.get(sheet) and plant.name in self._tables[sheet][0]:
+            if sheet not in self._series:
+                self._series[sheet] = {str(r["snapshot"]): r for r in self._tables[sheet]}
+            row = self._series[sheet].get(snapshot)
+            if row is None:
+                raise ExchangeError(f"{sheet}: no row for {snapshot}")
+            return number(f"{sheet} ({snapshot})", 1, row, plant.name)
+        return number(plant.table, plant.row, plant.values, "marginal_cost", blank=0.0)
+
+    def fixed_cost(self, plant: Plant) -> float:
+        """Currency/MW/year: the project's ``fixed_cost``, or PyPSA's ``fom_cost`` (blank = 0)."""
+        if plant.table == "RAGNAROK_SimProjects":
+            return number(plant.table, plant.row, plant.values, "fixed_cost")
+        return number(plant.table, plant.row, plant.values, "fom_cost", blank=0.0)
+
+    def project(self, name: str) -> tuple[int, Row] | None:
+        """Row number and row of the project an asset was built from."""
+        found = project_of(self._state[name][1], self._projects)
+        return None if found is None else self._projects[found]
+
+
+def index_rows(rows: list[Row], *keys: str) -> dict[tuple[Any, ...], tuple[int, Row]]:
+    """Rows by the values of ``keys``, with their row number."""
+    return {tuple(r.get(k) for k in keys): (i, r) for i, r in enumerate(rows, start=1)}
