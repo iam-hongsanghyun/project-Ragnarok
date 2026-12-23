@@ -322,6 +322,8 @@ def build_company_finance(
     currency: str,
     debt: dict[str, Any] | None = None,
     max_years: int | None = None,
+    capacity: dict[tuple[str, str], float] | None = None,
+    avoidable: set[tuple[str, str]] | None = None,
 ) -> dict[str, Any] | None:
     """Per-company project-finance metrics from the solved network.
 
@@ -335,6 +337,9 @@ def build_company_finance(
             0 (default) ⇒ all-equity, DSCR omitted.
         max_years: The user's limit on the cash-flow horizon (Settings > Limits);
             ``None`` = the assets' full lifetimes. When it cuts one, ``notes`` says so.
+        capacity: income of each unit in the capacity market, ``(sheet, name) -> currency per year``; it is part of the annual margin.
+        avoidable: units that could have retired, ``(sheet, name)``. Their investment is sunk, so it is no cash flow here, and what they cost to keep is
+            paid every year out of the margin.
 
     Returns:
         ``{ownerColumn, currency, discountRate, companies: [...]}`` or ``None``
@@ -380,14 +385,20 @@ def build_company_finance(
 
     # company -> list of (overnight_capex, annual_margin, lifetime)
     assets: dict[str, list[tuple[float, float, float]]] = {}
+    income = dict(capacity or {})
     gen_fixed = fixed_cost_table(network, ["Generator", "Process"])
     overnight_gp = overnight_capex_table(network, ["Generator", "Process"])
 
-    def _add(company: str, annual_capex: float, margin: float, life: float, overnight: float = float("nan")) -> None:
-        """Overnight capex is PyPSA's ``n.statistics.overnight_cost``. Where PyPSA cannot resolve it
+    def _add(company: str, annual_capex: float, margin: float, life: float, overnight: float = float("nan"), *, key: tuple[str, str]) -> None:
+        """``key``: ``(sheet, name)`` of the asset.
+
+        Overnight capex is PyPSA's ``n.statistics.overnight_cost``. Where PyPSA cannot resolve it
         (a capital_cost row with no discount_rate / lifetime) it is the per-year charge over the
         finance annuity ``annuity(r, life)`` - the only place a conversion is made, and the one that
         needs the PROJECT discount rate."""
+        margin += income.pop(key, 0.0)
+        if key in (avoidable or ()):
+            margin, overnight = margin - annual_capex, 0.0
         if overnight == overnight:
             c = overnight
         else:
@@ -415,7 +426,7 @@ def build_company_finance(
         opex = float((mc * p * weights).sum())
         a = fixed_cost_of(gen_fixed, "Generator", str(g))["annual"]
         _add(company, a, (revenue - opex) * annualize, _lifetime(network.generators, g),
-             float(overnight_gp.get(("Generator", str(g)), float("nan"))))
+             float(overnight_gp.get(("Generator", str(g)), float("nan"))), key=("generators", str(g)))
 
     # Storage (StorageUnit and Store + Link) through the one shared rule.
     def _price(bus: str) -> np.ndarray | None:
@@ -426,7 +437,7 @@ def build_company_finance(
     ):
         company = (sto_owner if a.sheet == "storage_units" else store_owner).get(a.name)
         if company:
-            _add(company, a.capex_annual, (a.revenue - a.op_cost) * annualize, a.lifetime, a.overnight)
+            _add(company, a.capex_annual, (a.revenue - a.op_cost) * annualize, a.lifetime, a.overnight, key=(a.sheet, a.name))
 
     # Processes (P29): net port value at the nodal prices less marginal cost; capex from
     # n.statistics — the same rule as generator economics.
@@ -436,8 +447,14 @@ def build_company_finance(
                 process_owner[pa.name], pa.capex_annual,
                 (pa.revenue - pa.variable_cost) * annualize,
                 _lifetime(network.processes, pa.name),
-                float(overnight_gp.get(("Process", pa.name), float("nan"))),
+                float(overnight_gp.get(("Process", pa.name), float("nan"))), key=("processes", pa.name),
             )
+
+    # Units with capacity income whose energy these results do not count (links).
+    owners = {sheet: _owner(sheet) for sheet in {sheet for sheet, _ in income}}
+    for (sheet, name), paid in list(income.items()):
+        if company := owners[sheet].get(name):
+            _add(company, 0.0, 0.0, _lifetime(network.components[sheet].static, name), 0.0, key=(sheet, name))
 
     companies: list[dict[str, Any]] = []
     notes: list[str] = []
