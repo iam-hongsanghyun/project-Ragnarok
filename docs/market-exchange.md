@@ -51,6 +51,9 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `load_forecast`, `availability_forecast` | 모선, 발전기 | `all` |
 | `margin` | 설비 | 소유자. 단위 통화/MWh 또는 통화/MW/년 |
 | `output`, `constrained_mwh` | 설비 | 소유자 |
+| `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
+| `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
+| `offer_price`, `offer_mw` | 설비나 수요. 어제의 `offer`와 `sell_reduction`. 하루 전체의 입찰이면 `time`이 날짜 | 소유자. `publish_offers`가 공개하면 `all` |
 | `needed_price` | 프로젝트 | 그 프로젝트를 지을 수 있는 주체 |
 | `expected_price` | 프로젝트. 준공할 해의 값 | 그 프로젝트를 지을 수 있는 주체 |
 | `under_construction` | carrier. 짓고 있는 MW | `all` |
@@ -67,6 +70,8 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `offer_rule` | `cost`: 평가된 비용으로 급전. `offer`: `offer` 결정의 가격으로 급전 |
 | `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
 | `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
+| `payment_rule` | `market_price`: 모두 시장 가격으로 정산. 비우면 이것. `as_offered`: 받아들여진 전력을 저마다 제시한 가격(`dispatch.offer_price`)으로 정산하고, 쓰는 쪽은 그 합을 사용량대로 나누어 낸다 |
+| `publish_offers` | `none`: 다른 주체의 입찰을 보이지 않는다. 비우면 이것. 1 이상의 정수: 그 날수가 지난 뒤 ST 차례에 모두에게 한 번 보인다. 입찰한 날에 유효한 값을 쓴다 |
 | `buyer` | 전력을 사서 파는 주체 |
 | `operator` | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다 |
 
@@ -418,6 +423,7 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `available_mw` | MW | 예 | 낼 수 있던 양 |
 | `cost` | 통화/MWh |  | 평가된 변동비. 탄소와 오염 비용을 넣고, 기동비와 무부하비는 뺀다 |
 | `commitment_cost` | 통화 |  | 실제 급전의 기동비와 무부하비. 그 시각에 쓴 돈 |
+| `offer_price` | 통화/MWh |  | 이 설비를 급전한 가격. `offer_rule`이 `offer`면 제시한 가격, `cost`면 평가된 변동비 |
 
 #### `prices`
 

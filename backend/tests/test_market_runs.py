@@ -171,3 +171,11 @@ def test_a_run_that_just_ended_can_be_deleted_and_continued_at_once(client: Test
         assert client.get("/api/market/runs/r").json()["status"] == "stopped"
         assert client.delete("/api/market/runs/r").status_code == 200
     assert len(waited) == 2
+
+
+def test_the_check_names_a_wrong_payment_or_publishing_rule() -> None:
+    tables = sheets()
+    tables["RAGNAROK_SimMarket"] += [{"name": "payment_rule", "value": "pay_as_bid"}, {"name": "publish_offers", "value": "0"}]
+    problems = " ".join(check_inputs(tables, SETTINGS)["problems"])
+    assert "payment_rule is 'pay_as_bid', not one of market_price, as_offered" in problems
+    assert "publish_offers is '0', not none or a whole number of days" in problems

@@ -1251,6 +1251,12 @@
     "unit": "통화",
     "need": "no",
     "meaning": "실제 급전의 기동비와 무부하비. 그 시각에 쓴 돈"
+   },
+   {
+    "name": "offer_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "이 설비를 급전한 가격. `offer_rule`이 `offer`면 제시한 가격, `cost`면 평가된 변동비"
    }
   ]
  },

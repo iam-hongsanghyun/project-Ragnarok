@@ -6,6 +6,7 @@ to its owner (or to those who may build it), and :func:`check` applies both to e
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
@@ -24,13 +25,44 @@ ALL = "all"
 #: Values everyone may see.
 PUBLIC = ("price", "load_forecast", "availability_forecast", "under_construction")
 #: Results: a row about a time that has not ended before the step began is refused.
-RESULTS = ("price", "margin", "output", "constrained_mwh")
+RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "income", "variable_cost", "offer_price", "offer_mw")
+#: An owner's own; to others only when ``publish_offers`` says so.
+OFFERS = ("offer_price", "offer_mw")
+#: What an owner learns of an asset, summed over a day, a month or a year.
+_SUMS = ("mwh", "accepted", "constrained", "income", "cost")
 _MONEY = "currency/MWh"
 
 
 def empty_past() -> dict[str, Any]:
     """The past of a run that has not begun."""
-    return {"day": None, "months": {}}
+    return {"day": None, "months": {}, "offers": []}
+
+
+def publish_days(tables: Tables, day: str) -> int | None:
+    """Days after which the offers made on ``day`` are public (``publish_offers``); ``None`` = never, also when the rule is not stated."""
+    value = market_value(tables, "publish_offers", {"start": day}, needed=False)
+    if value is None or value == "none":
+        return None
+    try:
+        days = float(value)
+    except ValueError:
+        days = 0.0
+    if days < 1 or days != int(days):
+        raise ExchangeError(f"RAGNAROK_SimMarket: value of publish_offers is {value!r}, not none or a whole number of days from 1 up")
+    return int(days)
+
+
+def _offers(tables: Tables, step: Row) -> list[Row]:
+    """The offers of the step, with their makers: price and MW per hour, or once for the whole day."""
+    day = str(step["start"])[:10]
+    out: list[Row] = []
+    for r in tables.get("decisions", []):
+        if r["kind"] in ("offer", "sell_reduction") and r["step"] == step["step"]:
+            time = day if is_blank(r.get("time")) else str(r["time"])
+            out.append(_row(r["actor"], "offer_mw", r["subject"], time, float(r["quantity"]), "MW"))
+            if not is_blank(r.get("price")):
+                out.append(_row(r["actor"], "offer_price", r["subject"], time, float(r["price"]), _MONEY))
+    return out
 
 
 def _key(place: Any) -> str:
@@ -38,7 +70,7 @@ def _key(place: Any) -> str:
 
 
 def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> dict[str, Any]:
-    """The past with one more finished day: prices, and per asset its output, what the grid held back and what it earned after running cost.
+    """The past with one more finished day: prices, and per asset its output, what was accepted, what the grid held back, income and variable cost.
 
     A day that stands for several counts as many in the month.
     """
@@ -47,9 +79,10 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
     plants = Plants(tables)
     assets: dict[str, dict[str, float]] = {}
     for r in tables["dispatch"]:
-        a = assets.setdefault(r["asset"], {"mwh": 0.0, "constrained": 0.0, "money": 0.0})
+        a = assets.setdefault(r["asset"], dict.fromkeys(_SUMS, 0.0))
         h = hours[str(r["snapshot"])] * weight
         a["mwh"] += r["mw"] * h
+        a["accepted"] += r["market_mw"] * h
         a["constrained"] += max(r["market_mw"] - r["mw"], 0) * h
     about = {c["contract"]: c.get("subject") for c in tables.get("RAGNAROK_SimContracts", [])}
     owned = set(plants.names())
@@ -57,7 +90,11 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
         name = r["subject"] if r["subject"] in owned else about.get(r["subject"])
         if name in assets and name in owned:
             owner = plants.get(name, "ledger").actor
-            assets[name]["money"] += r["amount"] * ((r["receiver"] == owner) - (r["payer"] == owner))
+            sign = (r["receiver"] == owner) - (r["payer"] == owner)
+            if r["reason"] in ("fuel", "commitment"):
+                assets[name]["cost"] -= sign * r["amount"]
+            else:
+                assets[name]["income"] += sign * r["amount"]
     month = dict(past["months"].get(str(step["start"])[:7]) or {"hours": 0.0, "prices": {}, "assets": {}})
     prices = dict(month["prices"])
     for r in tables["prices"]:
@@ -65,12 +102,18 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
         prices[name] = prices.get(name, 0.0) + r["value"] * hours[str(r["snapshot"])] * weight
     sums = dict(month["assets"])
     for name, a in assets.items():
-        old = sums.get(name, {"mwh": 0.0, "constrained": 0.0, "money": 0.0})
+        old = sums.get(name, dict.fromkeys(_SUMS, 0.0))
         sums[name] = {k: old[k] + a[k] for k in a}
     month = {"hours": month["hours"] + sum(hours.values()) * weight, "prices": prices, "assets": sums}
     kept = {m: v for m, v in past["months"].items() if int(m[:4]) >= year - 1}
     prices_now = [{"name": r["name"], "place": r.get("place"), "snapshot": r["snapshot"], "value": r["value"]} for r in tables["prices"]]
-    return {"day": {"date": str(step["start"])[:10], "weight": weight, "prices": prices_now, "assets": assets},
+    today = str(step["start"])[:10]
+    offers = _offers(tables, step)
+    wait = publish_days(tables, today) if offers else None
+    later = [o for o in past["offers"] if o["public"] > today]  # the others were shown today
+    if wait is not None:
+        later.append({"public": str(date.fromisoformat(today) + timedelta(days=wait)), "rows": [r | {"actor": ALL} for r in offers]})
+    return {"day": {"date": today, "weight": weight, "prices": prices_now, "assets": assets, "offers": offers}, "offers": later,
             "months": kept | {str(step["start"])[:7]: month}}
 
 
@@ -79,20 +122,24 @@ def _row(actor: str, name: str, item: Any, time: Any, value: float, unit: str) -
 
 
 def _assets(tables: Tables, assets: dict[str, dict[str, float]], time: str, per_mw: bool = False) -> list[Row]:
-    """Margin, output and what the grid held back, each to its owner. An asset that made nothing earned nothing."""
+    """What an owner learns of its asset: margin, output, accepted energy, what the grid held back, income and variable cost.
+
+    An asset that made nothing has a margin of 0.
+    """
     out: list[Row] = []
     owned = {r["asset"]: r for r in tables["state_assets"]}
     for name, a in assets.items():
         if name not in owned:
             continue
-        owner = owned[name]["actor"]
+        owner, money = owned[name]["actor"], a["income"] - a["cost"]
         if per_mw:
             mw = float(owned[name]["mw"])
-            margin, unit = (a["money"] / mw if mw else 0.0), "currency/MW/year"
+            margin, unit = (money / mw if mw else 0.0), "currency/MW/year"
         else:
-            margin, unit = (a["money"] / a["mwh"] if a["mwh"] else 0.0), _MONEY
+            margin, unit = (money / a["mwh"] if a["mwh"] else 0.0), _MONEY
         out += [_row(owner, "margin", name, time, margin, unit), _row(owner, "output", name, time, a["mwh"], "MWh"),
-                _row(owner, "constrained_mwh", name, time, a["constrained"], "MWh")]
+                _row(owner, "constrained_mwh", name, time, a["constrained"], "MWh"), _row(owner, "accepted_mwh", name, time, a["accepted"], "MWh"),
+                _row(owner, "income", name, time, a["income"], "currency"), _row(owner, "variable_cost", name, time, a["cost"], "currency")]
     return out
 
 
@@ -104,7 +151,8 @@ def _mean_prices(sums: dict[str, float], hours: float, time: str) -> list[Row]:
 def gather(tables: Tables, step: Row, past: dict[str, Any], opening: list[Row], shapes: Shapes, monthly: MonthlyUse) -> list[Row]:
     """The ``seen`` rows of a step.
 
-    ST: yesterday, the forecasts of the day, the owner's base demand and running cost. MT: the finished months since January of last year.
+    ST: yesterday with the owner's own offers, offers that have become public since the day before, the forecasts of the day, the owner's base
+    demand and running cost. MT: the finished months since January of last year.
     LT: last year, and what is being built. ``opening``: the user's rows from before the run, used in its first year.
     """
     year = int(str(step["start"])[:4])
@@ -115,7 +163,8 @@ def gather(tables: Tables, step: Row, past: dict[str, Any], opening: list[Row], 
             out += [_row(ALL, "price", None if is_blank(r["place"]) else r["place"], r["snapshot"], r["value"], _MONEY)
                     for r in day["prices"] if r["name"] in ("smp", "zone")]
             one = {n: {k: v / day["weight"] for k, v in a.items()} for n, a in day["assets"].items()}
-            out += _assets(tables, one, day["date"])
+            out += _assets(tables, one, day["date"]) + day["offers"]
+        out += [r for o in past["offers"] if o["public"] <= str(step["start"])[:10] for r in o["rows"]]
         out += _forecasts(tables, step) + _own_day(tables, step, shapes, monthly)
     elif step["stage"] == "MT":
         for month in sorted(m for m in past["months"] if m < str(step["start"])[:7]):
@@ -207,7 +256,7 @@ def check(tables: Tables, step: Row, rows: list[Row]) -> None:
             raise ExchangeError(f"{what}: {actor} is not an actor")
         if name in RESULTS and not is_blank(r.get("time")) and str(r["time"]) >= start[:len(str(r["time"]))]:
             raise ExchangeError(f"{what} is about {r['time']}, which is not over when step {step['step']} begins")
-        if name in PUBLIC:
+        if name in PUBLIC or (name in OFFERS and _is_public(tables, start, r)):
             continue
         if name == "capacity_short":
             if actor != ALL and actor != market_value(tables, "operator", step, needed=False):
@@ -218,5 +267,17 @@ def check(tables: Tables, step: Row, rows: list[Row]) -> None:
         elif item in builders:
             if actor == ALL or not is_named(builders[item], actor, kinds):
                 raise ExchangeError(f"{what}: only an actor that may build it may see it, not {actor}")
-        elif name in ("margin", "output", "constrained_mwh", "cost", "base_demand", "needed_price", "expected_price"):
+        elif name in (*RESULTS, "cost", "base_demand", "needed_price", "expected_price"):
             raise ExchangeError(f"{what} is about nothing in the tables")
+
+
+def _is_public(tables: Tables, start: str, row: Row) -> bool:
+    """Whether the offer in ``row`` may be known to all when the step begins, by the rule of the day it was made on."""
+    if is_blank(row.get("time")):
+        return False
+    try:
+        made = date.fromisoformat(str(row["time"])[:10])
+    except ValueError:
+        return False
+    wait = publish_days(tables, str(made))
+    return wait is not None and made + timedelta(days=wait) <= date.fromisoformat(start[:10])

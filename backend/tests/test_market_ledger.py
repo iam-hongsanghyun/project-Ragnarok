@@ -175,3 +175,65 @@ def test_what_is_missing_stops_and_is_named(change: Any, step: dict[str, Any], m
     change(tables)
     with pytest.raises(ExchangeError, match=message):
         _run(tables, step)
+
+
+OFFERS = {"coal": 45, "gas1": 90, "gas2": 100}  # running costs are 40, 80 and 100
+
+
+def _offered(rule: str, **more: Any) -> dict[str, Any]:
+    tables = day_tables(rule, 1, **more)
+    tables["RAGNAROK_SimMarket"].append({"name": "payment_rule", "value": "as_offered"})
+    tables["dispatch"] = [r | {"offer_price": OFFERS[r["asset"]]} for r in tables["dispatch"]]
+    return tables
+
+
+def test_one_day_paid_at_the_market_price_and_as_offered() -> None:
+    # Coal 200 MW for 24 h; gas1 60 MW, then 110 MW, 12 h each. Use 260, then 310 MW, 60 of it Compute's in the south. No contracts.
+    market = _run(day_tables("zonal", 1, RAGNAROK_SimContracts=[]))
+    assert _pick(market, "energy", "coal") == [("Kepco", "GenA", 200 * 24 * 40)]
+    assert _pick(market, "energy", "gas1") == [("Kepco", "GenB", 170 * 12 * 80)]
+    assert net_payments(market["ledger"])["Compute"] == pytest.approx(-60 * 24 * 80)
+    offered = _run(_offered("zonal", RAGNAROK_SimContracts=[]))
+    assert _pick(offered, "energy", "coal") == [("Kepco", "GenA", 200 * 24 * 45)]
+    assert _pick(offered, "energy", "gas1") == [("Kepco", "GenB", 170 * 12 * 90)]
+    net = net_payments(offered["ledger"])
+    assert net["Compute"] == pytest.approx(-60 * 12 * ((200 * 45 + 60 * 90) / 260 + (200 * 45 + 110 * 90) / 310))
+    assert net["Compute"] + net["Homes"] == pytest.approx(-(216000 + 183600))
+    assert net.get("Kepco", 0) == pytest.approx(0, abs=1e-6) and sum(net.values()) == pytest.approx(0, abs=1e-6)
+
+
+def test_as_offered_with_a_grid_limit_leaves_its_cost_with_the_buyer() -> None:
+    # Accepted: coal 260, then 300, and gas1 10 MW by day. The grid holds coal at 200 MW; gas1 makes the rest at its cost.
+    out = _run(_offered("uniform", RAGNAROK_SimContracts=[]))
+    assert _pick(out, "energy", "coal") == [("Kepco", "GenA", 200 * 24 * 45)]
+    assert _pick(out, "constrained_off") == [("Kepco", "GenA", (60 + 100) * 12 * (45 - 40))]
+    assert _pick(out, "constrained_on") == [("Kepco", "GenB", (60 + 100) * 12 * 80)]
+    net = net_payments(out["ledger"])
+    assert net["Compute"] + net["Homes"] == pytest.approx(-12 * (260 * 45 + 300 * 45 + 10 * 90))
+    assert net["Compute"] == pytest.approx(-60 * 12 * (45 + (300 * 45 + 10 * 90) / 310))
+
+
+def test_as_offered_a_bought_contract_and_storage_are_in_what_users_pay() -> None:
+    # Kepco takes 100 MW of coal at 50. A battery takes 10 MW by night and gives them by day, offered at 85.
+    tables = _offered("zonal", RAGNAROK_SimContracts=[{"contract": "c", "kind": "ppa", "seller": "GenA", "buyer": "Kepco", "subject": "coal", "price": 50,
+                                                       "price_unit": "currency/MWh", "quantity": 100, "quantity_unit": "MW"}])
+    tables["storage_units"] = [{"name": "battery", "bus": "S", "carrier": "battery", "owner": "GenB", "p_nom": 10}]
+    tables["state_assets"].append({"asset": "battery", "component": "storage_units", "actor": "GenB", "status": "running", "mw": 10})
+    for r in tables["dispatch"]:
+        if r["asset"] == "gas1":
+            change = 10 if r["snapshot"] == "2030-01-01 00:00" else -10
+            r["mw"], r["market_mw"] = r["mw"] + change, r["market_mw"] + change
+    tables["dispatch"] += [{"asset": "battery", "snapshot": f"2030-01-01 {t}", "market_mw": mw, "mw": mw, "available_mw": 10, "offer_price": price}
+                           for t, mw, price in (("00:00", -10, None), ("12:00", 10, 85))]
+    out = _run(tables)
+    night, day = (100 * 50 + 100 * 45 + 70 * 90) / 270, (100 * 50 + 100 * 45 + 100 * 90 + 10 * 85) / 310
+    assert _pick(out, "energy", "battery") == [("Kepco", "GenB", 12 * 10 * (85 - night))]
+    net = net_payments(out["ledger"])
+    assert net["Compute"] == pytest.approx(-60 * 12 * (night + day)) and net.get("Kepco", 0) == pytest.approx(0, abs=1e-6)
+
+
+def test_as_offered_needs_the_offer_of_what_runs() -> None:
+    tables = _offered("zonal")
+    tables["dispatch"][0]["offer_price"] = None
+    with pytest.raises(ExchangeError, match="offer_price of coal is blank at 2030-01-01 00:00"):
+        _run(tables)

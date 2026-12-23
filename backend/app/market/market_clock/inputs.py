@@ -15,11 +15,14 @@ from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from .calendar import plan, step_row
 from .parts import TABLE, connected
+from .seen import publish_days
 from .settings import missing
 from .state import OPENING, assets_of, opening_rows, state_tables
 
 _NEEDED = ("RAGNAROK_SimActors", "RAGNAROK_SimMarket", "snapshots", "buses")
 _RULES = {"price_rule": ("uniform", "zonal"), "constrained_on": ("cost", "price", "none"), "constrained_off": ("lost_margin", "none"), "buyer": ()}
+#: Rules that may be left out.
+_OPTIONAL = {"payment_rule": ("market_price", "as_offered"), "offer_rule": ("cost", "offer")}
 
 
 class _Found:
@@ -125,12 +128,15 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     entries = found.attempt(lambda: plan(sheets, settings))
     if entries is None:
         return None
-    for name, choices in _RULES.items():
+    for name, choices in (_RULES | _OPTIONAL).items():
         for e in entries:
             if e.stage == "LT":
                 step = step_row(e, "check", settings)
-                found.attempt(lambda name=name, step=step, choices=choices: market_value(sheets, name, step, choices))  # type: ignore[misc]
+                found.attempt(lambda name=name, step=step, choices=choices: market_value(sheets, name, step, choices, needed=name in _RULES))  # type: ignore[misc]
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
+    for r in sheets.get("RAGNAROK_SimMarket", []):
+        if r.get("name") == "publish_offers":
+            found.attempt(lambda r=r: publish_days({"RAGNAROK_SimMarket": [r]}, "9999-12-31"))  # type: ignore[misc]
     pool = next((r.get("value") for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == "buyer"), None)
     if pool and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:
         found.problems.append(f"RAGNAROK_SimMarket: buyer {pool} is not in RAGNAROK_SimActors")

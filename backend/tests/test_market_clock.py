@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
+import numpy as np
 import pytest
 
 from backend.app.market import market_ledger
@@ -311,3 +312,75 @@ def test_settings_are_checked_and_nothing_is_chosen() -> None:
             clean(wrong)
     with pytest.raises(ExchangeError, match="no row in 2031"):
         plan(sheets(), SETTINGS | {"toYear": 2031})
+
+
+def _offering(asked: list[Tables]) -> Parts:
+    """Companies that offer 45 for coal and 90 for gas1 on the first day, and then what they remember plus a draw from the seed of the step."""
+    def run(given: Tables, step: Row) -> Tables:
+        asked.append(copy.deepcopy(given))
+        if step["stage"] != "ST":
+            return {}
+        memory = {r["item"]: r["value"] for r in given["state_memory"]}
+        out: Tables = {"decisions": [], "state_memory": []}
+        for actor, asset, mw, first in (("GenA", "coal", 300, 45), ("GenB", "gas1", 200, 90)):
+            price = first if asset not in memory else memory[asset] + float(np.random.default_rng(step["seed"]).uniform(0, 5))
+            out["decisions"].append({"step": step["step"], "actor": actor, "kind": "offer", "subject": asset, "time": None, "quantity": mw, "unit": "MW", "price": price})
+            out["state_memory"].append({"actor": actor, "decision": "offer", "name": "last", "item": asset, "value": price})
+        return out
+    return replace(PARTS, actors=run)
+
+
+def _offer_market(**rules: str) -> Tables:
+    tables = sheets()
+    tables["RAGNAROK_SimMarket"] += [{"name": k, "value": v} for k, v in {"offer_rule": "offer", "payment_rule": "as_offered", **rules}.items()]
+    return tables
+
+
+@pytest.mark.parametrize(("rules", "public"), [({}, False), ({"publish_offers": "none"}, False), ({"publish_offers": "1"}, True), ({"publish_offers": "2"}, False)])
+def test_a_rival_sees_an_offer_only_when_the_rule_publishes_it(rules: dict[str, str], public: bool) -> None:
+    asked: list[Tables] = []
+    _go(_offer_market(**rules), _offering(asked))
+    _, _, first, second = asked
+    assert not [r for r in first["seen"] if r["name"].startswith("offer")]
+    offers = {(r["actor"], r["item"], r["name"], r["time"]): r["value"] for r in second["seen"] if r["name"].startswith("offer")}
+    day = "2030-01-01"
+    own = {("GenA", "coal", "offer_price", day): 45, ("GenA", "coal", "offer_mw", day): 300, ("GenB", "gas1", "offer_price", day): 90, ("GenB", "gas1", "offer_mw", day): 200}
+    assert offers == own | ({("all", item, name, day): v for (_, item, name, _), v in own.items()} if public else {})
+
+
+def test_an_owner_learns_what_its_offers_of_yesterday_brought() -> None:
+    # Accepted 260 and 300 MW, held at 200 MW by the grid: 4800 MWh at 45 and the lost margin of 5 on 1920 MWh; fuel 4800 x 40.
+    asked: list[Tables] = []
+    _go(_offer_market(), _offering(asked))
+    seen = {(r["actor"], r["name"]): r["value"] for r in asked[-1]["seen"] if r["item"] == "coal" and r["time"] == "2030-01-01"}
+    assert {a for a, _ in seen} == {"GenA"}
+    got = {n: seen["GenA", n] for n in ("accepted_mwh", "output", "income", "variable_cost", "margin")}
+    assert got == pytest.approx({"accepted_mwh": 6720, "output": 4800, "income": 216000 + 9600, "variable_cost": 192000, "margin": 7})
+
+
+def test_learning_from_memory_and_the_seed_repeats_also_after_a_stop() -> None:
+    whole, done = _go(_offer_market(publish_offers="1"), _offering([]))
+    again, repeated = _go(_offer_market(publish_offers="1"), _offering([]))
+    assert _rows(done, "decisions") == _rows(repeated, "decisions") and whole.state == again.state
+    assert _rows(done, "decisions")[-1]["price"] > 90  # the second day was drawn
+    for cut in range(1, len(done)):
+        sim = Simulation(_offer_market(publish_offers="1"), SETTINGS, _offering([]), "t")
+        rows = [sim.advance() for _ in range(cut)]
+        sim = Simulation(_offer_market(publish_offers="1"), SETTINGS, _offering([]), "t", json.loads(json.dumps(sim.state)))
+        while not sim.finished:
+            rows.append(sim.advance())
+        assert _rows(rows, "decisions") == _rows(done, "decisions") and _rows(rows, "seen") == _rows(done, "seen") and sim.state == whole.state
+
+
+@pytest.mark.parametrize(("rule", "actor", "time", "allowed"), [
+    (None, "GenB", "2029-12-31", False), ("none", "all", "2029-12-31", False), ("2", "GenB", "2029-12-31", False),
+    ("1", "GenB", "2029-12-31", True), ("1", "GenB", None, False), (None, "GenA", "2029-12-31", True),
+])
+def test_the_check_of_what_is_seen_covers_offers(rule: str | None, actor: str, time: str | None, allowed: bool) -> None:
+    tables = _offer_market(**({} if rule is None else {"publish_offers": rule}))
+    tables["RAGNAROK_Sim_seen"] = [{"actor": actor, "name": "offer_price", "item": "coal", "time": time, "value": 45, "unit": "currency/MWh"}]
+    if allowed:
+        _go(tables, _offering([]))
+        return
+    with pytest.raises(ExchangeError, match="only its owner GenA may see it"):
+        _go(tables, _offering([]))

@@ -1400,6 +1400,16 @@ are $w_k$ times those of one day. Yearly costs are for the whole year. When $\su
 **Seed.** Step $n$ gets the first 32-bit word of NumPy's `SeedSequence([S, n])`. It depends on nothing drawn before, so a run that is stopped and goes on
 gives the same rows.
 
+**What an owner learns.** For each of its assets, over yesterday (ST), a finished month (MT) or last year (LT):
+
+$$ A_g = w\sum_t h_t m_{g,t}, \qquad I_g = \sum \text{payments received for } g - \text{payments made for } g, \qquad V_g = \text{fuel} + \text{commitment}, \qquad \text{margin} = \frac{I_g - V_g}{\sum_t h_t q_{g,t}} $$
+
+ASCII: `A = sum h*m (MWh);  I = received - paid without fuel and commitment;  V = fuel + commitment;  margin = (I - V)/output`, in LT per MW and year
+
+Yesterday is one day: its sums are divided by $w$. The owner also gets its offers of yesterday. Offers made on day $D$ reach the others on the first simulated day from
+$D + N$ on, with $N$ the `publish_offers` that holds on $D$; without that rule never. Each `seen` row is checked against the same rule. What the rules of the
+actors learn from this they keep in `state_memory`, and what they draw comes from the seed of the step.
+
 **Adequacy.** The clock calls a PASA function with the decisions carried out. When a returned shortage is above 0 MW, the actor named `operator` is asked once more,
 and its answer replaces its first one. There is no second round. Without a PASA function each step keeps the remark that adequacy was not checked.
 
@@ -1427,6 +1437,17 @@ ASCII: `R[g] = w * sum_t h[t] * ( min(q,m)*price + max(q-m,0)*u + max(m-q,0)*max
 
 $u$ is $c$, $\pi$ or 0 for `constrained_on` = `cost`, `price`, `none`. The last term is there only with `constrained_off` = `lost_margin`. Storage is paid for what it
 does ($m = q$). The plant pays $w(\sum_t h_t \max(q,0)\,c + K_g)$ to `outside`. A user pays $w\sum_t h_t P_{d,b,t}\,\pi_{b,t}$.
+
+**As offered.** With `payment_rule` = `as_offered` the seller's own offer $o_{g,t}$ (`dispatch.offer_price`, currency/MWh) takes the place of $\pi_{b,t}$ in $R_g$, and
+every user, also storage that charges, pays the same mean price of the hour in all regions:
+
+$$ \bar\pi_t = \frac{\sum_g o_{g,t}\,m_{g,t} + \sum_c \kappa_c x_{c,t}}{\sum_{d,b} P_{d,b,t}} $$
+
+ASCII: `mean[t] = (sum_g o*m + sum_c k*x) / sum P`
+
+Here $m$ is without the output that a contract took, $x_{c,t}$ is the output the market's `buyer` took under a `ppa`, and $P$ is without the use a `ppa` covers. So users
+pay the sum of the accepted offers, and what the grid changes stays with the `buyer`, as with a market price. A `cfd` still compares with $\pi$. Storage and other
+plants without an offer have their running cost as $o$, so storage earns nothing above that cost.
 
 **Contracts**, in this order; $x_t$ is what the contract covers in an hour, at most $Q$ MW, or everything from the first hour of the year until $Q$ MWh are used up:
 

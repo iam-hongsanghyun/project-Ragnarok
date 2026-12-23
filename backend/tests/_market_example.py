@@ -60,6 +60,7 @@ def dispatch(tables: Tables, step: Row) -> Tables:
     demand = tables.get("demand") or decided_demand(tables, step)
     units = [plants.get(n, "dispatch") for n in plants.names()]
     units = [u for u in units if u.status == "running"]
+    asked = {(r["subject"], r.get("time")): r["price"] for r in tables["decisions"] if r["kind"] == "offer"}
     out_now = {r["subject"] for r in tables["decisions"] if r["kind"] == "outage" and r["time"] == str(step["start"])[:7]}
 
     def fill(need: float, group: list[Any], t: str) -> dict[str, float]:
@@ -82,7 +83,8 @@ def dispatch(tables: Tables, step: Row) -> Tables:
         real = fill(load["N"] + flow, north, t) | fill(load["S"] - flow, south, t)
         market = fill(load["N"] + load["S"], units, t) if uniform else real
         price = max(cost[n] for n, p in market.items() if p > 1e-6)
-        rows += [{"asset": u.name, "snapshot": t, "market_mw": market[u.name], "mw": real[u.name], "available_mw": 0 if u.name in out_now else u.mw} for u in units]
+        rows += [{"asset": u.name, "snapshot": t, "market_mw": market[u.name], "mw": real[u.name], "available_mw": 0 if u.name in out_now else u.mw,
+                  "offer_price": asked.get((u.name, t), asked.get((u.name, None), cost[u.name]))} for u in units]
         prices += [{"name": "smp", "place": None, "snapshot": t, "value": price}] if uniform else [
             {"name": "zone", "place": b, "snapshot": t, "value": max(cost[u.name] for u in g if real[u.name] > 1e-6)} for b, g in (("N", north), ("S", south))]
     return {"dispatch": rows, "prices": prices, "state_operation": [{"asset": u.name, "mw": real[u.name]} for u in units]}
