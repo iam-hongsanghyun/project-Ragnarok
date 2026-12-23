@@ -1,7 +1,7 @@
 # Algorithms
 
 The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade, the
-operating reserve, outages with a partial state, plans made again during a run, water values from inflow scenarios and by SDDP, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
+operating reserve, outages with a partial state, plans made again during a run, water values from inflow scenarios and by SDDP, economic retirement with the capacity market, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
 
 ## Hydro cascade (dams on one river)
 
@@ -1262,6 +1262,114 @@ Reserve by hand: `a` 100 MW at 10, `b` 100 MW at 50, load 90, 20 MW of reserve t
 which is the reserve price, and `a` earns (80 + 20) × 40 = 4,000 per hour as if it had sold everything as energy. With an offer of 5 the price is 45. Reserve against PyPSA: five products (up
 and down, response times, spinning, ceilings, storage) without blocks give its cost, its energy prices and its reserve prices; where more than one reserve price is possible the
 auction has the lowest, which equals what a slightly smaller requirement saves. With unit commitment the cost is compared.
+
+## Economic retirement and the capacity market
+
+Code: `backend/app/modules/retirement/`, `backend/app/modules/capacity_market/`. Run options: `retirementConfig`, `capacityMarketConfig`, both off to start: the problem and the
+results are then those of before. Tests: `backend/tests/test_retirement_capacity_market.py`, `backend/tests/test_retirement_chain.py`.
+
+They work where capacity is chosen: a single run, and the LT stage of a chain. Both are in one solve, because the income from capacity decides which units stay.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $\bar P_i$ | capacity of unit $i$ today, `p_nom` | MW |
+| $\underline P_i$ | least capacity that is kept, `p_nom_min`, else 0 | MW |
+| $P_i$ | capacity that is kept (old unit) or built (new unit); the variable | MW |
+| $F_i$ | avoidable fixed cost, `retirement_fixed_cost` | currency per MW and year |
+| $y$ | length of the run, $\sum_t w_t / 8760$ (PyPSA's `nyears`) | years |
+| $\kappa_i$ | capacity credit, 0 to 1 | - |
+| $\eta_i$ | electric output per MW of `p_nom`: 1 for a generator, `efficiency` for a link that feeds the electric system | - |
+| $R$ | requirement | MW of credited capacity |
+| $s$ | capacity that is missing | MW |
+| $\pi^s$ | `shortfallPrice` | currency per MW and year |
+| $\pi$ | capacity price, or the stated `payment` | currency per credited MW and year |
+
+### Retirement
+
+A unit that may retire becomes a size with an upper limit of today's capacity:
+
+$$ \underline P_i \le P_i \le \bar P_i, \qquad \text{cost} \; {+}{=} \; y \sum_i F_i P_i, \qquad \text{retired}_i = \bar P_i - P_i $$
+
+```
+P_min[i] <= P[i] <= P_today[i];   cost += y * sum(F[i] * P[i]);   retired[i] = P_today[i] - P[i]
+```
+
+- `capital_cost` or `overnight_cost` of the row is sunk: it is paid whether the unit stays or not. It is in no cost of the run and is reported as `sunkCostPerYear`.
+- $F_i$ is never made up. A unit without `retirement_fixed_cost` may use `fom_cost`, which PyPSA counts per modelled horizon ($F_i$ = `fom_cost` / $y$); this is accepted only when the
+  run covers the whole time axis of the workbook, else the run stops and asks for the column. A unit without any cost cannot retire and is listed with the reason. When none has a cost, the run stops.
+- Whole units (`wholeUnits`): $P_i = n_i U_i$ with $n_i$ an integer and $U_i$ from `p_nom_mod`, else `outage_unit_mw`, else $\bar P_i$. $\bar P_i$ and $\underline P_i$ must be multiples of $U_i$.
+- The answer is the best capacity for the modelled period. It is not a year of closure: that needs a size per year, so investment periods are refused.
+
+A MW stays when what it earns above its running cost covers its fixed cost. With $\mu_{i,t} \ge 0$ the value of one more MW in row $t$:
+
+$$ \sum_t \mu_{i,t}\, a_{i,t} + y\,\pi\,\kappa_i\eta_i = y F_i \quad \text{for } \underline P_i < P_i < \bar P_i $$
+
+```
+sum_t(mu[i,t] * a[i,t]) + y * price * credit[i] * eta[i] = y * F[i]      ($a$ = share of capacity available)
+```
+
+The left side is smaller for a unit that retires whole, and larger for one that stays whole.
+
+### Capacity market with a requirement (`mode` = `clearing`)
+
+$$ \sum_i \kappa_i \eta_i P_i + s \ge R, \qquad s \ge 0, \qquad \text{cost} \; {+}{=} \; y\,\pi^s s $$
+
+```
+sum_i(credit[i] * eta[i] * P[i]) + s >= R;   s >= 0;   cost += y * shortfallPrice * s
+```
+
+The sum is over **all** units with a credit. A unit whose size is fixed counts with `p_nom`, moved to the right side. Without `shortfallPrice` there is no $s$.
+$R$ is the highest load of the run window × (1 + `marginPct`/100), or `requirementMw`. The highest load is read from the workbook's own rows, so coarse LT steps do not lower it.
+
+The dual of the row is money per MW for the whole run, so the price of a year is $\pi = \text{dual} / y$. It is the missing money of the marginal unit, and at most $\pi^s$. With whole
+units there is no dual: the sizes hold, `price` is `null`, and `priceReason` says so.
+
+### Reliability target of a chain (`requirement` = `target`)
+
+The chain asks LT for firm capacity of the units it chooses ([optimisation-chain.md](./optimisation-chain.md), adequacy loop). Fixed units are on both sides of that row:
+
+$$ \sum_{i \in \text{chosen}} c_i P_i \ge N \iff \sum_{i \in \text{all}} c_i P_i \ge N + \sum_{i \in \text{fixed}} c_i P_i $$
+
+```
+sum_chosen(c[i] * P[i]) >= N    is the same as    sum_all(c[i] * P[i]) >= N + sum_fixed(c[i] * P[i])
+```
+
+$N$ is `requiredMw` of the pass and $c_i$ PASA's credit (MW firm per MW). The same constant is on both sides, so the dual is the same. So there is no second row: the price is the dual of the
+chain's row divided by $y$, and the shown requirement is the right side of the second form. When the first build already meets the target, nothing was required and the price is 0.
+
+### Stated payment (`mode` = `fixed`)
+
+$$ \min \; \text{cost} - y\,\pi \sum_{i \in \text{chosen}} \kappa_i \eta_i P_i $$
+
+```
+minimise   cost - y * payment * sum_chosen(credit[i] * eta[i] * P[i])
+```
+
+This is the problem above with the row replaced by its price, so the same $\pi$ gives the same decision. At exactly the price of the marginal unit, that unit is indifferent and
+any size of it is optimal. A new unit without an upper limit whose payment covers its fixed cost would be built without end, so the run is refused.
+
+### Income and cost
+
+$$ \text{income}_i = \pi\,\kappa_i\eta_i P_i \;\text{(per year)}, \qquad \text{income in the run} = y\,\text{income}_i $$
+
+```
+income[i] = price * credit[i] * eta[i] * P[i]   per year;   in the run: y * income[i]
+```
+
+Consumers pay the sum. It is a transfer, so it is **not** in the system cost or its breakdown; the solver's own objective value does hold it in the `fixed` mode. The cost of missing
+capacity, $y\,\pi^s s$, is a cost and has a line of its own. In the company results the income is the line `capacityIncome`; a unit that could retire has no investment there, only its yearly fixed cost. Of a
+link the company results hold the capacity income only: they count neither its energy nor its fixed cost.
+
+**In a chain.** LT decides. MT and ST take the sizes as fixed `p_nom`, and the ST run carries LT's result blocks with `from` = `LT`. Income per year does not depend on the length of the stage.
+
+**Refused before the run (HTTP 400, with the reason).** Both: investment periods, stochastic, N-1, power flow, contingency, market simulation, near-optimal (MGA), bidding, asset swap,
+merchant, iterative expansion, two-stage. Retirement: rolling without a chain, a chain without LT, an expansion limit that would count today's MW of the same carriers as new, whole units with relaxed
+commitment. Requirement: rolling without a chain, a chain without LT, no unit with a credit whose size is chosen, `target` without the adequacy loop, `peak` or `mw` with it (two requirements).
+A number that is needed and blank, a credit outside 0 to 1, or a carrier no unit has is refused too.
+
+Checked by hand (100 h, $y$ = 100/8760; load 100 MW, 150 MW in 10 h; `base` 100 MW at 10; `old` 100 MW at 50; unserved load 1,000): one MW of `old` earns 10 × 950 = 9,500 while
+load needs it. With a fixed cost of 5,000 in the run 50 MW stay, with 10,000 none. A requirement of 130 MW then brings back 30 MW, at a price of 10,000 − 9,500 = 500 for the run; one of
+165 MW brings back 65 MW, and the price is the whole fixed cost, because its last MW never runs.
 
 ## Day-ahead and real time
 
