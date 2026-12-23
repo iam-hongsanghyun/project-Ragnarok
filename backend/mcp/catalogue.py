@@ -898,7 +898,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_price_outlook", "check_market_inputs")),
     "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
-    "RAGNAROK_SimOutlookDays": ("market simulation: days whose dispatch gives the expected price when no daily market has run", ("get_sheet_page", "edit_sheet", "get_price_outlook")),
+    "RAGNAROK_SimOutlookDays": ("market simulation: days whose dispatch at cost gives LT the expected price where no simulated or stated one is there", ("get_sheet_page", "edit_sheet", "get_price_outlook", "check_market_inputs")),
     "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimLines": ("market simulation: lines that may be widened, with their cost", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),

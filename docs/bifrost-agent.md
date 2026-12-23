@@ -697,7 +697,7 @@ Recipes:
 | `describe_studies` | R | Index of the studies a solve can carry (연구·분석 모듈: 공급 신뢰도 adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition… |
 | `get_auction_inputs` | R | Inputs of the auction clearing (경매 클리어링, 블록 호가, 구역, 정산 |
 | `get_finance_formulas` | R | Formulas of project finance and their references (금융 계산식과 출처): for each the formula, its meaning in one line, its kind (definition, practic… |
-| `get_price_outlook` | R | Price that yearly investment decisions can expect when no daily market has run (가격 전망, 비용 기반 가격, 준공 해의 SMP): every plant in service in the… |
+| `get_price_outlook` | R | Price that yearly investment decisions can expect where no simulated day and no price stated in RAGNAROK_SimOutlookValues serves them (LT a… |
 | `get_project_finance` | R | Finance of one candidate project of the market simulation (사업 금융, 필요단가, WACC): needed price (the price at which equity earns exactly its re… |
 | `get_study_result` | R | One study's result of a stored run (연구 결과 읽기), without the rest of the analytics payload: study is an id from describe_studies (adequacy, r… |
 | `optimize_procurement` | R | Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus… |

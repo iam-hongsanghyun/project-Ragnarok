@@ -26,6 +26,7 @@ _PATHS = {
     "finance": "backend.app.market.project_finance:run",
     "ledger": "backend.app.market.market_ledger:run",
     "pasa": "backend.app.market.market_pasa:run",
+    "outlook": "backend.app.market.market_price_outlook:expected",
     f"actors.{pack.NAME}": "backend.app.market.market_clock.pack:decide",
     "actors.whole": "backend.app.market.market_baseline:run_whole",
     "actors.yearly": "backend.app.market.market_baseline:run_yearly",
@@ -34,9 +35,9 @@ _PATHS = {
 Pasa = Callable[[Tables, Row], list[Row]]
 #: ``places(tables, step, assets) -> {asset: region}``, the attribute ``places`` of a ``pasa`` that has regions of its own.
 Places = Callable[[Tables, Row, list[str]], dict[str, str]]
-#: ``outlook(tables, step) -> {"prices", "dispatch", "step"}``: the prices LT expects for years ST gives no results of, in the shape of
-#: :data:`.runner.History`. ``tables`` and ``step`` are those the finance part gets.
-Outlook = Callable[[Tables, Row], Tables]
+#: ``outlook(tables, step, years) -> ({"prices", "dispatch", "step"}, remarks)``: the prices of these start-up years for LT, in the shape of
+#: :data:`.runner.History`. ``tables`` and ``step`` are those the finance part gets. Empty tables: it can say nothing.
+Outlook = Callable[[Tables, Row, Collection[int]], tuple[Tables, list[str]]]
 _NAMES = ("dispatch", "finance", "ledger", "pasa", "outlook")
 
 

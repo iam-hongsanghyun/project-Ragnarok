@@ -47,7 +47,8 @@ export function PriceOutlookCard({ model, onEdit }: { model: Sheets; onEdit: OnE
   return (
     <>
       <p className="msim-note">
-        Used by investment decisions when no daily market has run. Every plant offers its variable cost, and the chosen days are dispatched under the market rules.
+        Used by investment decisions where no simulated day and no stated price is there yet: LT without ST, LT of all years first, or the first year. Every plant
+        offers its variable cost, and the chosen days are dispatched under the market rules.
       </p>
       <Days model={model} onEdit={onEdit} />
       <div className="msim-row">

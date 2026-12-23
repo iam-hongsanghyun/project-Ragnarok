@@ -155,7 +155,7 @@ def test_with_loop_the_prices_of_st_change_an_investment_and_with_once_they_do_n
     # What a price outlook expects reaches LT in the first pass, for the years ST gives no results of.
     asked: list[int] = []
     _, seen = ran("outlook", order="once", parts=replace(parts, outlook=_expects(77.0, asked)))
-    assert asked == [2033, 2034] and len(seen) == 1 and seen[0]["step"] == built[0]["step"]
+    assert asked == [2034, 2035] and len(seen) == 1 and seen[0]["step"] == built[0]["step"]
     said = check_inputs(tables, _settings(STAGES, **years, order="once"))
     assert said["problems"] == [] and any("order is once" in n for n in said["notes"]) and (said["steps"]["LT"], said["steps"]["ST"]) == (3, 6)
 

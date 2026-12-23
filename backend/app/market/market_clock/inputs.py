@@ -19,7 +19,8 @@ from ..exchange.policy_reach import faults, ties
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
-from ..project_finance.inputs import lacking_certificates
+from ..market_price_outlook import lacking as lacking_days
+from ..project_finance.inputs import OUTLOOK_DAYS, lacking_certificates
 from ..project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
 from . import pack
 from .calendar import END, OPEN, plan, step_row, year_sheets
@@ -270,7 +271,7 @@ def _timing(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
     stages, alone = running(settings), pasa_alone(settings)
     if is_once(settings) and "ST" in stages:
         found.notes.append("order is once: LT decides all years before any day is run, so it sees no price, income or output of ST. It has the rows of "
-                           f"{OPENING}seen, and the prices of {OUTLOOK_VALUES} or of the price outlook, if one is connected")
+                           f"{OPENING}seen, and the prices of {OUTLOOK_VALUES} or, where it has none, of the price outlook over the days of {OUTLOOK_DAYS}")
     for stage in stages:
         far = ahead(settings, stage)
         if stage == "LT" and (far or every(settings, stage) > 1):
@@ -428,26 +429,40 @@ def looked_at(stages: Collection[str]) -> str:
 def _prices(sheets: Tables, settings: dict[str, Any], stages: tuple[str, ...], outlook: bool, found: _Found) -> None:
     """The prices LT looks at, and those that size the loans of plants that wait to be built."""
     first, last, there = int(settings["fromYear"]), int(settings.get("toYear", settings["fromYear"])), _built(sheets)
+    works_out = outlook and bool(sheets.get(OUTLOOK_DAYS))
+
+    def days(year: int) -> list[str]:
+        """What is wrong with the stated days of the price outlook, if one is needed in ``year``."""
+        if not works_out or missing(settings) or not sheets.get("snapshots"):
+            return []
+        assets = opening_rows(sheets, "state_assets") or assets_of(sheets)
+        return lacking_days(year_sheets(sheets, year, settings.get("seriesYear")) | {"state_assets": assets}, year, ())
+
     if "LT" not in stages:
         rows = [a for a in opening_rows(sheets, "state_assets") if a["status"] == "waiting"]
         debt = {str(f.get("finance")) for f in sheets.get("RAGNAROK_SimFinance", []) if not is_blank(f.get("max_debt_share")) and float(f["max_debt_share"]) > 0}
         borrow = {str(p["project"]) for p in sheets["RAGNAROK_SimProjects"] if str(p.get("finance")) in debt}
         only = {str(a.get("project") or a["asset"]) for a in rows} & borrow
-        if only and not outlook:
-            found.problems += [f"{text}. {OPENING}state_assets has it waiting, and its loan is sized at that price when it begins to be built" for text in lacking(sheets, first, there, only=only)]
+        if only and (gaps := lacking(sheets, first, there, only=only)):
+            asked = lacking(sheets, first, there, only=only, outlook=True) if works_out else gaps
+            found.problems += [f"{text}. {OPENING}state_assets has it waiting, and its loan is sized at that price when it begins to be built" for text in asked]
+            found.problems += days(first)
         return
     if "ST" in stages and not is_once(settings):
-        found.problems += lacking(sheets, first, there, range(first) if outlook else ())
+        found.problems += lacking(sheets, first, there, outlook=works_out) + days(first)
         return
     without: dict[int, dict[str, set[int]]] = {}
     for year in range(first, last + 1, every(settings, "LT")):
-        for name, y, _, _ in unstated(sheets, year, there, range(year) if outlook else ()):
+        for name, y, _, _ in unstated(sheets, year, there, outlook=works_out):
             without.setdefault(year, {}).setdefault(name, set()).add(y)
+        found.problems += [t for t in days(year) if t not in found.problems]
     if without:
         said = "; ".join(f"for decisions in {year}: {', '.join(f'{n} in ' + ', '.join(map(str, sorted(y))) for n, y in names.items())}" for year, names in without.items())
         found.notes.append(f"LT: no expected price is available, because {'ST runs after it' if 'ST' in stages else 'ST does not run'} and {OUTLOOK_VALUES} (columns applies_to, year and price) has no row {said}. "
                            "LT gives the WACC and the needed price of these projects; a rule that reads the expected price leaves them out, and a plant "
-                           "that begins to be built with a loan stops the run, because its loan is sized at that price")
+                           "that begins to be built with a loan stops the run, because its loan is sized at that price"
+                           + ("" if works_out else f". State the prices there, or state days in {OUTLOOK_DAYS}, and the price of the start-up year is worked out from the "
+                              "costs of the plants (not for a project whose price in RAGNAROK_SimOutlooks is stated)"))
 
 
 def _in_place(sheets: Tables, settings: dict[str, Any], there: dict[str, bool], found: _Found) -> None:

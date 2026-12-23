@@ -57,7 +57,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고를 수 있다. 돌리지 않는 해에도 `step`은 LT 한 줄과 한 해의 끝이 있고, 끝의 줄에 `like`(대신한 해)가 적힌다. 준공, 폐지, 대출, 고정비, 건설비는 그 해의 날짜대로 적고, 날의 지급은 대신한 해의 것을 달마다 한 줄로 적는다. 자세한 셈은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
 
-**LT가 보는 지난 가격.** ST가 계산한 해는 그 결과를, 없으면 `RAGNAROK_SimOutlookValues`를, 그것도 없으면 연결된 `outlook(tables, step)`의 `prices`, `dispatch`, `step`을 쓴다. 셋 다 없고 ST가 꺼져 있으면 WACC와 필요단가만 나오고 `expected_price`는 `seen`에 없다. 그 가격을 읽는 `build` 규칙은 그 프로젝트를 선택지에서 뺀다(`buildable_mw` 0으로 넘긴다).
+**LT가 보는 지난 가격.** ST가 계산한 해는 그 결과를, 없으면 `RAGNAROK_SimOutlookValues`를 본다. 프로젝트가 돌아볼 해 가운데 하나라도 둘 다 없으면, 그 프로젝트는 지난 해 대신 준공할 해의 가격 전망을 쓴다. 전망은 `RAGNAROK_SimOutlookDays`의 날을 비용으로 급전한 값이고, 그 해의 `prices`, `dispatch`, `step`으로 넘어간다. 그래서 `loop`이면 첫해는 전망, 다음 해부터는 계산한 날을 쓴다. 날도 적혀 있지 않으면, ST가 도는 실행은 시작 전에 두 표를 함께 알려 주고 멈춘다. ST가 꺼져 있으면 WACC와 필요단가만 나오고 `expected_price`는 `seen`에 없다. 그 가격을 읽는 `build` 규칙은 그 프로젝트를 선택지에서 뺀다(`buildable_mw` 0으로 넘긴다).
 
 **하루(ST) 한 차례**
 

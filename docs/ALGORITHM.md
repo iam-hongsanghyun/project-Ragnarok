@@ -1821,7 +1821,7 @@ Days solved in turn equal `optimize_windows` with the same window, with unit com
 
 ## Price outlook without a daily market
 
-Code: `backend/app/market/market_price_outlook/`. When no daily market (ST) has run, a yearly decision rests on a price worked out from costs and the market structure. A project decided in year $Y$ with a lead of $L$ years sells from $y = Y + L$, and only these years are looked at.
+Code: `backend/app/market/market_price_outlook/`. Where neither a simulated day (ST) nor a stated price serves a project, its yearly decision rests on a price worked out from costs and the market structure. A project decided in year $Y$ with a lead of $L$ years sells from $y = Y + L$, and only these years are looked at.
 
 **Fleet and offers.** What is known on the first day of $Y$ goes on to $y$: plants on their way begin and finish within the yearly limits of building, those whose retirement is decided leave. No new decision, no random outage. Every plant offers its variable cost, also where `offer_rule` is `offer`:
 
@@ -1964,13 +1964,22 @@ A stage that is off gives nothing. What the later ones take in its place:
 | MT | the outages of `RAGNAROK_MaintenanceSchedule` on their own dates (they count with MT too), and the yearly energy of a demand with its shape |
 | ST | nothing: no prices, dispatch or income. Balances stay as stated, and interest on the account `debt` is not worked out. With LT on, the ledger has the yearly payments that need no income: fixed cost, building, loans |
 
-**Past prices of LT.** For the earlier years a project looks back at, ST's results come first, then the rows of `RAGNAROK_SimOutlookValues`, then what the part `outlook` expects. `outlook(tables, step)` gives
-`prices`, `dispatch` and `step` in the shape of ST's results; it is asked once per LT step, only when a project needs a year that has neither of the first two, and its rows of years with ST results are left out. While it is
-not connected and ST is off, such a project has a WACC and a needed price and no expected price; a rule that reads the expected price leaves it out of the choice, and a loan that is sized at that price stops the run with
-the sheet, row and columns that are missing.
+**Past prices of LT.** For the earlier years a project looks back at, ST's results come first, then the rows of `RAGNAROK_SimOutlookValues`. A project for which one of these years has neither takes the price outlook of
+its own start-up year in the place of all of them ([Price outlook without a daily market](#price-outlook-without-a-daily-market)); it is not mixed with the years that are there. For project $p$ decided in $Y$ with the
+years $B_p$ to look back at, the simulated years $K$ and the stated years $V_p$:
+
+$$ \text{years read}_p = \begin{cases} B_p & B_p \subseteq K \cup V_p \\ \{Y + L_p\} \text{ of the outlook} & \text{otherwise} \end{cases} $$
+
+ASCII: `years[p] = B[p] if every y in B[p] is in K or V[p], else {Y + L[p]} of the price outlook`; $L_p$: lead (years).
+
+The outlook is worked out once per LT step, for the start-up years of such projects only, and its remarks are in the notes of the step. So with `loop` the first year has the outlook and the next one the simulated days;
+with `once`, or without ST, every year has it. Without LT it is asked for plants that wait to be built, whose loan is sized at that price. With no rows in `RAGNAROK_SimOutlookDays` there is no outlook: with ST after LT the
+check stops the run and names both ways, `RAGNAROK_SimOutlookValues` and `RAGNAROK_SimOutlookDays`. Without ST such a project has a WACC and a needed price and no expected price; a rule that reads the expected price
+leaves it out of the choice, and a loan that is sized at that price stops the run with the sheets, row and columns that are missing. A part of one's own is `outlook(tables, step, years)`, which gives the tables `prices`,
+`dispatch` and `step` in the shape of ST's results, and remarks.
 
 **Order of the years.** Setting `order`. `loop`, also when it is not stated: LT, PASA, MT and ST of a time, then the next LT, which sees their results. `once`: LT (with PASA) decides all years first; then the
-years are run one by one, each with the fleet, the loans and the books LT left for it. LT then has no result of ST: it reads the rows of `RAGNAROK_Sim_seen`, `RAGNAROK_SimOutlookValues` and the part `outlook`.
+years are run one by one, each with the fleet, the loans and the books LT left for it. LT then has no result of ST: it reads the rows of `RAGNAROK_Sim_seen`, `RAGNAROK_SimOutlookValues` and the price outlook.
 The policy set is a setting of the whole run in both.
 
 **How often and how far.** Setting `timing`, for each stage that runs:

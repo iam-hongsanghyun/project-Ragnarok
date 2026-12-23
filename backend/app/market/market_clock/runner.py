@@ -32,11 +32,12 @@ from ..exchange import (
 )
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
-from ..exchange.lookups import market_value, number, project_of, window
+from ..exchange.lookups import market_value, number, window
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
 from ..market_ledger.contracts import in_force
-from ..project_finance.outlook import OUTLOOK, unstated
+from ..project_finance.assets import name_projects
+from ..project_finance.outlook import start_years
 from . import answer, apply, seen
 from .calendar import END, OPEN, Entry, moved, plan, step_row, year_sheets
 from .parts import Parts
@@ -206,7 +207,7 @@ class Simulation:
         prices: list[Row] = []
         worked_out: list[Row] = []
         if self._parts.finance is not None:
-            tables |= self._prices_before(entry, tables, step)
+            tables |= self._prices_for(entry, tables, step, done)
             given = self._part("project_finance", self._parts.finance, tables, step, state)
             prices, worked_out = given.get("seen", []), given.get("project_finance", [])
             blind = sorted({f"{r['project']} ({r['actor']})" for r in worked_out if not is_blank(r.get("needed_price")) and is_blank(r.get("expected_price"))})
@@ -247,7 +248,7 @@ class Simulation:
             return
         before = tables["state_assets"]
         if any(a["status"] == "waiting" for a in before):  # one that begins now may take a loan, which is sized at a price
-            tables |= self._prices_before(entry, tables, step)
+            tables |= self._prices_for(entry, tables, step, done, waiting=True)
         self._part("project_finance", self._parts.finance, tables | {"decisions": []}, step, state)
         done.notes += _carried_out(before, state["tables"]["state_assets"], entry.year)
         if "LT" in self._stages:
@@ -267,27 +268,32 @@ class Simulation:
                       for name in ("prices", "dispatch")}}
         return out
 
-    def _prices_before(self, entry: Entry, tables: Tables, step: Row) -> Tables:
-        """What the finance part looks back at: ST's results of earlier years, and for years without them what the part ``outlook`` expects."""
+    def _prices_for(self, entry: Entry, tables: Tables, step: Row, done: Done, waiting: bool = False) -> Tables:
+        """What the finance part reads prices from: ST's results of earlier years, and what the part ``outlook`` expects of the start-up years of the
+        projects that neither those nor the user's own values serve. ``waiting``: only of those that wait to be built."""
         past = self._past(entry.year - _years_back(tables), entry.year - 1)
         out: Tables = {**past, "step": [*past.get("step", []), step]}
         known = {int(str(r["start"])[:4]) for r in past.get("step", [])}
-        if self._parts.outlook is None or not any(method != "stated" for *_, method in unstated(tables, entry.year, _standing_mw(tables), known)):
+        if self._parts.outlook is None:
             return out
-        given = self._parts.outlook(tables | out, step)
+        assets = [dict(a) for a in tables["state_assets"]]
+        name_projects(tables, assets)
+        wait = {a.get("project") for a in assets if a["status"] == "waiting"}
+        years = [y for y, names in start_years(tables, entry.year, assets, known).items() if not waiting or wait & set(names)]
+        if not years:
+            return out
+        given, remarks = self._parts.outlook(tables | out, step, years)
         foreign = sorted(set(given) - {"prices", "dispatch", "step"})
         if foreign:
             raise ExchangeError(f"outlook does not write {', '.join(foreign)}")
         for name in ("prices", "dispatch"):
             check_table(name, given.get(name, []))
-        days = [r | {"source": OUTLOOK} for r in given.get("step", []) if int(str(r["start"])[:4]) not in known]
-        years = {str(r["start"])[:4] for r in days}
-        for name in ("prices", "dispatch"):
-            rows = [r for r in given.get(name, []) if int(str(r["snapshot"])[:4]) not in known]
-            if odd := {str(r["snapshot"])[:4] for r in rows} - years:
-                raise ExchangeError(f"outlook: {name} has rows of {min(odd)}, and step has no day of that year")
-            out[name] = [*out.get(name, []), *rows]
-        out["step"] = [*past.get("step", []), *days, step]
+        for name, column in (("step", "start"), ("prices", "snapshot"), ("dispatch", "snapshot")):
+            if odd := {int(str(r[column])[:4]) for r in given.get(name, [])} - set(years):
+                raise ExchangeError(f"outlook: {name} has rows of {min(odd)}, and it was asked for {', '.join(map(str, years))}")
+        out |= {name: [*out.get(name, []), *given.get(name, [])] for name in ("prices", "dispatch")}
+        out["step"] = [*past.get("step", []), *given.get("step", []), step]
+        done.notes += remarks
         return out
 
     def _look(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
@@ -443,17 +449,6 @@ class Simulation:
 def rules_of(rules: list[Row], stages: Collection[str]) -> list[Row]:
     """The rules with those of the stages that do not run switched off. They stay listed, so the rows keep their numbers."""
     return [r if r.get("stage") not in STAGES or r["stage"] in stages else r | {"active": False} for r in rules]
-
-
-def _standing_mw(tables: Tables) -> dict[str, float]:
-    """MW each project has, whether it runs or is still to come."""
-    projects = {str(p["project"]): p for p in tables.get("RAGNAROK_SimProjects", [])}
-    out: dict[str, float] = {}
-    for a in tables["state_assets"]:
-        name = project_of(a, projects)
-        if name is not None and a["status"] != "retired":
-            out[name] = out.get(name, 0.0) + float(a["mw"])
-    return out
 
 
 def _paid(paid: dict[str, Any] | None, tables: Tables, step: Row, year: int) -> dict[str, Any]:

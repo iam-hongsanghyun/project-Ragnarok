@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from contextlib import closing
 from dataclasses import replace
 from itertools import combinations
@@ -275,12 +275,12 @@ def test_lt_alone_shows_the_loans_of_each_year_and_books_only_what_does_not_need
 
 
 def _expects(price: float, asked: list[int]) -> Any:
-    def outlook(tables: Tables, step: Row) -> Tables:
-        year = int(str(step["start"])[:4]) - 1
-        asked.append(year)
-        t = f"{year}-01-01 00:00"
-        return {"prices": [{"name": "zone", "place": b, "snapshot": t, "value": price} for b in "NS"], "dispatch": [],
-                "step": [{"step": 0, "stage": "ST", "start": t, "end": t, "weight": 1}]}
+    """A price outlook of one price. ``asked`` keeps the year of each decision it was asked for."""
+    def outlook(tables: Tables, step: Row, years: Collection[int]) -> tuple[Tables, list[str]]:
+        asked.append(int(str(step["start"])[:4]))
+        days = [f"{y}-01-01 00:00" for y in years]
+        return {"prices": [{"name": "zone", "place": b, "snapshot": t, "value": price} for t in days for b in "NS"], "dispatch": [],
+                "step": [{"step": 0, "stage": "ST", "start": t, "end": t, "weight": 1} for t in days]}, [f"prices of {', '.join(map(str, years))}"]
     return outlook
 
 
@@ -288,7 +288,8 @@ def test_an_outlook_serves_the_years_that_st_did_not_and_nobody_stated() -> None
     asked: list[int] = []
     store, done, _ = _run(("LT",), parts=replace(PARTS, outlook=_expects(77.0, asked)))
     price = {(r["time"], r["project"]): r["expected_price"] for r in store.page("project_finance", 0, 100)["rows"]}
-    assert asked == [2030]  # 2029 is stated, so nobody asks for it in 2030; both calls of the finance part use one answer
+    assert asked == [2031]  # 2029 is stated, so nobody asks for it in 2030; both calls of the finance part use one answer
+    assert "prices of 2033" in next(d.notes for d in done if d.entry.stage == "LT" and d.entry.year == 2031)
     assert price[2031, "wind_s"] == pytest.approx(77) and price[2030, "wind_s"] != pytest.approx(77)
     assert not any("no expected price" in n for d in done for n in d.notes)
 
@@ -300,7 +301,7 @@ def test_an_outlook_serves_the_years_that_st_did_not_and_nobody_stated() -> None
     tables = sheets("zonal", RAGNAROK_SimOutlookValues=[])  # now the year before the run has no price either, and ST runs from the first year on
     begun, _, _ = _run(("LT", "ST"), tables, name="begun", parts=replace(PARTS, outlook=_expects(77.0, asked)))
     price = {(r["time"], r["project"]): r["expected_price"] for r in begun.page("project_finance", 0, 100)["rows"]}
-    assert asked == [2029] and price[2030, "wind_s"] == pytest.approx(77) and price[2031, "wind_s"] != pytest.approx(77)
+    assert asked == [2030] and price[2030, "wind_s"] == pytest.approx(77) and price[2031, "wind_s"] != pytest.approx(77)
 
 
 def test_a_loan_without_an_expected_price_names_the_row_that_is_missing() -> None:
