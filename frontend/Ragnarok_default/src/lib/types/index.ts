@@ -189,6 +189,39 @@ export interface SecurityConstrainedConfig {
   branchOutages?: string[];
 }
 
+/** Economic retirement: which units may lose capacity that no longer pays its yearly fixed cost (backend/app/modules/retirement). */
+export interface RetirementRule {
+  component: 'generators' | 'storage_units' | 'links' | 'processes';
+  /** A row whose `column` holds one of `values` may retire. */
+  column: string;
+  values: string[];
+}
+
+export interface RetirementConfig {
+  enabled: boolean;
+  /** `all`: every unit of the electric system with a stated fixed cost. `selected`: those of a rule or with can_retire = true. */
+  units: 'selected' | 'all';
+  rules: RetirementRule[];
+  wholeUnits: boolean;
+}
+
+/** Capacity market: a requirement with its price, or a stated payment (backend/app/modules/capacity_market). A blank number is null. */
+export interface CapacityMarketConfig {
+  enabled: boolean;
+  mode: 'clearing' | 'fixed';
+  requirement: 'peak' | 'mw' | 'target';
+  /** Over the highest load, %. */
+  marginPct: number | null;
+  /** MW of credited capacity. */
+  requirementMw: number | null;
+  /** Currency per MW and year; null = none may be missing. */
+  shortfallPrice: number | null;
+  /** Currency per credited MW and year. */
+  payment: number | null;
+  /** Capacity credit by carrier, 0 to 1; the column capacity_credit of a unit goes before it. */
+  credits: { carrier: string; credit: number | null }[];
+}
+
 /** Operating-reserve co-optimization — units keep headroom so the system can
  *  cover a contingency; surfaces a reserve price alongside the energy price. */
 /** Day-ahead and real-time run: each rolling window is planned on a forecast, then operated with the actual values. */
@@ -1253,6 +1286,8 @@ export interface CompanyStatementEntry {
   revenue: number;
   energyMWh: number;
   carbonCost: number;
+  /** Income in the capacity market; absent in a run without one. */
+  capacityIncome?: number;
   /** Other pollutants and abatement equipment; absent in runs stored before they existed. */
   pollutantCost?: number;
   fuelVomCost: number;
@@ -1342,6 +1377,45 @@ export interface ReserveGeneratorEntry {
   carrier: string;
   meanReserveMw: number;
   meanReservePriceRevenue: number;
+}
+
+/** What the run decided to keep and to retire. MW; currency per year. */
+export interface RetirementResult {
+  rows: {
+    component: string; name: string; carrier: string; beforeMw: number; keptMw: number; retiredMw: number; minimumMw: number; unitMw: number | null;
+    fixedCostPerMwYear: number; costColumn: string; fixedCostKept: number; fixedCostSaved: number; sunkCostPerYear: number;
+  }[];
+  left: { component: string; name: string; reason: string }[];
+  years: number;
+  wholeUnits: boolean;
+  totals: { beforeMw: number; keptMw: number; retiredMw: number; fixedCostKept: number; fixedCostSaved: number; sunkCostPerYear: number };
+  note: string;
+  /** `LT`: decided by the LT stage of the chain this run belongs to. */
+  from: string | null;
+}
+
+/** The capacity market of a run. MW; prices in currency per MW and year. */
+export interface CapacityMarketResult {
+  mode: 'clearing' | 'fixed';
+  requirementType: 'peak' | 'mw' | 'target' | null;
+  price: number | null;
+  priceReason: string | null;
+  peakMw: number | null;
+  marginPct: number | null;
+  requirementMw: number | null;
+  creditedMw: number;
+  shortfallMw: number;
+  shortfallPrice: number | null;
+  shortfallCostRun: number;
+  years: number;
+  rows: {
+    component: string; name: string; carrier: string; capacityMw: number; credit: number; creditPerMw: number; creditedMw: number; sized: boolean;
+    incomePerYear: number | null; incomeRun: number | null;
+  }[];
+  left: { component: string; name: string; reason: string }[];
+  paidPerYear: number | null;
+  paidRun: number | null;
+  from: string | null;
 }
 
 /** Backend result block for operating-reserve co-optimization. */
@@ -1621,6 +1695,8 @@ export interface ScenarioPreset {
   securityConstrainedConfig: SecurityConstrainedConfig;
   reserveConfig: ReserveConfig;
   dayAheadConfig: DayAheadConfig;
+  retirementConfig: RetirementConfig;
+  capacityMarketConfig: CapacityMarketConfig;
   outageMcConfig: OutageMcConfig;
   correlatedSamplingConfig: CorrelatedSamplingConfig;
   elccConfig: ElccConfig;
@@ -2305,6 +2381,10 @@ export interface RunResults {
   reserve?: ReserveResult;
   /** Present only when the run solved each window day-ahead and in real time. */
   dayAhead?: DayAheadResult;
+  /** Present only when units could retire. */
+  retirement?: RetirementResult;
+  /** Present only when the run had a capacity market. */
+  capacityMarket?: CapacityMarketResult;
   /** Present only when the run was a thermal forced-outage Monte-Carlo reliability study. */
   outageMc?: OutageMcResult;
   /** Present only when the run was a correlated multi-driver Monte-Carlo reliability study. */

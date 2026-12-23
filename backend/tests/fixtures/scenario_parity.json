@@ -221,6 +221,22 @@
         "outages": "known",
         "pricing": true
        },
+       "retirementConfig": {
+        "enabled": false,
+        "rules": [],
+        "units": "selected",
+        "wholeUnits": false
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
+       },
        "rollingConfig": {
         "enabled": false,
         "horizonSnapshots": 168,
@@ -491,6 +507,22 @@
         "outages": "known",
         "pricing": true
        },
+       "retirementConfig": {
+        "enabled": false,
+        "rules": [],
+        "units": "selected",
+        "wholeUnits": false
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
+       },
        "rollingConfig": {
         "enabled": true,
         "horizonSnapshots": 100,
@@ -732,6 +764,22 @@
         "storageBandPct": 25,
         "outages": "known",
         "pricing": true
+       },
+       "retirementConfig": {
+        "enabled": false,
+        "rules": [],
+        "units": "selected",
+        "wholeUnits": false
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": false,
@@ -1190,6 +1238,22 @@
         "outages": "known",
         "pricing": true
        },
+       "retirementConfig": {
+        "enabled": false,
+        "rules": [],
+        "units": "selected",
+        "wholeUnits": false
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
+       },
        "rollingConfig": {
         "enabled": false,
         "horizonSnapshots": 168,
@@ -1510,6 +1574,22 @@
         "storageBandPct": 25,
         "outages": "known",
         "pricing": true
+       },
+       "retirementConfig": {
+        "enabled": false,
+        "rules": [],
+        "units": "selected",
+        "wholeUnits": false
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": false,
@@ -1870,6 +1950,22 @@
         "storageBandPct": 25,
         "outages": "known",
         "pricing": true
+       },
+       "retirementConfig": {
+        "enabled": false,
+        "rules": [],
+        "units": "selected",
+        "wholeUnits": false
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": true,
