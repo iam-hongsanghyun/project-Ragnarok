@@ -94,6 +94,10 @@ class Supply:
     #: Unit in the network -> demand that sold the reduction.
     reductions: dict[str, str]
     notes: list[str] = field(default_factory=list)
+    #: Generator -> MW it offered in each row of the day, NaN where it made no offer.
+    offered: dict[str, np.ndarray] = field(default_factory=dict)
+    #: What being on really costs a generator (``start_up_cost`` ...), also where an offer stands for it in the dispatch.
+    on_cost: dict[str, pd.DataFrame] = field(default_factory=dict)
 
     def dense(self, component: str, attr: str) -> pd.DataFrame:
         """An input of a component on the solved rows."""
@@ -238,6 +242,26 @@ def _put(n: pypsa.Network, component: str, attr: str, name: str, values: np.ndar
     series[name] = whole
 
 
+def _within(market: Market, price: float, where: str, cost: np.ndarray | None = None) -> None:
+    """Stop at a price outside the stated cap and floor; nothing is cut to fit. ``cost``: the unit's own (currency/MWh) in the hours of the offer."""
+    if market.price_floor is not None and price < market.price_floor:
+        raise ExchangeError(f"{where}: price {price:g} is below price_floor {market.price_floor:g}")
+    if market.price_cap is None or price <= market.price_cap:
+        return
+    said = f"{where}: price {price:g} is above price_cap {market.price_cap:g}"
+    if cost is None:
+        raise ExchangeError(said)
+    least = float(cost.min())
+    if least <= market.price_cap or market.offer_above_cap == "refuse":
+        raise ExchangeError(f"{said}; the unit's own cost is {least:g}")
+    if market.offer_above_cap is None:
+        raise ExchangeError(
+            f"{said}, and so is the unit's own cost of {least:g}. State offer_above_cap in RAGNAROK_SimMarket: at_cost (it may offer up to its cost) or refuse"
+        )
+    if price > least + 1e-6 * max(1.0, abs(least)):
+        raise ExchangeError(f"{said}; a unit dearer than the cap may offer up to its own cost, which is {least:g}")
+
+
 def _offers(tables: Tables, step: Row, s: Supply, market: Market) -> None:
     """Limit units to what they offer and, with ``offer_rule = offer``, dispatch them by its price."""
     n, w = s.n, s.window
@@ -257,6 +281,10 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market) -> None:
         q[at] = mw_quantity(row, where)
         if not is_blank(row.get("price")):
             price.setdefault(name, np.full(w.days, np.nan))[at] = number(row["price"], f"{where}: price")
+            if market.offer_rule == "offer":
+                _within(market, float(row["price"]), where, s.cost[name].to_numpy()[: w.days][at])
+    s.offered = quantity
+    s.on_cost = {c: s.dense("Generator", c) for c in ("start_up_cost", "shut_down_cost", "stand_by_cost")}
     if market.offer_rule == "offer":
         if plants := s.plant_links():
             raise ExchangeError(f"RAGNAROK_SimMarket (offer_rule): {plants[0]} is a link, which has no offer. Use offer_rule = cost, or model it as a generator")
@@ -300,7 +328,7 @@ def _same_hour(w: Window) -> np.ndarray:
     return out
 
 
-def _reductions(tables: Tables, step: Row, w: Window, demand: Demand) -> tuple[list[Row], dict[str, dict[str, np.ndarray]], dict[str, str]]:
+def _reductions(tables: Tables, step: Row, w: Window, demand: Demand, market: Market) -> tuple[list[Row], dict[str, dict[str, np.ndarray]], dict[str, str]]:
     """Sold reductions as units: the rows of ``generators``, their hourly MW and price, and whose they are."""
     found: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
     for where, row in of_kind(tables, "sell_reduction", step):
@@ -313,6 +341,7 @@ def _reductions(tables: Tables, step: Row, w: Window, demand: Demand) -> tuple[l
         if not np.isnan(p[at]).all():
             raise ExchangeError(f"{where}: this hour is offered twice, once for the whole day")
         q[at], p[at] = mw, number(row["price"], f"{where}: price")
+        _within(market, float(row["price"]), where)
         uses = demand.mw.get((subject, place), np.zeros(len(w.times)))
         if (short := [t for t in at if mw > uses[t] + 1e-6]):
             raise ExchangeError(f"{where}: it sells {mw:g} MW at {w.day_labels[short[0]]}, but {subject} uses {uses[short[0]]:g} MW at {place}")
@@ -427,7 +456,7 @@ def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
     state = _assets(tables, model, window)
     unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
     model[maintenance_schedule.SHEET] = [*(model.get(maintenance_schedule.SHEET) or []), *_outages(tables, window, state)]
-    rows, series, whose = _reductions(tables, step, window, demand)
+    rows, series, whose = _reductions(tables, step, window, demand, market)
     model["generators"] = [*(model.get("generators") or []), *rows]
     skip = window.first - window.taken.start
     behind = (window.taken.stop - window.taken.start) - skip - len(window.times)

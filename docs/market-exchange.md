@@ -59,6 +59,9 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
 | `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
 | `buyer` | 전력을 사서 파는 주체 |
+| `payment_rule` | `market_price`: 모두 시장 가격으로 정산. 비우면 이것. `as_offered`: 받아들여진 전력을 저마다 제시한 가격(`dispatch.offer_price`)으로 정산. `offer_rule`이 `offer`일 때만 쓴다. 급전은 둘이 같다 |
+| `price_cap`, `price_floor` | 입찰과 감축 판매 가격의 상한과 하한(통화/MWh). 비우면 없음. 벗어난 가격은 고치지 않고, 그 행을 밝히고 멈춘다 |
+| `offer_above_cap` | 자기 비용이 상한보다 높은 설비의 입찰. `at_cost`: 자기 비용까지 받는다. `refuse`: 멈춘다. 그런 입찰이 있으면 꼭 정한다 |
 | `lookahead_hours` | 하루 뒤로 더 푸는 시간(h). 결과로는 그날만 쓴다. 비우면 0 |
 | `shortage_value` | 전력 부족의 값(통화/MWh). 비우면 부족을 허용하지 않고, 모자라면 멈춘다 |
 | `shortage_sets_price` | 부족한 시각의 가격을 그 값으로 할지. `yes`, `no`. 비우면 `yes` |
@@ -405,6 +408,10 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `available_mw` | MW | 예 | 낼 수 있던 양 |
 | `cost` | 통화/MWh |  | 평가된 변동비. 탄소와 오염 비용을 넣고, 기동비와 무부하비는 뺀다 |
 | `commitment_cost` | 통화 |  | 실제 급전의 기동비와 무부하비. 그 시각에 쓴 돈 |
+| `offer_price` | 통화/MWh |  | 이 설비를 급전한 가격. `offer_rule`이 `offer`면 제시한 가격, `cost`면 평가된 변동비 |
+| `offer_mw` | MW |  | 제시한 양. `offer` 결정이 없으면 낼 수 있던 양 |
+| `refused_price_mw` | MW |  | 낼 수 있었지만 가격 순서에 밀려 못 판 양 |
+| `refused_grid_mw` | MW |  | 가격은 맞았지만 송전 한계 때문에 못 낸 양 |
 | `rule` | - |  | 실제 급전에서 이 설비를 켜 두거나 묶은 규칙. `RAGNAROK_SimMustRun`의 이름 |
 
 #### `prices`

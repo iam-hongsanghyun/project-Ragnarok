@@ -11,7 +11,7 @@ jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null
 const HOURS = ['2030-01-01 00:00', '2030-01-01 12:00'];
 const tables: DayTables = {
   dispatch: [
-    { asset: 'coal', snapshot: HOURS[0], market_mw: 260, mw: 200, cost: 40 }, { asset: 'coal', snapshot: HOURS[1], market_mw: 300, mw: 200, cost: 40 },
+    { asset: 'coal', snapshot: HOURS[0], market_mw: 260, mw: 200, cost: 40, refused_price_mw: 40, refused_grid_mw: 60 }, { asset: 'coal', snapshot: HOURS[1], market_mw: 300, mw: 200, cost: 40, refused_price_mw: 0, refused_grid_mw: 100 },
     { asset: 'gas1', snapshot: HOURS[0], market_mw: 0, mw: 60, cost: 80, commitment_cost: 500, rule: 'voltage' }, { asset: 'gas1', snapshot: HOURS[1], market_mw: 10, mw: 110, cost: 80, commitment_cost: 0 },
   ],
   prices: [{ name: 'smp', snapshot: HOURS[0], value: 40, set_by: 'coal' }, { name: 'smp', snapshot: HOURS[1], value: 80, set_by: 'gas1' }],
@@ -44,8 +44,8 @@ it('solves a day and shows the market against the actual dispatch', async () => 
   expect(root.textContent).toContain('Market schedule278,400000278,400');
   expect(root.textContent).toContain('Actual dispatch355,200000355,200');
   expect(root.textContent).toContain('The must-run rules add 4,800 to the actual day.');
-  expect(root.textContent).toContain('coal280.0200.0-80.0-');
-  expect(root.textContent).toContain('gas15.085.0+80.0500voltage');
+  expect(root.textContent).toContain('coal280.0200.0-80.020.080.0-');
+  expect(root.textContent).toContain('gas15.085.0+80.0--500voltage');
   expect(root.textContent).toContain('Set by coal, gas1.');
   expect(root.textContent).toContain('2030-01-01 12:00loadS0.012.5MW');
   expect(root.textContent).toContain('A remark.');
@@ -70,11 +70,11 @@ it('reads every page of a day of a run', async () => {
   await settle();
   expect(calls.filter((c) => c.url.includes('table=dispatch'))).toHaveLength(2);
   expect(calls[0].url).toContain('/api/market/runs/a%20b/table?');
-  expect(mounted.container.textContent).toContain('gas15.085.0+80.0500voltage');
+  expect(mounted.container.textContent).toContain('gas15.085.0+80.0--500voltage');
 });
 
 it('says when no day is simulated, and sums a unit', async () => {
   mounted = await mount(<RunDispatchCard run="r" done={0} detail={{ log: [] }} />);
   expect(mounted.container.textContent).toBe('No day is simulated yet.');
-  expect(unitDays(tables.dispatch)[1]).toEqual({ asset: 'gas1', market: 5, actual: 85, onCost: 500, rules: ['voltage'] });
+  expect(unitDays(tables.dispatch)[1]).toEqual({ asset: 'gas1', market: 5, actual: 85, onCost: 500, rules: ['voltage'], byPrice: null, byGrid: null });
 });

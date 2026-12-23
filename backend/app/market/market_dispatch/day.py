@@ -65,7 +65,7 @@ def _clean(values: Any) -> np.ndarray:
 
 def _costs(s: Supply, f: Fleet, problem: Problem, market: Market, values: Values, *, obliged: bool) -> dict[str, float]:
     """What a schedule costs on the day, at evaluated cost."""
-    k, w = s.window.days, problem.hours[: s.window.days]
+    k, w = s.window.days, s.window.hours[: s.window.days]
     on, starts, stops = (switches(s, f, values, x) for x in ("status", "start_up", "shut_down"))
     energy = 0.0
     for component, variable, attr in _CHARGED:
@@ -108,34 +108,89 @@ def _rule_names(s: Supply, f: Fleet, rules: list[must_run.Rule], market: Values,
     return out
 
 
-def _dispatch(s: Supply, f: Fleet, market: Values, actual: Values, rules: dict[str, np.ndarray], hours: np.ndarray) -> list[Row]:
+def _refused(s: Supply, f: Fleet, market: Market, obliged: bool, planned: pd.DataFrame, given: pd.DataFrame, price: pd.DataFrame, flows: list[Row], held: set[tuple[str, int]]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    r"""MW that a unit could give and did not sell, by what refused it: the order of prices, or the grid.
+
+    Algorithm:
+        uniform, with the market price :math:`\lambda_t`, the price of the unit :math:`\pi`, its market schedule :math:`p^M` and its actual output :math:`p^A`:
+
+        $$ r^{price} = [\pi \ge \lambda_t]\,(\bar P - p^M)^+, \qquad r^{grid} = [\text{the grid binds at } t]\,(p^M - p^A)^+ $$
+        ASCII: r_price = Pmax - pM where pi >= lambda;  r_grid = pM - pA in hours in which the grid binds
+
+        zonal, with the price :math:`\lambda_{b,t}` of its own bus:
+
+        $$ r^{price} = [\pi \ge \max_{b'} \lambda_{b',t}]\,(\bar P - p^A)^+, \qquad r^{grid} = [\lambda_{b,t} \le \pi < \max_{b'} \lambda_{b',t}]\,(\bar P - p^A)^+ $$
+        ASCII: r_price = Pmax - pA where pi >= the highest price of any bus;  r_grid = Pmax - pA where another bus would have paid pi and its own does not
+
+        All in MW; prices in currency/MWh.
+
+    The grid binds where a line or link is at its limit, and always when there are neither rules nor an extra reserve, because then nothing else differs between
+    the two schedules. In an hour with both a full line and such a rule, what the rule displaced is counted as the grid too. What is in neither column was held by the unit's own limits (start, minimum times, ramps), a must-run rule or the reserve.
+    """
+    k, tol = s.window.days, 1e-5
+    offer, most = f.price.iloc[:k], f.most.iloc[:k]
+    if market.price_rule == "uniform":
+        by_price = offer.ge(price["smp"] - tol, axis=0)
+        full = {(r["snapshot"]) for r in flows if r["limit"] > 0 and abs(r["mw"]) >= r["limit"] - 1e-4}
+        binds = np.array([not obliged or t in full for t in s.window.day_labels])
+        price_mw, grid_mw = (most - planned.iloc[:k]).where(by_price, 0.0), (planned - given).iloc[:k].mul(binds, axis=0)
+    else:
+        left, top = most - given.iloc[:k], price.max(axis=1)
+        own = pd.DataFrame({g: price[f.bus[g]] for g in f.names}, index=offer.index)
+        dear = offer.ge(top - tol, axis=0)
+        price_mw, grid_mw = left.where(dear, 0.0), left.where(~dear & (offer >= own - tol), 0.0)
+    out = tuple(x.clip(lower=0.0).fillna(0.0).where(lambda y: y > tol, 0.0) for x in (price_mw, grid_mw))
+    for g, t in held:  # a rule that holds a unit down is named in its own column
+        out[1].iloc[t, out[1].columns.get_loc(g)] = 0.0
+        if market.price_rule == "zonal":
+            out[0].iloc[t, out[0].columns.get_loc(g)] = 0.0
+    return out  # type: ignore[return-value]
+
+
+def _dispatch(s: Supply, f: Fleet, market: Values, actual: Values, rules: dict[str, np.ndarray], refused: tuple[pd.DataFrame, pd.DataFrame]) -> list[Row]:
     labels, k = s.window.day_labels, s.window.days
     planned, given = output(s, f, market), output(s, f, actual)
     on, starts, stops = (switches(s, f, actual, x) for x in ("status", "start_up", "shut_down"))
-    being_on = starts * f.start_cost + stops * f.stop_cost + (on * f.no_load).mul(hours, axis=0)
-    rows: dict[str, dict[str, np.ndarray]] = {}
+    being_on = starts * f.start_cost + stops * f.stop_cost + (on * f.no_load).mul(s.window.hours, axis=0)
+    parts: dict[str, list[dict[str, np.ndarray]]] = {}
     for g in f.names:
-        name = s.reductions.get(g, g)
-        one = {"market_mw": planned[g], "mw": given[g], "available_mw": f.most[g]}
-        if name in rows:  # one demand sells at several places
-            rows[name] = {c: rows[name][c] + v.to_numpy() if c in one else rows[name][c] for c, v in {**one, "cost": f.cost[g]}.items()}
-        else:
-            rows[name] = {c: v.to_numpy() for c, v in {**one, "cost": f.cost[g]}.items()}
-        if f.committable[g]:
-            rows[name]["commitment_cost"] = being_on[g].to_numpy()
+        most = f.most[g].to_numpy()[:k]
+        stated = s.offered.get(g, np.full(k, np.nan))
+        one = {
+            "market_mw": planned[g], "mw": given[g], "available_mw": f.most[g], "cost": f.cost[g], "offer_price": f.price[g],
+            **({"commitment_cost": being_on[g]} if f.committable[g] else {}),
+            "offer_mw": np.where(np.isnan(stated), most, stated), "refused_price_mw": refused[0][g], "refused_grid_mw": refused[1][g],
+        }
+        parts.setdefault(s.reductions.get(g, g), []).append({c: np.asarray(v, dtype=float)[:k] for c, v in one.items()})
+    rows = {name: _joined(own) for name, own in parts.items()}
     before, after = storage(s, market), storage(s, actual)
     for name, (net, most, cost, _) in after.items():
         if net is not None:
-            rows[name] = {"market_mw": before[name][0].to_numpy(), "mw": net.to_numpy(), "available_mw": most.to_numpy(), "cost": cost.to_numpy()}
+            columns = {"market_mw": before[name][0], "mw": net, "available_mw": most, "cost": cost, "offer_price": cost, "offer_mw": most}
+            rows[name] = {c: v.to_numpy()[:k] for c, v in columns.items()}
     out = []
     for name, columns in rows.items():
-        clean = {c: _clean(v[:k]) for c, v in columns.items()}
+        clean = {c: _clean(v) for c, v in columns.items()}
         rule = rules.get(name)
         for t in range(k):
             row: Row = {"asset": name, "snapshot": labels[t], **{c: float(v[t]) for c, v in clean.items() if not np.isnan(v[t])}}
             if rule is not None and rule[t]:
                 row["rule"] = rule[t]
             out.append(row)
+    return out
+
+
+def _joined(own: list[dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
+    """One demand may sell at several places: MW add up, and prices are the mean by what was accepted, so that price x MW is what was offered for it."""
+    if len(own) == 1:
+        return own[0]
+    out = {c: np.sum([x[c] for x in own], axis=0) for c in own[0]}
+    for weight in ("available_mw", "market_mw"):
+        w = np.array([x[weight] for x in own])
+        some = w.sum(axis=0) > 1e-6
+        for c in ("cost", "offer_price"):
+            mean = (w * np.array([x[c] for x in own])).sum(axis=0) / np.where(some, w.sum(axis=0), 1.0)
+            out[c] = np.where(some, mean, out[c] if weight == "market_mw" else np.nan)
     return out
 
 
@@ -272,10 +327,11 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False) -> Day:
         if without is not None:
             rule_cost = _costs(s, f, problem, market, actual, obliged=True)["total"] - without["total"]
         lost = planned["Generator-p"][s.shedding].sum(axis=1).to_numpy() if s.shedding else np.zeros(len(s.sns))
-        value, who = smp(f, output(s, f, planned), switches(s, f, planned, "status"), switches(s, f, planned, "start_up"), lost, problem.hours, market)
+        value, who = smp(f, output(s, f, planned), switches(s, f, planned, "status"), switches(s, f, planned, "start_up"), lost, window.hours, market)
         prices: list[Row] = [
             {"name": "smp", "snapshot": t, "value": float(_clean(v)), "set_by": by} for t, v, by in zip(window.day_labels, value, who, strict=False)
         ]
+        paid = pd.DataFrame({"smp": value}, index=s.sns)
         if market.reserve:
             s.notes.append("price_rule uniform gives the reserve no price of its own.")
     else:
@@ -293,6 +349,7 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False) -> Day:
         planned, f = actual, fleet(s, actual)
         if compare_rules and rules:
             rule_cost = _costs(s, f, problem, market, actual, obliged=True)["total"] - without["total"]  # type: ignore[index]
+        paid = nodal[[b for b in s.n.buses.index if b in s.electric]].reindex(s.sns)
         prices = [
             {"name": "zone", "place": bus, "snapshot": t, "value": float(_clean(nodal[bus].iloc[i]))}
             for bus in s.n.buses.index if bus in s.electric for i, t in enumerate(window.day_labels)
@@ -300,11 +357,17 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False) -> Day:
         for name, _, _, price in problem.reserve(actual, priced=True):
             prices += [{"name": "reserve", "place": name, "snapshot": t, "value": float(_clean(price[at]))} for t, at in zip(window.day_labels, s.sns, strict=False) if at in price]
     rule_names = _rule_names(s, f, rules, planned, actual, compare=uniform)
+    flows = _flows(s, actual, problem.hub)
+    capped = {g for r in rules if not r.least for g in r.units}
+    held = {(g, t) for g, names in rule_names.items() if g in capped for t in range(window.days) if names[t]}
+    refused = _refused(
+        s, f, market, bool(rules) or bool(market.reserve) and not market.reserve_in_market, output(s, f, planned), output(s, f, actual), paid.iloc[: window.days], flows, held,
+    )
     out: Tables = {
-        "dispatch": _dispatch(s, f, planned, actual, rule_names, problem.hours), "prices": prices, "shortage": _shortage(s, problem, market, planned, actual),
+        "dispatch": _dispatch(s, f, planned, actual, rule_names, refused), "prices": prices, "shortage": _shortage(s, problem, market, planned, actual),
         "state_operation": _state(s, tables, actual),
     }
     costs = {"market": _costs(s, f, problem, market, planned, obliged=not uniform), "actual": _costs(s, f, problem, market, actual, obliged=True)}
     seconds = {"build": built, **problem.times, "all": time.perf_counter() - begun}
     _log.debug("day %s: %d rows, %d units, %.2f s", window.day[0].date(), len(s.sns), len(f.names), seconds["all"])
-    return Day(out, market.price_rule, window.day_labels, [float(x) for x in problem.hours[: window.days]], costs, None if rule_cost is None else round(rule_cost, _DIGITS), _flows(s, actual, problem.hub), fits, s.notes, {k: round(v, 3) for k, v in seconds.items()})
+    return Day(out, market.price_rule, window.day_labels, [float(x) for x in window.hours[: window.days]], costs, None if rule_cost is None else round(rule_cost, _DIGITS), flows, fits, s.notes, {k: round(v, 3) for k, v in seconds.items()})

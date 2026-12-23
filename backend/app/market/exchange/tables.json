@@ -1210,6 +1210,30 @@
     "meaning": "실제 급전의 기동비와 무부하비. 그 시각에 쓴 돈"
    },
    {
+    "name": "offer_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "이 설비를 급전한 가격. `offer_rule`이 `offer`면 제시한 가격, `cost`면 평가된 변동비"
+   },
+   {
+    "name": "offer_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "제시한 양. `offer` 결정이 없으면 낼 수 있던 양"
+   },
+   {
+    "name": "refused_price_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "낼 수 있었지만 가격 순서에 밀려 못 판 양"
+   },
+   {
+    "name": "refused_grid_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "가격은 맞았지만 송전 한계 때문에 못 낸 양"
+   },
+   {
     "name": "rule",
     "unit": "-",
     "need": "no",

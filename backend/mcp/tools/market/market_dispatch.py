@@ -15,11 +15,11 @@ from ...server import _RO, get_client, mcp
     description=(
         "Try one day of the market simulation on the loaded model (하루 급전, SMP, 송전 제약, 의무 운전, 부족); nothing is saved. Returns prices, shortage, costs and energy by asset for two dispatches: "
         "market = without the grid, actual = with the grid and the must-run rules. price_rule uniform: smp = price of the dearest unit that runs in the market schedule and could give less (set_by names it); zonal: price of each bus. "
-        "day = a date of the snapshots. Sheets: RAGNAROK_SimMarket {name, value} with price_rule (uniform, zonal), offer_rule (cost, offer), lookahead_hours, shortage_value (currency/MWh), shortage_sets_price (yes, no), "
+        "day = a date of the snapshots. Sheets: RAGNAROK_SimMarket {name, value} with price_rule (uniform, zonal), offer_rule (cost, offer), payment_rule (market_price, as_offered; the dispatch is the same), price_cap and price_floor of an offer (currency/MWh), offer_above_cap (at_cost, refuse: a unit whose own cost is above the cap), lookahead_hours, shortage_value (currency/MWh), shortage_sets_price (yes, no), "
         "commitment_in_price (none, no_load, no_load_and_start: how start and no-load costs enter the smp), price_setters (carriers that may set it), reserve.<field>, reserve_in_market, mip_gap, outage_sample; "
         "RAGNAROK_SimMustRun {rule, reason, owner, units, kind (min_units, min_mw, max_mw, max_share), value, miss_cost, months, hours}. compare_rules=true also gives rule_cost, what those rules add to the day. "
         "tables={sheet: rows} replaces sheets for this call only; also decisions (kinds demand, offer, sell_reduction, outage), state_assets, state_operation (output of the day before). Without state_assets every plant runs. "
-        "policy = a name in RAGNAROK_SimPolicies, for its carbon price. rows = tables to return by hour: dispatch, state_operation, flows. "
+        "policy = a name in RAGNAROK_SimPolicies, for its carbon price. rows = tables to return by hour: dispatch (with offer_price, offer_mw, refused_price_mw = too dear, refused_grid_mw = held back by the grid), state_operation, flows. "
         "An error names table, row and column of a missing value: ask the user for it, do not fill it in."
     ),
 )

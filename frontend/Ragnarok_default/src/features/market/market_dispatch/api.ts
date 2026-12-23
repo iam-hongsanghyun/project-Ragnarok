@@ -3,7 +3,13 @@ import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import { API_BASE } from 'lib/constants';
 
 /** MW of an asset in one hour: without the grid (`market_mw`) and with it (`mw`). Charging is below 0. */
-export interface DispatchRow { asset: string; snapshot: string; market_mw: number; mw: number; available_mw?: number; cost?: number; commitment_cost?: number; rule?: string | null }
+export interface DispatchRow {
+  asset: string; snapshot: string; market_mw: number; mw: number; available_mw?: number; cost?: number; commitment_cost?: number; rule?: string | null;
+  /** The price it was dispatched by (currency/MWh) and the MW it offered. */
+  offer_price?: number; offer_mw?: number;
+  /** MW it could give and did not sell: for its price, or for the grid. */
+  refused_price_mw?: number; refused_grid_mw?: number;
+}
 export interface PriceRow { name: string; place?: string | null; snapshot: string; value: number; set_by?: string | null }
 /** What was missing: load at a bus, a reserve, or a must-run rule. */
 export interface ShortageRow { what: string; name: string; snapshot: string; market: number; actual: number; unit: string; value?: number | null }

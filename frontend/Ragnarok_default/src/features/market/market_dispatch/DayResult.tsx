@@ -29,9 +29,15 @@ function option(data: ReturnType<typeof series>, unit: string, stacked: boolean)
   });
 }
 
-export interface UnitDay { asset: string; market: number; actual: number; onCost: number | null; rules: string[] }
+export interface UnitDay { asset: string; market: number; actual: number; onCost: number | null; rules: string[]; byPrice: number | null; byGrid: number | null }
 
-/** Each unit's mean MW over the day in both schedules, what starting and staying on cost, and the rules that held it. */
+/** The mean over the hours that have the value; null where none has. */
+const mean = (values: (number | undefined)[]): number | null => {
+  const some = values.filter((v): v is number => v != null);
+  return some.length ? some.reduce((s, v) => s + v, 0) / some.length : null;
+};
+
+/** Each unit's mean MW over the day in both schedules, what it could not sell for its price or the grid, what starting and staying on cost, and the rules that held it. */
 export function unitDays(rows: readonly DispatchRow[]): UnitDay[] {
   const by = new Map<string, DispatchRow[]>();
   rows.forEach((r) => { const own = by.get(r.asset); if (own) own.push(r); else by.set(r.asset, [r]); });
@@ -40,6 +46,7 @@ export function unitDays(rows: readonly DispatchRow[]): UnitDay[] {
     return {
       asset, market: own.reduce((s, r) => s + r.market_mw, 0) / own.length, actual: own.reduce((s, r) => s + r.mw, 0) / own.length,
       onCost: on.length ? on.reduce((s, r) => s + (r.commitment_cost ?? 0), 0) : null, rules: distinct(own.flatMap((r) => (r.rule ? [r.rule] : []))),
+      byPrice: mean(own.map((r) => r.refused_price_mw)), byGrid: mean(own.map((r) => r.refused_grid_mw)),
     };
   });
 }
@@ -82,6 +89,7 @@ export function DayResult({ tables }: { tables: DayTables }) {
           <thead>
             <tr>
               <th>Unit</th><th className="num">Market, mean MW</th><th className="num">Actual, mean MW</th><th className="num">Difference</th>
+              <th className="num">Refused by price, mean MW</th><th className="num">Refused by grid, mean MW</th>
               <th className="num">Start and no-load cost</th><th>Held by</th>
             </tr>
           </thead>
@@ -89,6 +97,7 @@ export function DayResult({ tables }: { tables: DayTables }) {
             {units.map((u) => (
               <tr key={u.asset}>
                 <td>{u.asset}</td><td className="num">{num(u.market)}</td><td className="num">{num(u.actual)}</td><td className="num">{signed(u.actual - u.market)}</td>
+                <td className="num">{u.byPrice == null ? '-' : num(u.byPrice)}</td><td className="num">{u.byGrid == null ? '-' : num(u.byGrid)}</td>
                 <td className="num">{u.onCost == null ? '-' : num(u.onCost, 0)}</td><td>{u.rules.join(', ')}</td>
               </tr>
             ))}

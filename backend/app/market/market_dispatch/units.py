@@ -28,9 +28,10 @@ class Fleet:
     ramp_down: pd.DataFrame
     before: pd.Series  # MW before the first row, NaN when nobody knows
     committable: pd.Series
-    start_cost: pd.DataFrame  # currency per start
+    start_cost: pd.DataFrame  # currency per start; this and the next two are evaluated, like ``cost``
     stop_cost: pd.DataFrame
     no_load: pd.DataFrame  # currency per hour while it is on
+    bus: pd.Series  # the electric bus it sells at
     share: pd.DataFrame  # MW at the electric bus per MW of the problem's variable: the efficiency of a link, else 1
 
 
@@ -43,7 +44,7 @@ def fleet(s: Supply, market: Values) -> Fleet:
     generators, links = [*s.generators, *s.reductions], s.plant_links()
     fuel = _fuel_prices(s, market, links)
     frames: dict[str, list[pd.DataFrame]] = {k: [] for k in ("most", "least", "price", "cost", "up", "down", "start", "stop", "idle", "share")}
-    series: dict[str, list[pd.Series]] = {k: [] for k in ("carrier", "size", "before", "committable")}
+    series: dict[str, list[pd.Series]] = {k: [] for k in ("carrier", "size", "before", "committable", "bus")}
     for component, names in (("Generator", generators), ("Link", links)):
         if not names:
             continue
@@ -61,16 +62,17 @@ def fleet(s: Supply, market: Values) -> Fleet:
         for key, attr in (("up", "ramp_limit_up"), ("down", "ramp_limit_down")):
             frames[key].append((s.dense(component, attr)[names] * size).fillna(np.inf) * share)
         for key, attr in (("start", "start_up_cost"), ("stop", "shut_down_cost"), ("idle", "stand_by_cost")):
-            frames[key].append(s.dense(component, attr)[names])
+            frames[key].append((s.on_cost[attr] if component == "Generator" else s.dense(component, attr))[names])
         series["carrier"].append(static["carrier"].astype(str))
         series["size"].append(size * share.iloc[0])
         series["before"].append(static["p_init"].astype(float) * share.iloc[0])
+        series["bus"].append(static["bus1" if component == "Link" else "bus"].astype(str))
         series["committable"].append(static["committable"].astype(bool))
     f = {k: _join(v, s.sns) for k, v in frames.items()}
     c = {k: pd.concat(v) if v else pd.Series(dtype=object) for k, v in series.items()}
     return Fleet(
         [*generators, *links], c["carrier"], c["size"], f["most"], f["least"], f["price"], f["cost"], f["up"], f["down"], c["before"], c["committable"],
-        f["start"], f["stop"], f["idle"], f["share"],
+        f["start"], f["stop"], f["idle"], c["bus"], f["share"],
     )
 
 

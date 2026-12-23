@@ -26,6 +26,10 @@ class Market:
     Attributes:
         price_rule: ``uniform`` (one price, set without the grid) or ``zonal`` (a price per bus, set with it).
         offer_rule: ``cost`` or ``offer``: what the units are dispatched by.
+        payment_rule: ``market_price`` or ``as_offered``. The ledger pays by it; here it is only checked, and the dispatch is the same under both.
+        price_cap: highest price of an offer or a sold reduction (currency/MWh); ``None`` = none.
+        price_floor: lowest one (currency/MWh); ``None`` = none.
+        offer_above_cap: ``at_cost`` (a unit whose own cost is above the cap may offer up to that cost) or ``refuse``; ``None`` = not stated.
         lookahead_hours: hours solved after the day and not kept (h).
         shortage_value: price of load that is not served (currency/MWh); ``None`` = load must be served.
         shortage_sets_price: whether an hour with a shortage has that price.
@@ -39,6 +43,10 @@ class Market:
 
     price_rule: str
     offer_rule: str = "cost"
+    payment_rule: str = "market_price"
+    price_cap: float | None = None
+    price_floor: float | None = None
+    offer_above_cap: str | None = None
     lookahead_hours: float = 0.0
     shortage_value: float | None = None
     shortage_sets_price: bool = True
@@ -140,6 +148,17 @@ def read(rows: list[Row], day: pd.Timestamp) -> Market:
     found: dict[str, Any] = {"price_rule": _word(*rule, ("uniform", "zonal"))}
     if v := get("offer_rule"):
         found["offer_rule"] = _word(*v, ("cost", "offer"))
+    if v := get("payment_rule"):
+        found["payment_rule"] = _word(*v, ("market_price", "as_offered"))
+        if found["payment_rule"] == "as_offered" and found.get("offer_rule", "cost") != "offer":
+            raise ExchangeError(f"{v[1]}: as_offered needs offer_rule = offer. Under offer_rule = cost nobody offers a price that could be paid")
+    for name in ("price_cap", "price_floor"):
+        if v := get(name):
+            found[name] = number(*v)
+    if v := get("offer_above_cap"):
+        found["offer_above_cap"] = _word(*v, ("at_cost", "refuse"))
+    if None not in (cap := found.get("price_cap"), floor := found.get("price_floor")) and floor > cap:
+        raise ExchangeError(f"{SHEET}: price_floor {floor:g} is above price_cap {cap:g}")
     if v := get("lookahead_hours"):
         found["lookahead_hours"] = number(*v, least=0)
     if v := get("shortage_value"):
