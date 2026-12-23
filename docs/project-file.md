@@ -91,7 +91,7 @@ PyPSA's default.
 | `RAGNAROK_Composites`, `RAGNAROK_CompositeTemplates` | Composite assets |
 | `RAGNAROK_FuelPrices`, `RAGNAROK_FuelPriceScenarios`, `RAGNAROK_VariableOM` | Fuel prices and VOM → marginal cost at run time |
 | `RAGNAROK_FuelContracts` | Fuel contracts: `name`, `carrier`, `from_year`, `to_year`, `price`, `transport`, `unused_price` (currency per MWh of fuel), `quantity`, `take_or_pay` (MWh of fuel per year), `beyond` (`spot` or `none`) |
-| `RAGNAROK_SimActors`, `SimRules`, `SimRuleValues`, `SimSites`, `SimDemands`, `SimShapes`, `SimMoves`, `SimProjects`, `SimFinance`, `SimContracts`, `SimPolicies`, `SimMarket` (each with the prefix `RAGNAROK_`) | Market simulation with companies that decide. Columns, units and keys: [market-exchange.md](market-exchange.md) §3 |
+| `RAGNAROK_SimActors`, `SimRules`, `SimRuleValues`, `SimSites`, `SimDemands`, `SimShapes`, `SimMoves`, `SimProjects`, `SimFinance`, `SimContracts`, `SimPolicies`, `SimPolicyRules`, `SimPolicyPairs`, `SimPolicyLimits`, `SimMarket` (each with the prefix `RAGNAROK_`) | Market simulation with companies that decide. Columns, units and keys: [market-exchange.md](market-exchange.md) §3 |
 | `RAGNAROK_Sim_<state table>`, such as `RAGNAROK_Sim_state_accounts` | Market simulation: opening rows of a state table, with its columns ([market-exchange.md](market-exchange.md) §3) |
 | `RAGNAROK_Sim_decisions` | Market simulation: decisions written down beforehand, by step number (`check_market_inputs(include_plan=true)` lists the numbers) |
 | `RAGNAROK_AuctionOffers` | Auction: hourly offer steps. `generator`, `price` (currency/MWh), `quantity` (MW), `from`, `to` (snapshots, blank = always), `basis` (`cost` = price is added to the cost) |
