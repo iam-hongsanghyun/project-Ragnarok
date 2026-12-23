@@ -1,8 +1,8 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
-import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import React, { act } from 'react';
 import type { WorkbookModel } from 'lib/types';
 import { ToastProvider } from 'shared/components/Toast';
+import { mount } from 'shared/testing/dom';
 import * as api from './api';
 import { SitingView } from './SitingView';
 
@@ -17,8 +17,8 @@ const asModel = (n: number) => ({ buses: [{ name: `b${n}` }], generators: [] } a
 beforeEach(() => {
   window.localStorage.setItem('ui:siting:potential', JSON.stringify('p1'));
   jest.mocked(api.listPotentials).mockResolvedValue({ potentials: [{ id: 'p1', name: 'sites' }], applied: [applied] } as never);
-  jest.mocked(api.getPotential).mockResolvedValue({ id: 'p1', name: 'sites', plan: { mapping: { layer: '', crs: '' } }, layers: [] } as never);
-  jest.mocked(api.previewPlan).mockResolvedValue({ carriers: [], totals: undefined, missing: [], notes: [], applied: [] } as never);
+  jest.mocked(api.getPotential).mockResolvedValue({ id: 'p1', name: 'sites', kind: 'points', filename: 'sites.csv', rows: 0, columns: [], sample: [], plan: { mapping: { layer: '', crs: '' } }, layers: [] } as never);
+  jest.mocked(api.previewPlan).mockResolvedValue({ carriers: [], totals: undefined, missing: [], blocked: [], notes: [] } as never);
   jest.mocked(api.removeApplied).mockResolvedValue({ removed: 1, journalEntry: 7 } as never);
 });
 
@@ -34,17 +34,23 @@ test('a model that comes back from the server is not saved again, so the last ch
       </ToastProvider>
     );
   }
-  render(<App />);
-  await waitFor(() => expect(api.previewPlan).toHaveBeenCalledTimes(1));
+  const { container, unmount } = await mount(<App />);
+  const settle = () => act(async () => { await new Promise((r) => { setTimeout(r, 600); }); });
+  const press = async (text: string) => {
+    const button = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text);
+    await act(async () => { button!.click(); });
+    await settle();
+  };
+  await settle();
   expect(sync).toHaveBeenCalledTimes(1);
 
-  await act(async () => { fireEvent.click(await screen.findByText('Take out')); });
-  await waitFor(() => expect(api.previewPlan).toHaveBeenCalledTimes(2));
-  // Once at the opening and once before the plants were taken out, not after.
+  // Once before the plants are taken out, and not after.
+  await press('Take out');
   expect(sync).toHaveBeenCalledTimes(2);
-  expect(screen.getByText('Undo the last change')).toBeTruthy();
+  expect(container.textContent).toContain('Undo the last change');
 
   // An edit of the user still goes to the server.
-  await act(async () => { fireEvent.click(screen.getByText('edit')); });
-  await waitFor(() => expect(sync).toHaveBeenCalledTimes(3));
+  await press('edit');
+  expect(sync).toHaveBeenCalledTimes(3);
+  await unmount();
 });

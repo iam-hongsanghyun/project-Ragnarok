@@ -169,7 +169,7 @@ function AppInner() {
 
   const frontendPlugins = useFrontendPlugins();
 
-  const { syncModel, handleOpenInSiting } = useSitingActions({ workingModel, setTab });
+  const { handleOpenInSiting } = useSitingActions({ setTab });
 
   return (
     <div className="studio-shell">
@@ -523,7 +523,7 @@ function AppInner() {
             <SitingView
               model={model}
               bounds={bounds}
-              onSyncModel={syncModel}
+              onSyncModel={handleSessionSync}
               onModelChanged={refreshStaticFromSession}
               expansionResults={displayResults?.expansionResults ?? null}
               currencySymbol={settings.currencySymbol}
