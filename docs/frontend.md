@@ -93,7 +93,7 @@ frontend/Ragnarok_default/src/
     api.ts or api/           HTTP client (a folder when there are several files).
     use*.ts                  Its state and handlers, called by App.tsx when several views share them (see Section 2).
     logic/                   Pure code: no React, no UI imports (lint rule in package.json).
-  features/core/             session, journal, events, settings, engines, server, extensions.
+  features/core/             session, journal, events, settings, server, extensions.
   features/training/         The course, the walkthroughs and the guided tour (one feature, no subgroup).
   features/model/            workbook (build, grid, sld), forge, plants, p2x, importers, pypsa_io, project_file,
                              master, model_check, temporal, piecewise.
