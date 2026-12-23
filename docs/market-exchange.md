@@ -21,7 +21,7 @@
 | MT | 달마다 한 번 | `outage`, `monthly_demand`, `monthly_fuel` | 정비를 넣고 PASA로 다시 확인 |
 | ST | 날마다 한 번 | `demand`, `offer`, `sell_reduction` | 모선별로 합쳐 PyPSA로 급전, 가격과 정산 계산, 상태 저장 |
 
-PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, 용량 확보)는 시장운영자의 결정이다. 같은 차례를 시장운영자에게만 한 번 더 묻는다. 반복해서 균형을 찾지는 않는다. 시장운영자는 `RAGNAROK_SimMarket`의 `operator`가 정하고, 두 번째 물음에는 모두의 이번 `decisions`도 함께 받는다. 이때는 다른 주체의 설비에 대해서도 `retire`와 `outage`를 정할 수 있다.
+PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, 용량 확보)는 시장운영자의 결정이다. 같은 차례를 시장운영자에게만 한 번 더 묻는다. 이때 `decisions`에는 그달의 정비가 설비의 PASA 지역(`place`)과 함께 들어가고, 앞에서 이달로 미룬 정비도 다시 보인다. 파워팩의 `postpone_largest_outages`는 부족한 지역의 큰 정비부터 부족분을 덮을 만큼 다음 달로 미룬다. 반복해서 균형을 찾지는 않는다. 시장운영자는 `RAGNAROK_SimMarket`의 `operator`가 정하고, 두 번째 물음에는 모두의 이번 `decisions`도 함께 받는다. 이때는 다른 주체의 설비에 대해서도 `retire`와 `outage`를 정할 수 있다.
 
 PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 지역마다 수요를 채울 수 있는지 본다. 도는 설비의 크기와 이용 가능한 몫, 그달까지 정해진 정비, 저장된 전력량, 지역 사이의 송전 한계를 센다. 아직 준공하지 않았거나 폐지한 설비는 세지 않는다. 무작위 고장, 출력 변화 속도, 최소 출력, `RAGNAROK_SimMustRun`, 연료의 양, 옮기거나 줄일 수 있는 수요도 세지 않는다. 결과는 지역과 달마다 `pasa` 표에 남고, 부족은 그 차례의 알림에 지역, MW, 달, 가장 모자란 시각으로 적힌다. 시장운영자가 없거나 아무것도 바꾸지 않으면 실행은 계속된다. 그달의 하루는 `shortage_value`로 부족을 풀고, 그 값이 없으면 PASA가 찾은 부족을 함께 적고 멈춘다. 식은 [ALGORITHM.md](ALGORITHM.md#market-pasa)에 있다.
 

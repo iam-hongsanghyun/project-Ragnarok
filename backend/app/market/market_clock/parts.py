@@ -31,6 +31,8 @@ _PATHS = {
 }
 #: ``pasa(tables, step) -> [{"item": region, "value": MW short, "time": month, ..}]``: rows of the table ``pasa``; all but ``value`` may be left out.
 Pasa = Callable[[Tables, Row], list[Row]]
+#: ``places(tables, step, assets) -> {asset: region}``, the attribute ``places`` of a ``pasa`` that has regions of its own.
+Places = Callable[[Tables, Row, list[str]], dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,11 @@ class Parts:
     ledger: Part
     finance: Part | None = None
     pasa: Pasa | None = None
+
+    @property
+    def places(self) -> Places | None:
+        """Where PASA counts an asset, if it says so."""
+        return getattr(self.pasa, "places", None)
 
 
 def paths() -> dict[str, str]:

@@ -258,6 +258,39 @@ def test_a_short_pasa_asks_the_operator_once_more() -> None:
     assert done[1].notes == ["PASA: S is 200 MW short in 2030-01", "KPX replaced outage of gas1 decided by GenB"]
 
 
+def test_an_outage_put_off_to_a_month_is_shown_to_the_operator_again_in_it() -> None:
+    """January and February: the operator moves gas1 on by a month as long as PASA is short, and it is out nowhere it was moved from."""
+    tables = sheets()
+    tables["RAGNAROK_SimMarket"].append({"name": "operator", "value": "KPX"})
+    tables["RAGNAROK_SimActors"].append({"actor": "KPX", "type": "operator"})
+    tables["snapshots"] = [{**r, "snapshot": str(r["snapshot"]).replace("2030-01", m)} for m in ("2030-01", "2030-02") for r in tables["snapshots"]]
+    if "RAGNAROK_SimShapes" in tables:
+        tables["RAGNAROK_SimShapes"] = [{**r, "snapshot": str(r["snapshot"]).replace("2030-01", m)} for m in ("2030-01", "2030-02") for r in tables["RAGNAROK_SimShapes"]]
+    shown: list[Any] = []
+
+    def pasa(t: Tables, step: Row) -> list[Row]:
+        month = str(step["start"])[:7]
+        return [{"item": "S", "value": sum(d["quantity"] for d in t["decisions"] if d["kind"] == "outage" and d["time"] == month)}]
+
+    pasa.places = lambda t, step, assets: {a: "S" for a in assets}  # type: ignore[attr-defined]
+
+    def run(t: Tables, step: Row) -> Tables:
+        if step["stage"] != "MT":
+            return {}
+        month = int(str(step["start"])[5:7])
+        row = {"step": step["step"], "kind": "outage", "subject": "gas1", "unit": "MW", "quantity": 200}
+        first = [row | {"actor": "GenB", "time": "2030-01"}] if month == 1 else []
+        if not any(r["name"] == "capacity_short" for r in t["seen"]):
+            return {"decisions": first}
+        shown.append([(d["actor"], d["subject"], d["place"], d["time"]) for d in t["decisions"]])
+        return {"decisions": [*first, row | {"actor": "KPX", "time": f"2030-{month + 1:02d}"}]}
+
+    sim, done = _go(tables, replace(PARTS, actors=run, pasa=pasa))
+    assert shown == [[("GenB", "gas1", "S", "2030-01")], [("KPX", "gas1", "S", "2030-02")]]
+    assert [(d["actor"], d["time"]) for d in sim.state["standing"]] == [("KPX", "2030-03")]
+    assert "KPX replaced outage of gas1 decided before by KPX" in [n for d in done for n in d.notes]
+
+
 def test_a_finance_part_is_called_before_and_after_the_decisions() -> None:
     calls: list[Any] = []
 

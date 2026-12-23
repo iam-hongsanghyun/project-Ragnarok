@@ -181,12 +181,16 @@ class Simulation:
                                                for r in short]
             check_table("seen", tables["seen"])
             seen.check(tables, step, tables["seen"])
-            again = self._ask(tables, step, {"decisions": decisions})
+            due = apply.due(state["standing"], entry.month) if entry.stage == "MT" else []
+            again = self._ask(tables, step, {"decisions": self._placed(entry, after, step, decisions + due)})
             self._check(tables, step, [d for d in again.get("decisions", []) if d["actor"] == operator], state, entry, operator)
             before = decisions
             decisions, notes = apply.with_operator(decisions, again.get("decisions", []), operator)
             done.notes += notes or ([f"{operator} was asked about the shortage and changed nothing"] if decisions == before else [])
             self._remember(state, tables, [r for r in again.get("state_memory", []) if r["actor"] == operator])
+            ruled = {r["subject"] for r in again.get("decisions", []) if r["actor"] == operator and r["kind"] == "outage"}
+            state["standing"] = [d for d in state["standing"] if d not in due or d["subject"] not in ruled]
+            done.notes += [f"{operator} replaced outage of {d['subject']} decided before by {d['actor']}" for d in due if d["subject"] in ruled]
             after = carry_out(decisions)
             short, second = self._short(entry, after, step, decisions, done, "still ")
             looked += second
@@ -194,6 +198,14 @@ class Simulation:
         if entry.stage == "MT":
             state["short"] = [_short_text(r) for r in short]
         done.results = {"decisions": decisions, "seen": tables["seen"]} | ({"pasa": looked} if looked else {})
+
+    def _placed(self, entry: Entry, state: dict[str, Any], step: Row, decisions: list[Row]) -> list[Row]:
+        """The decisions as the operator is shown them: an outage with the region PASA counts its plant in."""
+        out = [d["subject"] for d in decisions if d["kind"] == "outage"]
+        if not out or self._parts.places is None:
+            return decisions
+        where = self._parts.places(self._tables(entry, state, step) | {"decisions": state["standing"]}, step, out)
+        return [d | {"place": where[d["subject"]]} if d["kind"] == "outage" else d for d in decisions]
 
     def _short(self, entry: Entry, state: dict[str, Any], step: Row, decisions: list[Row], done: Done, still: str = "") -> tuple[list[Row], list[Row]]:
         """What PASA says is short with the decisions in it, and all its rows."""

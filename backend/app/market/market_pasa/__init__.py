@@ -38,7 +38,7 @@ from backend.app.run.chain.adequacy_loop import System
 from backend.app.studies.adequacy.region_cuts import EPS_MW
 from backend.pypsa.chain.paths import Settings
 
-__all__ = ["NAMES", "Rules", "read", "run"]
+__all__ = ["NAMES", "Rules", "places", "read", "run"]
 
 #: Names of ``RAGNAROK_SimMarket`` that are read here.
 NAMES = ("pasa_margin", "pasa_region_column", "pasa_regions", "pasa_reserve")
@@ -90,6 +90,31 @@ def run(tables: Tables, step: Row) -> list[Row]:
     Raises:
         ExchangeError: a value is missing or wrong, or there are more regions than the memory of the machine can hold.
     """
+    system, window = _system(tables, step)
+    try:
+        assert system.regions is not None
+        _fits(system.regions)
+        found = system.planned()
+    except RuntimeError as exc:
+        raise ExchangeError(_said(str(exc))) from exc
+    assert found.by_region is not None and found.cut is not None
+    return _rows(system.regions, np.round(found.by_region[:, 0], _DIGITS), found.cut[0], window)
+
+
+def places(tables: Tables, step: Row, assets: list[str]) -> dict[str, str]:
+    """The region (``item`` of the table ``pasa``) of each of ``assets`` that runs. Arguments as :func:`run`."""
+    system, _ = _system(tables, step)
+    assert system.regions is not None
+    component = {str(a["asset"]): str(a["component"]) for a in tables.get("state_assets", [])}
+    return {a: system.regions.names[system.regions.of[system.bus_of(component[a], a)]] for a in assets}
+
+
+#: how the clock finds it beside :func:`run`
+run.places = places  # type: ignore[attr-defined]
+
+
+def _system(tables: Tables, step: Row) -> tuple[System, Window]:
+    """The sheets of the step as regions, ties and what can run."""
     rules = read(tables, step)
     window = of_step(tables, step, 0.0)
     if any(d["kind"] == "monthly_demand" and d["step"] == step["step"] for d in tables.get("decisions", [])):
@@ -110,16 +135,11 @@ def run(tables: Tables, step: Row) -> list[Row]:
         pasa_reserve="on" if rules.reserve else "off", pasa_network=pasa_network.AUTO if rules.regions else pasa_network.COLUMN,
         pasa_region_column=_REGION if rules.column is None else rules.column, pasa_regions=float(rules.regions or 1))
     try:
-        system = System(model, options, settings, measure=False)
-        assert system.regions is not None
-        _fits(system.regions)
-        found = system.planned()
+        return System(model, options, settings, measure=False), window
     except HTTPException as exc:
         raise ExchangeError(f"PASA: {_said(str(exc.detail))}") from exc
     except RuntimeError as exc:
         raise ExchangeError(_said(str(exc))) from exc
-    assert found.by_region is not None and found.cut is not None
-    return _rows(system.regions, np.round(found.by_region[:, 0], _DIGITS), found.cut[0], window)
 
 
 def _prepare(model: dict[str, Any], tables: Tables, rules: Rules) -> None:

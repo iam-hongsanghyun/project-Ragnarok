@@ -125,6 +125,21 @@ def test_an_operator_that_moves_outages_ends_the_shortage(tmp_path: Path, monkey
     assert all(d.results["dispatch"] for d in done if d.entry.stage == "ST")
 
 
+def test_the_operators_own_rule_postpones_the_largest_outages_where_it_is_short(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """All three plants are out: N lacks 100 and S 210 MW. Coal (300 in N) and gas1 (200 in S) cover the 310 MW, so gas2 stays out: 300 + 200 serve 310, 210 of them in S."""
+    monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))
+    tables = sheets("zonal")
+    tables["RAGNAROK_SimMarket"].append({"name": "operator", "value": "KPX"})
+    tables["RAGNAROK_SimActors"].append({"actor": "KPX", "type": "operator"})
+    tables["RAGNAROK_SimRules"].append({"applies_to": "operator", "stage": "MT", "decision": "outage", "rule": "postpone_largest_outages"})
+    assert not any("KPX has no active rule" in n for n in check_inputs(tables, _settings(2031))["notes"])
+    _, done = _go("operator", tables, _settings(2031))
+    month = next(d for d in done if d.entry.start[:7] == "2031-01" and d.entry.stage == "MT")
+    assert [(r["asked"], r["item"], r["value"]) for r in month.results["pasa"]] == [(1, "N", pytest.approx(100)), (1, "S", pytest.approx(210)), (2, "N", 0), (2, "S", 0)]
+    assert sorted((r["actor"], r["subject"], r["time"], r["quantity"]) for r in month.results["decisions"] if r["kind"] == "outage") == [
+        ("GenA", "gas2", "2031-01", 100), ("KPX", "coal", "2031-02", 300), ("KPX", "gas1", "2031-02", 200)]
+
+
 def test_a_day_that_cannot_be_served_names_what_pasa_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))
     with pytest.raises(ExchangeError, match=r"ST 2031-01-01.*has no solution.*PASA found for this month: N is 100 MW short in 2031-01 .*S is 210 MW short in 2031-01"):

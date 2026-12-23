@@ -54,6 +54,11 @@ def standing(decisions: list[Row], month: str) -> list[Row]:
     return [{**d, "time": month if is_blank(d.get("time")) else d["time"]} for d in decisions if d["kind"] in STANDING and d["quantity"]]
 
 
+def due(standing: list[Row], month: str) -> list[Row]:
+    """The outages of a month that an earlier step decided."""
+    return [d for d in standing if d["kind"] == "outage" and str(d["time"])[:7] == month]
+
+
 def with_operator(first: list[Row], second: list[Row], operator: str) -> tuple[list[Row], list[str]]:
     """The answer of a step after the operator was asked again, and what it changed.
 

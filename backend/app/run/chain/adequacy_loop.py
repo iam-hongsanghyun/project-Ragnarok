@@ -179,6 +179,12 @@ class System:
         ports = {"bus1": 1.0} if component == "links" else {c: maintenance._number(row.get(f"rate{c[3:]}"), 0.0) for c in row.index if c.startswith("bus") and c[3:].isdigit()}
         return str(row[max((c for c in ports if row[c] in electric), key=lambda c: ports[c])])
 
+    def bus_of(self, component: str, name: str) -> str:
+        """The electric bus a generator, link or storage gives its power to."""
+        if component in ("storage_units", "stores"):
+            return str(self.network.components[component].static.at[name, "bus"])
+        return self._bus(component, name, maintenance.electric_buses(self.network))
+
     def planned(self) -> Shortfall:
         """The shortfall by region when nothing fails: one sample, with planned outages, storage and reserve. Needs regions; :attr:`regions` tells how many cuts it takes."""
         assert self.regions is not None
