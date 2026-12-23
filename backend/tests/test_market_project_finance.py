@@ -292,6 +292,17 @@ def test_a_contract_needs_its_loan_terms_and_the_narrower_row_wins() -> None:
     assert describe(tables, "pv", 2030, "base")["items"]["base_rate"]["value"] == 0.01
 
 
+def test_a_contract_pays_its_quantity_and_a_capacity_contract_lowers_the_needed_price() -> None:
+    """10 MW of 100 MW with 1,752 MWh/MW each is half of the energy; 17,520 per MW and year is 10 per MWh."""
+    tables = world()
+    contract = {"contract": "a", "seller": "Sun", "buyer": "Bank", "subject": "pv", "kind": "ppa", "price": 100, "price_unit": "통화/MWh", "quantity": 10, "quantity_unit": "MW"}
+    tables["RAGNAROK_SimContracts"] = [contract]
+    got = describe(tables, "pv", 2030)
+    assert got["items"]["contracted_share"]["value"] == pytest.approx(0.5) and got["numbers"]["expected_price"] == pytest.approx(85)
+    tables["RAGNAROK_SimContracts"] = [{**contract, "kind": "capacity", "price": 17520, "price_unit": "통화/MW/년", "quantity": None}]
+    assert describe(tables, "pv", 2030)["numbers"]["needed_price"] == pytest.approx(describe(world(), "pv", 2030)["numbers"]["needed_price"] - 10)
+
+
 # ── plants being built, retired plants and loans ───────────────────────────────
 def decide(tables: Tables, year: int, *rows: tuple[str, str, float]) -> Tables:
     """One year: asked before and after the decisions, as the clock does. The state goes on in ``tables``."""
