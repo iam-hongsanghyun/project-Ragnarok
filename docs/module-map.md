@@ -113,7 +113,7 @@ backend/app/
     market_ledger/        settlement and the accounts of the actors, tariffs from cost, refunds
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift
-    siting/               location optimisation
+    siting/               renewable potentials as plants
     screening/            statistics of candidate sites and regions
 ```
 
@@ -196,10 +196,10 @@ A group may import another one only by a row of this table; a row that nothing u
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
 | `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |
-| `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
+| `modules/fuel_costs`, `risk/siting` | `model/importers` | imported data |
 | `modules/retirement`, `modules/capacity_market` | `run/chain` | MW of a unit on the electric buses, and the firm-capacity row of the reliability target |
 | `modules/retirement` | `model/plants` | a plant with operating configurations keeps its size |
-| `risk/screening` | `model/workbook`, `run/store` | adds chosen sites to the model; reads a stored run |
+| `risk/screening` | `run/store` | reads a stored run |
 | `run/chain` | `model/plants` | plans and inflow scenarios of dams in a cascade read the plants of the model |
 | `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
 | `run/day_ahead` | `modules/carbon_pricing`, `modules/reserves` | the cost and the reserve payments of both stages |
@@ -217,7 +217,7 @@ A group may import another one only by a row of this table; a row that nothing u
 |---|---|---|
 | MCP tools inside the feature folder | `backend/mcp/tools/<group>/<feature>.py` | The MCP server is a separate, light program that talks to the backend over HTTP. On a remote setup only `requirements-mcp.txt` is installed (`connector/server/index.js:59`). Importing anything under `backend.app` loads pandas through `backend/app/__init__.py`, so tools stored there would fail to start. |
 | Demand forecast in `modules` | `model/demand_forecast` | It has no hook. It edits the demand series in the workbook before a run. |
-| Siting and screening beside physical risk | Kept in `risk` | They share no code with physical risk. `screening/promote.py` uses `siting`. The group works, but by reading order only. |
+| Siting and screening beside physical risk | Kept in `risk` | They share no code with physical risk. Screening hands its sites to Siting, which reads files with the reader of `screening/datasets.py`. |
 | Hooks mean "module" | Hooks are allowed in every group | Plants, P2X, chain, model check, scenario overrides, company, adequacy, market studies and physical risk all have hooks. |
 | `reporting` only | Added the group `results` | `results_derived.py` (1,712 lines) and `run_collection.py` had no place. First `studies/results`; a group of its own since 2026-12-22, by decision of the user. |
 | Not named | Added `run/scenarios`, `run/options`, `modules/control_panel`, `core/extensions`, `core/engines`, `core/server`, `model/forge` parts | These exist in the code and are features of their own. |
@@ -301,7 +301,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `screening/` | Statistics of sites | `risk/screening/` |
 | `secrets_store.py` | API keys on the server | `core/settings/` |
 | `session_store.py` | Working model in files | `core/session/` |
-| `siting/` | Location optimisation | `risk/siting/` |
+| `siting/` | Renewable potentials as plants | `risk/siting/` |
 | `solve_progress.py` | Phase and solver progress | `run/progress/` |
 | `sqlite_store.py` | Working model in `project.db` | `core/session/`, plus a forwarding file at the old path (question 4) |
 | `starter_packs.py` | Reads the starter-pack recipes | `model/importers/starter_packs/__init__.py` |
@@ -644,7 +644,7 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `studies/procurement` | `optimize_procurement` | `value_flexible_demand` |
 | `studies/market_studies` | | `get_auction_inputs`, `set_auction_inputs` |
 | `risk/physical_risk` | `physical_risk_libraries`, `physical_risk_seed`, `physical_risk_get_portfolio`, `physical_risk_set_scenario`, `physical_risk_run`, `physical_risk_get_run`, `physical_risk_transition`, `physical_risk_finance`, `physical_risk_report` | |
-| `risk/siting` | `siting_scan` | |
+| `risk/siting` | `list_siting_potentials`, `get_siting_potential`, `upload_siting_potential`, `set_siting_availability`, `fill_siting_availability`, `set_siting_plan`, `preview_siting_potential`, `apply_siting_potential`, `remove_siting_plants`, `delete_siting_potential` | |
 | `risk/screening` | | all 14 in `tools_screening.py`: `list_siting_datasets`, `get_siting_dataset`, `validate_siting_dataset`, `upload_siting_dataset`, `delete_siting_dataset`, `siting_correlation`, `siting_lagged_correlation`, `siting_profiles`, `siting_portfolio_metrics`, `siting_optimise_portfolio`, `siting_cluster_sites`, `siting_region_series`, `siting_region_structure`, `promote_siting_sites` |
 | `catalogue.py` | | `tool_catalogue` |
 

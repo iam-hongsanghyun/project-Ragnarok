@@ -91,6 +91,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "plants": {"inputs": ("add_plant", "edit_plant", "remove_plant"), "reads": ("list_plants", "get_plant_results")},
     "reserves": {"inputs": ("submit_solve",), "reads": ("get_study_result",)},
     "scenarios": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},
+    "siting": {"inputs": ("upload_siting_potential", "set_siting_plan", "apply_siting_potential", "remove_siting_plants"), "reads": ("list_siting_potentials", "preview_siting_potential")},
     "stochastic": {"inputs": ("submit_solve", "set_fuel_price_scenario"), "reads": ("get_study_result",)},
 }
 

@@ -199,23 +199,6 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
 # ── requests ─────────────────────────────────────────────────────────────────
 
 
-def test_siting_scan(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.risk.siting import routes as siting_router
-
-    async def weather(*_: Any, **__: Any) -> dict[str, Any]:
-        return {"time": ["2023-01-01T00:00"], "ghi": [800.0], "wind_ms": [5.0]}
-
-    monkeypatch.setattr(siting_router, "fetch_point", weather)
-    body = {"bbox": [126.0, 34.0, 128.0, 38.0], "technologies": ["solar"], "gridPoints": 230, "discountRate": 0.05,
-            "buses": [{"name": "b", "x": 127.0, "y": 37.5}]}
-    free = client.post("/api/siting/scan", json=body).json()
-    assert len(free["candidates"]) == 230 and not any("Limits" in n for n in free["preview"]["notes"])
-    _set(client, limitSitingCandidates=4)
-    cut = client.post("/api/siting/scan", json=body).json()
-    assert len(cut["candidates"]) == 4
-    assert any("4 of the 230" in n and "limitSitingCandidates" in n for n in cut["preview"]["notes"])
-
-
 def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.app.results.comparison import comparison as run_comparison
     from backend.app.results.stored_run import stored_run

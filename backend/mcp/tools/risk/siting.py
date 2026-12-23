@@ -1,106 +1,145 @@
-"""Siting tools: location optimisation (score a region, propose sites, add them to the model).
+"""Siting tools: a renewable potential from a file, shared among the buses, cut into plants and added to the model.
 
-Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
+Thin wrappers over ``/api/siting/*`` via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from mcp.types import ToolAnnotations
-
 from ...catalogue import declare_areas
-from ...server import _needs_confirm, _preview, get_client, mcp
+from ...server import _MUT, _RO, _gated_preview, _needs_confirm, _preview, _resolve_in, get_client, mcp
 
-
-@mcp.tool(
-    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True),
-    description=(
-        "Siting scan: sample candidate solar/wind sites in a bbox [minLon, minLat, maxLon, maxLat], fetch their weather "
-        "(open-meteo | pvgis | nasa-power, keyless) and build extendable candidate generators + grid-connection links "
-        "to the nearest existing buses (capital_cost_per_mw {technology: price} / connection_cost_per_mw_km are OVERNIGHT prices, a technology that is not stated costs 0, so state every one; they are written as PyPSA's "
-        "overnight_cost with lifetime and the discount_rate you pass, e.g. 0.07 - required); the capacity-expansion solve then picks the winners. Buses and target snapshots "
-        "default to the working model's, so CF series land on its window. apply=false (default) only returns the "
-        "candidates; apply=true merges them into the model like the GUI's 'Add candidates to model' (needs confirm=true). "
-        "It scans again; to add exactly the candidates you were shown, scan with include_fragment=true and pass that fragment to "
-        "merge_fragment. The project's own discount rate is discountRate in get_run_settings."
-    ),
+_PLAN_HELP = (
+    "Fields of the plan (blank or null = not stated; what is still needed is listed in `missing`, and numbers are the user's: ask, do not make them up): "
+    "mapping {layer, crs, name, lat, lon, carrier | carrierValue, mw, availability, class, cost, built, region} = columns of the file; "
+    "sharing {method: nearest | region, within: nearest | equal | load, regionColumn: column of the sheet buses, maxDistanceKm}; "
+    "buses {names, carriers, minKv, maxKv} = which take part; "
+    "cut {sizeMw: {carrier: MW}, byClass, wholeUnits}; "
+    "availability {utcOffset, missing: leave_out | flat, flat: {carrier: 0-1}}; "
+    "weather {source: open-meteo | pvgis | nasa-power, dateFrom, dateTo, kinds: {carrier: solar | wind}, performanceRatio, gridPoints}; "
+    "standing {mode: none | column | model, take: best | share} = what is taken off for plants that stand; "
+    "entry {way: expansion | existing | market, years: [..], connectionCostPerMwKm, discountRate, terms: {carrier: {overnightCost (currency/MW), lifetime (years), fixedCost (currency/MW/year), "
+    "marginalCost (currency/MWh), leadYears, finance, owner, buildingYears, debtEnergy, co2, priority}}}."
 )
-async def siting_scan(
-    bbox: list[float],
-    technologies: list[str] | None = None,
-    grid_points: int = 25,
-    date_from: str = "2019-01-01",
-    date_to: str = "2019-01-31",
-    utc_offset: int = 0,
-    weather_source: str = "open-meteo",
-    site_capacity_mw: float = 100.0,
-    capital_cost_per_mw: dict[str, float] | None = None,
-    connection_cost_per_mw_km: float = 0.0,
-    discount_rate: float | None = None,
-    marginal_cost: float = 0.0,
-    performance_ratio: float = 0.9,
-    use_model_snapshots: bool = True,
-    apply: bool = False,
-    confirm: bool = False,
-    include_fragment: bool = False,
-) -> Any:
-    client = get_client()
-    model = await client.load_full_model(static_only=True)
-    buses = [
-        {"name": str(b["name"]), "x": float(b["x"]), "y": float(b["y"])}
-        for b in (model.get("buses") or [])
-        if b.get("name") and _is_number(b.get("x")) and _is_number(b.get("y"))
-    ]
-    if not buses:
-        return {"error": "the working model has no buses with x/y coordinates to connect candidates to."}
-    req: dict[str, Any] = {
-        "bbox": bbox,
-        "technologies": technologies or ["solar", "wind"],
-        "gridPoints": grid_points,
-        "dateFrom": date_from,
-        "dateTo": date_to,
-        "utcOffset": utc_offset,
-        "weatherSource": weather_source,
-        "performanceRatio": performance_ratio,
-        "buses": buses,
-        "siteCapacityMw": site_capacity_mw,
-        "capitalCostPerMw": capital_cost_per_mw or {},
-        "connectionCostPerMwKm": connection_cost_per_mw_km,
-        "discountRate": discount_rate,
-        "marginalCost": marginal_cost,
-    }
-    if use_model_snapshots:
-        page = await client.get_sheet_page("snapshots", 0, 10_000_000)
-        snaps = [r.get("snapshot") for r in (page or {}).get("rows", []) if r.get("snapshot")]
-        if snaps:
-            req["targetSnapshots"] = snaps
-    if apply and _needs_confirm(cheap=False) and not confirm:
-        return _preview(
-            f"Scan {grid_points} candidate sites (fetches live weather) and add them to the model.",
-            {k: v for k, v in req.items() if k not in ("buses", "targetSnapshots")},
-        )
-    resp = await client.siting_scan(req)
-    out = {"candidates": resp.get("candidates"), "preview": resp.get("preview")}
-    if include_fragment:
-        out["fragment"] = resp.get("fragment")
-    if apply:
-        await client.apply_fragment(resp.get("fragment") or {})
-        out["status"] = "applied"
-    else:
-        out["status"] = "scanned"
-        out["hint"] = "Re-run with apply=true (and confirm=true) to add these candidates to the model."
+
+
+def _merged(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
+    """``old`` with the fields of ``new``; ``None`` clears one."""
+    out = dict(old)
+    for k, v in new.items():
+        if v is None:
+            out.pop(k, None)
+        elif isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merged(out[k], v)
+        else:
+            out[k] = v
     return out
 
 
-def _is_number(v: Any) -> bool:
-    try:
-        float(v)
-        return v is not None and v != ""
-    except (TypeError, ValueError):
-        return False
+def _short(preview: dict[str, Any], plants: bool) -> dict[str, Any]:
+    """A preview for reading: the sums, and the plants and places only on request."""
+    out = {k: v for k, v in preview.items() if k not in ("plants", "leftOut", "map")}
+    return out | ({"plants": preview.get("plants"), "leftOut": preview.get("leftOut")} if plants else {})
+
+
+@mcp.tool(annotations=_RO, description=(
+    "The renewable potentials uploaded to Siting in this session (id, name, file), and `applied`: what is in the model from them (application id, way, MW, plants)."))
+async def list_siting_potentials() -> Any:
+    return await get_client().siting_potentials()
+
+
+@mcp.tool(annotations=_RO, description=(
+    "One potential: columns of its file, five sample rows, layers, coordinate system, a proposal which column means what, its hourly availability, and the plan the project holds for it. " + _PLAN_HELP))
+async def get_siting_potential(potential_id: str) -> Any:
+    return await get_client().siting_potential(potential_id)
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Upload a renewable potential to Siting: points (CSV or XLSX with latitude and longitude) or areas (GeoJSON, GeoPackage, zipped shapefile), each with a carrier and a greatest capacity in MW. "
+    "Ragnarok does not work out potentials itself. path = a file on this machine, or text with a filename such as sites.csv or areas.geojson. Nothing goes into the model: set_siting_plan says how it is "
+    "shared, preview_siting_potential shows the plants, apply_siting_potential adds them. Re-call with confirm=true to store it."))
+async def upload_siting_potential(path: str | None = None, text: str | None = None, filename: str = "potential.csv", name: str = "", confirm: bool = False) -> Any:
+    if not (path or text):
+        return {"error": "give path (a file) or text with its filename."}
+    file = _resolve_in(path) if path else None
+    data, title = (file.read_bytes(), file.name) if file else ((text or "").encode("utf-8"), filename)
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview("Store the file as a potential of this session.", {"file": title, "bytes": len(data), "name": name})
+    return await get_client().siting_upload(data, title, name)
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Add hourly availability (0-1) to an uploaded potential, from a CSV or XLSX: layout wide = a time column and one column for each place, named as the place (or place:carrier where one name has several "
+    "carriers); long = columns site, timestamp, value. timezone = IANA zone of times without one. It replaces an earlier upload. clear = 'availability' or 'weather' takes the stored series away instead. "
+    "Re-call with confirm=true."))
+async def set_siting_availability(potential_id: str, path: str | None = None, text: str | None = None, layout: str = "wide", timezone: str = "UTC", clear: str | None = None, confirm: bool = False) -> Any:
+    if not (path or text or clear):
+        return {"error": "give path or text, or clear."}
+    file = _resolve_in(path) if path else None
+    data, title = (file.read_bytes(), file.name) if file else ((text or "").encode("utf-8"), "availability.csv")
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Take the stored {clear} series away." if clear else "Store the hourly availability with the potential.", {"potential_id": potential_id, "file": title, "bytes": len(data), "layout": layout, "timezone": timezone})
+    if clear:
+        return await get_client().siting_forget_availability(potential_id, clear)
+    return await get_client().siting_upload_availability(potential_id, data, title, {"layout": layout, "timezone": timezone})
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Get hourly availability from the weather for the places of a potential whose file has none (weather in the plan: source, days, solar or wind for each carrier, performance ratio, and a grid instead of "
+    "every place). It fetches from a public weather service. The answer says which places were filled. Re-call with confirm=true."))
+async def fill_siting_availability(potential_id: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        plan = (await get_client().siting_potential(potential_id)).get("plan") or {}
+        return _preview("Fetch weather for the places without hourly availability and store it with the potential.", {"potential_id": potential_id, "weather": plan.get("weather")})
+    return await get_client().siting_weather(potential_id)
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "State or change the plan of a potential, and see what it gives: changes = only the fields to change, null clears one. The plan is a setting of the project; the model stays as it is. " + _PLAN_HELP +
+    " The answer is the preview: totals (MW given, attached, left out), MW and plants by bus and carrier, why MW are left out, rows that cannot be used, notes, and what is missing."))
+async def set_siting_plan(potential_id: str, changes: dict[str, Any], include_plants: bool = False) -> Any:
+    client = get_client()
+    plan = _merged((await client.siting_potential(potential_id)).get("plan") or {}, changes)
+    await client.siting_set_plan(potential_id, plan)
+    return _short(await client.siting_preview(potential_id), include_plants)
+
+
+@mcp.tool(annotations=_RO, description=(
+    "What the plan of a potential would add to the model: totals, MW and plants by bus and carrier, MW left out with the reason, rows that cannot be used, limits for the market simulation, notes, what is "
+    "missing, and whether the same potential is in the model already. include_plants = every plant and every place left out. Changes nothing."))
+async def preview_siting_potential(potential_id: str, include_plants: bool = False) -> Any:
+    return _short(await get_client().siting_preview(potential_id), include_plants)
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Add the plants of a potential to the model as its plan says: extendable generators, existing generators, or projects of the market simulation with a total limit for each bus and carrier. "
+    "if_applied = replace | add, needed where the same potential is in the model already; without it that is refused, so nothing is doubled unseen. One edit, undone with undo_journal_entry. "
+    "Without confirm=true it returns the preview."))
+async def apply_siting_potential(potential_id: str, if_applied: str = "", confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _gated_preview(_short(await get_client().siting_preview(potential_id, if_applied), False))
+    return await get_client().siting_apply(potential_id, if_applied)
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Take plants out of the model that Siting added: applications = ids from `applied` in list_siting_potentials. Generators with their series, projects, and their part of the total limits go; everything "
+    "else stays. One edit, undone with undo_journal_entry. Re-call with confirm=true."))
+async def remove_siting_plants(applications: list[str], confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        there = (await get_client().siting_potentials()).get("applied") or []
+        return _preview("Take these plants out of the model.", {"applications": [a for a in there if a.get("application") in applications]})
+    return await get_client().siting_remove(applications)
+
+
+@mcp.tool(annotations=_MUT, description=(
+    "Delete an uploaded potential with its hourly availability and its plan from this session. Plants that were added from it stay in the model. Re-call with confirm=true."))
+async def delete_siting_potential(potential_id: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview("Delete the files and the plan of this potential.", {"potential_id": potential_id})
+    return await get_client().siting_delete(potential_id)
 
 
 # Tool areas (see catalogue.py).
-declare_areas({
-    "siting_scan": "siting",
-})
+declare_areas(dict.fromkeys((
+    "list_siting_potentials", "get_siting_potential", "upload_siting_potential", "set_siting_availability", "fill_siting_availability", "set_siting_plan", "preview_siting_potential",
+    "apply_siting_potential", "remove_siting_plants", "delete_siting_potential"), "siting"))

@@ -21,7 +21,6 @@ from numpy.testing import assert_allclose
 from backend.app.core.session import model_store, session_store
 from backend.app.risk.screening import routes as screening_router
 from backend.app.risk.screening import datasets as ds
-from backend.app.risk.screening.promote import build_promotion, generator_name
 
 HOURS = 24 * 30  # a month keeps the suite fast
 
@@ -364,111 +363,6 @@ def test_metrics_optimise_routes(client: TestClient) -> None:
     assert bad.status_code == 422 and "highest reachable" in bad.json()["detail"]
     one = client.post("/api/screening/optimise", json={"datasetId": meta["id"], "sites": ["S1"]})
     assert one.status_code == 422
-
-
-# ── promote ──────────────────────────────────────────────────────────────────
-
-
-def _model_on(idx: pd.DatetimeIndex, step_label: str = "%Y-%m-%d %H:%M") -> None:
-    model_store.save_model("default", {
-        "buses": [{"name": "north_bus", "x": 127.0, "y": 37.5}, {"name": "south_bus", "x": 129.0, "y": 35.2}],
-        "carriers": [{"name": "AC"}],
-        "snapshots": [{"snapshot": t.strftime(step_label)} for t in idx],
-        "generators": [{"name": "gas", "bus": "north_bus", "carrier": "gas", "p_nom": 1000.0}],
-        "loads": [{"name": "l", "bus": "north_bus"}],
-        "loads-p_set": [{"snapshot": t.strftime(step_label), "l": 100.0} for t in idx],
-        "generators-p_max_pu": [{"snapshot": t.strftime(step_label), "gas": 1.0} for t in idx],
-    })
-
-
-def test_promote_preview_then_apply_aligns_profiles_to_model_snapshots(client: TestClient) -> None:
-    wide = _frame()
-    meta = _upload(client, wide)
-    idx = wide.index[:200]
-    _model_on(idx)
-    prev = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1", "W1"]}).json()
-    assert prev["applied"] is False and prev["report"]["ok"] and prev["report"]["mode"] == "model-snapshots"
-    assert prev["generators"] == [generator_name("solar", "S1"), generator_name("wind", "W1")]
-    s1 = prev["report"]["sites"][0]
-    assert s1["bus"] == "north_bus" and s1["alignment"]["exact"] == 200 and s1["alignment"]["unaligned"] == 0
-    rows = prev["fragment"]["sheets"]["generators-p_max_pu"]
-    assert len(rows) == 200
-    assert_allclose([r[generator_name("solar", "S1")] for r in rows], wide["S1"].iloc[:200].round(4).to_numpy(), atol=1e-12)
-    assert model_store.load_full_model("default")["generators"][0]["name"] == "gas"  # preview changed nothing
-    assert len(model_store.load_full_model("default")["generators"]) == 1
-
-    done = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1", "W1"], "apply": True, "includeFragment": False}).json()
-    assert done["applied"] is True and "fragment" not in done
-    full = model_store.load_full_model("default")
-    names = [g["name"] for g in full["generators"]]
-    assert names == ["gas", "screen_solar_S1", "screen_wind_W1"]
-    pmax = {k: v for k, v in full["generators-p_max_pu"][100].items()}
-    assert pmax["gas"] == 1.0
-    assert_allclose(pmax["screen_solar_S1"], round(float(wide["S1"].iloc[100]), 4), atol=1e-12)
-    assert len(full["snapshots"]) == 200  # the model's own window was kept
-    g = next(g for g in full["generators"] if g["name"] == "screen_wind_W1")
-    assert g["carrier"] == "wind" and g["p_nom"] == 100.0 and g["bus"] == "north_bus"
-
-
-def test_promote_reports_misalignment_and_blocks_apply(client: TestClient) -> None:
-    meta = _upload(client)
-    # model year 2030: no exact match, calendar match falls back to the same month-day-hour of 2019
-    idx = pd.date_range("2030-06-03", periods=48, freq="1h")
-    _model_on(idx)
-    prev = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1"]}).json()
-    assert prev["report"]["ok"] is False and prev["report"]["exactShare"] == 0.0
-    assert prev["report"]["sites"][0]["alignment"]["monthDayHour"] == 48
-    assert any("calendar hour of another year" in w for w in prev["report"]["warnings"])
-    blocked = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1"], "apply": True})
-    assert blocked.status_code == 409 and blocked.json()["detail"]["report"]["ok"] is False
-    forced = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1"], "apply": True, "force": True})
-    assert forced.status_code == 200 and forced.json()["applied"] is True
-
-
-def test_promote_utc_offset_shifts_the_profile_onto_the_models_clock(client: TestClient) -> None:
-    wide = _frame()
-    meta = _upload(client, wide)
-    local = wide.index[:48] + pd.Timedelta(hours=9)  # model labelled in UTC+9
-    _model_on(local)
-    prev = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1"], "utcOffset": 9}).json()
-    assert prev["report"]["sites"][0]["alignment"]["exact"] == 48
-    col = [r["screen_solar_S1"] for r in prev["fragment"]["sheets"]["generators-p_max_pu"]]
-    assert_allclose(col, wide["S1"].iloc[:48].round(4).to_numpy(), atol=1e-12)
-    wrong = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1"], "utcOffset": 0}).json()
-    wrong_col = [r["screen_solar_S1"] for r in wrong["fragment"]["sheets"]["generators-p_max_pu"]]
-    assert_allclose(wrong_col, wide["S1"].iloc[9:57].round(4).to_numpy(), atol=1e-12)  # same labels, 9 h later weather
-
-
-def test_promote_overrides_extendable_errors_and_empty_model(client: TestClient) -> None:
-    meta = _upload(client)
-    r = client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["S1"]})
-    assert r.status_code == 422 and "bus" in r.json()["detail"]  # an empty session has no bus to attach to
-    own = client.post("/api/screening/promote", json={
-        "datasetId": meta["id"], "sites": ["S1", "S2"], "buses": [{"name": "hub", "x": 128.0, "y": 36.0}], "targetSnapshots": [],
-        "extendable": True, "capitalCost": {"solar": 55000}, "discountRate": 0.06, "pNomMw": {"S1": 250}, "busOverrides": {"S2": "elsewhere"},
-    }).json()
-    assert own["report"]["mode"] == "own-snapshots" and own["report"]["snapshots"] == HOURS
-    gens = {g["name"]: g for g in own["fragment"]["sheets"]["generators"]}
-    s1 = gens["screen_solar_S1"]
-    assert s1["p_nom"] == 0.0 and s1["p_nom_extendable"] is True and s1["p_nom_max"] == 250.0 and s1["overnight_cost"] == 55000.0
-    assert s1["discount_rate"] == 0.06 and s1["lifetime"] == 25.0 and "capital_cost" not in s1
-    assert gens["screen_solar_S2"]["bus"] == "elsewhere"
-    assert any("no snapshots" in w for w in own["report"]["warnings"])
-    assert client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": []}).status_code == 422
-    assert client.post("/api/screening/promote", json={"datasetId": meta["id"], "sites": ["ghost"]}).status_code == 422
-
-
-def test_build_promotion_resamples_non_hourly_datasets() -> None:
-    idx = pd.date_range("2019-06-01", periods=96, freq="30min")
-    series = pd.DataFrame({"S1": np.linspace(0, 1, 96)}, index=idx)
-    site = [{"name": "S1", "lat": 36.0, "lon": 127.0, "technology": "solar", "capacityMw": 20.0}]
-    targets = [t.strftime("%Y-%m-%d %H:%M") for t in pd.date_range("2019-06-01", periods=48, freq="1h")]
-    frag, rep = build_promotion(series, site, ["S1"], step_minutes=30.0, target_snapshots=targets,
-                                buses=[{"name": "b", "x": 127.0, "y": 36.0}])
-    assert any("averaged to hourly" in w for w in rep["warnings"]) and rep["ok"]
-    col = [r["screen_solar_S1"] for r in frag.sheets["generators-p_max_pu"]]
-    assert_allclose(col[0], round((0.0 + 1 / 95) / 2, 4), atol=1e-4)
-    assert frag.sheets["generators"][0]["p_nom"] == 20.0  # the site's own capacity
 
 
 # ── regions ──────────────────────────────────────────────────────────────────

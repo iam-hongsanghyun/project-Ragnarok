@@ -27,7 +27,10 @@ tables>=3.10  # PyPSA-native binary export (.h5)
 # happen here so heavy datasets, CORS-blocked sources, and per-user API
 # keys (BYOK) are all handled in Python.
 httpx>=0.27          # upstream fetches (Overpass, GitHub, World Bank, …)
-shapely>=2.0         # point-in-polygon clipping + region geometry
+shapely>=2.1         # point-in-polygon clipping + region geometry; siting splits areas between buses with it
+geopandas>=1.0       # siting reads GeoJSON, GeoPackage and shapefiles (backend/app/risk/siting/potential.py)
+pyogrio>=0.10        # the file reader of geopandas; brings GDAL
+pyproj>=3.6          # coordinate systems of those files
 pint>=0.24  # units of the hydro cascade builder (backend/app/model/plants/hydro.py)
 
 # MCP server (backend/mcp/server.py). Was undeclared, so a fresh install resolved

@@ -33,7 +33,7 @@ from ...server import (
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Merge a WorkbookFragment (from siting_scan with include_fragment, or one you wrote: {sheets: {sheet: rows}, snapshots: [labels]}) into the working model with the "
+        "Merge a WorkbookFragment (one you wrote: {sheets: {sheet: rows}, snapshots: [labels]}) into the working model with the "
         "GUI's 'Add to workbook' rules: rows are appended with name dedupe (never a whole-sheet replace), carriers "
         "are unioned (existing values win; a fuel-price fragment overwrites and re-prices generators), snapshots are "
         "unioned and temporal sheets widened, provenance recorded. Without confirm=true returns the row counts the "

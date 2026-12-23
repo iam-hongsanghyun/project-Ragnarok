@@ -26,7 +26,8 @@ shapes are those of the site level, with region names where site names were
   POST   /cluster                  hierarchical clustering on 1 - correlation
   POST   /regions                  the region series in use: members, weights, centroid, polygon
   POST   /regions/structure        within- vs between-region correlation, site vs own / other regions
-  POST   /promote                  preview or apply: selected sites -> generators + p_max_pu
+
+Screening only analyses. Chosen sites go to Siting (``POST /api/siting/potentials/from-screening``), which adds plants.
 
 The number of sites and the longest lag are limited only by the user's Settings > Limits
 (:mod:`backend.app.core.settings.limits`); chart series are down-sampled to ``MAX_CHART_POINTS``.
@@ -45,11 +46,9 @@ from pydantic import BaseModel, Field
 
 from ...core.session import model_store
 from ...core.settings import limits
-from ...model.workbook import fragment_merge
 from ...run.store import run_store
 from . import correlation as corr
 from . import datasets as ds
-from .promote import build_promotion
 
 router = APIRouter(prefix="/api/screening", tags=["screening"])
 
@@ -693,66 +692,3 @@ def region_structure(req: StructureRequest) -> dict[str, Any]:
         "nObs": len(sdata), "nSites": len(group_of), "groups": [r["name"] for r in rinfo], **out, "siteVsRegion": sv,
         "warnings": warnings,
     })
-
-
-# ── promote ───────────────────────────────────────────────────────────────────
-
-
-class PromoteRequest(BaseModel):
-    sessionId: str = "default"
-    datasetId: str
-    sites: list[str]
-    utcOffset: int = Field(0, description="Hours from UTC to the model's clock.")
-    pNomMw: dict[str, float] | None = None
-    extendable: bool = False
-    capitalCost: dict[str, float] = Field(default_factory=dict, description="OVERNIGHT currency/MW per technology (extendable only), written as overnight_cost.")
-    discountRate: float | None = Field(None, description="Written as discount_rate on extendable sites (PyPSA annuitises overnight_cost with it). Required when extendable.")
-    marginalCost: float = 0.0
-    busOverrides: dict[str, str] | None = None
-    buses: list[dict[str, Any]] | None = Field(None, description="Override of the model's buses (name, x, y); default the session's.")
-    targetSnapshots: list[str] | None = Field(None, description="Override of the model's snapshot labels; default the session's.")
-    apply: bool = Field(False, description="Merge into the session model (MCP / API); the GUI merges the returned fragment itself.")
-    force: bool = Field(False, description="Apply even when the alignment report is not ok.")
-    includeFragment: bool = Field(True, description="Return the fragment (large: sites x snapshots).")
-
-
-@router.post("/promote")
-def promote(req: PromoteRequest) -> dict[str, Any]:
-    """Preview (default) or apply: selected sites become generators with ``p_max_pu`` aligned to the model's snapshots.
-
-    The fragment goes through the single merge path (``fragment_merge.merge_fragment``): rows are
-    appended with name dedupe, snapshots unioned, ``generators-p_max_pu`` widened.
-    """
-    meta, series = _dataset(req.sessionId, req.datasetId)
-    model = model_store.load_full_model(req.sessionId, static_only=True) or {}
-    snaps = req.targetSnapshots
-    if snaps is None:
-        snaps = [str(r.get("snapshot")) for r in model.get("snapshots", []) if r.get("snapshot")]
-    buses = req.buses if req.buses is not None else model.get("buses", [])
-    existing = {str(g.get("name")) for g in model.get("generators", [])}
-    try:
-        fragment, report = build_promotion(
-            series, meta["sites"], req.sites, step_minutes=meta.get("stepMinutes"), target_snapshots=snaps, buses=buses,
-            existing_generators=existing, utc_offset=req.utcOffset, p_nom_mw=req.pNomMw, extendable=req.extendable,
-            capital_cost=req.capitalCost, marginal_cost=req.marginalCost, bus_overrides=req.busOverrides, dataset_id=req.datasetId,
-            discount_rate=req.discountRate,
-        )
-    except ValueError as exc:
-        raise _bad(422, exc) from exc
-    frag_json = fragment.to_json()
-    out: dict[str, Any] = {
-        "applied": False,
-        "report": report,
-        "counts": {name: len(rows) for name, rows in fragment.sheets.items()},
-        "generators": [g["name"] for g in fragment.sheets["generators"]],
-    }
-    if req.apply:
-        if not report["ok"] and not req.force:
-            raise HTTPException(409, detail={"message": "Profiles do not align with the model's snapshots; pass force to apply anyway.", "report": _clean(report)})
-        base = model_store.load_full_model(req.sessionId) or {}
-        merged = fragment_merge.merge_fragment(base, frag_json)
-        out["meta"] = model_store.resave_model(req.sessionId, merged)
-        out["applied"] = True
-    if req.includeFragment:
-        out["fragment"] = frag_json
-    return _clean(out)

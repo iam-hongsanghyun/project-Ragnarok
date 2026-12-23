@@ -5,8 +5,8 @@ nothing here imports ``backend.app``. Every route has a tool. The tool names kee
 original ``siting_`` prefix (the module was a Siting step first) so existing agent prompts keep working.
 
 Datasets (per-site or per-region CF or MW series + a site / region table) are stored server-side per
-session, not as model sheets. The analysis tools only read them; promotion is the only tool that
-touches the model. Region level: pass ``level='region'`` to the statistic tools (regions aggregated
+session, not as model sheets. The analysis tools only read them; none touches the model. Chosen sites
+go to Siting (tools/risk/siting.py), which adds plants. Region level: pass ``level='region'`` to the statistic tools (regions aggregated
 from a site dataset, or the series of a region dataset), or use the two region tools.
 
 Read-only (``_RO``):
@@ -15,7 +15,7 @@ Read-only (``_RO``):
   siting_optimise_portfolio, siting_cluster_sites, siting_region_series, siting_region_structure
 Gated by ``confirm`` (mutating):
   upload_siting_dataset (stores a dataset), delete_siting_dataset (removes one),
-  promote_siting_sites (adds generators + p_max_pu to the working model).
+  promote_siting_sites (hands sites to Siting as a potential).
 """
 
 from __future__ import annotations
@@ -495,40 +495,15 @@ async def siting_region_structure(
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Add screened sites to the working model as generators with p_max_pu profiles from the dataset, aligned to "
-        "the model's snapshots (exact timestamp, else the same calendar hour of another year, else the hour-of-day "
-        "mean) and merged through the GUI's 'Add to workbook' rules. Each site attaches to the nearest bus unless "
-        "bus_overrides {site: bus}; p_nom_mw {site: MW} (default the site capacity, else 100); extendable=true makes "
-        "them zero-capacity expansion candidates (p_nom_max = p_nom_mw, capital_cost_per_mw {tech: OVERNIGHT cost}, written as overnight_cost with discount_rate - pass it, e.g. 0.07). "
-        "utc_offset is hours from UTC to the model clock. Without confirm=true returns the alignment report "
-        "(per-site exact/calendar/unaligned counts, warnings, ok) and applies nothing; with confirm it merges, "
-        "refusing (409) when the profiles do not align unless force=true."
+        "Hand chosen sites of a screening dataset to Siting as a renewable potential, with their hourly availability. mw = {site: greatest capacity in MW}; a site that is not in it takes the capacity of the "
+        "site table, and one with neither is reported there as a row that cannot be used. Nothing goes into the model: go on with set_siting_plan (buses, plant size, costs), preview_siting_potential and "
+        "apply_siting_potential. Re-call with confirm=true."
     ),
 )
-async def promote_siting_sites(
-    dataset_id: str,
-    sites: list[str],
-    utc_offset: int = 0,
-    p_nom_mw: dict[str, float] | None = None,
-    extendable: bool = False,
-    capital_cost_per_mw: dict[str, float] | None = None,
-    discount_rate: float | None = None,
-    marginal_cost: float = 0.0,
-    bus_overrides: dict[str, str] | None = None,
-    force: bool = False,
-    confirm: bool = False,
-) -> Any:
-    gated = _needs_confirm(cheap=False) and not confirm
-    res = await get_client().screening_post("promote", _opts(
-        datasetId=dataset_id, sites=sites, utcOffset=utc_offset, pNomMw=p_nom_mw, extendable=extendable,
-        capitalCost=capital_cost_per_mw, discountRate=discount_rate, marginalCost=marginal_cost, busOverrides=bus_overrides, force=force,
-        apply=not gated, includeFragment=False))
-    if gated:
-        return _preview("Add the sites to the working model as generators with p_max_pu profiles.",
-                        {"dataset_id": dataset_id, "sites": sites, "report": res.get("report"),
-                         "counts": res.get("counts"), "generators": res.get("generators")})
-    res.pop("meta", None)
-    return res
+async def promote_siting_sites(dataset_id: str, sites: list[str], mw: dict[str, float] | None = None, name: str = "", confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview("Store these sites as a potential in Siting.", {"dataset_id": dataset_id, "sites": sites, "mw": mw})
+    return await get_client().siting_from_screening({"datasetId": dataset_id, "sites": sites, "mw": mw or {}, "name": name})
 
 
 # Tool areas (see catalogue.py).

@@ -1166,9 +1166,54 @@ class RagnarokClient:
     async def install_tab_module_zip(self, data: bytes, filename: str) -> Any:
         return await self._upload("/api/modules/install", data, filename)
 
-    # ── siting (candidate-site scan; returns a fragment, mutates nothing) ──────
-    async def siting_scan(self, req: dict[str, Any]) -> Any:
-        return await self._post("/api/siting/scan", {**req, "sessionId": self.session_id})
+    # ── siting (renewable potentials; only apply and remove change the model) ──
+    def _of_session(self, **more: Any) -> dict[str, Any]:
+        return {"session_id": self.session_id, **more}
+
+    def _with_file(self, data: bytes, filename: str, form: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "files": {"file": (filename, data, "application/octet-stream")},
+            "data": {**{k: str(v) for k, v in form.items()}, "sessionId": self.session_id},
+            "timeout": self._until_done(),
+        }
+
+    async def siting_potentials(self) -> Any:
+        return await self._get("/api/siting/potentials", self._of_session())
+
+    async def siting_potential(self, potential_id: str) -> Any:
+        return await self._get(f"/api/siting/potentials/{potential_id}", self._of_session())
+
+    async def siting_upload(self, data: bytes, filename: str, name: str) -> Any:
+        return await self._request("POST", "/api/siting/potentials", **self._with_file(data, filename, {"name": name}))
+
+    async def siting_from_screening(self, body: dict[str, Any]) -> Any:
+        return await self._post("/api/siting/potentials/from-screening", {**body, "sessionId": self.session_id})
+
+    async def siting_delete(self, potential_id: str) -> Any:
+        return await self._request("DELETE", f"/api/siting/potentials/{potential_id}", params=self._of_session())
+
+    async def siting_set_plan(self, potential_id: str, plan: dict[str, Any]) -> Any:
+        return await self._request("PUT", f"/api/siting/potentials/{potential_id}/plan", json=plan, params=self._of_session())
+
+    async def siting_upload_availability(self, potential_id: str, data: bytes, filename: str, form: dict[str, Any]) -> Any:
+        return await self._request("POST", f"/api/siting/potentials/{potential_id}/availability", **self._with_file(data, filename, form))
+
+    async def siting_forget_availability(self, potential_id: str, kind: str) -> Any:
+        return await self._request("DELETE", f"/api/siting/potentials/{potential_id}/availability", params=self._of_session(kind=kind))
+
+    async def siting_weather(self, potential_id: str) -> Any:
+        return await self._request("POST", "/api/siting/weather", json={"potentialId": potential_id, "sessionId": self.session_id}, timeout=self._until_done())
+
+    async def siting_preview(self, potential_id: str, if_applied: str = "") -> Any:
+        body = {"potentialId": potential_id, "ifApplied": if_applied, "sessionId": self.session_id}
+        return await self._request("POST", "/api/siting/preview", json=body, params={"with_map": "false"}, timeout=self._until_done())
+
+    async def siting_apply(self, potential_id: str, if_applied: str) -> Any:
+        body = {"potentialId": potential_id, "ifApplied": if_applied, "sessionId": self.session_id}
+        return await self._request("POST", "/api/siting/apply", json=body, timeout=self._until_done())
+
+    async def siting_remove(self, applications: list[str]) -> Any:
+        return await self._post("/api/siting/remove", {"applications": applications, "sessionId": self.session_id})
 
     # ── PyPSA-Earth (external workflow build → network fragment) ───────────────
     async def pypsa_earth_available(self) -> Any:
@@ -1509,7 +1554,7 @@ class RagnarokClient:
         )
 
     async def screening_post(self, route: str, body: dict[str, Any]) -> Any:
-        """POST one of correlation / lagged / profiles / metrics / optimise / cluster / promote."""
+        """POST one of correlation / lagged / profiles / metrics / optimise / cluster."""
         return await self._post(f"{self._SCREEN}/{route}", {**(_clean(body) or {}), "sessionId": self.session_id})
     # ── END siting-screening block ──────────────────────────────────────────────
 

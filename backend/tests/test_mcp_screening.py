@@ -47,9 +47,11 @@ class Fake:
         self.calls.append(("post", route, body))
         if route == "correlation":
             return {"distance": [{"a": "x", "b": str(i)} for i in range(300)], "matrix": []}
-        if route == "promote":
-            return {"applied": body.get("apply"), "report": {"ok": True}, "counts": {"generators": 1}, "generators": ["g"], "meta": {"x": 1}}
         return {"route": route}
+
+    async def siting_from_screening(self, body):
+        self.calls.append(("siting", body))
+        return {"id": "sp_1"}
 
 
 @pytest.fixture()
@@ -80,7 +82,7 @@ def test_every_route_has_a_tool() -> None:
         ("DELETE", "/datasets/{dataset_id}"): "delete_siting_dataset", ("POST", "/correlation"): "siting_correlation",
         ("POST", "/lagged"): "siting_lagged_correlation", ("POST", "/profiles"): "siting_profiles",
         ("POST", "/metrics"): "siting_portfolio_metrics", ("POST", "/optimise"): "siting_optimise_portfolio",
-        ("POST", "/cluster"): "siting_cluster_sites", ("POST", "/promote"): "promote_siting_sites",
+        ("POST", "/cluster"): "siting_cluster_sites",
         ("POST", "/regions"): "siting_region_series", ("POST", "/regions/structure"): "siting_region_structure",
     }
     assert routes == set(covered)
@@ -122,18 +124,15 @@ def test_delete_and_promote_are_gated(fake: Fake) -> None:
     assert not any(c[0] == "delete" for c in fake.calls)
     assert asyncio.run(t.delete_siting_dataset("ds_1", confirm=True)) == {"deleted": True}
 
-    prev = asyncio.run(t.promote_siting_sites("ds_1", ["a"]))
-    assert prev["status"] == "preview" and prev["wouldSend"]["report"] == {"ok": True}
-    assert fake.calls[-1][2]["apply"] is False and fake.calls[-1][2]["includeFragment"] is False
-    done = asyncio.run(t.promote_siting_sites("ds_1", ["a"], p_nom_mw={"a": 50}, confirm=True))
-    assert fake.calls[-1][2]["apply"] is True and fake.calls[-1][2]["pNomMw"] == {"a": 50}
-    assert done["applied"] is True and "meta" not in done
+    assert asyncio.run(t.promote_siting_sites("ds_1", ["a"]))["status"] == "preview"
+    assert not any(c[0] == "siting" for c in fake.calls)
+    assert asyncio.run(t.promote_siting_sites("ds_1", ["a"], mw={"a": 50}, confirm=True)) == {"id": "sp_1"}
+    assert fake.calls[-1] == ("siting", {"datasetId": "ds_1", "sites": ["a"], "mw": {"a": 50}, "name": ""})
 
 
 def test_auto_autonomy_skips_the_gate(fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
-    asyncio.run(t.promote_siting_sites("ds_1", ["a"]))
-    assert fake.calls[-1][2]["apply"] is True
+    assert asyncio.run(t.promote_siting_sites("ds_1", ["a"])) == {"id": "sp_1"}
 
 
 def test_region_level_is_sent_only_when_asked_and_region_tools_shape_the_request(fake: Fake) -> None:

@@ -8,7 +8,7 @@ under ``<data root>/screening_datasets/<session id>/<dataset id>/`` as
     series.parquet   UTC timestamp index x site columns, capacity factor 0-1
 
 so it survives a reload and a backend restart, and never touches the working
-model until the user promotes sites (see :mod:`.promote`). Three kinds:
+model: chosen sites go to Siting as a potential. Three kinds:
 
 * ``sites`` - one series per site plus the site table;
 * ``regions`` - one series per *region* (a national or zonal CF / generation

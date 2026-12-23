@@ -763,12 +763,22 @@ AREAS: dict[str, Area] = {
         Area(
             "siting",
             "Siting and screening",
-            "Screen candidate solar/wind sites: scan a bounding box, upload site series, correlation, portfolio diversification, "
-            "promote chosen sites into the model.",
-            ("siting_scan", "upload_siting_dataset", "siting_portfolio_metrics"),
+            "Add a renewable potential from a file (points or areas with MW) as plants: share it among the buses, cut it into plants, for expansion, as existing plants or for the market simulation. "
+            "Screen sites on their history: correlation, portfolio diversification.",
+            ("upload_siting_potential", "set_siting_plan", "apply_siting_potential", "upload_siting_dataset", "siting_portfolio_metrics"),
             "siting site screening solar wind capacity factor correlation complementarity portfolio diversification "
-            "location",
+            "location renewable potential shapefile geojson geopackage area nearest bus region attach plants",
             (
+                (
+                    "add a renewable potential from a file as plants",
+                    (
+                        "upload_siting_potential(confirm=true)",
+                        "get_siting_potential",
+                        "set_siting_plan",
+                        "preview_siting_potential",
+                        "apply_siting_potential(confirm=true)",
+                    ),
+                ),
                 (
                     "pick complementary wind and solar sites",
                     (
@@ -777,11 +787,9 @@ AREAS: dict[str, Area] = {
                         "siting_correlation",
                         "siting_optimise_portfolio",
                         "promote_siting_sites",
+                        "set_siting_plan",
+                        "apply_siting_potential(confirm=true)",
                     ),
-                ),
-                (
-                    "scan an area for candidate sites",
-                    ("siting_scan", "siting_scan(confirm=true)", "siting_cluster_sites", "promote_siting_sites"),
                 ),
             ),
         ),
@@ -911,6 +919,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_Pathway": ("pathway set-up of a stored run", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_PathwayPeriods": ("its investment periods", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_Rolling": ("rolling set-up of a stored run", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_SitingPotential": ("what Siting added from a potential: one row for each plant, project and limit", ("list_siting_potentials", "remove_siting_plants")),
     "RAGNAROK_SimActors": ("market simulation: who decides, and its type", ("get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimProjects": ("market simulation: candidate projects with their own costs", ("get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimRules": ("market simulation: which rule decides what", ("list_company_rules", "set_company_rule", "get_sheet_page", "edit_sheet", "check_market_inputs")),

@@ -1,348 +1,275 @@
-"""Siting (location optimisation) — candidate maths and the /api/siting/scan trip.
-
-Pins the pure geometry (haversine against the analytical meridian arc, grid
-sampling bounds/counts, nearest-bus selection) and the fragment contract the
-capacity-expansion solve relies on: candidates land extendable at zero
-capacity, capped by ``p_nom_max``, with connection capex scaling with
-distance.
-"""
+"""Siting over HTTP: from a file to plants in the model, for the three ways; adding twice, taking out, undo; Screening's sites; weather; and the MCP tools on the same routes."""
 from __future__ import annotations
 
-import math
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
 
+import numpy as np
+import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
 
-from backend.app.risk.siting import (
-    build_siting_fragment,
-    haversine_km,
-    nearest_bus,
-    sample_grid,
-)
+from backend.app.core.session import model_store
+from backend.app.main import app
+from backend.app.risk.siting import entry, weather
+from backend.mcp import server
+from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.risk import screening as screening_tools
+from backend.mcp.tools.risk import siting as tools
 
-# One degree of latitude along a meridian: 2πR/360 with R = 6371 km.
-_DEG_KM = 2 * math.pi * 6371.0 / 360.0
-
-
-# ── haversine ────────────────────────────────────────────────────────────────
-
-
-def test_haversine_matches_meridian_arc() -> None:
-    assert haversine_km(0.0, 0.0, 1.0, 0.0) == pytest.approx(_DEG_KM, rel=1e-6)
-    assert haversine_km(10.0, 20.0, 10.0, 20.0) == 0.0
-    # symmetric
-    assert haversine_km(37.5, 127.0, 35.1, 129.0) == pytest.approx(
-        haversine_km(35.1, 129.0, 37.5, 127.0), rel=1e-12
-    )
-
-
-def test_haversine_shrinks_longitude_with_latitude() -> None:
-    # One degree of longitude at 60°N is about half the equatorial value.
-    at_equator = haversine_km(0.0, 0.0, 0.0, 1.0)
-    at_60n = haversine_km(60.0, 0.0, 60.0, 1.0)
-    assert at_60n == pytest.approx(at_equator * math.cos(math.radians(60.0)), rel=1e-3)
-
-
-# ── grid sampling ────────────────────────────────────────────────────────────
-
-
-def test_sample_grid_single_point_is_centre() -> None:
-    assert sample_grid((126.0, 34.0, 128.0, 38.0), 1) == [(36.0, 127.0)]
-
-
-def test_sample_grid_counts_and_bounds() -> None:
-    bbox = (126.0, 34.0, 128.0, 38.0)
-    pts = sample_grid(bbox, 9)
-    assert len(pts) == 9
-    for lat, lon in pts:
-        assert 34.0 < lat < 38.0
-        assert 126.0 < lon < 128.0
-    # all distinct
-    assert len(set(pts)) == 9
-
-
-def test_sample_grid_gives_every_site_asked_for() -> None:
-    assert len(sample_grid((0.0, 0.0, 10.0, 10.0), 10_000)) == 10_000
-
-
-def test_sample_grid_degenerate_bbox_collapses_to_point() -> None:
-    assert sample_grid((127.0, 36.0, 127.0, 36.0), 5) == [(36.0, 127.0)]
-
-
-# ── nearest bus ──────────────────────────────────────────────────────────────
-
-
-def _buses() -> list[dict]:
-    return [
-        {"name": "seoul", "x": 127.0, "y": 37.5},
-        {"name": "busan", "x": 129.0, "y": 35.1},
-        {"name": "no_coords", "x": "", "y": None},
-    ]
-
-
-def test_nearest_bus_picks_closest_and_skips_coordless() -> None:
-    name, dist = nearest_bus(37.4, 127.1, _buses())
-    assert name == "seoul"
-    assert dist == pytest.approx(haversine_km(37.4, 127.1, 37.5, 127.0), abs=0.05)
-
-
-def test_nearest_bus_raises_without_usable_bus() -> None:
-    with pytest.raises(ValueError):
-        nearest_bus(37.0, 127.0, [{"name": "x", "x": "", "y": ""}])
-
-
-# ── fragment builder ─────────────────────────────────────────────────────────
-
-
-def _site(lat: float, lon: float) -> dict:
-    return {
-        "lat": lat, "lon": lon,
-        "time": ["2023-01-01T00:00", "2023-01-01T01:00", "2023-01-01T02:00"],
-        "ghi": [0.0, 500.0, 1000.0],
-        "wind_ms": [0.0, 12.0, 30.0],
-    }
-
-
-def _build(**overrides):
-    kwargs = dict(
-        technologies=["solar", "wind"],
-        performance_ratio=1.0,
-        site_capacity_mw=400.0,
-        capital_cost_per_mw={"solar": 35000.0, "wind": 60000.0},
-        connection_cost_per_mw_km=100.0,
-        discount_rate=0.05,
-    )
-    kwargs.update(overrides)
-    return build_siting_fragment([_site(37.4, 127.1), _site(35.2, 128.9)], _buses(), **kwargs)
-
-
-def test_fragment_candidates_are_extendable_from_zero() -> None:
-    frag, candidates = _build()
-    assert len(candidates) == 2
-    gens = frag.sheets["generators"]
-    assert len(gens) == 4  # 2 sites × 2 technologies
-    for g in gens:
-        assert g["p_nom"] == 0.0
-        assert g["p_nom_extendable"] is True
-        assert g["p_nom_max"] == 400.0
-    by_carrier = {g["carrier"]: g for g in gens}
-    assert by_carrier["solar"]["overnight_cost"] == 35000.0 and by_carrier["solar"]["discount_rate"] == 0.05
-    assert by_carrier["solar"]["lifetime"] == 25.0 and "capital_cost" not in by_carrier["solar"]
-    assert by_carrier["wind"]["overnight_cost"] == 60000.0
-
-
-def test_fragment_connection_capex_scales_with_distance() -> None:
-    frag, candidates = _build()
-    links = {row["name"]: row for row in frag.sheets["links"]}
-    for c in candidates:
-        link = links[f"siting_conn_{c['id']}"]
-        assert link["bus0"] == c["siteBus"]
-        assert link["bus1"] == c["gridBus"]
-        assert link["p_nom_extendable"] is True
-        assert link["overnight_cost"] == pytest.approx(100.0 * c["distanceKm"], abs=0.51)
-        assert link["discount_rate"] == 0.05 and link["lifetime"] == 40.0
-    # site 1 is near Seoul, site 2 near Busan — nearest-bus wiring is per site
-    assert candidates[0]["gridBus"] == "seoul"
-    assert candidates[1]["gridBus"] == "busan"
-
-
-def test_fragment_cf_series_align_with_generators() -> None:
-    frag, _ = _build()
-    rows = frag.sheets["generators-p_max_pu"]
-    assert len(rows) == 3
-    gen_names = {g["name"] for g in frag.sheets["generators"]}
-    for row in rows:
-        assert set(row) == {"snapshot"} | gen_names
-    # η=1: ghi 500 → 0.5; wind 12 m/s → rated → 1.0
-    assert rows[1]["siting_solar_1"] == pytest.approx(0.5)
-    assert rows[1]["siting_wind_1"] == pytest.approx(1.0)
-    assert rows[2]["siting_wind_1"] == 0.0  # 30 m/s → above cut-out
-
-
-def test_fragment_shifts_snapshots_to_local_time() -> None:
-    frag, _ = _build(utc_offset=9)
-    assert frag.snapshots[0] == "2023-01-01 09:00"
-
-
-def test_fragment_tiles_cf_onto_target_snapshots() -> None:
-    """Target-snapshot mode: profiles land on the MODEL's labels, tiled.
-
-    The fragment must introduce no new snapshots (so the solve window keeps its
-    demand data) and repeat the fetched CF sequence to cover a longer window.
-    """
-    target = [f"2030-06-01 {h:02d}:00" for h in range(5)]
-    frag, _ = build_siting_fragment(
-        [_site(37.4, 127.1)], _buses(),
-        technologies=["solar"], performance_ratio=1.0,
-        capital_cost_per_mw={"solar": 1000.0}, discount_rate=0.05,
-        target_snapshots=target,
-    )
-    assert frag.snapshots == target
-    rows = frag.sheets["generators-p_max_pu"]
-    assert [r["snapshot"] for r in rows] == target
-    # fetched cf = [0, 0.5, 1.0] tiled over 5 hours
-    assert [r["siting_solar_1"] for r in rows] == pytest.approx([0.0, 0.5, 1.0, 0.0, 0.5])
-
-
-def _day_site() -> dict:
-    """24 h of UTC weather whose GHI is 1000 W/m2 only at 03-10 UTC (the sun)."""
-    ghi = [1000.0 if 3 <= h <= 10 else 0.0 for h in range(24)]
-    return {
-        "lat": 37.4, "lon": 127.1,
-        "time": [f"2023-06-01T{h:02d}:00" for h in range(24)],
-        "ghi": ghi, "wind_ms": [0.0] * 24,
-    }
-
-
-def test_target_snapshot_mode_honours_utc_offset_and_aligns_by_timestamp() -> None:
-    """RS7: UTC+9 sun (03-10 UTC) must land at 12-19 h LOCAL, not at 00-07 h.
-
-    Analytical: solar CF = ghi / 1000 (eta = 1), so the series is 1 on local
-    hours 12..19 and 0 elsewhere, matched on the model's own timestamps.
-    """
-    target = [f"2023-06-01 {h:02d}:00" for h in range(24)]
-    frag, _ = build_siting_fragment(
-        [_day_site()], _buses(), technologies=["solar"], performance_ratio=1.0,
-        capital_cost_per_mw={"solar": 1000.0}, discount_rate=0.05, target_snapshots=target, utc_offset=9,
-    )
-    rows = frag.sheets["generators-p_max_pu"]
-    cf = [r["siting_solar_1"] for r in rows]
-    assert cf == pytest.approx([1.0 if 12 <= h <= 19 else 0.0 for h in range(24)])
-
-
-def test_target_snapshot_mode_matches_other_year_by_month_day_hour() -> None:
-    """A representative weather year (2023) under a 2030 model keeps its calendar."""
-    target = [f"2030-06-01 {h:02d}:00" for h in range(24)]
-    frag, _ = build_siting_fragment(
-        [_day_site()], _buses(), technologies=["solar"], performance_ratio=1.0,
-        capital_cost_per_mw={"solar": 1000.0}, discount_rate=0.05, target_snapshots=target, utc_offset=9,
-    )
-    cf = [r["siting_solar_1"] for r in frag.sheets["generators-p_max_pu"]]
-    assert cf == pytest.approx([1.0 if 12 <= h <= 19 else 0.0 for h in range(24)])
-
-
-def test_fragment_skips_sites_without_weather() -> None:
-    empty = {"lat": 1.0, "lon": 1.0, "time": [], "ghi": [], "wind_ms": []}
-    frag, candidates = build_siting_fragment(
-        [empty, _site(37.4, 127.1)], _buses(),
-        technologies=["solar"], capital_cost_per_mw={"solar": 1000.0}, discount_rate=0.05,
-    )
-    assert len(candidates) == 1
-    assert candidates[0]["gridBus"] == "seoul"
-    assert len(frag.sheets["generators"]) == 1
-
-
-def test_fragment_empty_when_no_weather_at_all() -> None:
-    frag, candidates = build_siting_fragment(
-        [{"lat": 1.0, "lon": 1.0, "time": []}], _buses(), technologies=["solar"],
-    )
-    assert candidates == []
-    assert frag.sheets == {}
-
-
-# ── HTTP endpoint ────────────────────────────────────────────────────────────
+CSV = b"site,lat,lon,carrier,mw\nW1,37.4,127.0,solar,950\nE1,35.2,129.1,solar,40\nbad,,1,solar,5\n"
+HOURS = pd.date_range("2030-01-01", periods=4, freq="h")
+TERMS = {"solar": {"overnightCost": 1000.0, "lifetime": 25}}
 
 
 @pytest.fixture()
-def client(monkeypatch: pytest.MonkeyPatch):
-    from fastapi.testclient import TestClient
-
-    from backend.app.main import app
-    from backend.app.risk.siting import routes as siting_router
-
-    async def fake_fetch_point(http, lat, lon, date_from, date_to, source="open-meteo", secret=None):
-        return {
-            "time": ["2023-01-01T00:00", "2023-01-01T01:00"],
-            "ghi": [0.0, 800.0],
-            "wind_ms": [5.0, 13.0],
-        }
-
-    monkeypatch.setattr(siting_router, "fetch_point", fake_fetch_point)
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))
+    model_store.clear("default")
+    model_store.save_model("default", {
+        "buses": [{"name": "north", "x": 127.0, "y": 37.5, "zone": "N"}, {"name": "south", "x": 129.0, "y": 35.2, "zone": "S"}],
+        "snapshots": [{"snapshot": t.strftime("%Y-%m-%d %H:%M")} for t in HOURS],
+        "generators": [{"name": "gas", "bus": "north", "carrier": "gas", "p_nom": 1000.0, "marginal_cost": 50}],
+        "loads": [{"name": "l", "bus": "north", "p_set": 100}],
+    })
     return TestClient(app)
 
 
-def _payload(**overrides) -> dict:
-    payload = {
-        "bbox": [126.0, 34.0, 128.0, 38.0],
-        "technologies": ["solar"],
-        "gridPoints": 4,
-        "buses": [{"name": "seoul", "x": 127.0, "y": 37.5}],
-        "siteCapacityMw": 200.0,
-        "capitalCostPerMw": {"solar": 40000.0},
-        "discountRate": 0.05,
-        "connectionCostPerMwKm": 50.0,
-    }
-    payload.update(overrides)
-    return payload
+def upload(client: TestClient, data: bytes = CSV, name: str = "sites.csv") -> dict[str, Any]:
+    r = client.post("/api/siting/potentials", files={"file": (name, data)}, data={"sessionId": "default"})
+    assert r.status_code == 200, r.text
+    return r.json()
 
 
-def test_scan_returns_candidates_preview_and_fragment(client) -> None:
-    resp = client.post("/api/siting/scan", json=_payload())
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert len(body["candidates"]) == 4
-    assert body["preview"]["counts"]["sites"] == 4
-    frag = body["fragment"]
-    assert len(frag["sheets"]["generators"]) == 4
-    assert len(frag["sheets"]["links"]) == 4
-    assert frag["snapshots"] == ["2023-01-01 00:00", "2023-01-01 01:00"]
-    for c in body["candidates"]:
-        assert c["gridBus"] == "seoul"
-        assert c["meanCf"]["solar"] > 0.0
+def stated(p: dict[str, Any], **more: Any) -> dict[str, Any]:
+    return {**p["plan"], "sharing": {"method": "nearest"}, "cut": {"sizeMw": {"solar": 100}}, "availability": {"missing": "flat", "flat": {"solar": 0.2}},
+            "entry": {"way": "expansion", "discountRate": 0.05, "terms": TERMS}, **more}
 
 
-def test_siting_solve_prefers_near_site_over_far_site() -> None:
-    """End-to-end: the expansion LP sites capacity by connection cost.
+def post(client: TestClient, route: str, p: dict[str, Any], plan: dict[str, Any] | None = None, **more: Any) -> Any:
+    return client.post(f"/api/siting/{route}", json={"potentialId": p["id"], "plan": plan, **more})
 
-    Two candidate sites with IDENTICAL resource (rated wind, CF = 1 all hours)
-    but different grid distance; a 100 MW flat load and expensive gas backup at
-    the grid bus. The optimum serves the load from the near candidate: capex is
-    generator + rate × distance, so with equal CF the near site strictly
-    dominates and the far site must stay unbuilt.
-    """
+
+def test_from_a_file_to_plants_and_back(client: TestClient) -> None:
+    p = upload(client)
+    assert p["proposal"] == {"name": "site", "lat": "lat", "lon": "lon", "carrier": "carrier", "mw": "mw"} == {k: v for k, v in p["plan"]["mapping"].items() if v}
+    before = model_store.load_full_model("default")
+    seen = post(client, "preview", p, stated(p)).json()
+    assert seen["canApply"] and seen["totals"] | {"rows": 0} == {"places": 2, "givenMw": 990, "attachedMw": 990, "leftOutMw": 0, "plants": 11, "buses": 2, "busesTakingPart": 2, "rows": 0, "hourlyColumns": 0}
+    assert [(g["bus"], g["mw"], g["plants"]) for g in seen["groups"]] == [("north", 950, 10), ("south", 40, 1)]
+    assert seen["problems"] == [{"row": 4, "name": "bad", "reason": "the latitude is blank"}]
+    assert [x["buses"] for x in seen["map"]["points"]] == [["north"], ["south"]]
+    assert "do not change the result of a linear run" in " ".join(seen["notes"])
+    assert model_store.load_full_model("default") == before  # a preview changes nothing
+
+    done = post(client, "apply", p, stated(p)).json()
+    assert done["added"] == {"generators": 11}
+    after = model_store.load_full_model("default")
+    assert [g["p_nom_max"] for g in after["generators"][1:]] == [100] * 9 + [50, 40] and "p_max_pu" in after["generators"][1]
+    [there] = client.get("/api/siting/potentials").json()["applied"]
+    assert (there["application"], there["mw"], there["pieces"]) == (done["applied"], 990, 11)
+
+    # The same potential again: refused, also as another upload with another name and order. Replace or add says what is meant.
+    q = upload(client, b"id,longitude,latitude,technology,capacity\nx,129.1,35.2,solar,40\ny,127.0,37.4,solar,950\n", "other.csv")
+    again = post(client, "preview", q, stated(q)).json()
+    assert not again["canApply"] and "is in the model already" in again["blocked"][0]
+    assert post(client, "apply", q, stated(q)).status_code == 409 and post(client, "apply", p).status_code == 409
+    assert len(model_store.load_full_model("default")["generators"]) == 12
+    new = post(client, "apply", q, stated(q, cut={}), ifApplied="replace").json()
+    assert new["replaced"] == [done["applied"]] and len(model_store.load_full_model("default")["generators"]) == 3
+    post(client, "apply", q, None, ifApplied="add")  # the plan is kept in the project
+    names = [g["name"] for g in model_store.load_full_model("default")["generators"]]
+    assert len(set(names)) == len(names) == 5
+
+    # Undo is that of any other edit; taking out is an edit too.
+    entries = client.get("/api/session/journal").json()["entries"]
+    assert client.post(f"/api/session/journal/{entries[0]['id']}/undo").status_code == 200
+    assert len(model_store.load_full_model("default")["generators"]) == 3
+    gone = client.post("/api/siting/remove", json={"applications": [new["applied"]]}).json()
+    assert gone["removed"] == {"generators": 2} and model_store.load_full_model("default")["generators"] == before["generators"]
+    assert client.post("/api/siting/remove", json={"applications": ["nothing"]}).status_code == 422
+    assert client.post(f"/api/session/journal/{gone['journalEntry']}/undo").status_code == 200
+    assert len(client.get("/api/siting/potentials").json()["applied"]) == 1
+
+
+def test_an_applied_potential_solves_and_its_result_is_counted(client: TestClient) -> None:
     from backend.pypsa.results import run_pypsa
 
-    hours = [f"2023-01-01T{h:02d}:00" for h in range(24)]
-    rated = {"time": hours, "ghi": [0.0] * 24, "wind_ms": [12.0] * 24}
-    grid = [{"name": "grid", "x": 127.0, "y": 36.0}]
-    frag, candidates = build_siting_fragment(
-        [{"lat": 36.0, "lon": 127.5, **rated}, {"lat": 36.0, "lon": 130.0, **rated}],
-        grid,
-        technologies=["wind"],
-        site_capacity_mw=400.0,
-        capital_cost_per_mw={"wind": 5000.0}, discount_rate=0.05,
-        connection_cost_per_mw_km=100.0,
-    )
-    near, far = candidates
-    assert near["distanceKm"] < far["distanceKm"]
-
-    model = {
-        "snapshots": [{"snapshot": s} for s in frag.snapshots],
-        "carriers": frag.sheets["carriers"] + [{"name": "gas"}],
-        "buses": grid + frag.sheets["buses"],
-        "generators": frag.sheets["generators"] + [
-            {"name": "gas", "bus": "grid", "carrier": "gas", "p_nom": 1000, "marginal_cost": 200},
-        ],
-        "links": frag.sheets["links"],
-        "generators-p_max_pu": frag.sheets["generators-p_max_pu"],
-        "loads": [{"name": "L", "bus": "grid"}],
-        "loads-p_set": [{"snapshot": s, "L": 100.0} for s in frag.snapshots],
-    }
-    res = run_pypsa(model, {"discountRate": 0.05}, {"snapshotWeight": 1})
-    built = {r["name"]: r["p_nom_opt_mw"] for r in (res.get("expansionResults") or [])}
-    assert built["siting_wind_1"] == pytest.approx(100.0, abs=1.0)   # near: serves the load
-    assert built["siting_wind_2"] == pytest.approx(0.0, abs=1.0)     # far: rejected location
-    assert built["siting_conn_1"] == pytest.approx(100.0, abs=1.0)   # connection sized with it
+    p = upload(client)
+    post(client, "apply", p, stated(p))
+    result = run_pypsa(model_store.load_full_model("default"), {"carbonPrice": 0.0, "discountRate": 0.05}, {})
+    assert {e["name"] for e in result["expansionResults"]} >= {"siting_solar_north_1", "siting_solar_south_1"}
 
 
-def test_scan_rejects_bad_inputs(client) -> None:
-    assert client.post("/api/siting/scan", json=_payload(bbox=[1, 2, 3])).status_code == 422
-    assert client.post("/api/siting/scan", json=_payload(buses=[])).status_code == 422
-    assert client.post("/api/siting/scan", json=_payload(technologies=["coal"])).status_code == 422
-    assert client.post("/api/siting/scan", json=_payload(weatherSource="nope")).status_code == 422
-    assert client.post("/api/siting/scan", json=_payload(siteCapacityMw=0)).status_code == 422
-    assert client.post("/api/siting/scan", json=_payload(bbox=[128.0, 34.0, 126.0, 38.0])).status_code == 422
+def test_existing_plants_and_market_projects(client: TestClient) -> None:
+    p = upload(client)
+    post(client, "apply", p, stated(p, entry={"way": "existing", "terms": {}}))
+    added = model_store.load_full_model("default")["generators"][1:]
+    assert sum(g["p_nom"] for g in added) == 990 and not any(g["p_nom_extendable"] for g in added)
+    market = {"way": "market", "terms": {"solar": {**TERMS["solar"], "fixedCost": 10, "marginalCost": 0, "leadYears": 1, "finance": "plain"}}}
+    seen = post(client, "preview", p, stated(p, entry=market, standing={"mode": "none"}), ifApplied="replace").json()
+    assert seen["canApply"] and seen["limits"] == [{"kind": "total", "applies_to": "solar", "bus": b, "mw": mw, "stands": 0} for b, mw in (("north", 950), ("south", 40))]
+    post(client, "apply", p, stated(p, entry=market, standing={"mode": "none"}), ifApplied="replace")
+    model = model_store.load_full_model("default")
+    assert len(model["generators"]) == 1 and len(model[entry.PROJECTS]) == 11 and [r["mw"] for r in model[entry.LIMITS]] == [950, 40]
 
 
-def test_a_siting_scan_without_a_discount_rate_is_refused_not_defaulted() -> None:
-    with pytest.raises(ValueError, match="discount rate is required"):
-        build_siting_fragment([_site(37.4, 127.1)], _buses(), technologies=["solar"], capital_cost_per_mw={"solar": 1000.0})
+def test_what_is_missing_stops_the_adding_and_not_the_preview(client: TestClient) -> None:
+    p = upload(client)
+    seen = post(client, "preview", p, stated(p, entry={"way": "market"})).json()
+    assert not seen["canApply"] and len(seen["missing"]) == 6 and seen["totals"]["attachedMw"] == 990
+    r = post(client, "apply", p, stated(p, entry={"way": "market"}))
+    assert r.status_code == 422 and "The fixed cost" in r.json()["detail"]
+    assert post(client, "preview", p, stated(p, mapping={"mw": "nope"})).status_code == 422
+    assert post(client, "preview", {"id": "sp_gone"}).status_code == 404
+    assert client.post("/api/siting/potentials", files={"file": ("x.pdf", b"x")}).status_code == 422
+    client.put("/api/session/app-state", json={"sessionId": "default", "state": {"project_ragnarok_settings": json.dumps({"limits": {"limitUploadMb": 1}})}, "replace": False})
+    assert client.post("/api/siting/potentials", files={"file": ("x.csv", b"a" * 1_100_000)}).status_code == 413
+
+
+def test_areas_are_drawn_with_their_bus(client: TestClient) -> None:
+    ring = [[126, 35], [130, 35], [130, 38], [126, 38], [126, 35]]
+    data = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"carrier": "solar", "mw": 100}, "geometry": {"type": "Polygon", "coordinates": [ring]}}]}
+    p = upload(client, json.dumps(data).encode(), "area.geojson")
+    seen = post(client, "preview", p, stated(p)).json()
+    assert sum(g["mw"] for g in seen["groups"]) == pytest.approx(100) and {a["bus"] for a in seen["map"]["areas"]} == {"north", "south"}
+    near = post(client, "preview", p, stated(p, sharing={"method": "nearest", "maxDistanceKm": 50})).json()
+    assert near["totals"]["attachedMw"] + near["totals"]["leftOutMw"] == pytest.approx(100) and near["leftOutByReason"][0]["reason"] == "further than 50 km from its bus"
+    assert None in {a["bus"] for a in near["map"]["areas"]}
+
+
+def test_a_project_with_the_settings_of_the_old_siting_opens(client: TestClient) -> None:
+    old = {"ui:siting:bbox": "[126,34,130,38]", "ui:siting:gridPoints": "25", "ui:siting:siteCapacityMw": "100", "ui:siting:plan:sp_x": '{"of": "another version"}'}
+    client.put("/api/session/app-state", json={"sessionId": "default", "state": old, "replace": False})
+    p = upload(client)
+    assert client.get(f"/api/siting/potentials/{p['id']}").status_code == 200
+    from backend.app.risk.siting import store
+
+    assert store.stored_plan("default", "sp_x") is None
+
+
+# ── availability ───────────────────────────────────────────────────────────────
+def test_hourly_series_reach_the_model(client: TestClient) -> None:
+    p = upload(client)
+    series = pd.DataFrame({"time": HOURS, "W1": [0, 0.5, 1, 0.5], "E1": [0.1] * 4}).to_csv(index=False).encode()
+    url = f"/api/siting/potentials/{p['id']}/availability"
+    assert client.post(url, files={"file": ("a.csv", series.replace(b"0.1", b"55"))}).status_code == 422
+    assert client.post(url, files={"file": ("a.csv", series)}).json()["availability"]["series"] == 2
+    post(client, "apply", p, stated(p, cut={}, availability={}))
+    rows = model_store.load_full_model("default")["generators-p_max_pu"]
+    np.testing.assert_allclose([r["siting_solar_north_1"] for r in rows], [0, 0.5, 1, 0.5])
+    assert client.delete(url).json()["availability"] is None
+
+
+@pytest.fixture()
+def sky(monkeypatch: pytest.MonkeyPatch) -> list[tuple[float, float]]:
+    asked: list[tuple[float, float]] = []
+
+    async def fetch(_http: Any, lat: float, lon: float, *_: Any) -> dict[str, Any]:
+        asked.append((lat, lon))
+        return {"time": [str(t) for t in HOURS], "ghi": [0.0, 500.0, 1000.0, 0.0], "wind_ms": [3.0] * 4}
+
+    monkeypatch.setattr(weather, "fetch_point", fetch)
+    return asked
+
+
+def test_the_weather_fills_only_what_the_file_does_not_have(client: TestClient, sky: list[Any]) -> None:
+    p = upload(client)
+    series = pd.DataFrame({"time": HOURS, "W1": [1.0] * 4}).to_csv(index=False).encode()
+    client.post(f"/api/siting/potentials/{p['id']}/availability", files={"file": ("a.csv", series)})
+    plan = stated(p, cut={}, availability={}, weather={"source": "open-meteo", "dateFrom": "2030-01-01", "dateTo": "2030-01-01", "kinds": {"solar": "solar"}})
+    assert "performance ratio" in post(client, "weather", p, plan).json()["detail"]
+    plan["weather"]["performanceRatio"] = 0.8
+    got = post(client, "weather", p, plan).json()["weather"]
+    assert got["filled"] == ["E1"] and sky == [(35.2, 129.1)]
+    post(client, "apply", p, plan)
+    rows = model_store.load_full_model("default")["generators-p_max_pu"]
+    np.testing.assert_allclose([r["siting_solar_south_1"] for r in rows], [0, 0.4, 0.8, 0])
+    np.testing.assert_allclose([r["siting_solar_north_1"] for r in rows], 1)
+
+
+def test_a_grid_of_weather_and_the_limit_on_its_points(client: TestClient, sky: list[Any]) -> None:
+    p = upload(client)
+    plan = stated(p, weather={"source": "open-meteo", "dateFrom": "2030-01-01", "dateTo": "2030-01-01", "kinds": {"solar": "solar"}, "performanceRatio": 1, "gridPoints": 4})
+    post(client, "weather", p, plan)
+    assert sorted(sky) == [(35.75, 128.575), (36.85, 127.525)]  # the middles of a 2 x 2 grid over the places; only the nearest of each place are asked
+    client.put("/api/session/app-state", json={"sessionId": "default", "state": {"project_ragnarok_settings": json.dumps({"limits": {"limitSitingCandidates": 1}})}, "replace": False})
+    said = post(client, "weather", p, plan).json()["weather"]["notes"]
+    assert any("limitSitingCandidates" in n for n in said)
+    plan["weather"]["gridPoints"] = None
+    r = post(client, "weather", p, plan)
+    assert r.status_code == 422 and "limitSitingCandidates" in r.json()["detail"]
+
+
+# ── Screening ──────────────────────────────────────────────────────────────────
+def dataset(client: TestClient) -> str:
+    index = pd.date_range("2030-01-01", periods=48, freq="h")
+    series = pd.DataFrame({"time": index, "S1": np.tile(np.arange(24) / 23, 2), "S2": 0.5}).to_csv(index=False).encode()
+    sites = b"name,lat,lon,technology,region,capacity_mw\nS1,37.4,127.1,solar,N,80\nS2,35.3,129.0,wind,S,\n"
+    r = client.post("/api/screening/datasets", files={"file": ("s.csv", series), "sitesFile": ("t.csv", sites)}, data={"layout": "wide", "name": "history"})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def test_screening_hands_its_sites_to_siting(client: TestClient) -> None:
+    ds = dataset(client)
+    p = client.post("/api/siting/potentials/from-screening", json={"datasetId": ds, "sites": ["S1", "S2"]}).json()
+    assert p["plan"]["mapping"]["mw"] == "mw" and p["availability"]["series"] == 2
+    seen = post(client, "preview", p, {**p["plan"], "sharing": {"method": "nearest"}, "entry": {"way": "existing"}}).json()
+    assert [(g["bus"], g["carrier"], g["mw"]) for g in seen["groups"]] == [("north", "solar", 80)]
+    assert seen["problems"] == [{"row": 3, "name": "S2", "reason": "the capacity is blank"}]  # no size is made up
+    p = client.post("/api/siting/potentials/from-screening", json={"datasetId": ds, "sites": ["S1", "S2"], "mw": {"S2": 30}}).json()
+    post(client, "apply", p, {**p["plan"], "sharing": {"method": "nearest"}, "entry": {"way": "existing"}})
+    model = model_store.load_full_model("default")
+    assert [(g["bus"], g["carrier"], g["p_nom"]) for g in model["generators"][1:]] == [("north", "solar", 80), ("south", "wind", 30)]
+    np.testing.assert_allclose([r["siting_solar_north_1"] for r in model["generators-p_max_pu"]], np.arange(4) / 23, atol=1e-6)
+    assert client.post("/api/siting/potentials/from-screening", json={"datasetId": ds, "sites": ["ghost"]}).status_code == 422
+    assert client.post("/api/screening/promote", json={}).status_code in (404, 405)
+
+
+# ── MCP ────────────────────────────────────────────────────────────────────────
+@pytest.fixture()
+def mcp_on(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    """The MCP client on this app instead of a server."""
+    mcp = RagnarokClient(Config(api_base="http://test", session_id="default", timeout=60))
+
+    async def request(method: str, path: str, **kw: Any) -> Any:
+        kw.pop("timeout", None)
+        r = client.request(method, path, **{k: v for k, v in kw.items() if v is not None})
+        assert r.status_code < 400, r.text
+        return r.json()
+
+    monkeypatch.setattr(mcp, "_request", request)
+    monkeypatch.setattr(server, "_client", mcp)
+    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "guided")
+    return client
+
+
+def test_an_agent_goes_from_a_file_to_plants(mcp_on: TestClient, tmp_path: Path, sky: list[Any]) -> None:
+    def call(fn: Any, *args: Any, **kw: Any) -> Any:
+        first = asyncio.run(fn(*args, **kw))
+        assert first["status"] == "preview", first
+        return asyncio.run(fn(*args, **kw, confirm=True))
+
+    (tmp_path / "sites.csv").write_bytes(CSV)
+    p = call(tools.upload_siting_potential, str(tmp_path / "sites.csv"))
+    assert asyncio.run(tools.get_siting_potential(p["id"]))["columns"] == ["site", "lat", "lon", "carrier", "mw"]
+    seen = asyncio.run(tools.set_siting_plan(p["id"], {"sharing": {"method": "nearest"}, "entry": {"way": "existing"},
+                                                       "weather": {"source": "open-meteo", "dateFrom": "2030-01-01", "dateTo": "2030-01-01", "kinds": {"solar": "solar"}, "performanceRatio": 1}}))
+    assert "availability" in seen["missing"][0] and "map" not in seen and "plants" not in seen
+    assert len(call(tools.fill_siting_availability, p["id"])["weather"]["filled"]) == 2
+    seen = asyncio.run(tools.set_siting_plan(p["id"], {"cut": {"sizeMw": {"solar": 500}}}, include_plants=True))
+    assert seen["canApply"] and [x["mw"] for x in seen["plants"]] == [500, 450, 40]
+    done = call(tools.apply_siting_potential, p["id"])
+    assert done["added"] == {"generators": 3}
+    [there] = asyncio.run(tools.list_siting_potentials())["applied"]
+    assert call(tools.remove_siting_plants, [there["application"]])["removed"] == {"generators": 3}
+    assert asyncio.run(tools.set_siting_plan(p["id"], {"cut": {"sizeMw": None}}))["totals"]["plants"] == 2
+    call(tools.set_siting_availability, p["id"], text="time,W1,E1\n2030-01-01 00:00,1,1\n")
+    call(tools.set_siting_availability, p["id"], clear="availability")
+    call(tools.delete_siting_potential, p["id"])
+    assert asyncio.run(tools.list_siting_potentials()) == {"potentials": [], "applied": []}
+    made = call(screening_tools.promote_siting_sites, dataset(mcp_on), ["S1"], mw={"S1": 12})
+    assert asyncio.run(tools.preview_siting_potential(made["id"]))["totals"]["givenMw"] == 12

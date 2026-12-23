@@ -24,7 +24,7 @@ class MergeFragmentRequest(BaseModel):
 
 @router.post("/api/session/merge-fragment")
 def merge_fragment_endpoint(req: MergeFragmentRequest) -> dict[str, Any]:
-    """Merge a ``WorkbookFragment`` (importer / siting / PyPSA-Earth / conversion).
+    """Merge a ``WorkbookFragment`` (importer / PyPSA-Earth / conversion).
 
     Stateless when ``model`` is given (returns the merged ``model``); otherwise
     merges into the session's full model and, with ``apply``, saves it and

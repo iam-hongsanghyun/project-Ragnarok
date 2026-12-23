@@ -1,32 +1,14 @@
-"""Siting — power-system location optimisation as capacity expansion.
+"""Siting: a renewable potential that the user has, attached to the buses of the model and added as plants.
 
-Location optimisation in PyPSA is capacity expansion with a *spatial* candidate
-set: put an extendable, zero-capacity generator at every candidate site (each
-with its own weather-driven capacity-factor profile and its own grid-connection
-cost) and let the ordinary expansion LP decide where — and how much — to build.
-Sites that end the solve at zero built capacity are rejected locations.
+Ragnarok does not analyse land, slope or exclusions. The user brings the result of such an analysis: points or areas with a carrier and a greatest capacity. This
+package shares it among the buses, cuts it into plants and adds them to the model.
 
-This package holds the pure candidate maths (:mod:`.core`): grid sampling over
-a bounding box, nearest-bus assignment via haversine distance, and conversion
-of fetched per-site weather into a :class:`~backend.app.model.importers.protocol.
-WorkbookFragment` of extendable candidate assets. Weather fetching reuses the
-Open-Meteo importer's cached ``fetch_point`` (keyless, any coordinate); the
-HTTP surface is ``POST /api/siting/scan`` (see ``app/risk/siting/routes.py``).
-
-Before that scan, the separate Screening module (:mod:`backend.app.risk.screening`)
-offers a statistical pre-screen of sites and regions on uploaded historical
-series; promoted sites reach the model through the same candidate maths.
+* :mod:`.potential` reads the file and reports every row that cannot be used;
+* :mod:`.share` with :mod:`.sphere` divides the places among the buses;
+* :mod:`.availability` puts hourly availability on the snapshots, and :mod:`.weather` fills what is missing on request;
+* :mod:`.cut` makes plants, best places first;
+* :mod:`.plan` puts these together with what stands already and what is still missing;
+* :mod:`.entry` writes the plants for expansion, as existing ones, or as projects of the market simulation, and takes them out again;
+* :mod:`.hooks` holds a plant that can be built in several years to its potential;
+* :mod:`.store` keeps the files, :mod:`.routes` serves ``/api/siting``.
 """
-from .core import (
-    build_siting_fragment,
-    haversine_km,
-    nearest_bus,
-    sample_grid,
-)
-
-__all__ = [
-    "build_siting_fragment",
-    "haversine_km",
-    "nearest_bus",
-    "sample_grid",
-]

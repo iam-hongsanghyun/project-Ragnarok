@@ -15,7 +15,7 @@ from typing import Any
 
 #: key -> (label on the screen, unit, meaning)
 LIMITS: dict[str, tuple[str, str, str]] = {
-    "limitSitingCandidates": ("Siting candidate sites", "sites", "Most candidate sites one siting scan samples; a scan that asks for more takes this many and says so."),
+    "limitSitingCandidates": ("Siting weather points", "points", "Most points Siting fetches weather for at once: a larger grid is cut to this many and says so; without a grid, more places are refused."),
     "limitEssSteps": ("ESS sweep steps", "steps", "Most battery sizes the ESS business case solves; a longer sweep is cut to this and the result says so."),
     "limitBidSteps": ("Bid sweep steps", "steps", "Most markups the optimal-bid sweep solves; a longer sweep is cut to this and the result says so."),
     "limitFinanceYears": ("Company finance horizon", "years", "Longest cash flow in company finance; a longer asset lifetime is cut to this and the result says so."),
@@ -30,7 +30,7 @@ LIMITS: dict[str, tuple[str, str, str]] = {
     "limitResultRows": ("Result table rows", "rows", "Most rows of a ranked result table (LMP lines, worst adequacy periods, fuel-cost notes, frequent column values, climate-risk cells and sectors); a shorter table says so."),
     "limitStatisticsTimes": ("Statistics time steps", "steps", "Most time columns of one n.statistics time series; a longer one is averaged into this many and says so."),
     "limitChartSeries": ("Series in one chart", "series", "Most lines or bar groups drawn in one chart (buses, companies, sites, input columns); the chart says how many it leaves out. Screen only."),
-    "limitUploadMb": ("Uploaded file size", "MB", "Largest screening dataset, plugin, plugin data file or tab module accepted; a larger file is refused."),
+    "limitUploadMb": ("Uploaded file size", "MB", "Largest screening dataset, Siting potential, plugin, plugin data file or tab module accepted; a larger file is refused."),
     "limitRunFileMb": ("Run file loaded whole", "MB", "Largest stored run a result card loads whole; a card of a larger run is refused. Keeps a server with little memory running."),
     "limitJournalEntries": ("Edit history entries", "entries", "Most edits kept in the Journal; the oldest are removed when a new edit is made."),
     "limitJournalMb": ("Edit history size", "MB", "Most disk space of the Journal's undo copies; the oldest edits can then no longer be undone."),

@@ -276,9 +276,8 @@ app.include_router(_transform_routes.seasonal_router)
 from .risk.physical_risk import routes as _physical_risk_router  # noqa: E402
 app.include_router(_physical_risk_router.router)
 
-# Siting (location optimisation) — samples a candidate grid over a bounding
-# box, fetches keyless weather per point, and returns extendable candidate
-# assets for the ordinary capacity-expansion solve to pick winners from.
+# Siting: shares an uploaded renewable potential among the buses and adds it to
+# the model as plants or as projects of the market simulation.
 from .risk.siting import routes as _siting_router  # noqa: E402
 app.include_router(_siting_router.router)
 
