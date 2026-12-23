@@ -1554,7 +1554,7 @@ $E$: energy that is paid for (MWh/MW/yr), $C$: capacity contracts (currency/MW/y
 Energy of a site: $E = 8760\,\bar a\,\sigma\,(1 - \kappa(1-c))$ with $\bar a$ the mean availability, $\sigma$ the share sold (1, or the hours with a price of at least $v$), $\kappa$ the share the grid holds
 back and $c = 1$ where `constrained_off` is `lost_margin`, else 0. A curtailed MWh with $c = 1$ earns $p - v$, the same as one that is sold.
 
-**Loan.** With net investment $I = $ capex + connection − subsidy and parts $k$ (market loan, policy loan) with share $s_k$, rate $r_k$, tenor $N_k$:
+**Loan.** With net investment $I = $ capex + connection − public connection cost $C_{pub}$ − subsidy and parts $k$ (market loan, policy loan) with share $s_k$, rate $r_k$, tenor $N_k$:
 
 $$ g_k = \tfrac1B\sum_\tau (1+r_k)^{-\tau}, \qquad D_0 = \min\Big(\delta I \sum_k s_k g_k,\ \sum_k\sum_{t \le N_k} \frac{S^{max}_{k,t}}{(1+r_k)^t}\Big), \qquad
 \sum_k S^{max}_{k,t} \le \max(CFADS^{P}_t, 0)\Big(\frac{q_t}{d_c} + \frac{1-q_t}{d}\Big) $$
@@ -1566,7 +1566,45 @@ energy under a contract. In nominal terms $I$ is each part in money of its day. 
 Two loans share the capacity in a fixed proportion while both run, and the longer one has all of it afterwards; the proportion gives each its share $s_k g_k$ of $D_0$. Interest changes tax, tax changes CFADS, and CFADS changes the
 loan, so this is repeated until the interest stands still.
 
-$r_{market} = base + spread - support$, with $spread = \bar q\,spread_c + (1-\bar q)\,spread$ and $\bar q$ the mean of $q_t$ over the tenor.
+$$ r_{mkt} = base + s + f - support, \qquad r_{market} = (1-h)\,r_{mkt} + h\,(r_f + c_h) $$
+
+ASCII: `r_mkt = base + s + f - support; r_market = (1-h)*r_mkt + h*(r_f + c_h)`
+
+$s$: spread, $f$: guarantee fee, a rate on all of the domestic market loan and not on its guaranteed part, $h$: foreign share of the market loan, $r_f$: rate abroad, $c_h$: cost of hedging (rates in 1/yr).
+Support, fee and guarantee belong to the domestic part. With `loan_terms = stated` (or blank), $s = \bar q\,s_c + (1-\bar q)\,s_u$ of the stated spreads, $\bar q$ the mean of $q_t$ over the tenor. The loan
+rows for the ledger hold one loan at the blended rate, paid to `lender`; fee and foreign lender are not split there.
+
+**Loan terms from risk** (`loan_terms = from_risk`, `risk.py`). Yearly output $Q = E(1 + c_Q\,x)$ and market price $P(1 + c_P\,y)$ with $x, y$ of mean 0, standard deviation 1 and correlation $\varrho$. A contract
+fixes the price of the share $q_t$ of what is produced. To first order in $x, y$:
+
+$$ \sigma_t^2 = a_t^2c_Q^2 + b_t^2c_P^2 + 2\varrho\,a_tb_t\,c_Qc_P, \quad a_t = E(p_t - v_t), \quad b_t = E(1-q_t)P_t, \quad cv_t = \eta\,\sigma_t/CFADS_t $$
+
+ASCII: `sigma^2 = (a*cQ)^2 + (b*cP)^2 + 2*rho*a*b*cQ*cP; a = E*(p-v); b = E*(1-q)*P; cv = eta*sigma/CFADS`
+
+$c_Q, c_P$: standard deviation / mean of a year's output and of its mean market price, certificates included (-), $p_t$: mean price of all energy, contracts included, $P_t$: market price, $v_t$: variable cost
+(currency/MWh). At the needed price $p_t = P_t$. $\eta = 1-\theta$ where losses are refunded; else 1: the tax of the year is taken as expected, which puts $cv$ too high by at most $1/(1-\theta)$. The dropped term is
+$E^2(1-q)^2P^2c_Q^2c_P^2(1+\varrho^2)$ in the variance, and the mean is not moved by $\varrho$. Costs are certain. Fixed cost and certain income are in $CFADS$ and not in $\sigma$, so fixed cost makes $cv$ larger than the volatility of revenue.
+
+With `volatility = stated` the user gives $cv$ of CFADS without a contract, $u$, and with all energy under one, $o \le u$. The first has the risk of output and of price, the second only that of output, so
+
+$$ u^2 = o^2 + z^2 + 2\varrho\,oz, \qquad cv_t^2 = o^2 + ((1-q_t)z)^2 + 2\varrho\,o(1-q_t)z $$
+
+ASCII: `z = -rho*o + sqrt((rho*o)^2 + u^2 - o^2); cv^2 = o^2 + ((1-q)*z)^2 + 2*rho*o*(1-q)*z`
+
+It assumes the same mean CFADS with and without the contract. With $\varrho = 0$, $cv^2 = o^2 + (1-q)^2(u^2-o^2)$.
+
+$$ \chi_t = \Phi\Big(-\frac{1-1/DSCR_t}{cv_t}\Big), \quad PD = k\,\bar\chi, \quad s = (1-\phi)\,PD\cdot LGD + m, \quad DSCR^{req}_t = \frac{1}{1 + cv_t\,\Phi^{-1}(PD^*)} $$
+
+ASCII: `chance = PHI(-(1-1/DSCR)/cv); PD = k*mean(chance); s = (1-phi)*PD*LGD + m; DSCR_req = 1/(1 + cv*PHI^-1(PD*))`
+
+$\chi_t$: chance that CFADS is below the debt service of year $t$, with $DSCR_t$ the expected CFADS over the service the project really has, above the required one where the debt share binds; its mean runs over the years with
+service. **It is no default probability**: $k$ (-) is the user's calibration, without a default. $\phi$: guaranteed share, $LGD$: loss share, $m$: margin of the lender (1/yr), $PD^*$: accepted chance (`accepted_shortfall`,
+between 0 and 0.5). CFADS is taken as normal and each year by itself. The DSCR is stated (`dscr_rule = stated`; then `debt_energy` cuts the energy the loan is sized on) or follows from $PD^*$ (`from_shortfall`; then
+the loan is sized on the expected CFADS, because $cv$ holds the risk of output already). Where $1 + cv\,\Phi^{-1}(PD^*) \le 0$ in a year of the loan no DSCR is enough: the calculation stops at the needed price, and at the expected prices such a year
+carries no debt. With the same accepted chance, $\chi = PD^*$ wherever the DSCR binds, so the spread hardly moves and a contract acts mainly through more debt.
+
+Spread, debt, tax, interest, DSCR and price depend on each other. $(s, 1/DSCR_t)$ is repeated from $s = m$ upwards, with a smaller step when it swings, until nothing moves by more than $10^{-11}$; after 500 tries it stops with a message. The
+terms are found once at the needed price and once at the expected prices; the loan of a plant that is built has the second. Another solution with a dearer loan is not looked for.
 
 **Needed price** $p^*$: the root of
 
@@ -1594,7 +1632,8 @@ $$ \bar p = \frac{\sum_t (q_t P_t + (1-q_t)\,p_t)(1+r_e)^{-t}}{\sum_t (1+i)^t (1
 
 ASCII: `p_bar = sum((q*P + (1-q)*p)/(1+r_e)^t) / sum((1+i)^t/(1+r_e)^t)`
 
-$P_t$: contract price (currency/MWh). So a contract acts once on each side: its risk on the loan, in $p^*$; its price on the income, in $\bar p$. Comparing $\bar p$ with $p^*$ is exact without debt and tax; the exact test with them is
+$P_t$: contract price (currency/MWh). With `rec_price` and `rec_weight` the market price of the energy without a contract is $P = SMP + w\,P^{REC}$. This is one possible way to treat the RPS. The obligation as a quantity
+is an open decision of the user and is not modelled. A contract price is taken as the whole income of its energy, certificates included. So a contract acts once on each side: its risk on the loan, in $p^*$; its price on the income, in $\bar p$. Comparing $\bar p$ with $p^*$ is exact without debt and tax; the exact test with them is
 `equity_value_at_expected_price`, the worth of equity at the expected prices.
 
 **Guarantee.** With guaranteed share $\gamma$ of the balance $b_{t-1}$, default rate $\pi$ (1/yr), loss share $\lambda$, price of risk $\rho$ (1/yr) and base rate $r_b$:
@@ -1603,10 +1642,79 @@ $$ G = \sum_t \frac{\pi\lambda\,\gamma b_{t-1}}{(1+r_b)^t}, \qquad G^{risk} = \s
 
 ASCII: `G = sum(pi*lambda*gamma*b[t-1]/(1+r_b)^t); G_risk = sum((pi*lambda + rho)*gamma*b[t-1]/(1+r_b)^t)`
 
+Under `from_risk` $\pi = PD$ and $\lambda = LGD$ of above. These and the other sums of `public_money` are at the base rate, on the domestic part $(1-h)$ of the loan.
+
+**Who pays** (`payers.py`), at the stated discount rate of the payer $\rho$ (`payer_discount_rate`), on the start-up day, for the loan at the needed price. With $V[x] = \sum_t x_t(1+\rho)^{-t}$ and $b_t$ the domestic balance:
+
+$$ V[support\cdot b],\quad \sum_\tau \frac{L_\tau}{(1+\rho)^\tau} - V[S^{pol}],\quad V[(\phi\,PD\,LGD - f)\,b],\quad V[\rho_g\phi\,b],\quad V[(P^{strike} - SMP)\,Q],\quad V[w\,P^{REC}E(1-q)] $$
+
+ASCII: `V[support*b]; sum L/(1+rho)^tau - V[S_pol]; V[(phi*PD*LGD - f)*b]; V[rho_g*phi*b]; V[(P_strike - SMP)*Q]; V[w*P_REC*E*(1-q)]`
+
+In order: interest support, cheap policy loan ($L$ lent, $S^{pol}$ its service), guarantee less fee (mean loss), its price of risk $\rho_g$ (1/yr) on top, CfD, certificates. Subsidy and $C_{pub}$ are paid with the investment. Against a comparison
+policy (`against`) with certificates, what was paid for them there is booked as avoided. Support and fee on the interest during building are counted on the start-up day, losses only from then on. Losses on the policy loan and taxes are left out.
+Grid financing by KEPCO, paid allocation, tariffs and refunds are not project finance and are not here.
+
 **Building.** A decided plant waits until the yearly limits of its carrier and its bus let it begin, first decided first; nobody behind a waiting plant in the same queue goes first. It comes online `lead_years` after it begins. Its loan is made
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
 
 Checked by hand (`backend/tests/test_market_project_finance.py`): 1,000 per MW, 10 MWh/yr, 2 years, half lent for 1 year at 5 %, tax 20 % with refund, $r_e$ 10 %. $605 = 0.88R - 462 + 0.8R + 100$, so $R = 575.60$ and $p^* = 57.56$.
+From risk: 1,000 per MW, 1 year, half lent, $r_e$ 10 %, base 3 %, $m$ 1 %, $k$ 0.5, $LGD$ 0.4 and $cv = 0.3974$. With $s = 3\,\%$ the service is $500 \cdot 1.06 = 530$ and $R = 550 + 530 = 1{,}080$, so $1 - 1/DSCR = 550/1{,}080 = 1.2816\,cv$,
+$\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 108$ for 10 MWh.
+
+**Formulas and references.** From the registry `project_finance/formulas.py`, which the (i) on the screen and the MCP tool `get_finance_formulas` read too. Written by `scripts/gen_finance_formulas_doc.py`.
+
+<!-- finance-formulas:start -->
+
+| Formula | Kind | References (what was seen, what it supports) |
+|---|---|---|
+| **Cash flow available for debt service** `CFADS = revenue - operating cost - tax` | definition | National Renewable Energy Laboratory (opened): Takes cash available for debt service as earnings before interest, depreciation, taxes and amortisation, less reserve funding. It leaves tax out; here tax is taken off.<br>Breaking Into Wall Street (opened): Defines CFADS as EBITDA less maintenance investment, change in working capital and cash taxes. |
+| **Size of the loan** `D0 = min(share * investment, sum(CFADS / DSCR / (1 + r)^t))` | practice | Breaking Into Wall Street (opened): Gives the largest debt service of a period as CFADS / DSCR. It sizes the loan as the present value of CFADS over the loan life coverage ratio, and calls the two ways equal apart from advanced cases.<br>National Renewable Energy Laboratory (opened): Says that SAM sizes debt from cash available for debt service, the loan rate and a constant DSCR. The equation is a picture and was not read.<br>Yescombe, E. R. 2014 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support. |
+| **Needed price** `equity spent = sum((CFADS - debt service) / (1 + r_e)^t) at the price p*` | definition | Sánchez Canales, J.; Hirth, L. 2026 (opened): Solves for the support level at which debt service is just covered and expected dividends at the return of equity just pay the equity (equations 13 and 14, section 3.3). |
+| **WACC as a result** `0 = -investment + sum((CFADS without interest) / (1 + w)^t) at the price p*` | definition | Steffen, B. 2020 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>No reference found: No text was read that defines it this way. It is used because the debt share changes every year, so no single weighted average gives the needed price back. |
+| **WACC by the usual formula** `WACC = D/I * r * (1 - tax) + (1 - D/I) * r_e` | practice | May, N.; Neuhoff, K. 2017 (opened): Writes the cost of capital as r_debt * d + r_equity * e, without tax (equation 3, page 12).<br>University of Delaware (opened): Names Modigliani and Miller (1963) for the point that interest lowers tax. Does not state this formula in its text.<br>Modigliani, F.; Miller, M. H. 1963 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>Steffen, B. 2020 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support. |
+| **Volatility of CFADS from price and output** `cv = eta * sqrt((a*cQ)^2 + (b*cP)^2 + 2*rho*a*b*cQ*cP) / CFADS, a = E*(p - v), b = E*(1 - q)*P` | assumption | National Institute of Standards and Technology (opened): Gives the first-order rule for the variance of a function of several quantities, with their covariance. The use on CFADS is our own.<br>Sánchez Canales, J.; Hirth, L. 2026 (opened): Measures risk by standard deviation / mean, but of yearly revenue, not of CFADS (equation 11, section 3.2). |
+| **Volatility of a part-covered project** `cv^2 = o^2 + ((1-q)*z)^2 + 2*rho*o*(1-q)*z, with u^2 = o^2 + z^2 + 2*rho*o*z` | assumption | National Institute of Standards and Technology (opened): Gives the first-order rule for the variance of a sum with covariance. The split into output and price is our own.<br>No reference found: No source was found for the mix. It assumes the same mean CFADS with and without the contract, and a contract that covers a share of what is produced. |
+| **Chance of a shortfall in a year** `chance = PHI(-(1 - 1/DSCR) / cv)` | assumption | National Institute of Standards and Technology (opened): Defines the normal distribution function PHI. Says nothing about CFADS.<br>No reference found: No source was found for this formula. It follows from taking CFADS as normally distributed, each year by itself. Real cash flows have other tails, and bad years come together. |
+| **Default rate** `PD = k * mean(chance)` | assumption | No reference found: No source was found for a value or for a factor of this form. k must be calibrated to observed defaults or spreads by the user, so there is no default value. |
+| **Spread from risk** `spread = (1 - phi) * PD * LGD + margin` | assumption | Basel Committee on Banking Supervision 2005 (opened): Writes expected loss, as a share of the exposure, as PD * LGD (section 2, page 4). Says that banks treat it as a cost and cover it by pricing and provisions (page 2).<br>Basel Committee on Banking Supervision 2020 (opened): Sets expected loss as PD * LGD for exposures not in default (paragraph 35.3).<br>Merton, R. C. 1974 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>No reference found: No source was read for the step from expected loss to a spread with one constant margin, nor for the factor 1 - phi. Both are simplifications. |
+| **Stated spread** `spread = q * contract_spread + (1 - q) * spread` | assumption | May, N.; Neuhoff, K. 2017 (opened): Says that long contracts and steady revenue lower what lenders ask for (section 4.1). Gives no such mix.<br>No reference found: No source was found for a linear mix of the two spreads. |
+| **Rate of the market loan** `r_mkt = base + spread + fee - support` | practice | Egli, F.; Steffen, B.; Schmidt, T. S. 2018 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>Steffen, B. 2020 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>No reference found: No text was read that writes the rate this way. Base rate plus margin is how loans are quoted; fee and support are defined here. |
+| **Foreign capital** `r = (1 - h) * r_mkt + h * (foreign rate + hedging cost)` | practice | Farooquee, A. A.; Shrimali, G. 2015 (opened): Adds the yearly cost of hedging to a foreign loan and finds it nearly as dear as a domestic one in India (section 1, page 2). Gives no formula for a mix. |
+| **DSCR from an accepted chance** `DSCR = 1 / (1 + cv * PHI^-1(PD*))` | assumption | Sánchez Canales, J.; Hirth, L. 2026 (opened): Names debt set so that the chance of missing a minimum DSCR stays below a threshold as a possible extension (page 18). Does not do it; its own rule is a DSCR of at least 1 in every year.<br>No reference found: No source was found for this formula. It is the shortfall formula solved for the DSCR and shares its assumptions. |
+| **Terms that agree with each other** `(spread, DSCR) = f(price, debt, tax, interest) of the project with that spread and DSCR` | assumption | No reference found: This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for. |
+| **Public connection cost** `I = capex + (connection - C_pub) - subsidy` | definition | No reference found: It is bookkeeping: who pays an amount. |
+| **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
+| **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
+| **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |
+| **Guarantee, mean loss less fee** `C = sum((phi * PD * LGD - fee) * balance / (1 + rho)^t)` | practice | Basel Committee on Banking Supervision 2005 (opened): Writes expected loss, as a share of the exposure, as PD * LGD (section 2, page 4). The guarantee itself is not treated there.<br>Merton, R. C. 1977 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support. |
+| **Guarantee with a price of risk** `C_risk = C + sum(phi * price of risk * balance / (1 + rho)^t)` | assumption | Congressional Budget Office 2012 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>Merton, R. C. 1977 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>No reference found: No text was read that supports a constant yearly rate on the guaranteed balance. It keeps the mean loss and the risk apart. |
+| **Contract for difference** `C = sum((P_strike - SMP) * Q / (1 + rho)^t)` | definition | Government of the United Kingdom 2014 (opened): Says that generators receive or pay the product of metered output and the difference between strike and reference price (page 2).<br>United Kingdom 2013 (opened): Describes payments in both directions between strike and reference price (paragraphs 12 and 13). |
+| **Avoided certificates** `avoided = -sum(weight * REC * Q_market / (1 + rho)^t) of the comparison policy` | assumption | No reference found: It is our bookkeeping. It assumes that the certificates of the project would have been bought at the stated price and are not replaced by others. |
+
+`opened`: the text was read. `record`: only the bibliographic record was confirmed.
+
+- National Renewable Energy Laboratory. Debt and Equity. System Advisor Model (SAM) Help. <https://samrepo.nlr.gov/help/mtf_debt_and_equity.html> [opened]
+- Breaking Into Wall Street. Debt Sculpting vs Debt Sizing in Project Finance: Full Tutorial. training site. <https://breakingintowallstreet.com/kb/project-finance/debt-sculpting-vs-debt-sizing/> [opened]
+- Yescombe, E. R. (2014). Financial Structuring. Principles of Project Finance, 313-343, Elsevier. <https://doi.org/10.1016/b978-0-12-391058-5.00012-6> [record]
+- Sánchez Canales, J.; Hirth, L. (2026). De-risking renewable energy investments: Assessing contract design and project finance using operational wind park data. arXiv preprint 2605.23400, version 1. <https://arxiv.org/abs/2605.23400> [opened]
+- Steffen, B. (2020). Estimating the cost of capital for renewable energy projects. Energy Economics 88, 104783. <https://doi.org/10.1016/j.eneco.2020.104783> [record]
+- May, N.; Neuhoff, K. (2017). Financing Power: Impacts of Energy Policies in Changing Regulatory Environments. DIW Discussion Paper 1684, DIW Berlin. A later version is in The Energy Journal 42(4), 131-152, 2021, 10.5547/01956574.42.4.nmay (record only). <https://www.diw.de/documents/publikationen/73/diw_01.c.565302.de/dp1684.pdf> [opened]
+- University of Delaware. Debt and Taxes I, page 2 (lecture notes FINC851). University of Delaware. <https://www1.udel.edu/Finance/dandeli/FINC851/lectures/l5/l5p2.htm> [opened]
+- Modigliani, F.; Miller, M. H. (1963). Corporate Income Taxes and the Cost of Capital: A Correction. American Economic Review 53(3), 433-443. <https://typeset.io/papers/corporate-income-taxes-and-the-cost-of-capital-a-correction-5bwwtbe3ad> [record]
+- National Institute of Standards and Technology. Combining uncertainty components. The NIST Reference on Constants, Units and Uncertainty. <https://physics.nist.gov/cuu/Uncertainty/combination.html> [opened]
+- National Institute of Standards and Technology. 1.3.6.6.1. Normal Distribution. NIST Engineering Statistics Handbook. <https://www.itl.nist.gov/div898/handbook/eda/section3/eda3661.htm> [opened]
+- Basel Committee on Banking Supervision (2005). An Explanatory Note on the Basel II IRB Risk Weight Functions. Bank for International Settlements. <https://www.bis.org/publications/explanatory-note-basel-ii-irb-risk-weight-functions.pdf> [opened]
+- Basel Committee on Banking Supervision (2020). CRE35, IRB approach: treatment of expected losses and provisions (in force from 1 January 2023). Basel Framework, Bank for International Settlements. <https://www.bis.org/basel_framework/chapter/CRE/35.htm?inforce=20230101&published=20200327> [opened]
+- Merton, R. C. (1974). On the Pricing of Corporate Debt: The Risk Structure of Interest Rates. The Journal of Finance 29(2), 449-470. <https://doi.org/10.1111/j.1540-6261.1974.tb03058.x> [record]
+- Egli, F.; Steffen, B.; Schmidt, T. S. (2018). A dynamic analysis of financing conditions for renewable energy technologies. Nature Energy 3(12), 1084-1092. <https://doi.org/10.1038/s41560-018-0277-y> [record]
+- Farooquee, A. A.; Shrimali, G. (2015). Reaching India's Renewable Energy Targets Cost-Effectively: A Foreign Exchange Hedging Facility. Technical Paper. Climate Policy Initiative. <https://www.climatepolicyinitiative.org/wp-content/uploads/2015/06/Reaching-Indias-Renewable-Energy-Targets-Foreign-Exchange-Hedging-Facility_Technical-Paper.pdf> [opened]
+- Kim, Y. (2015). Slides on Korean policy for photovoltaics (the slides carry no title). Asia Clean Energy Forum, Asian Development Bank. <https://asiacleanenergyforum.adb.org/wp-content/uploads/2015/06/kim-yeonji-150611_ADB_발표3.pdf> [opened]
+- Merton, R. C. (1977). An analytic derivation of the cost of deposit insurance and loan guarantees. Journal of Banking & Finance 1(1), 3-11. <https://doi.org/10.1016/0378-4266(77)90015-2> [record]
+- Congressional Budget Office (2012). Fair-Value Accounting for Federal Credit Programs. Congressional Budget Office. <https://www.cbo.gov/publication/43027> [record]
+- Government of the United Kingdom (2014). CfD - Metering Policy: Baseload Dual Scheme Facilities and Biomass Conversions. GOV.UK. <https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/289356/CfD_Metering_-_Baseload_Duel_Scheme_Facilities_and_BioConversions_finalised.pdf> [opened]
+- United Kingdom (2013). Energy Act 2013, Explanatory Notes, Chapter 2: Contracts for difference. legislation.gov.uk. <https://www.legislation.gov.uk/ukpga/2013/32/notes/division/2/2/2?view=plain> [opened]
+
+<!-- finance-formulas:end -->
 
 ## One day of the market simulation
 

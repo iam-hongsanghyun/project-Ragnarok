@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it } from '@jest/globals';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'shared/testing/dom';
-import type { FinanceNumbers, PolicyComparison, PolicyStep } from './api';
+import type { FinanceNumbers, FormulaRegistry, FromRisk, PolicyComparison, PolicyStep } from './api';
 import { ProjectFinanceCard } from './ProjectFinanceCard';
 
 const numbers = (needed: number, wacc: number): FinanceNumbers => ({
@@ -24,6 +24,29 @@ const answer: PolicyComparison = {
   }],
 };
 
+const registry: FormulaRegistry = {
+  kinds: { assumption: 'a simplification of this model', definition: 'true by definition' }, seen: { opened: 'the text was read' },
+  formulas: [
+    { id: 'shortfall_chance', name: 'Chance of a shortfall', formula: 'PHI(-(1 - 1/DSCR) / cv)', says: 'CFADS below the debt service.', kind: 'assumption', symbols: '', references: [], no_reference: 'Follows from a normal CFADS.' },
+    { id: 'cfd', name: 'CfD', formula: '(P_strike - SMP) * Q', says: 'The buyer pays the difference.', kind: 'definition', symbols: '', no_reference: null,
+      references: [{ authors: 'A. Body', year: 2020, title: 'A contract', in: 'Publisher', doi: null, url: 'https://example.org/cfd', seen: 'opened', supports: 'The payment.' }] },
+    { id: 'foreign_rate', name: 'Foreign capital', formula: 'r', says: 'Not used here.', kind: 'definition', symbols: '', references: [], no_reference: 'x' },
+  ],
+};
+const risk = (cv: number): FromRisk => ({ cv, shortfall_chance: 0.1, accepted_shortfall: null, default_rate: 0.05, spread: 0.03, market_loan_rate: 0.06, dscr: 1.5 });
+const pays = { rate: 0.02, missing: null, total_with_risk_price: 294 };
+const risky: PolicyComparison = {
+  ...answer, against: 'REC',
+  projects: [{
+    ...answer.projects[0], base: { ...numbers(63.5, 0.07), loan_rate: 0.06, lowest_dscr: 1.5 }, base_from_risk: risk(0.25), formulas: ['shortfall_chance'],
+    base_who_pays: { ...pays, items: [{ item: 'rec_payment', payer: 'buyers of certificates', value: 290 }], total: 290, total_with_risk_price: 290 },
+    policies: [{
+      ...answer.projects[0].policies[0], policy: 'CfD', from_risk: risk(0), formulas: ['shortfall_chance', 'cfd'],
+      who_pays: { ...pays, items: [{ item: 'cfd', payer: 'State', value: 294 }, { item: 'avoided_rec_payment', payer: 'buyers of certificates', value: -290 }], total: 4, total_with_risk_price: 4 },
+    }],
+  }],
+};
+
 let mounted: Mounted | null = null;
 beforeEach(() => localStorage.clear());
 afterEach(async () => { await mounted?.unmount(); mounted = null; });
@@ -40,10 +63,10 @@ const ask = async (): Promise<HTMLElement> => {
 };
 
 it('compares all policies and shows the path of each instrument', async () => {
-  const calls = stubFetch(() => ({ json: answer }));
+  const calls = stubFetch((url) => ({ json: url.endsWith('/formulas') ? registry : answer }));
   const root = await ask();
   expect(calls[0].url).toContain('/api/market/project-finance/compare');
-  expect(calls[0].body).toMatchObject({ year: 2030, actor: null });
+  expect(calls[0].body).toMatchObject({ year: 2030, actor: null, against: '' });
   expect(localStorage.getItem('ui:market:project-finance')).toContain('2030');
   expect(root.textContent).toContain('No policy7.00%63.5060.0060.00%debt share-');
   expect(root.textContent).toContain('100 (with price of risk 250)');
@@ -57,4 +80,32 @@ it('compares all policies and shows the path of each instrument', async () => {
 it('shows which value is missing', async () => {
   stubFetch(() => ({ status: 422, json: { detail: 'RAGNAROK_SimFinance, row 1: tax_rate is blank' } }));
   expect((await ask()).querySelector('[role="alert"]')?.textContent).toBe('RAGNAROK_SimFinance, row 1: tax_rate is blank');
+});
+
+it('shows the steps from risk, who pays, and the formulas with their sources', async () => {
+  localStorage.setItem('ui:market:project-finance', JSON.stringify({ year: '', actor: '', against: 'REC' }));
+  const calls = stubFetch((url) => ({ json: url.endsWith('/formulas') ? registry : risky }));
+  const root = await ask();
+  await settle();
+  expect(calls[0].body).toMatchObject({ against: 'REC' });
+  expect(root.textContent).toContain('Volatility of CFADS (cv)25.00%0.00%');
+  expect(root.textContent).toContain('Chance of a shortfalli10.00%10.00%');
+  expect(root.textContent).toContain('CfDiState-294');
+  expect(root.textContent).toContain('REC payment avoidedbuyers of certificates--290');
+  expect(root.textContent).toContain('Total2904');
+  expect(root.textContent).toContain('CfDi(P_strike - SMP) * QDefinition');
+  expect(root.textContent).not.toContain('Foreign capital');
+  await click(root.querySelector('button[aria-label="About CfD"]'));
+  expect(root.querySelector('[role="group"]')?.textContent).toContain('Definition: true by definition.The buyer pays the difference.A. Body (2020). A contract. Publisher. The payment. [opened: the text was read]');
+  expect(root.querySelector('[role="group"] a')?.getAttribute('href')).toBe('https://example.org/cfd');
+  await click(root.querySelector('button[aria-label="About Chance of a shortfall"]'));
+  expect(root.textContent).toContain('No reference found. Follows from a normal CFADS.');
+});
+
+it('keeps the result where the formulas cannot be read, and says so', async () => {
+  stubFetch((url) => (url.endsWith('/formulas') ? { status: 500, json: { detail: 'broken' } } : { json: answer }));
+  const root = await ask();
+  await settle();
+  expect(root.textContent).toContain('No policy7.00%');
+  expect(root.querySelector('[role="status"]')?.textContent).toBe('The formulas could not be read: broken');
 });

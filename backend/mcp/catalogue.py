@@ -624,7 +624,7 @@ AREAS: dict[str, Area] = {
                 ),
                 (
                     "how a policy changes WACC and needed price of a project",
-                    ("get_sheet_page(sheet=RAGNAROK_SimProjects)", "get_project_finance", "compare_project_policies"),
+                    ("get_sheet_page(sheet=RAGNAROK_SimProjects)", "get_project_finance", "compare_project_policies", "get_finance_formulas"),
                 ),
                 (
                     "one day of the market: price, dispatch with and without the grid, cost of must-run rules",
@@ -867,7 +867,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimSites": ("market simulation: sites of a company, with bus and limits", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimDemands": ("market simulation: demands of a site, by use", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimShapes": ("market simulation: their shapes over time", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
-    "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
+    "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_finance_formulas", "check_market_inputs")),
     "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
     "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "compare_project_policies", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),

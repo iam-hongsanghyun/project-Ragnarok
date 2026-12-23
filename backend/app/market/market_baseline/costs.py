@@ -17,7 +17,7 @@ import logging
 from dataclasses import dataclass, replace
 
 from ..exchange import Tables, is_blank
-from ..project_finance.cashflow import NoAnswer, needed_price, yearly_cost
+from ..project_finance.cashflow import NoAnswer, yearly_cost
 from ..project_finance.inputs import (
     HOURS,
     LINES,
@@ -25,11 +25,14 @@ from ..project_finance.inputs import (
     Case,
     Cells,
     actors_of,
+    finance_row,
     policy_rows,
     rows_of,
     setup,
 )
 from ..project_finance.outlook import History
+from ..project_finance.project import solve_needed
+from ..project_finance.risk import LoanTermsError
 from .assets import PLANTS
 
 _log = logging.getLogger("pypsa.solver")
@@ -55,12 +58,15 @@ def project_cost(tables: Tables, project: Cells, year: int, policy: str, mw: flo
     best: Cost | None = None
     for actor, kind in actors_of(tables, project):
         case = Case(tables, project, actor, kind, year, policy, mw=mw)
-        terms = replace(setup(case, policy_rows(case), energy).terms, capacity_income=())
+        found = setup(case, policy_rows(case), energy)
         try:
-            whole = yearly_cost(terms, needed_price(terms)) / float(terms.index(0))
+            terms, price, _ = solve_needed(replace(found, terms=replace(found.terms, capacity_income=())))
+            whole = yearly_cost(terms, price) / float(terms.index(0))
         except NoAnswer as why:
             _log.warning("market baseline: %s cannot be built: %s", project.row["project"], why)
             return None
+        except LoanTermsError as why:
+            raise finance_row(case).stop(f"{case.name}: {why}") from why
         if best is None or whole < best.capital + best.fixed - 1e-9 * abs(whole):
             best = Cost(actor, whole - terms.fixed_cost, terms.fixed_cost, terms.life)
     return best

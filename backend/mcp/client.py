@@ -488,6 +488,9 @@ class RagnarokClient:
     async def compare_project_policies(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/project-finance/compare", {"sessionId": self.session_id, **req})
 
+    async def finance_formulas(self, ids: list[str]) -> Any:
+        return await self._get("/api/market/project-finance/formulas", params={"ids": ",".join(ids)})
+
     # ── market simulation: choosing the rules ──────────────────────────────────
     async def get_market_rules(self) -> Any:
         return await self._get("/api/market/rules", {"session_id": self.session_id})

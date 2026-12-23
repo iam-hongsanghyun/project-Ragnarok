@@ -262,7 +262,7 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 def test_tool_catalog_and_annotations() -> None:
     tools = asyncio.run(mcp.list_tools())
     by_name = {t.name: t for t in tools}
-    assert len(tools) == 320, f"expected 320 tools, got {len(tools)}"
+    assert len(tools) == 321, f"expected 321 tools, got {len(tools)}"
     # check_model: reads the model back so "is this what I asked for?" can be
     # answered against the model rather than against the agent's account of it.
     assert "check_model" in by_name
@@ -339,7 +339,7 @@ def test_tool_catalog_and_annotations() -> None:
         "run_plugin_analysis",
         "optimize_procurement", "value_flexible_demand",
         "get_project_finance", "compare_project_policies",
-        "try_market_day",
+        "get_finance_formulas", "try_market_day",
         "get_project_finance", "compare_project_policies", "decide_market_baseline", "compare_market_ways",
         # Tab-modules (a whole tab, not a plugin — docs/module.md). Only the
         # listing is read-only; install/enable/remove are gated writes.

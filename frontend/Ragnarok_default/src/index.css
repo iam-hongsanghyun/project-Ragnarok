@@ -7134,6 +7134,49 @@ th:hover .col-delete-btn {
 .nav-badge.is-ok { background: var(--brand); }
 .nav-badge.is-error { background: var(--danger); }
 
+/* An (i) beside a term and the popup it opens (see shared/components/InfoPopup.tsx). */
+.info-popup { display: inline-block; margin-left: 4px; }
+.info-popup-mark {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  cursor: pointer;
+}
+.info-popup-mark:hover,
+.info-popup-mark:focus-visible { border-color: var(--brand); color: var(--brand); }
+.info-popup-box {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  padding: 10px 12px;
+  overflow-y: auto;
+  background: var(--panel-strong);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.info-popup-box a { color: var(--brand); }
+
 /* A menu below a button of the bar: an overlay at the end of the page (see shell/PopupMenu.tsx). */
 .popup-menu {
   position: fixed;

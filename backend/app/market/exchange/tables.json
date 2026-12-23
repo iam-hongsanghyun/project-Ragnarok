@@ -485,8 +485,8 @@
    {
     "name": "spread",
     "unit": "0-1",
-    "need": "yes",
-    "meaning": "가산금리"
+    "need": "no",
+    "meaning": "가산금리. `loan_terms`가 `stated`면 필요. `from_risk`면 쓰지 않는다"
    },
    {
     "name": "max_debt_share",
@@ -497,8 +497,8 @@
    {
     "name": "dscr",
     "unit": "-",
-    "need": "yes",
-    "meaning": "원리금 상환 능력 비율"
+    "need": "no",
+    "meaning": "원리금 상환 능력 비율. `loan_terms`나 `dscr_rule`이 `stated`면 필요. `from_shortfall`이면 쓰지 않는다"
    },
    {
     "name": "tenor_years",
@@ -528,13 +528,13 @@
     "name": "contract_spread",
     "unit": "0-1",
     "need": "no",
-    "meaning": "계약으로 가격이 정해진 몫의 가산금리. 부채를 쓰는 프로젝트에 계약이 있으면 필요"
+    "meaning": "계약으로 가격이 정해진 몫의 가산금리. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요"
    },
    {
     "name": "contract_dscr",
     "unit": "-",
     "need": "no",
-    "meaning": "계약으로 가격이 정해진 몫의 DSCR. 부채를 쓰는 프로젝트에 계약이 있으면 필요"
+    "meaning": "계약으로 가격이 정해진 몫의 DSCR. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요. `from_risk`에서 비우면 `dscr`와 같다"
    },
    {
     "name": "return_basis",
@@ -571,6 +571,90 @@
     "unit": "-",
     "need": "no",
     "meaning": "빌려주는 주체. 비우면 `outside`"
+   },
+   {
+    "name": "loan_terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "가산금리와 DSCR을 정하는 방법. `stated`: 적은 값 그대로. `from_risk`: 현금흐름의 변동성에서 계산한다. 비우면 `stated`"
+   },
+   {
+    "name": "volatility",
+    "unit": "-",
+    "need": "no",
+    "meaning": "CFADS의 변동성(표준편차 ÷ 평균)을 얻는 방법. `stated`: 아래 두 `cv_`를 적는다. `from_market`: 가격과 판매량의 변동성에서 계산한다. `from_risk`면 필요"
+   },
+   {
+    "name": "cv_uncontracted",
+    "unit": "-",
+    "need": "no",
+    "meaning": "계약이 없을 때 한 해 CFADS의 변동성. 매출이 아니라 CFADS의 값이다. `volatility`가 `stated`면 필요"
+   },
+   {
+    "name": "cv_contracted",
+    "unit": "-",
+    "need": "no",
+    "meaning": "모든 전력에 계약이 있을 때 한 해 CFADS의 변동성. `cv_uncontracted` 이하. `volatility`가 `stated`면 필요"
+   },
+   {
+    "name": "price_cv",
+    "unit": "-",
+    "need": "no",
+    "meaning": "한 해 평균 시장 가격의 변동성(REC 수입이 있으면 더한 가격). `volatility`가 `from_market`이면 필요"
+   },
+   {
+    "name": "output_cv",
+    "unit": "-",
+    "need": "no",
+    "meaning": "한 해 판매량의 변동성. `volatility`가 `from_market`이면 필요"
+   },
+   {
+    "name": "price_output_correlation",
+    "unit": "-",
+    "need": "no",
+    "meaning": "한 해 평균 가격과 판매량의 상관계수(-1에서 1). `from_market`이면 필요하고, `stated`면 계약이 전력의 일부만 덮을 때 필요"
+   },
+   {
+    "name": "default_calibration",
+    "unit": "-",
+    "need": "no",
+    "meaning": "보정 계수 k. 부도 확률 = k × 원리금을 못 내는 해의 확률. 그 확률은 부도 확률이 아니므로 사용자가 실제 부도율이나 가산금리에 맞춰 정한다. `from_risk`면 필요"
+   },
+   {
+    "name": "loss_given_default",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "부도 때 잃는 몫(LGD). `from_risk`면 필요"
+   },
+   {
+    "name": "lender_margin",
+    "unit": "0-1/년",
+    "need": "no",
+    "meaning": "평균 손실에 더하는 은행의 마진. `from_risk`면 필요"
+   },
+   {
+    "name": "dscr_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "요구 DSCR을 정하는 방법. `stated`: `dscr`. `from_shortfall`: 은행이 받아들이는 확률에서 계산하고 `debt_energy`는 쓰지 않는다. `from_risk`면 필요"
+   },
+   {
+    "name": "accepted_shortfall",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "은행이 받아들이는, 한 해 CFADS가 원리금보다 적을 확률. 0과 0.5 사이. `dscr_rule`이 `from_shortfall`이면 필요"
+   },
+   {
+    "name": "payer_discount_rate",
+    "unit": "0-1/년",
+    "need": "no",
+    "meaning": "비용을 대는 쪽의 할인율. 비우면 누가 얼마를 내는지(`who_pays`)를 계산하지 않는다"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처. 값마다 적을 수 있다"
    }
   ]
  },

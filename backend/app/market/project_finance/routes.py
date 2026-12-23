@@ -1,15 +1,16 @@
-"""``/api/market/project-finance`` - the finance of one candidate project, and policies side by side. Nothing is written."""
+"""``/api/market/project-finance`` - the finance of one candidate project, and policies side by side, and the formulas behind it. Nothing is written."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ...core.session import model_store
 from ..exchange import Tables, is_blank
+from .formulas import registry
 from .inputs import PROJECTS
 from .project import compare, describe
 
@@ -35,6 +36,7 @@ class FinanceRequest(_Request):
 class CompareRequest(_Request):
     projects: list[str] = Field([], description="Blank = all.")
     policies: list[str] = Field([], description="Blank = all.")
+    against: str = Field("", description="The policy to compare with; blank = no policy.")
 
 
 def _tables(req: _Request) -> Tables:
@@ -65,6 +67,12 @@ def project_finance(req: FinanceRequest) -> dict[str, Any]:
 
 @router.post("/compare")
 def compare_policies(req: CompareRequest) -> dict[str, Any]:
-    """Each policy against no policy: the items each instrument moves, and what that does to WACC and needed price."""
+    """Each policy against no policy, or against another one: the items each instrument moves, and what that does to WACC and needed price."""
     tables = _tables(req)
-    return _answer(lambda: compare(tables, req.projects, req.policies, req.year, req.actor))
+    return _answer(lambda: compare(tables, req.projects, req.policies, req.year, req.actor, req.against))
+
+
+@router.get("/formulas")
+def finance_formulas(ids: str = Query("", description="Names of formulas, with commas; blank = all.")) -> dict[str, Any]:
+    """The formulas of the finance part: meaning, kind, symbols and references, with what was seen of each reference."""
+    return _answer(lambda: registry([i.strip() for i in ids.split(",") if i.strip()]))

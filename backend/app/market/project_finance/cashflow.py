@@ -64,6 +64,7 @@ class Terms:
     tax_losses: str = "none"
     inflation: float = 0.0
     years_to_start: int = 0  # start-up year minus money_year
+    cushion: tuple[float, ...] = ()  # 1 / DSCR by operating year; empty = from dscr and contract_dscr
 
     @property
     def net_investment(self) -> float:
@@ -187,7 +188,7 @@ def cash_flow(terms: Terms, price: Array) -> CashFlow:
     growth = [_npv(x.rate, times, spend) / total for x in loans] if borrows else []
     opening = [x.share * g for x, g in zip(loans, growth)]
     covered = terms.by_year(terms.covered)
-    cushion = covered / terms.contract_dscr + (1 - covered) / terms.dscr
+    cushion = np.asarray(terms.cushion) if terms.cushion else covered / terms.contract_dscr + (1 - covered) / terms.dscr
 
     interest = np.zeros(terms.life)
     drawn, limited = 0.0, "none"

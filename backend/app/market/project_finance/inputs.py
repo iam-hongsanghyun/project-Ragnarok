@@ -9,6 +9,7 @@ from typing import Any
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, check, is_blank
 from .cashflow import Loan, Terms
+from .risk import Rate, Risk
 
 ACTORS, PROJECTS, FINANCE = "RAGNAROK_SimActors", "RAGNAROK_SimProjects", "RAGNAROK_SimFinance"
 CONTRACTS, POLICIES, MARKET = "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket"
@@ -22,6 +23,7 @@ HOURS = 8760.0
 #: What each policy instrument is stated in. ``guarantee`` is the share of the loan that is guaranteed.
 INSTRUMENTS: dict[str, tuple[str, ...]] = {
     "investment_subsidy": ("currency/MW", "0-1"),
+    "public_connection": ("currency/MW", "0-1"),
     "interest_support": ("0-1",),
     "policy_loan_share": ("0-1",),
     "policy_loan_rate": ("0-1",),
@@ -33,6 +35,12 @@ INSTRUMENTS: dict[str, tuple[str, ...]] = {
     "guarantee_default": ("0-1",),
     "guarantee_loss": ("0-1",),
     "guarantee_risk_price": ("0-1",),
+    "guarantee_fee": ("0-1",),
+    "foreign_share": ("0-1",),
+    "foreign_rate": ("0-1",),
+    "hedging_cost": ("0-1",),
+    "rec_price": ("currency/MWh",),
+    "rec_weight": ("-",),
     "long_contract": ("contract",),
     "base_rate": ("0-1",),
     "carbon_price": ("currency/t",),
@@ -41,8 +49,12 @@ INSTRUMENTS: dict[str, tuple[str, ...]] = {
 SETS: dict[str, tuple[str, ...]] = {
     "policy_loan": ("policy_loan_share", "policy_loan_rate", "policy_loan_tenor"),
     "guarantee": ("guarantee", "guarantee_spread", "guarantee_dscr", "guarantee_default", "guarantee_loss", "guarantee_risk_price"),
+    "foreign_capital": ("foreign_share", "foreign_rate", "hedging_cost"),
+    "rec_income": ("rec_price", "rec_weight"),
 }
-_RATES = {"interest_support", "policy_loan_rate", "guarantee_spread", "base_rate"}
+#: Under ``loan_terms = from_risk`` the rest of the guarantee follows from risk.
+_GUARANTEE_FROM_RISK = ("guarantee", "guarantee_risk_price")
+_RATES = {"interest_support", "policy_loan_rate", "guarantee_spread", "base_rate", "guarantee_fee", "foreign_rate", "hedging_cost"}
 _WORDS = {"통화": "currency", "원": "currency", "년": "year", "yr": "year", "주체": "actor", "계약": "contract", "tco2": "t"}
 
 
@@ -143,6 +155,8 @@ class Case:
     policy: str = ""
     #: Only these instruments of the policy act; ``None`` = all.
     levers: frozenset[str] | None = None
+    #: The policy that holds for all other instruments when ``levers`` is given; blank = none.
+    against: str = ""
     #: Capacity it would have; blank = ``max_mw``. It matters for contracts of a stated quantity.
     mw: float | None = None
 
@@ -182,27 +196,43 @@ def actors_of(tables: Tables, project: Cells) -> list[tuple[str, str]]:
 
 
 def policy_rows(case: Case) -> dict[str, Cells]:
-    """The one row of each instrument of the policy that is for this project in the year of the decision."""
-    if not case.policy:
+    """The one row of each instrument of the policy that is for this project in the year of the decision.
+
+    With ``levers`` those instruments are as in ``policy`` and all others as in ``against``.
+    """
+    rows = _rows_of_policy(case, case.policy)
+    if case.levers is None:
+        return rows
+    others = {i: c for i, c in _rows_of_policy(case, case.against).items() if lever(i) not in case.levers}
+    return others | {i: c for i, c in rows.items() if lever(i) in case.levers}
+
+
+def _rows_of_policy(case: Case, policy: str) -> dict[str, Cells]:
+    if not policy:
         return {}
-    rows = [c for c in rows_of(case.tables, POLICIES) if str(c.row["policy"]) == case.policy]
+    rows = [c for c in rows_of(case.tables, POLICIES) if str(c.row["policy"]) == policy]
     if not rows:
-        raise ExchangeError(f"{POLICIES}: no row with policy {case.policy!r}. Leave the policy blank for the case without one")
+        raise ExchangeError(f"{POLICIES}: no row with policy {policy!r}. Leave the policy blank for the case without one")
     out: dict[str, Cells] = {}
     for instrument in dict.fromkeys(str(c.row["instrument"]) for c in rows):
         if instrument == "equity_return":
             raise next(c for c in rows if c.row["instrument"] == instrument).stop("equity_return is no policy: policies are compared at the same required return of equity")
-        if case.levers is not None and lever(instrument) not in case.levers:
-            continue
         found = narrowest([c for c in rows if str(c.row["instrument"]) == instrument and in_years(c, case.year)], case.places())
         if found:
             out[instrument] = found
     for name, parts in SETS.items():
         given = [i for i in out if lever(i) == name]
+        if name == "guarantee" and given and follows_risk(finance_row(case)):
+            parts = _GUARANTEE_FROM_RISK
         missing = [p for p in parts if p not in out]
         if given and missing:
-            raise ExchangeError(f"{POLICIES}: policy {case.policy!r} has {given[0]} for {case.name} but no row for {', '.join(missing)}")
+            raise ExchangeError(f"{POLICIES}: policy {policy!r} has {given[0]} for {case.name} but no row for {', '.join(missing)}")
     return out
+
+
+def follows_risk(finance: Cells) -> bool:
+    """Whether the loan terms of a finance row follow from risk. A blank ``loan_terms`` is ``stated``."""
+    return finance.has("loan_terms") and finance.text("loan_terms", ("stated", "from_risk")) == "from_risk"
 
 
 def _value(rows: dict[str, Cells], instrument: str, terms: str, low: float | None = 0, high: float | None = None) -> float | None:
@@ -235,6 +265,9 @@ class Sale:
     covered: tuple[float, ...]  # share of the energy
     price: tuple[float, ...]  # average price of the covered energy, as paid (currency/MWh)
     capacity: tuple[float, ...]  # currency/MW
+    cfd: tuple[float, ...] = ()  # MWh/MW under a contract for difference
+    cfd_price: tuple[float, ...] = ()  # its average price, as paid (currency/MWh)
+    cfd_buyers: tuple[str, ...] = ()
 
 
 def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[str, Cells]) -> Sale:
@@ -246,7 +279,9 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
         find(case.tables, CONTRACTS, "contract", chosen.row["value"], f"{POLICIES}, row {chosen.number}")
     named = str(chosen.row["value"]) if chosen else None
     mwh, money, capacity = [0.0] * life, [0.0] * life, [0.0] * life
+    cfd, cfd_money = [0.0] * life, [0.0] * life
     used: list[str] = []
+    buyers: list[str] = []
     for c in rows_of(case.tables, CONTRACTS):
         kind, name = str(c.row["kind"]), str(c.row["contract"])
         if kind not in ("ppa", "cfd", "capacity") or (name in opened and name != named) or c.row.get("status") == "offered":
@@ -277,9 +312,15 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
                 take = energy - mwh[t] if size is None else min(size, energy - mwh[t])
                 mwh[t] += take
                 money[t] += take * per
+                if kind == "cfd":
+                    cfd[t] += take
+                    cfd_money[t] += take * per
         if active:
             used.append(name)
-    return Sale(tuple(used), tuple(m / energy if energy else 0.0 for m in mwh), tuple(v / m if m else 0.0 for v, m in zip(money, mwh)), tuple(capacity))
+            if kind == "cfd":
+                buyers.append(str(c.row["buyer"]))
+    return Sale(tuple(used), tuple(m / energy if energy else 0.0 for m in mwh), tuple(v / m if m else 0.0 for v, m in zip(money, mwh)), tuple(capacity),
+                tuple(cfd), tuple(v / m if m else 0.0 for v, m in zip(cfd_money, cfd)), tuple(dict.fromkeys(buyers)))
 
 
 def finance_row(case: Case) -> Cells:
@@ -324,6 +365,13 @@ class Setup:
     lender: str
     policy_lender: str
     notes: tuple[str, ...] = field(default=())
+    fee: float = 0.0  # guarantee fee on the domestic market loan (1/yr)
+    foreign_share: float = 0.0  # of the market loan
+    public_connection: float = 0.0  # connection cost paid by the public (currency/MW)
+    rec: float = 0.0  # income from certificates, weight x price (currency/MWh)
+    payer_rate: float | None = None  # discount rate of who pays (1/yr); None = not stated
+    #: What the loan terms follow from; ``None`` = they are stated, or there is no loan.
+    risk: Risk | None = None
 
 
 def _subsidy(rows: dict[str, Cells], gross: float) -> float:
@@ -336,6 +384,52 @@ def _subsidy(rows: dict[str, Cells], gross: float) -> float:
     if amount > gross:
         raise c.stop(f"value is {amount:g} per MW, more than the investment of {gross:g}")
     return amount
+
+
+def _public_connection(rows: dict[str, Cells], connection: float) -> float:
+    c = rows.get("public_connection")
+    if c is None:
+        return 0.0
+    value = _value(rows, "public_connection", "", 0)
+    assert value is not None
+    amount = value * connection if unit_of(c.row["unit"]) == "0-1" else value
+    if amount > connection:
+        raise c.stop(f"value is {amount:g} per MW, more than the connection cost of {connection:g}")
+    return amount
+
+
+def rec_income(rows: dict[str, Cells]) -> float:
+    """Income from certificates per MWh sold in the market: weight x price (currency/MWh)."""
+    return (_value(rows, "rec_price", "") or 0.0) * (_value(rows, "rec_weight", "") or 0.0)
+
+
+def _risk(f: Cells, rows: dict[str, Cells], rate: Rate, guaranteed: float, covered: Collection[float]) -> Risk:
+    """What the loan terms of a finance row follow from. Every value is stated; none has a default."""
+    why = "loan_terms is from_risk"
+    way = f.text("volatility", ("stated", "from_market"), why)
+    stated: tuple[float, float] | None = None
+    price_cv = output_cv = correlation = 0.0
+    if way == "stated":
+        stated = f.number_in("cv_uncontracted", 0, why="volatility is stated"), f.number_in("cv_contracted", 0, why="volatility is stated")
+        if stated[0] < stated[1]:
+            raise f.stop(f"cv_uncontracted is {stated[0]:g}, below cv_contracted {stated[1]:g}. A contract that adds risk needs volatility = from_market")
+        if any(0 < q < 1 for q in covered):
+            correlation = f.number_in("price_output_correlation", -1, 1, "a contract covers a part of the energy")
+    else:
+        why = "volatility is from_market"
+        price_cv, output_cv = f.number_in("price_cv", 0, why=why), f.number_in("output_cv", 0, why=why)
+        correlation = f.number_in("price_output_correlation", -1, 1, why)
+    why = "loan_terms is from_risk"
+    accepted = None
+    if f.text("dscr_rule", ("stated", "from_shortfall"), why) == "from_shortfall":
+        accepted = f.number_in("accepted_shortfall", 0, 1, "dscr_rule is from_shortfall")
+        if not 0 < accepted < 0.5:
+            raise f.stop(f"accepted_shortfall is {accepted:g}; it must be above 0 and below 0.5, where the DSCR is above 1")
+    return Risk(
+        rate=rate, calibration=f.number_in("default_calibration", 0, why=why), loss_share=f.number_in("loss_given_default", 0, 1, why),
+        margin=f.number_in("lender_margin", why=why), correlation=correlation, stated_cv=stated, price_cv=price_cv, output_cv=output_cv,
+        guaranteed=guaranteed, accepted=accepted,
+    )
 
 
 def variable_cost(case: Case, rows: dict[str, Cells]) -> float:
@@ -357,6 +451,8 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
     if lead and not p.has("building_years"):
         notes.append("building_years is blank: the investment is paid on the start-up day, without interest during building.")
     capex, connection = p.number_in("capex", 0), p.optional("connection_cost", 0, 0)
+    public = _public_connection(rows, connection)
+    connection -= public
     subsidy = _subsidy(rows, capex + connection)
     sale = contracts_of(case, energy, life, terms, rows)
     share = f.number_in("max_debt_share", 0, 1)
@@ -370,10 +466,34 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
     base = f.number_in("base_rate") if new_base is None else new_base
     tenor = f.whole("tenor_years", 1)
 
+    from_risk = follows_risk(f)
+    fee = _value(rows, "guarantee_fee", terms) or 0.0
+    foreign_share = _value(rows, "foreign_share", terms) or 0.0
+    foreign_rate = (_value(rows, "foreign_rate", terms, None) or 0.0) + (_value(rows, "hedging_cost", terms, None) or 0.0)
     dscr = contract_dscr = 1.0
-    spread, covered_share, debt_energy = f.number_in("spread"), 0.0, 1.0
+    risk: Risk | None = None
+    if not from_risk:
+        f.text("dscr")
+    spread, covered_share, debt_energy = 0.0 if from_risk else f.number_in("spread"), 0.0, 1.0
     loans: tuple[Loan, ...] = ()
-    if share > 0:
+    if share > 0 and from_risk:
+        risk = _risk(f, rows, Rate(base, support, fee, foreign_share, foreign_rate), guaranteed, sale.covered)
+        if risk.accepted is None:
+            debt_energy = p.number_in("debt_energy", 0, why="the project uses debt and its DSCR is stated")
+            dscr = f.number_in("dscr", 1, why="dscr_rule is stated")
+            contract_dscr = f.optional("contract_dscr", dscr, 1)
+            if "guarantee_dscr" in rows:
+                asked = _value(rows, "guarantee_dscr", terms, 1)
+                assert asked is not None
+                dscr, contract_dscr = asked, min(contract_dscr, asked)
+        else:
+            notes.append("The DSCR keeps the same accepted chance of a shortfall under every policy, so a contract acts mainly through more debt, not through the spread. "
+                         "debt_energy is not used: the volatility holds the risk of output already.")
+        covered_share, spread = sum(sale.covered[:tenor]) / min(tenor, life), risk.margin
+        unused = [i for i in ("guarantee_spread", "guarantee_default", "guarantee_loss") if i in rows]
+        if unused:
+            notes.append(f"{', '.join(unused)} of the policy are not used: under loan_terms = from_risk they follow from risk.")
+    elif share > 0:
         debt_energy = p.number_in("debt_energy", 0, why="the project uses debt")
         dscr = contract_dscr = f.number_in("dscr", 1)
         if "guarantee" in rows:
@@ -387,8 +507,9 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
             theirs = f.number_in("contract_spread", why=why)
             covered_share = sum(sale.covered[:tenor]) / min(tenor, life)
             spread = covered_share * (min(theirs, spread) if "guarantee" in rows else theirs) + (1 - covered_share) * spread
-        rate = base + spread - support
-        if rate <= -1 or (support and rate < 0):
+    if share > 0:
+        rate = Rate(base, support, fee, foreign_share, foreign_rate).of(spread)
+        if risk is None and (rate <= -1 or (support and rate < 0)):  # a spread that follows from risk is judged once it is known
             raise rows["interest_support"].stop(f"value takes the loan rate below 0: {base:g} + {spread:g} - {support:g}") if support else f.stop("the loan rate is -100% or less")
         loans = (Loan("market", 1 - policy_share, rate, tenor),)
         if policy_share:
@@ -399,7 +520,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
         long = max(x.tenor for x in loans if x.share > 0)
         if long > life:
             raise f.stop(f"a loan of {long} years is longer than the life of {case.name} ({life} years)")
-    elif any(lever(i) in ("policy_loan", "guarantee", "interest_support") for i in rows):
+    elif any(lever(i) in ("policy_loan", "guarantee", "interest_support", "foreign_capital") for i in rows):
         notes.append("max_debt_share is 0, so loan policies change nothing.")
 
     tax = f.number_in("tax_rate", 0, 1)
@@ -423,6 +544,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
         "policy_loan_share": (policy_share if loans else 0.0, "0-1"), "tenor": (float(max((x.tenor for x in loans if x.share > 0), default=0)), "year"),
         "dscr": (1 / (weight / contract_dscr + (1 - weight) / dscr), "-"), "contracted_share": (weight, "0-1"),
         "capacity_income": (sum(sale.capacity) / life, "currency/MW/year"),
+        "guarantee_fee": (fee if loans else 0.0, "0-1"), "foreign_share": (foreign_share if loans else 0.0, "0-1"), "rec_income": (rec_income(rows), "currency/MWh"),
     }
     lender = f.text("lender") if f.has("lender") else OUTSIDE
     policy_lender = OUTSIDE
@@ -432,4 +554,6 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
         terms=result, sale=sale, items=items, base_rate=base, support=support, guaranteed=guaranteed,
         default_rate=_value(rows, "guarantee_default", terms) or 0.0, loss_share=_value(rows, "guarantee_loss", terms) or 0.0,
         risk_price=_value(rows, "guarantee_risk_price", terms) or 0.0, lender=lender, policy_lender=policy_lender, notes=tuple(notes),
+        fee=fee, foreign_share=foreign_share, public_connection=public, rec=rec_income(rows),
+        payer_rate=f.number_in("payer_discount_rate", 0) if f.has("payer_discount_rate") else None, risk=risk,
     )
