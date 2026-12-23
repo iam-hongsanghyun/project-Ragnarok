@@ -7,10 +7,14 @@ import { words } from './Block';
 const PLACE: Record<string, string> = { plant: 'the plant itself', project: 'the project itself', actor: 'its company', type: 'its type of company', carrier: 'its technology', all: 'all' };
 const why = (h: Held) => `Row ${h.row}, for ${PLACE[h.place] ?? h.place}${h.place === 'all' ? '' : ` (${h.applies_to})`}${h.region ? ` in ${h.region}` : ''}${h.over.length ? `; narrower than row ${h.over.join(', ')}` : ''}`;
 
-const Row = ({ held: h }: { held: Held }) => (
+const chosen = (said: Policies, h: Held) => {
+  const block = said.instruments.find((i) => i.name === h.instrument)?.block;
+  return said.rules.blocks.some((b) => b.block === block && b.applies === 'chosen');
+};
+const Row = ({ held: h, said }: { held: Held; said: Policies }) => (
   <>
     <td>{words(h.instrument)}</td><td>{text(h.value)} {h.unit && h.unit !== '-' ? h.unit : ''}</td>
-    <td>{why(h)}{!h.read && '. No part reads it'}{h.unused && '. Not used: the loan terms follow from risk'}</td>
+    <td>{why(h)}{!h.read && '. No part reads it'}{h.unused && '. Not used: the loan terms follow from risk'}{chosen(said, h) && '. Only if its company chooses it and gets it'}</td>
   </>
 );
 
@@ -32,7 +36,7 @@ export function Holding({ said }: { said: Policies }) {
                 {p.held.map((h, i) => (
                   <tr key={h.instrument}>
                     {i === 0 && whose}
-                    <Row held={h} />
+                    <Row held={h} said={said} />
                   </tr>
                 ))}
                 {trouble.length > 0 && <tr>{p.held.length === 0 && whose}<td colSpan={3}>{trouble.map((t) => <div key={t} className="msim-wrong">{t}</div>)}</td></tr>}
@@ -42,7 +46,7 @@ export function Holding({ said }: { said: Policies }) {
           {said.plants.map((p) => p.held.map((h, i) => (
             <tr key={`${p.plant}/${h.instrument}`}>
               {i === 0 && <><td rowSpan={p.held.length}><strong>{p.plant}</strong> (stands)</td><td rowSpan={p.held.length}>{p.actor}</td></>}
-              <Row held={h} />
+              <Row held={h} said={said} />
             </tr>
           )))}
         </tbody>

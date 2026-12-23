@@ -12,9 +12,12 @@ import { About, ComparePolicies } from '../project_finance/ProjectFinanceCard';
 import { getPolicies, planPolicy, type Kind, type Plan, type Policies, type Sheets } from './api';
 import { BlockPart, type Choose, type Look } from './Block';
 import { Holding } from './Holding';
+import { Options, RulesPart } from './RulesPart';
 
 const POLICIES = 'RAGNAROK_SimPolicies';
-const READS = [POLICIES, 'RAGNAROK_SimActors', 'RAGNAROK_SimProjects', 'RAGNAROK_SimFinance', 'RAGNAROK_SimContracts', 'RAGNAROK_SimMarket', 'RAGNAROK_Sim_state_assets', 'buses'];
+/** The sheets that a choice edits. */
+const EDITED = [POLICIES, 'RAGNAROK_SimPolicyRules', 'RAGNAROK_SimPolicyPairs', 'RAGNAROK_SimPolicyLimits'];
+const READS = [...EDITED, 'RAGNAROK_SimActors', 'RAGNAROK_SimProjects', 'RAGNAROK_SimFinance', 'RAGNAROK_SimContracts', 'RAGNAROK_SimMarket', 'RAGNAROK_Sim_state_assets', 'buses'];
 /** Sheets with plants, and what a target, a region and an owner need of them. */
 const PLANTS = ['generators', 'storage_units', 'stores', 'links'];
 const COLUMNS = ['name', 'carrier', 'bus', 'bus1', 'owner'];
@@ -71,9 +74,9 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
       for (;;) {
         const from = now.current;
         const plan = await planPolicy(from, kind, choice);
-        if (now.current[POLICIES] !== from[POLICIES]) continue;
+        if (EDITED.some((s) => now.current[s] !== from[s])) continue;
         setNotes(plan.notes);
-        if (plan.ops.length) await onEdit(plan.sheet, plan.ops);
+        for (const p of [plan, ...(plan.also ?? [])]) if (p.ops.length) await onEdit(p.sheet, p.ops);
         return plan;
       }
     };
@@ -159,6 +162,12 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
               </Fold>
             );
           })}
+          {stated && <RulesPart key={`${policy}/rules`} said={shown} choose={change} />}
+          {stated && shown.rules.active && (
+            <Fold key={`${policy}/options`} title="What a project may choose" note={shown.year === null ? '' : `decided in ${shown.year}`} open={false}>
+              <Options said={shown} sheets={sheets} saved={saved} />
+            </Fold>
+          )}
           {other.length > 0 && (
             <OtherRows
               note="No part reads the instrument of these rows, or they are for nobody. They are kept." columns={['instrument', 'applies_to', 'region', 'value', 'unit', 'active']}

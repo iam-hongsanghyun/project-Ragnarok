@@ -15,6 +15,7 @@ import { StatementCard } from '../market_ledger/StatementCard';
 import { ProjectFinanceCard } from '../project_finance/ProjectFinanceCard';
 import { AdequacyCard } from '../market_pasa/AdequacyCard';
 import { PoliciesCard } from '../market_policies/PoliciesCard';
+import { PolicyResultsCard } from '../market_policies/PolicyResultsCard';
 import { DecisionsCard } from './DecisionsCard';
 import { PricesCard } from './PricesCard';
 import type { MarketRun, MarketRunDetail, MarketSettings } from './api';
@@ -47,5 +48,6 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'dispatch', title: 'Dispatch of a day', place: 'run', Card: RunDispatchCard },
   { id: 'adequacy', title: 'Adequacy (PASA)', place: 'run', Card: AdequacyCard },
   { id: 'decisions', title: 'Decisions and reasons', place: 'run', Card: DecisionsCard },
+  { id: 'policy-results', title: 'Policies by year', place: 'run', Card: PolicyResultsCard },
   { id: 'statement', title: 'Statements', place: 'run', Card: StatementCard },
 ];

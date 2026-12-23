@@ -50,7 +50,33 @@ export interface ProjectHeld { project: string; actors: string[]; loan_terms: st
 export type Use = 'needed' | 'optional' | 'unused';
 export interface Asks { loan_terms: string; projects: string[]; blocks: Record<string, Record<Use, string[]>> }
 
+/** One policy: how it applies and how its yearly limits are shared out. Blank = not stated; `year` null = every year without a row of its own. */
+export interface BlockRule {
+  block: string;
+  /** Some row of it is switched on. */
+  on: boolean;
+  applies: string;
+  allocation: string | null;
+  budget_counts: string | null;
+  carry_over: string | null;
+  /** What it costs is known, so it can have a limit of cost. */
+  costed: boolean;
+  limits: { year: number | null; cost: number | null; mw: number | null; mwh: number | null }[];
+}
+/** `blocks` in the order automatic ones are taken. `forbidden`: pairs that do not go together. */
+export interface Rules {
+  blocks: BlockRule[]; max_policies: number | null; forbidden: [string, string][]; active: boolean;
+  modes: string[]; allocations: string[]; counts: string[]; problems: string[]; notes: string[];
+}
+/** A combination a project may have. `if_refused`: open only once these automatic policies were refused. */
+export interface PolicyOption {
+  combination: string; available: string; why: string | null; if_refused: string | null; needs_bid: string;
+  needed_price: number | null; expected_price: number | null; equity_profit: number | null;
+  debt_share: number | null; loan_rate: number | null; tenor: number | null; dscr: number | null;
+}
+
 export interface Policies {
+  rules: Rules;
   groups: { group: string; title: string }[];
   blocks: Block[];
   instruments: Instrument[];
@@ -74,8 +100,9 @@ export interface Policies {
 }
 
 export type Sheets = Record<string, readonly Row[]>;
-export type Kind = 'values' | 'switch' | 'move' | 'copy' | 'rename' | 'delete';
-export interface Plan { sheet: string; ops: SheetEditOp[]; notes: string[]; policy: string; renamed?: { from: string; to: string } }
+export type Kind = 'values' | 'switch' | 'move' | 'copy' | 'rename' | 'delete' | 'rules' | 'order' | 'pair' | 'limit';
+/** `also`: the edits of the other sheets of a set that is copied, renamed or deleted. */
+export interface Plan { sheet: string; ops: SheetEditOp[]; notes: string[]; policy: string; renamed?: { from: string; to: string }; also?: { sheet: string; ops: SheetEditOp[] }[] }
 
 async function ask<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const resp = await fetch(`${API_BASE}/api/market/policies${path}`, {
@@ -92,3 +119,6 @@ export const getPolicies = (sheets: Sheets, policy: string, year: number | null,
   ask<Policies>('', { sheets, policy, year, ...(look ? { look } : {}) });
 /** A choice as edits of the sheet, the same that the MCP tools make. */
 export const planPolicy = (sheets: Sheets, kind: Kind, choice: Record<string, unknown>) => ask<Plan>('/plan', { sheets, kind, choice });
+/** Every combination of policies a project may have, with its finance. The rest of the project is read from the session, so its edits must have arrived. */
+export const getOptions = (sheets: Sheets, project: string, policy: string, year: number | null, actor: string) =>
+  ask<{ options: PolicyOption[] }>('/options', { sheets, project, policy, year, actor: actor || null });
