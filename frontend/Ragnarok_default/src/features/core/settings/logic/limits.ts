@@ -14,7 +14,7 @@ export type LimitKey =
 export type Limits = Partial<Record<LimitKey, number>>;
 
 export const LIMIT_FIELDS: Array<{ key: LimitKey; label: string; unit: string; hint: string }> = [
-  { key: 'limitSitingCandidates', label: 'Siting candidate sites', unit: 'sites', hint: 'Most sites one siting scan samples. A scan that asks for more takes this many and says so.' },
+  { key: 'limitSitingCandidates', label: 'Siting weather points', unit: 'points', hint: 'Most points Siting fetches weather for at once. A larger grid is cut to this many and says so; without a grid, more places are refused.' },
   { key: 'limitEssSteps', label: 'ESS sweep steps', unit: 'steps', hint: 'Most battery sizes the ESS business case solves. A longer sweep is cut to this and the result says so.' },
   { key: 'limitBidSteps', label: 'Bid sweep steps', unit: 'steps', hint: 'Most markups the optimal-bid sweep solves. A longer sweep is cut to this and the result says so.' },
   { key: 'limitFinanceYears', label: 'Company finance horizon', unit: 'years', hint: 'Longest cash flow in company finance. A longer asset lifetime is cut to this and the result says so.' },
@@ -29,7 +29,7 @@ export const LIMIT_FIELDS: Array<{ key: LimitKey; label: string; unit: string; h
   { key: 'limitResultRows', label: 'Result table rows', unit: 'rows', hint: 'Most rows of a ranked result table: LMP lines, worst adequacy periods, fuel-cost notes, frequent column values, climate-risk sectors. A shorter table says so.' },
   { key: 'limitStatisticsTimes', label: 'Statistics time steps', unit: 'steps', hint: 'Most time steps of one statistics time series. A longer one is averaged into this many and says so.' },
   { key: 'limitChartSeries', label: 'Series in one chart', unit: 'series', hint: 'Most lines or bar groups in one chart: buses, companies, sites, input columns. The chart says how many it leaves out.' },
-  { key: 'limitUploadMb', label: 'Uploaded file size', unit: 'MB', hint: 'Largest screening dataset, plugin, plugin data file or tab module. A larger file is refused.' },
+  { key: 'limitUploadMb', label: 'Uploaded file size', unit: 'MB', hint: 'Largest screening dataset, Siting potential, plugin, plugin data file or tab module. A larger file is refused.' },
   { key: 'limitRunFileMb', label: 'Run file loaded whole', unit: 'MB', hint: 'Largest stored run a result card loads whole. A card of a larger run is refused. Use it when the server has little memory.' },
   { key: 'limitJournalEntries', label: 'Edit history entries', unit: 'entries', hint: 'Most edits kept in the Journal. The oldest are removed when a new edit is made.' },
   { key: 'limitJournalMb', label: 'Edit history size', unit: 'MB', hint: 'Most disk space of the Journal\'s undo copies. The oldest edits can then no longer be undone.' },

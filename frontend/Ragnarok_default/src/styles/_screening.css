@@ -246,3 +246,42 @@
   flex-direction: column;
   gap: 10px;
 }
+
+/* Siting: the plan beside the map */
+.siting-rail {
+  width: 380px;
+}
+
+.siting-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 8px;
+  align-items: center;
+}
+
+.siting-line > .tb-btn {
+  justify-self: end;
+}
+
+.siting-line > .scr-input {
+  width: 100%;
+}
+
+.siting-inner {
+  padding-top: 8px;
+}
+
+.siting-carrier {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.siting-file {
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.siting-bar {
+  font-size: var(--fs-sm);
+}

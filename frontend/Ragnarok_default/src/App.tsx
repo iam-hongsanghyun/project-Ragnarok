@@ -36,9 +36,9 @@ import { ControlPanelView } from 'features/modules/control_panel/ControlPanelVie
 import { AnalyticsView } from 'features/results/AnalyticsView';
 import { useShownRun } from 'features/results/useShownRun';
 import { PhysicalRiskSubTab, PhysicalRiskView } from 'features/risk/physical_risk/PhysicalRiskView';
-import type { SitingHandoff } from 'features/risk/screening/logic/screening';
 import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import { SitingView } from 'features/risk/siting/SitingView';
+import { useSitingActions } from 'features/risk/siting/useSitingActions';
 import { ChainView } from 'features/run/chain/ChainView';
 import { workbookResolution } from 'features/run/options/logic/resolution';
 import { normalizeRollingConfig } from 'features/run/options/logic/rolling';
@@ -169,12 +169,7 @@ function AppInner() {
 
   const frontendPlugins = useFrontendPlugins();
 
-  // Screening -> Siting: the ticked sites become the Siting tab's candidate region and shortlist. Nothing in the model changes.
-  const [sitingHandoff, setSitingHandoff] = useState<SitingHandoff | null>(null);
-  const handleOpenInSiting = useCallback((handoff: SitingHandoff) => {
-    setSitingHandoff(handoff);
-    setTab('Siting');
-  }, [setTab]);
+  const { syncModel, handleOpenInSiting } = useSitingActions({ workingModel, setTab });
 
   return (
     <div className="studio-shell">
@@ -528,23 +523,19 @@ function AppInner() {
             <SitingView
               model={model}
               bounds={bounds}
-              onApplyFragment={handleApplyImportedFragment}
+              onSyncModel={syncModel}
+              onModelChanged={refreshStaticFromSession}
               expansionResults={displayResults?.expansionResults ?? null}
               currencySymbol={settings.currencySymbol}
               discountRate={settings.discountRate}
               runName={activeRunName}
               period={selectedPeriod}
-              handoff={sitingHandoff}
-              onClearHandoff={() => setSitingHandoff(null)}
             />
           )}
 
           {tab === 'Screening' && enabledModules.has('Screening') && (
             <ScreeningView
               model={model}
-              onApplyFragment={handleApplyImportedFragment}
-              currencySymbol={settings.currencySymbol}
-              discountRate={settings.discountRate}
               runName={activeRunName}
               onOpenInSiting={enabledModules.has('Siting') ? handleOpenInSiting : undefined}
             />

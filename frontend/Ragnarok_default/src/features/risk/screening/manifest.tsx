@@ -10,7 +10,7 @@ export const screeningModule: TabModuleDefinition = {
   description:
     'Statistical pre-screen of solar and wind sites and of regions on the historical '
     + 'series you upload: correlation, clustering, within- vs between-region structure, '
-    + 'complementarity and portfolios. Nothing touches the model until you add sites.',
+    + 'complementarity and portfolios. It only analyses; chosen sites go on to Siting.',
   // Two overlapping curves (co-movement).
   icon: lineIcon(<>
     <path d="M3 13c2-6 4-6 6-2s4 4 8-5" />

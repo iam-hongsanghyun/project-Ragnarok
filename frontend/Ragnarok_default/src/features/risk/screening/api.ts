@@ -282,31 +282,6 @@ export interface PortfolioSettings {
   worstN: number;
 }
 
-export interface AlignmentCounts {
-  exact: number;
-  monthDayHour: number;
-  hourOfDay: number;
-  unaligned: number;
-  total: number;
-}
-
-export interface PromoteReport {
-  mode: 'model-snapshots' | 'own-snapshots';
-  snapshots: number;
-  exactShare: number;
-  sites: Array<{
-    site: string;
-    generator: string;
-    bus: string;
-    busDistanceKm: number | null;
-    pNomMw: number;
-    meanCf: number;
-    alignment: AlignmentCounts;
-  }>;
-  warnings: string[];
-  ok: boolean;
-}
-
 /** One region series in use: members and weights (null for an uploaded region series), centroid, polygon. */
 export interface RegionRow {
   name: string;
@@ -380,29 +355,6 @@ export interface StructureResponse {
   };
   siteVsRegion: SiteVsRegion;
   warnings: string[];
-}
-
-export interface PromoteRequest {
-  datasetId: string;
-  sites: string[];
-  utcOffset: number;
-  pNomMw?: Record<string, number>;
-  extendable: boolean;
-  capitalCost?: Record<string, number>;
-  /** Settings -> Discount rate; written to extendable sites as `discount_rate`. */
-  discountRate?: number;
-  marginalCost: number;
-  busOverrides?: Record<string, string>;
-  buses?: Array<{ name: string; x: number; y: number }>;
-  targetSnapshots?: string[];
-}
-
-export interface PromoteResponse {
-  applied: boolean;
-  report: PromoteReport;
-  counts: Record<string, number>;
-  generators: string[];
-  fragment?: WorkbookFragment;
 }
 
 /** Error carrying the validation report the backend attaches to a rejected upload. */
@@ -530,9 +482,6 @@ export const fetchMetrics = (p: ScreenParams, weights: Record<string, number>, s
 
 export const fetchOptimise = (p: ScreenParams, o: OptimiseSettings, s: PortfolioSettings) =>
   postJson<OptimiseResponse>('optimise', { ...p, ...o, ...s }, 'optimisation');
-
-export const promotePreview = (req: PromoteRequest) =>
-  postJson<PromoteResponse>('promote', { ...req, apply: false, includeFragment: true }, 'promotion preview');
 
 
 /** Region series in use (members, weights, centroids, polygons). `p.sites` narrows to named regions. */

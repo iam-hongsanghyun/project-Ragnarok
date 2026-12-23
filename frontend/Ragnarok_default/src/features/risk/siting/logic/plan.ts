@@ -1,0 +1,83 @@
+/** What a user states about a potential, as the server keeps it (`backend/app/risk/siting/plan.py`). `null` and '' = not stated. */
+
+export interface Terms {
+  overnightCost: number | null;
+  lifetime: number | null;
+  fixedCost: number | null;
+  marginalCost: number | null;
+  leadYears: number | null;
+  finance: string;
+  owner: string;
+  buildingYears: number | null;
+  debtEnergy: number | null;
+  co2: number | null;
+  priority: string;
+}
+
+export interface Plan {
+  mapping: Record<string, string>;
+  sharing: { method: '' | 'nearest' | 'region'; within: '' | 'nearest' | 'equal' | 'load'; regionColumn: string; maxDistanceKm: number | null };
+  buses: { names: string[]; carriers: string[]; minKv: number | null; maxKv: number | null };
+  cut: { sizeMw: Record<string, number>; byClass: boolean; wholeUnits: boolean };
+  availability: { utcOffset: number | null; missing: '' | 'leave_out' | 'flat'; flat: Record<string, number> };
+  weather: { source: string; dateFrom: string; dateTo: string; kinds: Record<string, string>; performanceRatio: number | null; gridPoints: number | null };
+  standing: { mode: '' | 'none' | 'column' | 'model'; take: '' | 'best' | 'share' };
+  entry: { way: '' | 'expansion' | 'existing' | 'market'; years: number[]; terms: Record<string, Partial<Terms>>; connectionCostPerMwKm: number | null; discountRate: number | null };
+}
+
+export type Way = Plan['entry']['way'];
+
+/** `plan` with some fields of one section changed. */
+export function change<K extends keyof Plan>(plan: Plan, section: K, fields: Partial<Plan[K]>): Plan {
+  return { ...plan, [section]: { ...plan[section], ...fields } };
+}
+
+/** `values` with the number of one carrier set, or taken out where the box is empty. */
+export function withNumber(values: Record<string, number>, carrier: string, value: number | null): Record<string, number> {
+  const { [carrier]: _old, ...rest } = values;
+  return value === null ? rest : { ...rest, [carrier]: value };
+}
+
+/** Terms each way needs or takes, with the unit shown at the box. */
+export const TERMS: Record<Exclude<Way, ''>, Array<{ key: keyof Terms; label: string; unit: string; optional?: boolean; text?: boolean }>> = {
+  expansion: [
+    { key: 'overnightCost', label: 'Overnight cost', unit: '/MW' },
+    { key: 'lifetime', label: 'Life', unit: 'years' },
+    { key: 'fixedCost', label: 'Fixed cost', unit: '/MW/year', optional: true },
+    { key: 'marginalCost', label: 'Variable cost', unit: '/MWh', optional: true },
+  ],
+  existing: [
+    { key: 'marginalCost', label: 'Variable cost', unit: '/MWh', optional: true },
+    { key: 'owner', label: 'Owner', unit: '', optional: true, text: true },
+  ],
+  market: [
+    { key: 'overnightCost', label: 'Overnight cost', unit: '/MW' },
+    { key: 'lifetime', label: 'Life', unit: 'years' },
+    { key: 'fixedCost', label: 'Fixed cost', unit: '/MW/year' },
+    { key: 'marginalCost', label: 'Variable cost', unit: '/MWh' },
+    { key: 'leadYears', label: 'Decision to operation', unit: 'years' },
+    { key: 'finance', label: 'Finance', unit: 'row of SimFinance', text: true },
+    { key: 'owner', label: 'Who can build', unit: '', optional: true, text: true },
+    { key: 'buildingYears', label: 'Building time', unit: 'years', optional: true },
+    { key: 'debtEnergy', label: 'Energy the loan counts on', unit: '0-1', optional: true },
+    { key: 'co2', label: 'CO2', unit: 't/MWh', optional: true },
+    { key: 'priority', label: 'Priority', unit: '', optional: true, text: true },
+  ],
+};
+
+/** Years from a text such as "2030, 2040". */
+export function yearsOf(text: string): number[] {
+  return Array.from(new Set((text.match(/\d{4}/g) ?? []).map(Number))).sort((a, b) => a - b);
+}
+
+/** Colour of a bus on the map: the same for the same name, spread over the wheel. */
+export function busColour(bus: string): string {
+  let h = 0;
+  for (let i = 0; i < bus.length; i += 1) h = (h * 31 + bus.charCodeAt(i)) % 100003;
+  return `hsl(${Math.round((h * 137.508) % 360)} 62% 42%)`;
+}
+
+/** MW for reading: no more digits than help. */
+export function mw(value: number): string {
+  return value.toLocaleString('en-US', { maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 });
+}

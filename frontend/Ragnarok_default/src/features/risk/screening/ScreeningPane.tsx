@@ -18,7 +18,6 @@
  * add it to the model. All statistics are computed by the backend.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { WorkbookFragment } from 'features/model/importers/api/databases';
 import {
   Basis,
   ClusterResponse,
@@ -53,7 +52,6 @@ import {
   buildHeatmapOption,
   buildLaggedOption,
   buildProfileOption,
-  buildSitingHandoff,
   categoryColors,
   fmt,
   fmtPct,
@@ -65,12 +63,12 @@ import {
   regionToUnit,
   reorderMatrix,
   siteToUnit,
-  type SitingHandoff,
 } from 'features/risk/screening/logic/screening';
 import { useAsync } from 'shared/hooks/useAsync';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { useToast } from 'shared/components/Toast';
 import { ChartPanel } from './ChartPanel';
+import { HandOverDialog } from './HandOverDialog';
 import { MapColorMode, ScreeningMap } from './ScreeningMap';
 import { PortfolioPanel } from './PortfolioPanel';
 import { RegionMap } from './RegionMap';
@@ -79,14 +77,10 @@ import { UploadPanel } from './UploadPanel';
 
 interface Props {
   buses: Array<{ name: string; x: number; y: number }>;
-  targetSnapshots: string[];
-  currencySymbol: string;
-  discountRate?: number;
   /** Stored run whose system price can serve as the reference series. */
   runName: string | null;
-  onApplyFragment: (fragment: WorkbookFragment, databaseName: string, countryName: string) => void;
-  /** "Open in Siting": carry the selected sites into the Siting tab (absent = no Siting tab to open). */
-  onOpenInSiting?: (handoff: SitingHandoff) => void;
+  /** Open the Siting tab with the sites that were handed over (absent = the module is off). */
+  onOpenInSiting?: (potentialId: string) => void;
 }
 
 const BASES: Array<{ value: Basis; label: string }> = [
@@ -104,7 +98,7 @@ type Scope = 'all' | 'selected' | 'solar' | 'wind' | 'other';
 type TechFilter = 'all' | Technology;
 type RefChoice = 'none' | 'load' | 'price' | `dataset:${string}`;
 
-export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discountRate, runName, onApplyFragment, onOpenInSiting }: Props) {
+export function ScreeningPane({ buses, runName, onOpenInSiting }: Props) {
   const { showToast } = useToast();
   const theme = useMemo(() => readChartTheme(), []);
 
@@ -306,11 +300,7 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
     setSelected((cur) => (cur.includes(name) ? cur.filter((s) => s !== name) : [...cur, name]));
   }, [setSelected]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
-  // The ticked SITES (a region series has no place to site) with their envelope, for "Open in Siting".
-  const selectedHandoff = useMemo(
-    () => (regionLevel ? null : buildSitingHandoff(units.filter((u) => selectedSet.has(u.name)))),
-    [regionLevel, units, selectedSet],
-  );
+  const [handing, setHanding] = useState(false);
   const refCorr = corr.data?.reference?.correlations ?? {};
 
   const onDelete = async (id: string) => {
@@ -567,15 +557,8 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
               {Object.keys(clusterColors).map((c) => (
                 <button key={c} className="tb-btn" onClick={() => setSelected(units.filter((s) => clusterOf[s.name] === Number(c)).map((s) => s.name))}>Select cluster {c}</button>
               ))}
-              {onOpenInSiting && (
-                <button
-                  className="tb-btn"
-                  disabled={selectedHandoff === null}
-                  title={selectedHandoff === null
-                    ? (regionLevel ? 'Siting works on sites: switch to the Site level and tick sites.' : 'Tick at least one site that has a location.')
-                    : 'Carry the ticked sites into the Siting tab: its candidate region becomes their envelope.'}
-                  onClick={() => selectedHandoff && onOpenInSiting(selectedHandoff)}
-                >
+              {onOpenInSiting && !regionLevel && (
+                <button className="tb-btn" disabled={selected.length === 0} title="Hand the ticked sites with their series to Siting, which adds plants" onClick={() => setHanding(true)}>
                   Open in Siting
                 </button>
               )}
@@ -643,10 +626,12 @@ export function ScreeningPane({ buses, targetSnapshots, currencySymbol, discount
         {dataId && baseParams && (regionLevel ? units.length > 0 : true) && (
           <PortfolioPanel
             params={baseParams} sites={units} selected={selected} siteColors={lineColors} theme={theme} level={level}
-            buses={buses} targetSnapshots={targetSnapshots} currencySymbol={currencySymbol} discountRate={discountRate} onApplyFragment={onApplyFragment}
           />
         )}
       </main>
+      {handing && activeId && onOpenInSiting && (
+        <HandOverDialog datasetId={activeId} sites={units.filter((u) => selectedSet.has(u.name))} onClose={() => setHanding(false)} onDone={onOpenInSiting} />
+      )}
     </div>
   );
 }
