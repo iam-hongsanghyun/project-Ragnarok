@@ -1,121 +1,122 @@
-# Ragnarok과 전력 팩이 주고받는 표
+# Tables that Ragnarok and the power pack exchange
 
-[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](../backend/app/market/exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 표를 직접 고치지 않고 고르는 방법은 [3가](#3가-규칙을-고르는-곳)에 있다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 시계(`market_clock`)와 장부(`market_ledger`)가 이 표로 움직인다. 식은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
+Stage 0a of the [concept of the market simulation](market-simulation-concept.md). [tables.json](../backend/app/market/exchange/tables.json) is the source of the table definitions, and `scripts/gen_market_exchange_doc.py` makes the tables below from it. How to choose rules without editing the tables by hand is in [3a](#3a-where-to-choose-rules). The example is [two_regions.json](market-exchange/two_regions.json). The clock (`market_clock`) and the ledger (`market_ledger`) work with these tables. The equations are in [ALGORITHM.md](ALGORITHM.md#market-clock).
 
-## 1. 원칙
+## 1. Principles
 
-- **숫자는 Ragnarok에만 있다.** 팩은 표를 mago의 형식으로 옮기고 답을 표로 되돌린다. mago는 전력도 이 표도 모른다.
-- **한 번 부르는 것이 한 차례다.** 팩은 아무것도 기억하지 않는다. 같은 표를 넣으면 같은 답이 나온다.
-- **주체는 자기가 볼 수 있는 것만 본다.** `seen`에 없는 값은 규칙에 쓸 수 없다. 남의 비용이나 내일의 실제 수요가 새지 않게 하는 곳이다.
-- **비어 있으면 지어내지 않는다.** 규칙에 필요한 값이 없으면 멈추고 어느 표의 어느 줄인지 말한다.
-- **주체의 유형, 규칙, 정책 수단은 표의 값이다.** 새 유형을 더할 때 표의 모양은 바뀌지 않는다.
-- PyPSA의 표(`generators`, `buses`, `lines` 등)와 이미 있는 표(`RAGNAROK_FuelContracts` 등)는 그대로 쓴다. 같은 값을 두 곳에 적지 않는다.
+- **Numbers are only in Ragnarok.** The pack turns the tables into mago's format and turns the answer back into tables. mago knows neither electricity nor these tables.
+- **One call is one step.** The pack remembers nothing. The same tables give the same answer.
+- **An actor sees only what it may see.** A value that is not in `seen` cannot be used in a rule. This is what keeps the costs of others and tomorrow's real demand from leaking.
+- **What is blank is not made up.** If a value that a rule needs is missing, the run stops and says which row of which table it is.
+- **Types of actors, rules and policy instruments are values in the tables.** Adding a new type does not change the shape of the tables.
+- The tables of PyPSA (`generators`, `buses`, `lines` and so on) and those that already exist (`RAGNAROK_FuelContracts` and so on) are used as they are. The same value is not written in two places.
 
-## 2. 오가는 순서
+## 2. Order of the exchange
 
-> LT(매년) → PASA → MT(매월) → PASA → ST(매일: 하루 전 시장, 필요하면 당일 조정, 정산)
+> LT (every year) → PASA → MT (every month) → PASA → ST (every day: day-ahead market, same-day adjustment if needed, settlement)
 
-| 차례 | 묻는 때 | `decisions`의 `kind` | Ragnarok이 답을 받아 하는 일 |
+| Stage | When it is asked | `kind` in `decisions` | What Ragnarok does with the answer |
 |---|---|---|---|
-| LT | 해마다 한 번 | `build`, `apply`, `retire`, `annual_demand`, `open_site`, `close_site`, `sign`, `expand_line` | `state_assets`를 고치고, 준공을 처리하고, PASA로 확인 |
-| MT | 달마다 한 번 | `outage`, `monthly_demand`, `monthly_fuel` | 정비를 넣고 PASA로 다시 확인 |
-| ST | 날마다 한 번 | `demand`, `offer`, `sell_reduction` | 모선별로 합쳐 PyPSA로 급전, 가격과 정산 계산, 상태 저장 |
+| LT | Once a year | `build`, `apply`, `retire`, `annual_demand`, `open_site`, `close_site`, `sign`, `expand_line` | Changes `state_assets`, brings finished plants into service, checks with PASA |
+| MT | Once a month | `outage`, `monthly_demand`, `monthly_fuel` | Puts the outages in and checks again with PASA |
+| ST | Once a day | `demand`, `offer`, `sell_reduction` | Adds up by bus and dispatches with PyPSA, works out prices and settlement, stores the state |
 
-PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, 용량 확보)는 시장운영자의 결정이다. 같은 차례를 시장운영자에게만 한 번 더 묻는다. 이때 `decisions`에는 그달의 정비가 설비의 PASA 지역(`place`)과 함께 들어가고, 앞에서 이달로 미룬 정비도 다시 보인다. 파워팩의 `postpone_largest_outages`는 부족한 지역의 큰 정비부터 부족분을 덮을 만큼 다음 달로 미룬다. 반복해서 균형을 찾지는 않는다. 시장운영자는 `RAGNAROK_SimMarket`의 `operator`가 정하고, 두 번째 물음에는 모두의 이번 `decisions`도 함께 받는다. 이때는 다른 주체의 설비에 대해서도 `retire`와 `outage`를 정할 수 있다.
+When PASA says that capacity is short, what to do (put off a retirement, move an outage, secure capacity) is the decision of the market operator. The same step is asked once more, of the market operator only. This time `decisions` has the outages of the month with the PASA region of each plant (`place`), and outages that were put off to this month before are shown again too. `postpone_largest_outages` of the power pack moves outages of the region that is short to the next month, the largest first, until they cover the shortage. There is no repetition to find a balance. `operator` in `RAGNAROK_SimMarket` names the market operator, and the second question also gives it the `decisions` of everybody in this step. It may then decide `retire` and `outage` for the plants of other actors too.
 
-PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 지역마다 수요를 채울 수 있는지 본다. 도는 설비의 크기와 이용 가능한 몫, 그달까지 정해진 정비, 저장된 전력량, 지역 사이의 송전 한계를 센다. 아직 준공하지 않았거나 폐지한 설비는 세지 않는다. 무작위 고장, 출력 변화 속도, 최소 출력, `RAGNAROK_SimMustRun`, 연료의 양, 옮기거나 줄일 수 있는 수요도 세지 않는다. 결과는 지역과 달마다 `pasa` 표에 남고, 부족은 그 차례의 알림에 지역, MW, 달, 가장 모자란 시각으로 적힌다. 시장운영자가 없거나 아무것도 바꾸지 않으면 실행은 계속된다. 그달의 하루는 `shortage_value`로 부족을 풀고, 그 값이 없으면 PASA가 찾은 부족을 함께 적고 멈춘다. 식은 [ALGORITHM.md](ALGORITHM.md#market-pasa)에 있다.
+PASA (`backend/app/market/market_pasa`) looks at whether each region can meet its demand in every snapshot of the year or month. It counts the size and the available share of running plants, the outages decided up to that month, stored energy, and the transmission limits between regions. Plants that are not in service yet or are retired are not counted. Random forced outages, ramps, minimum output, `RAGNAROK_SimMustRun`, the amount of fuel, and demand that could be moved or reduced are not counted either. The results are kept in the table `pasa` by region and month, and a shortage is written in the notes of the step with its region, MW, month and worst snapshot. If there is no market operator, or it changes nothing, the run goes on. A day of that month is then solved with the shortage at `shortage_value`; without that value it stops and also names the shortage PASA found. The equations are in [ALGORITHM.md](ALGORITHM.md#market-pasa).
 
-연료 모선에서 전력 모선으로 가는 `links`는 설비로 정산한다. `bus1`의 가격으로 받고, 비용은 연료까지 든 `dispatch.cost`를 쓴다. `owner`가 있어야 한다. 그 크기와 정비의 MW는 PyPSA처럼 들어가는 쪽(`bus0`)이다. 이런 설비의 `cost`는 `seen`에 없다. 연료만 공급하는 발전기는 `owner`가 없어도 된다.
+`links` from a fuel bus to an electric bus are settled as plants. They are paid the price at `bus1`, and their cost is `dispatch.cost`, with the fuel in it. They need an `owner`. Their size and the MW of an outage are on the side that goes in (`bus0`), as in PyPSA. The `cost` of such a plant is not in `seen`. A generator that only supplies fuel may have no `owner`.
 
-시계가 부르는 순서는 이렇다.
+The clock calls the parts in this order.
 
-1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 정책 조합 계산(`policy_options`, `policy_bid_points`) → 주체 → 신청 배정 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
-2. **MT**: 주체 → PASA
-3. **ST**: 주체 → 급전 → 장부
-4. **한 해의 끝**: 장부를 그해의 LT `step`으로 한 번 더 부른다. 고정비, 건설비, 대출, 차입 이자를 적는다.
+1. **LT**: finance (without `decisions`: loans that go on into the year, plants that come into service, needed prices) → combinations of policies (`policy_options`, `policy_bid_points`) → actors → allocating the requests → finance (with `decisions`: building and retirement) → PASA → the owners of the lines answer, and finance begins their lines
+2. **MT**: actors → PASA
+3. **ST**: actors → dispatch → ledger
+4. **End of the year**: the ledger is called once more with the LT `step` of the year. It books fixed costs, building costs, the money of the grid, loans and interest on debt, and settles what goes by the year: contract periods that are open, obligations and certificates, free allowances for carbon, tariffs that follow cost, and refunds.
 
-지난해에 ST가 없었으면 LT의 첫 금융 앞에 **가격 전망**(`backend/app/market/market_price_outlook`)이 그 자리를 채운다. `outlook(tables, step)`은 `RAGNAROK_SimOutlookDays`의 날들을 준공할 해의 설비와 비용으로 급전해, 지난해의 날들과 같은 모양의 `prices`, `dispatch`, `step`을 준다. 모든 설비가 변동비로 입찰하고, 가격은 `RAGNAROK_SimMarket`의 규칙이 정한다. 날을 적지 않으면 무엇이 빠졌는지 말하고 멈춘다. 식과 한계: [ALGORITHM.md](ALGORITHM.md#price-outlook-without-a-daily-market).
+Where neither days of ST nor stated values give a project the past prices it needs, the **price outlook** (`backend/app/market/market_price_outlook`) takes their place before the first finance of LT. `outlook(tables, step, years)` dispatches the days of `RAGNAROK_SimOutlookDays` with the plants and costs of the start-up year, and gives `prices`, `dispatch` and `step` in the same shape as the days of a past year, with remarks. Every plant offers its variable cost, and the rules of `RAGNAROK_SimMarket` set the price. What happens when no days are stated is under "Past prices that LT sees" below. Equations and limits: [ALGORITHM.md](ALGORITHM.md#price-outlook-without-a-daily-market).
 
-금융은 지난해들의 `prices`와 `dispatch`를 받고, 그 날들의 `weight`는 `step`의 지난 ST 줄에 있다. 급전은 그해의 정비(`outage`)와 월간 연료 결정도 `decisions`로 받는데, 이 줄의 `step`은 결정한 때의 번호다. 결정이 없는 것과 수량 0은 다르다: 줄이 없으면 하던 대로이고, `demand` 0은 쓰지 않는다는 결정이다.
+Finance gets the `prices` and `dispatch` of the past years; the `weight` of those days is in the past ST rows of `step`. The dispatch also gets the outages (`outage`) and the monthly fuel decisions of the year as `decisions`; the `step` of these rows is the number of the step in which they were decided. No decision and a quantity of 0 are not the same: without a row things go on as before, and `demand` 0 is the decision to use nothing.
 
-**단계 켜고 끄기.** 프로젝트 설정 `stages`가 LT, PASA, MT, ST마다 `off`(끔), `optimise`(최적화), `simulate`(시뮬레이션) 가운데 하나를 정한다. 어떤 조합이든 되고, 적지 않은 단계는 시뮬레이션한다. No company decides in an optimised stage: it takes the answer of least cost for the whole system, so `seed`, `actors` and company rules are not asked for. An optimised LT is solved with the settings of `RAGNAROK_SimBaseline`, and `ltPlan` says whether every year is solved anew (`yearly`) or all years at once (`whole`). An optimised PASA places the maintenance of units with `maintainable` on, every year. The days follow the plan of an optimised MT. An optimised ST is solved with the grid and without offers, and settled at its prices. 꺼진 단계는 결과를 남기지 않고, 뒤 단계는 모델에 적힌 것을 쓴다.
+**Switching stages on and off.** The project setting `stages` gives each of LT, PASA, MT and ST one of `off`, `optimise` and `simulate`. Any combination works, and a stage that is not stated is simulated. No company decides in an optimised stage: it takes the answer of least cost for the whole system, so `seed`, `actors` and company rules are not asked for. An optimised LT is solved with the settings of `RAGNAROK_SimBaseline`, and `ltPlan` says whether every year is solved anew (`yearly`) or all years at once (`whole`). An optimised PASA places the maintenance of units with `maintainable` on, every year. The days follow the plan of an optimised MT. An optimised ST is solved with the grid and without offers, and settled at its prices. A stage that is off leaves no results, and the later stages use what the model states.
 
-- **LT가 꺼지면** 해마다 금융만 `decisions` 없이 부른다. 짓고 있던 설비의 준공, 적어 둔 폐지, 대출 상환이 제 날짜에 처리된다. 주체에게는 묻지 않는다.
-- **MT가 꺼지면** 정비는 `RAGNAROK_MaintenanceSchedule`의 날짜대로다.
-- **PASA만 켜지거나 ST와만 켜지면** 해마다 한 번, 그해의 모든 시각을 모델에 적힌 설비와 정비로 본다. 부족해도 아무에게도 묻지 않는다.
-- **ST가 꺼지면** 가격, 급전, 회사의 수입이 없다. LT가 켜져 있으면 한 해의 끝에 고정비, 건설비, 대출만 적는다. 계좌 잔액은 적어 둔 그대로다.
+- **With LT off**, only finance is called each year, without `decisions`. Plants under construction come into service, stated retirements happen and loans are repaid, each on its date. The actors are not asked.
+- **With MT off**, outages are on the dates of `RAGNAROK_MaintenanceSchedule`.
+- **With only PASA on, or only PASA and ST**, PASA looks once a year at every snapshot of the year, with the plants and outages the model states. Nobody is asked about a shortage.
+- **With ST off**, there are no prices, no dispatch and no income of companies. With LT on, the end of the year books only fixed costs, building costs, the money of the grid and loans. Account balances stay as stated.
 
-넷 다 돌지 않는 실행의 `step`에는 `stages` 열(예: `LT, ST`)이 있다. 꺼진 단계의 규칙은 `RAGNAROK_SimRules`에서 `active`가 꺼진 채로 넘어가서 줄 번호가 바뀌지 않는다.
+When not all four stages run, `step` has the column `stages` (such as `LT, ST`). When one of them is optimised, it has the column `optimised`. The rules of a stage that is off or optimised are handed over in `RAGNAROK_SimRules` with `active` off, so the row numbers do not change.
 
-**도는 순서와 간격.** 설정 `order`가 `loop`면 LT, PASA, MT, ST를 한 바퀴 돌고 다음 LT가 그 결과를 본다. 적지 않아도 이것이다. `once`면 LT가 모든 해를 먼저 정하고, 그다음 해마다 MT와 ST가 그 결정으로 돈다. 이때 LT는 ST의 결과를 보지 못하고 적어 둔 값과 `outlook`을 쓴다.
+**Order and interval.** With the setting `order` = `loop`, LT, PASA, MT and ST go round once and the next LT sees the results. This also holds when nothing is stated. With `once`, LT decides all years first, and then MT and ST run year by year with those decisions. LT then does not see the results of ST and uses the stated values and `outlook`.
 
-설정 `timing`은 단계마다 세 가지를 정한다. 적지 않으면 LT 1년, MT 1개월, ST 1일이다.
+The setting `timing` has three values for each stage. When not stated, LT is 1 year, MT 1 month and ST 1 day.
 
-- `every`: 얼마나 자주 정하나. LT는 년, MT는 월, ST는 일. PASA는 LT나 MT를 따르고, 둘 다 꺼져 있을 때만 제 간격(월)을 쓴다. `step`의 `start`와 `end`가 그만큼 길다. MT 한 차례가 여러 달이면 월 결정마다 `time`에 달을 적는다.
-- `ahead`: 그 뒤로 얼마나 더 보나. `step`의 `look_to`로 넘긴다. ST는 급전이 그 날들까지 함께 풀고 제 날만 남긴다. MT는 PASA가 그 달들까지 본다. LT는 금융, `outlook`, 주체에게 넘기기만 하고, 아직 읽는 규칙이 없다.
-- `hours`: 시간 간격. 모든 시계열을 시간으로 가중한 평균으로 바꿔 넘긴다. 에너지는 그대로이고 최대값은 낮아진다. 모델의 시각보다 잘게는 안 된다.
+- `every`: how often the stage decides. LT in years, MT in months, ST in days. PASA follows LT or MT and uses its own interval (months) only when both are off. `start` and `end` of `step` are that far apart. When one MT step has several months, each monthly decision names its month in `time`.
+- `ahead`: how much further it looks. It is handed over as `look_to` of `step`. In ST the dispatch solves those days too and keeps only its own. In MT, PASA looks at those months too. In LT it is only handed to finance, `outlook` and the actors, and no rule reads it yet.
+- `hours`: the time step. All series are handed over as means weighted by hours. The energy stays the same and the peak gets lower. It cannot be finer than the snapshots of the model.
 
-LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고를 수 있다. 돌리지 않는 해에도 `step`은 LT 한 줄과 한 해의 끝이 있고, 끝의 줄에 `like`(대신한 해)가 적힌다. 준공, 폐지, 대출, 고정비, 건설비는 그 해의 날짜대로 적고, 날의 지급은 대신한 해의 것을 달마다 한 줄로 적는다. What goes on from year to year is worked out for the year itself, from the quantities of the year that stands for it: the settlement periods of a ppa with the credit it begins with, and the obligations and certificates with its own share, penalty and certificates left over. 자세한 셈은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
+When LT decides every few years, the setting `years` can choose which years in between are run. A year that is not run still has one LT row in `step` and an end of the year, and the row of the end has `like` (the year that stands for it). Plants coming into service, retirements, loans, fixed costs and building costs are booked by the dates of the year itself, and the payments of the days are those of the year that stands for it, one row per month. What goes on from year to year is worked out for the year itself, from the quantities of the year that stands for it: the settlement periods of a ppa with the credit it begins with, and the obligations and certificates with its own share, penalty and certificates left over. The details are in [ALGORITHM.md](ALGORITHM.md#market-clock).
 
-**LT가 보는 지난 가격.** ST가 계산한 해는 그 결과를, 없으면 `RAGNAROK_SimOutlookValues`를 본다. 프로젝트가 돌아볼 해 가운데 하나라도 둘 다 없으면, 그 프로젝트는 지난 해 대신 준공할 해의 가격 전망을 쓴다. 전망은 `RAGNAROK_SimOutlookDays`의 날을 비용으로 급전한 값이고, 그 해의 `prices`, `dispatch`, `step`으로 넘어간다. 그래서 `loop`이면 첫해는 전망, 다음 해부터는 계산한 날을 쓴다. 날도 적혀 있지 않으면, ST가 도는 실행은 시작 전에 두 표를 함께 알려 주고 멈춘다. ST가 꺼져 있으면 WACC와 필요단가만 나오고 `expected_price`는 `seen`에 없다. 그 가격을 읽는 `build` 규칙은 그 프로젝트를 선택지에서 뺀다(`buildable_mw` 0으로 넘긴다).
+**Past prices that LT sees.** For a year that ST worked out, its results are used, otherwise `RAGNAROK_SimOutlookValues`. If even one of the years a project looks back at has neither, the project uses the price outlook of its start-up year in place of the past years. The outlook dispatches the days of `RAGNAROK_SimOutlookDays` at cost and is handed over as `prices`, `dispatch` and `step` of that year. So with `loop` the first year uses the outlook, and the later years the days that were worked out. If no days are stated either, a run with ST names both tables and stops before it starts. With ST off there are only a WACC and a needed price, and `expected_price` is not in `seen`. A `build` rule that reads that price leaves the project out of the choice (it is handed over with `buildable_mw` 0).
 
-**하루(ST) 한 차례**
+**One step of a day (ST)**
 
-1. Ragnarok이 `step`, 상태, `seen`을 넘긴다. `seen`에는 어제까지의 가격, 자기 손익, 내일 예측이 들어 있다.
-2. 팩이 `decisions`와 바뀐 `state_memory`를 돌려준다.
-3. Ragnarok이 답을 검사한다(4절). 수요를 모선별로 더한다. 회사와 용도는 PyPSA로 넘어가지 않는다.
-4. PyPSA가 급전을 푼다. 제도가 `uniform`이면 송전 한계를 뺀 것과 넣은 것을 각각 푼다.
-5. Ragnarok이 `RAGNAROK_SimMarket`의 규칙으로 가격을 정하고 `ledger`를 쓴다.
-6. 상태를 저장하고 다음 날로 간다.
+1. Ragnarok hands over `step`, the states and `seen`. `seen` has the prices up to yesterday, the actor's own profit and loss, and the forecast for tomorrow.
+2. The pack gives back `decisions` and the changed `state_memory`.
+3. Ragnarok checks the answer (section 4). It adds up demand by bus. Companies and uses are not passed to PyPSA.
+4. PyPSA solves the dispatch. Under the market rule `uniform` it solves once without the transmission limits and once with them.
+5. Ragnarok sets the prices by the rules of `RAGNAROK_SimMarket` and writes `ledger`.
+6. It stores the state and goes on to the next day.
 
-**망의 돈, 원가를 따르는 요금, 환급** (넣은 표가 있을 때만)
+**Money of the grid, tariffs that follow cost, refunds** (only where their tables are filled in)
 
-한 해의 끝에 하는 일의 차례는 이렇다: 그해의 장부를 모두 적는다 → 망의 한 해 비용과 `grid_fee` → 가장 높은 MW에 매기는 요금(`tariff_capacity`) → 환급 → 다음 해의 요금.
+At the end of a year the order is: book all of the ledger of the year → yearly cost of the grid and `grid_fee` → the tariff on the highest MW (`tariff_capacity`) → refunds → the tariffs of the next year.
 
 - **Lines.** Each year, after every company has decided, the owners of the lines answer (`line_rule`): `plan` begins the lines of `RAGNAROK_SimLinePlan` in time for their year, `optimise` widens the lines that lower the cost of wider lines and dispatch together, with the plan as the least. An optimised LT decides the lines itself. What somebody decided by `expand_line` is part of the plan. Cost, loans, yearly cost and tariff follow from the lines that are begun.
 - **Money for the grid.** On when `RAGNAROK_SimGridFinance` has rows. The public part comes from the policy set (`grid_grant_*`, `grid_loan_*`) and goes first; the sources of the owner share the rest. The cost of a connection belongs to the project and is not in it.
 - **Debt limit** (`RAGNAROK_SimDebtLimits`). The same for every actor. A plant or line with which its owner would owe more is not begun, a note says why, and it is due again the next year.
-- **요금.** 첫해는 넣은 요금 그대로이다. y년의 비용이 y+1년의 요금을 정하고, 소비자는 y+1년이 시작할 때 그 요금을 보고 결정하며, 그해에 쓴 양이 다시 y+2년의 요금을 정한다. 한 해 안에서 되풀이해 풀지 않는다. 요금이 올라 소비자가 떠나면 같은 비용을 더 적은 MWh가 나누므로 한 해 뒤에 요금이 더 오를 수 있다. `follow`를 작게 하거나 `most_change`를 정하면 이 움직임이 느려지고, 그동안의 적자는 판매자의 현금이나 빚으로 남는다.
-- **환급.** MWh마다 주는 환급과, 같은 해 연말에 요금에 견주어 주는 환급은 한 MWh를 더 살 때의 값을 낮춘다(`refund_per_mwh`). 고객이나 사업장마다 주는 것과 다음 해에 요금에 견주어 주는 것은 낮추지 않는다(`refund_lump`). PPA로 받은 MWh는 MWh마다 주는 환급을 받지 않는다. 같은 수입을 두 환급이 두 번 나누지 않는다.
+- **Tariffs.** The first year has the tariffs as stated. The cost of year y sets the tariff of year y+1, consumers see that tariff when year y+1 begins and decide by it, and what they use in that year sets the tariff of year y+2. Nothing is solved again inside a year. When a higher tariff makes consumers leave, fewer MWh share the same cost, so the tariff can rise again a year later. A small `follow` or a stated `most_change` slows this down, and the deficit until then stays with the seller as less cash or more debt.
+- **Refunds.** A refund per MWh, and one by the bill at the end of the same year, lower the price of one more MWh (`refund_per_mwh`). A refund per customer or per site, and one by the bill in the next year, do not (`refund_lump`). MWh received under a PPA get no refund per MWh. Two refunds do not share out the same income twice.
 
-식은 [ALGORITHM.md](ALGORITHM.md#grid-finance-tariffs-that-follow-cost-and-refunds-market-simulation)에 있다.
+The equations are in [ALGORITHM.md](ALGORITHM.md#grid-finance-tariffs-that-follow-cost-and-refunds-market-simulation).
 
-매일 넘기는 것은 그 차례에 필요한 표뿐이다. 시간별 자료 전체는 실행을 시작할 때 한 번만 넘긴다.
+Each day the actors get only the tables that the step needs. The hourly series are read once, when the run starts, and are not handed to the actors.
 
-### `seen`의 이름
+### Names in `seen`
 
-| 이름 | `item` | 볼 수 있는 주체 |
+| Name | `item` | Who may see it |
 |---|---|---|
-| `price` | 모선. 전국 하나면 비운다 | `all` |
-| `load_forecast`, `availability_forecast` | 모선, 발전기 | `all` |
-| `margin` | 설비 | 소유자. 단위 통화/MWh 또는 통화/MW/년 |
-| `output`, `constrained_mwh` | 설비 | 소유자 |
-| `needed_price` | 프로젝트. `time`은 준공할 해 | 그 프로젝트를 지을 수 있는 주체 |
-| `expected_price` | 프로젝트. 준공할 해의 값. 계약이 있으면 계약 가격과 시장 가격을 합친 하나의 단가 | 그 프로젝트를 지을 수 있는 주체 |
-| `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. `max_mw`에서 남은 것과, 준공할 해부터 합계 한도가 남기는 것 가운데 작은 쪽. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
-| `room_mw` | 합계 한도(`RAGNAROK_SimBuildLimits`의 `total`). `solar@bus:N`, `all@region:north`, `wind@everywhere`처럼 carrier와 곳. `time`인 해부터 그곳에 더 서 있을 수 있는 MW. 넘었으면 0. 한도가 있는 곳만 | `all` |
-| `not_begun_mw` | 설비. 올해나 지난해에 합계 한도 때문에 짓지 못하고 끝난 결정의 MW. 까닭은 `state_assets`의 `note` | 소유자 |
-| `tariff`, `tariff_capacity` | 수요. 요금 규칙(`RAGNAROK_SimTariffRules`)이 있을 때 `time`의 해에 낼 요금. 전력량 요금의 평균(통화/MWh)과 가장 높은 MW에 매기는 요금(통화/MW/년). 첫해에는 없다 | 소유자 |
-| `refund_per_mwh` | 수요. 한 MWh를 더 살 때 돌려받는 금액(통화/MWh). 한계 가격을 낮춘다. 연말에 주는 환급이면 지난해의 단가 | 소유자 |
-| `refund_lump` | 비운다. 쓰는 양과 상관없이 받는 금액(통화). `time`은 받는 해. 연말에 주는 환급이면 지난해 | 받는 주체 |
-| `under_construction` | carrier. 결정했지만 아직 돌지 않는 MW (`waiting`과 `building`) | `all` |
-| `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
-| `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
-| `output_mw` | 설비. 어제의 시각별 실제 출력(MW). 막 준공한 설비는 0 | 소유자 |
-| `offer_price`, `offer_mw` | 설비나 수요. 자기가 어제 낸 `offer`와 `sell_reduction`. 하루 전체의 입찰이면 `time`이 날짜 | 소유자 |
-| `offered_price`, `offered_mw` | 설비. 모든 발전기가 낸 `offer`를 시각별로. 공개된 것 가운데 가장 최근 날 | `all`. `offers_published`가 `yes`인 날에만 있다 |
-| `sold_mw` | 비운다. 어제 시각별로 발전기들이 송전 한계 없이 판 전력의 합(MW). 저장설비와 감축은 뺀다 | `all` |
-| `refused_price_mw`, `refused_grid_mw` | 설비나 수요. 어제 시각별로 가격이 비싸서 못 판 양과 송전 한계로 못 낸 양(MW) | 소유자 |
-| `capacity_short` | 지역. PASA의 부족 MW. `time`은 모자란 달이고, LT에서는 달마다 한 줄이다 | 시장운영자. 공개로 바꿀 수 있다 |
-| `base_demand` | 수요. 움직이기 전의 시간별 MW | 소유자 |
+| `price` | Bus. Blank with one price for the whole market | `all` |
+| `load_forecast`, `availability_forecast` | Bus, generator | `all` |
+| `cost` | Plant (generator or storage). Running cost of the day, currency/MWh | Owner |
+| `margin` | Plant | Owner. Unit currency/MWh or currency/MW/year |
+| `output`, `constrained_mwh` | Plant | Owner |
+| `needed_price` | Project. `time` is the start-up year | Actors that may build the project |
+| `expected_price` | Project. Value of the start-up year. With contracts, one unit price that joins the contract price and the market price | Actors that may build the project |
+| `buildable_mw` | Project. MW that can still be built: the smaller of what is left of `max_mw` and what the total limits leave from the start-up year on. 0 when there is no energy to sell or no price can meet the financing terms | Actors that may build the project |
+| `room_mw` | Total limit (`total` in `RAGNAROK_SimBuildLimits`). A carrier and a place, such as `solar@bus:N`, `all@region:north`, `wind@everywhere`. MW that may still be added there from the year in `time` on. 0 when it is exceeded. Only for places with a limit | `all` |
+| `not_begun_mw` | Plant. MW of a decision that ended this year or last year without being built, because of a total limit. The reason is in `note` of `state_assets` | Owner |
+| `tariff`, `tariff_capacity` | Demand. The tariff to be paid in the year in `time`, where there are tariff rules (`RAGNAROK_SimTariffRules`): the mean of the energy tariff (currency/MWh) and the tariff on the highest MW (currency/MW/year). Not there in the first year | Owner |
+| `refund_per_mwh` | Demand. What comes back for one more MWh bought (currency/MWh). It lowers the marginal price. For a refund paid at the end of the year, the rate of last year | Owner |
+| `refund_lump` | Blank. Amount received whatever is used (currency). `time` is the year in which it is received; for a refund paid at the end of the year, last year | The actor that receives it |
+| `under_construction` | Carrier. MW that are decided but do not run yet (`waiting` and `building`) | `all` |
+| `accepted_mwh` | Plant. Energy accepted in the dispatch without transmission limits | Owner |
+| `income`, `variable_cost` | Plant. Money received for the plant (currency), and its fuel, start-up and no-load costs and what it pays for carbon where that is booked by itself (currency) | Owner |
+| `output_mw` | Plant. Actual output in each snapshot of yesterday (MW). 0 for a plant that has just come into service | Owner |
+| `offer_price`, `offer_mw` | Plant or demand. The actor's own `offer` and `sell_reduction` of yesterday. For an offer for the whole day `time` is the date | Owner |
+| `offered_price`, `offered_mw` | Plant. The `offer` of all generators, by snapshot, of the most recent day that is public | `all`. Only on days on which `offers_published` is `yes` |
+| `sold_mw` | Blank. Sum of what generators sold without transmission limits in each snapshot of yesterday (MW). Without storage and reductions | `all` |
+| `refused_price_mw`, `refused_grid_mw` | Plant or demand. In each snapshot of yesterday, what was not sold because it was too dear and what could not be delivered because of the transmission limits (MW) | Owner |
+| `capacity_short` | Region. Shortage in MW from PASA. `time` is the month that is short; in LT there is one row for each month | Market operator. Can be made public |
+| `base_demand` | Demand. Hourly MW before anything is moved | Owner |
 
-**합계 한도와 규칙.** 규칙은 프로젝트마다 `buildable_mw`를, 곳과 기술을 고를 때 `room_mw`를 읽는다. 결정이 `buildable_mw`보다 크면 줄여서 짓지 않는다. 이미 정해진 폐지나 한도의 끝이 자리를 내면 그해까지 기다리고(`note`에 해와 까닭), 아니면 그 결정은 끝난다. 기다리는 동안에도 뒤의 결정은 남은 자리만큼 짓는다. 끝난 결정은 다음 해에 다시 할 수 있다.
+**Total limits and rules.** A rule reads `buildable_mw` for each project, and `room_mw` when it chooses a place and a technology. A decision that is larger than `buildable_mw` is not cut and built smaller. If a retirement that is already decided or the end of a limit makes room, it waits until that year (`note` has the year and the reason); otherwise the decision ends. While it waits, later decisions can still build as much as the room that is left. A decision that ended can be made again the next year.
 
-다 지은 프로젝트와 `buildable_mw`가 0인 프로젝트는 가격 줄이 없고, 파워팩은 이 둘을 선택지에서 뺀다. `buildable_mw`는 고르는 정책 없이 센 것이다. LT를 `apply` 규칙으로만 정하고 `build` 규칙은 없는 주체에게는 `policy_options`의 조합 가운데 가장 큰 `buildable_mw`를 준다. 이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
+A project that is fully built and one with `buildable_mw` 0 have no price rows, and the power pack leaves both out of the choice. `buildable_mw` is counted without the policies that are chosen. An actor that decides LT by an `apply` rule only, without a `build` rule, gets the largest `buildable_mw` among the combinations of `policy_options`. Names can be added. If a name that a rule asks for is not in `seen`, the run stops.
 
-### 시장 제도(`RAGNAROK_SimMarket`)의 이름
+### Names of the market rules (`RAGNAROK_SimMarket`)
 
-원본은 [market_names.json](../backend/app/market/exchange/market_names.json)이고, 시장 화면, MCP, 급전, 시계, 장부, PASA가 모두 이 목록을 읽는다. `필요`가 `예`인 이름이 없으면 실행하지 않는다. 예비력 상품을 더하면 `reserve.<상품>.<항목>`으로 적는다.
+The source is [market_names.json](../backend/app/market/exchange/market_names.json); the market screen, MCP, the dispatch, the clock, the ledger and PASA all read this list. Without a name that has `yes` under `Needed` nothing is run. A further reserve product is written as `reserve.<product>.<item>`.
 
 <!-- market-names:start -->
 
@@ -173,17 +174,17 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | Lines of the grid | `line_rule` | - |  | How the owners of the lines decide each year, after the companies. An optimised LT decides the lines itself and does not read this. `plan`: the stated plan is begun in time for its year. `optimise`: least yearly cost of wider lines and dispatch, with plants, demand and the decisions of the year given and the plan as the least; settings of `RAGNAROK_SimBaseline`. Blank: `plan` where a line plan is stated, otherwise no line is widened. |
 <!-- market-names:end -->
 
-계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
+An actor without a contract buys at the market price. With a `tariff` contract it buys at that price.
 
-### 정책 수단(`RAGNAROK_SimPolicies.instrument`)의 이름
+### Names of the policy instruments (`RAGNAROK_SimPolicies.instrument`)
 
-실행의 `policy`에 있는 줄만 쓴다. 한 줄은 대상(`applies_to`)과 지역(`region`, 비우면 어디나)이 함께 맞고 `leave_out`에 이름이 없는 곳에 걸린다. "한 지역의 태양광만"은 `applies_to` = `solar`, `region` = 그 지역이다. 지역이 여럿이면 쉼표로 나누고, carrier가 여럿이면 줄을 하나씩 둔다.
+Only the rows of the run's `policy` are used. A row holds where both its target (`applies_to`) and its region (`region`, blank = everywhere) fit and `leave_out` does not have the name. "Only the solar of one region" is `applies_to` = `solar` and `region` = that region. Several regions are separated by commas; for several carriers there is one row each.
 
-한 수단에 줄이 여럿 맞으면 가장 좁은 줄 하나만 쓴다. 먼저 대상을 본다: 있는 설비, 프로젝트, 주체, 유형, carrier, `all` 순서. 대상이 같으면 지역이 있는 줄이 지역이 없는 줄보다 앞선다. 그래서 `solar`가 "한 지역의 `all`"보다 앞서고, 프로젝트 이름은 언제나 "한 지역의 `solar`"보다 앞선다. 지역이 하나인 줄과 둘인 줄은 똑같이 좁다. 똑같이 좁은 줄이 둘이면 고르지 않고 멈추며 두 줄의 번호를 말한다. 이 규칙은 `backend/app/market/exchange/policy_reach.py` 하나에 있고 금융 계산, 하루의 시장, 계약의 정산, 비교용 최적화가 모두 이것을 쓴다.
+When several rows of one instrument fit, only the narrowest is used. The target comes first, in this order: standing plant, project, actor, type, carrier, `all`. With the same target, a row with a region goes before one without. So `solar` goes before "`all` of one region", and the name of a project always goes before "`solar` of one region". A row with one region and a row with two are equally narrow. If two rows are equally narrow, nothing is chosen: the calculation stops and names the numbers of both. This rule is in one place, `backend/app/market/exchange/policy_reach.py`, and finance, the daily market, the settlement of contracts and the baseline optimisation all use it.
 
-지역은 `buses`의 열의 값이다. `RAGNAROK_SimMarket`의 `pasa_region_column`과 `reserve.regionColumn`이 적은 열을 쓴다. 적은 열이 없으면 PASA처럼 모선 하나가 한 지역이다. 프로젝트와 설비의 지역은 그 `bus`의 지역이다. 없는 지역이나 없는 이름을 적으면 멈춘다.
+A region is a value in a column of `buses`: the columns that `pasa_region_column` and `reserve.regionColumn` of `RAGNAROK_SimMarket` name. If no column is named, every bus is a region, as in PASA. The region of a project or a plant is that of its `bus`. A region or a name that does not exist stops the calculation.
 
-대부분의 수단은 결정하거나 자금을 구할 때만 작용하므로 이미 있는 설비에는 걸리지 않고, 있는 설비를 대상으로 고르면 그렇다고 말한다. 있는 설비에도 작용하는 것은 `carbon_price`, `long_contract`, REC 수입(`rec_price`, `rec_weight`, `rec_payer`)이다. 연도는 프로젝트면 결정한 해, 있는 설비면 운영하는 해로 본다. `long_contract`와 REC 수입은 `state_assets.decided_year`가 있는 설비면 결정한 해로 본다. 정책이 여는 계약은 그 줄이 걸리는 설비의 전력에만 정산된다. REC 값은 계약 없이 시장에 판 전력에만, `rec_payer`가 날마다 낸다(`ledger.reason` = `certificates`). 내는 주체가 없으면 실행 전 검사가 말하고 멈춘다. 소유자가 보는 `income`과 `margin`에는 들어가고 `price`에는 들어가지 않는다. 입찰가와 급전은 바뀌지 않는다.
+Most instruments act only when something is decided or financed, so they do not hold for standing plants, and choosing a standing plant as the target says so. These act on standing plants too: `carbon_price` and the other carbon instruments (below), `long_contract`, and REC income (`rec_price`, `rec_weight`, `rec_payer`). The instruments `grid_grant_*` and `grid_loan_*` act on lines, by the year in which the line is begun. The year that counts is the year of the decision for a project and the year of operation for a standing plant. For `long_contract` and REC income it is the year of the decision where the plant has `state_assets.decided_year`. A contract that a policy opens is settled only for the energy of the plants its row holds for. The REC price is paid only for energy sold in the market without a contract, day by day, by `rec_payer` (`ledger.reason` = `certificates`). If there is no actor to pay it, the check before the run says so and the run does not start. It is in the `income` and `margin` that the owner sees, and not in `price`. Offers and dispatch do not change.
 
 **Carbon price floor and paid allocation.** With `carbon_price` alone nothing changes: every tonne costs that price, which goes to `outside` with the fuel cost. As soon as one of the rows below reaches a plant, its carbon cost is worked out and booked by itself. These rows also act on plants that stand.
 
@@ -200,9 +201,9 @@ With a paid share alone, `carbon_in_offer` (`full`, `paid`, `share`) in `RAGNARO
 
 The ledger's `reason` is `carbon` (allowances), `carbon_floor` (the charge up to the floor) or `carbon_surplus` (allowances sold). What is given back at the end of the year has the same `reason`; the receiver pays it and its `quantity` is below 0. A yearly amount is settled at the end of the year, and only for the part of the year that was simulated. These rows hold by year of operation for projects too. With a blank `to_year` the last value goes on; in a year without a row of `carbon_price` carbon costs nothing, and the finance names that year. Equations: [ALGORITHM.md](ALGORITHM.md#carbon-price-with-a-floor-and-free-allowances-market-simulation).
 
-`active`가 꺼진 줄(`no`)은 값만 남고 아무도 쓰지 않는다. 금융 계산, 하루의 시장, 장기계약, 비교용 최적화, 실행 전 검사, 팩이 받는 표가 모두 그렇다. 좁은 줄을 끄면 다음으로 좁은 줄이 그 자리를 갖는다. 꺼진 `long_contract` 줄에 적힌 계약은 정책이 여는 계약으로 남으므로 계속 닫혀 있다. 한 묶음의 줄이 모두 꺼져 있으면 그 묶음은 아무것도 바꾸지 않고, 검사가 그렇게 알린다.
+A row with `active` off (`no`) keeps its values and nobody uses it. This holds for finance, the daily market, long-term contracts, the baseline optimisation, the check before a run and the tables the pack gets. When a narrow row is switched off, the next narrowest takes its place. A contract named in a `long_contract` row that is off is still a contract that a policy opens, so it stays closed. If all rows of a policy set are off, the set changes nothing, and the check says so.
 
-목록은 `backend/app/market/exchange/policy_instruments.json` 하나다. "함께 있어야 하는 것"은 `loan_terms`가 `stated`인 프로젝트의 것이다.
+There is one list, `backend/app/market/exchange/policy_instruments.json`. "Goes with" is for projects with `loan_terms` = `stated`.
 
 <!-- policy-instruments:start -->
 
@@ -247,121 +248,121 @@ The ledger's `reason` is `carbon` (allowances), `carbon_floor` (the charge up to
 | 망의 자금 | `grid_loan_lender` | `주체` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_tenor` | 빌려주는 주체. 모형 밖이면 `outside` |
 <!-- policy-instruments:end -->
 
-자금 조건의 `loan_terms`가 `from_risk`면 `guarantee`에는 `guarantee_risk_price`만 함께 있으면 된다. 가산금리, 부도 확률, 손실률은 변동성에서 계산하므로 적어도 쓰지 않는다. `guarantee_dscr`는 `dscr_rule`이 `stated`일 때 있으면 쓴다. 계산식과 출처는 [ALGORITHM.md](ALGORITHM.md)의 "Finance of a candidate project"에 있다.
+Where `loan_terms` of the financing terms is `from_risk`, `guarantee` needs only `guarantee_risk_price` beside it. The spread, the chance of default and the loss given default are worked out from the volatility, so they are not used even when stated. `guarantee_dscr` is used if it is there when `dscr_rule` is `stated`. The formulas and sources are in "Finance of a candidate project" of [ALGORITHM.md](ALGORITHM.md).
 
-다른 이름은 금융 계산에 쓰지 않고, 쓰지 않았다고 알린다. 자기자본 요구수익률을 바꾸는 정책은 받지 않는다.
+Other names are not used in finance, and a note says that they are not used. A policy that changes the required return of equity is not accepted.
 
-### 정책의 적용 방식, 함께 쓰기, 한도
+### How policies apply, go together and are limited
 
-"정책" 하나는 함께 쓰는 수단의 묶음이다(위 목록의 `block`). 아래 세 표가 없거나 모두 `mandatory`면 결과는 이 표가 생기기 전과 같다.
+One "policy" is a group of instruments that are used together (`block` in the list above). Without the three tables below, or where all policies are `mandatory`, the result is the same as before these tables existed.
 
-| `applies` | 뜻 |
+| `applies` | Meaning |
 |---|---|
-| `mandatory` | 대상이면 모두 받는다. 적지 않으면 이것이다. 짝 표에 없고 최대 개수에 세지 않는다 |
-| `automatic` | 대상이면 저절로 받는다. 서로 함께 쓸 수 없거나 최대 개수를 넘으면 목록의 순서(`order`)대로 넣고, 나머지는 뺀다. 한도 때문에 거절되면 없이 지을 수 있다 |
-| `chosen` | 회사가 `apply`로 신청해야 받는다 |
+| `mandatory` | Everyone it is for gets it. This holds when nothing is stated. It is not in the pair table and does not count towards the most policies |
+| `automatic` | Everyone it is for gets it without asking. Where policies may not go together or there are more than the most, they are taken in the order of the list (`order`) and the rest are left out. A project that a limit refuses can be built without it |
+| `chosen` | A company gets it only by applying with `apply` |
 
-- **함께 쓰기**: `RAGNAROK_SimPolicyPairs`에 있는 짝만 함께 쓸 수 없다. 한 사업의 최대 개수는 `RAGNAROK_SimPolicyRules`의 `block` = `all`인 줄의 `max_policies`다. 비우면 제한이 없다.
-- **한도**: 금액, MW, MWh를 함께 둘 수 있고, 먼저 닿은 것이 막는다. MW와 MWh(운전 첫해의 전력량)는 그해에 새로 선정된 사업으로 센다. 금액은 `budget_counts`가 `commitment`면 앞으로 줄 돈 전부를 결정한 해에 세고, `spending`이면 돈이 나가는 해마다 그해의 한도로 센다. 이때 앞서 약속한 돈을 먼저 뺀다.
-- **넘칠 때**(`allocation`): `bids` 낮은 가격부터, `priority` `RAGNAROK_SimProjects.priority`의 작은 수부터, `pro_rata` 같은 비율로 줄인다. 같으면 `decisions`의 앞줄이 먼저다. 앞의 둘은 다 들어가지 않는 신청을 거절하고 다음 신청을 본다.
-- **입찰로 선정된 사업이 받는 값**(`pays`): `allocation`이 `bids`인 정책에서 고른다. 아래 "입찰가로 주는 값"에 있다.
-- **이월**(`carry_over`): `yes`면 남은 것이 다음 해 한도에 더해진다. 한도가 없는 해는 그대로 지나간다.
-- 한도가 있는데 `allocation`, `carry_over`, `budget_counts`가 비면 실행 전에 말하고 시작하지 않는다. 무엇이 드는지 모르는 정책(`base_rate`, `foreign_capital`, `carbon_price`)에는 금액 한도를 두지 못한다.
-- 한 번 선정된 사업은 조건을 지킨다. 착공이 늦어도 결정한 해의 정책으로 금융을 짠다(`state_awards`). 금액은 결정할 때 예상한 값이고 나중에 고치지 않는다.
-- 있는 설비에는 신청한 일이 없으므로 `automatic`인 정책은 걸리고 `chosen`인 정책은 걸리지 않는다.
+- **Going together**: only the pairs in `RAGNAROK_SimPolicyPairs` may not go together. The most policies of one project is `max_policies` in the row of `RAGNAROK_SimPolicyRules` with `block` = `all`. Blank means no limit.
+- **Limits**: an amount of money, MW and MWh can be stated together, and the first one reached binds. MW and MWh (energy of the first year of operation) count the projects newly selected in the year. With `budget_counts` = `commitment` all money that will be paid is counted in the year of the decision; with `spending` it is counted in each year in which the money goes out, against the limit of that year. Money promised before is taken off first.
+- **When there is too much** (`allocation`): `bids` takes the lowest price first, `priority` the smallest number in `RAGNAROK_SimProjects.priority` first, and `pro_rata` cuts all by the same share. If two are equal, the earlier row of `decisions` goes first. The first two refuse a request that does not fit whole and look at the next one.
+- **What a project selected by bids is paid** (`pays`): chosen for a policy with `allocation` = `bids`. See "Paid by the bid" below.
+- **Carry-over** (`carry_over`): with `yes`, what is left is added to the limit of the next year. A year without a limit passes it on unchanged.
+- If a policy has a limit and `allocation`, `carry_over` or, for a limit on money, `budget_counts` is blank, this is said before the run and it does not start. The same holds for a limit on a `mandatory` policy, since nobody could be refused. A policy whose cost is not known (`base_rate`, `foreign_capital`, `carbon_price`, `ppa`) cannot have a limit on money.
+- A project that was selected once keeps its terms. Even if building begins late, it is financed with the policies of the year of the decision (`state_awards`). The amounts are those expected at the decision and are not corrected later.
+- A standing plant never applied for anything, so `automatic` policies hold for it and `chosen` ones do not.
 
-**입찰가로 주는 값.** `RAGNAROK_SimPolicyRules`의 두 열이다. 둘 다 비우면 전과 같다.
+**Paid by the bid.** These are two columns of `RAGNAROK_SimPolicyRules`. With both blank, all is as before.
 
-| `pays` | 선정된 사업이 받는 값 |
+| `pays` | What a selected project is paid |
 |---|---|
-| `stated` | 정책에 적은 값. 입찰은 순서만 정한다. 적지 않으면 이것이다 |
-| `own_bid` | 자기 입찰가 |
-| `last_bid` | 마지막으로 선정된 입찰가. 모두 같은 값을 받는다 |
+| `stated` | The value stated in the policy. Bids only set the order. This holds when nothing is stated |
+| `own_bid` | Its own bid |
+| `last_bid` | The last bid selected. All are paid the same |
 
-`highest_bid`는 허용하는 가장 높은 입찰가다. 이보다 높은 입찰은 떨어지고, 회사는 다음 선택으로 넘어간다. `stated`인 정책에도 쓸 수 있다.
+`highest_bid` is the highest bid allowed. A bid above it is refused, and the company goes on to its next choice. It can be used for a `stated` policy too.
 
-- **입찰이 뜻을 갖는 정책**: 값이 돈인 것이다. `investment_subsidy`와 `public_connection`(통화/MW), `long_contract`(계약 가격. 통화/MWh이고, 용량 계약이면 통화/MW/년), `rec_income`(REC 가격, 통화/MWh. 가중치는 정책의 값). 나머지는 금리, 비율, 대출 조건이라 `own_bid`와 `last_bid`를 거절한다. 투자비의 몫(`0-1`)으로 적은 지원금도 거절한다. 몫이 가장 낮은 사업이 돈을 가장 적게 받는 것은 아니기 때문이다.
-- **같은 값이 쓰이는 곳**: 그 값은 `state_awards`의 `paid`에 남고 정책에 적은 값의 자리를 대신한다. 필요단가, 대출, 자기자본의 이익, 한도에 세는 금액, 하루의 정산(계약과 REC)이 모두 이 값을 쓴다. 뒤에 설정을 바꿔도 끝까지 간다.
-- **금액 한도**: 드는 돈은 받는 값으로 센다. `own_bid`면 입찰가가 낮은 것부터 자기 값으로 더한다. `last_bid`면 다음 입찰을 넣을 때 앞서 뽑힌 사업까지 모두 그 입찰가로 다시 세고, 그래도 한도 안이면 뽑는다. 넘으면 그 입찰을 떨어뜨리고 다음 입찰을 본다. 그래서 마지막 값으로 모두에게 주어도 한도를 넘지 않는다.
-- 예: 100 MW씩 60, 80, 90(천 통화/MW)에 입찰하고 예산이 15백만이면, `own_bid`는 6 + 8 = 14로 둘을 뽑는다. `last_bid`는 둘이면 2 × 8 = 16이라 하나만 뽑아 60을 주고, 예산이 16백만이면 둘에게 80을 준다.
-- 지원금 입찰이 투자비(접속비 지원이면 접속비)보다 크면 떨어진다. `last_bid`에서는 다른 선정 사업의 투자비보다 큰 값이 모두의 값이 되게 하는 입찰도 떨어진다.
-- 신청 한 줄의 입찰가는 하나다. 그래서 입찰을 받는 정책 둘 가운데 하나라도 돈을 주는 것이면 함께 쓸 수 없게 해야 한다(짝을 막거나 최대 개수를 1로). 아니면 실행 전에 두 이름을 말하고 시작하지 않는다. 둘 다 금리나 몫을 주는 정책이면 입찰가가 똑같이 필요단가이므로 함께 쓸 수 있다.
-- `policy_options`의 금융은 정책에 적은 값으로 계산한다. 얼마를 받을지는 배분이 끝나야 정해지기 때문이다. `pays`가 `own_bid`나 `last_bid`면 이익은 아래의 `policy_bid_points`에서 읽는다.
+- **Policies for which a bid has a meaning**: those whose value is money. `investment_subsidy` and `public_connection` (currency/MW), `long_contract` (contract price; currency/MWh, or currency/MW/year for a capacity contract), `rec_income` (REC price, currency/MWh; the weight is that of the policy). The others are rates, shares or loan terms, so `own_bid` and `last_bid` are refused. A grant stated as a share of the investment (`0-1`) is refused too, because the project with the lowest share does not always get the least money.
+- **Where the same value is used**: the value is kept in `paid` of `state_awards` and takes the place of the value stated in the policy. The needed price, the loan, the profit of equity, the amount counted in a limit and the daily settlement (contracts and RECs) all use it. It holds to the end, even if a setting is changed later.
+- **Limit on money**: the cost is counted at what is paid. With `own_bid`, projects are added from the lowest bid up, each at its own value. With `last_bid`, when the next bid is added all projects already selected are counted again at that bid; if the total is still within the limit, the bid is taken. If not, that bid is refused and the next one is looked at. So the limit is not exceeded even when all are paid the last value.
+- Example: 100 MW each bid 60, 80 and 90 (thousand currency/MW), and the budget is 15 million. `own_bid` selects two at 6 + 8 = 14. With `last_bid` two would be 2 × 8 = 16, so only one is selected and is paid 60; with a budget of 16 million, two are paid 80.
+- A grant bid above the investment (for a connection grant, above the connection cost) is refused. With `last_bid`, a bid is also refused if it would make everyone's value larger than the investment of another selected project.
+- One row of a request has one bid. So where two policies take bids and at least one of them pays money, they must not be allowed to go together (forbid the pair, or set the most policies to 1). Otherwise both names are given before the run and it does not start. If both give a rate or a share, the bid is the needed price for both, so they can go together.
+- The finance in `policy_options` is worked out at the value stated in the policy, because what will be paid is only known once the limits are allocated. Where `pays` is `own_bid` or `last_bid`, read the profit from `policy_bid_points` below.
 
-**얼마에 입찰할까.** 입찰이 필요한 조합의 줄에는 `break_even_bid`가 있다. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 입찰가다. 회사의 규칙은 여기에 이윤을 더하고, `highest_bid`를 넘기지 않는다.
+**How much to bid.** The row of a combination that needs a bid has `break_even_bid`. It is the bid at which equity earns just its required return, with the rest of the combination at its stated values. A company's rule adds a profit to it and does not go above `highest_bid`.
 
-| 정책 | `bid_unit` | 손익분기 입찰가 |
+| Policy | `bid_unit` | Break-even bid |
 |---|---|---|
-| `long_contract` | 통화/MWh. 용량 계약이면 통화/MW/년 | 계약 가격. 계약이 없는 전력과 해는 예상 시장 가격으로 판다 |
-| `rec_income` | 통화/MWh | 가중치를 곱하기 전의 REC 가격 |
-| `investment_subsidy`, `public_connection` | 통화/MW | 지원금. 지원금 없이도 되면 0이다. 투자비(접속비)를 다 주어도 모자라면 비우고 `bid_why`에 까닭을 적는다 |
-| 나머지 정책, 몫(`0-1`)으로 적은 지원금 | 통화/MWh | 그 조합의 필요단가. 순서만 정한다 |
+| `long_contract` | currency/MWh, or currency/MW/year for a capacity contract | Contract price. Energy and years without the contract are sold at the expected market price |
+| `rec_income` | currency/MWh | REC price before it is multiplied by the weight |
+| `investment_subsidy`, `public_connection` | currency/MW | The grant. 0 if the project can do without it. If paying the whole investment (connection cost) is still not enough, it is blank and `bid_why` has the reason |
+| The other policies, and a grant stated as a share (`0-1`) | currency/MWh | The needed price of the combination. It only sets the order |
 
-어느 정책이든 낮은 입찰이 이긴다. `pays`가 `stated`여도 단위와 값은 같다.
+For every policy the lower bid wins. The unit and the value are the same with `pays` = `stated`.
 
-**입찰가를 받을 때의 이익.** `pays`가 `own_bid`나 `last_bid`면 그 줄의 `equity_profit`와 `invested`는 정책에 적은 값에서 계산한 것이라, 실제로 받는 입찰가의 이익이 아니다. 그대로 견주면 손익분기에 가깝게 입찰할 조합이 `none`보다 앞에 설 수 있다. 자기 입찰가 `b`의 이익은 이렇게 구한다.
+**Profit when the bid is paid.** Where `pays` is `own_bid` or `last_bid`, `equity_profit` and `invested` of the row are worked out at the value stated in the policy, so they are not the profit at the bid that is really paid. Compared as they are, a combination that will be bid close to break-even could be placed before `none`. The profit at one's own bid `b` is found like this.
 
-- `bid_profit_linear`가 `yes`면 `break_even_profit + profit_per_bid_unit × (b - break_even_bid)`가 결정하는 해의 이익이다. `equity_profit_at_decision`과 바로 견줄 수 있다. 마지막 점까지 맞다.
-- `no`면 이 식은 손익분기 바로 위에서만 맞다. 세금과 대출의 크기, 위험에 따른 대출 조건이 받는 값에 따라 바뀌기 때문이다. `policy_bid_points`에서 `b`의 양옆 점을 직선으로 잇는다. 손익분기 입찰가의 투자비의 0.01% 안에서 직선이 되도록 점을 고른다. 고르는 점들 사이에 숨은 짧은 꺾임은 보지 못한다.
-- `invested`와 `equity_invested`도 같은 표에서 읽는다. 지원금은 1을 더 받으면 그만큼 투자비가 줄고, 가격은 투자비를 바꾸지 않지만 대출의 크기를 바꿀 수 있다.
-- `last_bid`는 자기 입찰가보다 적게 주지 않으므로 자기 입찰가의 이익이 가장 적은 이익이다.
-- 마지막 점보다 높은 입찰의 이익은 표에 없다. 더 높은 값까지 보려면 `highest_bid`를 적는다.
+- If `bid_profit_linear` is `yes`, `break_even_profit + profit_per_bid_unit × (b - break_even_bid)` is the profit in the year of the decision. It can be compared directly with `equity_profit_at_decision`. It is right up to the last point.
+- If it is `no`, this formula is right only just above break-even, because tax, the size of the loan and loan terms from risk change with what is paid. Join the two points of `policy_bid_points` on either side of `b` with a straight line. The points are chosen so that the line is right to within 0.01% of the investment at the break-even bid. A short bend hidden between the chosen points is not seen.
+- `invested` and `equity_invested` are read from the same table. One more unit of a grant lowers the investment by as much; a price does not change the investment but can change the size of the loan.
+- `last_bid` never pays less than one's own bid, so the profit at one's own bid is the lowest profit.
+- The profit of a bid above the last point is not in the table. To see higher values, state `highest_bid`.
 
-**사업끼리 견주기.** `equity_profit`는 준공일의 값이다. 돈을 얼마나 잘 쓰는지는 같은 날의 같은 돈인 `invested`(모든 돈)나 `equity_invested`(자기자본)로 나누어 본다. 건설 기간이 다른 사업은 결정하는 해로 할인한 `equity_profit_at_decision`으로 견준다. `buildable_mw`는 그 조합으로 지을 수 있는 MW라, 고르는 정책이 있어야만 대출을 받는 사업도 닫히지 않는다.
+**Comparing projects.** `equity_profit` is a value of the start-up day. To see how well money is used, divide it by `invested` (all money) or `equity_invested` (equity), which are the same money on the same day. Projects with different building times are compared by `equity_profit_at_decision`, which is discounted to the year of the decision. `buildable_mw` is the MW that can be built with that combination, so a project that gets a loan only with a chosen policy is not closed either.
 
-**회사가 받는 것과 답하는 것.** 의무가 아닌 정책이 하나라도 켜져 있거나, 켜 둔 `apply` 규칙을 가진 주체가 있으면 LT에 `policy_options`, `policy_bid_points`와 위의 세 표, `state_awards`, `state_award_costs`, `state_policy_left`를 더 받는다. `policy_options`의 한 줄은 한 사업이 가질 수 있는 조합 하나이고, 그 조합의 필요단가, 예상 가격, 자기자본의 이익, 대출 조건이 있다. 조합은 정책 이름을 ` + `로 잇고, 하나도 없으면 `none`이다. 모든 정책이 의무이거나 켜진 정책이 없으면 조합은 `none` 하나다. 이때 `none`을 신청하면 `build`와 똑같이 되고 상태에는 아무것도 남지 않는다. 그래서 같은 시트를 정책 묶음마다 돌려 비교할 수 있다.
+**What a company gets and what it answers.** If at least one policy that is not mandatory is switched on, or an actor has an `apply` rule that is switched on, LT also hands over `policy_options`, `policy_bid_points`, the three tables above, `state_awards`, `state_award_costs` and `state_policy_left`. One row of `policy_options` is one combination a project may have, with the needed price, the expected price, the profit of equity and the loan terms of that combination. A combination is the names of its policies joined by ` + `, or `none` if there are none. If all policies are mandatory or none is switched on, `none` is the only combination. A request for `none` is then the same as `build` and leaves nothing in the states. So the same sheets can be run for each policy set and compared.
 
-LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업의 `bus`와 `pasa_region_column`이 이름 붙인 열로 지역을 알 수 있다.
+In LT `buses` is handed over too, with all its columns, whatever the policies are. The `bus` of a project and the column that `pasa_region_column` names give its region.
 
-답은 `kind` = `apply`인 줄이다. 한 사업에 줄을 여럿 두어 `rank` 1, 2, 3으로 다음 선택을 적는다.
+The answer is rows with `kind` = `apply`. Several rows for one project state further choices with `rank` 1, 2, 3.
 
-| 열 | 뜻 |
+| Column | Meaning |
 |---|---|
-| `subject`, `quantity`, `unit` | 사업, 신청하는 크기, `MW` |
-| `combination` | `policy_options.combination` 하나 |
-| `rank` | 몇 번째 선택인지. 한 줄이면 비워도 된다 |
-| `price` | 입찰 가격. 단위는 그 조합의 `bid_unit`이다. `needs_bid`에 이름이 있는 조합이면 꼭 적는다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이다 |
-| `least_mw` | 비율로 줄일 때 받아들이는 가장 작은 MW. 비우면 얼마든 받아들인다 |
+| `subject`, `quantity`, `unit` | Project, size applied for, `MW` |
+| `combination` | One `policy_options.combination` |
+| `rank` | Which choice it is. May be blank if there is only one row |
+| `price` | Bid. Its unit is `bid_unit` of the combination. Required for a combination with a name in `needs_bid`. Where `pays` of that policy is `own_bid` or `last_bid`, it is the value asked for |
+| `least_mw` | Smallest MW accepted after a cut by share. Blank accepts any |
 
-선정되면 그 MW로 `build`가 된다. 첫 선택이 거절되면 다음 줄을 보고, 줄이 더 없으면 짓지 않는다. 다음 해에 다시 신청할 수 있다. `if_refused`가 있는 조합은 그 정책이 거절된 뒤에만 열린다. 같은 사업에 `build`와 `apply`를 함께 낼 수 없다. `build`만 내면 의무와 자동 정책을 받는다. 정책마다의 결과는 `policy_years`, 신청마다의 결과는 `policy_requests`에 남는다.
+If it is selected, it becomes a `build` with those MW. If the first choice is refused, the next row is looked at, and if there are no more rows the project is not built. It can apply again the next year. A combination with `if_refused` opens only after that policy has refused the project. `build` and `apply` cannot both be given for the same project. A `build` alone gets the mandatory and automatic policies. The results by policy are in `policy_years`, and those by request in `policy_requests`.
 
-### 정책의 PPA
+### PPAs of a policy
 
-수단 `ppa`를 켜면 회사는 PPA를 시장과 인증서, 장기 계약, 다른 지원과 나란히 견준다. 값은 `RAGNAROK_SimPpaOffers`의 제안 이름이고, 여럿이면 쉼표로 나눈다. 줄이 없으면 아무것도 달라지지 않는다. `RAGNAROK_SimPolicyRules`에서 `automatic`이나 `chosen`이어야 한다. 상대가 없을 수 있으므로 의무로 둘 수 없다. `ppa_price_rule`도 필요하다. 빠진 것은 실행 전에 이름을 말한다.
+With the instrument `ppa` on, a company compares a PPA side by side with the market and certificates, long-term contracts and other support. Its value is the name of an offer in `RAGNAROK_SimPpaOffers`; several are separated by commas. Without a row nothing changes. It must be `automatic` or `chosen` in `RAGNAROK_SimPolicyRules`. It cannot be mandatory, since there may be no partner. `ppa_price_rule` is needed too. What is missing is named before the run.
 
-1. **첫 판단.** 주체가 결정하기 전에 `policy_options`에 `ppa`가 든 조합의 `buyer`, `lowest_price`, `highest_price`, `contract_price`, `contract_mw`, `contract_mwh`가 있다. **그해의 다른 새 사업은 아무도 같은 구매자를 찾지 않는다고 보고** 그 사업만 짝지은 값이다. 이미 맺은 계약이 덮은 사용량은 뺀다. 그래서 여럿이 같은 구매자를 볼 수 있다.
-2. **신청.** 회사는 다른 조합처럼 `apply`로 신청하고 다음 선택을 `rank`로 적는다.
-3. **한꺼번에 짝 찾기.** 한도를 나눈 뒤, `ppa`로 뽑힌 사업을 모두 모아 이익이 큰 짝부터 맺는다. 같은 사용량은 두 번 팔리지 않는다. 짝이 없거나 혼자일 때보다 적은 전력량만 남은 사업은 그 선택에서 떨어지고(`policy_requests.why`) 다음 선택으로 간다. `least_mw`를 적었고 계약의 MW가 그 이상이면 적은 계약도 받는다. 떨어진 사업이 쓰던 한도는 다른 사업에게 가므로, 달라지는 것이 없을 때까지 다시 나눈다. 다음 선택도 없으면 짓지 않는다.
-4. **맺은 계약.** 가격이 든 줄이 `RAGNAROK_SimContracts`에 들어가고, 대출, 자기자본의 이익, 장부, 구매자의 비용이 모두 그 줄을 읽는다. 기간 동안 이어지며 다음 해에는 덮이지 않은 사용량만 판단한다.
+1. **First look.** Before the actors decide, the combinations of `policy_options` that hold `ppa` have `buyer`, `lowest_price`, `highest_price`, `contract_price`, `contract_mw` and `contract_mwh`. These are found by matching this project alone, **as if no other new project of the year looked for the same buyer**. Use that is covered by contracts already signed is taken off. So several projects can see the same buyer.
+2. **Request.** A company applies with `apply` as for any other combination, and states its next choices with `rank`.
+3. **Matching all at once.** After the limits are allocated, all projects selected with `ppa` are taken together, and the pair with the largest gain signs first. The same use is not sold twice. A project without a partner, or with less energy than it would have had alone, loses that choice (`policy_requests.why`) and goes on to its next one. If `least_mw` is stated and the contract has at least that many MW, a smaller contract is accepted too. The part of a limit that a refused project used goes to other projects, so the allocation is repeated until nothing changes. Without a further choice the project is not built.
+4. **Signed contracts.** A row with the price goes into `RAGNAROK_SimContracts`, and the loan, the profit of equity, the ledger and the cost of the buyer all read that row. It goes on for its term, and in the next year only use that is not covered is considered.
 
-- 판매자의 최저 가격은 `ppa` 없이 그 사업이 가질 수 있는 조합 가운데 가장 나은 것과 자기자본의 이익이 같아지는 가격이다. 정책에 적은 값으로 견주고, 입찰가로 값을 받는 조합은 아직 값이 없으므로 뺀다. 이익이 나는 다른 길이 없으면 필요한 가격이다. 구매자는 자기 최고 가격보다 비싸면 맺지 않는다. 그래서 망 이용료가 오르면 짝이 사라지고 장기 계약이 남는다.
-- 사용자가 적거나 직접 맺은 PPA는 그대로 있고, 그 사용량은 이미 덮인 것이다. 실행이 맺은 계약은 그 사업이 지어지지 않으면 빠지고, 구매자의 사용량은 다시 빈다.
-- **나누어 팔기.** `ppa`와 `long_contract`를 함께 쓸 수 있게 두면 PPA가 먼저 가져가고 나머지에 장기 계약의 가격이 붙는다. 짝을 막으면 한쪽만 고른다.
-- **인증서.** PPA와 장기 계약의 전기가 인증서를 받는지는 `under_ppa`와 `under_long_contract`를 따르고, 선택과 장부가 같다. 정책의 `rec_income`은 계약에 없는 전기에만 준다. 결정에 쓴 의무의 인증서 가격은 `policy_options.certificate_price`에 있다: `stated`면 적은 가격, `found`면 그 전해까지 마지막으로 찾은 가격, 아직 없으면 `certificate_price`다. 그 가격이 끝까지 이어진다고 본다.
-- 일부가 이미 서 있는 프로젝트는 `ppa`를 고를 수 없다. 계약이 두 부분을 가르지 못하기 때문이다.
-- `find_partners(wants, history, date)`가 두 짝 찾기를 모두 한다(`backend/app/market/policy_choice/partners.py`). `RAGNAROK_MARKET_PARTS`의 `ppa`로 갈아 끼울 수 있다.
+- The lowest price of the seller is the price at which the profit of equity equals that of the best combination the project may have without `ppa`. The comparison is at the values stated in the policy; combinations that are paid by a bid are left out, because they have no value yet. If no other way makes a profit, it is the needed price. A buyer does not sign above its highest price. So when the grid charge rises, pairs disappear and long-term contracts remain.
+- A PPA that the user stated or signed directly stays as it is, and its use is already covered. A contract that the run signed is taken out if its project is not built, and the use of the buyer is free again.
+- **Selling in parts.** Where `ppa` and `long_contract` may go together, the PPA takes its energy first and the rest gets the price of the long-term contract. Where the pair is forbidden, only one is chosen.
+- **Certificates.** Whether energy under a PPA or a long-term contract gets certificates follows `under_ppa` and `under_long_contract`, in the choice and in the ledger alike. `rec_income` of a policy is paid only for energy without a contract. The certificate price of the obligation that was used in the decision is in `policy_options.certificate_price`: with `stated` the stated price, with `found` the price found last up to the year before, and `certificate_price` if there is none yet. That price is taken to hold to the end.
+- A project of which a part stands already cannot choose `ppa`, because a contract cannot tell the two parts apart.
+- `find_partners(wants, history, date)` does both matchings (`backend/app/market/policy_choice/partners.py`). It can be replaced through `ppa` in `RAGNAROK_MARKET_PARTS`.
 
-### 비교용 최적화의 설정(`RAGNAROK_SimBaseline.name`)
+### Settings of the baseline optimisation (`RAGNAROK_SimBaseline.name`)
 
-주체의 결정 자리에 최적화를 넣는 두 방식(`market_baseline`)이 쓴다. An optimised LT uses them too. `whole`은 전 기간을 한 번에, `yearly`는 해마다 그때 아는 것만으로 다시 푼다. 정해 둔 기본값은 없다. 필요한 값이 비면 멈춘다.
+The two ways that put an optimisation in the place of the actors' decisions (`market_baseline`) use them. An optimised LT uses them too. `whole` solves all years at once; `yearly` solves again every year with only what is known then. There are no defaults. If a value that is needed is blank, the run stops.
 
-| 이름 | 값 |
+| Name | Value |
 |---|---|
-| `time` | `all`: 스냅숏을 모두 푼다. `periods`: `RAGNAROK_SimBaselinePeriods`의 대표 기간만 푼다 |
-| `peak_days` | `periods`일 때 수요가 가장 높은 며칠을 하루짜리 기간으로 더하는가. 더한 날은 자기 하루만 대신한다 |
-| `series_year` | 모든 해가 쓰는 시계열의 해. 없으면 해마다 자기 시계열. 실행 설정의 `seriesYear`와 같아야 한다. An optimised LT takes the `seriesYear` of the run when this is blank |
-| `demand` | `uses`: 용도별 사용량과 모양에서 만든다. `run`: 다른 실행의 `demand` 표를 `RAGNAROK_Sim_demand`에 넣어 모든 방식이 같은 시간별 수요를 쓴다 |
-| `retirement` | `whole`: 발전기를 통째로 폐지할 수 있다. `none`: 폐지하지 않는다 |
-| `retire_years` | 폐지를 정하고 닫기까지의 햇수 |
-| `project_cost` | `policy`: 실행의 정책이 바꾼 사업비로 고른다. `no_policy`: 정책 없는 사업비로 고른다 |
-| `discount_rate` | `whole`에서 나중 해의 값을 줄이는 비율(0-1). 비교의 할인한 합계도 쓴다 |
-| `last_year` | 푸는 마지막 해. 두 방식 모두 그 뒤에 가동할 것은 정하지 않는다 |
-| `mip_gap` | 폐지처럼 0이나 1인 결정에서 허용하는 최적값과의 차이(0-1). 없으면 0 |
-| `curtailed_carriers` | 출력제한을 셀 carrier. 쉼표로 나눈다. 없으면 세지 않는다 |
+| `time` | `all`: solves all snapshots. `periods`: solves only the representative periods of `RAGNAROK_SimBaselinePeriods` |
+| `peak_days` | With `periods`: how many days of highest demand are added as periods of one day. An added day stands only for itself |
+| `series_year` | Year of the series that all years use. Without it each year has its own. It must be the same as `seriesYear` of the run settings. An optimised LT takes the `seriesYear` of the run when this is blank |
+| `demand` | `uses`: made from the yearly energy and the shape of each use. `run`: the `demand` table of another run is put into `RAGNAROK_Sim_demand`, so that all ways have the same hourly demand |
+| `retirement` | `whole`: a generator can be retired as a whole. `none`: nothing is retired |
+| `retire_years` | Years from the decision to retire to the closing |
+| `project_cost` | `policy`: chooses by project costs as changed by the policies of the run. `no_policy`: chooses by project costs without policies |
+| `discount_rate` | Rate at which `whole` reduces values of later years (0-1). The discounted sum of the comparison uses it too |
+| `last_year` | Last year that is solved. Neither way decides anything that would come into service after it |
+| `mip_gap` | Difference from the optimum allowed for decisions that are 0 or 1, such as retirement (0-1). 0 if not stated |
+| `curtailed_carriers` | Carriers whose curtailment is counted, separated by commas. Not counted if not stated |
 
-`RAGNAROK_SimMarket`에 `shortage_value`(통화/MWh)가 있으면 그 값으로 수요를 남길 수 있고, 없으면 모든 수요를 채워야 한다. 폐지로 아끼는 돈은 발전기 표의 `retirement_fixed_cost`, 없으면 `fom_cost`다. `can_retire`가 거짓인 발전기는 폐지하지 않는다.
+Where `RAGNAROK_SimMarket` has `shortage_value` (currency/MWh), demand can be left unserved at that value; without it all demand must be met. The money saved by a retirement is `retirement_fixed_cost` of the generator table, or `fom_cost` where that is not there. A generator with `can_retire` false is not retired.
 
-## 3. 표
+## 3. Tables
 
 <!-- tables:start -->
 
@@ -1586,144 +1587,147 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 
 <!-- tables:end -->
 
-## 3가. 규칙을 고르는 곳
+## 3a. Where to choose rules
 
-시장 화면(Actor market)의 카드와 MCP 도구가 같은 일을 한다. 둘 다 위의 시트를 고칠 뿐이고, 따로 보관하는 것은 없다. 적지 않은 값은 적지 않은 것으로 보이고, 채워 넣지 않는다. 모르는 줄과 열은 그대로 둔다.
+The cards of the market screen (Actor market) and the MCP tools do the same things. Both only edit the sheets above, and nothing is kept anywhere else. A value that is not stated is shown as not stated and is not filled in. Rows and columns that are not known stay as they are.
 
-| 하는 일 | 화면 | MCP |
+| What it does | Screen | MCP |
 |---|---|---|
-| 시장 제도의 이름, 고를 수 있는 값, 지금 값(날짜별) | Market rules | `list_market_rules` |
-| 시장 제도 하나를 정하거나 지운다 | Market rules | `set_market_rule` |
-| 연결된 팩의 규칙과 그 규칙이 묻는 값, 누구에게 무엇이 적용되는지, 빠진 것 | Company rules | `list_company_rules` |
-| 주체나 유형의 규칙, 켬과 끔, 순서 | Company rules | `set_company_rule` |
-| 그 규칙이 묻는 값(`markup/1`, `markup/2` 같은 목록은 통째로) | Company rules | `set_company_rule_values` |
-| 정책 묶음과 수단의 목록, 프로젝트와 있는 설비마다 적용되는 줄과 그 까닭, 줄마다 걸리는 곳, 빠진 것 | Policies | `list_policy_sets` |
-| 수단의 값을 적거나 지운다(첫 줄이 새 묶음을 만든다) | Policies | `set_policy_values` |
-| 수단이나 함께 쓰는 수단 전체를 켜고 끈다 | Policies | `switch_policy_instrument` |
-| 적용 대상, 지역, 기간, 제외할 이름을 바꾸거나 같은 값을 다른 대상에도 둔다 | Policies | `move_policy_instrument` |
-| 묶음을 복사하고, 이름을 바꾸고, 지운다 | Policies | `change_policy_set` |
-| 용량 한도와 해마다 쓴 자리, 남은 자리, 잘못된 줄 | Limits on new capacity | `get_capacity_limits` |
-| 모선, 지역, carrier의 합계 한도나 한 해 건설 한도를 적고 지운다 | Limits on new capacity | `set_capacity_limit` |
-| 정책이 적용되는 방식(의무, 자동, 선택), 넘칠 때 나누는 방법, 최대 개수 | Policies | `set_policy_rules` |
-| 자동 정책의 순서 | Policies | `order_policies` |
-| 두 정책을 함께 쓸 수 있는지 | Policies | `set_policy_pair` |
-| 해마다의 한도 | Policies | `set_policy_limit` |
-| 한 사업이 고를 수 있는 조합과 그 금융 | Policies | `list_policy_options` |
-| 실행의 정책별, 연도별 결과와 신청 | Policies by year | `get_policy_results` |
-| 묶음을 정책이 없을 때나 다른 묶음과 견준다(WACC, 필요한 가격) | Policies, Finance of projects | `compare_project_policies` |
-| 계약, 시간대 요금, 맺을 수 있는 PPA, 의무, 인증서의 줄과 줄마다 틀리거나 빠진 것 | Contracts, PPAs and RPS | `list_market_contracts` |
-| 그 줄의 칸을 적거나 지우고, 줄을 더한다 | Contracts, PPAs and RPS | `set_market_contract` |
-| 줄을 뺀다 | Contracts, PPAs and RPS | `remove_market_contract` |
-| 한 해에 누가 누구와 얼마에 PPA를 맺는지 본다(가격 범위, 이익, 맺지 못한 까닭) | Contracts, PPAs and RPS | `find_ppa_partners` |
-| 찾은 PPA를 계약에 넣는다 | Contracts, PPAs and RPS | `add_ppa_contracts` |
+| Names of the market rules, the values that can be chosen, the present values (by date) | Market rules | `list_market_rules` |
+| State or remove one market rule | Market rules | `set_market_rule` |
+| Rules of the connected pack and the values each asks for, what holds for whom, what is missing | Company rules | `list_company_rules` |
+| Rule of an actor or a type, on or off, order | Company rules | `set_company_rule` |
+| Values that the rule asks for (a list such as `markup/1`, `markup/2` as a whole) | Company rules | `set_company_rule_values` |
+| List of policy sets and instruments, the rows that hold for each project and standing plant and why, whom each row reaches, what is missing | Policies | `list_policy_sets` |
+| State or remove values of an instrument (the first row makes a new set) | Policies | `set_policy_values` |
+| Switch an instrument, or all instruments used together, on or off | Policies | `switch_policy_instrument` |
+| Change the target, region, years or names left out, or put the same value on another target too | Policies | `move_policy_instrument` |
+| Copy, rename or delete a set | Policies | `change_policy_set` |
+| Capacity limits with the room used and left in each year, and rows that are wrong | Limits on new capacity | `get_capacity_limits` |
+| State or remove a total limit or a yearly building limit of a bus, region or carrier | Limits on new capacity | `set_capacity_limit` |
+| How a policy applies (mandatory, automatic, chosen), how it is allocated when there is too much, the most policies | Policies | `set_policy_rules` |
+| Order of the automatic policies | Policies | `order_policies` |
+| Whether two policies may go together | Policies | `set_policy_pair` |
+| Limit of each year | Policies | `set_policy_limit` |
+| Combinations a project may choose, with their finance | Policies | `list_policy_options` |
+| Results of a run by policy and year, and the requests | Policies by year | `get_policy_results` |
+| Compare a set with no policy or with other sets (WACC, needed price) | Policies, Finance of projects | `compare_project_policies` |
+| Rows of contracts, tariffs by time of day, PPAs that can be signed, obligations and certificates, and what is wrong or missing in each row | Contracts, PPAs and RPS | `list_market_contracts` |
+| State or clear cells of those rows, and add rows | Contracts, PPAs and RPS | `set_market_contract` |
+| Remove a row | Contracts, PPAs and RPS | `remove_market_contract` |
+| See who signs a PPA with whom in a year and at what price (price range, gain, why none was signed) | Contracts, PPAs and RPS | `find_ppa_partners` |
+| Put the PPAs that were found into the contracts | Contracts, PPAs and RPS | `add_ppa_contracts` |
+| Rows of the tariffs that follow cost and of the refunds, and what is wrong or missing in each row | Tariffs that follow cost, and refunds | `list_market_tariffs` |
+| State or clear cells of one of those rows, or add a row | Tariffs that follow cost, and refunds | `set_market_tariff` |
+| Remove one of those rows | Tariffs that follow cost, and refunds | `remove_market_tariff` |
 
-주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.
+A row for an actor goes before a row for its type. Values are looked at one by one; for a list, if the actor has even one value of its own, only the actor's list is used. If the row of an actor is switched off (`active` = `no`), it does not decide by the rule of its type either. If the pack is not connected, what is missing is said, and the rows that are there are still shown.
 
-정책 묶음의 수정은 화면과 MCP가 모두 서버의 `/api/market/policies/plan`에서 받는다. 같은 대상과 지역에 같은 해의 줄이 둘 생기는 수정은 받지 않는다. 묶음의 이름을 바꾸면 실행 설정의 `policy`(여럿을 비교하면 `policies`)도 따라 바뀐다. 읽는 곳이 없는 수단의 줄은 보이고 남는다.
+The screen and MCP both get the edits of a policy set from `/api/market/policies/plan` of the server. An edit that would give two rows for the same target, region and year is refused. When a set is renamed, `policy` in the run settings (`policies` when several are compared) changes with it. Rows of an instrument that nothing reads are shown and stay.
 
-## 3나. PPA와 RPS
+## 3b. PPAs and the RPS
 
-식과 기호는 [ALGORITHM.md](ALGORITHM.md#ppas-and-the-rps-market-simulation)에 있다. 여기의 시트가 비어 있으면 아무것도 달라지지 않는다.
+The equations and symbols are in [ALGORITHM.md](ALGORITHM.md#ppas-and-the-rps-market-simulation). Where these sheets are empty, nothing changes.
 
-**계약의 조건.** `RAGNAROK_SimContracts`의 조건 열은 `ppa`에만 쓰고 모두 비울 수 있다. 비우면 같은 시각에 쓴 전기만 값을 낸다. 한 조건이 다른 칸을 필요로 하면(예: `take_or_pay`에는 `settlement`와 `untaken`) 그 칸의 이름을 말하고 멈춘다.
+**Terms of a contract.** The columns with terms in `RAGNAROK_SimContracts` are used for `ppa` only, and all may be blank. If they are blank, only energy used in the same hour is paid for. If a term needs another cell (`take_or_pay` needs `settlement` and `untaken`, for example), the run stops and names that cell.
 
-- **정산 기간.** 쓴 전기는 날마다 낸다. 덜 쓴 만큼과 모자란 공급은 기간이 끝날 때 한 번 낸다. 달은 그 달이 지난 뒤 처음 계산하는 날에, 해는 해의 끝에 정산한다.
-- **기간 중간에 끝나는 실행.** 그해의 끝에 열려 있는 기간은 거기까지 계산한 시간만으로 정산한다. 약속한 물량도 그 시간만큼만 센다. 해의 끝 전에 멈춘 실행은 `state_contract_periods`에 두고, 이어서 하면 그대로 이어진다.
-- **대표일.** 하루가 여러 날을 대신하면 전기, 물량, 돈에 그 날수를 똑같이 곱한다. 계산하지 않은 날은 의무에도 실적에도 들어가지 않는다.
-- **내놓지 않은 전기.** 구매자는 판매자가 내놓지 않은 전기의 값을 내지 않는다. 날씨 때문에 적게 나온 태양광은 take-or-pay가 아니라 `min_supply`의 일이다.
-- **온사이트.** `on_site`의 사업장이 먼저 쓰고, 그 전기는 급전에서 가격과 상관없이 나오고 망 이용료가 없다. 나머지와 다른 모든 PPA의 전기는 계통에 그대로 있다.
-- **두 번 세지 않기.** 장부와 금융은 같은 함수(`exchange/contract_terms.py`)로 정산한다. 한 MWh는 앞선 계약이 가져가면 뒤의 계약과 시장에 남지 않는다.
+- **Settlement period.** Energy that is used is paid day by day. What was used too little and supply that is missing are charged once, when the period ends. A month is settled on the first simulated day after it, a year at the end of the year.
+- **A run that ends inside a period.** A period that is open at the end of the year is settled for only the hours that were simulated until then. The agreed quantity is also counted for those hours only. A run that is stopped before the end of a year keeps it in `state_contract_periods`, and goes on from there when it is continued.
+- **Representative days.** When a day stands for several days, energy, quantity and money are all multiplied by that number of days. Days that are not simulated are in neither the commitment nor what was delivered.
+- **Energy that was not offered.** A buyer does not pay for energy that the seller did not offer. Solar output that is low because of the weather is a matter of `min_supply`, not of take-or-pay.
+- **On site.** The site in `on_site` uses the energy first; that energy is produced in the dispatch whatever the price is, and has no grid charge. The rest, and the energy of all other PPAs, stays in the grid.
+- **Nothing counted twice.** The ledger and finance settle with the same functions (`exchange/contract_terms.py`). An MWh taken by an earlier contract is not left for a later one or for the market.
 
-**짝 찾기.** `RAGNAROK_SimPpaOffers`는 누가 누구와 어떤 조건으로 맺을 수 있는지만 적는다. 판매자의 최저 가격은 다른 방법으로 팔 때와 자기자본의 이익이 같아지는 가격이고, 다른 방법이 손해면 그 계약으로 필요한 가격이다. 구매자의 최고 가격은 설비가 내고 사업장이 쓰는 시각에 안 내게 된 공급 요금에서 망 이용료와 부과금을 빼고 재생에너지 사용의 값을 더한 것이다. 최저가 최고보다 높지 않으면 맺고, 가격은 `ppa_price_rule`로 정한다. 이익이 큰 짝부터 맺고, 남은 물량으로 나머지를 다시 판단한다. 맺은 계약은 기간 동안 이어지므로 다음 해에는 남은 물량만 판단한다.
+**Finding partners.** `RAGNAROK_SimPpaOffers` states only who can sign with whom and on what terms. The lowest price of the seller is the price at which the profit of equity is the same as when it sells another way; if the other way makes a loss, it is the price needed under this contract. The highest price of the buyer is the supply tariff it no longer pays in the hours in which the plant delivers and the site uses, less the grid charge and other charges, plus the value of using renewable energy. If the lowest price is not above the highest, they sign, and `ppa_price_rule` sets the price. The pair with the largest gain signs first, and the others are worked out again on the quantity that is left. A signed contract goes on for its term, so in the next year only the quantity that is left is considered.
 
-화면과 MCP에서 찾아 계약에 직접 넣을 수 있다. 정책 `ppa`를 켜면 새 사업의 PPA는 시계가 해마다 찾는다([정책의 PPA](#정책의-ppa)). 이미 서 있는 설비의 PPA는 시계가 찾지 않는다.
+They can be found on the screen or with MCP and put into the contracts directly. With the policy instrument `ppa` on, the clock finds the PPAs of new projects every year ([PPAs of a policy](#ppas-of-a-policy)). The clock does not look for PPAs of plants that already stand.
 
-알고 있을 한계: 쓰는 양은 지금의 것이다. 공급 요금의 앞날은 `RAGNAROK_SimTariffs`의 해마다의 줄이고, 없는 시각이 있으면 이름을 말한다. 새 설비가 시장에서 손해라면 한 짝의 계약이 필요한 돈을 모두 채워야 한다.
+Limits to know: the use is the present one. The supply tariff of later years is the rows by year in `RAGNAROK_SimTariffs`; if an hour is missing, it is named. If a new plant makes a loss in the market, the contract of one pair must cover all the money it needs.
 
-**의무(RPS).** 날마다 의무의 바탕이 되는 전기와 발급한 인증서를 더하고, 해의 끝에 맞춘다. 자기 인증서를 먼저 쓰고, 모자라면 사고, 그래도 모자라면 과징금을 낸다. `certificate_price_rule`이 `stated`면 적은 가격에서, `found`면 의무와 공급이 만나는 가격에서 거래한다. 모자라면 과징금 단가가 가격이고, 남으면 마지막에 팔린 것의 `ask_price`다. 과징금보다 비싼 인증서는 아무도 사지 않는다. 해마다의 결과는 `state_certificate_years`에 있다.
+**Obligation (RPS).** Each day the energy on which the obligation is based and the certificates issued are added up, and they are settled at the end of the year. An actor uses its own certificates first, buys if it is short, and pays a penalty for what is still missing. With `certificate_price_rule` = `stated` they are traded at the stated price, with `found` at the price where obligation and supply meet. When certificates are short the price is the penalty; when some are left it is the `ask_price` of the last one sold. Nobody buys a certificate that is dearer than the penalty. The results of each year are in `state_certificate_years`.
 
-- 한 MWh의 인증서는 한 번만 나온다. PPA와 CfD로 판 전기는 `under_ppa`와 `under_long_contract`가 정한 쪽이 갖는다. 정책의 `rec_price`가 이미 값을 내는 전기의 인증서는 낸 주체의 것이고, 그 주체가 `outside`면 모형 안에는 없다.
-- 프로젝트는 적은 가격이나 지난해에 찾은 가격이 이어진다고 본다. 찾은 가격이 아직 없으면 `certificate_price`가 필요하다. 비교용 최적화는 이 수입을 세지 않는다.
+- An MWh gives certificates only once. For energy sold under a PPA or a CfD, `under_ppa` and `under_long_contract` say who has them. Certificates of energy that `rec_price` of a policy already pays for belong to the actor that paid, and if that is `outside` they are not in the model.
+- A project takes the stated price, or the price found last year, to go on. If no price has been found yet, `certificate_price` is needed. The baseline optimisation does not count this income.
 
-## 4. Ragnarok이 답을 검사하는 것
+## 4. What Ragnarok checks in an answer
 
-하나라도 어기면 고쳐 쓰지 않고 멈추며, 어느 주체의 어느 결정인지 말한다.
+If any of these is broken, nothing is corrected: the run stops and says which decision of which actor it is.
 
-- `step`이 물은 번호와 같고, 결정한 주체가 그 설비나 수요의 소유자다.
-- 옮긴 수요는 같은 회사 안에 있고 `RAGNAROK_SimMoves`에 있는 짝이며 `max_mw`를 넘지 않는다.
-- 옮긴 뒤에도 용도마다 필요한 전력량이 채워진다. 줄인 것은 줄였다고 적힌 경우만 빠진다.
-- 사업장의 수요 합이 접속 용량과 설비 용량 안에 있다.
-- 같은 프로젝트를 `max_mw`보다 많이 짓지 않는다. 짓고 있는 것까지 센다.
-- `apply`는 허용된 조합만 말하고, 입찰이 필요한 조합에는 `price`가 있다. 한 사업의 여러 선택은 하나만 지어지므로 `max_mw`에는 가장 큰 것만 센다.
-- `ledger`의 모든 줄에 낸 주체와 받은 주체가 있다. 그래서 합은 저절로 0이다. 모델 밖(연료 공급자, 건설사)은 `outside`로 적는다.
+- `step` is the number that was asked, and the actor that decided owns the plant or the demand. The one exception is the market operator when it is asked again: it may decide `retire` and `outage` for others.
+- Moved demand stays in the same company, is a pair in `RAGNAROK_SimMoves` and does not exceed `max_mw`.
+- After moving, every use still has the energy it needs. What is reduced is left out only where it is stated as a reduction.
+- The sum of demand at a site is within its connection capacity and its equipment capacity.
+- No more than `max_mw` of a project is built. What is under construction counts too.
+- `apply` names only combinations that are allowed, and a combination that needs a bid has a `price`. Only one of several choices for a project is built, so only the largest counts towards `max_mw`.
+- Every row of `ledger` has an actor that pays and an actor that receives. So the sum is always 0. What is outside the model (fuel suppliers, builders) is written as `outside`.
 
-## 5. mago의 무엇이 되나
+## 5. What each table becomes in mago
 
-| 이 표 | mago의 형식 |
+| This table | Format in mago |
 |---|---|
-| `RAGNAROK_SimActors`, 설비, 수요, 사업장 | `dimensions`가 읽는 표 |
-| `RAGNAROK_SimRules` | `agents`의 줄. `order`는 `level` |
-| 규칙의 내용 | 팩에 있는 `rules`: `inputs`, `params`, `let`, `outputs`, `reasons` |
+| `RAGNAROK_SimActors`, plants, demands, sites | Tables that `dimensions` reads |
+| `RAGNAROK_SimRules` | Rows of `agents`. `order` is `level` |
+| What a rule says | `rules` in the pack: `inputs`, `params`, `let`, `outputs`, `reasons` |
 | `RAGNAROK_SimRuleValues` | `params` |
-| `seen` | 규칙의 `inputs`를 주는 변수의 자료 |
-| `state_memory` | `memory`의 첫 값. 바뀐 값은 `outputs`로도 내보내 답에 넣는다 |
+| `seen` | Data of the variables that give the `inputs` of the rules |
+| `state_memory` | First value of `memory`. The changed value is also given out through `outputs` and put into the answer |
 | `step.start`, `step.end` | `time` |
-| `decisions` | 결정 변수(`"type": "decision"`)의 값과 `reasons` |
+| `decisions` | Values of the decision variables (`"type": "decision"`) and `reasons` |
 
-**확인한 것 (2026-12-23, Ragnarok에 설치된 mago).** 기억의 첫 값을 표로 넣고, 결정과 바뀐 기억을 표로 돌려받았다. 5를 기억하던 판매자가 어제 팔렸으면 7, 1을 기억하던 판매자가 못 팔았으면 0을 내고 기억했다. 엔진을 고칠 필요가 없다. 규칙 하나를 주체 30개로 돌리면 한 번에 0.04초, 300개로 돌리면 0.14초였다. 규칙이 많고 시각이 24개일 때는 재지 않았다.
+**Checked (2026-12-23, with the mago installed in Ragnarok).** The first value of a memory was given as a table, and the decision and the changed memory came back as tables. A seller that remembered 5 offered and remembered 7 if it had sold yesterday; one that remembered 1 offered and remembered 0 if it had not. The engine needs no change. One rule for 30 actors took 0.04 seconds per run, and for 300 actors 0.14 seconds. Many rules with 24 hours were not measured.
 
-팩이 이 표를 어떤 파일과 이름의 기능으로 받을지는 mago 쪽(Mago Central)이 정한다.
+The mago side (Mago Central) decides in which files, and under which function names, the pack takes these tables.
 
-## 6. 가상 예시: 두 지역, 이틀
+## 6. Invented example: two regions, two days
 
-N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있다. 괄호 안은 통화/MWh다. 두 지역 사이는 100 MW다. 수요는 N 100, S 밤 160과 낮 210 MW다. S의 수요 가운데 40 MW는 데이터센터 회사의 학습 작업이고, 같은 회사의 N 사업장으로 5 통화/MWh에 옮길 수 있다. 밤과 낮은 12시간씩이다.
+N has coal (300 MW, 40); S has gas (200 MW, 80) and gas (100 MW, 100). The second number in brackets is in currency/MWh. The line between the regions has 100 MW. Demand is 100 MW in N, and in S 160 MW at night and 210 MW by day. Of the demand in S, 40 MW are training jobs of a data centre company, which can be moved to the site of the same company in N for 5 currency/MWh. Night and day have 12 hours each.
 
-제도만 바꿔 두 번 푼다.
+It is solved twice, and only the market rule differs.
 
-| | 전국 하나의 가격 | 지역별 가격 |
+| | One price for the whole market | Prices by region |
 |---|---|---|
-| 첫날 급전 (밤 / 낮) | 석탄 200 / 200, 가스 60 / 110 | 같음 |
-| 첫날 가격 | 40 / 80 | N 40, S 80 |
-| 둘째 날 학습 작업 | S에 남는다. 가격 차이가 없다 | N으로 간다. 40 싸고 5가 든다 |
-| 둘째 날 급전 | 같음 | 석탄 240 / 240, 가스 20 / 70 |
-| 신규 풍력의 입지 | N. 바람이 좋다 (필요단가 45.8, 받는 값 60) | S. 필요단가 51.5, 받는 값 80. N은 40이라 안 맞는다 |
+| Dispatch of day 1 (night / day) | Coal 200 / 200, gas 60 / 110 | The same |
+| Prices of day 1 | 40 / 80 | N 40, S 80 |
+| Training jobs on day 2 | Stay in S. There is no price difference | Go to N. It is 40 cheaper and costs 5 |
+| Dispatch of day 2 | The same | Coal 240 / 240, gas 20 / 70 |
+| Location of new wind | N. The wind is good (needed price 45.8, price received 60) | S. Needed price 51.5, price received 80. N gets 40, which is not enough |
 
-**첫날의 돈 (전국 하나의 가격).** 석탄은 시장에서 밤 260, 낮 300 MW로 정해졌지만 송전 때문에 200만 냈다.
+**Money of day 1 (one price for the whole market).** The market set coal at 260 MW at night and 300 MW by day, but because of the line it delivered only 200.
 
-| 주체 | 받은 돈 | 낸 돈 | 남은 돈 |
+| Actor | Received | Paid | Left |
 |---|---|---|---|
-| GenA | 336,000 (전력 288,000, 못 낸 몫 48,000) | 연료 192,000 | 144,000 |
-| GenB | 163,200 (전력 9,600, 제약으로 더 낸 몫 153,600) | 연료 163,200 | 0 |
-| Kepco | 요금 378,000, 데이터센터 86,400 | 499,200 | −34,800. 차입이 100,000에서 134,800이 된다 |
-| 데이터센터 회사 | 0 | 86,400 | −86,400 |
-| 가정 | 0 | 378,000 | −378,000 |
-| 모델 밖 | 355,200 | 0 | 355,200 |
-| 합 | | | 0 |
+| GenA | 336,000 (energy 288,000, for output kept below the market plan because of the grid 48,000) | Fuel 192,000 | 144,000 |
+| GenB | 163,200 (energy 9,600, for output given above the market plan because of the grid 153,600) | Fuel 163,200 | 0 |
+| Kepco | Tariff 378,000, data centre 86,400 | 499,200 | −34,800. Its debt goes from 100,000 to 134,800 |
+| Data centre company | 0 | 86,400 | −86,400 |
+| Homes | 0 | 378,000 | −378,000 |
+| Outside the model | 355,200 | 0 | 355,200 |
+| Sum | | | 0 |
 
-이 작은 예시에서도 입지 신호가 무엇을 하는지 보인다. 가격이 전국 하나면 새 풍력은 막힌 쪽(N)으로 가고 수요는 움직이지 않는다. 지역별 가격이면 둘 다 반대로 한다.
+Even this small example shows what a location signal does. With one price for the whole market, new wind goes to the side that is held back (N) and demand does not move. With prices by region, both do the opposite.
 
-`backend/tests/test_market_exchange_example.py`가 예시의 모든 줄이 3절의 표를 따르는지 보고, 급전과 가격을 PyPSA로 풀어 이 답과 맞춰 본다. 다섯 갈래는 모두 이 예시로 시험한다.
+`backend/tests/test_market_exchange_example.py` checks that every row of the example follows the tables of section 3, solves the dispatch and the prices with PyPSA and compares them with these answers. All five strands are tested with this example.
 
-예시에 없는 것: 저장설비, 기동정지, 연료 계약, 대출, 정책, 감축 판매, 사업장의 신설. 갈래마다 자기 것을 더한다.
+Not in the example: storage, unit commitment, fuel contracts, loans, policies, sold reductions, new sites. Each strand adds its own. `backend/tests/test_market_together.py` has policies, a PPA, an RPS, a carbon floor, grid finance, a tariff that follows cost and a refund in one run.
 
-## 7. 갈래마다 쓰는 표
+## 7. Tables of each strand
 
-| 갈래 | 읽는 표 | 쓰는 표 |
+| Strand | Reads | Writes |
 |---|---|---|
-| 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, `RAGNAROK_SimMustRun`, 상태, PyPSA의 표 | `dispatch`, `prices`, `shortage`, `state_operation` |
-| 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
-| 가격 전망 (ST가 없을 때 다의 앞) | 그해의 모든 시트, `RAGNAROK_SimOutlookDays`, 상태 | 준공할 해의 `prices`, `dispatch`, `step`. 다만 읽고, 저장하지 않는다 |
-| 가. 시계와 상태 | 모두 | `step`, `seen`, `demand`, 상태 |
-| 정책의 선택과 배정 (시계가 부른다) | 다가 읽는 표, 정책의 세 표, `decisions`, 앞선 해의 배정 | `policy_options`, `policy_requests`, `policy_years`, `state_awards`, `state_award_costs`, `state_policy_left` |
-| PASA (시계가 부른다) | 그해의 모든 시트, 상태, `decisions` | `pasa` |
-| 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 요금, 의무, 인증서, 대출 | `ledger`, `state_accounts`, `state_balances`, `state_contract_periods`, `state_obligations`, `state_certificates`, `state_certificate_years` |
-| 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
-| 바. 비교용 최적화 (마의 자리에 넣는다) | 프로젝트의 모든 시트, `step`, 상태 | `decisions`, `state_memory` |
+| b. Daily dispatch | `decisions`, `RAGNAROK_SimMarket`, `RAGNAROK_SimMustRun`, states, tables of PyPSA | `dispatch`, `prices`, `shortage`, `state_operation` |
+| c. Finance and completion | Projects, financing terms, policies, contracts, outlooks, building limits, grid finance, debt limits, `decisions`, `prices` and `dispatch` of past years | `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `room_mw`, `not_begun_mw` of `seen`, `project_finance`, `state_assets`, `state_loans`, `state_loan_payments`, `state_grid` |
+| Price outlook (before c, where past prices are missing) | All sheets of the year, `RAGNAROK_SimOutlookDays`, states | `prices`, `dispatch`, `step` of the start-up year. c reads them, and they are not stored |
+| a. Clock and state | All | `step`, `seen`, `demand`, `fleet`, `loans`; it stores the states |
+| Choice and allocation of policies (called by the clock) | The tables that c reads, the three policy tables, `decisions`, awards of earlier years | `policy_options`, `policy_bid_points`, `policy_requests`, `policy_years`, `state_awards`, `state_award_costs`, `state_policy_left` |
+| PASA (called by the clock) | All sheets of the year, states, `decisions` | `pasa` |
+| d. Settlement and ledger | `dispatch`, `prices`, `demand`, contracts, tariffs, tariff rules, refunds, obligations, certificates, policies, loans, `state_grid` | `ledger`, `state_accounts`, `state_balances`, `state_contract_periods`, `state_obligations`, `state_certificates`, `state_certificate_years`, `state_carbon`, `state_grid_years`, `state_tariff_years`, `state_tariff_prices`, `state_year_money`, `state_year_use`, `state_refunds`, `state_refund_shares` |
+| e. Decisions of the actors (mago side) | `step`, `seen`, states, rules | `decisions`, `state_memory` |
+| f. Comparison optimisation (in the place of e) | All sheets of the project, `step`, states | `decisions`, `state_memory` |
 
-**팩의 연결.** 설정의 `actors`가 `mago`면 시계는 `mago_ragnarok.step.decide(tables, step)`를 부른다(`backend/app/market/market_clock/pack.py`). 그 차례에 필요할 때 처음 불러오고, 팩이나 mago가 없거나 오래됐으면 그렇게 말하고 멈춘다. ST에는 그날의 `snapshots`와 `generators`의 이름과 모선만 더 넘긴다. 실행 전 검사는 팩의 `market_rules`로 규칙마다 빠진 값을 표, 줄, 열로 보인다. 앞선 날의 가격이 없는 날에는 수요를 묻지 않는다. 첫날도 묻게 하려면 `RAGNAROK_Sim_seen`에 앞선 날의 `price`를 시각별로 적는다. 같은 프로젝트를 지을 수 있는 주체들은 `RAGNAROK_SimRules`의 `order`를 다르게 둔다. 그러지 않으면 합쳐서 `max_mw`를 넘는 차례에 멈춘다.
+**Connecting the pack.** If `actors` in the settings is `mago`, the clock calls `mago_ragnarok.step.decide(tables, step)` (`backend/app/market/market_clock/pack.py`). It is loaded when a step first needs it; if the pack or mago is missing or too old, this is said and the run stops. For ST only the `snapshots` of the day and the name and bus of the `generators` are handed over in addition. The check before a run uses `market_rules` of the pack to show the missing values of each rule by table, row and column. On a day without prices of an earlier day the demand rules are not asked. To have the first day asked too, state the `price` of an earlier day by snapshot in `RAGNAROK_Sim_seen`. Actors that may build the same project need a different `order` in `RAGNAROK_SimRules`. Otherwise the run stops at the step in which they exceed `max_mw` together.
 
-**하루 입찰을 게임으로.** `backend/app/market/market_game`은 팩의 `mago_ragnarok.game.offers_game`을 부른다. 팩이 `to_value`에 회사마다의 마크업 조합을, `decisions`에 그 조합의 결정을 주면, Ragnarok은 그날을 급전하고 정산해서 회사마다 하루에 번 돈(받은 돈에서 낸 돈을 뺀 값)을 `payoff`에 적어 다시 부른다. 답이 `done`일 때까지 되풀이한다. 넘기는 표는 그날 `decide`에 넘기는 표와 같다. 그날 앞의 상태는 저장된 실행이나 프로젝트의 첫 상태에서 온다. 실행과 프로젝트는 바뀌지 않는다. 결과는 목록에 있는 마크업과 그날에만 맞는다. 식, 급전 횟수, 같은 값의 입찰: [ALGORITHM.md](ALGORITHM.md#the-offers-of-a-day-as-a-game-market-simulation).
+**The offers of a day as a game.** `backend/app/market/market_game` calls `mago_ragnarok.game.offers_game` of the pack. The pack gives a set of markups, one for each company, in `to_value` and the decisions of that set in `decisions`; Ragnarok dispatches and settles the day, writes what each company earned in the day (money received less money paid) in `payoff`, and calls again. This is repeated until the answer is `done`. The tables handed over are those that `decide` gets for that day. The state before the day comes from a stored run or from the opening state of the project. The run and the project are not changed. The result holds only for the markups in the lists and for that day. Equations, number of dispatches, equal offers: [ALGORITHM.md](ALGORITHM.md#the-offers-of-a-day-as-a-game-market-simulation).
 
-모든 갈래는 `run(tables, step) -> tables` 모양의 함수 하나다. 자기 표만 돌려준다(`backend/app/market/exchange/__init__.py`의 `WRITES`).
-`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. 해마다 다를 두 번 부른다: 결정 앞에 `seen`을 얻으려고, 결정 뒤에 `build`, `retire`, `expand_line`을 적용하려고. 같은 결정을 두 번 넣어도 한 번만 짓는다. 대출의 이자와 상환은 `state_loan_payments`에 해마다 적혀 있으므로 라는 그대로 옮겨 적는다. 사용자가 상태의 첫 값을 넣을 때는 `RAGNAROK_Sim_<상태 표>` 시트에 적는다. 예: `RAGNAROK_Sim_state_accounts`. 설비의 첫 상태를 적지 않으면 PyPSA 표의 소유자 열에서 만든다. 결정을 손으로 적어 돌릴 때는 `RAGNAROK_Sim_decisions`에 적고 설정의 `actors`를 `table`로 둔다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
+Every strand is one function of the form `run(tables, step) -> tables`. It returns only its own tables (`WRITES` in `backend/app/market/exchange/__init__.py`). Two parts that the clock calls differ: PASA returns the rows of `pasa`, and the price outlook is also given the years it is asked for.
+`seen` is put together by a, and c adds the rows about projects and limits. No other table is written by two strands. In a year with LT, c is called before the decisions to get `seen`, after them to carry out `build` and `retire`, and once more to begin the lines when their owners have answered (`expand_line`). The second call is repeated when the limits of policies are allocated again or the market operator is asked again; a decision that is given twice is built once. Interest and repayment of loans are in `state_loan_payments` for each year, so d copies them as they are. First values of a state that the user states go into the sheet `RAGNAROK_Sim_<state table>`, such as `RAGNAROK_Sim_state_accounts`. If the opening state of the plants is not stated, it is made from the owner columns of the PyPSA tables. To run with decisions written by hand, put them in `RAGNAROK_Sim_decisions` and set `actors` in the settings to `table`. `state_assets` is written by c; a stores it and hands it on, and only adds back the row of a plant that ended because no total limit left it room.
 
