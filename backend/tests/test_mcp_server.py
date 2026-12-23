@@ -373,6 +373,7 @@ def test_tool_catalog_and_annotations() -> None:
         "get_run_pivot",
         "get_period_results",
         "get_run_analysis",
+        "list_siting_potentials", "get_siting_potential", "preview_siting_potential",
         "list_siting_datasets", "get_siting_dataset", "validate_siting_dataset",
         "siting_correlation", "siting_lagged_correlation", "siting_profiles",
         "siting_portfolio_metrics", "siting_optimise_portfolio", "siting_cluster_sites",
