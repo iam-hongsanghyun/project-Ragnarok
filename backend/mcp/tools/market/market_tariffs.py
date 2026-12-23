@@ -27,10 +27,10 @@ async def _choose(kind: str, effect: str, choice: dict[str, Any], confirm: bool)
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Who finances the grid, supply tariffs that follow cost, and refunds to consumers in the market simulation (망 투자 재원, 비용반영 요금, 환급). Sheets: lines and line_plan (what is widened, cost, when), grid_finance (loans and own "
-        "money of the owner: share, rate, term), grid_assets (what stands: value and years left), debt_limits, tariff_rules (which costs, margin, energy part, how fast it follows, deficit back over years, limit), tariff_groups "
+        "Who finances the grid, supply tariffs that follow cost, and refunds to consumers in the market simulation. Sheets: lines and line_plan (what may be widened, cost per MW, lead time, the stated plan), grid_finance (loans and own "
+        "money of a line owner: share, rate, term), grid_assets (what stands: value and years left), debt_limits (of any actor: plants and lines), tariff_rules (which costs, whose lines, margin, energy part, how fast it follows, deficit back over years, limit), tariff_groups "
         "(who shares the cost, by use, voltage, site), refunds (incomes by reason of the ledger, share or amount, per customer, site, MWh or bill, when). Each with fields (meaning, unit, limits, choices, when needed) and rows "
-        "(row = its number, wrong = what does not fit). problems: what a run would miss. Public money for lines is in the policy sets: set_policy_values with grid_grant_* or grid_loan_*. What a run found is in the states "
+        "(row = its number, wrong = what does not fit). problems: what a run would miss. Public money for lines is in the policy sets: set_policy_values with grid_grant_* or grid_loan_*. Which lines are begun each year where the actors decide: set_market_rule(name=line_rule), plan or optimise (settings of the solve: edit_sheet on RAGNAROK_SimBaseline). What a run found is in the states "
         "state_grid, state_grid_years, state_tariff_years, state_tariff_prices and state_refunds. year, policy: checked for these; blank = the run settings."
     ),
 )
@@ -44,7 +44,7 @@ async def list_market_tariffs(sheet: Sheet | None = None, year: int | None = Non
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "State cells of one row of the sheets of list_market_tariffs (망 재원, 부채 한도, 비용반영 요금 규칙, 환급 입력). values = {column: value}, null clears a cell, what is not given stays. row: its number; blank = the row with the same key, "
+        "State cells of one row of the sheets of list_market_tariffs. values = {column: value}, null clears a cell, what is not given stays. row: its number; blank = the row with the same key, "
         "or a new one. notes say what the row still needs. Nothing has a default: ask the user for every number. Guarded when autonomy=manual."
     ),
 )
@@ -54,7 +54,7 @@ async def set_market_tariff(sheet: Sheet, values: dict[str, float | str | None],
 
 @mcp.tool(
     annotations=_EDIT,
-    description="Take one row out of a sheet of list_market_tariffs (망 재원, 요금 규칙, 환급 행 삭제). row: its number there; the rows after it move up by one. Guarded when autonomy=manual.",
+    description="Take one row out of a sheet of list_market_tariffs. row: its number there; the rows after it move up by one. Guarded when autonomy=manual.",
 )
 async def remove_market_tariff(sheet: Sheet, row: int, confirm: bool = False) -> Any:
     return await _choose("remove", f"Remove row {row} of {sheet}.", {"sheet": sheet, "row": row}, confirm)

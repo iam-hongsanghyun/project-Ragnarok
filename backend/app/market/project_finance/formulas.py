@@ -167,6 +167,14 @@ FORMULAS: dict[str, dict[str, Any]] = {
                         ("homer_crf", "States that the factor turns a present value into equal yearly payments, and that 1000 at 7 % over 5 years is paid back with 243.90 a year. Its equation is a picture and was not read."),
                         ("lazar2016", "Gives a utility's yearly need as rate base times rate of return plus operating expenses (Figure 8-1). There the need falls as the investment is written off; here it is level."),
                         no_reference="Joining sources of different rates and terms into one level amount is worked out here, not taken from a text."),
+    "line_widening": _f("Lines of a year in which the actors decide", "min sum(A * e) + sum_t(w * (sum(c * q) + V * u)), e >= plan, e <= most MW left",
+                        "With line_rule = optimise: the wider lines and the dispatch of the year in which they come online that together cost least. Plants, what is being built, the decisions of the year and "
+                        "demand are given.", ASSUMPTION,
+                        "e MW begun this year, A yearly cost of a line (currency/MW/yr), w hours, c running cost and V value of load not served (currency/MWh), q output and u load not served (MW)",
+                        no_reference="It is the problem of the optimisation baselines of this model with the lines as the only decisions."),
+    "debt_limit": _f("Debt limit", "debt + balance + drawn later + max(0, still to pay - loans to come - cash) <= limit",
+                     "The same for every actor and for plants and lines. What would exceed it is not begun and is due again the next year.", DEFINITION,
+                     "debt the debt account, balance and drawn later of its loans, still to pay for what it is building less grants (all currency)", no_reference="It is a sum of what is owed."),
 }
 
 

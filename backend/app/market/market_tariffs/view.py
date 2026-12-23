@@ -52,8 +52,8 @@ def wrong_in(sheet: dict[str, Any], i: int, row: Row, tables: Tables, known: dic
             tariff_rules.check_group(sheet["sheet"], i, row)
         elif sheet["id"] == "grid_finance" and row["kind"] == "loan":
             out += [f"{c} is blank (it is a loan)" for c in ("years", "provider") if is_blank(row.get(c))]
-        elif sheet["id"] == "tariff_rules" and "grid" in tariff_rules.words(row["costs"]) and is_blank(row.get("grid_owner")):
-            out.append("grid_owner is blank (costs names grid)")
+        elif sheet["id"] == "tariff_rules" and "grid" in tariff_rules.words(row["costs"]) and not tariff_rules.words(row.get("line_owners")):
+            out.append("line_owners is blank (costs names grid)")
     except ExchangeError as why:
         out.append(str(why).removeprefix(f"{sheet['sheet']}, row {i}: "))
     return out

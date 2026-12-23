@@ -107,7 +107,7 @@ def test_the_grid_is_paid_to_its_owner_and_what_its_owner_got_already_is_not_pai
     """1000 over 5 years at 0 % and 40 a year to run it: 240. A ppa of the mill pays 1 per MWh of its 120 for the grid."""
     more = {
         "RAGNAROK_SimGridFinance": [{"line": "all"}], "state_grid": [{"investment": "net", "line": "net", "actor": "Grid", "status": "standing", "begun": 2030, "online": 2030, "life_years": 5, "cost": 1000, "recovery": 200, "fixed_cost": 40}]}
-    tables = town(RULE | {"costs": "purchases, grid", "grid_owner": "Grid", "recover_years": None}, **more)
+    tables = town(RULE | {"costs": "purchases, grid", "line_owners": "Grid", "recover_years": None}, **more)
     tables["RAGNAROK_SimActors"].append({"actor": "Grid", "type": "grid"})
     after, ledger = year(tables, 2030)
     assert paid(ledger, "grid_fee", "Seller") == pytest.approx(240) and after["state_tariff_years"][0]["cost"] == pytest.approx(12240)
@@ -115,7 +115,7 @@ def test_the_grid_is_paid_to_its_owner_and_what_its_owner_got_already_is_not_pai
     after, ledger = year(tables, 2030)
     assert paid(ledger, "grid_fee", "Seller") == pytest.approx(120)
     assert after["state_tariff_prices"][0]["adder"] == pytest.approx((6000 + 120) / 120 - 40)  # half the energy carries all of the rest
-    own = town(RULE | {"costs": "purchases, grid, charges", "grid_owner": "Seller", "recover_years": None}, **more)
+    own = town(RULE | {"costs": "purchases, grid, charges", "line_owners": "Seller", "recover_years": None}, **more)
     own["state_grid"] = [own["state_grid"][0] | {"actor": "Seller"}]
     own["RAGNAROK_SimContracts"] = [tables["RAGNAROK_SimContracts"][0] | {"grid_charge_to": "Seller"}, *own["RAGNAROK_SimContracts"]]
     after, ledger = year(own, 2030)
@@ -138,7 +138,7 @@ def test_a_consumer_sees_its_own_tariff_when_the_year_begins() -> None:
 
 
 @pytest.mark.parametrize(("change", "said"), [
-    ({"costs": None}, "costs is blank"), ({"costs": "grid"}, "grid_owner is blank"), ({"costs": "grid", "grid_owner": "Seller"}, "RAGNAROK_SimGridFinance has no rows"), ({"margin": None}, "margin is blank"),
+    ({"costs": None}, "costs is blank"), ({"costs": "grid"}, "line_owners is blank"), ({"costs": "grid", "line_owners": "Seller"}, "RAGNAROK_SimGridFinance has no rows"), ({"margin": None}, "margin is blank"),
     ({"energy_share": None}, "energy_share is blank"), ({"follow": 2}, "follow is 2, not from 0 to 1"), ({"recover_years": 0}, "recover_years is 0"),
 ])
 def test_what_is_missing_is_named(change: Row, said: str) -> None:

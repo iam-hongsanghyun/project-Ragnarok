@@ -29,9 +29,10 @@ from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import types
 from ..exchange.policy_instruments import acting, blocks, cell
 from ..exchange.policy_reach import Reach, Subject, name_of
+from .debt import LIMITS, over, position, total
 from .inputs import LINES, POLICIES, Cells, rows_of
 
-SHEET, STANDING, LIMITS, PLAN = "RAGNAROK_SimGridFinance", "RAGNAROK_SimGridAssets", "RAGNAROK_SimDebtLimits", "RAGNAROK_SimLinePlan"
+SHEET, STANDING, PLAN = "RAGNAROK_SimGridFinance", "RAGNAROK_SimGridAssets", "RAGNAROK_SimLinePlan"
 STATE = "state_grid"
 _NEAR = 1e-9
 
@@ -158,14 +159,25 @@ def loan_rows(name: str, source: Source, cost: float, begun: int, online: int) -
     return rows
 
 
+def asks(sources: Iterable[Source], building: int) -> tuple[float, float]:
+    """``building``: years, 1 or more. What 1 currency of investment adds to the loans, with the interest while it is built, and what the owner pays itself."""
+    sources = list(sources)
+    lent = sum(float(r["drawn"]) for s in sources if s.kind == "loan" for r in loan_rows("", s, 1.0, 0, building))
+    return lent, sum(s.share for s in sources if s.kind == "own")
+
+
+def yearly_cost(tables: Tables, policy: str, spec: Cells, year: int) -> float:
+    """Currency/MW/yr that a line begun in ``year`` costs its owner once it runs: the recovery of the money in it, and its operation."""
+    sources = sources_of(tables, policy, spec.text("line"), spec.text("actor"), year)
+    return recovery(spec.number_in("capex", 0), spec.whole("lead_years", 1), spec.whole("life_years", 1), sources) + spec.number_in("fixed_cost", 0)
+
+
 class Grid:
     """The investments of the grid with their loans: ``state_grid`` and the rows it adds to the loans."""
 
-    def __init__(self, tables: Tables, policy: str, loans: list[Row], payments: list[Row]) -> None:
-        self._tables, self._policy, self._loans, self._payments = tables, policy, loans, payments
+    def __init__(self, tables: Tables, policy: str, loans: list[Row], payments: list[Row], assets: list[Row] | None = None) -> None:
+        self._tables, self._policy, self._loans, self._payments, self._assets = tables, policy, loans, payments, assets or []
         self.rows = [dict(r) for r in tables.get(STATE) or []]
-        self._own_cash = {str(r["actor"]): float(r["value"]) for r in tables.get("state_accounts") or [] if r["account"] == "cash" and not is_blank(r.get("value"))}
-        self._debts = {str(r["actor"]): float(r["value"]) for r in tables.get("state_accounts") or [] if r["account"] == "debt" and not is_blank(r.get("value"))}
 
     def _has(self, investment: str) -> bool:
         return any(r["investment"] == investment and r["status"] != "held" for r in self.rows)
@@ -204,23 +216,9 @@ class Grid:
                 fixed = 0.0 if is_blank(sheet_row.get("fom_cost")) else float(sheet_row["fom_cost"]) * float(size or 0)
             self._add(name, name, actor, None, c.number_in("value", 0), since, since, c.whole("life_years", 1), fixed, own_sources(self._tables, name, since), "standing")
 
-    def committed(self, actor: str, year: int) -> float:
-        """Debt of an actor on the first day of ``year`` with all that is still to be drawn on loans it has (currency)."""
-        out = self._debts.get(actor, 0.0)
-        for x in self._loans:
-            if str(x["borrower"]) != actor:
-                continue
-            mine = [r for r in self._payments if r["loan"] == x["loan"]]
-            before = [r for r in mine if int(r["year"]) < year]
-            out += float(max(before, key=lambda r: int(r["year"]))["balance"]) if before else 0.0 if mine else float(x.get("balance") or 0)
-            out += sum(float(r["drawn"]) for r in mine if int(r["year"]) >= year)
-            if not before and mine and not any(float(r["drawn"]) for r in mine):  # what stood when the run began
-                out += float(mine[0]["balance"]) + float(mine[0]["repaid"])
-        return out
-
-    def _limit(self, actor: str, year: int) -> float | None:
-        come = [(c.optional("from_year", -1), c.number_in("debt_limit", 0)) for c in rows_of(self._tables, LIMITS) if c.text("actor") == actor and c.optional("from_year", -1) <= year]
-        return max(come)[1] if come else None
+    def owes(self, actor: str, year: int) -> tuple[float, float | None]:
+        """What an actor owes with all that is under way, and the cash it has left for more (:func:`.debt.position`)."""
+        return position(self._tables, actor, self._assets, self.rows, self._loans, self._payments, year)
 
     def begin(self, spec: Cells, investment: str, mw: float, year: int) -> bool:
         """Finance MW of a line that would be begun now. ``False``: its debt does not fit under the limit of its owner, so it is not begun."""
@@ -228,28 +226,17 @@ class Grid:
             return True
         line, actor, lead = spec.text("line"), spec.text("actor"), spec.whole("lead_years", 1)
         cost, sources = spec.number_in("capex", 0) * mw, sources_of(self._tables, self._policy, line, actor, year)
-        limit = self._limit(actor, year)
-        own = sum(s.share for s in sources if s.kind == "own") * cost
         self.rows = [r for r in self.rows if not (r["investment"] == investment and r["status"] == "held")]
-        if limit is not None:
-            lent = sum(float(r["drawn"]) for s in sources if s.kind == "loan" for r in loan_rows("", s, cost, year, year + lead))
-            short = max(own - self._own_cash[actor], 0.0) if actor in self._own_cash else 0.0
-            debt = self.committed(actor, year) + lent + short
-            if debt > limit * (1 + _NEAR):
-                self.rows.append({
-                    "investment": investment, "line": line, "actor": actor, "status": "held", "mw": mw, "begun": year, "online": None, "life_years": None, "cost": cost, "grant": None,
-                    "granter": None, "recovery": None, "fixed_cost": None,
-                    "note": f"{mw:g} MW of {line} are not begun in {year}: {actor} would owe {debt:g}, more than its debt limit of {limit:g}"})
-                return False
-        if actor in self._own_cash:
-            self._own_cash[actor] = max(self._own_cash[actor] - own, 0.0)
+        lent, own = asks(sources, lead)
+        base, left = self.owes(actor, year)
+        why = over(self._tables, actor, total(base + lent * cost, None if left is None else left - own * cost), year)
+        if why:
+            self.rows.append({
+                "investment": investment, "line": line, "actor": actor, "status": "held", "mw": mw, "begun": year, "online": None, "life_years": None, "cost": cost, "grant": None,
+                "granter": None, "recovery": None, "fixed_cost": None, "note": f"{mw:g} MW of {line} are not begun in {year}: {why}"})
+            return False
         self._add(investment, line, actor, mw, cost, year, year + lead, spec.whole("life_years", 1), spec.number_in("fixed_cost", 0) * mw, sources, "added")
         return True
-
-
-def due_of_plan(tables: Tables, line: str, by: int) -> float:
-    """MW of the stated plan of a line that are to run by a year."""
-    return sum(c.number_in("mw", 0) for c in rows_of(tables, PLAN) if str(c.row["line"]) == line and c.whole("year") <= by)
 
 
 def lacking(tables: Tables, policy: str, years: Iterable[int]) -> list[str]:
@@ -264,8 +251,11 @@ def lacking(tables: Tables, policy: str, years: Iterable[int]) -> list[str]:
                 out.append(str(exc))
 
     if not used(tables):
-        if names := [s for s in (STANDING, LIMITS) if tables.get(s)]:
-            out.append(f"{', '.join(names)}: read only with {SHEET}, which has no rows")
+        if tables.get(STANDING):
+            out.append(f"{STANDING}: read only with {SHEET}, which has no rows")
+        limited, owners = ({c.text("actor") for c in rows_of(tables, t) if c.has("actor")} for t in (LIMITS, LINES))
+        if both := sorted(limited & owners):
+            out.append(f"{LIMITS}: the lines of {', '.join(both)} cannot be held back, because {SHEET} has no rows and what they borrow is not known")
         return out
     years = list(years)
     ask(lambda: Grid(tables, policy, [], []).stand(years[0]))

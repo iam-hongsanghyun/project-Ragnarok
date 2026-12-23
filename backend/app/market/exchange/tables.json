@@ -1044,10 +1044,10 @@
     "meaning": "요금으로 메울 원가. 쉼표로 나눈다. `purchases`(시장 구매와 제약 정산), `capacity`(용량과 감축), `contracts`(PPA와 차액계약), `certificates`(인증서와 과징금), `grid`(망의 비용), `charges`(부과금), 또는 장부의 이유. 낸 돈에서 받은 돈을 뺀다"
    },
    {
-    "name": "grid_owner",
+    "name": "line_owners",
     "unit": "-",
     "need": "no",
-    "meaning": "망 소유자. `grid`가 있으면 필요. 판매자와 다르면 해마다 `grid_fee`를 낸다"
+    "meaning": "Actors whose lines the tariff covers, with commas between. Needed when `costs` names `grid`. Each one that is not the seller gets a `grid_fee` every year; sellers that name the same owner share its cost by their sales"
    },
    {
     "name": "margin",
@@ -1784,6 +1784,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Why a plant that waits has not begun this year: the debt limit of its owner"
    }
   ]
  },
@@ -3362,7 +3368,7 @@
  {
   "name": "RAGNAROK_SimLinePlan",
   "part": "input",
-  "row": "이미 정해진 송전 계획의 한 해. 비교용 최적화는 이보다 적게 지을 수 없다",
+  "row": "One year of a stated line plan. Begun in time by the owner of the line (`line_rule`), and the least that an optimisation widens",
   "key": [
    "line",
    "year"
@@ -3525,7 +3531,7 @@
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "망 소유자"
+    "meaning": "Any actor"
    },
    {
     "name": "from_year",
@@ -3537,7 +3543,7 @@
     "name": "debt_limit",
     "unit": "통화",
     "need": "yes",
-    "meaning": "`debt` 계정, 대출의 원금, 앞으로 받을 대출을 더한 한도. 새 선로가 이를 넘기면 시작하지 않고 까닭을 남긴다"
+    "meaning": "Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note"
    },
    {
     "name": "source",

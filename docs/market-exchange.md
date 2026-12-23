@@ -49,7 +49,9 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 한 해의 끝에 하는 일의 차례는 이렇다: 그해의 장부를 모두 적는다 → 망의 한 해 비용과 `grid_fee` → 가장 높은 MW에 매기는 요금(`tariff_capacity`) → 환급 → 다음 해의 요금.
 
-- **망의 돈.** `RAGNAROK_SimGridFinance`에 줄이 있으면 켜진다. 그때부터 `RAGNAROK_SimLinePlan`의 선로는 아무도 결정하지 않아도 제때 시작한다. 누가 `expand_line`으로 결정한 MW는 그 계획의 일부로 센다. 공공의 몫은 정책 묶음의 `grid_grant_*`, `grid_loan_*`이고 먼저 들어가며, 나머지를 소유자의 재원이 나눈다. 부채 한도를 넘는 선로는 시작하지 않고 알림에 이유를 적으며, 다음 해에 다시 때가 된다. 접속 비용은 프로젝트의 것이고 여기에 들어가지 않는다.
+- **Lines.** Each year, after every company has decided, the owners of the lines answer (`line_rule`): `plan` begins the lines of `RAGNAROK_SimLinePlan` in time for their year, `optimise` widens the lines that lower the cost of wider lines and dispatch together, with the plan as the least. An optimised LT decides the lines itself. What somebody decided by `expand_line` is part of the plan. Cost, loans, yearly cost and tariff follow from the lines that are begun.
+- **Money for the grid.** On when `RAGNAROK_SimGridFinance` has rows. The public part comes from the policy set (`grid_grant_*`, `grid_loan_*`) and goes first; the sources of the owner share the rest. The cost of a connection belongs to the project and is not in it.
+- **Debt limit** (`RAGNAROK_SimDebtLimits`). The same for every actor. A plant or line with which its owner would owe more is not begun, a note says why, and it is due again the next year.
 - **요금.** 첫해는 넣은 요금 그대로이다. y년의 비용이 y+1년의 요금을 정하고, 소비자는 y+1년이 시작할 때 그 요금을 보고 결정하며, 그해에 쓴 양이 다시 y+2년의 요금을 정한다. 한 해 안에서 되풀이해 풀지 않는다. 요금이 올라 소비자가 떠나면 같은 비용을 더 적은 MWh가 나누므로 한 해 뒤에 요금이 더 오를 수 있다. `follow`를 작게 하거나 `most_change`를 정하면 이 움직임이 느려지고, 그동안의 적자는 판매자의 현금이나 빚으로 남는다.
 - **환급.** MWh마다 주는 환급과, 같은 해 연말에 요금에 견주어 주는 환급은 한 MWh를 더 살 때의 값을 낮춘다(`refund_per_mwh`). 고객이나 사업장마다 주는 것과 다음 해에 요금에 견주어 주는 것은 낮추지 않는다(`refund_lump`). PPA로 받은 MWh는 MWh마다 주는 환급을 받지 않는다. 같은 수입을 두 환급이 두 번 나누지 않는다.
 
@@ -139,6 +141,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 적정성 | `pasa_regions` | - |  | 송전망에서 만들 지역의 수. `pasa_region_column`과 함께 쓰지 않는다. 지역이 하나 늘면 계산이 두 배가 된다. |
 | 적정성 | `pasa_reserve` | - |  | PASA가 시장의 예비력(`reserve.<항목>`)도 비워 둘지. `yes`, `no`. 비우면 `no`. |
 | 시장운영자 | `operator` | - |  | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다. |
+| Lines of the grid | `line_rule` | - |  | How the owners of the lines decide each year, after the companies. An optimised LT decides the lines itself and does not read this. `plan`: the stated plan is begun in time for its year. `optimise`: least yearly cost of wider lines and dispatch, with plants, demand and the decisions of the year given and the plan as the least; settings of `RAGNAROK_SimBaseline`. Blank: `plan` where a line plan is stated, otherwise no line is widened. |
 <!-- market-names:end -->
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
@@ -473,7 +476,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `policy` | - |  | 이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다 |
 | `seller` | - | 예 | `tariff` 계약의 판매자 |
 | `costs` | - | 예 | 요금으로 메울 원가. 쉼표로 나눈다. `purchases`(시장 구매와 제약 정산), `capacity`(용량과 감축), `contracts`(PPA와 차액계약), `certificates`(인증서와 과징금), `grid`(망의 비용), `charges`(부과금), 또는 장부의 이유. 낸 돈에서 받은 돈을 뺀다 |
-| `grid_owner` | - |  | 망 소유자. `grid`가 있으면 필요. 판매자와 다르면 해마다 `grid_fee`를 낸다 |
+| `line_owners` | - |  | Actors whose lines the tariff covers, with commas between. Needed when `costs` names `grid`. Each one that is not the seller gets a `grid_fee` every year; sellers that name the same owner share its cost by their sales |
 | `margin` | - | 예 | 원가에 더하는 몫. 0이면 없음 |
 | `energy_share` | 0-1 | 예 | 원가 가운데 전력량(MWh)으로 받는 몫. 나머지는 해의 가장 높은 MW로 받는다 |
 | `follow` | 0-1 | 예 | 원가와의 차이를 해마다 따라가는 몫. 0: 적은 요금 그대로. 1: 모두 |
@@ -646,7 +649,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 #### `RAGNAROK_SimLinePlan`
 
-한 줄: 이미 정해진 송전 계획의 한 해. 비교용 최적화는 이보다 적게 지을 수 없다. 키: `line`, `year`
+한 줄: One year of a stated line plan. Begun in time by the owner of the line (`line_rule`), and the least that an optimisation widens. 키: `line`, `year`
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
@@ -691,9 +694,9 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
-| `actor` | - | 예 | 망 소유자 |
+| `actor` | - | 예 | Any actor |
 | `from_year` | 년 |  | 이해부터. 비우면 처음부터 |
-| `debt_limit` | 통화 | 예 | `debt` 계정, 대출의 원금, 앞으로 받을 대출을 더한 한도. 새 선로가 이를 넘기면 시작하지 않고 까닭을 남긴다 |
+| `debt_limit` | 통화 | 예 | Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note |
 | `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimDemandPath`
@@ -756,6 +759,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `online_year` | 년 |  | 가동하는 해 |
 | `retire_year` | 년 |  | 폐지하는 해 |
 | `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다 |
+| `note` | - |  | Why a plant that waits has not begun this year: the debt limit of its owner |
 
 #### `state_accounts`
 

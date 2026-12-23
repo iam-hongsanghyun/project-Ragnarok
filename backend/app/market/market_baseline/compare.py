@@ -184,7 +184,7 @@ def _standing(run: Results, year: int, assets: list[Row], carriers: dict[str, st
     for name, spec in wide.items():
         added = _added(run, name, assets)
         _add(out, "lines_mw", added)
-        _add(out, "lines_cost", added * line_cost(spec))
+        _add(out, "lines_cost", added * line_cost(spec, run.sheets, "", year) if added else 0.0)
     return capacity
 
 

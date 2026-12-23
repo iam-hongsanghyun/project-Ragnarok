@@ -14,7 +14,7 @@ Algorithm:
 
     With a limit :math:`\ell` both steps are cut in the same proportion until :math:`|\Delta(s+a) + \Delta k\,\hat P_g/M_g| \le \ell\,|s+a+k \hat P_g/M_g|`.
 
-    :math:`\mu`: margin (-), :math:`G`: yearly cost of the grid less the grid charges its owner got (currency), :math:`R`: income under tariffs, :math:`F`: the part of it from tariffs per MW
+    :math:`\mu`: margin (-), :math:`G`: its part, by sales, of the yearly cost of the lines of each owner it names, less the grid charges that owner got (currency), :math:`R`: income under tariffs, :math:`F`: the part of it from tariffs per MW
     (currency), :math:`n`: recover_years, :math:`\sigma`: energy_share, :math:`w`: weight, :math:`M`: MWh, :math:`\hat P`: sum of the highest MW of each use, :math:`s`: mean stated price of the next year
     (currency/MWh), :math:`f`: follow (0 = the stated tariff, 1 = cost).
 
@@ -43,23 +43,26 @@ from .year_sums import USE, received
 
 
 def fees(tables: Tables, book: Book, money: list[Row], year: int, policy: object) -> dict[str, float]:
-    """The part of the grid that each seller has to cover (currency); one that does not own the grid pays it to the owner, by its sales."""
-    rules = {s: r for s, (_, r) in of_policy(tables, RULES, policy, "seller").items() if "grid" in words(r.get("costs"))}
-    if blank := [s for s, r in rules.items() if is_blank(r.get("grid_owner"))]:
-        raise ExchangeError(f"{RULES}: grid_owner of {blank[0]} is blank, and costs names grid")
-    sales = {s: sum(float(u["mwh"]) for u in tables.get(USE) or [] if u["seller"] == s and u.get("contract")) for s in rules}
-    out = {}
-    for seller, r in rules.items():
-        owner = str(r["grid_owner"])
+    """The part of the grid that each seller has to cover (currency): the yearly cost of every line owner it names, divided among the sellers that name the same owner by their sales.
+
+    A seller pays its part to the owner; the part of its own lines it keeps.
+    """
+    owners = {s: words(r.get("line_owners")) for s, (_, r) in of_policy(tables, RULES, policy, "seller").items() if "grid" in words(r.get("costs"))}
+    if blank := [s for s, named in owners.items() if not named]:
+        raise ExchangeError(f"{RULES}: line_owners of {blank[0]} is blank, and costs names grid")
+    sales = {s: sum(float(u["mwh"]) for u in tables.get(USE) or [] if u["seller"] == s and u.get("contract")) for s in owners}
+    out = dict.fromkeys(owners, 0.0)
+    for owner in dict.fromkeys(o for named in owners.values() for o in named):
+        sellers = [s for s, named in owners.items() if owner in named]
         row = next((g for g in tables.get(GRID_YEARS) or [] if int(g["year"]) == year and g["actor"] == owner), None)
         if row is None:
-            raise ExchangeError(f"{RULES}: {seller} covers the grid of {owner}, which has no yearly cost in {year}. State what stands in RAGNAROK_SimGridAssets")
-        whole = sum(sales[s] for s, x in rules.items() if str(x["grid_owner"]) == owner)
-        others = [s for s, x in rules.items() if str(x["grid_owner"]) == owner]
-        part = sales[seller] / whole if whole else 1 / len(others)
-        out[seller] = part * (float(row["cost"]) - received(money, owner, ["grid_charge"]))
-        if seller != owner:
-            book.pay(seller, owner, "grid_fee", None, out[seller], 0.0, "-")
+            raise ExchangeError(f"{RULES}: {sellers[0]} covers the lines of {owner}, which have no yearly cost in {year}. State what stands in RAGNAROK_SimGridAssets")
+        cost, whole = float(row["cost"]) - received(money, owner, ["grid_charge"]), sum(sales[s] for s in sellers)
+        for seller in sellers:
+            part = cost * (sales[seller] / whole if whole else 1 / len(sellers))
+            out[seller] += part
+            if seller != owner:
+                book.pay(seller, owner, "grid_fee", None, part, 0.0, "-")
     return out
 
 
@@ -86,7 +89,7 @@ def next_year(tables: Tables, money: list[Row], grid: dict[str, float], year: in
         if not wants:
             raise ExchangeError(f"{RULES}, row {i}: costs is blank: name what the tariff has to cover")
         reasons = {x for w in wants for x in COSTS.get(w, (w,))} - {"tariff", "tariff_capacity", "grid_fee"}
-        if "grid" in wants and str(r["grid_owner"]) == seller:
+        if "grid" in wants and seller in words(r["line_owners"]):
             reasons -= {"grid_charge"}  # it is in the cost of the grid already
         base = 0.0 - received(money, seller, reasons) + grid.get(seller, 0.0)
         cost = base * (1 + number(RULES, i, r, "margin", why="share added to the costs"))

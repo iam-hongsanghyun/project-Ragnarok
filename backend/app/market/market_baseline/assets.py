@@ -82,7 +82,8 @@ def fleet(tables: Tables, year: int, last: int) -> Fleet:
     limits = rows_of(tables, LIMITS)
     room: dict[tuple[int, int], float] = {}
     for y in range(year, last + 1):
-        start_building(tables, rows, y)
+        # What the finance part held back this year for the debt limit of its owner (``note``) does not begin in it.
+        start_building(tables, [a for a in rows if y > year or is_blank(a.get("note"))], y)
         for k in (k for k, x in enumerate(limits) if in_years(x, y)):
             own = [(a, projects[str(a["project"])]) for a in rows if str(a.get("project")) in projects and not is_expansion(a) and counts(limits[k], projects[str(a["project"])])]
             if any(a["status"] == "waiting" for a, _ in own):

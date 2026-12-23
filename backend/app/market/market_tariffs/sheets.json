@@ -3,7 +3,7 @@
   "id": "lines",
   "sheet": "RAGNAROK_SimLines",
   "title": "Lines that may be widened",
-  "about": "Cost and life of more capacity of a line, and who owns it.",
+  "about": "Cost per MW, life and lead time of more capacity of a line, and who owns it. Which line is widened, when and by how much is decided in the yearly step, and its cost follows from that.",
   "fields": [
    {
     "name": "line",
@@ -81,7 +81,7 @@
   "id": "line_plan",
   "sheet": "RAGNAROK_SimLinePlan",
   "title": "Line plan",
-  "about": "MW that are to run by a year. With the sources of finance stated they are begun in time without anybody deciding it.",
+  "about": "MW that are to run by a year. Where the actors decide they are begun in time for it (line_rule under Market rules), and an optimisation never widens less.",
   "fields": [
    {
     "name": "line",
@@ -272,7 +272,7 @@
   "id": "debt_limits",
   "sheet": "RAGNAROK_SimDebtLimits",
   "title": "Debt limits",
-  "about": "The most a grid owner may owe. A line that does not fit is not begun, a note says so, and it is due again the next year.",
+  "about": "The most an actor may owe, whatever it invests in. A line or plant that does not fit is not begun, a note says so, and it is due again the next year.",
   "fields": [
    {
     "name": "actor",
@@ -338,12 +338,11 @@
     "about": "What the tariff has to cover: purchases, capacity, contracts, certificates, grid, charges, or reasons of the ledger, with commas between. Paid less received."
    },
    {
-    "name": "grid_owner",
-    "title": "Grid owner",
-    "kind": "name",
+    "name": "line_owners",
+    "title": "Line owners",
+    "kind": "text",
     "unit": "-",
-    "about": "Whose grid is covered. When it is not the seller it gets a grid fee every year.",
-    "from": "actors",
+    "about": "Whose lines are covered, with commas between. Each one that is not the seller gets a grid fee every year; sellers that name the same owner share its cost by their sales.",
     "when": "costs names grid"
    },
    {

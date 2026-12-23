@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
-from .grid import Grid, due_of_plan
+from .debt import debt_limit, over, position, total
+from .grid import Grid
 from .inputs import LIMITS, LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
 from .project import Finance
 
@@ -56,8 +59,7 @@ def finish_lines(tables: Tables, assets: list[Row], year: int) -> None:
 def expand(tables: Tables, step: Row, assets: list[Row], year: int, grid: Grid | None = None) -> None:
     """Begin the decided expansions. The MW come online ``lead_years`` later. One that is there already is not taken twice.
 
-    ``grid``: who finances the grid, where the project says so. An expansion that does not fit under the debt limit of its owner is then not begun, and once the
-    decisions are made the MW of the stated plan that nobody decided are begun too.
+    ``grid``: who finances the grid, where the project says so. An expansion that does not fit under the debt limit of its owner is then not begun.
     """
     for c in _own_decisions(tables, step, "expand_line"):
         name, mw = str(c.row["subject"]), c.number_in("quantity")
@@ -78,19 +80,6 @@ def expand(tables: Tables, step: Row, assets: list[Row], year: int, grid: Grid |
         if added + mw > most * (1 + 1e-9):
             raise c.stop(f"{name} would have {added + mw:g} MW more than its sheet says, and max_mw is {most:g}")
         _widen(assets, spec, sheet, mw, year, grid)
-    if grid is not None and DECISIONS in tables:
-        for spec in rows_of(tables, LINES):
-            name, online = spec.text("line"), year + spec.whole("lead_years", 1)
-            sheet, stated = line_of(tables, name, f"{LINES}, row {spec.number}")
-            if any(r["line"] == name and r["begun"] == year and r["status"] == "held" for r in grid.rows) or any(is_expansion(a) and str(a["project"]) == name and a.get("decided_year") == year for a in assets):
-                continue  # what was decided this year is the answer to the plan of this year; what it leaves is due again next year
-            now = next((float(a["mw"]) for a in assets if str(a["asset"]) == name and a["component"] == sheet), stated)
-            added = now - stated + sum(float(a["mw"]) for a in assets if is_expansion(a) and str(a["project"]) == name)
-            missing = due_of_plan(tables, name, online) - added
-            if missing > 1e-9:
-                if added + missing > spec.number_in("max_mw", 0) * (1 + 1e-9):
-                    raise spec.stop(f"the stated plan of {name} asks for {added + missing:g} MW by {online}, more than max_mw")
-                _widen(assets, spec, sheet, missing, year, grid)
 
 
 def _widen(assets: list[Row], spec: Cells, sheet: str, mw: float, year: int, grid: Grid | None) -> None:
@@ -218,6 +207,48 @@ def start_building(tables: Tables, assets: list[Row], year: int) -> list[Row]:
         a["status"] = "building" if lead else "running"
         begun.append(a)
     return begun
+
+
+def begin_within_limits(tables: Tables, assets: list[Row], year: int, loans: list[Row], payments: list[Row], grid: list[Row],
+                        terms: Callable[[Row], Finance | None]) -> list[Row]:
+    """Begin the plants whose turn it is and take their loans. One with which its owner would owe more than its debt limit waits, and the next in the queue may go.
+
+    Args:
+        tables: The exchanged tables.
+        assets: ``state_assets``, changed in place. A plant that is held back stays ``waiting`` with the reason in ``note``.
+        year: The year of the step.
+        loans: ``state_loans``, to which the new ones are added.
+        payments: ``state_loan_payments``, likewise.
+        grid: The rows of ``state_grid``.
+        terms: What a plant that begins costs and borrows; ``None``: nothing is lent.
+
+    Returns:
+        The plants that begin.
+    """
+    held: dict[int, str] = {}
+    while True:
+        begun = start_building(tables, [a for a in assets if id(a) not in held], year)
+        lent, plan = list(loans), list(payments)
+        for k, a in enumerate(begun):
+            if (found := terms(a)) is not None:
+                new_loans(a, found, lent, plan)
+            if debt_limit(tables, str(a["actor"]), year) is None:
+                continue
+            later = {id(x) for x in begun[k + 1:]}
+            now = [x for x in assets if id(x) not in later]
+            if why := over(tables, str(a["actor"]), total(*position(tables, str(a["actor"]), now, grid, lent, plan, year)), year):
+                held[id(a)] = f"{a['mw']:g} MW of {a['asset']} are not begun in {year}: {why}"
+                break
+        else:
+            loans[:], payments[:] = lent, plan
+            for a in assets:
+                a.pop("note", None)
+                if id(a) in held:
+                    a["note"] = held[id(a)]
+            return begun
+        for a in begun:
+            a["status"] = "waiting"
+            del a["online_year"]
 
 
 def new_loans(asset: Row, finance: Finance, loans: list[Row], payments: list[Row]) -> None:

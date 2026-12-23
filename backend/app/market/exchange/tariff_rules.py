@@ -161,8 +161,8 @@ def lacking(tables: Tables, policy: Any) -> tuple[list[str], list[str]]:
             if own := [c for c in costs if c not in COSTS]:
                 notes.append(f"{RULES}, row {i}: {', '.join(own)} in costs: no group of costs, so read as a reason of the ledger")
             if "grid" in costs:
-                if is_blank(r.get("grid_owner")):
-                    raise ExchangeError(f"{RULES}, row {i}: grid_owner is blank, and costs names grid")
+                if not words(r.get("line_owners")):
+                    raise ExchangeError(f"{RULES}, row {i}: line_owners is blank, and costs names grid")
                 if not tables.get("RAGNAROK_SimGridFinance"):
                     raise ExchangeError(f"{RULES}, row {i}: costs names grid, and RAGNAROK_SimGridFinance has no rows, so its yearly cost is not known")
             number(RULES, i, r, "margin")

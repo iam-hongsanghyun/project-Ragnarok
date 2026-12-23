@@ -17,7 +17,9 @@ from ..exchange.policy_instruments import acting, rows_of_set, switched_on
 from ..exchange.policy_reach import faults, ties
 from ..exchange.refund_rules import lacking as refunds_lack
 from ..exchange.tariff_rules import lacking as tariffs_lack
+from ..exchange.tariff_rules import words
 from ..exchange.tariffs import Tariffs
+from ..market_baseline.line_answer import lacking as lines_lack
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
@@ -26,7 +28,7 @@ from ..project_finance.inputs import lacking_certificates
 from ..project_finance.outlook import lacking
 from . import pack
 from .calendar import plan, step_row
-from .parts import TABLE, connected, not_connected
+from .parts import TABLE, connected, decides_lines, not_connected
 from .seen import first_prices, published_after
 from .settings import missing
 from .state import OPENING, assets_of, opening_rows, state_tables
@@ -112,7 +114,6 @@ def _links(sheets: Tables, found: _Found) -> None:
         ("RAGNAROK_SimGridAssets", "actor", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimDebtLimits", "actor", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimTariffRules", "seller", actors, "RAGNAROK_SimActors"),
-        ("RAGNAROK_SimTariffRules", "grid_owner", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimTariffGroups", "seller", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimRefunds", "payer", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimRefunds", "rest_payer", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
@@ -121,6 +122,8 @@ def _links(sheets: Tables, found: _Found) -> None:
         for i, r in enumerate(sheets.get(table, []), start=1):
             if not is_blank(r.get(column)) and str(r[column]) not in known:
                 found.problems.append(f"{table}, row {i}: {column} {r[column]} is not in {where}")
+    for i, r in enumerate(sheets.get("RAGNAROK_SimTariffRules", []), start=1):
+        found.problems += [f"RAGNAROK_SimTariffRules, row {i}: line_owners {n} is not in RAGNAROK_SimActors" for n in words(r.get("line_owners")) if n not in actors]
     owner = {r.get("site"): r.get("actor") for r in sheets.get("RAGNAROK_SimSites", [])}
     _on_site(sheets, found)
     home = {r.get("demand"): r.get("site") for r in sheets.get("RAGNAROK_SimDemands", [])}
@@ -243,6 +246,9 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     found.problems += found.attempt(lambda: grid_lacks(sheets, "" if is_blank(settings.get("policy")) else str(settings["policy"]), dict.fromkeys(e.year for e in entries))) or []
     lost, said = found.attempt(lambda: tariffs_lack(sheets, settings.get("policy"))) or ([], [])
     found.problems += lost + (found.attempt(lambda: refunds_lack(sheets, settings.get("policy"))) or [])
+    found.notes += said
+    lost, said = found.attempt(lambda: lines_lack(sheets, decides_lines(settings.get("actors")), dict.fromkeys(e.start[:10] for e in entries if e.stage == "LT"))) or ([], [])
+    found.problems += lost
     found.notes += said
     pool = next((r.get("value") for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == "buyer"), None)
     if pool and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:

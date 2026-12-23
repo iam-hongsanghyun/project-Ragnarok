@@ -15,7 +15,7 @@ import { getTariffs, planTariff } from './api';
 const EDITED = ['RAGNAROK_SimLines', 'RAGNAROK_SimLinePlan', 'RAGNAROK_SimGridFinance', 'RAGNAROK_SimGridAssets', 'RAGNAROK_SimDebtLimits', 'RAGNAROK_SimTariffRules', 'RAGNAROK_SimTariffGroups', 'RAGNAROK_SimRefunds'];
 const READS = [...EDITED, 'RAGNAROK_SimMarket', 'RAGNAROK_SimActors', 'RAGNAROK_SimSites', 'RAGNAROK_SimDemands', 'RAGNAROK_SimContracts', 'RAGNAROK_SimPolicies', 'lines', 'links', 'buses'];
 const PARTS = [
-  { title: 'Grid finance', sheets: ['lines', 'line_plan', 'grid_finance', 'grid_assets', 'debt_limits'], formulas: ['grid_recovery'], about: 'Loans and own money of the grid owner. Public money for lines is stated under Policies.' },
+  { title: 'Grid finance', sheets: ['lines', 'line_plan', 'grid_finance', 'grid_assets', 'debt_limits'], formulas: ['grid_recovery', 'line_widening', 'debt_limit'], about: 'Loans and own money of the line owners. Which lines are widened each year is set by line_rule under Market rules. Public money for lines is stated under Policies.' },
   { title: 'Tariffs that follow cost', sheets: ['tariff_rules', 'tariff_groups'], formulas: ['supply_tariff', 'tariff_deficit'], about: 'The tariff of a year is set from the cost of the year before. Consumers see it when the year begins; what they then use sets the next one.' },
   { title: 'Refunds to consumers', sheets: ['refunds'], formulas: ['refund'], about: 'What came in under stated reasons, handed back. Consumers count a refund per MWh in the price of a further MWh, and a lump sum not.' },
 ];

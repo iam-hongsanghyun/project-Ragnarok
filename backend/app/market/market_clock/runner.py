@@ -1,6 +1,6 @@
 """The clock: one call of :meth:`Simulation.advance` does the next step of the plan. It reads and writes no file.
 
-LT: finance (what fell due, prices for the actors), actors, finance again with their decisions, PASA. MT: actors, PASA. ST: actors, dispatch,
+LT: finance (what fell due, prices for the actors), actors, finance again with their decisions, PASA, and the answer of the line owners. MT: actors, PASA. ST: actors, dispatch,
 ledger. End of the year: ledger with the year's LT step. A step that fails leaves the state as it was.
 """
 
@@ -25,6 +25,7 @@ from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, window
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
+from ..market_baseline import line_answer
 from . import answer, apply, seen
 from .calendar import END, Entry, plan, step_row, year_sheets
 from .parts import Parts
@@ -169,7 +170,23 @@ class Simulation:
             return after
 
         self._decide(entry, state, done, tables, step, carry_out)
+        self._answer_lines(entry, state, done, tables, step)
+
+    def _answer_lines(self, entry: Entry, state: dict[str, Any], done: Done, tables: Tables, step: Row) -> None:
+        """The owners of the lines answer what everybody decided (:mod:`..market_baseline.line_answer`), and the finance part begins it. Actors see it in the next year.
+
+        Then what a debt limit held back this year, of lines and of plants, is noted.
+        """
+        if self._parts.finance is None:
+            return
+        rows, notes = line_answer.answer({**self._sheets, **state["books"], **state["tables"]}, step, done.results["decisions"], getattr(self._parts.actors, "decides_lines", None))
+        done.notes += notes
+        if rows:
+            self._check(tables, step, rows, state, entry)
+            done.results["decisions"] = done.results["decisions"] + rows
+            self._part("project_finance", self._parts.finance, tables | state["books"] | state["tables"] | {"decisions": done.results["decisions"]}, step, state)
         done.notes += [str(r["note"]) for r in state["tables"].get("state_grid", []) if r["status"] == "held" and r["begun"] == entry.year]
+        done.notes += [str(a["note"]) for a in state["tables"]["state_assets"] if a["status"] == "waiting" and not is_blank(a.get("note"))]
 
     def _month(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         step = step_row(entry, self._run, self._settings)

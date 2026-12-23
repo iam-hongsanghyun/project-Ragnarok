@@ -14,13 +14,12 @@ from .assets import (
     LOANS,
     PAYMENTS,
     advance,
+    begin_within_limits,
     build,
     carry_loans,
     expand,
     finish_lines,
-    new_loans,
     retire,
-    start_building,
 )
 from .cashflow import NoAnswer
 from .grid import STATE, Grid
@@ -37,7 +36,7 @@ from .inputs import (
     rows_of,
 )
 from .outlook import History, year_of
-from .project import compare, describe, work_out
+from .project import Finance, compare, describe, work_out
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
 _log = logging.getLogger("pypsa.solver")
@@ -73,16 +72,15 @@ def run(tables: Tables, step: Row) -> Tables:
     finish_lines(tables, assets, year)
     advance(assets, year)
     retire(tables, step, assets, year)
-    grid = Grid(tables, policy, loans, payments) if grid_is_financed(tables) else None
+    grid = Grid(tables, policy, loans, payments, assets) if grid_is_financed(tables) else None
     if grid is not None:
         grid.stand(year)
     expand(tables, step, assets, year, grid)
     build(tables, step, assets, year)
-    begun = start_building(tables, assets, year)
     now = {**tables, ASSETS: assets}
-    history = History(now)
 
-    for asset in begun:
+    def terms(asset: Row) -> Finance | None:
+        """What a plant that begins now costs and borrows, at the price its owner expects."""
         project = find(now, PROJECTS, "project", asset["project"], ASSETS)
         kind = next(k for n, k in actors_of(now, project) if n == asset["actor"])
         # The plant itself is not competition for its own price.
@@ -93,8 +91,10 @@ def run(tables: Tables, step: Row) -> Tables:
             raise project.stop(str(why)) from why
         if found.at_expected is None and found.setup.terms.loans:
             raise project.stop("RAGNAROK_SimOutlooks has no row for it, so its loan cannot be sized")
-        if found.at_expected is not None:
-            new_loans(asset, found, loans, payments)
+        return None if found.at_expected is None else found
+
+    begun = begin_within_limits(tables, assets, year, loans, payments, [] if grid is None else grid.rows, terms)
+    history = History(now)
     carry_loans(loans, payments, year)
 
     seen: list[Row] = []

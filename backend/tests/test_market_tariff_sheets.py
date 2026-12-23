@@ -27,13 +27,13 @@ from backend.tests.test_market_grid_finance import BANK, OWN, grid
 
 
 def project() -> Tables:
-    """A grid owner that borrows half, a seller whose tariff follows cost, and a refund that lacks when it is paid."""
+    """A line owner that borrows half, a seller whose tariff follows cost, and a refund that lacks when it is paid."""
     tables = {k: v for k, v in grid([OWN | {"share": 0.5}, BANK | {"share": 0.5}]).items() if not k.startswith("state_") and v}
     tables["RAGNAROK_SimActors"] = [*tables["RAGNAROK_SimActors"], {"actor": "Retail", "type": "retailer"}, {"actor": "Mill", "type": "industry"}]
     tables["RAGNAROK_SimSites"] = [{"site": "mill", "actor": "Mill", "bus": "N"}]
     tables["RAGNAROK_SimDemands"] = [{"demand": "steel", "site": "mill", "use": "steel"}]
     tables["RAGNAROK_SimContracts"] = [{"contract": "t", "kind": "tariff", "seller": "Retail", "buyer": "Mill", "price": 80, "price_unit": "currency/MWh"}]
-    tables["RAGNAROK_SimTariffRules"] = [{"seller": "Retail", "costs": "purchases, grid", "grid_owner": "Grid", "margin": 0, "energy_share": 1, "follow": 0.5}]
+    tables["RAGNAROK_SimTariffRules"] = [{"seller": "Retail", "costs": "purchases, grid", "line_owners": "Grid", "margin": 0, "energy_share": 1, "follow": 0.5}]
     tables["RAGNAROK_SimRefunds"] = [{"refund": "back", "payer": "State", "incomes": "carbon", "share": 0.5, "by": "all", "way": "mwh"}]
     return tables
 
@@ -69,7 +69,7 @@ def test_a_row_says_what_is_missing_or_wrong() -> None:
     said = view.tariffs(ready(), 2030)
     assert said["problems"] == [] and not any(r["wrong"] for s in said["sheets"] for r in s["rows"])
     assert wrong(ready() | {"RAGNAROK_SimGridFinance": [{k: v for k, v in BANK.items() if k not in ("years", "provider")}]}, "grid_finance") == [["years is blank (it is a loan)", "provider is blank (it is a loan)"]]
-    assert "grid_owner" in wrong(ready() | {"RAGNAROK_SimTariffRules": [ready()["RAGNAROK_SimTariffRules"][0] | {"grid_owner": None}]}, "tariff_rules")[0][0]
+    assert "line_owners" in wrong(ready() | {"RAGNAROK_SimTariffRules": [ready()["RAGNAROK_SimTariffRules"][0] | {"line_owners": None}]}, "tariff_rules")[0][0]
 
 
 def test_what_a_run_would_miss_is_a_problem() -> None:

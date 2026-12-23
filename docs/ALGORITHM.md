@@ -1709,6 +1709,8 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Deficit of the seller** `D = (1 + mu) * (sum(paid - received) + G) + E - R, E' = sum(D of the last n years / n)` | definition | No reference found: It is bookkeeping: cost less income. |
 | **Refund** `x = (F + H) * b / sum(b), F = min(W, what is left of the incomes)` | definition | No reference found: It is a division of a stated sum. |
 | **Yearly cost of a line** `A = (V_own + sum(V_i * crf(r_i, T_i) * a(rho, T_i))) / a(rho, L)` | assumption | HOMER Energy (opened): States that the factor turns a present value into equal yearly payments, and that 1000 at 7 % over 5 years is paid back with 243.90 a year. Its equation is a picture and was not read.<br>Lazar, J. 2016 (opened): Gives a utility's yearly need as rate base times rate of return plus operating expenses (Figure 8-1). There the need falls as the investment is written off; here it is level.<br>No reference found: Joining sources of different rates and terms into one level amount is worked out here, not taken from a text. |
+| **Lines of a year in which the actors decide** `min sum(A * e) + sum_t(w * (sum(c * q) + V * u)), e >= plan, e <= most MW left` | assumption | No reference found: It is the problem of the optimisation baselines of this model with the lines as the only decisions. |
+| **Debt limit** `debt + balance + drawn later + max(0, still to pay - loans to come - cash) <= limit` | definition | No reference found: It is a sum of what is owed. |
 
 `opened`: the text was read. `record`: only the bibliographic record was confirmed.
 
@@ -1853,7 +1855,7 @@ ASCII: `min sum_y beta*( sum A*b + sum A*e + sum F*P*z + sum_t w*(sum c*q + V*u)
 |---|---|---|
 | $\ell_p$, $\ell_\ell$ | years from decision to operation | yr |
 | $A_{p,v,y}$ | yearly cost of a project; only its fixed cost after `life_years` | currency/MW/yr |
-| $A_\ell$ | $I_\ell\, r / (1-(1+r)^{-N}) + F_\ell$ (`capex`, `rate`, `life_years`, `fixed_cost`) | currency/MW/yr |
+| $A_\ell$ | $I_\ell\, r / (1-(1+r)^{-N}) + F_\ell$ (`capex`, `rate`, `life_years`, `fixed_cost`); with `RAGNAROK_SimGridFinance` the yearly cost as financed (Grid finance, below) | currency/MW/yr |
 | $F_g$, $P_g$ | avoidable fixed cost (`retirement_fixed_cost`, else `fom_cost`), size | currency/MW/yr, MW |
 | $S_{\ell,y}$ | size of a line with what is being built | MW |
 | $\bar B_p$, $M_{k,v}$ | MW left of a project; MW that may still begin under limit $k$ in year $v$, after the plants that wait | MW |
@@ -2175,8 +2177,8 @@ Checked by hand: a plant that makes 960 MWh a day against an obligation of 600 (
 
 ## Grid finance, tariffs that follow cost, and refunds (market simulation)
 
-Code: `market/project_finance/grid.py` and `market/market_ledger/grid.py`, `supply_tariff.py`, `refunds.py`; the rules and who is in a group: `market/exchange/tariff_rules.py`, `refund_rules.py`.
-Tests by hand: `test_market_grid_finance.py`, `test_market_supply_tariff.py`, `test_market_refunds.py`. Without their sheets nothing of this is done.
+Code: `market/project_finance/grid.py`, `debt.py`, `market/market_baseline/line_answer.py` and `market/market_ledger/grid.py`, `supply_tariff.py`, `refunds.py`; the rules and who is in a group: `market/exchange/tariff_rules.py`, `refund_rules.py`.
+Tests by hand: `test_market_grid_finance.py`, `test_market_line_answer.py`, `test_market_supply_tariff.py`, `test_market_refunds.py`. Without their sheets nothing of this is done.
 
 **Yearly cost of the grid.** An investment of $K$ is paid in equal parts at the end of its $n$ years of building. A share $s_i$ comes from source $i$. With interest while it is built, and with what the
 loans and the owner's money need over the life $L$:
@@ -2185,9 +2187,9 @@ $$ V_i = \frac{s_i K}{n} \sum_{j=0}^{n-1} (1+r_i)^j, \qquad A = \frac{V_{own} + 
 
 ASCII: `V[i] = s[i]*K/n*sum_{j<n} (1+r[i])^j; A = (V_own + sum V[i]*c(r[i],T[i])*a(rho,T[i]))/a(rho,L); a(rho,T) = sum_{t<=T} (1+rho)^-t; c = 1/a`
 
-$$ G_y = \sum_{\text{in operation}} (A + o\,P), \qquad \text{begun only if } B_y + \sum_{i\ \text{loan}} V_i \le \bar B $$
+$$ G_y = \sum_{\text{in operation}} (A + o\,P) $$
 
-ASCII: `G[y] = sum (A + o*MW); begun only if debt + new loans <= limit`
+ASCII: `G[y] = sum (A + o*MW)`
 
 | Symbol | Meaning | Column | Unit |
 |---|---|---|---|
@@ -2197,12 +2199,42 @@ ASCII: `G[y] = sum (A + o*MW); begun only if debt + new loans <= limit`
 | $n$, $L$ | years to build, life | `lead_years`, `life_years` | yr |
 | $A$, $G$ | recovery of one investment, yearly cost of the grid | `recovery`, `cost` | currency/yr |
 | $o$, $P$ | operation, size | `fixed_cost` | currency/MW/yr, MW |
-| $B$, $\bar B$ | what the owner owes and may still draw, debt limit | `debt_limit` | currency |
 
 The public part of a policy set comes first and the owner's sources share the rest: with a public share $g$ source $i$ has $s_i (1-g)$. A grant is in no recovery; a public loan is, at its own rate. Costs
 are without inflation, so the rates are real ones. Reasons in the ledger: `building`, `grant`, `loan`, `interest`, `principal`, `fixed_cost`.
 
 Checked by hand: 1,000 over 2 years at 10 % costs $1000/(1/1.1 + 1/1.21) = 576.19$ a year, with own money and with a loan of the same term.
+
+**Which lines are widened.** The user states only what a MW of a line costs, its life, lead time and finance; which line, when and how many MW comes from LT, and cost, debt and tariff follow from what is
+begun. An optimised LT decides the lines itself. Where the actors decide, the owners of the lines answer after all companies have decided (and after an operator who is asked again), by `line_rule` of
+`RAGNAROK_SimMarket`; the actors see the wider lines in the next year.
+
+* `plan`: the MW of `RAGNAROK_SimLinePlan` that are due by the year in which the line would come online and that nobody has begun. What is late begins at once, with a note.
+* `optimise`: the problem of the optimisation baselines with the lines as the only decisions, for the year $y + n$ in which they come online, with the hours and settings of `RAGNAROK_SimBaseline`
+  (`time`, `demand`, `series_year`, `last_year`, ...). Plants, what is being built, the decisions of this year and demand are given; nothing after $y + n$ is looked at. Lines with different lead times are
+  solved one after the other, the shortest first.
+* Not chosen: `plan` where a plan is stated, otherwise no line. The check of the inputs says which.
+
+$$ \min_{e \ge 0} \sum_\ell A_\ell e_\ell + \sum_t w_t \Big(\sum_g c_{g,t} q_{g,t} + V u_t\Big), \qquad \Pi_\ell \le e_\ell \le \bar E_\ell $$
+
+ASCII: `min sum A*e + sum_t w*(sum c*q + V*u); plan <= e <= most MW left`
+
+$A_\ell$ (currency/MW/yr) is the yearly cost above for 1 MW begun this year where the project says who finances the grid, and the annuity at `rate` where not, in every way of LT alike. The other symbols are those of
+the optimisation baselines.
+
+**Debt limit.** The same for every actor, for plants and for lines. Something is begun only if
+
+$$ D = b_0 + \sum_{\text{loans}} \Big(B + \sum_{v \ge y} d_v\Big) + \max\Big(0,\ \sum_{v \ge y} c_v - \sum_{v \ge y} (d_v - i_v) - M\Big) \le \bar D $$
+
+ASCII: `D = debt account + sum over loans (balance + drawn later) + max(0, still to pay - loans to come - cash) <= limit`
+
+$b_0$: the account `debt`, $B$: principal on the first day of the year, $d$, $i$: drawn in a later year of building and the interest lent with it, $c$: payments for what is being built less grants, $M$: cash (all currency).
+Without a cash account the last term is left out. A plant that does not fit waits with the reason in `note` of `state_assets`, and the next in the queue may go; a line is `held` in `state_grid`. Both are due again
+the next year. What each line would add is linear in its MW, so with `optimise` the limit is a constraint of the problem when the first answer does not fit: the solver then keeps the MW that save most for the money. Only
+then is what is left used for the stated plan of that owner, by its year. With `plan` nothing is solved and the lines go by the year of their plan, then by their row; a line that does not fit waits as a whole.
+
+Checked by hand: a MW that saves 40 × 8,760 = 350,400 a year is begun at a yearly cost of 0.9 of it and not at 1.1; two lines that save 40 and 20 per MWh under one limit; two owners and two sellers from building cost to
+loan, grid fee and tariff.
 
 **A tariff that follows cost.** What a seller had to cover in year $y$, what it missed, and what is due again:
 
@@ -2222,7 +2254,7 @@ With a limit $\ell$ both steps are cut in the same proportion until $|\Delta(s+a
 |---|---|---|---|
 | $\mu$, $\sigma$, $f$, $n$, $\ell$ | margin, energy part, share of the gap closed in a year, years to recover, limit | `margin`, `energy_share`, `follow`, `recover_years`, `most_change` | -, -, -, yr, 1/yr |
 | $C$, $R$, $D$, $E$ | cost, income under tariffs, deficit, what is due of earlier ones | `cost`, `income`, `deficit`, `due` | currency |
-| $G$ | yearly cost of the grid less the grid charges its owner got; with several sellers, by their sales | `grid` | currency |
+| $G$ | yearly cost of the lines of each owner the rule names (`line_owners`) less the grid charges that owner got; sellers that name the same owner share it by their sales | `grid` | currency |
 | $F$ | income of tariffs that are stated per MW | | currency |
 | $w$, $M$, $\hat P$ | weight, energy, sum of the highest MW of each use | `weight` | -, MWh, MW |
 | $s$, $a$, $k$ | mean stated price of the next year, what is added to it, price of the highest MW | `stated`, `adder`, `capacity_price` | currency/MWh, currency/MWh, currency/MW/yr |

@@ -8,7 +8,8 @@
   {"group": "certificates", "title": "Certificates (RPS)", "meaning": "인증서"},
   {"group": "reserve", "title": "Reserve", "meaning": "예비력"},
   {"group": "adequacy", "title": "Adequacy (PASA)", "meaning": "적정성"},
-  {"group": "operator", "title": "Market operator", "meaning": "시장운영자"}
+  {"group": "operator", "title": "Market operator", "meaning": "시장운영자"},
+  {"group": "lines", "title": "Lines of the grid", "meaning": "Lines of the grid"}
  ],
  "names": [
   {"name": "offer_rule", "group": "dispatch", "kind": "choice", "unit": "-",
@@ -153,6 +154,16 @@
    "about": "Whether PASA keeps the reserve of the market (reserve.<item>) free too.", "unstated": "no", "meaning": "PASA가 시장의 예비력(`reserve.<항목>`)도 비워 둘지.", "blank": "비우면 `no`"},
 
   {"name": "operator", "group": "operator", "kind": "text", "unit": "-", "from": "actors",
-   "about": "The actor that is asked again when PASA finds a shortage.", "unstated": "nobody is asked, and the run says so", "meaning": "PASA가 부족하다고 할 때 한 번 더 묻는 주체.", "blank": "없으면 묻지 않고 그렇게 적는다"}
+   "about": "The actor that is asked again when PASA finds a shortage.", "unstated": "nobody is asked, and the run says so", "meaning": "PASA가 부족하다고 할 때 한 번 더 묻는 주체.", "blank": "없으면 묻지 않고 그렇게 적는다"},
+
+  {"name": "line_rule", "group": "lines", "kind": "choice", "unit": "-",
+   "about": "How the owners of the lines decide each year, after the companies. An optimised LT decides the lines itself and does not read this.",
+   "unstated": "plan where a line plan is stated, otherwise no line is widened",
+   "meaning": "How the owners of the lines decide each year, after the companies. An optimised LT decides the lines itself and does not read this.",
+   "blank": "Blank: `plan` where a line plan is stated, otherwise no line is widened",
+   "choices": [
+    {"value": "plan", "about": "the stated plan is begun in time for its year", "meaning": "the stated plan is begun in time for its year"},
+    {"value": "optimise", "about": "least yearly cost of wider lines and dispatch, with plants, demand and the decisions of the year given and the plan as the least; settings of RAGNAROK_SimBaseline",
+     "meaning": "least yearly cost of wider lines and dispatch, with plants, demand and the decisions of the year given and the plan as the least; settings of `RAGNAROK_SimBaseline`"}]}
  ]
 }

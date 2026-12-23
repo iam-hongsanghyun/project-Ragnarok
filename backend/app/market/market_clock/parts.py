@@ -82,6 +82,12 @@ def connected() -> dict[str, bool]:
     return found | {f"actors.{TABLE}": True}
 
 
+def decides_lines(actors: str | None) -> str | None:
+    """How a source of decisions decides the lines itself (its attribute ``decides_lines``); ``None``: it leaves them to their owners."""
+    path = paths().get(f"actors.{actors}")
+    return None if path is None else getattr(_load(path), "decides_lines", None)
+
+
 def not_connected(actors: str) -> str:
     """What to tell a user whose source of decisions is not there."""
     if actors == pack.NAME and paths()[f"actors.{actors}"] == _PATHS[f"actors.{actors}"] and (reason := pack.unavailable()):

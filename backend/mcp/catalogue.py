@@ -690,7 +690,7 @@ AREAS: dict[str, Area] = {
                 ),
                 (
                     "finance the grid, let the tariff follow cost and hand incomes back",
-                    ("list_market_tariffs", "set_market_tariff(sheet=grid_finance)", "set_policy_values(instrument=grid_grant_share)", "set_market_tariff(sheet=tariff_rules)", "set_market_tariff(sheet=refunds)",
+                    ("list_market_tariffs", "set_market_tariff(sheet=lines)", "set_market_rule(name=line_rule)", "set_market_tariff(sheet=grid_finance)", "set_policy_values(instrument=grid_grant_share)", "set_market_tariff(sheet=tariff_rules)", "set_market_tariff(sheet=refunds)",
                      "check_market_inputs"),
                 ),
                 (
@@ -903,10 +903,10 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimLines": ("market simulation: lines that may be widened, with their cost", ("list_market_tariffs", "set_market_tariff", "get_sheet_page", "edit_sheet", "decide_market_baseline")),
-    "RAGNAROK_SimLinePlan": ("market simulation: stated line plan, begun in time where the grid is financed", ("list_market_tariffs", "set_market_tariff", "get_sheet_page", "edit_sheet", "decide_market_baseline")),
-    "RAGNAROK_SimGridFinance": ("market simulation: who finances the grid: loans and own money of its owner", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimLinePlan": ("market simulation: stated line plan: begun in time, and the least that an optimisation widens (line_rule)", ("list_market_tariffs", "set_market_tariff", "get_sheet_page", "edit_sheet", "decide_market_baseline")),
+    "RAGNAROK_SimGridFinance": ("market simulation: who finances the grid: loans and own money of the line owners", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimGridAssets": ("market simulation: the grid that stands: value left, years left, operation", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),
-    "RAGNAROK_SimDebtLimits": ("market simulation: the most a grid owner may owe", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimDebtLimits": ("market simulation: the most an actor may owe", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimTariffRules": ("market simulation: supply tariffs that follow cost", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimTariffGroups": ("market simulation: groups of users that share the cost of a tariff", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimRefunds": ("market simulation: refunds of incomes to consumers", ("list_market_tariffs", "set_market_tariff", "remove_market_tariff", "get_sheet_page", "edit_sheet", "check_market_inputs")),

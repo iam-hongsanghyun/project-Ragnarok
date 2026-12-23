@@ -29,7 +29,7 @@ async def _choose(kind: str, effect: str, choice: dict[str, Any], confirm: bool)
         "Every rule the market of the market simulation can have (시장 제도 목록: 가격 결정, 정산, 상한, 예비력, 적정성), by group: name, what it means, unit, choices with their meaning, "
         "limits, need (yes: no run starts without it; when: else it must be stated in that case) and unstated (what holds without a row). rows: what the project states (sheet RAGNAROK_SimMarket), "
         "a name once per from_date; of = null marks a row no part of the market reads, wrong says why a value does not fit. missing: needed names without a row. "
-        "group: dispatch, price, payments, offers, reserve, adequacy, operator; blank = all. Set one with set_market_rule."
+        "group: dispatch, price, payments, offers, reserve, adequacy, operator, lines; blank = all. Set one with set_market_rule."
     ),
 )
 async def list_market_rules(group: str = "") -> Any:

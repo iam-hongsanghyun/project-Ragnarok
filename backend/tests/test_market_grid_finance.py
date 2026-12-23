@@ -8,6 +8,7 @@ import pytest
 
 from backend.app.market import market_ledger, project_finance
 from backend.app.market.exchange import OUTSIDE, ExchangeError, Row, Tables, run_part
+from backend.app.market.market_baseline import line_answer
 from backend.app.market.market_clock.inputs import check_inputs
 from backend.app.market.market_clock.parts import Parts
 from backend.app.market.market_ledger.book import net_payments
@@ -34,11 +35,13 @@ def grid(finance: list[Row], *policy: tuple[str, Any, str], plan: float | None =
 
 
 def years(tables: Tables, *run: int, decide: float | None = None) -> tuple[Tables, dict[int, list[Row]]]:
-    """The yearly step and the end of each year, one after the other."""
+    """The yearly step with the answer of the line owners, and the end of each year, one after the other."""
     tables, money = dict(tables), {}
     for year in run:
         step = {"step": 1, "stage": "LT", "start": f"{year}-01-01 00:00", "end": f"{year}-12-31 23:00", "run": "t", "seed": 1, "policy": "p", "weight": 1}
         wants = [{"step": 1, "actor": "Grid", "kind": "expand_line", "subject": "NS", "quantity": decide, "unit": "MW"}] if decide and year == run[0] else []
+        tables |= run_part("project_finance", project_finance.run, tables | {"decisions": wants}, step)
+        wants += line_answer.answer(tables, step, wants)[0]
         tables |= run_part("project_finance", project_finance.run, tables | {"decisions": wants}, step)
         out = run_part("market_ledger", market_ledger.run, tables, step)
         money[year] = out.pop("ledger")

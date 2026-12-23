@@ -741,18 +741,18 @@ Recipes:
 | `list_market_contracts` | R | Contracts, PPAs that may be signed and the renewable obligation of the market simulation (계약, PPA 조건, RPS 의무와 인증서) |
 | `list_market_rules` | R | Every rule the market of the market simulation can have (시장 제도 목록: 가격 결정, 정산, 상한, 예비력, 적정성), by group: name, what it means, unit, choices w… |
 | `list_market_runs` | R | Stored market runs, newest first: title, status, steps done of all, settings |
-| `list_market_tariffs` | R | Who finances the grid, supply tariffs that follow cost, and refunds to consumers in the market simulation (망 투자 재원, 비용반영 요금, 환급) |
+| `list_market_tariffs` | R | Who finances the grid, supply tariffs that follow cost, and refunds to consumers in the market simulation |
 | `list_policy_sets` | R | Policy sets of the market simulation (정책 묶음: 보조금, 정책대출, 보증, 장기계약, 탄소가격) and one of them in full |
 | `move_policy_instrument` | W+confirm | Give an instrument or a whole block of a policy set another target, region or years, or leave single projects and plants out (정책 적용 대상, 지역,… |
 | `remove_market_contract` | W+confirm | Take one row out of a sheet of list_market_contracts (계약, 의무, 인증서 행 삭제) |
-| `remove_market_tariff` | W+confirm | Take one row out of a sheet of list_market_tariffs (망 재원, 요금 규칙, 환급 행 삭제) |
+| `remove_market_tariff` | W+confirm | Take one row out of a sheet of list_market_tariffs |
 | `set_company_rule` | W+confirm | Choose the rule an actor or a whole type of the market simulation decides by (회사 규칙 설정), in RAGNAROK_SimRules |
 | `set_company_rule_values` | W+confirm | Give the values a company's rule asks for (규칙의 값, 마크업 목록), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the rule asks m… |
 | `set_market_contract` | W+confirm | State cells of one row of the sheets of list_market_contracts (계약, PPA 조건, 요금, RPS 의무, 인증서 입력) |
 | `set_market_game_settings` | W | Change how the game of a day's offers is searched, saved in the project |
 | `set_market_rule` | W+confirm | State one rule of the market (시장 제도 설정, such as price_rule = zonal, payment_rule = as_offered, price_cap = 500) in the project (sheet RAGNA… |
 | `set_market_settings` | W | Change the settings of market runs, saved in the project |
-| `set_market_tariff` | W+confirm | State cells of one row of the sheets of list_market_tariffs (망 재원, 부채 한도, 비용반영 요금 규칙, 환급 입력) |
+| `set_market_tariff` | W+confirm | State cells of one row of the sheets of list_market_tariffs |
 | `set_policy_values` | W+confirm | State instruments of a policy set (정책 수단과 값 넣기) in RAGNAROK_SimPolicies |
 | `start_market_game` | W+confirm | Play the offers of a day as a game (시장 게임, 내시 균형, 마크업): each set of markups is dispatched and settled as in a market run, so the grid, cont… |
 | `start_market_run` | W+confirm | Start a market run (시장 시뮬레이션 실행) on a copy of the model and settings as they are now |
@@ -766,7 +766,7 @@ Recipes:
 - make a policy set, copy it with more in it, and compare the two: list_policy_sets -> set_policy_values -> change_policy_set(action=copy) -> set_policy_values -> switch_policy_instrument -> list_policy_sets -> compare_project_policies -> set_market_settings
 - find who would sign a PPA with whom, at which price, and add the contracts: list_market_contracts -> set_market_contract(sheet=offers) -> set_market_rule(name=ppa_price_rule) -> find_ppa_partners -> add_ppa_contracts
 - state a renewable obligation (RPS) with its certificates: list_market_contracts -> set_market_contract(sheet=obligations) -> set_market_contract(sheet=certificates) -> set_market_rule(name=certificate_price_rule) -> check_market_inputs
-- finance the grid, let the tariff follow cost and hand incomes back: list_market_tariffs -> set_market_tariff(sheet=grid_finance) -> set_policy_values(instrument=grid_grant_share) -> set_market_tariff(sheet=tariff_rules) -> set_market_tariff(sheet=refunds) -> check_market_inputs
+- finance the grid, let the tariff follow cost and hand incomes back: list_market_tariffs -> set_market_tariff(sheet=lines) -> set_market_rule(name=line_rule) -> set_market_tariff(sheet=grid_finance) -> set_policy_values(instrument=grid_grant_share) -> set_market_tariff(sheet=tariff_rules) -> set_market_tariff(sheet=refunds) -> check_market_inputs
 - simulate how companies decide: get_market_settings -> set_market_settings -> check_market_inputs -> start_market_run -> start_market_run(confirm=true) -> get_market_run
 - why did a company do that and what did it earn: list_market_runs -> get_market_table(table=decisions) -> get_market_statement -> get_market_ledger
 - stop a long run and go on later: stop_market_run -> continue_market_run -> get_market_run
