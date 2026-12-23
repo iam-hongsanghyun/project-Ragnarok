@@ -18,7 +18,7 @@ from backend.app.run.scenarios import presets
 
 #: Settings that are a whole run-mode block, named as in a run's options.
 #: ``rollingConfig`` is not one: it has a setting per field, with the window in hours.
-MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "marketSimConfig", "essConfig", "securityConstrainedConfig",
+MODE_KEYS = ("pathwayConfig", "stochasticConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "marketSimConfig", "essConfig", "securityConstrainedConfig",
              "samplingConfig", "rampConfig", "demandResponseConfig", "contingencyConfig", "powerFlowConfig", "mgaConfig", "outageMcConfig",
              "correlatedSamplingConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "merchantConfig", "bidStrategyConfig",
              "assetSwapConfig", "ppaConfig", "financeConfig")

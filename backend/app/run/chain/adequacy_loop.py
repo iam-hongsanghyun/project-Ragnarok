@@ -351,6 +351,13 @@ class System:
             out.append({"component": sheet, "name": name, "credit": max(0.0, credit)})
         return out
 
+    def standing(self, rows: list[dict[str, Any]], block: float) -> list[dict[str, Any]]:
+        """:meth:`credits` of the units that LT cannot size, i.e. those not in ``rows``."""
+        sized = {(r["component"], r["name"]) for r in rows}
+        units = self.network.storage_units
+        every = [*self.per_mw, *(("storage_units", str(s)) for s in units.index[units["active"].astype(bool)])]
+        return self.credits([key for key in every if key not in sized and self.network.components[key[0]].static.at[key[1], "p_nom"] > 0], block)
+
     def _credits_in_regions(self, assets: list[tuple[str, str]], block: float, risk: np.ndarray) -> list[dict[str, Any]]:
         """:meth:`credits` with regions. A unit counts in the hours at risk in which more power in its region lowers the shortfall; an asset between two
         regions is searched like wind, by the firm MW that ``block`` MW more of it replace."""
@@ -430,7 +437,7 @@ def _in(period: int | None) -> str:
     return "" if period is None else f" in {period}"
 
 
-def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settings) -> tuple[dict[str, Any], Pass]:
+def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settings, *, pays: bool = False) -> tuple[dict[str, Any], Pass]:
     r"""Build and measure until the target is met, what is missing is within the tolerance, or the rounds are used up.
 
     Over investment periods the target holds in each of them, and each is measured on the assets that exist in it. A period that misses the target
@@ -449,6 +456,8 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
         build: ``build(k, firm) -> Pass``: LT with the requirement ``firm`` (``None`` in the first pass), then PASA's maintenance. ``firm``:
             ``{need, credits}``; over periods ``{periods: [{period, need, credits}]}``, with the periods that have one.
         settings: ``lole_target`` (h per year), ``max_rounds``, ``tolerance_mw`` (MW), ``tolerance_pct`` (% of peak load).
+        pays: a capacity market takes its price from this requirement, so ``firm`` also has the credits of the assets that stand (``fixed``). They are not in
+            the row of LT.
 
     Returns:
         ``(report, pass to go on with)``. ``report["status"]``: ``met``; ``tolerance`` (what is missing is below the tolerance);
@@ -523,7 +532,7 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
                         f"{f['shortfallMw']:,.6g} MW, and no asset "
                         "that LT can size gives power in the hours at risk. Make a dispatchable unit or a storage unit extendable, or raise loleTarget."
                     )
-                asked[p] = {"need": 0.0, "credits": credits}
+                asked[p] = {"need": 0.0, "credits": credits, **({"fixed": systems[p].standing(rows[p], f["shortfallMw"])} if pays else {})}
                 f["firmMw"] = _firm_mw(credits, rows[p])
             asked[p] = {**asked[p], "need": max(asked[p]["need"], f["firmMw"] + f["shortfallMw"])}
     assert best is not None  # the first pass always sets it

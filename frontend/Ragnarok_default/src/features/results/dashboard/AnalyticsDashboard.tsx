@@ -65,6 +65,8 @@ import { AuctionBookCard } from 'features/studies/market_studies/cards/AuctionBo
 import { StrategicBiddingCard } from 'features/studies/market_studies/cards/StrategicBiddingCard';
 import { ContingencyCard } from 'features/results/cards/ContingencyCard';
 import { DayAheadCard } from 'features/run/day_ahead/cards/DayAheadCard';
+import { CapacityMarketCard } from 'features/modules/capacity_market/cards/CapacityMarketCard';
+import { RetirementCard } from 'features/modules/retirement/cards/RetirementCard';
 import { ReserveCard } from 'features/modules/reserves/cards/ReserveCard';
 import { OutageMcCard } from 'features/studies/adequacy/cards/OutageMcCard';
 import { CorrelatedSamplingCard } from 'features/studies/adequacy/cards/CorrelatedSamplingCard';
@@ -627,6 +629,14 @@ export function AnalyticsDashboard({
           return results.dayAhead
             ? <DayAheadCard data={results.dayAhead} currencySymbol={currencySymbol} />
             : <p className="dashboard-cell-missing">This run had no separate day-ahead and real-time stages.</p>;
+        case 'retirement':
+          return results.retirement
+            ? <RetirementCard data={results.retirement} currencySymbol={currencySymbol} />
+            : <p className="dashboard-cell-missing">No unit could retire in this run.</p>;
+        case 'capacity-market':
+          return results.capacityMarket
+            ? <CapacityMarketCard data={results.capacityMarket} currencySymbol={currencySymbol} />
+            : <p className="dashboard-cell-missing">This run had no capacity market.</p>;
         case 'reserve':
           return results.reserve?.enabled
             ? <ReserveCard data={results.reserve} currencySymbol={currencySymbol} />
@@ -765,6 +775,8 @@ export function AnalyticsDashboard({
       case 'strategic-bidding': return 'Strategic bidding (market power best response)';
       case 'contingency': return 'N-1 contingency (security)';
       case 'day-ahead': return 'Day-ahead and real time';
+      case 'retirement': return 'Economic retirement';
+      case 'capacity-market': return 'Capacity market';
       case 'reserve': return 'Operating reserve (price & headroom)';
       case 'outage-mc': return 'Outage Monte Carlo (LOLE / EUE distribution)';
       case 'correlated-sampling': return 'Correlated sampling (weather-driven stress)';

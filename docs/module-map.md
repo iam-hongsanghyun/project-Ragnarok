@@ -70,6 +70,8 @@ backend/app/
     ev_fleet/             electric vehicles as storage
     stochastic/           weighted scenarios inside one solve
     control_panel/        switch PyPSA limits off by rule
+    retirement/           existing units that no longer pay their yearly fixed cost
+    capacity_market/      capacity requirement with its price, or a stated payment per MW
   run/                    send, follow and keep runs
     queue/                queue, solve worker, payload preparation
     progress/             live progress, time estimate, parts solved side by side
@@ -171,6 +173,8 @@ A group may import another one only by a row of this table; a row that nothing u
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
 | `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |
 | `modules/fuel_costs`, `risk/siting`, `risk/screening` | `model/importers` | imported data |
+| `modules/retirement`, `modules/capacity_market` | `run/chain` | MW of a unit on the electric buses, and the firm-capacity row of the reliability target |
+| `modules/retirement` | `model/plants` | a plant with operating configurations keeps its size |
 | `risk/screening` | `model/workbook`, `run/store` | adds chosen sites to the model; reads a stored run |
 | `run/chain` | `model/plants` | plans and inflow scenarios of dams in a cascade read the plants of the model |
 | `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |

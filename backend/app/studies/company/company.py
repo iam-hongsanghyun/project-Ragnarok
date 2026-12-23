@@ -42,6 +42,7 @@ def build_company_breakdown(
     owner_column: str,
     currency: str,
     emissions_factors: dict[str, float],
+    capacity: dict[str, float] | None = None,
 ) -> dict[str, Any] | None:
     """Per-company capacity / energy / revenue / emissions from the solved network.
 
@@ -52,6 +53,7 @@ def build_company_breakdown(
         currency: Currency symbol (passthrough for the UI).
         emissions_factors: carrier -> tCO2/MWh_thermal; emissions follow the
             ``primary_energy`` accounting of ``utils.emissions.primary_energy_emissions``.
+        capacity: what each company earns in the capacity market (currency, modelled window); ``None`` = no market, and the companies have no such line.
 
     Returns:
         ``{ownerColumn, currency, companies: [...], untaggedCount, unassignedEmissionsTonnes}`` or ``None``
@@ -139,6 +141,8 @@ def build_company_breakdown(
             else:
                 unassigned += float(tco2)
 
+    for name in capacity or {}:
+        _bucket(name)
     if not acc:
         return None
 
@@ -152,6 +156,7 @@ def build_company_breakdown(
             "generatorCount": int(v["generatorCount"]),
             "storageCount": int(v["storageCount"]),
             "storageEnergyMWh": round(v["storageEnergyMWh"], 2),
+            **({} if capacity is None else {"capacityIncome": round(capacity.get(name, 0.0), 2)}),
         }
         for name, v in acc.items()
     ]

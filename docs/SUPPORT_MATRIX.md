@@ -41,6 +41,9 @@ Counts are the backend schema as shipped: "Input static" and "Input time-series"
 | Rolling-horizon dispatch | ✓ supported |
 | Day-ahead plan on a forecast, then real time with the actual values (`dayAheadConfig`, with rolling horizon) | ✓ supported |
 | Day-ahead guard: market simulation (merit order or auction) at the same time refused (HTTP 400) | ✓ supported |
+| Economic retirement (`retirementConfig`) in a single run or the LT stage of a chain; partial or whole units | ✓ supported |
+| Capacity market (`capacityMarketConfig`): requirement with its price, or a stated payment; with the reliability target of a chain | ✓ supported |
+| Economic retirement or the capacity market with investment periods, stochastic, N-1, market simulation or MGA refused (HTTP 400) | ✓ supported |
 | Two-stage stochastic planning (CVaR via `options.riskPreference`) | ✓ supported |
 | Stochastic guard: scenario-invariant attributes refused (HTTP 400) | ✓ supported |
 | Security-constrained LOPF (N-1, branch-outage subset) | ✓ supported |

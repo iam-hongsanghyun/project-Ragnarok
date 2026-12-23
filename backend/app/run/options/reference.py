@@ -132,6 +132,13 @@ _BLOCK_INFO: dict[str, tuple[str, str]] = {
     "securityConstrainedConfig": ("SCLOPF - security-constrained optimal power flow (N-1 line outages inside the solve).", _RESULTS),
     "reserveConfig": ("Operating-reserve co-optimisation: units keep headroom; a reserve price is reported next to the energy price. Not with stochastic.", "backend/app/modules/reserves/reserves.py"),
     "dayAheadConfig": ("Day-ahead and real time: every rolling window is solved with the forecast of load, wind and solar, which fixes the on/off state of the slow units; the same rows are then solved in short intervals with the actual values. The results are those of real time; result block dayAhead compares both. Limits, fuel contracts and flexible demand count what real time did. Needs rollingConfig; cannot be combined with marketSimConfig.", "backend/pypsa/day_ahead.py"),
+    "retirementConfig": ("Economic retirement: today's units become sizes between 0 and p_nom (p_nom_min is kept), charged only their avoidable fixed cost, the column "
+                         "retirement_fixed_cost (currency per MW and year) or else fom_cost. Investment is sunk: neither charged nor saved. Needs a run that chooses capacity: a single "
+                         "run, or a chain with LT, whose MT and ST take the sizes over. The size is the choice for the modelled period, not a year of closure. Not with investment "
+                         "periods, rolling without LT, stochastic, N-1, or studies that solve again.", "backend/app/modules/retirement/units.py"),
+    "capacityMarketConfig": ("Capacity market in the solve that chooses capacity. clearing: the credited capacity of all units, existing and new, meets a requirement; its dual is the "
+                             "price (currency per MW and year). fixed: a stated payment instead of a requirement, a transfer that is in no line of the cost breakdown. Result block "
+                             "capacityMarket: price, requirement, credited MW and income per unit, what consumers pay.", "backend/app/modules/capacity_market/market.py"),
     "outageMcConfig": ("Thermal forced-outage Monte Carlo: distribution of LOLE / EUE over synthetic years.", "backend/app/studies/adequacy/outage_mc.py"),
     "correlatedSamplingConfig": ("Correlated multi-driver Monte Carlo: one weather stress factor moves demand up and renewables/inflow down together.", "backend/app/studies/adequacy/correlated_sampling.py"),
     "rampConfig": ("Default ramp rate (fraction of p_nom per hour) for generators without their own, written into RAGNAROK_TimeUnits terms and converted for the run's weights; PyPSA's native ramp constraint enforces it (also under rolling horizon and stochastic).", "backend/pypsa/network/time_units.py (ramp_config_rows)"),
@@ -218,6 +225,27 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "storageBandPct": (_N, "%", "With lookaheadHours: storage leaves its day-ahead level when prices differ from the day-ahead value of stored energy by more than this."),
         "outages": (_S, None, "Outages of a sample (chain setting outages = samples): known day-ahead, or a surprise until they begin.", ["known", "surprise"]),
         "pricing": (_B, None, "Solve each on/off problem once more with the units fixed, for prices and the settlement."),
+    },
+    "retirementConfig": {
+        "enabled": (_B, None, "Let units retire. A unit without an avoidable fixed cost stays, and the results say so."),
+        "units": (_S, None, "Which units may retire: selected = those with can_retire = true or named by a rule; all = every unit that gives power to the electric system, except can_retire = false.", ["selected", "all"]),
+        "rules[]": ("object[]", None, "Rows of a sheet that may retire, by a column. A rule that finds no row refuses the run."),
+        "rules[].component": (_S, None, "Sheet.", ["generators", "storage_units", "links", "processes"]),
+        "rules[].column": (_S, None, "Column of that sheet, e.g. carrier, name or bus."),
+        "rules[].values": ("string[]", None, "Values of the column, one or more."),
+        "wholeUnits": (_B, None, "Retire only whole units, a whole-number problem: the size of one is p_nom_mod, else outage_unit_mw, else the row. false = any part of a unit."),
+    },
+    "capacityMarketConfig": {
+        "enabled": (_B, None, "Capacity market on. The column capacity_credit (0 to 1) of generators, storage_units, links and processes goes before the credit of the carrier."),
+        "mode": (_S, None, "clearing = a requirement, whose dual is the price; fixed = a stated payment per credited MW and year.", ["clearing", "fixed"]),
+        "requirement": (_S, None, "Mode clearing: peak = highest load of the electric buses x (1 + marginPct/100); mw = requirementMw; target = what the reliability target of the chain (adequacyLoop) asks for, with PASA's credits.", ["peak", "mw", "target"]),
+        "marginPct": (_N, "% of the highest load", "Margin of requirement = peak. No starting value: a run asks for it."),
+        "requirementMw": (_N, "MW of credited capacity", "Requirement of requirement = mw."),
+        "shortfallPrice": (_N, "currency per MW and year", "Cost of missing credited capacity, above 0; the price never goes above it. null = none may be missing. Not with requirement = target."),
+        "payment": (_N, "currency per credited MW and year", "Mode fixed: the payment."),
+        "credits[]": ("object[]", None, "Capacity credit by carrier. A carrier without one has none, and the results list its units."),
+        "credits[].carrier": (_S, None, "Carrier of the units; exact match."),
+        "credits[].credit": (_N, "0-1", "Credited MW per MW of electric output at full load."),
     },
     "reserveConfig": {
         "enabled": (_B, None, "Co-optimise reserve. The generators sheet column reserve_max_pu (share of p_nom, 0-1) caps what one unit holds."),
@@ -427,6 +455,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
 
 #: Fields the backend accepts that the browser never sends (aliases, API-only extras).
 _API_ONLY: list[RunOption] = [
+    RunOption("options.capacityMarketPeakMw", "number", "Filled in by the backend at submit time (highest load of the electric buses in the run window); do not send.", None, "MW", source="api", reader="backend/app/modules/capacity_market/hooks.py"),
     RunOption("options.assetSwapConfig.removeCarrier", "string", "Legacy single-carrier spelling of removeFilters (kept as an alias).", None, source="alias", reader="backend/app/studies/company/asset_swap.py"),
     RunOption("options.merchantConfig.ownerColumn", "string", "Legacy home of ownerColumn for scenarios saved before options.ownerColumn existed.", None, source="alias", reader=_RESULTS),
     RunOption("options.outageMcConfig.forRateUplift", "object", "Filled in by the backend from physicalRiskUplift at submit time; do not send.", None, source="api", reader="backend/app/risk/physical_risk/uplift.py"),

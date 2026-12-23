@@ -625,6 +625,8 @@ with initial sizes `[20, 80]`.
 | Setup | `planning` | Multi-year planning |
 | Setup | `rolling` | Rolling horizon |
 | Setup | `dayAhead` | Day-ahead and real time (`features/run/day_ahead/sections/DayAhead.tsx`) |
+| Setup | `retirement` | Economic retirement (`features/modules/retirement/sections/Retirement.tsx`) |
+| Setup | `capacityMarket` | Capacity market (`features/modules/capacity_market/sections/CapacityMarket.tsx`) |
 | Policy | `carbon` | Carbon price |
 | Policy | `constraints` | Standard Constraints |
 | Policy | `constraintsAdvanced` | Advanced Constraints |

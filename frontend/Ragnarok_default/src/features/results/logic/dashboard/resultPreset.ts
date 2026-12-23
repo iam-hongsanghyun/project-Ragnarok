@@ -285,6 +285,14 @@ export function buildResultPreset(results: RunResults, model?: WorkbookModel | n
     rows.push(row({ cards: [{ card: { id: id('day-ahead'), kind: 'day-ahead' } }] }));
   }
 
+  // 6a. What retires and the capacity market (conditional)
+  if (results.retirement) {
+    rows.push(row({ cards: [{ card: { id: id('retirement'), kind: 'retirement' } }] }));
+  }
+  if (results.capacityMarket) {
+    rows.push(row({ cards: [{ card: { id: id('capacity-market'), kind: 'capacity-market' } }] }));
+  }
+
   // 6b. Operating reserve co-optimization (conditional)
   if (hasReserve) {
     const rsv: Card = { id: id('reserve'), kind: 'reserve' };

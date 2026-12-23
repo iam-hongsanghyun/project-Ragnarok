@@ -36,6 +36,9 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.core.settings import app_state
+from backend.app.modules.capacity_market import config as capacity_market
+from backend.app.modules.retirement import config as retirement
+from backend.app.modules.retirement import units as retirement_units
 from backend.app.run.store import run_store
 from backend.app.run.progress import parallel_parts, estimate as run_estimate, solve_progress
 from backend.app.core.hook_registry import module_hooks as mh
@@ -65,6 +68,8 @@ from . import settings as chain_settings
 OPTION_KEY = "chainRun"
 #: Tag of an ST run in History.
 TAG = "ST on an MT plan"
+#: Results of LT that hold for the stages after it: what retired, and the capacity market.
+_DECIDED = ("retirement", "capacityMarket")
 _log = logging.getLogger("pypsa_gui.chain")
 
 
@@ -89,6 +94,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         pathway.check(model, data.get("scenario") or {}, options)
     single = {**options, "pathwayConfig": {"enabled": False}}  # LT, or the division by years, takes the periods apart
     stages.check(model, single, places_maintenance=pasa, sizes=sizes)
+    _check_choices(model, options, sizes=sizes, target=settings["adequacyLoop"] == "on")
     if pasa and maintenance.needs(model):
         maintenance.rule_rows(model)  # a limit that cannot be read stops here, not in the queue
     if settings["adequacyLoop"] == "on" and not (pasa and sizes):
@@ -115,6 +121,25 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         "rollingConfig": chain_definition.rolling_config(definition, options.get("rollingConfig")),
         OPTION_KEY: {"definition": definition, "rolling": options.get("rollingConfig")},
     }}
+
+
+def _check_choices(model: dict[str, Any], options: dict[str, Any], *, sizes: bool, target: bool) -> None:
+    """A 400 when retirement or the capacity market cannot be decided in this chain. ``sizes``: it has an LT stage; ``target``: it builds to a reliability target."""
+    if retirement.is_on(options):
+        try:
+            retirement_units.check(model, options, sizes=sizes)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Retirement: {exc}") from None
+    try:
+        market = capacity_market.parse(options.get(capacity_market.OPTION_KEY))
+        if market.clears and not sizes:
+            raise ValueError("nothing can clear without the LT stage, which chooses the capacities. Switch LT on, or use a fixed payment.")
+        if market.by_target and not target:
+            raise ValueError("requirement = target takes its price from the reliability target, which is off (adequacyLoop). Switch it on, or state the requirement in MW or by the highest load.")
+        if market.clears and target and not market.by_target:
+            raise ValueError("the reliability target (adequacyLoop) already sets a requirement, and two requirements have no single price. Use requirement = target, or switch the target off.")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Capacity market: {exc}") from None
 
 
 def st_only(
@@ -154,7 +179,7 @@ def st_only(
         "rollingConfig": chain_definition.rolling_config(definition, rolling),
         OPTION_KEY: {"definition": definition, "rolling": rolling, "id": old.get("id") or old.get("mtRun"), "mtRun": mt_run, "plan": rows, "planCuts": cuts,
                      "capacities": old.get("capacities"), "maintenance": old.get("maintenance"), "adequacy": old.get("adequacy"),
-                     **{k: old[k] for k in ("period", "periods", "plansLeftOut", "received") if k in old}},
+                     **{k: old[k] for k in ("period", "periods", "plansLeftOut", "received", *_DECIDED) if k in old}},
     }
 
 
@@ -238,7 +263,7 @@ def solve(
         return _each_period(run, model, scenario, options, chain, coarse, keep)
     if plan is None:
         start, loop = model, settings.adequacy_loop == "on" and not chain.get("adequacy")  # a year of a pathway comes with what was measured
-        sizes = chain_definition.has(chain["definition"], "invest") and not chain.get("period") and bool(capacities.free(start))
+        sizes = chain_definition.has(chain["definition"], "invest") and not chain.get("period") and (bool(capacities.free(start)) or retirement.is_on(options))
         pasa = chain_definition.has(chain["definition"], "adequacy")
         dated: dict[str, Any] = {}  # PASA's schedule of the pass before: LT sees it from the second pass on
 
@@ -258,7 +283,7 @@ def solve(
             return adequacy_loop.Pass(seen, chosen["rows"], chosen["investment"], (solved, chosen, placed, fixed))
 
         if loop:
-            chain["adequacy"], used = adequacy_loop.search(build, settings)
+            chain["adequacy"], used = adequacy_loop.search(build, settings, pays=capacity_market.parse(options.get(capacity_market.OPTION_KEY)).by_target)
         else:
             used = build(0, None)
         lt, chosen, placed, model = used.kept
@@ -266,6 +291,7 @@ def solve(
             chain["adequacy"]["large"] = outages.too_large(model, options, outages.units(model, settings), settings)
         if lt:
             chain["capacities"] = {"run": keep(*lt), **chosen}
+            chain |= {k: lt[1][k] for k in _DECIDED if lt[1].get(k)}  # MT and ST take over what LT decided
         if placed:
             chain["maintenance"] = placed
 
