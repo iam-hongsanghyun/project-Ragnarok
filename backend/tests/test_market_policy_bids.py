@@ -284,7 +284,7 @@ def test_where_a_bid_has_no_meaning_the_setting_is_refused(rules: list[Row], cha
 
 def test_contracts_in_different_units_cannot_be_compared_and_a_bid_is_no_less_than_the_least() -> None:
     tables = auction(said(CONTRACT, **SHARE, pays="own_bid"), limits=(limit(CONTRACT, mw=100),), projects=1)
-    tables["RAGNAROK_SimContracts"].append({**tables["RAGNAROK_SimContracts"][0], "contract": "ready", "kind": "capacity", "price_unit": "통화/MW/년"})
+    tables["RAGNAROK_SimContracts"].append({**tables["RAGNAROK_SimContracts"][0], "contract": "ready", "kind": "capacity", "price_unit": "currency/MW/year"})
     tables["RAGNAROK_SimPolicies"].append(rule("K", CONTRACT, "ready", "contract", "solar"))
     assert any("cannot be compared" in p for p in problems(tables, "K", [2030])[0])
     with pytest.raises(ExchangeError, match="price is -1, the bid of Sun for investment_subsidy; it must be at least 0 currency/MW"):

@@ -2,7 +2,7 @@
  {
   "name": "RAGNAROK_SimActors",
   "part": "input",
-  "row": "결정하는 주체 하나",
+  "row": "One actor that decides",
   "key": [
    "actor"
   ],
@@ -11,32 +11,32 @@
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름. `generators.owner` 같은 소유자 열의 값과 같다"
+    "meaning": "Name. The same as the value in owner columns such as `generators.owner`"
    },
    {
     "name": "type",
     "unit": "-",
     "need": "yes",
-    "meaning": "유형: 발전사, 신규 사업자, 수요 기업, 송전, 판매, 시장운영자, 정부, 금융기관, 소비자. 사용자가 더할 수 있다"
+    "meaning": "Type: generation company, new entrant, company with demand, transmission, retail, market operator, government, bank, consumer. The user can add more"
    },
    {
     "name": "parent",
     "unit": "-",
     "need": "no",
-    "meaning": "모회사인 주체. 장부를 합칠 때 쓴다"
+    "meaning": "Actor that is the parent company. Used to put ledgers together"
    },
    {
     "name": "number",
     "unit": "-",
     "need": "no",
-    "meaning": "이 줄이 대신하는 실제 회사 수. 비우면 1"
+    "meaning": "Number of real companies this row stands for. Blank = 1"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimRules",
   "part": "input",
-  "row": "한 주체(유형)의 한 결정을 어떤 규칙으로 하는지",
+  "row": "By which rule one actor (or type) takes one decision",
   "key": [
    "applies_to",
    "stage",
@@ -47,7 +47,7 @@
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "주체 이름이나 유형. 이름이 유형보다 앞선다"
+    "meaning": "Name or type of an actor. A name wins over a type"
    },
    {
     "name": "stage",
@@ -59,32 +59,32 @@
     "name": "decision",
     "unit": "-",
     "need": "yes",
-    "meaning": "결정의 종류. 아래 결정 목록의 `kind`"
+    "meaning": "Kind of decision: `kind` in the list of decisions below"
    },
    {
     "name": "rule",
     "unit": "-",
     "need": "yes",
-    "meaning": "팩의 규칙 이름"
+    "meaning": "Name of a rule of the pack"
    },
    {
     "name": "order",
     "unit": "-",
     "need": "no",
-    "meaning": "먼저 결정하는 순서. 작은 수가 먼저. 같거나 비면 서로의 이번 결정을 모른다"
+    "meaning": "Order of deciding. A smaller number decides first. With the same number or blank, they do not know each other's decision of this step"
    },
    {
     "name": "active",
     "unit": "-",
     "need": "no",
-    "meaning": "끄면 결정하지 않는다. 비우면 켬"
+    "meaning": "Off = it does not decide. Blank = on"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimRuleValues",
   "part": "input",
-  "row": "규칙이 쓰는 값 하나",
+  "row": "One value that a rule uses",
   "key": [
    "applies_to",
    "decision",
@@ -95,44 +95,44 @@
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "`RAGNAROK_SimRules`와 같다"
+    "meaning": "As in `RAGNAROK_SimRules`"
    },
    {
     "name": "decision",
     "unit": "-",
     "need": "yes",
-    "meaning": "결정의 종류"
+    "meaning": "Kind of decision"
    },
    {
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "규칙이 묻는 값의 이름. 값이 여럿이면 `markup/1`, `markup/2`처럼 번호를 붙여 한 줄에 하나씩"
+    "meaning": "Name of the value the rule asks for. Several values get numbers, one in each row, such as `markup/1`, `markup/2`"
    },
    {
     "name": "value",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "값"
+    "meaning": "Value"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "yes",
-    "meaning": "단위"
+    "meaning": "Unit"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "공식자료, 실제사례, 가정, 계산과 출처"
+    "meaning": "Official data, real case, assumption or calculation, and the source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimSites",
   "part": "input",
-  "row": "한 회사의 한 장소",
+  "row": "One site of one company",
   "key": [
    "site"
   ],
@@ -141,56 +141,56 @@
     "name": "site",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "소유한 주체"
+    "meaning": "Actor that owns it"
    },
    {
     "name": "bus",
     "unit": "-",
     "need": "yes",
-    "meaning": "모선"
+    "meaning": "Bus"
    },
    {
     "name": "capacity_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "설비 용량. 비우면 한도 없음"
+    "meaning": "Capacity of the equipment there. Blank = no limit"
    },
    {
     "name": "connection_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "접속 용량. 비우면 한도 없음"
+    "meaning": "Connection capacity. Blank = no limit"
    },
    {
     "name": "customers",
-    "unit": "호",
+    "unit": "customers",
     "need": "no",
-    "meaning": "고객의 수. 고객마다 주는 환급이 있으면 필요. 0이면 없음"
+    "meaning": "Number of customers. Needed when a refund is paid for each customer. 0 = none"
    },
    {
     "name": "open_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이해부터 있다"
+    "meaning": "Exists from this year on"
    },
    {
     "name": "close_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이해부터 없다"
+    "meaning": "No longer exists from this year on"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimDemands",
   "part": "input",
-  "row": "한 사업장의 한 용도",
+  "row": "One use at one site",
   "key": [
    "demand"
   ],
@@ -199,56 +199,56 @@
     "name": "demand",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "site",
     "unit": "-",
     "need": "yes",
-    "meaning": "원래 있는 사업장"
+    "meaning": "Site where it is at first"
    },
    {
     "name": "use",
     "unit": "-",
     "need": "yes",
-    "meaning": "용도"
+    "meaning": "Use"
    },
    {
     "name": "annual_mwh",
-    "unit": "MWh/년",
+    "unit": "MWh/year",
     "need": "yes",
-    "meaning": "첫해의 연간 사용량"
+    "meaning": "Energy used in a year, in the first year"
    },
    {
     "name": "shape",
     "unit": "-",
     "need": "yes",
-    "meaning": "`RAGNAROK_SimShapes`의 열 이름"
+    "meaning": "Name of a column of `RAGNAROK_SimShapes`"
    },
    {
     "name": "move_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "옮길 수 있는 몫. 비우면 0"
+    "meaning": "Share that can be moved. Blank = 0"
    },
    {
     "name": "shift_hours",
     "unit": "h",
     "need": "no",
-    "meaning": "늦추거나 당길 수 있는 시간. 비우면 0"
+    "meaning": "Hours by which it can be delayed or brought forward. Blank = 0"
    },
    {
     "name": "shift_cost",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "시간을 옮기는 비용. 비우면 0"
+    "meaning": "Cost of moving it in time. Blank = 0"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimShapes",
   "part": "input",
-  "row": "한 시각의 용도별 모양 (시계열: `snapshot`과 모양마다 한 열)",
+  "row": "Shape of each use in one snapshot (time series: `snapshot` and one column for each shape)",
   "key": [
    "snapshot"
   ],
@@ -257,20 +257,20 @@
     "name": "snapshot",
     "unit": "-",
     "need": "yes",
-    "meaning": "시각"
+    "meaning": "Snapshot"
    },
    {
     "name": "<shape>",
     "unit": "-",
     "need": "yes",
-    "meaning": "평균이 1이 되도록 나눠 쓰는 상대값. MW = 연간 사용량 / 연간 시간 x 모양 / 연평균 모양"
+    "meaning": "Relative value, divided so that the mean is 1. MW = energy used in a year / hours in a year x shape / mean of the shape over the year"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimMoves",
   "part": "input",
-  "row": "한 수요를 옮길 수 있는 다른 사업장",
+  "row": "Another site to which a demand can be moved",
   "key": [
    "demand",
    "to_site"
@@ -280,38 +280,38 @@
     "name": "demand",
     "unit": "-",
     "need": "yes",
-    "meaning": "수요"
+    "meaning": "Demand"
    },
    {
     "name": "to_site",
     "unit": "-",
     "need": "yes",
-    "meaning": "같은 주체의 다른 사업장"
+    "meaning": "Another site of the same actor"
    },
    {
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "한 시각에 옮길 수 있는 최대. 떠나는 사업장에서 잰 값으로, `factor`를 곱하기 전이다"
+    "meaning": "Most that can be moved in one snapshot. Measured at the site it leaves, before `factor` is applied"
    },
    {
     "name": "cost",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "옮기는 비용. 비우면 0"
+    "meaning": "Cost of moving. Blank = 0"
    },
    {
     "name": "factor",
     "unit": "MWh/MWh",
     "need": "no",
-    "meaning": "그곳에서 드는 전력. 비우면 1"
+    "meaning": "Power it takes there. Blank = 1"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimProjects",
   "part": "input",
-  "row": "지을 수 있는 후보 프로젝트 하나",
+  "row": "One candidate project that can be built",
   "key": [
    "project"
   ],
@@ -320,116 +320,116 @@
     "name": "project",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름. 지으면 발전기 이름이 된다"
+    "meaning": "Name. It becomes the name of the generator once built"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "no",
-    "meaning": "지을 수 있는 주체나 유형. 비우면 모두"
+    "meaning": "Actor or type that can build it. Blank = all"
    },
    {
     "name": "carrier",
     "unit": "-",
     "need": "yes",
-    "meaning": "PyPSA의 carrier"
+    "meaning": "Carrier of PyPSA"
    },
    {
     "name": "bus",
     "unit": "-",
     "need": "yes",
-    "meaning": "모선"
+    "meaning": "Bus"
    },
    {
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "가장 크게 지을 수 있는 용량"
+    "meaning": "Largest capacity that can be built"
    },
    {
     "name": "capex",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "yes",
-    "meaning": "투자비. 접속비는 넣지 않는다"
+    "meaning": "Investment cost, without the connection cost"
    },
    {
     "name": "connection_cost",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "사업자가 내는 접속설비. 비우면 0"
+    "meaning": "Connection equipment paid by the company. Blank = 0"
    },
    {
     "name": "fixed_cost",
-    "unit": "통화/MW/년",
+    "unit": "currency/MW/year",
     "need": "yes",
-    "meaning": "고정 운영비"
+    "meaning": "Fixed operating cost"
    },
    {
     "name": "variable_cost",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "변동비"
+    "meaning": "Variable cost"
    },
    {
     "name": "availability",
     "unit": "0-1",
     "need": "no",
-    "meaning": "고정 이용 가능률"
+    "meaning": "Fixed availability"
    },
    {
     "name": "availability_like",
     "unit": "-",
     "need": "no",
-    "meaning": "이 발전기의 시간별 `p_max_pu`를 쓴다"
+    "meaning": "Uses the `p_max_pu` of this generator, snapshot by snapshot"
    },
    {
     "name": "lead_years",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "결정에서 가동까지"
+    "meaning": "Years from decision to operation"
    },
    {
     "name": "life_years",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "사업 수명"
+    "meaning": "Life of the project"
    },
    {
     "name": "finance",
     "unit": "-",
     "need": "yes",
-    "meaning": "`RAGNAROK_SimFinance`의 이름"
+    "meaning": "Name in `RAGNAROK_SimFinance`"
    },
    {
     "name": "building_years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "투자비를 나눠 내는 햇수(정수, `lead_years` 이하). 가동일 앞의 해마다 같은 몫을 해의 가운데에 낸다. 비우면 가동일에 한꺼번에 내고 건설 중 이자가 없다"
+    "meaning": "Number of years over which the investment cost is paid (a whole number, at most `lead_years`). The same share is paid in the middle of each year before the start-up day. Blank = all is paid on the start-up day and there is no interest during building"
    },
    {
     "name": "debt_energy",
     "unit": "0-1",
     "need": "no",
-    "meaning": "대출 한도를 정하는 경우(P90 등)의 판매량 ÷ 기대 판매량. 부채를 쓰면 필요"
+    "meaning": "Energy sold in the case that sets the size of the loan (such as P90) ÷ expected energy sold. Needed when there is debt"
    },
    {
     "name": "co2",
     "unit": "t/MWh",
     "need": "no",
-    "meaning": "판매한 전력 1 MWh의 배출. 이 프로젝트에 `carbon_price`가 걸리면 필요. `variable_cost`에는 그 탄소 비용을 넣지 않는다"
+    "meaning": "Emissions of 1 MWh of energy sold. Needed when a `carbon_price` holds for this project. `variable_cost` does not contain that carbon cost"
    },
    {
     "name": "priority",
     "unit": "-",
     "need": "no",
-    "meaning": "정책의 한도를 `priority`로 나눌 때의 순서. 작은 수가 먼저다. 그런 정책이 있으면 필요하다"
+    "meaning": "Order when the limit of a policy is shared out by `priority`. A smaller number comes first. Needed when there is such a policy"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimBuildLimits",
   "part": "input",
-  "row": "용량 한도 하나: 한 해에 새로 짓기 시작할 수 있는 양, 또는 한곳에 서 있을 수 있는 합계. 줄이 없으면 한도가 없다",
+  "row": "One limit on capacity: how much can begin to be built in a year, or the total that can stand in one place. No row = no limit",
   "key": [
    "kind",
    "applies_to",
@@ -442,56 +442,56 @@
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`building`: carrier의 건설 한도. `connection`: 모선의 접속 한도. `total`: 합계 한도"
+    "meaning": "`building`: limit on building of a carrier. `connection`: limit on connection at a bus. `total`: limit on the total"
    },
    {
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "`building`이면 carrier, `connection`이면 모선, `total`이면 carrier. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다"
+    "meaning": "For `building` a carrier, for `connection` a bus, for `total` a carrier. `all` counts everything together. Every row that fits must be kept"
    },
    {
     "name": "bus",
     "unit": "-",
     "need": "no",
-    "meaning": "`total`만: 이 모선. `region`과 함께 쓰지 않는다. 둘 다 비면 전국"
+    "meaning": "Only for `total`: this bus. Not together with `region`. Both blank = the whole system"
    },
    {
     "name": "region",
     "unit": "-",
     "need": "no",
-    "meaning": "`total`만: 이 지역(쉼표로 여럿이면 합쳐 센다). 이름은 `RAGNAROK_SimPolicies`의 `region`과 같다"
+    "meaning": "Only for `total`: this region (several, with commas between, are counted together). The names are those of `region` in `RAGNAROK_SimPolicies`"
    },
    {
     "name": "mw",
-    "unit": "MW/년. `total`이면 MW",
+    "unit": "MW/year. MW for `total`",
     "need": "yes",
-    "meaning": "그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다. `total`이면 서 있는 것, 짓는 것, 결정하고 기다리는 것을 더한 가장 큰 용량. 폐지하는 해부터 자리가 빈다. 이미 넘으면 아무것도 헐지 않고 새로 짓지 않는다"
+    "meaning": "Capacity that can begin to be built in that year. What is above it waits for the next year, in the order of the decisions. For `total`, the largest sum of what stands, what is being built and what is decided and waits. Room becomes free from the year of retirement on. If the sum is already above it, nothing is torn down and nothing new is built"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "시작. 비면 처음부터"
+    "meaning": "Begin. Blank = from the start"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "마지막 해. 비면 끝까지"
+    "meaning": "Last year. Blank = to the end"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimFinance",
   "part": "input",
-  "row": "자금 조건 하나",
+  "row": "One set of finance terms",
   "key": [
    "finance"
   ],
@@ -500,194 +500,194 @@
     "name": "finance",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "base_rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "기준금리"
+    "meaning": "Base rate"
    },
    {
     "name": "spread",
     "unit": "0-1",
     "need": "no",
-    "meaning": "가산금리. `loan_terms`가 `stated`면 필요. `from_risk`면 쓰지 않는다"
+    "meaning": "Spread. Needed when `loan_terms` is `stated`. Not used with `from_risk`"
    },
    {
     "name": "max_debt_share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "최대 부채비율"
+    "meaning": "Largest debt share"
    },
    {
     "name": "dscr",
     "unit": "-",
     "need": "no",
-    "meaning": "원리금 상환 능력 비율. `loan_terms`나 `dscr_rule`이 `stated`면 필요. `from_shortfall`이면 쓰지 않는다"
+    "meaning": "Debt service cover ratio. Needed when `loan_terms` or `dscr_rule` is `stated`. Not used with `from_shortfall`"
    },
    {
     "name": "tenor_years",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "대출 만기"
+    "meaning": "Tenor of the loan"
    },
    {
     "name": "equity_return",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "자기자본 요구수익률"
+    "meaning": "Required return of equity"
    },
    {
     "name": "tax_rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "세율"
+    "meaning": "Tax rate"
    },
    {
     "name": "terms",
     "unit": "-",
     "need": "yes",
-    "meaning": "`real` 또는 `nominal`"
+    "meaning": "`real` or `nominal`"
    },
    {
     "name": "contract_spread",
     "unit": "0-1",
     "need": "no",
-    "meaning": "계약으로 가격이 정해진 몫의 가산금리. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요"
+    "meaning": "Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract"
    },
    {
     "name": "contract_dscr",
     "unit": "-",
     "need": "no",
-    "meaning": "계약으로 가격이 정해진 몫의 DSCR. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요. `from_risk`에서 비우면 `dscr`와 같다"
+    "meaning": "DSCR of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract. Blank with `from_risk` = the same as `dscr`"
    },
    {
     "name": "return_basis",
     "unit": "-",
     "need": "no",
-    "meaning": "`equity_return`의 기준. `after_tax`(법인세 뒤)만 받는다. 세율이 0보다 크면 필요"
+    "meaning": "Basis of `equity_return`. Only `after_tax` (after corporate tax) is accepted. Needed when the tax rate is above 0"
    },
    {
     "name": "depreciation_years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "세금 계산의 정액 상각 햇수. 수명이 더 짧으면 마지막 해에 남은 것을 모두 턴다. 세율이 0보다 크면 필요"
+    "meaning": "Years of straight-line depreciation for tax. If the life is shorter, all that is left is written off in the last year. Needed when the tax rate is above 0"
    },
    {
     "name": "tax_losses",
     "unit": "-",
     "need": "no",
-    "meaning": "손실이 난 해의 세금. `carry`: 다음 해들의 이익에서 뺀다. `refund`: 그해 다른 이익에서 빼 세금을 돌려받는다. `none`: 버린다. 세율이 0보다 크면 필요"
+    "meaning": "Tax in a year with a loss. `carry`: taken off the profits of later years. `refund`: taken off other profit of that year, so the tax comes back. `none`: lost. Needed when the tax rate is above 0"
    },
    {
     "name": "inflation",
-    "unit": "0-1/년",
+    "unit": "0-1/year",
     "need": "no",
-    "meaning": "물가상승률. `nominal`이면 필요, `real`이면 비운다"
+    "meaning": "Inflation rate. Needed with `nominal`, blank with `real`"
    },
    {
     "name": "money_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "프로젝트의 비용이 어느 해 초의 돈인가. `nominal`이면 필요"
+    "meaning": "The year at whose beginning the costs of the project are valued (money of that year). Needed with `nominal`"
    },
    {
     "name": "lender",
     "unit": "-",
     "need": "no",
-    "meaning": "빌려주는 주체. 비우면 `outside`"
+    "meaning": "Actor that lends. Blank = `outside`"
    },
    {
     "name": "loan_terms",
     "unit": "-",
     "need": "no",
-    "meaning": "가산금리와 DSCR을 정하는 방법. `stated`: 적은 값 그대로. `from_risk`: 현금흐름의 변동성에서 계산한다. 비우면 `stated`"
+    "meaning": "How the spread and the DSCR are set. `stated`: as typed. `from_risk`: worked out from the volatility of the cash flow. Blank = `stated`"
    },
    {
     "name": "volatility",
     "unit": "-",
     "need": "no",
-    "meaning": "CFADS의 변동성(표준편차 ÷ 평균)을 얻는 방법. `stated`: 아래 두 `cv_`를 적는다. `from_market`: 가격과 판매량의 변동성에서 계산한다. `from_risk`면 필요"
+    "meaning": "How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk`"
    },
    {
     "name": "cv_uncontracted",
     "unit": "-",
     "need": "no",
-    "meaning": "계약이 없을 때 한 해 CFADS의 변동성. 매출이 아니라 CFADS의 값이다. `volatility`가 `stated`면 필요"
+    "meaning": "Volatility of the CFADS of a year without any contract. It is that of CFADS, not of revenue. Needed when `volatility` is `stated`"
    },
    {
     "name": "cv_contracted",
     "unit": "-",
     "need": "no",
-    "meaning": "모든 전력에 계약이 있을 때 한 해 CFADS의 변동성. `cv_uncontracted` 이하. `volatility`가 `stated`면 필요"
+    "meaning": "Volatility of the CFADS of a year when all energy is under contract. At most `cv_uncontracted`. Needed when `volatility` is `stated`"
    },
    {
     "name": "price_cv",
     "unit": "-",
     "need": "no",
-    "meaning": "한 해 평균 시장 가격의 변동성(REC 수입이 있으면 더한 가격). `volatility`가 `from_market`이면 필요"
+    "meaning": "Volatility of the mean market price of a year (with REC income, of the price with it added). Needed when `volatility` is `from_market`"
    },
    {
     "name": "output_cv",
     "unit": "-",
     "need": "no",
-    "meaning": "한 해 판매량의 변동성. `volatility`가 `from_market`이면 필요"
+    "meaning": "Volatility of the energy sold in a year. Needed when `volatility` is `from_market`"
    },
    {
     "name": "price_output_correlation",
     "unit": "-",
     "need": "no",
-    "meaning": "한 해 평균 가격과 판매량의 상관계수(-1에서 1). `from_market`이면 필요하고, `stated`면 계약이 전력의 일부만 덮을 때 필요"
+    "meaning": "Correlation of the mean price and the energy sold in a year (-1 to 1). Needed with `from_market`; with `stated`, needed when a contract covers only a part of the energy"
    },
    {
     "name": "default_calibration",
     "unit": "-",
     "need": "no",
-    "meaning": "보정 계수 k. 부도 확률 = k × 원리금을 못 내는 해의 확률. 그 확률은 부도 확률이 아니므로 사용자가 실제 부도율이나 가산금리에 맞춰 정한다. `from_risk`면 필요"
+    "meaning": "Calibration factor k. Chance of default = k × chance of a year in which the debt service cannot be paid. That chance is not a chance of default, so the user sets k to fit real default rates or spreads. Needed with `from_risk`"
    },
    {
     "name": "loss_given_default",
     "unit": "0-1",
     "need": "no",
-    "meaning": "부도 때 잃는 몫(LGD). `from_risk`면 필요"
+    "meaning": "Share lost in a default (LGD). Needed with `from_risk`"
    },
    {
     "name": "lender_margin",
-    "unit": "0-1/년",
+    "unit": "0-1/year",
     "need": "no",
-    "meaning": "평균 손실에 더하는 은행의 마진. `from_risk`면 필요"
+    "meaning": "Margin of the bank on top of the mean loss. Needed with `from_risk`"
    },
    {
     "name": "dscr_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "요구 DSCR을 정하는 방법. `stated`: `dscr`. `from_shortfall`: 은행이 받아들이는 확률에서 계산하고 `debt_energy`는 쓰지 않는다. `from_risk`면 필요"
+    "meaning": "How the required DSCR is set. `stated`: `dscr`. `from_shortfall`: worked out from the chance the bank accepts; `debt_energy` is not used. Needed with `from_risk`"
    },
    {
     "name": "accepted_shortfall",
     "unit": "0-1",
     "need": "no",
-    "meaning": "은행이 받아들이는, 한 해 CFADS가 원리금보다 적을 확률. 0과 0.5 사이. `dscr_rule`이 `from_shortfall`이면 필요"
+    "meaning": "Chance the bank accepts that the CFADS of a year is less than the debt service. Between 0 and 0.5. Needed when `dscr_rule` is `from_shortfall`"
    },
    {
     "name": "payer_discount_rate",
-    "unit": "0-1/년",
+    "unit": "0-1/year",
     "need": "no",
-    "meaning": "비용을 대는 쪽의 할인율. 비우면 누가 얼마를 내는지(`who_pays`)를 계산하지 않는다"
+    "meaning": "Discount rate of those who bear the cost. Blank = who pays how much (`who_pays`) is not worked out"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처. 값마다 적을 수 있다"
+    "meaning": "Source. It can be given value by value"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimOutlooks",
   "part": "input",
-  "row": "사업자가 준공할 해의 가격과 판매량을 내다보는 방법 하나",
+  "row": "One way in which a company looks ahead to the price and the energy sold in the start-up year",
   "key": [
    "applies_to"
   ],
@@ -696,62 +696,62 @@
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
+    "meaning": "Project, actor, type, carrier, `all`. An earlier one in this list wins over a later one"
    },
    {
     "name": "price",
     "unit": "-",
     "need": "yes",
-    "meaning": "`last_year`: 작년에 받은 평균 가격. `mean_years`: 지난 몇 해의 평균. `stated`: `RAGNAROK_SimOutlookValues`의 준공할 해 값"
+    "meaning": "`last_year`: mean price received last year. `mean_years`: mean of the past few years. `stated`: the value for the start-up year in `RAGNAROK_SimOutlookValues`"
    },
    {
     "name": "years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "`mean_years`가 평균하는 햇수"
+    "meaning": "Number of years that `mean_years` takes the mean of"
    },
    {
     "name": "sells",
     "unit": "-",
     "need": "yes",
-    "meaning": "`available`: 낼 수 있는 전력을 모두 판다. `in_merit`: 가격이 변동비 이상인 시각에만 판다"
+    "meaning": "`available`: sells all the power it can give. `in_merit`: sells only in snapshots in which the price is at least the variable cost"
    },
    {
     "name": "curtailment",
     "unit": "-",
     "need": "yes",
-    "meaning": "망 때문에 못 파는 몫. `ignored`: 보지 않는다. `bus`: 그 모선의 설비가 겪은 몫. `bus_carrier`: 그 모선의 같은 carrier가 겪은 몫"
+    "meaning": "Share that cannot be sold because of the grid. `ignored`: not looked at. `bus`: the share that plants at the bus had. `bus_carrier`: the share that plants of the same carrier at the bus had"
    },
    {
     "name": "building",
     "unit": "-",
     "need": "yes",
-    "meaning": "짓고 있는 설비. `ignored`: 보지 않는다. `counted`: 준공할 해까지 들어올 같은 carrier의 MW만큼 가격을 낮춘다. 가격이 전국 하나면 모든 모선, 지역별이면 같은 모선을 센다"
+    "meaning": "Plants that are being built. `ignored`: not looked at. `counted`: the price is lowered for the MW of the same carrier that come in by the start-up year. With one price for the whole market all buses are counted, with zonal prices the same bus"
    },
    {
     "name": "building_effect",
-    "unit": "통화/MWh/MW",
+    "unit": "currency/MWh/MW",
     "need": "no",
-    "meaning": "들어오는 1 MW가 낮추는 가격. `counted`면 필요"
+    "meaning": "Fall of the price for 1 MW that comes in. Needed with `counted`"
    },
    {
     "name": "terms",
     "unit": "-",
     "need": "no",
-    "meaning": "`RAGNAROK_SimOutlookValues`의 가격이 `real`(`money_year`의 돈)인지 `nominal`(그해의 돈)인지. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
+    "meaning": "Whether prices in `RAGNAROK_SimOutlookValues` are `real` (money of `money_year`) or `nominal` (money of each year). Blank = taken to be as in the finance terms. If they differ, the run stops"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimOutlookValues",
   "part": "input",
-  "row": "사용자가 적은 한 해의 가격과 판매량. 시뮬레이션하지 않은 지난해(첫해의 작년)도 여기서 읽는다",
+  "row": "Price and energy sold of one year, given by the user. Past years that were not simulated (last year, seen from the first year) are read here too",
   "key": [
    "applies_to",
    "year"
@@ -761,44 +761,44 @@
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트, 모선, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
+    "meaning": "Project, bus, carrier, `all`. An earlier one in this list wins over a later one"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "판 전력이 받은 평균 가격"
+    "meaning": "Mean price received for the energy sold"
    },
    {
     "name": "sold_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "낼 수 있는 전력 가운데 가격이 변동비 이상인 몫. `in_merit`면 필요"
+    "meaning": "Of the energy it can give, the share for which the price is at least the variable cost. Needed with `in_merit`"
    },
    {
     "name": "curtailed_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "팔 전력 가운데 망 때문에 못 낸 몫. `curtailment`가 `ignored`가 아니면 필요"
+    "meaning": "Of the energy it would sell, the share that is not let out because of the grid. Needed when `curtailment` is not `ignored`"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimOutlookDays",
   "part": "input",
-  "row": "하루 전 시장을 돌리지 않을 때 비용과 시장 구조로 가격을 내다보려고 급전하는 기간 하나",
+  "row": "One period that is dispatched to look ahead to the price from costs and market structure, where no day-ahead market is run",
   "key": [
    "from"
   ],
@@ -807,32 +807,32 @@
     "name": "from",
     "unit": "-",
     "need": "no",
-    "meaning": "첫날 `MM-DD`. `from`과 `to`를 모두 비운 한 줄은 `snapshots`에 있는 모든 날이다"
+    "meaning": "First day `MM-DD`. One row with both `from` and `to` blank = every day in `snapshots`"
    },
    {
     "name": "to",
     "unit": "-",
     "need": "no",
-    "meaning": "마지막 날 `MM-DD`"
+    "meaning": "Last day `MM-DD`"
    },
    {
     "name": "weight",
-    "unit": "일",
+    "unit": "day",
     "need": "yes",
-    "meaning": "기간의 하루가 대신하는 날 수. 모든 날을 풀면 1"
+    "meaning": "Number of days that a day of the period stands for. 1 when all days are solved"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimContracts",
   "part": "input",
-  "row": "계약 하나",
+  "row": "One contract",
   "key": [
    "contract"
   ],
@@ -841,7 +841,7 @@
     "name": "contract",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "kind",
@@ -853,164 +853,164 @@
     "name": "seller",
     "unit": "-",
     "need": "yes",
-    "meaning": "파는 주체"
+    "meaning": "Actor that sells"
    },
    {
     "name": "buyer",
     "unit": "-",
     "need": "yes",
-    "meaning": "사는 주체나 유형"
+    "meaning": "Actor or type that buys"
    },
    {
     "name": "subject",
     "unit": "-",
     "need": "no",
-    "meaning": "발전기, 프로젝트, 수요. 비우면 전부"
+    "meaning": "Generator, project or demand. Blank = all"
    },
    {
     "name": "price",
-    "unit": "price_unit 열",
+    "unit": "column price_unit",
     "need": "yes",
-    "meaning": "가격"
+    "meaning": "Price"
    },
    {
     "name": "price_unit",
     "unit": "-",
     "need": "yes",
-    "meaning": "`통화/MWh` 또는 `통화/MW/년`"
+    "meaning": "`currency/MWh` or `currency/MW/year`"
    },
    {
     "name": "quantity",
-    "unit": "quantity_unit 열",
+    "unit": "column quantity_unit",
     "need": "no",
-    "meaning": "물량. 비우면 실제 양"
+    "meaning": "Quantity. Blank = the real quantity"
    },
    {
     "name": "quantity_unit",
     "unit": "-",
     "need": "no",
-    "meaning": "`MW`, `MWh/년`"
+    "meaning": "`MW`, `MWh/year`"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "시작"
+    "meaning": "Begin"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "마지막 해"
+    "meaning": "Last year"
    },
    {
     "name": "years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "프로젝트의 가동부터 이어지는 햇수. `to_year`와 함께 있으면 먼저 끝나는 쪽"
+    "meaning": "Number of years from the start-up of the project. Together with `to_year`, the one that ends first counts"
    },
    {
     "name": "terms",
     "unit": "-",
     "need": "no",
-    "meaning": "`real`(물가를 따라 오르는 가격) 또는 `nominal`(고정 금액). 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
+    "meaning": "`real` (a price that rises with inflation) or `nominal` (a fixed amount). Blank = taken to be as in the finance terms. If they differ, the run stops"
    },
    {
     "name": "status",
     "unit": "-",
     "need": "no",
-    "meaning": "`offered`면 `sign` 결정이 있어야 시작한다. 비우면 이미 맺은 계약"
+    "meaning": "`offered`: it begins only with a `sign` decision. Blank = already signed"
    },
    {
     "name": "take_or_pay",
     "unit": "0-1",
     "need": "no",
-    "meaning": "take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만"
+    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used"
    },
    {
     "name": "min_supply",
     "unit": "0-1",
     "need": "no",
-    "meaning": "최소 공급 비율. 판매자가 정산 기간에 `quantity`의 이 비율만큼 공급해야 한다. 비우면 의무 없음"
+    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of `quantity`. Blank = no obligation"
    },
    {
     "name": "shortfall_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요"
+    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`"
    },
    {
     "name": "shortfall_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "모자란 전기의 위약금 단가. `penalty`면 필요"
+    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`"
    },
    {
     "name": "settlement",
     "unit": "-",
     "need": "no",
-    "meaning": "정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요"
+    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`"
    },
    {
     "name": "untaken",
     "unit": "-",
     "need": "no",
-    "meaning": "돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요"
+    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`"
    },
    {
     "name": "curtailment_counts",
     "unit": "-",
     "need": "no",
-    "meaning": "계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요"
+    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`"
    },
    {
     "name": "quantity_form",
     "unit": "-",
     "need": "no",
-    "meaning": "`as_produced`(나온 만큼, 물량은 상한), `fixed`(정한 물량이 take-or-pay의 기준). 비우면 `as_produced`"
+    "meaning": "`as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Blank = `as_produced`"
    },
    {
     "name": "min_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "맺을 수 있는 가장 작은 크기. 비우면 없음"
+    "meaning": "Smallest size that can be signed. Blank = none"
    },
    {
     "name": "grid_charge",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음"
+    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none"
    },
    {
     "name": "grid_charge_to",
     "unit": "-",
     "need": "no",
-    "meaning": "망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요"
+    "meaning": "Actor that gets the grid charge, or `outside`. Needed when there is a `grid_charge`"
    },
    {
     "name": "other_charge",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음"
+    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none"
    },
    {
     "name": "other_charge_to",
     "unit": "-",
     "need": "no",
-    "meaning": "부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요"
+    "meaning": "Actor that gets these charges, or `outside`. Needed when there is an `other_charge`"
    },
    {
     "name": "on_site",
     "unit": "-",
     "need": "no",
-    "meaning": "온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님"
+    "meaning": "For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimPolicies",
   "part": "input",
-  "row": "정책 묶음 하나의 한 수단",
+  "row": "One instrument of a policy set",
   "key": [
    "policy",
    "instrument",
@@ -1023,80 +1023,80 @@
     "name": "policy",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책 묶음 이름. 실행 설정에서 하나를 고른다"
+    "meaning": "Name of the policy set. The settings of the run choose one"
    },
    {
     "name": "instrument",
     "unit": "-",
     "need": "yes",
-    "meaning": "수단의 이름. 아래 정책 수단 목록"
+    "meaning": "Name of the instrument, from the list of policy instruments below"
    },
    {
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "있는 설비, 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
+    "meaning": "Standing plant, project, actor, type, carrier, `all`. An earlier one in this list wins over a later one"
    },
    {
     "name": "value",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "값. `long_contract`면 계약 이름, `policy_loan_lender`와 `rec_payer`면 주체 이름"
+    "meaning": "Value. For `long_contract` the name of a contract, for `policy_loan_lender` and `rec_payer` the name of an actor"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "yes",
-    "meaning": "단위"
+    "meaning": "Unit"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "시작"
+    "meaning": "Begin"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "마지막 해"
+    "meaning": "Last year"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    },
    {
     "name": "terms",
     "unit": "-",
     "need": "no",
-    "meaning": "금리를 바꾸는 수단의 기준: `real` 또는 `nominal`. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
+    "meaning": "Basis of instruments that change a rate: `real` or `nominal`. Blank = taken to be as in the finance terms. If they differ, the run stops"
    },
    {
     "name": "active",
     "unit": "-",
     "need": "no",
-    "meaning": "끄면 값은 남고 작용하지 않는다. 그 줄이 여는 계약도 닫힌다. 비우면 켬"
+    "meaning": "Off = the value stays and does nothing, and a contract that the row opens is closed too. Blank = on"
    },
    {
     "name": "region",
     "unit": "-",
     "need": "no",
-    "meaning": "`applies_to`와 함께 맞아야 하는 지역. 여럿이면 쉼표로 나눈다. 비우면 어디나. 같은 `applies_to`에서는 지역이 있는 줄이 앞선다"
+    "meaning": "Region that must fit together with `applies_to`. Commas between several. Blank = anywhere. With the same `applies_to`, a row with a region wins"
    },
    {
     "name": "leave_out",
     "unit": "-",
     "need": "no",
-    "meaning": "이 줄이 걸리지 않는 프로젝트와 있는 설비의 이름. 여럿이면 쉼표로 나눈다. 비우면 없음"
+    "meaning": "Names of projects and standing plants for which this row does not hold. Commas between several. Blank = none"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimMarket",
   "part": "input",
-  "row": "시장 제도의 한 항목",
+  "row": "One rule of the market",
   "key": [
    "name",
    "from_date"
@@ -1106,38 +1106,38 @@
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "항목. 아래 제도 목록"
+    "meaning": "Name, from the list of market rules below"
    },
    {
     "name": "value",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "값이나 방식의 이름"
+    "meaning": "A value, or the name of a way"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "no",
-    "meaning": "단위"
+    "meaning": "Unit"
    },
    {
     "name": "from_date",
     "unit": "-",
     "need": "no",
-    "meaning": "이날부터. 비우면 처음부터"
+    "meaning": "From this day on. Blank = from the start"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimMustRun",
   "part": "input",
-  "row": "시장 밖의 이유로 지켜야 하는 급전 규칙 하나. 실제 급전에만 쓴다",
+  "row": "One dispatch rule that must be kept for a reason outside the market. Used only in the actual dispatch",
   "key": [
    "rule"
   ],
@@ -1146,80 +1146,80 @@
     "name": "rule",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "reason",
     "unit": "-",
     "need": "yes",
-    "meaning": "이유: 전압, 열 공급, 계절 제한 등"
+    "meaning": "Reason: voltage, heat supply, seasonal limit and so on"
    },
    {
     "name": "owner",
     "unit": "-",
     "need": "yes",
-    "meaning": "규칙의 주인인 주체"
+    "meaning": "Actor that owns the rule"
    },
    {
     "name": "units",
     "unit": "-",
     "need": "yes",
-    "meaning": "발전기를 고르는 조건. `열=값\\|값&열2=값`. 발전기 표의 열을 보고, 비어 있으면 모선의 열을 본다. `=`가 없으면 carrier 이름"
+    "meaning": "Condition that picks the generators: `column=value\\|value&column2=value`. Columns of the generators are read first, and those of the bus where they are blank. Without `=` it is a carrier name"
    },
    {
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`min_units`(켜 둘 최소 대수), `min_mw`(합계 최소 출력), `max_mw`(합계 최대 출력), `max_share`(합계 최대 출력을 설비 용량 합의 비율로)"
+    "meaning": "`min_units` (least number of units kept on), `min_mw` (least total output), `max_mw` (largest total output), `max_share` (largest total output as a share of the total capacity)"
    },
    {
     "name": "value",
-    "unit": "대, MW, 0-1",
+    "unit": "units, MW, 0-1",
     "need": "yes",
-    "meaning": "`kind`의 값"
+    "meaning": "Value of `kind`"
    },
    {
     "name": "miss_cost",
-    "unit": "통화/대/h 또는 통화/MWh",
+    "unit": "currency/unit/h or currency/MWh",
     "need": "no",
-    "meaning": "못 지킨 만큼의 비용. 비우면 반드시 지키고, 못 지키면 멈춘다"
+    "meaning": "Cost of what is not kept. Blank = it must be kept, and the run stops if it cannot be"
    },
    {
     "name": "months",
     "unit": "-",
     "need": "no",
-    "meaning": "달. `12,1-3`처럼 쓴다. 비우면 모든 달"
+    "meaning": "Months, such as `12,1-3`. Blank = every month"
    },
    {
     "name": "hours",
     "unit": "-",
     "need": "no",
-    "meaning": "시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각"
+    "meaning": "Hours (0-23), such as `22-23,0-5`. Blank = every hour"
    },
    {
     "name": "from_date",
     "unit": "-",
     "need": "no",
-    "meaning": "이날부터. 비우면 처음부터"
+    "meaning": "From this day on. Blank = from the start"
    },
    {
     "name": "to_date",
     "unit": "-",
     "need": "no",
-    "meaning": "이날까지. 비우면 끝까지"
+    "meaning": "To this day. Blank = to the end"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "state_assets",
   "part": "state",
-  "row": "설비 하나의 지금 상태",
+  "row": "State of one asset now",
   "key": [
    "asset"
   ],
@@ -1228,68 +1228,68 @@
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "발전기, 저장, 선로, 짓는 프로젝트"
+    "meaning": "Generator, storage, line, or project being built"
    },
    {
     "name": "component",
     "unit": "-",
     "need": "yes",
-    "meaning": "PyPSA 표 이름"
+    "meaning": "Name of the PyPSA sheet"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "소유자"
+    "meaning": "Owner"
    },
    {
     "name": "status",
     "unit": "-",
     "need": "yes",
-    "meaning": "`waiting`(접속 대기), `building`, `running`, `mothballed`, `retired`. 결정했지만 자리가 없어 짓지 못하고 끝난 것도 `retired`이고, 그때는 `online_year`가 비고 `note`에 까닭이 있다"
+    "meaning": "`waiting` (for a connection), `building`, `running`, `mothballed`, `retired`. One that was decided but ended unbuilt for lack of room is `retired` too; then `online_year` is blank and `note` holds the reason"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "용량"
+    "meaning": "Capacity"
    },
    {
     "name": "decided_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "결정한 해"
+    "meaning": "Year of the decision"
    },
    {
     "name": "online_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "가동하는 해"
+    "meaning": "Start-up year"
    },
    {
     "name": "retire_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "폐지하는 해. 짓지 못한 결정이면 끝난 해"
+    "meaning": "Year of retirement. For a decision that was not built, the year in which it ended"
    },
    {
     "name": "project",
     "unit": "-",
     "need": "no",
-    "meaning": "이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다"
+    "meaning": "Project of `RAGNAROK_SimProjects` that built this asset. When one project is built in parts, the asset names differ. For a line being widened, the name of the line in `lines` or `links`; when it is finished, it is added to the `mw` of that line and this row is removed"
    },
    {
     "name": "note",
     "unit": "-",
     "need": "no",
-    "meaning": "합계 한도 때문에 기다리는 해와 까닭, 또는 짓지 못하고 끝난 까닭. `debt limit: ...`: its owner would owe more than it may, so it has not begun this year"
+    "meaning": "Year and reason of waiting because of a limit on the total, or the reason why it ended unbuilt. `debt limit: ...`: its owner would owe more than it may, so it has not begun this year"
    }
   ]
  },
  {
   "name": "state_accounts",
   "part": "state",
-  "row": "한 주체의 한 잔고",
+  "row": "One balance of one actor",
   "key": [
    "actor",
    "account"
@@ -1299,32 +1299,32 @@
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "주체"
+    "meaning": "Actor"
    },
    {
     "name": "account",
     "unit": "-",
     "need": "yes",
-    "meaning": "`cash`, `debt`, `guarantee` 등"
+    "meaning": "`cash`, `debt`, `guarantee` and so on"
    },
    {
     "name": "value",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "잔고"
+    "meaning": "Balance"
    },
    {
     "name": "rate",
     "unit": "0-1",
     "need": "no",
-    "meaning": "`debt` 계정의 금리. 빚이 있는데 비어 있으면 멈춘다"
+    "meaning": "Interest rate of the `debt` account. If there is debt and this is blank, the run stops"
    }
   ]
  },
  {
   "name": "state_loans",
   "part": "state",
-  "row": "대출 하나",
+  "row": "One loan",
   "key": [
    "loan"
   ],
@@ -1333,50 +1333,50 @@
     "name": "loan",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "borrower",
     "unit": "-",
     "need": "yes",
-    "meaning": "빌린 주체"
+    "meaning": "Actor that borrowed"
    },
    {
     "name": "lender",
     "unit": "-",
     "need": "yes",
-    "meaning": "빌려준 주체"
+    "meaning": "Actor that lent"
    },
    {
     "name": "asset",
     "unit": "-",
     "need": "no",
-    "meaning": "사업"
+    "meaning": "Project"
    },
    {
     "name": "balance",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "올해 첫날의 남은 원금. 그날 빌린 돈을 포함한다"
+    "meaning": "Principal left on the first day of this year, with what was borrowed on that day"
    },
    {
     "name": "rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "금리"
+    "meaning": "Interest rate"
    },
    {
     "name": "end_year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "마지막으로 갚는 해"
+    "meaning": "Last year of repayment"
    }
   ]
  },
  {
   "name": "state_loan_payments",
   "part": "state",
-  "row": "한 대출의 한 해. 빌릴 때 만기까지 모두 정해지고 바뀌지 않는다",
+  "row": "One year of one loan. All years to the end of the tenor are set when it is borrowed, and do not change",
   "key": [
    "loan",
    "year"
@@ -1386,44 +1386,44 @@
     "name": "loan",
     "unit": "-",
     "need": "yes",
-    "meaning": "대출"
+    "meaning": "Loan"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "drawn",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그해에 새로 빌린 돈. 건설 중에 원금에 더한 이자를 포함한다"
+    "meaning": "Newly borrowed in that year, with the interest added to the principal during building"
    },
    {
     "name": "interest",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그해의 이자"
+    "meaning": "Interest of that year"
    },
    {
     "name": "repaid",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그해에 갚은 원금"
+    "meaning": "Principal repaid in that year"
    },
    {
     "name": "balance",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "해가 끝난 때의 원금"
+    "meaning": "Principal at the end of the year"
    }
   ]
  },
  {
   "name": "state_balances",
   "part": "state",
-  "row": "올해 의무나 한도의 남은 양",
+  "row": "What is left of an obligation or limit of this year",
   "key": [
    "contract"
   ],
@@ -1432,38 +1432,38 @@
     "name": "contract",
     "unit": "-",
     "need": "yes",
-    "meaning": "계약, 예산, 배출권의 이름"
+    "meaning": "Name of a contract, a budget or an allowance"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "의무가 있는 주체"
+    "meaning": "Actor that has the obligation"
    },
    {
     "name": "left",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "남은 양"
+    "meaning": "Amount left"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "yes",
-    "meaning": "단위"
+    "meaning": "Unit"
    },
    {
     "name": "until",
     "unit": "-",
     "need": "yes",
-    "meaning": "마감"
+    "meaning": "Deadline"
    }
   ]
  },
  {
   "name": "state_memory",
   "part": "state",
-  "row": "한 주체의 한 규칙이 기억하는 값 하나",
+  "row": "One value that one rule of one actor remembers",
   "key": [
    "actor",
    "decision",
@@ -1475,38 +1475,38 @@
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "주체"
+    "meaning": "Actor"
    },
    {
     "name": "decision",
     "unit": "-",
     "need": "yes",
-    "meaning": "결정의 종류"
+    "meaning": "Kind of decision"
    },
    {
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "기억의 이름"
+    "meaning": "Name of the memory"
    },
    {
     "name": "item",
     "unit": "-",
     "need": "no",
-    "meaning": "설비, 사업장 등. 하나뿐이면 비운다"
+    "meaning": "Plant, site and so on. Blank if there is only one"
    },
    {
     "name": "value",
     "unit": "-",
     "need": "yes",
-    "meaning": "값. Ragnarok은 뜻을 모르고 그대로 보관했다가 돌려준다"
+    "meaning": "Value. Ragnarok does not know its meaning; it keeps it as it is and gives it back"
    }
   ]
  },
  {
   "name": "state_operation",
   "part": "state",
-  "row": "하루가 끝난 때의 운전 상태 하나",
+  "row": "One operating state at the end of a day",
   "key": [
    "asset"
   ],
@@ -1515,50 +1515,50 @@
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "발전기나 저장. `limit: <이름>`은 계획을 따르는 긴 기간 제한"
+    "meaning": "Generator or storage. `limit: <name>` is a limit over a longer period that follows a plan"
    },
    {
     "name": "on",
     "unit": "0/1",
     "need": "no",
-    "meaning": "켜져 있나"
+    "meaning": "Whether it is on"
    },
    {
     "name": "hours",
     "unit": "h",
     "need": "no",
-    "meaning": "그 상태로 있은 시간"
+    "meaning": "Hours it has been in that state"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "마지막 출력"
+    "meaning": "Last output"
    },
    {
     "name": "mwh",
     "unit": "MWh",
     "need": "no",
-    "meaning": "저장량"
+    "meaning": "Energy in store"
    },
    {
     "name": "used",
-    "unit": "제한의 단위",
+    "unit": "unit of the limit",
     "need": "no",
-    "meaning": "그 제한에서 지금까지 쓴 양"
+    "meaning": "Amount used so far under that limit"
    },
    {
     "name": "until",
     "unit": "-",
     "need": "no",
-    "meaning": "제한의 기간이 끝나는 시각. 지나면 쓴 양은 0부터 다시 센다"
+    "meaning": "Time at which the period of the limit ends. After it, the amount used is counted from 0 again"
    }
   ]
  },
  {
   "name": "step",
   "part": "request",
-  "row": "이번에 정할 것 (한 줄)",
+  "row": "What is to be decided now (one row)",
   "key": [
    "step"
   ],
@@ -1567,7 +1567,7 @@
     "name": "step",
     "unit": "-",
     "need": "yes",
-    "meaning": "차례 번호. 답에 그대로 적는다"
+    "meaning": "Number of the step. The answer repeats it as it is"
    },
    {
     "name": "stage",
@@ -1579,43 +1579,43 @@
     "name": "start",
     "unit": "-",
     "need": "yes",
-    "meaning": "첫 시각"
+    "meaning": "First snapshot"
    },
    {
     "name": "end",
     "unit": "-",
     "need": "yes",
-    "meaning": "마지막 시각"
+    "meaning": "Last snapshot"
    },
    {
     "name": "run",
     "unit": "-",
     "need": "yes",
-    "meaning": "실행 이름"
+    "meaning": "Name of the run"
    },
    {
     "name": "policy",
     "unit": "-",
     "need": "no",
-    "meaning": "정책 묶음"
+    "meaning": "Policy set"
    },
    {
     "name": "seed",
     "unit": "-",
     "need": "no",
-    "meaning": "난수 시작값. 실행의 값과 차례 번호로 정해진다. 아무도 결정하지 않는 실행에서는 비어 있을 수 있다"
+    "meaning": "Seed of random numbers. It follows from the value of the run and the step number. It can be blank in a run in which nobody decides"
    },
    {
     "name": "weight",
-    "unit": "일",
+    "unit": "day",
     "need": "no",
-    "meaning": "이 차례의 하루하루가 대신하는 날 수. 장부의 금액과 양에 곱한다. 비우면 1"
+    "meaning": "Number of days that each day of this step stands for. Amounts and quantities in the ledger are multiplied by it. Blank = 1"
    },
    {
     "name": "stages",
     "unit": "-",
     "need": "no",
-    "meaning": "이 실행이 돌리는 단계(`LT, ST` 등). 네 단계를 모두 돌리면 비운다. 없는 단계의 값은 아무도 계산하지 않는다"
+    "meaning": "Stages this run has (such as `LT, ST`). Blank when all four run. Nobody works out the values of a stage that is missing"
    },
    {
     "name": "optimised",
@@ -1627,20 +1627,20 @@
     "name": "look_to",
     "unit": "-",
     "need": "no",
-    "meaning": "`end` 뒤로 더 내다보는 마지막 시각(LT는 날). 그 뒤의 결과는 남기지 않는다. 더 보지 않으면 비운다"
+    "meaning": "Last snapshot looked at beyond `end` (for LT a day). Results after `end` are not kept. Blank when it does not look further"
    },
    {
     "name": "like",
     "unit": "-",
     "need": "no",
-    "meaning": "날을 돌리지 않는 해의 끝에서, 그 해를 대신한 해. 그 날들의 지급은 이미 적혀 있다"
+    "meaning": "At the end of a year whose days are not run, the year that stood for it. The payments of those days are already booked"
    }
   ]
  },
  {
   "name": "seen",
   "part": "request",
-  "row": "한 주체가 볼 수 있는 값 하나",
+  "row": "One value that one actor can see",
   "key": [
    "actor",
    "name",
@@ -1652,44 +1652,44 @@
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "보는 주체. `all`이면 공개 정보"
+    "meaning": "Actor that sees it. `all` = public"
    },
    {
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "값의 이름. 아래 목록"
+    "meaning": "Name of the value, from the list below"
    },
    {
     "name": "item",
     "unit": "-",
     "need": "no",
-    "meaning": "설비, 프로젝트, 모선, 수요"
+    "meaning": "Plant, project, bus or demand"
    },
    {
     "name": "time",
     "unit": "-",
     "need": "no",
-    "meaning": "해, 달, 시각"
+    "meaning": "Year, month or snapshot"
    },
    {
     "name": "value",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "값"
+    "meaning": "Value"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "yes",
-    "meaning": "단위"
+    "meaning": "Unit"
    }
   ]
  },
  {
   "name": "decisions",
   "part": "answer",
-  "row": "결정 하나",
+  "row": "One decision",
   "key": [
    "step",
    "actor",
@@ -1704,86 +1704,86 @@
     "name": "step",
     "unit": "-",
     "need": "yes",
-    "meaning": "물은 차례 번호"
+    "meaning": "Number of the step that asked"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "결정한 주체"
+    "meaning": "Actor that decided"
    },
    {
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "결정의 종류. 아래 목록"
+    "meaning": "Kind of decision, from the list below"
    },
    {
     "name": "subject",
     "unit": "-",
     "need": "yes",
-    "meaning": "설비, 프로젝트, 수요, 계약"
+    "meaning": "Plant, project, demand or contract"
    },
    {
     "name": "place",
     "unit": "-",
     "need": "no",
-    "meaning": "사업장이나 모선"
+    "meaning": "Site or bus"
    },
    {
     "name": "time",
     "unit": "-",
     "need": "no",
-    "meaning": "시각, 달, 해"
+    "meaning": "Snapshot, month or year"
    },
    {
     "name": "quantity",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "양"
+    "meaning": "Quantity"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "yes",
-    "meaning": "단위"
+    "meaning": "Unit"
    },
    {
     "name": "price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "입찰 가격. `apply`에서는 `needs_bid`의 정책에 낸 입찰(낮은 것이 먼저)이고, 단위는 `policy_options.bid_unit`이다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이다"
+    "meaning": "Offer price. For `apply`, the bid for the policy in `needs_bid` (a lower one comes first), in the unit `policy_options.bid_unit`. If `pays` of that policy is `own_bid` or `last_bid`, it is the value it wants to receive"
    },
    {
     "name": "reason",
     "unit": "-",
     "need": "no",
-    "meaning": "규칙에 적힌 이유"
+    "meaning": "Reason written by the rule"
    },
    {
     "name": "combination",
     "unit": "-",
     "need": "no",
-    "meaning": "`apply`: 신청하는 정책 조합. `policy_options.combination`의 값"
+    "meaning": "`apply`: policy combination it applies for, a value of `policy_options.combination`"
    },
    {
     "name": "rank",
     "unit": "-",
     "need": "no",
-    "meaning": "`apply`: 같은 프로젝트의 몇 번째 선택인가. 작은 수가 먼저다. 하나뿐이면 비운다"
+    "meaning": "`apply`: which choice this is for the same project. A smaller number comes first. Blank if there is only one"
    },
    {
     "name": "least_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "`apply`: 받아들이는 가장 작은 용량. 비우면 줄어든 만큼도 받는다"
+    "meaning": "`apply`: smallest capacity it accepts. Blank = it takes any reduced amount"
    }
   ]
  },
  {
   "name": "dispatch",
   "part": "result",
-  "row": "한 설비의 한 시각",
+  "row": "One plant in one snapshot",
   "key": [
    "asset",
    "snapshot"
@@ -1793,73 +1793,73 @@
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "설비"
+    "meaning": "Plant"
    },
    {
     "name": "snapshot",
     "unit": "-",
     "need": "yes",
-    "meaning": "시각"
+    "meaning": "Snapshot"
    },
    {
     "name": "market_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "제약 없이 정한 양. 제약 없는 급전을 따로 풀지 않은 결과(최적화한 ST)에는 없다"
+    "meaning": "Output set without the limits of the grid. Missing in results where that dispatch is not solved separately (an optimised ST)"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "제약을 넣고 실제로 낸 양"
+    "meaning": "Real output, with the limits of the grid"
    },
    {
     "name": "available_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "낼 수 있던 양"
+    "meaning": "Output it could have given"
    },
    {
     "name": "cost",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "평가된 변동비. 탄소와 오염 비용을 넣고, 기동비와 무부하비는 뺀다"
+    "meaning": "Evaluated variable cost, with carbon and pollution cost and without start-up and no-load cost"
    },
    {
     "name": "commitment_cost",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "실제 급전의 기동비와 무부하비. 그 시각에 쓴 돈"
+    "meaning": "Start-up and no-load cost of the actual dispatch, spent in that snapshot"
    },
    {
     "name": "offer_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "이 설비를 급전한 가격. `offer_rule`이 `offer`면 제시한 가격, `cost`면 평가된 변동비"
+    "meaning": "Price at which this plant was dispatched. With `offer_rule` = `offer` the price it offered, with `cost` the evaluated variable cost"
    },
    {
     "name": "offer_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "제시한 양. `offer` 결정이 없으면 낼 수 있던 양"
+    "meaning": "Quantity offered. Without an `offer` decision, the output it could have given"
    },
    {
     "name": "refused_price_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "낼 수 있었지만 가격 순서에 밀려 못 판 양"
+    "meaning": "Output it could have given but did not sell, as its price was too high in the order"
    },
    {
     "name": "refused_grid_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "가격은 맞았지만 송전 한계 때문에 못 낸 양"
+    "meaning": "Output whose price was accepted but that was not let out because of the limits of the grid"
    },
    {
     "name": "rule",
     "unit": "-",
     "need": "no",
-    "meaning": "실제 급전에서 이 설비를 켜 두거나 묶은 규칙. `RAGNAROK_SimMustRun`의 이름"
+    "meaning": "Rule that kept this plant on or limited it in the actual dispatch: a name in `RAGNAROK_SimMustRun`"
    },
    {
     "name": "carbon_cost",
@@ -1878,7 +1878,7 @@
  {
   "name": "prices",
   "part": "result",
-  "row": "한 가격의 한 시각",
+  "row": "One price in one snapshot",
   "key": [
    "name",
    "place",
@@ -1895,32 +1895,32 @@
     "name": "place",
     "unit": "-",
     "need": "no",
-    "meaning": "모선이나 지역. 전국 하나면 비운다"
+    "meaning": "Bus or region. Blank for one price for the whole market"
    },
    {
     "name": "snapshot",
     "unit": "-",
     "need": "yes",
-    "meaning": "시각"
+    "meaning": "Snapshot"
    },
    {
     "name": "value",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "가격"
+    "meaning": "Price"
    },
    {
     "name": "set_by",
     "unit": "-",
     "need": "no",
-    "meaning": "`smp`를 정한 설비. 부족으로 정해졌으면 `shortage`"
+    "meaning": "Plant that set `smp`. `shortage` if a shortage set it"
    }
   ]
  },
  {
   "name": "shortage",
   "part": "result",
-  "row": "채우지 못한 것 하나의 한 시각. 모자란 시각만 적는다",
+  "row": "One thing that could not be met, in one snapshot. Only snapshots with a shortage have a row",
   "key": [
    "what",
    "name",
@@ -1931,50 +1931,50 @@
     "name": "what",
     "unit": "-",
     "need": "yes",
-    "meaning": "`load`(공급하지 못한 수요), `reserve`(못 채운 예비력), `rule`(못 지킨 규칙)"
+    "meaning": "`load` (demand not served), `reserve` (reserve not held), `rule` (rule not kept)"
    },
    {
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "모선, 예비력 상품, 규칙"
+    "meaning": "Bus, reserve product or rule"
    },
    {
     "name": "snapshot",
     "unit": "-",
     "need": "yes",
-    "meaning": "시각"
+    "meaning": "Snapshot"
    },
    {
     "name": "market",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "no",
-    "meaning": "제약 없이 정할 때 모자란 양. 제약 없는 급전을 따로 풀지 않은 결과에는 없다"
+    "meaning": "Shortage when dispatched without the limits of the grid. Missing in results where that dispatch is not solved separately"
    },
    {
     "name": "actual",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "제약을 넣고 모자란 양"
+    "meaning": "Shortage with the limits of the grid"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "yes",
-    "meaning": "`MW` 또는 `units`"
+    "meaning": "`MW` or `units`"
    },
    {
     "name": "value",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "한 단위가 모자랄 때의 값"
+    "meaning": "Value of one unit that is missing"
    }
   ]
  },
  {
   "name": "pasa",
   "part": "result",
-  "row": "한 지역의 한 달. PASA가 본 달은 부족이 없어도 적는다",
+  "row": "One month of one region. Months PASA looked at have a row even without a shortage",
   "key": [
    "asked",
    "time",
@@ -1985,50 +1985,50 @@
     "name": "asked",
     "unit": "-",
     "need": "yes",
-    "meaning": "1: 모두의 결정 뒤. 2: 부족해서 시장운영자에게 다시 물은 뒤"
+    "meaning": "1: after the decisions of all. 2: after the market operator was asked again because of a shortage"
    },
    {
     "name": "time",
     "unit": "-",
     "need": "yes",
-    "meaning": "달 (`2031-01`)"
+    "meaning": "Month (`2031-01`)"
    },
    {
     "name": "item",
     "unit": "-",
     "need": "no",
-    "meaning": "지역. `pasa_region_column`이나 `pasa_regions`가 없으면 모선"
+    "meaning": "Region. A bus when there is neither `pasa_region_column` nor `pasa_regions`"
    },
    {
     "name": "value",
     "unit": "MW",
     "need": "yes",
-    "meaning": "그 달에 가장 모자란 시각의 부족. 0이면 모자라지 않는다"
+    "meaning": "Shortage in the worst snapshot of the month. 0 = no shortage"
    },
    {
     "name": "mwh",
     "unit": "MWh",
     "need": "no",
-    "meaning": "그 달의 시각들을 더한 부족. 시각의 길이만 곱하고, 하루가 며칠을 대신하는지는 곱하지 않는다"
+    "meaning": "Shortage added over the snapshots of the month. Only the length of a snapshot is multiplied in, not the number of days that a day stands for"
    },
    {
     "name": "snapshot",
     "unit": "-",
     "need": "no",
-    "meaning": "가장 모자란 시각"
+    "meaning": "Snapshot with the largest shortage"
    },
    {
     "name": "limits",
     "unit": "-",
     "need": "no",
-    "meaning": "그 시각에 한계까지 쓴 선로와 링크. 비어 있으면 전국이 모자란다"
+    "meaning": "Lines and links used up to their limit in that snapshot. Blank = the whole system is short"
    }
   ]
  },
  {
   "name": "ledger",
   "part": "result",
-  "row": "돈이 한 번 옮겨 간 것",
+  "row": "One movement of money",
   "key": [
    "time",
    "payer",
@@ -2041,56 +2041,56 @@
     "name": "time",
     "unit": "-",
     "need": "yes",
-    "meaning": "날짜나 해. ST 한 차례가 여러 날이면 첫 날짜, 날을 돌리지 않은 해의 지급은 달"
+    "meaning": "Date or year. The first date when one ST step has several days; the month for payments of a year whose days are not run"
    },
    {
     "name": "payer",
     "unit": "-",
     "need": "yes",
-    "meaning": "낸 주체"
+    "meaning": "Actor that paid"
    },
    {
     "name": "receiver",
     "unit": "-",
     "need": "yes",
-    "meaning": "받은 주체"
+    "meaning": "Actor that received"
    },
    {
     "name": "reason",
     "unit": "-",
     "need": "yes",
-    "meaning": "이유"
+    "meaning": "Reason"
    },
    {
     "name": "subject",
     "unit": "-",
     "need": "no",
-    "meaning": "설비, 수요, 계약, 대출"
+    "meaning": "Plant, demand, contract or loan"
    },
    {
     "name": "amount",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "0 이상"
+    "meaning": "0 or more"
    },
    {
     "name": "quantity",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "no",
-    "meaning": "근거가 된 양"
+    "meaning": "Quantity it is based on"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "no",
-    "meaning": "단위"
+    "meaning": "Unit"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimLines",
   "part": "input",
-  "row": "늘릴 수 있는 송전선 하나",
+  "row": "One line of the grid that can be widened",
   "key": [
    "line"
   ],
@@ -2099,55 +2099,55 @@
     "name": "line",
     "unit": "-",
     "need": "yes",
-    "meaning": "`lines`나 `links`의 이름"
+    "meaning": "Name in `lines` or `links`"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "늘리기로 정하고 짓는 주체"
+    "meaning": "Actor that decides to widen it and builds it"
    },
    {
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "`lines`나 `links`에 적힌 용량에 더할 수 있는 최대. 계획도 이 안에 있다"
+    "meaning": "Most that can be added to the capacity given in `lines` or `links`. The plan is within it too"
    },
    {
     "name": "capex",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "yes",
-    "meaning": "투자비. 사업자가 내는 접속비는 넣지 않는다. 프로젝트의 비용과 같은 해의 돈"
+    "meaning": "Investment cost, without the connection cost that companies pay. Money of the same year as the costs of the projects"
    },
    {
     "name": "fixed_cost",
-    "unit": "통화/MW/년",
+    "unit": "currency/MW/year",
     "need": "yes",
-    "meaning": "고정 운영비"
+    "meaning": "Fixed operating cost"
    },
    {
     "name": "rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "투자비를 해마다의 비용으로 나누는 할인율. 물가를 뺀 값"
+    "meaning": "Discount rate that turns the investment cost into a yearly cost. Without inflation"
    },
    {
     "name": "life_years",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "투자비를 나누는 햇수"
+    "meaning": "Years over which the investment cost is spread"
    },
    {
     "name": "lead_years",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "결정에서 가동까지. 1 이상"
+    "meaning": "Years from decision to operation. 1 or more"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
@@ -2164,32 +2164,32 @@
     "name": "line",
     "unit": "-",
     "need": "yes",
-    "meaning": "`RAGNAROK_SimLines`의 선로"
+    "meaning": "Line of `RAGNAROK_SimLines`"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "가동하는 해"
+    "meaning": "Start-up year"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "그해에 새로 더하는 용량"
+    "meaning": "Capacity newly added in that year"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimDemandPath",
   "part": "input",
-  "row": "한 수요의 한 해 사용량. 줄이 하나도 없는 수요는 `annual_mwh`가 이어진다. 줄이 있는 수요는 푸는 해마다 줄이 있어야 한다",
+  "row": "Energy that one demand uses in one year. A demand without any row stays at `annual_mwh`. A demand with rows needs one for every year that is solved",
   "key": [
    "demand",
    "year",
@@ -2200,38 +2200,38 @@
     "name": "demand",
     "unit": "-",
     "need": "yes",
-    "meaning": "`RAGNAROK_SimDemands`의 수요"
+    "meaning": "Demand of `RAGNAROK_SimDemands`"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "쓰는 해"
+    "meaning": "Year of the use"
    },
    {
     "name": "annual_mwh",
-    "unit": "MWh/년",
+    "unit": "MWh/year",
     "need": "yes",
-    "meaning": "그해의 사용량"
+    "meaning": "Energy used in that year"
    },
    {
     "name": "known_from",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 값을 알게 되는 해. 결정하는 해까지 알려진 가장 나중의 값으로 결정하고, 가장 나중의 값이 실제가 된다. 비우면 처음부터 안다"
+    "meaning": "Year in which this value becomes known. Decisions use the latest value known by the year of the decision, and the latest of all is what really happens. Blank = known from the start"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimBaseline",
   "part": "input",
-  "row": "비교용 최적화의 한 설정",
+  "row": "One setting of the baseline optimisation",
   "key": [
    "name"
   ],
@@ -2240,32 +2240,32 @@
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "항목. 아래 비교용 최적화의 설정 목록"
+    "meaning": "Name, from the list of settings of the baseline optimisation below"
    },
    {
     "name": "value",
-    "unit": "unit 열",
+    "unit": "column unit",
     "need": "yes",
-    "meaning": "값"
+    "meaning": "Value"
    },
    {
     "name": "unit",
     "unit": "-",
     "need": "no",
-    "meaning": "단위"
+    "meaning": "Unit"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimBaselinePeriods",
   "part": "input",
-  "row": "투자 최적화가 푸는 대표 기간 하나",
+  "row": "One representative period that the investment optimisation solves",
   "key": [
    "from"
   ],
@@ -2274,32 +2274,32 @@
     "name": "from",
     "unit": "-",
     "need": "yes",
-    "meaning": "첫날 `MM-DD`"
+    "meaning": "First day `MM-DD`"
    },
    {
     "name": "to",
     "unit": "-",
     "need": "yes",
-    "meaning": "마지막 날 `MM-DD`"
+    "meaning": "Last day `MM-DD`"
    },
    {
     "name": "weight",
-    "unit": "일",
+    "unit": "day",
     "need": "yes",
-    "meaning": "기간의 하루가 대신하는 날 수. 모두 더하면 한 해의 날 수여야 한다"
+    "meaning": "Number of days that a day of the period stands for. All together they must make the days of a year"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimRuleDocuments",
   "part": "input",
-  "row": "사용자가 만든 규칙 하나. 없어도 된다",
+  "row": "One rule made by the user. The sheet is optional",
   "key": [
    "rule"
   ],
@@ -2308,20 +2308,20 @@
     "name": "rule",
     "unit": "-",
     "need": "yes",
-    "meaning": "규칙의 이름. `RAGNAROK_SimRules`의 `rule`에 적는다. 팩의 규칙과 같은 이름은 쓸 수 없다"
+    "meaning": "Name of the rule, used in `rule` of `RAGNAROK_SimRules`. It cannot be the name of a rule of the pack"
    },
    {
     "name": "document",
     "unit": "-",
     "need": "yes",
-    "meaning": "규칙 문서(JSON). 쓰는 법은 mago-ragnarok의 `docs/exchange.md`"
+    "meaning": "The rule document (JSON). How to write one: `docs/exchange.md` of mago-ragnarok"
    }
   ]
  },
  {
   "name": "demand",
   "part": "result",
-  "row": "한 수요가 한 사업장에서 한 시각에 쓰기로 정해진 전력. 결정하지 않은 수요도 있다",
+  "row": "Power that one demand is set to use at one site in one snapshot. Demands without a decision are here too",
   "key": [
    "demand",
    "site",
@@ -2332,38 +2332,38 @@
     "name": "demand",
     "unit": "-",
     "need": "yes",
-    "meaning": "수요"
+    "meaning": "Demand"
    },
    {
     "name": "site",
     "unit": "-",
     "need": "yes",
-    "meaning": "쓰는 사업장"
+    "meaning": "Site where it is used"
    },
    {
     "name": "snapshot",
     "unit": "-",
     "need": "yes",
-    "meaning": "시각"
+    "meaning": "Snapshot"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "그곳에서 쓰는 전력. 모선의 부하는 그 모선 사업장의 합"
+    "meaning": "Power used there. The load of a bus is the sum over the sites at that bus"
    },
    {
     "name": "base_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "움직이기 전에 그곳에서 쓰던 전력"
+    "meaning": "Power used there before anything was moved"
    }
   ]
  },
  {
   "name": "project_finance",
   "part": "result",
-  "row": "한 주체가 한 해에 결정하기 전에 본 한 프로젝트의 자금 계산. LT가 돌 때만 있다",
+  "row": "Finance of one project as one actor saw it before deciding in a year. Only when LT runs",
   "key": [
    "time",
    "project",
@@ -2372,88 +2372,88 @@
   "columns": [
    {
     "name": "time",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "결정하는 해"
+    "meaning": "Year of the decision"
    },
    {
     "name": "project",
     "unit": "-",
     "need": "yes",
-    "meaning": "`RAGNAROK_SimProjects`의 프로젝트"
+    "meaning": "Project of `RAGNAROK_SimProjects`"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "지을 수 있는 주체"
+    "meaning": "Actor that can build it"
    },
    {
     "name": "start_year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "올해 결정하면 가동하는 해"
+    "meaning": "Start-up year if decided this year"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "아직 지을 수 있는 용량"
+    "meaning": "Capacity that can still be built"
    },
    {
     "name": "needed_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "필요한 가격. 비어 있으면 어떤 가격으로도 지을 수 없다(`note`)"
+    "meaning": "Needed price. Blank = it cannot be built at any price (`note`)"
    },
    {
     "name": "expected_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "기대하는 가격. 비어 있으면 알 수 있는 가격이 없다"
+    "meaning": "Expected price. Blank = no price can be known"
    },
    {
     "name": "wacc_after_tax",
     "unit": "0-1",
     "need": "no",
-    "meaning": "세후 WACC"
+    "meaning": "WACC after tax"
    },
    {
     "name": "wacc_before_tax",
     "unit": "0-1",
     "need": "no",
-    "meaning": "세전 WACC"
+    "meaning": "WACC before tax"
    },
    {
     "name": "debt_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "부채 비율"
+    "meaning": "Debt share"
    },
    {
     "name": "loan_rate",
     "unit": "0-1",
     "need": "no",
-    "meaning": "대출 금리"
+    "meaning": "Interest rate of the loan"
    },
    {
     "name": "dscr",
     "unit": "-",
     "need": "no",
-    "meaning": "대출 기간에 가장 낮은 DSCR"
+    "meaning": "Lowest DSCR over the tenor of the loan"
    },
    {
     "name": "note",
     "unit": "-",
     "need": "no",
-    "meaning": "계산하지 못한 까닭"
+    "meaning": "Reason why it could not be worked out"
    }
   ]
  },
  {
   "name": "fleet",
   "part": "result",
-  "row": "한 해의 LT 결정을 실행한 뒤의 설비 하나. LT가 돌 때만 있다",
+  "row": "One plant after the LT decisions of a year were carried out. Only when LT runs",
   "key": [
    "time",
    "asset"
@@ -2461,70 +2461,70 @@
   "columns": [
    {
     "name": "time",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "설비"
+    "meaning": "Plant"
    },
    {
     "name": "component",
     "unit": "-",
     "need": "yes",
-    "meaning": "PyPSA 표 이름"
+    "meaning": "Name of the PyPSA sheet"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "소유자"
+    "meaning": "Owner"
    },
    {
     "name": "status",
     "unit": "-",
     "need": "yes",
-    "meaning": "`state_assets`의 상태"
+    "meaning": "Status as in `state_assets`"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "용량"
+    "meaning": "Capacity"
    },
    {
     "name": "project",
     "unit": "-",
     "need": "no",
-    "meaning": "지은 프로젝트"
+    "meaning": "Project that built it"
    },
    {
     "name": "decided_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "결정한 해"
+    "meaning": "Year of the decision"
    },
    {
     "name": "online_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "가동하는 해"
+    "meaning": "Start-up year"
    },
    {
     "name": "retire_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "폐지하는 해"
+    "meaning": "Year of retirement"
    }
   ]
  },
  {
   "name": "loans",
   "part": "result",
-  "row": "한 해의 LT 결정을 실행한 뒤의 대출 하나와 그해의 상환. LT가 돌 때만 있다",
+  "row": "One loan after the LT decisions of a year were carried out, with its repayment in that year. Only when LT runs",
   "key": [
    "time",
    "loan"
@@ -2532,76 +2532,76 @@
   "columns": [
    {
     "name": "time",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "loan",
     "unit": "-",
     "need": "yes",
-    "meaning": "대출"
+    "meaning": "Loan"
    },
    {
     "name": "borrower",
     "unit": "-",
     "need": "yes",
-    "meaning": "빌린 주체"
+    "meaning": "Actor that borrowed"
    },
    {
     "name": "lender",
     "unit": "-",
     "need": "yes",
-    "meaning": "빌려준 주체"
+    "meaning": "Actor that lent"
    },
    {
     "name": "asset",
     "unit": "-",
     "need": "no",
-    "meaning": "사업"
+    "meaning": "Project"
    },
    {
     "name": "rate",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "금리"
+    "meaning": "Interest rate"
    },
    {
     "name": "end_year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "마지막으로 갚는 해"
+    "meaning": "Last year of repayment"
    },
    {
     "name": "balance",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "올해 첫날의 남은 원금"
+    "meaning": "Principal left on the first day of this year"
    },
    {
     "name": "drawn",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "올해 새로 빌린 돈"
+    "meaning": "Newly borrowed this year"
    },
    {
     "name": "interest",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "올해 이자"
+    "meaning": "Interest of this year"
    },
    {
     "name": "repaid",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "올해 갚은 원금"
+    "meaning": "Principal repaid this year"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimTariffs",
   "part": "input",
-  "row": "공급 요금 계약 하나의 한 시간대 단가. 행이 있는 계약은 모든 시각이 꼭 한 행에 들어야 한다. 행이 없는 계약은 `RAGNAROK_SimContracts`의 `price`",
+  "row": "Price of one time band of a supply tariff contract. In a contract with rows, every snapshot must be in exactly one row. A contract without rows uses `price` of `RAGNAROK_SimContracts`",
   "key": [
    "contract",
    "from_year",
@@ -2615,56 +2615,56 @@
     "name": "contract",
     "unit": "-",
     "need": "yes",
-    "meaning": "`tariff` 계약의 이름"
+    "meaning": "Name of a `tariff` contract"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해부터. 비우면 처음부터"
+    "meaning": "From this year on. Blank = from the start"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해까지. 비우면 끝까지"
+    "meaning": "To this year. Blank = to the end"
    },
    {
     "name": "months",
     "unit": "-",
     "need": "no",
-    "meaning": "달. `12,1-3`처럼 쓴다. 비우면 모든 달"
+    "meaning": "Months, such as `12,1-3`. Blank = every month"
    },
    {
     "name": "weekdays",
     "unit": "-",
     "need": "no",
-    "meaning": "요일. 1(월)-7(일). 비우면 모든 요일"
+    "meaning": "Days of the week, 1 (Monday) to 7 (Sunday). Blank = every day"
    },
    {
     "name": "hours",
     "unit": "-",
     "need": "no",
-    "meaning": "시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각"
+    "meaning": "Hours (0-23), such as `22-23,0-5`. Blank = every hour"
    },
    {
     "name": "price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "단가"
+    "meaning": "Price for each MWh"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimPpaOffers",
   "part": "input",
-  "row": "PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다",
+  "row": "Sellers and buyers that can sign a PPA, and its terms. Price and quantity are not here: the price range and the pairs are worked out from this table",
   "key": [
    "offer"
   ],
@@ -2673,146 +2673,146 @@
     "name": "offer",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "seller",
     "unit": "-",
     "need": "no",
-    "meaning": "판매할 수 있는 주체나 유형. 비우면 모든 주체"
+    "meaning": "Actor or type that can sell. Blank = every actor"
    },
    {
     "name": "buyer",
     "unit": "-",
     "need": "no",
-    "meaning": "구매할 수 있는 주체나 유형. 비우면 수요가 있는 모든 주체"
+    "meaning": "Actor or type that can buy. Blank = every actor with demand"
    },
    {
     "name": "subject",
     "unit": "-",
     "need": "no",
-    "meaning": "설비나 프로젝트. 쉼표로 여럿. 비우면 판매자의 프로젝트와 발전기 전부"
+    "meaning": "Plants or projects. Commas between several. Blank = all projects and generators of the seller"
    },
    {
     "name": "years",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "계약 기간. 프로젝트는 가동한 해부터, 있는 설비는 맺은 해부터"
+    "meaning": "Length of the contract. For a project from the start-up year, for a standing plant from the year of signing"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해부터 맺을 수 있다"
+    "meaning": "Can be signed from this year on"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해까지 맺을 수 있다"
+    "meaning": "Can be signed up to this year"
    },
    {
     "name": "renewable_value",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "구매자가 재생에너지 사용에 두는 값. 비우면 0"
+    "meaning": "Value the buyer puts on using renewable energy. Blank = 0"
    },
    {
     "name": "discount_rate",
-    "unit": "1/년",
+    "unit": "1/year",
     "need": "no",
-    "meaning": "구매자의 할인율. 계약 기간의 해마다 값이 다를 때만 필요"
+    "meaning": "Discount rate of the buyer. Needed only when the values differ between the years of the contract"
    },
    {
     "name": "take_or_pay",
     "unit": "0-1",
     "need": "no",
-    "meaning": "take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만"
+    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used"
    },
    {
     "name": "min_supply",
     "unit": "0-1",
     "need": "no",
-    "meaning": "최소 공급 비율. 판매자가 정산 기간에 맺은 물량의 이 비율만큼 공급해야 한다. 비우면 의무 없음"
+    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of the quantity signed. Blank = no obligation"
    },
    {
     "name": "shortfall_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요"
+    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`"
    },
    {
     "name": "shortfall_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "모자란 전기의 위약금 단가. `penalty`면 필요"
+    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`"
    },
    {
     "name": "settlement",
     "unit": "-",
     "need": "no",
-    "meaning": "정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요"
+    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`"
    },
    {
     "name": "untaken",
     "unit": "-",
     "need": "no",
-    "meaning": "돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요"
+    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`"
    },
    {
     "name": "curtailment_counts",
     "unit": "-",
     "need": "no",
-    "meaning": "계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요"
+    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`"
    },
    {
     "name": "min_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "맺을 수 있는 가장 작은 크기. 비우면 없음"
+    "meaning": "Smallest size that can be signed. Blank = none"
    },
    {
     "name": "grid_charge",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음"
+    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none"
    },
    {
     "name": "grid_charge_to",
     "unit": "-",
     "need": "no",
-    "meaning": "망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요"
+    "meaning": "Actor that gets the grid charge, or `outside`. Needed when there is a `grid_charge`"
    },
    {
     "name": "other_charge",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음"
+    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none"
    },
    {
     "name": "other_charge_to",
     "unit": "-",
     "need": "no",
-    "meaning": "부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요"
+    "meaning": "Actor that gets these charges, or `outside`. Needed when there is an `other_charge`"
    },
    {
     "name": "on_site",
     "unit": "-",
     "need": "no",
-    "meaning": "온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님"
+    "meaning": "For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimObligations",
   "part": "input",
-  "row": "재생에너지 의무(RPS) 하나",
+  "row": "One renewable obligation (RPS)",
   "key": [
    "obligation"
   ],
@@ -2821,68 +2821,68 @@
     "name": "obligation",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "의무가 있는 주체나 유형"
+    "meaning": "Actor or type that has the obligation"
    },
    {
     "name": "share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "의무 비율"
+    "meaning": "Share of the obligation"
    },
    {
     "name": "base",
     "unit": "-",
     "need": "yes",
-    "meaning": "비율을 곱하는 양: `generation`(발전량), `use`(사용량), `sales`(공급 요금 계약으로 판 양)"
+    "meaning": "What the share is multiplied by: `generation` (energy generated), `use` (energy used), `sales` (energy sold under supply tariff contracts)"
    },
    {
     "name": "left_out",
     "unit": "-",
     "need": "no",
-    "meaning": "`generation`에서 뺄 carrier. 쉼표로 여럿. 비우면 모두 센다"
+    "meaning": "Carriers left out of `generation`. Commas between several. Blank = all are counted"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해부터"
+    "meaning": "From this year on"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해까지"
+    "meaning": "To this year"
    },
    {
     "name": "penalty_price",
-    "unit": "통화/인증서",
+    "unit": "currency/certificate",
     "need": "yes",
-    "meaning": "인증서가 모자란 만큼의 과징금 단가. 인증서 가격의 상한이다"
+    "meaning": "Penalty for each certificate that is missing. It is the upper limit of the certificate price"
    },
    {
     "name": "penalty_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "과징금을 받는 주체 또는 `outside`"
+    "meaning": "Actor that gets the penalty, or `outside`"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimCertificates",
   "part": "input",
-  "row": "인증서를 받는 설비. 좁은 행이 앞선다",
+  "row": "Plants that get certificates. A narrower row wins",
   "key": [
    "applies_to",
    "from_year"
@@ -2892,62 +2892,62 @@
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "설비, 프로젝트, 주체, 유형, carrier, `all`"
+    "meaning": "Plant, project, actor, type, carrier, `all`"
    },
    {
     "name": "weight",
-    "unit": "인증서/MWh",
+    "unit": "certificate/MWh",
     "need": "yes",
-    "meaning": "가중치"
+    "meaning": "Weight"
    },
    {
     "name": "ask_price",
-    "unit": "통화/인증서",
+    "unit": "currency/certificate",
     "need": "no",
-    "meaning": "주인이 팔려는 가장 낮은 가격. `certificate_price_rule`이 `found`면 필요"
+    "meaning": "Lowest price at which the owner sells. Needed when `certificate_price_rule` is `found`"
    },
    {
     "name": "valid_years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "발급한 해 다음에도 쓸 수 있는 햇수. 0이나 빈칸이면 발급한 해에만"
+    "meaning": "Number of years after the year of issue in which it can still be used. 0 or blank = only in the year of issue"
    },
    {
     "name": "under_ppa",
     "unit": "-",
     "need": "no",
-    "meaning": "`ppa`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요"
+    "meaning": "Certificates of energy sold under a `ppa`: `none`, `seller`, `buyer`. Needed when there is such a contract"
    },
    {
     "name": "under_long_contract",
     "unit": "-",
     "need": "no",
-    "meaning": "`cfd`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요"
+    "meaning": "Certificates of energy sold under a `cfd`: `none`, `seller`, `buyer`. Needed when there is such a contract"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해부터"
+    "meaning": "From this year on"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이 해까지"
+    "meaning": "To this year"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimPolicyRules",
   "part": "input",
-  "row": "정책 묶음의 한 정책을 어떻게 적용하는가. 표가 없으면 모두 강제다",
+  "row": "How one policy of a policy set is applied. Without this table all are mandatory",
   "key": [
    "policy",
    "block"
@@ -2957,68 +2957,68 @@
     "name": "policy",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책 묶음 이름"
+    "meaning": "Name of the policy set"
    },
    {
     "name": "block",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책. `RAGNAROK_SimPolicies`의 수단이 속한 묶음 이름(`investment_subsidy`, `policy_loan`, `guarantee` ...). `all`이면 묶음 전체의 줄이고 `max_policies`만 쓴다"
+    "meaning": "Policy: the name of the block that instruments of `RAGNAROK_SimPolicies` belong to (`investment_subsidy`, `policy_loan`, `guarantee` ...). `all` = a row for the whole set, which uses only `max_policies`"
    },
    {
     "name": "applies",
     "unit": "-",
     "need": "no",
-    "meaning": "`mandatory`: 대상이면 적용. `automatic`: 허용되면 받는다. `chosen`: 회사가 신청한다. 비우면 `mandatory`"
+    "meaning": "`mandatory`: applied to every project it is for. `automatic`: received if allowed. `chosen`: the company applies for it. Blank = `mandatory`"
    },
    {
     "name": "order",
     "unit": "-",
     "need": "no",
-    "meaning": "자동 정책이 부딪힐 때의 순서. 작은 수가 먼저다. 비우면 수가 있는 정책 뒤에, 정책 목록의 순서로 온다"
+    "meaning": "Order when automatic policies clash. A smaller number comes first. Blank = after the policies with a number, in the order of the list of policies"
    },
    {
     "name": "allocation",
     "unit": "-",
     "need": "no",
-    "meaning": "신청이 한도를 넘을 때의 배분: `bids`(낮은 입찰부터), `priority`(`RAGNAROK_SimProjects.priority`가 작은 것부터), `pro_rata`(같은 비율로 줄인다). 한도가 있으면 필요하다"
+    "meaning": "How the limit is shared out when the requests are above it: `bids` (lowest bid first), `priority` (smallest `RAGNAROK_SimProjects.priority` first), `pro_rata` (all reduced by the same share). Needed when there is a limit"
    },
    {
     "name": "budget_counts",
     "unit": "-",
     "need": "no",
-    "meaning": "비용 한도가 세는 것: `spending`(그해에 나가는 돈) 또는 `commitment`(그해에 선정한 것의 약정 총액). 비용 한도가 있으면 필요하다"
+    "meaning": "What the limit on cost counts: `spending` (money paid out in that year) or `commitment` (total promised to what was selected in that year). Needed when there is a limit on cost"
    },
    {
     "name": "carry_over",
     "unit": "-",
     "need": "no",
-    "meaning": "남은 한도를 다음 해로 넘기는가(`yes`, `no`). 한도가 있으면 필요하다"
+    "meaning": "Whether what is left of the limit goes over to the next year (`yes`, `no`). Needed when there is a limit"
    },
    {
     "name": "pays",
     "unit": "-",
     "need": "no",
-    "meaning": "입찰로 선정된 프로젝트가 받는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가, 모두 같은 값). 비우면 `stated`. `own_bid`와 `last_bid`는 배분이 `bids`인 한도가 있어야 하고, 값이 돈인 정책(`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)에만 쓴다"
+    "meaning": "What a project selected by bids receives: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, the same for all). Blank = `stated`. `own_bid` and `last_bid` need a limit whose allocation is `bids`, and are only for policies whose value is money (`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)"
    },
    {
     "name": "highest_bid",
-    "unit": "입찰의 단위",
+    "unit": "unit of the bid",
     "need": "no",
-    "meaning": "허용하는 가장 높은 입찰가. 이보다 높은 입찰은 떨어진다. 비우면 없다"
+    "meaning": "Highest bid allowed. A higher bid is refused. Blank = none"
    },
    {
     "name": "max_policies",
     "unit": "-",
     "need": "no",
-    "meaning": "한 프로젝트가 받을 수 있는 최대 개수. `block`이 `all`인 줄에만 쓴다. 강제 정책은 세지 않는다. 비우면 제한이 없다"
+    "meaning": "Most policies one project can have. Only in the row where `block` is `all`. Mandatory policies are not counted. Blank = no limit"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimPolicyPairs",
   "part": "input",
-  "row": "함께 쓸 수 없는 정책 한 짝. 줄이 없는 짝은 함께 쓸 수 있다",
+  "row": "One pair of policies that cannot be used together. A pair without a row can be",
   "key": [
    "policy",
    "first",
@@ -3029,26 +3029,26 @@
     "name": "policy",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책 묶음 이름"
+    "meaning": "Name of the policy set"
    },
    {
     "name": "first",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책"
+    "meaning": "Policy"
    },
    {
     "name": "second",
     "unit": "-",
     "need": "yes",
-    "meaning": "다른 정책"
+    "meaning": "Another policy"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimPolicyLimits",
   "part": "input",
-  "row": "한 정책의 한 해 한도. 여럿이면 먼저 닿는 것에서 멈춘다",
+  "row": "Limit of one policy in one year. With several, it stops at the one reached first",
   "key": [
    "policy",
    "block",
@@ -3059,37 +3059,37 @@
     "name": "policy",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책 묶음 이름"
+    "meaning": "Name of the policy set"
    },
    {
     "name": "block",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책"
+    "meaning": "Policy"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "한도의 해. 비우면 자기 줄이 없는 모든 해"
+    "meaning": "Year of the limit. Blank = every year without a row of its own"
    },
    {
     "name": "cost",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "비용. 비우면 비용 한도가 없다"
+    "meaning": "Cost. Blank = no limit on cost"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "그해에 새로 선정하는 용량. 비우면 없다"
+    "meaning": "Capacity newly selected in that year. Blank = none"
    },
    {
     "name": "mwh",
     "unit": "MWh",
     "need": "no",
-    "meaning": "그해에 새로 선정하는 설비에서 이 정책이 미치는 한 해 발전량(운전 첫해 기준). 비우면 없다"
+    "meaning": "Energy in a year that this policy covers, from the plants newly selected in that year (as in their first year of operation). Blank = none"
    }
   ]
  },
@@ -3106,61 +3106,61 @@
     "name": "contract",
     "unit": "-",
     "need": "yes",
-    "meaning": "계약"
+    "meaning": "Contract"
    },
    {
     "name": "period",
     "unit": "-",
     "need": "yes",
-    "meaning": "정산 기간: `2030-01` 또는 `2030`"
+    "meaning": "Settlement period: `2030-01` or `2030`"
    },
    {
     "name": "stated",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "모사한 시간만큼의 계약 물량"
+    "meaning": "Contract quantity for the hours simulated"
    },
    {
     "name": "offered",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "계약으로 내놓은 전기"
+    "meaning": "Energy offered under the contract"
    },
    {
     "name": "curtailed",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "공급한 것으로 보는, 계통 때문에 못 낸 전기"
+    "meaning": "Energy kept back because of the grid that counts as supplied"
    },
    {
     "name": "taken",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "구매자가 쓴 전기"
+    "meaning": "Energy the buyer used"
    },
    {
     "name": "untaken_value",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "쓰지 않은 전기의 시장 판매 수입"
+    "meaning": "Income from selling in the market the energy that was not used"
    },
    {
     "name": "short",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "시간마다 계약 물량에 모자란 전기"
+    "meaning": "Energy below the contract quantity, snapshot by snapshot"
    },
    {
     "name": "short_value",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그 전기의 시장 가격"
+    "meaning": "Market price of that energy"
    },
    {
     "name": "credit",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "앞 기간에 돈을 냈지만 쓰지 않은 전기"
+    "meaning": "Energy paid for in an earlier period but not used"
    },
    {
     "name": "charged",
@@ -3173,7 +3173,7 @@
  {
   "name": "state_obligations",
   "part": "state",
-  "row": "올해 의무 하나의 한 주체가 지금까지 쌓은 양",
+  "row": "What one actor has gathered so far this year for one obligation",
   "key": [
    "obligation",
    "actor"
@@ -3183,32 +3183,32 @@
     "name": "obligation",
     "unit": "-",
     "need": "yes",
-    "meaning": "의무"
+    "meaning": "Obligation"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "주체"
+    "meaning": "Actor"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "mwh",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "비율을 곱할 양"
+    "meaning": "Quantity the share is multiplied by"
    }
   ]
  },
  {
   "name": "state_certificates",
   "part": "state",
-  "row": "한 주체가 가진 인증서",
+  "row": "Certificates that one actor has",
   "key": [
    "actor",
    "plant",
@@ -3219,102 +3219,102 @@
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "가진 주체"
+    "meaning": "Actor that has them"
    },
    {
     "name": "plant",
     "unit": "-",
     "need": "yes",
-    "meaning": "발급받은 설비"
+    "meaning": "Plant they were issued to"
    },
    {
     "name": "issued",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "발급한 해"
+    "meaning": "Year of issue"
    },
    {
     "name": "number",
-    "unit": "인증서",
+    "unit": "certificate",
     "need": "yes",
-    "meaning": "수량"
+    "meaning": "Number"
    },
    {
     "name": "ask_price",
-    "unit": "통화/인증서",
+    "unit": "currency/certificate",
     "need": "no",
-    "meaning": "팔려는 가장 낮은 가격"
+    "meaning": "Lowest price at which it sells"
    },
    {
     "name": "until",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "쓸 수 있는 마지막 해"
+    "meaning": "Last year in which they can be used"
    }
   ]
  },
  {
   "name": "state_certificate_years",
   "part": "state",
-  "row": "한 해의 인증서 거래",
+  "row": "Trade in certificates in one year",
   "key": [
    "year"
   ],
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "price",
-    "unit": "통화/인증서",
+    "unit": "currency/certificate",
     "need": "yes",
-    "meaning": "가격. 사려는 주체가 없으면 0"
+    "meaning": "Price. 0 when no actor wants to buy"
    },
    {
     "name": "rule",
     "unit": "-",
     "need": "yes",
-    "meaning": "`stated`(적은 가격), `found`(의무와 공급이 만난 가격)"
+    "meaning": "`stated` (the price given), `found` (the price where the obligation meets the supply)"
    },
    {
     "name": "obliged",
-    "unit": "인증서",
+    "unit": "certificate",
     "need": "yes",
-    "meaning": "의무량"
+    "meaning": "Certificates needed for the obligations"
    },
    {
     "name": "own",
-    "unit": "인증서",
+    "unit": "certificate",
     "need": "yes",
-    "meaning": "가진 인증서로 채운 양"
+    "meaning": "Met with certificates of one's own"
    },
    {
     "name": "traded",
-    "unit": "인증서",
+    "unit": "certificate",
     "need": "yes",
-    "meaning": "사고판 양"
+    "meaning": "Bought and sold"
    },
    {
     "name": "short",
-    "unit": "인증서",
+    "unit": "certificate",
     "need": "yes",
-    "meaning": "모자라 과징금을 낸 양"
+    "meaning": "Missing, with a penalty paid"
    },
    {
     "name": "left",
-    "unit": "인증서",
+    "unit": "certificate",
     "need": "yes",
-    "meaning": "다음 해로 넘긴 양"
+    "meaning": "Carried over to the next year"
    }
   ]
  },
  {
   "name": "state_awards",
   "part": "state",
-  "row": "정책의 적용 방식을 정했을 때, 지은 프로젝트 하나가 받은 정책. 이 조건은 끝까지 간다",
+  "row": "Policies that one built project received, where it is stated how policies apply. These terms hold to the end",
   "key": [
    "project",
    "actor",
@@ -3325,62 +3325,62 @@
     "name": "project",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트"
+    "meaning": "Project"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "주체"
+    "meaning": "Actor"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "선정한 해. `state_assets.decided_year`와 같다"
+    "meaning": "Year of selection. The same as `state_assets.decided_year`"
    },
    {
     "name": "policy",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책 묶음 이름"
+    "meaning": "Name of the policy set"
    },
    {
     "name": "combination",
     "unit": "-",
     "need": "yes",
-    "meaning": "받은 정책을 ` + `로 이은 것. 강제 정책은 넣지 않는다. 없으면 `none`"
+    "meaning": "Policies received, joined by ` + `. Mandatory policies are not in it. `none` if there is none"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "선정한 용량"
+    "meaning": "Capacity selected"
    },
    {
     "name": "paid_policy",
     "unit": "-",
     "need": "no",
-    "meaning": "입찰가로 값을 받는 정책. 비우면 모두 정책에 적은 값을 받는다"
+    "meaning": "Policy that pays by the bid. Blank = all pay the value in the policy"
    },
    {
     "name": "paid",
     "unit": "`paid_unit`",
     "need": "no",
-    "meaning": "그 정책에서 받는 값. 계약 가격, REC 가격 또는 MW당 지원금이고, 끝까지 간다"
+    "meaning": "What it receives from that policy: a contract price, a REC price or a grant for each MW. It holds to the end"
    },
    {
     "name": "paid_unit",
     "unit": "-",
     "need": "no",
-    "meaning": "그 단위: `currency/MWh`, `currency/MW`, `currency/MW/year`"
+    "meaning": "Its unit: `currency/MWh`, `currency/MW`, `currency/MW/year`"
    }
   ]
  },
  {
   "name": "state_award_costs",
   "part": "state",
-  "row": "선정한 프로젝트에 한 정책이 한 해에 쓰는 돈. 선정할 때 어림한 값이고 뒤에 고치지 않는다",
+  "row": "What one policy spends on a selected project in one year. Estimated at the selection and not corrected later",
   "key": [
    "project",
    "actor",
@@ -3393,44 +3393,44 @@
     "name": "project",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트"
+    "meaning": "Project"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "주체"
+    "meaning": "Actor"
    },
    {
     "name": "decided_year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "선정한 해"
+    "meaning": "Year of selection"
    },
    {
     "name": "block",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책"
+    "meaning": "Policy"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "돈이 나가는 해"
+    "meaning": "Year in which the money is paid"
    },
    {
     "name": "cost",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그해의 돈"
+    "meaning": "Money of that year"
    }
   ]
  },
  {
   "name": "state_policy_left",
   "part": "state",
-  "row": "한 해를 마친 뒤 남은 한도. `carry_over`가 `yes`인 정책만",
+  "row": "What is left of a limit at the end of a year. Only for policies whose `carry_over` is `yes`",
   "key": [
    "policy",
    "block",
@@ -3441,13 +3441,13 @@
     "name": "policy",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책 묶음 이름"
+    "meaning": "Name of the policy set"
    },
    {
     "name": "block",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책"
+    "meaning": "Policy"
    },
    {
     "name": "limit",
@@ -3457,22 +3457,22 @@
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "이 해를 마쳤을 때"
+    "meaning": "At the end of this year"
    },
    {
     "name": "left",
-    "unit": "limit의 단위",
+    "unit": "unit of limit",
     "need": "yes",
-    "meaning": "다음 해로 넘어가는 양"
+    "meaning": "Amount that goes over to the next year"
    }
   ]
  },
  {
   "name": "policy_options",
   "part": "result",
-  "row": "한 주체가 한 프로젝트에서 고를 수 있는 정책 조합 하나와 그 금융. 주체에게 보인다",
+  "row": "One policy combination that an actor can choose for a project, and its finance. The actor sees it",
   "key": [
    "year",
    "actor",
@@ -3483,33 +3483,33 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "결정하는 해"
+    "meaning": "Year of the decision"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "지을 수 있는 주체"
+    "meaning": "Actor that can build it"
    },
    {
     "name": "project",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트"
+    "meaning": "Project"
    },
    {
     "name": "combination",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none`"
+    "meaning": "Policies joined by ` + `. Mandatory policies are always included and not named. `none` if there is none"
    },
    {
     "name": "if_refused",
     "unit": "-",
     "need": "no",
-    "meaning": "이 자동 정책이 한도 때문에 떨어진 다음에만 고를 수 있다"
+    "meaning": "Can be chosen only after this automatic policy was refused because of a limit"
    },
    {
     "name": "available",
@@ -3521,188 +3521,188 @@
     "name": "why",
     "unit": "-",
     "need": "no",
-    "meaning": "고를 수 없는 이유"
+    "meaning": "Reason why it cannot be chosen"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "평가한 용량. 아직 지을 수 있는 MW"
+    "meaning": "Capacity evaluated: the MW that can still be built"
    },
    {
     "name": "buildable_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "이 조합으로 지을 수 있는 MW. 자금 조건을 맞출 수 없으면 0. `seen`의 `buildable_mw`는 고르는 정책 없이 센 것이다"
+    "meaning": "MW that can be built with this combination. 0 if the finance terms cannot be met. `buildable_mw` in `seen` is counted without the policies that are chosen"
    },
    {
     "name": "needed_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "필요단가. 준공일의 돈"
+    "meaning": "Needed price, in money of the start-up day"
    },
    {
     "name": "expected_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "예상단가. 준공일의 돈"
+    "meaning": "Expected price, in money of the start-up day"
    },
    {
     "name": "equity_profit",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "예상단가에서 자기자본의 순현재가치. 준공일의 값"
+    "meaning": "Net present value of equity at the expected price, valued on the start-up day"
    },
    {
     "name": "equity_profit_at_decision",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "`equity_profit`를 자기자본 요구수익률로 결정하는 해의 첫날까지 할인한 값. 건설 기간이 다른 사업을 이것으로 비교한다"
+    "meaning": "`equity_profit` discounted at the required return of equity to the first day of the year of the decision. Projects with different building times are compared by this"
    },
    {
     "name": "invested",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "지원금을 뺀 투자비와 접속비. 자기자본 요구수익률로 준공일까지 옮긴 값이라 `equity_profit`와 같은 날의 같은 돈이다"
+    "meaning": "Investment and connection cost less grants. Moved to the start-up day at the required return of equity, so it is the same money of the same day as `equity_profit`"
    },
    {
     "name": "equity_invested",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "그 가운데 자기자본. `invested` × (1 - `debt_share`)"
+    "meaning": "The equity in it: `invested` × (1 - `debt_share`)"
    },
    {
     "name": "debt_share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "부채 비율"
+    "meaning": "Debt share"
    },
    {
     "name": "loan_rate",
     "unit": "0-1",
     "need": "no",
-    "meaning": "대출 금리"
+    "meaning": "Interest rate of the loan"
    },
    {
     "name": "tenor",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "시장 대출의 만기"
+    "meaning": "Tenor of the market loan"
    },
    {
     "name": "dscr",
     "unit": "-",
     "need": "no",
-    "meaning": "가장 낮은 DSCR"
+    "meaning": "Lowest DSCR"
    },
    {
     "name": "energy",
-    "unit": "MWh/MW/년",
+    "unit": "MWh/MW/year",
     "need": "no",
-    "meaning": "팔 전력"
+    "meaning": "Energy to be sold"
    },
    {
     "name": "needs_bid",
     "unit": "-",
     "need": "no",
-    "meaning": "입찰 가격이 필요한 정책. 여럿이면 쉼표로 나눈다"
+    "meaning": "Policies that need a bid price. Commas between several"
    },
    {
     "name": "break_even_bid",
     "unit": "`bid_unit`",
     "need": "no",
-    "meaning": "손익분기 입찰가. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 값. 어느 정책이든 낮은 입찰이 이긴다"
+    "meaning": "Break-even bid: the value at which equity earns just its required return, with the rest of the combination as stated. For every policy a lower bid wins"
    },
    {
     "name": "bid_unit",
     "unit": "-",
     "need": "no",
-    "meaning": "입찰가의 단위. 돈을 주는 정책이면 그 값의 단위이고, 금리나 몫을 주는 정책이면 `통화/MWh`이다. 뒤의 것은 필요단가로 순서만 정한다"
+    "meaning": "Unit of the bid. For a policy that gives money, the unit of its value; for one that gives a rate or a share, `currency/MWh`. The latter only sets the order, by the needed price"
    },
    {
     "name": "highest_bid",
     "unit": "`bid_unit`",
     "need": "no",
-    "meaning": "허용하는 가장 높은 입찰가. 비우면 없다"
+    "meaning": "Highest bid allowed. Blank = none"
    },
    {
     "name": "bid_why",
     "unit": "-",
     "need": "no",
-    "meaning": "손익분기 입찰가가 없는 이유"
+    "meaning": "Reason why there is no break-even bid"
    },
    {
     "name": "pays",
     "unit": "-",
     "need": "no",
-    "meaning": "입찰을 받는 정책이 선정된 사업에게 주는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가. 자기 입찰가보다 적지 않다). 입찰이 없거나 입찰을 받는 정책이 둘 이상이면 비운다"
+    "meaning": "What the policy that takes bids pays to a selected project: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, never less than its own bid). Blank when there is no bid, or when two or more policies take bids"
    },
    {
     "name": "break_even_profit",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "`break_even_bid`를 받을 때 결정하는 해의 자기자본의 이익. 0이고, 받을 수 있는 가장 낮은 값에서도 이익이 나면 그 이익이다. `own_bid`와 `last_bid`에만 있다"
+    "meaning": "Profit of equity in the year of the decision when it receives `break_even_bid`. It is 0, or, if there is a profit even at the lowest value it can receive, that profit. Only with `own_bid` and `last_bid`"
    },
    {
     "name": "profit_per_bid_unit",
-    "unit": "통화/MW per `bid_unit`",
+    "unit": "currency/MW per `bid_unit`",
     "need": "no",
-    "meaning": "`break_even_bid` 바로 위에서, 받는 값이 1 오를 때 늘어나는 결정하는 해의 자기자본의 이익. `own_bid`와 `last_bid`에만 있다"
+    "meaning": "Increase of the profit of equity in the year of the decision when the value received rises by 1, just above `break_even_bid`. Only with `own_bid` and `last_bid`"
    },
    {
     "name": "bid_profit_linear",
     "unit": "-",
     "need": "no",
-    "meaning": "`yes`: `policy_bid_points`의 마지막 값까지 이 기울기 하나로 맞다. `no`: 세금이나 대출 때문에 기울기가 바뀌므로 `policy_bid_points`의 점 사이를 잇는다"
+    "meaning": "`yes`: this one slope is right up to the last value in `policy_bid_points`. `no`: tax or the loan changes the slope, so join the points of `policy_bid_points` by straight lines"
    },
    {
     "name": "lowest_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "계약을 찾아 맺는 정책(`ppa`)에서 파는 쪽의 최저 가격"
+    "meaning": "For a policy that finds and signs a contract (`ppa`), the lowest price of the seller"
    },
    {
     "name": "highest_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "사는 쪽의 최고 가격"
+    "meaning": "Highest price of the buyer"
    },
    {
     "name": "buyer",
     "unit": "-",
     "need": "no",
-    "meaning": "`ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다"
+    "meaning": "`ppa`: consumers it signs with. Commas between several"
    },
    {
     "name": "contract_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "`ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다"
+    "meaning": "`ppa`: contract price. With several contracts, the mean by energy"
    },
    {
     "name": "contract_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "`ppa`: 계약이 가져가는 가장 큰 출력"
+    "meaning": "`ppa`: largest output the contracts take"
    },
    {
     "name": "contract_mwh",
     "unit": "MWh",
     "need": "no",
-    "meaning": "`ppa`: 계약이 첫해에 가져가는 전력량"
+    "meaning": "`ppa`: energy the contracts take in the first year"
    },
    {
     "name": "certificate_price",
-    "unit": "통화/인증서",
+    "unit": "currency/certificate",
     "need": "no",
-    "meaning": "결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다"
+    "meaning": "Price of a certificate of the obligation (RPS) used for the decision: the stated price, or the last one found in past years. If none was found yet, `certificate_price`. Blank when there is no income from certificates"
    }
   ]
  },
  {
   "name": "policy_bid_points",
   "part": "result",
-  "row": "한 조합이 어떤 값을 받을 때의 이익. `pays`가 `own_bid`나 `last_bid`인 조합에만 있고, 주체에게 보인다. 두 점 사이는 직선으로 잇는다",
+  "row": "Profit of one combination when it receives a certain value. Only for combinations whose `pays` is `own_bid` or `last_bid`; the actor sees it. Join two points by a straight line",
   "key": [
    "year",
    "actor",
@@ -3713,58 +3713,58 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "결정하는 해"
+    "meaning": "Year of the decision"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "지을 수 있는 주체"
+    "meaning": "Actor that can build it"
    },
    {
     "name": "project",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트"
+    "meaning": "Project"
    },
    {
     "name": "combination",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none`"
+    "meaning": "Policies joined by ` + `. Mandatory policies are always included and not named. `none` if there is none"
    },
    {
     "name": "bid",
     "unit": "`bid_unit`",
     "need": "yes",
-    "meaning": "받는 값. 첫 줄은 `break_even_bid`다. 마지막 줄은 `highest_bid`, 없으면 정책이 줄 수 있는 가장 큰 값, 그것도 없으면 정책에 적은 값과 손익분기 입찰가의 두 배 가운데 큰 것이다"
+    "meaning": "Value received. The first row is `break_even_bid`. The last row is `highest_bid`; without it the largest value the policy can give; without that too, the larger of the value in the policy and twice the break-even bid"
    },
    {
     "name": "equity_profit_at_decision",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "그 값을 받을 때 결정하는 해의 자기자본의 이익. 비면 그 값으로는 금융이 되지 않는다"
+    "meaning": "Profit of equity in the year of the decision when it receives that value. Blank = it cannot be financed at that value"
    },
    {
     "name": "invested",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "그 값을 받을 때의 `policy_options.invested`. 지원금이 크면 작아진다"
+    "meaning": "`policy_options.invested` when it receives that value. A larger grant makes it smaller"
    },
    {
     "name": "equity_invested",
-    "unit": "통화/MW",
+    "unit": "currency/MW",
     "need": "no",
-    "meaning": "그 값을 받을 때의 `policy_options.equity_invested`"
+    "meaning": "`policy_options.equity_invested` when it receives that value"
    }
   ]
  },
  {
   "name": "policy_requests",
   "part": "result",
-  "row": "한 프로젝트의 한 신청과 그 결과",
+  "row": "One request of one project and its result",
   "key": [
    "year",
    "actor",
@@ -3774,106 +3774,106 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "신청한 해"
+    "meaning": "Year of the request"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "주체"
+    "meaning": "Actor"
    },
    {
     "name": "project",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트"
+    "meaning": "Project"
    },
    {
     "name": "rank",
     "unit": "-",
     "need": "yes",
-    "meaning": "몇 번째 선택인가. 1이 가장 바란 것"
+    "meaning": "Which choice it is. 1 = wanted most"
    },
    {
     "name": "combination",
     "unit": "-",
     "need": "yes",
-    "meaning": "신청한 조합"
+    "meaning": "Combination it applied for"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "신청한 용량"
+    "meaning": "Capacity it applied for"
    },
    {
     "name": "price",
-    "unit": "통화/MWh. 입찰가로 값을 주는 정책이면 그 값의 단위",
+    "unit": "currency/MWh. For a policy that pays by the bid, the unit of its value",
     "need": "no",
-    "meaning": "입찰 가격"
+    "meaning": "Bid price"
    },
    {
     "name": "paid",
     "unit": "`paid_unit`",
     "need": "no",
-    "meaning": "입찰가로 값을 받는 정책에서 선정된 프로젝트가 받는 값. 비우면 정책에 적은 값이다"
+    "meaning": "What the selected project receives from the policy that pays by the bid. Blank = the value in the policy"
    },
    {
     "name": "paid_unit",
     "unit": "-",
     "need": "no",
-    "meaning": "그 단위"
+    "meaning": "Its unit"
    },
    {
     "name": "outcome",
     "unit": "-",
     "need": "yes",
-    "meaning": "`selected`, `refused`, `not_used`(앞의 선택이 선정됨)"
+    "meaning": "`selected`, `refused`, `not_used` (an earlier choice was selected)"
    },
    {
     "name": "given_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "선정된 용량"
+    "meaning": "Capacity selected"
    },
    {
     "name": "why",
     "unit": "-",
     "need": "no",
-    "meaning": "떨어지거나 줄어든 이유"
+    "meaning": "Reason why it was refused or reduced"
    },
    {
     "name": "buyer",
     "unit": "-",
     "need": "no",
-    "meaning": "`ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다"
+    "meaning": "`ppa`: consumers it signs with. Commas between several"
    },
    {
     "name": "contract_price",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "`ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다"
+    "meaning": "`ppa`: contract price. With several contracts, the mean by energy"
    },
    {
     "name": "contract_mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "`ppa`: 계약이 가져가는 가장 큰 출력"
+    "meaning": "`ppa`: largest output the contracts take"
    },
    {
     "name": "contract_mwh",
     "unit": "MWh",
     "need": "no",
-    "meaning": "`ppa`: 계약이 첫해에 가져가는 전력량"
+    "meaning": "`ppa`: energy the contracts take in the first year"
    }
   ]
  },
  {
   "name": "policy_years",
   "part": "result",
-  "row": "한 정책의 한 해 결과",
+  "row": "Result of one policy in one year",
   "key": [
    "year",
    "block"
@@ -3881,99 +3881,99 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "block",
     "unit": "-",
     "need": "yes",
-    "meaning": "정책"
+    "meaning": "Policy"
    },
    {
     "name": "applies",
     "unit": "-",
     "need": "yes",
-    "meaning": "적용 방식"
+    "meaning": "How it applies"
    },
    {
     "name": "requests",
     "unit": "-",
     "need": "yes",
-    "meaning": "신청한 프로젝트 수. 강제 정책이면 대상이 된 프로젝트"
+    "meaning": "Number of projects that applied. For a mandatory policy, the projects it was for"
    },
    {
     "name": "requested_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "신청한 용량"
+    "meaning": "Capacity it applied for"
    },
    {
     "name": "selected",
     "unit": "-",
     "need": "yes",
-    "meaning": "선정한 프로젝트 수"
+    "meaning": "Number of projects selected"
    },
    {
     "name": "selected_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "선정한 용량"
+    "meaning": "Capacity selected"
    },
    {
     "name": "cost",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "그해에 센 비용. 비용을 알 수 없는 정책이면 비운다"
+    "meaning": "Cost counted in that year. Blank for a policy whose cost cannot be known"
    },
    {
     "name": "counts",
     "unit": "-",
     "need": "no",
-    "meaning": "`spending`, `commitment`. 정하지 않았으면 `spending`으로 적는다"
+    "meaning": "`spending`, `commitment`. `spending` where it is not stated"
    },
    {
     "name": "mwh",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "새로 선정한 설비의 한 해 발전량"
+    "meaning": "Energy in a year from the plants newly selected"
    },
    {
     "name": "paid",
     "unit": "`paid_unit`",
     "need": "no",
-    "meaning": "그해 선정한 프로젝트가 입찰가로 받는 값의 평균(MW로 가중). 비우면 정책에 적은 값이다"
+    "meaning": "Mean of what the projects selected in that year receive by their bids (weighted by MW). Blank = the value in the policy"
    },
    {
     "name": "paid_unit",
     "unit": "-",
     "need": "no",
-    "meaning": "그 단위"
+    "meaning": "Its unit"
    },
    {
     "name": "cost_limit",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "넘어온 몫을 더한 한도"
+    "meaning": "Limit, with what was carried over"
    },
    {
     "name": "mw_limit",
     "unit": "MW",
     "need": "no",
-    "meaning": "넘어온 몫을 더한 한도"
+    "meaning": "Limit, with what was carried over"
    },
    {
     "name": "mwh_limit",
     "unit": "MWh",
     "need": "no",
-    "meaning": "넘어온 몫을 더한 한도"
+    "meaning": "Limit, with what was carried over"
    },
    {
     "name": "limited_by",
     "unit": "-",
     "need": "no",
-    "meaning": "신청을 막거나 줄인 한도. 비용이면 그 해도 적는다. 비우면 막은 것이 없다"
+    "meaning": "Limit that stopped or reduced requests. For cost, its year too. Blank = nothing was stopped"
    }
   ]
  },
@@ -4032,7 +4032,7 @@
  {
   "name": "RAGNAROK_SimTariffRules",
   "part": "input",
-  "row": "한 판매자의 요금을 원가에 맞추는 규칙. 첫해는 적은 요금이고, 다음 해부터 지난해의 원가를 따른다",
+  "row": "Rule that makes the tariff of one seller follow its cost. In the first year it is the stated tariff; from the next year on it follows the cost of the year before",
   "key": [
    "seller",
    "policy"
@@ -4042,19 +4042,19 @@
     "name": "policy",
     "unit": "-",
     "need": "no",
-    "meaning": "이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다"
+    "meaning": "Only with this policy set. Blank = with any. A row that names a set wins"
    },
    {
     "name": "seller",
     "unit": "-",
     "need": "yes",
-    "meaning": "`tariff` 계약의 판매자"
+    "meaning": "Seller of the `tariff` contracts"
    },
    {
     "name": "costs",
     "unit": "-",
     "need": "yes",
-    "meaning": "요금으로 메울 원가. 쉼표로 나눈다. `purchases`(시장 구매와 제약 정산), `capacity`(용량과 감축), `contracts`(PPA와 차액계약), `certificates`(인증서와 과징금), `grid`(망의 비용), `charges`(부과금), 또는 장부의 이유. 낸 돈에서 받은 돈을 뺀다"
+    "meaning": "Costs the tariff has to cover. Commas between them. `purchases` (market purchases and payments because of the grid), `capacity` (capacity and reductions), `contracts` (PPA and contracts for difference), `certificates` (certificates and penalties), `grid` (cost of the grid), `charges` (charges), or a reason in the ledger. Money paid less money received"
    },
    {
     "name": "line_owners",
@@ -4066,44 +4066,44 @@
     "name": "margin",
     "unit": "-",
     "need": "yes",
-    "meaning": "원가에 더하는 몫. 0이면 없음"
+    "meaning": "Share added to the cost. 0 = none"
    },
    {
     "name": "energy_share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "원가 가운데 전력량(MWh)으로 받는 몫. 나머지는 해의 가장 높은 MW로 받는다"
+    "meaning": "Share of the cost that is collected by energy (MWh). The rest is collected by the highest MW of the year"
    },
    {
     "name": "follow",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "원가와의 차이를 해마다 따라가는 몫. 0: 적은 요금 그대로. 1: 모두"
+    "meaning": "Share of the difference from cost that is followed each year. 0: the stated tariff stays. 1: all of it"
    },
    {
     "name": "recover_years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "한 해의 적자나 흑자를 다음 몇 해에 나누어 되돌리는지. 비우면 되돌리지 않고 판매자에게 남는다"
+    "meaning": "Number of following years over which the deficit or surplus of a year is made good. Blank = it is not made good and stays with the seller"
    },
    {
     "name": "most_change",
-    "unit": "1/년",
+    "unit": "1/year",
     "need": "no",
-    "meaning": "한 해에 바뀔 수 있는 가장 큰 몫. 비우면 없음"
+    "meaning": "Largest share by which it can change in a year. Blank = none"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimTariffGroups",
   "part": "input",
-  "row": "원가를 나누어 낼 한 무리의 사용자. 판매자에게 줄이 없으면 모두 한 무리",
+  "row": "One group of users that shares the cost. If a seller has no row, all are one group",
   "key": [
    "seller",
    "group",
@@ -4115,13 +4115,13 @@
     "name": "seller",
     "unit": "-",
     "need": "yes",
-    "meaning": "판매자"
+    "meaning": "Seller"
    },
    {
     "name": "group",
     "unit": "-",
     "need": "yes",
-    "meaning": "무리의 이름"
+    "meaning": "Name of the group"
    },
    {
     "name": "by",
@@ -4133,26 +4133,26 @@
     "name": "value",
     "unit": "-",
     "need": "no",
-    "meaning": "그 이름들. 전압은 모선의 `v_nom`(kV). 쉼표로 나눈다. `all`이면 비운다"
+    "meaning": "The names. For voltage, `v_nom` of the bus (kV). Commas between several. Blank with `all`"
    },
    {
     "name": "weight",
     "unit": "-",
     "need": "yes",
-    "meaning": "이 무리의 1 MWh나 1 MW가 지는 원가의 비율. 모두 같으면 같은 단가"
+    "meaning": "Relative cost that 1 MWh or 1 MW of this group bears. If all are equal, all pay the same price"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimRefunds",
   "part": "input",
-  "row": "한 환급. 한 무리의 소비자에게 한 방식으로 돌려준다",
+  "row": "One refund: paid back to one group of consumers in one way",
   "key": [
    "refund",
    "policy"
@@ -4162,92 +4162,92 @@
     "name": "policy",
     "unit": "-",
     "need": "no",
-    "meaning": "이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다"
+    "meaning": "Only with this policy set. Blank = with any. A row that names a set wins"
    },
    {
     "name": "refund",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름"
+    "meaning": "Name"
    },
    {
     "name": "payer",
     "unit": "-",
     "need": "yes",
-    "meaning": "돌려주는 주체. 아래 수입을 받은 주체이다"
+    "meaning": "Actor that pays it back. It is the one that received the income below"
    },
    {
     "name": "incomes",
     "unit": "-",
     "need": "no",
-    "meaning": "나누어 줄 수입: 장부의 이유. 쉼표로 나눈다. 비우려면 `amount`와 `rest_payer`가 있어야 한다"
+    "meaning": "Income to be shared out: reasons in the ledger. Commas between several. It can be blank only with `amount` and `rest_payer`"
    },
    {
     "name": "share",
     "unit": "0-1",
     "need": "no",
-    "meaning": "그 수입 가운데 돌려줄 몫. `amount`와 둘 가운데 하나"
+    "meaning": "Share of that income that is paid back. Either this or `amount`"
    },
    {
     "name": "amount",
-    "unit": "통화/년",
+    "unit": "currency/year",
     "need": "no",
-    "meaning": "돌려줄 금액. 들어온 돈보다 많으면 들어온 만큼만"
+    "meaning": "Amount paid back. If it is more than what came in, only what came in"
    },
    {
     "name": "rest_payer",
     "unit": "-",
     "need": "no",
-    "meaning": "모자란 돈을 내는 주체 또는 `outside`. 비우면 아무도 내지 않는다"
+    "meaning": "Actor that pays what is missing, or `outside`. Blank = nobody pays it"
    },
    {
     "name": "by",
     "unit": "-",
     "need": "yes",
-    "meaning": "받는 무리: `use`, `voltage`, `site`, `actor`, `type`, `all`"
+    "meaning": "Group that receives it: `use`, `voltage`, `site`, `actor`, `type`, `all`"
    },
    {
     "name": "value",
     "unit": "-",
     "need": "no",
-    "meaning": "그 이름들. 전압은 kV. 쉼표로 나눈다. `all`이면 비운다"
+    "meaning": "The names. For voltage, kV. Commas between several. Blank with `all`"
    },
    {
     "name": "way",
     "unit": "-",
     "need": "yes",
-    "meaning": "`customer`(고객마다 같은 금액, `RAGNAROK_SimSites`의 `customers`), `site`(사업장마다 같은 금액), `mwh`(산 전기에 비례), `bill`(요금에 비례, 요금까지만)"
+    "meaning": "`customer` (the same amount for each customer, `customers` of `RAGNAROK_SimSites`), `site` (the same amount for each site), `mwh` (by the energy bought), `bill` (by the bill, and at most the bill)"
    },
    {
     "name": "pay",
     "unit": "-",
     "need": "yes",
-    "meaning": "`year_end`(그해 말), `next_year`(다음 해. 전기에 비례하면 정해진 단가로 돈이 다할 때까지)"
+    "meaning": "`year_end` (at the end of that year), `next_year` (in the next year; by energy, at a fixed price for each MWh until the money is used up)"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "수입의 첫해. 비우면 처음부터"
+    "meaning": "First year of the income. Blank = from the start"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "수입의 마지막 해. 비우면 끝까지"
+    "meaning": "Last year of the income. Blank = to the end"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "state_grid",
   "part": "state",
-  "row": "망에 넣은 투자 하나. `RAGNAROK_SimGridFinance`가 있을 때만 있다",
+  "row": "One investment in the grid. Only when there is a `RAGNAROK_SimGridFinance`",
   "key": [
    "investment",
    "begun"
@@ -4257,92 +4257,92 @@
     "name": "investment",
     "unit": "-",
     "need": "yes",
-    "meaning": "이름. 늘린 선로는 선로와 시작한 해"
+    "meaning": "Name. For a widened line, the line and the year it was begun"
    },
    {
     "name": "line",
     "unit": "-",
     "need": "yes",
-    "meaning": "선로"
+    "meaning": "Line"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "소유한 주체"
+    "meaning": "Actor that owns it"
    },
    {
     "name": "status",
     "unit": "-",
     "need": "yes",
-    "meaning": "`standing`(있던 것), `added`(늘린 것), `held`(빚의 한도 때문에 시작하지 못한 것)"
+    "meaning": "`standing` (was there), `added` (widened), `held` (not begun because of the debt limit)"
    },
    {
     "name": "mw",
     "unit": "MW",
     "need": "no",
-    "meaning": "더한 용량"
+    "meaning": "Capacity added"
    },
    {
     "name": "begun",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "시작한 해. 있던 것은 가치의 해"
+    "meaning": "Year it was begun. For what was there, the year of its value"
    },
    {
     "name": "online",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "가동하는 해"
+    "meaning": "Start-up year"
    },
    {
     "name": "life_years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "회수하는 햇수"
+    "meaning": "Number of years over which it is recovered"
    },
    {
     "name": "cost",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "투자비, 또는 남은 가치"
+    "meaning": "Investment cost, or the value left"
    },
    {
     "name": "grant",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "공공이 보조한 금액"
+    "meaning": "Amount granted by the public"
    },
    {
     "name": "granter",
     "unit": "-",
     "need": "no",
-    "meaning": "보조한 주체"
+    "meaning": "Actor that granted it"
    },
    {
     "name": "recovery",
-    "unit": "통화/년",
+    "unit": "currency/year",
     "need": "no",
-    "meaning": "회수하는 해마다의 금액"
+    "meaning": "Amount of each year of recovery"
    },
    {
     "name": "fixed_cost",
-    "unit": "통화/년",
+    "unit": "currency/year",
     "need": "no",
-    "meaning": "가동한 뒤의 운영비"
+    "meaning": "Operating cost once it runs"
    },
    {
     "name": "note",
     "unit": "-",
     "need": "no",
-    "meaning": "시작하지 못한 까닭"
+    "meaning": "Reason why it was not begun"
    }
   ]
  },
  {
   "name": "state_grid_years",
   "part": "state",
-  "row": "한 망 소유자의 한 해",
+  "row": "One year of one grid owner",
   "key": [
    "year",
    "actor"
@@ -4350,76 +4350,76 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "망 소유자"
+    "meaning": "Grid owner"
    },
    {
     "name": "recovery",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "투자비의 회수"
+    "meaning": "Recovery of the investment cost"
    },
    {
     "name": "operation",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "운영비"
+    "meaning": "Operating cost"
    },
    {
     "name": "cost",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "망의 비용. 둘의 합. 요금의 원가에 들어가는 값이다"
+    "meaning": "Cost of the grid: the sum of the two. It is the value that enters the cost of the tariff"
    },
    {
     "name": "invested",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그해에 짓는 데 쓴 돈"
+    "meaning": "Money spent on building in that year"
    },
    {
     "name": "granted",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그 가운데 공공의 보조"
+    "meaning": "The public grant in it"
    },
    {
     "name": "drawn",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "망의 대출로 받은 돈"
+    "meaning": "Money received from loans for the grid"
    },
    {
     "name": "interest",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그 이자"
+    "meaning": "Interest on them"
    },
    {
     "name": "repaid",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "갚은 원금"
+    "meaning": "Principal repaid"
    },
    {
     "name": "debt",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "해가 끝난 때의 망 대출"
+    "meaning": "Loans for the grid at the end of the year"
    }
   ]
  },
  {
   "name": "state_tariff_years",
   "part": "state",
-  "row": "요금 규칙이 있는 판매자의 한 해",
+  "row": "One year of a seller with a tariff rule",
   "key": [
    "year",
    "seller"
@@ -4427,58 +4427,58 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "seller",
     "unit": "-",
     "need": "yes",
-    "meaning": "판매자"
+    "meaning": "Seller"
    },
    {
     "name": "cost",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "원가와 이윤"
+    "meaning": "Cost and margin"
    },
    {
     "name": "grid",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "그 가운데 망의 비용"
+    "meaning": "The cost of the grid in it"
    },
    {
     "name": "due",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "그해에 되돌릴 차례인 앞선 적자"
+    "meaning": "Earlier deficit that is due to be made good in that year"
    },
    {
     "name": "income",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "요금으로 받은 돈"
+    "meaning": "Money received by the tariff"
    },
    {
     "name": "deficit",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "원가 + 되돌릴 적자 − 받은 돈. 흑자는 음수. 실행 전의 적자는 여는 상태로 적는다"
+    "meaning": "Cost + deficit due − money received. A surplus is negative. A deficit from before the run is stated as an opening state"
    },
    {
     "name": "next_due",
-    "unit": "통화",
+    "unit": "currency",
     "need": "no",
-    "meaning": "다음 해에 되돌릴 적자"
+    "meaning": "Deficit to be made good in the next year"
    }
   ]
  },
  {
   "name": "state_tariff_prices",
   "part": "state",
-  "row": "한 무리의 한 해 요금",
+  "row": "Tariff of one group in one year",
   "key": [
    "year",
    "seller",
@@ -4487,58 +4487,58 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "이 요금을 쓰는 해"
+    "meaning": "Year in which this tariff is used"
    },
    {
     "name": "seller",
     "unit": "-",
     "need": "yes",
-    "meaning": "판매자"
+    "meaning": "Seller"
    },
    {
     "name": "group",
     "unit": "-",
     "need": "yes",
-    "meaning": "무리"
+    "meaning": "Group"
    },
    {
     "name": "stated",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "적은 요금의 평균"
+    "meaning": "Mean of the stated tariff"
    },
    {
     "name": "adder",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "적은 요금에 더하는 금액. 음수면 뺀다"
+    "meaning": "Amount added to the stated tariff. Negative = taken off"
    },
    {
     "name": "capacity_price",
-    "unit": "통화/MW/년",
+    "unit": "currency/MW/year",
     "need": "yes",
-    "meaning": "해의 가장 높은 MW에 매기는 요금"
+    "meaning": "Charge on the highest MW of the year"
    },
    {
     "name": "level",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "둘을 합친 1 MWh의 평균"
+    "meaning": "Mean of both together for 1 MWh"
    },
    {
     "name": "cost_level",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "yes",
-    "meaning": "원가를 모두 메울 요금"
+    "meaning": "Tariff that would cover the whole cost"
    }
   ]
  },
  {
   "name": "state_refunds",
   "part": "state",
-  "row": "한 해의 수입에서 나온 환급 하나",
+  "row": "One refund from the income of one year",
   "key": [
    "year",
    "refund"
@@ -4546,106 +4546,106 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "수입의 해"
+    "meaning": "Year of the income"
    },
    {
     "name": "refund",
     "unit": "-",
     "need": "yes",
-    "meaning": "환급"
+    "meaning": "Refund"
    },
    {
     "name": "payer",
     "unit": "-",
     "need": "yes",
-    "meaning": "돌려주는 주체"
+    "meaning": "Actor that pays it back"
    },
    {
     "name": "income",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그해의 수입"
+    "meaning": "Income of that year"
    },
    {
     "name": "fund",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그 가운데 돌려줄 돈"
+    "meaning": "The money in it that is paid back"
    },
    {
     "name": "rest_payer",
     "unit": "-",
     "need": "no",
-    "meaning": "모자란 돈을 내는 주체"
+    "meaning": "Actor that pays what is missing"
    },
    {
     "name": "rest",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "그가 내는 돈"
+    "meaning": "Money that it pays"
    },
    {
     "name": "way",
     "unit": "-",
     "need": "yes",
-    "meaning": "방식"
+    "meaning": "Way of sharing it out"
    },
    {
     "name": "pay",
     "unit": "-",
     "need": "yes",
-    "meaning": "주는 때"
+    "meaning": "When it is paid"
    },
    {
     "name": "by",
     "unit": "-",
     "need": "yes",
-    "meaning": "무리를 가르는 기준"
+    "meaning": "What the group is chosen by"
    },
    {
     "name": "value",
     "unit": "-",
     "need": "no",
-    "meaning": "그 이름들"
+    "meaning": "The names"
    },
    {
     "name": "to_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "수입의 마지막 해"
+    "meaning": "Last year of the income"
    },
    {
     "name": "base",
     "unit": "-",
     "need": "yes",
-    "meaning": "나누는 수: 고객, 사업장, MWh, 요금"
+    "meaning": "Number it is divided by: customers, sites, MWh or bills"
    },
    {
     "name": "rate",
     "unit": "-",
     "need": "yes",
-    "meaning": "그 하나에 주는 금액. `mwh`면 통화/MWh, `bill`이면 요금에 대한 몫"
+    "meaning": "Amount for each one of them. For `mwh` currency/MWh, for `bill` a share of the bill"
    },
    {
     "name": "paid",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "지금까지 준 돈"
+    "meaning": "Money paid so far"
    },
    {
     "name": "note",
     "unit": "-",
     "need": "no",
-    "meaning": "덜 준 까닭"
+    "meaning": "Reason why less was paid"
    }
   ]
  },
  {
   "name": "state_refund_shares",
   "part": "state",
-  "row": "한 사업장의 환급",
+  "row": "Refund of one site",
   "key": [
    "year",
    "refund",
@@ -4654,52 +4654,52 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "수입의 해"
+    "meaning": "Year of the income"
    },
    {
     "name": "refund",
     "unit": "-",
     "need": "yes",
-    "meaning": "환급"
+    "meaning": "Refund"
    },
    {
     "name": "site",
     "unit": "-",
     "need": "yes",
-    "meaning": "사업장"
+    "meaning": "Site"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "받는 주체"
+    "meaning": "Actor that receives it"
    },
    {
     "name": "base",
     "unit": "-",
     "need": "yes",
-    "meaning": "나누는 수 가운데 이 사업장의 것"
+    "meaning": "The part of this site in the number it is divided by"
    },
    {
     "name": "amount",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "금액"
+    "meaning": "Amount"
    },
    {
     "name": "paid",
     "unit": "-",
     "need": "yes",
-    "meaning": "주었는지"
+    "meaning": "Whether it was paid"
    }
   ]
  },
  {
   "name": "state_year_money",
   "part": "state",
-  "row": "올해 지금까지 한 이유로 오간 돈. 요금 규칙이나 환급이 있을 때만",
+  "row": "Money that moved for one reason so far this year. Only when there is a tariff rule or a refund",
   "key": [
    "year",
    "payer",
@@ -4709,40 +4709,40 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "payer",
     "unit": "-",
     "need": "yes",
-    "meaning": "낸 주체"
+    "meaning": "Actor that paid"
    },
    {
     "name": "receiver",
     "unit": "-",
     "need": "yes",
-    "meaning": "받은 주체"
+    "meaning": "Actor that received"
    },
    {
     "name": "reason",
     "unit": "-",
     "need": "yes",
-    "meaning": "장부의 이유"
+    "meaning": "Reason in the ledger"
    },
    {
     "name": "amount",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "금액"
+    "meaning": "Amount"
    }
   ]
  },
  {
   "name": "state_year_use",
   "part": "state",
-  "row": "올해 지금까지 한 용도가 요금이나 시장에서 쓴 전기. 요금 규칙이나 환급이 있을 때만",
+  "row": "Energy that one use took under a tariff or from the market so far this year. Only when there is a tariff rule or a refund",
   "key": [
    "year",
    "seller",
@@ -4753,64 +4753,64 @@
   "columns": [
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "Year"
    },
    {
     "name": "seller",
     "unit": "-",
     "need": "yes",
-    "meaning": "판매자"
+    "meaning": "Seller"
    },
    {
     "name": "contract",
     "unit": "-",
     "need": "no",
-    "meaning": "요금 계약. 비면 시장에서 바로 샀다"
+    "meaning": "Tariff contract. Blank = bought directly in the market"
    },
    {
     "name": "demand",
     "unit": "-",
     "need": "yes",
-    "meaning": "수요"
+    "meaning": "Demand"
    },
    {
     "name": "site",
     "unit": "-",
     "need": "yes",
-    "meaning": "사업장"
+    "meaning": "Site"
    },
    {
     "name": "mwh",
     "unit": "MWh",
     "need": "yes",
-    "meaning": "쓴 전기"
+    "meaning": "Energy used"
    },
    {
     "name": "bill",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "전력량 요금"
+    "meaning": "Energy part of the bill"
    },
    {
     "name": "next_bill",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "같은 전기를 다음 해의 적은 요금으로 샀을 때"
+    "meaning": "The same energy at the stated tariff of the next year"
    },
    {
     "name": "peak_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "가장 높은 MW"
+    "meaning": "Highest MW"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimGridFinance",
   "part": "input",
-  "row": "송전선 투자비의 한 출처. 줄이 있어야 망의 자금과 비용을 계산한다. 한 선로의 몫을 더하면 1이다",
+  "row": "One source of money for the investment cost of lines. Without a row the finance and the cost of the grid are not worked out. The shares of one line add up to 1",
   "key": [
    "line",
    "from_year",
@@ -4821,62 +4821,62 @@
     "name": "line",
     "unit": "-",
     "need": "yes",
-    "meaning": "`RAGNAROK_SimLines`나 `RAGNAROK_SimGridAssets`의 이름, 또는 `all`. 이름이 적힌 줄이 앞선다"
+    "meaning": "A name in `RAGNAROK_SimLines` or `RAGNAROK_SimGridAssets`, or `all`. A row with a name wins"
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이해에 시작하는 투자부터. 여러 해가 있으면 지난 것 가운데 가장 나중. 비우면 처음부터"
+    "meaning": "For investments begun in this year or later. With several years, the latest that has passed. Blank = from the start"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "yes",
-    "meaning": "출처의 이름"
+    "meaning": "Name of the source"
    },
    {
     "name": "kind",
     "unit": "-",
     "need": "yes",
-    "meaning": "`loan`(망 소유자의 대출), `own`(자기 돈). 공공의 보조와 대출은 정책 묶음의 `grid_grant_*`, `grid_loan_*`"
+    "meaning": "`loan` (a loan of the grid owner), `own` (its own money). Public grants and loans are `grid_grant_*` and `grid_loan_*` in the policy set"
    },
    {
     "name": "share",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "공공의 몫을 뺀 투자비에서 차지하는 몫"
+    "meaning": "Share of the investment cost that is left after the public part"
    },
    {
     "name": "rate",
-    "unit": "1/년",
+    "unit": "1/year",
     "need": "yes",
-    "meaning": "대출의 금리, 또는 자기 돈이 벌어야 하는 수익률. 비용을 적힌 대로 쓰므로 물가를 뺀 값"
+    "meaning": "Interest rate of the loan, or the return its own money must earn. Without inflation, as costs are used as stated"
    },
    {
     "name": "years",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "대출의 만기. 가동한 해부터 같은 금액으로 갚는다. `loan`이면 필요"
+    "meaning": "Tenor of the loan. It is repaid in equal amounts from the start-up year on. Needed with `loan`"
    },
    {
     "name": "provider",
     "unit": "-",
     "need": "no",
-    "meaning": "빌려주는 주체, 또는 `outside`. `loan`이면 필요"
+    "meaning": "Actor that lends, or `outside`. Needed with `loan`"
    },
    {
     "name": "note",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimGridAssets",
   "part": "input",
-  "row": "이미 있는 망의 한 덩어리. 선로 하나일 수도, 모형에 없는 배전망일 수도 있다",
+  "row": "One part of the grid that already stands. It can be a line, or a distribution grid that is not in the model",
   "key": [
    "asset"
   ],
@@ -4885,50 +4885,50 @@
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "`lines`나 `links`의 이름, 또는 새 이름"
+    "meaning": "Name in `lines` or `links`, or a new name"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "소유한 주체"
+    "meaning": "Actor that owns it"
    },
    {
     "name": "value",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
-    "meaning": "`value_year` 첫날에 아직 회수하지 않은 가치"
+    "meaning": "Value not yet recovered on the first day of `value_year`"
    },
    {
     "name": "value_year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "그 가치의 해. 실행의 첫해보다 늦을 수 없다"
+    "meaning": "Year of that value. Not later than the first year of the run"
    },
    {
     "name": "life_years",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "그해부터 남은 회수 햇수"
+    "meaning": "Number of years of recovery left from that year on"
    },
    {
     "name": "fixed_cost",
-    "unit": "통화/년",
+    "unit": "currency/year",
     "need": "no",
-    "meaning": "운영비. 비우면 선로의 `fom_cost` × 용량. `lines`나 `links`에 없는 이름이면 필요"
+    "meaning": "Operating cost. Blank = `fom_cost` × capacity of the line. Needed for a name that is not in `lines` or `links`"
    },
    {
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  },
  {
   "name": "RAGNAROK_SimDebtLimits",
   "part": "input",
-  "row": "한 주체가 질 수 있는 빚의 한도",
+  "row": "Limit on the debt that one actor can have",
   "key": [
    "actor",
    "from_year"
@@ -4942,13 +4942,13 @@
    },
    {
     "name": "from_year",
-    "unit": "년",
+    "unit": "year",
     "need": "no",
-    "meaning": "이해부터. 비우면 처음부터"
+    "meaning": "From this year on. Blank = from the start"
    },
    {
     "name": "debt_limit",
-    "unit": "통화",
+    "unit": "currency",
     "need": "yes",
     "meaning": "Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note"
    },
@@ -4956,7 +4956,7 @@
     "name": "source",
     "unit": "-",
     "need": "no",
-    "meaning": "출처"
+    "meaning": "Source"
    }
   ]
  }

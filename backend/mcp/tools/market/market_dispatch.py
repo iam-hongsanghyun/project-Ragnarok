@@ -13,7 +13,7 @@ from ...server import _RO, get_client, mcp
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Try one day of the market simulation on the loaded model (하루 급전, SMP, 송전 제약, 의무 운전, 부족); nothing is saved. Returns prices, shortage, costs and energy by asset for two dispatches: "
+        "Try one day of the market simulation on the loaded model (daily dispatch, SMP, limits of the grid, must-run, shortage); nothing is saved. Returns prices, shortage, costs and energy by asset for two dispatches: "
         "market = without the grid, actual = with the grid and the must-run rules. price_rule uniform: smp = price of the dearest unit that runs in the market schedule and could give less (set_by names it); zonal: price of each bus. "
         "day = a date of the snapshots. Sheets: RAGNAROK_SimMarket {name, value} with price_rule (uniform, zonal), offer_rule (cost, offer), payment_rule (market_price, as_offered; the dispatch is the same), price_cap and price_floor of an offer (currency/MWh), offer_above_cap (at_cost, refuse: a unit whose own cost is above the cap), lookahead_hours, shortage_value (currency/MWh), shortage_sets_price (yes, no), "
         "commitment_in_price (none, no_load, no_load_and_start: how start and no-load costs enter the smp), price_setters (carriers that may set it), reserve.<field>, reserve_in_market, mip_gap, outage_sample; "

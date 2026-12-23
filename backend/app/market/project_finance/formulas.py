@@ -37,7 +37,7 @@ SOURCES: dict[str, dict[str, Any]] = {
                       "title": "Reaching India's Renewable Energy Targets Cost-Effectively: A Foreign Exchange Hedging Facility. Technical Paper", "in": "Climate Policy Initiative",
                       "url": "https://www.climatepolicyinitiative.org/wp-content/uploads/2015/06/Reaching-Indias-Renewable-Energy-Targets-Foreign-Exchange-Hedging-Facility_Technical-Paper.pdf", "seen": OPENED},
     "kim2015": {"authors": "Kim, Y.", "year": 2015, "title": "Slides on Korean policy for photovoltaics (the slides carry no title)", "in": "Asia Clean Energy Forum, Asian Development Bank",
-                "url": "https://asiacleanenergyforum.adb.org/wp-content/uploads/2015/06/kim-yeonji-150611_ADB_발표3.pdf", "seen": OPENED},
+                "url": "https://asiacleanenergyforum.adb.org/wp-content/uploads/2015/06/kim-yeonji-150611_ADB_%EB%B0%9C%ED%91%9C3.pdf", "seen": OPENED},
     "energyact2013": {"authors": "United Kingdom", "year": 2013, "title": "Energy Act 2013, Explanatory Notes, Chapter 2: Contracts for difference", "in": "legislation.gov.uk",
                       "url": "https://www.legislation.gov.uk/ukpga/2013/32/notes/division/2/2/2?view=plain", "seen": OPENED},
     "cfdmetering": {"authors": "Government of the United Kingdom", "year": 2014, "title": "CfD - Metering Policy: Baseload Dual Scheme Facilities and Biomass Conversions", "in": "GOV.UK",

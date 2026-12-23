@@ -26,7 +26,7 @@ async def _choose(kind: str, effect: str, choice: dict[str, Any], confirm: bool)
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Every rule the market of the market simulation can have (시장 제도 목록: 가격 결정, 정산, 상한, 예비력, 적정성), by group: name, what it means, unit, choices with their meaning, "
+        "Every rule the market of the market simulation can have (price setting, settlement, caps, reserve, adequacy), by group: name, what it means, unit, choices with their meaning, "
         "limits, need (yes: no run starts without it; when: else it must be stated in that case) and unstated (what holds without a row). rows: what the project states (sheet RAGNAROK_SimMarket), "
         "a name once per from_date; of = null marks a row no part of the market reads, wrong says why a value does not fit. missing: needed names without a row. "
         "group: dispatch, price, payments, offers, reserve, adequacy, operator, lines; blank = all. Set one with set_market_rule."
@@ -48,7 +48,7 @@ async def list_market_rules(group: str = "") -> Any:
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "State one rule of the market (시장 제도 설정, such as price_rule = zonal, payment_rule = as_offered, price_cap = 500) in the project (sheet RAGNAROK_SimMarket). name and its choices: "
+        "State one rule of the market (such as price_rule = zonal, payment_rule = as_offered, price_cap = 500) in the project (sheet RAGNAROK_SimMarket). name and its choices: "
         "list_market_rules; a further reserve product is reserve.<product>.<item>. from_date (YYYY-MM-DD): the value holds from that day on, beside earlier ones; blank = from the beginning. "
         "A row with the same name and from_date is changed, its other columns are kept. remove=true takes that row away. A value that does not fit is refused. Nothing has a default: ask the user. "
         "Guarded when autonomy=manual."
@@ -64,7 +64,7 @@ async def set_market_rule(
 @mcp.tool(
     annotations=_RO,
     description=(
-        "What companies of the market simulation decide by (회사별 의사결정 규칙, 입찰 전략 고르기): rules = those the connected power pack offers and the user's own, for each decision, with the values the "
+        "What companies of the market simulation decide by (decision rules by company, offer strategies): rules = those the connected power pack offers and the user's own, for each decision, with the values the "
         "user must give (name, unit, many = a list) and what it reads; held = the rule and values that hold for each actor and whether they come from its own row or its type's (an actor's wins); "
         "stated = rows of RAGNAROK_SimRules and SimRuleValues; missing = values still to be given, in the pack's words; connected and why = whether there is a pack. "
         "actor: only what holds for this actor. decision: only this one, such as offer, outage, build, demand. Set with set_company_rule, then set_company_rule_values."
@@ -86,7 +86,7 @@ async def list_company_rules(actor: str = "", decision: str = "") -> Any:
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "Choose the rule an actor or a whole type of the market simulation decides by (회사 규칙 설정), in RAGNAROK_SimRules. applies_to: an actor or a type of RAGNAROK_SimActors; an actor's own row wins over "
+        "Choose the rule an actor or a whole type of the market simulation decides by, in RAGNAROK_SimRules. applies_to: an actor or a type of RAGNAROK_SimActors; an actor's own row wins over "
         "its type's. stage: LT (year), MT (month), ST (day). decision and rule: list_company_rules. active=false switches it off (an actor's own row that is off also keeps its type's rule from it). "
         "order: smaller decides first; '' clears it. What is not given stays. remove=true takes the row away. The values the rule needs come next: set_company_rule_values. Guarded when autonomy=manual."
     ),
@@ -102,7 +102,7 @@ async def set_company_rule(
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "Give the values a company's rule asks for (규칙의 값, 마크업 목록), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the rule asks many ({'markup': [0, 10, 20]} becomes markup/1, markup/2, "
+        "Give the values a company's rule asks for (such as a list of markups), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the rule asks many ({'markup': [0, 10, 20]} becomes markup/1, markup/2, "
         "...; the list replaces the one that is there), null removes one. Names and units: list_company_rules. applies_to: an actor or a type; an actor's value wins over its type's. A new row has the unit the "
         "rule asks for; units={name: unit} states another, such as EUR/MWh. source: where the numbers come from. Nothing has a default: ask the user for every number. Guarded when autonomy=manual."
     ),

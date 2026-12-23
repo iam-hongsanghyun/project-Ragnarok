@@ -411,27 +411,27 @@
    {
     "group": "cost",
     "title": "Cost of the project",
-    "meaning": "사업의 비용"
+    "meaning": "Cost of the project"
    },
    {
     "group": "loan",
     "title": "Terms of the loan",
-    "meaning": "대출 조건"
+    "meaning": "Terms of the loan"
    },
    {
     "group": "income",
     "title": "Certainty and level of income",
-    "meaning": "수입의 확실성과 수준"
+    "meaning": "Certainty and level of income"
    },
    {
     "group": "running",
     "title": "Running cost",
-    "meaning": "운영 비용"
+    "meaning": "Running cost"
    },
    {
     "group": "grid",
     "title": "Money for the grid",
-    "meaning": "망의 자금"
+    "meaning": "Money for the grid"
    }
   ],
   "blocks": [
@@ -528,7 +528,7 @@
     ],
     "need": "yes",
     "about": "An amount per MW, or a share (0-1) of investment and connection cost.",
-    "meaning": "순투자비를 줄인다. `0-1`은 투자비와 접속비의 몫",
+    "meaning": "Lowers the net investment. `0-1` is a share of investment and connection cost",
     "formulas": [
      "public_connection"
     ],
@@ -547,7 +547,7 @@
     ],
     "need": "yes",
     "about": "An amount per MW, or a share (0-1) of the connection cost.",
-    "meaning": "공공이 내는 접속비. 순투자비에서 빼고, 내는 쪽의 비용으로 적는다. `0-1`은 접속비의 몫. `investment_subsidy`의 몫은 그 뒤에 남은 투자비에 곱한다",
+    "meaning": "Connection cost paid by the public. Taken off the net investment and booked as a cost of the one who pays. `0-1` is a share of the connection cost. A share in `investment_subsidy` is multiplied by the investment left after it",
     "formulas": [
      "public_connection"
     ],
@@ -562,7 +562,7 @@
     ],
     "need": "yes",
     "about": "Taken off the rate of the domestic market loan (1/yr).",
-    "meaning": "시장 대출(국내 몫)의 금리에서 뺀다",
+    "meaning": "Taken off the rate of the market loan (its domestic part)",
     "formulas": [
      "market_loan_rate"
     ],
@@ -578,7 +578,7 @@
     ],
     "need": "yes",
     "about": "Share of the loan the policy lender gives.",
-    "meaning": "대출 가운데 정책대출의 몫",
+    "meaning": "Share of the loan that is a policy loan",
     "formulas": [
      "policy_loan_cost"
     ],
@@ -593,7 +593,7 @@
     ],
     "need": "yes",
     "about": "Rate of that part (1/yr).",
-    "meaning": "정책대출의 금리",
+    "meaning": "Interest rate of the policy loan",
     "formulas": [
      "policy_loan_cost"
     ],
@@ -609,7 +609,7 @@
     ],
     "need": "yes",
     "about": "Years over which it is paid back.",
-    "meaning": "정책대출의 만기",
+    "meaning": "Tenor of the policy loan",
     "formulas": [
      "debt_size"
     ],
@@ -624,7 +624,7 @@
     ],
     "need": "no",
     "about": "Who lends it.",
-    "meaning": "정책대출을 해 주는 주체. 없으면 `outside`",
+    "meaning": "Actor that gives the policy loan. Without it `outside`",
     "formulas": [
      "policy_loan_cost"
     ],
@@ -639,7 +639,7 @@
     ],
     "need": "yes",
     "about": "Share of the market loan that is guaranteed.",
-    "meaning": "시장 대출 가운데 보증하는 몫",
+    "meaning": "Share of the market loan that is guaranteed",
     "formulas": [
      "spread",
      "guarantee_cost"
@@ -655,7 +655,7 @@
     ],
     "need": "stated",
     "about": "Spread of the loan with the guarantee (1/yr).",
-    "meaning": "보증을 받은 대출의 가산금리",
+    "meaning": "Spread of the loan with the guarantee",
     "formulas": [
      "market_loan_rate"
     ],
@@ -672,7 +672,7 @@
     ],
     "need": "stated",
     "about": "DSCR the bank asks for with the guarantee.",
-    "meaning": "보증을 받은 대출의 DSCR",
+    "meaning": "DSCR of the loan with the guarantee",
     "formulas": [
      "debt_size"
     ],
@@ -688,7 +688,7 @@
     ],
     "need": "stated",
     "about": "Chance of a default in a year.",
-    "meaning": "한 해의 부도 확률",
+    "meaning": "Chance of default in a year",
     "formulas": [
      "guarantee_cost"
     ],
@@ -704,7 +704,7 @@
     ],
     "need": "stated",
     "about": "Share of the loan that is lost in a default.",
-    "meaning": "손실률",
+    "meaning": "Loss given default",
     "formulas": [
      "guarantee_cost"
     ],
@@ -720,7 +720,7 @@
     ],
     "need": "yes",
     "about": "Yearly price of risk on the guaranteed balance (1/yr).",
-    "meaning": "보증 잔액에 붙는 한 해의 위험 가격. 평균 손실과 위험 가격을 더한 비용을 둘 다 낸다",
+    "meaning": "Yearly price of risk on the guaranteed balance. Both costs are given: the mean loss, and the cost with the price of risk added",
     "formulas": [
      "guarantee_risk"
     ],
@@ -735,7 +735,7 @@
     ],
     "need": "no",
     "about": "Fee on the whole domestic market loan, not on its guaranteed part (1/yr); income of the guarantor.",
-    "meaning": "보증료. 보증한 몫이 아니라 국내 시장 대출 전체에 붙는 금리이고, 보증하는 쪽의 수입이다. 없으면 보증료가 없다",
+    "meaning": "Guarantee fee. A rate on the whole domestic market loan, not on the guaranteed part, and income of the guarantor. Without it there is no fee",
     "formulas": [
      "market_loan_rate",
      "guarantee_cost"
@@ -753,7 +753,7 @@
     ],
     "need": "yes",
     "about": "Share of the market loan from abroad.",
-    "meaning": "시장 대출 가운데 해외 자본의 몫 h. 금리 = (1-h) × 국내 금리 + h × (해외 금리 + 환헤지 비용)",
+    "meaning": "Share h of the market loan that is foreign capital. Rate = (1-h) × domestic rate + h × (foreign rate + cost of currency hedging)",
     "formulas": [
      "foreign_rate"
     ],
@@ -768,7 +768,7 @@
     ],
     "need": "yes",
     "about": "Rate of the foreign loan (1/yr).",
-    "meaning": "해외 금리",
+    "meaning": "Foreign rate",
     "formulas": [
      "foreign_rate"
     ],
@@ -783,7 +783,7 @@
     ],
     "need": "yes",
     "about": "Yearly cost of hedging the currency (1/yr).",
-    "meaning": "환헤지 비용",
+    "meaning": "Cost of currency hedging",
     "formulas": [
      "foreign_rate"
     ],
@@ -798,7 +798,7 @@
     ],
     "need": "yes",
     "about": "Base rate of the loan (1/yr).",
-    "meaning": "기준금리를 이 값으로 바꾼다",
+    "meaning": "Replaces the base rate by this value",
     "formulas": [
      "market_loan_rate"
     ],
@@ -817,7 +817,7 @@
     ],
     "need": "yes",
     "about": "The contract, by its name in RAGNAROK_SimContracts. It covers the projects and the standing plants that this row holds for: a built project by the year it was decided, another plant by the year of operation.",
-    "meaning": "값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다",
+    "meaning": "The value is the name of a contract in `RAGNAROK_SimContracts`. A contract named by this instrument is in force only under that policy. It stays closed if the row is switched off. Only the projects and standing plants for which this row holds sell under it",
     "formulas": [
      "cfd",
      "stated_spread",
@@ -840,7 +840,7 @@
     ],
     "need": "yes",
     "about": "The offer, by its name in RAGNAROK_SimPpaOffers; several with commas between. The contract, its price and its size are found among the projects that apply. It must be automatic or chosen, and only holds for projects that are not built.",
-    "meaning": "값은 `RAGNAROK_SimPpaOffers`의 제안 이름. 여럿이면 쉼표로 나눈다. 그해 신청한 사업을 모두 모아 한 번에 상대를 찾고, 찾은 계약을 `RAGNAROK_SimContracts`에 넣는다. `automatic`이나 `chosen`이어야 하고, 아직 짓지 않은 프로젝트에만 걸린다",
+    "meaning": "The value is the name of an offer in `RAGNAROK_SimPpaOffers`. Commas between several. Partners are found once for all projects that apply in the year, and the contracts found are put into `RAGNAROK_SimContracts`. It must be `automatic` or `chosen`, and holds only for projects that are not built yet",
     "formulas": [
      "ppa_price"
     ]
@@ -857,7 +857,7 @@
     ],
     "need": "yes",
     "about": "Price of a certificate. For a built project, and a plant whose year of decision is known, the row of that year holds as long as it runs; for another plant the row of the year of operation.",
-    "meaning": "REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다",
+    "meaning": "REC price. Price of energy without a contract = SMP + weight × REC price. It counts when a project is judged, and is paid in the settlement of the day to built projects and standing plants (`certificates`). It changes no offer and no dispatch: whether to offer lower is a rule of the company. It is one way to treat an RPS; how to treat the quantity of the obligation is not decided here",
     "formulas": [
      "rec_income",
      "avoided_rec"
@@ -880,7 +880,7 @@
     ],
     "need": "yes",
     "about": "Certificates per MWh.",
-    "meaning": "REC 가중치",
+    "meaning": "REC weight",
     "formulas": [
      "rec_income"
     ],
@@ -902,7 +902,7 @@
     ],
     "need": "yes",
     "about": "Who pays for the certificates: an actor, or outside.",
-    "meaning": "REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside`",
+    "meaning": "Actor that pays for the certificates. The run stops if it is not stated. `outside` = outside the model",
     "formulas": [
      "rec_income"
     ],
@@ -923,7 +923,7 @@
     ],
     "need": "yes",
     "about": "Price of a tonne of CO2. It holds in the years stated: for a project the year of the decision, in the market the year of operation, there also for plants that exist.",
-    "meaning": "프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다",
+    "meaning": "Multiplied by `co2` and added to the variable cost of a project. In the market of a day the value of the year of operation holds for standing generators too, and `applies_to` can also be the name of a generator",
     "formulas": [
      "carbon_cost"
     ],
@@ -1074,7 +1074,7 @@
     ],
     "need": "yes",
     "about": "Share of the cost of a line, by the year in which it is begun.",
-    "meaning": "공공이 보조하는 송전 투자비의 몫. 시작한 해로 정한다. `applies_to`는 선로, 소유자, 유형, `all`이고, 지역에는 한쪽 끝이라도 있으면 된다",
+    "meaning": "Share of the investment cost of lines granted by the public, by the year in which the line is begun. `applies_to` is a line, an owner, a type or `all`; for a region it is enough that one end is in it",
     "formulas": [
      "grid_recovery"
     ],
@@ -1090,7 +1090,7 @@
     ],
     "need": "yes",
     "about": "Who pays it: an actor, or outside.",
-    "meaning": "그 보조를 내는 주체. 모형 밖이면 `outside`",
+    "meaning": "Actor that pays the grant. `outside` = outside the model",
     "formulas": [
      "grid_recovery"
     ],
@@ -1105,7 +1105,7 @@
     ],
     "need": "yes",
     "about": "Share of the cost of a line, by the year in which it is begun.",
-    "meaning": "공공이 빌려주는 송전 투자비의 몫. 시작한 해로 정한다",
+    "meaning": "Share of the investment cost of lines lent by the public, by the year in which the line is begun",
     "formulas": [
      "grid_recovery"
     ],
@@ -1121,7 +1121,7 @@
     ],
     "need": "yes",
     "about": "Rate of the public loan (1/yr), without inflation, as the other sources of the grid.",
-    "meaning": "그 대출의 금리. 망의 다른 출처처럼 물가를 뺀 값",
+    "meaning": "Interest rate of that loan. Without inflation, like the other sources of the grid",
     "formulas": [
      "grid_recovery"
     ],
@@ -1137,7 +1137,7 @@
     ],
     "need": "yes",
     "about": "Years over which it is paid back once the line runs.",
-    "meaning": "그 대출의 만기. 가동한 해부터 센다",
+    "meaning": "Tenor of that loan, counted from the start-up year",
     "formulas": [
      "grid_recovery"
     ],
@@ -1153,7 +1153,7 @@
     ],
     "need": "yes",
     "about": "Who lends it: an actor, or outside.",
-    "meaning": "빌려주는 주체. 모형 밖이면 `outside`",
+    "meaning": "Actor that lends. `outside` = outside the model",
     "formulas": [
      "grid_recovery"
     ],

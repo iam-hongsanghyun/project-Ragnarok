@@ -20,11 +20,11 @@ START, END = "<!-- tables:start -->", "<!-- tables:end -->"
 NAMES_START, NAMES_END = "<!-- market-names:start -->", "<!-- market-names:end -->"
 POLICY_START, POLICY_END = "<!-- policy-instruments:start -->", "<!-- policy-instruments:end -->"
 PARTS = {
-    "input": "사용자가 넣는 표 (프로젝트에 저장)",
-    "state": "상태 (Ragnarok이 보관하고 차례마다 넘김)",
-    "request": "Ragnarok이 묻는 표",
-    "answer": "팩이 답하는 표",
-    "result": "Ragnarok이 남기는 결과",
+    "input": "Tables the user fills in (saved in the project)",
+    "state": "State (kept by Ragnarok and passed on at each step)",
+    "request": "Tables Ragnarok asks with",
+    "answer": "Tables the pack answers with",
+    "result": "Results Ragnarok keeps",
 }
 
 
@@ -35,21 +35,21 @@ def tables_text() -> str:
     for part, title in PARTS.items():
         out += [f"### {title}", ""]
         for t in (t for t in tables if t["part"] == part):
-            out += [f"#### `{t['name']}`", "", f"한 줄: {t['row']}. 키: {', '.join(f'`{k}`' for k in t['key'])}", "",
-                    "| 열 | 단위 | 필요 | 뜻 |", "|---|---|---|---|"]
-            out += [f"| `{c['name']}` | {c['unit']} | {'예' if c['need'] == 'yes' else ''} | {c['meaning']} |" for c in t["columns"]]
+            out += [f"#### `{t['name']}`", "", f"One row: {t['row']}. Key: {', '.join(f'`{k}`' for k in t['key'])}", "",
+                    "| Column | Unit | Needed | Meaning |", "|---|---|---|---|"]
+            out += [f"| `{c['name']}` | {c['unit']} | {'yes' if c['need'] == 'yes' else ''} | {c['meaning']} |" for c in t["columns"]]
             out.append("")
     return "\n".join(out)
 
 
 def names_text() -> str:
     """The names of RAGNAROK_SimMarket as a Markdown table, group by group."""
-    out = ["| 묶음 | 이름 | 단위 | 필요 | 값 |", "|---|---|---|---|---|"]
+    out = ["| Group | Name | Unit | Needed | Value |", "|---|---|---|---|---|"]
     for g in groups():
         for e in (e for e in listed().values() if e["group"] == g["group"]):
             words = [*(f"`{c['value']}`: {c['meaning']}." for c in e.get("choices", ())), *(["`yes`, `no`."] if e["kind"] == "yesno" else [])]
             blank = [f"{e['blank']}."] if e.get("blank") else []
-            out.append(f"| {g['meaning']} | `{e['name']}` | {e['unit']} | {'예' if e.get('need') else ''} | {' '.join([e['meaning'], *words, *blank])} |")
+            out.append(f"| {g['meaning']} | `{e['name']}` | {e['unit']} | {'yes' if e.get('need') else ''} | {' '.join([e['meaning'], *words, *blank])} |")
     return "\n".join(out)
 
 
@@ -57,10 +57,10 @@ def instruments_text() -> str:
     """The instruments of RAGNAROK_SimPolicies as a Markdown table, group by group."""
     groups = {g["group"]: g["meaning"] for g in instruments()["groups"]}
     group_of = {b["block"]: groups[b["group"]] for b in instruments()["blocks"]}
-    out = ["| 묶음 | 이름 | 단위 | 함께 있어야 하는 것 | 바꾸는 것 |", "|---|---|---|---|---|"]
+    out = ["| Group | Name | Unit | Goes with | Effect |", "|---|---|---|---|---|"]
     for e in instruments()["instruments"]:
         others = [n for n in needed(e["block"], from_risk=False) if n != e["name"]] if len(blocks()[e["block"]]) > 1 else []
-        units = " 또는 ".join(f"`{u.replace('currency', '통화').replace('year', '년').replace('actor', '주체').replace('contract', '계약')}`" for u in e["units"])
+        units = " or ".join(f"`{u}`" for u in e["units"])
         out.append(f"| {group_of[e['block']]} | `{e['name']}` | {units} | {', '.join(f'`{n}`' for n in others)} | {e['meaning']} |")
     return "\n".join(out)
 

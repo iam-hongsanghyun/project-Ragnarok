@@ -12,7 +12,7 @@ from ...server import _RO, get_client, mcp
 
 @mcp.tool(
     annotations=_RO,
-    description="Statement of each actor and parent company of a market run for a year (주체별 손익, 장부): received and paid by reason, net, cash and debt at the opening and the closing, and what is unexplained (0 when the books are right, null without a cash account). Payments inside a parent company are left out of its statement. year blank = the last year with payments; closed=false means its yearly costs are not booked yet. actor: one actor or parent.",
+    description="Statement of each actor and parent company of a market run for a year (profit and loss, ledger): received and paid by reason, net, cash and debt at the opening and the closing, and what is unexplained (0 when the books are right, null without a cash account). Payments inside a parent company are left out of its statement. year blank = the last year with payments; closed=false means its yearly costs are not booked yet. actor: one actor or parent.",
 )
 async def get_market_statement(run: str, year: int | None = None, actor: str | None = None) -> Any:
     return await get_client().get_market_statement(run, year, actor)

@@ -13,7 +13,7 @@ from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Limits on new capacity in the market simulation (용량 한도: 모선, 지역, 기술별 합계와 한 해 건설 한도) with the room used and left. rows: kind=total is the greatest total MW of a carrier or all at a bus, in a region or everywhere; "
+        "Limits on new capacity in the market simulation (capacity limits: totals by bus, region and technology, and what may be built in a year) with the room used and left. rows: kind=total is the greatest total MW of a carrier or all at a bus, in a region or everywhere; "
         "building (carrier) and connection (bus) limit the MW that may begin in one year. Of each total in year: standing, building, waiting, left (MW that may still stand from then on; tightest_year decides), at the start of a run. "
         "wrong: why a run would refuse the row. carriers, buses, regions: names a new row can use. year: blank = first year of the run settings."
     ),
@@ -25,7 +25,7 @@ async def get_capacity_limits(year: int | None = None) -> Any:
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "State, change or remove (mw=null) a limit on new capacity (용량 한도 넣기) in RAGNAROK_SimBuildLimits. kind=total (default): greatest total MW that may stand, be built and wait together, for applies_to (a carrier or all) at a bus, "
+        "State, change or remove (mw=null) a limit on new capacity in RAGNAROK_SimBuildLimits. kind=total (default): greatest total MW that may stand, be built and wait together, for applies_to (a carrier or all) at a bus, "
         "in region (list or commas, counted together) or everywhere (neither). kind=building: MW of a carrier, kind=connection: MW at a bus (in applies_to) that may begin in one year. All rows that fit are kept at once. "
         "kind, applies_to, bus, region and from_year name the row; to_year and source stay when not given, '' clears. Nothing has a default: ask the user for the MW. Names and room: get_capacity_limits. Guarded when autonomy=manual."
     ),

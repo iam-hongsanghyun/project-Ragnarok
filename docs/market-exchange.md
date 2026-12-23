@@ -120,57 +120,57 @@ The source is [market_names.json](../backend/app/market/exchange/market_names.js
 
 <!-- market-names:start -->
 
-| 묶음 | 이름 | 단위 | 필요 | 값 |
+| Group | Name | Unit | Needed | Value |
 |---|---|---|---|---|
-| 급전 | `offer_rule` | - |  | 급전의 기준. `cost`: 평가된 비용으로 급전. `offer`: `offer` 결정의 가격으로 급전. 비우면 `cost`. |
-| 급전 | `lookahead_hours` | h |  | 하루 뒤로 더 푸는 시간. 결과로는 그날만 쓴다. 비우면 0. |
-| 급전 | `mip_gap` | 0-1 |  | 기동정지 문제의 허용 오차. 비우면 HiGHS의 기본값. |
-| 급전 | `outage_sample` | - |  | 고장 표본(`RAGNAROK_OutageSamples`)의 번호. 비우면 고장 없음. |
-| 급전 | `carbon_in_offer` | - |  | Whether the value of free allowances counts in the dispatch cost. Free allowances per MWh lower the cost whatever is chosen here, a yearly amount never does. Needed where `carbon_paid_share` is below 1 and no such free allowances are stated. `full`: yes, every tonne counts at the full price. `paid`: no, only what is paid counts. `share`: the share `carbon_offer_share` of it. |
-| 급전 | `carbon_offer_share` | 0-1 |  | Share of the value of free allowances that counts in the cost: 0 = only what is paid, 1 = the full price. Needed when `carbon_in_offer` is `share`. |
-| 가격 | `price_rule` | - | 예 | 가격을 정하는 방식. `uniform`: 송전 한계를 빼고 정한 전국 하나의 가격. `zonal`: 모선별 가격. |
-| 가격 | `price_cap` | currency/MWh |  | 입찰과 감축 판매 가격의 상한. 벗어난 가격은 고치지 않고, 그 행을 밝히고 멈춘다. 비우면 없음. |
-| 가격 | `price_floor` | currency/MWh |  | 입찰과 감축 판매 가격의 하한. 벗어나면 상한과 같다. 비우면 없음. |
-| 가격 | `offer_above_cap` | - |  | 자기 비용이 상한보다 높은 설비의 입찰. 그런 입찰이 있으면 꼭 정한다. `at_cost`: 자기 비용까지 받는다. `refuse`: 멈춘다. |
-| 가격 | `commitment_in_price` | - |  | `uniform` 가격에 기동비와 무부하비를 넣는 방식. 그런 비용이 있는 설비가 있으면 꼭 정한다. `none`: 넣지 않는다. `no_load`: 무부하비. `no_load_and_start`: 무부하비와 기동비. |
-| 가격 | `price_setters` | - |  | `uniform` 가격을 정할 수 있는 carrier. 쉼표로 나눈다. 비우면 모든 발전기와 판 감축. |
-| 가격 | `shortage_value` | currency/MWh |  | 전력 부족의 값. 비우면 부족을 허용하지 않고, 모자라면 멈춘다. |
-| 가격 | `shortage_sets_price` | - |  | 부족한 시각의 가격을 그 값으로 할지. `yes`, `no`. 비우면 `yes`. |
-| 정산 | `constrained_on` | - | 예 | 제약 때문에 더 낸 전력의 정산. `cost`: 그 설비의 비용. `price`: 시장 가격. `none`: 주지 않는다. |
-| 정산 | `constrained_off` | - | 예 | 제약 때문에 못 낸 전력의 정산. `lost_margin`: 가격에서 비용을 뺀 이익. `none`: 주지 않는다. |
-| 정산 | `buyer` | - | 예 | 전력을 사서 파는 주체. |
-| 정산 | `payment_rule` | - |  | 받아들여진 전력의 정산. 급전은 둘이 같다. `market_price`: 모두 시장 가격으로 정산. `as_offered`: 저마다 제시한 가격(`dispatch.offer_price`)으로 정산하고, 쓰는 쪽은 그 합을 사용량대로 나누어 낸다. `offer_rule`이 `offer`일 때만 쓴다. 비우면 `market_price`. |
-| 입찰 공개 | `offers_published` | - |  | 발전기들의 지난 입찰을 모두에게 보이는지. 그 차례의 날에 유효한 값을 쓴다. `yes`, `no`. 비우면 `no`. |
-| 입찰 공개 | `offers_published_after_days` | day |  | 입찰한 날부터 공개까지의 날수. 비우면 1(다음 날). |
-| PPA 맺기 | `ppa_price_rule` | - |  | 새 PPA의 가격을 판매자의 최저와 구매자의 최고 사이 어디에 둘지. `seller_lowest`: 판매자의 최저 가격. `buyer_highest`: 구매자의 최고 가격. `middle`: 둘의 가운데. `share`: 차이의 `ppa_seller_share`만큼 판매자에게. 없으면 짝을 맺지 않고 그렇게 적는다. |
-| PPA 맺기 | `ppa_seller_share` | 0-1 |  | 새 PPA의 이익 가운데 판매자의 몫. `ppa_price_rule`이 `share`면 꼭 정한다. |
-| 인증서 | `certificate_price_rule` | - |  | 인증서 가격을 정하는 방법. `RAGNAROK_SimObligations`나 `RAGNAROK_SimCertificates`에 행이 있으면 꼭 정한다. `stated`: `certificate_price`. `found`: 의무와 공급이 만나는 가격. 과징금 단가가 상한. 두 시트가 비어 있으면 쓰지 않는다. |
-| 인증서 | `certificate_price` | currency/certificate |  | 인증서 가격. `certificate_price_rule`이 `stated`면 꼭 정한다. `found`면 아직 찾은 가격이 없을 때 프로젝트가 예상하는 값. |
-| 예비력 | `reserve_in_market` | - |  | 제약 없는 계획에도 예비력을 넣을지. `yes`, `no`. 비우면 `no`. |
-| 예비력 | `reserve.requirementType` | - |  | 필요한 예비력을 정하는 방식. 다른 `reserve.<항목>`이 있으면 꼭 정한다. `fraction`: 수요의 몫. `largestUnit`: 가장 큰 발전기. `both`: 둘의 합. `fixed`: 정한 MW. |
-| 예비력 | `reserve.fraction` | 0-1 |  | 예비력으로 둘 수요의 몫. `requirementType`이 `fraction`이나 `both`면 꼭 정한다. |
-| 예비력 | `reserve.requirementMw` | MW |  | 더하는 MW. `fixed`면 이것이 전부다. 비우면 0. |
-| 예비력 | `reserve.windError` | 0-1 |  | 더하는 풍력 가능 출력의 몫. 비우면 0. |
-| 예비력 | `reserve.solarError` | 0-1 |  | 더하는 태양광 가능 출력의 몫. 비우면 0. |
-| 예비력 | `reserve.direction` | - |  | 이름이 있는 상품의 방향. 첫 예비력은 상향이다. 상품마다 꼭 정한다. `up`: 상향. `down`: 하향. |
-| 예비력 | `reserve.name` | - |  | 결과에 보일 첫 예비력의 이름. 비우면 `Reserve`. |
-| 예비력 | `reserve.providers` | - |  | 예비력을 맡을 수 있는 발전기. `all`: 모든 발전기. `thermal`: 변동성 재생에너지를 뺀 발전기. 비우면 `all`. |
-| 예비력 | `reserve.providerSelector` | - |  | 조건에 맞는 발전기만. `열=값\|값&열2=값`. 비우면 모두. |
-| 예비력 | `reserve.spinning` | - |  | 돌고 있는 발전기만 맡는지. `reserve.minStableLoad`가 필요하다. `yes`, `no`. 비우면 `no`. |
-| 예비력 | `reserve.minStableLoad` | 0-1 |  | 돌고 있는 발전기의 최소 출력(낼 수 있는 출력의 몫). 모든 상품에 쓴다. `spinning`이 `yes`면 꼭 정한다. |
-| 예비력 | `reserve.responseMinutes` | min |  | 이 시간 안에 올리거나 내릴 수 있는 만큼만 맡는다. 비우면 제한 없음. |
-| 예비력 | `reserve.includeStorageUnits` | - |  | 저장장치도 맡는지. `yes`, `no`. 비우면 `no`. |
-| 예비력 | `reserve.reserveDurationHours` | h |  | 저장장치와 유연 수요가 이어 낼 수 있어야 하는 시간. 비우면 1. |
-| 예비력 | `reserve.includeFlexDemand` | - |  | 유연 수요도 맡는지. `yes`, `no`. 비우면 `no`. |
-| 예비력 | `reserve.flexDemandNames` | - |  | 맡을 유연 수요의 이름. 쉼표로 나눈다. 비우면 모두. |
-| 예비력 | `reserve.reserveCost` | currency/MW/h |  | 1 MW를 1시간 맡는 비용. 비우면 0. |
-| 예비력 | `reserve.shortfallPrice` | currency/MW/h |  | 1 MW가 1시간 모자랄 때의 값. 비우면 예비력을 꼭 채운다. |
-| 예비력 | `reserve.regionColumn` | - |  | 지역마다 예비력을 따로 둘 때, 지역을 적은 `buses`의 열. 비우면 전체에 하나. |
-| 적정성 | `pasa_margin` | 0-1 |  | PASA가 수요에 더해 요구하는 여유(수요의 몫, 0.1은 10 %). 비우면 0: 수요를 채울 수 있는지만 본다. |
-| 적정성 | `pasa_region_column` | - |  | PASA의 지역을 적은 `buses`의 열. 비우면 모선 하나가 한 지역이다. |
-| 적정성 | `pasa_regions` | - |  | 송전망에서 만들 지역의 수. `pasa_region_column`과 함께 쓰지 않는다. 지역이 하나 늘면 계산이 두 배가 된다. |
-| 적정성 | `pasa_reserve` | - |  | PASA가 시장의 예비력(`reserve.<항목>`)도 비워 둘지. `yes`, `no`. 비우면 `no`. |
-| 시장운영자 | `operator` | - |  | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다. |
+| Dispatch | `offer_rule` | - |  | What the plants are dispatched by. `cost`: by evaluated cost. `offer`: by the prices of the `offer` decisions. Blank = `cost`. |
+| Dispatch | `lookahead_hours` | h |  | Hours solved beyond the day. Only the day itself is kept as a result. Blank = 0. |
+| Dispatch | `mip_gap` | 0-1 |  | Largest relative gap of an on/off problem. Blank = the default of HiGHS. |
+| Dispatch | `outage_sample` | - |  | Number of the forced outage sample (`RAGNAROK_OutageSamples`). Blank = no forced outage. |
+| Dispatch | `carbon_in_offer` | - |  | Whether the value of free allowances counts in the dispatch cost. Free allowances per MWh lower the cost whatever is chosen here, a yearly amount never does. Needed where `carbon_paid_share` is below 1 and no such free allowances are stated. `full`: yes, every tonne counts at the full price. `paid`: no, only what is paid counts. `share`: the share `carbon_offer_share` of it. |
+| Dispatch | `carbon_offer_share` | 0-1 |  | Share of the value of free allowances that counts in the cost: 0 = only what is paid, 1 = the full price. Needed when `carbon_in_offer` is `share`. |
+| Price | `price_rule` | - | yes | How the price is set. `uniform`: one price for the whole market, set without the limits of the grid. `zonal`: a price for each bus. |
+| Price | `price_cap` | currency/MWh |  | Highest price of an offer or a sold reduction. A price beyond it is not changed: the run stops and names the row. Blank = none. |
+| Price | `price_floor` | currency/MWh |  | Lowest price of an offer or a sold reduction. A price beyond it is handled as with the cap. Blank = none. |
+| Price | `offer_above_cap` | - |  | The offer of a plant whose own cost is above the cap. Needed when there is such an offer. `at_cost`: accepted up to its own cost. `refuse`: the run stops. |
+| Price | `commitment_in_price` | - |  | How start-up and no-load costs enter a `uniform` price. Needed when a plant has such costs. `none`: neither is in it. `no_load`: the no-load cost. `no_load_and_start`: the no-load and the start-up cost. |
+| Price | `price_setters` | - |  | Carriers that may set a `uniform` price. Commas between several. Blank = every generator and every sold reduction. |
+| Price | `shortage_value` | currency/MWh |  | Value of load that is not served. Blank = no shortage is allowed, and the run stops if there is one. |
+| Price | `shortage_sets_price` | - |  | Whether a snapshot with a shortage has that value as its price. `yes`, `no`. Blank = `yes`. |
+| Payments | `constrained_on` | - | yes | What is paid for output above the market plan, given because of the grid. `cost`: the cost of the plant. `price`: the market price. `none`: nothing. |
+| Payments | `constrained_off` | - | yes | What is paid for output in the market plan that was not let out because of the grid. `lost_margin`: the price less the cost. `none`: nothing. |
+| Payments | `buyer` | - | yes | Actor that buys the power and sells it on. |
+| Payments | `payment_rule` | - |  | What accepted power is paid. The dispatch is the same under both. `market_price`: the market price, for all. `as_offered`: to each the price it offered (`dispatch.offer_price`); users share the sum by their use. Only with `offer_rule` = `offer`. Blank = `market_price`. |
+| Published offers | `offers_published` | - |  | Whether everyone sees the past offers of generators. The value in force on the day of the step counts. `yes`, `no`. Blank = `no`. |
+| Published offers | `offers_published_after_days` | day |  | Days from an offer to its publication. Blank = 1 (the next day). |
+| Signing PPAs | `ppa_price_rule` | - |  | Where the price of a new PPA lies between the lowest price of the seller and the highest of the buyer. `seller_lowest`: the lowest price of the seller. `buyer_highest`: the highest price of the buyer. `middle`: the middle of the two. `share`: `ppa_seller_share` of the difference goes to the seller. Without it no PPA is matched, and the run says so. |
+| Signing PPAs | `ppa_seller_share` | 0-1 |  | Share of the gain of a new PPA that the seller gets. Needed when `ppa_price_rule` is `share`. |
+| Certificates | `certificate_price_rule` | - |  | How the price of a certificate is set. Needed when `RAGNAROK_SimObligations` or `RAGNAROK_SimCertificates` has rows. `stated`: `certificate_price`. `found`: the price where the obligation meets the supply, with the penalty as the upper limit. Not used when both sheets are empty. |
+| Certificates | `certificate_price` | currency/certificate |  | Price of a certificate. Needed when `certificate_price_rule` is `stated`. With `found`, what a project expects as long as no price has been found. |
+| Reserve | `reserve_in_market` | - |  | Whether the market plan without the limits of the grid holds the reserve too. `yes`, `no`. Blank = `no`. |
+| Reserve | `reserve.requirementType` | - |  | What sets the amount of reserve. Needed when any other `reserve.<item>` is stated. `fraction`: a share of the load. `largestUnit`: the largest generator. `both`: the sum of the two. `fixed`: a stated number of MW. |
+| Reserve | `reserve.fraction` | 0-1 |  | Share of the load held as reserve. Needed when `requirementType` is `fraction` or `both`. |
+| Reserve | `reserve.requirementMw` | MW |  | MW added to the requirement. With `fixed` it is all of it. Blank = 0. |
+| Reserve | `reserve.windError` | 0-1 |  | Share of the available wind output that is added. Blank = 0. |
+| Reserve | `reserve.solarError` | 0-1 |  | Share of the available solar output that is added. Blank = 0. |
+| Reserve | `reserve.direction` | - |  | Direction of a named product. The first reserve is upward. Needed for every product. `up`: upward. `down`: downward. |
+| Reserve | `reserve.name` | - |  | Name of the first reserve in the results. Blank = `Reserve`. |
+| Reserve | `reserve.providers` | - |  | Generators that may hold reserve. `all`: every generator. `thermal`: generators other than variable renewables. Blank = `all`. |
+| Reserve | `reserve.providerSelector` | - |  | Only the generators that fit: `column=value\|value&column2=value`. Blank = all. |
+| Reserve | `reserve.spinning` | - |  | Whether only running generators may hold it. Needs `reserve.minStableLoad`. `yes`, `no`. Blank = `no`. |
+| Reserve | `reserve.minStableLoad` | 0-1 |  | Least output of a running generator, as a share of what it can give. For all products. Needed when `spinning` is `yes`. |
+| Reserve | `reserve.responseMinutes` | min |  | A generator holds at most what it can ramp up or down in this time. Blank = no limit. |
+| Reserve | `reserve.includeStorageUnits` | - |  | Whether storage may hold it too. `yes`, `no`. Blank = `no`. |
+| Reserve | `reserve.reserveDurationHours` | h |  | Hours for which storage and flexible demand must be able to keep giving it. Blank = 1. |
+| Reserve | `reserve.includeFlexDemand` | - |  | Whether flexible demand may hold it too. `yes`, `no`. Blank = `no`. |
+| Reserve | `reserve.flexDemandNames` | - |  | Names of the flexible demands that hold it. Commas between several. Blank = all. |
+| Reserve | `reserve.reserveCost` | currency/MW/h |  | Cost of holding 1 MW for 1 hour. Blank = 0. |
+| Reserve | `reserve.shortfallPrice` | currency/MW/h |  | Value of 1 MW that is missing for 1 hour. Blank = the reserve must be held. |
+| Reserve | `reserve.regionColumn` | - |  | Column of `buses` that holds the region, when each region has its own reserve. Blank = one for the whole system. |
+| Adequacy | `pasa_margin` | 0-1 |  | Margin PASA asks for beyond the load (a share of the load, 0.1 is 10 %). Blank = 0: only whether the load can be served. |
+| Adequacy | `pasa_region_column` | - |  | Column of `buses` that holds the regions of PASA. Blank = every bus is a region. |
+| Adequacy | `pasa_regions` | - |  | Number of regions to make from the grid. Not together with `pasa_region_column`. One more region doubles the work. |
+| Adequacy | `pasa_reserve` | - |  | Whether PASA keeps the reserve of the market (`reserve.<item>`) free too. `yes`, `no`. Blank = `no`. |
+| Market operator | `operator` | - |  | Actor that is asked once more when PASA finds a shortage. Without it nobody is asked, and the run says so. |
 | Lines of the grid | `line_rule` | - |  | How the owners of the lines decide each year, after the companies. An optimised LT decides the lines itself and does not read this. `plan`: the stated plan is begun in time for its year. `optimise`: least yearly cost of wider lines and dispatch, with plants, demand and the decisions of the year given and the plan as the least; settings of `RAGNAROK_SimBaseline`. Blank: `plan` where a line plan is stated, otherwise no line is widened. |
 <!-- market-names:end -->
 
@@ -207,45 +207,45 @@ There is one list, `backend/app/market/exchange/policy_instruments.json`. "Goes 
 
 <!-- policy-instruments:start -->
 
-| 묶음 | 이름 | 단위 | 함께 있어야 하는 것 | 바꾸는 것 |
+| Group | Name | Unit | Goes with | Effect |
 |---|---|---|---|---|
-| 사업의 비용 | `investment_subsidy` | `통화/MW` 또는 `0-1` |  | 순투자비를 줄인다. `0-1`은 투자비와 접속비의 몫 |
-| 사업의 비용 | `public_connection` | `통화/MW` 또는 `0-1` |  | 공공이 내는 접속비. 순투자비에서 빼고, 내는 쪽의 비용으로 적는다. `0-1`은 접속비의 몫. `investment_subsidy`의 몫은 그 뒤에 남은 투자비에 곱한다 |
-| 대출 조건 | `interest_support` | `0-1` |  | 시장 대출(국내 몫)의 금리에서 뺀다 |
-| 대출 조건 | `policy_loan_share` | `0-1` | `policy_loan_rate`, `policy_loan_tenor` | 대출 가운데 정책대출의 몫 |
-| 대출 조건 | `policy_loan_rate` | `0-1` | `policy_loan_share`, `policy_loan_tenor` | 정책대출의 금리 |
-| 대출 조건 | `policy_loan_tenor` | `년` | `policy_loan_share`, `policy_loan_rate` | 정책대출의 만기 |
-| 대출 조건 | `policy_loan_lender` | `주체` | `policy_loan_share`, `policy_loan_rate`, `policy_loan_tenor` | 정책대출을 해 주는 주체. 없으면 `outside` |
-| 대출 조건 | `guarantee` | `0-1` | `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | 시장 대출 가운데 보증하는 몫 |
-| 대출 조건 | `guarantee_spread` | `0-1` | `guarantee`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | 보증을 받은 대출의 가산금리 |
-| 대출 조건 | `guarantee_dscr` | `-` | `guarantee`, `guarantee_spread`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | 보증을 받은 대출의 DSCR |
-| 대출 조건 | `guarantee_default` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_loss`, `guarantee_risk_price` | 한 해의 부도 확률 |
-| 대출 조건 | `guarantee_loss` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_risk_price` | 손실률 |
-| 대출 조건 | `guarantee_risk_price` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss` | 보증 잔액에 붙는 한 해의 위험 가격. 평균 손실과 위험 가격을 더한 비용을 둘 다 낸다 |
-| 대출 조건 | `guarantee_fee` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | 보증료. 보증한 몫이 아니라 국내 시장 대출 전체에 붙는 금리이고, 보증하는 쪽의 수입이다. 없으면 보증료가 없다 |
-| 대출 조건 | `foreign_share` | `0-1` | `foreign_rate`, `hedging_cost` | 시장 대출 가운데 해외 자본의 몫 h. 금리 = (1-h) × 국내 금리 + h × (해외 금리 + 환헤지 비용) |
-| 대출 조건 | `foreign_rate` | `0-1` | `foreign_share`, `hedging_cost` | 해외 금리 |
-| 대출 조건 | `hedging_cost` | `0-1` | `foreign_share`, `foreign_rate` | 환헤지 비용 |
-| 대출 조건 | `base_rate` | `0-1` |  | 기준금리를 이 값으로 바꾼다 |
-| 수입의 확실성과 수준 | `long_contract` | `계약` |  | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다 |
-| 수입의 확실성과 수준 | `ppa` | `offer` |  | 값은 `RAGNAROK_SimPpaOffers`의 제안 이름. 여럿이면 쉼표로 나눈다. 그해 신청한 사업을 모두 모아 한 번에 상대를 찾고, 찾은 계약을 `RAGNAROK_SimContracts`에 넣는다. `automatic`이나 `chosen`이어야 하고, 아직 짓지 않은 프로젝트에만 걸린다 |
-| 수입의 확실성과 수준 | `rec_price` | `통화/MWh` | `rec_weight`, `rec_payer` | REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다 |
-| 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price`, `rec_payer` | REC 가중치 |
-| 수입의 확실성과 수준 | `rec_payer` | `주체` | `rec_price`, `rec_weight` | REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside` |
-| 운영 비용 | `carbon_price` | `통화/t` |  | 프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다 |
-| 운영 비용 | `carbon_floor` | `통화/t` | `carbon_price` | Lowest price of a tonne of CO2. Each year the higher of `carbon_price` and this is paid |
-| 운영 비용 | `carbon_floor_receiver` | `주체` | `carbon_price` | Who gets the charge on top, from the market price up to the floor; `outside` = not in the model |
-| 운영 비용 | `carbon_paid_share` | `0-1` | `carbon_price` | Share of the allowances that must be bought; the rest is free. With `carbon_free_benchmark` or `carbon_free_amount`, those are multiplied by 1 less this share |
-| 운영 비용 | `carbon_free_benchmark` | `t/MWh` | `carbon_price` | Free allowances for each MWh of output. They grow with the output, so they lower the marginal cost. A plant without emissions gets them too if the row reaches it |
-| 운영 비용 | `carbon_free_amount` | `t/년` 또는 `t/MW/년` | `carbon_price` | Free allowances of a year, for each plant or each MW. They do not depend on the output, so the marginal cost stays. Settled at the end of the year |
-| 운영 비용 | `carbon_receiver` | `주체` | `carbon_price` | Who is paid for allowances; `outside` = not in the model. Needed with any other carbon instrument |
-| 운영 비용 | `carbon_surplus_buyer` | `주체` | `carbon_price` | Who buys the allowances left at the end of the year, at the allowance price; `outside` = not in the model |
-| 망의 자금 | `grid_grant_share` | `0-1` | `grid_grant_payer` | 공공이 보조하는 송전 투자비의 몫. 시작한 해로 정한다. `applies_to`는 선로, 소유자, 유형, `all`이고, 지역에는 한쪽 끝이라도 있으면 된다 |
-| 망의 자금 | `grid_grant_payer` | `주체` | `grid_grant_share` | 그 보조를 내는 주체. 모형 밖이면 `outside` |
-| 망의 자금 | `grid_loan_share` | `0-1` | `grid_loan_rate`, `grid_loan_tenor`, `grid_loan_lender` | 공공이 빌려주는 송전 투자비의 몫. 시작한 해로 정한다 |
-| 망의 자금 | `grid_loan_rate` | `0-1` | `grid_loan_share`, `grid_loan_tenor`, `grid_loan_lender` | 그 대출의 금리. 망의 다른 출처처럼 물가를 뺀 값 |
-| 망의 자금 | `grid_loan_tenor` | `년` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_lender` | 그 대출의 만기. 가동한 해부터 센다 |
-| 망의 자금 | `grid_loan_lender` | `주체` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_tenor` | 빌려주는 주체. 모형 밖이면 `outside` |
+| Cost of the project | `investment_subsidy` | `currency/MW` or `0-1` |  | Lowers the net investment. `0-1` is a share of investment and connection cost |
+| Cost of the project | `public_connection` | `currency/MW` or `0-1` |  | Connection cost paid by the public. Taken off the net investment and booked as a cost of the one who pays. `0-1` is a share of the connection cost. A share in `investment_subsidy` is multiplied by the investment left after it |
+| Terms of the loan | `interest_support` | `0-1` |  | Taken off the rate of the market loan (its domestic part) |
+| Terms of the loan | `policy_loan_share` | `0-1` | `policy_loan_rate`, `policy_loan_tenor` | Share of the loan that is a policy loan |
+| Terms of the loan | `policy_loan_rate` | `0-1` | `policy_loan_share`, `policy_loan_tenor` | Interest rate of the policy loan |
+| Terms of the loan | `policy_loan_tenor` | `year` | `policy_loan_share`, `policy_loan_rate` | Tenor of the policy loan |
+| Terms of the loan | `policy_loan_lender` | `actor` | `policy_loan_share`, `policy_loan_rate`, `policy_loan_tenor` | Actor that gives the policy loan. Without it `outside` |
+| Terms of the loan | `guarantee` | `0-1` | `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | Share of the market loan that is guaranteed |
+| Terms of the loan | `guarantee_spread` | `0-1` | `guarantee`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | Spread of the loan with the guarantee |
+| Terms of the loan | `guarantee_dscr` | `-` | `guarantee`, `guarantee_spread`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | DSCR of the loan with the guarantee |
+| Terms of the loan | `guarantee_default` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_loss`, `guarantee_risk_price` | Chance of default in a year |
+| Terms of the loan | `guarantee_loss` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_risk_price` | Loss given default |
+| Terms of the loan | `guarantee_risk_price` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss` | Yearly price of risk on the guaranteed balance. Both costs are given: the mean loss, and the cost with the price of risk added |
+| Terms of the loan | `guarantee_fee` | `0-1` | `guarantee`, `guarantee_spread`, `guarantee_dscr`, `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | Guarantee fee. A rate on the whole domestic market loan, not on the guaranteed part, and income of the guarantor. Without it there is no fee |
+| Terms of the loan | `foreign_share` | `0-1` | `foreign_rate`, `hedging_cost` | Share h of the market loan that is foreign capital. Rate = (1-h) × domestic rate + h × (foreign rate + cost of currency hedging) |
+| Terms of the loan | `foreign_rate` | `0-1` | `foreign_share`, `hedging_cost` | Foreign rate |
+| Terms of the loan | `hedging_cost` | `0-1` | `foreign_share`, `foreign_rate` | Cost of currency hedging |
+| Terms of the loan | `base_rate` | `0-1` |  | Replaces the base rate by this value |
+| Certainty and level of income | `long_contract` | `contract` |  | The value is the name of a contract in `RAGNAROK_SimContracts`. A contract named by this instrument is in force only under that policy. It stays closed if the row is switched off. Only the projects and standing plants for which this row holds sell under it |
+| Certainty and level of income | `ppa` | `offer` |  | The value is the name of an offer in `RAGNAROK_SimPpaOffers`. Commas between several. Partners are found once for all projects that apply in the year, and the contracts found are put into `RAGNAROK_SimContracts`. It must be `automatic` or `chosen`, and holds only for projects that are not built yet |
+| Certainty and level of income | `rec_price` | `currency/MWh` | `rec_weight`, `rec_payer` | REC price. Price of energy without a contract = SMP + weight × REC price. It counts when a project is judged, and is paid in the settlement of the day to built projects and standing plants (`certificates`). It changes no offer and no dispatch: whether to offer lower is a rule of the company. It is one way to treat an RPS; how to treat the quantity of the obligation is not decided here |
+| Certainty and level of income | `rec_weight` | `-` | `rec_price`, `rec_payer` | REC weight |
+| Certainty and level of income | `rec_payer` | `actor` | `rec_price`, `rec_weight` | Actor that pays for the certificates. The run stops if it is not stated. `outside` = outside the model |
+| Running cost | `carbon_price` | `currency/t` |  | Multiplied by `co2` and added to the variable cost of a project. In the market of a day the value of the year of operation holds for standing generators too, and `applies_to` can also be the name of a generator |
+| Running cost | `carbon_floor` | `currency/t` | `carbon_price` | Lowest price of a tonne of CO2. Each year the higher of `carbon_price` and this is paid |
+| Running cost | `carbon_floor_receiver` | `actor` | `carbon_price` | Who gets the charge on top, from the market price up to the floor; `outside` = not in the model |
+| Running cost | `carbon_paid_share` | `0-1` | `carbon_price` | Share of the allowances that must be bought; the rest is free. With `carbon_free_benchmark` or `carbon_free_amount`, those are multiplied by 1 less this share |
+| Running cost | `carbon_free_benchmark` | `t/MWh` | `carbon_price` | Free allowances for each MWh of output. They grow with the output, so they lower the marginal cost. A plant without emissions gets them too if the row reaches it |
+| Running cost | `carbon_free_amount` | `t/year` or `t/MW/year` | `carbon_price` | Free allowances of a year, for each plant or each MW. They do not depend on the output, so the marginal cost stays. Settled at the end of the year |
+| Running cost | `carbon_receiver` | `actor` | `carbon_price` | Who is paid for allowances; `outside` = not in the model. Needed with any other carbon instrument |
+| Running cost | `carbon_surplus_buyer` | `actor` | `carbon_price` | Who buys the allowances left at the end of the year, at the allowance price; `outside` = not in the model |
+| Money for the grid | `grid_grant_share` | `0-1` | `grid_grant_payer` | Share of the investment cost of lines granted by the public, by the year in which the line is begun. `applies_to` is a line, an owner, a type or `all`; for a region it is enough that one end is in it |
+| Money for the grid | `grid_grant_payer` | `actor` | `grid_grant_share` | Actor that pays the grant. `outside` = outside the model |
+| Money for the grid | `grid_loan_share` | `0-1` | `grid_loan_rate`, `grid_loan_tenor`, `grid_loan_lender` | Share of the investment cost of lines lent by the public, by the year in which the line is begun |
+| Money for the grid | `grid_loan_rate` | `0-1` | `grid_loan_share`, `grid_loan_tenor`, `grid_loan_lender` | Interest rate of that loan. Without inflation, like the other sources of the grid |
+| Money for the grid | `grid_loan_tenor` | `year` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_lender` | Tenor of that loan, counted from the start-up year |
+| Money for the grid | `grid_loan_lender` | `actor` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_tenor` | Actor that lends. `outside` = outside the model |
 <!-- policy-instruments:end -->
 
 Where `loan_terms` of the financing terms is `from_risk`, `guarantee` needs only `guarantee_risk_price` beside it. The spread, the chance of default and the loss given default are worked out from the volatility, so they are not used even when stated. `guarantee_dscr` is used if it is there when `dscr_rule` is `stated`. The formulas and sources are in "Finance of a candidate project" of [ALGORITHM.md](ALGORITHM.md).
@@ -366,1224 +366,1224 @@ Where `RAGNAROK_SimMarket` has `shortage_value` (currency/MWh), demand can be le
 
 <!-- tables:start -->
 
-### 사용자가 넣는 표 (프로젝트에 저장)
+### Tables the user fills in (saved in the project)
 
 #### `RAGNAROK_SimActors`
 
-한 줄: 결정하는 주체 하나. 키: `actor`
+One row: One actor that decides. Key: `actor`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `actor` | - | 예 | 이름. `generators.owner` 같은 소유자 열의 값과 같다 |
-| `type` | - | 예 | 유형: 발전사, 신규 사업자, 수요 기업, 송전, 판매, 시장운영자, 정부, 금융기관, 소비자. 사용자가 더할 수 있다 |
-| `parent` | - |  | 모회사인 주체. 장부를 합칠 때 쓴다 |
-| `number` | - |  | 이 줄이 대신하는 실제 회사 수. 비우면 1 |
+| `actor` | - | yes | Name. The same as the value in owner columns such as `generators.owner` |
+| `type` | - | yes | Type: generation company, new entrant, company with demand, transmission, retail, market operator, government, bank, consumer. The user can add more |
+| `parent` | - |  | Actor that is the parent company. Used to put ledgers together |
+| `number` | - |  | Number of real companies this row stands for. Blank = 1 |
 
 #### `RAGNAROK_SimRules`
 
-한 줄: 한 주체(유형)의 한 결정을 어떤 규칙으로 하는지. 키: `applies_to`, `stage`, `decision`
+One row: By which rule one actor (or type) takes one decision. Key: `applies_to`, `stage`, `decision`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `applies_to` | - | 예 | 주체 이름이나 유형. 이름이 유형보다 앞선다 |
-| `stage` | - | 예 | `LT`, `MT`, `ST` |
-| `decision` | - | 예 | 결정의 종류. 아래 결정 목록의 `kind` |
-| `rule` | - | 예 | 팩의 규칙 이름 |
-| `order` | - |  | 먼저 결정하는 순서. 작은 수가 먼저. 같거나 비면 서로의 이번 결정을 모른다 |
-| `active` | - |  | 끄면 결정하지 않는다. 비우면 켬 |
+| `applies_to` | - | yes | Name or type of an actor. A name wins over a type |
+| `stage` | - | yes | `LT`, `MT`, `ST` |
+| `decision` | - | yes | Kind of decision: `kind` in the list of decisions below |
+| `rule` | - | yes | Name of a rule of the pack |
+| `order` | - |  | Order of deciding. A smaller number decides first. With the same number or blank, they do not know each other's decision of this step |
+| `active` | - |  | Off = it does not decide. Blank = on |
 
 #### `RAGNAROK_SimRuleValues`
 
-한 줄: 규칙이 쓰는 값 하나. 키: `applies_to`, `decision`, `name`
+One row: One value that a rule uses. Key: `applies_to`, `decision`, `name`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `applies_to` | - | 예 | `RAGNAROK_SimRules`와 같다 |
-| `decision` | - | 예 | 결정의 종류 |
-| `name` | - | 예 | 규칙이 묻는 값의 이름. 값이 여럿이면 `markup/1`, `markup/2`처럼 번호를 붙여 한 줄에 하나씩 |
-| `value` | unit 열 | 예 | 값 |
-| `unit` | - | 예 | 단위 |
-| `source` | - |  | 공식자료, 실제사례, 가정, 계산과 출처 |
+| `applies_to` | - | yes | As in `RAGNAROK_SimRules` |
+| `decision` | - | yes | Kind of decision |
+| `name` | - | yes | Name of the value the rule asks for. Several values get numbers, one in each row, such as `markup/1`, `markup/2` |
+| `value` | column unit | yes | Value |
+| `unit` | - | yes | Unit |
+| `source` | - |  | Official data, real case, assumption or calculation, and the source |
 
 #### `RAGNAROK_SimSites`
 
-한 줄: 한 회사의 한 장소. 키: `site`
+One row: One site of one company. Key: `site`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `site` | - | 예 | 이름 |
-| `actor` | - | 예 | 소유한 주체 |
-| `bus` | - | 예 | 모선 |
-| `capacity_mw` | MW |  | 설비 용량. 비우면 한도 없음 |
-| `connection_mw` | MW |  | 접속 용량. 비우면 한도 없음 |
-| `customers` | 호 |  | 고객의 수. 고객마다 주는 환급이 있으면 필요. 0이면 없음 |
-| `open_year` | 년 |  | 이해부터 있다 |
-| `close_year` | 년 |  | 이해부터 없다 |
+| `site` | - | yes | Name |
+| `actor` | - | yes | Actor that owns it |
+| `bus` | - | yes | Bus |
+| `capacity_mw` | MW |  | Capacity of the equipment there. Blank = no limit |
+| `connection_mw` | MW |  | Connection capacity. Blank = no limit |
+| `customers` | customers |  | Number of customers. Needed when a refund is paid for each customer. 0 = none |
+| `open_year` | year |  | Exists from this year on |
+| `close_year` | year |  | No longer exists from this year on |
 
 #### `RAGNAROK_SimDemands`
 
-한 줄: 한 사업장의 한 용도. 키: `demand`
+One row: One use at one site. Key: `demand`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `demand` | - | 예 | 이름 |
-| `site` | - | 예 | 원래 있는 사업장 |
-| `use` | - | 예 | 용도 |
-| `annual_mwh` | MWh/년 | 예 | 첫해의 연간 사용량 |
-| `shape` | - | 예 | `RAGNAROK_SimShapes`의 열 이름 |
-| `move_share` | 0-1 |  | 옮길 수 있는 몫. 비우면 0 |
-| `shift_hours` | h |  | 늦추거나 당길 수 있는 시간. 비우면 0 |
-| `shift_cost` | 통화/MWh |  | 시간을 옮기는 비용. 비우면 0 |
+| `demand` | - | yes | Name |
+| `site` | - | yes | Site where it is at first |
+| `use` | - | yes | Use |
+| `annual_mwh` | MWh/year | yes | Energy used in a year, in the first year |
+| `shape` | - | yes | Name of a column of `RAGNAROK_SimShapes` |
+| `move_share` | 0-1 |  | Share that can be moved. Blank = 0 |
+| `shift_hours` | h |  | Hours by which it can be delayed or brought forward. Blank = 0 |
+| `shift_cost` | currency/MWh |  | Cost of moving it in time. Blank = 0 |
 
 #### `RAGNAROK_SimShapes`
 
-한 줄: 한 시각의 용도별 모양 (시계열: `snapshot`과 모양마다 한 열). 키: `snapshot`
+One row: Shape of each use in one snapshot (time series: `snapshot` and one column for each shape). Key: `snapshot`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `snapshot` | - | 예 | 시각 |
-| `<shape>` | - | 예 | 평균이 1이 되도록 나눠 쓰는 상대값. MW = 연간 사용량 / 연간 시간 x 모양 / 연평균 모양 |
+| `snapshot` | - | yes | Snapshot |
+| `<shape>` | - | yes | Relative value, divided so that the mean is 1. MW = energy used in a year / hours in a year x shape / mean of the shape over the year |
 
 #### `RAGNAROK_SimMoves`
 
-한 줄: 한 수요를 옮길 수 있는 다른 사업장. 키: `demand`, `to_site`
+One row: Another site to which a demand can be moved. Key: `demand`, `to_site`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `demand` | - | 예 | 수요 |
-| `to_site` | - | 예 | 같은 주체의 다른 사업장 |
-| `max_mw` | MW | 예 | 한 시각에 옮길 수 있는 최대. 떠나는 사업장에서 잰 값으로, `factor`를 곱하기 전이다 |
-| `cost` | 통화/MWh |  | 옮기는 비용. 비우면 0 |
-| `factor` | MWh/MWh |  | 그곳에서 드는 전력. 비우면 1 |
+| `demand` | - | yes | Demand |
+| `to_site` | - | yes | Another site of the same actor |
+| `max_mw` | MW | yes | Most that can be moved in one snapshot. Measured at the site it leaves, before `factor` is applied |
+| `cost` | currency/MWh |  | Cost of moving. Blank = 0 |
+| `factor` | MWh/MWh |  | Power it takes there. Blank = 1 |
 
 #### `RAGNAROK_SimProjects`
 
-한 줄: 지을 수 있는 후보 프로젝트 하나. 키: `project`
+One row: One candidate project that can be built. Key: `project`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `project` | - | 예 | 이름. 지으면 발전기 이름이 된다 |
-| `actor` | - |  | 지을 수 있는 주체나 유형. 비우면 모두 |
-| `carrier` | - | 예 | PyPSA의 carrier |
-| `bus` | - | 예 | 모선 |
-| `max_mw` | MW | 예 | 가장 크게 지을 수 있는 용량 |
-| `capex` | 통화/MW | 예 | 투자비. 접속비는 넣지 않는다 |
-| `connection_cost` | 통화/MW |  | 사업자가 내는 접속설비. 비우면 0 |
-| `fixed_cost` | 통화/MW/년 | 예 | 고정 운영비 |
-| `variable_cost` | 통화/MWh | 예 | 변동비 |
-| `availability` | 0-1 |  | 고정 이용 가능률 |
-| `availability_like` | - |  | 이 발전기의 시간별 `p_max_pu`를 쓴다 |
-| `lead_years` | 년 | 예 | 결정에서 가동까지 |
-| `life_years` | 년 | 예 | 사업 수명 |
-| `finance` | - | 예 | `RAGNAROK_SimFinance`의 이름 |
-| `building_years` | 년 |  | 투자비를 나눠 내는 햇수(정수, `lead_years` 이하). 가동일 앞의 해마다 같은 몫을 해의 가운데에 낸다. 비우면 가동일에 한꺼번에 내고 건설 중 이자가 없다 |
-| `debt_energy` | 0-1 |  | 대출 한도를 정하는 경우(P90 등)의 판매량 ÷ 기대 판매량. 부채를 쓰면 필요 |
-| `co2` | t/MWh |  | 판매한 전력 1 MWh의 배출. 이 프로젝트에 `carbon_price`가 걸리면 필요. `variable_cost`에는 그 탄소 비용을 넣지 않는다 |
-| `priority` | - |  | 정책의 한도를 `priority`로 나눌 때의 순서. 작은 수가 먼저다. 그런 정책이 있으면 필요하다 |
+| `project` | - | yes | Name. It becomes the name of the generator once built |
+| `actor` | - |  | Actor or type that can build it. Blank = all |
+| `carrier` | - | yes | Carrier of PyPSA |
+| `bus` | - | yes | Bus |
+| `max_mw` | MW | yes | Largest capacity that can be built |
+| `capex` | currency/MW | yes | Investment cost, without the connection cost |
+| `connection_cost` | currency/MW |  | Connection equipment paid by the company. Blank = 0 |
+| `fixed_cost` | currency/MW/year | yes | Fixed operating cost |
+| `variable_cost` | currency/MWh | yes | Variable cost |
+| `availability` | 0-1 |  | Fixed availability |
+| `availability_like` | - |  | Uses the `p_max_pu` of this generator, snapshot by snapshot |
+| `lead_years` | year | yes | Years from decision to operation |
+| `life_years` | year | yes | Life of the project |
+| `finance` | - | yes | Name in `RAGNAROK_SimFinance` |
+| `building_years` | year |  | Number of years over which the investment cost is paid (a whole number, at most `lead_years`). The same share is paid in the middle of each year before the start-up day. Blank = all is paid on the start-up day and there is no interest during building |
+| `debt_energy` | 0-1 |  | Energy sold in the case that sets the size of the loan (such as P90) ÷ expected energy sold. Needed when there is debt |
+| `co2` | t/MWh |  | Emissions of 1 MWh of energy sold. Needed when a `carbon_price` holds for this project. `variable_cost` does not contain that carbon cost |
+| `priority` | - |  | Order when the limit of a policy is shared out by `priority`. A smaller number comes first. Needed when there is such a policy |
 
 #### `RAGNAROK_SimBuildLimits`
 
-한 줄: 용량 한도 하나: 한 해에 새로 짓기 시작할 수 있는 양, 또는 한곳에 서 있을 수 있는 합계. 줄이 없으면 한도가 없다. 키: `kind`, `applies_to`, `bus`, `region`, `from_year`
+One row: One limit on capacity: how much can begin to be built in a year, or the total that can stand in one place. No row = no limit. Key: `kind`, `applies_to`, `bus`, `region`, `from_year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `kind` | - | 예 | `building`: carrier의 건설 한도. `connection`: 모선의 접속 한도. `total`: 합계 한도 |
-| `applies_to` | - | 예 | `building`이면 carrier, `connection`이면 모선, `total`이면 carrier. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다 |
-| `bus` | - |  | `total`만: 이 모선. `region`과 함께 쓰지 않는다. 둘 다 비면 전국 |
-| `region` | - |  | `total`만: 이 지역(쉼표로 여럿이면 합쳐 센다). 이름은 `RAGNAROK_SimPolicies`의 `region`과 같다 |
-| `mw` | MW/년. `total`이면 MW | 예 | 그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다. `total`이면 서 있는 것, 짓는 것, 결정하고 기다리는 것을 더한 가장 큰 용량. 폐지하는 해부터 자리가 빈다. 이미 넘으면 아무것도 헐지 않고 새로 짓지 않는다 |
-| `from_year` | 년 |  | 시작. 비면 처음부터 |
-| `to_year` | 년 |  | 마지막 해. 비면 끝까지 |
-| `source` | - |  | 출처 |
+| `kind` | - | yes | `building`: limit on building of a carrier. `connection`: limit on connection at a bus. `total`: limit on the total |
+| `applies_to` | - | yes | For `building` a carrier, for `connection` a bus, for `total` a carrier. `all` counts everything together. Every row that fits must be kept |
+| `bus` | - |  | Only for `total`: this bus. Not together with `region`. Both blank = the whole system |
+| `region` | - |  | Only for `total`: this region (several, with commas between, are counted together). The names are those of `region` in `RAGNAROK_SimPolicies` |
+| `mw` | MW/year. MW for `total` | yes | Capacity that can begin to be built in that year. What is above it waits for the next year, in the order of the decisions. For `total`, the largest sum of what stands, what is being built and what is decided and waits. Room becomes free from the year of retirement on. If the sum is already above it, nothing is torn down and nothing new is built |
+| `from_year` | year |  | Begin. Blank = from the start |
+| `to_year` | year |  | Last year. Blank = to the end |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimFinance`
 
-한 줄: 자금 조건 하나. 키: `finance`
+One row: One set of finance terms. Key: `finance`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `finance` | - | 예 | 이름 |
-| `base_rate` | 0-1 | 예 | 기준금리 |
-| `spread` | 0-1 |  | 가산금리. `loan_terms`가 `stated`면 필요. `from_risk`면 쓰지 않는다 |
-| `max_debt_share` | 0-1 | 예 | 최대 부채비율 |
-| `dscr` | - |  | 원리금 상환 능력 비율. `loan_terms`나 `dscr_rule`이 `stated`면 필요. `from_shortfall`이면 쓰지 않는다 |
-| `tenor_years` | 년 | 예 | 대출 만기 |
-| `equity_return` | 0-1 | 예 | 자기자본 요구수익률 |
-| `tax_rate` | 0-1 | 예 | 세율 |
-| `terms` | - | 예 | `real` 또는 `nominal` |
-| `contract_spread` | 0-1 |  | 계약으로 가격이 정해진 몫의 가산금리. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요 |
-| `contract_dscr` | - |  | 계약으로 가격이 정해진 몫의 DSCR. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요. `from_risk`에서 비우면 `dscr`와 같다 |
-| `return_basis` | - |  | `equity_return`의 기준. `after_tax`(법인세 뒤)만 받는다. 세율이 0보다 크면 필요 |
-| `depreciation_years` | 년 |  | 세금 계산의 정액 상각 햇수. 수명이 더 짧으면 마지막 해에 남은 것을 모두 턴다. 세율이 0보다 크면 필요 |
-| `tax_losses` | - |  | 손실이 난 해의 세금. `carry`: 다음 해들의 이익에서 뺀다. `refund`: 그해 다른 이익에서 빼 세금을 돌려받는다. `none`: 버린다. 세율이 0보다 크면 필요 |
-| `inflation` | 0-1/년 |  | 물가상승률. `nominal`이면 필요, `real`이면 비운다 |
-| `money_year` | 년 |  | 프로젝트의 비용이 어느 해 초의 돈인가. `nominal`이면 필요 |
-| `lender` | - |  | 빌려주는 주체. 비우면 `outside` |
-| `loan_terms` | - |  | 가산금리와 DSCR을 정하는 방법. `stated`: 적은 값 그대로. `from_risk`: 현금흐름의 변동성에서 계산한다. 비우면 `stated` |
-| `volatility` | - |  | CFADS의 변동성(표준편차 ÷ 평균)을 얻는 방법. `stated`: 아래 두 `cv_`를 적는다. `from_market`: 가격과 판매량의 변동성에서 계산한다. `from_risk`면 필요 |
-| `cv_uncontracted` | - |  | 계약이 없을 때 한 해 CFADS의 변동성. 매출이 아니라 CFADS의 값이다. `volatility`가 `stated`면 필요 |
-| `cv_contracted` | - |  | 모든 전력에 계약이 있을 때 한 해 CFADS의 변동성. `cv_uncontracted` 이하. `volatility`가 `stated`면 필요 |
-| `price_cv` | - |  | 한 해 평균 시장 가격의 변동성(REC 수입이 있으면 더한 가격). `volatility`가 `from_market`이면 필요 |
-| `output_cv` | - |  | 한 해 판매량의 변동성. `volatility`가 `from_market`이면 필요 |
-| `price_output_correlation` | - |  | 한 해 평균 가격과 판매량의 상관계수(-1에서 1). `from_market`이면 필요하고, `stated`면 계약이 전력의 일부만 덮을 때 필요 |
-| `default_calibration` | - |  | 보정 계수 k. 부도 확률 = k × 원리금을 못 내는 해의 확률. 그 확률은 부도 확률이 아니므로 사용자가 실제 부도율이나 가산금리에 맞춰 정한다. `from_risk`면 필요 |
-| `loss_given_default` | 0-1 |  | 부도 때 잃는 몫(LGD). `from_risk`면 필요 |
-| `lender_margin` | 0-1/년 |  | 평균 손실에 더하는 은행의 마진. `from_risk`면 필요 |
-| `dscr_rule` | - |  | 요구 DSCR을 정하는 방법. `stated`: `dscr`. `from_shortfall`: 은행이 받아들이는 확률에서 계산하고 `debt_energy`는 쓰지 않는다. `from_risk`면 필요 |
-| `accepted_shortfall` | 0-1 |  | 은행이 받아들이는, 한 해 CFADS가 원리금보다 적을 확률. 0과 0.5 사이. `dscr_rule`이 `from_shortfall`이면 필요 |
-| `payer_discount_rate` | 0-1/년 |  | 비용을 대는 쪽의 할인율. 비우면 누가 얼마를 내는지(`who_pays`)를 계산하지 않는다 |
-| `source` | - |  | 출처. 값마다 적을 수 있다 |
+| `finance` | - | yes | Name |
+| `base_rate` | 0-1 | yes | Base rate |
+| `spread` | 0-1 |  | Spread. Needed when `loan_terms` is `stated`. Not used with `from_risk` |
+| `max_debt_share` | 0-1 | yes | Largest debt share |
+| `dscr` | - |  | Debt service cover ratio. Needed when `loan_terms` or `dscr_rule` is `stated`. Not used with `from_shortfall` |
+| `tenor_years` | year | yes | Tenor of the loan |
+| `equity_return` | 0-1 | yes | Required return of equity |
+| `tax_rate` | 0-1 | yes | Tax rate |
+| `terms` | - | yes | `real` or `nominal` |
+| `contract_spread` | 0-1 |  | Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract |
+| `contract_dscr` | - |  | DSCR of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract. Blank with `from_risk` = the same as `dscr` |
+| `return_basis` | - |  | Basis of `equity_return`. Only `after_tax` (after corporate tax) is accepted. Needed when the tax rate is above 0 |
+| `depreciation_years` | year |  | Years of straight-line depreciation for tax. If the life is shorter, all that is left is written off in the last year. Needed when the tax rate is above 0 |
+| `tax_losses` | - |  | Tax in a year with a loss. `carry`: taken off the profits of later years. `refund`: taken off other profit of that year, so the tax comes back. `none`: lost. Needed when the tax rate is above 0 |
+| `inflation` | 0-1/year |  | Inflation rate. Needed with `nominal`, blank with `real` |
+| `money_year` | year |  | The year at whose beginning the costs of the project are valued (money of that year). Needed with `nominal` |
+| `lender` | - |  | Actor that lends. Blank = `outside` |
+| `loan_terms` | - |  | How the spread and the DSCR are set. `stated`: as typed. `from_risk`: worked out from the volatility of the cash flow. Blank = `stated` |
+| `volatility` | - |  | How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk` |
+| `cv_uncontracted` | - |  | Volatility of the CFADS of a year without any contract. It is that of CFADS, not of revenue. Needed when `volatility` is `stated` |
+| `cv_contracted` | - |  | Volatility of the CFADS of a year when all energy is under contract. At most `cv_uncontracted`. Needed when `volatility` is `stated` |
+| `price_cv` | - |  | Volatility of the mean market price of a year (with REC income, of the price with it added). Needed when `volatility` is `from_market` |
+| `output_cv` | - |  | Volatility of the energy sold in a year. Needed when `volatility` is `from_market` |
+| `price_output_correlation` | - |  | Correlation of the mean price and the energy sold in a year (-1 to 1). Needed with `from_market`; with `stated`, needed when a contract covers only a part of the energy |
+| `default_calibration` | - |  | Calibration factor k. Chance of default = k × chance of a year in which the debt service cannot be paid. That chance is not a chance of default, so the user sets k to fit real default rates or spreads. Needed with `from_risk` |
+| `loss_given_default` | 0-1 |  | Share lost in a default (LGD). Needed with `from_risk` |
+| `lender_margin` | 0-1/year |  | Margin of the bank on top of the mean loss. Needed with `from_risk` |
+| `dscr_rule` | - |  | How the required DSCR is set. `stated`: `dscr`. `from_shortfall`: worked out from the chance the bank accepts; `debt_energy` is not used. Needed with `from_risk` |
+| `accepted_shortfall` | 0-1 |  | Chance the bank accepts that the CFADS of a year is less than the debt service. Between 0 and 0.5. Needed when `dscr_rule` is `from_shortfall` |
+| `payer_discount_rate` | 0-1/year |  | Discount rate of those who bear the cost. Blank = who pays how much (`who_pays`) is not worked out |
+| `source` | - |  | Source. It can be given value by value |
 
 #### `RAGNAROK_SimOutlooks`
 
-한 줄: 사업자가 준공할 해의 가격과 판매량을 내다보는 방법 하나. 키: `applies_to`
+One row: One way in which a company looks ahead to the price and the energy sold in the start-up year. Key: `applies_to`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `applies_to` | - | 예 | 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
-| `price` | - | 예 | `last_year`: 작년에 받은 평균 가격. `mean_years`: 지난 몇 해의 평균. `stated`: `RAGNAROK_SimOutlookValues`의 준공할 해 값 |
-| `years` | 년 |  | `mean_years`가 평균하는 햇수 |
-| `sells` | - | 예 | `available`: 낼 수 있는 전력을 모두 판다. `in_merit`: 가격이 변동비 이상인 시각에만 판다 |
-| `curtailment` | - | 예 | 망 때문에 못 파는 몫. `ignored`: 보지 않는다. `bus`: 그 모선의 설비가 겪은 몫. `bus_carrier`: 그 모선의 같은 carrier가 겪은 몫 |
-| `building` | - | 예 | 짓고 있는 설비. `ignored`: 보지 않는다. `counted`: 준공할 해까지 들어올 같은 carrier의 MW만큼 가격을 낮춘다. 가격이 전국 하나면 모든 모선, 지역별이면 같은 모선을 센다 |
-| `building_effect` | 통화/MWh/MW |  | 들어오는 1 MW가 낮추는 가격. `counted`면 필요 |
-| `terms` | - |  | `RAGNAROK_SimOutlookValues`의 가격이 `real`(`money_year`의 돈)인지 `nominal`(그해의 돈)인지. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
-| `source` | - |  | 출처 |
+| `applies_to` | - | yes | Project, actor, type, carrier, `all`. An earlier one in this list wins over a later one |
+| `price` | - | yes | `last_year`: mean price received last year. `mean_years`: mean of the past few years. `stated`: the value for the start-up year in `RAGNAROK_SimOutlookValues` |
+| `years` | year |  | Number of years that `mean_years` takes the mean of |
+| `sells` | - | yes | `available`: sells all the power it can give. `in_merit`: sells only in snapshots in which the price is at least the variable cost |
+| `curtailment` | - | yes | Share that cannot be sold because of the grid. `ignored`: not looked at. `bus`: the share that plants at the bus had. `bus_carrier`: the share that plants of the same carrier at the bus had |
+| `building` | - | yes | Plants that are being built. `ignored`: not looked at. `counted`: the price is lowered for the MW of the same carrier that come in by the start-up year. With one price for the whole market all buses are counted, with zonal prices the same bus |
+| `building_effect` | currency/MWh/MW |  | Fall of the price for 1 MW that comes in. Needed with `counted` |
+| `terms` | - |  | Whether prices in `RAGNAROK_SimOutlookValues` are `real` (money of `money_year`) or `nominal` (money of each year). Blank = taken to be as in the finance terms. If they differ, the run stops |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimOutlookValues`
 
-한 줄: 사용자가 적은 한 해의 가격과 판매량. 시뮬레이션하지 않은 지난해(첫해의 작년)도 여기서 읽는다. 키: `applies_to`, `year`
+One row: Price and energy sold of one year, given by the user. Past years that were not simulated (last year, seen from the first year) are read here too. Key: `applies_to`, `year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `applies_to` | - | 예 | 프로젝트, 모선, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
-| `year` | 년 | 예 | 해 |
-| `price` | 통화/MWh | 예 | 판 전력이 받은 평균 가격 |
-| `sold_share` | 0-1 |  | 낼 수 있는 전력 가운데 가격이 변동비 이상인 몫. `in_merit`면 필요 |
-| `curtailed_share` | 0-1 |  | 팔 전력 가운데 망 때문에 못 낸 몫. `curtailment`가 `ignored`가 아니면 필요 |
-| `source` | - |  | 출처 |
+| `applies_to` | - | yes | Project, bus, carrier, `all`. An earlier one in this list wins over a later one |
+| `year` | year | yes | Year |
+| `price` | currency/MWh | yes | Mean price received for the energy sold |
+| `sold_share` | 0-1 |  | Of the energy it can give, the share for which the price is at least the variable cost. Needed with `in_merit` |
+| `curtailed_share` | 0-1 |  | Of the energy it would sell, the share that is not let out because of the grid. Needed when `curtailment` is not `ignored` |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimOutlookDays`
 
-한 줄: 하루 전 시장을 돌리지 않을 때 비용과 시장 구조로 가격을 내다보려고 급전하는 기간 하나. 키: `from`
+One row: One period that is dispatched to look ahead to the price from costs and market structure, where no day-ahead market is run. Key: `from`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `from` | - |  | 첫날 `MM-DD`. `from`과 `to`를 모두 비운 한 줄은 `snapshots`에 있는 모든 날이다 |
-| `to` | - |  | 마지막 날 `MM-DD` |
-| `weight` | 일 | 예 | 기간의 하루가 대신하는 날 수. 모든 날을 풀면 1 |
-| `source` | - |  | 출처 |
+| `from` | - |  | First day `MM-DD`. One row with both `from` and `to` blank = every day in `snapshots` |
+| `to` | - |  | Last day `MM-DD` |
+| `weight` | day | yes | Number of days that a day of the period stands for. 1 when all days are solved |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimContracts`
 
-한 줄: 계약 하나. 키: `contract`
+One row: One contract. Key: `contract`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `contract` | - | 예 | 이름 |
-| `kind` | - | 예 | `tariff`, `ppa`, `cfd`, `capacity`, `reduction` |
-| `seller` | - | 예 | 파는 주체 |
-| `buyer` | - | 예 | 사는 주체나 유형 |
-| `subject` | - |  | 발전기, 프로젝트, 수요. 비우면 전부 |
-| `price` | price_unit 열 | 예 | 가격 |
-| `price_unit` | - | 예 | `통화/MWh` 또는 `통화/MW/년` |
-| `quantity` | quantity_unit 열 |  | 물량. 비우면 실제 양 |
-| `quantity_unit` | - |  | `MW`, `MWh/년` |
-| `from_year` | 년 |  | 시작 |
-| `to_year` | 년 |  | 마지막 해 |
-| `years` | 년 |  | 프로젝트의 가동부터 이어지는 햇수. `to_year`와 함께 있으면 먼저 끝나는 쪽 |
-| `terms` | - |  | `real`(물가를 따라 오르는 가격) 또는 `nominal`(고정 금액). 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
-| `status` | - |  | `offered`면 `sign` 결정이 있어야 시작한다. 비우면 이미 맺은 계약 |
-| `take_or_pay` | 0-1 |  | take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만 |
-| `min_supply` | 0-1 |  | 최소 공급 비율. 판매자가 정산 기간에 `quantity`의 이 비율만큼 공급해야 한다. 비우면 의무 없음 |
-| `shortfall_rule` | - |  | 최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요 |
-| `shortfall_price` | 통화/MWh |  | 모자란 전기의 위약금 단가. `penalty`면 필요 |
-| `settlement` | - |  | 정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요 |
-| `untaken` | - |  | 돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요 |
-| `curtailment_counts` | - |  | 계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요 |
-| `quantity_form` | - |  | `as_produced`(나온 만큼, 물량은 상한), `fixed`(정한 물량이 take-or-pay의 기준). 비우면 `as_produced` |
-| `min_mw` | MW |  | 맺을 수 있는 가장 작은 크기. 비우면 없음 |
-| `grid_charge` | 통화/MWh |  | 구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음 |
-| `grid_charge_to` | - |  | 망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요 |
-| `other_charge` | 통화/MWh |  | 구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음 |
-| `other_charge_to` | - |  | 부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요 |
-| `on_site` | - |  | 온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님 |
+| `contract` | - | yes | Name |
+| `kind` | - | yes | `tariff`, `ppa`, `cfd`, `capacity`, `reduction` |
+| `seller` | - | yes | Actor that sells |
+| `buyer` | - | yes | Actor or type that buys |
+| `subject` | - |  | Generator, project or demand. Blank = all |
+| `price` | column price_unit | yes | Price |
+| `price_unit` | - | yes | `currency/MWh` or `currency/MW/year` |
+| `quantity` | column quantity_unit |  | Quantity. Blank = the real quantity |
+| `quantity_unit` | - |  | `MW`, `MWh/year` |
+| `from_year` | year |  | Begin |
+| `to_year` | year |  | Last year |
+| `years` | year |  | Number of years from the start-up of the project. Together with `to_year`, the one that ends first counts |
+| `terms` | - |  | `real` (a price that rises with inflation) or `nominal` (a fixed amount). Blank = taken to be as in the finance terms. If they differ, the run stops |
+| `status` | - |  | `offered`: it begins only with a `sign` decision. Blank = already signed |
+| `take_or_pay` | 0-1 |  | Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used |
+| `min_supply` | 0-1 |  | Minimum supply share. In a settlement period the seller must supply at least this share of `quantity`. Blank = no obligation |
+| `shortfall_rule` | - |  | What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply` |
+| `shortfall_price` | currency/MWh |  | Shortfall payment for each MWh that is missing. Needed with `penalty` |
+| `settlement` | - |  | Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply` |
+| `untaken` | - |  | Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay` |
+| `curtailment_counts` | - |  | Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply` |
+| `quantity_form` | - |  | `as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Blank = `as_produced` |
+| `min_mw` | MW |  | Smallest size that can be signed. Blank = none |
+| `grid_charge` | currency/MWh |  | Grid charge the buyer pays, only for energy that passed the grid. Blank = none |
+| `grid_charge_to` | - |  | Actor that gets the grid charge, or `outside`. Needed when there is a `grid_charge` |
+| `other_charge` | currency/MWh |  | Other charges the buyer pays, for all energy it receives. Blank = none |
+| `other_charge_to` | - |  | Actor that gets these charges, or `outside`. Needed when there is an `other_charge` |
+| `on_site` | - |  | For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site |
 
 #### `RAGNAROK_SimPolicies`
 
-한 줄: 정책 묶음 하나의 한 수단. 키: `policy`, `instrument`, `applies_to`, `region`, `from_year`
+One row: One instrument of a policy set. Key: `policy`, `instrument`, `applies_to`, `region`, `from_year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `policy` | - | 예 | 정책 묶음 이름. 실행 설정에서 하나를 고른다 |
-| `instrument` | - | 예 | 수단의 이름. 아래 정책 수단 목록 |
-| `applies_to` | - | 예 | 있는 설비, 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
-| `value` | unit 열 | 예 | 값. `long_contract`면 계약 이름, `policy_loan_lender`와 `rec_payer`면 주체 이름 |
-| `unit` | - | 예 | 단위 |
-| `from_year` | 년 |  | 시작 |
-| `to_year` | 년 |  | 마지막 해 |
-| `source` | - |  | 출처 |
-| `terms` | - |  | 금리를 바꾸는 수단의 기준: `real` 또는 `nominal`. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
-| `active` | - |  | 끄면 값은 남고 작용하지 않는다. 그 줄이 여는 계약도 닫힌다. 비우면 켬 |
-| `region` | - |  | `applies_to`와 함께 맞아야 하는 지역. 여럿이면 쉼표로 나눈다. 비우면 어디나. 같은 `applies_to`에서는 지역이 있는 줄이 앞선다 |
-| `leave_out` | - |  | 이 줄이 걸리지 않는 프로젝트와 있는 설비의 이름. 여럿이면 쉼표로 나눈다. 비우면 없음 |
+| `policy` | - | yes | Name of the policy set. The settings of the run choose one |
+| `instrument` | - | yes | Name of the instrument, from the list of policy instruments below |
+| `applies_to` | - | yes | Standing plant, project, actor, type, carrier, `all`. An earlier one in this list wins over a later one |
+| `value` | column unit | yes | Value. For `long_contract` the name of a contract, for `policy_loan_lender` and `rec_payer` the name of an actor |
+| `unit` | - | yes | Unit |
+| `from_year` | year |  | Begin |
+| `to_year` | year |  | Last year |
+| `source` | - |  | Source |
+| `terms` | - |  | Basis of instruments that change a rate: `real` or `nominal`. Blank = taken to be as in the finance terms. If they differ, the run stops |
+| `active` | - |  | Off = the value stays and does nothing, and a contract that the row opens is closed too. Blank = on |
+| `region` | - |  | Region that must fit together with `applies_to`. Commas between several. Blank = anywhere. With the same `applies_to`, a row with a region wins |
+| `leave_out` | - |  | Names of projects and standing plants for which this row does not hold. Commas between several. Blank = none |
 
 #### `RAGNAROK_SimMarket`
 
-한 줄: 시장 제도의 한 항목. 키: `name`, `from_date`
+One row: One rule of the market. Key: `name`, `from_date`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `name` | - | 예 | 항목. 아래 제도 목록 |
-| `value` | unit 열 | 예 | 값이나 방식의 이름 |
-| `unit` | - |  | 단위 |
-| `from_date` | - |  | 이날부터. 비우면 처음부터 |
-| `source` | - |  | 출처 |
+| `name` | - | yes | Name, from the list of market rules below |
+| `value` | column unit | yes | A value, or the name of a way |
+| `unit` | - |  | Unit |
+| `from_date` | - |  | From this day on. Blank = from the start |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimMustRun`
 
-한 줄: 시장 밖의 이유로 지켜야 하는 급전 규칙 하나. 실제 급전에만 쓴다. 키: `rule`
+One row: One dispatch rule that must be kept for a reason outside the market. Used only in the actual dispatch. Key: `rule`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `rule` | - | 예 | 이름 |
-| `reason` | - | 예 | 이유: 전압, 열 공급, 계절 제한 등 |
-| `owner` | - | 예 | 규칙의 주인인 주체 |
-| `units` | - | 예 | 발전기를 고르는 조건. `열=값\|값&열2=값`. 발전기 표의 열을 보고, 비어 있으면 모선의 열을 본다. `=`가 없으면 carrier 이름 |
-| `kind` | - | 예 | `min_units`(켜 둘 최소 대수), `min_mw`(합계 최소 출력), `max_mw`(합계 최대 출력), `max_share`(합계 최대 출력을 설비 용량 합의 비율로) |
-| `value` | 대, MW, 0-1 | 예 | `kind`의 값 |
-| `miss_cost` | 통화/대/h 또는 통화/MWh |  | 못 지킨 만큼의 비용. 비우면 반드시 지키고, 못 지키면 멈춘다 |
-| `months` | - |  | 달. `12,1-3`처럼 쓴다. 비우면 모든 달 |
-| `hours` | - |  | 시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각 |
-| `from_date` | - |  | 이날부터. 비우면 처음부터 |
-| `to_date` | - |  | 이날까지. 비우면 끝까지 |
-| `source` | - |  | 출처 |
+| `rule` | - | yes | Name |
+| `reason` | - | yes | Reason: voltage, heat supply, seasonal limit and so on |
+| `owner` | - | yes | Actor that owns the rule |
+| `units` | - | yes | Condition that picks the generators: `column=value\|value&column2=value`. Columns of the generators are read first, and those of the bus where they are blank. Without `=` it is a carrier name |
+| `kind` | - | yes | `min_units` (least number of units kept on), `min_mw` (least total output), `max_mw` (largest total output), `max_share` (largest total output as a share of the total capacity) |
+| `value` | units, MW, 0-1 | yes | Value of `kind` |
+| `miss_cost` | currency/unit/h or currency/MWh |  | Cost of what is not kept. Blank = it must be kept, and the run stops if it cannot be |
+| `months` | - |  | Months, such as `12,1-3`. Blank = every month |
+| `hours` | - |  | Hours (0-23), such as `22-23,0-5`. Blank = every hour |
+| `from_date` | - |  | From this day on. Blank = from the start |
+| `to_date` | - |  | To this day. Blank = to the end |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimLines`
 
-한 줄: 늘릴 수 있는 송전선 하나. 키: `line`
+One row: One line of the grid that can be widened. Key: `line`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `line` | - | 예 | `lines`나 `links`의 이름 |
-| `actor` | - | 예 | 늘리기로 정하고 짓는 주체 |
-| `max_mw` | MW | 예 | `lines`나 `links`에 적힌 용량에 더할 수 있는 최대. 계획도 이 안에 있다 |
-| `capex` | 통화/MW | 예 | 투자비. 사업자가 내는 접속비는 넣지 않는다. 프로젝트의 비용과 같은 해의 돈 |
-| `fixed_cost` | 통화/MW/년 | 예 | 고정 운영비 |
-| `rate` | 0-1 | 예 | 투자비를 해마다의 비용으로 나누는 할인율. 물가를 뺀 값 |
-| `life_years` | 년 | 예 | 투자비를 나누는 햇수 |
-| `lead_years` | 년 | 예 | 결정에서 가동까지. 1 이상 |
-| `source` | - |  | 출처 |
+| `line` | - | yes | Name in `lines` or `links` |
+| `actor` | - | yes | Actor that decides to widen it and builds it |
+| `max_mw` | MW | yes | Most that can be added to the capacity given in `lines` or `links`. The plan is within it too |
+| `capex` | currency/MW | yes | Investment cost, without the connection cost that companies pay. Money of the same year as the costs of the projects |
+| `fixed_cost` | currency/MW/year | yes | Fixed operating cost |
+| `rate` | 0-1 | yes | Discount rate that turns the investment cost into a yearly cost. Without inflation |
+| `life_years` | year | yes | Years over which the investment cost is spread |
+| `lead_years` | year | yes | Years from decision to operation. 1 or more |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimLinePlan`
 
-한 줄: One year of a stated line plan. Begun in time by the owner of the line (`line_rule`), and the least that an optimisation widens. 키: `line`, `year`
+One row: One year of a stated line plan. Begun in time by the owner of the line (`line_rule`), and the least that an optimisation widens. Key: `line`, `year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `line` | - | 예 | `RAGNAROK_SimLines`의 선로 |
-| `year` | 년 | 예 | 가동하는 해 |
-| `mw` | MW | 예 | 그해에 새로 더하는 용량 |
-| `source` | - |  | 출처 |
+| `line` | - | yes | Line of `RAGNAROK_SimLines` |
+| `year` | year | yes | Start-up year |
+| `mw` | MW | yes | Capacity newly added in that year |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimDemandPath`
 
-한 줄: 한 수요의 한 해 사용량. 줄이 하나도 없는 수요는 `annual_mwh`가 이어진다. 줄이 있는 수요는 푸는 해마다 줄이 있어야 한다. 키: `demand`, `year`, `known_from`
+One row: Energy that one demand uses in one year. A demand without any row stays at `annual_mwh`. A demand with rows needs one for every year that is solved. Key: `demand`, `year`, `known_from`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `demand` | - | 예 | `RAGNAROK_SimDemands`의 수요 |
-| `year` | 년 | 예 | 쓰는 해 |
-| `annual_mwh` | MWh/년 | 예 | 그해의 사용량 |
-| `known_from` | 년 |  | 이 값을 알게 되는 해. 결정하는 해까지 알려진 가장 나중의 값으로 결정하고, 가장 나중의 값이 실제가 된다. 비우면 처음부터 안다 |
-| `source` | - |  | 출처 |
+| `demand` | - | yes | Demand of `RAGNAROK_SimDemands` |
+| `year` | year | yes | Year of the use |
+| `annual_mwh` | MWh/year | yes | Energy used in that year |
+| `known_from` | year |  | Year in which this value becomes known. Decisions use the latest value known by the year of the decision, and the latest of all is what really happens. Blank = known from the start |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimBaseline`
 
-한 줄: 비교용 최적화의 한 설정. 키: `name`
+One row: One setting of the baseline optimisation. Key: `name`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `name` | - | 예 | 항목. 아래 비교용 최적화의 설정 목록 |
-| `value` | unit 열 | 예 | 값 |
-| `unit` | - |  | 단위 |
-| `source` | - |  | 출처 |
+| `name` | - | yes | Name, from the list of settings of the baseline optimisation below |
+| `value` | column unit | yes | Value |
+| `unit` | - |  | Unit |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimBaselinePeriods`
 
-한 줄: 투자 최적화가 푸는 대표 기간 하나. 키: `from`
+One row: One representative period that the investment optimisation solves. Key: `from`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `from` | - | 예 | 첫날 `MM-DD` |
-| `to` | - | 예 | 마지막 날 `MM-DD` |
-| `weight` | 일 | 예 | 기간의 하루가 대신하는 날 수. 모두 더하면 한 해의 날 수여야 한다 |
-| `source` | - |  | 출처 |
+| `from` | - | yes | First day `MM-DD` |
+| `to` | - | yes | Last day `MM-DD` |
+| `weight` | day | yes | Number of days that a day of the period stands for. All together they must make the days of a year |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimRuleDocuments`
 
-한 줄: 사용자가 만든 규칙 하나. 없어도 된다. 키: `rule`
+One row: One rule made by the user. The sheet is optional. Key: `rule`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `rule` | - | 예 | 규칙의 이름. `RAGNAROK_SimRules`의 `rule`에 적는다. 팩의 규칙과 같은 이름은 쓸 수 없다 |
-| `document` | - | 예 | 규칙 문서(JSON). 쓰는 법은 mago-ragnarok의 `docs/exchange.md` |
+| `rule` | - | yes | Name of the rule, used in `rule` of `RAGNAROK_SimRules`. It cannot be the name of a rule of the pack |
+| `document` | - | yes | The rule document (JSON). How to write one: `docs/exchange.md` of mago-ragnarok |
 
 #### `RAGNAROK_SimTariffs`
 
-한 줄: 공급 요금 계약 하나의 한 시간대 단가. 행이 있는 계약은 모든 시각이 꼭 한 행에 들어야 한다. 행이 없는 계약은 `RAGNAROK_SimContracts`의 `price`. 키: `contract`, `from_year`, `to_year`, `months`, `weekdays`, `hours`
+One row: Price of one time band of a supply tariff contract. In a contract with rows, every snapshot must be in exactly one row. A contract without rows uses `price` of `RAGNAROK_SimContracts`. Key: `contract`, `from_year`, `to_year`, `months`, `weekdays`, `hours`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `contract` | - | 예 | `tariff` 계약의 이름 |
-| `from_year` | 년 |  | 이 해부터. 비우면 처음부터 |
-| `to_year` | 년 |  | 이 해까지. 비우면 끝까지 |
-| `months` | - |  | 달. `12,1-3`처럼 쓴다. 비우면 모든 달 |
-| `weekdays` | - |  | 요일. 1(월)-7(일). 비우면 모든 요일 |
-| `hours` | - |  | 시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각 |
-| `price` | 통화/MWh | 예 | 단가 |
-| `source` | - |  | 출처 |
+| `contract` | - | yes | Name of a `tariff` contract |
+| `from_year` | year |  | From this year on. Blank = from the start |
+| `to_year` | year |  | To this year. Blank = to the end |
+| `months` | - |  | Months, such as `12,1-3`. Blank = every month |
+| `weekdays` | - |  | Days of the week, 1 (Monday) to 7 (Sunday). Blank = every day |
+| `hours` | - |  | Hours (0-23), such as `22-23,0-5`. Blank = every hour |
+| `price` | currency/MWh | yes | Price for each MWh |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimPpaOffers`
 
-한 줄: PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다. 키: `offer`
+One row: Sellers and buyers that can sign a PPA, and its terms. Price and quantity are not here: the price range and the pairs are worked out from this table. Key: `offer`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `offer` | - | 예 | 이름 |
-| `seller` | - |  | 판매할 수 있는 주체나 유형. 비우면 모든 주체 |
-| `buyer` | - |  | 구매할 수 있는 주체나 유형. 비우면 수요가 있는 모든 주체 |
-| `subject` | - |  | 설비나 프로젝트. 쉼표로 여럿. 비우면 판매자의 프로젝트와 발전기 전부 |
-| `years` | 년 | 예 | 계약 기간. 프로젝트는 가동한 해부터, 있는 설비는 맺은 해부터 |
-| `from_year` | 년 |  | 이 해부터 맺을 수 있다 |
-| `to_year` | 년 |  | 이 해까지 맺을 수 있다 |
-| `renewable_value` | 통화/MWh |  | 구매자가 재생에너지 사용에 두는 값. 비우면 0 |
-| `discount_rate` | 1/년 |  | 구매자의 할인율. 계약 기간의 해마다 값이 다를 때만 필요 |
-| `take_or_pay` | 0-1 |  | take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만 |
-| `min_supply` | 0-1 |  | 최소 공급 비율. 판매자가 정산 기간에 맺은 물량의 이 비율만큼 공급해야 한다. 비우면 의무 없음 |
-| `shortfall_rule` | - |  | 최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요 |
-| `shortfall_price` | 통화/MWh |  | 모자란 전기의 위약금 단가. `penalty`면 필요 |
-| `settlement` | - |  | 정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요 |
-| `untaken` | - |  | 돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요 |
-| `curtailment_counts` | - |  | 계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요 |
-| `min_mw` | MW |  | 맺을 수 있는 가장 작은 크기. 비우면 없음 |
-| `grid_charge` | 통화/MWh |  | 구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음 |
-| `grid_charge_to` | - |  | 망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요 |
-| `other_charge` | 통화/MWh |  | 구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음 |
-| `other_charge_to` | - |  | 부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요 |
-| `on_site` | - |  | 온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님 |
-| `source` | - |  | 출처 |
+| `offer` | - | yes | Name |
+| `seller` | - |  | Actor or type that can sell. Blank = every actor |
+| `buyer` | - |  | Actor or type that can buy. Blank = every actor with demand |
+| `subject` | - |  | Plants or projects. Commas between several. Blank = all projects and generators of the seller |
+| `years` | year | yes | Length of the contract. For a project from the start-up year, for a standing plant from the year of signing |
+| `from_year` | year |  | Can be signed from this year on |
+| `to_year` | year |  | Can be signed up to this year |
+| `renewable_value` | currency/MWh |  | Value the buyer puts on using renewable energy. Blank = 0 |
+| `discount_rate` | 1/year |  | Discount rate of the buyer. Needed only when the values differ between the years of the contract |
+| `take_or_pay` | 0-1 |  | Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used |
+| `min_supply` | 0-1 |  | Minimum supply share. In a settlement period the seller must supply at least this share of the quantity signed. Blank = no obligation |
+| `shortfall_rule` | - |  | What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply` |
+| `shortfall_price` | currency/MWh |  | Shortfall payment for each MWh that is missing. Needed with `penalty` |
+| `settlement` | - |  | Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply` |
+| `untaken` | - |  | Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay` |
+| `curtailment_counts` | - |  | Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply` |
+| `min_mw` | MW |  | Smallest size that can be signed. Blank = none |
+| `grid_charge` | currency/MWh |  | Grid charge the buyer pays, only for energy that passed the grid. Blank = none |
+| `grid_charge_to` | - |  | Actor that gets the grid charge, or `outside`. Needed when there is a `grid_charge` |
+| `other_charge` | currency/MWh |  | Other charges the buyer pays, for all energy it receives. Blank = none |
+| `other_charge_to` | - |  | Actor that gets these charges, or `outside`. Needed when there is an `other_charge` |
+| `on_site` | - |  | For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimObligations`
 
-한 줄: 재생에너지 의무(RPS) 하나. 키: `obligation`
+One row: One renewable obligation (RPS). Key: `obligation`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `obligation` | - | 예 | 이름 |
-| `applies_to` | - | 예 | 의무가 있는 주체나 유형 |
-| `share` | 0-1 | 예 | 의무 비율 |
-| `base` | - | 예 | 비율을 곱하는 양: `generation`(발전량), `use`(사용량), `sales`(공급 요금 계약으로 판 양) |
-| `left_out` | - |  | `generation`에서 뺄 carrier. 쉼표로 여럿. 비우면 모두 센다 |
-| `from_year` | 년 |  | 이 해부터 |
-| `to_year` | 년 |  | 이 해까지 |
-| `penalty_price` | 통화/인증서 | 예 | 인증서가 모자란 만큼의 과징금 단가. 인증서 가격의 상한이다 |
-| `penalty_to` | - | 예 | 과징금을 받는 주체 또는 `outside` |
-| `source` | - |  | 출처 |
+| `obligation` | - | yes | Name |
+| `applies_to` | - | yes | Actor or type that has the obligation |
+| `share` | 0-1 | yes | Share of the obligation |
+| `base` | - | yes | What the share is multiplied by: `generation` (energy generated), `use` (energy used), `sales` (energy sold under supply tariff contracts) |
+| `left_out` | - |  | Carriers left out of `generation`. Commas between several. Blank = all are counted |
+| `from_year` | year |  | From this year on |
+| `to_year` | year |  | To this year |
+| `penalty_price` | currency/certificate | yes | Penalty for each certificate that is missing. It is the upper limit of the certificate price |
+| `penalty_to` | - | yes | Actor that gets the penalty, or `outside` |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimCertificates`
 
-한 줄: 인증서를 받는 설비. 좁은 행이 앞선다. 키: `applies_to`, `from_year`
+One row: Plants that get certificates. A narrower row wins. Key: `applies_to`, `from_year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `applies_to` | - | 예 | 설비, 프로젝트, 주체, 유형, carrier, `all` |
-| `weight` | 인증서/MWh | 예 | 가중치 |
-| `ask_price` | 통화/인증서 |  | 주인이 팔려는 가장 낮은 가격. `certificate_price_rule`이 `found`면 필요 |
-| `valid_years` | 년 |  | 발급한 해 다음에도 쓸 수 있는 햇수. 0이나 빈칸이면 발급한 해에만 |
-| `under_ppa` | - |  | `ppa`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요 |
-| `under_long_contract` | - |  | `cfd`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요 |
-| `from_year` | 년 |  | 이 해부터 |
-| `to_year` | 년 |  | 이 해까지 |
-| `source` | - |  | 출처 |
+| `applies_to` | - | yes | Plant, project, actor, type, carrier, `all` |
+| `weight` | certificate/MWh | yes | Weight |
+| `ask_price` | currency/certificate |  | Lowest price at which the owner sells. Needed when `certificate_price_rule` is `found` |
+| `valid_years` | year |  | Number of years after the year of issue in which it can still be used. 0 or blank = only in the year of issue |
+| `under_ppa` | - |  | Certificates of energy sold under a `ppa`: `none`, `seller`, `buyer`. Needed when there is such a contract |
+| `under_long_contract` | - |  | Certificates of energy sold under a `cfd`: `none`, `seller`, `buyer`. Needed when there is such a contract |
+| `from_year` | year |  | From this year on |
+| `to_year` | year |  | To this year |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimPolicyRules`
 
-한 줄: 정책 묶음의 한 정책을 어떻게 적용하는가. 표가 없으면 모두 강제다. 키: `policy`, `block`
+One row: How one policy of a policy set is applied. Without this table all are mandatory. Key: `policy`, `block`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `policy` | - | 예 | 정책 묶음 이름 |
-| `block` | - | 예 | 정책. `RAGNAROK_SimPolicies`의 수단이 속한 묶음 이름(`investment_subsidy`, `policy_loan`, `guarantee` ...). `all`이면 묶음 전체의 줄이고 `max_policies`만 쓴다 |
-| `applies` | - |  | `mandatory`: 대상이면 적용. `automatic`: 허용되면 받는다. `chosen`: 회사가 신청한다. 비우면 `mandatory` |
-| `order` | - |  | 자동 정책이 부딪힐 때의 순서. 작은 수가 먼저다. 비우면 수가 있는 정책 뒤에, 정책 목록의 순서로 온다 |
-| `allocation` | - |  | 신청이 한도를 넘을 때의 배분: `bids`(낮은 입찰부터), `priority`(`RAGNAROK_SimProjects.priority`가 작은 것부터), `pro_rata`(같은 비율로 줄인다). 한도가 있으면 필요하다 |
-| `budget_counts` | - |  | 비용 한도가 세는 것: `spending`(그해에 나가는 돈) 또는 `commitment`(그해에 선정한 것의 약정 총액). 비용 한도가 있으면 필요하다 |
-| `carry_over` | - |  | 남은 한도를 다음 해로 넘기는가(`yes`, `no`). 한도가 있으면 필요하다 |
-| `pays` | - |  | 입찰로 선정된 프로젝트가 받는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가, 모두 같은 값). 비우면 `stated`. `own_bid`와 `last_bid`는 배분이 `bids`인 한도가 있어야 하고, 값이 돈인 정책(`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)에만 쓴다 |
-| `highest_bid` | 입찰의 단위 |  | 허용하는 가장 높은 입찰가. 이보다 높은 입찰은 떨어진다. 비우면 없다 |
-| `max_policies` | - |  | 한 프로젝트가 받을 수 있는 최대 개수. `block`이 `all`인 줄에만 쓴다. 강제 정책은 세지 않는다. 비우면 제한이 없다 |
+| `policy` | - | yes | Name of the policy set |
+| `block` | - | yes | Policy: the name of the block that instruments of `RAGNAROK_SimPolicies` belong to (`investment_subsidy`, `policy_loan`, `guarantee` ...). `all` = a row for the whole set, which uses only `max_policies` |
+| `applies` | - |  | `mandatory`: applied to every project it is for. `automatic`: received if allowed. `chosen`: the company applies for it. Blank = `mandatory` |
+| `order` | - |  | Order when automatic policies clash. A smaller number comes first. Blank = after the policies with a number, in the order of the list of policies |
+| `allocation` | - |  | How the limit is shared out when the requests are above it: `bids` (lowest bid first), `priority` (smallest `RAGNAROK_SimProjects.priority` first), `pro_rata` (all reduced by the same share). Needed when there is a limit |
+| `budget_counts` | - |  | What the limit on cost counts: `spending` (money paid out in that year) or `commitment` (total promised to what was selected in that year). Needed when there is a limit on cost |
+| `carry_over` | - |  | Whether what is left of the limit goes over to the next year (`yes`, `no`). Needed when there is a limit |
+| `pays` | - |  | What a project selected by bids receives: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, the same for all). Blank = `stated`. `own_bid` and `last_bid` need a limit whose allocation is `bids`, and are only for policies whose value is money (`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`) |
+| `highest_bid` | unit of the bid |  | Highest bid allowed. A higher bid is refused. Blank = none |
+| `max_policies` | - |  | Most policies one project can have. Only in the row where `block` is `all`. Mandatory policies are not counted. Blank = no limit |
 
 #### `RAGNAROK_SimPolicyPairs`
 
-한 줄: 함께 쓸 수 없는 정책 한 짝. 줄이 없는 짝은 함께 쓸 수 있다. 키: `policy`, `first`, `second`
+One row: One pair of policies that cannot be used together. A pair without a row can be. Key: `policy`, `first`, `second`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `policy` | - | 예 | 정책 묶음 이름 |
-| `first` | - | 예 | 정책 |
-| `second` | - | 예 | 다른 정책 |
+| `policy` | - | yes | Name of the policy set |
+| `first` | - | yes | Policy |
+| `second` | - | yes | Another policy |
 
 #### `RAGNAROK_SimPolicyLimits`
 
-한 줄: 한 정책의 한 해 한도. 여럿이면 먼저 닿는 것에서 멈춘다. 키: `policy`, `block`, `year`
+One row: Limit of one policy in one year. With several, it stops at the one reached first. Key: `policy`, `block`, `year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `policy` | - | 예 | 정책 묶음 이름 |
-| `block` | - | 예 | 정책 |
-| `year` | 년 |  | 한도의 해. 비우면 자기 줄이 없는 모든 해 |
-| `cost` | 통화 |  | 비용. 비우면 비용 한도가 없다 |
-| `mw` | MW |  | 그해에 새로 선정하는 용량. 비우면 없다 |
-| `mwh` | MWh |  | 그해에 새로 선정하는 설비에서 이 정책이 미치는 한 해 발전량(운전 첫해 기준). 비우면 없다 |
+| `policy` | - | yes | Name of the policy set |
+| `block` | - | yes | Policy |
+| `year` | year |  | Year of the limit. Blank = every year without a row of its own |
+| `cost` | currency |  | Cost. Blank = no limit on cost |
+| `mw` | MW |  | Capacity newly selected in that year. Blank = none |
+| `mwh` | MWh |  | Energy in a year that this policy covers, from the plants newly selected in that year (as in their first year of operation). Blank = none |
 
 #### `RAGNAROK_SimTariffRules`
 
-한 줄: 한 판매자의 요금을 원가에 맞추는 규칙. 첫해는 적은 요금이고, 다음 해부터 지난해의 원가를 따른다. 키: `seller`, `policy`
+One row: Rule that makes the tariff of one seller follow its cost. In the first year it is the stated tariff; from the next year on it follows the cost of the year before. Key: `seller`, `policy`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `policy` | - |  | 이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다 |
-| `seller` | - | 예 | `tariff` 계약의 판매자 |
-| `costs` | - | 예 | 요금으로 메울 원가. 쉼표로 나눈다. `purchases`(시장 구매와 제약 정산), `capacity`(용량과 감축), `contracts`(PPA와 차액계약), `certificates`(인증서와 과징금), `grid`(망의 비용), `charges`(부과금), 또는 장부의 이유. 낸 돈에서 받은 돈을 뺀다 |
+| `policy` | - |  | Only with this policy set. Blank = with any. A row that names a set wins |
+| `seller` | - | yes | Seller of the `tariff` contracts |
+| `costs` | - | yes | Costs the tariff has to cover. Commas between them. `purchases` (market purchases and payments because of the grid), `capacity` (capacity and reductions), `contracts` (PPA and contracts for difference), `certificates` (certificates and penalties), `grid` (cost of the grid), `charges` (charges), or a reason in the ledger. Money paid less money received |
 | `line_owners` | - |  | Actors whose lines the tariff covers, with commas between. Needed when `costs` names `grid`. Each one that is not the seller gets a `grid_fee` every year; sellers that name the same owner share its cost by their sales |
-| `margin` | - | 예 | 원가에 더하는 몫. 0이면 없음 |
-| `energy_share` | 0-1 | 예 | 원가 가운데 전력량(MWh)으로 받는 몫. 나머지는 해의 가장 높은 MW로 받는다 |
-| `follow` | 0-1 | 예 | 원가와의 차이를 해마다 따라가는 몫. 0: 적은 요금 그대로. 1: 모두 |
-| `recover_years` | 년 |  | 한 해의 적자나 흑자를 다음 몇 해에 나누어 되돌리는지. 비우면 되돌리지 않고 판매자에게 남는다 |
-| `most_change` | 1/년 |  | 한 해에 바뀔 수 있는 가장 큰 몫. 비우면 없음 |
-| `source` | - |  | 출처 |
+| `margin` | - | yes | Share added to the cost. 0 = none |
+| `energy_share` | 0-1 | yes | Share of the cost that is collected by energy (MWh). The rest is collected by the highest MW of the year |
+| `follow` | 0-1 | yes | Share of the difference from cost that is followed each year. 0: the stated tariff stays. 1: all of it |
+| `recover_years` | year |  | Number of following years over which the deficit or surplus of a year is made good. Blank = it is not made good and stays with the seller |
+| `most_change` | 1/year |  | Largest share by which it can change in a year. Blank = none |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimTariffGroups`
 
-한 줄: 원가를 나누어 낼 한 무리의 사용자. 판매자에게 줄이 없으면 모두 한 무리. 키: `seller`, `group`, `by`, `value`
+One row: One group of users that shares the cost. If a seller has no row, all are one group. Key: `seller`, `group`, `by`, `value`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `seller` | - | 예 | 판매자 |
-| `group` | - | 예 | 무리의 이름 |
-| `by` | - | 예 | `use`, `voltage`, `site`, `actor`, `type`, `all` |
-| `value` | - |  | 그 이름들. 전압은 모선의 `v_nom`(kV). 쉼표로 나눈다. `all`이면 비운다 |
-| `weight` | - | 예 | 이 무리의 1 MWh나 1 MW가 지는 원가의 비율. 모두 같으면 같은 단가 |
-| `source` | - |  | 출처 |
+| `seller` | - | yes | Seller |
+| `group` | - | yes | Name of the group |
+| `by` | - | yes | `use`, `voltage`, `site`, `actor`, `type`, `all` |
+| `value` | - |  | The names. For voltage, `v_nom` of the bus (kV). Commas between several. Blank with `all` |
+| `weight` | - | yes | Relative cost that 1 MWh or 1 MW of this group bears. If all are equal, all pay the same price |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimRefunds`
 
-한 줄: 한 환급. 한 무리의 소비자에게 한 방식으로 돌려준다. 키: `refund`, `policy`
+One row: One refund: paid back to one group of consumers in one way. Key: `refund`, `policy`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `policy` | - |  | 이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다 |
-| `refund` | - | 예 | 이름 |
-| `payer` | - | 예 | 돌려주는 주체. 아래 수입을 받은 주체이다 |
-| `incomes` | - |  | 나누어 줄 수입: 장부의 이유. 쉼표로 나눈다. 비우려면 `amount`와 `rest_payer`가 있어야 한다 |
-| `share` | 0-1 |  | 그 수입 가운데 돌려줄 몫. `amount`와 둘 가운데 하나 |
-| `amount` | 통화/년 |  | 돌려줄 금액. 들어온 돈보다 많으면 들어온 만큼만 |
-| `rest_payer` | - |  | 모자란 돈을 내는 주체 또는 `outside`. 비우면 아무도 내지 않는다 |
-| `by` | - | 예 | 받는 무리: `use`, `voltage`, `site`, `actor`, `type`, `all` |
-| `value` | - |  | 그 이름들. 전압은 kV. 쉼표로 나눈다. `all`이면 비운다 |
-| `way` | - | 예 | `customer`(고객마다 같은 금액, `RAGNAROK_SimSites`의 `customers`), `site`(사업장마다 같은 금액), `mwh`(산 전기에 비례), `bill`(요금에 비례, 요금까지만) |
-| `pay` | - | 예 | `year_end`(그해 말), `next_year`(다음 해. 전기에 비례하면 정해진 단가로 돈이 다할 때까지) |
-| `from_year` | 년 |  | 수입의 첫해. 비우면 처음부터 |
-| `to_year` | 년 |  | 수입의 마지막 해. 비우면 끝까지 |
-| `source` | - |  | 출처 |
+| `policy` | - |  | Only with this policy set. Blank = with any. A row that names a set wins |
+| `refund` | - | yes | Name |
+| `payer` | - | yes | Actor that pays it back. It is the one that received the income below |
+| `incomes` | - |  | Income to be shared out: reasons in the ledger. Commas between several. It can be blank only with `amount` and `rest_payer` |
+| `share` | 0-1 |  | Share of that income that is paid back. Either this or `amount` |
+| `amount` | currency/year |  | Amount paid back. If it is more than what came in, only what came in |
+| `rest_payer` | - |  | Actor that pays what is missing, or `outside`. Blank = nobody pays it |
+| `by` | - | yes | Group that receives it: `use`, `voltage`, `site`, `actor`, `type`, `all` |
+| `value` | - |  | The names. For voltage, kV. Commas between several. Blank with `all` |
+| `way` | - | yes | `customer` (the same amount for each customer, `customers` of `RAGNAROK_SimSites`), `site` (the same amount for each site), `mwh` (by the energy bought), `bill` (by the bill, and at most the bill) |
+| `pay` | - | yes | `year_end` (at the end of that year), `next_year` (in the next year; by energy, at a fixed price for each MWh until the money is used up) |
+| `from_year` | year |  | First year of the income. Blank = from the start |
+| `to_year` | year |  | Last year of the income. Blank = to the end |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimGridFinance`
 
-한 줄: 송전선 투자비의 한 출처. 줄이 있어야 망의 자금과 비용을 계산한다. 한 선로의 몫을 더하면 1이다. 키: `line`, `from_year`, `source`
+One row: One source of money for the investment cost of lines. Without a row the finance and the cost of the grid are not worked out. The shares of one line add up to 1. Key: `line`, `from_year`, `source`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `line` | - | 예 | `RAGNAROK_SimLines`나 `RAGNAROK_SimGridAssets`의 이름, 또는 `all`. 이름이 적힌 줄이 앞선다 |
-| `from_year` | 년 |  | 이해에 시작하는 투자부터. 여러 해가 있으면 지난 것 가운데 가장 나중. 비우면 처음부터 |
-| `source` | - | 예 | 출처의 이름 |
-| `kind` | - | 예 | `loan`(망 소유자의 대출), `own`(자기 돈). 공공의 보조와 대출은 정책 묶음의 `grid_grant_*`, `grid_loan_*` |
-| `share` | 0-1 | 예 | 공공의 몫을 뺀 투자비에서 차지하는 몫 |
-| `rate` | 1/년 | 예 | 대출의 금리, 또는 자기 돈이 벌어야 하는 수익률. 비용을 적힌 대로 쓰므로 물가를 뺀 값 |
-| `years` | 년 |  | 대출의 만기. 가동한 해부터 같은 금액으로 갚는다. `loan`이면 필요 |
-| `provider` | - |  | 빌려주는 주체, 또는 `outside`. `loan`이면 필요 |
-| `note` | - |  | 출처 |
+| `line` | - | yes | A name in `RAGNAROK_SimLines` or `RAGNAROK_SimGridAssets`, or `all`. A row with a name wins |
+| `from_year` | year |  | For investments begun in this year or later. With several years, the latest that has passed. Blank = from the start |
+| `source` | - | yes | Name of the source |
+| `kind` | - | yes | `loan` (a loan of the grid owner), `own` (its own money). Public grants and loans are `grid_grant_*` and `grid_loan_*` in the policy set |
+| `share` | 0-1 | yes | Share of the investment cost that is left after the public part |
+| `rate` | 1/year | yes | Interest rate of the loan, or the return its own money must earn. Without inflation, as costs are used as stated |
+| `years` | year |  | Tenor of the loan. It is repaid in equal amounts from the start-up year on. Needed with `loan` |
+| `provider` | - |  | Actor that lends, or `outside`. Needed with `loan` |
+| `note` | - |  | Source |
 
 #### `RAGNAROK_SimGridAssets`
 
-한 줄: 이미 있는 망의 한 덩어리. 선로 하나일 수도, 모형에 없는 배전망일 수도 있다. 키: `asset`
+One row: One part of the grid that already stands. It can be a line, or a distribution grid that is not in the model. Key: `asset`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `asset` | - | 예 | `lines`나 `links`의 이름, 또는 새 이름 |
-| `actor` | - | 예 | 소유한 주체 |
-| `value` | 통화 | 예 | `value_year` 첫날에 아직 회수하지 않은 가치 |
-| `value_year` | 년 | 예 | 그 가치의 해. 실행의 첫해보다 늦을 수 없다 |
-| `life_years` | 년 | 예 | 그해부터 남은 회수 햇수 |
-| `fixed_cost` | 통화/년 |  | 운영비. 비우면 선로의 `fom_cost` × 용량. `lines`나 `links`에 없는 이름이면 필요 |
-| `source` | - |  | 출처 |
+| `asset` | - | yes | Name in `lines` or `links`, or a new name |
+| `actor` | - | yes | Actor that owns it |
+| `value` | currency | yes | Value not yet recovered on the first day of `value_year` |
+| `value_year` | year | yes | Year of that value. Not later than the first year of the run |
+| `life_years` | year | yes | Number of years of recovery left from that year on |
+| `fixed_cost` | currency/year |  | Operating cost. Blank = `fom_cost` × capacity of the line. Needed for a name that is not in `lines` or `links` |
+| `source` | - |  | Source |
 
 #### `RAGNAROK_SimDebtLimits`
 
-한 줄: 한 주체가 질 수 있는 빚의 한도. 키: `actor`, `from_year`
+One row: Limit on the debt that one actor can have. Key: `actor`, `from_year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `actor` | - | 예 | Any actor |
-| `from_year` | 년 |  | 이해부터. 비우면 처음부터 |
-| `debt_limit` | 통화 | 예 | Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note |
-| `source` | - |  | 출처 |
+| `actor` | - | yes | Any actor |
+| `from_year` | year |  | From this year on. Blank = from the start |
+| `debt_limit` | currency | yes | Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note |
+| `source` | - |  | Source |
 
-### 상태 (Ragnarok이 보관하고 차례마다 넘김)
+### State (kept by Ragnarok and passed on at each step)
 
 #### `state_assets`
 
-한 줄: 설비 하나의 지금 상태. 키: `asset`
+One row: State of one asset now. Key: `asset`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `asset` | - | 예 | 발전기, 저장, 선로, 짓는 프로젝트 |
-| `component` | - | 예 | PyPSA 표 이름 |
-| `actor` | - | 예 | 소유자 |
-| `status` | - | 예 | `waiting`(접속 대기), `building`, `running`, `mothballed`, `retired`. 결정했지만 자리가 없어 짓지 못하고 끝난 것도 `retired`이고, 그때는 `online_year`가 비고 `note`에 까닭이 있다 |
-| `mw` | MW | 예 | 용량 |
-| `decided_year` | 년 |  | 결정한 해 |
-| `online_year` | 년 |  | 가동하는 해 |
-| `retire_year` | 년 |  | 폐지하는 해. 짓지 못한 결정이면 끝난 해 |
-| `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다 |
-| `note` | - |  | 합계 한도 때문에 기다리는 해와 까닭, 또는 짓지 못하고 끝난 까닭. `debt limit: ...`: its owner would owe more than it may, so it has not begun this year |
+| `asset` | - | yes | Generator, storage, line, or project being built |
+| `component` | - | yes | Name of the PyPSA sheet |
+| `actor` | - | yes | Owner |
+| `status` | - | yes | `waiting` (for a connection), `building`, `running`, `mothballed`, `retired`. One that was decided but ended unbuilt for lack of room is `retired` too; then `online_year` is blank and `note` holds the reason |
+| `mw` | MW | yes | Capacity |
+| `decided_year` | year |  | Year of the decision |
+| `online_year` | year |  | Start-up year |
+| `retire_year` | year |  | Year of retirement. For a decision that was not built, the year in which it ended |
+| `project` | - |  | Project of `RAGNAROK_SimProjects` that built this asset. When one project is built in parts, the asset names differ. For a line being widened, the name of the line in `lines` or `links`; when it is finished, it is added to the `mw` of that line and this row is removed |
+| `note` | - |  | Year and reason of waiting because of a limit on the total, or the reason why it ended unbuilt. `debt limit: ...`: its owner would owe more than it may, so it has not begun this year |
 
 #### `state_accounts`
 
-한 줄: 한 주체의 한 잔고. 키: `actor`, `account`
+One row: One balance of one actor. Key: `actor`, `account`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `actor` | - | 예 | 주체 |
-| `account` | - | 예 | `cash`, `debt`, `guarantee` 등 |
-| `value` | 통화 | 예 | 잔고 |
-| `rate` | 0-1 |  | `debt` 계정의 금리. 빚이 있는데 비어 있으면 멈춘다 |
+| `actor` | - | yes | Actor |
+| `account` | - | yes | `cash`, `debt`, `guarantee` and so on |
+| `value` | currency | yes | Balance |
+| `rate` | 0-1 |  | Interest rate of the `debt` account. If there is debt and this is blank, the run stops |
 
 #### `state_loans`
 
-한 줄: 대출 하나. 키: `loan`
+One row: One loan. Key: `loan`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `loan` | - | 예 | 이름 |
-| `borrower` | - | 예 | 빌린 주체 |
-| `lender` | - | 예 | 빌려준 주체 |
-| `asset` | - |  | 사업 |
-| `balance` | 통화 | 예 | 올해 첫날의 남은 원금. 그날 빌린 돈을 포함한다 |
-| `rate` | 0-1 | 예 | 금리 |
-| `end_year` | 년 | 예 | 마지막으로 갚는 해 |
+| `loan` | - | yes | Name |
+| `borrower` | - | yes | Actor that borrowed |
+| `lender` | - | yes | Actor that lent |
+| `asset` | - |  | Project |
+| `balance` | currency | yes | Principal left on the first day of this year, with what was borrowed on that day |
+| `rate` | 0-1 | yes | Interest rate |
+| `end_year` | year | yes | Last year of repayment |
 
 #### `state_loan_payments`
 
-한 줄: 한 대출의 한 해. 빌릴 때 만기까지 모두 정해지고 바뀌지 않는다. 키: `loan`, `year`
+One row: One year of one loan. All years to the end of the tenor are set when it is borrowed, and do not change. Key: `loan`, `year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `loan` | - | 예 | 대출 |
-| `year` | 년 | 예 | 해 |
-| `drawn` | 통화 | 예 | 그해에 새로 빌린 돈. 건설 중에 원금에 더한 이자를 포함한다 |
-| `interest` | 통화 | 예 | 그해의 이자 |
-| `repaid` | 통화 | 예 | 그해에 갚은 원금 |
-| `balance` | 통화 | 예 | 해가 끝난 때의 원금 |
+| `loan` | - | yes | Loan |
+| `year` | year | yes | Year |
+| `drawn` | currency | yes | Newly borrowed in that year, with the interest added to the principal during building |
+| `interest` | currency | yes | Interest of that year |
+| `repaid` | currency | yes | Principal repaid in that year |
+| `balance` | currency | yes | Principal at the end of the year |
 
 #### `state_balances`
 
-한 줄: 올해 의무나 한도의 남은 양. 키: `contract`
+One row: What is left of an obligation or limit of this year. Key: `contract`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `contract` | - | 예 | 계약, 예산, 배출권의 이름 |
-| `actor` | - | 예 | 의무가 있는 주체 |
-| `left` | unit 열 | 예 | 남은 양 |
-| `unit` | - | 예 | 단위 |
-| `until` | - | 예 | 마감 |
+| `contract` | - | yes | Name of a contract, a budget or an allowance |
+| `actor` | - | yes | Actor that has the obligation |
+| `left` | column unit | yes | Amount left |
+| `unit` | - | yes | Unit |
+| `until` | - | yes | Deadline |
 
 #### `state_memory`
 
-한 줄: 한 주체의 한 규칙이 기억하는 값 하나. 키: `actor`, `decision`, `name`, `item`
+One row: One value that one rule of one actor remembers. Key: `actor`, `decision`, `name`, `item`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `actor` | - | 예 | 주체 |
-| `decision` | - | 예 | 결정의 종류 |
-| `name` | - | 예 | 기억의 이름 |
-| `item` | - |  | 설비, 사업장 등. 하나뿐이면 비운다 |
-| `value` | - | 예 | 값. Ragnarok은 뜻을 모르고 그대로 보관했다가 돌려준다 |
+| `actor` | - | yes | Actor |
+| `decision` | - | yes | Kind of decision |
+| `name` | - | yes | Name of the memory |
+| `item` | - |  | Plant, site and so on. Blank if there is only one |
+| `value` | - | yes | Value. Ragnarok does not know its meaning; it keeps it as it is and gives it back |
 
 #### `state_operation`
 
-한 줄: 하루가 끝난 때의 운전 상태 하나. 키: `asset`
+One row: One operating state at the end of a day. Key: `asset`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `asset` | - | 예 | 발전기나 저장. `limit: <이름>`은 계획을 따르는 긴 기간 제한 |
-| `on` | 0/1 |  | 켜져 있나 |
-| `hours` | h |  | 그 상태로 있은 시간 |
-| `mw` | MW |  | 마지막 출력 |
-| `mwh` | MWh |  | 저장량 |
-| `used` | 제한의 단위 |  | 그 제한에서 지금까지 쓴 양 |
-| `until` | - |  | 제한의 기간이 끝나는 시각. 지나면 쓴 양은 0부터 다시 센다 |
+| `asset` | - | yes | Generator or storage. `limit: <name>` is a limit over a longer period that follows a plan |
+| `on` | 0/1 |  | Whether it is on |
+| `hours` | h |  | Hours it has been in that state |
+| `mw` | MW |  | Last output |
+| `mwh` | MWh |  | Energy in store |
+| `used` | unit of the limit |  | Amount used so far under that limit |
+| `until` | - |  | Time at which the period of the limit ends. After it, the amount used is counted from 0 again |
 
 #### `state_contract_periods`
 
-한 줄: One settlement period of a ppa in the year that goes on, open or charged, and the energy carried over. 키: `contract`, `period`
+One row: One settlement period of a ppa in the year that goes on, open or charged, and the energy carried over. Key: `contract`, `period`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `contract` | - | 예 | 계약 |
-| `period` | - | 예 | 정산 기간: `2030-01` 또는 `2030` |
-| `stated` | MWh | 예 | 모사한 시간만큼의 계약 물량 |
-| `offered` | MWh | 예 | 계약으로 내놓은 전기 |
-| `curtailed` | MWh | 예 | 공급한 것으로 보는, 계통 때문에 못 낸 전기 |
-| `taken` | MWh | 예 | 구매자가 쓴 전기 |
-| `untaken_value` | 통화 | 예 | 쓰지 않은 전기의 시장 판매 수입 |
-| `short` | MWh | 예 | 시간마다 계약 물량에 모자란 전기 |
-| `short_value` | 통화 | 예 | 그 전기의 시장 가격 |
-| `credit` | MWh | 예 | 앞 기간에 돈을 냈지만 쓰지 않은 전기 |
+| `contract` | - | yes | Contract |
+| `period` | - | yes | Settlement period: `2030-01` or `2030` |
+| `stated` | MWh | yes | Contract quantity for the hours simulated |
+| `offered` | MWh | yes | Energy offered under the contract |
+| `curtailed` | MWh | yes | Energy kept back because of the grid that counts as supplied |
+| `taken` | MWh | yes | Energy the buyer used |
+| `untaken_value` | currency | yes | Income from selling in the market the energy that was not used |
+| `short` | MWh | yes | Energy below the contract quantity, snapshot by snapshot |
+| `short_value` | currency | yes | Market price of that energy |
+| `credit` | MWh | yes | Energy paid for in an earlier period but not used |
 | `charged` | - |  | `yes`: the period is over and its payments are booked; the row stays until the year is closed. Blank: it is still open |
 
 #### `state_obligations`
 
-한 줄: 올해 의무 하나의 한 주체가 지금까지 쌓은 양. 키: `obligation`, `actor`
+One row: What one actor has gathered so far this year for one obligation. Key: `obligation`, `actor`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `obligation` | - | 예 | 의무 |
-| `actor` | - | 예 | 주체 |
-| `year` | 년 | 예 | 해 |
-| `mwh` | MWh | 예 | 비율을 곱할 양 |
+| `obligation` | - | yes | Obligation |
+| `actor` | - | yes | Actor |
+| `year` | year | yes | Year |
+| `mwh` | MWh | yes | Quantity the share is multiplied by |
 
 #### `state_certificates`
 
-한 줄: 한 주체가 가진 인증서. 키: `actor`, `plant`, `issued`
+One row: Certificates that one actor has. Key: `actor`, `plant`, `issued`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `actor` | - | 예 | 가진 주체 |
-| `plant` | - | 예 | 발급받은 설비 |
-| `issued` | 년 | 예 | 발급한 해 |
-| `number` | 인증서 | 예 | 수량 |
-| `ask_price` | 통화/인증서 |  | 팔려는 가장 낮은 가격 |
-| `until` | 년 | 예 | 쓸 수 있는 마지막 해 |
+| `actor` | - | yes | Actor that has them |
+| `plant` | - | yes | Plant they were issued to |
+| `issued` | year | yes | Year of issue |
+| `number` | certificate | yes | Number |
+| `ask_price` | currency/certificate |  | Lowest price at which it sells |
+| `until` | year | yes | Last year in which they can be used |
 
 #### `state_certificate_years`
 
-한 줄: 한 해의 인증서 거래. 키: `year`
+One row: Trade in certificates in one year. Key: `year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 해 |
-| `price` | 통화/인증서 | 예 | 가격. 사려는 주체가 없으면 0 |
-| `rule` | - | 예 | `stated`(적은 가격), `found`(의무와 공급이 만난 가격) |
-| `obliged` | 인증서 | 예 | 의무량 |
-| `own` | 인증서 | 예 | 가진 인증서로 채운 양 |
-| `traded` | 인증서 | 예 | 사고판 양 |
-| `short` | 인증서 | 예 | 모자라 과징금을 낸 양 |
-| `left` | 인증서 | 예 | 다음 해로 넘긴 양 |
+| `year` | year | yes | Year |
+| `price` | currency/certificate | yes | Price. 0 when no actor wants to buy |
+| `rule` | - | yes | `stated` (the price given), `found` (the price where the obligation meets the supply) |
+| `obliged` | certificate | yes | Certificates needed for the obligations |
+| `own` | certificate | yes | Met with certificates of one's own |
+| `traded` | certificate | yes | Bought and sold |
+| `short` | certificate | yes | Missing, with a penalty paid |
+| `left` | certificate | yes | Carried over to the next year |
 
 #### `state_awards`
 
-한 줄: 정책의 적용 방식을 정했을 때, 지은 프로젝트 하나가 받은 정책. 이 조건은 끝까지 간다. 키: `project`, `actor`, `year`
+One row: Policies that one built project received, where it is stated how policies apply. These terms hold to the end. Key: `project`, `actor`, `year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `project` | - | 예 | 프로젝트 |
-| `actor` | - | 예 | 주체 |
-| `year` | 년 | 예 | 선정한 해. `state_assets.decided_year`와 같다 |
-| `policy` | - | 예 | 정책 묶음 이름 |
-| `combination` | - | 예 | 받은 정책을 ` + `로 이은 것. 강제 정책은 넣지 않는다. 없으면 `none` |
-| `mw` | MW | 예 | 선정한 용량 |
-| `paid_policy` | - |  | 입찰가로 값을 받는 정책. 비우면 모두 정책에 적은 값을 받는다 |
-| `paid` | `paid_unit` |  | 그 정책에서 받는 값. 계약 가격, REC 가격 또는 MW당 지원금이고, 끝까지 간다 |
-| `paid_unit` | - |  | 그 단위: `currency/MWh`, `currency/MW`, `currency/MW/year` |
+| `project` | - | yes | Project |
+| `actor` | - | yes | Actor |
+| `year` | year | yes | Year of selection. The same as `state_assets.decided_year` |
+| `policy` | - | yes | Name of the policy set |
+| `combination` | - | yes | Policies received, joined by ` + `. Mandatory policies are not in it. `none` if there is none |
+| `mw` | MW | yes | Capacity selected |
+| `paid_policy` | - |  | Policy that pays by the bid. Blank = all pay the value in the policy |
+| `paid` | `paid_unit` |  | What it receives from that policy: a contract price, a REC price or a grant for each MW. It holds to the end |
+| `paid_unit` | - |  | Its unit: `currency/MWh`, `currency/MW`, `currency/MW/year` |
 
 #### `state_award_costs`
 
-한 줄: 선정한 프로젝트에 한 정책이 한 해에 쓰는 돈. 선정할 때 어림한 값이고 뒤에 고치지 않는다. 키: `project`, `actor`, `decided_year`, `block`, `year`
+One row: What one policy spends on a selected project in one year. Estimated at the selection and not corrected later. Key: `project`, `actor`, `decided_year`, `block`, `year`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `project` | - | 예 | 프로젝트 |
-| `actor` | - | 예 | 주체 |
-| `decided_year` | 년 | 예 | 선정한 해 |
-| `block` | - | 예 | 정책 |
-| `year` | 년 | 예 | 돈이 나가는 해 |
-| `cost` | 통화 | 예 | 그해의 돈 |
+| `project` | - | yes | Project |
+| `actor` | - | yes | Actor |
+| `decided_year` | year | yes | Year of selection |
+| `block` | - | yes | Policy |
+| `year` | year | yes | Year in which the money is paid |
+| `cost` | currency | yes | Money of that year |
 
 #### `state_policy_left`
 
-한 줄: 한 해를 마친 뒤 남은 한도. `carry_over`가 `yes`인 정책만. 키: `policy`, `block`, `limit`
+One row: What is left of a limit at the end of a year. Only for policies whose `carry_over` is `yes`. Key: `policy`, `block`, `limit`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `policy` | - | 예 | 정책 묶음 이름 |
-| `block` | - | 예 | 정책 |
-| `limit` | - | 예 | `cost`, `mw`, `mwh` |
-| `year` | 년 | 예 | 이 해를 마쳤을 때 |
-| `left` | limit의 단위 | 예 | 다음 해로 넘어가는 양 |
+| `policy` | - | yes | Name of the policy set |
+| `block` | - | yes | Policy |
+| `limit` | - | yes | `cost`, `mw`, `mwh` |
+| `year` | year | yes | At the end of this year |
+| `left` | unit of limit | yes | Amount that goes over to the next year |
 
 #### `state_carbon`
 
-한 줄: what a plant emitted and bought this year so far. 키: `asset`
+One row: what a plant emitted and bought this year so far. Key: `asset`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `asset` | - | 예 | plant |
-| `actor` | - | 예 | its owner |
-| `year` | year | 예 | year of the sums |
-| `emissions_t` | t | 예 | emissions |
-| `free_t` | t | 예 | free allowances that follow output or emissions; a yearly amount is counted at the end of the year |
-| `bought_t` | t | 예 | allowances bought |
-| `hours` | h | 예 | simulated hours, times the days that a day stands for |
+| `asset` | - | yes | plant |
+| `actor` | - | yes | its owner |
+| `year` | year | yes | year of the sums |
+| `emissions_t` | t | yes | emissions |
+| `free_t` | t | yes | free allowances that follow output or emissions; a yearly amount is counted at the end of the year |
+| `bought_t` | t | yes | allowances bought |
+| `hours` | h | yes | simulated hours, times the days that a day stands for |
 
 #### `state_grid`
 
-한 줄: 망에 넣은 투자 하나. `RAGNAROK_SimGridFinance`가 있을 때만 있다. 키: `investment`, `begun`
+One row: One investment in the grid. Only when there is a `RAGNAROK_SimGridFinance`. Key: `investment`, `begun`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `investment` | - | 예 | 이름. 늘린 선로는 선로와 시작한 해 |
-| `line` | - | 예 | 선로 |
-| `actor` | - | 예 | 소유한 주체 |
-| `status` | - | 예 | `standing`(있던 것), `added`(늘린 것), `held`(빚의 한도 때문에 시작하지 못한 것) |
-| `mw` | MW |  | 더한 용량 |
-| `begun` | 년 | 예 | 시작한 해. 있던 것은 가치의 해 |
-| `online` | 년 |  | 가동하는 해 |
-| `life_years` | 년 |  | 회수하는 햇수 |
-| `cost` | 통화 | 예 | 투자비, 또는 남은 가치 |
-| `grant` | 통화 |  | 공공이 보조한 금액 |
-| `granter` | - |  | 보조한 주체 |
-| `recovery` | 통화/년 |  | 회수하는 해마다의 금액 |
-| `fixed_cost` | 통화/년 |  | 가동한 뒤의 운영비 |
-| `note` | - |  | 시작하지 못한 까닭 |
+| `investment` | - | yes | Name. For a widened line, the line and the year it was begun |
+| `line` | - | yes | Line |
+| `actor` | - | yes | Actor that owns it |
+| `status` | - | yes | `standing` (was there), `added` (widened), `held` (not begun because of the debt limit) |
+| `mw` | MW |  | Capacity added |
+| `begun` | year | yes | Year it was begun. For what was there, the year of its value |
+| `online` | year |  | Start-up year |
+| `life_years` | year |  | Number of years over which it is recovered |
+| `cost` | currency | yes | Investment cost, or the value left |
+| `grant` | currency |  | Amount granted by the public |
+| `granter` | - |  | Actor that granted it |
+| `recovery` | currency/year |  | Amount of each year of recovery |
+| `fixed_cost` | currency/year |  | Operating cost once it runs |
+| `note` | - |  | Reason why it was not begun |
 
 #### `state_grid_years`
 
-한 줄: 한 망 소유자의 한 해. 키: `year`, `actor`
+One row: One year of one grid owner. Key: `year`, `actor`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 해 |
-| `actor` | - | 예 | 망 소유자 |
-| `recovery` | 통화 | 예 | 투자비의 회수 |
-| `operation` | 통화 | 예 | 운영비 |
-| `cost` | 통화 | 예 | 망의 비용. 둘의 합. 요금의 원가에 들어가는 값이다 |
-| `invested` | 통화 | 예 | 그해에 짓는 데 쓴 돈 |
-| `granted` | 통화 | 예 | 그 가운데 공공의 보조 |
-| `drawn` | 통화 | 예 | 망의 대출로 받은 돈 |
-| `interest` | 통화 | 예 | 그 이자 |
-| `repaid` | 통화 | 예 | 갚은 원금 |
-| `debt` | 통화 | 예 | 해가 끝난 때의 망 대출 |
+| `year` | year | yes | Year |
+| `actor` | - | yes | Grid owner |
+| `recovery` | currency | yes | Recovery of the investment cost |
+| `operation` | currency | yes | Operating cost |
+| `cost` | currency | yes | Cost of the grid: the sum of the two. It is the value that enters the cost of the tariff |
+| `invested` | currency | yes | Money spent on building in that year |
+| `granted` | currency | yes | The public grant in it |
+| `drawn` | currency | yes | Money received from loans for the grid |
+| `interest` | currency | yes | Interest on them |
+| `repaid` | currency | yes | Principal repaid |
+| `debt` | currency | yes | Loans for the grid at the end of the year |
 
 #### `state_tariff_years`
 
-한 줄: 요금 규칙이 있는 판매자의 한 해. 키: `year`, `seller`
+One row: One year of a seller with a tariff rule. Key: `year`, `seller`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 해 |
-| `seller` | - | 예 | 판매자 |
-| `cost` | 통화 |  | 원가와 이윤 |
-| `grid` | 통화 |  | 그 가운데 망의 비용 |
-| `due` | 통화 |  | 그해에 되돌릴 차례인 앞선 적자 |
-| `income` | 통화 |  | 요금으로 받은 돈 |
-| `deficit` | 통화 | 예 | 원가 + 되돌릴 적자 − 받은 돈. 흑자는 음수. 실행 전의 적자는 여는 상태로 적는다 |
-| `next_due` | 통화 |  | 다음 해에 되돌릴 적자 |
+| `year` | year | yes | Year |
+| `seller` | - | yes | Seller |
+| `cost` | currency |  | Cost and margin |
+| `grid` | currency |  | The cost of the grid in it |
+| `due` | currency |  | Earlier deficit that is due to be made good in that year |
+| `income` | currency |  | Money received by the tariff |
+| `deficit` | currency | yes | Cost + deficit due − money received. A surplus is negative. A deficit from before the run is stated as an opening state |
+| `next_due` | currency |  | Deficit to be made good in the next year |
 
 #### `state_tariff_prices`
 
-한 줄: 한 무리의 한 해 요금. 키: `year`, `seller`, `group`
+One row: Tariff of one group in one year. Key: `year`, `seller`, `group`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 이 요금을 쓰는 해 |
-| `seller` | - | 예 | 판매자 |
-| `group` | - | 예 | 무리 |
-| `stated` | 통화/MWh | 예 | 적은 요금의 평균 |
-| `adder` | 통화/MWh | 예 | 적은 요금에 더하는 금액. 음수면 뺀다 |
-| `capacity_price` | 통화/MW/년 | 예 | 해의 가장 높은 MW에 매기는 요금 |
-| `level` | 통화/MWh | 예 | 둘을 합친 1 MWh의 평균 |
-| `cost_level` | 통화/MWh | 예 | 원가를 모두 메울 요금 |
+| `year` | year | yes | Year in which this tariff is used |
+| `seller` | - | yes | Seller |
+| `group` | - | yes | Group |
+| `stated` | currency/MWh | yes | Mean of the stated tariff |
+| `adder` | currency/MWh | yes | Amount added to the stated tariff. Negative = taken off |
+| `capacity_price` | currency/MW/year | yes | Charge on the highest MW of the year |
+| `level` | currency/MWh | yes | Mean of both together for 1 MWh |
+| `cost_level` | currency/MWh | yes | Tariff that would cover the whole cost |
 
 #### `state_refunds`
 
-한 줄: 한 해의 수입에서 나온 환급 하나. 키: `year`, `refund`
+One row: One refund from the income of one year. Key: `year`, `refund`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 수입의 해 |
-| `refund` | - | 예 | 환급 |
-| `payer` | - | 예 | 돌려주는 주체 |
-| `income` | 통화 | 예 | 그해의 수입 |
-| `fund` | 통화 | 예 | 그 가운데 돌려줄 돈 |
-| `rest_payer` | - |  | 모자란 돈을 내는 주체 |
-| `rest` | 통화 | 예 | 그가 내는 돈 |
-| `way` | - | 예 | 방식 |
-| `pay` | - | 예 | 주는 때 |
-| `by` | - | 예 | 무리를 가르는 기준 |
-| `value` | - |  | 그 이름들 |
-| `to_year` | 년 |  | 수입의 마지막 해 |
-| `base` | - | 예 | 나누는 수: 고객, 사업장, MWh, 요금 |
-| `rate` | - | 예 | 그 하나에 주는 금액. `mwh`면 통화/MWh, `bill`이면 요금에 대한 몫 |
-| `paid` | 통화 | 예 | 지금까지 준 돈 |
-| `note` | - |  | 덜 준 까닭 |
+| `year` | year | yes | Year of the income |
+| `refund` | - | yes | Refund |
+| `payer` | - | yes | Actor that pays it back |
+| `income` | currency | yes | Income of that year |
+| `fund` | currency | yes | The money in it that is paid back |
+| `rest_payer` | - |  | Actor that pays what is missing |
+| `rest` | currency | yes | Money that it pays |
+| `way` | - | yes | Way of sharing it out |
+| `pay` | - | yes | When it is paid |
+| `by` | - | yes | What the group is chosen by |
+| `value` | - |  | The names |
+| `to_year` | year |  | Last year of the income |
+| `base` | - | yes | Number it is divided by: customers, sites, MWh or bills |
+| `rate` | - | yes | Amount for each one of them. For `mwh` currency/MWh, for `bill` a share of the bill |
+| `paid` | currency | yes | Money paid so far |
+| `note` | - |  | Reason why less was paid |
 
 #### `state_refund_shares`
 
-한 줄: 한 사업장의 환급. 키: `year`, `refund`, `site`
+One row: Refund of one site. Key: `year`, `refund`, `site`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 수입의 해 |
-| `refund` | - | 예 | 환급 |
-| `site` | - | 예 | 사업장 |
-| `actor` | - | 예 | 받는 주체 |
-| `base` | - | 예 | 나누는 수 가운데 이 사업장의 것 |
-| `amount` | 통화 | 예 | 금액 |
-| `paid` | - | 예 | 주었는지 |
+| `year` | year | yes | Year of the income |
+| `refund` | - | yes | Refund |
+| `site` | - | yes | Site |
+| `actor` | - | yes | Actor that receives it |
+| `base` | - | yes | The part of this site in the number it is divided by |
+| `amount` | currency | yes | Amount |
+| `paid` | - | yes | Whether it was paid |
 
 #### `state_year_money`
 
-한 줄: 올해 지금까지 한 이유로 오간 돈. 요금 규칙이나 환급이 있을 때만. 키: `year`, `payer`, `receiver`, `reason`
+One row: Money that moved for one reason so far this year. Only when there is a tariff rule or a refund. Key: `year`, `payer`, `receiver`, `reason`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 해 |
-| `payer` | - | 예 | 낸 주체 |
-| `receiver` | - | 예 | 받은 주체 |
-| `reason` | - | 예 | 장부의 이유 |
-| `amount` | 통화 | 예 | 금액 |
+| `year` | year | yes | Year |
+| `payer` | - | yes | Actor that paid |
+| `receiver` | - | yes | Actor that received |
+| `reason` | - | yes | Reason in the ledger |
+| `amount` | currency | yes | Amount |
 
 #### `state_year_use`
 
-한 줄: 올해 지금까지 한 용도가 요금이나 시장에서 쓴 전기. 요금 규칙이나 환급이 있을 때만. 키: `year`, `seller`, `contract`, `demand`, `site`
+One row: Energy that one use took under a tariff or from the market so far this year. Only when there is a tariff rule or a refund. Key: `year`, `seller`, `contract`, `demand`, `site`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 해 |
-| `seller` | - | 예 | 판매자 |
-| `contract` | - |  | 요금 계약. 비면 시장에서 바로 샀다 |
-| `demand` | - | 예 | 수요 |
-| `site` | - | 예 | 사업장 |
-| `mwh` | MWh | 예 | 쓴 전기 |
-| `bill` | 통화 | 예 | 전력량 요금 |
-| `next_bill` | 통화 | 예 | 같은 전기를 다음 해의 적은 요금으로 샀을 때 |
-| `peak_mw` | MW | 예 | 가장 높은 MW |
+| `year` | year | yes | Year |
+| `seller` | - | yes | Seller |
+| `contract` | - |  | Tariff contract. Blank = bought directly in the market |
+| `demand` | - | yes | Demand |
+| `site` | - | yes | Site |
+| `mwh` | MWh | yes | Energy used |
+| `bill` | currency | yes | Energy part of the bill |
+| `next_bill` | currency | yes | The same energy at the stated tariff of the next year |
+| `peak_mw` | MW | yes | Highest MW |
 
-### Ragnarok이 묻는 표
+### Tables Ragnarok asks with
 
 #### `step`
 
-한 줄: 이번에 정할 것 (한 줄). 키: `step`
+One row: What is to be decided now (one row). Key: `step`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `step` | - | 예 | 차례 번호. 답에 그대로 적는다 |
-| `stage` | - | 예 | `LT`, `MT`, `ST` |
-| `start` | - | 예 | 첫 시각 |
-| `end` | - | 예 | 마지막 시각 |
-| `run` | - | 예 | 실행 이름 |
-| `policy` | - |  | 정책 묶음 |
-| `seed` | - |  | 난수 시작값. 실행의 값과 차례 번호로 정해진다. 아무도 결정하지 않는 실행에서는 비어 있을 수 있다 |
-| `weight` | 일 |  | 이 차례의 하루하루가 대신하는 날 수. 장부의 금액과 양에 곱한다. 비우면 1 |
-| `stages` | - |  | 이 실행이 돌리는 단계(`LT, ST` 등). 네 단계를 모두 돌리면 비운다. 없는 단계의 값은 아무도 계산하지 않는다 |
+| `step` | - | yes | Number of the step. The answer repeats it as it is |
+| `stage` | - | yes | `LT`, `MT`, `ST` |
+| `start` | - | yes | First snapshot |
+| `end` | - | yes | Last snapshot |
+| `run` | - | yes | Name of the run |
+| `policy` | - |  | Policy set |
+| `seed` | - |  | Seed of random numbers. It follows from the value of the run and the step number. It can be blank in a run in which nobody decides |
+| `weight` | day |  | Number of days that each day of this step stands for. Amounts and quantities in the ledger are multiplied by it. Blank = 1 |
+| `stages` | - |  | Stages this run has (such as `LT, ST`). Blank when all four run. Nobody works out the values of a stage that is missing |
 | `optimised` | - |  | Those of them that are optimised (such as `LT, PASA`). No company decides in them. Blank when there is none |
-| `look_to` | - |  | `end` 뒤로 더 내다보는 마지막 시각(LT는 날). 그 뒤의 결과는 남기지 않는다. 더 보지 않으면 비운다 |
-| `like` | - |  | 날을 돌리지 않는 해의 끝에서, 그 해를 대신한 해. 그 날들의 지급은 이미 적혀 있다 |
+| `look_to` | - |  | Last snapshot looked at beyond `end` (for LT a day). Results after `end` are not kept. Blank when it does not look further |
+| `like` | - |  | At the end of a year whose days are not run, the year that stood for it. The payments of those days are already booked |
 
 #### `seen`
 
-한 줄: 한 주체가 볼 수 있는 값 하나. 키: `actor`, `name`, `item`, `time`
+One row: One value that one actor can see. Key: `actor`, `name`, `item`, `time`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `actor` | - | 예 | 보는 주체. `all`이면 공개 정보 |
-| `name` | - | 예 | 값의 이름. 아래 목록 |
-| `item` | - |  | 설비, 프로젝트, 모선, 수요 |
-| `time` | - |  | 해, 달, 시각 |
-| `value` | unit 열 | 예 | 값 |
-| `unit` | - | 예 | 단위 |
+| `actor` | - | yes | Actor that sees it. `all` = public |
+| `name` | - | yes | Name of the value, from the list below |
+| `item` | - |  | Plant, project, bus or demand |
+| `time` | - |  | Year, month or snapshot |
+| `value` | column unit | yes | Value |
+| `unit` | - | yes | Unit |
 
-### 팩이 답하는 표
+### Tables the pack answers with
 
 #### `decisions`
 
-한 줄: 결정 하나. 키: `step`, `actor`, `kind`, `subject`, `place`, `time`, `rank`
+One row: One decision. Key: `step`, `actor`, `kind`, `subject`, `place`, `time`, `rank`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `step` | - | 예 | 물은 차례 번호 |
-| `actor` | - | 예 | 결정한 주체 |
-| `kind` | - | 예 | 결정의 종류. 아래 목록 |
-| `subject` | - | 예 | 설비, 프로젝트, 수요, 계약 |
-| `place` | - |  | 사업장이나 모선 |
-| `time` | - |  | 시각, 달, 해 |
-| `quantity` | unit 열 | 예 | 양 |
-| `unit` | - | 예 | 단위 |
-| `price` | 통화/MWh |  | 입찰 가격. `apply`에서는 `needs_bid`의 정책에 낸 입찰(낮은 것이 먼저)이고, 단위는 `policy_options.bid_unit`이다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이다 |
-| `reason` | - |  | 규칙에 적힌 이유 |
-| `combination` | - |  | `apply`: 신청하는 정책 조합. `policy_options.combination`의 값 |
-| `rank` | - |  | `apply`: 같은 프로젝트의 몇 번째 선택인가. 작은 수가 먼저다. 하나뿐이면 비운다 |
-| `least_mw` | MW |  | `apply`: 받아들이는 가장 작은 용량. 비우면 줄어든 만큼도 받는다 |
+| `step` | - | yes | Number of the step that asked |
+| `actor` | - | yes | Actor that decided |
+| `kind` | - | yes | Kind of decision, from the list below |
+| `subject` | - | yes | Plant, project, demand or contract |
+| `place` | - |  | Site or bus |
+| `time` | - |  | Snapshot, month or year |
+| `quantity` | column unit | yes | Quantity |
+| `unit` | - | yes | Unit |
+| `price` | currency/MWh |  | Offer price. For `apply`, the bid for the policy in `needs_bid` (a lower one comes first), in the unit `policy_options.bid_unit`. If `pays` of that policy is `own_bid` or `last_bid`, it is the value it wants to receive |
+| `reason` | - |  | Reason written by the rule |
+| `combination` | - |  | `apply`: policy combination it applies for, a value of `policy_options.combination` |
+| `rank` | - |  | `apply`: which choice this is for the same project. A smaller number comes first. Blank if there is only one |
+| `least_mw` | MW |  | `apply`: smallest capacity it accepts. Blank = it takes any reduced amount |
 
-### Ragnarok이 남기는 결과
+### Results Ragnarok keeps
 
 #### `dispatch`
 
-한 줄: 한 설비의 한 시각. 키: `asset`, `snapshot`
+One row: One plant in one snapshot. Key: `asset`, `snapshot`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `asset` | - | 예 | 설비 |
-| `snapshot` | - | 예 | 시각 |
-| `market_mw` | MW |  | 제약 없이 정한 양. 제약 없는 급전을 따로 풀지 않은 결과(최적화한 ST)에는 없다 |
-| `mw` | MW | 예 | 제약을 넣고 실제로 낸 양 |
-| `available_mw` | MW | 예 | 낼 수 있던 양 |
-| `cost` | 통화/MWh |  | 평가된 변동비. 탄소와 오염 비용을 넣고, 기동비와 무부하비는 뺀다 |
-| `commitment_cost` | 통화 |  | 실제 급전의 기동비와 무부하비. 그 시각에 쓴 돈 |
-| `offer_price` | 통화/MWh |  | 이 설비를 급전한 가격. `offer_rule`이 `offer`면 제시한 가격, `cost`면 평가된 변동비 |
-| `offer_mw` | MW |  | 제시한 양. `offer` 결정이 없으면 낼 수 있던 양 |
-| `refused_price_mw` | MW |  | 낼 수 있었지만 가격 순서에 밀려 못 판 양 |
-| `refused_grid_mw` | MW |  | 가격은 맞았지만 송전 한계 때문에 못 낸 양 |
-| `rule` | - |  | 실제 급전에서 이 설비를 켜 두거나 묶은 규칙. `RAGNAROK_SimMustRun`의 이름 |
+| `asset` | - | yes | Plant |
+| `snapshot` | - | yes | Snapshot |
+| `market_mw` | MW |  | Output set without the limits of the grid. Missing in results where that dispatch is not solved separately (an optimised ST) |
+| `mw` | MW | yes | Real output, with the limits of the grid |
+| `available_mw` | MW | yes | Output it could have given |
+| `cost` | currency/MWh |  | Evaluated variable cost, with carbon and pollution cost and without start-up and no-load cost |
+| `commitment_cost` | currency |  | Start-up and no-load cost of the actual dispatch, spent in that snapshot |
+| `offer_price` | currency/MWh |  | Price at which this plant was dispatched. With `offer_rule` = `offer` the price it offered, with `cost` the evaluated variable cost |
+| `offer_mw` | MW |  | Quantity offered. Without an `offer` decision, the output it could have given |
+| `refused_price_mw` | MW |  | Output it could have given but did not sell, as its price was too high in the order |
+| `refused_grid_mw` | MW |  | Output whose price was accepted but that was not let out because of the limits of the grid |
+| `rule` | - |  | Rule that kept this plant on or limited it in the actual dispatch: a name in `RAGNAROK_SimMustRun` |
 | `carbon_cost` | currency/MWh |  | the part of `cost` that is carbon. Only for plants with a carbon instrument beside `carbon_price`; the ledger books that money by itself |
 | `co2` | t/MWh |  | emissions of a MWh of output. Comes with `carbon_cost` |
 
 #### `prices`
 
-한 줄: 한 가격의 한 시각. 키: `name`, `place`, `snapshot`
+One row: One price in one snapshot. Key: `name`, `place`, `snapshot`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `name` | - | 예 | `smp`, `zone`, `reserve`, `capacity` |
-| `place` | - |  | 모선이나 지역. 전국 하나면 비운다 |
-| `snapshot` | - | 예 | 시각 |
-| `value` | 통화/MWh | 예 | 가격 |
-| `set_by` | - |  | `smp`를 정한 설비. 부족으로 정해졌으면 `shortage` |
+| `name` | - | yes | `smp`, `zone`, `reserve`, `capacity` |
+| `place` | - |  | Bus or region. Blank for one price for the whole market |
+| `snapshot` | - | yes | Snapshot |
+| `value` | currency/MWh | yes | Price |
+| `set_by` | - |  | Plant that set `smp`. `shortage` if a shortage set it |
 
 #### `shortage`
 
-한 줄: 채우지 못한 것 하나의 한 시각. 모자란 시각만 적는다. 키: `what`, `name`, `snapshot`
+One row: One thing that could not be met, in one snapshot. Only snapshots with a shortage have a row. Key: `what`, `name`, `snapshot`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `what` | - | 예 | `load`(공급하지 못한 수요), `reserve`(못 채운 예비력), `rule`(못 지킨 규칙) |
-| `name` | - | 예 | 모선, 예비력 상품, 규칙 |
-| `snapshot` | - | 예 | 시각 |
-| `market` | unit 열 |  | 제약 없이 정할 때 모자란 양. 제약 없는 급전을 따로 풀지 않은 결과에는 없다 |
-| `actual` | unit 열 | 예 | 제약을 넣고 모자란 양 |
-| `unit` | - | 예 | `MW` 또는 `units` |
-| `value` | 통화/MWh |  | 한 단위가 모자랄 때의 값 |
+| `what` | - | yes | `load` (demand not served), `reserve` (reserve not held), `rule` (rule not kept) |
+| `name` | - | yes | Bus, reserve product or rule |
+| `snapshot` | - | yes | Snapshot |
+| `market` | column unit |  | Shortage when dispatched without the limits of the grid. Missing in results where that dispatch is not solved separately |
+| `actual` | column unit | yes | Shortage with the limits of the grid |
+| `unit` | - | yes | `MW` or `units` |
+| `value` | currency/MWh |  | Value of one unit that is missing |
 
 #### `pasa`
 
-한 줄: 한 지역의 한 달. PASA가 본 달은 부족이 없어도 적는다. 키: `asked`, `time`, `item`
+One row: One month of one region. Months PASA looked at have a row even without a shortage. Key: `asked`, `time`, `item`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `asked` | - | 예 | 1: 모두의 결정 뒤. 2: 부족해서 시장운영자에게 다시 물은 뒤 |
-| `time` | - | 예 | 달 (`2031-01`) |
-| `item` | - |  | 지역. `pasa_region_column`이나 `pasa_regions`가 없으면 모선 |
-| `value` | MW | 예 | 그 달에 가장 모자란 시각의 부족. 0이면 모자라지 않는다 |
-| `mwh` | MWh |  | 그 달의 시각들을 더한 부족. 시각의 길이만 곱하고, 하루가 며칠을 대신하는지는 곱하지 않는다 |
-| `snapshot` | - |  | 가장 모자란 시각 |
-| `limits` | - |  | 그 시각에 한계까지 쓴 선로와 링크. 비어 있으면 전국이 모자란다 |
+| `asked` | - | yes | 1: after the decisions of all. 2: after the market operator was asked again because of a shortage |
+| `time` | - | yes | Month (`2031-01`) |
+| `item` | - |  | Region. A bus when there is neither `pasa_region_column` nor `pasa_regions` |
+| `value` | MW | yes | Shortage in the worst snapshot of the month. 0 = no shortage |
+| `mwh` | MWh |  | Shortage added over the snapshots of the month. Only the length of a snapshot is multiplied in, not the number of days that a day stands for |
+| `snapshot` | - |  | Snapshot with the largest shortage |
+| `limits` | - |  | Lines and links used up to their limit in that snapshot. Blank = the whole system is short |
 
 #### `ledger`
 
-한 줄: 돈이 한 번 옮겨 간 것. 키: `time`, `payer`, `receiver`, `reason`, `subject`
+One row: One movement of money. Key: `time`, `payer`, `receiver`, `reason`, `subject`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `time` | - | 예 | 날짜나 해. ST 한 차례가 여러 날이면 첫 날짜, 날을 돌리지 않은 해의 지급은 달 |
-| `payer` | - | 예 | 낸 주체 |
-| `receiver` | - | 예 | 받은 주체 |
-| `reason` | - | 예 | 이유 |
-| `subject` | - |  | 설비, 수요, 계약, 대출 |
-| `amount` | 통화 | 예 | 0 이상 |
-| `quantity` | unit 열 |  | 근거가 된 양 |
-| `unit` | - |  | 단위 |
+| `time` | - | yes | Date or year. The first date when one ST step has several days; the month for payments of a year whose days are not run |
+| `payer` | - | yes | Actor that paid |
+| `receiver` | - | yes | Actor that received |
+| `reason` | - | yes | Reason |
+| `subject` | - |  | Plant, demand, contract or loan |
+| `amount` | currency | yes | 0 or more |
+| `quantity` | column unit |  | Quantity it is based on |
+| `unit` | - |  | Unit |
 
 #### `demand`
 
-한 줄: 한 수요가 한 사업장에서 한 시각에 쓰기로 정해진 전력. 결정하지 않은 수요도 있다. 키: `demand`, `site`, `snapshot`
+One row: Power that one demand is set to use at one site in one snapshot. Demands without a decision are here too. Key: `demand`, `site`, `snapshot`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `demand` | - | 예 | 수요 |
-| `site` | - | 예 | 쓰는 사업장 |
-| `snapshot` | - | 예 | 시각 |
-| `mw` | MW | 예 | 그곳에서 쓰는 전력. 모선의 부하는 그 모선 사업장의 합 |
-| `base_mw` | MW | 예 | 움직이기 전에 그곳에서 쓰던 전력 |
+| `demand` | - | yes | Demand |
+| `site` | - | yes | Site where it is used |
+| `snapshot` | - | yes | Snapshot |
+| `mw` | MW | yes | Power used there. The load of a bus is the sum over the sites at that bus |
+| `base_mw` | MW | yes | Power used there before anything was moved |
 
 #### `project_finance`
 
-한 줄: 한 주체가 한 해에 결정하기 전에 본 한 프로젝트의 자금 계산. LT가 돌 때만 있다. 키: `time`, `project`, `actor`
+One row: Finance of one project as one actor saw it before deciding in a year. Only when LT runs. Key: `time`, `project`, `actor`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `time` | 년 | 예 | 결정하는 해 |
-| `project` | - | 예 | `RAGNAROK_SimProjects`의 프로젝트 |
-| `actor` | - | 예 | 지을 수 있는 주체 |
-| `start_year` | 년 | 예 | 올해 결정하면 가동하는 해 |
-| `mw` | MW | 예 | 아직 지을 수 있는 용량 |
-| `needed_price` | 통화/MWh |  | 필요한 가격. 비어 있으면 어떤 가격으로도 지을 수 없다(`note`) |
-| `expected_price` | 통화/MWh |  | 기대하는 가격. 비어 있으면 알 수 있는 가격이 없다 |
-| `wacc_after_tax` | 0-1 |  | 세후 WACC |
-| `wacc_before_tax` | 0-1 |  | 세전 WACC |
-| `debt_share` | 0-1 |  | 부채 비율 |
-| `loan_rate` | 0-1 |  | 대출 금리 |
-| `dscr` | - |  | 대출 기간에 가장 낮은 DSCR |
-| `note` | - |  | 계산하지 못한 까닭 |
+| `time` | year | yes | Year of the decision |
+| `project` | - | yes | Project of `RAGNAROK_SimProjects` |
+| `actor` | - | yes | Actor that can build it |
+| `start_year` | year | yes | Start-up year if decided this year |
+| `mw` | MW | yes | Capacity that can still be built |
+| `needed_price` | currency/MWh |  | Needed price. Blank = it cannot be built at any price (`note`) |
+| `expected_price` | currency/MWh |  | Expected price. Blank = no price can be known |
+| `wacc_after_tax` | 0-1 |  | WACC after tax |
+| `wacc_before_tax` | 0-1 |  | WACC before tax |
+| `debt_share` | 0-1 |  | Debt share |
+| `loan_rate` | 0-1 |  | Interest rate of the loan |
+| `dscr` | - |  | Lowest DSCR over the tenor of the loan |
+| `note` | - |  | Reason why it could not be worked out |
 
 #### `fleet`
 
-한 줄: 한 해의 LT 결정을 실행한 뒤의 설비 하나. LT가 돌 때만 있다. 키: `time`, `asset`
+One row: One plant after the LT decisions of a year were carried out. Only when LT runs. Key: `time`, `asset`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `time` | 년 | 예 | 해 |
-| `asset` | - | 예 | 설비 |
-| `component` | - | 예 | PyPSA 표 이름 |
-| `actor` | - | 예 | 소유자 |
-| `status` | - | 예 | `state_assets`의 상태 |
-| `mw` | MW | 예 | 용량 |
-| `project` | - |  | 지은 프로젝트 |
-| `decided_year` | 년 |  | 결정한 해 |
-| `online_year` | 년 |  | 가동하는 해 |
-| `retire_year` | 년 |  | 폐지하는 해 |
+| `time` | year | yes | Year |
+| `asset` | - | yes | Plant |
+| `component` | - | yes | Name of the PyPSA sheet |
+| `actor` | - | yes | Owner |
+| `status` | - | yes | Status as in `state_assets` |
+| `mw` | MW | yes | Capacity |
+| `project` | - |  | Project that built it |
+| `decided_year` | year |  | Year of the decision |
+| `online_year` | year |  | Start-up year |
+| `retire_year` | year |  | Year of retirement |
 
 #### `loans`
 
-한 줄: 한 해의 LT 결정을 실행한 뒤의 대출 하나와 그해의 상환. LT가 돌 때만 있다. 키: `time`, `loan`
+One row: One loan after the LT decisions of a year were carried out, with its repayment in that year. Only when LT runs. Key: `time`, `loan`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `time` | 년 | 예 | 해 |
-| `loan` | - | 예 | 대출 |
-| `borrower` | - | 예 | 빌린 주체 |
-| `lender` | - | 예 | 빌려준 주체 |
-| `asset` | - |  | 사업 |
-| `rate` | 0-1 | 예 | 금리 |
-| `end_year` | 년 | 예 | 마지막으로 갚는 해 |
-| `balance` | 통화 | 예 | 올해 첫날의 남은 원금 |
-| `drawn` | 통화 |  | 올해 새로 빌린 돈 |
-| `interest` | 통화 |  | 올해 이자 |
-| `repaid` | 통화 |  | 올해 갚은 원금 |
+| `time` | year | yes | Year |
+| `loan` | - | yes | Loan |
+| `borrower` | - | yes | Actor that borrowed |
+| `lender` | - | yes | Actor that lent |
+| `asset` | - |  | Project |
+| `rate` | 0-1 | yes | Interest rate |
+| `end_year` | year | yes | Last year of repayment |
+| `balance` | currency | yes | Principal left on the first day of this year |
+| `drawn` | currency |  | Newly borrowed this year |
+| `interest` | currency |  | Interest of this year |
+| `repaid` | currency |  | Principal repaid this year |
 
 #### `policy_options`
 
-한 줄: 한 주체가 한 프로젝트에서 고를 수 있는 정책 조합 하나와 그 금융. 주체에게 보인다. 키: `year`, `actor`, `project`, `combination`, `if_refused`
+One row: One policy combination that an actor can choose for a project, and its finance. The actor sees it. Key: `year`, `actor`, `project`, `combination`, `if_refused`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 결정하는 해 |
-| `actor` | - | 예 | 지을 수 있는 주체 |
-| `project` | - | 예 | 프로젝트 |
-| `combination` | - | 예 | 정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none` |
-| `if_refused` | - |  | 이 자동 정책이 한도 때문에 떨어진 다음에만 고를 수 있다 |
-| `available` | - | 예 | `yes`, `no` |
-| `why` | - |  | 고를 수 없는 이유 |
-| `mw` | MW | 예 | 평가한 용량. 아직 지을 수 있는 MW |
-| `buildable_mw` | MW | 예 | 이 조합으로 지을 수 있는 MW. 자금 조건을 맞출 수 없으면 0. `seen`의 `buildable_mw`는 고르는 정책 없이 센 것이다 |
-| `needed_price` | 통화/MWh |  | 필요단가. 준공일의 돈 |
-| `expected_price` | 통화/MWh |  | 예상단가. 준공일의 돈 |
-| `equity_profit` | 통화/MW |  | 예상단가에서 자기자본의 순현재가치. 준공일의 값 |
-| `equity_profit_at_decision` | 통화/MW |  | `equity_profit`를 자기자본 요구수익률로 결정하는 해의 첫날까지 할인한 값. 건설 기간이 다른 사업을 이것으로 비교한다 |
-| `invested` | 통화/MW |  | 지원금을 뺀 투자비와 접속비. 자기자본 요구수익률로 준공일까지 옮긴 값이라 `equity_profit`와 같은 날의 같은 돈이다 |
-| `equity_invested` | 통화/MW |  | 그 가운데 자기자본. `invested` × (1 - `debt_share`) |
-| `debt_share` | 0-1 |  | 부채 비율 |
-| `loan_rate` | 0-1 |  | 대출 금리 |
-| `tenor` | 년 |  | 시장 대출의 만기 |
-| `dscr` | - |  | 가장 낮은 DSCR |
-| `energy` | MWh/MW/년 |  | 팔 전력 |
-| `needs_bid` | - |  | 입찰 가격이 필요한 정책. 여럿이면 쉼표로 나눈다 |
-| `break_even_bid` | `bid_unit` |  | 손익분기 입찰가. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 값. 어느 정책이든 낮은 입찰이 이긴다 |
-| `bid_unit` | - |  | 입찰가의 단위. 돈을 주는 정책이면 그 값의 단위이고, 금리나 몫을 주는 정책이면 `통화/MWh`이다. 뒤의 것은 필요단가로 순서만 정한다 |
-| `highest_bid` | `bid_unit` |  | 허용하는 가장 높은 입찰가. 비우면 없다 |
-| `bid_why` | - |  | 손익분기 입찰가가 없는 이유 |
-| `pays` | - |  | 입찰을 받는 정책이 선정된 사업에게 주는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가. 자기 입찰가보다 적지 않다). 입찰이 없거나 입찰을 받는 정책이 둘 이상이면 비운다 |
-| `break_even_profit` | 통화/MW |  | `break_even_bid`를 받을 때 결정하는 해의 자기자본의 이익. 0이고, 받을 수 있는 가장 낮은 값에서도 이익이 나면 그 이익이다. `own_bid`와 `last_bid`에만 있다 |
-| `profit_per_bid_unit` | 통화/MW per `bid_unit` |  | `break_even_bid` 바로 위에서, 받는 값이 1 오를 때 늘어나는 결정하는 해의 자기자본의 이익. `own_bid`와 `last_bid`에만 있다 |
-| `bid_profit_linear` | - |  | `yes`: `policy_bid_points`의 마지막 값까지 이 기울기 하나로 맞다. `no`: 세금이나 대출 때문에 기울기가 바뀌므로 `policy_bid_points`의 점 사이를 잇는다 |
-| `lowest_price` | 통화/MWh |  | 계약을 찾아 맺는 정책(`ppa`)에서 파는 쪽의 최저 가격 |
-| `highest_price` | 통화/MWh |  | 사는 쪽의 최고 가격 |
-| `buyer` | - |  | `ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다 |
-| `contract_price` | 통화/MWh |  | `ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다 |
-| `contract_mw` | MW |  | `ppa`: 계약이 가져가는 가장 큰 출력 |
-| `contract_mwh` | MWh |  | `ppa`: 계약이 첫해에 가져가는 전력량 |
-| `certificate_price` | 통화/인증서 |  | 결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다 |
+| `year` | year | yes | Year of the decision |
+| `actor` | - | yes | Actor that can build it |
+| `project` | - | yes | Project |
+| `combination` | - | yes | Policies joined by ` + `. Mandatory policies are always included and not named. `none` if there is none |
+| `if_refused` | - |  | Can be chosen only after this automatic policy was refused because of a limit |
+| `available` | - | yes | `yes`, `no` |
+| `why` | - |  | Reason why it cannot be chosen |
+| `mw` | MW | yes | Capacity evaluated: the MW that can still be built |
+| `buildable_mw` | MW | yes | MW that can be built with this combination. 0 if the finance terms cannot be met. `buildable_mw` in `seen` is counted without the policies that are chosen |
+| `needed_price` | currency/MWh |  | Needed price, in money of the start-up day |
+| `expected_price` | currency/MWh |  | Expected price, in money of the start-up day |
+| `equity_profit` | currency/MW |  | Net present value of equity at the expected price, valued on the start-up day |
+| `equity_profit_at_decision` | currency/MW |  | `equity_profit` discounted at the required return of equity to the first day of the year of the decision. Projects with different building times are compared by this |
+| `invested` | currency/MW |  | Investment and connection cost less grants. Moved to the start-up day at the required return of equity, so it is the same money of the same day as `equity_profit` |
+| `equity_invested` | currency/MW |  | The equity in it: `invested` × (1 - `debt_share`) |
+| `debt_share` | 0-1 |  | Debt share |
+| `loan_rate` | 0-1 |  | Interest rate of the loan |
+| `tenor` | year |  | Tenor of the market loan |
+| `dscr` | - |  | Lowest DSCR |
+| `energy` | MWh/MW/year |  | Energy to be sold |
+| `needs_bid` | - |  | Policies that need a bid price. Commas between several |
+| `break_even_bid` | `bid_unit` |  | Break-even bid: the value at which equity earns just its required return, with the rest of the combination as stated. For every policy a lower bid wins |
+| `bid_unit` | - |  | Unit of the bid. For a policy that gives money, the unit of its value; for one that gives a rate or a share, `currency/MWh`. The latter only sets the order, by the needed price |
+| `highest_bid` | `bid_unit` |  | Highest bid allowed. Blank = none |
+| `bid_why` | - |  | Reason why there is no break-even bid |
+| `pays` | - |  | What the policy that takes bids pays to a selected project: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, never less than its own bid). Blank when there is no bid, or when two or more policies take bids |
+| `break_even_profit` | currency/MW |  | Profit of equity in the year of the decision when it receives `break_even_bid`. It is 0, or, if there is a profit even at the lowest value it can receive, that profit. Only with `own_bid` and `last_bid` |
+| `profit_per_bid_unit` | currency/MW per `bid_unit` |  | Increase of the profit of equity in the year of the decision when the value received rises by 1, just above `break_even_bid`. Only with `own_bid` and `last_bid` |
+| `bid_profit_linear` | - |  | `yes`: this one slope is right up to the last value in `policy_bid_points`. `no`: tax or the loan changes the slope, so join the points of `policy_bid_points` by straight lines |
+| `lowest_price` | currency/MWh |  | For a policy that finds and signs a contract (`ppa`), the lowest price of the seller |
+| `highest_price` | currency/MWh |  | Highest price of the buyer |
+| `buyer` | - |  | `ppa`: consumers it signs with. Commas between several |
+| `contract_price` | currency/MWh |  | `ppa`: contract price. With several contracts, the mean by energy |
+| `contract_mw` | MW |  | `ppa`: largest output the contracts take |
+| `contract_mwh` | MWh |  | `ppa`: energy the contracts take in the first year |
+| `certificate_price` | currency/certificate |  | Price of a certificate of the obligation (RPS) used for the decision: the stated price, or the last one found in past years. If none was found yet, `certificate_price`. Blank when there is no income from certificates |
 
 #### `policy_bid_points`
 
-한 줄: 한 조합이 어떤 값을 받을 때의 이익. `pays`가 `own_bid`나 `last_bid`인 조합에만 있고, 주체에게 보인다. 두 점 사이는 직선으로 잇는다. 키: `year`, `actor`, `project`, `combination`, `bid`
+One row: Profit of one combination when it receives a certain value. Only for combinations whose `pays` is `own_bid` or `last_bid`; the actor sees it. Join two points by a straight line. Key: `year`, `actor`, `project`, `combination`, `bid`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 결정하는 해 |
-| `actor` | - | 예 | 지을 수 있는 주체 |
-| `project` | - | 예 | 프로젝트 |
-| `combination` | - | 예 | 정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none` |
-| `bid` | `bid_unit` | 예 | 받는 값. 첫 줄은 `break_even_bid`다. 마지막 줄은 `highest_bid`, 없으면 정책이 줄 수 있는 가장 큰 값, 그것도 없으면 정책에 적은 값과 손익분기 입찰가의 두 배 가운데 큰 것이다 |
-| `equity_profit_at_decision` | 통화/MW |  | 그 값을 받을 때 결정하는 해의 자기자본의 이익. 비면 그 값으로는 금융이 되지 않는다 |
-| `invested` | 통화/MW |  | 그 값을 받을 때의 `policy_options.invested`. 지원금이 크면 작아진다 |
-| `equity_invested` | 통화/MW |  | 그 값을 받을 때의 `policy_options.equity_invested` |
+| `year` | year | yes | Year of the decision |
+| `actor` | - | yes | Actor that can build it |
+| `project` | - | yes | Project |
+| `combination` | - | yes | Policies joined by ` + `. Mandatory policies are always included and not named. `none` if there is none |
+| `bid` | `bid_unit` | yes | Value received. The first row is `break_even_bid`. The last row is `highest_bid`; without it the largest value the policy can give; without that too, the larger of the value in the policy and twice the break-even bid |
+| `equity_profit_at_decision` | currency/MW |  | Profit of equity in the year of the decision when it receives that value. Blank = it cannot be financed at that value |
+| `invested` | currency/MW |  | `policy_options.invested` when it receives that value. A larger grant makes it smaller |
+| `equity_invested` | currency/MW |  | `policy_options.equity_invested` when it receives that value |
 
 #### `policy_requests`
 
-한 줄: 한 프로젝트의 한 신청과 그 결과. 키: `year`, `actor`, `project`, `rank`
+One row: One request of one project and its result. Key: `year`, `actor`, `project`, `rank`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 신청한 해 |
-| `actor` | - | 예 | 주체 |
-| `project` | - | 예 | 프로젝트 |
-| `rank` | - | 예 | 몇 번째 선택인가. 1이 가장 바란 것 |
-| `combination` | - | 예 | 신청한 조합 |
-| `mw` | MW | 예 | 신청한 용량 |
-| `price` | 통화/MWh. 입찰가로 값을 주는 정책이면 그 값의 단위 |  | 입찰 가격 |
-| `paid` | `paid_unit` |  | 입찰가로 값을 받는 정책에서 선정된 프로젝트가 받는 값. 비우면 정책에 적은 값이다 |
-| `paid_unit` | - |  | 그 단위 |
-| `outcome` | - | 예 | `selected`, `refused`, `not_used`(앞의 선택이 선정됨) |
-| `given_mw` | MW | 예 | 선정된 용량 |
-| `why` | - |  | 떨어지거나 줄어든 이유 |
-| `buyer` | - |  | `ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다 |
-| `contract_price` | 통화/MWh |  | `ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다 |
-| `contract_mw` | MW |  | `ppa`: 계약이 가져가는 가장 큰 출력 |
-| `contract_mwh` | MWh |  | `ppa`: 계약이 첫해에 가져가는 전력량 |
+| `year` | year | yes | Year of the request |
+| `actor` | - | yes | Actor |
+| `project` | - | yes | Project |
+| `rank` | - | yes | Which choice it is. 1 = wanted most |
+| `combination` | - | yes | Combination it applied for |
+| `mw` | MW | yes | Capacity it applied for |
+| `price` | currency/MWh. For a policy that pays by the bid, the unit of its value |  | Bid price |
+| `paid` | `paid_unit` |  | What the selected project receives from the policy that pays by the bid. Blank = the value in the policy |
+| `paid_unit` | - |  | Its unit |
+| `outcome` | - | yes | `selected`, `refused`, `not_used` (an earlier choice was selected) |
+| `given_mw` | MW | yes | Capacity selected |
+| `why` | - |  | Reason why it was refused or reduced |
+| `buyer` | - |  | `ppa`: consumers it signs with. Commas between several |
+| `contract_price` | currency/MWh |  | `ppa`: contract price. With several contracts, the mean by energy |
+| `contract_mw` | MW |  | `ppa`: largest output the contracts take |
+| `contract_mwh` | MWh |  | `ppa`: energy the contracts take in the first year |
 
 #### `policy_years`
 
-한 줄: 한 정책의 한 해 결과. 키: `year`, `block`
+One row: Result of one policy in one year. Key: `year`, `block`
 
-| 열 | 단위 | 필요 | 뜻 |
+| Column | Unit | Needed | Meaning |
 |---|---|---|---|
-| `year` | 년 | 예 | 해 |
-| `block` | - | 예 | 정책 |
-| `applies` | - | 예 | 적용 방식 |
-| `requests` | - | 예 | 신청한 프로젝트 수. 강제 정책이면 대상이 된 프로젝트 |
-| `requested_mw` | MW | 예 | 신청한 용량 |
-| `selected` | - | 예 | 선정한 프로젝트 수 |
-| `selected_mw` | MW | 예 | 선정한 용량 |
-| `cost` | 통화 |  | 그해에 센 비용. 비용을 알 수 없는 정책이면 비운다 |
-| `counts` | - |  | `spending`, `commitment`. 정하지 않았으면 `spending`으로 적는다 |
-| `mwh` | MWh | 예 | 새로 선정한 설비의 한 해 발전량 |
-| `paid` | `paid_unit` |  | 그해 선정한 프로젝트가 입찰가로 받는 값의 평균(MW로 가중). 비우면 정책에 적은 값이다 |
-| `paid_unit` | - |  | 그 단위 |
-| `cost_limit` | 통화 |  | 넘어온 몫을 더한 한도 |
-| `mw_limit` | MW |  | 넘어온 몫을 더한 한도 |
-| `mwh_limit` | MWh |  | 넘어온 몫을 더한 한도 |
-| `limited_by` | - |  | 신청을 막거나 줄인 한도. 비용이면 그 해도 적는다. 비우면 막은 것이 없다 |
+| `year` | year | yes | Year |
+| `block` | - | yes | Policy |
+| `applies` | - | yes | How it applies |
+| `requests` | - | yes | Number of projects that applied. For a mandatory policy, the projects it was for |
+| `requested_mw` | MW | yes | Capacity it applied for |
+| `selected` | - | yes | Number of projects selected |
+| `selected_mw` | MW | yes | Capacity selected |
+| `cost` | currency |  | Cost counted in that year. Blank for a policy whose cost cannot be known |
+| `counts` | - |  | `spending`, `commitment`. `spending` where it is not stated |
+| `mwh` | MWh | yes | Energy in a year from the plants newly selected |
+| `paid` | `paid_unit` |  | Mean of what the projects selected in that year receive by their bids (weighted by MW). Blank = the value in the policy |
+| `paid_unit` | - |  | Its unit |
+| `cost_limit` | currency |  | Limit, with what was carried over |
+| `mw_limit` | MW |  | Limit, with what was carried over |
+| `mwh_limit` | MWh |  | Limit, with what was carried over |
+| `limited_by` | - |  | Limit that stopped or reduced requests. For cost, its year too. Blank = nothing was stopped |
 
 <!-- tables:end -->
 

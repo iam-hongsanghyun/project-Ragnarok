@@ -690,20 +690,20 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
-| `compare_market_runs` | R | Stored market runs side by side, such as one for each policy set (정책 비교, 실행 비교): over the years all of them finished, capacity in service b… |
-| `compare_market_ways` | R | Compare two or three stored market runs of the same system that differ in who decides (세 방식 비교): whole = one optimisation of all years with… |
-| `compare_project_policies` | R | Compare policies (정책 비교: subsidy, public connection cost, interest support, policy loan, guarantee and its fee, foreign capital, long contr… |
-| `decide_market_baseline` | R | What a capacity optimisation would decide in the place of the actors of the market simulation (기준 최적화, 전 기간 최적화, 매년 다시 푸는 최적화): MW to build… |
+| `compare_market_runs` | R | Stored market runs side by side, such as one for each policy set (compare policies, compare runs): over the years all of them finished, cap… |
+| `compare_market_ways` | R | Compare two or three stored market runs of the same system that differ in who decides (comparison of the three ways): whole = one optimisat… |
+| `compare_project_policies` | R | Compare policies (subsidy, public connection cost, interest support, policy loan, guarantee and its fee, foreign capital, long contract, RE… |
+| `decide_market_baseline` | R | What a capacity optimisation would decide in the place of the actors of the market simulation (baseline optimisation, of the whole period o… |
 | `describe_analytics` | R | Reliability and adequacy (loss of load, LOLE, EENS) and market analytics: the seven solve-mode reliability/market analytics (reserves, forc… |
 | `describe_studies` | R | Index of the studies a solve can carry (supply adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition, price fo… |
 | `get_auction_inputs` | R | Inputs of the auction clearing (day-ahead auction, block bids, zonal prices): the rows of the sheets RAGNAROK_AuctionOffers, RAGNAROK_Aucti… |
-| `get_finance_formulas` | R | Formulas of project finance and their references (금융 계산식과 출처): for each the formula, its meaning in one line, its kind (definition, practic… |
+| `get_finance_formulas` | R | Formulas of project finance and their references: for each the formula, its meaning in one line, its kind (definition, practice, assumption… |
 | `get_price_outlook` | R | Price that yearly investment decisions can expect where no simulated day and no price stated in RAGNAROK_SimOutlookValues serves them (LT a… |
-| `get_project_finance` | R | Finance of one candidate project of the market simulation (사업 금융, 필요단가, WACC): needed price (the price at which equity earns exactly its re… |
+| `get_project_finance` | R | Finance of one candidate project of the market simulation (project finance, WACC): needed price (the price at which equity earns exactly it… |
 | `get_study_result` | R | Read one study's result of a stored run, such as the loss of load or the supply reliability, without the rest of the analytics payload: stu… |
 | `optimize_procurement` | R | Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus… |
 | `set_auction_inputs` | W+confirm | Set the offers, block offers, zone limits and reserve offers of the auction |
-| `try_market_day` | R | Try one day of the market simulation on the loaded model (하루 급전, SMP, 송전 제약, 의무 운전, 부족) |
+| `try_market_day` | R | Try one day of the market simulation on the loaded model (daily dispatch, SMP, limits of the grid, must-run, shortage) |
 | `value_flexible_demand` | R | What the flexible demand of a stored run (list_flex_demand) is worth |
 
 Recipes:
@@ -725,52 +725,52 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
-| `add_ppa_contracts` | W+confirm | Find the PPAs as find_ppa_partners does and add those that would be signed to the contracts of the project (찾은 PPA를 계약에 넣기) |
-| `change_policy_set` | W+confirm | Copy, rename or delete a whole policy set with its rules, pairs and limits (정책 묶음 복사, 이름 바꾸기, 삭제) |
-| `check_market_game` | R | How many dispatches the game of a day's offers may take (입찰 게임, 균형 전 계산량), before it is started: the companies with their lists of markups,… |
-| `check_market_inputs` | R | Check the inputs of a market run (시장 시뮬레이션 입력 검사), in which each company decides year by year (LT), month by month (MT) and day by day (ST)… |
+| `add_ppa_contracts` | W+confirm | Find the PPAs as find_ppa_partners does and add those that would be signed to the contracts of the project |
+| `change_policy_set` | W+confirm | Copy, rename or delete a whole policy set with its rules, pairs and limits |
+| `check_market_game` | R | How many dispatches the game of a day's offers may take (size of the game), before it is started: the companies with their lists of markups… |
+| `check_market_inputs` | R | Check the inputs of a market run of the market simulation, in which each company decides year by year (LT), month by month (MT) and day by… |
 | `continue_market_game` | W | Go on with a game of a day's offers that was stopped, interrupted or failed |
 | `continue_market_run` | W | Go on with a market run that was stopped, interrupted or failed, from its last whole step, with the inputs and settings it began with |
 | `delete_market_game` | W+confirm | Delete a stored game of a day's offers for good |
 | `delete_market_run` | W+confirm | Delete a stored market run for good |
-| `find_ppa_partners` | R | Who would sign a PPA with whom in a year, and at which price (PPA 짝 찾기, 가격 범위) |
-| `get_capacity_limits` | R | Limits on new capacity in the market simulation (용량 한도: 모선, 지역, 기술별 합계와 한 해 건설 한도) with the room used and left |
+| `find_ppa_partners` | R | Who would sign a PPA with whom in a year, and at which price (matching of partners, price range) |
+| `get_capacity_limits` | R | Limits on new capacity in the market simulation (capacity limits: totals by bus, region and technology, and what may be built in a year) wi… |
 | `get_market_game` | R | One game of a day's offers, or all stored ones without game |
 | `get_market_ledger` | R | A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, carb… |
 | `get_market_run` | R | One market run: status (queued = waits for the run before it, starting, running, stopping, stopped, interrupted, failed, done), the stages… |
 | `get_market_settings` | R | Settings of market runs in this project, how each stage (LT, PASA, MT, ST) is done, which settings are missing, and the connected parts (di… |
 | `get_market_state` | R | States of a market run: plants with status and years, accounts, loans, contract balances, what rules remember, last output |
-| `get_market_statement` | R | Statement of each actor and parent company of a market run for a year (주체별 손익, 장부): received and paid by reason, net, cash and debt at the… |
+| `get_market_statement` | R | Statement of each actor and parent company of a market run for a year (profit and loss, ledger): received and paid by reason, net, cash and… |
 | `get_market_table` | R | A page of a result table of a market run |
-| `get_policy_results` | R | Results of the policies in a market run (정책별 결과: 신청, 선정, 쓴 금액, 무엇이 막았나) |
-| `list_company_rules` | R | What companies of the market simulation decide by (회사별 의사결정 규칙, 입찰 전략 고르기): rules = those the connected power pack offers and the user's ow… |
-| `list_market_contracts` | R | Contracts, PPAs that may be signed and the renewable obligation of the market simulation (계약, PPA 조건, RPS 의무와 인증서) |
-| `list_market_rules` | R | Every rule the market of the market simulation can have (시장 제도 목록: 가격 결정, 정산, 상한, 예비력, 적정성), by group: name, what it means, unit, choices w… |
+| `get_policy_results` | R | Results of the policies in a market run (who applied, who was selected, money spent, what stopped the rest) |
+| `list_company_rules` | R | What companies of the market simulation decide by (decision rules by company, offer strategies): rules = those the connected power pack off… |
+| `list_market_contracts` | R | Contracts, PPAs that may be signed and the renewable obligation of the market simulation (RPS, certificates) |
+| `list_market_rules` | R | Every rule the market of the market simulation can have (price setting, settlement, caps, reserve, adequacy), by group: name, what it means… |
 | `list_market_runs` | R | Stored market runs, newest first: title, status, steps done of all, settings, the stages each ran |
 | `list_market_tariffs` | R | Who finances the grid, supply tariffs that follow cost, and refunds to consumers in the market simulation |
-| `list_policy_options` | R | Every combination of policies a candidate project may have (사업이 고를 수 있는 정책 조합), each with the MW it lets be built, the price it needs and e… |
-| `list_policy_sets` | R | Policy sets of the market simulation (정책 묶음: 보조금, 정책대출, 보증, 장기계약, 탄소가격) and one of them in full |
-| `move_policy_instrument` | W+confirm | Give an instrument or a whole block of a policy set another target, region or years, or leave single projects and plants out (정책 적용 대상, 지역,… |
-| `order_policies` | W+confirm | The order in which the automatic policies of a set are taken where two do not go together or there are more than max_policies (자동 정책의 순서) |
-| `remove_market_contract` | W+confirm | Take one row out of a sheet of list_market_contracts (계약, 의무, 인증서 행 삭제) |
+| `list_policy_options` | R | Every combination of policies a candidate project may have, each with the MW it lets be built, the price it needs and expects (currency/MWh… |
+| `list_policy_sets` | R | Policy sets of the market simulation (subsidy, policy loan, guarantee, long contract, carbon price) and one of them in full |
+| `move_policy_instrument` | W+confirm | Give an instrument or a whole block of a policy set another target, region or years, or leave single projects and plants out, with its valu… |
+| `order_policies` | W+confirm | The order in which the automatic policies of a set are taken where two do not go together or there are more than max_policies (priority of… |
+| `remove_market_contract` | W+confirm | Take one row out of a sheet of list_market_contracts (delete a contract, an obligation or a certificate row) |
 | `remove_market_tariff` | W+confirm | Take one row out of a sheet of list_market_tariffs |
-| `set_capacity_limit` | W+confirm | State, change or remove (mw=null) a limit on new capacity (용량 한도 넣기) in RAGNAROK_SimBuildLimits |
-| `set_company_rule` | W+confirm | Choose the rule an actor or a whole type of the market simulation decides by (회사 규칙 설정), in RAGNAROK_SimRules |
-| `set_company_rule_values` | W+confirm | Give the values a company's rule asks for (규칙의 값, 마크업 목록), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the rule asks m… |
-| `set_market_contract` | W+confirm | State cells of one row of the sheets of list_market_contracts (계약, PPA 조건, 요금, RPS 의무, 인증서 입력) |
+| `set_capacity_limit` | W+confirm | State, change or remove (mw=null) a limit on new capacity in RAGNAROK_SimBuildLimits |
+| `set_company_rule` | W+confirm | Choose the rule an actor or a whole type of the market simulation decides by, in RAGNAROK_SimRules |
+| `set_company_rule_values` | W+confirm | Give the values a company's rule asks for (such as a list of markups), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the… |
+| `set_market_contract` | W+confirm | State cells of one row of the sheets of list_market_contracts (contracts, PPA terms, tariffs, RPS obligations, certificates) |
 | `set_market_game_settings` | W | Change how the game of a day's offers is searched, saved in the project |
-| `set_market_rule` | W+confirm | State one rule of the market (시장 제도 설정, such as price_rule = zonal, payment_rule = as_offered, price_cap = 500) in the project (sheet RAGNA… |
+| `set_market_rule` | W+confirm | State one rule of the market (such as price_rule = zonal, payment_rule = as_offered, price_cap = 500) in the project (sheet RAGNAROK_SimMar… |
 | `set_market_settings` | W | Change the settings of market runs, saved in the project |
 | `set_market_tariff` | W+confirm | State cells of one row of the sheets of list_market_tariffs |
-| `set_policy_limit` | W+confirm | Yearly limit of an automatic or chosen policy (정책의 연간 한도) on any of cost (currency), mw and mwh (energy of the first year of operation) |
-| `set_policy_pair` | W+confirm | Allow or forbid that one project has two policies of a set at the same time (함께 쓸 수 있는 정책) |
-| `set_policy_rules` | W+confirm | How a policy of a set applies (정책 적용 방식: 의무, 자동, 선택), and the most policies one project may have |
-| `set_policy_values` | W+confirm | State instruments of a policy set (정책 수단과 값 넣기) in RAGNAROK_SimPolicies |
-| `start_market_game` | W+confirm | Play the offers of a day as a game (시장 게임, 내시 균형, 마크업): each set of markups is dispatched and settled as in a market run, so the grid, cont… |
-| `start_market_run` | W+confirm | Start a market run (시장 시뮬레이션 실행) on a copy of the model and settings as they are now |
+| `set_policy_limit` | W+confirm | Yearly limit of an automatic or chosen policy (budget, cap) on any of cost (currency), mw and mwh (energy of the first year of operation) |
+| `set_policy_pair` | W+confirm | Allow or forbid that one project has two policies of a set at the same time (policies used together) |
+| `set_policy_rules` | W+confirm | How a policy of a set applies (mandatory, automatic or chosen), and the most policies one project may have |
+| `set_policy_values` | W+confirm | State instruments of a policy set with their values in RAGNAROK_SimPolicies |
+| `start_market_game` | W+confirm | Play the offers of a day as a game (market game, Nash equilibrium, markup): each set of markups is dispatched and settled as in a market ru… |
+| `start_market_run` | W+confirm | Start a market run (the market simulation) on a copy of the model and settings as they are now |
 | `stop_market_game` | W | Ask a game of a day's offers to stop after the dispatch it is in |
 | `stop_market_run` | W | Ask a running market run to stop after the step it is in |
-| `switch_policy_instrument` | W+confirm | Switch an instrument of a policy set on or off (정책 수단 켜고 끄기) |
+| `switch_policy_instrument` | W+confirm | Switch an instrument of a policy set on or off |
 
 Recipes:
 

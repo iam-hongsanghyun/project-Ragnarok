@@ -22,11 +22,12 @@ from ..exchange.policy_reach import Reach, Subject, name_of, year_for
 
 TABLE = "RAGNAROK_SimContracts"
 KINDS = ("tariff", "ppa", "cfd", "capacity", "reduction")
-_YEAR = ("년", "year", "yr", "a")
+#: The escape is the Korean word for year, which earlier sheets have.
+_YEAR = ("\ub144", "year", "yr", "a")
 
 
 def unit_of(text: object) -> str | None:
-    """``MWh``, ``MW``, ``MWh/year`` or ``MW/year`` of a unit such as ``currency/MWh`` or ``통화/MW/년``; ``None`` when it is another."""
+    """``MWh``, ``MW``, ``MWh/year`` or ``MW/year`` of a unit such as ``currency/MWh`` or ``currency/MW/yr``; ``None`` when it is another."""
     parts = [p.strip() for p in str(text).split("/")]
     if parts and parts[0] not in ("MW", "MWh"):
         parts = parts[1:]

@@ -13,7 +13,7 @@ from ...server import _EDIT, _RO, _SUBMIT, _needs_confirm, _preview, get_client,
 @mcp.tool(
     annotations=_RO,
     description=(
-        "How many dispatches the game of a day's offers may take (입찰 게임, 균형 전 계산량), before it is started: the companies with their lists of markups, all combinations, "
+        "How many dispatches the game of a day's offers may take (size of the game), before it is started: the companies with their lists of markups, all combinations, "
         "and the most the search can need. Nothing is dispatched. Players are the companies whose offer rule in RAGNAROK_SimRules has a list of markups "
         "(RAGNAROK_SimRuleValues markup/1, markup/2, ...); needs offer_rule = offer in RAGNAROK_SimMarket. day = YYYY-MM-DD. run = a stored market run, whose state before that day counts; "
         "blank = the opening state of the project, as if nothing had been decided before. settings={...} tries settings without saving them (see set_market_game_settings)."
@@ -39,7 +39,7 @@ async def set_market_game_settings(settings: dict[str, Any]) -> Any:
 @mcp.tool(
     annotations=_SUBMIT,
     description=(
-        "Play the offers of a day as a game (시장 게임, 내시 균형, 마크업): each set of markups is dispatched and settled as in a market run, so the grid, contracts and payment rules count, "
+        "Play the offers of a day as a game (market game, Nash equilibrium, markup): each set of markups is dispatched and settled as in a market run, so the grid, contracts and payment rules count, "
         "until no company earns more by changing its own markup alone. It works in its own process and changes neither the project nor the run; follow it with get_market_game. "
         "Arguments as in check_market_game. GUARDED: without confirm=true it returns how many dispatches it may take; tell the user that number."
     ),

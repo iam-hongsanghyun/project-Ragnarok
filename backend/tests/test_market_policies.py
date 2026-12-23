@@ -444,7 +444,7 @@ def test_the_baseline_follows_region_and_leaving_out() -> None:
 
 
 def test_a_set_is_made_changed_and_a_row_removed() -> None:
-    tables = world() | {SHEET: [rule("mine", "grid_fee", 3, "통화/MWh", note="kept")]}
+    tables = world() | {SHEET: [rule("mine", "grid_fee", 3, "currency/MWh", note="kept")]}
     made = choose(tables, "values", policy=" K0 ", values={"investment_subsidy": "0.1", "interest_support": 0.01}, units={"investment_subsidy": "0-1"}, source="law 7", terms="real")
     assert made[SHEET][0] is tables[SHEET][0] or made[SHEET][0] == tables[SHEET][0]
     assert made[SHEET][1:] == [
@@ -452,12 +452,12 @@ def test_a_set_is_made_changed_and_a_row_removed() -> None:
         {"policy": "K0", "instrument": "interest_support", "applies_to": "all", "value": 0.01, "unit": "0-1", "source": "law 7", "terms": "real"}]
     assert edit.values(made, {"policy": "K0", "values": {"investment_subsidy": 0.1}})["ops"] == []
     assert edit.values(made, {"policy": "K0", "values": {"investment_subsidy": 0.2}})["ops"] == [{"op": "set", "row": 1, "column": "value", "value": 0.2}]
-    more = choose(made, "values", policy="K0", applies_to="pv", from_year=2030, to_year=2035, values={"investment_subsidy": 50_000}, units={"investment_subsidy": "통화/MW"})
+    more = choose(made, "values", policy="K0", applies_to="pv", from_year=2030, to_year=2035, values={"investment_subsidy": 50_000}, units={"investment_subsidy": "\ud1b5\ud654/MW"})
     assert more[SHEET][3] == {"policy": "K0", "instrument": "investment_subsidy", "applies_to": "pv", "value": 50_000, "unit": "currency/MW", "from_year": 2030, "to_year": 2035}
     gone = choose(more, "values", policy="K0", values={"investment_subsidy": None})
     assert [r["applies_to"] for r in gone[SHEET] if r["instrument"] == "investment_subsidy"] == ["pv"]
-    # a row made by hand keeps its spelling, its other columns and its value where they say the same
-    by_hand = world() | {SHEET: [rule("K", "investment_subsidy", "50000", "통화/MW", memo="x")]}
+    # Korean unit words (the escapes: currency) are read; a row made by hand keeps its spelling, its other columns and its value where they say the same
+    by_hand = world() | {SHEET: [rule("K", "investment_subsidy", "50000", "\ud1b5\ud654/MW", memo="x")]}
     assert edit.values(by_hand, {"policy": "K", "values": {"investment_subsidy": 50_000}, "units": {"investment_subsidy": "currency/MW"}})["ops"] == []
 
 

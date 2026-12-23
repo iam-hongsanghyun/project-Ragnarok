@@ -22,7 +22,8 @@ from .market_names import NO, YES
 SHEET = "RAGNAROK_SimPolicies"
 #: No instrument: policies are compared at the same required return of equity.
 EQUITY_RETURN = "equity_return"
-_WORDS = {"통화": "currency", "원": "currency", "년": "year", "yr": "year", "주체": "actor", "계약": "contract", "제안": "offer", "tco2": "t"}
+#: Other spellings of unit words that a sheet may hold. The escapes are the Korean words for currency, won, year, actor, contract and offer, which earlier sheets have.
+_WORDS = {"\ud1b5\ud654": "currency", "\uc6d0": "currency", "\ub144": "year", "yr": "year", "\uc8fc\uccb4": "actor", "\uacc4\uc57d": "contract", "\uc81c\uc548": "offer", "tco2": "t"}
 
 
 @lru_cache(maxsize=1)
@@ -75,7 +76,7 @@ def needed(block: str, from_risk: bool) -> tuple[str, ...]:
 
 
 def unit_of(text: Any) -> str:
-    """A unit in one spelling: ``통화/MW/년`` and ``currency/MW/yr`` are the same."""
+    """A unit in one spelling: ``currency/MW/yr`` and ``currency/MW/year`` are the same."""
     return "/".join(_WORDS.get(w.strip().lower(), w.strip()) for w in str(text).split("/"))
 
 
