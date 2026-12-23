@@ -123,7 +123,7 @@ function AppInner() {
   const composites = useComposites({ workingModel, setStatus });
   const { compositeFocus, setCompositeFocus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange } = composites;
   const {
-    updateRowValue, bulkPaste, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
+    updateRowValue, bulkPaste, editRows, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
   } = useSheetEdits({ settings, workingModel, composites, views, setStatus });
   const storedRuns = useStoredRuns({ tab, shownRun, setStatus });
   const { backendRuns } = storedRuns;
@@ -581,7 +581,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'MarketSim' && enabledModules.has('MarketSim') && <MarketSimView model={model} pollSeconds={settings.queuePollSeconds} />}
+          {tab === 'MarketSim' && enabledModules.has('MarketSim') && <MarketSimView model={model} onEdit={editRows} pollSeconds={settings.queuePollSeconds} />}
 
           {tab === 'History' && (
             <HistoryTab

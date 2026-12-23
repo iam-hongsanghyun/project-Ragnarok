@@ -11,6 +11,7 @@ import {
   type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type RunStatus,
 } from './api';
 import { MARKET_CARDS } from './cards';
+import type { OnEdit } from '../market_rules/ruleEdits';
 import { SettingsForm } from './Settings';
 import './market-sim.css';
 
@@ -22,11 +23,13 @@ const PART: Record<string, string> = { dispatch: 'Dispatch and prices', ledger: 
 export interface MarketSimViewProps {
   /** The browser's workbook: names of policies, and a check that no longer fits is dropped when it changes. */
   model: Record<string, unknown>;
+  /** Edit a sheet of the workbook: undoable, and sent to the session. */
+  onEdit: OnEdit;
   /** How often a run at work is asked how far it is (s). */
   pollSeconds: number;
 }
 
-export function MarketSimView({ model, pollSeconds }: MarketSimViewProps) {
+export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps) {
   const [settings, setSettings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [open, setOpen] = usePersistedState<string | null>('ui:market:run', null);
   const [connected, setConnected] = React.useState<Connected | null>(null);
@@ -39,6 +42,9 @@ export function MarketSimView({ model, pollSeconds }: MarketSimViewProps) {
   const [readError, setReadError] = React.useState<string | null>(null);
   const shown = React.useRef(open);
   shown.current = open;
+  // An edit that is still on its way: a check or a run reads the session, so it waits for it.
+  const saving = React.useRef<Promise<unknown>>(Promise.resolve());
+  const edit: OnEdit = (sheet, ops) => { const sent = onEdit(sheet, ops); saving.current = Promise.all([saving.current, sent]); return sent; };
 
   const policies = React.useMemo(() => {
     const rows = Array.isArray(model.RAGNAROK_SimPolicies) ? (model.RAGNAROK_SimPolicies as Record<string, unknown>[]) : [];
@@ -74,8 +80,8 @@ export function MarketSimView({ model, pollSeconds }: MarketSimViewProps) {
     setError(null);
     try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
-  const check = () => act(async () => { const found = await checkInputs(settings); setChecked(found); setConnected(found.connected); });
-  const start = () => act(async () => { const made = await startRun(title.trim(), settings); setOpen(made.run); setTitle(''); await refresh(); });
+  const check = () => act(async () => { await saving.current; const found = await checkInputs(settings); setChecked(found); setConnected(found.connected); });
+  const start = () => act(async () => { await saving.current; const made = await startRun(title.trim(), settings); setOpen(made.run); setTitle(''); await refresh(); });
   const onRun = (work: (run: string) => Promise<unknown>) => (run: string) => act(async () => { await work(run); await refresh(); });
   const remove = (r: MarketRun) => {
     if (window.confirm(`Delete ${r.title || r.run} for good?`)) void onRun(deleteRun)(r.run);
@@ -102,7 +108,7 @@ export function MarketSimView({ model, pollSeconds }: MarketSimViewProps) {
           {checked && <CheckResult checked={checked} />}
         </section>
 
-        {MARKET_CARDS.map((c) => c.place === 'inputs' && <section key={c.id} className="msim-section"><h4>{c.title}</h4><c.Card runs={runs} pollSeconds={pollSeconds} /></section>)}
+        {MARKET_CARDS.map((c) => c.place === 'inputs' && <section key={c.id} className="msim-section"><h4>{c.title}</h4><c.Card runs={runs} pollSeconds={pollSeconds} model={model} onEdit={edit} /></section>)}
 
         <section className="msim-section">
           <h4>Runs</h4>
