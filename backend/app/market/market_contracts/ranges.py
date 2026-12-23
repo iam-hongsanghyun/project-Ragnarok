@@ -312,7 +312,7 @@ def buyer_highest(plant: Plant, row: Row, history: History, *, offer: Cells, inf
     if whole <= 0:
         raise NoPair("the buyer pays for no energy")
     tariff, grid, more, green, got = ((amounts * weight[:, None]).sum(axis=0) / whole).tolist()
-    return Buyer(tariff + grid + more + green + got, tariff, -grid, -more, green, got)
+    return Buyer(tariff + grid + more + green + got, tariff, 0.0 - grid, 0.0 - more, green, got)
 
 
 def judge(offer: Cells, plant: Plant, buyer: str, history: History, other: float | None = None) -> Pair:

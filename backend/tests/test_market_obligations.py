@@ -76,7 +76,7 @@ def test_the_weight_and_a_day_that_stands_for_more() -> None:
 
 def test_certificates_that_last_are_carried_over_and_used_first() -> None:
     days = [("2030-01-10", {}), ("2030-01-20", {})]
-    ledger, state = rps(share=0.5, days=days, valid_years=1)
+    _, state = rps(share=0.5, days=days, valid_years=1)
     assert year(state)["left"] == pytest.approx(2 * 960 - 2 * 600)
     assert state["state_certificates"][0]["until"] == 2031
     assert not rps(share=0.5, days=days)[1]["state_certificates"]  # without a stated time they lapse
@@ -147,7 +147,10 @@ def finance(contracts: list[dict[str, Any]], more: dict[str, Any], **extra: Any)
 
 def test_a_project_counts_certificates_as_the_ledger_issues_them() -> None:
     e = 9.6 * 365
-    first = lambda out: out["cash_flow_at_expected_price"][0]["revenue"]  # noqa: E731
+
+    def first(out: dict[str, Any]) -> float:
+        return out["cash_flow_at_expected_price"][0]["revenue"]
+
     assert first(finance([], certificates())) == pytest.approx(e * (50 + 30))
     ppas = [ppa(quantity_form="as_produced")]
     free = 365 * (6 * 70 + 3.6 * 80)

@@ -64,6 +64,7 @@ def test_a_signed_offer_keeps_its_hours_and_its_smallest_size() -> None:
 
 @pytest.mark.parametrize(("change", "said"), [
     (lambda t: t["RAGNAROK_SimContracts"][-1].pop("settlement"), "settlement is blank"),
+    (lambda t: t["RAGNAROK_SimContracts"][-1].update(on_site="dc_s"), "coal is at N, not at the site dc_s"),
     (lambda t: t["RAGNAROK_SimMarket"].pop(), "no row named certificate_price"),
     (lambda t: t["RAGNAROK_SimContracts"][-1].update(grid_charge_to="Nobody"), "Nobody"),
     (lambda t: t.update(RAGNAROK_SimTariffs=[{"contract": "homes_tariff", "hours": "0-11", "price": 2}]), "no price of homes_tariff"),

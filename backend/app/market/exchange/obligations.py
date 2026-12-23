@@ -38,28 +38,31 @@ def used(tables: Tables) -> bool:
 
 def obligations(tables: Tables, year: int) -> list[Obligation]:
     """The obligations of a year, in the order of the sheet."""
-    kinds, out = types(tables), []
-    for i, r in enumerate(tables.get(SHEET) or [], start=1):
-        if not number(SHEET, i, r, "from_year", blank=year) <= year <= number(SHEET, i, r, "to_year", blank=year):
-            continue
-        where = f"{SHEET}, row {i}"
-        whom, base, receiver = str(r["applies_to"]).strip(), str(r["base"]).strip(), str(r["penalty_to"]).strip()
-        share, penalty = number(SHEET, i, r, "share"), number(SHEET, i, r, "penalty_price")
-        if whom not in kinds and whom not in kinds.values():
-            raise ExchangeError(f"{where}: applies_to {whom!r} is no name and no type in RAGNAROK_SimActors")
-        if base not in BASES:
-            raise ExchangeError(f"{where}: base is {base!r}, not one of {', '.join(BASES)}")
-        if not 0 <= share <= 1:
-            raise ExchangeError(f"{where}: share is {share:g}, not between 0 and 1")
-        if penalty < 0:
-            raise ExchangeError(f"{where}: penalty_price is below 0")
-        if receiver not in kinds and receiver != OUTSIDE:
-            raise ExchangeError(f"{where}: penalty_to {receiver!r} is not in RAGNAROK_SimActors, and is not outside")
-        left_out = names_in(r.get("left_out"))
-        if left_out and base != "generation":
-            raise ExchangeError(f"{where}: left_out is for base = generation, not {base}")
-        out.append(Obligation(i, str(r["obligation"]), whom, share, base, left_out, penalty, receiver))
-    return out
+    kinds = types(tables)
+    found = (obligation_of(i, r, kinds) for i, r in enumerate(tables.get(SHEET) or [], start=1)
+             if number(SHEET, i, r, "from_year", blank=year) <= year <= number(SHEET, i, r, "to_year", blank=year))
+    return list(found)
+
+
+def obligation_of(i: int, r: Row, kinds: dict[str, str]) -> Obligation:
+    """One row, checked. ``kinds``: actor -> type."""
+    where = f"{SHEET}, row {i}"
+    whom, base, receiver = str(r["applies_to"]).strip(), str(r["base"]).strip(), str(r["penalty_to"]).strip()
+    share, penalty = number(SHEET, i, r, "share"), number(SHEET, i, r, "penalty_price")
+    if whom not in kinds and whom not in kinds.values():
+        raise ExchangeError(f"{where}: applies_to {whom!r} is no name and no type in RAGNAROK_SimActors")
+    if base not in BASES:
+        raise ExchangeError(f"{where}: base is {base!r}, not one of {', '.join(BASES)}")
+    if not 0 <= share <= 1:
+        raise ExchangeError(f"{where}: share is {share:g}, not between 0 and 1")
+    if penalty < 0:
+        raise ExchangeError(f"{where}: penalty_price is below 0")
+    if receiver not in kinds and receiver != OUTSIDE:
+        raise ExchangeError(f"{where}: penalty_to {receiver!r} is not in RAGNAROK_SimActors, and is not outside")
+    left_out = names_in(r.get("left_out"))
+    if left_out and base != "generation":
+        raise ExchangeError(f"{where}: left_out is for base = generation, not {base}")
+    return Obligation(i, str(r["obligation"]), whom, share, base, left_out, penalty, receiver)
 
 
 def price_rule(tables: Tables, year: int) -> str:

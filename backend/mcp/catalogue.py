@@ -659,6 +659,7 @@ AREAS: dict[str, Area] = {
                 "list_market_rules",
                 "list_company_rules",
                 "list_policy_sets",
+                "list_market_contracts",
                 "check_market_inputs",
                 "start_market_run",
                 "get_market_run",
@@ -666,7 +667,8 @@ AREAS: dict[str, Area] = {
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
             "tariff data centre move demand stop continue game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서 "
-            "policy set instrument subsidy guarantee interest support carbon price switch on off copy scenario 정책 묶음 수단 보조금 보증 이차보전 정책대출 켜기 끄기 복사",
+            "policy set instrument subsidy guarantee interest support carbon price switch on off copy scenario 정책 묶음 수단 보조금 보증 이차보전 정책대출 켜기 끄기 복사 "
+            "contract ppa partner price range take-or-pay minimum supply grid charge on-site rps obligation certificate rec penalty 계약 직접구매 짝 찾기 망 이용료 온사이트 의무이행 인증서 과징금",
             (
                 (
                     "choose the rules of the market and what each company decides by",
@@ -676,6 +678,14 @@ AREAS: dict[str, Area] = {
                     "make a policy set, copy it with more in it, and compare the two",
                     ("list_policy_sets", "set_policy_values", "change_policy_set(action=copy)", "set_policy_values", "switch_policy_instrument", "list_policy_sets", "compare_project_policies",
                      "set_market_settings"),
+                ),
+                (
+                    "find who would sign a PPA with whom, at which price, and add the contracts",
+                    ("list_market_contracts", "set_market_contract(sheet=offers)", "set_market_rule(name=ppa_price_rule)", "find_ppa_partners", "add_ppa_contracts"),
+                ),
+                (
+                    "state a renewable obligation (RPS) with its certificates",
+                    ("list_market_contracts", "set_market_contract(sheet=obligations)", "set_market_contract(sheet=certificates)", "set_market_rule(name=certificate_price_rule)", "check_market_inputs"),
                 ),
                 (
                     "simulate how companies decide",
@@ -875,7 +885,11 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimDemands": ("market simulation: demands of a site, by use", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimShapes": ("market simulation: their shapes over time", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_finance_formulas", "check_market_inputs")),
-    "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
+    "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("list_market_contracts", "set_market_contract", "remove_market_contract", "add_ppa_contracts", "get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
+    "RAGNAROK_SimTariffs": ("market simulation: prices of a supply tariff by month, weekday and hour", ("list_market_contracts", "set_market_contract", "remove_market_contract", "get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimPpaOffers": ("market simulation: who may sign a PPA with whom, and on which terms", ("list_market_contracts", "set_market_contract", "remove_market_contract", "find_ppa_partners", "get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimObligations": ("market simulation: renewable obligations (RPS) with their penalty", ("list_market_contracts", "set_market_contract", "remove_market_contract", "get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimCertificates": ("market simulation: which plants get certificates, by weight", ("list_market_contracts", "set_market_contract", "remove_market_contract", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("list_policy_sets", "set_policy_values", "switch_policy_instrument", "change_policy_set", "get_sheet_page", "edit_sheet", "compare_project_policies", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),

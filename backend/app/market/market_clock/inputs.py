@@ -110,12 +110,24 @@ def _links(sheets: Tables, found: _Found) -> None:
             if not is_blank(r.get(column)) and str(r[column]) not in known:
                 found.problems.append(f"{table}, row {i}: {column} {r[column]} is not in {where}")
     owner = {r.get("site"): r.get("actor") for r in sheets.get("RAGNAROK_SimSites", [])}
+    _on_site(sheets, found)
     home = {r.get("demand"): r.get("site") for r in sheets.get("RAGNAROK_SimDemands", [])}
     for i, r in enumerate(sheets.get("RAGNAROK_SimMoves", []), start=1):
         here, there = owner.get(home.get(r.get("demand"))), owner.get(r.get("to_site"))
         if here and there and here != there:
             found.problems.append(f"RAGNAROK_SimMoves, row {i}: {r['to_site']} belongs to {there} and {r['demand']} to {here}; demand stays in its company")
     found.attempt(lambda: groups(sheets.get("RAGNAROK_SimActors", [])))
+
+
+def _on_site(sheets: Tables, found: _Found) -> None:
+    """An on-site ppa names a plant at the bus of its site."""
+    at = {str(r.get("site")): str(r.get("bus")) for r in sheets.get("RAGNAROK_SimSites", [])}
+    bus = {str(r.get(key)): str(r["bus"]) for sheet, key in (*((s, "name") for s in PLANT_SHEETS), ("RAGNAROK_SimProjects", "project"))
+           for r in sheets.get(sheet, []) if not is_blank(r.get("bus"))}
+    for i, r in enumerate(sheets.get("RAGNAROK_SimContracts", []), start=1):
+        site, plant = str(r.get("on_site")), str(r.get("subject"))
+        if site in at and plant in bus and bus[plant] != at[site]:
+            found.problems.append(f"RAGNAROK_SimContracts, row {i}: {plant} is at {bus[plant]}, not at the site {site} ({at[site]})")
 
 
 def _tariffs(sheets: Tables, year: int) -> None:
