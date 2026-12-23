@@ -43,6 +43,7 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
   calls.push({ method, path, query: url.searchParams, body: init?.body ? JSON.parse(String(init.body)) : null });
   if (path === '/settings') return Promise.resolve(reply({ connected: { dispatch: true, ledger: true, finance: false, pasa: false, 'actors.table': true, 'actors.mago': false } }));
   if (path === '/check') return Promise.resolve(reply({ ok: false, problems: ['seed: is not set'], notes: ['2 days'], tables: { RAGNAROK_SimActors: 4 }, steps: null, connected: { dispatch: true } }));
+  if (path === '/games') return Promise.resolve(reply({ games: [] }));
   if (path === '/runs' && method === 'POST') return Promise.resolve(refused ? reply({ detail: refused }, 422) : reply(run));
   if (path === '/runs') return Promise.resolve(reply({ runs: [run] }));
   if (path === '/runs/r1/statement') return Promise.resolve(reply(statements));

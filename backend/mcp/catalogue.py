@@ -654,7 +654,7 @@ AREAS: dict[str, Area] = {
             "market",
             "Market simulation (companies decide by year, month and day)",
             "Each company decides on its own plants and demand, dispatch and prices follow, and every payment is booked: check the inputs, "
-            "run, stop and continue, read decisions with reasons, prices, payments and statements.",
+            "run, stop and continue, read decisions with reasons, prices, payments and statements; the offers of a day as a game between companies.",
             (
                 "check_market_inputs",
                 "start_market_run",
@@ -662,7 +662,7 @@ AREAS: dict[str, Area] = {
                 "get_market_statement",
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
-            "tariff data centre move demand stop continue 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
+            "tariff data centre move demand stop continue game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
             (
                 (
                     "simulate how companies decide",
@@ -675,6 +675,10 @@ AREAS: dict[str, Area] = {
                 (
                     "stop a long run and go on later",
                     ("stop_market_run", "continue_market_run", "get_market_run"),
+                ),
+                (
+                    "which offers of the companies are an equilibrium on a day",
+                    ("get_sheet_page(sheet=RAGNAROK_SimRuleValues)", "set_market_game_settings", "check_market_game", "start_market_game", "start_market_game(confirm=true)", "get_market_game"),
                 ),
             ),
         ),

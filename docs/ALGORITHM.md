@@ -1771,3 +1771,75 @@ Cash left over does not repay `debt` by itself. In a statement, the change of ca
 Not booked: subsidies, taxes and a carbon price as payments of their own (a carbon price reaches the books through the running cost).
 
 Checked by hand: the two regions of [market-exchange.md](market-exchange.md) §6, day 1 at one price and day 2 at zonal prices.
+
+## The offers of a day as a game (market simulation)
+
+Code: `backend/app/market/market_game/`. The search is Mago's (`model_game_players`, over `mago_ragnarok.game`); Ragnarok says what each set of markups earns.
+Tests: `backend/tests/test_market_game.py`, all by hand.
+
+The players are the companies whose offer rule has a list of markups (`markup/1`, `markup/2`, ... in `RAGNAROK_SimRuleValues`). A profile $m$ is one markup of each.
+All other decisions of the day stay as the rules make them.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $m_i$, $M_i$, $n_i$ | markup of company $i$, its list, the length of it | currency/MWh, -, - |
+| $\Pi_i(m)$ | payoff of company $i$ | currency/day |
+| $A_r(m)$ | payment $r$ in the ledger of the day with these offers | currency |
+| $w$ | days the simulated day stands for | - |
+| $P$, $k$, $R$ | companies, starts, most rounds | - |
+
+**Payoff.** The day is dispatched and settled as in a run, and a company earns what its statement would count for it, receipts less payments:
+
+$$ \Pi_i(m) = \frac{1}{w}\Big(\sum_{r:\,to_r=i} A_r(m) - \sum_{r:\,from_r=i} A_r(m)\Big) $$
+
+ASCII: `payoff[i](m) = ( sum of the payments to i - sum of the payments from i ) / w`
+
+So line limits, contracts, `payment_rule`, both price rules, constrained-on and constrained-off payments, fuel and start-up costs count. Yearly and monthly payments are no
+part of a day. An equilibrium is a profile with
+
+$$ \Pi_i(m_i, m_{-i}) \ge \Pi_i(x, m_{-i}) \qquad \text{for every } i \text{ and every } x \in M_i $$
+
+ASCII: `payoff[i](m) >= payoff[i](m with x in place of m[i]) for every company i and every listed x`
+
+It holds for the listed markups and for that day only. It says nothing about markups between or beyond them, about offers that differ by hour or plant in ways the rule does not make, or
+about what companies learn over many days.
+
+**The state before the day.** From a stored run it is the state the run kept before that day (runs made before this feature did not keep it and say so). From the project it is the opening
+state: no earlier day and no yearly or monthly decision has happened. Neither is changed; the game works on a copy.
+
+**How many dispatches.** With $C = \prod_i n_i$ and $S = \sum_i (n_i - 1)$:
+
+$$ N \le \min\big(C,\; k\,(F + R\,\rho)\big) + 1 $$
+
+ASCII: `N <= min(C, k*(F + R*rho)) + 1`
+
+| Search | $F$ | $\rho$ |
+|---|---|---|
+| `all` | $N = C + 1$ | |
+| `round`, in turn | $1 + S$ | $(P-1)S$ |
+| `least`, in turn | $1$ | $S$ |
+| at once | $0$ | $1 + S$ |
+
+The last dispatch is the day with every offer at the evaluated cost of its plant, to compare prices, running cost and payoffs with. Where the market does not take such offers (a
+`price_floor` above a cost) the reason is shown in its place. There is no limit in Ragnarok; Mago takes at most 20,000 profiles for `all`. Only `all` proves which pure equilibria there are;
+the other searches find where companies stop, or that they go round, or that they did not settle in $R$ rounds.
+
+**Equal offers.** When two offers are equal, the costs are the same however the output is split, and the solver takes one split, not one in proportion. What a tie pays is therefore the
+solver's choice. In the example below, 10 and 10 give 600 and 400 and not 500 each. The equilibria of the example do not depend on it, but others can: with a line limit that gives both companies the same
+margin alone, whether a tie is an equilibrium depends on who gets the larger part. Where that matters, look at the payoffs of the profiles with equal offers, or make costs differ by a small stated amount.
+
+**Rounding of payoffs.** MW are kept to 6 digits, so payoffs that are equal by hand can differ by about $10^{-6}$ MW times price and hours. Mago compares them exactly. `roundTo` (currency/day) rounds them first;
+without it they have 6 digits. `gain` is what a company must win to move at all in a search by rounds.
+
+**Example.** Two companies, 60 MW each at cost 10; use 100 MW for one hour; markups 0, 10, 20; one price. The dearer offer sells 40 MW and sets the price, the cheaper sells 60. Payoffs of A, B:
+
+| A \ B | 0 | 10 | 20 |
+|---|---|---|---|
+| 0 | 0, 0 | 600, 400 | 1200, 800 |
+| 10 | 400, 600 | 600, 400 or 400, 600 | 1200, 800 |
+| 20 | 800, 1200 | 800, 1200 | 1200, 800 or 800, 1200 |
+
+At a tie the company with 40 MW gains by moving, so the four equilibria are (20, 0), (20, 10), (0, 20), (10, 20). With `payment_rule` = `as_offered` the only one is (20, 20): 800 for the smaller part, against 600 for 60 MW at a markup of 10.
+
+**A line changes it.** A at cost 10 in N, B at cost 12 in S with the use, price by zone. Without a limit the same four. With 50 MW from N to S, A cannot use the price of B: below it, A is paid its own offer for 50 MW
+(0, 500, 1000), so (0, 20) and (10, 20) are gone, and (20, 0) and (20, 10) are left with 800 for A and 1080 for B.

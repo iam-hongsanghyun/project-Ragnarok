@@ -97,6 +97,7 @@ backend/app/
     market_clock/         years, months, days and the state between them
     market_dispatch/      one day of dispatch for a decided demand, and the price rule
     market_pasa/          whether the decisions of a year or month can serve the load
+    market_game/          the offers of a day as a game between companies
     project_finance/      WACC and needed price of a project, projects and lines under construction
     market_baseline/      optimisation in the place of the actors, and the three ways side by side
     market_ledger/        settlement and the accounts of the actors

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.util
+import inspect
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -44,18 +45,47 @@ def _function(module: str, name: str) -> Callable[..., Any]:
 
 
 def decide(tables: Tables, step: Row) -> Tables:
-    """``decisions`` and ``state_memory`` of one step from the pack.
-
-    A market without a rule on ``offers_published`` is handed over as one that says ``no``: the pack wants it said.
-    """
-    market = tables.get("RAGNAROK_SimMarket", [])
-    if not any(r.get("name") == "offers_published" and is_blank(r.get("from_date")) for r in market):
-        market = [*market, {"name": "offers_published", "value": "no"}]
+    """``decisions`` and ``state_memory`` of one step from the pack."""
     act = _function("step", "decide")
     try:
-        return act(tables | {"RAGNAROK_SimMarket": market}, step)
+        return act(_said_publishing(tables), step)
     except (ValueError, RuntimeError) as exc:
         raise ExchangeError(f"power pack: {exc}") from exc
+
+
+def _said_publishing(tables: Tables) -> Tables:
+    """A market without a rule on ``offers_published`` is handed over as one that says ``no``: the pack wants it said."""
+    market = tables.get("RAGNAROK_SimMarket", [])
+    if any(r.get("name") == "offers_published" and is_blank(r.get("from_date")) for r in market):
+        return tables
+    return tables | {"RAGNAROK_SimMarket": [*market, {"name": "offers_published", "value": "no"}]}
+
+
+def _game() -> Callable[..., Any]:
+    """The pack's game of a day's offers, or an error that says what is too old for it."""
+    if reason := unavailable():
+        raise ExchangeError(f"offers game: {reason}")
+    if importlib.util.find_spec("mago_ragnarok.game") is None:
+        raise ExchangeError(f"offers game: the installed power pack mago-ragnarok is older than the offers game needs; {_NEEDS}")
+    if not hasattr(importlib.import_module("mago.ops"), "model_game_players"):
+        raise ExchangeError(f"offers game: the installed Mago is older than the offers game needs; {_NEEDS}")
+    return _function("game", "offers_game")
+
+
+def offers_game(given: Tables, valued: list[Row], how: dict[str, Any]) -> dict[str, Any]:
+    """One call of the game: the profiles it wants valued, or its answer."""
+    play = _game()
+    try:
+        return play(_said_publishing(given), valued, **how)
+    except (ValueError, RuntimeError) as exc:
+        raise ExchangeError(f"power pack: {exc}") from exc
+
+
+def game_defaults() -> dict[str, Any]:
+    """What Mago takes for an option of the game that is not stated."""
+    _game()
+    stated = inspect.signature(importlib.import_module("mago.ops").model_game_players).parameters
+    return {name: stated[name].default for name in ("turn", "gain", "most_rounds", "ties", "random_starts", "seed")} | {"ask": "round"}
 
 
 def rules(sheets: Tables) -> tuple[list[str], dict[str, set[str]]]:
