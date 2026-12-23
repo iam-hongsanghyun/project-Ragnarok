@@ -260,6 +260,7 @@ def test_a_finance_part_is_called_before_and_after_the_decisions() -> None:
 
     def finance(t: Tables, step: Row) -> Tables:
         year, chosen = int(step["start"][:4]), t.get("decisions")
+        assert [r["start"][:4] for r in t["step"]] == (["2030", "2031"] if year == 2031 else ["2030"])
         calls.append((year, None if chosen is None else len(chosen), sorted({r["snapshot"][:4] for r in t.get("prices", [])})))
         assets = [r | {"status": "running"} if r["status"] == "building" and r["online_year"] <= year else r for r in t["state_assets"]]
         assets += [{"asset": d["subject"], "component": "generators", "actor": d["actor"], "status": "building", "mw": d["quantity"], "decided_year": year,
@@ -267,6 +268,7 @@ def test_a_finance_part_is_called_before_and_after_the_decisions() -> None:
         return {"state_assets": assets, "state_loans": [], "seen": [{"actor": "Entrant", "name": "needed_price", "item": "wind_n", "time": year, "value": 45, "unit": "currency/MWh"}]}
 
     def run(t: Tables, step: Row) -> Tables:
+        assert t["step"] == [step]  # the past days are for the finance part alone
         if step["stage"] == "LT" and step["step"] == 1:
             assert [r["value"] for r in t["seen"] if r["name"] == "needed_price"] == [45]
             return {"decisions": [{"step": 1, "actor": "Entrant", "kind": "build", "subject": "wind_n", "quantity": 50, "unit": "MW"}]}
@@ -274,7 +276,8 @@ def test_a_finance_part_is_called_before_and_after_the_decisions() -> None:
 
     kept: list[Done] = []
     sim = Simulation(sheets(), SETTINGS | {"toYear": 2031, "seriesYear": 2030}, replace(PARTS, actors=run, finance=finance), "t",
-                     history=lambda a, b: {"prices": [r for r in _rows(kept, "prices") if a <= int(r["snapshot"][:4]) <= b]})
+                     history=lambda a, b: {"step": [{"step": 3, "stage": "ST", "start": "2030-01-01 00:00", "weight": 1}] if b == 2030 else [],
+                                           "prices": [r for r in _rows(kept, "prices") if a <= int(r["snapshot"][:4]) <= b]})
     while not sim.finished:
         kept.append(sim.advance())
     assert calls == [(2030, None, []), (2030, 1, []), (2031, None, ["2030"]), (2031, 0, ["2030"])]

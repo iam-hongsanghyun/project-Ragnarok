@@ -107,7 +107,7 @@ class Simulation:
     def _ask(self, tables: Tables, step: Row, more: Tables | None = None) -> Tables:
         """Ask the actors. They get their sheets, the states, ``step`` and ``seen``, and nothing else."""
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
-        return run_part("actors", self._parts.actors, {n: tables.get(n, []) for n in names} | (more or {}), step)
+        return run_part("actors", self._parts.actors, {n: tables.get(n, []) for n in names} | {"step": [step]} | (more or {}), step)
 
     def _check(self, tables: Tables, step: Row, decisions: list[Row], state: dict[str, Any], entry: Entry, ruler: str | None = None) -> list[Row]:
         return answer.check(tables | {"decisions": decisions}, step, decisions, self._of_year(entry.year)[1], state["monthly"], ruler)

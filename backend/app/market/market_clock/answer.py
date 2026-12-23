@@ -108,8 +108,8 @@ class _Check:
         self._owner(say, r, asset["actor"])
         if asset["status"] == "retired":
             raise ExchangeError(f"{say}: it is retired already")
-        if float(r["quantity"]) > float(asset["mw"]) * (1 + _NEAR):
-            raise ExchangeError(f"{say}: {r['quantity']:g} MW is more than its {asset['mw']:g} MW")
+        if abs(float(r["quantity"]) - float(asset["mw"])) > float(asset["mw"]) * _NEAR:
+            raise ExchangeError(f"{say}: {r['quantity']:g} MW, but it has {asset['mw']:g} MW; a plant retires as a whole")
 
     def _annual_demand(self, say: str, r: Row) -> None:
         self._demand_row(say, r)
