@@ -14,7 +14,7 @@ const SHEET = 'RAGNAROK_SimPolicies';
 const fixture = JSON.parse(readFileSync(resolve(process.cwd(), 'src/features/market/market_policies/policies.fixture.json'), 'utf-8')) as { sheets: Record<string, GridRow[]>; answer: Policies };
 const no = { needed_price: null, expected_price: null, equity_profit: null, debt_share: null, loan_rate: null, tenor: null, dscr: null };
 const OPTIONS = [
-  { ...no, combination: 'investment_subsidy + carbon_price', available: 'yes', why: null, if_refused: null, needs_bid: 'investment_subsidy', buildable_mw: 100, break_even_bid: 57610.5, bid_unit: 'currency/MW', highest_bid: 90000, equity_profit_at_decision: 10390, needed_price: 45.5, expected_price: 50, equity_profit: 12345, debt_share: 0.6 },
+  { ...no, combination: 'investment_subsidy + carbon_price', available: 'yes', why: null, if_refused: null, needs_bid: 'investment_subsidy', buildable_mw: 100, break_even_bid: 57610.5, bid_unit: 'currency/MW', highest_bid: 90000, pays: 'own_bid', profit_per_bid_unit: 0.84, bid_profit_linear: 'no', equity_profit_at_decision: 10390, needed_price: 45.5, expected_price: 50, equity_profit: 12345, debt_share: 0.6 },
   { ...no, combination: 'none', available: 'no', why: 'guarantee is missing', if_refused: 'carbon_price', needs_bid: null, buildable_mw: 0 },
   { ...no, combination: 'ppa', available: 'yes', why: null, if_refused: null, needs_bid: null, buildable_mw: 100, buyer: 'Factory', contract_price: 83, contract_mw: 50, contract_mwh: 219000, certificate_price: 7 },
 ];
@@ -309,7 +309,7 @@ it('shows the combinations a project may choose', async () => {
   const asked = calls.find((c) => c.url.endsWith('/options'));
   expect(asked?.body).toMatchObject({ project: 'pv2', policy: 'K0', year: 2030, actor: 'Sun' });
   expect(at('Combinations')?.textContent).toContain('Investment subsidy + Carbon price45.55010012,34510,390-60 %');
-  expect(at('Combinations')?.textContent).toContain('Needs a bid for Investment subsidy. At a bid of 57,610.5 currency/MW the equity earns just its required return, and at most 90,000 is allowed');
+  expect(at('Combinations')?.textContent).toContain('Needs a bid for Investment subsidy. At a bid of 57,610.5 currency/MW the equity earns just its required return, and at most 90,000 is allowed; 0.84 currency/MW more on the day of the decision for each currency/MW above it at first, then by the points in policy_bid_points. Paid its own bid, not the stated value');
   expect(at('Combinations')?.textContent).toContain('Not possible: guarantee is missing. Only once refused: Carbon price');
   expect(at('Combinations')?.textContent).toContain('PPA with Factory for 50 MW and 219,000 MWh a year at 83 currency/MWh, if no other project of the year takes the buyer. Certificates counted at 7 each');
 });

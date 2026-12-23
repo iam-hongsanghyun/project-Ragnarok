@@ -176,7 +176,13 @@ const num = (v: number | null, digits = 2) => (v === null ? '-' : v.toLocaleStri
 const bidding = (o: PolicyOption) => {
   if (!o.needs_bid) return '';
   const highest = o.highest_bid == null ? '' : `, and at most ${num(o.highest_bid)} is allowed`;
-  return o.break_even_bid == null ? (o.bid_why ? `No break-even bid: ${o.bid_why}` : '') : `At a bid of ${num(o.break_even_bid)} ${o.bid_unit ?? ''} the equity earns just its required return${highest}`;
+  return o.break_even_bid == null ? (o.bid_why ? `No break-even bid: ${o.bid_why}` : '') : `At a bid of ${num(o.break_even_bid)} ${o.bid_unit ?? ''} the equity earns just its required return${highest}${paidBid(o)}`;
+};
+/** The profit in the row is at the stated value, which is not what is paid by a bid. */
+const paidBid = (o: PolicyOption) => {
+  if (o.pays !== 'own_bid' && o.pays !== 'last_bid') return '';
+  const gain = o.profit_per_bid_unit == null ? '' : `; ${num(o.profit_per_bid_unit)} currency/MW more on the day of the decision for each ${o.bid_unit ?? 'unit'} above it${o.bid_profit_linear === 'no' ? ' at first, then by the points in policy_bid_points' : ''}`;
+  return `${gain}. Paid ${o.pays === 'own_bid' ? 'its own bid' : 'the bid of the last one selected'}, not the stated value the profit here is worked out at`;
 };
 /** The ppa the project would sign if nobody else wanted its buyers, and the certificate price used. */
 const signing = (o: PolicyOption) => [

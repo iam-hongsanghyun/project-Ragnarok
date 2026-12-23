@@ -127,15 +127,17 @@ class Simulation:
     def _for_actors(self, tables: Tables, step: Row) -> Tables:
         """What the actors get: their sheets, the states, ``step`` and ``seen``, and nothing else.
 
-        For a day also its snapshots with their hours, and the bus of each generator; costs and series stay out.
+        For a year also the buses with their regions; for a day its snapshots with their hours, and the bus of each generator. Costs and series stay out.
         """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
         given = {n: tables.get(n, []) for n in names} | {"step": [step]}
         if step["stage"] == "LT" and "policy_options" in tables:
-            given |= {n: tables[n] for n in ("policy_options", *_CHOICE_SHEETS) if n in tables}
+            given |= {n: tables[n] for n in (*policy_choice.OFFERED, *_CHOICE_SHEETS) if n in tables}
         else:  # nothing to choose: they get what they always got
             given = {n: rows for n, rows in given.items() if n not in policy_choice.STATES}
         given[POLICIES] = switched_on(given[POLICIES])  # a rule of the user may read them
+        if step["stage"] == "LT":
+            given["buses"] = tables.get("buses", [])  # which region a project is in
         if step["stage"] == "ST":
             given["snapshots"] = [{"snapshot": t, "generators": h} for t, h in window(tables, step)]
             given["generators"] = [{"name": g["name"], "bus": g["bus"]} for g in tables.get("generators", [])]
@@ -181,7 +183,7 @@ class Simulation:
                 after["tables"] |= {n: found[n] for n in policy_choice.STATES}
                 after["books"][CONTRACTS] += settled.contracts
                 decisions = settled.decisions
-                done.results = {n: rows for n, rows in found.items() if n not in policy_choice.STATES} | {"policy_options": tables.get("policy_options", [])}
+                done.results = {n: rows for n, rows in found.items() if n not in policy_choice.STATES} | {n: tables.get(n, []) for n in policy_choice.OFFERED}
             if self._parts.finance is not None:
                 self._part("project_finance", self._parts.finance, tables | after["tables"] | after["books"] | {"decisions": decisions}, step, after)
                 after["books"][CONTRACTS] = policy_choice.with_plants(after["books"][CONTRACTS], after["tables"]["state_assets"], {str(c["contract"]) for c in self._sheets.get(CONTRACTS, [])})

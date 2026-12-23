@@ -15,8 +15,12 @@ export function PolicyResultsCard({ run, done }: RunCardProps) {
       <h4>What the companies could choose</h4>
       <RunTable run={run} done={done} table="policy_options" filters={['year', 'actor', 'project']}
         columns={['year', 'actor', 'project', 'combination', 'if_refused', 'available', 'buildable_mw', 'needed_price', 'expected_price', 'equity_profit', 'equity_profit_at_decision', 'invested', 'equity_invested',
-          'loan_rate', 'debt_share', 'needs_bid', 'break_even_bid', 'bid_unit', 'highest_bid', 'bid_why',
+          'loan_rate', 'debt_share', 'needs_bid', 'break_even_bid', 'bid_unit', 'highest_bid', 'bid_why', 'pays', 'break_even_profit', 'profit_per_bid_unit', 'bid_profit_linear',
           'buyer', 'lowest_price', 'highest_price', 'contract_price', 'contract_mw', 'contract_mwh', 'certificate_price', 'why']} />
+      <h4>What a project earns when it is paid a bid</h4>
+      <p className="msim-note">From the break-even bid upwards, on straight lines between the rows. Only where a policy pays the own bid or the last one.</p>
+      <RunTable run={run} done={done} table="policy_bid_points" filters={['year', 'actor', 'project', 'combination']}
+        columns={['year', 'actor', 'project', 'combination', 'bid', 'equity_profit_at_decision', 'invested', 'equity_invested']} />
     </>
   );
 }

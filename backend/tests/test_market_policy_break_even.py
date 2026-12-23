@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -158,6 +159,81 @@ def test_a_company_that_bids_its_break_even_price_and_is_paid_it_earns_its_retur
     bid = option(tables, SUBSIDY)["break_even_bid"]
     out = settle(tables, step(2030, policy="K"), [ask("p1", SUBSIDY, price=bid)])
     assert out.tables["state_awards"][0]["paid"] == bid and out.tables["policy_years"][0]["cost"] == pytest.approx(100 * bid)
+
+
+# ── the profit at the amount that is paid ─────────────────────────────────────
+
+
+def shown(tables: Tables, combination: str) -> tuple[Row, list[Row]]:
+    got = describe(tables, "p1", 2030, "K")
+    return next(r for r in got["options"] if r["combination"] == combination), [r for r in got["bid_points"] if r["combination"] == combination]
+
+
+def on_line(points: list[Row], bid: float, column: str = "equity_profit_at_decision") -> float:
+    """What a rule reads between two points."""
+    a, b = next((a, b) for a, b in pairwise(points) if a["bid"] <= bid <= b["bid"])
+    return a[column] + (b[column] - a[column]) * (bid - a["bid"]) / (b["bid"] - a["bid"])
+
+
+def stating(tables: Tables, block: str, value: float) -> Row:
+    """The combination worked out afresh with the policy stating ``value``."""
+    if block == SUBSIDY:
+        tables = tables | {"RAGNAROK_SimPolicies": [r | {"value": value} for r in tables["RAGNAROK_SimPolicies"]]}
+    else:
+        tables = tables | {"RAGNAROK_SimContracts": [r | {"price": value} for r in tables["RAGNAROK_SimContracts"]]}
+    return option(tables, block)
+
+
+def bidding(block: str, pays: str, price: float = 45, **finance: Any) -> Tables:
+    tables = bare(market(auction(said(block, **SHARE, pays=pays), limits=(limit(block, mw=100),), **finance), price), block)
+    return tables | ({"RAGNAROK_SimContracts": []} if block == SUBSIDY else {})
+
+
+@pytest.mark.parametrize("pays", ["own_bid", "last_bid"])
+def test_without_a_loan_and_tax_one_slope_gives_the_profit_at_any_bid(pays: str) -> None:
+    """Built in two years. One more of a price brings 1752 a year for 20 years; one more of a grant is one less to invest."""
+    today = 1.09**-2
+    got, points = shown(bidding(CONTRACT, pays, **PLAIN), CONTRACT)
+    assert (got["pays"], got["bid_profit_linear"], len(points)) == (pays, "yes", 2) and got["break_even_profit"] == pytest.approx(0, abs=1e-3)
+    assert got["profit_per_bid_unit"] == pytest.approx(ENERGY * worth(20) * today)
+    for bid in (got["break_even_bid"] + 3, got["break_even_bid"] + 20):
+        assert (bid - got["break_even_bid"]) * got["profit_per_bid_unit"] == pytest.approx(stating(bidding(CONTRACT, pays, **PLAIN), CONTRACT, bid)["equity_profit_at_decision"], rel=1e-6)
+    got, points = shown(bidding(SUBSIDY, pays, 60, **PLAIN), SUBSIDY)
+    assert got["profit_per_bid_unit"] == pytest.approx(today) and got["bid_profit_linear"] == "yes"
+    assert [p["bid"] for p in points] == [pytest.approx(got["break_even_bid"]), CAPEX]  # up to all that is invested
+    assert on_line(points, 400_000, "invested") == pytest.approx(600_000) and got["invested"] == pytest.approx(900_000)  # the row itself is at the 100 000 stated
+
+
+@pytest.mark.parametrize("finance", [{}, {"dscr": 1.6}])
+@pytest.mark.parametrize("block", [SUBSIDY, CONTRACT])
+def test_with_a_loan_and_tax_the_points_give_it_and_one_slope_does_not(block: str, finance: dict[str, Any]) -> None:
+    tables = bidding(block, "own_bid", **finance)
+    got, points = shown(tables, block)
+    least, most = points[0]["bid"], points[-1]["bid"]
+    assert got["bid_profit_linear"] == "no" and least == got["break_even_bid"] and [p["bid"] for p in points] == sorted(p["bid"] for p in points)
+    for part in (0.17, 0.61):  # two bids, worked out afresh
+        bid = least + part * (most - least)
+        wanted = stating(tables, block, bid)
+        for column in ("equity_profit_at_decision", "invested", "equity_invested"):
+            assert on_line(points, bid, column) == pytest.approx(wanted[column], abs=3e-4 * CAPEX), (part, column)
+    end = stating(tables, block, most)["equity_profit_at_decision"]
+    assert abs((most - least) * got["profit_per_bid_unit"] - end) > 0.01 * CAPEX
+
+
+def test_a_policy_that_pays_the_stated_value_has_no_points_and_the_highest_bid_ends_them() -> None:
+    got, points = shown(bidding(CONTRACT, "stated"), CONTRACT)
+    assert got["pays"] == "stated" and points == [] and got.get("profit_per_bid_unit") is None
+    tables = bidding(CONTRACT, "own_bid", **PLAIN)
+    tables["RAGNAROK_SimPolicyRules"][0]["highest_bid"] = 80
+    assert shown(tables, CONTRACT)[1][-1]["bid"] == 80
+    tables["RAGNAROK_SimPolicyRules"][0]["highest_bid"] = 20  # below the break-even one: there is nothing to bid
+    got, points = shown(tables, CONTRACT)
+    assert len(points) == 1 and got["highest_bid"] < got["break_even_bid"]
+
+
+def test_a_project_that_pays_without_a_grant_has_a_profit_at_a_bid_of_0() -> None:
+    got, points = shown(bidding(SUBSIDY, "own_bid", NEEDED + 1, **PLAIN), SUBSIDY)
+    assert got["break_even_bid"] == 0 and got["break_even_profit"] == pytest.approx(ENERGY * worth(20) / 1.09**2) == pytest.approx(points[0]["equity_profit_at_decision"])
 
 
 # ── what can be built ─────────────────────────────────────────────────────────

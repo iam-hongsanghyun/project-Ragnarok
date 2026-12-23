@@ -81,6 +81,8 @@ export interface PolicyOption {
   debt_share: number | null; loan_rate: number | null; tenor: number | null; dscr: number | null;
   buildable_mw: number; equity_profit_at_decision?: number | null; invested?: number | null; equity_invested?: number | null;
   break_even_bid?: number | null; bid_unit?: string | null; highest_bid?: number | null; bid_why?: string | null;
+  /** What a selected project is paid; the profits above are at the stated value. For a bid, the profit gained per unit just above break-even (currency/MW on the day of the decision). */
+  pays?: string | null; break_even_profit?: number | null; profit_per_bid_unit?: number | null; bid_profit_linear?: string | null;
   /** The ppa the project would sign alone, and the certificate price its income is worked out with. */
   buyer?: string | null; contract_price?: number | null; contract_mw?: number | null; contract_mwh?: number | null; certificate_price?: number | null;
 }

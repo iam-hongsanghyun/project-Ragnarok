@@ -29,7 +29,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 시계가 부르는 순서는 이렇다.
 
-1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 정책 조합 계산(`policy_options`) → 주체 → 신청 배정 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
+1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 정책 조합 계산(`policy_options`, `policy_bid_points`) → 주체 → 신청 배정 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
 2. **MT**: 주체 → PASA
 3. **ST**: 주체 → 급전 → 장부
 4. **한 해의 끝**: 장부를 그해의 LT `step`으로 한 번 더 부른다. 고정비, 건설비, 대출, 차입 이자를 적는다.
@@ -213,7 +213,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 - 예: 100 MW씩 60, 80, 90(천 통화/MW)에 입찰하고 예산이 15백만이면, `own_bid`는 6 + 8 = 14로 둘을 뽑는다. `last_bid`는 둘이면 2 × 8 = 16이라 하나만 뽑아 60을 주고, 예산이 16백만이면 둘에게 80을 준다.
 - 지원금 입찰이 투자비(접속비 지원이면 접속비)보다 크면 떨어진다. `last_bid`에서는 다른 선정 사업의 투자비보다 큰 값이 모두의 값이 되게 하는 입찰도 떨어진다.
 - 신청 한 줄의 입찰가는 하나다. 그래서 입찰을 받는 정책 둘 가운데 하나라도 돈을 주는 것이면 함께 쓸 수 없게 해야 한다(짝을 막거나 최대 개수를 1로). 아니면 실행 전에 두 이름을 말하고 시작하지 않는다. 둘 다 금리나 몫을 주는 정책이면 입찰가가 똑같이 필요단가이므로 함께 쓸 수 있다.
-- `policy_options`의 금융은 정책에 적은 값으로 계산한다. 얼마를 받을지는 배분이 끝나야 정해지기 때문이다.
+- `policy_options`의 금융은 정책에 적은 값으로 계산한다. 얼마를 받을지는 배분이 끝나야 정해지기 때문이다. `pays`가 `own_bid`나 `last_bid`면 이익은 아래의 `policy_bid_points`에서 읽는다.
 
 **얼마에 입찰할까.** 입찰이 필요한 조합의 줄에는 `break_even_bid`가 있다. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 입찰가다. 회사의 규칙은 여기에 이윤을 더하고, `highest_bid`를 넘기지 않는다.
 
@@ -226,9 +226,19 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 어느 정책이든 낮은 입찰이 이긴다. `pays`가 `stated`여도 단위와 값은 같다.
 
+**입찰가를 받을 때의 이익.** `pays`가 `own_bid`나 `last_bid`면 그 줄의 `equity_profit`와 `invested`는 정책에 적은 값에서 계산한 것이라, 실제로 받는 입찰가의 이익이 아니다. 그대로 견주면 손익분기에 가깝게 입찰할 조합이 `none`보다 앞에 설 수 있다. 자기 입찰가 `b`의 이익은 이렇게 구한다.
+
+- `bid_profit_linear`가 `yes`면 `break_even_profit + profit_per_bid_unit × (b - break_even_bid)`가 결정하는 해의 이익이다. `equity_profit_at_decision`과 바로 견줄 수 있다. 마지막 점까지 맞다.
+- `no`면 이 식은 손익분기 바로 위에서만 맞다. 세금과 대출의 크기, 위험에 따른 대출 조건이 받는 값에 따라 바뀌기 때문이다. `policy_bid_points`에서 `b`의 양옆 점을 직선으로 잇는다. 손익분기 입찰가의 투자비의 0.01% 안에서 직선이 되도록 점을 고른다. 고르는 점들 사이에 숨은 짧은 꺾임은 보지 못한다.
+- `invested`와 `equity_invested`도 같은 표에서 읽는다. 지원금은 1을 더 받으면 그만큼 투자비가 줄고, 가격은 투자비를 바꾸지 않지만 대출의 크기를 바꿀 수 있다.
+- `last_bid`는 자기 입찰가보다 적게 주지 않으므로 자기 입찰가의 이익이 가장 적은 이익이다.
+- 마지막 점보다 높은 입찰의 이익은 표에 없다. 더 높은 값까지 보려면 `highest_bid`를 적는다.
+
 **사업끼리 견주기.** `equity_profit`는 준공일의 값이다. 돈을 얼마나 잘 쓰는지는 같은 날의 같은 돈인 `invested`(모든 돈)나 `equity_invested`(자기자본)로 나누어 본다. 건설 기간이 다른 사업은 결정하는 해로 할인한 `equity_profit_at_decision`으로 견준다. `buildable_mw`는 그 조합으로 지을 수 있는 MW라, 고르는 정책이 있어야만 대출을 받는 사업도 닫히지 않는다.
 
-**회사가 받는 것과 답하는 것.** 의무가 아닌 정책이 하나라도 켜져 있거나, 켜 둔 `apply` 규칙을 가진 주체가 있으면 LT에 `policy_options`와 위의 세 표, `state_awards`, `state_award_costs`, `state_policy_left`를 더 받는다. `policy_options`의 한 줄은 한 사업이 가질 수 있는 조합 하나이고, 그 조합의 필요단가, 예상 가격, 자기자본의 이익, 대출 조건이 있다. 조합은 정책 이름을 ` + `로 잇고, 하나도 없으면 `none`이다. 모든 정책이 의무이거나 켜진 정책이 없으면 조합은 `none` 하나다. 이때 `none`을 신청하면 `build`와 똑같이 되고 상태에는 아무것도 남지 않는다. 그래서 같은 시트를 정책 묶음마다 돌려 비교할 수 있다.
+**회사가 받는 것과 답하는 것.** 의무가 아닌 정책이 하나라도 켜져 있거나, 켜 둔 `apply` 규칙을 가진 주체가 있으면 LT에 `policy_options`, `policy_bid_points`와 위의 세 표, `state_awards`, `state_award_costs`, `state_policy_left`를 더 받는다. `policy_options`의 한 줄은 한 사업이 가질 수 있는 조합 하나이고, 그 조합의 필요단가, 예상 가격, 자기자본의 이익, 대출 조건이 있다. 조합은 정책 이름을 ` + `로 잇고, 하나도 없으면 `none`이다. 모든 정책이 의무이거나 켜진 정책이 없으면 조합은 `none` 하나다. 이때 `none`을 신청하면 `build`와 똑같이 되고 상태에는 아무것도 남지 않는다. 그래서 같은 시트를 정책 묶음마다 돌려 비교할 수 있다.
+
+LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업의 `bus`와 `pasa_region_column`이 이름 붙인 열로 지역을 알 수 있다.
 
 답은 `kind` = `apply`인 줄이다. 한 사업에 줄을 여럿 두어 `rank` 1, 2, 3으로 다음 선택을 적는다.
 
@@ -1109,6 +1119,10 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `bid_unit` | - |  | 입찰가의 단위. 돈을 주는 정책이면 그 값의 단위이고, 금리나 몫을 주는 정책이면 `통화/MWh`이다. 뒤의 것은 필요단가로 순서만 정한다 |
 | `highest_bid` | `bid_unit` |  | 허용하는 가장 높은 입찰가. 비우면 없다 |
 | `bid_why` | - |  | 손익분기 입찰가가 없는 이유 |
+| `pays` | - |  | 입찰을 받는 정책이 선정된 사업에게 주는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가. 자기 입찰가보다 적지 않다). 입찰이 없거나 입찰을 받는 정책이 둘 이상이면 비운다 |
+| `break_even_profit` | 통화/MW |  | `break_even_bid`를 받을 때 결정하는 해의 자기자본의 이익. 0이고, 받을 수 있는 가장 낮은 값에서도 이익이 나면 그 이익이다. `own_bid`와 `last_bid`에만 있다 |
+| `profit_per_bid_unit` | 통화/MW per `bid_unit` |  | `break_even_bid` 바로 위에서, 받는 값이 1 오를 때 늘어나는 결정하는 해의 자기자본의 이익. `own_bid`와 `last_bid`에만 있다 |
+| `bid_profit_linear` | - |  | `yes`: `policy_bid_points`의 마지막 값까지 이 기울기 하나로 맞다. `no`: 세금이나 대출 때문에 기울기가 바뀌므로 `policy_bid_points`의 점 사이를 잇는다 |
 | `lowest_price` | 통화/MWh |  | 계약을 찾아 맺는 정책(`ppa`)에서 파는 쪽의 최저 가격 |
 | `highest_price` | 통화/MWh |  | 사는 쪽의 최고 가격 |
 | `buyer` | - |  | `ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다 |
@@ -1116,6 +1130,21 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `contract_mw` | MW |  | `ppa`: 계약이 가져가는 가장 큰 출력 |
 | `contract_mwh` | MWh |  | `ppa`: 계약이 첫해에 가져가는 전력량 |
 | `certificate_price` | 통화/인증서 |  | 결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다 |
+
+#### `policy_bid_points`
+
+한 줄: 한 조합이 어떤 값을 받을 때의 이익. `pays`가 `own_bid`나 `last_bid`인 조합에만 있고, 주체에게 보인다. 두 점 사이는 직선으로 잇는다. 키: `year`, `actor`, `project`, `combination`, `bid`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 결정하는 해 |
+| `actor` | - | 예 | 지을 수 있는 주체 |
+| `project` | - | 예 | 프로젝트 |
+| `combination` | - | 예 | 정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none` |
+| `bid` | `bid_unit` | 예 | 받는 값. 첫 줄은 `break_even_bid`다. 마지막 줄은 `highest_bid`, 없으면 정책이 줄 수 있는 가장 큰 값, 그것도 없으면 정책에 적은 값과 손익분기 입찰가의 두 배 가운데 큰 것이다 |
+| `equity_profit_at_decision` | 통화/MW |  | 그 값을 받을 때 결정하는 해의 자기자본의 이익. 비면 그 값으로는 금융이 되지 않는다 |
+| `invested` | 통화/MW |  | 그 값을 받을 때의 `policy_options.invested`. 지원금이 크면 작아진다 |
+| `equity_invested` | 통화/MW |  | 그 값을 받을 때의 `policy_options.equity_invested` |
 
 #### `policy_requests`
 

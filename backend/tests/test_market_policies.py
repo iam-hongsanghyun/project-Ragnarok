@@ -213,6 +213,7 @@ def test_the_check_of_a_run_and_what_the_actors_get() -> None:
     assert "every row of p in RAGNAROK_SimPolicies is off" in about(off) and "p is not in RAGNAROK_SimPolicies" not in about(off)
     assert "active is 'maybe'" in about(switched(tables, "p", "maybe"))
     got = Simulation(tables, settings, PARTS, "t")._for_actors(tables | {"seen": []}, {"stage": "LT", "step": 1})
+    assert got["buses"] == tables["buses"]  # with the columns that say the region
     assert got[SHEET] == tables[SHEET][:1]
 
 

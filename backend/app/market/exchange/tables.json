@@ -3279,6 +3279,30 @@
     "meaning": "손익분기 입찰가가 없는 이유"
    },
    {
+    "name": "pays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰을 받는 정책이 선정된 사업에게 주는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가. 자기 입찰가보다 적지 않다). 입찰이 없거나 입찰을 받는 정책이 둘 이상이면 비운다"
+   },
+   {
+    "name": "break_even_profit",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "`break_even_bid`를 받을 때 결정하는 해의 자기자본의 이익. 0이고, 받을 수 있는 가장 낮은 값에서도 이익이 나면 그 이익이다. `own_bid`와 `last_bid`에만 있다"
+   },
+   {
+    "name": "profit_per_bid_unit",
+    "unit": "통화/MW per `bid_unit`",
+    "need": "no",
+    "meaning": "`break_even_bid` 바로 위에서, 받는 값이 1 오를 때 늘어나는 결정하는 해의 자기자본의 이익. `own_bid`와 `last_bid`에만 있다"
+   },
+   {
+    "name": "bid_profit_linear",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`yes`: `policy_bid_points`의 마지막 값까지 이 기울기 하나로 맞다. `no`: 세금이나 대출 때문에 기울기가 바뀌므로 `policy_bid_points`의 점 사이를 잇는다"
+   },
+   {
     "name": "lowest_price",
     "unit": "통화/MWh",
     "need": "no",
@@ -3319,6 +3343,68 @@
     "unit": "통화/인증서",
     "need": "no",
     "meaning": "결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다"
+   }
+  ]
+ },
+ {
+  "name": "policy_bid_points",
+  "part": "result",
+  "row": "한 조합이 어떤 값을 받을 때의 이익. `pays`가 `own_bid`나 `last_bid`인 조합에만 있고, 주체에게 보인다. 두 점 사이는 직선으로 잇는다",
+  "key": [
+   "year",
+   "actor",
+   "project",
+   "combination",
+   "bid"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "결정하는 해"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "지을 수 있는 주체"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none`"
+   },
+   {
+    "name": "bid",
+    "unit": "`bid_unit`",
+    "need": "yes",
+    "meaning": "받는 값. 첫 줄은 `break_even_bid`다. 마지막 줄은 `highest_bid`, 없으면 정책이 줄 수 있는 가장 큰 값, 그것도 없으면 정책에 적은 값과 손익분기 입찰가의 두 배 가운데 큰 것이다"
+   },
+   {
+    "name": "equity_profit_at_decision",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 값을 받을 때 결정하는 해의 자기자본의 이익. 비면 그 값으로는 금융이 되지 않는다"
+   },
+   {
+    "name": "invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 값을 받을 때의 `policy_options.invested`. 지원금이 크면 작아진다"
+   },
+   {
+    "name": "equity_invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 값을 받을 때의 `policy_options.equity_invested`"
    }
   ]
  },

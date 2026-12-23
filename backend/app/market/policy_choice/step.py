@@ -60,6 +60,7 @@ from .options import (
     evaluate,
     needs_bid,
     options,
+    points_of,
     row_of,
     without_partner,
 )
@@ -67,7 +68,9 @@ from .outlay import COSTED, ByYear, energy, most_payable, outlay
 from .partners import PPA, Match, Matcher, Want, find_partners
 
 COSTS, LEFT = "state_award_costs", "state_policy_left"
-OPTIONS, REQUESTS, YEARS = "policy_options", "policy_requests", "policy_years"
+OPTIONS, REQUESTS, YEARS, POINTS = "policy_options", "policy_requests", "policy_years", "policy_bid_points"
+#: What the companies are shown.
+OFFERED = (OPTIONS, POINTS)
 #: The states of this part. They stay empty, and nobody is handed them, where it does nothing.
 STATES = (AWARDS, COSTS, LEFT)
 APPLY = "apply"
@@ -95,13 +98,15 @@ def _left(tables: Tables, project: str, most: float) -> float:
 def offer(tables: Tables, step: Row, matcher: Matcher | None = find_partners) -> Tables:
     """What the companies are shown: every combination each of them may choose for each project, worked out with its finance."""
     policy, year = _policy(step), step_year(step)
-    rules, history, out = Reach(tables).rules(policy), History(tables), []
+    rules, history, out, points = Reach(tables).rules(policy), History(tables), list[Row](), list[Row]()
     for p in rows_of(tables, PROJECTS):
         left = _left(tables, str(p.row["project"]), p.number_in("max_mw", 0))
         for actor, kind in actors_of(tables, p) if left > 0 else ():
             case = Case(tables, p, actor, kind, year, policy, mw=left)
-            out += [row_of(rules, case, o) for o in options(rules, case, history, str(step["start"]), matcher)]
-    return {OPTIONS: out}
+            found = options(rules, case, history, str(step["start"]), matcher)
+            out += [row_of(rules, case, o) for o in found]
+            points += [r for o in {o.combination: o for o in found}.values() for r in points_of(rules, case, o)]
+    return {OPTIONS: out, POINTS: points}
 
 
 def open_to_applicants(tables: Tables, seen: list[Row], offered: list[Row]) -> list[Row]:

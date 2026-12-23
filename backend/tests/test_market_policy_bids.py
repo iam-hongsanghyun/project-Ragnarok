@@ -312,4 +312,7 @@ def test_what_a_company_is_shown_has_the_stated_value_and_says_where_a_bid_is_ne
     tables = case_of(said(SUBSIDY, **SHARE), limits=(limit(SUBSIDY, mw=1),), projects=1)
     before = describe(tables, "p1", 2030, "K")
     tables[RULES][0]["pays"] = "last_bid"
-    assert describe(tables, "p1", 2030, "K") == before and [r["needs_bid"] for r in before["options"]] == [None, SUBSIDY]
+    now = describe(tables, "p1", 2030, "K")
+    told = ("pays", "break_even_profit", "profit_per_bid_unit", "bid_profit_linear")  # what is paid is said beside it
+    assert [{k: v for k, v in r.items() if k not in told} for r in now["options"]] == [{k: v for k, v in r.items() if k not in told} for r in before["options"]]
+    assert before["bid_points"] == [] and now["bid_points"] and [r["needs_bid"] for r in before["options"]] == [None, SUBSIDY]

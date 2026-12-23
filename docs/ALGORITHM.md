@@ -1812,6 +1812,16 @@ ASCII: `b* = the lowest bid at which the equity is worth at least 0; I = sum s*(
 $b^*$ is found on the line between a bid that is too low and one that is enough, with a halving every third step, to $10^{-10}$ of the investment. It takes up to about 15 more solves for each combination that needs a bid; measured here
 a price took about 20 ms, a grant about 5 ms or less. A policy that pays a rate or a share has the needed price of the combination as its bid. Tests: `backend/tests/test_market_policy_break_even.py`.
 
+**What a project earns at the amount it is paid** (`bid_profit.py`), where a policy pays the own or the last bid. $\Pi(b)$: $NPV_0$ when the project is paid $b$ [currency/MW], and likewise $I(b)$, $I_E(b)$, are given at points $b^* = b_0 < b_1 < \dots$ and read on lines:
+
+$$ \Pi(b) \approx \Pi_k + \frac{\Pi_{k+1}-\Pi_k}{b_{k+1}-b_k}(b-b_k), \qquad \text{last } b = \begin{cases} \min(\text{highest bid},\ \overline b) & \text{where there is one} \\ \max(\text{stated value},\ b^*+|b^*|) & \text{else} \end{cases} $$
+
+ASCII: `profit(b) = P[k] + (P[k+1]-P[k])/(b[k+1]-b[k])*(b-b[k]); last b = min(highest bid, most it can pay), else max(stated, b* + |b*|)`
+
+A span is cut in three until the numbers at both cuts are within $10^{-4} I(b^*)$ of the line, or it is $10^{-3}$ of the whole. Without tax and loan $\Pi$ is one line: per unit of a price $E\,a(r_e, n)(1+r_e)^{-(Y-y)}$ and of a grant
+$(1+r_e)^{-(Y-y)}$ ($E$ energy [MWh/MW/yr], $a$ annuity factor of $n$ years). Losses carried forward and the size and terms of the loan bend it. Measured: 4 solves without them, 40 to 70 with them (0.05 to 0.3 s, 1.6 s for a grant with loan
+terms from risk) for each combination. Checked against a full recalculation at two bids: `backend/tests/test_market_policy_break_even.py`.
+
 Contracts with several plants at different prices are settled per plant; a fixed quantity over several plants is paid their mean price of the hour, weighted by output. Tests: `backend/tests/test_market_policy_bids.py`.
 
 ## One day of the market simulation

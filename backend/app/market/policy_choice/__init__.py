@@ -9,6 +9,7 @@ from .options import Option, describe, evaluate, options
 from .partners import Match, Matcher, Want, find_partners, with_plants
 from .step import (
     APPLY,
+    OFFERED,
     STATES,
     Settled,
     active,
@@ -18,5 +19,5 @@ from .step import (
     settle,
 )
 
-__all__ = ["APPLY", "STATES", "Match", "Matcher", "Option", "Settled", "Want", "active", "asked", "describe", "evaluate", "find_partners", "offer", "open_to_applicants", "options",
+__all__ = ["APPLY", "OFFERED", "STATES", "Match", "Matcher", "Option", "Settled", "Want", "active", "asked", "describe", "evaluate", "find_partners", "offer", "open_to_applicants", "options",
            "problems", "settle", "with_plants"]
