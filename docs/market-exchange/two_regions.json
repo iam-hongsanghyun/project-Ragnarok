@@ -274,6 +274,16 @@
     "terms": "real"
    }
   ],
+  "RAGNAROK_SimOutlooks": [
+   {
+    "applies_to": "all",
+    "price": "last_year",
+    "sells": "available",
+    "curtailment": "ignored",
+    "building": "ignored",
+    "source": "assumption"
+   }
+  ],
   "RAGNAROK_SimContracts": [
    {
     "contract": "homes_tariff",

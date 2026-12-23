@@ -42,13 +42,14 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `load_forecast`, `availability_forecast` | 모선, 발전기 | `all` |
 | `margin` | 설비 | 소유자. 단위 통화/MWh 또는 통화/MW/년 |
 | `output`, `constrained_mwh` | 설비 | 소유자 |
-| `needed_price` | 프로젝트 | 그 프로젝트를 지을 수 있는 주체 |
-| `expected_price` | 프로젝트. 준공할 해의 값 | 그 프로젝트를 지을 수 있는 주체 |
-| `under_construction` | carrier. 짓고 있는 MW | `all` |
+| `needed_price` | 프로젝트. `time`은 준공할 해 | 그 프로젝트를 지을 수 있는 주체 |
+| `expected_price` | 프로젝트. 준공할 해의 값. 계약이 있으면 계약 가격과 시장 가격을 합친 하나의 단가 | 그 프로젝트를 지을 수 있는 주체 |
+| `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW | 그 프로젝트를 지을 수 있는 주체 |
+| `under_construction` | carrier. 결정했지만 아직 돌지 않는 MW (`waiting`과 `building`) | `all` |
 | `capacity_short` | 지역. PASA의 부족 MW | 시장운영자. 공개로 바꿀 수 있다 |
 | `base_demand` | 수요. 움직이기 전의 시간별 MW | 소유자 |
 
-이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
+다 지은 프로젝트와 팔 전력이 없는 프로젝트는 가격 줄이 없다. 이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
 
 ### 시장 제도(`RAGNAROK_SimMarket`)의 이름
 
@@ -61,6 +62,25 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `buyer` | 전력을 사서 파는 주체 |
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
+
+### 정책 수단(`RAGNAROK_SimPolicies.instrument`)의 이름
+
+실행의 `policy`에 있는 줄만 쓴다. 결정한 해에 맞는 줄이 그해의 신규 사업에만 적용된다. 한 수단에 줄이 여럿 맞으면 좁은 것(프로젝트, 주체, 유형, carrier, `all` 순서)을 쓴다.
+
+| 이름 | 단위 | 바꾸는 것 |
+|---|---|---|
+| `investment_subsidy` | `통화/MW` 또는 `0-1`(투자비와 접속비의 몫) | 순투자비 |
+| `interest_support` | `0-1` | 시장 대출의 금리에서 뺀다 |
+| `policy_loan_share`, `policy_loan_rate`, `policy_loan_tenor` | `0-1`, `0-1`, `년` | 대출 가운데 정책대출의 몫, 금리, 만기. 셋 다 있어야 한다 |
+| `policy_loan_lender` | `주체` | 정책대출을 해 주는 주체. 없으면 `outside` |
+| `guarantee` | `0-1` | 시장 대출 가운데 보증하는 몫. 아래 다섯과 함께 있어야 한다 |
+| `guarantee_spread`, `guarantee_dscr` | `0-1`, `-` | 보증을 받은 대출의 가산금리와 DSCR |
+| `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | `0-1` | 한 해의 부도 확률, 손실률, 보증 잔액에 붙는 한 해의 위험 가격. 평균 손실과 위험 가격을 더한 비용을 둘 다 낸다 |
+| `long_contract` | `계약` | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다 |
+| `base_rate` | `0-1` | 기준금리를 이 값으로 바꾼다 |
+| `carbon_price` | `통화/t` | 프로젝트의 변동비에 `co2`를 곱해 더한다 |
+
+다른 이름은 금융 계산에 쓰지 않고, 쓰지 않았다고 알린다. 자기자본 요구수익률을 바꾸는 정책은 받지 않는다.
 
 ## 3. 표
 
@@ -175,6 +195,22 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `lead_years` | 년 | 예 | 결정에서 가동까지 |
 | `life_years` | 년 | 예 | 사업 수명 |
 | `finance` | - | 예 | `RAGNAROK_SimFinance`의 이름 |
+| `building_years` | 년 |  | 투자비를 나눠 내는 햇수(정수, `lead_years` 이하). 가동일 앞의 해마다 같은 몫을 해의 가운데에 낸다. 비우면 가동일에 한꺼번에 내고 건설 중 이자가 없다 |
+| `debt_energy` | 0-1 |  | 대출 한도를 정하는 경우(P90 등)의 판매량 ÷ 기대 판매량. 부채를 쓰면 필요 |
+| `co2` | t/MWh |  | 판매한 전력 1 MWh의 배출. 이 프로젝트에 `carbon_price`가 걸리면 필요. `variable_cost`에는 그 탄소 비용을 넣지 않는다 |
+
+#### `RAGNAROK_SimBuildLimits`
+
+한 줄: 한 해에 새로 짓기 시작할 수 있는 양의 한도 하나. 줄이 없으면 한도가 없다. 키: `kind`, `applies_to`, `from_year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `kind` | - | 예 | `building`: carrier의 건설 한도. `connection`: 모선의 접속 한도 |
+| `applies_to` | - | 예 | `building`이면 carrier, `connection`이면 모선. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다 |
+| `mw` | MW/년 | 예 | 그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다 |
+| `from_year` | 년 |  | 시작 |
+| `to_year` | 년 |  | 마지막 해 |
+| `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimFinance`
 
@@ -191,6 +227,43 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `equity_return` | 0-1 | 예 | 자기자본 요구수익률 |
 | `tax_rate` | 0-1 | 예 | 세율 |
 | `terms` | - | 예 | `real` 또는 `nominal` |
+| `contract_spread` | 0-1 |  | 계약으로 가격이 정해진 몫의 가산금리. 부채를 쓰는 프로젝트에 계약이 있으면 필요 |
+| `contract_dscr` | - |  | 계약으로 가격이 정해진 몫의 DSCR. 부채를 쓰는 프로젝트에 계약이 있으면 필요 |
+| `return_basis` | - |  | `equity_return`의 기준. `after_tax`(법인세 뒤)만 받는다. 세율이 0보다 크면 필요 |
+| `depreciation_years` | 년 |  | 세금 계산의 정액 상각 햇수. 수명이 더 짧으면 마지막 해에 남은 것을 모두 턴다. 세율이 0보다 크면 필요 |
+| `tax_losses` | - |  | 손실이 난 해의 세금. `carry`: 다음 해들의 이익에서 뺀다. `refund`: 그해 다른 이익에서 빼 세금을 돌려받는다. `none`: 버린다. 세율이 0보다 크면 필요 |
+| `inflation` | 0-1/년 |  | 물가상승률. `nominal`이면 필요, `real`이면 비운다 |
+| `money_year` | 년 |  | 프로젝트의 비용이 어느 해 초의 돈인가. `nominal`이면 필요 |
+| `lender` | - |  | 빌려주는 주체. 비우면 `outside` |
+
+#### `RAGNAROK_SimOutlooks`
+
+한 줄: 사업자가 준공할 해의 가격과 판매량을 내다보는 방법 하나. 키: `applies_to`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `applies_to` | - | 예 | 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
+| `price` | - | 예 | `last_year`: 작년에 받은 평균 가격. `mean_years`: 지난 몇 해의 평균. `stated`: `RAGNAROK_SimOutlookValues`의 준공할 해 값 |
+| `years` | 년 |  | `mean_years`가 평균하는 햇수 |
+| `sells` | - | 예 | `available`: 낼 수 있는 전력을 모두 판다. `in_merit`: 가격이 변동비 이상인 시각에만 판다 |
+| `curtailment` | - | 예 | 망 때문에 못 파는 몫. `ignored`: 보지 않는다. `bus`: 그 모선의 설비가 겪은 몫. `bus_carrier`: 그 모선의 같은 carrier가 겪은 몫 |
+| `building` | - | 예 | 짓고 있는 설비. `ignored`: 보지 않는다. `counted`: 준공할 해까지 들어올 같은 carrier의 MW만큼 가격을 낮춘다. 가격이 전국 하나면 모든 모선, 지역별이면 같은 모선을 센다 |
+| `building_effect` | 통화/MWh/MW |  | 들어오는 1 MW가 낮추는 가격. `counted`면 필요 |
+| `terms` | - |  | `RAGNAROK_SimOutlookValues`의 가격이 `real`(`money_year`의 돈)인지 `nominal`(그해의 돈)인지. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimOutlookValues`
+
+한 줄: 사용자가 적은 한 해의 가격과 판매량. 시뮬레이션하지 않은 지난해(첫해의 작년)도 여기서 읽는다. 키: `applies_to`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `applies_to` | - | 예 | 프로젝트, 모선, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
+| `year` | 년 | 예 | 해 |
+| `price` | 통화/MWh | 예 | 판 전력이 받은 평균 가격 |
+| `sold_share` | 0-1 |  | 낼 수 있는 전력 가운데 가격이 변동비 이상인 몫. `in_merit`면 필요 |
+| `curtailed_share` | 0-1 |  | 팔 전력 가운데 망 때문에 못 낸 몫. `curtailment`가 `ignored`가 아니면 필요 |
+| `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimContracts`
 
@@ -209,6 +282,8 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `quantity_unit` | - |  | `MW`, `MWh/년` |
 | `from_year` | 년 |  | 시작 |
 | `to_year` | 년 |  | 마지막 해 |
+| `years` | 년 |  | 프로젝트의 가동부터 이어지는 햇수. `to_year`와 함께 있으면 먼저 끝나는 쪽 |
+| `terms` | - |  | `real`(물가를 따라 오르는 가격) 또는 `nominal`(고정 금액). 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
 
 #### `RAGNAROK_SimPolicies`
 
@@ -217,13 +292,14 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
 | `policy` | - | 예 | 정책 묶음 이름. 실행 설정에서 하나를 고른다 |
-| `instrument` | - | 예 | `investment_subsidy`, `interest_support`, `guarantee`, `carbon_price` 등 |
-| `applies_to` | - | 예 | carrier, 주체, 프로젝트, 또는 `all` |
-| `value` | unit 열 | 예 | 값 |
+| `instrument` | - | 예 | 수단의 이름. 아래 정책 수단 목록 |
+| `applies_to` | - | 예 | 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
+| `value` | unit 열 | 예 | 값. `long_contract`면 계약 이름, `policy_loan_lender`면 주체 이름 |
 | `unit` | - | 예 | 단위 |
 | `from_year` | 년 |  | 시작 |
 | `to_year` | 년 |  | 마지막 해 |
 | `source` | - |  | 출처 |
+| `terms` | - |  | 금리를 바꾸는 수단의 기준: `real` 또는 `nominal`. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
 
 #### `RAGNAROK_SimMarket`
 
@@ -253,6 +329,7 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `decided_year` | 년 |  | 결정한 해 |
 | `online_year` | 년 |  | 가동하는 해 |
 | `retire_year` | 년 |  | 폐지하는 해 |
+| `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다 |
 
 #### `state_accounts`
 
@@ -274,9 +351,22 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `borrower` | - | 예 | 빌린 주체 |
 | `lender` | - | 예 | 빌려준 주체 |
 | `asset` | - |  | 사업 |
-| `balance` | 통화 | 예 | 남은 원금 |
+| `balance` | 통화 | 예 | 올해 첫날의 남은 원금. 그날 빌린 돈을 포함한다 |
 | `rate` | 0-1 | 예 | 금리 |
-| `end_year` | 년 | 예 | 만기 |
+| `end_year` | 년 | 예 | 마지막으로 갚는 해 |
+
+#### `state_loan_payments`
+
+한 줄: 한 대출의 한 해. 빌릴 때 만기까지 모두 정해지고 바뀌지 않는다. 키: `loan`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `loan` | - | 예 | 대출 |
+| `year` | 년 | 예 | 해 |
+| `drawn` | 통화 | 예 | 그해에 새로 빌린 돈. 건설 중에 원금에 더한 이자를 포함한다 |
+| `interest` | 통화 | 예 | 그해의 이자 |
+| `repaid` | 통화 | 예 | 그해에 갚은 원금 |
+| `balance` | 통화 | 예 | 해가 끝난 때의 원금 |
 
 #### `state_balances`
 
@@ -470,9 +560,9 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 |---|---|---|
 | 가. 시계와 상태 | 모두 | `step`, `seen`, 상태 |
 | 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, PyPSA의 표 | `dispatch`, `prices`, `state_operation` |
-| 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약 | `seen`의 `needed_price`, `state_assets`, `state_loans` |
+| 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 라. 정산과 장부 | `dispatch`, `prices`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
 
 모든 갈래는 `run(tables, step) -> tables` 모양의 함수 하나다. 자기 표만 돌려준다(`backend/app/market/exchange/__init__.py`의 `WRITES`).
-`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
+`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. 해마다 다를 두 번 부른다: 결정 앞에 `seen`을 얻으려고, 결정 뒤에 `build`와 `retire`를 적용하려고. 같은 결정을 두 번 넣어도 한 번만 짓는다. 대출의 이자와 상환은 `state_loan_payments`에 해마다 적혀 있으므로 라는 그대로 옮겨 적는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
