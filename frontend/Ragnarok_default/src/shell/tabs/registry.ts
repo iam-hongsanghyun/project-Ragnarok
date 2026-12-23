@@ -7,7 +7,7 @@
  * it survives the key/value RAGNAROK_Settings sheet of a project export, whose
  * cells are primitives). An absent value means "all modules" — the state of
  * the app before modules existed — so old settings and old project files keep
- * every tab.
+ * every tab. A module with `defaultOff` is never part of "all": the user turns it on.
  *
  * Module ≠ plugin: see `src/shell/tabs/types.ts`.
  */
@@ -21,6 +21,7 @@ import { sitingModule } from 'features/risk/siting/manifest';
 import { compositesModule } from 'features/model/plants/manifest';
 import { controlPanelModule } from 'features/modules/control_panel/manifest';
 import { chainModule } from 'features/run/chain/manifest';
+import { marketSimModule } from 'features/market/market_clock/manifest';
 import { postAnalysisModule } from 'features/core/settings/postAnalysisManifest';
 import { reportingModule } from 'features/studies/reporting/manifest';
 import { trainingModule } from 'features/training/manifest';
@@ -35,6 +36,7 @@ export const TAB_MODULES: readonly TabModuleDefinition[] = [
   compositesModule,
   controlPanelModule,
   chainModule,
+  marketSimModule,
   postAnalysisModule,
   reportingModule,
   trainingModule,
@@ -47,15 +49,15 @@ export function isTabModule(tab: WorkspaceTab): tab is TabModuleId {
   return MODULE_ID_SET.has(tab);
 }
 
-/** The default setting value: every module enabled (pre-modules behaviour). */
+/** The default setting value: every module that is on by default (pre-modules behaviour). */
 export function defaultEnabledModulesCsv(): string {
-  return TAB_MODULES.map((m) => m.id).join(',');
+  return TAB_MODULES.filter((m) => !m.defaultOff).map((m) => m.id).join(',');
 }
 
 /**
  * Parse the persisted csv into the enabled-module set.
  *
- * `undefined`/`null` (setting predates modules) → all modules. An empty string
+ * `undefined`/`null` (setting predates modules) → all modules that are on by default. An empty string
  * is a deliberate "none". Unknown ids — a renamed module, a file from a newer
  * version — are dropped rather than kept as dead entries.
  */
@@ -63,7 +65,7 @@ export function parseEnabledModules(
   csv: string | null | undefined,
 ): ReadonlySet<TabModuleId> {
   if (csv === null || csv === undefined) {
-    return new Set(TAB_MODULES.map((m) => m.id));
+    return new Set(TAB_MODULES.filter((m) => !m.defaultOff).map((m) => m.id));
   }
   const ids = csv
     .split(',')
@@ -88,13 +90,13 @@ const splitIds = (csv: string): string[] => csv.split(',').map((s) => s.trim()).
  * Reconcile a saved enabled list with the registry. Every registered module the user has not yet been offered (not in `seenCsv`) is
  * switched on once and recorded as seen, so a module added after the list was saved appears; a module in `seenCsv` but not in the
  * enabled list was turned off by the user and stays off. `seenCsv` undefined = a list saved before tracking existed: the modules
- * in it and the oldest ones count as seen. Unknown ids are dropped.
+ * in it and the oldest ones count as seen. Unknown ids are dropped. A module with `defaultOff` is recorded as seen and stays off.
  */
 export function reconcileEnabledModules(enabledCsv: string, seenCsv: string | undefined): { enabledModules: string; seenModules: string } {
   const enabled = new Set(splitIds(enabledCsv).filter((id) => MODULE_ID_SET.has(id)));
   const seen = new Set(seenCsv === undefined ? [...SEEN_BEFORE_TRACKING, ...Array.from(enabled)] : splitIds(seenCsv));
   for (const m of TAB_MODULES) {
-    if (!seen.has(m.id)) { enabled.add(m.id); seen.add(m.id); }
+    if (!seen.has(m.id)) { if (!m.defaultOff) enabled.add(m.id); seen.add(m.id); }
   }
   const order = (set: Set<string>) => TAB_MODULES.filter((m) => set.has(m.id)).map((m) => m.id).join(',');
   return { enabledModules: order(enabled), seenModules: order(seen) };

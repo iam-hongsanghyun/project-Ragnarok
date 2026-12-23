@@ -1,0 +1,110 @@
+"""Which functions a run calls: the parts of the simulation, by import path, and where the decisions come from.
+
+``RAGNAROK_MARKET_PARTS`` adds or replaces connections: ``name=module:function`` with commas between, for ``dispatch``, ``finance``,
+``ledger``, ``pasa`` and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
+``actors.yearly`` are the optimisation baselines, which decide in the place of the actors. This package holds no rule of an actor.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from ..exchange import ExchangeError, Part, Row, Tables
+from . import pack
+from .state import opening_rows
+
+ENV = "RAGNAROK_MARKET_PARTS"
+#: Decisions from the project sheet ``RAGNAROK_Sim_decisions``, by step number.
+TABLE = "table"
+_PATHS = {
+    "dispatch": "backend.app.market.market_dispatch:run",
+    "finance": "backend.app.market.project_finance:run",
+    "ledger": "backend.app.market.market_ledger:run",
+    f"actors.{pack.NAME}": "backend.app.market.market_clock.pack:decide",
+    "actors.whole": "backend.app.market.market_baseline:run_whole",
+    "actors.yearly": "backend.app.market.market_baseline:run_yearly",
+}
+#: ``pasa(tables, step) -> [{"item": region, "value": MW short}]``
+Pasa = Callable[[Tables, Row], list[Row]]
+
+
+@dataclass(frozen=True)
+class Parts:
+    """The functions of a run. Without ``finance`` nothing can be built; without ``pasa`` nobody checks adequacy."""
+
+    actors: Part
+    dispatch: Part
+    ledger: Part
+    finance: Part | None = None
+    pasa: Pasa | None = None
+
+
+def paths() -> dict[str, str]:
+    """name -> ``module:function`` of every connection that is stated."""
+    out = dict(_PATHS)
+    for item in filter(None, (s.strip() for s in os.environ.get(ENV, "").split(","))):
+        name, _, path = item.partition("=")
+        if ":" not in path or not (name.startswith("actors.") or name in (*_PATHS, "pasa")):
+            raise ExchangeError(f"{ENV}: {item!r} is not name=module:function with name dispatch, finance, ledger, pasa or actors.<name>")
+        out[name] = path
+    return out
+
+
+def _load(path: str) -> Callable[..., Any] | None:
+    """The function, or ``None`` when its module does not have it or what it needs is not installed."""
+    if path == _PATHS[f"actors.{pack.NAME}"] and pack.unavailable():
+        return None
+    module, _, name = path.partition(":")
+    try:
+        found = importlib.import_module(module)
+    except ModuleNotFoundError as exc:
+        if exc.name and module.startswith(exc.name):
+            return None
+        raise
+    return getattr(found, name, None)
+
+
+def connected() -> dict[str, bool]:
+    """Every connection, and whether its function is there."""
+    found = {name: _load(path) is not None for name, path in paths().items()}
+    return {"pasa": False} | found | {f"actors.{TABLE}": True}
+
+
+def not_connected(actors: str) -> str:
+    """What to tell a user whose source of decisions is not there."""
+    if actors == pack.NAME and paths()[f"actors.{actors}"] == _PATHS[f"actors.{actors}"] and (reason := pack.unavailable()):
+        return f"actors: {actors!r} is not connected: {reason}"
+    known = sorted(n.removeprefix("actors.") for n, there in connected().items() if n.startswith("actors.") and there)
+    return f"actors: {actors!r} is not connected; connected: {', '.join(known)}"
+
+
+def table_actors(sheets: Tables) -> Part:
+    """Decisions the user wrote down beforehand. A step without rows decides nothing."""
+    rows = opening_rows(sheets, "decisions")
+
+    def run(tables: Tables, step: Row) -> Tables:
+        return {"decisions": [dict(r) for r in rows if r["step"] == step["step"]]}
+
+    return run
+
+
+def resolve(sheets: Tables, actors: str) -> Parts:
+    """The parts of a run whose decisions come from ``actors``."""
+    stated = paths()
+
+    def get(name: str) -> Any:
+        return _load(stated[name]) if name in stated else None
+
+    who = table_actors(sheets) if actors == TABLE else get(f"actors.{actors}")
+    if who is None:
+        raise ExchangeError(not_connected(actors))
+    if hasattr(who, "with_sheets"):
+        who = who.with_sheets(sheets)
+    dispatch, ledger = get("dispatch"), get("ledger")
+    if dispatch is None or ledger is None:
+        raise ExchangeError(f"{'dispatch' if dispatch is None else 'ledger'}: the part is not connected ({stated['dispatch' if dispatch is None else 'ledger']})")
+    return Parts(who, dispatch, ledger, get("finance"), get("pasa"))

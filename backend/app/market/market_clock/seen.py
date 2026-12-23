@@ -1,0 +1,344 @@
+"""What each actor may see in a step, and the past it is made from.
+
+Three rules keep a value from leaking: the rows here are made from finished days only, a row about an asset, a demand or a project goes
+to its owner (or to those who may build it), and :func:`check` applies both to every row, the ones of other parts included.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Any
+
+from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange.demands import MonthlyUse, Shapes, base_demand
+from ..exchange.lookups import (
+    Plants,
+    is_named,
+    market_value,
+    number,
+    project_of,
+    types,
+    window,
+)
+
+ALL = "all"
+#: Values everyone may see.
+PUBLIC = ("price", "sold_mw", "load_forecast", "availability_forecast", "under_construction")
+#: Results: a row about a time that has not ended before the step began is refused.
+RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "income", "variable_cost", "output_mw", "sold_mw", "offer_price", "offer_mw",
+           "offered_price", "offered_mw")
+#: The offers of everyone, there only while the market publishes them. An owner's own are ``offer_price`` and ``offer_mw``.
+OFFERED = ("offered_mw", "offered_price")
+_YES, _NO = ("yes", "true", "1", "1.0"), ("no", "false", "0", "0.0")
+#: What an owner learns of an asset, summed over a day, a month or a year.
+_SUMS = ("mwh", "accepted", "constrained", "income", "cost")
+_MONEY = "currency/MWh"
+
+
+def empty_past() -> dict[str, Any]:
+    """The past of a run that has not begun."""
+    return {"day": None, "months": {}, "offers": []}
+
+
+def published_after(tables: Tables, day: str) -> int | None:
+    """Days after which an offer is public by the rules that hold on ``day``; ``None`` = offers are not published.
+
+    ``offers_published`` is yes or no (not stated = no), ``offers_published_after_days`` a whole number (not stated = 1, the next day).
+    """
+    said = market_value(tables, "offers_published", {"start": day}, needed=False)
+    word = "no" if said is None else said.strip().lower()
+    if word not in (*_YES, *_NO):
+        raise ExchangeError(f"RAGNAROK_SimMarket: value of offers_published is {said!r}, not yes or no")
+    if word in _NO:
+        return None
+    value = market_value(tables, "offers_published_after_days", {"start": day}, needed=False)
+    return 1 if value is None else _days(value)
+
+
+def _days(value: Any) -> int:
+    try:
+        days = float(value)
+    except ValueError:
+        days = 0.0
+    if days < 1 or days != int(days):
+        raise ExchangeError(f"RAGNAROK_SimMarket: value of offers_published_after_days is {value!r}, not a whole number from 1 up")
+    return int(days)
+
+
+def _keep_offers(tables: Tables, kept: list[Row], today: str) -> list[Row]:
+    """Of the offers of past days, those that may still be shown: from the newest one that is public at the longest wait stated."""
+    waits = [_days(r["value"]) for r in tables.get("RAGNAROK_SimMarket", []) if r.get("name") == "offers_published_after_days"]
+    public = [i for i, o in enumerate(kept) if _is_public(o["made"], max(waits, default=1), today)]
+    return kept[public[-1]:] if public else kept
+
+
+def _is_public(made: str, wait: int, today: str) -> bool:
+    return date.fromisoformat(made) + timedelta(days=wait) <= date.fromisoformat(today)
+
+
+def first_prices(rows: list[Row]) -> bool:
+    """Whether there is a price at a time of a day, not only of a month or a year."""
+    return any(r.get("name") == "price" and len(str(r.get("time") or "")) > 10 for r in rows)
+
+
+def _offers(tables: Tables, step: Row) -> list[Row]:
+    """The offers of the step, with their makers: price and MW per hour, or once for the whole day."""
+    day = str(step["start"])[:10]
+    out: list[Row] = []
+    for r in tables.get("decisions", []):
+        if r["kind"] in ("offer", "sell_reduction") and r["step"] == step["step"]:
+            time = day if is_blank(r.get("time")) else str(r["time"])
+            out.append(_row(r["actor"], "offer_mw", r["subject"], time, float(r["quantity"]), "MW"))
+            if not is_blank(r.get("price")):
+                out.append(_row(r["actor"], "offer_price", r["subject"], time, float(r["price"]), _MONEY))
+    return out
+
+
+def _all_offers(tables: Tables, step: Row) -> list[Row]:
+    """What every generator offered, per snapshot: MW, and the price where there is one."""
+    out: list[Row] = []
+    times = [t for t, _ in window(tables, step)]
+    for r in tables.get("decisions", []):
+        if r["kind"] == "offer" and r["step"] == step["step"]:
+            for t in times if is_blank(r.get("time")) else [str(r["time"])]:
+                out.append(_row(ALL, "offered_mw", r["subject"], t, float(r["quantity"]), "MW"))
+                if not is_blank(r.get("price")):
+                    out.append(_row(ALL, "offered_price", r["subject"], t, float(r["price"]), _MONEY))
+    return out
+
+
+def _key(place: Any) -> str:
+    return "" if is_blank(place) else str(place)
+
+
+def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> dict[str, Any]:
+    """The past with one more finished day: prices, and per asset its output, what was accepted, what the grid held back, income and variable cost.
+
+    A day that stands for several counts as many in the month.
+    """
+    hours = dict(window(tables, step))
+    weight = float(step["weight"])
+    plants = Plants(tables)
+    assets: dict[str, dict[str, float]] = {}
+    for r in tables["dispatch"]:
+        a = assets.setdefault(r["asset"], dict.fromkeys(_SUMS, 0.0))
+        h = hours[str(r["snapshot"])] * weight
+        a["mwh"] += r["mw"] * h
+        a["accepted"] += r["market_mw"] * h
+        a["constrained"] += max(r["market_mw"] - r["mw"], 0) * h
+    about = {c["contract"]: c.get("subject") for c in tables.get("RAGNAROK_SimContracts", [])}
+    owned = set(plants.names())
+    for r in tables["ledger"]:
+        name = r["subject"] if r["subject"] in owned else about.get(r["subject"])
+        if name in assets and name in owned:
+            owner = plants.get(name, "ledger").actor
+            sign = (r["receiver"] == owner) - (r["payer"] == owner)
+            if r["reason"] in ("fuel", "commitment"):
+                assets[name]["cost"] -= sign * r["amount"]
+            else:
+                assets[name]["income"] += sign * r["amount"]
+    month = dict(past["months"].get(str(step["start"])[:7]) or {"hours": 0.0, "prices": {}, "assets": {}})
+    prices = dict(month["prices"])
+    for r in tables["prices"]:
+        name = f"{r['name']}|{_key(r.get('place'))}"
+        prices[name] = prices.get(name, 0.0) + r["value"] * hours[str(r["snapshot"])] * weight
+    sums = dict(month["assets"])
+    for name, a in assets.items():
+        old = sums.get(name, dict.fromkeys(_SUMS, 0.0))
+        sums[name] = {k: old[k] + a[k] for k in a}
+    month = {"hours": month["hours"] + sum(hours.values()) * weight, "prices": prices, "assets": sums}
+    kept = {m: v for m, v in past["months"].items() if int(m[:4]) >= year - 1}
+    prices_now = [{"name": r["name"], "place": r.get("place"), "snapshot": r["snapshot"], "value": r["value"]} for r in tables["prices"]]
+    today = str(step["start"])[:10]
+    offers = _offers(tables, step)
+    everyone: list[Row] = []
+    if any(r.get("name") == "offers_published" and str(r.get("value")).strip().lower() in _YES for r in tables.get("RAGNAROK_SimMarket", [])):
+        everyone = _keep_offers(tables, past["offers"], today)
+        if shown := _all_offers(tables, step):
+            everyone = [*everyone, {"made": today, "rows": shown}]
+    generators = {r["asset"] for r in tables["state_assets"] if r["component"] == "generators"}
+    output = {name: dict.fromkeys(hours, 0.0) for name in owned}
+    sold = dict.fromkeys(hours, 0.0)
+    for r in tables["dispatch"]:
+        if r["asset"] in output:
+            output[r["asset"]][str(r["snapshot"])] = r["mw"]
+        if r["asset"] in generators:
+            sold[str(r["snapshot"])] += r["market_mw"]
+    return {"day": {"date": today, "weight": weight, "prices": prices_now, "assets": assets, "offers": offers, "output": output, "sold": sold},
+            "offers": everyone,
+            "months": kept | {str(step["start"])[:7]: month}}
+
+
+def _row(actor: str, name: str, item: Any, time: Any, value: float, unit: str) -> Row:
+    return {"actor": actor, "name": name, "item": item, "time": time, "value": value, "unit": unit}
+
+
+def _assets(tables: Tables, assets: dict[str, dict[str, float]], time: str, per_mw: bool = False) -> list[Row]:
+    """What an owner learns of its asset: margin, output, accepted energy, what the grid held back, income and variable cost.
+
+    An asset that made nothing has a margin of 0.
+    """
+    out: list[Row] = []
+    owned = {r["asset"]: r for r in tables["state_assets"]}
+    for name, a in assets.items():
+        if name not in owned:
+            continue
+        owner, money = owned[name]["actor"], a["income"] - a["cost"]
+        if per_mw:
+            mw = float(owned[name]["mw"])
+            margin, unit = (money / mw if mw else 0.0), "currency/MW/year"
+        else:
+            margin, unit = (money / a["mwh"] if a["mwh"] else 0.0), _MONEY
+        out += [_row(owner, "margin", name, time, margin, unit), _row(owner, "output", name, time, a["mwh"], "MWh"),
+                _row(owner, "constrained_mwh", name, time, a["constrained"], "MWh"), _row(owner, "accepted_mwh", name, time, a["accepted"], "MWh"),
+                _row(owner, "income", name, time, a["income"], "currency"), _row(owner, "variable_cost", name, time, a["cost"], "currency")]
+    return out
+
+
+def _mean_prices(sums: dict[str, float], hours: float, time: str) -> list[Row]:
+    return [_row(ALL, "price", key.split("|", 1)[1] or None, time, total / hours, _MONEY)
+            for key, total in sums.items() if key.split("|", 1)[0] in ("smp", "zone")]
+
+
+def gather(tables: Tables, step: Row, past: dict[str, Any], opening: list[Row], shapes: Shapes, monthly: MonthlyUse) -> list[Row]:
+    """The ``seen`` rows of a step.
+
+    ST: yesterday with the owner's own offers, the newest offers of all that are public, the forecasts of the day, the owner's base
+    demand and running cost. MT: the finished months since January of last year.
+    LT: last year, and what is being built. ``opening``: the user's rows from before the run, used in its first year.
+    """
+    year = int(str(step["start"])[:4])
+    out: list[Row] = []
+    if step["stage"] == "ST":
+        if past["day"] is not None:
+            day = past["day"]
+            out += [_row(ALL, "price", None if is_blank(r["place"]) else r["place"], r["snapshot"], r["value"], _MONEY)
+                    for r in day["prices"] if r["name"] in ("smp", "zone")]
+            one = {n: {k: v / day["weight"] for k, v in a.items()} for n, a in day["assets"].items()}
+            out += _assets(tables, one, day["date"]) + day["offers"] + _yesterday(tables, day)
+        today = str(step["start"])[:10]
+        wait = published_after(tables, today)
+        if wait is not None:
+            out += next((o["rows"] for o in reversed(past["offers"]) if _is_public(o["made"], wait, today)), [])
+        out += _forecasts(tables, step) + _own_day(tables, step, shapes, monthly)
+    elif step["stage"] == "MT":
+        for month in sorted(m for m in past["months"] if m < str(step["start"])[:7]):
+            m = past["months"][month]
+            out += _mean_prices(m["prices"], m["hours"], month) + _assets(tables, m["assets"], month)
+    else:
+        months = [m for k, m in past["months"].items() if int(k[:4]) == year - 1]
+        if months:
+            prices: dict[str, float] = {}
+            assets: dict[str, dict[str, float]] = {}
+            for m in months:
+                for k, v in m["prices"].items():
+                    prices[k] = prices.get(k, 0.0) + v
+                for n, a in m["assets"].items():
+                    old = assets.get(n, {k: 0.0 for k in a})
+                    assets[n] = {k: old[k] + a[k] for k in a}
+            out += _mean_prices(prices, sum(m["hours"] for m in months), str(year - 1)) + _assets(tables, assets, str(year - 1), per_mw=True)
+        out += _under_construction(tables)
+    have = {(r["actor"], r["name"], _key(r["item"]), _key(r["time"])) for r in out}
+    out += [dict(r) for r in opening if (r["actor"], r["name"], _key(r.get("item")), _key(r.get("time"))) not in have]
+    return out
+
+
+def _yesterday(tables: Tables, day: dict[str, Any]) -> list[Row]:
+    """Output per snapshot to the owner, 0 for a plant that has just come online, and to all what the generators sold."""
+    out = [_row(ALL, "sold_mw", None, t, mw, "MW") for t, mw in day["sold"].items()]
+    for r in tables["state_assets"]:
+        if r["status"] == "running" and (r["asset"] in day["output"] or r["component"] == "generators"):
+            given = day["output"].get(r["asset"]) or dict.fromkeys(day["sold"], 0.0)
+            out += [_row(r["actor"], "output_mw", r["asset"], t, mw, "MW") for t, mw in given.items()]
+    return out
+
+
+def _under_construction(tables: Tables) -> list[Row]:
+    projects = {p["project"]: p for p in tables.get("RAGNAROK_SimProjects", [])}
+    sums: dict[str, float] = {}
+    for r in tables["state_assets"]:
+        project = project_of(r, projects)
+        if r["status"] in ("waiting", "building") and project is not None:
+            carrier = str(projects[project]["carrier"])
+            sums[carrier] = sums.get(carrier, 0.0) + float(r["mw"])
+    return [_row(ALL, "under_construction", c, None, mw, "MW") for c, mw in sums.items()]
+
+
+def _forecasts(tables: Tables, step: Row) -> list[Row]:
+    """The user's forecasts for the day. Without a forecast sheet there is none: the actual values are not used in its place."""
+    times = {t for t, _ in window(tables, step)}
+    buses = {str(b["name"]) for b in tables.get("buses", [])}
+    load_bus = {str(r["name"]): str(r["bus"]) for r in tables.get("loads", [])}
+    sums: dict[tuple[str, str], float] = {}
+    out: list[Row] = []
+    for i, r in enumerate(tables.get("RAGNAROK_ForecastLoad", []), start=1):
+        if str(r["snapshot"]) in times:
+            for name in r:
+                if name == "snapshot":
+                    continue
+                bus = name if name in buses else load_bus.get(name)
+                if bus is None:
+                    raise ExchangeError(f"RAGNAROK_ForecastLoad: column {name} is neither a bus nor a load")
+                key = (bus, str(r["snapshot"]))
+                sums[key] = sums.get(key, 0.0) + number("RAGNAROK_ForecastLoad", i, r, name)
+    out += [_row(ALL, "load_forecast", bus, t, mw, "MW") for (bus, t), mw in sums.items()]
+    for i, r in enumerate(tables.get("RAGNAROK_ForecastAvailability", []), start=1):
+        if str(r["snapshot"]) in times:
+            out += [_row(ALL, "availability_forecast", n, str(r["snapshot"]), number("RAGNAROK_ForecastAvailability", i, r, n), "0-1")
+                    for n in r if n != "snapshot"]
+    return out
+
+
+def _own_day(tables: Tables, step: Row, shapes: Shapes, monthly: MonthlyUse) -> list[Row]:
+    """Each owner's own demand before anything is moved, and the running cost of its own assets."""
+    owner = {s["site"]: s["actor"] for s in tables.get("RAGNAROK_SimSites", [])}
+    site = {d["demand"]: d["site"] for d in tables.get("RAGNAROK_SimDemands", [])}
+    out = [_row(owner[site[name]], "base_demand", name, t, mw, "MW")
+           for name, use in base_demand(tables, step, shapes, monthly).items() for t, mw in use.items()]
+    plants = Plants(tables)
+    for name in plants.names():
+        plant = plants.get(name, "state_assets")
+        if plant.status == "running" and plant.sheet in ("generators", "storage_units", "stores"):
+            cost = {t: plants.running_cost(plant, t) for t, _ in window(tables, step)}
+            if len(set(cost.values())) == 1:
+                cost = {"": next(iter(cost.values()))}
+            out += [_row(plant.actor, "cost", name, t or None, c, _MONEY) for t, c in cost.items()]
+    return out
+
+
+def check(tables: Tables, step: Row, rows: list[Row]) -> None:
+    """Stop when a row shows an actor something it may not see, or a result that is not past yet."""
+    kinds = types(tables)
+    owners = {r["asset"]: r["actor"] for r in tables.get("state_assets", [])}
+    sites = {s["site"]: s["actor"] for s in tables.get("RAGNAROK_SimSites", [])}
+    owners |= {d["demand"]: sites.get(d["site"]) for d in tables.get("RAGNAROK_SimDemands", [])}
+    builders = {p["project"]: p.get("actor") for p in tables.get("RAGNAROK_SimProjects", [])}
+    start = str(step["start"])
+    for i, r in enumerate(rows, start=1):
+        actor, name, item = r["actor"], r["name"], r.get("item")
+        what = f"seen, row {i}: {name}" + ("" if is_blank(item) else f" of {item}")
+        if actor != ALL and actor not in kinds:
+            raise ExchangeError(f"{what}: {actor} is not an actor")
+        if name in RESULTS and not is_blank(r.get("time")) and str(r["time"]) >= start[:len(str(r["time"]))]:
+            raise ExchangeError(f"{what} is about {r['time']}, which is not over when step {step['step']} begins")
+        if name in OFFERED:
+            wait = published_after(tables, start[:10])
+            if wait is None:
+                raise ExchangeError(f"{what} is shown, and RAGNAROK_SimMarket says offers are not published (offers_published) on {start[:10]}")
+            if len(str(r.get("time") or "")) <= 10 or not _is_public(str(r["time"])[:10], wait, start[:10]):
+                raise ExchangeError(f"{what} of {r.get('time')} is shown on {start[:10]}, and offers are public {wait} days after their day")
+            continue
+        if name in PUBLIC:
+            continue
+        if name == "capacity_short":
+            if actor != ALL and actor != market_value(tables, "operator", step, needed=False):
+                raise ExchangeError(f"{what}: only the operator of RAGNAROK_SimMarket or all may see it, not {actor}")
+        elif item in owners:
+            if actor != owners[item]:
+                raise ExchangeError(f"{what}: only its owner {owners[item]} may see it, not {actor}")
+        elif item in builders:
+            if actor == ALL or not is_named(builders[item], actor, kinds):
+                raise ExchangeError(f"{what}: only an actor that may build it may see it, not {actor}")
+        elif name in (*RESULTS, "cost", "base_demand", "needed_price", "expected_price"):
+            raise ExchangeError(f"{what} is about nothing in the tables")
+

@@ -296,6 +296,46 @@ class RagnarokClient:
             },
         )
 
+    # ── market simulation: runs ────────────────────────────────────────────────
+    async def get_market_settings(self) -> Any:
+        return await self._get("/api/market/settings", {"session_id": self.session_id})
+
+    async def set_market_settings(self, settings: dict[str, Any]) -> Any:
+        return await self._post("/api/market/settings", {"sessionId": self.session_id, "settings": settings})
+
+    async def check_market_inputs(self, settings: dict[str, Any]) -> Any:
+        return await self._post("/api/market/check", {"sessionId": self.session_id, "settings": settings})
+
+    async def start_market_run(self, title: str, settings: dict[str, Any]) -> Any:
+        return await self._post("/api/market/runs", {"sessionId": self.session_id, "title": title, "settings": settings})
+
+    async def list_market_runs(self) -> Any:
+        return await self._get("/api/market/runs")
+
+    async def get_market_run(self, run: str) -> Any:
+        return await self._get(f"/api/market/runs/{run}")
+
+    async def stop_market_run(self, run: str) -> Any:
+        return await self._post(f"/api/market/runs/{run}/stop")
+
+    async def continue_market_run(self, run: str) -> Any:
+        return await self._post(f"/api/market/runs/{run}/continue")
+
+    async def delete_market_run(self, run: str) -> Any:
+        return await self._request("DELETE", f"/api/market/runs/{run}")
+
+    async def get_market_table(
+        self, run: str, table: str, where: dict[str, Any], since: str | None, until: str | None, offset: int, limit: int | None
+    ) -> Any:
+        params = {**where, "table": table, "since": since, "until": until, "offset": offset, "limit": limit}
+        return await self._get(f"/api/market/runs/{run}/table", params)
+
+    async def get_market_state(self, run: str, year: int | None, at: str) -> Any:
+        return await self._get(f"/api/market/runs/{run}/state", {"year": year, "at": at})
+
+    async def get_market_statement(self, run: str, year: int | None, actor: str | None) -> Any:
+        return await self._get(f"/api/market/runs/{run}/statement", {"year": year, "actor": actor})
+
     # ── validate (pre-flight without solving) ──────────────────────────────────
     async def validate_case(self) -> Any:
         """Validate the working model without solving — cheap structural check

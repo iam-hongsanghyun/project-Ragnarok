@@ -107,7 +107,7 @@
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "규칙이 묻는 값의 이름"
+    "meaning": "규칙이 묻는 값의 이름. 값이 여럿이면 `markup/1`, `markup/2`처럼 번호를 붙여 한 줄에 하나씩"
    },
    {
     "name": "value",
@@ -286,7 +286,7 @@
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "한 시각에 옮길 수 있는 최대"
+    "meaning": "한 시각에 옮길 수 있는 최대. 떠나는 사업장에서 잰 값으로, `factor`를 곱하기 전이다"
    },
    {
     "name": "cost",
@@ -770,6 +770,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "`real`(물가를 따라 오르는 가격) 또는 `nominal`(고정 금액). 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
+   },
+   {
+    "name": "status",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`offered`면 `sign` 결정이 있어야 시작한다. 비우면 이미 맺은 계약"
    }
   ]
  },
@@ -1053,6 +1059,12 @@
     "unit": "통화",
     "need": "yes",
     "meaning": "잔고"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "`debt` 계정의 금리. 빚이 있는데 비어 있으면 멈춘다"
    }
   ]
  },
@@ -1327,6 +1339,12 @@
     "unit": "-",
     "need": "yes",
     "meaning": "난수 시작값. 실행의 값과 차례 번호로 정해진다"
+   },
+   {
+    "name": "weight",
+    "unit": "일",
+    "need": "no",
+    "meaning": "이 하루가 대신하는 날 수. 장부의 금액과 양에 곱한다. 비우면 1"
    }
   ]
  },
@@ -1901,6 +1919,70 @@
     "unit": "-",
     "need": "no",
     "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRuleDocuments",
+  "part": "input",
+  "row": "사용자가 만든 규칙 하나. 없어도 된다",
+  "key": [
+   "rule"
+  ],
+  "columns": [
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "규칙의 이름. `RAGNAROK_SimRules`의 `rule`에 적는다. 팩의 규칙과 같은 이름은 쓸 수 없다"
+   },
+   {
+    "name": "document",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "규칙 문서(JSON). 쓰는 법은 mago-ragnarok의 `docs/exchange.md`"
+   }
+  ]
+ },
+ {
+  "name": "demand",
+  "part": "result",
+  "row": "한 수요가 한 사업장에서 한 시각에 쓰기로 정해진 전력. 결정하지 않은 수요도 있다",
+  "key": [
+   "demand",
+   "site",
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "수요"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "쓰는 사업장"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "시각"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "그곳에서 쓰는 전력. 모선의 부하는 그 모선 사업장의 합"
+   },
+   {
+    "name": "base_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "움직이기 전에 그곳에서 쓰던 전력"
    }
   ]
  }

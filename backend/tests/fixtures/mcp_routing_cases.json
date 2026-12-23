@@ -398,5 +398,29 @@
   "expect": [
    "clean_placeholder_bounds"
   ]
+ },
+ {
+  "request": "simulate how each company decides day by day and year by year",
+  "expect": [
+   "start_market_run",
+   "check_market_inputs",
+   "get_market_settings",
+   "set_market_settings"
+  ]
+ },
+ {
+  "request": "시장 시뮬레이션에서 주체가 왜 그렇게 결정했는지 이유 보여줘",
+  "expect": [
+   "get_market_table",
+   "get_market_run",
+   "list_market_runs"
+  ]
+ },
+ {
+  "request": "what cash and debt does each actor have after the market simulation year",
+  "expect": [
+   "get_market_statement",
+   "get_market_ledger"
+  ]
  }
 ]

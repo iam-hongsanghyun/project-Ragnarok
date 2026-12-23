@@ -366,6 +366,38 @@
    "time": "2029-07",
    "value": 40,
    "unit": "currency/MWh"
+  },
+  {
+   "actor": "GenB",
+   "name": "margin",
+   "item": "gas1",
+   "time": "2029-04",
+   "value": 9,
+   "unit": "currency/MWh"
+  },
+  {
+   "actor": "GenB",
+   "name": "margin",
+   "item": "gas1",
+   "time": "2029-07",
+   "value": 3,
+   "unit": "currency/MWh"
+  },
+  {
+   "actor": "GenA",
+   "name": "margin",
+   "item": "gas2",
+   "time": "2029-04",
+   "value": 9,
+   "unit": "currency/MWh"
+  },
+  {
+   "actor": "GenA",
+   "name": "margin",
+   "item": "gas2",
+   "time": "2029-07",
+   "value": 3,
+   "unit": "currency/MWh"
   }
  ],
  "answers": {
@@ -624,7 +656,9 @@
    "wind_s": 51.508
   },
   "outage_month": {
-   "coal": 4
+   "coal": 4,
+   "gas1": 7,
+   "gas2": 7
   }
  }
 }

@@ -151,5 +151,7 @@ def test_the_price_rule_decides_where_the_entrant_builds(rule: str) -> None:
 
 
 def test_the_outage_goes_to_the_month_of_the_lowest_margin() -> None:
-    low = min(EXAMPLE["seen_months"], key=lambda r: r["value"])
-    assert ANSWERS["outage_month"] == {low["item"]: int(low["time"][-2:])}
+    low: dict[str, dict[str, Any]] = {}
+    for r in EXAMPLE["seen_months"]:
+        low[r["item"]] = min(low.get(r["item"], r), r, key=lambda r: r["value"])
+    assert ANSWERS["outage_month"] == {g: int(r["time"][-2:]) for g, r in low.items()}

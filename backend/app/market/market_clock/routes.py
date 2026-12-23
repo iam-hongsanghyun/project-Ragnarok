@@ -1,0 +1,150 @@
+"""``/api/market``: check the inputs of a market run, set it, start, follow, stop and continue it, and read its tables by page."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from ...core.events import events_bus
+from ...core.session import model_store
+from ...core.session.session_store import default_page_size
+from ..exchange import Tables
+from . import jobs
+from . import settings as run_settings
+from .inputs import check_inputs
+from .parts import connected
+from .store import RunError, RunStore, result_tables
+
+router = APIRouter(prefix="/api/market", tags=["market"])
+T = TypeVar("T")
+#: Query names of the table reader; every other one is a column.
+_READER = ("table", "offset", "limit", "since", "until")
+
+
+def _answer(work: Callable[[], T]) -> T:
+    """The result; a run that is not there is 404, and a value that does not fit 422 with its table, row and column."""
+    try:
+        return work()
+    except RunError as exc:
+        raise HTTPException(404 if str(exc).startswith("no market run") else 409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def _state(session: str) -> dict[str, str]:
+    state = model_store.get_app_state(session)
+    if state is None:
+        raise HTTPException(409, f"No project in session {session!r}. Open or make one first.")
+    return state
+
+
+def _settings(session: str, more: dict[str, Any] | None = None) -> dict[str, Any]:
+    stored = _answer(lambda: run_settings.stored(_state(session)))
+    return stored if not more else _answer(lambda: run_settings.clean(stored | more))
+
+
+def _sheets(session: str) -> Tables:
+    model = model_store.load_full_model(session)
+    if not model:
+        raise HTTPException(409, f"No model in session {session!r}.")
+    return {k: v for k, v in model.items() if v}
+
+
+class CheckRequest(BaseModel):
+    sessionId: str = "default"
+    settings: dict[str, Any] = Field({}, description="Settings to try in place of the stored ones; they are not saved.")
+
+
+class StartRequest(CheckRequest):
+    title: str = ""
+
+
+class SettingsRequest(BaseModel):
+    sessionId: str = "default"
+    settings: dict[str, Any] = Field(..., description="Settings to change; null removes one.")
+
+
+@router.get("/settings")
+def get_settings(session_id: str = "default") -> dict[str, Any]:
+    """The settings of the project, what is missing, and the parts that are connected."""
+    now = _settings(session_id)
+    return {"settings": now, "missing": run_settings.missing(now), "connected": _answer(connected)}
+
+
+@router.post("/settings")
+def set_settings(body: SettingsRequest) -> dict[str, Any]:
+    """Change settings of the project."""
+    now = _settings(body.sessionId, body.settings)
+    if model_store.set_app_state(body.sessionId, {run_settings.STATE_KEY: json.dumps(now, ensure_ascii=False)}, replace=False) is None:
+        raise HTTPException(409, f"No project in session {body.sessionId!r}.")
+    events_bus.publish(body.sessionId, "session.appState", {"keys": [run_settings.STATE_KEY]})
+    return get_settings(body.sessionId)
+
+
+@router.post("/check")
+def check(body: CheckRequest) -> dict[str, Any]:
+    """Everything that would stop a run, and remarks. Nothing is changed."""
+    now, sheets = _settings(body.sessionId, body.settings), _sheets(body.sessionId)
+    return _answer(lambda: check_inputs(sheets, now)) | {"settings": now}
+
+
+@router.get("/runs")
+def list_runs() -> dict[str, Any]:
+    return {"runs": _answer(jobs.listed)}
+
+
+@router.post("/runs")
+def start_run(body: StartRequest) -> dict[str, Any]:
+    """Start a run on a copy of the model and settings as they are now."""
+    now, sheets = _settings(body.sessionId, body.settings), _sheets(body.sessionId)
+    checked = _answer(lambda: check_inputs(sheets, now))
+    if not checked["ok"]:
+        raise HTTPException(422, "\n".join(checked["problems"]))
+    return _answer(lambda: jobs.start(sheets, now, body.title, body.sessionId))
+
+
+@router.get("/runs/{run}")
+def get_run(run: str) -> dict[str, Any]:
+    """A run, how far it is, and its steps with remarks and daily prices."""
+    return _answer(lambda: jobs.describe(run) | {"log": RunStore(run).steps(), "tables": result_tables()})
+
+
+@router.post("/runs/{run}/stop")
+def stop_run(run: str) -> dict[str, Any]:
+    return _answer(lambda: jobs.stop(run))
+
+
+@router.post("/runs/{run}/continue")
+def continue_run(run: str) -> dict[str, Any]:
+    return _answer(lambda: jobs.go_on(run))
+
+
+@router.delete("/runs/{run}")
+def delete_run(run: str) -> dict[str, Any]:
+    _answer(lambda: jobs.delete(run))
+    return {"deleted": run}
+
+
+@router.get("/runs/{run}/table")
+def read_table(run: str, request: Request, table: str, offset: int = 0, limit: int | None = None, since: str | None = None, until: str | None = None) -> dict[str, Any]:
+    """A page of a result table. Every other query parameter is a column with the value it must have; an empty one asks for a blank."""
+    if offset < 0 or (limit is not None and limit < 1):
+        raise HTTPException(422, "offset must be 0 or more and limit 1 or more")
+    where = {k: v for k, v in request.query_params.items() if k not in _READER}
+    return _answer(lambda: RunStore(run).page(table, offset, limit or default_page_size(), where, since, until))
+
+
+@router.get("/runs/{run}/state")
+def read_state(run: str, year: int | None = None, at: str = "close") -> dict[str, Any]:
+    """The state tables now, or at the opening (``at=open``) or the close (``at=close``) of a year."""
+    if at not in ("open", "close"):
+        raise HTTPException(422, "at is open or close")
+    name = "latest" if year is None else f"{at}:{year:04d}"
+    found = _answer(lambda: RunStore(run).state(name))
+    if found is None:
+        raise HTTPException(404, f"{run} has no state at the {at} of {year}" if year else f"{run} has done no step yet")
+    return {"run": run, "at": name, "tables": found["tables"] if year is None else found}

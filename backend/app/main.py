@@ -243,6 +243,11 @@ app.include_router(_market_dispatch_router.router)
 # Market simulation: optimisation in the place of the actors, and the three ways side by side.
 from .market.market_baseline import routes as _market_baseline_router  # noqa: E402
 app.include_router(_market_baseline_router.router)
+# Market simulation: the clock with its runs, and the ledger.
+from .market.market_clock import routes as _market_clock_router  # noqa: E402
+app.include_router(_market_clock_router.router)
+from .market.market_ledger import routes as _market_ledger_router  # noqa: E402
+app.include_router(_market_ledger_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 

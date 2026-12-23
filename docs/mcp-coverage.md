@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-292 tools reach 287 of 298 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models.
+308 tools reach 302 of 313 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -72,11 +72,12 @@ A new button that works only in the browser is not seen by a test.
 | Feature | Screen | Routes start with | Tools | Called |
 |---|---|---|---|---|
 | Results, statistics, every study | Analytics | `/api/results/compare`, `/api/runs/{name}`, `/api/statistics/query` | `get_analytics`, `get_derived`, `describe_analytics`, `compare_runs`, `get_kpis`, `get_asset_details`, `get_statistics`, `compare_run_statistics`, `get_metric_options`, `get_run_pivot`, `get_period_results`, `get_run_analysis`, `get_run_totals`, `describe_studies`, `get_study_result` | all 15 |
+| Market simulation: check, settings, runs, tables, statements | Actor market | `/api/market/check`, `/api/market/runs`, `/api/market/runs/{run}`, `/api/market/settings` | `check_market_inputs`, `get_market_settings`, `set_market_settings`, `start_market_run`, `list_market_runs`, `get_market_run`, `stop_market_run`, `continue_market_run`, `delete_market_run`, `get_market_table`, `get_market_state`, `get_market_statement`, `get_market_ledger` | 9: start, follow, stop, continue, tables, statements |
 | Auction inputs (offers, blocks, limits, reserves) | Settings: Market simulation | `/api/market/auction-inputs` | `get_auction_inputs`, `set_auction_inputs` | all 2 |
 | Procurement, value of flexible demand | Post-analysis: Procurement strategy | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
-| Market simulation: finance of candidate projects, policies side by side | Card, not yet in a screen | `/api/market/project-finance`, `/api/market/project-finance/compare` | `get_project_finance`, `compare_project_policies` | all 2 |
-| Market simulation: one day of dispatch and its price | Card, not yet in a screen | `/api/market/dispatch` | `try_market_day` | all 1 |
-| Market simulation: optimisation in the place of the actors, three ways side by side | Card, not yet in a screen | `/api/market/baseline/decide`, `/api/market/baseline/compare` | `decide_market_baseline`, `compare_market_ways` | all 2 |
+| Market simulation: finance of candidate projects, policies side by side | Market simulation (actors) | `/api/market/project-finance`, `/api/market/project-finance/compare` | `get_project_finance`, `compare_project_policies` | all 2 |
+| Market simulation: one day of dispatch and its price | Market simulation (actors) | `/api/market/dispatch` | `try_market_day` | all 1 |
+| Market simulation: optimisation in the place of the actors, three ways side by side | Market simulation (actors) | `/api/market/baseline/decide`, `/api/market/baseline/compare` | `decide_market_baseline`, `compare_market_ways` | all 2 |
 | Companies | Post-analysis: Company / ownership | `/api/runs/{name}` | `compare_companies` | all 1 |
 | Reports | Reporting | `/api/reports/perspectives`, `/api/reports/{run_name}` | `list_report_perspectives`, `get_report` | all 2 |
 

@@ -17,7 +17,7 @@ import {
   serializeEnabledModules,
 } from './registry';
 
-const MODULE_TABS: WorkspaceTab[] = ['Data', 'Forge', 'PhysicalRisk', 'Siting', 'Screening', 'Composites', 'ControlPanel', 'Chain', 'PostAnalysis', 'Reporting', 'Training'];
+const MODULE_TABS: WorkspaceTab[] = ['Data', 'Forge', 'PhysicalRisk', 'Siting', 'Screening', 'Composites', 'ControlPanel', 'Chain', 'MarketSim', 'PostAnalysis', 'Reporting', 'Training'];
 const CORE_TABS: WorkspaceTab[] = ['Welcome', 'Build', 'Model', 'Market', 'Settings', 'Analytics', 'History', 'Plugins'];
 
 describe('the core/module split', () => {
@@ -40,10 +40,12 @@ describe('the core/module split', () => {
   });
 });
 
+const ON_BY_DEFAULT = TAB_MODULES.filter((m) => !m.defaultOff).map((m) => m.id);
+
 describe('enablement parsing', () => {
-  it('an absent setting means every module (pre-modules behaviour)', () => {
-    expect(parseEnabledModules(undefined).size).toBe(TAB_MODULES.length);
-    expect(parseEnabledModules(null).size).toBe(TAB_MODULES.length);
+  it('an absent setting means every module that is on by default (pre-modules behaviour)', () => {
+    expect(Array.from(parseEnabledModules(undefined))).toEqual(ON_BY_DEFAULT);
+    expect(Array.from(parseEnabledModules(null))).toEqual(ON_BY_DEFAULT);
   });
 
   it('an empty string is a deliberate none', () => {
@@ -60,8 +62,8 @@ describe('enablement parsing', () => {
     expect(Array.from(set)).toEqual(['Data']);
   });
 
-  it('defaults csv covers every module', () => {
-    expect(parseEnabledModules(defaultEnabledModulesCsv()).size).toBe(TAB_MODULES.length);
+  it('defaults csv covers every module that is on by default', () => {
+    expect(Array.from(parseEnabledModules(defaultEnabledModulesCsv()))).toEqual(ON_BY_DEFAULT);
   });
 });
 
@@ -96,7 +98,14 @@ describe('reconcileEnabledModules', () => {
     expect(r.enabledModules).not.toContain('P2X');
   });
 
-  it('the shipped default list covers every registered module', () => {
-    expect(defaultEnabledModulesCsv().split(',').sort()).toEqual([...all].sort());
+  it('the shipped default list covers every module but the actor market', () => {
+    expect(defaultEnabledModulesCsv().split(',').sort()).toEqual(all.filter((id) => id !== 'MarketSim').sort());
+  });
+
+  it('a module that is off by default is not switched on for anyone, and stays on once the user did', () => {
+    const old = reconcileEnabledModules('Data,Chain', undefined);
+    expect(old.enabledModules.split(',')).not.toContain('MarketSim');
+    expect(old.seenModules.split(',')).toContain('MarketSim');
+    expect(reconcileEnabledModules('Data,MarketSim', old.seenModules).enabledModules).toBe('Data,MarketSim');
   });
 });
