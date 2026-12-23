@@ -17,6 +17,8 @@ from .allowances import Allowances
 from .book import Book, accounts_after, debt_of
 from .certificates import Obliged
 from .contracts import Covered, in_force, selected_prices
+from .grid import YEARS, built, own_mw, years_after
+from .grid import pay as pay_grid
 from .periods import Periods
 
 
@@ -35,9 +37,11 @@ def close(tables: Tables, step: Row) -> Tables:
         before, tables = stand_in.begin(tables, year, like)
     book = Book(f"{year:04d}")
     _assets(tables, book, year)
+    pay_grid(tables, book, year)
     _loans(tables, book, year)
+    grid = {YEARS: years_after(tables, year)} if built(tables) else {}
     if not runs_in(step, "ST"):
-        return {"ledger": book.rows()}
+        return {"ledger": book.rows(), **grid}
     for i, r, debt in debt_of(tables):
         rate = number("state_accounts", i, r, "rate", why=f"interest on the debt of {r['actor']}; 0 = none")
         book.pay(r["actor"], OUTSIDE, "interest", "debt", debt * rate, 0.0, "-")
@@ -52,8 +56,9 @@ def close(tables: Tables, step: Row) -> Tables:
     allowances = Allowances(tables, step)
     allowances.close()
     ledger = book.rows() + periods.ledger + allowances.ledger
+    taken = {} if like is None else {n: tables[n] for n in stand_in.TAKEN if n in tables}
     return {"ledger": before + ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])],
-            **periods.state(), **obliged.state(), **allowances.state()}
+            **periods.state(), **obliged.state(), **allowances.state(), **grid, **taken}
 
 
 def _assets(tables: Tables, book: Book, year: int) -> None:
@@ -63,7 +68,8 @@ def _assets(tables: Tables, book: Book, year: int) -> None:
         project = plants.project(name)
         if state["status"] == "running":
             plant = plants.get(name, "state_assets")
-            book.pay(plant.actor, OUTSIDE, "fixed_cost", name, plants.fixed_cost(plant) * plant.mw, plant.mw, "MW")
+            mw = own_mw(tables, name, plant.mw, year) if plant.sheet in ("lines", "links") else plant.mw
+            book.pay(plant.actor, OUTSIDE, "fixed_cost", name, plants.fixed_cost(plant) * mw, mw, "MW")
         if project is None or state["status"] not in ("building", "running") or is_blank(state.get("online_year")):
             continue
         row, values = project

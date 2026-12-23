@@ -59,6 +59,8 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
   if (path === '/capacity-limits') return Promise.resolve(reply({ sheet: '', year: null, rows: [], notes: [], carriers: [], buses: [], regions: [], region_hint: null }));
   if (path === '/policies') return Promise.resolve(reply({ groups: [], blocks: [], instruments: [], targets: [], contracts: [], actors: [], plants: [], regions: [], region_columns: [], region_hint: null, look: null, sets: [], asks: [], policy: '', year: null, rows: [], projects: [], unreached: [], problems: [] }));
   if (path === '/contracts') return Promise.resolve(reply({ year: null, names: {}, rules: [], problems: [], sheets: [] }));
+  if (path === '/tariffs') return Promise.resolve(reply({ year: null, policy: '', names: {}, problems: [], notes: [], sheets: [], formulas: [] }));
+  if (path === '/runs/r1/state') return Promise.resolve(reply({ tables: {} }));
   if (path === '/project-finance/formulas') return Promise.resolve(reply({ kinds: {}, seen: {}, formulas: [] }));
   if (path === '/games') return Promise.resolve(reply({ games: [] }));
   if (path === '/runs' && method === 'POST') return Promise.resolve(refused ? reply({ detail: refused }, 422) : reply(run));
@@ -216,7 +218,7 @@ describe('tabs', () => {
     // Results of a stored run whose stages are off now are on the first screen; inputs of a stage that is off are not drawn.
     const off = tabsOf({ stages: { LT: 'off', PASA: 'off', MT: 'off', ST: 'off' } });
     expect(off).toEqual(['run', 'policies']);
-    expect(cardsOf('run', off).map((c) => c.id)).toEqual(['side-by-side', 'three-ways', 'years', 'adequacy', 'months', 'prices', 'dispatch', 'decisions', 'statement']);
+    expect(cardsOf('run', off).map((c) => c.id)).toEqual(['side-by-side', 'three-ways', 'years', 'grid-results', 'adequacy', 'months', 'prices', 'dispatch', 'decisions', 'statement']);
   });
 
   it('shows the years between two decisions on the tab of LT, and what is different when it is optimised', async () => {

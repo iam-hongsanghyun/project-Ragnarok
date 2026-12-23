@@ -74,6 +74,7 @@ class Subject:
     type: str = ""
     carrier: str = ""
     bus: str = ""
+    other_bus: str = ""  # the far end of a line
 
     def place(self, target: str) -> int | None:
         """Where ``target`` comes among :data:`PLACES`; ``None``: it is not this one."""
@@ -212,7 +213,7 @@ class Reach:
         regions = names_in(row.get("region"))
         if not regions:
             return at, 1
-        return (at, 0) if s.bus in self.buses(regions, f"{SHEET}, row {i}") else None
+        return (at, 0) if self.buses(regions, f"{SHEET}, row {i}") & {s.bus, s.other_bus} - {""} else None
 
     def fits(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> list[Fit]:
         """The rows (of one instrument) that are for a subject in a year, the narrowest first."""

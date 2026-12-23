@@ -18,6 +18,7 @@ from ..exchange.policy_instruments import (
     closed_contracts,
     entries,
     entry,
+    for_lines,
     limits,
     needed,
     rows_of_set,
@@ -234,8 +235,8 @@ def _rows_of_policy(case: Case, policy: str) -> dict[str, Cells]:
 
 
 def switched_on(tables: Tables, policy: str) -> list[Cells]:
-    """The rows of a policy set that act."""
-    return [Cells(POLICIES, i, r) for i, r in acting(tables, policy)]
+    """The rows of a policy set that act on plants. Those for the grid are read by :mod:`.grid`."""
+    return [Cells(POLICIES, i, r) for i, r in acting(tables, policy) if not for_lines(r.get("instrument"))]
 
 
 def row_for(case: Case, rows: list[Cells], instrument: str, reach: Reach | None = None) -> Cells | None:

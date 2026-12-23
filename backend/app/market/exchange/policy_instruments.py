@@ -4,7 +4,7 @@ Every part takes its instruments, their units and limits from here, and asks her
 (those of a block only work together), ``kind`` (number, whole, contract, offer, actor), ``units``, ``need`` (``yes``: the block needs it; ``stated``: where
 the loan terms of the project are stated; ``no``), ``from_risk`` (what it is where the loan terms follow from risk: ``unused`` or ``optional``), ``least``,
 ``rate`` (a rate, real or nominal), ``plants`` (the component sheets whose standing plants it acts on), ``plant_year`` (``decided``: for a
-plant whose year of decision is known that one counts, not the year of operation), ``bid`` (the units in which a company can bid for it), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
+plant whose year of decision is known that one counts, not the year of operation), ``bid`` (the units in which a company can bid for it), ``lines`` (it is for lines of the grid only), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
 ``unstated`` (what holds without a row). ``meaning`` is the same in the words of ``docs/market-exchange.md``. A share (unit ``0-1``) is 1 at most.
 """
 
@@ -51,12 +51,22 @@ def blocks() -> dict[str, tuple[str, ...]]:
     return {b["block"]: tuple(n for n, e in entries().items() if e["block"] == b["block"]) for b in listed()["blocks"]}
 
 
+def for_lines(name: Any) -> bool:
+    """Whether an instrument is for the lines of the grid, not for plants and projects."""
+    return bool(entries().get(str(name), {}).get("lines"))
+
+
 def use_of(name: str, from_risk: bool) -> str:
     """``needed``, ``optional`` or ``unused``: what an instrument is to its block for a project whose loan terms follow from risk, or are stated."""
     e = entry(name)
     if e["need"] == "stated":
         return e["from_risk"] if from_risk else "needed"
     return "needed" if e["need"] == "yes" else "optional"
+
+
+def pays_lines(block: str) -> bool:
+    """Whether a policy pays for lines of the grid. No company builds one as a project, so nobody chooses it, applies for it or bids for it."""
+    return any(for_lines(n) for n in blocks()[block])
 
 
 def needed(block: str, from_risk: bool) -> tuple[str, ...]:

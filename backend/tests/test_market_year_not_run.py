@@ -168,3 +168,66 @@ def test_another_carbon_price_in_a_year_not_run_is_said() -> None:
     given, more = _with_carbon(later_price=80)
     _, (stood, _) = _carbon_runs(given, more)
     assert any(n.startswith("2031: a tonne of CO2 costs what it did in 2030") for d in stood for n in d.notes)
+
+
+# tariffs that follow cost, the grid and refunds
+
+
+def _with_grid() -> Tables:
+    """Wires owns the line and is not the seller. The tariff covers it, and three refunds hand incomes back: per MWh and per site a year later, by the bill at once."""
+    out = tables((24, 96))
+    out["RAGNAROK_SimActors"].append({"actor": "Wires", "type": "network"})
+    out["lines"][0]["owner"] = "Wires"
+    out["RAGNAROK_SimLines"] = [{"line": "ns", "actor": "Wires", "max_mw": 100, "capex": 1000, "fixed_cost": 5, "lead_years": 2, "life_years": 20, "rate": 0.05}]
+    out["RAGNAROK_SimLinePlan"] = [{"line": "ns", "year": 2033, "mw": 30}]  # begun in 2031, a year in which LT does not decide
+    out["RAGNAROK_SimGridFinance"] = [{"line": "all", "source": "bank", "kind": "loan", "share": 1, "rate": 0.05, "years": 10, "provider": "outside"}]
+    out["RAGNAROK_SimGridAssets"] = [{"asset": "ns", "actor": "Wires", "value": 100_000, "value_year": 2030, "life_years": 20, "fixed_cost": 1000}]
+    out["RAGNAROK_SimTariffRules"] = [{"seller": "Kepco", "costs": "purchases, grid", "line_owners": "Wires", "margin": 0.05, "energy_share": 0.7, "follow": 0.5, "recover_years": 2}]
+    back = {"payer": "Kepco", "incomes": "tariff", "share": 0.02, "by": "all"}
+    out["RAGNAROK_SimRefunds"] = [back | {"refund": n, "way": w, "pay": p} for n, w, p in (("unit", "mwh", "next_year"), ("lump", "site", "next_year"), ("bill", "bill", "year_end"))]
+    return out
+
+
+def net_sums(rows: list[Row]) -> dict[tuple[str, ...], float]:
+    """Sums where a payment back counts against the payment."""
+    out: dict[tuple[str, ...], float] = {}
+    for (payer, receiver, reason, subject), amount in sums(rows).items():
+        a, b = sorted((payer, receiver))
+        out[a, b, reason, subject] = out.get((a, b, reason, subject), 0.0) + (amount if a == payer else -amount)
+    return {k: v for k, v in out.items() if abs(v) > 1e-6}
+
+
+@pytest.mark.parametrize("last", [2031, 2032])
+def test_tariffs_grid_and_refunds_go_on_in_years_that_are_not_run(last: int) -> None:
+    given, parts = _with_grid(), replace(NOBODY, dispatch=market_dispatch.run)
+    given["RAGNAROK_SimMarket"].append({"name": "shortage_value", "value": 3000})
+    more = {"toYear": last, "timing": {"LT": {"every": 3}}}
+    (_, run, one), (_, stood, two) = (_run(("LT", "ST"), given, parts, n, **more, **m) for n, m in (("run", {}), ("stood", {"years": [{"year": 1, "standsFor": last - 2029}]})))
+    assert {d.entry.year for d in stood if d.entry.stage == "ST"} == {2030}
+    exact = {"rel": 1e-6, "abs": 1e-6} if last == 2031 else {"rel": 0.01, "abs": 1}  # 2032 is a leap year: the same yearly use is spread over 24 more hours when it is run
+    for year in map(str, range(2030, last + 1)):
+        want, got = (net_sums(ledger_of(d, year)) for d in (run, stood))
+        assert got == pytest.approx(want, **exact), year
+        assert {"tariff", "refund", "grid_fee", "tariff_capacity"} - {k[2] for k in got} == ({"tariff_capacity"} if year == "2030" else set())
+        assert {k[3] for k in got if k[2] == "refund"} == ({"bill"} if year == "2030" else {"bill", "unit", "lump"})
+    for name, key in (("state_tariff_years", ("year", "seller")), ("state_tariff_prices", ("year", "group")), ("state_refunds", ("year", "refund")), ("state_grid_years", ("year", "actor")),
+                      ("state_grid", ("investment",)), ("state_accounts", ("actor", "account"))):
+        states = [{tuple(r.get(k) for k in key): {k: v for k, v in r.items() if isinstance(v, float)} for r in s.state["tables"][name]} for s in (one, two)]
+        assert states[0].keys() == states[1].keys() and states[0], name
+        for k, row in states[0].items() if last == 2031 else ():
+            assert states[1][k] == pytest.approx(row, rel=1e-6, abs=1e-5), (name, k)
+    assert [(r["investment"], r["begun"], r["online"]) for r in two.state["tables"]["state_grid"] if r["status"] == "added"] == [("ns 2031", 2031, 2033)]
+    assert sum(net_payments(ledger_of(stood)).values()) == pytest.approx(0, abs=1e-6)
+
+
+def test_stated_tariffs_of_other_years_are_said() -> None:
+    given = tables((24, 96))
+    given["RAGNAROK_SimTariffs"] = [{"contract": "homes_tariff", "to_year": 2030, "price": 70}, {"contract": "homes_tariff", "from_year": 2031, "price": 90}]
+    _, (stood, _) = both(given)
+    assert any(n.startswith("2031: homes_tariff states other prices than in 2030") for d in stood for n in d.notes)
+
+
+def test_without_days_the_grid_is_paid_and_no_tariff_follows_it() -> None:
+    _, done, sim = _run(("LT",), _with_grid(), NOBODY, "lt", toYear=2031)
+    assert {r["reason"] for r in ledger_of(done)} >= {"building", "fixed_cost", "loan", "interest"} and not {"refund", "grid_fee", "tariff"} & {r["reason"] for r in ledger_of(done)}
+    assert [r["year"] for r in sim.state["tables"]["state_grid_years"]] == [2030, 2031] and not sim.state["tables"]["state_tariff_years"]

@@ -37,7 +37,7 @@ def rules(sheets: Tables, policy: str, year: int | None) -> dict[str, Any]:
     """The rules of a set as stated.
 
     Returns:
-        ``blocks`` in the order of the list (``block``, ``on``: some row of it is switched on, ``applies``, ``allocation``, ``budget_counts``, ``carry_over``, ``costed``: its cost is
+        ``blocks`` in the order of the list, without those for lines, which only apply as they are stated (``block``, ``on``: some row of it is switched on, ``applies``, ``allocation``, ``budget_counts``, ``carry_over``, ``costed``: its cost is
         known, ``pays``, ``highest_bid``, ``can_bid``: a project can be paid its bid, ``bid_unit``: of the bids for it, ``limits`` with ``year``, ``cost``, ``mw``, ``mwh``), ``max_policies``, ``forbidden`` (pairs), ``active`` (some policy that is on is not
         mandatory), the words each column can have, ``problems`` and ``notes``.
     """
@@ -58,7 +58,7 @@ def rules(sheets: Tables, policy: str, year: int | None) -> dict[str, Any]:
         "blocks": [{"block": b, "on": b in on, "applies": r.applies, "allocation": r.allocation, "budget_counts": r.counts,
                     "carry_over": None if r.carries is None else "yes" if r.carries else "no", "costed": b in COSTED,
                     "pays": r.pays, "highest_bid": r.highest, "can_bid": bid_for(b) is not None, "bid_unit": _bid_unit(sheets, policy, b),  # of every bid for it, paid or not
-                    "limits": sorted(limits[b], key=lambda x: (x["year"] is not None, x["year"] or 0))} for b, r in found.rules.items()],
+                    "limits": sorted(limits[b], key=lambda x: (x["year"] is not None, x["year"] or 0))} for b, r in found.rules.items() if not listed.pays_lines(b)],
         "max_policies": found.most, "forbidden": [sorted(p, key=list(found.rules).index) for p in found.forbidden],
         "active": any(b in on for b in found.order), **words, "problems": wrong, "notes": notes if year is not None else []}
 

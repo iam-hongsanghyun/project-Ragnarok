@@ -408,6 +408,14 @@ def test_what_is_missing_is_named_before_a_run(rules: list[Row], limits: list[Ro
     assert not found if wanted is None else any(wanted in p for p in found), found
 
 
+@pytest.mark.parametrize("applies", ["automatic", "chosen"])
+@pytest.mark.parametrize("block", ["grid_grant", "grid_loan"])
+def test_public_money_for_lines_is_nobodys_choice(block: str, applies: str) -> None:
+    found, _ = problems(case_of(said(block, applies)), "K", [2030])
+    assert any("is for lines" in p and "only be mandatory" in p for p in found), found
+    assert not any("is for lines" in p for p in problems(case_of(said(block, "mandatory")), "K", [2030])[0])
+
+
 def stand_in(tables: Tables, step: Row) -> Tables:
     """A rule of a company: of the combinations it is shown for each project, those with a profit, the best first, with its needed price as the bid."""
     if step["stage"] != "LT" or "policy_options" not in tables:
@@ -434,6 +442,21 @@ def go(tables: Tables, who: Any = stand_in) -> tuple[Simulation, Tables]:
         for name, rows in sim.advance().results.items():
             out.setdefault(name, []).extend(rows)
     return sim, out
+
+
+def test_lines_are_answered_after_a_limit_was_shared_out() -> None:
+    """A subsidy for one project of two and a planned line in the same year: the plants stay as they were shared out, and nothing is begun twice."""
+    tables = example(said(SUBSIDY, **SHARE), limits=(limit(SUBSIDY, mw=50),))
+    line = tables["lines"][0]["name"]
+    tables["RAGNAROK_SimLines"] = [{"line": line, "actor": "Kepco", "max_mw": 200, "capex": 10, "fixed_cost": 1, "rate": 0.05, "life_years": 20, "lead_years": 1}]
+    tables["RAGNAROK_SimGridFinance"] = [{"line": "all", "source": "own", "kind": "own", "share": 1, "rate": 0.05}]
+    without, _ = go(tables)
+    tables["RAGNAROK_SimLinePlan"] = [{"line": line, "year": 2031, "mw": 30}]
+    with_line, out = go(tables)
+    built = [[(a["asset"], a["status"], a["mw"]) for a in s.state["tables"]["state_assets"] if a["component"] == "generators"] for s in (without, with_line)]
+    assert built[0] == built[1] and any(status == "building" for _, status, _ in built[0])
+    assert without.state["tables"]["state_awards"] == with_line.state["tables"]["state_awards"]
+    assert [r["mw"] for r in with_line.state["tables"]["state_grid"]] == [30] and sum(d["kind"] == "expand_line" for d in out["decisions"]) == 1
 
 
 def test_a_company_reads_the_combinations_applies_and_is_built() -> None:

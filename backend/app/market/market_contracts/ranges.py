@@ -33,6 +33,8 @@ from ..exchange.contract_terms import COLUMNS
 from ..exchange.lookups import is_named
 from ..exchange.policy_reach import Certificates as PolicyCertificates
 from ..exchange.policy_reach import Subject, name_of
+from ..exchange.refund_rules import Worth
+from ..exchange.tariff_rules import Found
 from ..exchange.tariffs import Tariffs
 from ..project_finance.cashflow import NoAnswer
 from ..project_finance.certificate_income import Income
@@ -214,7 +216,9 @@ def _subject(plant: Plant) -> Subject:
 def tariffs_of(tables: Tables, buyer: str, year: Year, of: int, sheet: Tariffs) -> dict[str, np.ndarray]:
     """Demand of a buyer -> its supply tariff in the calendar year ``of``, hour by hour (currency/MWh). A demand without one is named."""
     out: dict[str, np.ndarray] = {}
-    demands = [d for (actor, _, d) in year.demands if actor == buyer]
+    demands, found = [d for (actor, _, d) in year.demands if actor == buyer], Found(tables)
+    worth = Worth(tables)
+    home = {str(d["demand"]): str(d["site"]) for d in tables.get("RAGNAROK_SimDemands") or []}
     for c in rows_of(tables, CONTRACTS):
         if str(c.row["kind"]) != "tariff" or c.row.get("status") == "offered" or not is_named(c.row["buyer"], buyer, year.kinds):
             continue
@@ -227,6 +231,10 @@ def tariffs_of(tables: Tables, buyer: str, year: Year, of: int, sheet: Tariffs) 
                 raise c.stop(f"the tariff has a quantity, so what {buyer} saves by a ppa is not known. Leave quantity blank")
             name = str(c.row["contract"])
             out[d] = sheet.prices(name, year.labels, of) if sheet.has(name) else np.full(len(year.labels), c.number_in("price"))
+            if found:  # what a tariff that follows cost adds; its capacity part stays with whoever buys a ppa
+                out[d] = out[d] + found.of(str(c.row["seller"]), d, home[d], of)[0]
+            if worth:  # a refund per MWh goes with the MWh of the tariff; a lump sum is paid either way
+                out[d] = out[d] - worth.per_mwh(d, home[d], of, out[d])
     if lost := [d for d in demands if d not in out]:
         raise ExchangeError(f"{CONTRACTS}: no tariff per MWh of {buyer} for {', '.join(lost)} in {of}, so what a ppa saves then is not known")
     return out

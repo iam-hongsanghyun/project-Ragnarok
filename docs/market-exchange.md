@@ -68,6 +68,18 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 5. Ragnarok이 `RAGNAROK_SimMarket`의 규칙으로 가격을 정하고 `ledger`를 쓴다.
 6. 상태를 저장하고 다음 날로 간다.
 
+**망의 돈, 원가를 따르는 요금, 환급** (넣은 표가 있을 때만)
+
+한 해의 끝에 하는 일의 차례는 이렇다: 그해의 장부를 모두 적는다 → 망의 한 해 비용과 `grid_fee` → 가장 높은 MW에 매기는 요금(`tariff_capacity`) → 환급 → 다음 해의 요금.
+
+- **Lines.** Each year, after every company has decided, the owners of the lines answer (`line_rule`): `plan` begins the lines of `RAGNAROK_SimLinePlan` in time for their year, `optimise` widens the lines that lower the cost of wider lines and dispatch together, with the plan as the least. An optimised LT decides the lines itself. What somebody decided by `expand_line` is part of the plan. Cost, loans, yearly cost and tariff follow from the lines that are begun.
+- **Money for the grid.** On when `RAGNAROK_SimGridFinance` has rows. The public part comes from the policy set (`grid_grant_*`, `grid_loan_*`) and goes first; the sources of the owner share the rest. The cost of a connection belongs to the project and is not in it.
+- **Debt limit** (`RAGNAROK_SimDebtLimits`). The same for every actor. A plant or line with which its owner would owe more is not begun, a note says why, and it is due again the next year.
+- **요금.** 첫해는 넣은 요금 그대로이다. y년의 비용이 y+1년의 요금을 정하고, 소비자는 y+1년이 시작할 때 그 요금을 보고 결정하며, 그해에 쓴 양이 다시 y+2년의 요금을 정한다. 한 해 안에서 되풀이해 풀지 않는다. 요금이 올라 소비자가 떠나면 같은 비용을 더 적은 MWh가 나누므로 한 해 뒤에 요금이 더 오를 수 있다. `follow`를 작게 하거나 `most_change`를 정하면 이 움직임이 느려지고, 그동안의 적자는 판매자의 현금이나 빚으로 남는다.
+- **환급.** MWh마다 주는 환급과, 같은 해 연말에 요금에 견주어 주는 환급은 한 MWh를 더 살 때의 값을 낮춘다(`refund_per_mwh`). 고객이나 사업장마다 주는 것과 다음 해에 요금에 견주어 주는 것은 낮추지 않는다(`refund_lump`). PPA로 받은 MWh는 MWh마다 주는 환급을 받지 않는다. 같은 수입을 두 환급이 두 번 나누지 않는다.
+
+식은 [ALGORITHM.md](ALGORITHM.md#grid-finance-tariffs-that-follow-cost-and-refunds-market-simulation)에 있다.
+
 매일 넘기는 것은 그 차례에 필요한 표뿐이다. 시간별 자료 전체는 실행을 시작할 때 한 번만 넘긴다.
 
 ### `seen`의 이름
@@ -83,6 +95,9 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. `max_mw`에서 남은 것과, 준공할 해부터 합계 한도가 남기는 것 가운데 작은 쪽. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
 | `room_mw` | 합계 한도(`RAGNAROK_SimBuildLimits`의 `total`). `solar@bus:N`, `all@region:north`, `wind@everywhere`처럼 carrier와 곳. `time`인 해부터 그곳에 더 서 있을 수 있는 MW. 넘었으면 0. 한도가 있는 곳만 | `all` |
 | `not_begun_mw` | 설비. 올해나 지난해에 합계 한도 때문에 짓지 못하고 끝난 결정의 MW. 까닭은 `state_assets`의 `note` | 소유자 |
+| `tariff`, `tariff_capacity` | 수요. 요금 규칙(`RAGNAROK_SimTariffRules`)이 있을 때 `time`의 해에 낼 요금. 전력량 요금의 평균(통화/MWh)과 가장 높은 MW에 매기는 요금(통화/MW/년). 첫해에는 없다 | 소유자 |
+| `refund_per_mwh` | 수요. 한 MWh를 더 살 때 돌려받는 금액(통화/MWh). 한계 가격을 낮춘다. 연말에 주는 환급이면 지난해의 단가 | 소유자 |
+| `refund_lump` | 비운다. 쓰는 양과 상관없이 받는 금액(통화). `time`은 받는 해. 연말에 주는 환급이면 지난해 | 받는 주체 |
 | `under_construction` | carrier. 결정했지만 아직 돌지 않는 MW (`waiting`과 `building`) | `all` |
 | `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
 | `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
@@ -155,6 +170,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | 적정성 | `pasa_regions` | - |  | 송전망에서 만들 지역의 수. `pasa_region_column`과 함께 쓰지 않는다. 지역이 하나 늘면 계산이 두 배가 된다. |
 | 적정성 | `pasa_reserve` | - |  | PASA가 시장의 예비력(`reserve.<항목>`)도 비워 둘지. `yes`, `no`. 비우면 `no`. |
 | 시장운영자 | `operator` | - |  | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다. |
+| Lines of the grid | `line_rule` | - |  | How the owners of the lines decide each year, after the companies. An optimised LT decides the lines itself and does not read this. `plan`: the stated plan is begun in time for its year. `optimise`: least yearly cost of wider lines and dispatch, with plants, demand and the decisions of the year given and the plan as the least; settings of `RAGNAROK_SimBaseline`. Blank: `plan` where a line plan is stated, otherwise no line is widened. |
 <!-- market-names:end -->
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
@@ -223,6 +239,12 @@ The ledger's `reason` is `carbon` (allowances), `carbon_floor` (the charge up to
 | 운영 비용 | `carbon_free_amount` | `t/년` 또는 `t/MW/년` | `carbon_price` | Free allowances of a year, for each plant or each MW. They do not depend on the output, so the marginal cost stays. Settled at the end of the year |
 | 운영 비용 | `carbon_receiver` | `주체` | `carbon_price` | Who is paid for allowances; `outside` = not in the model. Needed with any other carbon instrument |
 | 운영 비용 | `carbon_surplus_buyer` | `주체` | `carbon_price` | Who buys the allowances left at the end of the year, at the allowance price; `outside` = not in the model |
+| 망의 자금 | `grid_grant_share` | `0-1` | `grid_grant_payer` | 공공이 보조하는 송전 투자비의 몫. 시작한 해로 정한다. `applies_to`는 선로, 소유자, 유형, `all`이고, 지역에는 한쪽 끝이라도 있으면 된다 |
+| 망의 자금 | `grid_grant_payer` | `주체` | `grid_grant_share` | 그 보조를 내는 주체. 모형 밖이면 `outside` |
+| 망의 자금 | `grid_loan_share` | `0-1` | `grid_loan_rate`, `grid_loan_tenor`, `grid_loan_lender` | 공공이 빌려주는 송전 투자비의 몫. 시작한 해로 정한다 |
+| 망의 자금 | `grid_loan_rate` | `0-1` | `grid_loan_share`, `grid_loan_tenor`, `grid_loan_lender` | 그 대출의 금리. 망의 다른 출처처럼 물가를 뺀 값 |
+| 망의 자금 | `grid_loan_tenor` | `년` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_lender` | 그 대출의 만기. 가동한 해부터 센다 |
+| 망의 자금 | `grid_loan_lender` | `주체` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_tenor` | 빌려주는 주체. 모형 밖이면 `outside` |
 <!-- policy-instruments:end -->
 
 자금 조건의 `loan_terms`가 `from_risk`면 `guarantee`에는 `guarantee_risk_price`만 함께 있으면 된다. 가산금리, 부도 확률, 손실률은 변동성에서 계산하므로 적어도 쓰지 않는다. `guarantee_dscr`는 `dscr_rule`이 `stated`일 때 있으면 쓴다. 계산식과 출처는 [ALGORITHM.md](ALGORITHM.md)의 "Finance of a candidate project"에 있다.
@@ -393,6 +415,7 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 | `bus` | - | 예 | 모선 |
 | `capacity_mw` | MW |  | 설비 용량. 비우면 한도 없음 |
 | `connection_mw` | MW |  | 접속 용량. 비우면 한도 없음 |
+| `customers` | 호 |  | 고객의 수. 고객마다 주는 환급이 있으면 필요. 0이면 없음 |
 | `open_year` | 년 |  | 이해부터 있다 |
 | `close_year` | 년 |  | 이해부터 없다 |
 
@@ -653,7 +676,7 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 
 #### `RAGNAROK_SimLinePlan`
 
-한 줄: 이미 정해진 송전 계획의 한 해. 비교용 최적화는 이보다 적게 지을 수 없다. 키: `line`, `year`
+한 줄: One year of a stated line plan. Begun in time by the owner of the line (`line_rule`), and the least that an optimisation widens. 키: `line`, `year`
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
@@ -823,6 +846,98 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 | `mw` | MW |  | 그해에 새로 선정하는 용량. 비우면 없다 |
 | `mwh` | MWh |  | 그해에 새로 선정하는 설비에서 이 정책이 미치는 한 해 발전량(운전 첫해 기준). 비우면 없다 |
 
+#### `RAGNAROK_SimTariffRules`
+
+한 줄: 한 판매자의 요금을 원가에 맞추는 규칙. 첫해는 적은 요금이고, 다음 해부터 지난해의 원가를 따른다. 키: `seller`, `policy`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - |  | 이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다 |
+| `seller` | - | 예 | `tariff` 계약의 판매자 |
+| `costs` | - | 예 | 요금으로 메울 원가. 쉼표로 나눈다. `purchases`(시장 구매와 제약 정산), `capacity`(용량과 감축), `contracts`(PPA와 차액계약), `certificates`(인증서와 과징금), `grid`(망의 비용), `charges`(부과금), 또는 장부의 이유. 낸 돈에서 받은 돈을 뺀다 |
+| `line_owners` | - |  | Actors whose lines the tariff covers, with commas between. Needed when `costs` names `grid`. Each one that is not the seller gets a `grid_fee` every year; sellers that name the same owner share its cost by their sales |
+| `margin` | - | 예 | 원가에 더하는 몫. 0이면 없음 |
+| `energy_share` | 0-1 | 예 | 원가 가운데 전력량(MWh)으로 받는 몫. 나머지는 해의 가장 높은 MW로 받는다 |
+| `follow` | 0-1 | 예 | 원가와의 차이를 해마다 따라가는 몫. 0: 적은 요금 그대로. 1: 모두 |
+| `recover_years` | 년 |  | 한 해의 적자나 흑자를 다음 몇 해에 나누어 되돌리는지. 비우면 되돌리지 않고 판매자에게 남는다 |
+| `most_change` | 1/년 |  | 한 해에 바뀔 수 있는 가장 큰 몫. 비우면 없음 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimTariffGroups`
+
+한 줄: 원가를 나누어 낼 한 무리의 사용자. 판매자에게 줄이 없으면 모두 한 무리. 키: `seller`, `group`, `by`, `value`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `seller` | - | 예 | 판매자 |
+| `group` | - | 예 | 무리의 이름 |
+| `by` | - | 예 | `use`, `voltage`, `site`, `actor`, `type`, `all` |
+| `value` | - |  | 그 이름들. 전압은 모선의 `v_nom`(kV). 쉼표로 나눈다. `all`이면 비운다 |
+| `weight` | - | 예 | 이 무리의 1 MWh나 1 MW가 지는 원가의 비율. 모두 같으면 같은 단가 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimRefunds`
+
+한 줄: 한 환급. 한 무리의 소비자에게 한 방식으로 돌려준다. 키: `refund`, `policy`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - |  | 이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다 |
+| `refund` | - | 예 | 이름 |
+| `payer` | - | 예 | 돌려주는 주체. 아래 수입을 받은 주체이다 |
+| `incomes` | - |  | 나누어 줄 수입: 장부의 이유. 쉼표로 나눈다. 비우려면 `amount`와 `rest_payer`가 있어야 한다 |
+| `share` | 0-1 |  | 그 수입 가운데 돌려줄 몫. `amount`와 둘 가운데 하나 |
+| `amount` | 통화/년 |  | 돌려줄 금액. 들어온 돈보다 많으면 들어온 만큼만 |
+| `rest_payer` | - |  | 모자란 돈을 내는 주체 또는 `outside`. 비우면 아무도 내지 않는다 |
+| `by` | - | 예 | 받는 무리: `use`, `voltage`, `site`, `actor`, `type`, `all` |
+| `value` | - |  | 그 이름들. 전압은 kV. 쉼표로 나눈다. `all`이면 비운다 |
+| `way` | - | 예 | `customer`(고객마다 같은 금액, `RAGNAROK_SimSites`의 `customers`), `site`(사업장마다 같은 금액), `mwh`(산 전기에 비례), `bill`(요금에 비례, 요금까지만) |
+| `pay` | - | 예 | `year_end`(그해 말), `next_year`(다음 해. 전기에 비례하면 정해진 단가로 돈이 다할 때까지) |
+| `from_year` | 년 |  | 수입의 첫해. 비우면 처음부터 |
+| `to_year` | 년 |  | 수입의 마지막 해. 비우면 끝까지 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimGridFinance`
+
+한 줄: 송전선 투자비의 한 출처. 줄이 있어야 망의 자금과 비용을 계산한다. 한 선로의 몫을 더하면 1이다. 키: `line`, `from_year`, `source`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `line` | - | 예 | `RAGNAROK_SimLines`나 `RAGNAROK_SimGridAssets`의 이름, 또는 `all`. 이름이 적힌 줄이 앞선다 |
+| `from_year` | 년 |  | 이해에 시작하는 투자부터. 여러 해가 있으면 지난 것 가운데 가장 나중. 비우면 처음부터 |
+| `source` | - | 예 | 출처의 이름 |
+| `kind` | - | 예 | `loan`(망 소유자의 대출), `own`(자기 돈). 공공의 보조와 대출은 정책 묶음의 `grid_grant_*`, `grid_loan_*` |
+| `share` | 0-1 | 예 | 공공의 몫을 뺀 투자비에서 차지하는 몫 |
+| `rate` | 1/년 | 예 | 대출의 금리, 또는 자기 돈이 벌어야 하는 수익률. 비용을 적힌 대로 쓰므로 물가를 뺀 값 |
+| `years` | 년 |  | 대출의 만기. 가동한 해부터 같은 금액으로 갚는다. `loan`이면 필요 |
+| `provider` | - |  | 빌려주는 주체, 또는 `outside`. `loan`이면 필요 |
+| `note` | - |  | 출처 |
+
+#### `RAGNAROK_SimGridAssets`
+
+한 줄: 이미 있는 망의 한 덩어리. 선로 하나일 수도, 모형에 없는 배전망일 수도 있다. 키: `asset`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `asset` | - | 예 | `lines`나 `links`의 이름, 또는 새 이름 |
+| `actor` | - | 예 | 소유한 주체 |
+| `value` | 통화 | 예 | `value_year` 첫날에 아직 회수하지 않은 가치 |
+| `value_year` | 년 | 예 | 그 가치의 해. 실행의 첫해보다 늦을 수 없다 |
+| `life_years` | 년 | 예 | 그해부터 남은 회수 햇수 |
+| `fixed_cost` | 통화/년 |  | 운영비. 비우면 선로의 `fom_cost` × 용량. `lines`나 `links`에 없는 이름이면 필요 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimDebtLimits`
+
+한 줄: 한 주체가 질 수 있는 빚의 한도. 키: `actor`, `from_year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | Any actor |
+| `from_year` | 년 |  | 이해부터. 비우면 처음부터 |
+| `debt_limit` | 통화 | 예 | Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note |
+| `source` | - |  | 출처 |
+
 ### 상태 (Ragnarok이 보관하고 차례마다 넘김)
 
 #### `state_assets`
@@ -840,7 +955,7 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 | `online_year` | 년 |  | 가동하는 해 |
 | `retire_year` | 년 |  | 폐지하는 해. 짓지 못한 결정이면 끝난 해 |
 | `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다 |
-| `note` | - |  | 합계 한도 때문에 기다리는 해와 까닭, 또는 짓지 못하고 끝난 까닭 |
+| `note` | - |  | 합계 한도 때문에 기다리는 해와 까닭, 또는 짓지 못하고 끝난 까닭. `debt limit: ...`: its owner would owe more than it may, so it has not begun this year |
 
 #### `state_accounts`
 
@@ -1029,6 +1144,140 @@ LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업�
 | `free_t` | t | 예 | free allowances that follow output or emissions; a yearly amount is counted at the end of the year |
 | `bought_t` | t | 예 | allowances bought |
 | `hours` | h | 예 | simulated hours, times the days that a day stands for |
+
+#### `state_grid`
+
+한 줄: 망에 넣은 투자 하나. `RAGNAROK_SimGridFinance`가 있을 때만 있다. 키: `investment`, `begun`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `investment` | - | 예 | 이름. 늘린 선로는 선로와 시작한 해 |
+| `line` | - | 예 | 선로 |
+| `actor` | - | 예 | 소유한 주체 |
+| `status` | - | 예 | `standing`(있던 것), `added`(늘린 것), `held`(빚의 한도 때문에 시작하지 못한 것) |
+| `mw` | MW |  | 더한 용량 |
+| `begun` | 년 | 예 | 시작한 해. 있던 것은 가치의 해 |
+| `online` | 년 |  | 가동하는 해 |
+| `life_years` | 년 |  | 회수하는 햇수 |
+| `cost` | 통화 | 예 | 투자비, 또는 남은 가치 |
+| `grant` | 통화 |  | 공공이 보조한 금액 |
+| `granter` | - |  | 보조한 주체 |
+| `recovery` | 통화/년 |  | 회수하는 해마다의 금액 |
+| `fixed_cost` | 통화/년 |  | 가동한 뒤의 운영비 |
+| `note` | - |  | 시작하지 못한 까닭 |
+
+#### `state_grid_years`
+
+한 줄: 한 망 소유자의 한 해. 키: `year`, `actor`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `actor` | - | 예 | 망 소유자 |
+| `recovery` | 통화 | 예 | 투자비의 회수 |
+| `operation` | 통화 | 예 | 운영비 |
+| `cost` | 통화 | 예 | 망의 비용. 둘의 합. 요금의 원가에 들어가는 값이다 |
+| `invested` | 통화 | 예 | 그해에 짓는 데 쓴 돈 |
+| `granted` | 통화 | 예 | 그 가운데 공공의 보조 |
+| `drawn` | 통화 | 예 | 망의 대출로 받은 돈 |
+| `interest` | 통화 | 예 | 그 이자 |
+| `repaid` | 통화 | 예 | 갚은 원금 |
+| `debt` | 통화 | 예 | 해가 끝난 때의 망 대출 |
+
+#### `state_tariff_years`
+
+한 줄: 요금 규칙이 있는 판매자의 한 해. 키: `year`, `seller`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `seller` | - | 예 | 판매자 |
+| `cost` | 통화 |  | 원가와 이윤 |
+| `grid` | 통화 |  | 그 가운데 망의 비용 |
+| `due` | 통화 |  | 그해에 되돌릴 차례인 앞선 적자 |
+| `income` | 통화 |  | 요금으로 받은 돈 |
+| `deficit` | 통화 | 예 | 원가 + 되돌릴 적자 − 받은 돈. 흑자는 음수. 실행 전의 적자는 여는 상태로 적는다 |
+| `next_due` | 통화 |  | 다음 해에 되돌릴 적자 |
+
+#### `state_tariff_prices`
+
+한 줄: 한 무리의 한 해 요금. 키: `year`, `seller`, `group`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 이 요금을 쓰는 해 |
+| `seller` | - | 예 | 판매자 |
+| `group` | - | 예 | 무리 |
+| `stated` | 통화/MWh | 예 | 적은 요금의 평균 |
+| `adder` | 통화/MWh | 예 | 적은 요금에 더하는 금액. 음수면 뺀다 |
+| `capacity_price` | 통화/MW/년 | 예 | 해의 가장 높은 MW에 매기는 요금 |
+| `level` | 통화/MWh | 예 | 둘을 합친 1 MWh의 평균 |
+| `cost_level` | 통화/MWh | 예 | 원가를 모두 메울 요금 |
+
+#### `state_refunds`
+
+한 줄: 한 해의 수입에서 나온 환급 하나. 키: `year`, `refund`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 수입의 해 |
+| `refund` | - | 예 | 환급 |
+| `payer` | - | 예 | 돌려주는 주체 |
+| `income` | 통화 | 예 | 그해의 수입 |
+| `fund` | 통화 | 예 | 그 가운데 돌려줄 돈 |
+| `rest_payer` | - |  | 모자란 돈을 내는 주체 |
+| `rest` | 통화 | 예 | 그가 내는 돈 |
+| `way` | - | 예 | 방식 |
+| `pay` | - | 예 | 주는 때 |
+| `by` | - | 예 | 무리를 가르는 기준 |
+| `value` | - |  | 그 이름들 |
+| `to_year` | 년 |  | 수입의 마지막 해 |
+| `base` | - | 예 | 나누는 수: 고객, 사업장, MWh, 요금 |
+| `rate` | - | 예 | 그 하나에 주는 금액. `mwh`면 통화/MWh, `bill`이면 요금에 대한 몫 |
+| `paid` | 통화 | 예 | 지금까지 준 돈 |
+| `note` | - |  | 덜 준 까닭 |
+
+#### `state_refund_shares`
+
+한 줄: 한 사업장의 환급. 키: `year`, `refund`, `site`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 수입의 해 |
+| `refund` | - | 예 | 환급 |
+| `site` | - | 예 | 사업장 |
+| `actor` | - | 예 | 받는 주체 |
+| `base` | - | 예 | 나누는 수 가운데 이 사업장의 것 |
+| `amount` | 통화 | 예 | 금액 |
+| `paid` | - | 예 | 주었는지 |
+
+#### `state_year_money`
+
+한 줄: 올해 지금까지 한 이유로 오간 돈. 요금 규칙이나 환급이 있을 때만. 키: `year`, `payer`, `receiver`, `reason`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `payer` | - | 예 | 낸 주체 |
+| `receiver` | - | 예 | 받은 주체 |
+| `reason` | - | 예 | 장부의 이유 |
+| `amount` | 통화 | 예 | 금액 |
+
+#### `state_year_use`
+
+한 줄: 올해 지금까지 한 용도가 요금이나 시장에서 쓴 전기. 요금 규칙이나 환급이 있을 때만. 키: `year`, `seller`, `contract`, `demand`, `site`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `seller` | - | 예 | 판매자 |
+| `contract` | - |  | 요금 계약. 비면 시장에서 바로 샀다 |
+| `demand` | - | 예 | 수요 |
+| `site` | - | 예 | 사업장 |
+| `mwh` | MWh | 예 | 쓴 전기 |
+| `bill` | 통화 | 예 | 전력량 요금 |
+| `next_bill` | 통화 | 예 | 같은 전기를 다음 해의 적은 요금으로 샀을 때 |
+| `peak_mw` | MW | 예 | 가장 높은 MW |
 
 ### Ragnarok이 묻는 표
 

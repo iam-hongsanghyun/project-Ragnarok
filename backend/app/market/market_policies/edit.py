@@ -63,7 +63,7 @@ def _target(sheets: Tables, whom: str, parts: tuple[str, ...]) -> None:
     if whom not in there:
         raise _refuse(f"applies_to: {whom!r} names nothing of the project; there are {', '.join(n for n, t in there.items() if all(suits(t, p) for p in known))}")
     if no := next((p for p in known if not suits(there[whom], p)), None):
-        raise _refuse(f"applies_to: {not_on_plants(no, whom)}")
+        raise _refuse(f"applies_to: {no} is for lines of the grid: name one of RAGNAROK_SimLines, its owner, a type or all" if listed.for_lines(no) else f"applies_to: {not_on_plants(no, whom)}")
 
 
 def _names(sheets: Tables, column: str, given: Any) -> str | None:

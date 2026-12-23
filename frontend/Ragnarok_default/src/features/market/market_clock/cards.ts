@@ -23,6 +23,8 @@ import { PriceOutlookCard } from '../market_price_outlook/PriceOutlookCard';
 import { ProjectFinanceCard } from '../project_finance/ProjectFinanceCard';
 import { AdequacyCard } from '../market_pasa/AdequacyCard';
 import { ContractsCard } from '../market_contracts/ContractsCard';
+import { GridResultsCard, TariffResultsCard } from '../market_tariffs/TariffResultsCard';
+import { GridFinanceCard, TariffsCard } from '../market_tariffs/TariffsCard';
 import { PoliciesCard } from '../market_policies/PoliciesCard';
 import { PolicyResultsCard } from '../market_policies/PolicyResultsCard';
 import { DecisionsCard } from './DecisionsCard';
@@ -59,8 +61,10 @@ export type MarketCard = InputCard | ResultCard;
 export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'policies', title: 'Policies', tabs: ['policies'], place: 'inputs', Card: PoliciesCard },
   { id: 'contracts', title: 'Contracts, PPAs and RPS', tabs: ['policies'], place: 'inputs', Card: ContractsCard },
+  { id: 'tariffs', title: 'Tariffs that follow cost, and refunds', tabs: ['policies'], place: 'inputs', Card: TariffsCard },
   { id: 'lt-rules', title: 'Company rules of LT', tabs: ['LT'], place: 'inputs', asks: 'LT', Card: LtRulesCard },
   { id: 'capacity-limits', title: 'Limits on new capacity', tabs: ['LT'], place: 'inputs', Card: CapacityLimitsCard },
+  { id: 'grid-finance', title: 'Lines and grid finance', tabs: ['LT'], place: 'inputs', Card: GridFinanceCard },
   { id: 'project-finance', title: 'Finance of projects', tabs: ['LT'], place: 'inputs', Card: ProjectFinanceCard },
   { id: 'price-outlook', title: 'Expected price without a daily market', tabs: ['LT'], place: 'inputs', Card: PriceOutlookCard },
   { id: 'adequacy-rules', title: 'Market rules of PASA', tabs: ['PASA'], place: 'inputs', Card: AdequacyRulesCard },
@@ -73,7 +77,9 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'side-by-side', title: 'Runs side by side', tabs: ['run'], place: 'inputs', Card: SideBySideCard },
   { id: 'three-ways', title: 'Three ways side by side', tabs: ['run'], place: 'inputs', Card: WayComparisonCard },
   { id: 'policy-results', title: 'Policies by year', tabs: ['policies'], place: 'run', stages: ['LT'], Card: PolicyResultsCard },
+  { id: 'tariff-results', title: 'Tariffs and refunds by year', tabs: ['policies'], place: 'run', stages: ['ST'], Card: TariffResultsCard },
   { id: 'years', title: 'Plants, finance and loans', tabs: ['LT'], place: 'run', stages: ['LT'], Card: YearsCard },
+  { id: 'grid-results', title: 'Grid investments and cost by year', tabs: ['LT'], place: 'run', stages: ['LT', 'ST'], Card: GridResultsCard },
   { id: 'adequacy', title: 'Adequacy (PASA)', tabs: ['PASA'], place: 'run', stages: ['PASA'], Card: AdequacyCard },
   { id: 'months', title: 'Outages and use of the months', tabs: ['MT'], place: 'run', stages: ['MT'], Card: MonthsCard },
   { id: 'prices', title: 'Prices', tabs: ['ST'], place: 'run', stages: ['ST'], Card: PricesCard },

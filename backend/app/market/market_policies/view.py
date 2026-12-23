@@ -24,6 +24,7 @@ from ..exchange.policy_reach import (
 )
 from ..market_contracts.ranges import OFFERS
 from ..project_finance.formulas import FORMULAS
+from ..project_finance.grid import line_subjects
 from ..project_finance.inputs import (
     ACTORS,
     CONTRACTS,
@@ -78,6 +79,7 @@ def targets(sheets: Tables) -> list[dict[str, Any]]:
     put("type", (r.get("type") for r in actors))
     put("actor", (r.get("actor") for r in actors))
     put("project", (r.get("project") for r in projects))
+    put("line", (s.name for s in line_subjects(sheets)), "lines")
     for s, sheet, _ in there:
         put("plant", [s.name], sheet)
     return list(found.values())
@@ -85,6 +87,8 @@ def targets(sheets: Tables) -> list[dict[str, Any]]:
 
 def suits(target: dict[str, Any], instrument: str) -> bool:
     """Whether an instrument can act on a target."""
+    if listed.for_lines(instrument):
+        return target["kind"] in ("line", "actor", "type", "all")
     return not target["plants"] or acts_on(instrument, target["plants"])
 
 
@@ -138,6 +142,8 @@ def _wrong(c: Cells, reach: dict[str, dict[str, Any]], contracts: set[str], lend
     target = reach.get(name_of(c.row["applies_to"]))
     if target is None:
         return f"applies_to {c.row['applies_to']!r} names nothing of the project"
+    if not suits(target, name) and listed.for_lines(name):
+        return f"{name} is for lines of the grid: applies_to names a line of RAGNAROK_SimLines, its owner, a type or all"
     if not suits(target, name):
         return not_on_plants(name, target["name"])
     if c.has("terms") and text(c.row["terms"]) not in _TERMS:
@@ -231,10 +237,14 @@ def on_plants(sheets: Tables, policy: str, year: int) -> list[dict[str, Any]]:
 
 
 def reached(sheets: Tables, row: Row, instruments: Iterable[str], number: int = 0) -> list[dict[str, Any]]:
-    """Whom a row is for by its target and region: ``name``, ``kind`` (project or plant) and ``out`` (the row leaves it out). Its years do not count here."""
+    """Whom a row is for by its target and region: ``name``, ``kind`` (project, plant or line) and ``out`` (the row leaves it out). Its years do not count here."""
     reach, out = Reach(sheets), dict[tuple[str, str], bool]()
     subjects: list[tuple[str, Subject]] = []
-    for p in rows_of(sheets, PROJECTS):
+    instruments = tuple(instruments)
+    grid = any(map(listed.for_lines, instruments))
+    if grid:
+        subjects += [("line", s) for s in line_subjects(sheets)]
+    for p in () if grid else rows_of(sheets, PROJECTS):
         try:
             may = actors_of(sheets, p) if p.has("project") else []
         except ExchangeError:

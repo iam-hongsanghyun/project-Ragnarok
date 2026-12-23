@@ -1,6 +1,6 @@
 """The clock: one call of :meth:`Simulation.advance` does the next step of the plan. It reads and writes no file.
 
-LT: finance (what fell due, prices for the actors), actors, finance again with their decisions, PASA. MT: actors, PASA. ST: actors, dispatch,
+LT: finance (what fell due, prices for the actors), actors, finance again with their decisions, PASA, and the answer of the line owners. MT: actors, PASA. ST: actors, dispatch,
 ledger. End of the year: ledger with the year's LT step. A step that fails leaves the state as it was.
 
 A stage that does not run gives nothing, and the later ones take what the project states. Without LT the year is opened by finance alone, which
@@ -40,10 +40,12 @@ from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, window
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
+from ..market_baseline import line_answer
 from ..market_ledger import stand_in as books
 from ..market_ledger.contracts import in_force
 from ..market_optimise import settle
 from ..project_finance.assets import name_projects
+from ..project_finance.debt import is_held
 from ..project_finance.outlook import start_years
 from . import answer, apply, optimised, seen
 from .calendar import END, OPEN, Entry, moved, plan, step_row, year_sheets
@@ -65,7 +67,7 @@ CONTRACTS = "RAGNAROK_SimContracts"
 #: Results of the dispatch and the ledger that a run keeps for a day.
 _OF_A_DAY = tuple(t for part in ("market_dispatch", "market_ledger") for t in WRITES[part] if definitions()[t]["part"] != "state")
 #: What LT changes of the state; ``short`` is what PASA found after it.
-_DECIDED = ("state_assets", "state_loans", "state_loan_payments", *policy_choice.STATES)
+_DECIDED = ("state_assets", "state_loans", "state_loan_payments", "state_grid", *policy_choice.STATES)
 #: What a step that is no stage is called in a message.
 SAID = {OPEN: "begin of", END: "end of"}
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
@@ -259,6 +261,7 @@ class Simulation:
             return after
 
         (self._solve if "LT" in self._solved else self._decide)(entry, state, done, tables, step, carry_out)
+        self._answer_lines(entry, state, done, tables, step, "yearly" if "LT" in self._solved else getattr(self._parts.actors, "decides_lines", None))
         check_table("project_finance", worked_out)
         done.results |= ({"project_finance": worked_out} if worked_out else {}) | _standing_in(state["tables"], entry.year)
 
@@ -296,7 +299,11 @@ class Simulation:
         self._part("project_finance", self._parts.finance, tables | {"decisions": orders}, step, state)
         done.notes += _carried_out(before, state["tables"]["state_assets"], entry.year)
         if "LT" in self._stages:
-            done.results |= _standing_in(state["tables"], entry.year) | ({"decisions": decided} if decided else {})
+            done.results |= {"decisions": decided} if decided else {}
+            # The lines go on between two yearly decisions: a stated plan has its years, and what a debt limit held back of a plan solved before is asked for again.
+            by_plan = "LT" in self._solved or getattr(self._parts.actors, "decides_lines", None) is not None
+            self._answer_lines(entry, state, done, tables, step, "once" if by_plan else None, stated_only=True)
+            done.results |= _standing_in(state["tables"], entry.year)
 
     def _past(self, first: int, last: int) -> Tables:
         """ST's results of these years; a year that was not run has those of the year that stands for it, moved to its dates."""
@@ -367,6 +374,23 @@ class Simulation:
         state["short"] = [_short_text(r) for r in short]
         done.results |= {"seen": tables["seen"]}
         self._leave(state, step, decisions, looked, done)
+
+    def _answer_lines(self, entry: Entry, state: dict[str, Any], done: Done, tables: Tables, step: Row, solved: str | None, stated_only: bool = False) -> None:
+        """The owners of the lines answer what everybody decided (:mod:`..market_baseline.line_answer`), and the finance part begins it. Actors see it in the next year.
+
+        Then what a debt limit held back this year, of lines and of plants, is noted. ``solved`` and ``stated_only``: as in :func:`..market_baseline.line_answer.answer`.
+        """
+        if self._parts.finance is None:
+            return
+        rows, notes = line_answer.answer({**self._sheets, **state["books"], **state["tables"]}, step, done.results.get("decisions", []), solved, stated_only)
+        done.notes += notes
+        if rows:
+            self._check(tables, step, rows, state, entry)
+            done.results["decisions"] = [*done.results.get("decisions", []), *rows]
+            # Only the lines: what was decided before is in the state, and with the policies shared out it may be less than what was asked for.
+            self._part("project_finance", self._parts.finance, tables | state["books"] | state["tables"] | {"decisions": rows}, step, state)
+        done.notes += [str(r["note"]) for r in state["tables"].get("state_grid", []) if r["status"] == "held" and r["begun"] == entry.year]
+        done.notes += [str(a["note"]) for a in state["tables"]["state_assets"] if is_held(a)]
 
     def _month(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         step = step_row(entry, self._run, self._settings)
@@ -544,6 +568,7 @@ class Simulation:
             if self._stood_for and "paid" in state:
                 state["paid"] = state["paid"] | {"rows": [*state["paid"]["rows"], *books.of_close(money["ledger"])]}
         done.results = {"ledger": money["ledger"]}
+        done.notes += [f"refund {r['note']}" for r in state["tables"].get("state_refunds", []) if r["year"] == entry.year and r.get("note")]
 
 
 def rules_of(rules: list[Row], stages: Collection[str]) -> list[Row]:

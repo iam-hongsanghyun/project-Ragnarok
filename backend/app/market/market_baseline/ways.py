@@ -165,9 +165,12 @@ def _with(run: Callable[[Tables, Row], Tables], sheets: Tables) -> Callable[[Tab
     def part(tables: Tables, step: Row) -> Tables:
         return run({**sheets, **{k: v for k, v in tables.items() if k in own}}, step)
 
+    part.decides_lines = run.decides_lines  # type: ignore[attr-defined]
     return part
 
 
+#: They decide the lines too, so the clock asks no owner of a line: every year again, or once for all years.
+run_yearly.decides_lines, run_whole.decides_lines = "yearly", "once"  # type: ignore[attr-defined]
 #: The clock calls these with the project's sheets, because it gives actors neither grid nor plants nor series.
 run_yearly.with_sheets = lambda sheets: _with(run_yearly, sheets)  # type: ignore[attr-defined]
 run_whole.with_sheets = lambda sheets: _with(run_whole, sheets)  # type: ignore[attr-defined]

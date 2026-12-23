@@ -34,11 +34,11 @@ export function BlockPart({ block, said, choose, look, about }: { block: Block; 
     const missing = p.missing[block.block];
     if (missing) lacking.set(list(missing), [...(lacking.get(list(missing)) ?? []), p.project]);
   }
-  const targets = said.targets.filter((t) => !t.plants || parts.every((p) => p.plants?.includes(t.plants)));
+  const targets = said.targets.filter((t) => (parts.some((p) => p.lines) ? ['line', 'actor', 'type', 'all'].includes(t.kind) : !t.plants || parts.every((p) => p.plants?.includes(t.plants))));
   return (
     <div className="msim-decision" role="group" aria-label={block.title}>
       <h5 className="msim-sub">{block.title}</h5>
-      <p className="msim-note">{block.about}{parts.every((p) => !p.plants) && ' It acts when a project is built or financed, so it does not reach plants that already stand.'}</p>
+      <p className="msim-note">{block.about}{parts.every((p) => !p.plants && !p.lines) && ' It acts when a project is built or financed, so it does not reach plants that already stand.'}</p>
       {parts.length > 1 && <Needs block={block.block} said={said} />}
       {Array.from(lacking).map(([missing, projects]) => (
         <p key={missing} className="msim-warning" role="status">Still missing for {Array.from(new Set(projects)).join(', ')}: {missing}.</p>

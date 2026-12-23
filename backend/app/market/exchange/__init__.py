@@ -21,9 +21,10 @@ OUTSIDE = "outside"
 WRITES: dict[str, tuple[str, ...]] = {
     "market_clock": ("step", "seen", "demand", "fleet", "loans"),
     "market_dispatch": ("dispatch", "prices", "shortage", "state_operation"),
-    "project_finance": ("seen", "project_finance", "state_assets", "state_loans", "state_loan_payments"),
+    "project_finance": ("seen", "project_finance", "state_assets", "state_loans", "state_loan_payments", "state_grid"),
     "market_ledger": ("ledger", "state_accounts", "state_balances", "state_contract_periods", "state_obligations", "state_certificates", "state_certificate_years",
-                      "state_carbon"),
+                      "state_carbon", "state_grid_years", "state_tariff_years", "state_tariff_prices", "state_year_money", "state_year_use",
+                      "state_refunds", "state_refund_shares"),
     "actors": ("decisions", "state_memory"),
     "market_pasa": ("pasa",),
     "policy_choice": ("policy_options", "policy_bid_points", "policy_requests", "policy_years", "state_awards", "state_award_costs", "state_policy_left"),

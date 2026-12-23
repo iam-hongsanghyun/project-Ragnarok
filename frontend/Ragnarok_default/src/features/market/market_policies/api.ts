@@ -17,12 +17,14 @@ export interface Instrument {
   rate?: boolean;
   /** Component sheets whose standing plants it acts on; none = it acts only when something is built or financed. */
   plants?: string[];
+  /** It is for lines of the grid only: a line, its owner, a type or all. */
+  lines?: boolean;
   formulas: string[];
 }
 /** `plants`: the component sheet of what only plants that stand have; blank = projects have it too. */
 export interface Target { name: string; kind: string; plants: string }
 /** Whom a target and its regions reach. `out`: left out. `by`: the narrower row that holds there instead. */
-export interface Reached { name: string; kind: 'project' | 'plant'; out: boolean; by?: number | null }
+export interface Reached { name: string; kind: 'project' | 'plant' | 'line'; out: boolean; by?: number | null }
 export interface Contract { contract: string; kind: unknown; seller: unknown; buyer: unknown; price: unknown; price_unit: unknown; status: unknown }
 
 /** A row of the set. `block`: null = no part reads the instrument. `on`: null = its word is neither yes nor no. */

@@ -109,7 +109,8 @@ backend/app/
     policy_choice/        combinations of policies a project may have, their finance, the partners of a ppa, and sharing out the yearly limits
     market_contracts/     ppas: price range of each pair of seller and buyer, who signs, and the edits of their sheets
     market_capacity_limits/ limits on new capacity: room used and left at a bus, in a region or by carrier, and edits
-    market_ledger/        settlement and the accounts of the actors
+    market_tariffs/       the sheets of grid finance, tariffs that follow cost and refunds, and edits of them
+    market_ledger/        settlement and the accounts of the actors, tariffs from cost, refunds
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift
     siting/               location optimisation

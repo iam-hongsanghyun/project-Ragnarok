@@ -61,6 +61,9 @@ class Task:
     fixed: Choice = field(default_factory=dict)
     all_fixed: bool = False  # nothing is chosen: only the hours are solved
     every_hour: bool = False
+    only_lines: bool = False  # plants and projects are given; a plan that is late already is due as soon as it can be
+    free: frozenset[str] = frozenset()  # lines whose stated plan is not the least
+    caps: list[tuple[dict[str, float], float]] = field(default_factory=list)  # sum of weight * MW of the lines decided in ``first`` <= the number
 
 
 @dataclass
@@ -91,11 +94,12 @@ class _Open:
     notes: list[str]
     totals: Totals
     held: list[Held]  # what the totals count already
+    line_price: dict[tuple[str, int], float]  # (line, year of the decision) -> currency/MW/yr
 
 
-def _retirable(tables: Tables, settings: Settings, f: Fleet, n: Any) -> tuple[dict[str, tuple[str, float, float]], int]:
+def _retirable(tables: Tables, settings: Settings, f: Fleet, n: Any, task_is_lines: bool) -> tuple[dict[str, tuple[str, float, float]], int]:
     """Plants that may close. One that was built from a project does not close before its life ends, and a link between two places is no plant."""
-    if settings.word("retirement") == "none":
+    if task_is_lines or settings.word("retirement") == "none":
         return {}, 0
     notice, out, grid = settings.whole("retire_years", 0, "retirement is whole"), {}, electric(n)
     for a in f.rows:
@@ -113,20 +117,23 @@ def _open(task: Task) -> _Open:
     settings = settings_of(task.tables)
     f = fleet(task.tables, task.first, task.years[-1])
     projects = {str(p.row["project"]): p for p in rows_of(task.tables, PROJECTS)}
-    size = {name: max(p.number_in("max_mw", 0) - f.built(name), 0.0) for name, p in projects.items()}
-    policy = task.policy if settings.word("project_cost") == "policy" else ""
+    size = {name: 0.0 if task.only_lines else max(p.number_in("max_mw", 0) - f.built(name), 0.0) for name, p in projects.items()}
+    policy = task.policy if (task.only_lines and not settings.has("project_cost")) or settings.word("project_cost") == "policy" else ""
     decide = list(range(task.first, task.years[-1] + 1))
     costs = {k: v for k, v in project_costs(task.tables, decide, policy, size).items() if k[1] + projects[k[0]].whole("lead_years") <= task.years[-1]}
     long = [n for (n, v), c in costs.items() if v + projects[n].whole("lead_years") + c.life <= task.years[-1]]
     notes = [f"{long[0]} would pass its life of {costs[long[0], task.first].life} years: from then on it costs its fixed cost only, and it keeps running, as in the simulation"] if long else []
+    wide = lines(task.tables)
+    price = {(name, v): line_cost(spec, task.tables, policy, v) for name, spec in wide.items() for v in range(task.first, task.years[-1] + 1 - spec.whole("lead_years", 1))}
     totals = Totals(task.tables)
     held = totals.queue(f.rows, waiting_in_order(f.rows, task.years[-1]), task.years[-1])[0] if totals else []
-    return _Open(settings, f, costs, size, projects, lines(task.tables), {}, 0, notes + totals.exceeded(held, task.first), totals, held)
+    return _Open(settings, f, costs, size, projects, wide, {}, 0, notes + totals.exceeded(held, task.first), totals, held, price)
 
 
 def _plan(task: Task, o: _Open) -> dict[tuple[str, int], float]:
-    """MW of each line that the stated plan still asks for by each year. A plan that can no longer be met stops."""
+    """MW of each line that the stated plan still asks for by each year. A plan that can no longer be met stops, unless a debt limit held the line back before."""
     asked: dict[str, list[Cells]] = {}
+    late = {str(r["line"]) for r in task.tables.get("state_grid") or [] if r["status"] == "held"}
     for c in rows_of(task.tables, PLAN):
         if str(c.row["line"]) not in o.lines:
             raise c.stop(f"{c.row['line']} is not in {LINES}")
@@ -139,6 +146,8 @@ def _plan(task: Task, o: _Open) -> dict[tuple[str, int], float]:
         for y in range(task.first, task.years[-1] + 1):
             due = [c for c in rows if c.whole("year") <= y]
             need = sum(c.number_in("mw", 0) for c in due) - (o.fleet.mw(name, sheet, y, stated) - stated)
+            if name in task.free or (y < task.first + lead and (task.only_lines or name in late)):
+                continue
             if need > _SMALL and y < task.first + lead:
                 raise due[-1].stop(f"{name} needs {need:g} MW more by {y}, and what is decided in {task.first} comes online in {task.first + lead}. "
                                    "State what is being built in RAGNAROK_Sim_state_assets, with the line in project")
@@ -159,7 +168,7 @@ class _Model:
         # What is decided for a year is decided on what is known when deciding; the whole-period way knows all that will ever be known.
         see = (lambda y: y) if len(years) > 1 or task.all_fixed else (lambda y: task.first)
         self.parts = [build_year(task.tables, o.settings, o.fleet, years, y, see(y), task.policy, known, task.every_hour) for y in years]
-        o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n)
+        o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n, task.only_lines)
         self.of = np.concatenate([np.full(len(p.at), i) for i, p in enumerate(self.parts)])  # solved row -> number of its year
         self.weight = np.concatenate([p.hours.weight for p in self.parts])
         self.beta = np.array([(1 + task.discount_rate) ** -(y - years[0]) for y in years])
@@ -349,7 +358,7 @@ class _Model:
         plan, years = _plan(self.task, self.o), self.task.years
         for name, spec in self.o.lines.items():
             sheet, stated = line_of(self.task.tables, name, f"{LINES}, row {spec.number}")
-            lead, price = spec.whole("lead_years", 1), line_cost(spec)
+            lead = spec.whole("lead_years", 1)
             mine = {v: x for (q, v), x in self.e.items() if q == name}
             more = {i: [x for v, x in mine.items() if v + lead <= y] for i, y in enumerate(years)}
             has = {i: self.o.fleet.mw(name, sheet, y, stated) for i, y in enumerate(years)}
@@ -363,7 +372,7 @@ class _Model:
                     raise ExchangeError(f"links: {name} has a minimum flow (p_min_pu above 0), so it cannot be widened")
                 self._link_back(m, name, more, has, least)
             for v, x in mine.items():
-                cost.append(sum(self.beta[i] for i, y in enumerate(years) if v + lead <= y) * price * x)
+                cost.append(sum(self.beta[i] for i, y in enumerate(years) if v + lead <= y) * self.o.line_price[name, v] * x)
             if mine:
                 added = max(self.o.fleet.mw(name, sheet, years[-1], stated) - stated, 0.0)
                 m.add_constraints(sum(mine.values()) <= max(spec.number_in("max_mw", 0) - added, 0.0), name=f"line size {name}")
@@ -372,6 +381,9 @@ class _Model:
                     if not more[i]:
                         raise ExchangeError(f"{PLAN}: {name} cannot be ready by {y}")
                     m.add_constraints(sum(more[i]) >= plan[name, y], name=f"plan {name} {y}")
+        for k, (weight, most) in enumerate(self.task.caps):
+            if own := [w * self.e[name, self.task.first] for name, w in weight.items() if w > 0 and (name, self.task.first) in self.e]:
+                m.add_constraints(sum(own[1:], own[0]) <= most, name=f"money {k}")
 
     def _link_back(self, m: linopy.Model, name: str, more: dict[int, list[Any]], has: dict[int, float], least: np.ndarray) -> None:
         for i, terms in more.items():
@@ -523,7 +535,7 @@ class _Model:
                 if row["bus0"] not in grid and row["bus1"] in grid:
                     made[str(row["carrier"])] = made.get(str(row["carrier"]), 0.0) + float(w @ (self._values("Link-p", [x])[:, 0] * self.dense("links", "efficiency")[:, j]))
             built = sum(at(x) * o.costs[p, v].in_year(y - v - o.projects[p].whole("lead_years")) for (p, v), x in self.b.items() if v + o.projects[p].whole("lead_years") <= y)
-            wider = sum(at(x) * line_cost(o.lines[p]) for (p, v), x in self.e.items() if v + o.lines[p].whole("lead_years", 1) <= y)
+            wider = sum(at(x) * o.line_price[p, v] for (p, v), x in self.e.items() if v + o.lines[p].whole("lead_years", 1) <= y)
             kept = sum(at(self.z[g, y]) * mw * f for g, (_, mw, f) in o.retirable.items())
             out[y] = {
                 "generation_mwh": {k: v for k, v in made.items() if abs(v) > _SMALL}, "emissions_t": float(w @ (q * rate).sum(axis=1)),

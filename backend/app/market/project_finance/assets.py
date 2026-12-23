@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
+
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
+from .debt import HELD, debt_limit, over, position, total
+from .grid import Grid
 from .inputs import LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
 from .project import Finance
 from .total_limits import YEARLY, Totals, yearly_rows
@@ -62,8 +66,11 @@ def finish_lines(tables: Tables, assets: list[Row], year: int) -> None:
         assets.remove(c.row)
 
 
-def expand(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
-    """Begin the decided expansions. The MW come online ``lead_years`` later. One that is there already is not taken twice."""
+def expand(tables: Tables, step: Row, assets: list[Row], year: int, grid: Grid | None = None) -> None:
+    """Begin the decided expansions. The MW come online ``lead_years`` later. One that is there already is not taken twice.
+
+    ``grid``: who finances the grid, where the project says so. An expansion that does not fit under the debt limit of its owner is then not begun.
+    """
     for c in _own_decisions(tables, step, "expand_line"):
         name, mw = str(c.row["subject"]), c.number_in("quantity")
         spec = find(tables, LINES, "line", name, f"{DECISIONS}, row {c.number}")
@@ -82,6 +89,13 @@ def expand(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
         added, most = now - stated + sum(float(a["mw"]) for a in mine), spec.number_in("max_mw", 0)
         if added + mw > most * (1 + 1e-9):
             raise c.stop(f"{name} would have {added + mw:g} MW more than its sheet says, and max_mw is {most:g}")
+        _widen(assets, spec, sheet, mw, year, grid)
+
+
+def _widen(assets: list[Row], spec: Cells, sheet: str, mw: float, year: int, grid: Grid | None) -> None:
+    """Put MW of a line into building, unless its owner cannot borrow for them."""
+    name = str(spec.row["line"])
+    if grid is None or grid.begin(spec, f"{name} {year}", mw, year):
         assets.append({"asset": f"{name} {year}", "component": sheet, "actor": spec.row["actor"], "status": "building", "mw": mw, "decided_year": year,
                        "online_year": year + spec.whole("lead_years", 1), "project": name})
 
@@ -162,11 +176,12 @@ def waiting_in_order(assets: list[Row], year: int) -> list[Row]:
     return sorted((a for a in assets if a["status"] == "waiting"), key=lambda a: int(a["decided_year"]) if not is_blank(a.get("decided_year")) else year)
 
 
-def start_building(tables: Tables, assets: list[Row], year: int) -> list[Row]:
+def start_building(tables: Tables, assets: list[Row], year: int, held: Collection[int] = ()) -> list[Row]:
     """Begin the plants whose turn it is, first decided first, within the yearly limits and those on the total. Returns those that begin now.
 
     One that no total leaves room for waits while a known retirement or the end of the limit will make room, and holds up nobody behind it. Where nothing will,
     the decision ends: its row becomes ``retired`` without an ``online_year``, with the reason in ``note``. It is never cut to fit.
+    ``held``: the ``id`` of rows that a debt limit holds back. They keep their place in the totals, and the next in a yearly queue may go.
     """
     limits = [c for c in yearly_rows(tables) if in_years(c, year)]
     for c in limits:
@@ -203,6 +218,8 @@ def start_building(tables: Tables, assets: list[Row], year: int) -> list[Row]:
             if not str(a.get("note") or "").startswith(f"waits until {turn}:"):  # asked twice, it says the same
                 a["note"] = f"waits until {turn}: {why}"
             continue
+        if id(a) in held:
+            continue
         a.pop("note", None)
         mine = [k for k, x in enumerate(limits) if counts(x, project)]
         full = []
@@ -222,6 +239,49 @@ def start_building(tables: Tables, assets: list[Row], year: int) -> list[Row]:
         a["status"] = "building" if lead else "running"
         begun.append(a)
     return begun
+
+
+def begin_within_limits(tables: Tables, assets: list[Row], year: int, loans: list[Row], payments: list[Row], grid: list[Row],
+                        terms: Callable[[Row], Finance | None]) -> list[Row]:
+    """Begin the plants whose turn it is and take their loans. One with which its owner would owe more than its debt limit waits, and the next in the queue may go.
+
+    Args:
+        tables: The exchanged tables.
+        assets: ``state_assets``, changed in place. A plant that is held back stays ``waiting`` with the reason in ``note``.
+        year: The year of the step.
+        loans: ``state_loans``, to which the new ones are added.
+        payments: ``state_loan_payments``, likewise.
+        grid: The rows of ``state_grid``.
+        terms: What a plant that begins costs and borrows; ``None``: nothing is lent.
+
+    Returns:
+        The plants that begin.
+    """
+    held: dict[int, str] = {}
+    while True:
+        begun = start_building(tables, assets, year, held)
+        lent, plan = list(loans), list(payments)
+        for k, a in enumerate(begun):
+            if (found := terms(a)) is not None:
+                new_loans(a, found, lent, plan)
+            if debt_limit(tables, str(a["actor"]), year) is None:
+                continue
+            later = {id(x) for x in begun[k + 1:]}
+            now = [x for x in assets if id(x) not in later]
+            if why := over(tables, str(a["actor"]), total(*position(tables, str(a["actor"]), now, grid, lent, plan, year)), year):
+                held[id(a)] = f"{HELD}{a['mw']:g} MW of {a['asset']} are not begun in {year}: {why}"
+                break
+        else:
+            loans[:], payments[:] = lent, plan
+            for a in assets:
+                if id(a) not in held and str(a.get("note") or "").startswith(HELD):
+                    del a["note"]
+                elif id(a) in held:
+                    a["note"] = held[id(a)]
+            return begun
+        for a in begun:
+            a["status"] = "waiting"
+            del a["online_year"]
 
 
 def new_loans(asset: Row, finance: Finance, loans: list[Row], payments: list[Row]) -> None:

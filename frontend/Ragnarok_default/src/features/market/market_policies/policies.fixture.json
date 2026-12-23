@@ -427,6 +427,11 @@
     "group": "running",
     "title": "Running cost",
     "meaning": "운영 비용"
+   },
+   {
+    "group": "grid",
+    "title": "Money for the grid",
+    "meaning": "망의 자금"
    }
   ],
   "blocks": [
@@ -495,6 +500,18 @@
     "group": "running",
     "title": "Carbon price",
     "about": "What a tonne of CO2 costs, in the market and for a project: a price, and with it a floor, a share that has to be bought, free allowances, and who gets the money."
+   },
+   {
+    "block": "grid_grant",
+    "group": "grid",
+    "title": "Public grant for lines",
+    "about": "The public pays a share of the lines that are begun in these years. It is not paid back, so the yearly cost of the grid is lower."
+   },
+   {
+    "block": "grid_loan",
+    "group": "grid",
+    "title": "Public loan for lines",
+    "about": "The public lends a share of the lines that are begun in these years, at its own rate and tenor. The other sources of the owner share the rest."
    }
   ],
   "instruments": [
@@ -1047,6 +1064,100 @@
     "plants": [
      "generators"
     ]
+   },
+   {
+    "name": "grid_grant_share",
+    "block": "grid_grant",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Share of the cost of a line, by the year in which it is begun.",
+    "meaning": "공공이 보조하는 송전 투자비의 몫. 시작한 해로 정한다. `applies_to`는 선로, 소유자, 유형, `all`이고, 지역에는 한쪽 끝이라도 있으면 된다",
+    "formulas": [
+     "grid_recovery"
+    ],
+    "lines": true,
+    "least": 0
+   },
+   {
+    "name": "grid_grant_payer",
+    "block": "grid_grant",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "yes",
+    "about": "Who pays it: an actor, or outside.",
+    "meaning": "그 보조를 내는 주체. 모형 밖이면 `outside`",
+    "formulas": [
+     "grid_recovery"
+    ],
+    "lines": true
+   },
+   {
+    "name": "grid_loan_share",
+    "block": "grid_loan",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Share of the cost of a line, by the year in which it is begun.",
+    "meaning": "공공이 빌려주는 송전 투자비의 몫. 시작한 해로 정한다",
+    "formulas": [
+     "grid_recovery"
+    ],
+    "lines": true,
+    "least": 0
+   },
+   {
+    "name": "grid_loan_rate",
+    "block": "grid_loan",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Rate of the public loan (1/yr), without inflation, as the other sources of the grid.",
+    "meaning": "그 대출의 금리. 망의 다른 출처처럼 물가를 뺀 값",
+    "formulas": [
+     "grid_recovery"
+    ],
+    "lines": true,
+    "least": 0
+   },
+   {
+    "name": "grid_loan_tenor",
+    "block": "grid_loan",
+    "kind": "whole",
+    "units": [
+     "year"
+    ],
+    "need": "yes",
+    "about": "Years over which it is paid back once the line runs.",
+    "meaning": "그 대출의 만기. 가동한 해부터 센다",
+    "formulas": [
+     "grid_recovery"
+    ],
+    "lines": true,
+    "least": 1
+   },
+   {
+    "name": "grid_loan_lender",
+    "block": "grid_loan",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "yes",
+    "about": "Who lends it: an actor, or outside.",
+    "meaning": "빌려주는 주체. 모형 밖이면 `outside`",
+    "formulas": [
+     "grid_recovery"
+    ],
+    "lines": true
    }
   ],
   "formulas": [
@@ -1058,6 +1169,7 @@
    "cfd",
    "debt_size",
    "foreign_rate",
+   "grid_recovery",
    "guarantee_cost",
    "guarantee_risk",
    "market_loan_rate",
@@ -1268,6 +1380,24 @@
        "carbon_surplus_buyer"
       ],
       "unused": []
+     },
+     "grid_grant": {
+      "needed": [
+       "grid_grant_share",
+       "grid_grant_payer"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "grid_loan": {
+      "needed": [
+       "grid_loan_share",
+       "grid_loan_rate",
+       "grid_loan_tenor",
+       "grid_loan_lender"
+      ],
+      "optional": [],
+      "unused": []
      }
     }
    },
@@ -1376,6 +1506,24 @@
        "carbon_receiver",
        "carbon_surplus_buyer"
       ],
+      "unused": []
+     },
+     "grid_grant": {
+      "needed": [
+       "grid_grant_share",
+       "grid_grant_payer"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "grid_loan": {
+      "needed": [
+       "grid_loan_share",
+       "grid_loan_rate",
+       "grid_loan_tenor",
+       "grid_loan_lender"
+      ],
+      "optional": [],
       "unused": []
      }
     }

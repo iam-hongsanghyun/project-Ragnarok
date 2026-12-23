@@ -19,18 +19,23 @@ from ..exchange.market_names import choices, needed
 from ..exchange.obligations import check_year
 from ..exchange.policy_instruments import acting, rows_of_set, switched_on
 from ..exchange.policy_reach import faults, ties
+from ..exchange.refund_rules import lacking as refunds_lack
+from ..exchange.tariff_rules import lacking as tariffs_lack
+from ..exchange.tariff_rules import words
 from ..exchange.tariffs import Tariffs
+from ..market_baseline.line_answer import lacking as lines_lack
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
 from ..market_price_outlook import lacking as lacking_days
+from ..project_finance.grid import lacking as grid_lacks
 from ..project_finance.inputs import OUTLOOK_DAYS, lacking_carbon, lacking_certificates
 from ..project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
 from ..project_finance.total_limits import Totals
 from ..project_finance.total_limits import faults as limit_faults
 from . import optimised_check, pack
 from .calendar import END, OPEN, plan, step_row, year_sheets
-from .parts import TABLE, connected, not_connected
+from .parts import TABLE, connected, decides_lines, not_connected
 from .parts import needed as needed_parts
 from .resolution import coarser
 from .runner import rules_of
@@ -145,11 +150,21 @@ def _links(sheets: Tables, found: _Found) -> None:
         ("RAGNAROK_SimPpaOffers", "on_site", sites, "RAGNAROK_SimSites"),
         ("RAGNAROK_SimCertificates", "applies_to", who | plants | projects | {"all"} | names("generators", "carrier") | names("links", "carrier") | names("RAGNAROK_SimProjects", "carrier"),
          "the actors, plants, projects and carriers"),
+        ("RAGNAROK_SimGridFinance", "line", {"all"} | names("RAGNAROK_SimLines", "line") | names("RAGNAROK_SimGridAssets", "asset"), "RAGNAROK_SimLines or RAGNAROK_SimGridAssets, nor all"),
+        ("RAGNAROK_SimGridFinance", "provider", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimGridAssets", "actor", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimDebtLimits", "actor", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimTariffRules", "seller", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimTariffGroups", "seller", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimRefunds", "payer", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimRefunds", "rest_payer", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimContracts", "subject", plants | projects | demands, "the plants, projects and demands"),
     ):
         for i, r in enumerate(sheets.get(table, []), start=1):
             if not is_blank(r.get(column)) and str(r[column]) not in known:
                 found.problems.append(f"{table}, row {i}: {column} {r[column]} is not in {where}")
+    for i, r in enumerate(sheets.get("RAGNAROK_SimTariffRules", []), start=1):
+        found.problems += [f"RAGNAROK_SimTariffRules, row {i}: line_owners {n} is not in RAGNAROK_SimActors" for n in words(r.get("line_owners")) if n not in actors]
     owner = {r.get("site"): r.get("actor") for r in sheets.get("RAGNAROK_SimSites", [])}
     _on_site(sheets, found)
     home = {r.get("demand"): r.get("site") for r in sheets.get("RAGNAROK_SimDemands", [])}
@@ -266,6 +281,7 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
         if r.get("name") in ("offers_published", "offers_published_after_days") and "ST" in simulated(settings):
             rows = [{"name": "offers_published", "value": "yes"}] if r["name"] == "offers_published_after_days" else []
             found.attempt(lambda r=r, rows=rows: published_after({"RAGNAROK_SimMarket": [*rows, r]}, "9999-12-31"))  # type: ignore[misc]
+    _grid_and_tariffs(sheets, settings, entries, found)
     pool = next((r.get("value") for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == "buyer"), None)
     if pool and (_with_companies(sheets, settings) or sheets.get("RAGNAROK_SimActors")) and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:
         found.problems.append(f"RAGNAROK_SimMarket: buyer {pool} is not in RAGNAROK_SimActors")
@@ -314,6 +330,27 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     optimised_check.check(sheets, settings, entries, found)
     return {"total": len(entries), **counts, "years": years, "period": {"every": length, "unit": unit},
             "plan": [{"step": e.number, "stage": e.stage, "start": e.start, "end": e.end, "weight": e.weight} for e in entries if e.stage not in (END, OPEN)]}
+
+
+def _grid_and_tariffs(sheets: Tables, settings: dict[str, Any], entries: list[Any], found: _Found) -> None:
+    """What the finance of the grid, the lines, tariffs that follow cost and refunds miss, each only where a stage that runs reads it."""
+    stages, policy = running(settings), settings.get("policy")
+    if {"LT", "ST"} & set(stages):  # what stands is paid for in either
+        found.problems += found.attempt(lambda: grid_lacks(sheets, "" if is_blank(policy) else str(policy), dict.fromkeys(e.year for e in entries))) or []
+    if "ST" in stages:
+        lost, said = found.attempt(lambda: tariffs_lack(sheets, policy)) or ([], [])
+        found.problems += lost + (found.attempt(lambda: refunds_lack(sheets, policy)) or [])
+        found.notes += said
+    elif there := [t for t in ("RAGNAROK_SimTariffRules", "RAGNAROK_SimRefunds") if sheets.get(t)]:
+        found.notes.append(f"{', '.join(there)}: without ST nobody knows what is used and earned, so no tariff follows cost and nothing is refunded")
+    if "LT" not in stages:
+        if sheets.get("RAGNAROK_SimLinePlan"):
+            found.notes.append("RAGNAROK_SimLinePlan: LT is off, so no line is widened")
+        return
+    who = "yearly" if "LT" in optimised(settings) else decides_lines(settings.get("actors"))
+    lost, said = found.attempt(lambda: lines_lack(sheets, who, dict.fromkeys(e.start[:10] for e in entries if e.stage in ("LT", OPEN)))) or ([], [])
+    found.problems += lost
+    found.notes += said
 
 
 def _timing(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:

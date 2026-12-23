@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from . import ExchangeError, Row, Tables, is_blank
 from .lookups import number
 from .market_names import NO, YES
-from .policy_instruments import blocks
+from .policy_instruments import blocks, pays_lines
 
 RULES, PAIRS, LIMITS = "RAGNAROK_SimPolicyRules", "RAGNAROK_SimPolicyPairs", "RAGNAROK_SimPolicyLimits"
 AWARDS = "state_awards"
@@ -188,6 +188,8 @@ def rules_of(tables: Tables, policy: object) -> PolicyRules:
         block = _block(RULES, i, r)
         if block in rows:
             raise ExchangeError(f"{RULES}, row {i}: same policy and block as row {rows[block][0]}")
+        if pays_lines(block) and (_word(RULES, i, r, "applies", MODES) or MANDATORY) != MANDATORY:
+            raise ExchangeError(f"{RULES}, row {i}: applies is {r['applies']!r}, and {block} is for lines: their owners do not choose among policies, so it can only be {MANDATORY}")
         rows[block] = (i, r)
 
     def place(block: str) -> tuple[float, int]:

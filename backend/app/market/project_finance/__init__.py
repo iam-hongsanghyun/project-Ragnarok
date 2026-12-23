@@ -22,17 +22,18 @@ from .assets import (
     NEVER,
     PAYMENTS,
     advance,
+    begin_within_limits,
     build,
     carry_loans,
     expand,
     finish_lines,
     name_projects,
-    new_loans,
     retire,
-    start_building,
     waiting_in_order,
 )
 from .cashflow import NoAnswer
+from .grid import STATE, Grid
+from .grid import used as grid_is_financed
 from .inputs import (
     GRID,
     PROJECTS,
@@ -62,8 +63,8 @@ def run(tables: Tables, step: Row) -> Tables:
         step: The row of ``step``. A step of another stage than ``LT`` returns nothing.
 
     Returns:
-        Whole ``state_assets``, ``state_loans`` and ``state_loan_payments``, this part's rows of ``seen``, and ``project_finance`` with the
-        numbers behind them. A project that is built to its full size has no rows, and one that sells nothing only says why.
+        Whole ``state_assets``, ``state_loans`` and ``state_loan_payments``, ``state_grid`` where the project says who finances the grid, this part's rows of ``seen``, and
+        ``project_finance`` with the numbers behind them. A project that is built to its full size has no rows, and one that sells nothing only says why.
 
     Raises:
         ExchangeError: a value is missing, does not fit, or a decision breaks a rule.
@@ -79,13 +80,16 @@ def run(tables: Tables, step: Row) -> Tables:
     finish_lines(tables, assets, year)
     advance(assets, year)
     retire(tables, step, assets, year)
-    expand(tables, step, assets, year)
+    grid = Grid(tables, policy, loans, payments, assets) if grid_is_financed(tables) else None
+    if grid is not None:
+        grid.stand(year)
+    expand(tables, step, assets, year, grid)
     build(tables, step, assets, year)
-    begun = start_building(tables, assets, year)
     now = {**tables, ASSETS: assets}
-    history, selected, by_bid = History(now), awards(now, policy), paid_of(now, policy)
+    selected, by_bid = awards(now, policy), paid_of(now, policy)
 
-    for asset in begun:
+    def terms(asset: Row) -> Finance | None:
+        """What a plant that begins now costs and borrows, at the price its owner expects."""
         project = find(now, PROJECTS, "project", asset["project"], ASSETS)
         kind = next(k for n, k in actors_of(now, project) if n == asset["actor"])
         # The plant itself is not competition for its own price.
@@ -103,12 +107,14 @@ def run(tables: Tables, step: Row) -> Tables:
             raise project.stop(f"{asset['asset']} begins to be built, and its loan is sized at the expected price. {no_price}") from no_price
         if found.at_expected is None and found.setup.terms.loans:
             raise project.stop("RAGNAROK_SimOutlooks has no row for it, so its loan cannot be sized")
-        if found.at_expected is not None:
-            new_loans(asset, found, loans, payments)
+        return None if found.at_expected is None else found
+
+    begun = begin_within_limits(tables, assets, year, loans, payments, [] if grid is None else grid.rows, terms)
+    history, financed = History(now), {} if grid is None else {STATE: grid.rows}
     carry_loans(loans, payments, year)
     if not runs_in(step, "LT"):
         _log.info("project finance %d: LT does not run; %d assets, %d begun, %d loans", year, len(assets), len(begun), len(loans))
-        return {"seen": [], ASSETS: assets, LOANS: loans, PAYMENTS: payments}
+        return {"seen": [], ASSETS: assets, LOANS: loans, PAYMENTS: payments, **financed}
 
     seen: list[Row] = []
     numbers: list[Row] = []
@@ -157,7 +163,7 @@ def run(tables: Tables, step: Row) -> Tables:
                             "expected_price": f.expected, "wacc_after_tax": f.wacc.after_tax, "wacc_before_tax": f.wacc.before_tax,
                             "debt_share": f.flow.debt_share, "loan_rate": f.wacc.parts["loan_rate"], "dscr": f.flow.lowest_dscr})
     _log.info("project finance %d: %d assets, %d begun, %d loans, %d rows seen", year, len(assets), len(begun), len(loans), len(seen))
-    return {"seen": seen, "project_finance": numbers, ASSETS: assets, LOANS: loans, PAYMENTS: payments}
+    return {"seen": seen, "project_finance": numbers, ASSETS: assets, LOANS: loans, PAYMENTS: payments, **financed}
 
 
 def _is_read(step: Row) -> bool:

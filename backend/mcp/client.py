@@ -511,6 +511,13 @@ class RagnarokClient:
     async def policy_options(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/policies/options", {"sessionId": self.session_id, **req})
 
+    # ── market simulation: grid finance, tariffs that follow cost, refunds ─────
+    async def get_market_tariffs(self, year: int | None, policy: str | None) -> Any:
+        return await self._post("/api/market/tariffs", {"sessionId": self.session_id, "year": year, "policy": policy})
+
+    async def plan_market_tariff(self, kind: str, choice: dict[str, Any]) -> Any:
+        return await self._post("/api/market/tariffs/plan", {"sessionId": self.session_id, "kind": kind, "choice": choice})
+
     # ── market simulation: contracts, ppas and the RPS ─────────────────────────
     async def get_market_contracts(self, year: int | None) -> Any:
         return await self._post("/api/market/contracts", {"sessionId": self.session_id, "year": year})

@@ -261,6 +261,8 @@ from .market.market_policies import routes as _market_policies_router  # noqa: E
 app.include_router(_market_policies_router.router)
 from .market.market_contracts import routes as _market_contracts_router  # noqa: E402
 app.include_router(_market_contracts_router.router)
+from .market.market_tariffs import routes as _market_tariffs_router  # noqa: E402
+app.include_router(_market_tariffs_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 

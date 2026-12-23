@@ -6,69 +6,25 @@ import React from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import type { MarketSettings } from '../market_clock/api';
 import { Fold } from '../market_rules/MarketRulesCard';
-import { rowsOf, text, type OnEdit, type Row, type Sheets as Model } from '../market_rules/ruleEdits';
-import { getContracts, planContract, type Contracts, type Sheets } from './api';
+import { text, type OnEdit, type Sheets as Model } from '../market_rules/ruleEdits';
+import { getContracts, planContract, type Sheets } from './api';
 import { PartnersPart } from './PartnersPart';
-import { SheetPart, type Choose } from './SheetPart';
+import { SheetPart } from './SheetPart';
+import { useSheetEdits, useSheets } from './sheetEdits';
 
 const EDITED = ['RAGNAROK_SimContracts', 'RAGNAROK_SimTariffs', 'RAGNAROK_SimPpaOffers', 'RAGNAROK_SimObligations', 'RAGNAROK_SimCertificates'];
 const READS = [...EDITED, 'RAGNAROK_SimMarket', 'RAGNAROK_SimActors', 'RAGNAROK_SimSites', 'RAGNAROK_SimDemands', 'RAGNAROK_SimProjects', 'RAGNAROK_SimPolicies'];
 /** Of plants only what a name is chosen from is sent. */
-const PLANTS = ['generators', 'storage_units', 'stores', 'links'];
-const COLUMNS = ['name', 'carrier'];
+const PLANTS = { generators: ['name', 'carrier'], storage_units: ['name', 'carrier'], stores: ['name', 'carrier'], links: ['name', 'carrier'] };
 
 interface ContractsCardProps { model: Model; onEdit: OnEdit; settings: MarketSettings; saved: () => Promise<unknown> }
 
-function useSheets(model: Model): Sheets {
-  const names = [...READS, ...PLANTS];
-  const rows = names.map((sheet) => rowsOf(model, sheet));
-  return React.useMemo(() => Object.fromEntries(names.map((sheet, i) => [
-    sheet, PLANTS.includes(sheet) ? rows[i].map((r): Row => Object.fromEntries(COLUMNS.filter((c) => c in r).map((c) => [c, r[c]]))) : rows[i],
-  ])), rows); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
 export function ContractsCard({ model, onEdit, settings, saved }: ContractsCardProps) {
   const [cfg, setCfg] = usePersistedState<{ year?: string }>('ui:market:contracts', {});
-  const [answer, setAnswer] = React.useState<Contracts | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [notes, setNotes] = React.useState<string[]>([]);
-  const sheets = useSheets(model);
-  const now = React.useRef(sheets);
-  now.current = sheets;
-  const queue = React.useRef<Promise<unknown>>(Promise.resolve());
+  const sheets = useSheets(model, READS, PLANTS);
   const year = cfg.year ? Number(cfg.year) : settings.fromYear ?? null;
-
-  React.useEffect(() => {
-    let live = true;
-    getContracts(sheets, year)
-      .then((found) => { if (live) { setAnswer(found); setError(null); } })
-      .catch((e: Error) => { if (live) setError(e.message); });
-    return () => { live = false; };
-  }, [sheets, year]);
-
-  /** Plan a choice and make its edits, one after the other. A row is only touched while it is the one that is shown under its number. */
-  const choose: Choose = (kind, choice) => {
-    const shown = answer?.sheets.find((s) => s.id === choice.sheet);
-    const seen = shown?.rows.find((r) => r.row === choice.row);
-    const work = async () => {
-      for (;;) {
-        const from = now.current;
-        if (shown && seen) {
-          const row = from[shown.sheet]?.[seen.row - 1];
-          if (!row || shown.key.some((k) => text(row[k]) !== text(seen.values[k]))) throw new Error('The rows changed in the meantime; look again');
-        }
-        const plan = await planContract(from, kind, choice);
-        if (EDITED.some((s) => now.current[s] !== from[s])) continue;
-        // What a row still needs is shown at the row.
-        setNotes(plan.notes.filter((n) => !/^Row \d+: /.test(n)));
-        if (plan.ops.length) await onEdit(plan.sheet, plan.ops);
-        return null;
-      }
-    };
-    const done = queue.current.then(work);
-    queue.current = done.catch(() => undefined);
-    return done.catch((e: Error) => { if (kind === 'remove') setError(e.message); return e.message; });
-  };
+  const read = React.useCallback((s: Sheets) => getContracts(s, year), [year]);
+  const { answer, error, notes, choose } = useSheetEdits({ sheets, edited: EDITED, read, plan: planContract, onEdit });
 
   return (
     <>

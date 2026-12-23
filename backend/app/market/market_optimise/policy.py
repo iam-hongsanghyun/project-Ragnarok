@@ -16,10 +16,12 @@ from ..project_finance.inputs import lever
 PROJECT_COST = "the yearly cost of a project"
 #: The cost of running a plant (LT, MT, ST).
 RUNNING_COST = "the running cost of a plant"
+#: The yearly cost of a wider line (LT), where the project says who finances the grid.
+LINE_COST = "the yearly cost of a line"
 #: instrument as :func:`lever` names it -> the cost it is a part of. What is not here has no effect on an optimised stage, or a partial one (:data:`WITHOUT`).
 ACTS: dict[str, str] = {
     "investment_subsidy": PROJECT_COST, "public_connection": PROJECT_COST, "interest_support": PROJECT_COST, "policy_loan": PROJECT_COST, "guarantee": PROJECT_COST,
-    "foreign_capital": PROJECT_COST, "base_rate": PROJECT_COST, "carbon_price": RUNNING_COST,
+    "foreign_capital": PROJECT_COST, "base_rate": PROJECT_COST, "carbon_price": RUNNING_COST, "grid_grant": LINE_COST, "grid_loan": LINE_COST,
 }
 #: instrument -> why a cost-minimising planner does not see it, or which part of it.
 WITHOUT: dict[str, str] = {
@@ -46,8 +48,8 @@ def notes(tables: Tables, step: Row, stage: str) -> list[str]:
     rules = Reach(tables).rules(step.get("policy"))
     if closed := [b for b in rules.order if b in {str(entries()[str(r["instrument"])]["block"]) for _, r in acting(tables, step.get("policy"))} and rules.applies(b) == CHOSEN]:
         out.append(f"Policy: {', '.join(closed)} must be chosen by a company, and nobody chooses in an optimised LT, so no project gets them. Mandatory and automatic policies hold.")
-    if settings_of(tables).word("project_cost") == "no_policy" and (off := [i for i in found if ACTS.get(i) == PROJECT_COST]):
-        out.append(f"Policy: {', '.join(off)} are left out of the cost of a project, because project_cost is no_policy in {SETTINGS}.")
+    if settings_of(tables).word("project_cost") == "no_policy" and (off := [i for i in found if ACTS.get(i) in (PROJECT_COST, LINE_COST)]):
+        out.append(f"Policy: {', '.join(off)} are left out of the cost of what is built, because project_cost is no_policy in {SETTINGS}.")
     return out
 
 
