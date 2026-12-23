@@ -10,13 +10,13 @@ const WAYS: ReadonlyArray<{ way: Way; label: string }> = [
   { way: 'whole', label: 'All years at once' }, { way: 'yearly', label: 'Again every year' }, { way: 'actors', label: 'Actors' },
 ];
 const DIFFERENCE: Record<string, string> = { foresight: 'Not knowing the future', actors: 'Actors instead of one planner', both: 'Both together' };
-const NAME: Record<Measure, string> = {
+export const NAME: Record<Measure, string> = {
   system_cost: 'System cost', running_cost: 'Running cost', commitment_cost: 'Start and no-load cost', old_plants_cost: 'Fixed cost, existing plants', new_plants_cost: 'New plants',
   lines_cost: 'Wider lines', shortage_cost: 'Load not served, value', shortage_mwh: 'Load not served', emissions_t: 'Emissions', curtailment_mwh: 'Curtailment', price: 'Price, weighted by use',
   price_plain: 'Price, plain mean', consumer_payments: 'Payments of consumers', demand_mwh: 'Use', lines_mw: 'Added to lines',
 };
 const TOTAL = 'total';
-const number = (v: number | undefined) => (v === undefined ? '-' : v.toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) < 1000 ? 2 : 0 }));
+export const number = (v: number | undefined) => (v === undefined ? '-' : v.toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) < 1000 ? 2 : 0 }));
 const signed = (v: number | undefined) => (v !== undefined && Number(v.toFixed(2)) > 0 ? `+${number(v)}` : number(v));
 
 export function WayComparisonCard() {

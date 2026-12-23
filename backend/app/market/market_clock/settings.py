@@ -14,6 +14,7 @@
 ``periods``      ``[{from: MM-DD, to: MM-DD, weight}]``: every day from .. to stands for ``weight`` days
 ``seriesYear``   the year whose snapshots and series every simulated year uses; blank = each year has its own
 ``policy``       the policy set of ``RAGNAROK_SimPolicies``; blank = none
+``policies``     two or more sets to compare in the place of ``policy``, each in a run of its own; ``""`` = no policy
 ``seed``         whole number the seed of each step is made from
 ``actors``       where decisions come from (a name of :mod:`.parts`)
 ===============  ==========================================================================================
@@ -35,7 +36,7 @@ from ..exchange import is_blank
 
 #: The key in the project's app state (the screen's ``localStorage`` key).
 STATE_KEY = "ragnarok:market:settings"
-KEYS = ("stages", "order", "timing", "years", "fromYear", "toYear", "days", "periods", "seriesYear", "policy", "seed", "actors")
+KEYS = ("stages", "order", "timing", "years", "fromYear", "toYear", "days", "periods", "seriesYear", "policy", "policies", "seed", "actors")
 DAYS = ("all", "periods")
 #: The stages a user can switch, in the order of a run.
 STAGES = ("LT", "PASA", "MT", "ST")
@@ -229,7 +230,11 @@ def _nested(settings: dict[str, Any]) -> list[str]:
 
 
 def changed(settings: dict[str, Any], more: dict[str, Any]) -> dict[str, Any]:
-    """Settings with others over them, checked. Of ``stages`` only the stages that are named change, of ``timing`` only the values; ``null`` removes one."""
+    """Settings with others over them, checked. Of ``stages`` only the stages that are named change, of ``timing`` only the values; ``null`` removes one.
+    ``policy`` and ``policies`` take each other's place."""
+    for key, other in (("policy", "policies"), ("policies", "policy")):
+        if key in more and other not in more:
+            more = more | {other: None}
     if isinstance(more.get("timing"), dict):
         old = settings.get("timing", {})
         more = more | {"timing": old | {s: (old.get(s, {}) | v if isinstance(v, dict) else v) for s, v in more["timing"].items()}}
@@ -261,6 +266,8 @@ def clean(values: dict[str, Any]) -> dict[str, Any]:
             out[key] = _whole(key, value, 0)
         elif key == "years":
             out[key] = _run_years(value)
+        elif key == "policies":
+            out[key] = _policies(value)
         elif key == "order":
             if value not in ORDERS:
                 raise SettingsError(f"order: {value!r} is not one of {', '.join(ORDERS)}")
@@ -280,7 +287,29 @@ def clean(values: dict[str, Any]) -> dict[str, Any]:
             out[key] = rows
         else:
             out[key] = str(value)
+    if "policies" in out and "policy" in out:
+        raise SettingsError("policy and policies: state one of them")
+    if len(out.get("policies", [])) == 1:
+        [only] = out.pop("policies")
+        out |= {"policy": only} if only else {}
     return out
+
+
+def _policies(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        raise SettingsError("policies: must be a list of names, '' for no policy")
+    names = ["" if is_blank(v) else str(v) for v in value]
+    if twice := [n for n in names if names.count(n) > 1]:
+        raise SettingsError(f"policies: {twice[0] or 'no policy'} is named twice")
+    return names
+
+
+def one_each(settings: dict[str, Any]) -> list[dict[str, Any]]:
+    """The settings of each run a start makes: one for every policy set of ``policies``."""
+    if "policies" not in settings:
+        return [settings]
+    rest = {k: v for k, v in settings.items() if k != "policies"}
+    return [rest | ({"policy": name} if name else {}) for name in settings["policies"]]
 
 
 def missing(settings: dict[str, Any]) -> list[str]:

@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
-import type { MarketSettings } from '../market_clock/api';
+import { setsOf, withSets, type MarketSettings } from '../market_clock/api';
 import { Fold, OtherRows } from '../market_rules/MarketRulesCard';
 import { removeRows, rowsOf, text, type OnEdit, type Row, type Sheets as Model } from '../market_rules/ruleEdits';
 import { getFormulas, type FormulaRegistry } from '../project_finance/api';
@@ -93,7 +93,8 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
       setCfg((c) => ({
         ...c, policy: kind === 'delete' ? '' : plan.policy, made: undefined, against: plan.renamed && c.against === plan.renamed.from ? plan.renamed.to : c.against,
       }));
-      if (plan.renamed && run.current.policy === plan.renamed.from) onSettings({ ...run.current, policy: plan.renamed.to });
+      const { renamed } = plan;
+      if (renamed && setsOf(run.current).includes(renamed.from)) onSettings(withSets(run.current, setsOf(run.current).map((s) => (s === renamed.from ? renamed.to : s))));
       setName('');
     } catch (e) {
       setError((e as Error).message);
@@ -128,9 +129,9 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
         <label className="msim-field"><span>Year of the decision</span>
           <input type="number" aria-label="Year of the decision" value={cfg.year ?? ''} placeholder={settings.fromYear ? String(settings.fromYear) : ''} onChange={(e) => setCfg({ ...cfg, year: e.target.value })} />
         </label>
-        {stated && (settings.policy === policy
+        {stated && (setsOf(settings).includes(policy)
           ? <span className="msim-note">The run uses this set.</span>
-          : <button type="button" className="ghost-button sm" onClick={() => onSettings({ ...settings, policy })}>Use it in the run</button>)}
+          : <button type="button" className="ghost-button sm" onClick={() => onSettings(withSets(settings, [policy]))}>Use it in the run</button>)}
         {stated && <button type="button" className="ghost-button sm" onClick={() => void whole('delete')}>Delete {policy}</button>}
       </div>
       <div className="msim-row">

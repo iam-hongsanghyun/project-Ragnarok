@@ -128,3 +128,9 @@ class Stored:
 
     def memory(self) -> list[Row]:
         return self._store.state()["tables"]["state_memory"]
+
+    def table(self, name: str) -> list[Row]:
+        """Every row of a yearly result table; a run of an earlier version may not have it."""
+        there = self._read("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", (name,))
+        found = self._read(f'SELECT * FROM "{name}"', ()) if len(there) else pd.DataFrame()
+        return [{str(k): None if is_blank(v) else v for k, v in r.items()} for r in found.to_dict("records")]

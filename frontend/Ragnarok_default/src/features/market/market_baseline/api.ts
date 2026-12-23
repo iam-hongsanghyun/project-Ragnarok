@@ -1,4 +1,4 @@
-/** The three ways side by side, from stored market runs: `POST /api/market/baseline/compare`. */
+/** The three ways and any runs side by side, from stored market runs: `POST /api/market/baseline/compare` and `/side-by-side`. */
 import { API_BASE } from 'lib/constants';
 
 export type Way = 'whole' | 'yearly' | 'actors';
@@ -19,9 +19,22 @@ export interface WayComparison {
   notes: string[];
 }
 
+export interface ComparedRun {
+  run: string; title: string; policy: string; stages: string[]; years: Record<string, Figures>; total: Figures; capacity_mw: Record<string, Record<string, number>>;
+}
+/** One value for each run, in their order; null where a run has none. */
+export interface ComparedProject {
+  year: number; project: string; actor: string; needed_price: (number | null)[]; expected_price: (number | null)[]; wacc_after_tax: (number | null)[];
+}
+export interface SideBySide { years: number[]; runs: ComparedRun[]; projects: ComparedProject[]; measures: WayComparison['measures']; notes: string[] }
+
 /** Compare the named runs; a blank name leaves that way out. */
-export async function compareWays(runs: Record<Way, string>): Promise<WayComparison> {
-  const resp = await fetch(`${API_BASE}/api/market/baseline/compare`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(runs) });
+export const compareWays = (runs: Record<Way, string>): Promise<WayComparison> => post('compare', runs);
+/** Any stored runs over the years all of them finished. */
+export const compareRuns = (runs: readonly string[]): Promise<SideBySide> => post('side-by-side', { runs });
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  const resp = await fetch(`${API_BASE}/api/market/baseline/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!resp.ok) {
     let detail: unknown = resp.statusText;
     try {

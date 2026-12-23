@@ -36,11 +36,21 @@ export interface MarketSettings {
   days?: 'all' | 'periods';
   periods?: Period[];
   seriesYear?: number;
+  /** The policy set of the run; not stated = none. */
   policy?: string;
+  /** Two or more sets to compare in the place of `policy`, each in a run of its own; '' = no policy. */
+  policies?: string[];
   seed?: number;
   actors?: string;
 }
-const KEYS: (keyof MarketSettings)[] = ['stages', 'order', 'timing', 'years', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'seed', 'actors'];
+const KEYS: (keyof MarketSettings)[] = ['stages', 'order', 'timing', 'years', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'policies', 'seed', 'actors'];
+
+/** The policy sets a run is started with; '' = no policy. Always at least one. */
+export const setsOf = (settings: MarketSettings): string[] => (settings.policies?.length ? settings.policies : [settings.policy ?? '']);
+export function withSets(settings: MarketSettings, sets: readonly string[]): MarketSettings {
+  const { policy: _one, policies: _more, ...rest } = settings;
+  return sets.length > 1 ? { ...rest, policies: [...sets] } : sets[0] ? { ...rest, policy: sets[0] } : rest;
+}
 
 export type Connected = Record<string, boolean>;
 
@@ -51,10 +61,12 @@ export interface InputCheck {
   tables: Record<string, number>;
   /** Steps of the plan by stage, and how long one round of the loop is. */
   steps: (Record<Stage, number> & { period: { every: number; unit: string } }) | null;
+  /** How many runs a start makes: one for each policy set. */
+  runs?: number;
   connected: Connected;
 }
 
-export type RunStatus = 'new' | 'starting' | 'running' | 'stopping' | 'stopped' | 'interrupted' | 'failed' | 'done';
+export type RunStatus = 'new' | 'queued' | 'starting' | 'running' | 'stopping' | 'stopped' | 'interrupted' | 'failed' | 'done';
 
 export interface MarketRun {
   run: string;
@@ -70,6 +82,8 @@ export interface MarketRun {
   done: number;
   seconds: number;
   last: { stage: string; start: string; year: number } | null;
+  /** The runs that were started together, one for each policy set, in their order. */
+  together?: string[] | null;
 }
 
 export interface RunStep {
@@ -96,7 +110,7 @@ export type Cell = string | number | null;
 export interface TablePage { table: string; columns: string[]; total: number; offset: number; limit: number; rows: Record<string, Cell>[] }
 
 /** Whether the run may still change by itself. */
-export const isActive = (status: RunStatus): boolean => status === 'new' || status === 'starting' || status === 'running' || status === 'stopping';
+export const isActive = (status: RunStatus): boolean => status === 'new' || status === 'queued' || status === 'starting' || status === 'running' || status === 'stopping';
 
 async function answer<T>(resp: Response): Promise<T> {
   if (!resp.ok) {

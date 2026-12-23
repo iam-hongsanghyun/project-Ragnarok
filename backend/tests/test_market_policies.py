@@ -640,6 +640,11 @@ def test_the_tools_ask_first_and_make_the_same_edits_as_the_screen(monkeypatch: 
         want = choose(want, kind, **choice)
         assert done["status"] == "applied" and client.tables == want
     assert client.settings == {"policy": "K0", "seed": 1}
+    client.settings = {"policies": ["", "K0"]}  # a comparison of sets follows too
+    asyncio.run(tools.change_policy_set("rename", "K0", "K2", confirm=True))
+    assert client.settings == {"policies": ["", "K2"]}
+    assert any("The run setting policies still names K2" in n for n in asyncio.run(tools.change_policy_set("delete", "K2"))["plan"]["notes"])
+    asyncio.run(tools.change_policy_set("rename", "K2", "K0", confirm=True))
     shown = asyncio.run(tools.list_policy_sets("K0", 2030))
     assert [h["instrument"] for h in shown["projects"][0]["held"]] == ["base_rate"]
     assert "no project" in asyncio.run(tools.list_policy_sets("K0", 2030, project="x"))["error"]

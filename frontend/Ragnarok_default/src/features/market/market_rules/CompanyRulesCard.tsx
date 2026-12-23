@@ -16,7 +16,13 @@ const cap = (word: string) => (word[0].toUpperCase() + word.slice(1)).replace(/_
 const STAGE: Record<string, string> = { LT: 'every year', MT: 'every month', ST: 'every day' };
 const amount = (p: Placed) => [text(p.row.value) || 'not stated', text(p.row.unit)].filter((w) => w && w !== '-').join(' ');
 
-export function CompanyRulesCard({ model, onEdit }: { model: Sheets; onEdit: OnEdit }) {
+interface Props { model: Sheets; onEdit: OnEdit }
+export const LtRulesCard = (props: Props) => <CompanyRulesCard {...props} only="LT" />;
+export const MtRulesCard = (props: Props) => <CompanyRulesCard {...props} only="MT" />;
+export const StRulesCard = (props: Props) => <CompanyRulesCard {...props} only="ST" />;
+
+/** `only`: the decisions of one stage. What is missing and rows that fit nothing are of all of them, so none is hidden with a stage. */
+export function CompanyRulesCard({ model, onEdit, only }: Props & { only?: string }) {
   const actorRows = rowsOf(model, ACTORS);
   const rules = rowsOf(model, RULES);
   const values = rowsOf(model, VALUES);
@@ -45,7 +51,8 @@ export function CompanyRulesCard({ model, onEdit }: { model: Sheets; onEdit: OnE
   const without = said.decisions.filter((d) => !shown.includes(d));
   const strayRules = placed(rules, (r) => !everyone.has(text(r.applies_to)) || !said.decisions.some((d) => d.stage === text(r.stage) && d.decision === text(r.decision)));
   const strayValues = placed(values, (r) => !everyone.has(text(r.applies_to)) || !shown.some((d) => d.decision === text(r.decision)));
-  const held = Array.from(kinds).flatMap(([actor, kind]) => said.decisions.flatMap(({ stage, decision }) => {
+  const here = (d: { stage: string }) => !only || d.stage === only;
+  const held = Array.from(kinds).flatMap(([actor, kind]) => said.decisions.filter(here).flatMap(({ stage, decision }) => {
     const own = ruleRow(rules, actor, stage, decision);
     const row = own ?? (kind ? ruleRow(rules, kind, stage, decision) : undefined);
     return row ? [{ actor, stage, decision, row: row.row, by: own ? 'its own row' : `type ${kind}` }] : [];
@@ -80,10 +87,10 @@ export function CompanyRulesCard({ model, onEdit }: { model: Sheets; onEdit: OnE
           </select>
         </label>
       )}
-      {whom && shown.map((d) => (
+      {whom && shown.filter(here).map((d) => (
         <Decision key={`${whom}/${d.stage}/${d.decision}`} {...d} whom={whom} type={type === whom ? '' : type} offered={offered(d.decision)} model={model} onEdit={onEdit} />
       ))}
-      {said.connected && without.length > 0 && <p className="msim-note">No rule is offered for: {without.map((d) => `${cap(d.decision).toLowerCase()} (${d.stage})`).join(', ')}.</p>}
+      {said.connected && without.some(here) && <p className="msim-note">No rule is offered for: {without.filter(here).map((d) => `${cap(d.decision).toLowerCase()} (${d.stage})`).join(', ')}.</p>}
       {strayRules.length > 0 && <OtherRows note={`Rows of ${RULES} for no actor, type or decision there is.`} rows={strayRules} columns={['applies_to', 'stage', 'decision', 'rule']} onRemove={(at) => onEdit(RULES, removeRows([at]))} />}
       {strayValues.length > 0 && <OtherRows note={`Rows of ${VALUES} for no actor, type or decision there is.`} rows={strayValues} columns={['applies_to', 'decision', 'name', 'value', 'unit']} onRemove={(at) => onEdit(VALUES, removeRows([at]))} />}
     </>

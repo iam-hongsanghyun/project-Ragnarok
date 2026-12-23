@@ -635,6 +635,10 @@ AREAS: dict[str, Area] = {
                     ("get_sheet_page(sheet=RAGNAROK_SimOutlookDays)", "edit_sheet(sheet=RAGNAROK_SimOutlookDays)", "get_price_outlook", "get_project_finance"),
                 ),
                 (
+                    "what a policy set changes in a whole market run",
+                    ("list_policy_sets", "start_market_run(settings={policies: [..]})", "start_market_run(confirm=true)", "list_market_runs", "compare_market_runs"),
+                ),
+                (
                     "what an optimiser would build in the place of the actors, and what foresight and the actors cost",
                     ("get_sheet_page(sheet=RAGNAROK_SimBaseline)", "decide_market_baseline(way=yearly)", "decide_market_baseline(way=whole)", "compare_market_ways"),
                 ),

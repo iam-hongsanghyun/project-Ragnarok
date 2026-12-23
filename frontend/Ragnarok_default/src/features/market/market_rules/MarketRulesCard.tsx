@@ -21,7 +21,15 @@ function fitting(entry: MarketName, model: Sheets): string[] | null {
   return null;
 }
 
-export function MarketRulesCard({ model, onEdit }: { model: Sheets; onEdit: OnEdit }) {
+interface Props { model: Sheets; onEdit: OnEdit }
+/** The groups that PASA reads: what it checks, and the operator that is asked about a shortage. */
+const ADEQUACY = ['adequacy', 'operator'];
+export const AdequacyRulesCard = (props: Props) => <MarketRulesCard {...props} shows={(group) => ADEQUACY.includes(group)} rest={false} />;
+/** Every other group, and the rows no group has. */
+export const DayRulesCard = (props: Props) => <MarketRulesCard {...props} shows={(group) => !ADEQUACY.includes(group)} />;
+
+/** `shows`: the groups on this card. `rest`: with the rows that no part of the market reads. */
+export function MarketRulesCard({ model, onEdit, shows = () => true, rest = true }: Props & { shows?: (group: string) => boolean; rest?: boolean }) {
   const [list, setList] = React.useState<MarketNames | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [added, setAdded] = React.useState<string[]>([]);
@@ -31,8 +39,8 @@ export function MarketRulesCard({ model, onEdit }: { model: Sheets; onEdit: OnEd
 
   const rows = rowsOf(model, MARKET);
   const { names } = list;
-  const missing = names.filter((n) => n.need === 'yes' && !rows.some((r) => text(r.name) === n.name && text(r.value) !== ''));
-  const other = placed(rows, (r) => !entryOf(names, text(r.name)));
+  const missing = names.filter((n) => shows(n.group) && n.need === 'yes' && !rows.some((r) => text(r.name) === n.name && text(r.value) !== ''));
+  const other = !rest ? [] : placed(rows, (r) => !entryOf(names, text(r.name)));
   const products = Array.from(new Set([
     ...rows.map((r) => (entryOf(names, text(r.name)) ? reserveName(text(r.name))?.product ?? '' : '')).filter(Boolean), ...added,
   ]));
@@ -45,7 +53,7 @@ export function MarketRulesCard({ model, onEdit }: { model: Sheets; onEdit: OnEd
   return (
     <>
       {missing.length > 0 && <p className="msim-warning" role="status">No run starts until these are stated: {missing.map((n) => n.name).join(', ')}.</p>}
-      {list.groups.map((g) => {
+      {list.groups.filter((g) => shows(g.group)).map((g) => {
         const mine = names.filter((n) => n.group === g.group);
         const stated = rows.filter((r) => entryOf(names, text(r.name))?.group === g.group).length;
         const reserve = mine.filter((n) => n.name.startsWith(RESERVE));

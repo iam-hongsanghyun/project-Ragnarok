@@ -32,5 +32,13 @@ async def compare_market_ways(whole: str = "", yearly: str = "", actors: str = "
     return await get_client().compare_market_ways({"whole": whole, "yearly": yearly, "actors": actors})
 
 
+@mcp.tool(
+    annotations=_RO,
+    description="Stored market runs side by side, such as one for each policy set (정책 비교, 실행 비교): over the years all of them finished, capacity in service by carrier, needed price, expected price and WACC of each project by year and company, and where ST ran also system cost and its parts, emissions, prices, curtailment, load not served and payments of consumers. projects has one value per run in the order of runs, null where a run has none. Tell the user the notes: they name what else differs between the runs. runs: two or more names from list_market_runs; the runs of one start with several policy sets are in together.",
+)
+async def compare_market_runs(runs: list[str]) -> Any:
+    return await get_client().compare_market_runs(runs)
+
+
 # Tool areas (see catalogue.py).
-declare_areas({"decide_market_baseline": "studies", "compare_market_ways": "studies"})
+declare_areas({"decide_market_baseline": "studies", "compare_market_ways": "studies", "compare_market_runs": "studies"})
