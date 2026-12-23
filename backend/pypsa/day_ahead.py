@@ -298,7 +298,7 @@ class Outcome:
     load: pd.DataFrame  # forecast, MW
     share: pd.DataFrame  # forecast available share of wind, solar and the generators of the sheet, per unit
     plan: dict[tuple[str, str], pd.DataFrame] = field(default_factory=dict)  # (component, attribute) -> day-ahead values
-    reserve: dict[str, pd.DataFrame] = field(default_factory=dict)  # product suffix -> requirement, shortfall and price of day-ahead
+    reserve: dict[str, pd.DataFrame] = field(default_factory=dict)  # product suffix -> requirement, shortfall, price and what is paid, of day-ahead
     released: list[dict[str, Any]] = field(default_factory=list)
     #: By window: ``(time, limit, amount in its unit)`` of every limit that real time could not keep.
     missed: dict[int, list[tuple[str, str, float]]] = field(default_factory=dict)
@@ -495,6 +495,7 @@ class Runner:
             for suffix, solved in self.reserve.products():
                 part = pd.DataFrame({
                     "requirement": solved.requirement(rows), "shortfall": solved.shortfall(rows), "price": solved.prices(self.n).reindex(rows),
+                    "paid": solved.held_prices(self.n).reindex(rows),
                 })
                 kept = self.out.reserve.get(suffix)
                 self.out.reserve[suffix] = part if kept is None else pd.concat([kept, part])

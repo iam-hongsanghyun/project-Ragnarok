@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 
+from . import products, regions
 from .products import STATE_PROVIDERS
 from .reserves import (
     SolvedReserve,
@@ -40,6 +41,23 @@ def refuse_reserve(reserve_cfg: dict[str, Any], stochastic: Any) -> None:
         validate_reserve_config(reserve_cfg)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+def _guard_regions(ctx: mh.RunContext) -> None:
+    """Regions that the buses do not have, and electric buses with loads or units but without a region, before anything is built."""
+    cfg = ctx.options.get("reserveConfig") or {}
+    if not cfg.get("enabled") or not (ctx.model or {}).get("buses"):
+        return
+    try:
+        validate_reserve_config(cfg)
+    except ValueError:  # said by refuse_reserve
+        return
+    for product in products.of(cfg):
+        if regions.stated(product.cfg):
+            try:
+                regions.check_model(product.cfg, ctx.model or {})
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=f"Reserve product {product.name}: {exc}") from None
 
 
 def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
@@ -82,6 +100,7 @@ def _results(ctx: mh.RunContext) -> dict[str, Any]:
     return {"reserve": extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.model)}
 
 
+mh.register("guard", "reserves-regions", _guard_regions, module=MODULE, order=34)
 # Added after the custom constraints so it sees their final dispatch/capacity variables.
 mh.register("constraints", "reserves", _prepare, module=MODULE, order=40)
 mh.register("post_solve", "reserves", _objective_terms, module=MODULE, order=40)
