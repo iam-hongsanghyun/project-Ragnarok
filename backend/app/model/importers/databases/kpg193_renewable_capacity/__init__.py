@@ -1,146 +1,102 @@
-"""KPG193 — per-bus renewable nameplate capacity (PV / wind / hydro).
+"""KPG193 and KPG193 BPESD11: solar, wind and hydro capacity per bus, and pumped storage.
 
-One of the four KPG193 datasets (see the sibling packages ``kpg193``
-[network], ``kpg193_demand_profile``, ``kpg193_renewable_profile``).
-This one reads the ``renewables_capacity/{solar,wind,hydro}_generators_
-<year>.csv`` files and emits PyPSA Generator rows — the renewable fleet
-that pairs with the thermal fleet in the network dataset.
-
-Shared parsing / discovery helpers live in the ``kpg193`` package and are
-reused here so the four datasets stay byte-for-byte consistent.
+One of the four datasets of each source (see ``kpg193``). Emits PyPSA Generator rows
+(``gen_<carrier>_<bus>``) and, from v2.0.0 on, one storage unit per pumped-storage unit (``psh_<unit>``).
 """
 from __future__ import annotations
 
-import json
-from datetime import datetime, timezone
+from collections import Counter
 from typing import Any
 
 from ...context import ImportContext
 from ...protocol import (
     ConvertOptions,
     Database,
-    DatabaseMeta,
     FetchResult,
     PreviewSummary,
-    Provenance,
     Region,
     WorkbookFragment,
 )
-from ..kpg193 import (
-    KPG193_SOURCE_ID,
-    KPG193_SOURCE_LABEL,
-    RENEWABLE_YEAR_FILTER,
-    VERSION_FILTER,
-    _build_renewable_generators,
-    _capacity_paths,
-    _parse_renewable_csv,
-    _resolve_renewable_year,
-    _resolve_version_dir,
-    fetch_text,
-)
-
-META = DatabaseMeta(
-    id="kpg193_renewable_capacity",
-    name="KPG193 — renewable capacity (per bus)",
-    short_name="Renewable capacity",
-    source_id=KPG193_SOURCE_ID,
-    source_label=KPG193_SOURCE_LABEL,
-    depends_on=["kpg193_network"],
-    category="generation",
-    subcategory="Renewable capacity",
-    license="See agm-center/kpg-193 (academic / research use)",
-    homepage="https://github.com/agm-center/kpg-193",
-    version_hint="v1.5 (fixed commit)",
-    description=(
-        "Per-bus solar / wind / hydro nameplate capacity, from the "
-        "renewables_capacity CSVs. Emits PyPSA Generator rows "
-        "(gen_<carrier>_<bus>) on the network's buses, alongside the thermal "
-        "fleet."
-    ),
-    targets=["generators", "carriers"],
-    available=True,
-    country_coverage=["KOR"],
-    requires_secrets=[],
-    filters=[VERSION_FILTER, RENEWABLE_YEAR_FILTER],
+from ..kpg193.family import (
+    BPESD11,
+    KPG193,
+    Source,
+    dataset_meta,
+    fetch_fleet,
+    provenance,
 )
 
 
 class Kpg193RenewableCapacity:
-    meta = META
+    def __init__(self, source: Source) -> None:
+        self.source = source
+        self.meta = dataset_meta(
+            source,
+            "renewable_capacity",
+            name="renewable and pumped-storage capacity (per bus)",
+            short_name="Renewable capacity",
+            category="generation",
+            subcategory="Renewable capacity",
+            description=(
+                "Solar, wind and hydro capacity per bus as generators (gen_<carrier>_<bus>) on the network's buses, "
+                "beside the thermal units. The yearly datasets also have pumped storage: storage units with turbine "
+                "and pump power, round-trip efficiency and energy."
+            ),
+            targets=["generators", "storage_units", "carriers"],
+            filters=[source.edition_filter],
+            depends_on=("network",),
+        )
 
     async def fetch(
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
-        vd = await _resolve_version_dir(ctx, filters)
-        version_dir = vd["version_dir"]
-        year = await _resolve_renewable_year(ctx, version_dir, filters)
-        caps = _capacity_paths(version_dir, year)
-
-        renewables: list[dict[str, Any]] = []
-        for carrier, key in (("solar", "solar_path"), ("wind", "wind_path"),
-                             ("hydro", "hydro_path")):
-            renewables.extend(_parse_renewable_csv(await fetch_text(ctx, caps[key]), carrier))
-
-        generators = _build_renewable_generators(renewables)
-        carriers_present = sorted(
-            {g["carrier"] for g in generators if g.get("carrier")}
-        )
-        carriers = [{"name": name} for name in carriers_present]
-
+        edition = self.source.resolve(filters)
+        fleet = await fetch_fleet(ctx, edition)
+        by_carrier = Counter(r["carrier"] for r in (*fleet.generators, *fleet.storage_units))
         sheets: dict[str, list[dict[str, Any]]] = {
-            "carriers": carriers,
-            "generators": generators,
+            "carriers": [{"name": c} for c in sorted(by_carrier)],
+            "generators": fleet.generators,
         }
-        by_carrier: dict[str, int] = {}
-        for g in generators:
-            by_carrier[g["carrier"]] = by_carrier.get(g["carrier"], 0) + 1
+        if fleet.storage_units:
+            sheets["storage_units"] = fleet.storage_units
         payload = {
-            "version_tag": vd["version_tag"],
-            "renewable_year": year,
+            "edition": edition.label,
+            "capacity_year": edition.capacity_year,
             "sheets": sheets,
-            "counts": {"generators": len(generators), **{
-                f"carrier:{c}": n for c, n in by_carrier.items()
-            }},
+            "notes": fleet.notes,
+            "by_carrier": dict(by_carrier),
         }
-        return FetchResult(META.id, region, dict(filters), payload)
+        return FetchResult(self.meta.id, region, dict(filters), payload)
 
     def preview(self, result: FetchResult) -> PreviewSummary:
-        counts = result.payload["counts"]
-        gens = result.payload["sheets"].get("generators", [])
+        sheets = result.payload["sheets"]
+        counts = {k: len(sheets[k]) for k in ("generators", "storage_units") if k in sheets}
+        storage = f" and {counts['storage_units']} pumped-storage units" if "storage_units" in counts else ""
         note = (
-            f"KPG193 {result.payload['version_tag']} renewables "
-            f"{result.payload['renewable_year']}: {counts['generators']} "
-            f"generators across {len([k for k in counts if k.startswith('carrier:')])} "
-            f"carriers."
+            f"{self.source.name} {result.payload['edition']} renewables "
+            f"{result.payload['capacity_year']}: {counts['generators']} generators{storage}, "
+            f"{len(result.payload['by_carrier'])} carriers."
         )
         return PreviewSummary(
-            counts=counts,
+            counts=counts | {f"carrier:{c}": n for c, n in result.payload["by_carrier"].items()},
             samples={"generators": [
-                {"name": g.get("name"), "bus": g.get("bus"),
-                 "carrier": g.get("carrier"), "p_nom": g.get("p_nom")}
-                for g in gens[:10]
+                {k: g.get(k) for k in ("name", "bus", "carrier", "p_nom")} for g in sheets["generators"][:10]
             ]},
-            notes=[note],
+            notes=[note, *result.payload["notes"]],
         )
 
     def to_sheets(
         self, result: FetchResult, options: ConvertOptions
     ) -> WorkbookFragment:
-        sheets = result.payload["sheets"]
         frag = WorkbookFragment()
-        frag.sheets = sheets
-        row_counts = {k: len(v) for k, v in sheets.items()}
-        frag.provenance = Provenance(
-            META.id, result.region.country_iso, result.region.country_name,
-            json.dumps(result.filters, sort_keys=True, default=str),
-            json.dumps({"version": result.payload["version_tag"],
-                        "renewable_year": result.payload["renewable_year"]},
-                       sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            json.dumps(row_counts, sort_keys=True),
-        )
+        frag.sheets = result.payload["sheets"]
+        frag.provenance = provenance(result)
         return frag
 
 
 def build() -> Database:
-    return Kpg193RenewableCapacity()
+    return Kpg193RenewableCapacity(KPG193)
+
+
+def build_bpesd11() -> Database:
+    return Kpg193RenewableCapacity(BPESD11)

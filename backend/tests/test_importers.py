@@ -24,6 +24,8 @@ def test_registry_lists_expected_modules():
         "osm", "osm_powerplants", "wri_gppd", "worldbank_demand",
         "kpg193_network", "kpg193_renewable_capacity",
         "kpg193_demand_profile", "kpg193_renewable_profile",
+        "kpg193_bpesd11_network", "kpg193_bpesd11_renewable_capacity",
+        "kpg193_bpesd11_demand_profile", "kpg193_bpesd11_renewable_profile",
         "eia_demand", "entsoe_load", "entsoe_capacity", "entsoe_generation_profile",
         "entsoe_price",
         "openelectricity_demand", "openelectricity_renewable",
@@ -126,15 +128,15 @@ def test_kpg193_split_into_separate_datasets():
     """Each KPG193 dataset is its own tree entry with cohesive filters — no
     bundling of distinct datasets behind toggles in one importer."""
     by_id = {m["id"]: m for m in available_databases()}
-    # Network: topology only, no renewable_year / profile filters.
+    # Network: topology only, no profile filters.
     net = by_id["kpg193_network"]
     assert net["category"] == "transmission"
     net_filters = {f["id"] for f in net["filters"]}
     assert net_filters == {"version", "include_dc_links"}
-    # Renewable capacity: generation, version + year.
+    # Renewable capacity: generation, version (each has one capacity year).
     cap = by_id["kpg193_renewable_capacity"]
     assert cap["category"] == "generation"
-    assert {f["id"] for f in cap["filters"]} == {"version", "renewable_year"}
+    assert {f["id"] for f in cap["filters"]} == {"version"}
     # Demand profile: demand, version + profile window.
     dem = by_id["kpg193_demand_profile"]
     assert dem["category"] == "demand"
@@ -142,11 +144,11 @@ def test_kpg193_split_into_separate_datasets():
         "version", "profile_start", "profile_days"
     }
     assert dem["targets"] == ["loads-p_set", "loads-q_set"]
-    # Renewable profile: generation, version + year + profile window.
+    # Renewable profile: generation, version + profile window.
     ren = by_id["kpg193_renewable_profile"]
     assert ren["category"] == "generation"
     assert {f["id"] for f in ren["filters"]} == {
-        "version", "renewable_year", "profile_start", "profile_days"
+        "version", "profile_start", "profile_days"
     }
     assert ren["targets"] == ["generators-p_max_pu"]
     # All four are KOR-only.
@@ -270,10 +272,10 @@ def test_kpg193_grouped_into_one_source():
         "kpg193_network", "kpg193_renewable_capacity",
         "kpg193_demand_profile", "kpg193_renewable_profile",
     ]
-    # version is shared by all 4; year by capacity+ren-profile; window by the
-    # two profiles — all land in common_filters (≥2 datasets), in first-seen order.
+    # version is shared by all 4, the window by the two profiles: all land in
+    # common_filters (≥2 datasets), in first-seen order.
     assert kpg["common_filter_ids"] == [
-        "version", "renewable_year", "profile_start", "profile_days",
+        "version", "profile_start", "profile_days",
     ]
     assert kpg["country_coverage"] == ["KOR"]
     # Singletons: one dataset, nothing shared.
@@ -370,52 +372,52 @@ def test_osm_voltage_parser():
 def test_kpg193_profile_window_resolution():
     """The hourly-profile window maps (start date, day count) to clamped
     1-based daily-file indices, never escaping the dataset bounds."""
-    from backend.app.model.importers.databases import kpg193
+    from backend.app.model.importers.databases.kpg193 import family as kpg193
 
     # Base date → file index 1.
     assert kpg193._resolve_profile_window(
-        {"profile_start": "2024-01-01", "profile_days": 3}
+        {"profile_start": "2024-01-01", "profile_days": 3}, kpg193.V1_5
     ) == [1, 2, 3]
     # Eighth day → index 8, two days.
     assert kpg193._resolve_profile_window(
-        {"profile_start": "2024-01-08", "profile_days": 2}
+        {"profile_start": "2024-01-08", "profile_days": 2}, kpg193.V1_5
     ) == [8, 9]
     # The day count ends with the dataset.
     assert (
         len(kpg193._resolve_profile_window(
-            {"profile_start": "2024-01-01", "profile_days": 9999}
-        )) == kpg193.PROFILE_DAYS_AVAILABLE
+            {"profile_start": "2024-01-01", "profile_days": 9999}, kpg193.V1_5
+        )) == kpg193.V1_5.days
     )
     # The tail clamps to the last available day.
     win = kpg193._resolve_profile_window(
-        {"profile_start": "2024-12-29", "profile_days": 10}
+        {"profile_start": "2024-12-29", "profile_days": 10}, kpg193.V1_5
     )
-    assert win[-1] == kpg193.PROFILE_DAYS_AVAILABLE
+    assert win[-1] == kpg193.V1_5.days
 
 
 def test_kpg193_snapshot_label():
     """Snapshots are fixed-width ISO `YYYY-MM-DD HH:00` so a lexical sort is
     chronological (the frontend's fragment-merge relies on this)."""
-    from backend.app.model.importers.databases import kpg193
+    from backend.app.model.importers.databases.kpg193 import family as kpg193
 
-    assert kpg193._snapshot_label(1, 1) == "2024-01-01 00:00"
-    assert kpg193._snapshot_label(1, 24) == "2024-01-01 23:00"
-    assert kpg193._snapshot_label(2, 1) == "2024-01-02 00:00"
-    labels = [kpg193._snapshot_label(d, h) for d in (1, 2) for h in range(1, 25)]
+    assert kpg193._snapshot_label(1, 1, 2024) == "2024-01-01 00:00"
+    assert kpg193._snapshot_label(1, 24, 2024) == "2024-01-01 23:00"
+    assert kpg193._snapshot_label(2, 1, 2024) == "2024-01-02 00:00"
+    labels = [kpg193._snapshot_label(d, h, 2024) for d in (1, 2) for h in range(1, 25)]
     assert labels == sorted(labels)
 
 
 def test_kpg193_build_load_and_renewable_profiles():
     """The long-format daily CSVs pivot to wide per-snapshot rows, and a
     renewable series only attaches to generators that exist."""
-    from backend.app.model.importers.databases import kpg193
+    from backend.app.model.importers.databases.kpg193 import family as kpg193
 
     demand_csv = (
         "hour,bus_id,demandP,demandQ\n"
         "1,1,100.0,10.0\n1,2,50.0,5.0\n"
         "2,1,110.0,11.0\n2,2,55.0,5.5\n"
     )
-    p_rows, q_rows, snaps = kpg193._build_load_profile([1], [demand_csv])
+    p_rows, q_rows, snaps = kpg193._build_load_profile([1], [demand_csv], 2024)
     assert snaps == ["2024-01-01 00:00", "2024-01-01 01:00"]
     assert p_rows[0]["snapshot"] == "2024-01-01 00:00"
     assert p_rows[0]["load_1"] == 100.0 and p_rows[0]["load_2"] == 50.0
@@ -429,7 +431,7 @@ def test_kpg193_build_load_and_renewable_profiles():
     )
     # Only bus 1 has a solar generator and bus 2 a wind generator.
     existing = {"gen_solar_1", "gen_wind_2"}
-    rows, rsnaps = kpg193._build_renewable_profile([1], [ren_csv], existing)
+    rows, rsnaps = kpg193._build_renewable_profile([1], [ren_csv], existing, 2024)
     assert rsnaps == ["2024-01-01 00:00", "2024-01-01 11:00"]
     noon = next(r for r in rows if r["snapshot"] == "2024-01-01 11:00")
     assert noon["gen_solar_1"] == 0.8         # bus-1 solar attached
@@ -439,7 +441,7 @@ def test_kpg193_build_load_and_renewable_profiles():
 
 
 def test_kpg193_matpower_block_parser():
-    from backend.app.model.importers.databases import kpg193
+    from backend.app.model.importers.databases.kpg193 import family as kpg193
 
     extract_scalar = getattr(kpg193, "extract_scalar", None) or getattr(kpg193, "_extract_scalar", None)
     extract_block = getattr(kpg193, "extract_block_lines", None) or getattr(kpg193, "_extract_block_lines", None)

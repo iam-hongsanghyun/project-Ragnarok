@@ -1,132 +1,86 @@
-"""KPG193 — hourly per-bus renewable availability (generators-p_max_pu).
+"""KPG193 and KPG193 BPESD11: hourly availability of solar, wind and hydro per bus (generators-p_max_pu).
 
-One of the four KPG193 datasets (siblings: ``kpg193`` [network],
-``kpg193_renewable_capacity``, ``kpg193_demand_profile``). Reads the daily
-``profile/renewables/renewables_<d>.csv`` files (PV / wind / hydro
-capacity factors) for the selected window and emits a
-``generators-p_max_pu`` time series.
-
-A series is only attached to a generator that exists — so this importer
-also reads the renewables_capacity CSVs (the chosen year) to learn which
-``gen_<carrier>_<bus>`` generators the network actually has, and emits
-p_max_pu only for those. Pair with the KPG193 renewable-capacity dataset.
-
-Shared parsing / discovery helpers live in the ``kpg193`` package.
+One of the four datasets of each source (see ``kpg193``). A series is only attached to a generator that exists, so
+this importer also reads the capacity files of the same edition (``gen_<carrier>_<bus>``).
 """
 from __future__ import annotations
 
-import json
-from datetime import datetime, timezone
 from typing import Any
 
 from ...context import ImportContext
 from ...protocol import (
     ConvertOptions,
     Database,
-    DatabaseMeta,
     FetchResult,
     PreviewSummary,
-    Provenance,
     Region,
     WorkbookFragment,
 )
-from ..kpg193 import (
-    KPG193_SOURCE_ID,
-    KPG193_SOURCE_LABEL,
-    PROFILE_DAYS_FILTER,
-    PROFILE_START_FILTER,
-    RENEWABLE_YEAR_FILTER,
-    VERSION_FILTER,
-    _build_renewable_generators,
+from ..kpg193.family import (
+    BPESD11,
+    KPG193,
+    Source,
     _build_renewable_profile,
-    _capacity_paths,
-    _fetch_profile_texts,
-    _parse_renewable_csv,
-    _profile_renewables_path,
     _resolve_profile_window,
-    _resolve_renewable_year,
-    _resolve_version_dir,
-    fetch_text,
-)
-
-META = DatabaseMeta(
-    id="kpg193_renewable_profile",
-    name="KPG193 — hourly renewable availability (per bus)",
-    short_name="Renewable profile",
-    source_id=KPG193_SOURCE_ID,
-    source_label=KPG193_SOURCE_LABEL,
-    depends_on=["kpg193_renewable_capacity"],
-    category="generation",
-    subcategory="Hourly profiles",
-    license="See agm-center/kpg-193 (academic / research use)",
-    homepage="https://github.com/agm-center/kpg-193",
-    version_hint="v1.5 (fixed commit)",
-    description=(
-        "Hourly per-bus PV / wind / hydro capacity factors, from the "
-        "profile/renewables daily CSVs. Lands as a generators-p_max_pu (0-1) "
-        "time series driving the renewable generators (gen_<carrier>_<bus>) — "
-        "only generators that exist for the chosen capacity year get a series. "
-        "Choose the start date and number of days."
-    ),
-    targets=["generators-p_max_pu"],
-    available=True,
-    country_coverage=["KOR"],
-    requires_secrets=[],
-    filters=[VERSION_FILTER, RENEWABLE_YEAR_FILTER, PROFILE_START_FILTER,
-             PROFILE_DAYS_FILTER],
+    dataset_meta,
+    fetch_days,
+    fetch_fleet,
+    provenance,
 )
 
 
 class Kpg193RenewableProfile:
-    meta = META
+    def __init__(self, source: Source) -> None:
+        self.source = source
+        self.meta = dataset_meta(
+            source,
+            "renewable_profile",
+            name="hourly renewable availability (per bus)",
+            short_name="Renewable profile",
+            category="generation",
+            subcategory="Hourly profiles",
+            description=(
+                "Hourly solar, wind and hydro availability per bus (0-1) as generators-p_max_pu, for the generators "
+                "of the renewable-capacity dataset (gen_<carrier>_<bus>). Choose the start and the number of days."
+            ),
+            targets=["generators-p_max_pu"],
+            filters=[source.edition_filter, *source.filters_for_profiles()],
+            depends_on=("renewable_capacity",),
+        )
 
     async def fetch(
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
-        vd = await _resolve_version_dir(ctx, filters)
-        version_dir = vd["version_dir"]
-        year = await _resolve_renewable_year(ctx, version_dir, filters)
-
-        # Learn which renewable generators exist (so we only emit p_max_pu
-        # columns the network will actually have).
-        caps = _capacity_paths(version_dir, year)
-        renewables: list[dict[str, Any]] = []
-        for carrier, key in (("solar", "solar_path"), ("wind", "wind_path"),
-                             ("hydro", "hydro_path")):
-            renewables.extend(_parse_renewable_csv(await fetch_text(ctx, caps[key]), carrier))
-        existing_gen_names = {
-            g["name"] for g in _build_renewable_generators(renewables)
-        }
-
-        window = _resolve_profile_window(filters)
-        paths = [_profile_renewables_path(version_dir, d) for d in window]
-        texts = await _fetch_profile_texts(ctx, paths)
+        edition = self.source.resolve(filters)
+        window = _resolve_profile_window(filters, edition)
+        fleet = await fetch_fleet(ctx, edition)
+        texts = await fetch_days(ctx, edition, "renewables", window)
         p_max_pu_rows, snapshots = _build_renewable_profile(
-            window, texts, existing_gen_names
+            window, texts, {g["name"] for g in fleet.generators}, edition.calendar_year
         )
 
         sheets: dict[str, list[dict[str, Any]]] = {}
         if any(len(r) > 1 for r in p_max_pu_rows):
             sheets["generators-p_max_pu"] = p_max_pu_rows
-
-        renewable_series = max((len(r) - 1 for r in p_max_pu_rows), default=0)
         payload = {
-            "version_tag": vd["version_tag"],
-            "renewable_year": year,
+            "edition": edition.label,
+            "capacity_year": edition.capacity_year,
             "sheets": sheets,
             "snapshots": snapshots,
-            "counts": {"snapshots": len(snapshots),
-                       "renewable_series": renewable_series},
+            "counts": {
+                "snapshots": len(snapshots),
+                "renewable_series": max((len(r) - 1 for r in p_max_pu_rows), default=0),
+            },
         }
-        return FetchResult(META.id, region, dict(filters), payload)
+        return FetchResult(self.meta.id, region, dict(filters), payload)
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         counts = result.payload["counts"]
         snaps = result.payload["snapshots"]
         span = f"{snaps[0]} → {snaps[-1]}" if snaps else "—"
         note = (
-            f"KPG193 {result.payload['version_tag']} renewable profile "
-            f"({result.payload['renewable_year']} fleet): "
+            f"{self.source.name} {result.payload['edition']} renewable profile "
+            f"({result.payload['capacity_year']} fleet): "
             f"{counts['snapshots']} hourly snapshots ({span}), "
             f"{counts['renewable_series']} generator series."
         )
@@ -144,24 +98,17 @@ class Kpg193RenewableProfile:
     def to_sheets(
         self, result: FetchResult, options: ConvertOptions
     ) -> WorkbookFragment:
-        sheets = result.payload["sheets"]
         frag = WorkbookFragment()
-        frag.sheets = sheets
-        snapshots = result.payload.get("snapshots") or []
-        if snapshots:
-            frag.snapshots = list(snapshots)
-        row_counts = {k: len(v) for k, v in sheets.items()}
-        frag.provenance = Provenance(
-            META.id, result.region.country_iso, result.region.country_name,
-            json.dumps(result.filters, sort_keys=True, default=str),
-            json.dumps({"version": result.payload["version_tag"],
-                        "renewable_year": result.payload["renewable_year"]},
-                       sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            json.dumps(row_counts, sort_keys=True),
-        )
+        frag.sheets = result.payload["sheets"]
+        if result.payload["snapshots"]:
+            frag.snapshots = list(result.payload["snapshots"])
+        frag.provenance = provenance(result)
         return frag
 
 
 def build() -> Database:
-    return Kpg193RenewableProfile()
+    return Kpg193RenewableProfile(KPG193)
+
+
+def build_bpesd11() -> Database:
+    return Kpg193RenewableProfile(BPESD11)

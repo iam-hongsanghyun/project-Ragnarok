@@ -320,9 +320,9 @@ function PreviewBody({ summary }: { summary: PreviewSummary }) {
 
   return (
     <div className="data-import-preview">
-      {summary.notes.length > 0 && (
-        <p className="data-import-preview__note">{summary.notes[0]}</p>
-      )}
+      {summary.notes.map((note, i) => (
+        <p key={i} className="data-import-preview__note">{note}</p>
+      ))}
       {numeric.length > 0 && (
         <dl className="data-import-preview__counts">
           {numeric.map(([k, v]) => (

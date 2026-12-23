@@ -2192,6 +2192,29 @@ keys typed into Settings → API keys are stored in
 `backend/data/secrets.json` (gitignored, chmod 0600) and win over env; a key
 sent in a request body (BYOK) overrides both for that one request only.
 
+**KPG193 family** (`databases/kpg193/family.py`): one parser for two sources, each with the datasets
+network, renewable capacity, demand profile and renewable profile. An `Edition` states the
+repository, the pinned commit, the calendar year and the file paths; a new year or version is one more `Edition`.
+
+| Source | Choice | Editions |
+|---|---|---|
+| `kpg193` | `version` | v2.0.0 of 2022-2025 (`latest` is 2025), v1.5 |
+| `kpg193_bpesd11` | `year` | 2024-2038 (default 2024, the base year) |
+
+For the yearly editions:
+
+- Loads are the demand profile of 1 January, hour 1. The bus table of the case holds loads net of local
+  generation, which would count renewables, hydro and pumped storage twice.
+- A generator's `status` says if it ran in that hour, so every unit with capacity is imported. Lines and DC lines with
+  `status` 0 are left out; each circuit is a row.
+- Pumped storage becomes `storage_units` (`psh_<unit id>`): turbine power as `p_nom`, pump power as
+  `p_min_pu`, energy per plant as `max_hours`, the round trip on `efficiency_store`. Hydro is a generator with its ratio profile.
+- Snapshots carry the year of the dataset, 8,784 hours in a leap year.
+- Names are English. Plants have only Korean names in the source, so they have ids (`gen_<n>`, `psh_<unit id>`).
+- The preview notes list what the source has and the import leaves out.
+
+v1.5 is imported as before, and the KOR/2023 starter pack is pinned to it.
+
 ### 14.1 Demand database — `/api/demand-db/*` (D2)
 
 A Ragnarok-owned, offline snapshot of historical hourly load, so users pull demand without

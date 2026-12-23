@@ -11,7 +11,7 @@ from backend.app.model.importers.protocol import ConvertOptions, FetchResult, Re
 # ── RI1: KPG193 transformer per-unit on s_nom, status-0 dropped ────────────────
 
 def test_kpg193_transformer_pu_on_snom_and_status_zero_dropped() -> None:
-    from backend.app.model.importers.databases.kpg193 import (
+    from backend.app.model.importers.databases.kpg193.family import (
         _build_lines,
         _build_transformers,
         _enrich_branches,
@@ -42,7 +42,7 @@ def test_kpg193_transformer_pu_on_snom_and_status_zero_dropped() -> None:
 
 
 def test_kpg193_transformer_zero_rate_keeps_system_base() -> None:
-    from backend.app.model.importers.databases.kpg193 import _build_transformers, _enrich_branches
+    from backend.app.model.importers.databases.kpg193.family import _build_transformers, _enrich_branches
 
     buses = [{"name": "1", "v_nom": 345.0}, {"name": "2", "v_nom": 154.0}]
     rows = [{"fbus": 1, "tbus": 2, "r": 0.001, "x": 0.01, "b": 0.02, "rateA": 0,

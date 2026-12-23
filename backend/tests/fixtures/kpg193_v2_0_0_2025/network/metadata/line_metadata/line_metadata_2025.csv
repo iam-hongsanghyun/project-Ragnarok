@@ -1,0 +1,7 @@
+﻿line_id,voltage_kv,line_type,length_km,fbus,tbus,from_name_kor,to_name_kor,r_pu,x_pu,b_pu,rateA_mva
+1,154,line,25.044951,1,2,name in Korean,name in Korean,0.003907334,0.035588414,0.0288769725,452.0
+2,154,line,25.044951,1,2,name in Korean,name in Korean,0.003907334,0.035588414,0.0288769725,452.0
+3,154,line,30.074762,1,3,name in Korean,name in Korean,0.004692048,0.042735684,0.0346763745,452.0
+4,154,line,30.074762,1,3,name in Korean,name in Korean,0.004692048,0.042735684,0.0346763745,452.0
+5,345,line,17.663828,2,3,name in Korean,name in Korean,0.000460054,0.004927024,0.1037540065,1086.0
+6,345,line,17.663828,2,3,name in Korean,name in Korean,0.000460054,0.004927024,0.1037540065,1086.0
