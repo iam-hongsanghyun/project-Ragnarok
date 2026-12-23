@@ -165,6 +165,11 @@ def _check_duplicate_names(sheet: str, rows: list[dict[str, Any]], errors: list[
         seen.add(name)
 
 
+def _runs_both_ways(sheet: str, field: str) -> bool:
+    """``p_min_pu`` below 0 is the reverse flow of a link or the charging power of a storage unit."""
+    return field == "p_min_pu" and sheet in {"links", "storage_units"}
+
+
 def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list[str], errors: list[str]) -> None:
     for row in rows:
         name = _row_name(row) or "<unnamed>"
@@ -179,7 +184,7 @@ def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list
             if field == "p_set" and value < 0:
                 # A load below zero feeds in (demand net of local generation); q_set has either sign.
                 warnings.append(f"{sheet}: row '{name}' has negative 'p_set' ({value}).")
-            if field.endswith("_pu") and (value < 0 or value > 1):
+            if field.endswith("_pu") and (value > 1 or (value < 0 and not _runs_both_ways(sheet, field))):
                 warnings.append(f"{sheet}: row '{name}' has '{field}'={value} outside [0, 1].")
             if field == "v_ang_min" and math.isfinite(value):
                 warnings.append(
@@ -300,7 +305,7 @@ def _check_ts_sheets(
                 value = number(raw, None)
                 if value is None:
                     continue
-                if attr.endswith("_pu") and (value < 0 or value > 1):
+                if attr.endswith("_pu") and (value > 1 or (value < 0 and not _runs_both_ways(list_name, attr))):
                     warnings.append(f"{sheet}: column '{col}' has values outside [0, 1].")
                     break
                 if attr in {"p_set", "inflow"} and value < 0:
