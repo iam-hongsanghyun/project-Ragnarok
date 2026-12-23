@@ -37,7 +37,7 @@ from ..exchange import (
 )
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
-from ..exchange.lookups import market_value, number, window
+from ..exchange.lookups import Plants, market_value, number, window
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
 from ..market_baseline import line_answer
@@ -194,7 +194,8 @@ class Simulation:
     def _for_actors(self, tables: Tables, step: Row) -> Tables:
         """What the actors get: their sheets, the states, ``step`` and ``seen``, and nothing else.
 
-        For a year also the buses with their regions; for a day its snapshots with their hours, and the bus of each generator. Costs and series stay out.
+        For a year also the buses with their regions; for a day its snapshots with their hours, and the bus and stated carrier of each generator,
+        the running ones built from projects among them. Costs and series stay out.
         """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
         given = {n: tables.get(n, []) for n in names} | {"step": [step]}
@@ -209,7 +210,7 @@ class Simulation:
             given["buses"] = tables.get("buses", [])  # which region a project is in
         if step["stage"] == "ST":
             given["snapshots"] = [{"snapshot": t, "generators": h} for t, h in window(tables, step)]
-            given["generators"] = [{"name": g["name"], "bus": g["bus"]} for g in tables.get("generators", [])]
+            given["generators"] = _generators(tables)
             if not seen.first_prices(tables["seen"]):  # still listed, so that the rows of the table keep their numbers
                 given["RAGNAROK_SimRules"] = [r | {"active": False} if (r.get("stage"), r.get("decision")) == ("ST", "demand") else r
                                               for r in given["RAGNAROK_SimRules"]]
@@ -623,6 +624,16 @@ def _stood_for(paid: dict[str, Any], tables: Tables, step: Row, year: int) -> li
     if held != paid["contracts"]:
         out.append(f"{year}: the contracts in force are not those of {paid['year']}, and the payments of its days are: {', '.join(sorted(set(held) ^ set(paid['contracts'])))}")
     return out
+
+
+def _generators(tables: Tables) -> list[Row]:
+    """Name, bus and stated carrier of each generator: those of the sheet, then the running ones built from projects, as their projects state them."""
+    rows = list(tables.get("generators", []))
+    there, plants = {str(g["name"]) for g in rows}, Plants(tables)
+    built = (plants.get(a["asset"], "generators") for a in tables.get("state_assets", [])
+             if a["component"] == "generators" and a["status"] == "running" and str(a["asset"]) not in there)
+    rows += [{"name": p.name, "bus": p.bus, "carrier": p.values.get("carrier")} for p in built]
+    return [{"name": g["name"], "bus": g["bus"]} | ({} if is_blank(g.get("carrier")) else {"carrier": g["carrier"]}) for g in rows]
 
 
 def _standing_in(tables: Tables, year: int) -> Tables:

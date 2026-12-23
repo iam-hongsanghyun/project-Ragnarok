@@ -96,7 +96,7 @@ def test_actors_see_only_what_is_theirs_and_past() -> None:
     _go(tables, replace(PARTS, actors=watch))
     _, _, first, second = asked
     assert not {"dispatch", "prices", "demand", "RAGNAROK_SimShapes", "ledger"} & set().union(*asked)
-    assert all(set(g) == {"name", "bus"} for g in first["generators"]) and [r["snapshot"][:10] for r in first["snapshots"]] == ["2030-01-01"] * 2
+    assert first["generators"] == [{"name": "coal", "bus": "N", "carrier": "coal"}, {"name": "gas1", "bus": "S", "carrier": "gas"}, {"name": "gas2", "bus": "S", "carrier": "gas"}] and [r["snapshot"][:10] for r in first["snapshots"]] == ["2030-01-01"] * 2
     owner = {"coal": "GenA", "gas2": "GenA", "gas1": "GenB"}
     for given in asked:
         for r in given["seen"]:

@@ -20,6 +20,8 @@ NAME = "mago"
 _NEEDS = "see the two pins in backend/requirements.txt"
 #: What the pack reads to say which rules a project uses and what they miss.
 _RULE_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimRuleDocuments")
+#: Where the pack looks for what a value of a rule needs besides. One that is not handed over is not looked at.
+_LOOKED_AT = ("RAGNAROK_SimMarket", "RAGNAROK_ForecastLoad")
 
 
 def unavailable() -> str | None:
@@ -109,9 +111,9 @@ def game_defaults() -> dict[str, Any]:
 
 def market_rules(sheets: Tables) -> Tables:
     """The pack's tables ``rules`` (the rules a company can decide by, the user's own among them), ``asks`` (what each needs) and ``missing``
-    (what the project's rules lack: table, row, column, what)."""
+    (what the project's rules lack: table, row, column, what). A sheet of ``_LOOKED_AT`` that is not in ``sheets`` is not known here, so nothing is said of it."""
     try:
-        said = _function("operations", "market_rules")({n: sheets.get(n, []) for n in _RULE_SHEETS})
+        said = _function("operations", "market_rules")({n: sheets.get(n, []) for n in _RULE_SHEETS} | {n: sheets[n] for n in _LOOKED_AT if n in sheets})
     except RuntimeError as exc:
         raise ExchangeError(f"power pack: {exc}") from exc
     return {t["name"]: [dict(zip(t["columns"], r)) for r in t["rows"]] for t in said["tables"]}
@@ -123,8 +125,9 @@ def lack(r: Row) -> str:
 
 
 def rules(sheets: Tables) -> tuple[list[str], dict[str, set[str]]]:
-    """What the rules of a project miss, with table, row and column, and the names of ``seen`` each rule asks for."""
-    laid = market_rules(sheets)
+    """What the rules of a project miss, with table, row and column, and the names of ``seen`` each rule asks for. ``sheets`` is the whole project: a sheet
+    that is not in it is an empty one."""
+    laid = market_rules({n: [] for n in _LOOKED_AT} | sheets)
     asks: dict[str, set[str]] = {}
     for r in laid["asks"]:
         if r["kind"] == "seen":

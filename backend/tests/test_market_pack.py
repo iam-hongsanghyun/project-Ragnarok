@@ -116,6 +116,59 @@ def test_the_check_names_a_wait_that_is_too_long_for_a_rule() -> None:
     assert any("offer_against_rivals of GenA" in p and "needs the offers of the day before" in p for p in check_inputs(tables, SETTINGS)["problems"])
 
 
+#: Units of what the rules that learn by situation and by search ask for; a list has a row for each number.
+LEARNED = {"trying": "0-1", "forgetting": "0-1", "narrowing": "0-1", "results_each": "-", "markup_by": "-", "by_hours": "-", "by_season": "-", "by_tightness": "-",
+           "hours_from": "h", "tight_share": "-"}
+BY_CARRIER_AND_HOURS = {"markup_by": 1, "by_hours": 1, "hours_from/1": 0, "hours_from/2": 12, "by_season": 0, "by_tightness": 0, "price_cap": 200}
+SITUATIONS = BY_CARRIER_AND_HOURS | {"markup/1": 5, "markup/2": 10, "trying": 1, "forgetting": 0.5}
+SEARCH = BY_CARRIER_AND_HOURS | {"least_markup": 5, "greatest_markup": 25, "first_step": 10, "smallest_step": 5, "narrowing": 0.5, "results_each": 1, "trying": 1}
+
+
+def _learns(rule: str, values: dict[str, float]) -> Tables:
+    """Four days of the example, with a plant of GenA that was built from a project."""
+    if rule not in {r["rule"] for r in pack.market_rules({})["rules"]}:
+        pytest.skip(f"the installed power pack has no rule {rule}")
+    tables = _offers(rule, None)
+    tables["RAGNAROK_SimRuleValues"] += [{"applies_to": "generator", "decision": "offer", "name": n, "value": v, "unit": LEARNED.get(n.split("/")[0], MONEY)}
+                                         for n, v in values.items()]
+    for sheet in ("snapshots", "RAGNAROK_SimShapes"):
+        tables[sheet] += [r | {"snapshot": r["snapshot"].replace("-01-0", "-01-1")} for r in tables[sheet]]
+    tables["RAGNAROK_SimRules"] = [r for r in tables["RAGNAROK_SimRules"] if r["decision"] != "outage"]
+    built = {"asset": "wind_n", "component": "generators", "actor": "GenA", "status": "running", "mw": 50, "decided_year": 2027, "project": "wind_n"}
+    tables["RAGNAROK_Sim_state_assets"] = [*EXAMPLE["state"]["state_assets"], built]
+    return tables
+
+
+@pytest.mark.parametrize(("rule", "values"), [("offer_by_situation", SITUATIONS), ("offer_by_search", SEARCH)])
+def test_a_company_learns_by_carrier_and_by_hours(rule: str, values: dict[str, float]) -> None:
+    tables = _learns(rule, values)
+    assert check_inputs(tables, SETTINGS)["problems"] == []
+    sim, done = _go(tables)
+    cost = {"coal": 40, "gas1": 80, "gas2": 100, "wind_n": 0}
+    days = [{(r["time"][11:], r["subject"]): r["price"] - cost[r["subject"]] for r in d.results["decisions"] if r["kind"] == "offer"} for d in done if d.entry.stage == "ST"]
+    assert len(days) == 4 and set(days[0].values()) == {5}  # nothing is known on the first day: the first markup, or the least
+    for day in days:
+        assert {g for _, g in day} == set(cost) and set(day.values()) <= {5, 10, 15, 25}
+        for hour in ("00:00", "12:00"):  # GenA has three carriers and tries another markup for one of them at a time
+            assert sum(day[hour, g] != 5 for g in ("coal", "gas2", "wind_n")) <= 1
+    assert any(set(day.values()) != {5} for day in days)
+    known = {(r["actor"], *r["item"].split(": ")[:2]) for r in sim.state["tables"]["state_memory"] if r["decision"] == "offer" and str(r["item"]).count(": ")}
+    assert known == {(a, h, c) for h in ("hours 0 to 12", "hours 12 to 0") for a, c in (("GenA", "coal"), ("GenA", "gas"), ("GenA", "wind"), ("GenB", "gas"))}
+
+
+def test_the_check_names_the_forecast_a_rule_needs() -> None:
+    tables = _learns("offer_by_situation", SITUATIONS | {"by_tightness": 1, "tight_share/1": 0.5})
+    if not any("needs" in p for p in check_inputs(tables, SETTINGS)["problems"]):
+        pytest.skip("the installed power pack does not say what a value needs of other tables")
+    tables["RAGNAROK_SimMarket"].append({"name": "offers_published", "value": "yes"})
+    problems = check_inputs(tables, SETTINGS)["problems"]
+    assert len(problems) == 1 and problems[0].startswith("RAGNAROK_ForecastLoad, column ") and "(GenA, GenB)" in problems[0]
+    # The rules are listed from the sheets without the series, where a forecast can stand that is not seen.
+    assert pack.market_rules(tables)["missing"] == []
+    tables["RAGNAROK_ForecastLoad"] = [{"snapshot": r["snapshot"], "N": 100, "S": 200} for r in tables["snapshots"]]
+    assert check_inputs(tables, SETTINGS)["problems"] == []
+
+
 def test_a_rule_of_the_user_runs() -> None:
     document = {"name": "always_10_over_cost", "inputs": ["cost:*", "available:*"], "outputs": ["mw:*", "offer_price:*"],
                 "let": {"mw:*": "available", "offer_price:*": "cost + 10"},
