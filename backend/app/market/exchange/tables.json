@@ -866,6 +866,436 @@
     "unit": "-",
     "need": "no",
     "meaning": "`offered`면 `sign` 결정이 있어야 시작한다. 비우면 이미 맺은 계약"
+   },
+   {
+    "name": "take_or_pay",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만"
+   },
+   {
+    "name": "min_supply",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "최소 공급 비율. 판매자가 정산 기간에 `quantity`의 이 비율만큼 공급해야 한다. 비우면 의무 없음"
+   },
+   {
+    "name": "shortfall_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "shortfall_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "모자란 전기의 위약금 단가. `penalty`면 필요"
+   },
+   {
+    "name": "settlement",
+    "unit": "-",
+    "need": "no",
+    "meaning": "정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "untaken",
+    "unit": "-",
+    "need": "no",
+    "meaning": "돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요"
+   },
+   {
+    "name": "curtailment_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "quantity_form",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`as_produced`(나온 만큼, 물량은 상한), `fixed`(정한 물량이 take-or-pay의 기준). 비우면 `as_produced`"
+   },
+   {
+    "name": "min_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "맺을 수 있는 가장 작은 크기. 비우면 없음"
+   },
+   {
+    "name": "grid_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음"
+   },
+   {
+    "name": "grid_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요"
+   },
+   {
+    "name": "other_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음"
+   },
+   {
+    "name": "other_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요"
+   },
+   {
+    "name": "on_site",
+    "unit": "-",
+    "need": "no",
+    "meaning": "온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimTariffs",
+  "part": "input",
+  "row": "공급 요금 계약 하나의 한 시간대 단가. 행이 있는 계약은 모든 시각이 꼭 한 행에 들어야 한다. 행이 없는 계약은 `RAGNAROK_SimContracts`의 `price`",
+  "key": [
+   "contract",
+   "from_year",
+   "to_year",
+   "months",
+   "weekdays",
+   "hours"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`tariff` 계약의 이름"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터. 비우면 처음부터"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지. 비우면 끝까지"
+   },
+   {
+    "name": "months",
+    "unit": "-",
+    "need": "no",
+    "meaning": "달. `12,1-3`처럼 쓴다. 비우면 모든 달"
+   },
+   {
+    "name": "weekdays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "요일. 1(월)-7(일). 비우면 모든 요일"
+   },
+   {
+    "name": "hours",
+    "unit": "-",
+    "need": "no",
+    "meaning": "시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각"
+   },
+   {
+    "name": "price",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "단가"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPpaOffers",
+  "part": "input",
+  "row": "PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다",
+  "key": [
+   "offer"
+  ],
+  "columns": [
+   {
+    "name": "offer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "no",
+    "meaning": "판매할 수 있는 주체나 유형. 비우면 모든 주체"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "구매할 수 있는 주체나 유형. 비우면 수요가 있는 모든 주체"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "no",
+    "meaning": "설비나 프로젝트. 쉼표로 여럿. 비우면 판매자의 프로젝트와 발전기 전부"
+   },
+   {
+    "name": "years",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "계약 기간. 프로젝트는 가동한 해부터, 있는 설비는 맺은 해부터"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터 맺을 수 있다"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지 맺을 수 있다"
+   },
+   {
+    "name": "renewable_value",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 재생에너지 사용에 두는 값. 비우면 0"
+   },
+   {
+    "name": "discount_rate",
+    "unit": "1/년",
+    "need": "no",
+    "meaning": "구매자의 할인율. 계약 기간의 해마다 값이 다를 때만 필요"
+   },
+   {
+    "name": "take_or_pay",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만"
+   },
+   {
+    "name": "min_supply",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "최소 공급 비율. 판매자가 정산 기간에 맺은 물량의 이 비율만큼 공급해야 한다. 비우면 의무 없음"
+   },
+   {
+    "name": "shortfall_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "shortfall_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "모자란 전기의 위약금 단가. `penalty`면 필요"
+   },
+   {
+    "name": "settlement",
+    "unit": "-",
+    "need": "no",
+    "meaning": "정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "untaken",
+    "unit": "-",
+    "need": "no",
+    "meaning": "돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요"
+   },
+   {
+    "name": "curtailment_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "min_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "맺을 수 있는 가장 작은 크기. 비우면 없음"
+   },
+   {
+    "name": "grid_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음"
+   },
+   {
+    "name": "grid_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요"
+   },
+   {
+    "name": "other_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음"
+   },
+   {
+    "name": "other_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요"
+   },
+   {
+    "name": "on_site",
+    "unit": "-",
+    "need": "no",
+    "meaning": "온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimObligations",
+  "part": "input",
+  "row": "재생에너지 의무(RPS) 하나",
+  "key": [
+   "obligation"
+  ],
+  "columns": [
+   {
+    "name": "obligation",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "의무가 있는 주체나 유형"
+   },
+   {
+    "name": "share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "의무 비율"
+   },
+   {
+    "name": "base",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "비율을 곱하는 양: `generation`(발전량), `use`(사용량), `sales`(공급 요금 계약으로 판 양)"
+   },
+   {
+    "name": "left_out",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`generation`에서 뺄 carrier. 쉼표로 여럿. 비우면 모두 센다"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지"
+   },
+   {
+    "name": "penalty_price",
+    "unit": "통화/인증서",
+    "need": "yes",
+    "meaning": "인증서가 모자란 만큼의 과징금 단가. 인증서 가격의 상한이다"
+   },
+   {
+    "name": "penalty_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "과징금을 받는 주체 또는 `outside`"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimCertificates",
+  "part": "input",
+  "row": "인증서를 받는 설비. 좁은 행이 앞선다",
+  "key": [
+   "applies_to",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "설비, 프로젝트, 주체, 유형, carrier, `all`"
+   },
+   {
+    "name": "weight",
+    "unit": "인증서/MWh",
+    "need": "yes",
+    "meaning": "가중치"
+   },
+   {
+    "name": "ask_price",
+    "unit": "통화/인증서",
+    "need": "no",
+    "meaning": "주인이 팔려는 가장 낮은 가격. `certificate_price_rule`이 `found`면 필요"
+   },
+   {
+    "name": "valid_years",
+    "unit": "년",
+    "need": "no",
+    "meaning": "발급한 해 다음에도 쓸 수 있는 햇수. 0이나 빈칸이면 발급한 해에만"
+   },
+   {
+    "name": "under_ppa",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요"
+   },
+   {
+    "name": "under_long_contract",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`cfd`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
    }
   ]
  },
@@ -1462,6 +1892,217 @@
     "unit": "-",
     "need": "yes",
     "meaning": "마감"
+   }
+  ]
+ },
+ {
+  "name": "state_contract_periods",
+  "part": "state",
+  "row": "정산 기간이 끝나지 않은 PPA 하나와, 다음 기간으로 넘긴 전기",
+  "key": [
+   "contract"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "계약"
+   },
+   {
+    "name": "period",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정산 기간: `2030-01` 또는 `2030`"
+   },
+   {
+    "name": "stated",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "모사한 시간만큼의 계약 물량"
+   },
+   {
+    "name": "offered",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "계약으로 내놓은 전기"
+   },
+   {
+    "name": "curtailed",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "공급한 것으로 보는, 계통 때문에 못 낸 전기"
+   },
+   {
+    "name": "taken",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "구매자가 쓴 전기"
+   },
+   {
+    "name": "untaken_value",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "쓰지 않은 전기의 시장 판매 수입"
+   },
+   {
+    "name": "short",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "시간마다 계약 물량에 모자란 전기"
+   },
+   {
+    "name": "short_value",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그 전기의 시장 가격"
+   },
+   {
+    "name": "credit",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "앞 기간에 돈을 냈지만 쓰지 않은 전기"
+   }
+  ]
+ },
+ {
+  "name": "state_obligations",
+  "part": "state",
+  "row": "올해 의무 하나의 한 주체가 지금까지 쌓은 양",
+  "key": [
+   "obligation",
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "obligation",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "의무"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "비율을 곱할 양"
+   }
+  ]
+ },
+ {
+  "name": "state_certificates",
+  "part": "state",
+  "row": "한 주체가 가진 인증서",
+  "key": [
+   "actor",
+   "plant",
+   "issued"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "가진 주체"
+   },
+   {
+    "name": "plant",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "발급받은 설비"
+   },
+   {
+    "name": "issued",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "발급한 해"
+   },
+   {
+    "name": "number",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "수량"
+   },
+   {
+    "name": "ask_price",
+    "unit": "통화/인증서",
+    "need": "no",
+    "meaning": "팔려는 가장 낮은 가격"
+   },
+   {
+    "name": "until",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "쓸 수 있는 마지막 해"
+   }
+  ]
+ },
+ {
+  "name": "state_certificate_years",
+  "part": "state",
+  "row": "한 해의 인증서 거래",
+  "key": [
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "price",
+    "unit": "통화/인증서",
+    "need": "yes",
+    "meaning": "가격. 사려는 주체가 없으면 0"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`stated`(적은 가격), `found`(의무와 공급이 만난 가격)"
+   },
+   {
+    "name": "obliged",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "의무량"
+   },
+   {
+    "name": "own",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "가진 인증서로 채운 양"
+   },
+   {
+    "name": "traded",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "사고판 양"
+   },
+   {
+    "name": "short",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "모자라 과징금을 낸 양"
+   },
+   {
+    "name": "left",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "다음 해로 넘긴 양"
    }
   ]
  },

@@ -22,7 +22,7 @@ WRITES: dict[str, tuple[str, ...]] = {
     "market_clock": ("step", "seen", "demand"),
     "market_dispatch": ("dispatch", "prices", "shortage", "state_operation"),
     "project_finance": ("seen", "state_assets", "state_loans", "state_loan_payments"),
-    "market_ledger": ("ledger", "state_accounts", "state_balances"),
+    "market_ledger": ("ledger", "state_accounts", "state_balances", "state_contract_periods", "state_obligations", "state_certificates", "state_certificate_years"),
     "actors": ("decisions", "state_memory"),
     "market_pasa": ("pasa",),
     "policy_choice": ("policy_options", "policy_requests", "policy_years", "state_awards", "state_award_costs", "state_policy_left"),

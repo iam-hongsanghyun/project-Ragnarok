@@ -13,6 +13,9 @@ from __future__ import annotations
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import Plants, number, step_year
 from .book import Book, accounts_after, debt_of
+from .certificates import Obliged
+from .contracts import Covered, in_force, selected_prices
+from .periods import Periods
 
 
 def close(tables: Tables, step: Row) -> Tables:
@@ -24,8 +27,14 @@ def close(tables: Tables, step: Row) -> Tables:
     for i, r, debt in debt_of(tables):
         rate = number("state_accounts", i, r, "rate", why=f"interest on the debt of {r['actor']}; 0 = none")
         book.pay(r["actor"], OUTSIDE, "interest", "debt", debt * rate, 0.0, "-")
-    ledger = book.rows()
-    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])]}
+    contracts = in_force(tables, year, step.get("policy"))
+    selected_prices(tables, contracts, Covered(tables, step))
+    periods = Periods(tables, contracts)
+    periods.close()
+    obliged = Obliged(tables, year)
+    obliged.close(book)
+    ledger = book.rows() + periods.ledger
+    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])], **periods.state(), **obliged.state()}
 
 
 def _assets(tables: Tables, book: Book, year: int) -> None:

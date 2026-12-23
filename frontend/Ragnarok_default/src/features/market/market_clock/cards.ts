@@ -14,6 +14,7 @@ import { OffersGameCard } from '../market_game/OffersGameCard';
 import { StatementCard } from '../market_ledger/StatementCard';
 import { ProjectFinanceCard } from '../project_finance/ProjectFinanceCard';
 import { AdequacyCard } from '../market_pasa/AdequacyCard';
+import { ContractsCard } from '../market_contracts/ContractsCard';
 import { PoliciesCard } from '../market_policies/PoliciesCard';
 import { PolicyResultsCard } from '../market_policies/PolicyResultsCard';
 import { DecisionsCard } from './DecisionsCard';
@@ -40,6 +41,7 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'market-rules', title: 'Market rules', place: 'inputs', Card: MarketRulesCard },
   { id: 'company-rules', title: 'Company rules', place: 'inputs', Card: CompanyRulesCard },
   { id: 'policies', title: 'Policies', place: 'inputs', Card: PoliciesCard },
+  { id: 'contracts', title: 'Contracts, PPAs and RPS', place: 'inputs', Card: ContractsCard },
   { id: 'project-finance', title: 'Finance of projects', place: 'inputs', Card: ProjectFinanceCard },
   { id: 'try-day', title: 'Try one day', place: 'inputs', Card: TryDayCard },
   { id: 'offers-game', title: 'Offers of a day as a game', place: 'inputs', Card: OffersGameCard },

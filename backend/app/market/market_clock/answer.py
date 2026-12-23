@@ -7,6 +7,7 @@ from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange import check as check_table
+from ..exchange.contract_terms import read as terms_of
 from ..exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
 from ..exchange.lookups import (
     is_named,
@@ -150,6 +151,9 @@ class _Check:
             raise ExchangeError(f"{say}: the buyer {contract['buyer']!r} is not one actor, so each buyer signs for itself")
         if unit_of(r["unit"]) not in ("MW", "MWh/year"):
             raise ExchangeError(f"{say}: unit is {r['unit']!r}, not MW or MWh/year")
+        least = terms_of(contract, i).min_mw
+        if least is not None and unit_of(r["unit"]) == "MW" and 0 < float(r["quantity"]) < least:
+            raise ExchangeError(f"{say}: {r['quantity']:g} MW, below min_mw of {least:g} (RAGNAROK_SimContracts, row {i})")
 
     def _expand_line(self, say: str, r: Row) -> None:
         """Who may widen it, and by how much, is checked by the finance part, which applies it."""

@@ -240,7 +240,7 @@ def price_path(terms: Terms, price: float) -> Array:
     return price * (1 + terms.inflation) ** np.arange(1, terms.life + 1)
 
 
-def _root(f: Any, middle: float, width: float) -> float | None:
+def root(f: Any, middle: float, width: float) -> float | None:
     """The root of a rising function, searched outwards from ``middle``."""
     for _ in range(60):
         low, high = middle - width, middle + width
@@ -256,7 +256,7 @@ def needed_price(terms: Terms) -> float:
         raise NoAnswer("it sells no energy, so no price pays for it")
     yearly = terms.net_investment / terms.life + terms.fixed_cost
     guess = float(terms.index(0)) * (terms.variable_cost + yearly / terms.energy)
-    found = _root(lambda p: cash_flow(terms, price_path(terms, p)).npv_equity, guess, abs(guess) + 1.0)
+    found = root(lambda p: cash_flow(terms, price_path(terms, p)).npv_equity, guess, abs(guess) + 1.0)
     if found is None:
         raise NoAnswer("no price gives the equity its required return")
     return found

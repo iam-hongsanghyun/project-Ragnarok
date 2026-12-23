@@ -70,6 +70,12 @@ class History:
 
     def __init__(self, tables: Tables) -> None:
         self.tables = tables
+        #: Output and use hour by hour, by the year sites are open in (:func:`.coverage.typical`).
+        self.typical: dict[int, Any] = {}
+        #: Projects that signed a ppa in the decision under way and do not stand yet: name -> actor, MW, first year. Their contracts use up what their buyers use.
+        self.coming: dict[str, tuple[str, float, int]] = {}
+        self._series: dict[str, Callable[[str], float]] = {}
+        self._means: dict[str, float] = {}
         self._found: dict[Any, Any] = {}
 
     def once(self, key: tuple[Any, ...], work: Callable[[], Any]) -> Any:
@@ -156,8 +162,11 @@ class History:
             return lambda _snapshot: fixed
         like = str(project.row["availability_like"])
         series = self.tables.get("generators-p_max_pu") or []
+        if like in self._series:
+            return self._series[like]
         if any(like in r for r in series):
-            return self._lookup(series, like, "generators-p_max_pu")
+            self._series[like] = self._lookup(series, like, "generators-p_max_pu")
+            return self._series[like]
         plant = find(self.tables, "generators", "name", like, f"{PROJECTS}, row {project.number}")
         fixed = plant.number_in("p_max_pu", 0)
         return lambda _snapshot: fixed
@@ -168,11 +177,14 @@ class History:
         if project.has("availability"):
             return at("")
         like = str(project.row["availability_like"])
+        if like in self._means:
+            return self._means[like]
         times = [str(r["snapshot"]) for r in self.tables.get("generators-p_max_pu") or [] if like in r]
         if not times:
             return at("")
         hours = {s: self.weight(s) for s in times}
-        return sum(hours[s] * at(s) for s in times) / sum(hours.values())
+        self._means[like] = sum(hours[s] * at(s) for s in times) / sum(hours.values())
+        return self._means[like]
 
     def curtailed(self, bus: str, carrier: str | None, year: int, row: Cells) -> float:
         """Share of the energy sold in the market that the grid did not let out, of the plants at a bus."""

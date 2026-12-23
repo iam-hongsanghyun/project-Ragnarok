@@ -125,8 +125,10 @@ FORMULAS: dict[str, dict[str, Any]] = {
                       "", no_reference="This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for."),
     "public_connection": _f("Public connection cost", "I = capex + (connection - C_pub) - subsidy", "The part of the connection the public pays is not invested by the project.", DEFINITION, "C_pub in currency/MW",
                             no_reference="It is bookkeeping: who pays an amount."),
-    "rec_income": _f("Income from certificates", "P = SMP + weight * REC", "Energy sold in the market earns the market price and the weighted certificate price. One way to treat the RPS; the obligation as a quantity is not modelled.", PRACTICE,
+    "rec_income": _f("Income from certificates", "P = SMP + weight * REC", "Energy sold in the market earns the market price and the weighted certificate price. One way to treat the RPS; the other is the obligation (certificate_income).", PRACTICE,
                      "SMP market price, REC certificate price (currency/MWh), weight (-)", ("kim2015", "States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7).")),
+    "certificate_income": _f("Income from the obligation (RPS)", "P = SMP + weight * p_c", "Certificates at the price expected from the obligation: the stated one, or the one found in the year before. Energy under a contract earns them only where the user says so.", ASSUMPTION,
+                             "p_c certificate price (currency/certificate), weight (certificates/MWh)", no_reference="It takes the last price for all later years and all certificates as sold. Neither is a forecast."),
     "carbon_cost": _f("Carbon price in the variable cost", "v = variable cost + co2 * carbon price", "Each MWh pays for what it emits, at the price of the policy.", DEFINITION,
                       "variable cost in currency/MWh, co2 emissions of the project (t/MWh), carbon price (currency/t)", no_reference="It is bookkeeping: a price times a quantity."),
     "present_value": _f("Present value of who pays", "V = sum(x_t / (1 + rho)^t)", "Outlays of others at their own stated discount rate, on the start-up day.", DEFINITION, "rho discount rate of the payer (1/yr)",
@@ -170,7 +172,7 @@ def used_by(s: Setup, from_risk: bool) -> list[str]:
     """The formulas behind the finance of one project, in the order of the steps from risk to who pays."""
     risk, loan = s.risk, bool(s.terms.loans)
     chosen = {
-        "cfads": True, "public_connection": s.public_connection > 0, "rec_income": s.rec > 0, "carbon_cost": s.carbon_price > 0,
+        "cfads": True, "public_connection": s.public_connection > 0, "rec_income": s.rec > 0, "certificate_income": any(s.certificates), "carbon_cost": s.carbon_price > 0,
         "cfads_cv": from_risk and risk is not None and risk.stated_cv is None, "mixed_cv": from_risk and risk is not None and risk.stated_cv is not None and any(s.sale.covered),
         "shortfall_chance": from_risk, "default_rate": from_risk, "spread": from_risk, "stated_spread": loan and not from_risk and any(s.sale.covered),
         "market_loan_rate": loan, "foreign_rate": loan and s.foreign_share > 0, "required_dscr": from_risk and risk is not None and risk.accepted is not None,
