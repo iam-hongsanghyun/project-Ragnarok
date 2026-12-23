@@ -457,6 +457,23 @@ def test_a_company_reads_the_combinations_applies_and_is_built() -> None:
     json.dumps(sim.state)
 
 
+def test_the_daily_market_and_the_ledger_get_what_was_awarded() -> None:
+    """They settle certificates and carbon by :class:`Reach`, which reads the awards of the state."""
+    got: dict[str, list[Row]] = {}
+
+    def seen_by(name: str, work: Any) -> Any:
+        def part(tables: Tables, step: Row) -> Tables:
+            got[name] = tables.get("state_awards", [])
+            assert tables[RULES]
+            return work(tables, step)
+        return part
+
+    sim = Simulation(example(said(SUBSIDY)), SETTINGS, Parts(stand_in, seen_by("dispatch", dispatch), seen_by("ledger", market_ledger.run), run), "t")
+    while not sim.finished:
+        sim.advance()
+    assert [{r["project"]: r["combination"] for r in got[n]} for n in ("dispatch", "ledger")] == [{"wind_n": SUBSIDY, "wind_s": SUBSIDY}] * 2
+
+
 def test_without_these_sheets_or_with_every_policy_mandatory_nothing_changes() -> None:
     build = {"actor": "Entrant", "kind": "build", "subject": "wind_n", "quantity": 50, "unit": "MW"}
 
