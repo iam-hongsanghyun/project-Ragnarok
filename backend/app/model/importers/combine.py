@@ -117,7 +117,7 @@ def combine_previews(
     carrier/voltage breakdowns + samples + notes merged from the per-dataset
     previews, and the first map overlay (the network's bus points)."""
     counts: dict[str, int] = {}
-    for key in ("buses", "loads", "generators", "lines", "transformers", "links"):
+    for key in ("buses", "loads", "generators", "storage_units", "lines", "transformers", "links"):
         if fragment.sheets.get(key):
             counts[key] = len(fragment.sheets[key])
     if fragment.snapshots:
