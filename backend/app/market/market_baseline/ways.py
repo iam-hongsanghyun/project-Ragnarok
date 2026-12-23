@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange import ExchangeError, Row, Tables, definitions, is_blank
 from ..project_finance.inputs import PROJECTS, rows_of
 from .assets import opening
 from .costs import lines
@@ -155,8 +155,10 @@ def run_whole(tables: Tables, step: Row) -> Tables:
 
 
 def _with(run: Callable[[Tables, Row], Tables], sheets: Tables) -> Callable[[Tables, Row], Tables]:
+    own = set(definitions())  # what the run changes; of the plants and snapshots the clock may show actors a part only
+
     def part(tables: Tables, step: Row) -> Tables:
-        return run({**sheets, **tables}, step)
+        return run({**sheets, **{k: v for k, v in tables.items() if k in own}}, step)
 
     return part
 
