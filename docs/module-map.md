@@ -105,7 +105,9 @@ backend/app/
     market_baseline/      optimisation in the place of the actors, and the three ways side by side
     market_optimise/      LT, PASA, MT and ST solved for least cost in the place of the simulated ones
     market_rules/         choosing the rules of the market and of each company
-    market_policies/      policy sets: their instruments, which row holds for a project, and edits
+    market_policies/      policy sets: their instruments, which row holds for a project, how each applies and its limits, and edits
+    policy_choice/        combinations of policies a project may have, their finance, the partners of a ppa, and sharing out the yearly limits
+    market_contracts/     ppas: price range of each pair of seller and buyer, who signs, and the edits of their sheets
     market_capacity_limits/ limits on new capacity: room used and left at a bus, in a region or by carrier, and edits
     market_ledger/        settlement and the accounts of the actors
   risk/                   where to build and what can go wrong

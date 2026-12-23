@@ -17,7 +17,7 @@
 
 | 차례 | 묻는 때 | `decisions`의 `kind` | Ragnarok이 답을 받아 하는 일 |
 |---|---|---|---|
-| LT | 해마다 한 번 | `build`, `retire`, `annual_demand`, `open_site`, `close_site`, `sign`, `expand_line` | `state_assets`를 고치고, 준공을 처리하고, PASA로 확인 |
+| LT | 해마다 한 번 | `build`, `apply`, `retire`, `annual_demand`, `open_site`, `close_site`, `sign`, `expand_line` | `state_assets`를 고치고, 준공을 처리하고, PASA로 확인 |
 | MT | 달마다 한 번 | `outage`, `monthly_demand`, `monthly_fuel` | 정비를 넣고 PASA로 다시 확인 |
 | ST | 날마다 한 번 | `demand`, `offer`, `sell_reduction` | 모선별로 합쳐 PyPSA로 급전, 가격과 정산 계산, 상태 저장 |
 
@@ -29,7 +29,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 시계가 부르는 순서는 이렇다.
 
-1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 주체 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
+1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 정책 조합 계산(`policy_options`, `policy_bid_points`) → 주체 → 신청 배정 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
 2. **MT**: 주체 → PASA
 3. **ST**: 주체 → 급전 → 장부
 4. **한 해의 끝**: 장부를 그해의 LT `step`으로 한 번 더 부른다. 고정비, 건설비, 대출, 차입 이자를 적는다.
@@ -55,7 +55,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 - `ahead`: 그 뒤로 얼마나 더 보나. `step`의 `look_to`로 넘긴다. ST는 급전이 그 날들까지 함께 풀고 제 날만 남긴다. MT는 PASA가 그 달들까지 본다. LT는 금융, `outlook`, 주체에게 넘기기만 하고, 아직 읽는 규칙이 없다.
 - `hours`: 시간 간격. 모든 시계열을 시간으로 가중한 평균으로 바꿔 넘긴다. 에너지는 그대로이고 최대값은 낮아진다. 모델의 시각보다 잘게는 안 된다.
 
-LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고를 수 있다. 돌리지 않는 해에도 `step`은 LT 한 줄과 한 해의 끝이 있고, 끝의 줄에 `like`(대신한 해)가 적힌다. 준공, 폐지, 대출, 고정비, 건설비는 그 해의 날짜대로 적고, 날의 지급은 대신한 해의 것을 달마다 한 줄로 적는다. 자세한 셈은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
+LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고를 수 있다. 돌리지 않는 해에도 `step`은 LT 한 줄과 한 해의 끝이 있고, 끝의 줄에 `like`(대신한 해)가 적힌다. 준공, 폐지, 대출, 고정비, 건설비는 그 해의 날짜대로 적고, 날의 지급은 대신한 해의 것을 달마다 한 줄로 적는다. What goes on from year to year is worked out for the year itself, from the quantities of the year that stands for it: the settlement periods of a ppa with the credit it begins with, and the obligations and certificates with its own share, penalty and certificates left over. 자세한 셈은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
 
 **LT가 보는 지난 가격.** ST가 계산한 해는 그 결과를, 없으면 `RAGNAROK_SimOutlookValues`를 본다. 프로젝트가 돌아볼 해 가운데 하나라도 둘 다 없으면, 그 프로젝트는 지난 해 대신 준공할 해의 가격 전망을 쓴다. 전망은 `RAGNAROK_SimOutlookDays`의 날을 비용으로 급전한 값이고, 그 해의 `prices`, `dispatch`, `step`으로 넘어간다. 그래서 `loop`이면 첫해는 전망, 다음 해부터는 계산한 날을 쓴다. 날도 적혀 있지 않으면, ST가 도는 실행은 시작 전에 두 표를 함께 알려 주고 멈춘다. ST가 꺼져 있으면 WACC와 필요단가만 나오고 `expected_price`는 `seen`에 없다. 그 가격을 읽는 `build` 규칙은 그 프로젝트를 선택지에서 뺀다(`buildable_mw` 0으로 넘긴다).
 
@@ -96,7 +96,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 
 **합계 한도와 규칙.** 규칙은 프로젝트마다 `buildable_mw`를, 곳과 기술을 고를 때 `room_mw`를 읽는다. 결정이 `buildable_mw`보다 크면 줄여서 짓지 않는다. 이미 정해진 폐지나 한도의 끝이 자리를 내면 그해까지 기다리고(`note`에 해와 까닭), 아니면 그 결정은 끝난다. 기다리는 동안에도 뒤의 결정은 남은 자리만큼 짓는다. 끝난 결정은 다음 해에 다시 할 수 있다.
 
-다 지은 프로젝트와 `buildable_mw`가 0인 프로젝트는 가격 줄이 없고, 파워팩은 이 둘을 선택지에서 뺀다. 이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
+다 지은 프로젝트와 `buildable_mw`가 0인 프로젝트는 가격 줄이 없고, 파워팩은 이 둘을 선택지에서 뺀다. `buildable_mw`는 고르는 정책 없이 센 것이다. LT를 `apply` 규칙으로만 정하고 `build` 규칙은 없는 주체에게는 `policy_options`의 조합 가운데 가장 큰 `buildable_mw`를 준다. 이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
 
 ### 시장 제도(`RAGNAROK_SimMarket`)의 이름
 
@@ -124,6 +124,10 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | 정산 | `payment_rule` | - |  | 받아들여진 전력의 정산. 급전은 둘이 같다. `market_price`: 모두 시장 가격으로 정산. `as_offered`: 저마다 제시한 가격(`dispatch.offer_price`)으로 정산하고, 쓰는 쪽은 그 합을 사용량대로 나누어 낸다. `offer_rule`이 `offer`일 때만 쓴다. 비우면 `market_price`. |
 | 입찰 공개 | `offers_published` | - |  | 발전기들의 지난 입찰을 모두에게 보이는지. 그 차례의 날에 유효한 값을 쓴다. `yes`, `no`. 비우면 `no`. |
 | 입찰 공개 | `offers_published_after_days` | day |  | 입찰한 날부터 공개까지의 날수. 비우면 1(다음 날). |
+| PPA 맺기 | `ppa_price_rule` | - |  | 새 PPA의 가격을 판매자의 최저와 구매자의 최고 사이 어디에 둘지. `seller_lowest`: 판매자의 최저 가격. `buyer_highest`: 구매자의 최고 가격. `middle`: 둘의 가운데. `share`: 차이의 `ppa_seller_share`만큼 판매자에게. 없으면 짝을 맺지 않고 그렇게 적는다. |
+| PPA 맺기 | `ppa_seller_share` | 0-1 |  | 새 PPA의 이익 가운데 판매자의 몫. `ppa_price_rule`이 `share`면 꼭 정한다. |
+| 인증서 | `certificate_price_rule` | - |  | 인증서 가격을 정하는 방법. `RAGNAROK_SimObligations`나 `RAGNAROK_SimCertificates`에 행이 있으면 꼭 정한다. `stated`: `certificate_price`. `found`: 의무와 공급이 만나는 가격. 과징금 단가가 상한. 두 시트가 비어 있으면 쓰지 않는다. |
+| 인증서 | `certificate_price` | currency/certificate |  | 인증서 가격. `certificate_price_rule`이 `stated`면 꼭 정한다. `found`면 아직 찾은 가격이 없을 때 프로젝트가 예상하는 값. |
 | 예비력 | `reserve_in_market` | - |  | 제약 없는 계획에도 예비력을 넣을지. `yes`, `no`. 비우면 `no`. |
 | 예비력 | `reserve.requirementType` | - |  | 필요한 예비력을 정하는 방식. 다른 `reserve.<항목>`이 있으면 꼭 정한다. `fraction`: 수요의 몫. `largestUnit`: 가장 큰 발전기. `both`: 둘의 합. `fixed`: 정한 MW. |
 | 예비력 | `reserve.fraction` | 0-1 |  | 예비력으로 둘 수요의 몫. `requirementType`이 `fraction`이나 `both`면 꼭 정한다. |
@@ -190,6 +194,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | 대출 조건 | `hedging_cost` | `0-1` | `foreign_share`, `foreign_rate` | 환헤지 비용 |
 | 대출 조건 | `base_rate` | `0-1` |  | 기준금리를 이 값으로 바꾼다 |
 | 수입의 확실성과 수준 | `long_contract` | `계약` |  | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다 |
+| 수입의 확실성과 수준 | `ppa` | `offer` |  | 값은 `RAGNAROK_SimPpaOffers`의 제안 이름. 여럿이면 쉼표로 나눈다. 그해 신청한 사업을 모두 모아 한 번에 상대를 찾고, 찾은 계약을 `RAGNAROK_SimContracts`에 넣는다. `automatic`이나 `chosen`이어야 하고, 아직 짓지 않은 프로젝트에만 걸린다 |
 | 수입의 확실성과 수준 | `rec_price` | `통화/MWh` | `rec_weight`, `rec_payer` | REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다 |
 | 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price`, `rec_payer` | REC 가중치 |
 | 수입의 확실성과 수준 | `rec_payer` | `주체` | `rec_price`, `rec_weight` | REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside` |
@@ -199,6 +204,96 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 자금 조건의 `loan_terms`가 `from_risk`면 `guarantee`에는 `guarantee_risk_price`만 함께 있으면 된다. 가산금리, 부도 확률, 손실률은 변동성에서 계산하므로 적어도 쓰지 않는다. `guarantee_dscr`는 `dscr_rule`이 `stated`일 때 있으면 쓴다. 계산식과 출처는 [ALGORITHM.md](ALGORITHM.md)의 "Finance of a candidate project"에 있다.
 
 다른 이름은 금융 계산에 쓰지 않고, 쓰지 않았다고 알린다. 자기자본 요구수익률을 바꾸는 정책은 받지 않는다.
+
+### 정책의 적용 방식, 함께 쓰기, 한도
+
+"정책" 하나는 함께 쓰는 수단의 묶음이다(위 목록의 `block`). 아래 세 표가 없거나 모두 `mandatory`면 결과는 이 표가 생기기 전과 같다.
+
+| `applies` | 뜻 |
+|---|---|
+| `mandatory` | 대상이면 모두 받는다. 적지 않으면 이것이다. 짝 표에 없고 최대 개수에 세지 않는다 |
+| `automatic` | 대상이면 저절로 받는다. 서로 함께 쓸 수 없거나 최대 개수를 넘으면 목록의 순서(`order`)대로 넣고, 나머지는 뺀다. 한도 때문에 거절되면 없이 지을 수 있다 |
+| `chosen` | 회사가 `apply`로 신청해야 받는다 |
+
+- **함께 쓰기**: `RAGNAROK_SimPolicyPairs`에 있는 짝만 함께 쓸 수 없다. 한 사업의 최대 개수는 `RAGNAROK_SimPolicyRules`의 `block` = `all`인 줄의 `max_policies`다. 비우면 제한이 없다.
+- **한도**: 금액, MW, MWh를 함께 둘 수 있고, 먼저 닿은 것이 막는다. MW와 MWh(운전 첫해의 전력량)는 그해에 새로 선정된 사업으로 센다. 금액은 `budget_counts`가 `commitment`면 앞으로 줄 돈 전부를 결정한 해에 세고, `spending`이면 돈이 나가는 해마다 그해의 한도로 센다. 이때 앞서 약속한 돈을 먼저 뺀다.
+- **넘칠 때**(`allocation`): `bids` 낮은 가격부터, `priority` `RAGNAROK_SimProjects.priority`의 작은 수부터, `pro_rata` 같은 비율로 줄인다. 같으면 `decisions`의 앞줄이 먼저다. 앞의 둘은 다 들어가지 않는 신청을 거절하고 다음 신청을 본다.
+- **입찰로 선정된 사업이 받는 값**(`pays`): `allocation`이 `bids`인 정책에서 고른다. 아래 "입찰가로 주는 값"에 있다.
+- **이월**(`carry_over`): `yes`면 남은 것이 다음 해 한도에 더해진다. 한도가 없는 해는 그대로 지나간다.
+- 한도가 있는데 `allocation`, `carry_over`, `budget_counts`가 비면 실행 전에 말하고 시작하지 않는다. 무엇이 드는지 모르는 정책(`base_rate`, `foreign_capital`, `carbon_price`)에는 금액 한도를 두지 못한다.
+- 한 번 선정된 사업은 조건을 지킨다. 착공이 늦어도 결정한 해의 정책으로 금융을 짠다(`state_awards`). 금액은 결정할 때 예상한 값이고 나중에 고치지 않는다.
+- 있는 설비에는 신청한 일이 없으므로 `automatic`인 정책은 걸리고 `chosen`인 정책은 걸리지 않는다.
+
+**입찰가로 주는 값.** `RAGNAROK_SimPolicyRules`의 두 열이다. 둘 다 비우면 전과 같다.
+
+| `pays` | 선정된 사업이 받는 값 |
+|---|---|
+| `stated` | 정책에 적은 값. 입찰은 순서만 정한다. 적지 않으면 이것이다 |
+| `own_bid` | 자기 입찰가 |
+| `last_bid` | 마지막으로 선정된 입찰가. 모두 같은 값을 받는다 |
+
+`highest_bid`는 허용하는 가장 높은 입찰가다. 이보다 높은 입찰은 떨어지고, 회사는 다음 선택으로 넘어간다. `stated`인 정책에도 쓸 수 있다.
+
+- **입찰이 뜻을 갖는 정책**: 값이 돈인 것이다. `investment_subsidy`와 `public_connection`(통화/MW), `long_contract`(계약 가격. 통화/MWh이고, 용량 계약이면 통화/MW/년), `rec_income`(REC 가격, 통화/MWh. 가중치는 정책의 값). 나머지는 금리, 비율, 대출 조건이라 `own_bid`와 `last_bid`를 거절한다. 투자비의 몫(`0-1`)으로 적은 지원금도 거절한다. 몫이 가장 낮은 사업이 돈을 가장 적게 받는 것은 아니기 때문이다.
+- **같은 값이 쓰이는 곳**: 그 값은 `state_awards`의 `paid`에 남고 정책에 적은 값의 자리를 대신한다. 필요단가, 대출, 자기자본의 이익, 한도에 세는 금액, 하루의 정산(계약과 REC)이 모두 이 값을 쓴다. 뒤에 설정을 바꿔도 끝까지 간다.
+- **금액 한도**: 드는 돈은 받는 값으로 센다. `own_bid`면 입찰가가 낮은 것부터 자기 값으로 더한다. `last_bid`면 다음 입찰을 넣을 때 앞서 뽑힌 사업까지 모두 그 입찰가로 다시 세고, 그래도 한도 안이면 뽑는다. 넘으면 그 입찰을 떨어뜨리고 다음 입찰을 본다. 그래서 마지막 값으로 모두에게 주어도 한도를 넘지 않는다.
+- 예: 100 MW씩 60, 80, 90(천 통화/MW)에 입찰하고 예산이 15백만이면, `own_bid`는 6 + 8 = 14로 둘을 뽑는다. `last_bid`는 둘이면 2 × 8 = 16이라 하나만 뽑아 60을 주고, 예산이 16백만이면 둘에게 80을 준다.
+- 지원금 입찰이 투자비(접속비 지원이면 접속비)보다 크면 떨어진다. `last_bid`에서는 다른 선정 사업의 투자비보다 큰 값이 모두의 값이 되게 하는 입찰도 떨어진다.
+- 신청 한 줄의 입찰가는 하나다. 그래서 입찰을 받는 정책 둘 가운데 하나라도 돈을 주는 것이면 함께 쓸 수 없게 해야 한다(짝을 막거나 최대 개수를 1로). 아니면 실행 전에 두 이름을 말하고 시작하지 않는다. 둘 다 금리나 몫을 주는 정책이면 입찰가가 똑같이 필요단가이므로 함께 쓸 수 있다.
+- `policy_options`의 금융은 정책에 적은 값으로 계산한다. 얼마를 받을지는 배분이 끝나야 정해지기 때문이다. `pays`가 `own_bid`나 `last_bid`면 이익은 아래의 `policy_bid_points`에서 읽는다.
+
+**얼마에 입찰할까.** 입찰이 필요한 조합의 줄에는 `break_even_bid`가 있다. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 입찰가다. 회사의 규칙은 여기에 이윤을 더하고, `highest_bid`를 넘기지 않는다.
+
+| 정책 | `bid_unit` | 손익분기 입찰가 |
+|---|---|---|
+| `long_contract` | 통화/MWh. 용량 계약이면 통화/MW/년 | 계약 가격. 계약이 없는 전력과 해는 예상 시장 가격으로 판다 |
+| `rec_income` | 통화/MWh | 가중치를 곱하기 전의 REC 가격 |
+| `investment_subsidy`, `public_connection` | 통화/MW | 지원금. 지원금 없이도 되면 0이다. 투자비(접속비)를 다 주어도 모자라면 비우고 `bid_why`에 까닭을 적는다 |
+| 나머지 정책, 몫(`0-1`)으로 적은 지원금 | 통화/MWh | 그 조합의 필요단가. 순서만 정한다 |
+
+어느 정책이든 낮은 입찰이 이긴다. `pays`가 `stated`여도 단위와 값은 같다.
+
+**입찰가를 받을 때의 이익.** `pays`가 `own_bid`나 `last_bid`면 그 줄의 `equity_profit`와 `invested`는 정책에 적은 값에서 계산한 것이라, 실제로 받는 입찰가의 이익이 아니다. 그대로 견주면 손익분기에 가깝게 입찰할 조합이 `none`보다 앞에 설 수 있다. 자기 입찰가 `b`의 이익은 이렇게 구한다.
+
+- `bid_profit_linear`가 `yes`면 `break_even_profit + profit_per_bid_unit × (b - break_even_bid)`가 결정하는 해의 이익이다. `equity_profit_at_decision`과 바로 견줄 수 있다. 마지막 점까지 맞다.
+- `no`면 이 식은 손익분기 바로 위에서만 맞다. 세금과 대출의 크기, 위험에 따른 대출 조건이 받는 값에 따라 바뀌기 때문이다. `policy_bid_points`에서 `b`의 양옆 점을 직선으로 잇는다. 손익분기 입찰가의 투자비의 0.01% 안에서 직선이 되도록 점을 고른다. 고르는 점들 사이에 숨은 짧은 꺾임은 보지 못한다.
+- `invested`와 `equity_invested`도 같은 표에서 읽는다. 지원금은 1을 더 받으면 그만큼 투자비가 줄고, 가격은 투자비를 바꾸지 않지만 대출의 크기를 바꿀 수 있다.
+- `last_bid`는 자기 입찰가보다 적게 주지 않으므로 자기 입찰가의 이익이 가장 적은 이익이다.
+- 마지막 점보다 높은 입찰의 이익은 표에 없다. 더 높은 값까지 보려면 `highest_bid`를 적는다.
+
+**사업끼리 견주기.** `equity_profit`는 준공일의 값이다. 돈을 얼마나 잘 쓰는지는 같은 날의 같은 돈인 `invested`(모든 돈)나 `equity_invested`(자기자본)로 나누어 본다. 건설 기간이 다른 사업은 결정하는 해로 할인한 `equity_profit_at_decision`으로 견준다. `buildable_mw`는 그 조합으로 지을 수 있는 MW라, 고르는 정책이 있어야만 대출을 받는 사업도 닫히지 않는다.
+
+**회사가 받는 것과 답하는 것.** 의무가 아닌 정책이 하나라도 켜져 있거나, 켜 둔 `apply` 규칙을 가진 주체가 있으면 LT에 `policy_options`, `policy_bid_points`와 위의 세 표, `state_awards`, `state_award_costs`, `state_policy_left`를 더 받는다. `policy_options`의 한 줄은 한 사업이 가질 수 있는 조합 하나이고, 그 조합의 필요단가, 예상 가격, 자기자본의 이익, 대출 조건이 있다. 조합은 정책 이름을 ` + `로 잇고, 하나도 없으면 `none`이다. 모든 정책이 의무이거나 켜진 정책이 없으면 조합은 `none` 하나다. 이때 `none`을 신청하면 `build`와 똑같이 되고 상태에는 아무것도 남지 않는다. 그래서 같은 시트를 정책 묶음마다 돌려 비교할 수 있다.
+
+LT에는 정책과 상관없이 `buses`도 모든 열과 함께 간다. 사업의 `bus`와 `pasa_region_column`이 이름 붙인 열로 지역을 알 수 있다.
+
+답은 `kind` = `apply`인 줄이다. 한 사업에 줄을 여럿 두어 `rank` 1, 2, 3으로 다음 선택을 적는다.
+
+| 열 | 뜻 |
+|---|---|
+| `subject`, `quantity`, `unit` | 사업, 신청하는 크기, `MW` |
+| `combination` | `policy_options.combination` 하나 |
+| `rank` | 몇 번째 선택인지. 한 줄이면 비워도 된다 |
+| `price` | 입찰 가격. 단위는 그 조합의 `bid_unit`이다. `needs_bid`에 이름이 있는 조합이면 꼭 적는다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이다 |
+| `least_mw` | 비율로 줄일 때 받아들이는 가장 작은 MW. 비우면 얼마든 받아들인다 |
+
+선정되면 그 MW로 `build`가 된다. 첫 선택이 거절되면 다음 줄을 보고, 줄이 더 없으면 짓지 않는다. 다음 해에 다시 신청할 수 있다. `if_refused`가 있는 조합은 그 정책이 거절된 뒤에만 열린다. 같은 사업에 `build`와 `apply`를 함께 낼 수 없다. `build`만 내면 의무와 자동 정책을 받는다. 정책마다의 결과는 `policy_years`, 신청마다의 결과는 `policy_requests`에 남는다.
+
+### 정책의 PPA
+
+수단 `ppa`를 켜면 회사는 PPA를 시장과 인증서, 장기 계약, 다른 지원과 나란히 견준다. 값은 `RAGNAROK_SimPpaOffers`의 제안 이름이고, 여럿이면 쉼표로 나눈다. 줄이 없으면 아무것도 달라지지 않는다. `RAGNAROK_SimPolicyRules`에서 `automatic`이나 `chosen`이어야 한다. 상대가 없을 수 있으므로 의무로 둘 수 없다. `ppa_price_rule`도 필요하다. 빠진 것은 실행 전에 이름을 말한다.
+
+1. **첫 판단.** 주체가 결정하기 전에 `policy_options`에 `ppa`가 든 조합의 `buyer`, `lowest_price`, `highest_price`, `contract_price`, `contract_mw`, `contract_mwh`가 있다. **그해의 다른 새 사업은 아무도 같은 구매자를 찾지 않는다고 보고** 그 사업만 짝지은 값이다. 이미 맺은 계약이 덮은 사용량은 뺀다. 그래서 여럿이 같은 구매자를 볼 수 있다.
+2. **신청.** 회사는 다른 조합처럼 `apply`로 신청하고 다음 선택을 `rank`로 적는다.
+3. **한꺼번에 짝 찾기.** 한도를 나눈 뒤, `ppa`로 뽑힌 사업을 모두 모아 이익이 큰 짝부터 맺는다. 같은 사용량은 두 번 팔리지 않는다. 짝이 없거나 혼자일 때보다 적은 전력량만 남은 사업은 그 선택에서 떨어지고(`policy_requests.why`) 다음 선택으로 간다. `least_mw`를 적었고 계약의 MW가 그 이상이면 적은 계약도 받는다. 떨어진 사업이 쓰던 한도는 다른 사업에게 가므로, 달라지는 것이 없을 때까지 다시 나눈다. 다음 선택도 없으면 짓지 않는다.
+4. **맺은 계약.** 가격이 든 줄이 `RAGNAROK_SimContracts`에 들어가고, 대출, 자기자본의 이익, 장부, 구매자의 비용이 모두 그 줄을 읽는다. 기간 동안 이어지며 다음 해에는 덮이지 않은 사용량만 판단한다.
+
+- 판매자의 최저 가격은 `ppa` 없이 그 사업이 가질 수 있는 조합 가운데 가장 나은 것과 자기자본의 이익이 같아지는 가격이다. 정책에 적은 값으로 견주고, 입찰가로 값을 받는 조합은 아직 값이 없으므로 뺀다. 이익이 나는 다른 길이 없으면 필요한 가격이다. 구매자는 자기 최고 가격보다 비싸면 맺지 않는다. 그래서 망 이용료가 오르면 짝이 사라지고 장기 계약이 남는다.
+- 사용자가 적거나 직접 맺은 PPA는 그대로 있고, 그 사용량은 이미 덮인 것이다. 실행이 맺은 계약은 그 사업이 지어지지 않으면 빠지고, 구매자의 사용량은 다시 빈다.
+- **나누어 팔기.** `ppa`와 `long_contract`를 함께 쓸 수 있게 두면 PPA가 먼저 가져가고 나머지에 장기 계약의 가격이 붙는다. 짝을 막으면 한쪽만 고른다.
+- **인증서.** PPA와 장기 계약의 전기가 인증서를 받는지는 `under_ppa`와 `under_long_contract`를 따르고, 선택과 장부가 같다. 정책의 `rec_income`은 계약에 없는 전기에만 준다. 결정에 쓴 의무의 인증서 가격은 `policy_options.certificate_price`에 있다: `stated`면 적은 가격, `found`면 그 전해까지 마지막으로 찾은 가격, 아직 없으면 `certificate_price`다. 그 가격이 끝까지 이어진다고 본다.
+- 일부가 이미 서 있는 프로젝트는 `ppa`를 고를 수 없다. 계약이 두 부분을 가르지 못하기 때문이다.
+- `find_partners(wants, history, date)`가 두 짝 찾기를 모두 한다(`backend/app/market/policy_choice/partners.py`). `RAGNAROK_MARKET_PARTS`의 `ppa`로 갈아 끼울 수 있다.
 
 ### 비교용 최적화의 설정(`RAGNAROK_SimBaseline.name`)
 
@@ -336,6 +431,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `building_years` | 년 |  | 투자비를 나눠 내는 햇수(정수, `lead_years` 이하). 가동일 앞의 해마다 같은 몫을 해의 가운데에 낸다. 비우면 가동일에 한꺼번에 내고 건설 중 이자가 없다 |
 | `debt_energy` | 0-1 |  | 대출 한도를 정하는 경우(P90 등)의 판매량 ÷ 기대 판매량. 부채를 쓰면 필요 |
 | `co2` | t/MWh |  | 판매한 전력 1 MWh의 배출. 이 프로젝트에 `carbon_price`가 걸리면 필요. `variable_cost`에는 그 탄소 비용을 넣지 않는다 |
+| `priority` | - |  | 정책의 한도를 `priority`로 나눌 때의 순서. 작은 수가 먼저다. 그런 정책이 있으면 필요하다 |
 
 #### `RAGNAROK_SimBuildLimits`
 
@@ -450,6 +546,20 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `years` | 년 |  | 프로젝트의 가동부터 이어지는 햇수. `to_year`와 함께 있으면 먼저 끝나는 쪽 |
 | `terms` | - |  | `real`(물가를 따라 오르는 가격) 또는 `nominal`(고정 금액). 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
 | `status` | - |  | `offered`면 `sign` 결정이 있어야 시작한다. 비우면 이미 맺은 계약 |
+| `take_or_pay` | 0-1 |  | take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만 |
+| `min_supply` | 0-1 |  | 최소 공급 비율. 판매자가 정산 기간에 `quantity`의 이 비율만큼 공급해야 한다. 비우면 의무 없음 |
+| `shortfall_rule` | - |  | 최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요 |
+| `shortfall_price` | 통화/MWh |  | 모자란 전기의 위약금 단가. `penalty`면 필요 |
+| `settlement` | - |  | 정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요 |
+| `untaken` | - |  | 돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요 |
+| `curtailment_counts` | - |  | 계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요 |
+| `quantity_form` | - |  | `as_produced`(나온 만큼, 물량은 상한), `fixed`(정한 물량이 take-or-pay의 기준). 비우면 `as_produced` |
+| `min_mw` | MW |  | 맺을 수 있는 가장 작은 크기. 비우면 없음 |
+| `grid_charge` | 통화/MWh |  | 구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음 |
+| `grid_charge_to` | - |  | 망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요 |
+| `other_charge` | 통화/MWh |  | 구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음 |
+| `other_charge_to` | - |  | 부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요 |
+| `on_site` | - |  | 온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님 |
 
 #### `RAGNAROK_SimPolicies`
 
@@ -571,6 +681,124 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `rule` | - | 예 | 규칙의 이름. `RAGNAROK_SimRules`의 `rule`에 적는다. 팩의 규칙과 같은 이름은 쓸 수 없다 |
 | `document` | - | 예 | 규칙 문서(JSON). 쓰는 법은 mago-ragnarok의 `docs/exchange.md` |
 
+#### `RAGNAROK_SimTariffs`
+
+한 줄: 공급 요금 계약 하나의 한 시간대 단가. 행이 있는 계약은 모든 시각이 꼭 한 행에 들어야 한다. 행이 없는 계약은 `RAGNAROK_SimContracts`의 `price`. 키: `contract`, `from_year`, `to_year`, `months`, `weekdays`, `hours`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `contract` | - | 예 | `tariff` 계약의 이름 |
+| `from_year` | 년 |  | 이 해부터. 비우면 처음부터 |
+| `to_year` | 년 |  | 이 해까지. 비우면 끝까지 |
+| `months` | - |  | 달. `12,1-3`처럼 쓴다. 비우면 모든 달 |
+| `weekdays` | - |  | 요일. 1(월)-7(일). 비우면 모든 요일 |
+| `hours` | - |  | 시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각 |
+| `price` | 통화/MWh | 예 | 단가 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimPpaOffers`
+
+한 줄: PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다. 키: `offer`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `offer` | - | 예 | 이름 |
+| `seller` | - |  | 판매할 수 있는 주체나 유형. 비우면 모든 주체 |
+| `buyer` | - |  | 구매할 수 있는 주체나 유형. 비우면 수요가 있는 모든 주체 |
+| `subject` | - |  | 설비나 프로젝트. 쉼표로 여럿. 비우면 판매자의 프로젝트와 발전기 전부 |
+| `years` | 년 | 예 | 계약 기간. 프로젝트는 가동한 해부터, 있는 설비는 맺은 해부터 |
+| `from_year` | 년 |  | 이 해부터 맺을 수 있다 |
+| `to_year` | 년 |  | 이 해까지 맺을 수 있다 |
+| `renewable_value` | 통화/MWh |  | 구매자가 재생에너지 사용에 두는 값. 비우면 0 |
+| `discount_rate` | 1/년 |  | 구매자의 할인율. 계약 기간의 해마다 값이 다를 때만 필요 |
+| `take_or_pay` | 0-1 |  | take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만 |
+| `min_supply` | 0-1 |  | 최소 공급 비율. 판매자가 정산 기간에 맺은 물량의 이 비율만큼 공급해야 한다. 비우면 의무 없음 |
+| `shortfall_rule` | - |  | 최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요 |
+| `shortfall_price` | 통화/MWh |  | 모자란 전기의 위약금 단가. `penalty`면 필요 |
+| `settlement` | - |  | 정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요 |
+| `untaken` | - |  | 돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요 |
+| `curtailment_counts` | - |  | 계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요 |
+| `min_mw` | MW |  | 맺을 수 있는 가장 작은 크기. 비우면 없음 |
+| `grid_charge` | 통화/MWh |  | 구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음 |
+| `grid_charge_to` | - |  | 망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요 |
+| `other_charge` | 통화/MWh |  | 구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음 |
+| `other_charge_to` | - |  | 부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요 |
+| `on_site` | - |  | 온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimObligations`
+
+한 줄: 재생에너지 의무(RPS) 하나. 키: `obligation`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `obligation` | - | 예 | 이름 |
+| `applies_to` | - | 예 | 의무가 있는 주체나 유형 |
+| `share` | 0-1 | 예 | 의무 비율 |
+| `base` | - | 예 | 비율을 곱하는 양: `generation`(발전량), `use`(사용량), `sales`(공급 요금 계약으로 판 양) |
+| `left_out` | - |  | `generation`에서 뺄 carrier. 쉼표로 여럿. 비우면 모두 센다 |
+| `from_year` | 년 |  | 이 해부터 |
+| `to_year` | 년 |  | 이 해까지 |
+| `penalty_price` | 통화/인증서 | 예 | 인증서가 모자란 만큼의 과징금 단가. 인증서 가격의 상한이다 |
+| `penalty_to` | - | 예 | 과징금을 받는 주체 또는 `outside` |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimCertificates`
+
+한 줄: 인증서를 받는 설비. 좁은 행이 앞선다. 키: `applies_to`, `from_year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `applies_to` | - | 예 | 설비, 프로젝트, 주체, 유형, carrier, `all` |
+| `weight` | 인증서/MWh | 예 | 가중치 |
+| `ask_price` | 통화/인증서 |  | 주인이 팔려는 가장 낮은 가격. `certificate_price_rule`이 `found`면 필요 |
+| `valid_years` | 년 |  | 발급한 해 다음에도 쓸 수 있는 햇수. 0이나 빈칸이면 발급한 해에만 |
+| `under_ppa` | - |  | `ppa`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요 |
+| `under_long_contract` | - |  | `cfd`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요 |
+| `from_year` | 년 |  | 이 해부터 |
+| `to_year` | 년 |  | 이 해까지 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimPolicyRules`
+
+한 줄: 정책 묶음의 한 정책을 어떻게 적용하는가. 표가 없으면 모두 강제다. 키: `policy`, `block`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `block` | - | 예 | 정책. `RAGNAROK_SimPolicies`의 수단이 속한 묶음 이름(`investment_subsidy`, `policy_loan`, `guarantee` ...). `all`이면 묶음 전체의 줄이고 `max_policies`만 쓴다 |
+| `applies` | - |  | `mandatory`: 대상이면 적용. `automatic`: 허용되면 받는다. `chosen`: 회사가 신청한다. 비우면 `mandatory` |
+| `order` | - |  | 자동 정책이 부딪힐 때의 순서. 작은 수가 먼저다. 비우면 수가 있는 정책 뒤에, 정책 목록의 순서로 온다 |
+| `allocation` | - |  | 신청이 한도를 넘을 때의 배분: `bids`(낮은 입찰부터), `priority`(`RAGNAROK_SimProjects.priority`가 작은 것부터), `pro_rata`(같은 비율로 줄인다). 한도가 있으면 필요하다 |
+| `budget_counts` | - |  | 비용 한도가 세는 것: `spending`(그해에 나가는 돈) 또는 `commitment`(그해에 선정한 것의 약정 총액). 비용 한도가 있으면 필요하다 |
+| `carry_over` | - |  | 남은 한도를 다음 해로 넘기는가(`yes`, `no`). 한도가 있으면 필요하다 |
+| `pays` | - |  | 입찰로 선정된 프로젝트가 받는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가, 모두 같은 값). 비우면 `stated`. `own_bid`와 `last_bid`는 배분이 `bids`인 한도가 있어야 하고, 값이 돈인 정책(`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)에만 쓴다 |
+| `highest_bid` | 입찰의 단위 |  | 허용하는 가장 높은 입찰가. 이보다 높은 입찰은 떨어진다. 비우면 없다 |
+| `max_policies` | - |  | 한 프로젝트가 받을 수 있는 최대 개수. `block`이 `all`인 줄에만 쓴다. 강제 정책은 세지 않는다. 비우면 제한이 없다 |
+
+#### `RAGNAROK_SimPolicyPairs`
+
+한 줄: 함께 쓸 수 없는 정책 한 짝. 줄이 없는 짝은 함께 쓸 수 있다. 키: `policy`, `first`, `second`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `first` | - | 예 | 정책 |
+| `second` | - | 예 | 다른 정책 |
+
+#### `RAGNAROK_SimPolicyLimits`
+
+한 줄: 한 정책의 한 해 한도. 여럿이면 먼저 닿는 것에서 멈춘다. 키: `policy`, `block`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `block` | - | 예 | 정책 |
+| `year` | 년 |  | 한도의 해. 비우면 자기 줄이 없는 모든 해 |
+| `cost` | 통화 |  | 비용. 비우면 비용 한도가 없다 |
+| `mw` | MW |  | 그해에 새로 선정하는 용량. 비우면 없다 |
+| `mwh` | MWh |  | 그해에 새로 선정하는 설비에서 이 정책이 미치는 한 해 발전량(운전 첫해 기준). 비우면 없다 |
+
 ### 상태 (Ragnarok이 보관하고 차례마다 넘김)
 
 #### `state_assets`
@@ -666,6 +894,104 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `used` | 제한의 단위 |  | 그 제한에서 지금까지 쓴 양 |
 | `until` | - |  | 제한의 기간이 끝나는 시각. 지나면 쓴 양은 0부터 다시 센다 |
 
+#### `state_contract_periods`
+
+한 줄: One settlement period of a ppa in the year that goes on, open or charged, and the energy carried over. 키: `contract`, `period`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `contract` | - | 예 | 계약 |
+| `period` | - | 예 | 정산 기간: `2030-01` 또는 `2030` |
+| `stated` | MWh | 예 | 모사한 시간만큼의 계약 물량 |
+| `offered` | MWh | 예 | 계약으로 내놓은 전기 |
+| `curtailed` | MWh | 예 | 공급한 것으로 보는, 계통 때문에 못 낸 전기 |
+| `taken` | MWh | 예 | 구매자가 쓴 전기 |
+| `untaken_value` | 통화 | 예 | 쓰지 않은 전기의 시장 판매 수입 |
+| `short` | MWh | 예 | 시간마다 계약 물량에 모자란 전기 |
+| `short_value` | 통화 | 예 | 그 전기의 시장 가격 |
+| `credit` | MWh | 예 | 앞 기간에 돈을 냈지만 쓰지 않은 전기 |
+| `charged` | - |  | `yes`: the period is over and its payments are booked; the row stays until the year is closed. Blank: it is still open |
+
+#### `state_obligations`
+
+한 줄: 올해 의무 하나의 한 주체가 지금까지 쌓은 양. 키: `obligation`, `actor`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `obligation` | - | 예 | 의무 |
+| `actor` | - | 예 | 주체 |
+| `year` | 년 | 예 | 해 |
+| `mwh` | MWh | 예 | 비율을 곱할 양 |
+
+#### `state_certificates`
+
+한 줄: 한 주체가 가진 인증서. 키: `actor`, `plant`, `issued`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | 가진 주체 |
+| `plant` | - | 예 | 발급받은 설비 |
+| `issued` | 년 | 예 | 발급한 해 |
+| `number` | 인증서 | 예 | 수량 |
+| `ask_price` | 통화/인증서 |  | 팔려는 가장 낮은 가격 |
+| `until` | 년 | 예 | 쓸 수 있는 마지막 해 |
+
+#### `state_certificate_years`
+
+한 줄: 한 해의 인증서 거래. 키: `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `price` | 통화/인증서 | 예 | 가격. 사려는 주체가 없으면 0 |
+| `rule` | - | 예 | `stated`(적은 가격), `found`(의무와 공급이 만난 가격) |
+| `obliged` | 인증서 | 예 | 의무량 |
+| `own` | 인증서 | 예 | 가진 인증서로 채운 양 |
+| `traded` | 인증서 | 예 | 사고판 양 |
+| `short` | 인증서 | 예 | 모자라 과징금을 낸 양 |
+| `left` | 인증서 | 예 | 다음 해로 넘긴 양 |
+
+#### `state_awards`
+
+한 줄: 정책의 적용 방식을 정했을 때, 지은 프로젝트 하나가 받은 정책. 이 조건은 끝까지 간다. 키: `project`, `actor`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `project` | - | 예 | 프로젝트 |
+| `actor` | - | 예 | 주체 |
+| `year` | 년 | 예 | 선정한 해. `state_assets.decided_year`와 같다 |
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `combination` | - | 예 | 받은 정책을 ` + `로 이은 것. 강제 정책은 넣지 않는다. 없으면 `none` |
+| `mw` | MW | 예 | 선정한 용량 |
+| `paid_policy` | - |  | 입찰가로 값을 받는 정책. 비우면 모두 정책에 적은 값을 받는다 |
+| `paid` | `paid_unit` |  | 그 정책에서 받는 값. 계약 가격, REC 가격 또는 MW당 지원금이고, 끝까지 간다 |
+| `paid_unit` | - |  | 그 단위: `currency/MWh`, `currency/MW`, `currency/MW/year` |
+
+#### `state_award_costs`
+
+한 줄: 선정한 프로젝트에 한 정책이 한 해에 쓰는 돈. 선정할 때 어림한 값이고 뒤에 고치지 않는다. 키: `project`, `actor`, `decided_year`, `block`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `project` | - | 예 | 프로젝트 |
+| `actor` | - | 예 | 주체 |
+| `decided_year` | 년 | 예 | 선정한 해 |
+| `block` | - | 예 | 정책 |
+| `year` | 년 | 예 | 돈이 나가는 해 |
+| `cost` | 통화 | 예 | 그해의 돈 |
+
+#### `state_policy_left`
+
+한 줄: 한 해를 마친 뒤 남은 한도. `carry_over`가 `yes`인 정책만. 키: `policy`, `block`, `limit`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `block` | - | 예 | 정책 |
+| `limit` | - | 예 | `cost`, `mw`, `mwh` |
+| `year` | 년 | 예 | 이 해를 마쳤을 때 |
+| `left` | limit의 단위 | 예 | 다음 해로 넘어가는 양 |
+
 ### Ragnarok이 묻는 표
 
 #### `step`
@@ -704,7 +1030,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 
 #### `decisions`
 
-한 줄: 결정 하나. 키: `step`, `actor`, `kind`, `subject`, `place`, `time`
+한 줄: 결정 하나. 키: `step`, `actor`, `kind`, `subject`, `place`, `time`, `rank`
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
@@ -716,8 +1042,11 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `time` | - |  | 시각, 달, 해 |
 | `quantity` | unit 열 | 예 | 양 |
 | `unit` | - | 예 | 단위 |
-| `price` | 통화/MWh |  | 입찰 가격 |
+| `price` | 통화/MWh |  | 입찰 가격. `apply`에서는 `needs_bid`의 정책에 낸 입찰(낮은 것이 먼저)이고, 단위는 `policy_options.bid_unit`이다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이다 |
 | `reason` | - |  | 규칙에 적힌 이유 |
+| `combination` | - |  | `apply`: 신청하는 정책 조합. `policy_options.combination`의 값 |
+| `rank` | - |  | `apply`: 같은 프로젝트의 몇 번째 선택인가. 작은 수가 먼저다. 하나뿐이면 비운다 |
+| `least_mw` | MW |  | `apply`: 받아들이는 가장 작은 용량. 비우면 줄어든 만큼도 받는다 |
 
 ### Ragnarok이 남기는 결과
 
@@ -862,6 +1191,110 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | `interest` | 통화 |  | 올해 이자 |
 | `repaid` | 통화 |  | 올해 갚은 원금 |
 
+#### `policy_options`
+
+한 줄: 한 주체가 한 프로젝트에서 고를 수 있는 정책 조합 하나와 그 금융. 주체에게 보인다. 키: `year`, `actor`, `project`, `combination`, `if_refused`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 결정하는 해 |
+| `actor` | - | 예 | 지을 수 있는 주체 |
+| `project` | - | 예 | 프로젝트 |
+| `combination` | - | 예 | 정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none` |
+| `if_refused` | - |  | 이 자동 정책이 한도 때문에 떨어진 다음에만 고를 수 있다 |
+| `available` | - | 예 | `yes`, `no` |
+| `why` | - |  | 고를 수 없는 이유 |
+| `mw` | MW | 예 | 평가한 용량. 아직 지을 수 있는 MW |
+| `buildable_mw` | MW | 예 | 이 조합으로 지을 수 있는 MW. 자금 조건을 맞출 수 없으면 0. `seen`의 `buildable_mw`는 고르는 정책 없이 센 것이다 |
+| `needed_price` | 통화/MWh |  | 필요단가. 준공일의 돈 |
+| `expected_price` | 통화/MWh |  | 예상단가. 준공일의 돈 |
+| `equity_profit` | 통화/MW |  | 예상단가에서 자기자본의 순현재가치. 준공일의 값 |
+| `equity_profit_at_decision` | 통화/MW |  | `equity_profit`를 자기자본 요구수익률로 결정하는 해의 첫날까지 할인한 값. 건설 기간이 다른 사업을 이것으로 비교한다 |
+| `invested` | 통화/MW |  | 지원금을 뺀 투자비와 접속비. 자기자본 요구수익률로 준공일까지 옮긴 값이라 `equity_profit`와 같은 날의 같은 돈이다 |
+| `equity_invested` | 통화/MW |  | 그 가운데 자기자본. `invested` × (1 - `debt_share`) |
+| `debt_share` | 0-1 |  | 부채 비율 |
+| `loan_rate` | 0-1 |  | 대출 금리 |
+| `tenor` | 년 |  | 시장 대출의 만기 |
+| `dscr` | - |  | 가장 낮은 DSCR |
+| `energy` | MWh/MW/년 |  | 팔 전력 |
+| `needs_bid` | - |  | 입찰 가격이 필요한 정책. 여럿이면 쉼표로 나눈다 |
+| `break_even_bid` | `bid_unit` |  | 손익분기 입찰가. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 값. 어느 정책이든 낮은 입찰이 이긴다 |
+| `bid_unit` | - |  | 입찰가의 단위. 돈을 주는 정책이면 그 값의 단위이고, 금리나 몫을 주는 정책이면 `통화/MWh`이다. 뒤의 것은 필요단가로 순서만 정한다 |
+| `highest_bid` | `bid_unit` |  | 허용하는 가장 높은 입찰가. 비우면 없다 |
+| `bid_why` | - |  | 손익분기 입찰가가 없는 이유 |
+| `pays` | - |  | 입찰을 받는 정책이 선정된 사업에게 주는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가. 자기 입찰가보다 적지 않다). 입찰이 없거나 입찰을 받는 정책이 둘 이상이면 비운다 |
+| `break_even_profit` | 통화/MW |  | `break_even_bid`를 받을 때 결정하는 해의 자기자본의 이익. 0이고, 받을 수 있는 가장 낮은 값에서도 이익이 나면 그 이익이다. `own_bid`와 `last_bid`에만 있다 |
+| `profit_per_bid_unit` | 통화/MW per `bid_unit` |  | `break_even_bid` 바로 위에서, 받는 값이 1 오를 때 늘어나는 결정하는 해의 자기자본의 이익. `own_bid`와 `last_bid`에만 있다 |
+| `bid_profit_linear` | - |  | `yes`: `policy_bid_points`의 마지막 값까지 이 기울기 하나로 맞다. `no`: 세금이나 대출 때문에 기울기가 바뀌므로 `policy_bid_points`의 점 사이를 잇는다 |
+| `lowest_price` | 통화/MWh |  | 계약을 찾아 맺는 정책(`ppa`)에서 파는 쪽의 최저 가격 |
+| `highest_price` | 통화/MWh |  | 사는 쪽의 최고 가격 |
+| `buyer` | - |  | `ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다 |
+| `contract_price` | 통화/MWh |  | `ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다 |
+| `contract_mw` | MW |  | `ppa`: 계약이 가져가는 가장 큰 출력 |
+| `contract_mwh` | MWh |  | `ppa`: 계약이 첫해에 가져가는 전력량 |
+| `certificate_price` | 통화/인증서 |  | 결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다 |
+
+#### `policy_bid_points`
+
+한 줄: 한 조합이 어떤 값을 받을 때의 이익. `pays`가 `own_bid`나 `last_bid`인 조합에만 있고, 주체에게 보인다. 두 점 사이는 직선으로 잇는다. 키: `year`, `actor`, `project`, `combination`, `bid`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 결정하는 해 |
+| `actor` | - | 예 | 지을 수 있는 주체 |
+| `project` | - | 예 | 프로젝트 |
+| `combination` | - | 예 | 정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none` |
+| `bid` | `bid_unit` | 예 | 받는 값. 첫 줄은 `break_even_bid`다. 마지막 줄은 `highest_bid`, 없으면 정책이 줄 수 있는 가장 큰 값, 그것도 없으면 정책에 적은 값과 손익분기 입찰가의 두 배 가운데 큰 것이다 |
+| `equity_profit_at_decision` | 통화/MW |  | 그 값을 받을 때 결정하는 해의 자기자본의 이익. 비면 그 값으로는 금융이 되지 않는다 |
+| `invested` | 통화/MW |  | 그 값을 받을 때의 `policy_options.invested`. 지원금이 크면 작아진다 |
+| `equity_invested` | 통화/MW |  | 그 값을 받을 때의 `policy_options.equity_invested` |
+
+#### `policy_requests`
+
+한 줄: 한 프로젝트의 한 신청과 그 결과. 키: `year`, `actor`, `project`, `rank`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 신청한 해 |
+| `actor` | - | 예 | 주체 |
+| `project` | - | 예 | 프로젝트 |
+| `rank` | - | 예 | 몇 번째 선택인가. 1이 가장 바란 것 |
+| `combination` | - | 예 | 신청한 조합 |
+| `mw` | MW | 예 | 신청한 용량 |
+| `price` | 통화/MWh. 입찰가로 값을 주는 정책이면 그 값의 단위 |  | 입찰 가격 |
+| `paid` | `paid_unit` |  | 입찰가로 값을 받는 정책에서 선정된 프로젝트가 받는 값. 비우면 정책에 적은 값이다 |
+| `paid_unit` | - |  | 그 단위 |
+| `outcome` | - | 예 | `selected`, `refused`, `not_used`(앞의 선택이 선정됨) |
+| `given_mw` | MW | 예 | 선정된 용량 |
+| `why` | - |  | 떨어지거나 줄어든 이유 |
+| `buyer` | - |  | `ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다 |
+| `contract_price` | 통화/MWh |  | `ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다 |
+| `contract_mw` | MW |  | `ppa`: 계약이 가져가는 가장 큰 출력 |
+| `contract_mwh` | MWh |  | `ppa`: 계약이 첫해에 가져가는 전력량 |
+
+#### `policy_years`
+
+한 줄: 한 정책의 한 해 결과. 키: `year`, `block`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `block` | - | 예 | 정책 |
+| `applies` | - | 예 | 적용 방식 |
+| `requests` | - | 예 | 신청한 프로젝트 수. 강제 정책이면 대상이 된 프로젝트 |
+| `requested_mw` | MW | 예 | 신청한 용량 |
+| `selected` | - | 예 | 선정한 프로젝트 수 |
+| `selected_mw` | MW | 예 | 선정한 용량 |
+| `cost` | 통화 |  | 그해에 센 비용. 비용을 알 수 없는 정책이면 비운다 |
+| `counts` | - |  | `spending`, `commitment`. 정하지 않았으면 `spending`으로 적는다 |
+| `mwh` | MWh | 예 | 새로 선정한 설비의 한 해 발전량 |
+| `paid` | `paid_unit` |  | 그해 선정한 프로젝트가 입찰가로 받는 값의 평균(MW로 가중). 비우면 정책에 적은 값이다 |
+| `paid_unit` | - |  | 그 단위 |
+| `cost_limit` | 통화 |  | 넘어온 몫을 더한 한도 |
+| `mw_limit` | MW |  | 넘어온 몫을 더한 한도 |
+| `mwh_limit` | MWh |  | 넘어온 몫을 더한 한도 |
+| `limited_by` | - |  | 신청을 막거나 줄인 한도. 비용이면 그 해도 적는다. 비우면 막은 것이 없다 |
+
 <!-- tables:end -->
 
 ## 3가. 규칙을 고르는 곳
@@ -882,11 +1315,46 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 | 묶음을 복사하고, 이름을 바꾸고, 지운다 | Policies | `change_policy_set` |
 | 용량 한도와 해마다 쓴 자리, 남은 자리, 잘못된 줄 | Limits on new capacity | `get_capacity_limits` |
 | 모선, 지역, carrier의 합계 한도나 한 해 건설 한도를 적고 지운다 | Limits on new capacity | `set_capacity_limit` |
+| 정책이 적용되는 방식(의무, 자동, 선택), 넘칠 때 나누는 방법, 최대 개수 | Policies | `set_policy_rules` |
+| 자동 정책의 순서 | Policies | `order_policies` |
+| 두 정책을 함께 쓸 수 있는지 | Policies | `set_policy_pair` |
+| 해마다의 한도 | Policies | `set_policy_limit` |
+| 한 사업이 고를 수 있는 조합과 그 금융 | Policies | `list_policy_options` |
+| 실행의 정책별, 연도별 결과와 신청 | Policies by year | `get_policy_results` |
 | 묶음을 정책이 없을 때나 다른 묶음과 견준다(WACC, 필요한 가격) | Policies, Finance of projects | `compare_project_policies` |
+| 계약, 시간대 요금, 맺을 수 있는 PPA, 의무, 인증서의 줄과 줄마다 틀리거나 빠진 것 | Contracts, PPAs and RPS | `list_market_contracts` |
+| 그 줄의 칸을 적거나 지우고, 줄을 더한다 | Contracts, PPAs and RPS | `set_market_contract` |
+| 줄을 뺀다 | Contracts, PPAs and RPS | `remove_market_contract` |
+| 한 해에 누가 누구와 얼마에 PPA를 맺는지 본다(가격 범위, 이익, 맺지 못한 까닭) | Contracts, PPAs and RPS | `find_ppa_partners` |
+| 찾은 PPA를 계약에 넣는다 | Contracts, PPAs and RPS | `add_ppa_contracts` |
 
 주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.
 
 정책 묶음의 수정은 화면과 MCP가 모두 서버의 `/api/market/policies/plan`에서 받는다. 같은 대상과 지역에 같은 해의 줄이 둘 생기는 수정은 받지 않는다. 묶음의 이름을 바꾸면 실행 설정의 `policy`(여럿을 비교하면 `policies`)도 따라 바뀐다. 읽는 곳이 없는 수단의 줄은 보이고 남는다.
+
+## 3나. PPA와 RPS
+
+식과 기호는 [ALGORITHM.md](ALGORITHM.md#ppas-and-the-rps-market-simulation)에 있다. 여기의 시트가 비어 있으면 아무것도 달라지지 않는다.
+
+**계약의 조건.** `RAGNAROK_SimContracts`의 조건 열은 `ppa`에만 쓰고 모두 비울 수 있다. 비우면 같은 시각에 쓴 전기만 값을 낸다. 한 조건이 다른 칸을 필요로 하면(예: `take_or_pay`에는 `settlement`와 `untaken`) 그 칸의 이름을 말하고 멈춘다.
+
+- **정산 기간.** 쓴 전기는 날마다 낸다. 덜 쓴 만큼과 모자란 공급은 기간이 끝날 때 한 번 낸다. 달은 그 달이 지난 뒤 처음 계산하는 날에, 해는 해의 끝에 정산한다.
+- **기간 중간에 끝나는 실행.** 그해의 끝에 열려 있는 기간은 거기까지 계산한 시간만으로 정산한다. 약속한 물량도 그 시간만큼만 센다. 해의 끝 전에 멈춘 실행은 `state_contract_periods`에 두고, 이어서 하면 그대로 이어진다.
+- **대표일.** 하루가 여러 날을 대신하면 전기, 물량, 돈에 그 날수를 똑같이 곱한다. 계산하지 않은 날은 의무에도 실적에도 들어가지 않는다.
+- **내놓지 않은 전기.** 구매자는 판매자가 내놓지 않은 전기의 값을 내지 않는다. 날씨 때문에 적게 나온 태양광은 take-or-pay가 아니라 `min_supply`의 일이다.
+- **온사이트.** `on_site`의 사업장이 먼저 쓰고, 그 전기는 급전에서 가격과 상관없이 나오고 망 이용료가 없다. 나머지와 다른 모든 PPA의 전기는 계통에 그대로 있다.
+- **두 번 세지 않기.** 장부와 금융은 같은 함수(`exchange/contract_terms.py`)로 정산한다. 한 MWh는 앞선 계약이 가져가면 뒤의 계약과 시장에 남지 않는다.
+
+**짝 찾기.** `RAGNAROK_SimPpaOffers`는 누가 누구와 어떤 조건으로 맺을 수 있는지만 적는다. 판매자의 최저 가격은 다른 방법으로 팔 때와 자기자본의 이익이 같아지는 가격이고, 다른 방법이 손해면 그 계약으로 필요한 가격이다. 구매자의 최고 가격은 설비가 내고 사업장이 쓰는 시각에 안 내게 된 공급 요금에서 망 이용료와 부과금을 빼고 재생에너지 사용의 값을 더한 것이다. 최저가 최고보다 높지 않으면 맺고, 가격은 `ppa_price_rule`로 정한다. 이익이 큰 짝부터 맺고, 남은 물량으로 나머지를 다시 판단한다. 맺은 계약은 기간 동안 이어지므로 다음 해에는 남은 물량만 판단한다.
+
+화면과 MCP에서 찾아 계약에 직접 넣을 수 있다. 정책 `ppa`를 켜면 새 사업의 PPA는 시계가 해마다 찾는다([정책의 PPA](#정책의-ppa)). 이미 서 있는 설비의 PPA는 시계가 찾지 않는다.
+
+알고 있을 한계: 쓰는 양은 지금의 것이다. 공급 요금의 앞날은 `RAGNAROK_SimTariffs`의 해마다의 줄이고, 없는 시각이 있으면 이름을 말한다. 새 설비가 시장에서 손해라면 한 짝의 계약이 필요한 돈을 모두 채워야 한다.
+
+**의무(RPS).** 날마다 의무의 바탕이 되는 전기와 발급한 인증서를 더하고, 해의 끝에 맞춘다. 자기 인증서를 먼저 쓰고, 모자라면 사고, 그래도 모자라면 과징금을 낸다. `certificate_price_rule`이 `stated`면 적은 가격에서, `found`면 의무와 공급이 만나는 가격에서 거래한다. 모자라면 과징금 단가가 가격이고, 남으면 마지막에 팔린 것의 `ask_price`다. 과징금보다 비싼 인증서는 아무도 사지 않는다. 해마다의 결과는 `state_certificate_years`에 있다.
+
+- 한 MWh의 인증서는 한 번만 나온다. PPA와 CfD로 판 전기는 `under_ppa`와 `under_long_contract`가 정한 쪽이 갖는다. 정책의 `rec_price`가 이미 값을 내는 전기의 인증서는 낸 주체의 것이고, 그 주체가 `outside`면 모형 안에는 없다.
+- 프로젝트는 적은 가격이나 지난해에 찾은 가격이 이어진다고 본다. 찾은 가격이 아직 없으면 `certificate_price`가 필요하다. 비교용 최적화는 이 수입을 세지 않는다.
 
 ## 4. Ragnarok이 답을 검사하는 것
 
@@ -897,6 +1365,7 @@ LT가 몇 해마다 정할 때 설정 `years`로 그 사이에 돌릴 해를 고
 - 옮긴 뒤에도 용도마다 필요한 전력량이 채워진다. 줄인 것은 줄였다고 적힌 경우만 빠진다.
 - 사업장의 수요 합이 접속 용량과 설비 용량 안에 있다.
 - 같은 프로젝트를 `max_mw`보다 많이 짓지 않는다. 짓고 있는 것까지 센다.
+- `apply`는 허용된 조합만 말하고, 입찰이 필요한 조합에는 `price`가 있다. 한 사업의 여러 선택은 하나만 지어지므로 `max_mw`에는 가장 큰 것만 센다.
 - `ledger`의 모든 줄에 낸 주체와 받은 주체가 있다. 그래서 합은 저절로 0이다. 모델 밖(연료 공급자, 건설사)은 `outside`로 적는다.
 
 ## 5. mago의 무엇이 되나
@@ -956,8 +1425,9 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 가격 전망 (ST가 없을 때 다의 앞) | 그해의 모든 시트, `RAGNAROK_SimOutlookDays`, 상태 | 준공할 해의 `prices`, `dispatch`, `step`. 다만 읽고, 저장하지 않는다 |
 | 가. 시계와 상태 | 모두 | `step`, `seen`, `demand`, 상태 |
+| 정책의 선택과 배정 (시계가 부른다) | 다가 읽는 표, 정책의 세 표, `decisions`, 앞선 해의 배정 | `policy_options`, `policy_requests`, `policy_years`, `state_awards`, `state_award_costs`, `state_policy_left` |
 | PASA (시계가 부른다) | 그해의 모든 시트, 상태, `decisions` | `pasa` |
-| 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
+| 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 요금, 의무, 인증서, 대출 | `ledger`, `state_accounts`, `state_balances`, `state_contract_periods`, `state_obligations`, `state_certificates`, `state_certificate_years` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
 | 바. 비교용 최적화 (마의 자리에 넣는다) | 프로젝트의 모든 시트, `step`, 상태 | `decisions`, `state_memory` |
 

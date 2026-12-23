@@ -508,6 +508,19 @@ class RagnarokClient:
     async def plan_policy_choice(self, kind: str, choice: dict[str, Any]) -> Any:
         return await self._post("/api/market/policies/plan", {"sessionId": self.session_id, "kind": kind, "choice": choice})
 
+    async def policy_options(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/policies/options", {"sessionId": self.session_id, **req})
+
+    # ── market simulation: contracts, ppas and the RPS ─────────────────────────
+    async def get_market_contracts(self, year: int | None) -> Any:
+        return await self._post("/api/market/contracts", {"sessionId": self.session_id, "year": year})
+
+    async def plan_market_contract(self, kind: str, choice: dict[str, Any]) -> Any:
+        return await self._post("/api/market/contracts/plan", {"sessionId": self.session_id, "kind": kind, "choice": choice})
+
+    async def find_ppa_partners(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/contracts/partners", {"sessionId": self.session_id, **req})
+
     # ── market simulation: limits on new capacity ──────────────────────────────
     async def get_capacity_limits(self, year: int | None) -> Any:
         return await self._post("/api/market/capacity-limits", {"sessionId": self.session_id, "year": year})

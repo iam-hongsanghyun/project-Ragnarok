@@ -65,7 +65,7 @@ def with_operator(first: list[Row], second: list[Row], operator: str) -> tuple[l
     Its rows take the place of its first ones with the same key, and of every ``outage`` and ``retire`` on the same asset.
     """
     def key(r: Row) -> tuple[Any, ...]:
-        return tuple(None if is_blank(r.get(k)) else str(r[k]) for k in ("actor", "kind", "subject", "place", "time"))
+        return tuple(None if is_blank(r.get(k)) else str(r[k]) for k in ("actor", "kind", "subject", "place", "time", "rank"))
 
     mine = [r for r in second if r["actor"] == operator]
     keys = {key(r) for r in mine}

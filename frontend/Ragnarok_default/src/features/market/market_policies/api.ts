@@ -8,7 +8,7 @@ export interface Block { block: string; group: string; title: string; about: str
 export interface Instrument {
   name: string;
   block: string;
-  kind: 'number' | 'whole' | 'contract' | 'actor';
+  kind: 'number' | 'whole' | 'contract' | 'offer' | 'actor';
   units: string[];
   about: string;
   /** What holds without a row, of a part that a block can do without. */
@@ -50,12 +50,52 @@ export interface ProjectHeld { project: string; actors: string[]; loan_terms: st
 export type Use = 'needed' | 'optional' | 'unused';
 export interface Asks { loan_terms: string; projects: string[]; blocks: Record<string, Record<Use, string[]>> }
 
+/** One policy: how it applies and how its yearly limits are shared out. Blank = not stated; `year` null = every year without a row of its own. */
+export interface BlockRule {
+  block: string;
+  /** Some row of it is switched on. */
+  on: boolean;
+  applies: string;
+  allocation: string | null;
+  budget_counts: string | null;
+  carry_over: string | null;
+  /** What it costs is known, so it can have a limit of cost. */
+  costed: boolean;
+  /** What a project selected by its bid is paid: `stated`, `own_bid` or `last_bid`. */
+  pays: string;
+  highest_bid: number | null;
+  /** A project can be paid its bid: the value is an amount of money. `bid_unit`: of every bid for it, paid or only setting the order. */
+  can_bid: boolean;
+  bid_unit: string | null;
+  limits: { year: number | null; cost: number | null; mw: number | null; mwh: number | null }[];
+}
+/** `blocks` in the order automatic ones are taken. `forbidden`: pairs that do not go together. */
+export interface Rules {
+  blocks: BlockRule[]; max_policies: number | null; forbidden: [string, string][]; active: boolean;
+  modes: string[]; allocations: string[]; counts: string[]; payments: string[]; problems: string[]; notes: string[];
+}
+/** A combination a project may have. `if_refused`: open only once these automatic policies were refused. `break_even_bid`: at which equity earns just its required return, in `bid_unit`. */
+export interface PolicyOption {
+  combination: string; available: string; why: string | null; if_refused: string | null; needs_bid: string | null;
+  needed_price: number | null; expected_price: number | null; equity_profit: number | null;
+  debt_share: number | null; loan_rate: number | null; tenor: number | null; dscr: number | null;
+  buildable_mw: number; equity_profit_at_decision?: number | null; invested?: number | null; equity_invested?: number | null;
+  break_even_bid?: number | null; bid_unit?: string | null; highest_bid?: number | null; bid_why?: string | null;
+  /** What a selected project is paid; the profits above are at the stated value. For a bid, the profit gained per unit just above break-even (currency/MW on the day of the decision). */
+  pays?: string | null; break_even_profit?: number | null; profit_per_bid_unit?: number | null; bid_profit_linear?: string | null;
+  /** The ppa the project would sign alone, and the certificate price its income is worked out with. */
+  buyer?: string | null; contract_price?: number | null; contract_mw?: number | null; contract_mwh?: number | null; certificate_price?: number | null;
+}
+
 export interface Policies {
+  rules: Rules;
   groups: { group: string; title: string }[];
   blocks: Block[];
   instruments: Instrument[];
   targets: Target[];
   contracts: Contract[];
+  /** Names in RAGNAROK_SimPpaOffers. */
+  offers: string[];
   actors: string[];
   sets: { policy: string; rows: number; on: number }[];
   asks: Asks[];
@@ -74,8 +114,9 @@ export interface Policies {
 }
 
 export type Sheets = Record<string, readonly Row[]>;
-export type Kind = 'values' | 'switch' | 'move' | 'copy' | 'rename' | 'delete';
-export interface Plan { sheet: string; ops: SheetEditOp[]; notes: string[]; policy: string; renamed?: { from: string; to: string } }
+export type Kind = 'values' | 'switch' | 'move' | 'copy' | 'rename' | 'delete' | 'rules' | 'order' | 'pair' | 'limit';
+/** `also`: the edits of the other sheets of a set that is copied, renamed or deleted. */
+export interface Plan { sheet: string; ops: SheetEditOp[]; notes: string[]; policy: string; renamed?: { from: string; to: string }; also?: { sheet: string; ops: SheetEditOp[] }[] }
 
 async function ask<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const resp = await fetch(`${API_BASE}/api/market/policies${path}`, {
@@ -92,3 +133,6 @@ export const getPolicies = (sheets: Sheets, policy: string, year: number | null,
   ask<Policies>('', { sheets, policy, year, ...(look ? { look } : {}) });
 /** A choice as edits of the sheet, the same that the MCP tools make. */
 export const planPolicy = (sheets: Sheets, kind: Kind, choice: Record<string, unknown>) => ask<Plan>('/plan', { sheets, kind, choice });
+/** Every combination of policies a project may have, with its finance. The rest of the project is read from the session, so its edits must have arrived. */
+export const getOptions = (sheets: Sheets, project: string, policy: string, year: number | null, actor: string) =>
+  ask<{ options: PolicyOption[] }>('/options', { sheets, project, policy, year, actor: actor || null });

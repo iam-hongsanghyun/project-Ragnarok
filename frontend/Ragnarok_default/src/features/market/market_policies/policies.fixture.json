@@ -161,6 +161,25 @@
     "leave_out": "old2"
    }
   ],
+  "RAGNAROK_SimPolicyRules": [
+   {
+    "policy": "K0",
+    "block": "investment_subsidy",
+    "applies": "chosen"
+   },
+   {
+    "policy": "K0",
+    "block": "carbon_price",
+    "applies": "automatic"
+   }
+  ],
+  "RAGNAROK_SimPolicyLimits": [
+   {
+    "policy": "K0",
+    "block": "investment_subsidy",
+    "cost": 5000000.0
+   }
+  ],
   "RAGNAROK_SimMarket": [
    {
     "name": "pasa_region_column",
@@ -193,6 +212,201 @@
   ]
  },
  "answer": {
+  "rules": {
+   "blocks": [
+    {
+     "block": "investment_subsidy",
+     "on": true,
+     "applies": "chosen",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": "currency/MWh",
+     "limits": [
+      {
+       "year": null,
+       "cost": 5000000.0,
+       "mw": null,
+       "mwh": null
+      }
+     ]
+    },
+    {
+     "block": "public_connection",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": null,
+     "limits": []
+    },
+    {
+     "block": "interest_support",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
+     "block": "policy_loan",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
+     "block": "guarantee",
+     "on": true,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
+     "block": "foreign_capital",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
+     "block": "base_rate",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
+     "block": "long_contract",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": null,
+     "limits": []
+    },
+    {
+     "block": "ppa",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
+     "block": "rec_income",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": null,
+     "limits": []
+    },
+    {
+     "block": "carbon_price",
+     "on": true,
+     "applies": "automatic",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    }
+   ],
+   "max_policies": null,
+   "forbidden": [],
+   "active": true,
+   "modes": [
+    "mandatory",
+    "automatic",
+    "chosen"
+   ],
+   "allocations": [
+    "bids",
+    "priority",
+    "pro_rata"
+   ],
+   "counts": [
+    "spending",
+    "commitment"
+   ],
+   "payments": [
+    "stated",
+    "own_bid",
+    "last_bid"
+   ],
+   "problems": [
+    "RAGNAROK_SimPolicyRules: allocation, carry_over, budget_counts of investment_subsidy in K0 is blank, and investment_subsidy has a yearly limit",
+    "RAGNAROK_SimPolicies: policy 'K0' has guarantee_risk_price for pv but no row for guarantee, guarantee_spread, guarantee_dscr, guarantee_default, guarantee_loss",
+    "RAGNAROK_SimPolicies: policy 'K0' has guarantee_risk_price for pv2 but no row for guarantee"
+   ],
+   "notes": [
+    "policy: a project may have up to 2 combinations of policies, and the finance of each is worked out in every yearly step"
+   ]
+  },
   "groups": [
    {
     "group": "cost",
@@ -265,6 +479,12 @@
     "about": "A project or a plant that stands sells under a contract that only this policy opens."
    },
    {
+    "block": "ppa",
+    "group": "income",
+    "title": "PPA",
+    "about": "A project sells to a consumer under an offer. Who signs with whom is found once a year for all who apply, so no use of a buyer is sold twice."
+   },
+   {
     "block": "rec_income",
     "group": "income",
     "title": "REC income",
@@ -286,6 +506,9 @@
      "currency/MW",
      "0-1"
     ],
+    "bid": [
+     "currency/MW"
+    ],
     "need": "yes",
     "about": "An amount per MW, or a share (0-1) of investment and connection cost.",
     "meaning": "순투자비를 줄인다. `0-1`은 투자비와 접속비의 몫",
@@ -301,6 +524,9 @@
     "units": [
      "currency/MW",
      "0-1"
+    ],
+    "bid": [
+     "currency/MW"
     ],
     "need": "yes",
     "about": "An amount per MW, or a share (0-1) of the connection cost.",
@@ -568,6 +794,10 @@
     "units": [
      "contract"
     ],
+    "bid": [
+     "currency/MWh",
+     "currency/MW/year"
+    ],
     "need": "yes",
     "about": "The contract, by its name in RAGNAROK_SimContracts. It covers the projects and the standing plants that this row holds for: a built project by the year it was decided, another plant by the year of operation.",
     "meaning": "값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다",
@@ -585,10 +815,27 @@
     "plant_year": "decided"
    },
    {
+    "name": "ppa",
+    "block": "ppa",
+    "kind": "offer",
+    "units": [
+     "offer"
+    ],
+    "need": "yes",
+    "about": "The offer, by its name in RAGNAROK_SimPpaOffers; several with commas between. The contract, its price and its size are found among the projects that apply. It must be automatic or chosen, and only holds for projects that are not built.",
+    "meaning": "값은 `RAGNAROK_SimPpaOffers`의 제안 이름. 여럿이면 쉼표로 나눈다. 그해 신청한 사업을 모두 모아 한 번에 상대를 찾고, 찾은 계약을 `RAGNAROK_SimContracts`에 넣는다. `automatic`이나 `chosen`이어야 하고, 아직 짓지 않은 프로젝트에만 걸린다",
+    "formulas": [
+     "ppa_price"
+    ]
+   },
+   {
     "name": "rec_price",
     "block": "rec_income",
     "kind": "number",
     "units": [
+     "currency/MWh"
+    ],
+    "bid": [
      "currency/MWh"
     ],
     "need": "yes",
@@ -680,6 +927,7 @@
    "market_loan_rate",
    "mixed_cv",
    "policy_loan_cost",
+   "ppa_price",
    "public_connection",
    "rec_income",
    "spread",
@@ -759,6 +1007,7 @@
     "status": null
    }
   ],
+  "offers": [],
   "actors": [
    "Sun",
    "Wind",
@@ -853,6 +1102,13 @@
       "optional": [],
       "unused": []
      },
+     "ppa": {
+      "needed": [
+       "ppa"
+      ],
+      "optional": [],
+      "unused": []
+     },
      "rec_income": {
       "needed": [
        "rec_price",
@@ -943,6 +1199,13 @@
      "long_contract": {
       "needed": [
        "long_contract"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "ppa": {
+      "needed": [
+       "ppa"
       ],
       "optional": [],
       "unused": []

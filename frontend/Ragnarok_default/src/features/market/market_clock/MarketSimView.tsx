@@ -155,9 +155,7 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
           {cardsOf(t, there).map((c) => c.place === 'inputs' && (!c.asks || wayOf(settings.stages, c.asks) === 'simulate') && (
             <section key={c.id} className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
           ))}
-          {t !== 'policies' && (
-            <Results cards={cardsOf(t, there).filter((c): c is ResultCard => c.place === 'run')} stage={t === 'run' ? null : t} runs={runs} open={open} detail={result} onOpen={setOpen} />
-          )}
+          <Results cards={cardsOf(t, there).filter((c): c is ResultCard => c.place === 'run')} tab={t} runs={runs} open={open} detail={result} onOpen={setOpen} />
         </div>
       ))}
     </ViewPanel>
@@ -191,22 +189,24 @@ function LtPlan({ settings, onChange }: { settings: MarketSettings; onChange: (s
   );
 }
 
-/** The results of the open run that belong to one tab. On a stage's tab the run can be chosen too. */
-function Results({ cards, stage, runs, open, detail, onOpen }: {
-  cards: readonly ResultCard[]; stage: Stage | null; runs: readonly MarketRun[]; open: string | null; detail: MarketRunDetail | null; onOpen: (run: string | null) => void;
+/** The results of the open run that belong to one tab. On every tab but the first the run can be chosen too. */
+function Results({ cards, tab, runs, open, detail, onOpen }: {
+  cards: readonly ResultCard[]; tab: MarketTab; runs: readonly MarketRun[]; open: string | null; detail: MarketRunDetail | null; onOpen: (run: string | null) => void;
 }) {
+  const stage = tab === 'run' || tab === 'policies' ? null : tab;
+  const of = stage ?? 'the policies';
   return (
     <>
-      {stage && (
-        <section className="msim-section" aria-label={`Results of ${stage}`}>
-          <h4>Results of {stage}</h4>
+      {tab !== 'run' && (
+        <section className="msim-section" aria-label={`Results of ${of}`}>
+          <h4>Results of {of}</h4>
           <label className="msim-field"><span>Run</span>
-            <select aria-label={`Run whose ${stage} results are shown`} value={detail ? open ?? '' : ''} onChange={(e) => onOpen(e.target.value || null)}>
+            <select aria-label={`Run whose ${stage ?? 'policy'} results are shown`} value={detail ? open ?? '' : ''} onChange={(e) => onOpen(e.target.value || null)}>
               <option value="">{runs.length ? 'Choose...' : 'No runs yet'}</option>
               {runs.map((r) => <option key={r.run} value={r.run}>{r.title || r.run}</option>)}
             </select>
           </label>
-          {detail && !detail.stages.includes(stage) && <p className="msim-note">{stage} did not run in {detail.title || detail.run}, so there is no result of it.</p>}
+          {stage && detail && !detail.stages.includes(stage) && <p className="msim-note">{stage} did not run in {detail.title || detail.run}, so there is no result of it.</p>}
         </section>
       )}
       {detail && cards.map((c) => c.stages.some((s) => detail.stages.includes(s)) && (

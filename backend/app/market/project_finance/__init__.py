@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import logging
 
-from ..exchange import Row, Tables, is_blank
+from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import is_optimised, runs_in
+from ..exchange.policy_bids import paid_of, with_paid
+from ..exchange.policy_reach import applicants, chooses
+from ..exchange.policy_rules import awards
 from .assets import (
     ASSETS,
     LOANS,
@@ -43,6 +46,7 @@ from .inputs import (
 )
 from .outlook import History, NoPrice, year_of
 from .project import Finance, compare, describe, work_out
+from .risk import LoanTermsError
 from .total_limits import Held, Totals
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
@@ -79,7 +83,7 @@ def run(tables: Tables, step: Row) -> Tables:
     build(tables, step, assets, year)
     begun = start_building(tables, assets, year)
     now = {**tables, ASSETS: assets}
-    history = History(now)
+    history, selected, by_bid = History(now), awards(now, policy), paid_of(now, policy)
 
     for asset in begun:
         project = find(now, PROJECTS, "project", asset["project"], ASSETS)
@@ -87,7 +91,12 @@ def run(tables: Tables, step: Row) -> Tables:
         # The plant itself is not competition for its own price.
         others = {**now, ASSETS: [a for a in assets if a is not asset]}
         try:
-            found, no_price = _worked_out(Case(others, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"])), History(others), date, step)
+            key = (str(asset["project"]), str(asset["actor"]), int(asset["decided_year"])) if selected and not is_blank(asset.get("decided_year")) else None
+            own = None if key is None else selected.get(key)
+            terms = with_paid(others, policy, None if key is None else by_bid.get(key))
+            case = Case(terms, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"]), taken=own,
+                        selected=None if own is None or key is None else key[2])
+            found, no_price = _worked_out(case, History(others), date, step)
         except NoAnswer as why:
             raise project.stop(str(why)) from why
         if no_price is not None and found.setup.terms.loans:
@@ -118,6 +127,7 @@ def run(tables: Tables, step: Row) -> Tables:
     projects = rows_of(now, PROJECTS)
     if projects:
         one_basis(now, [p.text("finance") for p in projects])
+    chosen = chooses(now, policy) or bool(applicants(now))
     for p in projects:
         name = str(p.row["project"])
         left = p.number_in("max_mw", 0) - sum(float(a["mw"]) for a in assets if a.get("project") == name and a["status"] != "retired")
@@ -131,7 +141,10 @@ def run(tables: Tables, step: Row) -> Tables:
         for actor, kind in actors_of(now, p):
             try:
                 f, _ = _worked_out(Case(now, p, actor, kind, year, policy, mw=left), history, date, step)
-            except NoAnswer as why:
+            except (NoAnswer, ExchangeError) as why:
+                # Where companies choose among policies, one of those may be what brings the loan, so a project without one is not a fault.
+                if isinstance(why, ExchangeError) and not (chosen and isinstance(why.__cause__, LoanTermsError)):
+                    raise
                 _log.warning("project finance: %s cannot be built by %s in %d: %s", name, actor, year, why)
                 seen.append({"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"})
                 numbers.append({"time": year, "project": name, "actor": actor, "start_year": year + p.whole("lead_years"), "mw": left, "note": str(why)})

@@ -411,6 +411,12 @@
     "unit": "t/MWh",
     "need": "no",
     "meaning": "판매한 전력 1 MWh의 배출. 이 프로젝트에 `carbon_price`가 걸리면 필요. `variable_cost`에는 그 탄소 비용을 넣지 않는다"
+   },
+   {
+    "name": "priority",
+    "unit": "-",
+    "need": "no",
+    "meaning": "정책의 한도를 `priority`로 나눌 때의 순서. 작은 수가 먼저다. 그런 정책이 있으면 필요하다"
    }
   ]
  },
@@ -908,6 +914,90 @@
     "unit": "-",
     "need": "no",
     "meaning": "`offered`면 `sign` 결정이 있어야 시작한다. 비우면 이미 맺은 계약"
+   },
+   {
+    "name": "take_or_pay",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만"
+   },
+   {
+    "name": "min_supply",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "최소 공급 비율. 판매자가 정산 기간에 `quantity`의 이 비율만큼 공급해야 한다. 비우면 의무 없음"
+   },
+   {
+    "name": "shortfall_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "shortfall_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "모자란 전기의 위약금 단가. `penalty`면 필요"
+   },
+   {
+    "name": "settlement",
+    "unit": "-",
+    "need": "no",
+    "meaning": "정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "untaken",
+    "unit": "-",
+    "need": "no",
+    "meaning": "돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요"
+   },
+   {
+    "name": "curtailment_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "quantity_form",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`as_produced`(나온 만큼, 물량은 상한), `fixed`(정한 물량이 take-or-pay의 기준). 비우면 `as_produced`"
+   },
+   {
+    "name": "min_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "맺을 수 있는 가장 작은 크기. 비우면 없음"
+   },
+   {
+    "name": "grid_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음"
+   },
+   {
+    "name": "grid_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요"
+   },
+   {
+    "name": "other_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음"
+   },
+   {
+    "name": "other_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요"
+   },
+   {
+    "name": "on_site",
+    "unit": "-",
+    "need": "no",
+    "meaning": "온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님"
    }
   ]
  },
@@ -1600,7 +1690,8 @@
    "kind",
    "subject",
    "place",
-   "time"
+   "time",
+   "rank"
   ],
   "columns": [
    {
@@ -1655,13 +1746,31 @@
     "name": "price",
     "unit": "통화/MWh",
     "need": "no",
-    "meaning": "입찰 가격"
+    "meaning": "입찰 가격. `apply`에서는 `needs_bid`의 정책에 낸 입찰(낮은 것이 먼저)이고, 단위는 `policy_options.bid_unit`이다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이다"
    },
    {
     "name": "reason",
     "unit": "-",
     "need": "no",
     "meaning": "규칙에 적힌 이유"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`apply`: 신청하는 정책 조합. `policy_options.combination`의 값"
+   },
+   {
+    "name": "rank",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`apply`: 같은 프로젝트의 몇 번째 선택인가. 작은 수가 먼저다. 하나뿐이면 비운다"
+   },
+   {
+    "name": "least_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`apply`: 받아들이는 가장 작은 용량. 비우면 줄어든 만큼도 받는다"
    }
   ]
  },
@@ -2468,6 +2577,1385 @@
     "unit": "통화",
     "need": "no",
     "meaning": "올해 갚은 원금"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimTariffs",
+  "part": "input",
+  "row": "공급 요금 계약 하나의 한 시간대 단가. 행이 있는 계약은 모든 시각이 꼭 한 행에 들어야 한다. 행이 없는 계약은 `RAGNAROK_SimContracts`의 `price`",
+  "key": [
+   "contract",
+   "from_year",
+   "to_year",
+   "months",
+   "weekdays",
+   "hours"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`tariff` 계약의 이름"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터. 비우면 처음부터"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지. 비우면 끝까지"
+   },
+   {
+    "name": "months",
+    "unit": "-",
+    "need": "no",
+    "meaning": "달. `12,1-3`처럼 쓴다. 비우면 모든 달"
+   },
+   {
+    "name": "weekdays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "요일. 1(월)-7(일). 비우면 모든 요일"
+   },
+   {
+    "name": "hours",
+    "unit": "-",
+    "need": "no",
+    "meaning": "시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각"
+   },
+   {
+    "name": "price",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "단가"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPpaOffers",
+  "part": "input",
+  "row": "PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다",
+  "key": [
+   "offer"
+  ],
+  "columns": [
+   {
+    "name": "offer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "no",
+    "meaning": "판매할 수 있는 주체나 유형. 비우면 모든 주체"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "구매할 수 있는 주체나 유형. 비우면 수요가 있는 모든 주체"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "no",
+    "meaning": "설비나 프로젝트. 쉼표로 여럿. 비우면 판매자의 프로젝트와 발전기 전부"
+   },
+   {
+    "name": "years",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "계약 기간. 프로젝트는 가동한 해부터, 있는 설비는 맺은 해부터"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터 맺을 수 있다"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지 맺을 수 있다"
+   },
+   {
+    "name": "renewable_value",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 재생에너지 사용에 두는 값. 비우면 0"
+   },
+   {
+    "name": "discount_rate",
+    "unit": "1/년",
+    "need": "no",
+    "meaning": "구매자의 할인율. 계약 기간의 해마다 값이 다를 때만 필요"
+   },
+   {
+    "name": "take_or_pay",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "take-or-pay 비율. 정산 기간에 구매자는 덜 써도 계약 물량의 이 비율만큼은 낸다. 판매자가 내놓지 않은 전기는 내지 않는다. 비우면 쓴 만큼만"
+   },
+   {
+    "name": "min_supply",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "최소 공급 비율. 판매자가 정산 기간에 맺은 물량의 이 비율만큼 공급해야 한다. 비우면 의무 없음"
+   },
+   {
+    "name": "shortfall_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "최소 공급에 모자랄 때. `penalty`(위약금), `replace`(판매자가 시장에서 사서 채움). `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "shortfall_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "모자란 전기의 위약금 단가. `penalty`면 필요"
+   },
+   {
+    "name": "settlement",
+    "unit": "-",
+    "need": "no",
+    "meaning": "정산 기간: `hour`, `month`, `year`. `take_or_pay`나 `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "untaken",
+    "unit": "-",
+    "need": "no",
+    "meaning": "돈을 냈지만 쓰지 않은 전기의 시장 판매 수입: `seller`(판매자), `buyer`(구매자), `carry_over`(판매자가 갖고, 구매자는 다음 기간에 그만큼 값 없이 더 씀). `take_or_pay`가 있으면 필요"
+   },
+   {
+    "name": "curtailment_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "계통 때문에 못 낸 전기를 공급한 것으로 보는지 `yes`, `no`. `min_supply`가 있으면 필요"
+   },
+   {
+    "name": "min_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "맺을 수 있는 가장 작은 크기. 비우면 없음"
+   },
+   {
+    "name": "grid_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 망 이용료. 계통을 지난 전기에만. 비우면 없음"
+   },
+   {
+    "name": "grid_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "망 이용료를 받는 주체 또는 `outside`. `grid_charge`가 있으면 필요"
+   },
+   {
+    "name": "other_charge",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "구매자가 내는 그 밖의 부과금. 받은 전기 전부에. 비우면 없음"
+   },
+   {
+    "name": "other_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "부과금을 받는 주체 또는 `outside`. `other_charge`가 있으면 필요"
+   },
+   {
+    "name": "on_site",
+    "unit": "-",
+    "need": "no",
+    "meaning": "온사이트 PPA면 설비가 있는 사업장(`RAGNAROK_SimSites`). 그 사업장이 먼저 쓰고 망 이용료가 없다. 나머지만 계통으로 간다. 비우면 온사이트가 아님"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimObligations",
+  "part": "input",
+  "row": "재생에너지 의무(RPS) 하나",
+  "key": [
+   "obligation"
+  ],
+  "columns": [
+   {
+    "name": "obligation",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "의무가 있는 주체나 유형"
+   },
+   {
+    "name": "share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "의무 비율"
+   },
+   {
+    "name": "base",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "비율을 곱하는 양: `generation`(발전량), `use`(사용량), `sales`(공급 요금 계약으로 판 양)"
+   },
+   {
+    "name": "left_out",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`generation`에서 뺄 carrier. 쉼표로 여럿. 비우면 모두 센다"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지"
+   },
+   {
+    "name": "penalty_price",
+    "unit": "통화/인증서",
+    "need": "yes",
+    "meaning": "인증서가 모자란 만큼의 과징금 단가. 인증서 가격의 상한이다"
+   },
+   {
+    "name": "penalty_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "과징금을 받는 주체 또는 `outside`"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimCertificates",
+  "part": "input",
+  "row": "인증서를 받는 설비. 좁은 행이 앞선다",
+  "key": [
+   "applies_to",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "설비, 프로젝트, 주체, 유형, carrier, `all`"
+   },
+   {
+    "name": "weight",
+    "unit": "인증서/MWh",
+    "need": "yes",
+    "meaning": "가중치"
+   },
+   {
+    "name": "ask_price",
+    "unit": "통화/인증서",
+    "need": "no",
+    "meaning": "주인이 팔려는 가장 낮은 가격. `certificate_price_rule`이 `found`면 필요"
+   },
+   {
+    "name": "valid_years",
+    "unit": "년",
+    "need": "no",
+    "meaning": "발급한 해 다음에도 쓸 수 있는 햇수. 0이나 빈칸이면 발급한 해에만"
+   },
+   {
+    "name": "under_ppa",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요"
+   },
+   {
+    "name": "under_long_contract",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`cfd`로 판 전기의 인증서: `none`(없음), `seller`, `buyer`. 그런 계약이 있으면 필요"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해부터"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이 해까지"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicyRules",
+  "part": "input",
+  "row": "정책 묶음의 한 정책을 어떻게 적용하는가. 표가 없으면 모두 강제다",
+  "key": [
+   "policy",
+   "block"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책 묶음 이름"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책. `RAGNAROK_SimPolicies`의 수단이 속한 묶음 이름(`investment_subsidy`, `policy_loan`, `guarantee` ...). `all`이면 묶음 전체의 줄이고 `max_policies`만 쓴다"
+   },
+   {
+    "name": "applies",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`mandatory`: 대상이면 적용. `automatic`: 허용되면 받는다. `chosen`: 회사가 신청한다. 비우면 `mandatory`"
+   },
+   {
+    "name": "order",
+    "unit": "-",
+    "need": "no",
+    "meaning": "자동 정책이 부딪힐 때의 순서. 작은 수가 먼저다. 비우면 수가 있는 정책 뒤에, 정책 목록의 순서로 온다"
+   },
+   {
+    "name": "allocation",
+    "unit": "-",
+    "need": "no",
+    "meaning": "신청이 한도를 넘을 때의 배분: `bids`(낮은 입찰부터), `priority`(`RAGNAROK_SimProjects.priority`가 작은 것부터), `pro_rata`(같은 비율로 줄인다). 한도가 있으면 필요하다"
+   },
+   {
+    "name": "budget_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "비용 한도가 세는 것: `spending`(그해에 나가는 돈) 또는 `commitment`(그해에 선정한 것의 약정 총액). 비용 한도가 있으면 필요하다"
+   },
+   {
+    "name": "carry_over",
+    "unit": "-",
+    "need": "no",
+    "meaning": "남은 한도를 다음 해로 넘기는가(`yes`, `no`). 한도가 있으면 필요하다"
+   },
+   {
+    "name": "pays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰로 선정된 프로젝트가 받는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가, 모두 같은 값). 비우면 `stated`. `own_bid`와 `last_bid`는 배분이 `bids`인 한도가 있어야 하고, 값이 돈인 정책(`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)에만 쓴다"
+   },
+   {
+    "name": "highest_bid",
+    "unit": "입찰의 단위",
+    "need": "no",
+    "meaning": "허용하는 가장 높은 입찰가. 이보다 높은 입찰은 떨어진다. 비우면 없다"
+   },
+   {
+    "name": "max_policies",
+    "unit": "-",
+    "need": "no",
+    "meaning": "한 프로젝트가 받을 수 있는 최대 개수. `block`이 `all`인 줄에만 쓴다. 강제 정책은 세지 않는다. 비우면 제한이 없다"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicyPairs",
+  "part": "input",
+  "row": "함께 쓸 수 없는 정책 한 짝. 줄이 없는 짝은 함께 쓸 수 있다",
+  "key": [
+   "policy",
+   "first",
+   "second"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책 묶음 이름"
+   },
+   {
+    "name": "first",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책"
+   },
+   {
+    "name": "second",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "다른 정책"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicyLimits",
+  "part": "input",
+  "row": "한 정책의 한 해 한도. 여럿이면 먼저 닿는 것에서 멈춘다",
+  "key": [
+   "policy",
+   "block",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책 묶음 이름"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "한도의 해. 비우면 자기 줄이 없는 모든 해"
+   },
+   {
+    "name": "cost",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "비용. 비우면 비용 한도가 없다"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "그해에 새로 선정하는 용량. 비우면 없다"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "그해에 새로 선정하는 설비에서 이 정책이 미치는 한 해 발전량(운전 첫해 기준). 비우면 없다"
+   }
+  ]
+ },
+ {
+  "name": "state_contract_periods",
+  "part": "state",
+  "row": "One settlement period of a ppa in the year that goes on, open or charged, and the energy carried over",
+  "key": [
+   "contract",
+   "period"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "계약"
+   },
+   {
+    "name": "period",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정산 기간: `2030-01` 또는 `2030`"
+   },
+   {
+    "name": "stated",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "모사한 시간만큼의 계약 물량"
+   },
+   {
+    "name": "offered",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "계약으로 내놓은 전기"
+   },
+   {
+    "name": "curtailed",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "공급한 것으로 보는, 계통 때문에 못 낸 전기"
+   },
+   {
+    "name": "taken",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "구매자가 쓴 전기"
+   },
+   {
+    "name": "untaken_value",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "쓰지 않은 전기의 시장 판매 수입"
+   },
+   {
+    "name": "short",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "시간마다 계약 물량에 모자란 전기"
+   },
+   {
+    "name": "short_value",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그 전기의 시장 가격"
+   },
+   {
+    "name": "credit",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "앞 기간에 돈을 냈지만 쓰지 않은 전기"
+   },
+   {
+    "name": "charged",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`yes`: the period is over and its payments are booked; the row stays until the year is closed. Blank: it is still open"
+   }
+  ]
+ },
+ {
+  "name": "state_obligations",
+  "part": "state",
+  "row": "올해 의무 하나의 한 주체가 지금까지 쌓은 양",
+  "key": [
+   "obligation",
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "obligation",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "의무"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "비율을 곱할 양"
+   }
+  ]
+ },
+ {
+  "name": "state_certificates",
+  "part": "state",
+  "row": "한 주체가 가진 인증서",
+  "key": [
+   "actor",
+   "plant",
+   "issued"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "가진 주체"
+   },
+   {
+    "name": "plant",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "발급받은 설비"
+   },
+   {
+    "name": "issued",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "발급한 해"
+   },
+   {
+    "name": "number",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "수량"
+   },
+   {
+    "name": "ask_price",
+    "unit": "통화/인증서",
+    "need": "no",
+    "meaning": "팔려는 가장 낮은 가격"
+   },
+   {
+    "name": "until",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "쓸 수 있는 마지막 해"
+   }
+  ]
+ },
+ {
+  "name": "state_certificate_years",
+  "part": "state",
+  "row": "한 해의 인증서 거래",
+  "key": [
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "price",
+    "unit": "통화/인증서",
+    "need": "yes",
+    "meaning": "가격. 사려는 주체가 없으면 0"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`stated`(적은 가격), `found`(의무와 공급이 만난 가격)"
+   },
+   {
+    "name": "obliged",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "의무량"
+   },
+   {
+    "name": "own",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "가진 인증서로 채운 양"
+   },
+   {
+    "name": "traded",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "사고판 양"
+   },
+   {
+    "name": "short",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "모자라 과징금을 낸 양"
+   },
+   {
+    "name": "left",
+    "unit": "인증서",
+    "need": "yes",
+    "meaning": "다음 해로 넘긴 양"
+   }
+  ]
+ },
+ {
+  "name": "state_awards",
+  "part": "state",
+  "row": "정책의 적용 방식을 정했을 때, 지은 프로젝트 하나가 받은 정책. 이 조건은 끝까지 간다",
+  "key": [
+   "project",
+   "actor",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "선정한 해. `state_assets.decided_year`와 같다"
+   },
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책 묶음 이름"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "받은 정책을 ` + `로 이은 것. 강제 정책은 넣지 않는다. 없으면 `none`"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "선정한 용량"
+   },
+   {
+    "name": "paid_policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰가로 값을 받는 정책. 비우면 모두 정책에 적은 값을 받는다"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "그 정책에서 받는 값. 계약 가격, REC 가격 또는 MW당 지원금이고, 끝까지 간다"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 단위: `currency/MWh`, `currency/MW`, `currency/MW/year`"
+   }
+  ]
+ },
+ {
+  "name": "state_award_costs",
+  "part": "state",
+  "row": "선정한 프로젝트에 한 정책이 한 해에 쓰는 돈. 선정할 때 어림한 값이고 뒤에 고치지 않는다",
+  "key": [
+   "project",
+   "actor",
+   "decided_year",
+   "block",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체"
+   },
+   {
+    "name": "decided_year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "선정한 해"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "돈이 나가는 해"
+   },
+   {
+    "name": "cost",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그해의 돈"
+   }
+  ]
+ },
+ {
+  "name": "state_policy_left",
+  "part": "state",
+  "row": "한 해를 마친 뒤 남은 한도. `carry_over`가 `yes`인 정책만",
+  "key": [
+   "policy",
+   "block",
+   "limit"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책 묶음 이름"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책"
+   },
+   {
+    "name": "limit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`cost`, `mw`, `mwh`"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "이 해를 마쳤을 때"
+   },
+   {
+    "name": "left",
+    "unit": "limit의 단위",
+    "need": "yes",
+    "meaning": "다음 해로 넘어가는 양"
+   }
+  ]
+ },
+ {
+  "name": "policy_options",
+  "part": "result",
+  "row": "한 주체가 한 프로젝트에서 고를 수 있는 정책 조합 하나와 그 금융. 주체에게 보인다",
+  "key": [
+   "year",
+   "actor",
+   "project",
+   "combination",
+   "if_refused"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "결정하는 해"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "지을 수 있는 주체"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none`"
+   },
+   {
+    "name": "if_refused",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 자동 정책이 한도 때문에 떨어진 다음에만 고를 수 있다"
+   },
+   {
+    "name": "available",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`yes`, `no`"
+   },
+   {
+    "name": "why",
+    "unit": "-",
+    "need": "no",
+    "meaning": "고를 수 없는 이유"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "평가한 용량. 아직 지을 수 있는 MW"
+   },
+   {
+    "name": "buildable_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "이 조합으로 지을 수 있는 MW. 자금 조건을 맞출 수 없으면 0. `seen`의 `buildable_mw`는 고르는 정책 없이 센 것이다"
+   },
+   {
+    "name": "needed_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "필요단가. 준공일의 돈"
+   },
+   {
+    "name": "expected_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "예상단가. 준공일의 돈"
+   },
+   {
+    "name": "equity_profit",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "예상단가에서 자기자본의 순현재가치. 준공일의 값"
+   },
+   {
+    "name": "equity_profit_at_decision",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "`equity_profit`를 자기자본 요구수익률로 결정하는 해의 첫날까지 할인한 값. 건설 기간이 다른 사업을 이것으로 비교한다"
+   },
+   {
+    "name": "invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "지원금을 뺀 투자비와 접속비. 자기자본 요구수익률로 준공일까지 옮긴 값이라 `equity_profit`와 같은 날의 같은 돈이다"
+   },
+   {
+    "name": "equity_invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 가운데 자기자본. `invested` × (1 - `debt_share`)"
+   },
+   {
+    "name": "debt_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "부채 비율"
+   },
+   {
+    "name": "loan_rate",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "대출 금리"
+   },
+   {
+    "name": "tenor",
+    "unit": "년",
+    "need": "no",
+    "meaning": "시장 대출의 만기"
+   },
+   {
+    "name": "dscr",
+    "unit": "-",
+    "need": "no",
+    "meaning": "가장 낮은 DSCR"
+   },
+   {
+    "name": "energy",
+    "unit": "MWh/MW/년",
+    "need": "no",
+    "meaning": "팔 전력"
+   },
+   {
+    "name": "needs_bid",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰 가격이 필요한 정책. 여럿이면 쉼표로 나눈다"
+   },
+   {
+    "name": "break_even_bid",
+    "unit": "`bid_unit`",
+    "need": "no",
+    "meaning": "손익분기 입찰가. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 값. 어느 정책이든 낮은 입찰이 이긴다"
+   },
+   {
+    "name": "bid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰가의 단위. 돈을 주는 정책이면 그 값의 단위이고, 금리나 몫을 주는 정책이면 `통화/MWh`이다. 뒤의 것은 필요단가로 순서만 정한다"
+   },
+   {
+    "name": "highest_bid",
+    "unit": "`bid_unit`",
+    "need": "no",
+    "meaning": "허용하는 가장 높은 입찰가. 비우면 없다"
+   },
+   {
+    "name": "bid_why",
+    "unit": "-",
+    "need": "no",
+    "meaning": "손익분기 입찰가가 없는 이유"
+   },
+   {
+    "name": "pays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰을 받는 정책이 선정된 사업에게 주는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가. 자기 입찰가보다 적지 않다). 입찰이 없거나 입찰을 받는 정책이 둘 이상이면 비운다"
+   },
+   {
+    "name": "break_even_profit",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "`break_even_bid`를 받을 때 결정하는 해의 자기자본의 이익. 0이고, 받을 수 있는 가장 낮은 값에서도 이익이 나면 그 이익이다. `own_bid`와 `last_bid`에만 있다"
+   },
+   {
+    "name": "profit_per_bid_unit",
+    "unit": "통화/MW per `bid_unit`",
+    "need": "no",
+    "meaning": "`break_even_bid` 바로 위에서, 받는 값이 1 오를 때 늘어나는 결정하는 해의 자기자본의 이익. `own_bid`와 `last_bid`에만 있다"
+   },
+   {
+    "name": "bid_profit_linear",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`yes`: `policy_bid_points`의 마지막 값까지 이 기울기 하나로 맞다. `no`: 세금이나 대출 때문에 기울기가 바뀌므로 `policy_bid_points`의 점 사이를 잇는다"
+   },
+   {
+    "name": "lowest_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "계약을 찾아 맺는 정책(`ppa`)에서 파는 쪽의 최저 가격"
+   },
+   {
+    "name": "highest_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "사는 쪽의 최고 가격"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다"
+   },
+   {
+    "name": "contract_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다"
+   },
+   {
+    "name": "contract_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 가져가는 가장 큰 출력"
+   },
+   {
+    "name": "contract_mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 첫해에 가져가는 전력량"
+   },
+   {
+    "name": "certificate_price",
+    "unit": "통화/인증서",
+    "need": "no",
+    "meaning": "결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다"
+   }
+  ]
+ },
+ {
+  "name": "policy_bid_points",
+  "part": "result",
+  "row": "한 조합이 어떤 값을 받을 때의 이익. `pays`가 `own_bid`나 `last_bid`인 조합에만 있고, 주체에게 보인다. 두 점 사이는 직선으로 잇는다",
+  "key": [
+   "year",
+   "actor",
+   "project",
+   "combination",
+   "bid"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "결정하는 해"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "지을 수 있는 주체"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none`"
+   },
+   {
+    "name": "bid",
+    "unit": "`bid_unit`",
+    "need": "yes",
+    "meaning": "받는 값. 첫 줄은 `break_even_bid`다. 마지막 줄은 `highest_bid`, 없으면 정책이 줄 수 있는 가장 큰 값, 그것도 없으면 정책에 적은 값과 손익분기 입찰가의 두 배 가운데 큰 것이다"
+   },
+   {
+    "name": "equity_profit_at_decision",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 값을 받을 때 결정하는 해의 자기자본의 이익. 비면 그 값으로는 금융이 되지 않는다"
+   },
+   {
+    "name": "invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 값을 받을 때의 `policy_options.invested`. 지원금이 크면 작아진다"
+   },
+   {
+    "name": "equity_invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 값을 받을 때의 `policy_options.equity_invested`"
+   }
+  ]
+ },
+ {
+  "name": "policy_requests",
+  "part": "result",
+  "row": "한 프로젝트의 한 신청과 그 결과",
+  "key": [
+   "year",
+   "actor",
+   "project",
+   "rank"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "신청한 해"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트"
+   },
+   {
+    "name": "rank",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "몇 번째 선택인가. 1이 가장 바란 것"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "신청한 조합"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "신청한 용량"
+   },
+   {
+    "name": "price",
+    "unit": "통화/MWh. 입찰가로 값을 주는 정책이면 그 값의 단위",
+    "need": "no",
+    "meaning": "입찰 가격"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "입찰가로 값을 받는 정책에서 선정된 프로젝트가 받는 값. 비우면 정책에 적은 값이다"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 단위"
+   },
+   {
+    "name": "outcome",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`selected`, `refused`, `not_used`(앞의 선택이 선정됨)"
+   },
+   {
+    "name": "given_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "선정된 용량"
+   },
+   {
+    "name": "why",
+    "unit": "-",
+    "need": "no",
+    "meaning": "떨어지거나 줄어든 이유"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다"
+   },
+   {
+    "name": "contract_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다"
+   },
+   {
+    "name": "contract_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 가져가는 가장 큰 출력"
+   },
+   {
+    "name": "contract_mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 첫해에 가져가는 전력량"
+   }
+  ]
+ },
+ {
+  "name": "policy_years",
+  "part": "result",
+  "row": "한 정책의 한 해 결과",
+  "key": [
+   "year",
+   "block"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책"
+   },
+   {
+    "name": "applies",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "적용 방식"
+   },
+   {
+    "name": "requests",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "신청한 프로젝트 수. 강제 정책이면 대상이 된 프로젝트"
+   },
+   {
+    "name": "requested_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "신청한 용량"
+   },
+   {
+    "name": "selected",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "선정한 프로젝트 수"
+   },
+   {
+    "name": "selected_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "선정한 용량"
+   },
+   {
+    "name": "cost",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "그해에 센 비용. 비용을 알 수 없는 정책이면 비운다"
+   },
+   {
+    "name": "counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`spending`, `commitment`. 정하지 않았으면 `spending`으로 적는다"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "새로 선정한 설비의 한 해 발전량"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "그해 선정한 프로젝트가 입찰가로 받는 값의 평균(MW로 가중). 비우면 정책에 적은 값이다"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 단위"
+   },
+   {
+    "name": "cost_limit",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "넘어온 몫을 더한 한도"
+   },
+   {
+    "name": "mw_limit",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "넘어온 몫을 더한 한도"
+   },
+   {
+    "name": "mwh_limit",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "넘어온 몫을 더한 한도"
+   },
+   {
+    "name": "limited_by",
+    "unit": "-",
+    "need": "no",
+    "meaning": "신청을 막거나 줄인 한도. 비용이면 그 해도 적는다. 비우면 막은 것이 없다"
    }
   ]
  }

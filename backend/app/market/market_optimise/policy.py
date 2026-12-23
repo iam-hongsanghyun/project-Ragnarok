@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from ..exchange import Row, Tables
 from ..exchange.policy_instruments import acting, entries
-from ..exchange.policy_reach import holds_in
+from ..exchange.policy_reach import Reach, holds_in
+from ..exchange.policy_rules import CHOSEN
 from ..market_baseline.inputs import SETTINGS, settings_of
 from ..project_finance.inputs import lever
 
@@ -23,6 +24,7 @@ ACTS: dict[str, str] = {
 #: instrument -> why a cost-minimising planner does not see it, or which part of it.
 WITHOUT: dict[str, str] = {
     "long_contract": "the price of a contract is a payment between actors and does not change what is built; only the loan terms that come with it change the cost of a project",
+    "ppa": "a contract between a seller and a buyer is a payment between actors, and nobody looks for a partner in an optimised LT",
     "rec_income": "the price of a certificate is a payment between actors and does not change what is built",
 }
 
@@ -41,6 +43,9 @@ def notes(tables: Tables, step: Row, stage: str) -> list[str]:
         silent = [i for i in found if ACTS.get(i) != RUNNING_COST]
         return [f"Policy: {', '.join(silent)} change no running cost, so the optimised {stage} does not see them. The ledger settles what they pay."] if silent else []
     out = [f"Policy: {i} does not act on an optimised LT: {WITHOUT[i]}." for i in found if i in WITHOUT]
+    rules = Reach(tables).rules(step.get("policy"))
+    if closed := [b for b in rules.order if b in {str(entries()[str(r["instrument"])]["block"]) for _, r in acting(tables, step.get("policy"))} and rules.applies(b) == CHOSEN]:
+        out.append(f"Policy: {', '.join(closed)} must be chosen by a company, and nobody chooses in an optimised LT, so no project gets them. Mandatory and automatic policies hold.")
     if settings_of(tables).word("project_cost") == "no_policy" and (off := [i for i in found if ACTS.get(i) == PROJECT_COST]):
         out.append(f"Policy: {', '.join(off)} are left out of the cost of a project, because project_cost is no_policy in {SETTINGS}.")
     return out

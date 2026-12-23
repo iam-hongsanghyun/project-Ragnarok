@@ -197,7 +197,7 @@ def settle(tables: Tables, step: Row) -> Tables:
             raise ExchangeError(f"{name}: {min(stray)} is not in step {step['step']}")
         for r in tables[name]:
             parts[of_label[str(r["snapshot"])]].append(r)
-    now, ledger = dict(tables), []
+    now, states, ledger = dict(tables), Tables(), []
     for at, own in labels.items():
         one = {**step, "start": own[0], "end": own[-1]}
         given = {k: v[at] for k, v in cut.items()}
@@ -205,5 +205,6 @@ def settle(tables: Tables, step: Row) -> Tables:
             given["decisions"] = [d for d in tables["decisions"] if of_label.get(str(d.get("time")), at) == at]
         found = market_ledger.run({**now, **given}, one)
         ledger += found["ledger"]
-        now |= {k: v for k, v in found.items() if k != "ledger"}
-    return {"ledger": ledger, **{k: now[k] for k in ("state_accounts", "state_balances") if k in now}}
+        states |= {k: v for k, v in found.items() if k != "ledger"}
+        now |= states
+    return {"ledger": ledger, **states}

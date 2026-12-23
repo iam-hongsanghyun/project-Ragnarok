@@ -7,6 +7,7 @@ from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange import check as check_table
+from ..exchange.contract_terms import read as terms_of
 from ..exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
 from ..exchange.lookups import (
     is_named,
@@ -23,7 +24,7 @@ from ..market_ledger.contracts import unit_of
 #: Stage -> kinds of decision, with the unit each quantity needs (``None``: the rule and the reader agree on it).
 KINDS: dict[str, dict[str, tuple[str, ...] | None]] = {
     "LT": {"build": ("MW",), "retire": ("MW",), "annual_demand": ("MWh", "MWh/year"), "open_site": ("MW",), "close_site": None, "sign": None,
-           "expand_line": None},
+           "expand_line": None, "apply": ("MW",)},
     "MT": {"outage": None, "monthly_demand": ("MWh",), "monthly_fuel": None},
     "ST": {"demand": ("MW",), "offer": ("MW",), "sell_reduction": ("MW",)},
 }
@@ -101,6 +102,15 @@ class _Check:
         if not is_named(project.get("actor"), r["actor"], self.kinds):
             raise ExchangeError(f"{say}: RAGNAROK_SimProjects, row {i} leaves it to {project['actor']}")
 
+    def _apply(self, say: str, r: Row) -> None:
+        self._build(say, r)
+        self._this_year(say, r)
+        if is_blank(r.get("combination")):
+            raise ExchangeError(f"{say}: combination is blank (one of policy_options, or none)")
+
+        if any(d["kind"] == "build" and (d["actor"], d["subject"]) == (r["actor"], r["subject"]) for d in self.tables["decisions"]):
+            raise ExchangeError(f"{say}: there is a build of it too. An application that is selected is built")
+
     def _retire(self, say: str, r: Row) -> None:
         asset = self.assets.get(r["subject"])
         if asset is None:
@@ -141,6 +151,9 @@ class _Check:
             raise ExchangeError(f"{say}: the buyer {contract['buyer']!r} is not one actor, so each buyer signs for itself")
         if unit_of(r["unit"]) not in ("MW", "MWh/year"):
             raise ExchangeError(f"{say}: unit is {r['unit']!r}, not MW or MWh/year")
+        least = terms_of(contract, i).min_mw
+        if least is not None and unit_of(r["unit"]) == "MW" and 0 < float(r["quantity"]) < least:
+            raise ExchangeError(f"{say}: {r['quantity']:g} MW, below min_mw of {least:g} (RAGNAROK_SimContracts, row {i})")
 
     def _expand_line(self, say: str, r: Row) -> None:
         """Who may widen it, and by how much, is checked by the finance part, which applies it."""
@@ -231,10 +244,14 @@ def _building_limits(one: _Check, decisions: list[Row]) -> None:
         project = project_of(a, names)
         if project is not None and a["status"] != "retired":
             sums[project] += float(a["mw"])
+    asked: dict[tuple[str, str], float] = defaultdict(float)  # by the choices of one application, of which one at most is built
     for i, r in enumerate(decisions, start=1):
-        if r["kind"] == "build":
+        if r["kind"] in ("build", "apply"):
             row, project = one.projects[r["subject"]]
-            sums[r["subject"]] += float(r["quantity"])
+            before = asked[r["actor"], r["subject"]] if r["kind"] == "apply" else 0.0
+            more = max(float(r["quantity"]) - before, 0.0)
+            asked[r["actor"], r["subject"]] = before + more
+            sums[r["subject"]] += more
             most = number("RAGNAROK_SimProjects", row, project, "max_mw")
             if sums[r["subject"]] > most * (1 + _NEAR):
                 raise ExchangeError(f"{_say(r, i)}: {sums[r['subject']]:g} MW with what exists is more than max_mw {most:g}")

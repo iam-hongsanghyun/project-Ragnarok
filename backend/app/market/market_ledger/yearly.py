@@ -12,22 +12,26 @@ from __future__ import annotations
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import Plants, number, runs_in, step_year
+from . import stand_in
 from .book import Book, accounts_after, debt_of
+from .certificates import Obliged
+from .contracts import Covered, in_force, selected_prices
+from .periods import Periods
 
 
 def close(tables: Tables, step: Row) -> Tables:
     """The ledger of the end of a year, from the states as they are after its last day.
 
-    In a run without ST nobody works out what the companies earn, so their balances are not known: only the payments that do not depend on them are
-    there, and ``state_accounts`` stays as it is.
+    In a run without ST nobody works out what the companies earn or use, so their balances are not known: only the payments that do not depend on them are
+    there, and ``state_accounts`` stays as it is. Contracts and certificates have nothing to settle then.
 
-    A year whose days are not run has ``like`` in its step: the payments of that year's days, which ``ledger`` holds by month, come first and are booked as its own.
+    A year whose days are not run has ``like`` in its step: the payments of that year's days, which ``ledger`` holds by month, come first and are booked as its own,
+    and what goes on from year to year is worked out for this one (:mod:`.stand_in`).
     """
-    year = step_year(step)
+    year, like = step_year(step), None if is_blank(step.get("like")) else int(step["like"])
     before: list[Row] = []
-    if not is_blank(step.get("like")):
-        before, accounts = _as_in(tables, year)
-        tables = tables | {"state_accounts": accounts}
+    if like is not None:
+        before, tables = stand_in.begin(tables, year, like)
     book = Book(f"{year:04d}")
     _assets(tables, book, year)
     _loans(tables, book, year)
@@ -36,21 +40,17 @@ def close(tables: Tables, step: Row) -> Tables:
     for i, r, debt in debt_of(tables):
         rate = number("state_accounts", i, r, "rate", why=f"interest on the debt of {r['actor']}; 0 = none")
         book.pay(r["actor"], OUTSIDE, "interest", "debt", debt * rate, 0.0, "-")
-    ledger = book.rows()
-    return {"ledger": before + ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])]}
-
-
-def _as_in(tables: Tables, year: int) -> tuple[list[Row], list[Row]]:
-    """The payments of another year's days as those of a year that is not run: the rows with the months of ``year``, and the accounts after them.
-
-    ``ledger`` holds them by month. They reach the accounts month by month, not day by day, so a debt within a month is not seen.
-    """
-    out: list[Row] = []
-    for month in sorted({str(r["time"])[5:7] for r in tables.get("ledger", [])}):
-        rows = [r | {"time": f"{year:04d}-{month}"} for r in tables["ledger"] if str(r["time"])[5:7] == month]
-        tables = tables | {"state_accounts": accounts_after(tables, rows)}
-        out += rows
-    return out, [dict(r) for r in tables.get("state_accounts", [])]
+    contracts = in_force(tables, year, step.get("policy"))
+    selected_prices(tables, contracts, Covered(tables, step))
+    periods = Periods(tables, contracts)
+    if like is not None:
+        stand_in.add_periods(tables, periods, contracts, year)
+    periods.close()
+    obliged = Obliged(tables, year)
+    obliged.close(book)
+    ledger = book.rows() + periods.ledger
+    return {"ledger": before + ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])],
+            **periods.state(), **obliged.state()}
 
 
 def _assets(tables: Tables, book: Book, year: int) -> None:

@@ -9,7 +9,7 @@ export type Choose = (kind: Kind, choice: Record<string, unknown>) => Promise<st
 export type Look = (block: string, place: { applies_to: string; region: string; leave_out: string }) => Promise<Reached[]>;
 type AboutIds = (ids: string[]) => React.ReactNode;
 
-export const words = (name: string) => { const t = name.replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+export const words = (name: string) => { const t = name.replace(/_/g, ' ').replace(/\bppa\b/, 'PPA'); return t.charAt(0).toUpperCase() + t.slice(1); };
 const KIND: Record<string, string> = { all: 'All', carrier: 'Technology', type: 'Type of company', actor: 'Company', project: 'Project', plant: 'Plant' };
 const LOAN: Record<string, string> = { stated: 'Loan terms stated', from_risk: 'Loan terms from risk' };
 const list = (names: readonly string[]) => names.map(words).join(', ');
@@ -224,6 +224,7 @@ function Part({ part, row, label, said, about, onState, onSwitch }: {
   const [refused, setRefused] = React.useState<string | null>(null);
   React.useEffect(() => { setTyped(now); setUnit(own); setRefused(null); }, [now, own]);
   const options = part.kind === 'contract' ? said.contracts.map((c) => c.contract) : part.kind === 'actor' ? said.actors : null;
+  const offered = now.split(',').map((o) => o.trim()).filter(Boolean);
   /** What is refused stays in the field, so that it can be put right. */
   const state = async (value: string, inUnit: string) => {
     if (value.trim() === now && inUnit === own) { setTyped(now); setRefused(null); return; }
@@ -239,7 +240,17 @@ function Part({ part, row, label, said, about, onState, onSwitch }: {
         <div className="msim-note">{part.about}{part.unstated && !row ? ` Not stated: ${part.unstated}.` : ''}</div>
       </td>
       <td>
-        {options ? (
+        {part.kind === 'offer' ? (
+          <div role="group" aria-label={label}>
+            {said.offers.length === 0 && <span className="msim-note">There is no offer yet. State one in Contracts, PPAs and RPS.</span>}
+            {Array.from(new Set([...said.offers, ...offered])).map((o) => (
+              <label key={o} className="msim-field">
+                <input type="checkbox" checked={offered.includes(o)} onChange={(e) => void state((e.target.checked ? [...offered, o] : offered.filter((x) => x !== o)).join(', '), own)} />
+                <span>{o}{said.offers.includes(o) ? '' : ' (not in the project)'}</span>
+              </label>
+            ))}
+          </div>
+        ) : options ? (
           <select aria-label={label} value={now} onChange={(e) => void state(e.target.value, own)}>
             <option value="">Not stated</option>
             {now && !options.includes(now) && <option value={now}>{now} (not in the project)</option>}

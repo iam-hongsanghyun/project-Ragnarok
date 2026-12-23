@@ -1562,6 +1562,7 @@ ASCII: `row = the smallest (n, g) among the rows that are on, hold in year y, na
 
 $n$: 1 plant, 2 project, 3 actor, 4 type, 5 carrier, 6 `all`. $g$: 0 for a row with a region, 1 for one without (blank = every bus). The target decides first, the region only between rows with the same target; one region is not narrower than two.
 Two rows with the same $(n, g)$ stop the calculation. A blank `from_year` or `to_year` is no bound. $y$ is the year of the decision for a project, and the year of operation for a plant; a contract goes by `decided_year` where the plant has one.
+Where the set says that a policy is not mandatory, its row holds only for a project that was given it (`state_awards`), and for a plant without an award only if the policy is automatic.
 The one implementation is `exchange/policy_reach.py`. The finance, the carbon price of the daily market, the contracts of the ledger and the baselines use it, and the card *Policies* and `list_policy_sets` show it.
 
 The parts of a block (policy loan, guarantee, foreign capital, certificates) are taken one by one in this way, and the block must then be whole; what a guarantee needs depends on `loan_terms`. A row that is off counts as if it were not there, with one
@@ -1717,7 +1718,9 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **DSCR from an accepted chance** `DSCR = 1 / (1 + cv * PHI^-1(PD*))` | assumption | Sánchez Canales, J.; Hirth, L. 2026 (opened): Names debt set so that the chance of missing a minimum DSCR stays below a threshold as a possible extension (page 18). Does not do it; its own rule is a DSCR of at least 1 in every year.<br>No reference found: No source was found for this formula. It is the shortfall formula solved for the DSCR and shares its assumptions. |
 | **Terms that agree with each other** `(spread, DSCR) = f(price, debt, tax, interest) of the project with that spread and DSCR` | assumption | No reference found: This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for. |
 | **Public connection cost** `I = capex + (connection - C_pub) - subsidy` | definition | No reference found: It is bookkeeping: who pays an amount. |
-| **Income from certificates** `P = SMP + weight * REC` | definition | No reference found: It is bookkeeping: a price and a weight times a quantity. |
+| **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
+| **Income from the obligation (RPS)** `P = SMP + weight * p_c` | assumption | No reference found: It takes the last price for all later years and all certificates as sold. Neither is a forecast. |
+| **Price of a new PPA** `p = p_low + sigma * (p_high - p_low)` | assumption | No reference found: Where in the range two parties meet is a choice of the user. |
 | **Carbon price in the variable cost** `v = variable cost + co2 * carbon price` | definition | No reference found: It is bookkeeping: a price times a quantity. |
 | **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
 | **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |
@@ -1743,12 +1746,104 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 - Merton, R. C. (1974). On the Pricing of Corporate Debt: The Risk Structure of Interest Rates. The Journal of Finance 29(2), 449-470. <https://doi.org/10.1111/j.1540-6261.1974.tb03058.x> [record]
 - Egli, F.; Steffen, B.; Schmidt, T. S. (2018). A dynamic analysis of financing conditions for renewable energy technologies. Nature Energy 3(12), 1084-1092. <https://doi.org/10.1038/s41560-018-0277-y> [record]
 - Farooquee, A. A.; Shrimali, G. (2015). Reaching India's Renewable Energy Targets Cost-Effectively: A Foreign Exchange Hedging Facility. Technical Paper. Climate Policy Initiative. <https://www.climatepolicyinitiative.org/wp-content/uploads/2015/06/Reaching-Indias-Renewable-Energy-Targets-Foreign-Exchange-Hedging-Facility_Technical-Paper.pdf> [opened]
+- Kim, Y. (2015). Slides on Korean policy for photovoltaics (the slides carry no title). Asia Clean Energy Forum, Asian Development Bank. <https://asiacleanenergyforum.adb.org/wp-content/uploads/2015/06/kim-yeonji-150611_ADB_발표3.pdf> [opened]
 - Merton, R. C. (1977). An analytic derivation of the cost of deposit insurance and loan guarantees. Journal of Banking & Finance 1(1), 3-11. <https://doi.org/10.1016/0378-4266(77)90015-2> [record]
 - Congressional Budget Office (2012). Fair-Value Accounting for Federal Credit Programs. Congressional Budget Office. <https://www.cbo.gov/publication/43027> [record]
 - Government of the United Kingdom (2014). CfD - Metering Policy: Baseload Dual Scheme Facilities and Biomass Conversions. GOV.UK. <https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/289356/CfD_Metering_-_Baseload_Duel_Scheme_Facilities_and_BioConversions_finalised.pdf> [opened]
 - United Kingdom (2013). Energy Act 2013, Explanatory Notes, Chapter 2: Contracts for difference. legislation.gov.uk. <https://www.legislation.gov.uk/ukpga/2013/32/notes/division/2/2/2?view=plain> [opened]
 
 <!-- finance-formulas:end -->
+
+## Choosing among policies and sharing out their limits (market simulation)
+
+`backend/app/market/policy_choice`, with the rules read in `exchange/policy_rules.py`. A policy here is a block of instruments. Where every policy of the set is mandatory it runs only for a company with a rule for `apply`, and then gives what `build` gives.
+
+**Combinations.** $A$: automatic policies with a row for the project, in the order of the list, $C$: chosen ones, $F$: forbidden pairs, $m$: most policies of a project (none = $\infty$), $R$: automatic policies that have refused it.
+
+$$ g(R) = \text{the greedy pick from } A \setminus R:\ a \text{ joins if } |g| < m \text{ and } \{a, b\} \notin F\ \forall b \in g, \qquad
+\mathcal{O}(R) = \{\, g(R) \cup S : S \subseteq C,\ |g(R) \cup S| \le m,\ \text{no pair in } F \,\} $$
+
+ASCII: `g = automatic ones, taken in order while they fit; options = g with every set of chosen ones that keeps the number and has no forbidden pair`
+
+With $R = \emptyset$ these are open at once; the others only after the refusals. Without pairs, $n$ policies that are not mandatory give at most $\sum_{k \le m} \binom{n}{k}$ combinations, $2^n$ without $m$: each more policy
+doubles them, $m = 2$ gives $1 + n(n+1)/2$. The finance is solved once for each different set of terms, so equal projects and combinations with the same terms cost nothing more. Measured here for one project with stated
+loan terms: 16 combinations 0.2 s, 64 in 0.8 s, 256 in 2.8 s (about 11 ms each); with `loan_terms` from risk about 35 ms each. There is no cap: the check before a run says how many there are.
+
+**What a selection uses.** Per MW of project $i$ and policy $p$, from the finance of its combination: $c_{ip}(y)$ cost in year $y$ (currency/MW), $e_{ip}$ energy reached in the first year of operation (MWh/MW). $D$: year of the decision, $q$: MW.
+
+$$ \text{MW: } \sum_i q_i \le L^{MW}_p(D), \qquad \text{MWh: } \sum_i e_{ip} q_i \le L^{MWh}_p(D) $$
+
+$$ \text{commitment: } \sum_i q_i \sum_y c_{ip}(y) \le L^{cost}_p(D), \qquad \text{spending: } \sum_i q_i\, c_{ip}(y) \le L^{cost}_p(y) - B_p(y)\ \ \forall y \ge D $$
+
+ASCII: `commitment: sum q*(all payments) <= limit of the year; spending: sum q*payment(y) <= limit(y) - promised before(y), for every year y that has a limit`
+
+$L_p(y)$: limit stated for year $y$, $B_p(y)$: payments promised in earlier years (`state_award_costs`). With carry-over a year has $L_p(y) + \ell_p(y-1)$, where $\ell_p$ is what was left; for spending the sum of payments up to each year is
+held against the sum of the limits up to it. A year without a limit passes $\ell_p$ on. The costs are those expected at the decision: the subsidy and public connection cost at start-up, the support $s \cdot$ balance of each year, the
+policy loan as the money lent (repayments are not netted), the guarantee as the mean loss, a CfD, a capacity contract and certificates as what their payer pays, income of the payer not netted. `base_rate`, `foreign_capital` and `carbon_price` have no cost here.
+
+**Sharing out.** `bids` and `priority`: down the list, lowest number first, ties by the order of the decisions; what fits whole is taken, what does not is refused, and the next is tried. `pro_rata`, with $q_i$ asked and $u_{ik}$ the use of limit $k$ per MW:
+
+$$ x_i = \lambda_i q_i, \qquad \lambda = \min_k \frac{L_k - \sum_{i\ stopped} u_{ik} x_i}{\sum_{i\ running} u_{ik} q_i} $$
+
+ASCII: `raise one share for all until a limit is full; those that use it stop there, the others go on`
+
+Money and energy are linear in MW: the finance of a project is not solved again for the MW after a cut. A request that is refused, or gets less than its `least_mw`, goes to its next choice and all are shared out again, so the
+number of rounds is at most the number of choices. A request with several limited policies gets the least any of them gives; what the others then have left is not shared out again. At the end a request moves up to a better choice where that fits whole beside all others.
+
+**What a selected project is paid** (`pays`, for a policy shared out by bids). $v_p$: value stated in the policy, $b_i$: bid, $S$: those selected, $\bar b_p$: highest bid allowed (none = $\infty$), all in the unit of the value (currency/MWh, currency/MW or currency/MW/a). Bids with $b_i > \bar b_p$ are refused first.
+
+$$ \pi_i = \begin{cases} v_p & \text{stated} \\ b_i & \text{own bid} \\ \max_{j \in S} b_j & \text{last bid} \end{cases} $$
+
+ASCII: `paid = stated value, or the own bid, or the highest bid among those selected`
+
+$\pi_i$ takes the place of $v_p$ in the finance, so the loan, the profit and $c_{ip}(y; \pi_i)$ follow from it, and in the ledger as the price of the contract or the certificate. With one price for all the cost of those already taken grows
+with each further bid. In the order of the bids $j$ is taken if all hold at its price,
+
+$$ \sum_{i \in S \cup \{j\}} u_{ik}(b_j)\, q_i \le L_k \quad \forall k $$
+
+ASCII: `take j if sum over those taken and j of use(price = bid of j) * q <= limit; else refuse j and try the next`
+
+and the price is that of the last one taken. When a selected project leaves because another policy refused it, prices and uses are found again from the start. Where a budget is the limit, one price needs the finance of each selected project at each later bid, so at
+most $n(n+1)/2$ solves for $n$ bidders, each different price once; a limit in MW or MWh needs one solve per project at the final price. A bid is accepted only for amounts of money (`bid` in `policy_instruments.json`), and a grant only up to the investment it is for.
+**A ppa among the policies** (`partners.py`, `step.py`, `market_contracts/matching.py`). $C_i$: the combinations of project $i$ without a ppa that are not paid by a bid, $W_i(c)$: value of its equity on the start-up day
+in combination $c$ at the expected prices (currency/MW). The lowest price of the seller is judged against
+
+$$ NPV^E_{0,i} = \max\Big(0,\ \max_{c \in C_i} W_i(c)\Big) $$
+
+ASCII: `NPV_E0[i] = max(0, max of W[i](c) over combinations c without a ppa)`
+
+The first look matches $\{i\}$ alone and gives the energy $Q^1_i$ (MWh in the first year): it assumes that no other new project of the year wants the same buyers. The answer that counts matches all selected projects $A$
+at once and gives $Q_i(A)$ and the largest MW taken $q_i(A)$. Project $i$ keeps its ppa where
+
+$$ Q_i(A) \ge Q^1_i \quad \text{or} \quad q_i(A) \ge q^{least}_i, \qquad Q_i(A) > 0 $$
+
+ASCII: `keeps it if Q_i(A) > 0 and (Q_i(A) >= Q1_i or q_i(A) >= least_mw_i)`
+
+Otherwise the choice is refused, and limits and partners are shared out again. Of several that got less only the first to sign is refused in a round, since the others may be short because of it; when a limit puts out a
+project that had a partner, those refused before are tried once more. Each round refuses a choice or lets one that is out stay out, so it ends. As with the matching itself this is a rule, not a search for the largest sum.
+$q^{least}$: `least_mw` of the application (MW). Tests by hand: `backend/tests/test_market_policy_ppa.py`.
+
+**What a company is shown to bid and compare with** (`break_even.py`, `options.py`). $NPV_E(b)$: value of the equity on the start-up day at the expected prices with the bid $b$ in the place of the stated value [currency/MW], $\underline b, \overline b$: the least and the most the policy can pay
+(a grant: 0 and what it is for), $s_\tau$: money spent after grants at the time $\tau \le 0$ [currency/MW], $r_e$: return of equity [1/yr], $d$: debt share, $Y$: start-up year, $y$: year of the decision.
+
+$$ b^* = \min\{ b \in [\underline b, \overline b] : NPV_E(b) \ge 0 \}, \qquad I = \sum_\tau s_\tau (1+r_e)^{-\tau}, \quad I_E = (1-d)\,I, \qquad NPV_0 = NPV_E\,(1+r_e)^{-(Y-y)} $$
+
+ASCII: `b* = the lowest bid at which the equity is worth at least 0; I = sum s*(1+r_e)^-tau; I_E = (1-d)*I; NPV_0 = NPV_E/(1+r_e)^(Y-y)`
+
+$b^*$ is found on the line between a bid that is too low and one that is enough, with a halving every third step, to $10^{-10}$ of the investment. It takes up to about 15 more solves for each combination that needs a bid; measured here
+a price took about 20 ms, a grant about 5 ms or less. A policy that pays a rate or a share has the needed price of the combination as its bid. Tests: `backend/tests/test_market_policy_break_even.py`.
+
+**What a project earns at the amount it is paid** (`bid_profit.py`), where a policy pays the own or the last bid. $\Pi(b)$: $NPV_0$ when the project is paid $b$ [currency/MW], and likewise $I(b)$, $I_E(b)$, are given at points $b^* = b_0 < b_1 < \dots$ and read on lines:
+
+$$ \Pi(b) \approx \Pi_k + \frac{\Pi_{k+1}-\Pi_k}{b_{k+1}-b_k}(b-b_k), \qquad \text{last } b = \begin{cases} \min(\text{highest bid},\ \overline b) & \text{where there is one} \\ \max(\text{stated value},\ b^*+|b^*|) & \text{else} \end{cases} $$
+
+ASCII: `profit(b) = P[k] + (P[k+1]-P[k])/(b[k+1]-b[k])*(b-b[k]); last b = min(highest bid, most it can pay), else max(stated, b* + |b*|)`
+
+A span is cut in three until the numbers at both cuts are within $10^{-4} I(b^*)$ of the line, or it is $10^{-3}$ of the whole. Without tax and loan $\Pi$ is one line: per unit of a price $E\,a(r_e, n)(1+r_e)^{-(Y-y)}$ and of a grant
+$(1+r_e)^{-(Y-y)}$ ($E$ energy [MWh/MW/yr], $a$ annuity factor of $n$ years). Losses carried forward and the size and terms of the loan bend it. Measured: 4 solves without them, 40 to 70 with them (0.05 to 0.3 s, 1.6 s for a grant with loan
+terms from risk) for each combination. Checked against a full recalculation at two bids: `backend/tests/test_market_policy_break_even.py`.
+
+Contracts with several plants at different prices are settled per plant; a fixed quantity over several plants is paid their mean price of the hour, weighted by output. Tests: `backend/tests/test_market_policy_bids.py`.
 
 ## One day of the market simulation
 
@@ -2308,6 +2403,103 @@ Cash left over does not repay `debt` by itself. In a statement, the change of ca
 Not booked: subsidies, taxes and a carbon price as payments of their own (a carbon price reaches the books through the running cost).
 
 Checked by hand: the two regions of [market-exchange.md](market-exchange.md) §6, day 1 at one price and day 2 at zonal prices.
+
+## PPAs and the RPS (market simulation)
+
+Code: `market/exchange/contract_terms.py`, `market/market_ledger/periods.py` and `certificates.py`, `market/project_finance/coverage.py`, `contract_price.py` and
+`certificate_income.py`, `market/market_contracts/`. Tests by hand: `test_market_contract_terms.py`, `test_market_contract_finance.py`, `test_market_contract_matching.py`, `test_market_obligations.py`.
+
+**A settlement period of a ppa.** Sums over the simulated hours of an hour, month or year, each with the days it stands for:
+
+$$ Q^{st} = \sum_t w h_t \bar q_t, \quad Q^{of} = \sum_t w h_t s_t, \quad Q^{tk} = \sum_t w h_t \min(s_t, d_t), \quad Q^{c} = \min(Q^{of}, Q^{st})\ \text{as produced, or}\ Q^{st}\ \text{fixed} $$
+
+ASCII: `Q_st = sum w*h*q; Q_of = sum w*h*s; Q_tk = sum w*h*min(s,d); Q_c = min(Q_of, Q_st) or Q_st`
+
+$$ M = \min(\alpha Q^{c}, Q^{of}), \quad X = \max(M - Q^{tk}, 0), \quad Y = \min(K, \max(Q^{tk} - M, 0)), \quad B = p\,(Q^{tk} + X - Y), \quad K' = K + X - Y $$
+
+ASCII: `M = min(top*Q_c, Q_of); X = max(M - Q_tk, 0); Y = min(K, max(Q_tk - M, 0)); bill = p*(Q_tk + X - Y); K' = K + X - Y`
+
+$$ S = \max(\beta Q^{st} - Q^{of} - G,\ 0), \qquad \text{penalty } p^{pen} S, \quad \text{or the seller pays } \bar\pi S \text{ and the buyer } p\,S $$
+
+ASCII: `S = max(least*Q_st - Q_of - G, 0); penalty = p_pen*S; replacement: seller pays mean(price)*S, buyer pays p*S`
+
+| Symbol | Meaning | Column | Unit |
+|---|---|---|---|
+| $\bar q_t$, $s_t$, $d_t$ | stated quantity, output offered, use of the buyer | `quantity` | MW |
+| $\alpha$, $\beta$ | take-or-pay share, minimum supply | `take_or_pay`, `min_supply` | - |
+| $M$, $X$, $Y$, $K$ | least energy paid for, paid and not taken, taken against credit, credit (only `carry_over`, else 0) | | MWh |
+| $G$ | output the grid held back, where `curtailment_counts` | `refused_grid_mw` | MWh |
+| $S$ | energy missing from the minimum supply | | MWh |
+| $p$, $p^{pen}$, $\bar\pi$ | contract price, penalty, mean market price of the hours in which it was missing | `price`, `shortfall_price` | currency/MWh |
+| $w$, $h_t$ | days a day stands for, hours | | -, h |
+
+$Q^{tk}$ is paid day by day, the rest when the period is over: a month on the first simulated day after it, a year and whatever is open at the end of the year. Hours that are not simulated are in none of the
+sums. Energy paid for and not taken is sold in the market; the money goes to the seller, or with `untaken` = `buyer` to the buyer. A credit left when the contract ends lapses. Reasons in the ledger: `ppa`,
+`take_or_pay`, `carry_over`, `resale`, `shortfall`, `replacement`, `grid_charge` (energy through the grid), `other_charge` (all energy taken). An on-site ppa gives its site $\min(s_t, d^{site}_t)$ whatever the
+price is (a floor under the output of the plant, which is at the bus of the site); the market has the rest.
+
+**The same in the finance.** Before a project is built its ppas are laid over a typical year in the order of the table, each on what the ones before left:
+
+$$ s_{c,t} = \min\Big(\sum_{g \in c} \big(P_g a_{g,t} - \sum_{k<c} x_{k,g,t}\big),\ Q_c\Big), \qquad x_{c,t} = \min\Big(s_{c,t},\ d_{b,t} - \sum_{k<c} x_{k,b,t}\Big) $$
+
+ASCII: `s[c,t] = min(output left, Q[c]); x[c,t] = min(s[c,t], use left of the buyer)`
+
+$P$: size (MW), $a$: availability (-), $x$: taken (MW). A project whose ppas state none of the optional terms keeps the older rule: its ppas cover its energy up to their quantity, whatever the buyer uses.
+
+**Lowest price of a seller.** For a project, $NPV^E(p)$ is the profit of equity at the contract price $p$ with the loan the contract brings, and $NPV^E_0$ that of its best other way:
+
+$$ p^{low}:\ NPV^E(p^{low}) = NPV^E_0 \ \text{ if } NPV^E_0 \ge 0, \qquad NPV^E(p^{low}) = 0 \ \text{ else} $$
+
+ASCII: `p_low: NPV_E(p_low) = NPV_E0 if NPV_E0 >= 0, else NPV_E(p_low) = 0` (currency/MW)
+
+For a plant that stands, whose investment is spent, with $F^0 + F^1 p$ the penalties and the payments for energy not taken, $Q^s$ the energy that leaves the market and $r^o$, $r^c$ its certificate income
+in the market and under the ppa (currency/MWh):
+
+$$ p^{low} = \frac{\sum_y (\pi + r^{o})\,Q^{s}_y - \sum_y (F^0_y + r^{c}\,Q^{tk}_y)}{\sum_y (Q^{s}_y + F^1_y)} $$
+
+ASCII: `p_low = (sum (pi + r_o)*Q_s - sum (F0 + r_c*Q_tk)) / sum (Q_s + F1)`
+
+**Highest price of a buyer.**
+
+$$ p^{high} = \frac{\sum_y v^y \Big[\sum_t h_t\big(x^{on}_t T^{on}_{y,t} + x^{gr}_t (T_{y,t} - g)\big) + (u - o)\,Q^{tk}_y + R_y\Big]}{\sum_y v^y\,Q^{p}_y}, \qquad v = \frac{1}{1+\rho} $$
+
+ASCII: `p_high = sum v^y*[sum h*(x_on*T_on + x_gr*(T - g)) + (u - o)*Q_tk + R] / sum v^y*Q_p`
+
+$T$: supply tariff no longer paid, by hour and year (currency/MWh), $x^{on}$, $x^{gr}$: MW taken at the site and through the grid, $g$, $o$: grid and other charges, $u$: `renewable_value` (0 where the seller keeps
+the certificates; currency/MWh), $R$: penalties, replacement and resale received (currency), $Q^p$: energy paid for (MWh), $\rho$: `discount_rate` (1/yr), needed where the years differ.
+
+**Who signs.** Of the pairs with $p^{low} \le p^{high}$ the one with the largest gain signs, and every pair with the same plant or buyer is worked out again on what is left, until none fits:
+
+$$ G_{ij} = (p^{high}_{ij} - p^{low}_{ij})\,Q_{ij}, \qquad p = p^{low} + \sigma\,(p^{high} - p^{low}) $$
+
+ASCII: `gain = (p_high - p_low)*Q; price = p_low + sigma*(p_high - p_low)`
+
+$Q$: energy taken in the first year (MWh), $\sigma$: share of the seller (0, 1, 0.5 or `ppa_seller_share`). This takes the best pair at each step; it does not search for the set of contracts with the largest sum.
+
+**Obligation and certificates.** Over the simulated days of a year,
+
+$$ I_k = \omega_k \sum_t w h_t q_{k,t}, \qquad O_{a,o} = \alpha_o \sum_t w h_t b_{a,t}, \qquad D(p) = \sum_{o:\,P_o \ge p} (O_{a,o} - H_a)^+, \qquad S(p) = \sum_{k:\,a_k \le p} I_k $$
+
+ASCII: `issued = weight*sum(w*h*q); owed = share*sum(w*h*base); D(p) = still owed at penalties >= p; S(p) = offered at p or less`
+
+$$ p^* = \max P_o \ \text{of who is not served, when certificates are short}; \quad \text{else the last ask that is traded}; \quad 0 \ \text{when nobody buys} $$
+
+ASCII: `price = highest penalty left unserved, else last ask traded, else 0`
+
+$\omega$: `weight` (certificates/MWh), $q$: output (MW), $\alpha$: `share` (-), $b$: generation, use or sales under a tariff (MW), $P$: `penalty_price`, $a$: `ask_price` (currency/certificate), $H$: certificates the
+actor holds itself, which serve first. With `certificate_price_rule` = `stated` the price is typed; who has a penalty of at least the price buys, who asks no more sells, and the longer side is cut in proportion.
+What is missing pays $P$. Reasons in the ledger: `certificates` and `certificate_shortfall`, at the end of the year.
+
+One MWh gives certificates once. $q$ is the output without a contract; energy under a ppa or cfd gives them to whom `under_ppa` and `under_long_contract` say; and energy for which a policy pays `rec_price` gives
+them to its payer. A project expects
+
+$$ r_y = \frac{\omega\,p^{c}}{E}\Big[(E\lambda - Q^{ppa}_y - Q^{cfd}_y)^+ + Q^{ppa}_y\,[\text{seller}] + Q^{cfd}_y\,[\text{seller}]\Big] $$
+
+ASCII: `r = weight*price/E*[max(E*let_out - Q_ppa - Q_cfd, 0) + Q_ppa*(seller has them) + Q_cfd*(seller has them)]`
+
+in currency/MWh, with $E$ the energy paid for and $Q$ that under contracts (MWh/MW/yr), $\lambda$ the share the grid lets out (-) and $p^c$ the stated price or the one found last. The first term is 0 where a policy pays for the certificates.
+
+Checked by hand: a plant that makes 960 MWh a day against an obligation of 600 (ask 10, penalty 40: price 10; ask 50: nobody buys, $600 \cdot 40$) and of 1,200 (price 40, 240 missing).
 
 ## The offers of a day as a game (market simulation)
 

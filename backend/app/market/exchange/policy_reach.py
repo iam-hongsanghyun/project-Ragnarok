@@ -12,6 +12,9 @@ Algorithm:
 
     Two rows with the same :math:`(n, g)` stop the calculation. A list of one region is not narrower than a list of two.
 
+    Where the set says that a policy is not mandatory (:mod:`.policy_rules`), its row holds only for who has the policy: a plant that was selected with it, or,
+    where nothing was selected, who gets it automatically.
+
 A region is a value of the columns of ``buses`` that the market names for its own regions (``pasa_region_column``, ``reserve.regionColumn``). Where it names
 none, every bus is a region, as in PASA.
 """
@@ -24,8 +27,10 @@ from functools import cached_property
 from typing import Any
 
 from . import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from .lookups import PLANT_SHEETS, number, types
+from .lookups import PLANT_SHEETS, deciding, number, types
+from .policy_bids import Paid, paid_of
 from .policy_instruments import SHEET, acting, blocks, cell, entries
+from .policy_rules import MANDATORY, PolicyRules, awards, rules_of
 
 #: From narrow to wide: what ``applies_to`` of a row can name.
 PLACES = ("plant", "project", "actor", "type", "carrier", "all")
@@ -46,6 +51,17 @@ def names_in(value: Any) -> tuple[str, ...]:
     """The names in a cell (commas between them) or a list, each once."""
     cells = value if isinstance(value, (list, tuple)) else name_of(value).split(",")
     return tuple(dict.fromkeys(n for c in cells if (n := name_of(c))))
+
+
+def chooses(tables: Tables, policy: object) -> bool:
+    """Whether some policy of the set that is switched on is not mandatory."""
+    name = name_of(policy)
+    return bool(name) and any(acting(tables, name, n) for b in rules_of(tables, name).order for n in blocks()[b])
+
+
+def applicants(tables: Tables) -> set[str]:
+    """The actors whose rule decides ``apply``: they choose among the combinations of policies also where there is but one."""
+    return set(deciding(tables, "LT", "apply"))
 
 
 @dataclass(frozen=True)
@@ -86,6 +102,61 @@ class Reach:
 
     def __init__(self, tables: Tables) -> None:
         self._tables = tables
+        self._rules: dict[str, PolicyRules] = {}
+        self._taken: dict[tuple[str, Subject, int], frozenset[str]] = {}
+        self._awards: dict[str, dict[str, frozenset[str]]] = {}
+        self._paid: dict[str, dict[str, Paid]] = {}
+
+    def rules(self, policy: object) -> PolicyRules:
+        """How the policies of a set apply."""
+        name = name_of(policy)
+        if name not in self._rules:
+            self._rules[name] = rules_of(self._tables, name)
+        return self._rules[name]
+
+    @cached_property
+    def _decisions(self) -> dict[str, tuple[str, str, int]]:
+        """Plant -> the project, actor and year of the decision it was built by, where they are known."""
+        return {name_of(a["asset"]): (name_of(a.get("project")) or name_of(a["asset"]), name_of(a.get("actor")), int(float(a["decided_year"])))
+                for a in self._tables.get("state_assets") or [] if not is_blank(a.get("decided_year"))}
+
+    def _selected(self, policy: str) -> dict[str, frozenset[str]]:
+        """Plant -> what it was selected with, for the plants a run built under the rules."""
+        if policy not in self._awards:
+            given = awards(self._tables, policy)
+            self._awards[policy] = {n: given[k] for n, k in self._decisions.items() if k in given} if given else {}
+        return self._awards[policy]
+
+    def paid(self, policy: object, plant: str, block: str) -> float | None:
+        """What a policy pays a plant by the bid it was selected with; ``None``: the stated value."""
+        name = name_of(policy)
+        if name not in self._paid:
+            given = paid_of(self._tables, name)
+            self._paid[name] = {n: given[k] for n, k in self._decisions.items() if k in given} if given else {}
+        found = self._paid[name].get(plant)
+        return found.value if found is not None and found.block == block else None
+
+    def there(self, policy: str, s: Subject, year: int) -> frozenset[str]:
+        """The policies that are not mandatory and that have a row for a subject in a year, whether or not it gets them."""
+        out = set()
+        for block in self.rules(policy).order:
+            names = [n for n in blocks()[block] if not s.name or entries()[n].get("plants")]
+            if any(self.fits(acting(self._tables, policy, n), s, year) for n in names):
+                out.add(block)
+        return frozenset(out)
+
+    def taken(self, policy: str, s: Subject, year: int) -> frozenset[str]:
+        """The policies that are not mandatory and that a subject has: what it was selected with, or else what it gets automatically."""
+        key = (policy, s, year)
+        if key not in self._taken:
+            selected = self._selected(policy).get(s.name) if s.name else None
+            self._taken[key] = self.rules(policy).automatic(self.there(policy, s, year)) if selected is None else selected
+        return self._taken[key]
+
+    def has(self, row: Row, s: Subject, year: int) -> bool:
+        """Whether the policy of a row is mandatory, or one the subject has."""
+        block, policy = entries().get(name_of(row.get("instrument")), {}).get("block", ""), name_of(row.get("policy"))
+        return self.rules(policy).applies(block) == MANDATORY or block in self.taken(policy, s, year)
 
     def sheet(self, name: str) -> list[Row]:
         """The rows of a sheet the rule reads."""
@@ -149,7 +220,12 @@ class Reach:
         return sorted(out, key=lambda f: f.order)
 
     def winner(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> Fit | None:
-        """The row that holds. Two that are equally narrow are refused."""
+        """The row that holds, if its policy is mandatory or the subject has it."""
+        first = self.first(rows, s, year)
+        return first if first is not None and self.has(first.row, s, year) else None
+
+    def first(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> Fit | None:
+        """The narrowest row for a subject, whether or not it has the policy. Two that are equally narrow are refused."""
         fits = self.fits(rows, s, year)
         if len(fits) > 1 and fits[0].order == fits[1].order:
             a, b = fits[:2]
@@ -206,7 +282,7 @@ class Certificates:
 
     def __init__(self, tables: Tables, policy: object) -> None:
         self._rows = {n: rows for n in blocks()["rec_income"] if (rows := acting(tables, policy, n))}
-        self._reach, self._payers = Reach(tables), {*types(tables), OUTSIDE}
+        self._reach, self._payers, self._policy = Reach(tables), {*types(tables), OUTSIDE}, policy
 
     def __bool__(self) -> bool:
         return bool(self._rows)
@@ -237,7 +313,11 @@ class Certificates:
         held = self.held(s, year)
         if why := self.fault(held):
             raise ExchangeError(f"{why} ({s})")
-        return (float(held["rec_price"].row["value"]) * float(held["rec_weight"].row["value"]), name_of(held["rec_payer"].row["value"])) if held else None
+        if not held:
+            return None
+        paid = self._reach.paid(self._policy, s.name, "rec_income")
+        price = float(held["rec_price"].row["value"]) if paid is None else paid
+        return price * float(held["rec_weight"].row["value"]), name_of(held["rec_payer"].row["value"])
 
 
 def acts_on(instrument: str, sheet: str) -> bool:

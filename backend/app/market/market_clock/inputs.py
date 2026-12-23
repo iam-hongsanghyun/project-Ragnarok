@@ -10,12 +10,16 @@ import calendar
 from collections.abc import Callable, Collection
 from typing import Any
 
+from .. import policy_choice
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.demands import Shapes, base_demand
 from ..exchange.lookups import PLANT_SHEETS, days_in, market_value, number
+from ..exchange.lookups import deciding as deciders
 from ..exchange.market_names import choices, needed
+from ..exchange.obligations import check_year
 from ..exchange.policy_instruments import acting, rows_of_set, switched_on
 from ..exchange.policy_reach import faults, ties
+from ..exchange.tariffs import Tariffs
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
@@ -132,18 +136,51 @@ def _links(sheets: Tables, found: _Found) -> None:
         ("RAGNAROK_SimProjects", "finance", names("RAGNAROK_SimFinance", "finance"), "RAGNAROK_SimFinance"),
         ("RAGNAROK_SimContracts", "seller", who | {"all", OUTSIDE}, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimContracts", "buyer", who | {OUTSIDE}, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimContracts", "grid_charge_to", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimContracts", "other_charge_to", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimContracts", "on_site", sites, "RAGNAROK_SimSites"),
+        ("RAGNAROK_SimTariffs", "contract", names("RAGNAROK_SimContracts", "contract"), "RAGNAROK_SimContracts"),
+        ("RAGNAROK_SimPpaOffers", "seller", who, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimPpaOffers", "buyer", who, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimPpaOffers", "on_site", sites, "RAGNAROK_SimSites"),
+        ("RAGNAROK_SimCertificates", "applies_to", who | plants | projects | {"all"} | names("generators", "carrier") | names("links", "carrier") | names("RAGNAROK_SimProjects", "carrier"),
+         "the actors, plants, projects and carriers"),
         ("RAGNAROK_SimContracts", "subject", plants | projects | demands, "the plants, projects and demands"),
     ):
         for i, r in enumerate(sheets.get(table, []), start=1):
             if not is_blank(r.get(column)) and str(r[column]) not in known:
                 found.problems.append(f"{table}, row {i}: {column} {r[column]} is not in {where}")
     owner = {r.get("site"): r.get("actor") for r in sheets.get("RAGNAROK_SimSites", [])}
+    _on_site(sheets, found)
     home = {r.get("demand"): r.get("site") for r in sheets.get("RAGNAROK_SimDemands", [])}
     for i, r in enumerate(sheets.get("RAGNAROK_SimMoves", []), start=1):
         here, there = owner.get(home.get(r.get("demand"))), owner.get(r.get("to_site"))
         if here and there and here != there:
             found.problems.append(f"RAGNAROK_SimMoves, row {i}: {r['to_site']} belongs to {there} and {r['demand']} to {here}; demand stays in its company")
     found.attempt(lambda: groups(sheets.get("RAGNAROK_SimActors", [])))
+
+
+def _on_site(sheets: Tables, found: _Found) -> None:
+    """An on-site ppa names a plant at the bus of its site."""
+    at = {str(r.get("site")): str(r.get("bus")) for r in sheets.get("RAGNAROK_SimSites", [])}
+    bus = {str(r.get(key)): str(r["bus"]) for sheet, key in (*((s, "name") for s in PLANT_SHEETS), ("RAGNAROK_SimProjects", "project"))
+           for r in sheets.get(sheet, []) if not is_blank(r.get("bus"))}
+    for i, r in enumerate(sheets.get("RAGNAROK_SimContracts", []), start=1):
+        site, plant = str(r.get("on_site")), str(r.get("subject"))
+        if site in at and plant in bus and bus[plant] != at[site]:
+            found.problems.append(f"RAGNAROK_SimContracts, row {i}: {plant} is at {bus[plant]}, not at the site {site} ({at[site]})")
+
+
+def _tariffs(sheets: Tables, year: int) -> None:
+    """Every tariff with rows by hour has one price for each snapshot of a year in which it holds."""
+    if not sheets.get("RAGNAROK_SimTariffs"):
+        return
+    tariffs = Tariffs(sheets)
+    labels = [str(r["snapshot"]) for r in sheets.get("snapshots", [])]
+    for i, c in enumerate(sheets.get("RAGNAROK_SimContracts", []), start=1):
+        if tariffs.has(str(c.get("contract"))) and c.get("kind") == "tariff" and number("RAGNAROK_SimContracts", i, c, "from_year", blank=year) <= year <= number(
+                "RAGNAROK_SimContracts", i, c, "to_year", blank=year):
+            tariffs.prices(str(c["contract"]), labels, year)
 
 
 def _opening(sheets: Tables, stages: tuple[str, ...], companies: tuple[str, ...], found: _Found, since: int) -> None:
@@ -173,21 +210,9 @@ def _opening(sheets: Tables, stages: tuple[str, ...], companies: tuple[str, ...]
         found.notes.append(f"{', '.join(without)}: no cash row in {sheet}, so payments are kept and no balance is")
 
 
-def _deciding(sheets: Tables, stage: str, decision: str) -> dict[str, tuple[int, dict[str, Any]]]:
-    """Actor -> the row of ``RAGNAROK_SimRules`` it decides by; a row for its name goes before one for its type."""
-    rows = {str(r.get("applies_to")): (i, r) for i, r in enumerate(sheets.get("RAGNAROK_SimRules", []), start=1)
-            if r.get("stage") == stage and r.get("decision") == decision}
-    out = {}
-    for a in sheets.get("RAGNAROK_SimActors", []):
-        row = rows.get(str(a.get("actor"))) or rows.get(str(a.get("type")))
-        if row and (is_blank(row[1].get("active")) or str(row[1]["active"]).strip().lower() in ("true", "yes", "1", "1.0")):
-            out[str(a.get("actor"))] = row
-    return out
-
-
 def _orders(sheets: Tables, found: _Found) -> None:
     """Builders of one project that do not know of each other: together they may want more than it has, and then the step stops."""
-    builders, kinds = _deciding(sheets, "LT", "build"), {str(a.get("actor")): a.get("type") for a in sheets.get("RAGNAROK_SimActors", [])}
+    builders, kinds = deciders(sheets, "LT", "build"), {str(a.get("actor")): a.get("type") for a in sheets.get("RAGNAROK_SimActors", [])}
     for i, p in enumerate(sheets.get("RAGNAROK_SimProjects", []), start=1):
         same: dict[str, list[str]] = {}
         for actor, (_, rule) in builders.items():
@@ -211,11 +236,11 @@ def _rules(sheets: Tables, stages: tuple[str, ...], found: _Found) -> None:
     found.problems += lacks
     late = [i for i, r in enumerate(sheets.get("RAGNAROK_SimMarket", []), start=1)
             if r.get("name") == "offers_published_after_days" and str(r.get("value")) not in ("1", "1.0")]
-    for actor, (i, r) in _deciding(sheets, "ST", "offer").items():
+    for actor, (i, r) in deciders(sheets, "ST", "offer").items():
         if late and "offered_mw" in asks.get(str(r.get("rule")), ()):
             found.problems.append(f"RAGNAROK_SimMarket, row {late[0]}, column value: {r['rule']} of {actor} (RAGNAROK_SimRules, row {i}) needs the offers of the "
                                   "day before from its second day on, and they are published later")
-    if _deciding(sheets, "ST", "demand") and not first_prices(sheets.get(f"{OPENING}seen", [])):
+    if deciders(sheets, "ST", "demand") and not first_prices(sheets.get(f"{OPENING}seen", [])):
         found.notes.append(f"demand is not decided on the first day, because no price of an earlier day is stated ({OPENING}seen, name price, time a snapshot)")
 
 
@@ -235,6 +260,8 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
                 step = step_row(e, "check", settings)
                 found.attempt(lambda name=name, step=step: market_value(sheets, name, step, choices(name), needed=name in needed()))  # type: ignore[misc]
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
+                found.attempt(lambda e=e: check_year(sheets, e.year))  # type: ignore[misc]
+                found.attempt(lambda e=e: _tariffs(sheets, e.year))  # type: ignore[misc]
     for r in sheets.get("RAGNAROK_SimMarket", []):
         if r.get("name") in ("offers_published", "offers_published_after_days") and "ST" in simulated(settings):
             rows = [{"name": "offers_published", "value": "yes"}] if r["name"] == "offers_published_after_days" else []
@@ -246,6 +273,9 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     if policy and not rows_of_set(sheets, policy):
         found.problems.append(f"policy: {policy} is not in RAGNAROK_SimPolicies")
     elif policy and (rows := found.attempt(lambda: acting(sheets, policy))) is not None:
+        wrong, said = found.attempt(lambda: policy_choice.problems(sheets, policy, [e.year for e in entries if e.stage == "LT"])) or ([], [])
+        found.problems += [p for p in wrong if p not in found.problems]
+        found.notes += said
         if not rows:
             found.notes.append(f"policy: every row of {policy} in RAGNAROK_SimPolicies is off (active), so it changes nothing")
         if wrong := faults(sheets, rows):
@@ -414,7 +444,7 @@ def _adequacy(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
         elif operator not in actors:
             problem = f"RAGNAROK_SimMarket: operator {operator} is not in RAGNAROK_SimActors"
             found.problems += [problem] if problem not in found.problems else []
-        elif settings.get("actors") == pack.NAME and not any(operator in _deciding(sheets, *k) for k in (("LT", "retire"), ("LT", "build"), ("MT", "outage")) if k[0] in asked):
+        elif settings.get("actors") == pack.NAME and not any(operator in deciders(sheets, *k) for k in (("LT", "retire"), ("LT", "build"), ("MT", "outage")) if k[0] in asked):
             said[f"PASA: operator {operator} has no active rule in RAGNAROK_SimRules for retire, build (LT) or outage (MT), so a shortage is only reported"] = None
     found.notes += said
 

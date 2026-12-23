@@ -25,6 +25,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import policy_choice
 from ..exchange import (
     WRITES,
     ExchangeError,
@@ -39,6 +40,7 @@ from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, window
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
+from ..market_ledger import stand_in as books
 from ..market_ledger.contracts import in_force
 from ..market_optimise import settle
 from ..project_finance.assets import name_projects
@@ -57,10 +59,13 @@ _log = logging.getLogger("pypsa_gui.market_clock")
 ACTOR_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimSites", "RAGNAROK_SimDemands", "RAGNAROK_SimMoves",
                 "RAGNAROK_SimProjects", "RAGNAROK_SimFinance", "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket",
                 "RAGNAROK_SimRuleDocuments")
+#: Sheets they get besides where they choose among policies.
+_CHOICE_SHEETS = ("RAGNAROK_SimPolicyRules", "RAGNAROK_SimPolicyPairs", "RAGNAROK_SimPolicyLimits")
+CONTRACTS = "RAGNAROK_SimContracts"
 #: Results of the dispatch and the ledger that a run keeps for a day.
 _OF_A_DAY = tuple(t for part in ("market_dispatch", "market_ledger") for t in WRITES[part] if definitions()[t]["part"] != "state")
 #: What LT changes of the state; ``short`` is what PASA found after it.
-_DECIDED = ("state_assets", "state_loans", "state_loan_payments")
+_DECIDED = ("state_assets", "state_loans", "state_loan_payments", *policy_choice.STATES)
 #: What a step that is no stage is called in a message.
 SAID = {OPEN: "begin of", END: "end of"}
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
@@ -187,13 +192,19 @@ class Simulation:
     def _for_actors(self, tables: Tables, step: Row) -> Tables:
         """What the actors get: their sheets, the states, ``step`` and ``seen``, and nothing else.
 
-        For a day also its snapshots with their hours, and the bus of each generator; costs and series stay out.
+        For a year also the buses with their regions; for a day its snapshots with their hours, and the bus of each generator. Costs and series stay out.
         """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
         given = {n: tables.get(n, []) for n in names} | {"step": [step]}
+        if step["stage"] == "LT" and "policy_options" in tables:
+            given |= {n: tables[n] for n in (*policy_choice.OFFERED, *_CHOICE_SHEETS) if n in tables}
+        else:  # nothing to choose: they get what they always got
+            given = {n: rows for n, rows in given.items() if n not in policy_choice.STATES}
         given[POLICIES] = switched_on(given[POLICIES])  # a rule of the user may read them
         if self._simulated != STAGES:
             given["RAGNAROK_SimRules"] = rules_of(given["RAGNAROK_SimRules"], self._simulated)
+        if step["stage"] == "LT":
+            given["buses"] = tables.get("buses", [])  # which region a project is in
         if step["stage"] == "ST":
             given["snapshots"] = [{"snapshot": t, "generators": h} for t, h in window(tables, step)]
             given["generators"] = [{"name": g["name"], "bus": g["bus"]} for g in tables.get("generators", [])]
@@ -228,20 +239,37 @@ class Simulation:
             _nothing_to_carry(tables, entry.year, self._settings["fromYear"])
             done.notes.append("no finance part is connected: nothing can be built or retired, and no loan is taken")
         tables["seen"] = self._show(tables, step, entry, state, prices)
+        if self._parts.finance is not None and policy_choice.asked(tables, step):
+            tables |= run_part("policy_choice", lambda t, s: policy_choice.offer(t, s, self._parts.matcher), tables, step)
+            tables["seen"] = policy_choice.open_to_applicants(tables, tables["seen"], tables["policy_options"])
 
         def carry_out(decisions: list[Row]) -> dict[str, Any]:
-            wanted = [d for d in decisions if d["kind"] in apply.FINANCE and d["quantity"]]
+            wanted = [d for d in decisions if d["kind"] in (*apply.FINANCE, policy_choice.APPLY) and d["quantity"]]
             if self._parts.finance is None and wanted:
                 raise ExchangeError(f"decisions: {wanted[0]['actor']}, {wanted[0]['kind']} of {wanted[0]['subject']}: no finance part is connected to carry it out")
             after = {**state, "tables": dict(state["tables"])}
             after["books"] = apply.yearly(state["books"], decisions, entry.year)
+            # Where LT is solved nobody chooses, but what is built has the policies that come by themselves, and their limits count.
+            by_plan = "LT" in self._solved and policy_choice.active(tables, step) and any(d["kind"] == "build" for d in wanted)
+            if "policy_options" in tables or by_plan or any(d["kind"] == policy_choice.APPLY for d in wanted):
+                decisions = self._share_out(tables, step, decisions, after, done)
             if self._parts.finance is not None:
-                self._part("project_finance", self._parts.finance, tables | after["books"] | {"decisions": decisions}, step, after)
+                self._part("project_finance", self._parts.finance, tables | after["tables"] | after["books"] | {"decisions": decisions}, step, after)
+                after["books"][CONTRACTS] = policy_choice.with_plants(after["books"][CONTRACTS], after["tables"]["state_assets"], {str(c["contract"]) for c in self._sheets.get(CONTRACTS, [])})
             return after
 
         (self._solve if "LT" in self._solved else self._decide)(entry, state, done, tables, step, carry_out)
         check_table("project_finance", worked_out)
         done.results |= ({"project_finance": worked_out} if worked_out else {}) | _standing_in(state["tables"], entry.year)
+
+    def _share_out(self, tables: Tables, step: Row, decisions: list[Row], after: dict[str, Any], done: Done) -> list[Row]:
+        """Give out the policies of the year among the builds and applications. The awards and new contracts go into ``after``; the decisions as they are carried out are returned."""
+        settled = policy_choice.settle(tables | after["books"], step, decisions, self._parts.matcher)
+        found = run_part("policy_choice", lambda _tables, _step: settled.tables, tables, step)
+        after["tables"] = after["tables"] | {n: found[n] for n in policy_choice.STATES}
+        after["books"] = {**after["books"], CONTRACTS: [*after["books"][CONTRACTS], *settled.contracts]}
+        done.results |= {n: rows for n, rows in found.items() if n not in policy_choice.STATES} | {n: tables.get(n, []) for n in policy_choice.OFFERED}
+        return settled.decisions
 
     def _year_opens(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         """A year without LT: nobody decides, and what was decided or stated before is carried out on its date."""
@@ -256,16 +284,19 @@ class Simulation:
         if self._parts.finance is None:
             _nothing_to_carry(tables, entry.year, self._settings["fromYear"])
             return
-        before, decided = tables["state_assets"], optimised.due(state.get("coming", []), step)
+        before, decided, orders = tables["state_assets"], (due := optimised.due(state.get("coming", []), step)), due
         if decided:
             state["books"] = apply.yearly(state["books"], decided, entry.year)
             tables |= state["books"]
         if decided or any(a["status"] == "waiting" for a in before):  # one that begins now may take a loan, which is sized at a price
             tables |= self._prices_for(entry, tables, step, done, waiting=not decided)
-        self._part("project_finance", self._parts.finance, tables | {"decisions": decided}, step, state)
+        if policy_choice.active(tables, step) and any(d["kind"] == "build" for d in decided):
+            orders = self._share_out(tables, step, decided, state, done)
+            tables |= state["books"] | state["tables"]
+        self._part("project_finance", self._parts.finance, tables | {"decisions": orders}, step, state)
         done.notes += _carried_out(before, state["tables"]["state_assets"], entry.year)
         if "LT" in self._stages:
-            done.results = _standing_in(state["tables"], entry.year) | ({"decisions": decided} if decided else {})
+            done.results |= _standing_in(state["tables"], entry.year) | ({"decisions": decided} if decided else {})
 
     def _past(self, first: int, last: int) -> Tables:
         """ST's results of these years; a year that was not run has those of the year that stands for it, moved to its dates."""
@@ -334,7 +365,7 @@ class Simulation:
         short, looked = self._short(entry, after, step, decisions, done)
         state.update(after)
         state["short"] = [_short_text(r) for r in short]
-        done.results = {"seen": tables["seen"]}
+        done.results |= {"seen": tables["seen"]}
         self._leave(state, step, decisions, looked, done)
 
     def _month(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
@@ -389,7 +420,7 @@ class Simulation:
         state.update(after)
         if entry.stage == "MT" or "MT" not in self._stages:
             state["short"] = [_short_text(r) for r in short]
-        done.results = {"decisions": decisions, "seen": tables["seen"]} | ({"pasa": looked} if looked else {})
+        done.results |= {"decisions": decisions, "seen": tables["seen"]} | ({"pasa": looked} if looked else {})
         if "PASA" in self._solved and entry.stage == "LT":
             self._leave(state, step, decisions, looked, done)
 
@@ -501,9 +532,11 @@ class Simulation:
         tables = self._tables(entry, state, step)
         if "like" in step:
             paid = state["paid"]
-            tables["ledger"] = paid["rows"]
+            tables |= paid.get("states", {}) | {"ledger": paid["rows"]}
             state["past"] = seen.as_in(state["past"], paid["year"], entry.year)
             done.notes += _stood_for(paid, tables, step, entry.year)
+        elif self._stood_for and "paid" in state:
+            state["paid"] = state["paid"] | {"states": books.handed_over(tables)}
         money = self._part("market_ledger", self._parts.ledger, tables, step, state)
         done.results = {"ledger": money["ledger"]}
 
@@ -516,7 +549,7 @@ def rules_of(rules: list[Row], stages: Collection[str]) -> list[Row]:
 def _paid(paid: dict[str, Any] | None, tables: Tables, step: Row, year: int) -> dict[str, Any]:
     """The payments of the days of a year, added up by month, with the plants that ran and the contracts that held at the last of them."""
     rows = {} if paid is None or paid["year"] != year else {tuple(r[k] for k in ("time", "payer", "receiver", "reason", "subject")): r for r in paid["rows"]}
-    for r in tables["ledger"]:
+    for r in books.of_days(tables["ledger"]):
         key = (str(r["time"])[:7], r["payer"], r["receiver"], r["reason"], r.get("subject"))
         old = rows.get(key)
         rows[key] = r | {"time": key[0]} | ({} if old is None else {k: None if r.get(k) is None else r[k] + (old[k] or 0.0) for k in ("amount", "quantity")})
@@ -534,6 +567,7 @@ def _holding(tables: Tables, step: Row, year: int) -> list[str]:
 def _stood_for(paid: dict[str, Any], tables: Tables, step: Row, year: int) -> list[str]:
     """What the payments of another year do not know of a year that is not run."""
     out = [f"{year}: its days are not run. What the days of {paid['year']} paid is booked as its own, by month; fixed cost, building and loans are its own"]
+    out += books.remarks(tables, year, paid["year"])
     now, then = _running(tables), paid["running"]
     odd = [f"{n} ({now.get(n, 0.0):g} MW, {then.get(n, 0.0):g} MW in {paid['year']})" for n in dict.fromkeys([*then, *now]) if now.get(n, 0.0) != then.get(n, 0.0)]
     if odd:

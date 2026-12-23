@@ -22,7 +22,9 @@ import { StatementCard } from '../market_ledger/StatementCard';
 import { PriceOutlookCard } from '../market_price_outlook/PriceOutlookCard';
 import { ProjectFinanceCard } from '../project_finance/ProjectFinanceCard';
 import { AdequacyCard } from '../market_pasa/AdequacyCard';
+import { ContractsCard } from '../market_contracts/ContractsCard';
 import { PoliciesCard } from '../market_policies/PoliciesCard';
+import { PolicyResultsCard } from '../market_policies/PolicyResultsCard';
 import { DecisionsCard } from './DecisionsCard';
 import { PricesCard } from './PricesCard';
 import { STAGES, wayOf, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage } from './api';
@@ -56,6 +58,7 @@ export type MarketCard = InputCard | ResultCard;
 
 export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'policies', title: 'Policies', tabs: ['policies'], place: 'inputs', Card: PoliciesCard },
+  { id: 'contracts', title: 'Contracts, PPAs and RPS', tabs: ['policies'], place: 'inputs', Card: ContractsCard },
   { id: 'lt-rules', title: 'Company rules of LT', tabs: ['LT'], place: 'inputs', asks: 'LT', Card: LtRulesCard },
   { id: 'capacity-limits', title: 'Limits on new capacity', tabs: ['LT'], place: 'inputs', Card: CapacityLimitsCard },
   { id: 'project-finance', title: 'Finance of projects', tabs: ['LT'], place: 'inputs', Card: ProjectFinanceCard },
@@ -69,6 +72,7 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'offers-game', title: 'Offers of a day as a game', tabs: ['ST'], place: 'inputs', asks: 'ST', Card: OffersGameCard },
   { id: 'side-by-side', title: 'Runs side by side', tabs: ['run'], place: 'inputs', Card: SideBySideCard },
   { id: 'three-ways', title: 'Three ways side by side', tabs: ['run'], place: 'inputs', Card: WayComparisonCard },
+  { id: 'policy-results', title: 'Policies by year', tabs: ['policies'], place: 'run', stages: ['LT'], Card: PolicyResultsCard },
   { id: 'years', title: 'Plants, finance and loans', tabs: ['LT'], place: 'run', stages: ['LT'], Card: YearsCard },
   { id: 'adequacy', title: 'Adequacy (PASA)', tabs: ['PASA'], place: 'run', stages: ['PASA'], Card: AdequacyCard },
   { id: 'months', title: 'Outages and use of the months', tabs: ['MT'], place: 'run', stages: ['MT'], Card: MonthsCard },

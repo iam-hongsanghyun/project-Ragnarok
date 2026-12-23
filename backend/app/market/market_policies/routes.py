@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 from ...core.session import model_store
 from ..exchange import Tables
 from ..market_clock import settings as run_settings
+from ..policy_choice import describe
+from ..project_finance.routes import tables_of
 from . import edit, view
 
 router = APIRouter(prefix="/api/market/policies", tags=["market"])
@@ -32,8 +34,8 @@ class PoliciesRequest(BaseModel):
 
 class PlanRequest(BaseModel):
     sessionId: str = "default"
-    kind: Literal["values", "switch", "move", "copy", "rename", "delete"] = Field(
-        ..., description="values: state or remove instruments. switch: on or off. move: another target, region, years or what is left out, or (also) the same values there too. copy, rename, delete: the whole set.")
+    kind: Literal["values", "switch", "move", "copy", "rename", "delete", "rules", "order", "pair", "limit"] = Field(
+        ..., description="rules: how a policy applies and how its limit is shared out, or the most policies of a project. order: which automatic one goes first. pair: whether two go together. limit: of a year. values: state or remove instruments. switch: on or off. move: another target, region, years or what is left out, or (also) the same values there too. copy, rename, delete: the whole set.")
     choice: dict[str, Any] = Field(..., description="What is chosen; policy names the set.")
     sheets: Tables | None = Field(None, description=_SHEETS)
 
@@ -48,9 +50,31 @@ def get_policies(body: PoliciesRequest) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from exc
 
 
+class OptionsRequest(BaseModel):
+    sessionId: str = "default"
+    project: str = Field(..., description="Name in RAGNAROK_SimProjects.")
+    policy: str = Field(..., description="The policy set.")
+    year: int | None = Field(None, description="Year of the decision; blank = the first year of the run settings.")
+    actor: str | None = Field(None, description="Who would build it; needed when more than one may.")
+    mw: float | None = Field(None, gt=0, description="Size; blank = max_mw.")
+    sheets: Tables = Field({}, description="Sheets used in place of the project's of the same name.")
+
+
+@router.post("/options")
+def policy_options(body: OptionsRequest) -> dict[str, Any]:
+    """Every combination of policies a project may have, with its needed price, equity profit and loan terms. Nothing is changed."""
+    try:
+        year = body.year if body.year is not None else run_settings.stored(model_store.get_app_state(body.sessionId)).get("fromYear")
+        if year is None:
+            raise ValueError("year: state the year of the decision; the run settings have no first year")
+        return describe(tables_of(body.sessionId, body.sheets), body.project, year, body.policy, body.actor, body.mw)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/plan")
 def plan(body: PlanRequest) -> dict[str, Any]:
-    """A choice as the edits of the sheet (``ops`` for ``PATCH /api/session/sheet/{name}``), with each row before and after. Nothing is changed."""
+    """A choice as the edits of the sheet (``ops`` for ``PATCH /api/session/sheet/{name}``), with each row before and after. ``also``: the same for other sheets of the set. Nothing is changed."""
     try:
         return edit.KIND[body.kind](_sheets(body.sessionId, body.sheets), body.choice)
     except ValueError as exc:

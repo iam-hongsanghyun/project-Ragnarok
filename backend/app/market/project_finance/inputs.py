@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, check, is_blank
+from ..exchange.contract_terms import read as terms_of
 from ..exchange.policy_instruments import (
     EQUITY_RETURN,
     acting,
@@ -29,8 +30,12 @@ from ..exchange.policy_reach import (
     standing,
     year_for,
 )
+from ..exchange.policy_rules import MANDATORY
 from .cashflow import Loan, Terms
 from .risk import Rate, Risk
+
+if TYPE_CHECKING:
+    from .outlook import History
 
 ACTORS, PROJECTS, FINANCE = "RAGNAROK_SimActors", "RAGNAROK_SimProjects", "RAGNAROK_SimFinance"
 CONTRACTS, POLICIES, MARKET = "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket"
@@ -91,6 +96,10 @@ class Cells:
         return int(value)
 
 
+class TooMuch(ExchangeError):
+    """A grant is more than what it is for."""
+
+
 def rows_of(tables: Tables, name: str) -> list[Cells]:
     return [Cells(name, i, r) for i, r in enumerate(tables.get(name) or [], start=1)]
 
@@ -139,6 +148,10 @@ class Case:
     against: str = ""
     #: Capacity it would have; blank = ``max_mw``. It matters for contracts of a stated quantity.
     mw: float | None = None
+    #: The policies it has besides the mandatory ones, where the set says how each applies; ``None`` = those it gets automatically.
+    taken: frozenset[str] | None = None
+    #: The year it was selected in, whose rows it keeps for ``taken``; ``None`` = ``year``.
+    selected: int | None = None
 
     @property
     def name(self) -> str:
@@ -202,7 +215,15 @@ def _rows_of_policy(case: Case, policy: str) -> dict[str, Cells]:
         if c.row["instrument"] == EQUITY_RETURN:
             raise c.stop("equity_return is no policy: policies are compared at the same required return of equity")
     reach = Reach(case.tables)
-    found = {i: row_for(case, rows, i, reach) for i in dict.fromkeys(str(c.row["instrument"]) for c in rows)}
+    rules, names = reach.rules(policy), list(dict.fromkeys(str(c.row["instrument"]) for c in rows))
+    if not rules.active:
+        found = {i: row_for(case, rows, i, reach) for i in names}
+    else:
+        own = policy == case.policy and case.taken is not None
+        taken = case.taken if own and case.taken is not None else reach.taken(policy, case.subject(), case.year)
+        kept = replace(case, year=case.selected) if own and case.selected is not None else case
+        asked = {i: rules.applies(lever(i)) != MANDATORY for i in names}
+        found = {i: row_for(kept if asked[i] else case, rows, i, reach) for i in names if not asked[i] or lever(i) in taken}
     out = {i: c for i, c in found.items() if c}
     for name, missing in lacking_parts(case, out).items():
         given = next(i for i in out if lever(i) == name)
@@ -218,7 +239,7 @@ def switched_on(tables: Tables, policy: str) -> list[Cells]:
 def row_for(case: Case, rows: list[Cells], instrument: str, reach: Reach | None = None) -> Cells | None:
     """The row of an instrument that holds for the project in the year of the decision (:mod:`..exchange.policy_reach`)."""
     mine = {c.number: c for c in rows if str(c.row["instrument"]) == instrument}
-    held = (reach or Reach(case.tables)).winner([(i, c.row) for i, c in mine.items()], case.subject(), case.year)
+    held = (reach or Reach(case.tables)).first([(i, c.row) for i, c in mine.items()], case.subject(), case.year)
     return None if held is None else mine[held.number]
 
 
@@ -273,10 +294,24 @@ class Sale:
     cfd: tuple[float, ...] = ()  # MWh/MW under a contract for difference
     cfd_price: tuple[float, ...] = ()  # its average price, as paid (currency/MWh)
     cfd_buyers: tuple[str, ...] = ()
+    ppa: tuple[float, ...] = ()  # MWh/MW of its own output that ppas take
 
 
-def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[str, Cells]) -> Sale:
-    """The contracts of the project, each read once from the contract table."""
+@dataclass(frozen=True)
+class Held:
+    """What the grid holds back of a project, and where the hours of a year are read."""
+
+    lost: float = 0.0  # MWh per MW and year
+    compensated: bool = False  # the paid energy holds it
+    history: History | None = None
+
+
+def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[str, Cells], held: Held | None = None) -> Sale:
+    """The contracts of the project, each read once from the contract table.
+
+    A ppa without optional terms covers all energy up to its quantity. Once one ppa of the project states a term, all of them are laid hour by hour over
+    the use of their buyers and charged by the settlement of the ledger (:mod:`.coverage`).
+    """
     opened, chosen = contracts_offered_by_policy(case.tables), rows.get("long_contract")
     if chosen is not None:
         if unit_of(chosen.text("unit")) != "contract":
@@ -285,9 +320,14 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
     named = str(chosen.row["value"]) if chosen else None
     mwh, money, capacity = [0.0] * life, [0.0] * life, [0.0] * life
     cfd, cfd_money = [0.0] * life, [0.0] * life
+    by_ppa = [0.0] * life
     used: list[str] = []
     buyers: list[str] = []
-    for c in rows_of(case.tables, CONTRACTS):
+    by_hour: list[dict[str, Any]] | None = None
+    contracts, hourly = rows_of(case.tables, CONTRACTS), _any_terms(case, named, opened)
+    if hourly:  # a ppa takes its output before a contract for difference does, as in the ledger
+        contracts.sort(key=lambda c: c.row["kind"] != "ppa")
+    for c in contracts:
         kind, name = str(c.row["kind"]), str(c.row["contract"])
         if kind not in ("ppa", "cfd", "capacity") or (name in opened and name != named) or c.row.get("status") == "offered":
             continue  # an offered contract is in force only once it is signed
@@ -298,6 +338,20 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
         wanted = "currency/MW/year" if kind == "capacity" else "currency/MWh"
         if unit != wanted:
             raise c.stop(f"price_unit of a {kind} is {c.row['price_unit']!r}; it must be {wanted}")
+        if kind == "ppa" and by_hour is None and hourly:
+            by_hour = _by_hour(case, energy, life, named, held or Held())
+        if kind == "ppa" and by_hour is not None:
+            if c.has("quantity") and not c.has("subject"):
+                raise c.stop("quantity is stated but subject is blank, so the share of each plant is not known")
+            for t, year in enumerate(by_hour):
+                if (paid := year.get(name)) is not None:
+                    mwh[t] += paid.mwh
+                    money[t] += paid.mwh * paid.price
+                    capacity[t] += paid.fixed
+                    by_ppa[t] += paid.taken
+            if any(name in year for year in by_hour):
+                used.append(name)
+            continue
         size: float | None = None
         if c.has("quantity"):
             if not c.has("subject"):
@@ -320,12 +374,33 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
                 if kind == "cfd":
                     cfd[t] += take
                     cfd_money[t] += take * per
+                else:
+                    by_ppa[t] += take
         if active:
             used.append(name)
             if kind == "cfd":
                 buyers.append(str(c.row["buyer"]))
+    if by_hour is not None and energy and (over := [t for t in range(life) if mwh[t] > energy * (1 + 1e-9)]):
+        if any(cfd):
+            raise case.project.stop(f"{case.name} would sell the same energy under a ppa and a cfd ({', '.join(used)}). Keep one of them, or give both a quantity that fits its output")
+        raise case.project.stop(f"{case.name} makes {energy:g} MWh per MW in {case.start + over[0]}, but its contracts ({', '.join(used)}) have it deliver {mwh[over[0]]:g}, the rest bought "
+                                "in the market. The finance of a plant that is short in the market is not worked out: state a smaller quantity or min_supply")
     return Sale(tuple(used), tuple(m / energy if energy else 0.0 for m in mwh), tuple(v / m if m else 0.0 for v, m in zip(money, mwh)), tuple(capacity),
-                tuple(cfd), tuple(v / m if m else 0.0 for v, m in zip(cfd_money, cfd)), tuple(dict.fromkeys(buyers)))
+                tuple(cfd), tuple(v / m if m else 0.0 for v, m in zip(cfd_money, cfd)), tuple(dict.fromkeys(buyers)), tuple(by_ppa))
+
+
+def _any_terms(case: Case, named: str | None, opened: set[str]) -> bool:
+    """Whether a ppa of the project states an optional term."""
+    return any(terms_of(c.row, c.number).stated for c in rows_of(case.tables, CONTRACTS)
+               if str(c.row["kind"]) == "ppa" and c.row.get("status") != "offered" and (str(c.row["contract"]) not in opened or str(c.row["contract"]) == named)
+               and str(c.row["seller"]) in (case.actor, case.actor_type, "all") and (not c.has("subject") or str(c.row["subject"]) == case.name))
+
+
+def _by_hour(case: Case, energy: float, life: int, named: str | None, held: Held) -> list[dict[str, Any]]:
+    from .coverage import of_project  # it reads the outlook, which reads this module
+    from .outlook import History
+
+    return of_project(case, life, energy, held.lost, held.compensated, named, held.history or History(case.tables))  # type: ignore[return-value]
 
 
 def finance_row(case: Case) -> Cells:
@@ -377,6 +452,9 @@ class Setup:
     rec_payer: str = OUTSIDE
     payer_rate: float | None = None  # discount rate of who pays (1/yr); None = not stated
     carbon_price: float = 0.0  # of the policy, in the variable cost (currency/t)
+    #: Income from certificates of the obligation (RPS) by operating year, per MWh that is paid for, at the expected price; empty = none (:mod:`.certificate_income`).
+    certificates: tuple[float, ...] = ()
+    certificate_free: float = 0.0  # the same for a MWh without a contract (currency/MWh)
     #: What the loan terms follow from; ``None`` = they are stated, or there is no loan.
     risk: Risk | None = None
 
@@ -389,7 +467,7 @@ def _subsidy(rows: dict[str, Cells], gross: float) -> float:
     assert value is not None
     amount = value * gross if unit_of(c.row["unit"]) == "0-1" else value
     if amount > gross:
-        raise c.stop(f"value is {amount:g} per MW, more than the investment of {gross:g}")
+        raise TooMuch(str(c.stop(f"value is {amount:g} per MW, more than the investment of {gross:g}")))
     return amount
 
 
@@ -401,7 +479,7 @@ def _public_connection(rows: dict[str, Cells], connection: float) -> float:
     assert value is not None
     amount = value * connection if unit_of(c.row["unit"]) == "0-1" else value
     if amount > connection:
-        raise c.stop(f"value is {amount:g} per MW, more than the connection cost of {connection:g}")
+        raise TooMuch(str(c.stop(f"value is {amount:g} per MW, more than the connection cost of {connection:g}")))
     return amount
 
 
@@ -460,7 +538,7 @@ def variable_cost(case: Case, rows: dict[str, Cells]) -> float:
     return own if price is None else own + price * case.project.number_in("co2", 0, why=f"the carbon price of {case.policy} is for this project")
 
 
-def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
+def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None = None) -> Setup:
     """The terms of the cash flow of ``case``, which is paid for ``energy`` MWh per MW and year."""
     p, f = case.project, finance_row(case)
     terms, inflation, money_year = basis(f)
@@ -475,7 +553,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
     public = _public_connection(rows, connection)
     connection -= public
     subsidy = _subsidy(rows, capex + connection)
-    sale = contracts_of(case, energy, life, terms, rows)
+    sale = contracts_of(case, energy, life, terms, rows, held)
     share = f.number_in("max_debt_share", 0, 1)
     chosen = rows.get("long_contract")
     if chosen is not None and find(case.tables, CONTRACTS, "contract", chosen.row["value"], POLICIES).row.get("status") == "offered":

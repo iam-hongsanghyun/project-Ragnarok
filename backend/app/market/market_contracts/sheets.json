@@ -1,0 +1,912 @@
+[
+ {
+  "id": "contracts",
+  "sheet": "RAGNAROK_SimContracts",
+  "title": "Contracts",
+  "about": "Contracts that hold, and those an actor may still sign.",
+  "fields": [
+   {
+    "name": "contract",
+    "title": "Contract",
+    "kind": "text",
+    "unit": "-",
+    "about": "Its name."
+   },
+   {
+    "name": "kind",
+    "title": "Kind",
+    "kind": "choice",
+    "unit": "-",
+    "about": "What is sold.",
+    "choices": [
+     {
+      "value": "tariff",
+      "about": "supply of what a buyer uses"
+     },
+     {
+      "value": "ppa",
+      "about": "output of a plant to a buyer that uses it"
+     },
+     {
+      "value": "cfd",
+      "about": "difference to the market price"
+     },
+     {
+      "value": "capacity",
+      "about": "payment for capacity"
+     },
+     {
+      "value": "reduction",
+      "about": "use that is reduced"
+     }
+    ]
+   },
+   {
+    "name": "seller",
+    "title": "Seller",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor, a type, all or outside.",
+    "from": "parties"
+   },
+   {
+    "name": "buyer",
+    "title": "Buyer",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor, a type or outside.",
+    "from": "buyers"
+   },
+   {
+    "name": "subject",
+    "title": "About",
+    "kind": "name",
+    "unit": "-",
+    "about": "A plant, project or demand.",
+    "unstated": "all of the seller",
+    "from": "things"
+   },
+   {
+    "name": "price",
+    "title": "Price",
+    "kind": "number",
+    "unit": "price_unit",
+    "about": "Price of the contract. A tariff with rows in Tariffs by hour takes them instead."
+   },
+   {
+    "name": "price_unit",
+    "title": "Unit of the price",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Per energy or per capacity and year.",
+    "choices": [
+     {
+      "value": "currency/MWh",
+      "about": "per energy"
+     },
+     {
+      "value": "currency/MW/year",
+      "about": "per capacity and year"
+     }
+    ]
+   },
+   {
+    "name": "quantity",
+    "title": "Quantity",
+    "kind": "number",
+    "unit": "quantity_unit",
+    "about": "Limit of the contract, or the quantity that is due.",
+    "least": 0,
+    "unstated": "the actual amount"
+   },
+   {
+    "name": "quantity_unit",
+    "title": "Unit of the quantity",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Power, or energy in a year.",
+    "when": "quantity is stated",
+    "choices": [
+     {
+      "value": "MW",
+      "about": "power"
+     },
+     {
+      "value": "MWh/year",
+      "about": "energy in a year"
+     }
+    ]
+   },
+   {
+    "name": "from_year",
+    "title": "From year",
+    "kind": "year",
+    "unit": "year",
+    "about": "First year.",
+    "unstated": "from the beginning"
+   },
+   {
+    "name": "to_year",
+    "title": "To year",
+    "kind": "year",
+    "unit": "year",
+    "about": "Last year.",
+    "unstated": "without an end"
+   },
+   {
+    "name": "years",
+    "title": "Years from operation",
+    "kind": "year",
+    "unit": "year",
+    "about": "Years from the start of the plant.",
+    "least": 1,
+    "unstated": "only from_year and to_year count"
+   },
+   {
+    "name": "terms",
+    "title": "Real or nominal",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Whether the price rises with inflation.",
+    "unstated": "as the finance of the project",
+    "choices": [
+     {
+      "value": "real",
+      "about": "rises with inflation"
+     },
+     {
+      "value": "nominal",
+      "about": "stays"
+     }
+    ]
+   },
+   {
+    "name": "status",
+    "title": "Status",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Whether it holds already.",
+    "unstated": "it holds",
+    "choices": [
+     {
+      "value": "offered",
+      "about": "begins when an actor signs it"
+     }
+    ]
+   },
+   {
+    "name": "take_or_pay",
+    "title": "Take-or-pay share",
+    "kind": "number",
+    "unit": "0-1",
+    "about": "Least share of the contracted energy of a period that the buyer pays for. Energy the seller did not offer is never paid for.",
+    "least": 0,
+    "most": 1,
+    "unstated": "only what is used is paid",
+    "of": "ppa"
+   },
+   {
+    "name": "min_supply",
+    "title": "Minimum supply",
+    "kind": "number",
+    "unit": "0-1",
+    "about": "Least share of the quantity that the seller supplies in a period.",
+    "least": 0,
+    "most": 1,
+    "unstated": "no duty to supply",
+    "of": "ppa"
+   },
+   {
+    "name": "shortfall_rule",
+    "title": "When supply is short",
+    "kind": "choice",
+    "unit": "-",
+    "about": "What the seller owes below the minimum supply.",
+    "when": "min_supply is stated",
+    "choices": [
+     {
+      "value": "penalty",
+      "about": "shortfall_price for each missing MWh"
+     },
+     {
+      "value": "replace",
+      "about": "the seller buys the missing energy in the market"
+     }
+    ],
+    "of": "ppa"
+   },
+   {
+    "name": "shortfall_price",
+    "title": "Shortfall price",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "Penalty for a missing MWh.",
+    "least": 0,
+    "when": "shortfall_rule is penalty",
+    "of": "ppa"
+   },
+   {
+    "name": "settlement",
+    "title": "Settlement period",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Over what the two shares are counted.",
+    "when": "take_or_pay or min_supply is stated",
+    "choices": [
+     {
+      "value": "hour",
+      "about": "every hour by itself"
+     },
+     {
+      "value": "month",
+      "about": "a calendar month"
+     },
+     {
+      "value": "year",
+      "about": "a calendar year"
+     }
+    ],
+    "of": "ppa"
+   },
+   {
+    "name": "untaken",
+    "title": "Energy paid for and not taken",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Who has what it is sold for in the market.",
+    "when": "take_or_pay is stated",
+    "choices": [
+     {
+      "value": "seller",
+      "about": "the seller"
+     },
+     {
+      "value": "buyer",
+      "about": "the buyer"
+     },
+     {
+      "value": "carry_over",
+      "about": "the seller, and the buyer takes as much free of charge in later periods"
+     }
+    ],
+    "of": "ppa"
+   },
+   {
+    "name": "curtailment_counts",
+    "title": "Curtailment counts as supplied",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Whether output that the grid holds back counts for the minimum supply.",
+    "when": "min_supply is stated",
+    "choices": [
+     {
+      "value": "yes",
+      "about": "it counts"
+     },
+     {
+      "value": "no",
+      "about": "it does not"
+     }
+    ],
+    "of": "ppa"
+   },
+   {
+    "name": "quantity_form",
+    "title": "Form of the quantity",
+    "kind": "choice",
+    "unit": "-",
+    "about": "What the take-or-pay share is taken of.",
+    "unstated": "as_produced",
+    "choices": [
+     {
+      "value": "as_produced",
+      "about": "the output, up to the quantity"
+     },
+     {
+      "value": "fixed",
+      "about": "the stated quantity"
+     }
+    ],
+    "of": "ppa"
+   },
+   {
+    "name": "min_mw",
+    "title": "Smallest size",
+    "kind": "number",
+    "unit": "MW",
+    "about": "Below it the contract is not signed.",
+    "least": 0,
+    "unstated": "any size",
+    "of": "ppa"
+   },
+   {
+    "name": "grid_charge",
+    "title": "Grid charge",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "Paid by the buyer for energy that went through the grid.",
+    "least": 0,
+    "unstated": "none",
+    "of": "ppa"
+   },
+   {
+    "name": "grid_charge_to",
+    "title": "Grid charge goes to",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor, or outside.",
+    "when": "grid_charge is stated",
+    "from": "receivers",
+    "of": "ppa"
+   },
+   {
+    "name": "other_charge",
+    "title": "Other charges",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "Paid by the buyer for all energy taken.",
+    "least": 0,
+    "unstated": "none",
+    "of": "ppa"
+   },
+   {
+    "name": "other_charge_to",
+    "title": "Other charges go to",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor, or outside.",
+    "when": "other_charge is stated",
+    "from": "receivers",
+    "of": "ppa"
+   },
+   {
+    "name": "on_site",
+    "title": "On-site at",
+    "kind": "name",
+    "unit": "-",
+    "about": "The site that the plant stands at. It uses the output first and pays no grid charge for it.",
+    "unstated": "not on-site",
+    "from": "sites",
+    "of": "ppa"
+   }
+  ]
+ },
+ {
+  "id": "tariffs",
+  "sheet": "RAGNAROK_SimTariffs",
+  "title": "Tariffs by hour",
+  "about": "Prices of a supply tariff by year, month, weekday and hour. Every hour of a tariff with rows is in one row.",
+  "fields": [
+   {
+    "name": "contract",
+    "title": "Contract",
+    "kind": "name",
+    "unit": "-",
+    "about": "A tariff of Contracts.",
+    "from": "tariffs"
+   },
+   {
+    "name": "from_year",
+    "title": "From year",
+    "kind": "year",
+    "unit": "year",
+    "about": "First year.",
+    "unstated": "from the beginning"
+   },
+   {
+    "name": "to_year",
+    "title": "To year",
+    "kind": "year",
+    "unit": "year",
+    "about": "Last year.",
+    "unstated": "without an end"
+   },
+   {
+    "name": "months",
+    "title": "Months",
+    "kind": "list",
+    "unit": "1-12",
+    "about": "Such as 12,1-3.",
+    "least": 1,
+    "most": 12,
+    "unstated": "all"
+   },
+   {
+    "name": "weekdays",
+    "title": "Weekdays",
+    "kind": "list",
+    "unit": "1-7",
+    "about": "1 is Monday.",
+    "least": 1,
+    "most": 7,
+    "unstated": "all"
+   },
+   {
+    "name": "hours",
+    "title": "Hours",
+    "kind": "list",
+    "unit": "0-23",
+    "about": "Such as 22-23,0-5.",
+    "least": 0,
+    "most": 23,
+    "unstated": "all"
+   },
+   {
+    "name": "price",
+    "title": "Price",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "Price in these hours."
+   },
+   {
+    "name": "source",
+    "title": "Source",
+    "kind": "text",
+    "unit": "-",
+    "about": "Where the numbers come from."
+   }
+  ]
+ },
+ {
+  "id": "offers",
+  "sheet": "RAGNAROK_SimPpaOffers",
+  "title": "PPAs that may be signed",
+  "about": "Who may sign a PPA with whom and on which terms. Price and quantity are worked out for each pair.",
+  "fields": [
+   {
+    "name": "offer",
+    "title": "Offer",
+    "kind": "text",
+    "unit": "-",
+    "about": "Its name."
+   },
+   {
+    "name": "seller",
+    "title": "Seller",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor or a type.",
+    "unstated": "every actor",
+    "from": "who"
+   },
+   {
+    "name": "buyer",
+    "title": "Buyer",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor or a type.",
+    "unstated": "every actor with use",
+    "from": "who"
+   },
+   {
+    "name": "subject",
+    "title": "Plants",
+    "kind": "names",
+    "unit": "-",
+    "about": "Plants or projects, commas between them.",
+    "unstated": "all of the seller",
+    "from": "supply"
+   },
+   {
+    "name": "years",
+    "title": "Years",
+    "kind": "year",
+    "unit": "year",
+    "about": "Length of the contract.",
+    "least": 1
+   },
+   {
+    "name": "from_year",
+    "title": "From year",
+    "kind": "year",
+    "unit": "year",
+    "about": "First year.",
+    "unstated": "from the beginning"
+   },
+   {
+    "name": "to_year",
+    "title": "To year",
+    "kind": "year",
+    "unit": "year",
+    "about": "Last year.",
+    "unstated": "without an end"
+   },
+   {
+    "name": "renewable_value",
+    "title": "Value of renewable use",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "What the buyer gives for a MWh because it is renewable.",
+    "unstated": "0"
+   },
+   {
+    "name": "discount_rate",
+    "title": "Discount rate of the buyer",
+    "kind": "number",
+    "unit": "1/year",
+    "about": "Needed when the years of the contract differ in value.",
+    "above": -1
+   },
+   {
+    "name": "take_or_pay",
+    "title": "Take-or-pay share",
+    "kind": "number",
+    "unit": "0-1",
+    "about": "Least share of the contracted energy of a period that the buyer pays for. Energy the seller did not offer is never paid for.",
+    "least": 0,
+    "most": 1,
+    "unstated": "only what is used is paid"
+   },
+   {
+    "name": "min_supply",
+    "title": "Minimum supply",
+    "kind": "number",
+    "unit": "0-1",
+    "about": "Least share of the quantity that the seller supplies in a period.",
+    "least": 0,
+    "most": 1,
+    "unstated": "no duty to supply"
+   },
+   {
+    "name": "shortfall_rule",
+    "title": "When supply is short",
+    "kind": "choice",
+    "unit": "-",
+    "about": "What the seller owes below the minimum supply.",
+    "when": "min_supply is stated",
+    "choices": [
+     {
+      "value": "penalty",
+      "about": "shortfall_price for each missing MWh"
+     },
+     {
+      "value": "replace",
+      "about": "the seller buys the missing energy in the market"
+     }
+    ]
+   },
+   {
+    "name": "shortfall_price",
+    "title": "Shortfall price",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "Penalty for a missing MWh.",
+    "least": 0,
+    "when": "shortfall_rule is penalty"
+   },
+   {
+    "name": "settlement",
+    "title": "Settlement period",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Over what the two shares are counted.",
+    "when": "take_or_pay or min_supply is stated",
+    "choices": [
+     {
+      "value": "hour",
+      "about": "every hour by itself"
+     },
+     {
+      "value": "month",
+      "about": "a calendar month"
+     },
+     {
+      "value": "year",
+      "about": "a calendar year"
+     }
+    ]
+   },
+   {
+    "name": "untaken",
+    "title": "Energy paid for and not taken",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Who has what it is sold for in the market.",
+    "when": "take_or_pay is stated",
+    "choices": [
+     {
+      "value": "seller",
+      "about": "the seller"
+     },
+     {
+      "value": "buyer",
+      "about": "the buyer"
+     },
+     {
+      "value": "carry_over",
+      "about": "the seller, and the buyer takes as much free of charge in later periods"
+     }
+    ]
+   },
+   {
+    "name": "curtailment_counts",
+    "title": "Curtailment counts as supplied",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Whether output that the grid holds back counts for the minimum supply.",
+    "when": "min_supply is stated",
+    "choices": [
+     {
+      "value": "yes",
+      "about": "it counts"
+     },
+     {
+      "value": "no",
+      "about": "it does not"
+     }
+    ]
+   },
+   {
+    "name": "min_mw",
+    "title": "Smallest size",
+    "kind": "number",
+    "unit": "MW",
+    "about": "Below it the contract is not signed.",
+    "least": 0,
+    "unstated": "any size"
+   },
+   {
+    "name": "grid_charge",
+    "title": "Grid charge",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "Paid by the buyer for energy that went through the grid.",
+    "least": 0,
+    "unstated": "none"
+   },
+   {
+    "name": "grid_charge_to",
+    "title": "Grid charge goes to",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor, or outside.",
+    "when": "grid_charge is stated",
+    "from": "receivers"
+   },
+   {
+    "name": "other_charge",
+    "title": "Other charges",
+    "kind": "number",
+    "unit": "currency/MWh",
+    "about": "Paid by the buyer for all energy taken.",
+    "least": 0,
+    "unstated": "none"
+   },
+   {
+    "name": "other_charge_to",
+    "title": "Other charges go to",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor, or outside.",
+    "when": "other_charge is stated",
+    "from": "receivers"
+   },
+   {
+    "name": "on_site",
+    "title": "On-site at",
+    "kind": "name",
+    "unit": "-",
+    "about": "The site that the plant stands at. It uses the output first and pays no grid charge for it.",
+    "unstated": "not on-site",
+    "from": "sites"
+   },
+   {
+    "name": "source",
+    "title": "Source",
+    "kind": "text",
+    "unit": "-",
+    "about": "Where the numbers come from."
+   }
+  ]
+ },
+ {
+  "id": "obligations",
+  "sheet": "RAGNAROK_SimObligations",
+  "title": "Obligations (RPS)",
+  "about": "Who has to hold how many certificates, and what a missing one costs.",
+  "fields": [
+   {
+    "name": "obligation",
+    "title": "Obligation",
+    "kind": "text",
+    "unit": "-",
+    "about": "Its name."
+   },
+   {
+    "name": "applies_to",
+    "title": "Obliged",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor or a type.",
+    "from": "who"
+   },
+   {
+    "name": "share",
+    "title": "Share",
+    "kind": "number",
+    "unit": "0-1",
+    "about": "Certificates for each MWh of the base.",
+    "least": 0,
+    "most": 1
+   },
+   {
+    "name": "base",
+    "title": "Share of",
+    "kind": "choice",
+    "unit": "-",
+    "about": "The energy the share is taken of.",
+    "choices": [
+     {
+      "value": "generation",
+      "about": "what its plants generate"
+     },
+     {
+      "value": "use",
+      "about": "what it uses"
+     },
+     {
+      "value": "sales",
+      "about": "what it sells under tariffs"
+     }
+    ]
+   },
+   {
+    "name": "left_out",
+    "title": "Carriers left out",
+    "kind": "names",
+    "unit": "-",
+    "about": "Generation that does not count.",
+    "unstated": "all counts",
+    "from": "carriers"
+   },
+   {
+    "name": "from_year",
+    "title": "From year",
+    "kind": "year",
+    "unit": "year",
+    "about": "First year.",
+    "unstated": "from the beginning"
+   },
+   {
+    "name": "to_year",
+    "title": "To year",
+    "kind": "year",
+    "unit": "year",
+    "about": "Last year.",
+    "unstated": "without an end"
+   },
+   {
+    "name": "penalty_price",
+    "title": "Penalty",
+    "kind": "number",
+    "unit": "currency/certificate",
+    "about": "For a missing certificate. No certificate is bought at more.",
+    "least": 0
+   },
+   {
+    "name": "penalty_to",
+    "title": "Penalty goes to",
+    "kind": "name",
+    "unit": "-",
+    "about": "An actor, or outside.",
+    "from": "receivers"
+   },
+   {
+    "name": "source",
+    "title": "Source",
+    "kind": "text",
+    "unit": "-",
+    "about": "Where the numbers come from."
+   }
+  ]
+ },
+ {
+  "id": "certificates",
+  "sheet": "RAGNAROK_SimCertificates",
+  "title": "Certificates",
+  "about": "Which plants get certificates. The narrowest row holds.",
+  "fields": [
+   {
+    "name": "applies_to",
+    "title": "For",
+    "kind": "name",
+    "unit": "-",
+    "about": "A plant, project, actor, type, carrier or all.",
+    "from": "grantees"
+   },
+   {
+    "name": "weight",
+    "title": "Weight",
+    "kind": "number",
+    "unit": "certificates/MWh",
+    "about": "Certificates for a MWh.",
+    "least": 0
+   },
+   {
+    "name": "ask_price",
+    "title": "Lowest price",
+    "kind": "number",
+    "unit": "currency/certificate",
+    "about": "The owner does not sell below it.",
+    "least": 0,
+    "when": "certificate_price_rule is found"
+   },
+   {
+    "name": "valid_years",
+    "title": "Valid for more years",
+    "kind": "year",
+    "unit": "year",
+    "about": "Years after the year of issue.",
+    "least": 0,
+    "unstated": "only the year of issue"
+   },
+   {
+    "name": "under_ppa",
+    "title": "Under a PPA",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Who gets the certificates of energy under a PPA.",
+    "when": "a plant sells under a ppa",
+    "choices": [
+     {
+      "value": "none",
+      "about": "nobody: there are none"
+     },
+     {
+      "value": "seller",
+      "about": "the seller"
+     },
+     {
+      "value": "buyer",
+      "about": "the buyer"
+     }
+    ]
+   },
+   {
+    "name": "under_long_contract",
+    "title": "Under a CfD",
+    "kind": "choice",
+    "unit": "-",
+    "about": "Who gets the certificates of energy under a CfD.",
+    "when": "a plant sells under a cfd",
+    "choices": [
+     {
+      "value": "none",
+      "about": "nobody: there are none"
+     },
+     {
+      "value": "seller",
+      "about": "the seller"
+     },
+     {
+      "value": "buyer",
+      "about": "the buyer"
+     }
+    ]
+   },
+   {
+    "name": "from_year",
+    "title": "From year",
+    "kind": "year",
+    "unit": "year",
+    "about": "First year.",
+    "unstated": "from the beginning"
+   },
+   {
+    "name": "to_year",
+    "title": "To year",
+    "kind": "year",
+    "unit": "year",
+    "about": "Last year.",
+    "unstated": "without an end"
+   },
+   {
+    "name": "source",
+    "title": "Source",
+    "kind": "text",
+    "unit": "-",
+    "about": "Where the numbers come from."
+   }
+  ]
+ }
+]

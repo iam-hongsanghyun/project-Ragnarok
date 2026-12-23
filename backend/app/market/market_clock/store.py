@@ -80,17 +80,25 @@ def _has_days(db: sqlite3.Connection) -> bool:
     return db.execute("SELECT 1 FROM sqlite_master WHERE name = '_days'").fetchone() is not None
 
 
-def _there(db: sqlite3.Connection, name: str) -> bool:
-    return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
-
-
 def _make_table(db: sqlite3.Connection, name: str, columns: list[str]) -> None:
-    if _there(db, name):
-        return
     db.execute(f'CREATE TABLE "{name}" ({_quoted(columns)})')
     key = next((c for c in _TIMES if c in columns), "step")
     db.execute(f'CREATE INDEX "{name}_{key}" ON "{name}" ("{key}")')
     db.execute(f'CREATE INDEX "{name}_by_step" ON "{name}" ("step")')
+
+
+def _columns(db: sqlite3.Connection, name: str) -> list[str]:
+    """The columns a table of the file has; none where a run of an earlier version has not the table."""
+    return [r[1] for r in db.execute(f'PRAGMA table_info("{name}")')]
+
+
+def _complete(db: sqlite3.Connection, name: str, columns: list[str]) -> None:
+    """Give the file of a run of an earlier version the table, or the columns, that it does not have."""
+    there = _columns(db, name)
+    if not there:
+        _make_table(db, name, columns)
+    for c in (c for c in columns if there and c not in there):
+        db.execute(f'ALTER TABLE "{name}" ADD COLUMN "{c}"')
 
 
 class RunStore(JobFile):
@@ -139,9 +147,10 @@ class RunStore(JobFile):
         entry, columns = done.entry, result_tables()
         with closing(self._open()) as db, db:
             for name, rows in done.results.items():
+                if not rows:
+                    continue
+                _complete(db, name, columns[name])
                 names = columns[name]
-                if rows:
-                    _make_table(db, name, names)  # a run of an earlier version does not have every table
                 marks = ", ".join("?" * len(names))
                 db.executemany(f'INSERT INTO "{name}" ({_quoted(names)}) VALUES ({marks})',
                                ([entry.number, *(plain(r.get(c)) for c in names[1:])] for r in rows))
@@ -207,11 +216,17 @@ class RunStore(JobFile):
         columns = result_tables().get(table)
         if columns is None:
             raise RunError(f"no table {table!r}; a run has {', '.join(result_tables())}")
+        with closing(self._open()) as db:
+            there = _columns(db, table)
+        if not there:
+            return {"table": table, "columns": columns, "total": 0, "offset": offset, "limit": limit, "rows": []}
         tests, values = [], []
         for column, value in (where or {}).items():
             if column not in columns:
                 raise RunError(f"{table} has no column {column!r}; it has {', '.join(columns)}")
-            if value in (None, ""):
+            if column not in there:  # of an earlier version, so it is blank in every row
+                tests.append("1" if value in (None, "") else "0")
+            elif value in (None, ""):
                 tests.append(f'("{column}" IS NULL OR "{column}" = \'\')')
             else:
                 tests.append(f'CAST("{column}" AS TEXT) = ?')
@@ -225,10 +240,10 @@ class RunStore(JobFile):
                 values.append(text)
         which = f" WHERE {' AND '.join(tests)}" if tests else ""
         with closing(self._open()) as db:
-            if not _there(db, table):
+            if not _columns(db, table):
                 return {"table": table, "columns": columns, "total": 0, "offset": offset, "limit": limit, "rows": []}
             total = db.execute(f'SELECT COUNT(*) FROM "{table}"{which}', values).fetchone()[0]
-            rows = [dict(r) for r in db.execute(f'SELECT * FROM "{table}"{which} ORDER BY rowid LIMIT ? OFFSET ?', [*values, limit, offset])]
+            rows = [dict.fromkeys(columns) | dict(r) for r in db.execute(f'SELECT * FROM "{table}"{which} ORDER BY rowid LIMIT ? OFFSET ?', [*values, limit, offset])]
         return {"table": table, "columns": columns, "total": total, "offset": offset, "limit": limit, "rows": rows}
 
     def payments(self, year: int) -> list[Row]:

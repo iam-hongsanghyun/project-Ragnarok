@@ -1,7 +1,7 @@
 """Which functions a run calls: the parts of the simulation, by import path, and where the decisions come from.
 
 ``RAGNAROK_MARKET_PARTS`` adds or replaces connections: ``name=module:function`` with commas between, for ``dispatch``, ``finance``,
-``ledger``, ``pasa``, ``outlook`` and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
+``ledger``, ``pasa``, ``outlook``, ``ppa`` (finds the contracts of that policy, :data:`..policy_choice.Matcher`) and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
 ``actors.yearly`` are the optimisation baselines, which decide in the place of the actors. This package holds no rule of an actor.
 """
 
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..exchange import ExchangeError, Part, Row, Tables
+from ..policy_choice import Matcher, find_partners
 from . import pack
 from .settings import DECIDING, STAGES
 from .state import opening_rows
@@ -27,6 +28,7 @@ _PATHS = {
     "ledger": "backend.app.market.market_ledger:run",
     "pasa": "backend.app.market.market_pasa:run",
     "outlook": "backend.app.market.market_price_outlook:expected",
+    "ppa": "backend.app.market.policy_choice:find_partners",
     f"actors.{pack.NAME}": "backend.app.market.market_clock.pack:decide",
     "actors.whole": "backend.app.market.market_baseline:run_whole",
     "actors.yearly": "backend.app.market.market_baseline:run_yearly",
@@ -38,13 +40,14 @@ Places = Callable[[Tables, Row, list[str]], dict[str, str]]
 #: ``outlook(tables, step, years) -> ({"prices", "dispatch", "step"}, remarks)``: the prices of these start-up years for LT, in the shape of
 #: :data:`.runner.History`. ``tables`` and ``step`` are those the finance part gets. Empty tables: it can say nothing.
 Outlook = Callable[[Tables, Row, Collection[int]], tuple[Tables, list[str]]]
-_NAMES = ("dispatch", "finance", "ledger", "pasa", "outlook")
+_NAMES = ("dispatch", "finance", "ledger", "pasa", "outlook", "ppa")
 
 
 @dataclass(frozen=True)
 class Parts:
     """The functions of a run. Without ``finance`` nothing can be built; without ``pasa`` nobody checks adequacy; without ``outlook`` LT has only
-    the prices ST worked out and those the project states. ``actors``, ``dispatch`` and ``ledger`` may be missing when no stage that runs calls them."""
+    the prices ST worked out and those the project states; without ``matcher`` no contract of ``ppa`` is found. ``actors``, ``dispatch`` and ``ledger``
+    may be missing when no stage that runs calls them."""
 
     actors: Part | None
     dispatch: Part | None
@@ -52,6 +55,7 @@ class Parts:
     finance: Part | None = None
     pasa: Pasa | None = None
     outlook: Outlook | None = None
+    matcher: Matcher | None = find_partners
 
     @property
     def places(self) -> Places | None:
@@ -128,4 +132,4 @@ def resolve(sheets: Tables, actors: str | None, stages: Collection[str] = STAGES
     for name in needed(stages, solved):
         if get(name) is None:
             raise ExchangeError(f"{name}: the part is not connected ({stated[name]})")
-    return Parts(who, get("dispatch"), get("ledger"), get("finance"), get("pasa"), get("outlook"))
+    return Parts(who, get("dispatch"), get("ledger"), get("finance"), get("pasa"), get("outlook"), get("ppa"))
