@@ -10,11 +10,14 @@ import { removeRows, rowsOf, text, type OnEdit, type Row, type Sheets as Model }
 import { getFormulas, type FormulaRegistry } from '../project_finance/api';
 import { About, ComparePolicies } from '../project_finance/ProjectFinanceCard';
 import { getPolicies, planPolicy, type Kind, type Plan, type Policies, type Sheets } from './api';
-import { BlockPart, type Choose } from './Block';
+import { BlockPart, type Choose, type Look } from './Block';
 import { Holding } from './Holding';
 
 const POLICIES = 'RAGNAROK_SimPolicies';
-const READS = [POLICIES, 'RAGNAROK_SimActors', 'RAGNAROK_SimProjects', 'RAGNAROK_SimFinance', 'RAGNAROK_SimContracts'];
+const READS = [POLICIES, 'RAGNAROK_SimActors', 'RAGNAROK_SimProjects', 'RAGNAROK_SimFinance', 'RAGNAROK_SimContracts', 'RAGNAROK_SimMarket', 'RAGNAROK_Sim_state_assets', 'buses'];
+/** Sheets with plants, and what a target, a region and an owner need of them. */
+const PLANTS = ['generators', 'storage_units', 'stores', 'links'];
+const COLUMNS = ['name', 'carrier', 'bus', 'bus1', 'owner'];
 
 interface PoliciesCardProps {
   model: Model;
@@ -26,13 +29,13 @@ interface PoliciesCardProps {
 /** `made`: a set that has no row yet, so that only this card knows its name. */
 interface Shown { policy: string; made?: string; year?: string; against?: string; actor?: string }
 
-/** The sheets a policy is read with; of the plants only their names and carriers. */
+/** The sheets a policy is read with; of the plants only the columns that say which they are. */
 function useSheets(model: Model): Sheets {
-  const rows = [...READS, 'generators'].map((sheet) => rowsOf(model, sheet));
-  return React.useMemo(() => {
-    const [plants, ...read] = [rows[READS.length], ...rows.slice(0, READS.length)];
-    return { ...Object.fromEntries(READS.map((sheet, i) => [sheet, read[i]])), generators: plants.map((r): Row => ({ name: r.name, carrier: r.carrier })) };
-  }, rows); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = [...READS, ...PLANTS];
+  const rows = names.map((sheet) => rowsOf(model, sheet));
+  return React.useMemo(() => Object.fromEntries(names.map((sheet, i) => [
+    sheet, PLANTS.includes(sheet) ? rows[i].map((r): Row => Object.fromEntries(COLUMNS.filter((c) => c in r).map((c) => [c, r[c]]))) : rows[i],
+  ])), rows); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: PoliciesCardProps) {
@@ -80,6 +83,8 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
   };
   /** The same as an answer for a field: why it was refused, or nothing. */
   const change: Choose = (kind, choice) => choose(kind, { policy, ...choice }).then(() => null, (e: Error) => e.message);
+
+  const look: Look = (block, place) => getPolicies(sheets, policy, year, { instrument: block, ...place }).then((r) => r.look ?? []);
 
   const whole = async (kind: 'copy' | 'rename' | 'delete') => {
     setError(null);
@@ -149,19 +154,19 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
             return (
               <Fold key={`${policy}/${g.group}`} title={g.title} note={rows ? `${rows} row(s)` : 'nothing stated'} open={rows > 0}>
                 {blocks.map((b) => (
-                  <BlockPart key={b.block} block={b} said={shown} choose={change} about={(ids) => <About ids={ids} formulas={formulas} registry={registry} />} />
+                  <BlockPart key={b.block} block={b} said={shown} choose={change} look={look} about={(ids) => <About ids={ids} formulas={formulas} registry={registry} />} />
                 ))}
               </Fold>
             );
           })}
           {other.length > 0 && (
             <OtherRows
-              note="No part reads the instrument of these rows, or they are for nobody. They are kept." columns={['instrument', 'applies_to', 'value', 'unit', 'active']}
-              rows={other.map((r) => ({ at: r.row - 1, row: { ...r, active: r.on === false ? 'off' : '' } }))}
+              note="No part reads the instrument of these rows, or they are for nobody. They are kept." columns={['instrument', 'applies_to', 'region', 'value', 'unit', 'active']}
+              rows={other.map((r) => ({ at: r.row - 1, row: { instrument: r.instrument, applies_to: r.applies_to, region: r.region, value: r.value as Row[string], unit: r.unit, active: r.on === false ? 'off' : '' } }))}
               onRemove={(at) => { if (answer?.of[POLICIES] === sheets[POLICIES]) void onEdit(POLICIES, removeRows([at])); }}
             />
           )}
-          {stated && <Fold key={`${policy}/holds`} title="What holds for each project" note={shown.year === null ? '' : `decided in ${shown.year}`} open><Holding said={shown} /></Fold>}
+          {stated && <Fold key={`${policy}/holds`} title="What holds for each project and plant" note={shown.year === null ? '' : `projects decided and plants run in ${shown.year}`} open><Holding said={shown} /></Fold>}
           {stated && (
             <Fold key={`${policy}/compare`} title="WACC and needed price" note={`${policy} against ${cfg.against || 'no policy'}`} open={false}>
               <ComparePolicies year={year ?? NaN} actor={cfg.actor ?? ''} against={cfg.against ?? ''} policies={[policy]} label={`Compare ${policy}`} saved={saved} of={comparing}>

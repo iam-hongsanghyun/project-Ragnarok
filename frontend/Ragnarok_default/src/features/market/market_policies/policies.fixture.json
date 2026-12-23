@@ -150,12 +150,45 @@
     "applies_to": "all",
     "value": 0.02,
     "unit": "0-1"
+   },
+   {
+    "policy": "K0",
+    "instrument": "carbon_price",
+    "applies_to": "all",
+    "value": 30,
+    "unit": "currency/t",
+    "region": "north",
+    "leave_out": "old2"
+   }
+  ],
+  "RAGNAROK_SimMarket": [
+   {
+    "name": "pasa_region_column",
+    "value": "province"
+   }
+  ],
+  "buses": [
+   {
+    "name": "N",
+    "province": "north"
+   },
+   {
+    "name": "S",
+    "province": "south"
    }
   ],
   "generators": [
    {
     "name": "old",
-    "carrier": "coal"
+    "carrier": "coal",
+    "bus": "N",
+    "owner": "Wind"
+   },
+   {
+    "name": "old2",
+    "carrier": "coal",
+    "bus": "N",
+    "owner": "Wind"
    }
   ]
  },
@@ -229,7 +262,7 @@
     "block": "long_contract",
     "group": "income",
     "title": "Long contract",
-    "about": "The project sells under a contract that only this policy opens."
+    "about": "A project or a plant that stands sells under a contract that only this policy opens."
    },
    {
     "block": "rec_income",
@@ -536,12 +569,18 @@
      "contract"
     ],
     "need": "yes",
-    "about": "The contract, by its name in RAGNAROK_SimContracts.",
-    "meaning": "값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다",
+    "about": "The contract, by its name in RAGNAROK_SimContracts. It covers the projects and the standing plants that this row holds for: a built project by the year it was decided, another plant by the year of operation.",
+    "meaning": "값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다",
     "formulas": [
      "cfd",
      "stated_spread",
      "mixed_cv"
+    ],
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
     ]
    },
    {
@@ -589,7 +628,9 @@
      "carbon_cost"
     ],
     "least": 0,
-    "plants": true
+    "plants": [
+     "generators"
+    ]
    }
   ],
   "formulas": [
@@ -612,57 +653,62 @@
    {
     "name": "all",
     "kind": "all",
-    "plants": false
+    "plants": ""
    },
    {
     "name": "solar",
     "kind": "carrier",
-    "plants": false
-   },
-   {
-    "name": "entrant",
-    "kind": "type",
-    "plants": false
-   },
-   {
-    "name": "finance",
-    "kind": "type",
-    "plants": false
-   },
-   {
-    "name": "Sun",
-    "kind": "actor",
-    "plants": false
-   },
-   {
-    "name": "Wind",
-    "kind": "actor",
-    "plants": false
-   },
-   {
-    "name": "Bank",
-    "kind": "actor",
-    "plants": false
-   },
-   {
-    "name": "pv",
-    "kind": "project",
-    "plants": false
-   },
-   {
-    "name": "pv2",
-    "kind": "project",
-    "plants": false
+    "plants": ""
    },
    {
     "name": "coal",
     "kind": "carrier",
-    "plants": true
+    "plants": "generators"
+   },
+   {
+    "name": "entrant",
+    "kind": "type",
+    "plants": ""
+   },
+   {
+    "name": "finance",
+    "kind": "type",
+    "plants": ""
+   },
+   {
+    "name": "Sun",
+    "kind": "actor",
+    "plants": ""
+   },
+   {
+    "name": "Wind",
+    "kind": "actor",
+    "plants": ""
+   },
+   {
+    "name": "Bank",
+    "kind": "actor",
+    "plants": ""
+   },
+   {
+    "name": "pv",
+    "kind": "project",
+    "plants": ""
+   },
+   {
+    "name": "pv2",
+    "kind": "project",
+    "plants": ""
    },
    {
     "name": "old",
     "kind": "plant",
-    "plants": true
+    "plants": "generators"
+   },
+   {
+    "name": "old2",
+    "kind": "plant",
+    "plants": "generators"
    }
   ],
   "contracts": [
@@ -686,8 +732,8 @@
   "sets": [
    {
     "policy": "K0",
-    "rows": 5,
-    "on": 4
+    "rows": 6,
+    "on": 5
    },
    {
     "policy": "K1",
@@ -895,10 +941,27 @@
     "to_year": null,
     "source": null,
     "terms": null,
+    "region": null,
+    "leave_out": [],
     "block": "investment_subsidy",
     "on": true,
     "target": "all",
-    "wrong": null
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": 2
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
    },
    {
     "row": 2,
@@ -910,10 +973,21 @@
     "to_year": null,
     "source": null,
     "terms": null,
+    "region": null,
+    "leave_out": [],
     "block": "investment_subsidy",
     "on": true,
     "target": "project",
-    "wrong": null
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
    },
    {
     "row": 3,
@@ -925,10 +999,27 @@
     "to_year": null,
     "source": null,
     "terms": null,
+    "region": null,
+    "leave_out": [],
     "block": "guarantee",
     "on": false,
     "target": "all",
-    "wrong": null
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
    },
    {
     "row": 4,
@@ -940,10 +1031,27 @@
     "to_year": null,
     "source": null,
     "terms": null,
+    "region": null,
+    "leave_out": [],
     "block": "guarantee",
     "on": true,
     "target": "all",
-    "wrong": null
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
    },
    {
     "row": 5,
@@ -955,10 +1063,73 @@
     "to_year": null,
     "source": null,
     "terms": null,
+    "region": null,
+    "leave_out": [],
     "block": null,
     "on": true,
     "target": "all",
-    "wrong": null
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
+   },
+   {
+    "row": 7,
+    "instrument": "carbon_price",
+    "applies_to": "all",
+    "value": 30,
+    "unit": "currency/t",
+    "from_year": null,
+    "to_year": null,
+    "source": null,
+    "terms": null,
+    "region": "north",
+    "leave_out": [
+     "old2"
+    ],
+    "block": "carbon_price",
+    "on": true,
+    "target": "all",
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "old",
+      "kind": "plant",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "old2",
+      "kind": "plant",
+      "out": true,
+      "by": null
+     }
+    ]
    }
   ],
   "projects": [
@@ -974,6 +1145,7 @@
       "row": 2,
       "place": "project",
       "applies_to": "pv",
+      "region": null,
       "value": 0.2,
       "unit": "0-1",
       "over": [
@@ -987,6 +1159,7 @@
       "row": 4,
       "place": "all",
       "applies_to": "all",
+      "region": null,
       "value": 0.01,
       "unit": "0-1",
       "over": [],
@@ -998,10 +1171,23 @@
       "row": 5,
       "place": "all",
       "applies_to": "all",
+      "region": null,
       "value": 3,
       "unit": "currency/MWh",
       "over": [],
       "read": false,
+      "unused": false
+     },
+     {
+      "instrument": "carbon_price",
+      "row": 7,
+      "place": "all",
+      "applies_to": "all",
+      "region": "north",
+      "value": 30,
+      "unit": "currency/t",
+      "over": [],
+      "read": true,
       "unused": false
      }
     ],
@@ -1028,6 +1214,7 @@
       "row": 1,
       "place": "all",
       "applies_to": "all",
+      "region": null,
       "value": 0.1,
       "unit": "0-1",
       "over": [],
@@ -1039,6 +1226,7 @@
       "row": 4,
       "place": "all",
       "applies_to": "all",
+      "region": null,
       "value": 0.01,
       "unit": "0-1",
       "over": [],
@@ -1050,10 +1238,23 @@
       "row": 5,
       "place": "all",
       "applies_to": "all",
+      "region": null,
       "value": 3,
       "unit": "currency/MWh",
       "over": [],
       "read": false,
+      "unused": false
+     },
+     {
+      "instrument": "carbon_price",
+      "row": 7,
+      "place": "all",
+      "applies_to": "all",
+      "region": "north",
+      "value": 30,
+      "unit": "currency/t",
+      "over": [],
+      "read": true,
       "unused": false
      }
     ],
@@ -1066,6 +1267,41 @@
    }
   ],
   "unreached": [],
-  "problems": []
+  "problems": [],
+  "plants": [
+   {
+    "plant": "old",
+    "actor": "Wind",
+    "held": [
+     {
+      "instrument": "carbon_price",
+      "row": 7,
+      "place": "all",
+      "applies_to": "all",
+      "region": "north",
+      "value": 30,
+      "unit": "currency/t",
+      "over": [],
+      "read": true,
+      "unused": false
+     }
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "name": "north",
+    "buses": 1
+   },
+   {
+    "name": "south",
+    "buses": 1
+   }
+  ],
+  "region_columns": [
+   "province"
+  ],
+  "region_hint": null,
+  "look": null
  }
 }

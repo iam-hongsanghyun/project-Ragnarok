@@ -13,10 +13,13 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.session.session_store import _apply_ops
 from backend.app.main import app
+from backend.app.market import market_ledger
 from backend.app.market.exchange import ExchangeError, Tables, definitions
 from backend.app.market.exchange import policy_instruments as listed
+from backend.app.market.exchange.policy_reach import Reach, standing
 from backend.app.market.market_baseline.costs import project_cost
-from backend.app.market.market_baseline.system import policy_charge
+from backend.app.market.market_baseline.system import charge_of, policy_charge
+from backend.app.market.market_baseline.ways import decide_year
 from backend.app.market.market_clock.inputs import check_inputs
 from backend.app.market.market_clock.runner import Simulation
 from backend.app.market.market_dispatch import run as dispatch_run
@@ -24,10 +27,12 @@ from backend.app.market.market_ledger.contracts import in_force
 from backend.app.market.market_policies import edit, view
 from backend.app.market.project_finance import compare, describe
 from backend.app.market.project_finance.formulas import FORMULAS
-from backend.app.market.project_finance.inputs import rows_of
+from backend.app.market.project_finance.inputs import Case, policy_rows, rows_of
 from backend.paths import REPO_ROOT
 from backend.tests._market_dispatch_case import case, smp, step_of
+from backend.tests._market_example import day_step, day_tables
 from backend.tests._market_example import sheets as example
+from backend.tests.test_market_baseline import FULL, annuity, path, project, system
 from backend.tests.test_market_clock import PARTS, SETTINGS
 from backend.tests.test_market_finance_risk import RISK
 from backend.tests.test_market_project_finance import (
@@ -71,9 +76,9 @@ def _instruments_read() -> set[str]:
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             found.add(node.value)
 
-    for path in MARKET.rglob("*.py"):
-        text = path.read_text(encoding="utf-8")
-        finance = path.parent.name == "project_finance"
+    for file in MARKET.rglob("*.py"):
+        text = file.read_text(encoding="utf-8")
+        finance = file.parent.name == "project_finance"
         for node in ast.walk(ast.parse(text)):
             if isinstance(node, ast.Call):
                 name, args = ast.unparse(node.func), node.args
@@ -118,10 +123,10 @@ def test_the_list_is_whole() -> None:
 
 def test_the_screen_holds_no_list_of_its_own() -> None:
     names = [n for n in listed.entries() if "_" in n]
-    for path in (REPO_ROOT / "frontend/Ragnarok_default/src/features/market/market_policies").glob("*.ts*"):
-        if ".test." not in path.name:
-            text = path.read_text(encoding="utf-8")
-            assert not [n for n in names if n in text], path.name
+    for file in (REPO_ROOT / "frontend/Ragnarok_default/src/features/market/market_policies").glob("*.ts*"):
+        if ".test." not in file.name:
+            text = file.read_text(encoding="utf-8")
+            assert not [n for n in names if n in text], file.name
 
 
 # ── a row that is off, for every reader ───────────────────────────────────────
@@ -268,12 +273,169 @@ def test_rows_no_part_reads_and_rows_that_do_not_fit_are_shown() -> None:
     assert view.policies({})["sets"] == [] and view.policies({})["instruments"]
 
 
-def test_a_plant_is_a_target_of_the_carbon_price_only() -> None:
+def test_a_plant_is_a_target_only_of_what_acts_on_it() -> None:
     tables = world() | {"generators": [{"name": "old", "carrier": "coal"}]}
     made = choose(tables, "values", policy="p", applies_to="old", values={"carbon_price": 30})
     assert view.policies(made, "p", 2030)["rows"][0]["wrong"] is None and view.policies(made, "p", 2030)["rows"][0]["target"] == "plant"
-    with pytest.raises(ExchangeError, match="'old' names nothing of the project; there are all, solar, entrant, finance, Sun"):
+    with pytest.raises(ExchangeError, match="base_rate acts only when something is built or financed, so it does not reach old, which already stands. What can: long_contract, carbon_price"):
         edit.values(tables, {"policy": "p", "applies_to": "old", "values": {"base_rate": 0.01}})
+
+
+# ── target and region together ────────────────────────────────────────────────
+
+
+def regions() -> Tables:
+    """Two solar plants and a gas plant in two regions, and a candidate project beside each solar plant with the same name."""
+    tables = case({"N": [30.0] * 2, "S": [30.0] * 2}, [
+        {"name": "pv_n", "bus": "N", "carrier": "solar", "p_nom": 10, "marginal_cost": 1, "owner": "Sun"},
+        {"name": "pv_s", "bus": "S", "carrier": "solar", "p_nom": 10, "marginal_cost": 1, "owner": "Sun"},
+        {"name": "gas", "bus": "N", "carrier": "gas", "p_nom": 100, "marginal_cost": 5, "owner": "Wind"}], links=[{"name": "tie", "bus0": "N", "bus1": "S", "p_nom": 100, "p_min_pu": -1}])
+    tables["buses"] = [{"name": "N", "carrier": "AC", "province": "north"}, {"name": "S", "carrier": "AC", "province": "south"}]
+    tables["carriers"] = [{"name": c, "co2_emissions": 1.0} for c in ("solar", "gas")]
+    tables["RAGNAROK_SimMarket"].append({"name": "pasa_region_column", "value": "province"})
+    mine = world()
+    tables |= {k: mine[k] for k in ("RAGNAROK_SimActors", "RAGNAROK_SimFinance")}
+    tables["RAGNAROK_SimProjects"] = [mine["RAGNAROK_SimProjects"][0] | {"project": f"pv_{b.lower()}", "bus": b, "co2": 1} for b in "NS"]
+    return tables
+
+
+def by_reader(tables: Tables, name: str) -> dict[str, float]:
+    """The carbon price that each reader takes for the plant, or the project, of a name."""
+    out = {}
+    day = dispatch_run(tables, step_of(0, hours=2, policy="p"))
+    own = next(g for g in tables["generators"] if g["name"] == name)
+    out["dispatch"] = next(r["cost"] for r in day["dispatch"] if r["asset"] == name) - own["marginal_cost"]
+    plant = next(s for s, _, _ in standing(tables) if s.name == name)
+    out["baseline"] = charge_of(policy_charge(tables, "p", 2030), Reach(tables), plant, 2030)
+    project = next(c for c in rows_of(tables, "RAGNAROK_SimProjects") if c.row["project"] == name)
+    row = policy_rows(Case(tables, project, "Sun", "entrant", 2030, "p")).get("carbon_price")
+    out["finance"] = float(row.row["value"]) if row else 0.0
+    seen = view.policies(tables, "p", 2030)
+    for kind in ("project", "plant"):
+        out[f"view, {kind}"] = next((float(h["value"]) for one in seen[f"{kind}s"] if one[kind] == name for h in one["held"]), 0.0)
+    return out
+
+
+def price(value: float, whom: str = "all", region: str | None = None, leave_out: str | None = None, **more: Any) -> dict[str, Any]:
+    return rule("p", "carbon_price", value, "currency/t", whom, region=region, leave_out=leave_out, **more)
+
+
+@pytest.mark.parametrize(("rows", "north", "south"), [
+    # solar in one region only
+    ([price(10, "solar", "north")], 10, 0),
+    # the same target: a row with a region goes before one without
+    ([price(10, "solar"), price(20, "solar", "north")], 20, 10),
+    # the target decides before the region: a technology before all in a region, a single project before a technology in its region
+    ([price(10, "solar"), price(20, "all", "north")], 10, 10),
+    ([price(10, "pv_n"), price(20, "solar", "north, south")], 10, 20),
+    ([price(10, "Sun"), price(20, "solar", "north")], 10, 10),
+    # one that is left out falls to the next row, or to none
+    ([price(10), price(20, "solar", None, "pv_n")], 10, 20),
+    ([price(20, "solar", "north, south", "pv_s, gas")], 20, 0),
+    # a row for one plant in a region it is not in
+    ([price(10, "pv_n", "south")], 0, 0),
+])
+def test_every_reader_takes_the_same_row(rows: list[dict[str, Any]], north: float, south: float) -> None:
+    tables = regions() | {SHEET: rows}
+    for name, wanted in (("pv_n", north), ("pv_s", south)):
+        got = by_reader(tables, name)
+        assert got == pytest.approx(dict.fromkeys(got, wanted)), name
+
+
+def test_two_rows_that_are_equally_narrow_stop_every_reader() -> None:
+    tables = regions() | {SHEET: [price(10, "solar", "north"), price(20, "solar", "south, north")]}
+    said = "row 2: says the same as row 1: both are carbon_price for solar in its region, and pv_n is in both in 2030"
+    pv = rows_of(tables, "RAGNAROK_SimProjects")[0]
+    for ask in (lambda: dispatch_run(tables, step_of(0, hours=2, policy="p")), lambda: policy_rows(Case(tables, pv, "Sun", "entrant", 2030, "p")),
+                lambda: charge_of(policy_charge(tables, "p", 2030), Reach(tables), standing(tables)[0][0], 2030)):
+        with pytest.raises(ExchangeError, match=said):
+            ask()
+    seen = view.policies(tables, "p", 2030)
+    assert any(said in p for p in seen["problems"]) and any(said in w for w in seen["projects"][0]["wrong"])
+    # leaving it out of one row, or other years, settles it
+    tables[SHEET][1]["leave_out"] = "pv_n"
+    assert by_reader(tables, "pv_n")["dispatch"] == pytest.approx(10) and view.policies(tables, "p", 2030)["problems"] == []
+
+
+def test_a_region_or_a_name_that_is_not_there_is_said_and_not_passed_over() -> None:
+    tables = regions() | {SHEET: [price(10, "all", "nowhere"), price(5, "gas", None, "pv_x"), rule("p", "base_rate", 0.01, "0-1", "gas_2")]}
+    with pytest.raises(ExchangeError, match="row 1: region 'nowhere' is no value of province in buses; there are north, south"):
+        dispatch_run(tables, step_of(0, hours=2, policy="p"))
+    wrong = [r["wrong"] for r in view.policies(tables, "p", 2030)["rows"]]
+    assert "region 'nowhere'" in wrong[0] and "leave_out names pv_x, which is no project and no plant" in wrong[1] and "names nothing" in wrong[2]
+    tables["generators"].append({"name": "gas_2", "bus": "N", "carrier": "oil", "p_nom": 1, "marginal_cost": 5, "owner": "Wind"})
+    assert "does not reach gas_2, which already stands" in view.policies(tables, "p", 2030)["rows"][2]["wrong"]
+    checked = json.dumps(check_inputs(example() | {SHEET: [price(10, "all", "nowhere")]}, SETTINGS | {"policy": "p"})["problems"])
+    assert "region 'nowhere'" in checked
+
+
+def test_regions_are_those_of_the_market_and_without_them_the_buses() -> None:
+    tables = regions()
+    seen = view.policies(tables)
+    assert seen["regions"] == [{"name": "north", "buses": 1}, {"name": "south", "buses": 1}] and seen["region_columns"] == ["province"] and seen["region_hint"] is None
+    plain = tables | {"RAGNAROK_SimMarket": [{"name": "price_rule", "value": "uniform"}]}
+    seen = view.policies(plain)
+    assert [r["name"] for r in seen["regions"]] == ["N", "S"] and "fill a column of the sheet buses" in seen["region_hint"] and "pasa_region_column" in seen["region_hint"]
+    empty = tables | {"buses": [{"name": "N"}, {"name": "S"}]}
+    assert view.policies(empty)["regions"] == [] and "has no values in province" in view.policies(empty)["region_hint"]
+    # one name for different buses in two columns is no region
+    twice = tables | {"buses": [b | {"zone": z} for b, z in zip(tables["buses"], ("south", "x"))], SHEET: [price(1, "all", "south")]}
+    twice["RAGNAROK_SimMarket"] = [*tables["RAGNAROK_SimMarket"], {"name": "reserve.regionColumn", "value": "zone"}]
+    assert "stands for different buses in province and zone" in view.policies(twice, "p", 2030)["rows"][0]["wrong"]
+
+
+def test_whom_a_row_reaches_and_which_narrower_row_holds_there() -> None:
+    tables = regions() | {SHEET: [price(10, "solar", None, "pv_s"), price(20, "pv_n"), rule("p", "base_rate", 0.01, "0-1", "solar", region="north")]}
+    rows = view.policies(tables, "p", 2030)["rows"]
+    assert rows[0]["reaches"] == [
+        {"name": "pv_n", "kind": "project", "out": False, "by": 2}, {"name": "pv_s", "kind": "project", "out": True, "by": None},
+        {"name": "pv_n", "kind": "plant", "out": False, "by": 2}, {"name": "pv_s", "kind": "plant", "out": True, "by": None}]
+    # what acts when something is financed reaches no plant that stands
+    assert rows[2]["reaches"] == [{"name": "pv_n", "kind": "project", "out": False, "by": None}]
+    look = view.policies(tables, "p", 2030, {"instrument": "carbon_price", "applies_to": "all", "region": "north"})["look"]
+    assert [(t["kind"], t["name"]) for t in look] == [("project", "pv_n"), ("plant", "pv_n"), ("plant", "gas")]
+
+
+def test_a_contract_of_a_policy_covers_the_plants_its_row_holds_for() -> None:
+    # GenB sells 60 MW at 40 and 110 MW at 80 for 12 h each from gas1, which is at S: a strike of 70 pays 8400.
+    tables = day_tables("uniform", 1)
+    tables["RAGNAROK_SimContracts"] = [*tables["RAGNAROK_SimContracts"], {"contract": "c", "kind": "cfd", "seller": "GenB", "buyer": "Kepco", "price": 70, "price_unit": "currency/MWh"}]
+    bus = next(str(g["bus"]) for g in tables["generators"] if g["name"] == "gas1")
+    other = next(str(b["name"]) for b in tables["buses"] if b["name"] != bus)
+
+    def paid(*rows: dict[str, Any]) -> float:
+        out = market_ledger.run(tables | {SHEET: list(rows)}, day_step(1, policy="p"))
+        return sum(r["amount"] for r in out["ledger"] if r["reason"] == "cfd")
+
+    def opens(whom: str = "all", **more: Any) -> dict[str, Any]:
+        return rule("p", "long_contract", "c", "contract", whom, **more)
+
+    full = paid(opens())
+    assert full == pytest.approx(21600 - 13200)
+    assert paid(opens(region=bus)) == paid(opens("gas1")) == paid(opens("GenB", region=f"{other}, {bus}")) == full
+    assert paid(opens(region=other)) == paid(opens(leave_out="gas1")) == paid(opens(active="no")) == paid(opens("GenA")) == 0
+    with pytest.raises(ExchangeError, match="both are long_contract for all in its region, and gas1 is in both"):
+        paid(opens(region=bus), rule("p", "long_contract", "d", "contract", region=f"{other}, {bus}"))
+    # a plant whose decision is known goes by that year, as its finance did; another by the year of operation
+    assert paid(opens(from_year=2031)) == 0
+    next(a for a in tables["state_assets"] if a["asset"] == "gas1")["decided_year"] = 2028
+    assert paid(opens(to_year=2028)) == full and paid(opens(from_year=2029)) == 0
+    # a fixed quantity does not follow the output, but it is for a plant all the same
+    tables["RAGNAROK_SimContracts"][-1] |= {"quantity": 10, "quantity_unit": "MW"}
+    assert paid(opens()) == pytest.approx(3600 - 1200) and paid(opens(leave_out="gas1")) == 0
+
+
+def test_the_baseline_follows_region_and_leaving_out() -> None:
+    """The case of test_market_baseline in which only a carbon price on the gas plant makes the project worth building."""
+    capex = (105 * FULL - 20_000) / annuity(0.05, 20)
+    tables = system(RAGNAROK_SimProjects=[project("new", capex=capex, co2=0)], carriers=[{"name": "gas", "co2_emissions": 0.5}, {"name": "new", "co2_emissions": 0}],
+                    RAGNAROK_SimDemandPath=path((2033, 100, None)))
+
+    def built(**more: Any) -> dict[Any, float]:
+        return decide_year(tables | {SHEET: [rule("p", "carbon_price", 20, "currency/t", **more)]}, 2031, "p")[0]
+
+    assert built(region="A") == built() == pytest.approx({("build", "new", 2031): 50})
+    assert built(leave_out="gas") == {}
 
 
 # ── choices as edits ──────────────────────────────────────────────────────────
@@ -360,6 +522,35 @@ def test_a_block_moves_to_another_target_as_one() -> None:
     assert {r["from_year"] for r in cleared[SHEET] if r["policy"] == "loan"} == {None}
 
 
+def test_region_and_leaving_out_are_stated_moved_and_cleared() -> None:
+    tables = regions() | {SHEET: []}
+    tables = choose(tables, "values", policy="p", applies_to="solar", region=["north"], values={"carbon_price": 10}, leave_out="pv_n")
+    assert tables[SHEET] == [{"policy": "p", "instrument": "carbon_price", "applies_to": "solar", "region": "north", "leave_out": "pv_n", "value": 10, "unit": "currency/t"}]
+    # the region names the row: without it another row is meant
+    tables = choose(tables, "values", policy="p", applies_to="solar", values={"carbon_price": 20})
+    tables = choose(tables, "values", policy="p", applies_to="solar", region="north", values={"carbon_price": 11})
+    assert [(r.get("region"), r["value"]) for r in tables[SHEET]] == [("north", 11), (None, 20)]
+    moved = edit.move(tables, {"policy": "p", "instrument": "carbon_price", "applies_to": "solar", "region": "north", "to": {"region": "south, north", "leave_out": ""}})
+    assert moved["ops"] == [{"op": "set", "row": 0, "column": "region", "value": "south, north"}, {"op": "set", "row": 0, "column": "leave_out", "value": None}]
+    # the same values for another technology too
+    both = choose(tables, "move", policy="p", instrument="carbon_price", region="north", to={"applies_to": "gas"}, also=True)
+    assert both[SHEET][:2] == tables[SHEET] and both[SHEET][2] == {"policy": "p", "instrument": "carbon_price", "applies_to": "gas", "region": "north", "value": 11, "unit": "currency/t"}
+    assert [r.get("active") for r in choose(tables, "switch", policy="p", instrument="carbon_price", region="", active=False)[SHEET]] == [None, "no"]
+    assert len(choose(tables, "values", policy="p", applies_to="solar", region="north", values={"carbon_price": None})[SHEET]) == 1
+
+
+@pytest.mark.parametrize(("given", "said"), [
+    ({"region": "moon"}, "region 'moon' is no value of province in buses; there are north, south"),
+    ({"leave_out": ["pv_x"]}, "leave_out names pv_x, which is no project and no plant"),
+    ({"region": "north, south"}, "two rows in the same year and region .the other is row 1."),
+    ({"region": ["a,b"]}, "has a comma"),
+])
+def test_a_region_or_name_that_does_not_fit_is_refused(given: dict[str, Any], said: str) -> None:
+    tables = regions() | {SHEET: [price(10, "solar", "north")]}
+    with pytest.raises(ExchangeError, match=said):
+        edit.values(tables, {"policy": "p", "applies_to": "solar", "values": {"carbon_price": 5}} | given)
+
+
 def test_a_set_is_copied_renamed_and_deleted_whole() -> None:
     tables = with_policies()
     tables[SHEET] += [rule("contract", "grid_fee", 3, "currency/MWh", active="no", source="s")]
@@ -401,7 +592,7 @@ class _Client:
     """The API of a project held here: the plan comes from the backend's own code, and an edit is applied as the session store does it."""
 
     def __init__(self) -> None:
-        self.tables, self.settings = with_policies(), {"policy": "loan", "seed": 1}
+        self.tables, self.settings = with_policies() | {"buses": [{"name": "N"}]}, {"policy": "loan", "seed": 1}
 
     async def get_policy_sets(self, policy: str, year: int | None) -> Any:
         return view.policies(self.tables, policy, year)
@@ -435,6 +626,12 @@ def test_the_tools_ask_first_and_make_the_same_edits_as_the_screen(monkeypatch: 
          {"policy": "loan", "values": {"base_rate": 0.02}, "applies_to": "solar", "from_year": 2030, "source": "s"}),
         (tools.move_policy_instrument("loan", "base_rate", to_applies_to="pv", to_to_year=2040, confirm=True), "move",
          {"policy": "loan", "instrument": "base_rate", "to": {"applies_to": "pv", "to_year": 2040}}),
+        (tools.set_policy_values("loan", {"interest_support": 0.01}, region=["N"], leave_out=["pv"], confirm=True), "values",
+         {"policy": "loan", "values": {"interest_support": 0.01}, "applies_to": "all", "region": "N", "leave_out": "pv"}),
+        (tools.move_policy_instrument("loan", "interest_support", region="N", to_applies_to="solar", to_leave_out=[], also=True, confirm=True), "move",
+         {"policy": "loan", "instrument": "interest_support", "region": "N", "to": {"applies_to": "solar", "leave_out": []}, "also": True}),
+        (tools.switch_policy_instrument("loan", "interest_support", False, region="N", confirm=True), "switch",
+         {"policy": "loan", "instrument": "interest_support", "region": "N", "active": False}),
         (tools.change_policy_set("copy", "loan", "K1", confirm=True), "copy", {"policy": "loan", "new_name": "K1"}),
         (tools.change_policy_set("rename", "loan", "K0", confirm=True), "rename", {"policy": "loan", "new_name": "K0"}),
         (tools.change_policy_set("delete", "K1", confirm=True), "delete", {"policy": "K1"}),
@@ -466,8 +663,11 @@ def card_example() -> dict[str, Any]:
     tables["RAGNAROK_SimProjects"].append({**tables["RAGNAROK_SimProjects"][0], "project": "pv2", "finance": "risky"})
     kept = {k: tables[k] for k in ("RAGNAROK_SimActors", "RAGNAROK_SimProjects", "RAGNAROK_SimFinance", "RAGNAROK_SimContracts")}
     kept[SHEET] = [rule("K0", "investment_subsidy", 0.1, "0-1"), rule("K0", "investment_subsidy", 0.2, "0-1", "pv"), rule("K0", "guarantee", 0.8, "0-1", active="no"),
-                   rule("K0", "guarantee_risk_price", 0.01, "0-1"), rule("K0", "grid_fee", 3, "currency/MWh"), rule("K1", "base_rate", 0.02, "0-1")]
-    kept["generators"] = [{"name": "old", "carrier": "coal"}]
+                   rule("K0", "guarantee_risk_price", 0.01, "0-1"), rule("K0", "grid_fee", 3, "currency/MWh"), rule("K1", "base_rate", 0.02, "0-1"),
+                   rule("K0", "carbon_price", 30, "currency/t", region="north", leave_out="old2")]
+    kept["RAGNAROK_SimMarket"] = [{"name": "pasa_region_column", "value": "province"}]
+    kept["buses"] = [{"name": "N", "province": "north"}, {"name": "S", "province": "south"}]
+    kept["generators"] = [{"name": n, "carrier": "coal", "bus": "N", "owner": "Wind"} for n in ("old", "old2")]
     return {"sheets": kept, "answer": view.policies(kept, "K0", 2030)}
 
 

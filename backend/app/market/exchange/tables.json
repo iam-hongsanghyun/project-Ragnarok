@@ -871,6 +871,7 @@
    "policy",
    "instrument",
    "applies_to",
+   "region",
    "from_year"
   ],
   "columns": [
@@ -890,7 +891,7 @@
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
+    "meaning": "있는 설비, 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
    },
    {
     "name": "value",
@@ -933,6 +934,18 @@
     "unit": "-",
     "need": "no",
     "meaning": "끄면 값은 남고 작용하지 않는다. 그 줄이 여는 계약도 닫힌다. 비우면 켬"
+   },
+   {
+    "name": "region",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`applies_to`와 함께 맞아야 하는 지역. 여럿이면 쉼표로 나눈다. 비우면 어디나. 같은 `applies_to`에서는 지역이 있는 줄이 앞선다"
+   },
+   {
+    "name": "leave_out",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 줄이 걸리지 않는 프로젝트와 있는 설비의 이름. 여럿이면 쉼표로 나눈다. 비우면 없음"
    }
   ]
  },

@@ -21,6 +21,7 @@ from backend.pypsa.utils.shedding import SUFFIX
 
 from ..exchange import ExchangeError, Row, Tables, definitions, is_blank
 from ..exchange.policy_instruments import acting, unit_of
+from ..exchange.policy_reach import Reach, Subject
 from ..project_finance.assets import is_expansion, line_of
 from ..project_finance.inputs import (
     ACTORS,
@@ -29,7 +30,6 @@ from ..project_finance.inputs import (
     PROJECTS,
     Cells,
     in_years,
-    narrowest,
     rows_of,
 )
 from .assets import PLANTS, Fleet
@@ -100,10 +100,10 @@ def policy_charge(tables: Tables, policy: str, year: int) -> list[Cells]:
     return rows
 
 
-def charge_of(rows: list[Cells], places: list[set[str]]) -> float:
-    """Currency/t for a plant: the narrowest row counts, as in the daily dispatch."""
-    c = narrowest(rows, places) if rows else None
-    return 0.0 if c is None else c.number_in("value", 0)
+def charge_of(rows: list[Cells], reach: Reach, subject: Subject, year: int) -> float:
+    """Currency/t for a plant or candidate: the narrowest row counts, as in the daily dispatch."""
+    held = reach.winner([(c.number, c.row) for c in rows], subject, year)
+    return 0.0 if held is None else Cells(POLICIES, held.number, held.row).number_in("value", 0)
 
 
 def _plants(tables: Tables, series: Tables, fleet: Fleet, years: list[int],
@@ -177,11 +177,13 @@ def build_year(tables: Tables, settings: Settings, fleet: Fleet, years: list[int
 
     rate = _rates(n, projects, named)
     rows, kinds = policy_charge(tables, policy, year), {str(a["actor"]): str(a["type"]) for a in tables.get(ACTORS) or []}
-    carbon = pd.DataFrame(0.0, index=n.snapshots, columns=n.generators.index)
+    carbon, reach = pd.DataFrame(0.0, index=n.snapshots, columns=n.generators.index), Reach(tables)
     for g in rate.columns if rows else ():
         project = g.removeprefix(CANDIDATE) if g.startswith(CANDIDATE) else str(named.get(g, {}).get("project", g))
         actor = str(named[g]["actor"]) if g in named else builders.get(project, "")
-        price = charge_of(rows, [{g, project}, {actor}, {kinds.get(actor, "")}, {str(n.generators.at[g, "carrier"])}, {"all"}])
+        plant = Subject("" if g.startswith(CANDIDATE) else g, project if project in projects else "", actor, kinds.get(actor, ""),
+                        *(str(n.generators.at[g, c]) for c in ("carrier", "bus")))
+        price = charge_of(rows, reach, plant, year)
         carbon[g] = price * rate[g]
     notes = list(hours.notes)
     if onoff:

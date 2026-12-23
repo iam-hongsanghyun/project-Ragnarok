@@ -8,8 +8,9 @@ from typing import Any
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange import policy_instruments as listed
 from ..exchange.market_names import NO, YES
+from ..exchange.policy_reach import Reach, faults, name_of, names_in, not_on_plants
 from ..exchange.sheet_plan import SheetPlan, only
-from .view import ACTORS, CONTRACTS, POLICIES, targets, text
+from .view import ACTORS, CONTRACTS, POLICIES, suits, targets, text
 
 
 def _refuse(why: str) -> ExchangeError:
@@ -40,10 +41,11 @@ def _of(sheets: Tables, given: dict[str, Any]) -> tuple[str, list[tuple[int, Row
     return policy, listed.rows_of_set(sheets, policy)
 
 
-def _there(rows: list[tuple[int, Row]], parts: tuple[str, ...], whom: str | None, since: Any) -> list[tuple[int, Row]]:
-    """Rows of these instruments for a target and a first year; ``None`` is any of them, a blank year those without one."""
+def _there(rows: list[tuple[int, Row]], parts: tuple[str, ...], whom: str | None, region: Any, since: Any) -> list[tuple[int, Row]]:
+    """Rows of these instruments for a target, its regions and a first year; ``None`` is any of them, a blank region or year those without one."""
     first = None if since is None else (_year("from_year", since),)
-    return [(i, r) for i, r in rows if text(r.get("instrument")) in parts and (whom is None or str(r.get("applies_to")) == whom)
+    return [(i, r) for i, r in rows if text(r.get("instrument")) in parts and (whom is None or name_of(r.get("applies_to")) == whom)
+            and (region is None or set(names_in(r.get("region"))) == set(names_in(region)))
             and (first is None or _year(f"row {i}, from_year", r.get("from_year")) == first[0])]
 
 
@@ -53,18 +55,31 @@ def _parts(name: str) -> tuple[str, ...]:
 
 
 def _target(sheets: Tables, whom: str, parts: tuple[str, ...]) -> None:
-    """Refuse a target that no project (and, for a price on emissions, no plant) has."""
+    """Refuse a target that nothing of the project has, or that these instruments do not act on."""
     there = {t["name"]: t for t in targets(sheets)}
-    plants = all(listed.entry(p).get("plants") for p in parts if p in listed.entries())
-    if whom not in there or (there[whom]["plants"] and not plants):
-        raise _refuse(f"applies_to: {whom!r} names nothing of the project; there are {', '.join(n for n, t in there.items() if plants or not t['plants'])}")
+    known = [p for p in parts if p in listed.entries()]
+    if whom not in there:
+        raise _refuse(f"applies_to: {whom!r} names nothing of the project; there are {', '.join(n for n, t in there.items() if all(suits(t, p) for p in known))}")
+    if no := next((p for p in known if not suits(there[whom], p)), None):
+        raise _refuse(f"applies_to: {not_on_plants(no, whom)}")
 
 
-def _checked(plan: SheetPlan, policy: str) -> dict[str, Any]:
-    """The plan, once it makes nothing the other parts refuse: years in order, and no two rows for one target in the same year.
+def _names(sheets: Tables, column: str, given: Any) -> str | None:
+    """Regions, or names to leave out, as one cell; a name that is not there is refused."""
+    names = names_in(given)
+    if odd := [n for n in names if "," in n]:
+        raise _refuse(f"{column}: {odd[0]!r} has a comma, which stands between names here. Give it another name")
+    if names and (why := faults(sheets, [(0, {column: ", ".join(names)})]).get(0)):
+        raise _refuse(why.split(": ", 1)[1])
+    return ", ".join(names) or None
+
+
+def _checked(sheets: Tables, plan: SheetPlan, policy: str) -> dict[str, Any]:
+    """The plan, once it makes nothing the other parts refuse: years in order, and no two rows that are equally narrow in the same year.
 
     What was wrong before and is not made by this choice stays for the user to see: a choice that only changes a value is not stopped by it.
     """
+    reach = Reach(sheets)
     after = {i: r for i, r in enumerate(plan.rows, start=1)}
     touched: dict[int | str, Row | None] = {}
     for k, change in enumerate(plan.changes):
@@ -81,7 +96,7 @@ def _checked(plan: SheetPlan, policy: str) -> dict[str, Any]:
 
     for key, before in touched.items():
         r = after[key]
-        moved = before is None or any(text(before.get(c)) != text(r.get(c)) for c in ("applies_to", "from_year", "to_year"))
+        moved = before is None or any(text(before.get(c)) != text(r.get(c)) for c in ("applies_to", "region", "from_year", "to_year"))
         if not moved and (not _on(r, key) or _on(before or {}, key)):
             continue
         first, last = years(key, r)
@@ -90,10 +105,24 @@ def _checked(plan: SheetPlan, policy: str) -> dict[str, Any]:
         for other, o in after.items():
             if other == key or str(o.get("policy")) != str(r["policy"]) or any(text(o.get(c)) != text(r.get(c)) for c in ("instrument", "applies_to")):
                 continue
+            if not _same_place(reach, r, o):
+                continue
             begins, ends = years(other, o)
             if (moved and begins == first) or (begins <= last and first <= ends and _on(r, key) and _on(o, other)):
-                raise _refuse(f"{r['instrument']} for {r['applies_to']} would have two rows in the same year (the other is row {other}). State other years, or switch one off")
+                raise _refuse(f"{r['instrument']} for {r['applies_to']} would have two rows in the same year{' and region' if names_in(r.get('region')) else ''} (the other is row {other}). "
+                              "State another region or other years, or switch one off")
     return plan.said() | {"policy": policy}
+
+
+def _same_place(reach: Reach, a: Row, b: Row) -> bool:
+    """Whether two rows for one target are equally narrow somewhere: both without a region, or with a bus in common."""
+    mine, other = names_in(a.get("region")), names_in(b.get("region"))
+    if not mine or not other:
+        return not mine and not other
+    try:
+        return bool(reach.buses(mine, "region") & reach.buses(other, "region"))
+    except ExchangeError:
+        return bool(set(mine) & set(other))  # a region that is gone: only its name is left to compare
 
 
 def _on(row: Row, number: Any) -> bool:
@@ -119,10 +148,11 @@ def values(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     """State instruments of a set for one target from a year on; the set begins with its first row.
 
     ``values`` = ``{instrument: value}``, ``None`` removes the row. ``units`` = ``{instrument: unit}``, needed for a new row where the instrument has more than
-    one. ``applies_to`` (blank: all) and ``from_year`` (blank: no first year) name the rows. ``to_year``, ``source`` and ``terms`` go to every row that is stated; one
+    one. ``applies_to`` (blank: all), ``region`` (blank: everywhere) and ``from_year`` (blank: no first year) name the rows. ``leave_out`` (projects and plants it does
+    not hold for), ``to_year``, ``source`` and ``terms`` go to every row that is stated; one
     that is not given stays, and a blank text clears it. What the rows have besides is kept.
     """
-    only(given, "policy", "applies_to", "from_year", "to_year", "values", "units", "source", "terms")
+    only(given, "policy", "applies_to", "region", "leave_out", "from_year", "to_year", "values", "units", "source", "terms")
     policy, rows = _of(sheets, given)
     whom, since = text(given.get("applies_to")) or "all", _year("from_year", given.get("from_year"))
     asked, units, plan = given.get("values") or {}, given.get("units") or {}, _plan(sheets)
@@ -133,7 +163,11 @@ def values(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     policy = policy if rows else policy.strip()
     if not rows:
         rows = listed.rows_of_set(sheets, policy)
+    region = _names(sheets, "region", given.get("region")) if any(v is not None for v in asked.values()) else ", ".join(names_in(given.get("region"))) or None
+    place = f"{whom}{f' in {region}' if region else ''}"
     more: Row = {}
+    if given.get("leave_out") is not None:
+        more["leave_out"] = _names(sheets, "leave_out", given["leave_out"])
     if given.get("to_year") is not None:
         more["to_year"] = _year("to_year", given["to_year"])
     if given.get("source") is not None:
@@ -144,10 +178,10 @@ def values(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     if terms and not any(listed.entries().get(n, {}).get("rate") for n, v in asked.items() if v is not None):
         raise _refuse("terms: only a rate is real or nominal, and none is stated here")
     for name, value in asked.items():
-        there = _there(rows, (name,), whom, "" if since is None else since)
+        there = _there(rows, (name,), whom, region or "", "" if since is None else since)
         if value is None:
             if not there:
-                raise _refuse(f"{policy} has no row of {name} for {whom}{f' from {since}' if since else ''} to remove")
+                raise _refuse(f"{policy} has no row of {name} for {place}{f' from {since}' if since else ''} to remove")
             plan.remove(there[0][0])
             continue
         if name not in listed.entries():
@@ -165,14 +199,14 @@ def values(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
             cells["terms"] = terms or None
         if not there:
             _target(sheets, whom, (name,))
-            plan.add(policy=policy, instrument=name, applies_to=whom, from_year=since, **cells)
+            plan.add(policy=policy, instrument=name, applies_to=whom, region=region, from_year=since, **cells)
             continue
         if text(old.get("unit")) and listed.unit_of(old["unit"]) == cells["unit"]:
             del cells["unit"]  # the user's own spelling stays
             if _same(sheets, name, old, cells["value"]):
                 del cells["value"]
         plan.change(there[0][0], **cells)
-    return _checked(plan, policy)
+    return _checked(sheets, plan, policy)
 
 
 def _same(sheets: Tables, name: str, row: Row, value: Any) -> bool:
@@ -183,11 +217,11 @@ def _same(sheets: Tables, name: str, row: Row, value: Any) -> bool:
 
 
 def _named(sheets: Tables, given: dict[str, Any]) -> tuple[str, tuple[str, ...], list[tuple[int, Row]]]:
-    """The set, the instruments and the rows that ``policy``, ``instrument``, ``applies_to`` and ``from_year`` name."""
+    """The set, the instruments and the rows that ``policy``, ``instrument``, ``applies_to``, ``region`` and ``from_year`` name."""
     policy, rows = _of(sheets, given)
     parts = _parts(text(given.get("instrument")))
     whom = text(given.get("applies_to")) or None
-    there = _there(rows, parts, whom, given.get("from_year"))
+    there = _there(rows, parts, whom, given.get("region"), given.get("from_year"))
     if not there:
         has = ", ".join(dict.fromkeys(f"{r.get('instrument')} for {r.get('applies_to')}" for _, r in rows))
         raise _refuse(f"{policy} has no row of {given.get('instrument')}{f' for {whom}' if whom else ''}" + (f"; it has {has}" if has else "; there is no such set"))
@@ -197,10 +231,10 @@ def _named(sheets: Tables, given: dict[str, Any]) -> tuple[str, tuple[str, ...],
 def switch(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     """Switch rows on or off; one that is off keeps its numbers.
 
-    ``instrument`` is an instrument or a block (``guarantee`` is all of its parts). Without ``applies_to`` or ``from_year`` it is every target or year; a blank
-    text for ``from_year`` is the row without one.
+    ``instrument`` is an instrument or a block (``guarantee`` is all of its parts). Without ``applies_to``, ``region`` or ``from_year`` it is every
+    target, region or year; a blank text for the last two is the row without one.
     """
-    only(given, "policy", "instrument", "applies_to", "from_year", "active")
+    only(given, "policy", "instrument", "applies_to", "region", "from_year", "active")
     policy, _, there = _named(sheets, given)
     on = text(given.get("active")).lower()
     if on not in (*YES, *NO):
@@ -213,25 +247,33 @@ def switch(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
             changes = True
         if changes:
             plan.change(i, active="yes" if on in YES else "no")
-    return _checked(plan, policy)
+    return _checked(sheets, plan, policy)
 
 
 def move(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
-    """Give rows another target or other years: ``to`` has ``applies_to``, ``from_year`` and ``to_year``; what it has not stays, a blank year is cleared."""
-    only(given, "policy", "instrument", "applies_to", "from_year", "to")
+    """Give rows another target, region or years, or other names to leave out: ``to`` has ``applies_to``, ``region``, ``leave_out``, ``from_year`` and ``to_year``.
+
+    What ``to`` has not stays; a blank region, year or list is cleared. With ``also`` the rows stay and the same values are stated there too, leaving out only
+    what ``to`` names.
+    """
+    only(given, "policy", "instrument", "applies_to", "region", "from_year", "to", "also")
     policy, _, there = _named(sheets, given)
     to = given.get("to") or {}
-    only(to, "applies_to", "from_year", "to_year")
+    only(to, "applies_to", "region", "leave_out", "from_year", "to_year")
     cells: Row = {k: _year(k, to[k]) for k in ("from_year", "to_year") if to.get(k) is not None}
     if whom := text(to.get("applies_to")):
         _target(sheets, whom, tuple(text(r["instrument"]) for _, r in there))
         cells["applies_to"] = whom
+    cells |= {k: _names(sheets, k, to[k]) for k in ("region", "leave_out") if to.get(k) is not None}
     if not cells:
-        raise _refuse("to: state applies_to, from_year or to_year")
+        raise _refuse("to: state applies_to, region, leave_out, from_year or to_year")
     plan = _plan(sheets)
-    for i, _ in there:
-        plan.change(i, **cells)
-    return _checked(plan, policy)
+    for i, row in there:
+        if given.get("also"):
+            plan.add(**row | {"leave_out": None} | cells)
+        else:
+            plan.change(i, **cells)
+    return _checked(sheets, plan, policy)
 
 
 def _new_name(sheets: Tables, given: dict[str, Any]) -> str:

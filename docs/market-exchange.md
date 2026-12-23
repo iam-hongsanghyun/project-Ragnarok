@@ -128,7 +128,13 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 ### 정책 수단(`RAGNAROK_SimPolicies.instrument`)의 이름
 
-실행의 `policy`에 있는 줄만 쓴다. 결정한 해에 맞는 줄이 그해의 신규 사업에만 적용된다. 한 수단에 줄이 여럿 맞으면 좁은 것(프로젝트, 주체, 유형, carrier, `all` 순서)을 쓴다. `carbon_price`만은 하루의 시장에서 운영하는 해로 고르고, 있는 발전기에도 붙으며, 발전기 이름이 가장 좁다.
+실행의 `policy`에 있는 줄만 쓴다. 한 줄은 대상(`applies_to`)과 지역(`region`, 비우면 어디나)이 함께 맞고 `leave_out`에 이름이 없는 곳에 걸린다. "한 지역의 태양광만"은 `applies_to` = `solar`, `region` = 그 지역이다. 지역이 여럿이면 쉼표로 나누고, carrier가 여럿이면 줄을 하나씩 둔다.
+
+한 수단에 줄이 여럿 맞으면 가장 좁은 줄 하나만 쓴다. 먼저 대상을 본다: 있는 설비, 프로젝트, 주체, 유형, carrier, `all` 순서. 대상이 같으면 지역이 있는 줄이 지역이 없는 줄보다 앞선다. 그래서 `solar`가 "한 지역의 `all`"보다 앞서고, 프로젝트 이름은 언제나 "한 지역의 `solar`"보다 앞선다. 지역이 하나인 줄과 둘인 줄은 똑같이 좁다. 똑같이 좁은 줄이 둘이면 고르지 않고 멈추며 두 줄의 번호를 말한다. 이 규칙은 `backend/app/market/exchange/policy_reach.py` 하나에 있고 금융 계산, 하루의 시장, 계약의 정산, 비교용 최적화가 모두 이것을 쓴다.
+
+지역은 `buses`의 열의 값이다. `RAGNAROK_SimMarket`의 `pasa_region_column`과 `reserve.regionColumn`이 적은 열을 쓴다. 적은 열이 없으면 PASA처럼 모선 하나가 한 지역이다. 프로젝트와 설비의 지역은 그 `bus`의 지역이다. 없는 지역이나 없는 이름을 적으면 멈춘다.
+
+대부분의 수단은 결정하거나 자금을 구할 때만 작용하므로 이미 있는 설비에는 걸리지 않고, 있는 설비를 대상으로 고르면 그렇다고 말한다. 있는 설비에도 작용하는 것은 `carbon_price`와 `long_contract`다. 연도는 프로젝트면 결정한 해, 있는 설비면 운영하는 해로 본다. `long_contract`는 `state_assets.decided_year`가 있는 설비면 결정한 해로 본다. 정책이 여는 계약은 그 줄이 걸리는 설비의 전력에만 정산된다. REC 수입은 하루의 정산에 없어서 있는 설비에 걸리지 않는다.
 
 `active`가 꺼진 줄(`no`)은 값만 남고 아무도 쓰지 않는다. 금융 계산, 하루의 시장, 장기계약, 비교용 최적화, 실행 전 검사, 팩이 받는 표가 모두 그렇다. 좁은 줄을 끄면 다음으로 좁은 줄이 그 자리를 갖는다. 꺼진 `long_contract` 줄에 적힌 계약은 정책이 여는 계약으로 남으므로 계속 닫혀 있다. 한 묶음의 줄이 모두 꺼져 있으면 그 묶음은 아무것도 바꾸지 않고, 검사가 그렇게 알린다.
 
@@ -156,7 +162,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 대출 조건 | `foreign_rate` | `0-1` | `foreign_share`, `hedging_cost` | 해외 금리 |
 | 대출 조건 | `hedging_cost` | `0-1` | `foreign_share`, `foreign_rate` | 환헤지 비용 |
 | 대출 조건 | `base_rate` | `0-1` |  | 기준금리를 이 값으로 바꾼다 |
-| 수입의 확실성과 수준 | `long_contract` | `계약` |  | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다 |
+| 수입의 확실성과 수준 | `long_contract` | `계약` |  | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다 |
 | 수입의 확실성과 수준 | `rec_price` | `통화/MWh` | `rec_weight` | REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다 |
 | 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price` | REC 가중치 |
 | 운영 비용 | `carbon_price` | `통화/t` |  | 프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다 |
@@ -406,13 +412,13 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 #### `RAGNAROK_SimPolicies`
 
-한 줄: 정책 묶음 하나의 한 수단. 키: `policy`, `instrument`, `applies_to`, `from_year`
+한 줄: 정책 묶음 하나의 한 수단. 키: `policy`, `instrument`, `applies_to`, `region`, `from_year`
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
 | `policy` | - | 예 | 정책 묶음 이름. 실행 설정에서 하나를 고른다 |
 | `instrument` | - | 예 | 수단의 이름. 아래 정책 수단 목록 |
-| `applies_to` | - | 예 | 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
+| `applies_to` | - | 예 | 있는 설비, 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다 |
 | `value` | unit 열 | 예 | 값. `long_contract`면 계약 이름, `policy_loan_lender`면 주체 이름 |
 | `unit` | - | 예 | 단위 |
 | `from_year` | 년 |  | 시작 |
@@ -420,6 +426,8 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `source` | - |  | 출처 |
 | `terms` | - |  | 금리를 바꾸는 수단의 기준: `real` 또는 `nominal`. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다 |
 | `active` | - |  | 끄면 값은 남고 작용하지 않는다. 그 줄이 여는 계약도 닫힌다. 비우면 켬 |
+| `region` | - |  | `applies_to`와 함께 맞아야 하는 지역. 여럿이면 쉼표로 나눈다. 비우면 어디나. 같은 `applies_to`에서는 지역이 있는 줄이 앞선다 |
+| `leave_out` | - |  | 이 줄이 걸리지 않는 프로젝트와 있는 설비의 이름. 여럿이면 쉼표로 나눈다. 비우면 없음 |
 
 #### `RAGNAROK_SimMarket`
 
@@ -764,16 +772,16 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 연결된 팩의 규칙과 그 규칙이 묻는 값, 누구에게 무엇이 적용되는지, 빠진 것 | Company rules | `list_company_rules` |
 | 주체나 유형의 규칙, 켬과 끔, 순서 | Company rules | `set_company_rule` |
 | 그 규칙이 묻는 값(`markup/1`, `markup/2` 같은 목록은 통째로) | Company rules | `set_company_rule_values` |
-| 정책 묶음과 수단의 목록, 프로젝트마다 적용되는 줄과 그 까닭, 빠진 것 | Policies | `list_policy_sets` |
+| 정책 묶음과 수단의 목록, 프로젝트와 있는 설비마다 적용되는 줄과 그 까닭, 줄마다 걸리는 곳, 빠진 것 | Policies | `list_policy_sets` |
 | 수단의 값을 적거나 지운다(첫 줄이 새 묶음을 만든다) | Policies | `set_policy_values` |
 | 수단이나 함께 쓰는 수단 전체를 켜고 끈다 | Policies | `switch_policy_instrument` |
-| 적용 대상과 기간을 바꾼다 | Policies | `move_policy_instrument` |
+| 적용 대상, 지역, 기간, 제외할 이름을 바꾸거나 같은 값을 다른 대상에도 둔다 | Policies | `move_policy_instrument` |
 | 묶음을 복사하고, 이름을 바꾸고, 지운다 | Policies | `change_policy_set` |
 | 묶음을 정책이 없을 때나 다른 묶음과 견준다(WACC, 필요한 가격) | Policies, Finance of projects | `compare_project_policies` |
 
 주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.
 
-정책 묶음의 수정은 화면과 MCP가 모두 서버의 `/api/market/policies/plan`에서 받는다. 같은 대상에 같은 해의 줄이 둘 생기는 수정은 받지 않는다. 묶음의 이름을 바꾸면 실행 설정의 `policy`도 따라 바뀐다. 읽는 곳이 없는 수단의 줄은 보이고 남는다.
+정책 묶음의 수정은 화면과 MCP가 모두 서버의 `/api/market/policies/plan`에서 받는다. 같은 대상과 지역에 같은 해의 줄이 둘 생기는 수정은 받지 않는다. 묶음의 이름을 바꾸면 실행 설정의 `policy`도 따라 바뀐다. 읽는 곳이 없는 수단의 줄은 보이고 남는다.
 
 ## 4. Ragnarok이 답을 검사하는 것
 

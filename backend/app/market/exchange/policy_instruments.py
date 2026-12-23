@@ -3,7 +3,7 @@
 Every part takes its instruments, their units and limits from here, and asks here whether a row is switched on. ``instruments`` have ``name``, ``block``
 (those of a block only work together), ``kind`` (number, whole, contract, actor), ``units``, ``need`` (``yes``: the block needs it; ``stated``: where
 the loan terms of the project are stated; ``no``), ``from_risk`` (what it is where the loan terms follow from risk: ``unused`` or ``optional``), ``least``,
-``rate`` (a rate, real or nominal), ``plants`` (it also holds for plants that exist), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
+``rate`` (a rate, real or nominal), ``plants`` (the component sheets whose standing plants it acts on), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
 ``unstated`` (what holds without a row). ``meaning`` is the same in the words of ``docs/market-exchange.md``. A share (unit ``0-1``) is 1 at most.
 """
 

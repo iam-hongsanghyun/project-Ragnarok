@@ -74,14 +74,14 @@ it('shows every instrument by group with its formula, what holds and why, and wh
   await click(at('About Net investment'));
   expect(text()).toContain('I - s');
   // of the plants only what a target needs is sent
-  expect(calls.find((c) => c.url.endsWith('/policies'))?.body).toMatchObject({ policy: 'K0', year: 2030, sheets: { generators: [{ name: 'old', carrier: 'coal' }] } });
+  expect(calls.find((c) => c.url.endsWith('/policies'))?.body).toMatchObject({ policy: 'K0', year: 2030, sheets: { generators: [{ name: 'old', carrier: 'coal', bus: 'N', owner: 'Wind' }, { name: 'old2' }], buses: [{ province: 'north' }, {}] } });
 });
 
 it('sends a value to be planned and makes the edits; what is refused stays with its reason', async () => {
   plan = () => ({ ops: [{ op: 'set', row: 1, column: 'value', value: 0.25 }] });
   await show();
   await type('Investment subsidy for pv', '0.25');
-  expect(planned()).toEqual([{ kind: 'values', policy: 'K0', applies_to: 'pv', from_year: '', values: { investment_subsidy: '0.25' }, units: { investment_subsidy: '0-1' } }]);
+  expect(planned()).toEqual([{ kind: 'values', policy: 'K0', applies_to: 'pv', region: '', from_year: '', values: { investment_subsidy: '0.25' }, units: { investment_subsidy: '0-1' } }]);
   expect(sheets[SHEET][1]).toEqual({ ...fixture.sheets[SHEET][1], value: 0.25 });
   expect(sheets[SHEET][0]).toBe(fixture.sheets[SHEET][0]);
   plan = () => 'investment_subsidy: 80 must be 0 or more and 1 or less';
@@ -99,10 +99,10 @@ it('switches a block or a part, moves it and removes it', async () => {
   await type('To year: Investment subsidy for pv', '2035');
   await click(at('Remove Investment subsidy for pv'));
   await wait();
-  const where = { policy: 'K0', applies_to: 'pv', from_year: '' };
+  const where = { policy: 'K0', applies_to: 'pv', region: '', from_year: '' };
   expect(planned()).toEqual([
-    { kind: 'switch', policy: 'K0', applies_to: 'all', from_year: '', instrument: 'guarantee_risk_price', active: false },
-    { kind: 'switch', policy: 'K0', applies_to: 'all', from_year: '', instrument: 'guarantee', active: true },
+    { kind: 'switch', policy: 'K0', applies_to: 'all', region: '', from_year: '', instrument: 'guarantee_risk_price', active: false },
+    { kind: 'switch', policy: 'K0', applies_to: 'all', region: '', from_year: '', instrument: 'guarantee', active: true },
     { kind: 'move', ...where, instrument: 'investment_subsidy', to: { applies_to: 'solar' } },
     { kind: 'move', ...where, instrument: 'investment_subsidy', to: { to_year: '2035' } },
     { kind: 'values', ...where, values: { investment_subsidy: null } },
@@ -113,14 +113,51 @@ it('states a block for another target, with choices from the project', async () 
   await show();
   await click(at('Add Long contract'));
   const target = at<HTMLSelectElement>('Target: Long contract for all');
-  expect(Array.from(target?.querySelectorAll('option') ?? []).map((o) => o.value)).toEqual(['all', 'solar', 'entrant', 'finance', 'Sun', 'Wind', 'Bank', 'pv', 'pv2']);
+  expect(Array.from(target?.querySelectorAll('option') ?? []).map((o) => o.value)).toEqual(['all', 'solar', 'coal', 'entrant', 'finance', 'Sun', 'Wind', 'Bank', 'pv', 'pv2', 'old', 'old2']);
   await setValue(target, 'Sun');
   await type('From year: Long contract for Sun', '2031');
   await setValue(at('Long contract for Sun from 2031'), 'auction');
   await wait();
-  expect(planned()).toEqual([{ kind: 'values', policy: 'K0', applies_to: 'Sun', from_year: '2031', to_year: '', values: { long_contract: 'auction' }, units: { long_contract: 'contract' } }]);
-  await click(at('Add Carbon price'));
-  expect(Array.from(at('Target: Carbon price for all')?.querySelectorAll('option') ?? []).map((o) => o.value)).toContain('old');
+  expect(planned()).toEqual([{ kind: 'values', policy: 'K0', applies_to: 'Sun', region: '', from_year: '2031', to_year: '', leave_out: '', values: { long_contract: 'auction' }, units: { long_contract: 'contract' } }]);
+  // what acts only when something is financed says so, and offers no plant
+  await click(at('Add Base rate'));
+  expect(Array.from(at('Target: Base rate for all')?.querySelectorAll('option') ?? []).map((o) => o.value)).not.toContain('old');
+  expect(at('Base rate')?.textContent).toContain('does not reach plants that already stand');
+});
+
+it('chooses regions, and shows whom a row reaches so that single ones can be left out', async () => {
+  await show();
+  const place = 'Carbon price for all in north';
+  expect(at(`Reaches: ${place}`)?.textContent).toContain('Reaches 2 projects and 1 plant that stands, 1 left out');
+  expect(at(`Reach plant old2: ${place}`)?.checked).toBe(false);
+  expect(at('Reaches: Investment subsidy for all')?.textContent).toContain('pv: row 2 holds here, it is narrower');
+  await click(at(`Region south: ${place}`));
+  await click(at(`Reach plant old: ${place}`));
+  await click(at(`Reach plant old2: ${place}`));
+  await setValue(at(`Also for: ${place}`), 'solar');
+  await wait();
+  const where = { kind: 'move', policy: 'K0', applies_to: 'all', region: 'north', from_year: '', instrument: 'carbon_price' };
+  expect(planned()).toEqual([
+    { ...where, to: { region: 'north, south' } }, { ...where, to: { leave_out: 'old2, old' } }, { ...where, to: { leave_out: '' } }, { ...where, to: { applies_to: 'solar' }, also: true },
+  ]);
+  expect(text()).toContain('old (stands)');
+});
+
+it('shows whom a new target would reach before it has a value', async () => {
+  answer = { ...fixture.answer, look: [{ name: 'pv', kind: 'project', out: false }, { name: 'old', kind: 'plant', out: false }], region_hint: 'Fill a column of buses.' };
+  await show();
+  await click(at('Add Long contract'));
+  await click(at('Region south: Long contract for all'));
+  await wait();
+  const place = 'Long contract for all in south';
+  expect(calls.filter((c) => c.body?.look).map((c) => c.body.look)).toEqual(['', 'south'].map((region) => ({ instrument: 'long_contract', applies_to: 'all', region, leave_out: '' })));
+  expect(at(`Region: ${place}`)?.textContent).toContain('Fill a column of buses.');
+  await click(at(`Reach plant old: ${place}`));
+  await setValue(at(place), 'auction');
+  await wait();
+  expect(planned()).toEqual([{
+    kind: 'values', policy: 'K0', applies_to: 'all', region: 'south', from_year: '', to_year: '', leave_out: 'old', values: { long_contract: 'auction' }, units: { long_contract: 'contract' },
+  }]);
 });
 
 it('copies, renames with the run setting, and deletes a set', async () => {
@@ -128,7 +165,7 @@ it('copies, renames with the run setting, and deletes a set', async () => {
   plan = (body) => {
     const name = (body.choice as { new_name?: string }).new_name ?? '';
     if (body.kind === 'copy') return { ops: [{ op: 'addRow', values: { ...sheets[SHEET][0], policy: name } }], policy: name };
-    if (body.kind === 'delete') return { ops: [{ op: 'deleteRows', rows: [6] }], policy: 'K2', notes: ['A contract is open now.'] };
+    if (body.kind === 'delete') return { ops: [{ op: 'deleteRows', rows: [7] }], policy: 'K2', notes: ['A contract is open now.'] };
     return { ops: sheets[SHEET].flatMap((r, row) => (r.policy === 'K0' ? [{ op: 'set' as const, row, column: 'policy', value: name }] : [])), policy: name, renamed: { from: 'K0', to: name } };
   };
   await setValue(at('Name of a policy set'), 'K2');
@@ -143,7 +180,7 @@ it('copies, renames with the run setting, and deletes a set', async () => {
   await setValue(at('Name of a policy set'), 'K9');
   await click(button(view.container, 'Rename K0'));
   await wait();
-  expect(sheets[SHEET].filter((r) => r.policy === 'K9')).toHaveLength(5);
+  expect(sheets[SHEET].filter((r) => r.policy === 'K9')).toHaveLength(6);
   expect(at('Policy set')?.value).toBe('K9');
   expect(settings).toEqual({ fromYear: 2030, policy: 'K9' });
   expect(text()).toContain('The run uses this set.');
@@ -176,13 +213,13 @@ it('plans again where the rows changed while the server worked', async () => {
     const rows = (body.sheets as Record<string, GridRow[]>)[SHEET];
     seen.push(rows.length);
     if (seen.length === 1) push([{ policy: 'K0', instrument: 'x' }, ...fixture.sheets[SHEET]]);
-    return { ops: [{ op: 'set', row: rows.length - 5, column: 'value', value: 1 }] };
+    return { ops: [{ op: 'set', row: rows.length - 6, column: 'value', value: 1 }] };
   };
   view = await mount(<Held />);
   await wait();
   await type('Investment subsidy for pv', '1');
   await wait();
-  expect(seen).toEqual([6, 7]);
+  expect(seen).toEqual([7, 8]);
   expect(edits).toEqual([[{ op: 'set', row: 2, column: 'value', value: 1 }]]);
 });
 

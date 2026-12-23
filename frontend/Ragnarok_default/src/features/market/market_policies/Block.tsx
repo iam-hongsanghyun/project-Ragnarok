@@ -1,10 +1,12 @@
 /** The instruments that work together, once for each target and first year they are stated for, with what is still missing. */
 import React from 'react';
 import { text } from '../market_rules/ruleEdits';
-import type { Block, Instrument, Kind, Policies, PolicyRow, Target } from './api';
+import type { Block, Instrument, Kind, Policies, PolicyRow, Reached, Target } from './api';
 
 /** Make a choice about the set that is shown; the answer is why it was refused, or `null`. */
 export type Choose = (kind: Kind, choice: Record<string, unknown>) => Promise<string | null>;
+/** Whom a target that is not stated yet would reach. */
+export type Look = (block: string, place: { applies_to: string; region: string; leave_out: string }) => Promise<Reached[]>;
 type AboutIds = (ids: string[]) => React.ReactNode;
 
 export const words = (name: string) => { const t = name.replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -12,12 +14,15 @@ const KIND: Record<string, string> = { all: 'All', carrier: 'Technology', type: 
 const LOAN: Record<string, string> = { stated: 'Loan terms stated', from_risk: 'Loan terms from risk' };
 const list = (names: readonly string[]) => names.map(words).join(', ');
 
-/** For whom and from when: what tells rows of one instrument apart. */
-interface Place { applies_to: string; from_year: string; to_year: string }
-const placeOf = (r: PolicyRow): Place => ({ applies_to: text(r.applies_to), from_year: text(r.from_year), to_year: text(r.to_year) });
-const keyOf = (p: Place) => `${p.applies_to}\n${p.from_year}`;
+/** For whom, where and from when: what tells rows of one instrument apart. The last two go with all rows of the place. */
+interface Place { applies_to: string; region: string; from_year: string; to_year: string; leave_out: string }
+const placeOf = (r: PolicyRow): Place => ({ applies_to: text(r.applies_to), region: text(r.region), from_year: text(r.from_year), to_year: text(r.to_year), leave_out: r.leave_out.join(', ') });
+const keyOf = (p: Place) => `${p.applies_to}\n${p.region}\n${p.from_year}`;
+const named = (p: Place) => `${p.applies_to || 'a new target'}${p.region ? ` in ${p.region}` : ''}${p.from_year ? ` from ${p.from_year}` : ''}`;
+const cells = (names: string) => names.split(',').map((n) => n.trim()).filter(Boolean);
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
-export function BlockPart({ block, said, choose, about }: { block: Block; said: Policies; choose: Choose; about: AboutIds }) {
+export function BlockPart({ block, said, choose, look, about }: { block: Block; said: Policies; choose: Choose; look: Look; about: AboutIds }) {
   const [draft, setDraft] = React.useState<Place | null>(null);
   const parts = said.instruments.filter((i) => i.block === block.block);
   const rows = said.rows.filter((r) => r.block === block.block && text(r.applies_to));
@@ -29,26 +34,27 @@ export function BlockPart({ block, said, choose, about }: { block: Block; said: 
     const missing = p.missing[block.block];
     if (missing) lacking.set(list(missing), [...(lacking.get(list(missing)) ?? []), p.project]);
   }
-  const plants = parts.every((p) => p.plants);
+  const targets = said.targets.filter((t) => !t.plants || parts.every((p) => p.plants?.includes(t.plants)));
   return (
     <div className="msim-decision" role="group" aria-label={block.title}>
       <h5 className="msim-sub">{block.title}</h5>
-      <p className="msim-note">{block.about}</p>
+      <p className="msim-note">{block.about}{parts.every((p) => !p.plants) && ' It acts when a project is built or financed, so it does not reach plants that already stand.'}</p>
       {parts.length > 1 && <Needs block={block.block} said={said} />}
       {Array.from(lacking).map(([missing, projects]) => (
         <p key={missing} className="msim-warning" role="status">Still missing for {Array.from(new Set(projects)).join(', ')}: {missing}.</p>
       ))}
-      {places.map((p) => (
-        <Entry key={keyOf(p)} block={block} parts={parts} place={p} rows={rows.filter((r) => keyOf(placeOf(r)) === keyOf(p))} targets={said.targets.filter((t) => plants || !t.plants)}
-          said={said} choose={choose} about={about} />
-      ))}
+      {places.map((p) => {
+        const own = rows.filter((r) => keyOf(placeOf(r)) === keyOf(p));
+        // by its first row, so that it stays open while its target or region changes
+        return <Entry key={own[0].row} block={block} parts={parts} place={p} rows={own} targets={targets} said={said} choose={choose} look={look} about={about} />;
+      })}
       {draft && !stated && (
-        <Entry block={block} parts={parts} place={draft} rows={[]} targets={said.targets.filter((t) => plants || !t.plants)} said={said} choose={choose} about={about}
+        <Entry block={block} parts={parts} place={draft} rows={[]} targets={targets} said={said} choose={choose} look={look} about={about}
           onPlace={setDraft} onCancel={() => setDraft(null)} />
       )}
       {(!draft || stated) && (
-        <div><button type="button" className="ghost-button sm" aria-label={`Add ${block.title}`} onClick={() => setDraft({ applies_to: places.length ? '' : 'all', from_year: '', to_year: '' })}>
-          {places.length ? 'Add for another target or other years' : 'Add'}
+        <div><button type="button" className="ghost-button sm" aria-label={`Add ${block.title}`} onClick={() => setDraft({ applies_to: places.length ? '' : 'all', region: '', from_year: '', to_year: '', leave_out: '' })}>
+          {places.length ? 'Add for another target, region or years' : 'Add'}
         </button></div>
       )}
     </div>
@@ -70,14 +76,15 @@ function Needs({ block, said }: { block: string; said: Policies }) {
   );
 }
 
-function Entry({ block, parts, place, rows, targets, said, choose, about, onPlace, onCancel }: {
-  block: Block; parts: Instrument[]; place: Place; rows: PolicyRow[]; targets: Target[]; said: Policies; choose: Choose; about: AboutIds;
+function Entry({ block, parts, place, rows, targets, said, choose, look, about, onPlace, onCancel }: {
+  block: Block; parts: Instrument[]; place: Place; rows: PolicyRow[]; targets: Target[]; said: Policies; choose: Choose; look: Look; about: AboutIds;
   /** Only of an entry without rows yet. */
   onPlace?: (place: Place) => void; onCancel?: () => void;
 }) {
   const [refused, setRefused] = React.useState<string | null>(null);
-  const label = `${block.title} for ${place.applies_to || 'a new target'}${place.from_year ? ` from ${place.from_year}` : ''}`;
-  const where = { applies_to: place.applies_to, from_year: place.from_year };
+  const label = `${block.title} for ${named(place)}`;
+  const where = { applies_to: place.applies_to, region: place.region, from_year: place.from_year };
+  const left = rows.length ? Array.from(new Set(rows.flatMap((r) => r.leave_out))) : cells(place.leave_out);
   const kinds = Array.from(new Set(targets.map((t) => t.kind)));
   const act = async (kind: Kind, choice: Record<string, unknown>) => setRefused(await choose(kind, { ...where, ...choice }));
   const move = async (to: Partial<Place>): Promise<string | null> => {
@@ -98,6 +105,7 @@ function Entry({ block, parts, place, rows, targets, said, choose, about, onPlac
             ))}
           </select>
         </label>
+        <Regions label={label} said={said} value={cells(place.region)} onChange={(names) => void move({ region: names.join(', ') }).then(setRefused)} />
         <label className="msim-field"><span>From year</span><Field label={`From year: ${label}`} value={place.from_year} placeholder="any" className="msim-number" onCommit={(v) => move({ from_year: v })} /></label>
         <label className="msim-field"><span>To year</span><Field label={`To year: ${label}`} value={place.to_year} placeholder="any" className="msim-number" onCommit={(v) => move({ to_year: v })} /></label>
         {rows.length > 0 && (
@@ -107,9 +115,19 @@ function Entry({ block, parts, place, rows, targets, said, choose, about, onPlac
           </label>
         )}
         {rows.length > 0 && <button type="button" className="ghost-button sm" aria-label={`Remove ${label}`} onClick={() => void act('values', { values: Object.fromEntries(rows.map((r) => [text(r.instrument), null])) })}>Remove</button>}
+        {rows.length > 0 && (
+          <select aria-label={`Also for: ${label}`} value="" onChange={(e) => void act('move', { instrument: block.block, to: { applies_to: e.target.value }, also: true })}>
+            <option value="">Same values also for...</option>
+            {targets.filter((t) => t.name !== place.applies_to).map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+          </select>
+        )}
         {onCancel && <button type="button" className="ghost-button sm" onClick={onCancel}>Cancel</button>}
       </div>
       {refused && <p className="msim-error" role="alert">{refused}</p>}
+      {place.applies_to && (
+        <Reach label={label} left={left} reached={rows.length ? together(rows) : null} look={() => look(block.block, { applies_to: place.applies_to, region: place.region, leave_out: place.leave_out })}
+          of={`${keyOf(place)}\n${place.leave_out}`} onChange={(names) => void move({ leave_out: names.join(', ') }).then(setRefused)} />
+      )}
       {place.applies_to ? (
         <table className="msim-table">
           <thead><tr><th>Instrument</th><th>Value</th><th>Unit</th><th>Real or nominal</th><th>Source</th>{parts.length > 1 && <th>On</th>}</tr></thead>
@@ -117,15 +135,82 @@ function Entry({ block, parts, place, rows, targets, said, choose, about, onPlac
             {parts.map((p) => {
               const row = rows.find((r) => text(r.instrument) === p.name);
               return (
-                <Part key={p.name} part={p} row={row} label={`${words(p.name)} for ${place.applies_to}${place.from_year ? ` from ${place.from_year}` : ''}`} said={said} about={about}
+                <Part key={p.name} part={p} row={row} label={`${words(p.name)} for ${named(place)}`} said={said} about={about}
                   onSwitch={parts.length > 1 ? (to) => switchTo(p.name, to) : undefined}
-                  onState={(cells) => choose('values', { ...where, ...(row ? {} : { to_year: place.to_year }), ...cells })} />
+                  onState={(cells) => choose('values', { ...where, ...(row ? {} : { to_year: place.to_year, leave_out: left.join(', ') }), ...cells })} />
               );
             })}
           </tbody>
         </table>
       ) : <p className="msim-note">Choose whom it is for, then state its values.</p>}
     </div>
+  );
+}
+
+/** Whom the rows of one place reach, each name once. A narrower row is said only where it holds instead of all of them. */
+function together(rows: PolicyRow[]): Reached[] {
+  const found = new Map<string, Reached>();
+  for (const t of rows.flatMap((r) => r.reaches)) {
+    const key = `${t.kind}/${t.name}`;
+    const one = found.get(key);
+    found.set(key, one ? { ...one, out: one.out || t.out, by: one.by && t.by ? one.by : null } : t);
+  }
+  return Array.from(found.values());
+}
+
+/** The regions a target is for: none chosen = everywhere. */
+function Regions({ label, said, value, onChange }: { label: string; said: Policies; value: string[]; onChange: (names: string[]) => void }) {
+  const known = said.regions.map((r) => r.name);
+  const all = [...known, ...value.filter((n) => !known.includes(n))];
+  return (
+    <details className="msim-field" aria-label={`Region: ${label}`}>
+      <summary>{value.length ? `Region: ${value.join(', ')}` : 'Everywhere'}</summary>
+      {all.map((n) => (
+        <label key={n} className="msim-check">
+          <input type="checkbox" aria-label={`Region ${n}: ${label}`} checked={value.includes(n)} onChange={(e) => onChange(e.target.checked ? [...value, n] : value.filter((v) => v !== n))} />
+          {n}{!known.includes(n) && ' (not in the project)'}
+        </label>
+      ))}
+      {said.region_hint && <p className="msim-note">{said.region_hint}</p>}
+    </details>
+  );
+}
+
+/** The projects and plants a target reaches, each of which can be left out. */
+function Reach({ label, left, reached, look, of, onChange }: {
+  label: string; left: string[]; reached: Reached[] | null; look: () => Promise<Reached[]>;
+  /** What `look` asks about: a new answer is needed when it changes. */
+  of: string; onChange: (names: string[]) => void;
+}) {
+  const [seen, setSeen] = React.useState<Reached[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const stated = reached !== null;
+  React.useEffect(() => {
+    if (stated) return undefined;
+    let live = true;
+    look().then((r) => { if (live) { setSeen(r); setError(null); } }, (e: Error) => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, [stated, of]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = reached ?? seen;
+  if (error) return <p className="msim-error" role="alert">{error}</p>;
+  if (!all) return null;
+  const holds = (kind: string) => all.filter((t) => t.kind === kind && !t.out).length;
+  const gone = left.filter((n) => !all.some((t) => t.name === n));
+  const out = all.filter((t) => t.out).length;
+  return (
+    <details aria-label={`Reaches: ${label}`}>
+      <summary>
+        Reaches {count(holds('project'), 'project')}{all.some((t) => t.kind === 'plant') && ` and ${count(holds('plant'), 'plant')} that stand${holds('plant') === 1 ? 's' : ''}`}{out > 0 && `, ${out} left out`}
+      </summary>
+      {all.length === 0 && <p className="msim-note">Nothing of the project is there.</p>}
+      {all.map((t) => (
+        <label key={`${t.kind}/${t.name}`} className="msim-check">
+          <input type="checkbox" aria-label={`Reach ${t.kind} ${t.name}: ${label}`} checked={!t.out} onChange={(e) => onChange(e.target.checked ? left.filter((n) => n !== t.name) : [...left, t.name])} />
+          {t.name}{t.kind === 'plant' ? ' (stands)' : ''}{t.by ? `: row ${t.by} holds here, it is narrower` : ''}
+        </label>
+      ))}
+      {gone.length > 0 && <p className="msim-note">Also left out: {gone.join(', ')}.</p>}
+    </details>
   );
 }
 

@@ -739,7 +739,7 @@ Recipes:
 | `list_market_rules` | R | Every rule the market of the market simulation can have (시장 제도 목록: 가격 결정, 정산, 상한, 예비력, 적정성), by group: name, what it means, unit, choices w… |
 | `list_market_runs` | R | Stored market runs, newest first: title, status, steps done of all, settings |
 | `list_policy_sets` | R | Policy sets of the market simulation (정책 묶음: 보조금, 정책대출, 보증, 장기계약, 탄소가격) and one of them in full |
-| `move_policy_instrument` | W+confirm | Give an instrument or a whole block of a policy set another target or other years (정책 적용 대상과 기간 바꾸기), with its values kept |
+| `move_policy_instrument` | W+confirm | Give an instrument or a whole block of a policy set another target, region or years, or leave single projects and plants out (정책 적용 대상, 지역,… |
 | `set_company_rule` | W+confirm | Choose the rule an actor or a whole type of the market simulation decides by (회사 규칙 설정), in RAGNAROK_SimRules |
 | `set_company_rule_values` | W+confirm | Give the values a company's rule asks for (규칙의 값, 마크업 목록), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the rule asks m… |
 | `set_market_game_settings` | W | Change how the game of a day's offers is searched, saved in the project |

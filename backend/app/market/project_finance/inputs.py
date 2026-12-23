@@ -20,6 +20,7 @@ from ..exchange.policy_instruments import (
     rows_of_set,
     unit_of,
 )
+from ..exchange.policy_reach import Reach, Subject, name_of
 from .cashflow import Loan, Terms
 from .risk import Rate, Risk
 
@@ -31,9 +32,6 @@ READS = (ACTORS, PROJECTS, FINANCE, CONTRACTS, POLICIES, MARKET, OUTLOOKS, OUTLO
 #: Component sheets of the grid. Their rows in ``state_assets`` are no plants.
 GRID = ("lines", "links", "transformers")
 HOURS = 8760.0
-
-#: From narrow to wide: what ``applies_to`` of a row can name for a project.
-PLACES = ("project", "actor", "type", "carrier", "all")
 
 
 def lever(instrument: str) -> str:
@@ -149,6 +147,11 @@ class Case:
             raise self.project.stop("max_mw is 0; it must be more")
         return size
 
+    def subject(self) -> Subject:
+        """The project as a row of a policy can name it."""
+        row = self.project.row
+        return Subject(project=self.name, actor=self.actor, type=self.actor_type, carrier=name_of(row.get("carrier")), bus=name_of(row.get("bus")))
+
     def places(self) -> list[Collection[str]]:
         """From narrow to wide: project, actor, type, carrier, all."""
         return [{self.name}, {self.actor}, {self.actor_type}, {str(self.project.row["carrier"])}, {"all"}]
@@ -189,7 +192,8 @@ def _rows_of_policy(case: Case, policy: str) -> dict[str, Cells]:
     for c in rows:
         if c.row["instrument"] == EQUITY_RETURN:
             raise c.stop("equity_return is no policy: policies are compared at the same required return of equity")
-    found = {i: row_for(case, rows, i) for i in dict.fromkeys(str(c.row["instrument"]) for c in rows)}
+    reach = Reach(case.tables)
+    found = {i: row_for(case, rows, i, reach) for i in dict.fromkeys(str(c.row["instrument"]) for c in rows)}
     out = {i: c for i, c in found.items() if c}
     for name, missing in lacking_parts(case, out).items():
         given = next(i for i in out if lever(i) == name)
@@ -202,9 +206,11 @@ def switched_on(tables: Tables, policy: str) -> list[Cells]:
     return [Cells(POLICIES, i, r) for i, r in acting(tables, policy)]
 
 
-def row_for(case: Case, rows: list[Cells], instrument: str) -> Cells | None:
-    """The row of an instrument that holds for the project in the year of the decision: the narrowest of those that fit."""
-    return narrowest([c for c in rows if str(c.row["instrument"]) == instrument and in_years(c, case.year)], case.places())
+def row_for(case: Case, rows: list[Cells], instrument: str, reach: Reach | None = None) -> Cells | None:
+    """The row of an instrument that holds for the project in the year of the decision (:mod:`..exchange.policy_reach`)."""
+    mine = {c.number: c for c in rows if str(c.row["instrument"]) == instrument}
+    held = (reach or Reach(case.tables)).winner([(i, c.row) for i, c in mine.items()], case.subject(), case.year)
+    return None if held is None else mine[held.number]
 
 
 def lacking_parts(case: Case, found: dict[str, Cells]) -> dict[str, list[str]]:

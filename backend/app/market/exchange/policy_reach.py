@@ -1,0 +1,248 @@
+r"""Whom a row of ``RAGNAROK_SimPolicies`` is for, and which of several rows holds: the one rule that the finance, the dispatch, the contracts and the
+baselines use, and that the screen and the MCP tools show.
+
+A row names a target (``applies_to``), optionally regions (``region``, blank = everywhere) and names it does not hold for (``leave_out``). Names in one cell
+have commas between them.
+
+Algorithm:
+    Of the rows of an instrument that are on, hold in the year, name the subject, lie in its region and do not leave it out, the narrowest holds:
+
+    $$ r^* = \arg\min_r\ (n(r),\ g(r)), \qquad n = 1..6 \text{ for plant, project, actor, type, carrier, all}, \qquad g = 0 \text{ with a region, else } 1 $$
+    ASCII: the target decides first (plant, project, actor, type, carrier, all); at the same target a row with a region goes before one without
+
+    Two rows with the same :math:`(n, g)` stop the calculation. A list of one region is not narrower than a list of two.
+
+A region is a value of the columns of ``buses`` that the market names for its own regions (``pasa_region_column``, ``reserve.regionColumn``). Where it names
+none, every bus is a region, as in PASA.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Any
+
+from . import ExchangeError, Row, Tables, is_blank
+from .lookups import PLANT_SHEETS, number, types
+from .policy_instruments import SHEET, acting, entries
+
+#: From narrow to wide: what ``applies_to`` of a row can name.
+PLACES = ("plant", "project", "actor", "type", "carrier", "all")
+#: Names of ``RAGNAROK_SimMarket`` whose value is a column of ``buses`` with regions.
+REGION_COLUMNS = ("pasa_region_column", "reserve.regionColumn")
+MARKET, PROJECTS = "RAGNAROK_SimMarket", "RAGNAROK_SimProjects"
+OPENING_ASSETS = "RAGNAROK_Sim_state_assets"
+
+
+def name_of(value: Any) -> str:
+    """A cell as a name; nothing where it is blank. A whole number has no decimals, so 1 and 1.0 are the same region."""
+    if is_blank(value):
+        return ""
+    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value).strip()
+
+
+def names_in(value: Any) -> tuple[str, ...]:
+    """The names in a cell (commas between them) or a list, each once."""
+    cells = value if isinstance(value, (list, tuple)) else name_of(value).split(",")
+    return tuple(dict.fromkeys(n for c in cells if (n := name_of(c))))
+
+
+@dataclass(frozen=True)
+class Subject:
+    """What a row can be for: a candidate project (no ``name``), or a plant that stands, with the ``project`` it was built from."""
+
+    name: str = ""
+    project: str = ""
+    actor: str = ""
+    type: str = ""
+    carrier: str = ""
+    bus: str = ""
+
+    def place(self, target: str) -> int | None:
+        """Where ``target`` comes among :data:`PLACES`; ``None``: it is not this one."""
+        mine = (self.name, self.project, self.actor, self.type, self.carrier, "all")
+        return next((i for i, n in enumerate(mine) if n and n == target), None)
+
+    def __str__(self) -> str:
+        return self.name or self.project
+
+
+@dataclass(frozen=True)
+class Fit:
+    """A row that is for a subject. ``order``: how narrow it is, the narrowest first."""
+
+    order: tuple[int, int]
+    number: int
+    row: Row
+
+    @property
+    def place(self) -> str:
+        return PLACES[self.order[0]]
+
+
+class Reach:
+    """The rule for the rows of one project. ``tables`` needs ``buses`` and ``RAGNAROK_SimMarket`` only where a row has a region."""
+
+    def __init__(self, tables: Tables) -> None:
+        self._tables = tables
+
+    @cached_property
+    def columns(self) -> tuple[str, ...]:
+        """The columns of ``buses`` with regions; none: every bus is one."""
+        return tuple(dict.fromkeys(name_of(r.get("value")) for r in self._tables.get(MARKET) or [] if r.get("name") in REGION_COLUMNS and not is_blank(r.get("value"))))
+
+    @cached_property
+    def regions(self) -> dict[str, frozenset[str] | None]:
+        """Region -> its buses, in the order of the sheet; ``None``: two columns use the name for different buses."""
+        out: dict[str, frozenset[str] | None] = {}
+        for column in self.columns or ("name",):
+            found: dict[str, set[str]] = {}
+            for b in self._tables.get("buses") or []:
+                if region := name_of(b.get(column)):
+                    found.setdefault(region, set()).add(name_of(b.get("name")))
+            for region, buses in found.items():
+                out[region] = frozenset(buses) if out.get(region, buses) == buses else None
+        return out
+
+    @property
+    def hint(self) -> str | None:
+        """What to fill in, and where, for regions wider than a bus."""
+        if not self._tables.get("buses"):
+            return "The sheet buses has no rows, so there is no region to choose."
+        if not self.columns:
+            return (f"No column of regions is stated, so every bus is a region. For wider ones fill a column of the sheet buses with the region of each bus, and name that "
+                    f"column in {MARKET} (Market rules) under {REGION_COLUMNS[0]}.")
+        empty = [c for c in self.columns if all(is_blank(b.get(c)) for b in self._tables["buses"])]
+        return f"The sheet buses has no values in {', '.join(empty)}, which {MARKET} names as a column of regions. Fill it with the region of each bus." if empty else None
+
+    def buses(self, names: Iterable[str], where: str) -> frozenset[str]:
+        """The buses of regions; a name that is none is refused."""
+        out: frozenset[str] = frozenset()
+        for n in names:
+            if n not in self.regions:
+                kind = f"no value of {', '.join(self.columns)} in buses" if self.columns else "no bus, and no column of regions is stated"
+                raise ExchangeError(f"{where}: region {n!r} is {kind}; there are {', '.join(self.regions) or 'none'}")
+            mine = self.regions[n]
+            if mine is None:
+                raise ExchangeError(f"{where}: region {n!r} stands for different buses in {' and '.join(self.columns)}. Use different names")
+            out |= mine
+        return out
+
+    def order(self, i: int, row: Row, s: Subject) -> tuple[int, int] | None:
+        """How narrow a row is for a subject, whether or not it leaves it out; ``None``: it is not for it."""
+        at = s.place(name_of(row.get("applies_to")))
+        if at is None:
+            return None
+        regions = names_in(row.get("region"))
+        if not regions:
+            return at, 1
+        return (at, 0) if s.bus in self.buses(regions, f"{SHEET}, row {i}") else None
+
+    def fits(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> list[Fit]:
+        """The rows (of one instrument) that are for a subject in a year, the narrowest first."""
+        out = [Fit(order, i, r) for i, r in rows if holds_in(i, r, year) and not leaves_out(r, s) and (order := self.order(i, r, s))]
+        return sorted(out, key=lambda f: f.order)
+
+    def winner(self, rows: Iterable[tuple[int, Row]], s: Subject, year: int) -> Fit | None:
+        """The row that holds. Two that are equally narrow are refused."""
+        fits = self.fits(rows, s, year)
+        if len(fits) > 1 and fits[0].order == fits[1].order:
+            a, b = fits[:2]
+            place = f"{b.row['applies_to']}{' in its region' if b.order[1] == 0 else ''}"
+            raise ExchangeError(f"{SHEET}, row {b.number}: says the same as row {a.number}: both are {b.row.get('instrument')} for {place}, and {s} is in both in {year}. "
+                                "Give one another target, region or years, leave it out of one, or switch one off")
+        return fits[0] if fits else None
+
+
+def leaves_out(row: Row, s: Subject) -> bool:
+    """Whether a row leaves a subject out: by its name, or by the project it was built from."""
+    return any(n in (s.name, s.project) for n in names_in(row.get("leave_out")))
+
+
+def holds_in(i: int, row: Row, year: int) -> bool:
+    """Whether ``year`` is in the years of a row; a blank one is no bound."""
+    return number(SHEET, i, row, "from_year", blank=year) <= year <= number(SHEET, i, row, "to_year", blank=year)
+
+
+def stands(tables: Tables) -> Iterator[tuple[str, str, Row]]:
+    """``(name, component sheet, row)`` of every plant that stands: those of the opening state, or of the component sheets. A link is one where it has an owner."""
+    opening = [r for r in tables.get(OPENING_ASSETS) or [] if not is_blank(r.get("asset"))]
+    if opening:
+        yield from ((name_of(r["asset"]), name_of(r.get("component")), r) for r in opening if r.get("status") != "retired" and r.get("component") in (*PLANT_SHEETS, "links"))
+        return
+    for sheet in (*PLANT_SHEETS, "links"):
+        for r in tables.get(sheet) or []:
+            if (name := name_of(r.get("name"))) and (sheet != "links" or not is_blank(r.get("owner"))):
+                yield name, sheet, r
+
+
+def standing(tables: Tables) -> list[tuple[Subject, str, int | None]]:
+    """Every plant that stands as a subject, its component sheet, and the year it was decided where it is known."""
+    kinds, projects = types(tables), {name_of(r.get("project")): r for r in tables.get(PROJECTS) or []}
+    rows = {sheet: {name_of(r.get("name")): r for r in tables.get(sheet) or []} for sheet in (*PLANT_SHEETS, "links")}
+    out = []
+    for name, sheet, r in stands(tables):
+        project = name_of(r.get("project")) or name
+        known = rows.get(sheet, {}).get(name) or projects.get(project) or {}
+        actor = name_of(r.get("actor")) or name_of(known.get("owner"))
+        bus = known.get("bus") if not is_blank(known.get("bus")) else known.get("bus1")
+        out.append((Subject(name, project if project in projects else "", actor, name_of(kinds.get(actor)), name_of(known.get("carrier")), name_of(bus)), sheet,
+                    None if is_blank(r.get("decided_year")) else int(float(r["decided_year"]))))
+    return out
+
+
+def year_for(instrument: str, decided: int | None, year: int) -> int:
+    """The year that counts for a plant that stands: a contract goes by the year a plant was decided where that is known, all else by the year of operation."""
+    return decided if instrument == "long_contract" and decided is not None else year
+
+
+def acts_on(instrument: str, sheet: str) -> bool:
+    """Whether an instrument acts on a standing plant of a component sheet. Most act only when something is built or financed."""
+    return sheet in entries().get(instrument, {}).get("plants", ())
+
+
+def not_on_plants(instrument: str, plant: str) -> str:
+    """Why an instrument is not for a plant that stands, and which are."""
+    able = ", ".join(n for n, e in entries().items() if e.get("plants"))
+    return f"{instrument} acts only when something is built or financed, so it does not reach {plant}, which already stands. What can: {able}"
+
+
+def faults(tables: Tables, rows: Iterable[tuple[int, Row]]) -> dict[int, str]:
+    """Row -> what is wrong with whom it is for: a region or a left-out name that is not there, or a standing plant the instrument does not act on."""
+    reach, plants = Reach(tables), {n: sheet for n, sheet, _ in stands(tables)}
+    projects = {name_of(r.get("project")) for r in tables.get(PROJECTS) or []}
+    others = {"all", *projects, *(name_of(r.get(k)) for r in tables.get("RAGNAROK_SimActors") or [] for k in ("actor", "type")),
+              *(name_of(r.get("carrier")) for sheet in (PROJECTS, *PLANT_SHEETS) for r in tables.get(sheet) or [])}
+    out: dict[int, str] = {}
+    for i, r in rows:
+        where = f"{SHEET}, row {i}"
+        try:
+            reach.buses(names_in(r.get("region")), where)
+        except ExchangeError as exc:
+            out[i] = str(exc)
+            continue
+        if lost := [n for n in names_in(r.get("leave_out")) if n not in projects and n not in plants]:
+            out[i] = f"{where}: leave_out names {', '.join(lost)}, which is no project and no plant"
+            continue
+        whom, instrument = name_of(r.get("applies_to")), name_of(r.get("instrument"))
+        if whom in plants and whom not in others and instrument in entries() and not acts_on(instrument, plants[whom]):
+            out[i] = f"{where}: {not_on_plants(instrument, whom)}"
+    return out
+
+
+def ties(tables: Tables, policy: object, year: int) -> list[str]:
+    """Rows of a policy that are equally narrow for a plant that stands, each pair once."""
+    reach, out = Reach(tables), {}
+    for instrument in (n for n, e in entries().items() if e.get("plants")):
+        rows = acting(tables, policy, instrument)
+        for s, sheet, decided in standing(tables) if len(rows) > 1 else ():
+            if not acts_on(instrument, sheet):
+                continue
+            fits = reach.fits(rows, s, year_for(instrument, decided, year))
+            if len(fits) > 1 and fits[0].order == fits[1].order and (pair := (fits[0].number, fits[1].number)) not in out:
+                try:
+                    reach.winner(rows, s, year_for(instrument, decided, year))
+                except ExchangeError as exc:
+                    out[pair] = str(exc)
+    return list(out.values())

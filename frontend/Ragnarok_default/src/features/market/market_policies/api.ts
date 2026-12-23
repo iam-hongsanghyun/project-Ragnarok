@@ -15,11 +15,14 @@ export interface Instrument {
   unstated?: string;
   /** A rate, real or nominal. */
   rate?: boolean;
-  /** It also holds for plants that exist. */
-  plants?: boolean;
+  /** Component sheets whose standing plants it acts on; none = it acts only when something is built or financed. */
+  plants?: string[];
   formulas: string[];
 }
-export interface Target { name: string; kind: string; plants: boolean }
+/** `plants`: the component sheet of what only plants that stand have; blank = projects have it too. */
+export interface Target { name: string; kind: string; plants: string }
+/** Whom a target and its regions reach. `out`: left out. `by`: the narrower row that holds there instead. */
+export interface Reached { name: string; kind: 'project' | 'plant'; out: boolean; by?: number | null }
 export interface Contract { contract: string; kind: unknown; seller: unknown; buyer: unknown; price: unknown; price_unit: unknown; status: unknown }
 
 /** A row of the set. `block`: null = no part reads the instrument. `on`: null = its word is neither yes nor no. */
@@ -27,6 +30,10 @@ export interface PolicyRow {
   row: number;
   instrument: string | null;
   applies_to: string | null;
+  /** Names with commas between; `null` = everywhere. */
+  region: string | null;
+  leave_out: string[];
+  reaches: Reached[];
   value: unknown;
   unit: string | null;
   from_year: number | string | null;
@@ -37,8 +44,8 @@ export interface PolicyRow {
   on: boolean | null;
   wrong: string | null;
 }
-/** A row that holds for a project. `over`: the wider rows it goes before. `unused`: its loan terms follow from risk, so it does nothing. */
-export interface Held { instrument: string; row: number; place: string; applies_to: string; value: unknown; unit: string | null; over: number[]; read: boolean; unused: boolean }
+/** A row that holds for a project or a plant. `over`: the wider rows it goes before. `unused`: its loan terms follow from risk, so it does nothing. */
+export interface Held { instrument: string; row: number; place: string; applies_to: string; region: string | null; value: unknown; unit: string | null; over: number[]; read: boolean; unused: boolean }
 export interface ProjectHeld { project: string; actors: string[]; loan_terms: string | null; held: Held[]; missing: Record<string, string[]>; wrong: string[] }
 export type Use = 'needed' | 'optional' | 'unused';
 export interface Asks { loan_terms: string; projects: string[]; blocks: Record<string, Record<Use, string[]>> }
@@ -56,6 +63,12 @@ export interface Policies {
   year: number | null;
   rows: PolicyRow[];
   projects: ProjectHeld[];
+  plants: { plant: string; actor: string; held: Held[] }[];
+  regions: { name: string; buses: number }[];
+  region_columns: string[];
+  /** What to fill in, and where, for regions. */
+  region_hint: string | null;
+  look: Reached[] | null;
   unreached: string[];
   problems: string[];
 }
@@ -74,7 +87,8 @@ async function ask<T>(path: string, body: Record<string, unknown>): Promise<T> {
   throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
 }
 
-/** The policy sets of the sheets as they are here: an edit may still be on its way to the session. */
-export const getPolicies = (sheets: Sheets, policy: string, year: number | null) => ask<Policies>('', { sheets, policy, year });
+/** The policy sets of the sheets as they are here: an edit may still be on its way to the session. `look`: a target not stated yet, to see whom it would reach. */
+export const getPolicies = (sheets: Sheets, policy: string, year: number | null, look?: { instrument: string; applies_to: string; region: string; leave_out: string }) =>
+  ask<Policies>('', { sheets, policy, year, ...(look ? { look } : {}) });
 /** A choice as edits of the sheet, the same that the MCP tools make. */
 export const planPolicy = (sheets: Sheets, kind: Kind, choice: Record<string, unknown>) => ask<Plan>('/plan', { sheets, kind, choice });

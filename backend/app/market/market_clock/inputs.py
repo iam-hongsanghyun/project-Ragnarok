@@ -13,6 +13,7 @@ from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.lookups import PLANT_SHEETS, market_value, number
 from ..exchange.market_names import choices, needed
 from ..exchange.policy_instruments import acting, rows_of_set, switched_on
+from ..exchange.policy_reach import faults, ties
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
@@ -195,8 +196,14 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     policy = settings.get("policy")
     if policy and not rows_of_set(sheets, policy):
         found.problems.append(f"policy: {policy} is not in RAGNAROK_SimPolicies")
-    elif policy and found.attempt(lambda: acting(sheets, policy)) == []:
-        found.notes.append(f"policy: every row of {policy} in RAGNAROK_SimPolicies is off (active), so it changes nothing")
+    elif policy and (rows := found.attempt(lambda: acting(sheets, policy))) is not None:
+        if not rows:
+            found.notes.append(f"policy: every row of {policy} in RAGNAROK_SimPolicies is off (active), so it changes nothing")
+        if wrong := faults(sheets, rows):
+            found.problems += wrong.values()
+        else:
+            for year in dict.fromkeys(e.year for e in entries):
+                found.problems += [t for t in found.attempt(lambda year=year: ties(sheets, policy, year)) or [] if t not in found.problems]  # type: ignore[misc]
     years = {}
     for e in entries:
         y = years.setdefault(str(e.year), {"days": 0, "standFor": 0.0, "daysInYear": 366 if calendar.isleap(e.year) else 365})

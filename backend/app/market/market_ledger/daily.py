@@ -12,7 +12,7 @@ Algorithm:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -29,6 +29,8 @@ from ..exchange.lookups import (
     window,
 )
 from ..exchange.market_names import choices
+from ..exchange.policy_instruments import acting
+from ..exchange.policy_reach import Reach, Subject, name_of, year_for
 from .book import Book, accounts_after
 from .contracts import Contract, balances_after, in_force
 
@@ -84,9 +86,21 @@ class _Day:
         self._mean_offer: Hours | None = None
         self.sites = {r["site"]: r for r in tables.get("RAGNAROK_SimSites", [])}
         self.demands = {r["demand"]: (i, r) for i, r in enumerate(tables.get("RAGNAROK_SimDemands", []), start=1)}
+        self._plants, self._states = Plants(tables), {r["asset"]: r for r in tables.get("state_assets", [])}
+        self._reach, self._long, self._opened = Reach(tables), acting(tables, step.get("policy"), "long_contract"), dict[str, str | None]()
         self._prices = self._read_prices()
         self.uses = self._read_uses()
         self.supplies = self._read_supplies()
+
+    def opened(self, s: _Supply) -> str | None:
+        """The contract that the policy of the run opens for a plant (:mod:`...exchange.policy_reach`)."""
+        if s.name not in self._opened:
+            state, year = self._states[s.name], self.year
+            plant = self._plants.get(s.name, "dispatch")
+            subject = Subject(s.name, s.project or "", s.actor, str(self.kinds.get(s.actor, "")), name_of(plant.values.get("carrier")), s.bus)
+            held = self._reach.winner(self._long, subject, year_for("long_contract", None if is_blank(state.get("decided_year")) else int(state["decided_year"]), year))
+            self._opened[s.name] = None if held is None else str(held.row["value"])
+        return self._opened[s.name]
 
     def _slot(self, table: str, i: int, row: Row) -> int:
         slot = self.at.get(str(row["snapshot"]))
@@ -156,12 +170,11 @@ class _Day:
         return list(found.values())
 
     def _read_supplies(self) -> list[_Supply]:
-        plants, n = Plants(self.tables), len(self.labels)
+        plants, n = self._plants, len(self.labels)
         rows: dict[str, tuple[Hours, Hours, Hours]] = {}
         stated: dict[str, Hours] = {}
         offers: dict[str, Hours] = {}
         commitment: dict[str, float] = {}
-        states = {r["asset"]: r for r in self.tables.get("state_assets", [])}
         for i, r in enumerate(self.tables.get("dispatch", []), start=1):
             arrays = rows.setdefault(r["asset"], (np.zeros(n), np.zeros(n), np.zeros(n)))
             for array, column in zip(arrays, ("mw", "market_mw", "available_mw")):
@@ -189,7 +202,7 @@ class _Day:
                 cost = np.nan_to_num(cost)
             else:
                 cost = np.array([plants.running_cost(plant, t) if np.isnan(c) else c for t, c in zip(self.labels, cost)])
-            project, online = plants.project(name), states[name].get("online_year")
+            project, online = plants.project(name), self._states[name].get("online_year")
             out.append(_Supply(name, plant.actor, plant.bus, actual, market, available, np.minimum(actual, market), cost, False,
                                project[1]["project"] if project else None, None if is_blank(online) else int(online), commitment[name], offers.get(name)))
         return out
@@ -243,8 +256,10 @@ def _share(parts: list[Hours], taken: Hours) -> list[Hours]:
 
 
 def _sold_by(day: _Day, c: Contract, *, reductions: bool = False) -> list[_Supply]:
-    """The assets of the seller the contract is about."""
+    """The assets of the seller the contract is about; of a contract that a policy opens those that its row holds for."""
     found = [s for s in day.supplies if s.is_reduction == reductions and s.actor == c.seller and c.subject in (None, s.name, s.project or s.name)]
+    if c.by_policy and not reductions:
+        found = [s for s in found if day.opened(s) == c.name]
     if c.years is None:
         return found
     for s in found:
@@ -327,6 +342,8 @@ def _cfd(day: _Day, book: Book, c: Contract) -> None:
         legs = [(u.bus, u.total) for u in day.uses if u.demand == c.subject]
     else:
         legs = [(s.bus, np.maximum(s.actual, 0)) for s in _sold_by(day, c)]
+        if c.by_policy and not legs and _sold_by(day, replace(c, by_policy=False)):
+            return  # there are plants it could be for, and the policy opens it for none of them
     if c.cap_mw is not None:  # a fixed quantity does not depend on the output
         buses = {bus for bus, _ in legs}
         if day.zonal and len(buses) != 1:

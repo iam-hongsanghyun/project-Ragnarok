@@ -14,7 +14,7 @@ from . import edit, view
 
 router = APIRouter(prefix="/api/market/policies", tags=["market"])
 
-_SHEETS = "Rows used in place of the project's: the policies, projects, actors, finance, contracts and generators as the screen has them now."
+_SHEETS = "Rows used in place of the project's: the policies, projects, actors, finance, contracts, market, buses and plants as the screen has them now."
 
 
 def _sheets(session: str, given: Tables | None) -> Tables:
@@ -26,13 +26,14 @@ class PoliciesRequest(BaseModel):
     sessionId: str = "default"
     policy: str = Field("", description="The set to show; blank = the first.")
     year: int | None = Field(None, description="Year of the decision; blank = the first year of the run settings.")
+    look: dict[str, Any] | None = Field(None, description="A target not stated yet (instrument or block, applies_to, region): whom it would reach.")
     sheets: Tables | None = Field(None, description=_SHEETS)
 
 
 class PlanRequest(BaseModel):
     sessionId: str = "default"
     kind: Literal["values", "switch", "move", "copy", "rename", "delete"] = Field(
-        ..., description="values: state or remove instruments. switch: on or off. move: another target or other years. copy, rename, delete: the whole set.")
+        ..., description="values: state or remove instruments. switch: on or off. move: another target, region, years or what is left out, or (also) the same values there too. copy, rename, delete: the whole set.")
     choice: dict[str, Any] = Field(..., description="What is chosen; policy names the set.")
     sheets: Tables | None = Field(None, description=_SHEETS)
 
@@ -42,7 +43,7 @@ def get_policies(body: PoliciesRequest) -> dict[str, Any]:
     """The instruments, the policy sets, and of one set its rows, what holds for each project and what is missing. Nothing is changed."""
     try:
         year = body.year if body.year is not None else run_settings.stored(model_store.get_app_state(body.sessionId)).get("fromYear")
-        return view.policies(_sheets(body.sessionId, body.sheets), body.policy, year)
+        return view.policies(_sheets(body.sessionId, body.sheets), body.policy, year, body.look)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
