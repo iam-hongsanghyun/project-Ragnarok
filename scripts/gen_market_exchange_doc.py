@@ -1,11 +1,12 @@
-"""Write the table part of docs/market-exchange.md from docs/market-exchange/tables.json."""
+"""Write the table part of docs/market-exchange.md from backend/app/market/exchange/tables.json."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-DOCS = Path(__file__).resolve().parents[1] / "docs"
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
 START, END = "<!-- tables:start -->", "<!-- tables:end -->"
 PARTS = {
     "input": "사용자가 넣는 표 (프로젝트에 저장)",
@@ -18,7 +19,7 @@ PARTS = {
 
 def tables_text() -> str:
     """The tables as Markdown, in the order of their parts."""
-    tables = json.loads((DOCS / "market-exchange/tables.json").read_text(encoding="utf-8"))
+    tables = json.loads((ROOT / "backend/app/market/exchange/tables.json").read_text(encoding="utf-8"))
     out: list[str] = []
     for part, title in PARTS.items():
         out += [f"### {title}", ""]

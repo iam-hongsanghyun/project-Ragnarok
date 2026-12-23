@@ -92,13 +92,19 @@ backend/app/
     market_studies/       bidding, merchant, PPA, price formation
     company/              owner views, finance, asset swap, storage business case
     procurement/          power purchase portfolio
+  market/                 market simulation: each actor decides, day by day and year by year
+    exchange/             the tables the parts and the power pack exchange, and their checks
+    market_clock/         years, months, days and the state between them
+    market_dispatch/      one day of dispatch for a decided demand, and the price rule
+    project_finance/      WACC and needed price of a project, projects under construction
+    market_ledger/        settlement and the accounts of the actors
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift
     siting/               location optimisation
     screening/            statistics of candidate sites and regions
 ```
 
-The groups are `core`, `model`, `modules`, `run`, `results`, `studies` and `risk`. The screen has one more, `training`: no backend or MCP file is about
+The groups are `core`, `model`, `modules`, `run`, `results`, `studies`, `market` and `risk`. The screen has one more, `training`: no backend or MCP file is about
 the courses. The script that builds the course projects, `backend/scripts/make_examples.py`, also builds the other examples and stays.
 
 `model/temporal`, `model/pypsa_io` and `model/piecewise` will be thin. Their calculation is in `backend/pypsa`; the folder holds the routes and the edits.

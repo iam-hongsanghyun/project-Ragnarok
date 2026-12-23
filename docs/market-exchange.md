@@ -1,6 +1,6 @@
 # Ragnarok과 전력 팩이 주고받는 표
 
-[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](market-exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 아직 이 표를 읽는 프로그램은 없다.
+[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](../backend/app/market/exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 아직 이 표를 읽는 프로그램은 없다.
 
 ## 1. 원칙
 
@@ -474,4 +474,5 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 라. 정산과 장부 | `dispatch`, `prices`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
 
-한 표를 두 갈래가 쓰지 않는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
+모든 갈래는 `run(tables, step) -> tables` 모양의 함수 하나다. 자기 표만 돌려준다(`backend/app/market/exchange/__init__.py`의 `WRITES`).
+`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.

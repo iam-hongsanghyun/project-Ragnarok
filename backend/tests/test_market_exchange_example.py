@@ -9,8 +9,10 @@ from typing import Any
 import pypsa
 import pytest
 
+from backend.app.market.exchange import check, definitions
+
 DOCS = Path(__file__).resolve().parents[2] / "docs"
-TABLES = {t["name"]: t for t in json.loads((DOCS / "market-exchange/tables.json").read_text(encoding="utf-8"))}
+TABLES = definitions()
 EXAMPLE = json.loads((DOCS / "market-exchange/two_regions.json").read_text(encoding="utf-8"))
 SHEETS, ANSWERS = EXAMPLE["sheets"], EXAMPLE["answers"]
 HOURS, BLOCKS, DAYS = 12, ("night", "day"), ("day1", "day2")
@@ -27,13 +29,7 @@ MOVE = SHEETS["RAGNAROK_SimMoves"][0]
 def test_every_row_follows_its_table() -> None:
     given = {**{k: v for k, v in SHEETS.items() if k in TABLES}, **EXAMPLE["state"], "seen": EXAMPLE["seen_months"]}
     for name, rows in given.items():
-        columns = {c["name"]: c for c in TABLES[name]["columns"]}
-        for row in rows:
-            if name != "RAGNAROK_SimShapes":
-                assert set(row) <= set(columns), name
-                assert {c for c, d in columns.items() if d["need"] == "yes"} <= set(row), (name, row)
-        keys = [tuple(r.get(k) for k in TABLES[name]["key"]) for r in rows]
-        assert len(set(keys)) == len(keys), name
+        check(name, rows)
 
 
 def test_names_point_to_something_and_demand_stays_in_its_company() -> None:
