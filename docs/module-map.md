@@ -46,6 +46,7 @@ backend/app/
     engines/              the solve engine behind one interface (PyPSA)
     server/               health, start-up status, log, other backends on this machine
     extensions/           plugins and installed tab modules
+    upstream/             requests to public services: HTTP client, weather of a point and its conversion to availability
   model/                  build and edit the model
     workbook/             edits to sheets and components, merge of a built fragment
     forge/                query and edit, clustering, slice, merge, scale, line rating
@@ -113,8 +114,7 @@ backend/app/
     market_ledger/        settlement and the accounts of the actors, tariffs from cost, refunds
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift
-    siting/               renewable potentials as plants
-    screening/            statistics of candidate sites and regions
+    siting/               renewable potentials as plants; screening/ in it: statistics of candidate sites and regions
 ```
 
 The groups are `core`, `model`, `modules`, `run`, `results`, `studies`, `market` and `risk`. The screen has one more, `training`: no backend or MCP file is about
@@ -169,6 +169,7 @@ frontend/Ragnarok_default/src/
 | `backend/mcp/tools/catalogue.py` | `catalogue` | the `tool_catalogue` tool is about all tools, so it is in no group |
 | `backend/mcp/tools/results/results.py` | `results` | one file for the group: the tools read several features of it |
 | `backend/mcp/tools/model/sheets.py` | `model/workbook` | second tool file of the feature: columns and time-series sheets |
+| `backend/mcp/tools/risk/siting_screening.py` | `risk/siting` | second tool file of the feature: the statistics of its screening |
 | `backend/mcp/tools/run/live.py` | `run/scenarios` | second tool file of the feature: the run controls of the project |
 
 ### Imports between groups
@@ -196,10 +197,10 @@ A group may import another one only by a row of this table; a row that nothing u
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
 | `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |
-| `modules/fuel_costs`, `risk/siting` | `model/importers` | imported data |
+| `modules/fuel_costs` | `model/importers` | imported data |
 | `modules/retirement`, `modules/capacity_market` | `run/chain` | MW of a unit on the electric buses, and the firm-capacity row of the reliability target |
 | `modules/retirement` | `model/plants` | a plant with operating configurations keeps its size |
-| `risk/screening` | `run/store` | reads a stored run |
+| `risk/siting` | `run/store` | screening takes the price of a stored run as a reference |
 | `run/chain` | `model/plants` | plans and inflow scenarios of dams in a cascade read the plants of the model |
 | `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
 | `run/day_ahead` | `modules/carbon_pricing`, `modules/reserves` | the cost and the reserve payments of both stages |
@@ -217,7 +218,7 @@ A group may import another one only by a row of this table; a row that nothing u
 |---|---|---|
 | MCP tools inside the feature folder | `backend/mcp/tools/<group>/<feature>.py` | The MCP server is a separate, light program that talks to the backend over HTTP. On a remote setup only `requirements-mcp.txt` is installed (`connector/server/index.js:59`). Importing anything under `backend.app` loads pandas through `backend/app/__init__.py`, so tools stored there would fail to start. |
 | Demand forecast in `modules` | `model/demand_forecast` | It has no hook. It edits the demand series in the workbook before a run. |
-| Siting and screening beside physical risk | Kept in `risk` | They share no code with physical risk. Screening hands its sites to Siting, which reads files with the reader of `screening/datasets.py`. |
+| Siting and screening beside physical risk | Kept in `risk` | They share no code with physical risk. Since 2026-12-24 screening is a part of Siting (`risk/siting/screening/`), by decision of the user: only Siting uses its output, and a part that one module uses is no module. Tables and series are read by `siting/tables.py` for both. |
 | Hooks mean "module" | Hooks are allowed in every group | Plants, P2X, chain, model check, scenario overrides, company, adequacy, market studies and physical risk all have hooks. |
 | `reporting` only | Added the group `results` | `results_derived.py` (1,712 lines) and `run_collection.py` had no place. First `studies/results`; a group of its own since 2026-12-22, by decision of the user. |
 | Not named | Added `run/scenarios`, `run/options`, `modules/control_panel`, `core/extensions`, `core/engines`, `core/server`, `model/forge` parts | These exist in the code and are features of their own. |

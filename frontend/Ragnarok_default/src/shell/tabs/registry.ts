@@ -16,7 +16,6 @@ import type { TabModuleDefinition, TabModuleId } from './types';
 import { dataModule } from 'features/model/importers/manifest';
 import { forgeModule } from 'features/model/forge/manifest';
 import { physicalRiskModule } from 'features/risk/physical_risk/manifest';
-import { screeningModule } from 'features/risk/screening/manifest';
 import { sitingModule } from 'features/risk/siting/manifest';
 import { compositesModule } from 'features/model/plants/manifest';
 import { controlPanelModule } from 'features/modules/control_panel/manifest';
@@ -32,7 +31,6 @@ export const TAB_MODULES: readonly TabModuleDefinition[] = [
   forgeModule,
   physicalRiskModule,
   sitingModule,
-  screeningModule,
   compositesModule,
   controlPanelModule,
   chainModule,
@@ -70,6 +68,7 @@ export function parseEnabledModules(
   const ids = csv
     .split(',')
     .map((s) => s.trim())
+    .map((s) => MODULE_ALIASES[s] ?? s)
     .filter((s): s is TabModuleId => MODULE_ID_SET.has(s));
   return new Set(ids);
 }
@@ -80,7 +79,18 @@ export function serializeEnabledModules(enabled: ReadonlySet<TabModuleId>): stri
 }
 
 /** Module ids that were renamed or merged: a saved list naming the old id turns the new one on. */
-const MODULE_ALIASES: Readonly<Record<string, string>> = { P2X: 'Composites' };
+const MODULE_ALIASES: Readonly<Record<string, string>> = { P2X: 'Composites', Screening: 'Siting' };
+
+/**
+ * A view that became a part of another one opens there: an open tab saved in a project, a `?view=` link or an embedding host may still name it.
+ * The part is chosen by a setting of the project, which the view reads when it opens.
+ */
+export function movedView(tab: WorkspaceTab): WorkspaceTab {
+  if (tab.toLowerCase() !== 'screening') return tab;
+  try { window.localStorage.setItem('ui:siting:view', JSON.stringify('screening')); } catch { /* the view opens on its first part */ }
+  return 'Siting';
+}
+
 /** Modules that existed before `seenModules` was recorded and were all offered then: a legacy list that omits one omitted it on purpose. */
 const SEEN_BEFORE_TRACKING: readonly string[] = ['Data', 'Forge', 'PhysicalRisk', 'Siting', 'PostAnalysis', 'Training'];
 

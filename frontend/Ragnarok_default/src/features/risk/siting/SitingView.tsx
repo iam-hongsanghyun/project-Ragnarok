@@ -3,13 +3,15 @@
  *
  * Ragnarok does not work out a potential (land cover, slope, exclusion); the file is the result of such an analysis. The server calculates
  * (`/api/siting`), this screen asks and shows. The plan of each potential is a setting of the project (`ui:siting:plan:<id>`).
+ * Its second part, Screening, compares sites and regions on their history and hands chosen sites on as a potential.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LatLngBoundsExpression } from 'leaflet';
 import { undoJournalEntry } from 'features/core/journal/api';
 import { fetchRunAnalysis } from 'features/results/api/resultsDerived';
 import type { ExpansionAsset, WorkbookModel } from 'lib/types';
-import { ViewPaneHeader } from 'shared/components/primitives';
+import { numberValue, stringValue } from 'lib/utils/helpers';
+import { TopTab, ViewPaneHeader } from 'shared/components/primitives';
 import { useToast } from 'shared/components/Toast';
 import { useAsync } from 'shared/hooks/useAsync';
 import { useDebouncedValue } from 'shared/hooks/useDebouncedValue';
@@ -19,6 +21,7 @@ import type { Applied, IfApplied, Potential, PotentialSummary, Preview } from '.
 import { ACCEPT, mw, type Plan } from './logic/plan';
 import { PlanFields } from './PlanFields';
 import { PreviewTables } from './PreviewTables';
+import { ScreeningPane } from './screening/ScreeningPane';
 import { SitingMap } from './SitingMap';
 
 interface Props {
@@ -38,7 +41,36 @@ interface Props {
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const WAYS: Record<string, string> = { expansion: 'expansion', existing: 'existing plants', market: 'market projects' };
 
+type Part = 'potential' | 'screening';
+const PARTS: Array<{ id: Part; label: string }> = [{ id: 'potential', label: 'Potential to plants' }, { id: 'screening', label: 'Screening' }];
+
+/** Model buses that carry coordinates (PyPSA x = lon, y = lat). */
+function busesOnMap(buses: WorkbookModel['buses']): Array<{ name: string; x: number; y: number }> {
+  const blank = (v: unknown) => v === undefined || v === null || v === '';
+  return (buses ?? []).filter((b) => stringValue(b.name) && !blank(b.x) && !blank(b.y)).map((b) => ({ name: stringValue(b.name), x: numberValue(b.x), y: numberValue(b.y) }));
+}
+
 export function SitingView(props: Props) {
+  const [part, setPart] = usePersistedState<Part>('ui:siting:view', 'potential');
+  const buses = useMemo(() => busesOnMap(props.model.buses), [props.model.buses]);
+  const openPotential = (id: string) => {
+    window.localStorage.setItem('ui:siting:potential', JSON.stringify(id));
+    setPart('potential');
+  };
+  return (
+    <div className="analytics-view">
+      <div className="analytics-view-main">
+        <ViewPaneHeader variant="analytics"><div><p className="eyebrow">Siting</p><h2>{part === 'screening' ? 'Site and region screening' : 'Renewable potential to plants'}</h2></div></ViewPaneHeader>
+        <TopTab items={PARTS} active={part} onChange={setPart} ariaLabel="Parts of Siting" />
+        {part === 'screening'
+          ? <div style={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}><ScreeningPane buses={buses} runName={props.runName ?? null} onPotential={openPotential} /></div>
+          : <Potentials {...props} />}
+      </div>
+    </div>
+  );
+}
+
+function Potentials(props: Props) {
   const { showToast } = useToast();
   const [active, setActive] = usePersistedState<string | null>('ui:siting:potential', null);
   const [potentials, setPotentials] = useState<PotentialSummary[]>([]);
@@ -80,41 +112,36 @@ export function SitingView(props: Props) {
 
   const here = potentials.some((p) => p.id === active);
   return (
-    <div className="analytics-view">
-      <div className="analytics-view-main">
-        <ViewPaneHeader variant="analytics"><div><p className="eyebrow">Siting</p><h2>Renewable potential to plants</h2></div></ViewPaneHeader>
-        <Pane
-          key={here ? active : 'none'} {...props} id={here ? active : null} busy={busy} act={act} onApplied={changed} fromServer={fromServer}
-          head={(
-            <section className="scr-card">
-              <h3>Potential</h3>
-              {potentials.length > 0 && (
-                <select className="scr-input" aria-label="Potential" value={here ? active ?? '' : ''} onChange={(e) => setActive(e.target.value || null)}>
-                  <option value="">Choose</option>
-                  {potentials.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.filename})</option>)}
-                </select>
-              )}
-              {active && !here && potentials.length > 0 && <p className="scr-hint">The potential this project used is not on this computer. Upload the file again to go on with it.</p>}
-              <p className="scr-hint">Points or areas with a carrier and their greatest MW (CSV, XLSX, GeoPackage, shapefile, GeoJSON, KML, FlatGeobuf, GML, GeoParquet), or a raster (GeoTIFF, ASCII grid, NetCDF). Choose the parts of a shapefile together, or a zip. Ragnarok does not work out the potential itself.</p>
-              <div className="scr-field-row">
-                <label className="tb-btn siting-file">{busy === 'upload' ? 'Reading...' : 'Upload files'}
-                  <input type="file" accept={ACCEPT} multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) upload(f); }} />
-                </label>
-                {here && active && <button className="tb-btn tb-btn--muted" disabled={busy !== ''} onClick={() => { if (window.confirm('Delete this file and its plan? Plants in the model stay.')) drop(active); }}>Delete</button>}
-              </div>
-              {applied.length > 0 && <h3>In the model</h3>}
-              {applied.map((a) => (
-                <div key={a.application} className="siting-line">
-                  <span className="scr-label">{a.name || a.potential}: {mw(a.mw)} MW, {a.pieces} plants, {WAYS[a.way] ?? a.way}</span>
-                  <button className="tb-btn tb-btn--muted" disabled={busy !== ''} onClick={() => takeOut(a)}>Take out</button>
-                </div>
-              ))}
-              {lastEdit !== null && <button className="tb-btn" disabled={busy !== ''} onClick={undo}>Undo the last change</button>}
-            </section>
+    <Pane
+      key={here ? active : 'none'} {...props} id={here ? active : null} busy={busy} act={act} onApplied={changed} fromServer={fromServer}
+      head={(
+        <section className="scr-card">
+          <h3>Potential</h3>
+          {potentials.length > 0 && (
+            <select className="scr-input" aria-label="Potential" value={here ? active ?? '' : ''} onChange={(e) => setActive(e.target.value || null)}>
+              <option value="">Choose</option>
+              {potentials.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.filename})</option>)}
+            </select>
           )}
-        />
-      </div>
-    </div>
+          {active && !here && potentials.length > 0 && <p className="scr-hint">The potential this project used is not on this computer. Upload the file again to go on with it.</p>}
+          <p className="scr-hint">Points or areas with a carrier and their greatest MW (CSV, XLSX, GeoPackage, shapefile, GeoJSON, KML, FlatGeobuf, GML, GeoParquet), or a raster (GeoTIFF, ASCII grid, NetCDF). Choose the parts of a shapefile together, or a zip. Ragnarok does not work out the potential itself.</p>
+          <div className="scr-field-row">
+            <label className="tb-btn siting-file">{busy === 'upload' ? 'Reading...' : 'Upload files'}
+              <input type="file" accept={ACCEPT} multiple hidden onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) upload(f); }} />
+            </label>
+            {here && active && <button className="tb-btn tb-btn--muted" disabled={busy !== ''} onClick={() => { if (window.confirm('Delete this file and its plan? Plants in the model stay.')) drop(active); }}>Delete</button>}
+          </div>
+          {applied.length > 0 && <h3>In the model</h3>}
+          {applied.map((a) => (
+            <div key={a.application} className="siting-line">
+              <span className="scr-label">{a.name || a.potential}: {mw(a.mw)} MW, {a.pieces} plants, {WAYS[a.way] ?? a.way}</span>
+              <button className="tb-btn tb-btn--muted" disabled={busy !== ''} onClick={() => takeOut(a)}>Take out</button>
+            </div>
+          ))}
+          {lastEdit !== null && <button className="tb-btn" disabled={busy !== ''} onClick={undo}>Undo the last change</button>}
+        </section>
+      )}
+    />
   );
 }
 

@@ -56,6 +56,7 @@ RESERVED_IDS: frozenset[str] = frozenset({
     # built-in modules
     "Data", "Forge", "PhysicalRisk", "Siting", "Screening", "Composites", "ControlPanel", "Chain", "PostAnalysis", "Reporting",
     "Training", "P2X",
+    # "Screening" and "P2X" are old names: a saved project that has them opens Siting and Composites
 })
 
 _ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")

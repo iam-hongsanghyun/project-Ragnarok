@@ -177,7 +177,7 @@ from .tools.modules import (  # noqa: F401
     fuel_costs,
 )
 from .tools.results import results  # noqa: F401
-from .tools.risk import physical_risk, screening, siting  # noqa: F401
+from .tools.risk import physical_risk, siting, siting_screening  # noqa: F401
 from .tools.run import chain, live, options, queue, scenarios, store  # noqa: F401
 from .tools.market import market_dispatch, market_game  # noqa: F401
 from .tools.market import market_clock, market_contracts, market_ledger, market_policies, market_rules, market_tariffs  # noqa: F401

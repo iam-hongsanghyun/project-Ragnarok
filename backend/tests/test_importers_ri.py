@@ -235,7 +235,7 @@ def test_ninja_pv_azimuth_faces_equator() -> None:
 def test_nasa_power_requests_utc_time_standard() -> None:
     import asyncio
 
-    from backend.app.model.importers.databases.openmeteo_renewable.sources import nasa_power
+    from backend.app.core.upstream.sources import nasa_power
 
     seen: dict = {}
 

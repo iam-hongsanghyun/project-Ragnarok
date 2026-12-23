@@ -11,8 +11,8 @@
 import React, { useMemo } from 'react';
 import { CircleMarker, GeoJSON, MapContainer, Polyline, TileLayer, Tooltip } from 'react-leaflet';
 import { LatLngBoundsExpression } from 'leaflet';
-import type { RegionRow } from 'features/risk/screening/api';
-import { correlationColor, fmt, fmtPct } from 'features/risk/screening/logic/screening';
+import type { RegionRow } from 'features/risk/siting/screening/api';
+import { correlationColor, fmt, fmtPct } from 'features/risk/siting/screening/logic/screening';
 import { FitToBounds } from 'shared/map/FitToBounds';
 import { NoZoomAnimation } from 'shared/map/NoZoomAnimation';
 import type { MapColorMode } from './ScreeningMap';

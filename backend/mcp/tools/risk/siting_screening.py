@@ -1,12 +1,12 @@
-"""Screening module tools — statistical pre-screen of solar / wind sites and regions on historical series.
+"""Screening, a part of Siting — statistical pre-screen of solar / wind sites and regions on historical series.
 
 Registered on the shared ``mcp`` object from :mod:`backend.mcp.server`. Thin wrappers over ``/api/screening/*`` via :class:`RagnarokClient`;
-nothing here imports ``backend.app``. Every route has a tool. The tool names keep their
-original ``siting_`` prefix (the module was a Siting step first) so existing agent prompts keep working.
+nothing here imports ``backend.app``. Every route has a tool. The tool names begin with
+``siting_`` and never changed, so existing agent prompts keep working.
 
 Datasets (per-site or per-region CF or MW series + a site / region table) are stored server-side per
 session, not as model sheets. The analysis tools only read them; none touches the model. Chosen sites
-go to Siting (tools/risk/siting.py), which adds plants. Region level: pass ``level='region'`` to the statistic tools (regions aggregated
+become a potential (tools/risk/siting.py), which adds plants. Region level: pass ``level='region'`` to the statistic tools (regions aggregated
 from a site dataset, or the series of a region dataset), or use the two region tools.
 
 Read-only (``_RO``):

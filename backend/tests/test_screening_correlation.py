@@ -16,7 +16,7 @@ import pytest
 from numpy.testing import assert_allclose
 from scipy.linalg import hadamard
 
-from backend.app.risk.screening import correlation as c
+from backend.app.risk.siting.screening import correlation as c
 
 R_KM = 6371.0
 

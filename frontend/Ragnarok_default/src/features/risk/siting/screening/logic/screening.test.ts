@@ -5,7 +5,7 @@
  */
 import { describe, test, expect } from '@jest/globals';
 import { FALLBACK_CHART_THEME } from 'lib/charts/theme';
-import type { MetricsResponse, OptimiseResponse, ProfilesResponse, RegionRow, ScreeningSite, StructureResponse, ValidationReport } from 'features/risk/screening/api';
+import type { MetricsResponse, OptimiseResponse, ProfilesResponse, RegionRow, ScreeningSite, StructureResponse, ValidationReport } from 'features/risk/siting/screening/api';
 import {
   buildDistanceScatterOption,
   buildDurationOption,

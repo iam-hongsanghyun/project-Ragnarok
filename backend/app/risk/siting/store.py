@@ -1,7 +1,7 @@
 """The potentials a session has uploaded, with their hourly availability.
 
 ``<data root>/siting_potentials/<session>/<id>/`` holds ``meta.json``, ``files/`` with the files as they came (a zip unpacked), ``availability.parquet`` (from the user) and ``weather.parquet``. The files stay
-on this installation, like the datasets of Screening. What the user states about a potential (the plan) is a setting of the project, under ``ui:siting:plan:<id>``.
+on this installation, like the datasets of :mod:`.screening`. What the user states about a potential (the plan) is a setting of the project, under ``ui:siting:plan:<id>``.
 """
 from __future__ import annotations
 
@@ -18,8 +18,7 @@ import pandas as pd
 
 from ...core.session import model_store
 from ...core.settings.data_root import data_root
-from ..screening import datasets as ds
-from . import files, potential
+from . import files, potential, tables
 from .plan import Plan, Series
 from .potential import Mapping, PotentialError, Source
 
@@ -33,7 +32,7 @@ def plan_key(potential_id: str) -> str:
 
 
 def _folder(session: str, potential_id: str = "") -> Path:
-    if not ds._is_safe(session) or (potential_id and not ds._is_safe(potential_id)):
+    if not tables.is_safe(session) or (potential_id and not tables.is_safe(potential_id)):
         raise PotentialError("That is no session or potential.")
     root = data_root() / "siting_potentials" / session
     return root / potential_id if potential_id else root
@@ -156,12 +155,12 @@ def save_own_series(session: str, potential_id: str, data: bytes, filename: str,
     """
     meta = get(session, potential_id)
     try:
-        frame, report = ds._to_wide(ds.read_table(data, filename), layout, timezone, "sites")
-    except ds.DatasetError as exc:
+        frame, report = tables.to_wide(tables.read_table(data, filename), layout, timezone, "sites")
+    except tables.TableError as exc:
         raise PotentialError(str(exc)) from exc
     values = frame.to_numpy(float)
     low, high = np.nanmin(values, axis=0, initial=np.inf), np.nanmax(values, axis=0, initial=-np.inf)
-    if bad := [f"{c} ({a:g} to {b:g})" for c, a, b in zip(frame.columns, low, high) if a < -ds.CF_TOLERANCE or b > 1 + ds.CF_TOLERANCE]:
+    if bad := [f"{c} ({a:g} to {b:g})" for c, a, b in zip(frame.columns, low, high) if a < -tables.CF_TOLERANCE or b > 1 + tables.CF_TOLERANCE]:
         raise PotentialError(f"An availability must be 0 to 1. Outside: {', '.join(bad[:6])}{' ...' if len(bad) > 6 else ''}." + (" Percent? Divide by 100." if np.nanmax(high) <= 100 else ""))
     keep_series(session, potential_id, OWN, frame.clip(0, 1))
     notes = [f"{report['timestamps']['unparseable']} row(s) with a time that cannot be read were left out."] if report["timestamps"]["unparseable"] else []

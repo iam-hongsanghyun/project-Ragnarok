@@ -15,8 +15,8 @@ from __future__ import annotations
 from typing import Any
 
 from . import _shift_label
-from .cache import snap
-from .conversion import solar_cf, wind_cf
+from backend.app.core.upstream.weather_cache import snap
+from backend.app.core.upstream.conversion import solar_cf, wind_cf
 
 # Carrier-name hints when the user doesn't pass explicit carrier sets.
 _SOLAR_HINTS = ("solar", "pv")

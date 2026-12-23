@@ -9,9 +9,9 @@
  * sites, so it reads a site dataset (not an uploaded region series).
  */
 import React, { useMemo, useState } from 'react';
-import { ScreenParams, StructureResponse, fetchStructure } from 'features/risk/screening/api';
+import { ScreenParams, StructureResponse, fetchStructure } from 'features/risk/siting/screening/api';
 import type { ChartTheme } from 'lib/charts/theme';
-import { buildWithinBetweenOption, fmt } from 'features/risk/screening/logic/screening';
+import { buildWithinBetweenOption, fmt } from 'features/risk/siting/screening/logic/screening';
 import { useAsync } from 'shared/hooks/useAsync';
 import { ChartPanel } from './ChartPanel';
 

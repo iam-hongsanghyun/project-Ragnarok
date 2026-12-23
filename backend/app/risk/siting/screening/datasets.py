@@ -8,7 +8,7 @@ under ``<data root>/screening_datasets/<session id>/<dataset id>/`` as
     series.parquet   UTC timestamp index x site columns, capacity factor 0-1
 
 so it survives a reload and a backend restart, and never touches the working
-model: chosen sites go to Siting as a potential. Three kinds:
+model: chosen sites become a potential of Siting. Three kinds:
 
 * ``sites`` - one series per site plus the site table;
 * ``regions`` - one series per *region* (a national or zonal CF / generation
@@ -36,40 +36,28 @@ are divided by the site capacity first).
 """
 from __future__ import annotations
 
-import io
 import json
 import os
-import re
 import shutil
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
 import pandas as pd
 
-from ...core.settings import limits
-from ...core.settings.data_root import data_root
+from ....core.settings import limits
+from ....core.settings.data_root import data_root
+from ..tables import CF_TOLERANCE, TableError as DatasetError, find_column, is_blank, is_safe, read_table, to_wide
 
-#: Largest accepted upload (bytes).
 #: Gaps up to this many steps are interpolated under the ``interpolate`` policy.
 DEFAULT_MAX_INTERP_STEPS = int(os.environ.get("RAGNAROK_SITING_MAX_INTERP_STEPS", "48"))
-#: Slack allowed around 0 and 1 before a capacity factor counts as out of range.
-CF_TOLERANCE = 1e-3
-#: Share of unparseable timestamps above which the upload is rejected rather than trimmed.
-MAX_BAD_TIMESTAMP_SHARE = 0.05
-
 TECHNOLOGIES = ("solar", "wind", "other")
 UNITS = ("cf", "mw")
 KINDS = ("sites", "reference", "regions")
 GAP_POLICIES = ("interpolate", "drop")
 
-_ID_GUARD = re.compile(r"^[A-Za-z0-9._\-]+$")
-_TS_ALIASES = ("timestamp", "time", "datetime", "date", "snapshot", "datetime_utc", "time_utc", "utc")
-_SITE_ALIASES = ("site", "name", "site_name", "id", "site_id", "location")
-_VALUE_ALIASES = ("value", "cf", "capacity_factor", "cf_value", "mw", "power", "load", "price", "load_mw", "output")
 _SITE_COLS = {
     "name": ("name", "site", "site_name", "id", "site_id"),
     "lat": ("lat", "latitude", "y"),
@@ -88,22 +76,9 @@ _REGION_COLS = {
     "capacity_mw": _SITE_COLS["capacity_mw"],
     "geometry": ("geometry", "geojson", "polygon", "boundary"),
 }
-_TZ_SUFFIX = re.compile(r"(?:Z|[+-]\d{2}:?\d{2})\s*$")
-
-
-class DatasetError(ValueError):
-    """An upload that cannot be stored; ``report`` carries the full validation findings."""
-
-    def __init__(self, message: str, report: dict[str, Any] | None = None) -> None:
-        super().__init__(message)
-        self.report = report or {}
 
 
 # ── paths ─────────────────────────────────────────────────────────────────────
-
-
-def _is_safe(name: str) -> bool:
-    return bool(name) and ".." not in name and bool(_ID_GUARD.match(name))
 
 
 def _migrate_legacy(session_id: str) -> None:
@@ -130,53 +105,16 @@ def _migrate_legacy(session_id: str) -> None:
 
 def datasets_dir(session_id: str) -> Path:
     """Folder holding a session's datasets (resolved at call time so tests can retarget the data root)."""
-    if not _is_safe(session_id):
+    if not is_safe(session_id):
         raise DatasetError(f"Invalid session id {session_id!r}.")
     _migrate_legacy(session_id)
     return data_root() / "screening_datasets" / session_id
 
 
 def _dataset_dir(session_id: str, dataset_id: str) -> Path:
-    if not _is_safe(dataset_id):
+    if not is_safe(dataset_id):
         raise DatasetError(f"Invalid dataset id {dataset_id!r}.")
     return datasets_dir(session_id) / dataset_id
-
-
-# ── reading uploads ───────────────────────────────────────────────────────────
-
-
-def read_table(data: bytes, filename: str) -> pd.DataFrame:
-    """Read a CSV or xlsx upload into a frame (first sheet of a workbook).
-
-    Raises:
-        DatasetError: unsupported extension, empty file or unreadable content.
-    """
-    if not data:
-        raise DatasetError(f"{filename or 'file'} is empty.")
-    ext = Path(filename or "").suffix.lower()
-    try:
-        if ext in (".xlsx", ".xlsm", ".xls"):
-            df = pd.read_excel(io.BytesIO(data), sheet_name=0)
-        elif ext in (".csv", ".txt", ".tsv", ""):
-            df = pd.read_csv(io.BytesIO(data), sep=None, engine="python")
-        else:
-            raise DatasetError(f"Unsupported file type {ext!r}; upload .csv or .xlsx.")
-    except DatasetError:
-        raise
-    except Exception as exc:
-        raise DatasetError(f"Could not read {filename}: {exc}") from exc
-    df.columns = [str(c).strip() for c in df.columns]
-    if df.empty:
-        raise DatasetError(f"{filename} has no rows.")
-    return df
-
-
-def _find_col(columns: list[str], aliases: tuple[str, ...]) -> str | None:
-    lower = {c.lower().replace(" ", "_"): c for c in columns}
-    for alias in aliases:
-        if alias in lower:
-            return lower[alias]
-    return None
 
 
 def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[str, Any]]:
@@ -187,7 +125,7 @@ def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[st
             duplicate names, or an MW site without a positive capacity.
     """
     cols = list(df.columns)
-    found = {key: _find_col(cols, aliases) for key, aliases in _SITE_COLS.items()}
+    found = {key: find_column(cols, aliases) for key, aliases in _SITE_COLS.items()}
     missing = [k for k in ("name", "lat", "lon", "technology") if not found[k]]
     if missing:
         raise DatasetError(
@@ -216,12 +154,12 @@ def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[st
         if tech not in TECHNOLOGIES:
             problems.append(f"row {i} ({name}): technology {tech!r} is not one of {list(TECHNOLOGIES)}")
             continue
-        unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not _blank(rec[found["unit"]]) else default_unit
+        unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not is_blank(rec[found["unit"]]) else default_unit
         if unit not in UNITS:
             problems.append(f"row {i} ({name}): unit {unit!r} is not one of {list(UNITS)}")
             continue
         cap: float | None = None
-        if found["capacity_mw"] and not _blank(rec[found["capacity_mw"]]):
+        if found["capacity_mw"] and not is_blank(rec[found["capacity_mw"]]):
             try:
                 cap = float(rec[found["capacity_mw"]])
             except (TypeError, ValueError):
@@ -230,7 +168,7 @@ def parse_site_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[st
         if unit == "mw" and not (cap and cap > 0):
             problems.append(f"row {i} ({name}): unit is MW, so a positive capacity_mw is needed to normalise to CF")
             continue
-        region = "" if not found["region"] or _blank(rec[found["region"]]) else str(rec[found["region"]]).strip()
+        region = "" if not found["region"] or is_blank(rec[found["region"]]) else str(rec[found["region"]]).strip()
         rows.append({"name": name, "lat": lat, "lon": lon, "technology": tech, "region": region, "unit": unit, "capacityMw": cap})
     if problems:
         raise DatasetError("Site table is invalid: " + "; ".join(problems[:10]) + (" ..." if len(problems) > 10 else ""),
@@ -301,7 +239,7 @@ def parse_region_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[
         DatasetError: missing name column, bad coordinates / geometry / unit / capacity, duplicate names.
     """
     cols = list(df.columns)
-    found = {key: _find_col(cols, aliases) for key, aliases in _REGION_COLS.items()}
+    found = {key: find_column(cols, aliases) for key, aliases in _REGION_COLS.items()}
     if not found["name"]:
         raise DatasetError(f"Region table needs a name column (optional: lat, lon, technology, unit, capacity_mw, geometry); found {cols}.")
     problems: list[str] = []
@@ -316,7 +254,7 @@ def parse_region_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[
             continue
         seen.add(name)
         lat = lon = None
-        if found["lat"] and found["lon"] and not _blank(rec[found["lat"]]) and not _blank(rec[found["lon"]]):
+        if found["lat"] and found["lon"] and not is_blank(rec[found["lat"]]) and not is_blank(rec[found["lon"]]):
             try:
                 lat, lon = float(rec[found["lat"]]), float(rec[found["lon"]])
             except (TypeError, ValueError):
@@ -326,22 +264,22 @@ def parse_region_table(df: pd.DataFrame, default_unit: str = "cf") -> list[dict[
                 problems.append(f"row {i} ({name}): lat/lon out of WGS84 range")
                 continue
         geometry = None
-        if found["geometry"] and not _blank(rec[found["geometry"]]):
+        if found["geometry"] and not is_blank(rec[found["geometry"]]):
             try:
                 geometry = validate_geometry(rec[found["geometry"]], f"row {i} ({name})")
             except DatasetError as exc:
                 problems.append(str(exc))
                 continue
-        tech = "" if not found["technology"] or _blank(rec[found["technology"]]) else str(rec[found["technology"]]).strip().lower()
+        tech = "" if not found["technology"] or is_blank(rec[found["technology"]]) else str(rec[found["technology"]]).strip().lower()
         if tech and tech not in TECHNOLOGIES:
             problems.append(f"row {i} ({name}): technology {tech!r} is not one of {list(TECHNOLOGIES)}")
             continue
-        unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not _blank(rec[found["unit"]]) else default_unit
+        unit = str(rec[found["unit"]]).strip().lower() if found["unit"] and not is_blank(rec[found["unit"]]) else default_unit
         if unit not in UNITS:
             problems.append(f"row {i} ({name}): unit {unit!r} is not one of {list(UNITS)}")
             continue
         cap: float | None = None
-        if found["capacity_mw"] and not _blank(rec[found["capacity_mw"]]):
+        if found["capacity_mw"] and not is_blank(rec[found["capacity_mw"]]):
             try:
                 cap = float(rec[found["capacity_mw"]])
             except (TypeError, ValueError):
@@ -383,7 +321,7 @@ def attach_geojson(rows: list[dict[str, Any]], geojson: Any) -> list[str]:
     warnings: list[str] = []
     for feat in geojson.get("features") or []:
         props = feat.get("properties") or {}
-        key = next((str(props[k]).strip() for k in ("name", "region", "id", "NAME") if k in props and not _blank(props[k])), None)
+        key = next((str(props[k]).strip() for k in ("name", "region", "id", "NAME") if k in props and not is_blank(props[k])), None)
         if key is None or key not in by_name:
             warnings.append(f"GeoJSON feature {key!r} matches no region and was ignored.")
             continue
@@ -392,92 +330,6 @@ def attach_geojson(rows: list[dict[str, Any]], geojson: Any) -> list[str]:
         if row["lat"] is None:
             row["lat"], row["lon"] = geometry_centroid(row["geometry"])
     return warnings
-
-
-def _blank(v: Any) -> bool:
-    return v is None or (isinstance(v, float) and np.isnan(v)) or str(v).strip() == "" or str(v).lower() == "nan"
-
-
-def _parse_timestamps(col: pd.Series, tz_name: str) -> tuple[pd.DatetimeIndex, str, int]:
-    """Timestamps to naive UTC. Returns ``(index with NaT for unparseable, how, n_unparseable)``."""
-    try:
-        zone = ZoneInfo(tz_name)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise DatasetError(f"Unknown time zone {tz_name!r} (use an IANA name such as 'UTC' or 'Europe/Berlin').") from exc
-    how = f"read in {tz_name}, converted to UTC" if tz_name.upper() != "UTC" else "read as UTC"
-    if pd.api.types.is_datetime64_any_dtype(col):
-        ts = pd.DatetimeIndex(col)
-    else:
-        text = col.astype(str).str.strip()
-        has_offset = text.str.contains(_TZ_SUFFIX).mean() > 0.5
-        utc = True if has_offset else None
-        ts = pd.DatetimeIndex(pd.to_datetime(text, errors="coerce", utc=utc, format="ISO8601"))
-        if pd.isna(ts).mean() > 0.5:  # not ISO: fall back to per-element parsing (slower)
-            ts = pd.DatetimeIndex(pd.to_datetime(text, errors="coerce", utc=utc, format="mixed"))
-        if has_offset:
-            how = "timestamps carry a UTC offset; converted to UTC (selected zone ignored)"
-    if ts.tz is None:
-        if tz_name.upper() != "UTC":
-            ts = ts.tz_localize(zone, ambiguous="NaT", nonexistent="NaT")
-            ts = ts.tz_convert("UTC").tz_localize(None)
-    else:
-        ts = ts.tz_convert("UTC").tz_localize(None)
-    bad = int(pd.isna(ts).sum() - col.isna().sum())
-    return ts, how, max(0, bad)
-
-
-def _to_wide(
-    df: pd.DataFrame, layout: str, tz_name: str, kind: str
-) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Reshape an upload into a UTC-indexed wide frame + the timestamp / duplicate findings."""
-    cols = list(df.columns)
-    report: dict[str, Any] = {"layout": layout}
-    if layout == "long":
-        ts_col = _find_col(cols, _TS_ALIASES)
-        val_col = _find_col([c for c in cols if c != ts_col], _VALUE_ALIASES)
-        site_col = _find_col([c for c in cols if c not in (ts_col, val_col)], _SITE_ALIASES)
-        if kind == "reference" and site_col is None:
-            df = df.assign(__site__="reference")
-            site_col = "__site__"
-        if not (ts_col and val_col and site_col):
-            raise DatasetError(f"Long layout needs columns site, timestamp, value; found {cols}.")
-        ts, how, n_bad = _parse_timestamps(df[ts_col], tz_name)
-        value = pd.to_numeric(df[val_col], errors="coerce")
-        n_non_numeric = int(value.isna().sum() - df[val_col].isna().sum())
-        long = pd.DataFrame({"site": df[site_col].astype(str).str.strip(), "ts": ts, "value": value})
-        n_in = len(long)
-        long = long[long["ts"].notna()]
-        dup = int(long.duplicated(["site", "ts"]).sum())
-        wide = long.pivot_table(index="ts", columns="site", values="value", aggfunc="mean", dropna=False)
-        wide = wide.reindex(columns=list(dict.fromkeys(long["site"])))
-    elif layout == "wide":
-        ts_col = _find_col(cols, _TS_ALIASES) or cols[0]
-        site_cols = [c for c in cols if c != ts_col]
-        if not site_cols:
-            raise DatasetError("Wide layout needs a timestamp column and one column per site.")
-        ts, how, n_bad = _parse_timestamps(df[ts_col], tz_name)
-        values = df[site_cols].apply(pd.to_numeric, errors="coerce")
-        n_non_numeric = int(values.isna().sum().sum() - df[site_cols].isna().sum().sum())
-        n_in = len(df)
-        wide = values.copy()
-        wide.index = ts
-        wide = wide[wide.index.notna()]
-        dup = int(wide.index.duplicated().sum())
-        wide = wide.groupby(level=0).mean()
-    else:
-        raise DatasetError("layout must be 'long' or 'wide'.")
-    if n_in and n_bad / n_in > MAX_BAD_TIMESTAMP_SHARE:
-        raise DatasetError(
-            f"{n_bad} of {n_in} timestamps ({100 * n_bad / n_in:.0f} %) could not be parsed; check the timestamp column and the layout.",
-            {"timestamps": {"unparseable": n_bad, "rows": n_in}},
-        )
-    report["timestamps"] = {"interpretation": how, "unparseable": n_bad, "rowsRead": n_in}
-    report["duplicates"] = {"count": dup, "resolution": "averaged" if dup else "none"}
-    report["nonNumericValues"] = n_non_numeric
-    wide = wide.sort_index()
-    wide.index.name = "timestamp"
-    wide.columns = [str(c) for c in wide.columns]
-    return wide, report
 
 
 def _gap_runs(mask: np.ndarray) -> list[tuple[int, int]]:
@@ -547,7 +399,7 @@ def build_dataset(
     if gap_policy not in GAP_POLICIES:
         raise DatasetError(f"gapPolicy must be one of {list(GAP_POLICIES)}.")
     limit = DEFAULT_MAX_INTERP_STEPS if max_interp_steps is None else max(0, int(max_interp_steps))
-    wide, report = _to_wide(series_df, layout, timezone_name, kind)
+    wide, report = to_wide(series_df, layout, timezone_name, kind)
     errors: list[str] = []
     warnings: list[str] = []
     report["timezone"] = timezone_name

@@ -10,5 +10,7 @@ package shares it among the buses, cuts it into plants and adds them to the mode
 * :mod:`.plan` puts these together with what stands already and what is still missing;
 * :mod:`.entry` writes the plants for expansion, as existing ones, or as projects of the market simulation, and takes them out again;
 * :mod:`.hooks` holds a plant that can be built in several years to its potential;
+* :mod:`.screening` compares sites and regions on their history (correlation, portfolios) and hands chosen sites on as a potential;
+* :mod:`.tables` reads tables and series, for a potential and for the screening;
 * :mod:`.store` keeps the files, :mod:`.routes` serves ``/api/siting``.
 """

@@ -19,8 +19,8 @@ from fastapi.testclient import TestClient
 from numpy.testing import assert_allclose
 
 from backend.app.core.session import model_store, session_store
-from backend.app.risk.screening import routes as screening_router
-from backend.app.risk.screening import datasets as ds
+from backend.app.risk.siting.screening import routes as screening_router
+from backend.app.risk.siting.screening import datasets as ds
 
 HOURS = 24 * 30  # a month keeps the suite fast
 

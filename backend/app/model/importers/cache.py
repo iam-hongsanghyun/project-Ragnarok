@@ -1,6 +1,6 @@
 """General importer cache (D1) — multi-source, opt-in, licence-aware.
 
-The Open-Meteo weather cache (``databases/openmeteo_renewable/cache.py``) proved
+The Open-Meteo weather cache (``core/upstream/weather_cache.py``) proved
 the shape: immutable upstream data keyed by request → cached JSON on disk. This
 generalises it for any source:
 

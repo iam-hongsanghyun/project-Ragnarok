@@ -24,7 +24,7 @@ from ...protocol import (
     WorkbookFragment,
 )
 from ..openmeteo_renewable import _shift_label
-from ..openmeteo_renewable.cache import cache_key, get as cache_get, put as cache_put, snap
+from backend.app.core.upstream.weather_cache import cache_key, get as cache_get, put as cache_put, snap
 from .demand import demand_shape, scale_to_annual
 
 _ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"

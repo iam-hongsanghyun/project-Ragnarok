@@ -31,7 +31,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from ...context import ImportContext
-from ...http import UpstreamNotFound
+from backend.app.core.upstream.http import UpstreamNotFound
 from ...protocol import DatabaseMeta, FetchResult, Filter, Provenance
 
 PROFILE_FETCH_CONCURRENCY = 6  # polite parallelism against raw.githubusercontent

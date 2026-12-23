@@ -5,7 +5,7 @@ they sit in, on their historical capacity-factor (CF) series, before the
 expansion-based siting scan. Everything here takes a ``DataFrame`` (index =
 timestamps, one column per site or region, values = CF in 0-1) and returns
 arrays / frames; the dataset store and the HTTP layer sit in :mod:`.datasets`
-and ``app/risk/screening/routes.py``.
+and :mod:`.routes`.
 
 Regions enter in two ways: aggregated from sites (:func:`aggregate_regions`,
 a weighted mean of the member sites' CF) or uploaded as a series of their own.

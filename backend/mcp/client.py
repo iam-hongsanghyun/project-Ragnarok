@@ -1533,7 +1533,7 @@ class RagnarokClient:
     # ── END demand-db block ─────────────────────────────────────────────────────
 
     # ── BEGIN siting-screening block ────────────────────────────────────────────
-    # Used by backend/mcp/tools/risk/screening.py. Datasets are per session.
+    # Used by backend/mcp/tools/risk/siting_screening.py. Datasets are per session.
     _SCREEN = "/api/screening"
 
     async def screening_upload(

@@ -34,8 +34,8 @@ from ...protocol import (
     Region,
     WorkbookFragment,
 )
-from .conversion import mean_cf, solar_cf, wind_cf
-from .fetch import fetch_point
+from backend.app.core.upstream.conversion import mean_cf, solar_cf, wind_cf
+from backend.app.core.upstream.fetch import fetch_point
 
 _TECHS = [
     {"value": "solar", "label": "Solar PV"},

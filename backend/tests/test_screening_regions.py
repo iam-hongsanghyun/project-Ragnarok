@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.risk.screening import correlation as c
+from backend.app.risk.siting.screening import correlation as c
 
 
 def _idx(n: int) -> pd.DatetimeIndex:
@@ -161,7 +161,7 @@ def test_site_vs_region_leave_one_out_by_hand_and_odd_site_found() -> None:
 
 
 def test_geometry_centroid_of_a_square_and_validation() -> None:
-    from backend.app.risk.screening import datasets as ds
+    from backend.app.risk.siting.screening import datasets as ds
 
     square = {"type": "Polygon", "coordinates": [[[126.0, 35.0], [128.0, 35.0], [128.0, 37.0], [126.0, 37.0], [126.0, 35.0]]]}
     lat, lon = ds.geometry_centroid(ds.validate_geometry(square, "sq"))

@@ -38,7 +38,7 @@ from . import (
 )
 from . import region as region_mod
 from .combine import combine_fragments, combine_previews
-from .http import AsyncClientWrapper
+from ...core.upstream.http import AsyncClientWrapper
 
 
 router = APIRouter(prefix="/api/import", tags=["import"])

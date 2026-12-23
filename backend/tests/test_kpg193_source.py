@@ -20,7 +20,7 @@ from backend.app.core.session.payloads import RunPayload
 from backend.app.model.importers import health
 from backend.app.model.importers.context import ImportContext
 from backend.app.model.importers.databases.kpg193 import family
-from backend.app.model.importers.http import AsyncClientWrapper, UpstreamNotFound
+from backend.app.core.upstream.http import AsyncClientWrapper, UpstreamNotFound
 from backend.app.model.importers.protocol import ConvertOptions
 from backend.app.model.importers.registry import available_sources, get_database
 from backend.app.model.importers.starter_packs import load_recipe

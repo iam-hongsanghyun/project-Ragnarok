@@ -16,7 +16,7 @@ from backend.app.main import app
 from backend.app.risk.siting import entry, weather
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
-from backend.mcp.tools.risk import screening as screening_tools
+from backend.mcp.tools.risk import siting_screening as screening_tools
 from backend.mcp.tools.risk import siting as tools
 
 CSV = b"site,lat,lon,carrier,mw\nW1,37.4,127.0,solar,950\nE1,35.2,129.1,solar,40\nbad,,1,solar,5\n"

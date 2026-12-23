@@ -19,7 +19,7 @@ describe('grouping', () => {
       model: ['Data', 'Build', 'Model', 'Composites', 'Forge'],
       setup: ['Market', 'ControlPanel', 'Chain'],
       results: ['Analytics', 'PostAnalysis', 'Reporting', 'History'],
-      risk: ['PhysicalRisk', 'Siting', 'Screening'],
+      risk: ['PhysicalRisk', 'Siting'],
     });
     expect(ids(groups().single)).toEqual(['Training', 'Plugins', 'Settings']);
   });

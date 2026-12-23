@@ -30,7 +30,7 @@ import type {
   ScreeningSite,
   StructureResponse,
   ValidationReport,
-} from 'features/risk/screening/api';
+} from 'features/risk/siting/screening/api';
 
 /**
  * What the Screening step analyses: a site, or a region series. The shared fields are all the

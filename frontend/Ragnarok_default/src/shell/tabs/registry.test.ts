@@ -3,7 +3,7 @@
  *
  * The classification is a product decision (2026-08-01): core = Welcome,
  * Build, Model, Market & Policy, Settings, Analytics, History, Plugins;
- * modules = Data, Forge, Physical Risk, Siting, Screening, Composites, Post-analysis, Reporting,
+ * modules = Data, Forge, Physical Risk, Siting, Composites, Post-analysis, Reporting,
  * Training. These tests pin it so a tab can't silently change sides.
  */
 import { describe, expect, it } from '@jest/globals';
@@ -12,12 +12,13 @@ import {
   TAB_MODULES,
   defaultEnabledModulesCsv,
   isTabModule,
+  movedView,
   parseEnabledModules,
   reconcileEnabledModules,
   serializeEnabledModules,
 } from './registry';
 
-const MODULE_TABS: WorkspaceTab[] = ['Data', 'Forge', 'PhysicalRisk', 'Siting', 'Screening', 'Composites', 'ControlPanel', 'Chain', 'MarketSim', 'PostAnalysis', 'Reporting', 'Training'];
+const MODULE_TABS: WorkspaceTab[] = ['Data', 'Forge', 'PhysicalRisk', 'Siting', 'Composites', 'ControlPanel', 'Chain', 'MarketSim', 'PostAnalysis', 'Reporting', 'Training'];
 const CORE_TABS: WorkspaceTab[] = ['Welcome', 'Build', 'Model', 'Market', 'Settings', 'Analytics', 'History', 'Plugins'];
 
 describe('the core/module split', () => {
@@ -74,7 +75,7 @@ describe('reconcileEnabledModules', () => {
     const saved = 'Data,Forge';
     const seen = 'Data,Forge,PhysicalRisk,Siting,PostAnalysis,Training';
     const first = reconcileEnabledModules(saved, seen);
-    expect(first.enabledModules.split(',')).toEqual(expect.arrayContaining(['Data', 'Forge', 'Composites', 'Screening', 'Reporting']));
+    expect(first.enabledModules.split(',')).toEqual(expect.arrayContaining(['Data', 'Forge', 'Composites', 'Reporting']));
     expect(first.seenModules.split(',').sort()).toEqual([...all].sort());
   });
 
@@ -87,7 +88,7 @@ describe('reconcileEnabledModules', () => {
   it('a legacy list (no seen record) keeps the old deliberate offs and turns the newer modules on', () => {
     const r = reconcileEnabledModules('Data,Forge,Siting', undefined);
     const on = r.enabledModules.split(',');
-    expect(on).toEqual(expect.arrayContaining(['Data', 'Forge', 'Siting', 'Composites', 'Screening', 'Reporting']));
+    expect(on).toEqual(expect.arrayContaining(['Data', 'Forge', 'Siting', 'Composites', 'Reporting']));
     expect(on).not.toContain('PhysicalRisk');
     expect(on).not.toContain('Training');
   });
@@ -96,6 +97,22 @@ describe('reconcileEnabledModules', () => {
     const r = reconcileEnabledModules('Data,P2X', 'Data,P2X');
     expect(r.enabledModules.split(',')).toContain('Composites');
     expect(r.enabledModules).not.toContain('P2X');
+  });
+
+  it('Screening became a part of Siting: who had only Screening reaches it in Siting', () => {
+    const r = reconcileEnabledModules('Data,Screening', `${all.join(',')},Screening`);
+    expect(r.enabledModules).toBe('Data,Siting');
+    expect(r.seenModules).not.toContain('Screening');
+    expect(Array.from(parseEnabledModules('Screening'))).toEqual(['Siting']);
+    expect(reconcileEnabledModules('Data', `${all.join(',')},Screening`).enabledModules).toBe('Data');
+  });
+
+  it('an open Screening tab of a saved project opens that part of Siting', () => {
+    localStorage.clear();
+    expect(movedView('Forge')).toBe('Forge');
+    expect(localStorage.getItem('ui:siting:view')).toBeNull();
+    expect(movedView('Screening')).toBe('Siting');
+    expect(localStorage.getItem('ui:siting:view')).toBe('"screening"');
   });
 
   it('the shipped default list covers every module but the actor market', () => {

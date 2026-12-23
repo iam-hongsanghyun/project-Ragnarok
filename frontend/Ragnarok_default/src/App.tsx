@@ -36,9 +36,7 @@ import { ControlPanelView } from 'features/modules/control_panel/ControlPanelVie
 import { AnalyticsView } from 'features/results/AnalyticsView';
 import { useShownRun } from 'features/results/useShownRun';
 import { PhysicalRiskSubTab, PhysicalRiskView } from 'features/risk/physical_risk/PhysicalRiskView';
-import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import { SitingView } from 'features/risk/siting/SitingView';
-import { useSitingActions } from 'features/risk/siting/useSitingActions';
 import { ChainView } from 'features/run/chain/ChainView';
 import { workbookResolution } from 'features/run/options/logic/resolution';
 import { normalizeRollingConfig } from 'features/run/options/logic/rolling';
@@ -168,8 +166,6 @@ function AppInner() {
   const [jumpTo, setJumpTo] = useState<{ sheet: string; rowIndex: number } | null>(null);
 
   const frontendPlugins = useFrontendPlugins();
-
-  const { handleOpenInSiting } = useSitingActions({ setTab });
 
   return (
     <div className="studio-shell">
@@ -530,14 +526,6 @@ function AppInner() {
               discountRate={settings.discountRate}
               runName={activeRunName}
               period={selectedPeriod}
-            />
-          )}
-
-          {tab === 'Screening' && enabledModules.has('Screening') && (
-            <ScreeningView
-              model={model}
-              runName={activeRunName}
-              onOpenInSiting={enabledModules.has('Siting') ? handleOpenInSiting : undefined}
             />
           )}
 

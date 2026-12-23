@@ -6,7 +6,7 @@ import { useServerChange } from 'shared/hooks/useServerChange';
 import { isEmbedded, listenForShowRequests } from './embedHost';
 import { groupViews } from './tabs/areas';
 import { useExternalModules } from './tabs/external/useExternalModules';
-import { isTabModule, parseEnabledModules, TAB_MODULES } from './tabs/registry';
+import { isTabModule, movedView, parseEnabledModules, TAB_MODULES } from './tabs/registry';
 import { viewsOnOffer } from './tabs/viewsOnOffer';
 
 /** Tabs that are neither built-in modules nor external ones — always valid. */
@@ -23,6 +23,8 @@ const KNOWN_CORE_TABS: ReadonlySet<string> = new Set([
 function initialTabFromUrl(): WorkspaceTab {
   const raw = new URLSearchParams(window.location.search).get('view')?.trim();
   if (!raw) return 'Welcome';
+  const moved = movedView(raw);
+  if (moved !== raw) return moved;
   const lower = raw.toLowerCase();
   const core = Array.from(KNOWN_CORE_TABS).find((t) => t.toLowerCase() === lower);
   if (core) return core;
@@ -61,6 +63,8 @@ export function useViews({ settings }: { settings: AppSettings }) {
   // to Welcome rather than render a tab the bar doesn't show. Same for an
   // external module that was removed or disabled.
   useEffect(() => {
+    const moved = movedView(tab);
+    if (moved !== tab) { setTab(moved); return; }
     const knownExternal = externalModules.installed.some(
       (m) => m.enabled && m.manifest.id === tab,
     );

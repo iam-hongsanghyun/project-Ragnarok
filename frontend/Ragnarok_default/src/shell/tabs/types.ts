@@ -22,7 +22,6 @@ export type TabModuleId =
   | 'Forge'
   | 'PhysicalRisk'
   | 'Siting'
-  | 'Screening'
   | 'Composites'
   | 'ControlPanel'
   | 'Chain'

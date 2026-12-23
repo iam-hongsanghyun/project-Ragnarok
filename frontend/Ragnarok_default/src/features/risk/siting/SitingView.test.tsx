@@ -8,6 +8,7 @@ import { SitingView } from './SitingView';
 
 jest.mock('./api');
 jest.mock('./SitingMap', () => ({ SitingMap: () => null }));
+jest.mock('./screening/ScreeningPane', () => ({ ScreeningPane: ({ onPotential }: { onPotential: (id: string) => void }) => <button onClick={() => onPotential('p1')}>hand over</button> }));
 jest.mock('./PlanFields', () => ({ PlanFields: () => null }));
 jest.mock('./PreviewTables', () => ({ PreviewTables: () => null }));
 
@@ -15,6 +16,7 @@ const applied = { application: 'a1', potential: 'p1', name: 'sites', mw: 10, pie
 const asModel = (n: number) => ({ buses: [{ name: `b${n}` }], generators: [] } as unknown as WorkbookModel);
 
 beforeEach(() => {
+  window.localStorage.clear();
   window.localStorage.setItem('ui:siting:potential', JSON.stringify('p1'));
   jest.mocked(api.listPotentials).mockResolvedValue({ potentials: [{ id: 'p1', name: 'sites' }], applied: [applied] } as never);
   jest.mocked(api.getPotential).mockResolvedValue({ id: 'p1', name: 'sites', kind: 'points', filename: 'sites.csv', rows: 0, columns: [], sample: [], plan: { mapping: { layer: '', crs: '' } }, layers: [] } as never);
@@ -52,5 +54,19 @@ test('a model that comes back from the server is not saved again, so the last ch
   // An edit of the user still goes to the server.
   await press('edit');
   expect(sync).toHaveBeenCalledTimes(3);
+  await unmount();
+});
+
+test('screening is a part of Siting, and the sites it hands over open as a potential', async () => {
+  window.localStorage.removeItem('ui:siting:potential');
+  window.localStorage.setItem('ui:siting:view', JSON.stringify('screening'));
+  const { container, unmount } = await mount(
+    <ToastProvider><SitingView model={asModel(0)} bounds={null} onSyncModel={async () => undefined} onModelChanged={async () => undefined} expansionResults={null} currencySymbol="$" /></ToastProvider>,
+  );
+  const button = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'hand over');
+  expect(button()).toBeDefined();
+  await act(async () => { button()!.click(); });
+  expect(button()).toBeUndefined();
+  expect(window.localStorage.getItem('ui:siting:potential')).toBe('"p1"');
   await unmount();
 });

@@ -307,7 +307,7 @@ app.include_router(_control_panel_router.router)
 from .run.chain import routes as _chain_router  # noqa: E402
 app.include_router(_chain_router.router)
 app.include_router(_plants_router.router)
-from .risk.screening import routes as _screening_router  # noqa: E402  (statistical site pre-screen)
+from .risk.siting.screening import routes as _screening_router  # noqa: E402  (a part of Siting; its place keeps the order of the routes)
 app.include_router(_screening_router.router)
 
 # Reports — perspective-based report documents (policy maker, investor, PPA

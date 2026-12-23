@@ -23,8 +23,8 @@ import {
   ValidationReport,
   uploadDataset,
   validateUpload,
-} from 'features/risk/screening/api';
-import { gapRows } from 'features/risk/screening/logic/screening';
+} from 'features/risk/siting/screening/api';
+import { gapRows } from 'features/risk/siting/screening/logic/screening';
 import { useToast } from 'shared/components/Toast';
 import { useDialog } from 'shared/components/Dialog';
 

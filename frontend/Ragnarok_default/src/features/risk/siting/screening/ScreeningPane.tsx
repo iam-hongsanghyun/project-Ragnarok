@@ -42,7 +42,7 @@ import {
   fetchRegions,
   getDataset,
   listDatasets,
-} from 'features/risk/screening/api';
+} from 'features/risk/siting/screening/api';
 import { readChartTheme } from 'lib/charts/theme';
 import { headOf, readLimit } from 'features/core/settings/logic/limits';
 import {
@@ -63,7 +63,7 @@ import {
   regionToUnit,
   reorderMatrix,
   siteToUnit,
-} from 'features/risk/screening/logic/screening';
+} from 'features/risk/siting/screening/logic/screening';
 import { useAsync } from 'shared/hooks/useAsync';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { useToast } from 'shared/components/Toast';
@@ -79,8 +79,8 @@ interface Props {
   buses: Array<{ name: string; x: number; y: number }>;
   /** Stored run whose system price can serve as the reference series. */
   runName: string | null;
-  /** Open the Siting tab with the sites that were handed over (absent = the module is off). */
-  onOpenInSiting?: (potentialId: string) => void;
+  /** Go on with the potential made of the chosen sites. */
+  onPotential: (potentialId: string) => void;
 }
 
 const BASES: Array<{ value: Basis; label: string }> = [
@@ -98,7 +98,7 @@ type Scope = 'all' | 'selected' | 'solar' | 'wind' | 'other';
 type TechFilter = 'all' | Technology;
 type RefChoice = 'none' | 'load' | 'price' | `dataset:${string}`;
 
-export function ScreeningPane({ buses, runName, onOpenInSiting }: Props) {
+export function ScreeningPane({ buses, runName, onPotential }: Props) {
   const { showToast } = useToast();
   const theme = useMemo(() => readChartTheme(), []);
 
@@ -557,9 +557,9 @@ export function ScreeningPane({ buses, runName, onOpenInSiting }: Props) {
               {Object.keys(clusterColors).map((c) => (
                 <button key={c} className="tb-btn" onClick={() => setSelected(units.filter((s) => clusterOf[s.name] === Number(c)).map((s) => s.name))}>Select cluster {c}</button>
               ))}
-              {onOpenInSiting && !regionLevel && (
+              {!regionLevel && (
                 <button className="tb-btn" disabled={selected.length === 0} title="Hand the ticked sites with their series to Siting, which adds plants" onClick={() => setHanding(true)}>
-                  Open in Siting
+                  Plan plants at these sites
                 </button>
               )}
               {corr.data?.reference && <span className="scr-hint">{corr.data.reference.label}: {corr.data.reference.nOverlap} overlapping observation(s).</span>}
@@ -629,8 +629,8 @@ export function ScreeningPane({ buses, runName, onOpenInSiting }: Props) {
           />
         )}
       </main>
-      {handing && activeId && onOpenInSiting && (
-        <HandOverDialog datasetId={activeId} sites={units.filter((u) => selectedSet.has(u.name))} onClose={() => setHanding(false)} onDone={onOpenInSiting} />
+      {handing && activeId && (
+        <HandOverDialog datasetId={activeId} sites={units.filter((u) => selectedSet.has(u.name))} onClose={() => setHanding(false)} onDone={onPotential} />
       )}
     </div>
   );

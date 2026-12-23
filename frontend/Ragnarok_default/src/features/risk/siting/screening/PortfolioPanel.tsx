@@ -20,7 +20,7 @@ import {
   ScreenParams,
   fetchMetrics,
   fetchOptimise,
-} from 'features/risk/screening/api';
+} from 'features/risk/siting/screening/api';
 import type { ChartTheme } from 'lib/charts/theme';
 import {
   buildDurationOption,
@@ -30,7 +30,7 @@ import {
   fmt,
   fmtPct,
   parseRegionCaps,
-} from 'features/risk/screening/logic/screening';
+} from 'features/risk/siting/screening/logic/screening';
 import { useAsync } from 'shared/hooks/useAsync';
 import { useDebouncedValue } from 'shared/hooks/useDebouncedValue';
 import { useToast } from 'shared/components/Toast';

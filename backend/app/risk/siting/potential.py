@@ -15,8 +15,7 @@ import pandas as pd
 import shapely
 from pydantic import BaseModel, Field
 
-from ..screening import datasets as ds
-from . import files, sphere
+from . import files, sphere, tables
 
 #: What a column can mean, with the names it often has. Only a proposal: the user sees it and can change it.
 ALIASES: dict[str, tuple[str, ...]] = {
@@ -219,8 +218,8 @@ def read(folder: Path, names: list[str], layer: str = "", crs: str = "") -> Sour
 
 def _table(layer: files.Layer) -> Source:
     try:
-        return Source(ds.read_table(Path(layer.address).read_bytes(), layer.file), None, [])
-    except ds.DatasetError as exc:
+        return Source(tables.read_table(Path(layer.address).read_bytes(), layer.file), None, [])
+    except tables.TableError as exc:
         raise PotentialError(str(exc)) from exc
 
 

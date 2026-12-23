@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import cache
+from . import weather_cache as cache
 from .sources import DEFAULT_SOURCE, SOURCES
 
 

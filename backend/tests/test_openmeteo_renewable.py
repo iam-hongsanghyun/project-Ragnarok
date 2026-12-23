@@ -9,7 +9,7 @@ import pytest
 from shapely.geometry import box
 
 from backend.app.model.importers.databases.openmeteo_renewable import build
-from backend.app.model.importers.databases.openmeteo_renewable.conversion import (
+from backend.app.core.upstream.conversion import (
     combined_ghi,
     mean_cf,
     solar_cf,
@@ -233,7 +233,7 @@ class _FakeHttp:
 def test_pvgis_adapter_parses_time_ghi_wind() -> None:
     import asyncio
 
-    from backend.app.model.importers.databases.openmeteo_renewable.sources import pvgis
+    from backend.app.core.upstream.sources import pvgis
 
     payload = {"outputs": {"hourly": [
         {"time": "20180101:0010", "Gb(i)": 100.0, "Gd(i)": 50.0, "Gr(i)": 0.0, "WS10m": 10.0},
@@ -251,7 +251,7 @@ def test_pvgis_clamps_out_of_range_year_and_restamps() -> None:
     the requested window — instead of the raw 400 the API returns."""
     import asyncio
 
-    from backend.app.model.importers.databases.openmeteo_renewable.sources import pvgis
+    from backend.app.core.upstream.sources import pvgis
 
     # A real fetch would return 2020 data (the clamped year); re-stamp → 2022.
     payload = {"outputs": {"hourly": [
@@ -267,7 +267,7 @@ def test_pvgis_clamps_out_of_range_year_and_restamps() -> None:
 def test_nasa_power_adapter_parses_and_handles_missing() -> None:
     import asyncio
 
-    from backend.app.model.importers.databases.openmeteo_renewable.sources import nasa_power
+    from backend.app.core.upstream.sources import nasa_power
 
     payload = {"properties": {"parameter": {
         "ALLSKY_SFC_SW_DWN": {"2022010100": 800.0, "2022010101": -999.0},
@@ -280,7 +280,7 @@ def test_nasa_power_adapter_parses_and_handles_missing() -> None:
 
 
 def test_cache_snap_and_roundtrip(tmp_path, monkeypatch) -> None:
-    from backend.app.model.importers.databases.openmeteo_renewable import cache
+    from backend.app.core.upstream import weather_cache as cache
 
     # snap to the 0.1° grid so nearby points share an entry
     assert cache.snap(37.54) == 37.5

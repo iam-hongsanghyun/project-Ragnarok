@@ -9,10 +9,10 @@ import numpy as np
 import pandas as pd
 
 from ...core.settings import limits
-from ...model.importers.databases.openmeteo_renewable.conversion import solar_cf, wind_cf
-from ...model.importers.databases.openmeteo_renewable.fetch import fetch_point
-from ...model.importers.databases.openmeteo_renewable.sources import SOURCES
-from ...model.importers.http import AsyncClientWrapper
+from ...core.upstream.conversion import solar_cf, wind_cf
+from ...core.upstream.fetch import fetch_point
+from ...core.upstream.http import AsyncClientWrapper
+from ...core.upstream.sources import SOURCES
 from . import sphere
 from .plan import Weather
 from .potential import Place, PotentialError

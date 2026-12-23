@@ -27,7 +27,7 @@ from typing import Any
 from ...cache import cache_get, cache_put
 from . import _shift_label
 from .attach import _coord, _num, point_key
-from .cache import snap
+from backend.app.core.upstream.weather_cache import snap
 
 _FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
 

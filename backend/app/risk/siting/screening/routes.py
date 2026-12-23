@@ -44,9 +44,9 @@ import pandas as pd
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from ...core.session import model_store
-from ...core.settings import limits
-from ...run.store import run_store
+from ....core.session import model_store
+from ....core.settings import limits
+from ....run.store import run_store
 from . import correlation as corr
 from . import datasets as ds
 
@@ -390,7 +390,7 @@ def _load_reference(session_id: str, spec: ReferenceSpec, dataset_index: pd.Date
     elif spec.type == "price":
         if not spec.run:
             raise HTTPException(422, "reference.run is required for type 'price'.")
-        from ....pypsa.results.derived_series import derive_series
+        from .....pypsa.results.derived_series import derive_series
 
         window = run_store.run_series_window(spec.run, "buses-marginal_price", max_points=10_000_000)
         if window is None:
