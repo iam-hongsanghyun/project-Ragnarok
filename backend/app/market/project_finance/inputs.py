@@ -91,6 +91,10 @@ class Cells:
         return int(value)
 
 
+class TooMuch(ExchangeError):
+    """A grant is more than what it is for."""
+
+
 def rows_of(tables: Tables, name: str) -> list[Cells]:
     return [Cells(name, i, r) for i, r in enumerate(tables.get(name) or [], start=1)]
 
@@ -401,7 +405,7 @@ def _subsidy(rows: dict[str, Cells], gross: float) -> float:
     assert value is not None
     amount = value * gross if unit_of(c.row["unit"]) == "0-1" else value
     if amount > gross:
-        raise c.stop(f"value is {amount:g} per MW, more than the investment of {gross:g}")
+        raise TooMuch(str(c.stop(f"value is {amount:g} per MW, more than the investment of {gross:g}")))
     return amount
 
 
@@ -413,7 +417,7 @@ def _public_connection(rows: dict[str, Cells], connection: float) -> float:
     assert value is not None
     amount = value * connection if unit_of(c.row["unit"]) == "0-1" else value
     if amount > connection:
-        raise c.stop(f"value is {amount:g} per MW, more than the connection cost of {connection:g}")
+        raise TooMuch(str(c.stop(f"value is {amount:g} per MW, more than the connection cost of {connection:g}")))
     return amount
 
 

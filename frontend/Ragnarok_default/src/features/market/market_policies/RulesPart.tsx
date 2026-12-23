@@ -8,15 +8,16 @@ import { words, type Choose } from './Block';
 const MODE: Record<string, string> = { mandatory: 'Mandatory: every project it is for has it', automatic: 'Automatic: given unless it clashes or is refused', chosen: 'Chosen: a company applies for it' };
 const SHARE: Record<string, string> = { bids: 'Lowest bid first', priority: 'By priority of the project, smallest number first', pro_rata: 'All cut by one share' };
 const COUNT: Record<string, string> = { spending: 'Money paid out in each year', commitment: 'All of it in the year of the decision' };
+const PAID: Record<string, string> = { stated: 'The value stated in the policy', own_bid: 'Its own bid', last_bid: 'The bid of the last one selected, the same for all' };
 const MEASURES = [['cost', 'Cost (currency)'], ['mw', 'MW'], ['mwh', 'MWh a year']] as const;
 type Send = (kind: Parameters<Choose>[0], choice: Record<string, unknown>) => Promise<boolean>;
 
 /** A number that is sent when the field is left. One that was refused stays to be corrected. */
-function NumberCell({ label, value, whole, disabled, onSend }: { label: string; value: number | null; whole?: boolean; disabled?: boolean; onSend: (value: string) => Promise<boolean> }) {
+function NumberCell({ label, value, whole, disabled, blank = 'no limit', onSend }: { label: string; value: number | null; whole?: boolean; disabled?: boolean; blank?: string; onSend: (value: string) => Promise<boolean> }) {
   const [draft, setDraft] = React.useState(text(value));
   React.useEffect(() => { setDraft(text(value)); }, [value]);
   return (
-    <input type="number" min={0} step={whole ? 1 : 'any'} aria-label={label} value={draft} placeholder="no limit" disabled={disabled} onChange={(e) => setDraft(e.target.value)}
+    <input type="number" min={0} step={whole ? 1 : 'any'} aria-label={label} value={draft} placeholder={blank} disabled={disabled} onChange={(e) => setDraft(e.target.value)}
       onBlur={() => { if (draft !== text(value)) void onSend(draft); }} />
   );
 }
@@ -126,6 +127,15 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
             <label className="msim-field"><span>The budget counts</span>
               <Pick label={`Budget of ${title} counts`} value={b.budget_counts} names={COUNT} of={rules.counts} onPick={(budget_counts) => void set({ budget_counts })} /></label>
           )}
+          {(b.allocation === 'bids' || b.pays !== 'stated') && (
+            <label className="msim-field"><span>A selected project is paid</span>
+              <Pick label={`Payment of ${title}`} value={b.pays} names={PAID} of={b.can_bid ? rules.payments : ['stated', b.pays].filter((p, i, all) => all.indexOf(p) === i)}
+                onPick={(pays) => void set({ pays })} /></label>
+          )}
+          {(b.allocation === 'bids' || b.highest_bid !== null) && (
+            <label className="msim-field"><span>Highest bid allowed{b.pays !== 'stated' && b.bid_unit ? ` (${b.bid_unit})` : ''}</span>
+              <NumberCell label={`Highest bid for ${title}`} blank="none" value={b.highest_bid} onSend={(highest_bid) => set({ highest_bid })} /></label>
+          )}
           <label className="msim-field"><span>What is left goes on to the next year</span>
             <Pick label={`Carry over of ${title}`} value={b.carry_over} names={{ yes: 'Yes', no: 'No' }} of={['yes', 'no']} onPick={(carry_over) => void set({ carry_over })} /></label>
         </div>
@@ -150,6 +160,8 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
           })}
         </tbody>
       </table>
+      {b.allocation === 'bids' && !b.can_bid && <p className="msim-note">Bids only set the order here: this policy states a rate, a share or terms of a loan, so nobody can be paid a bid.</p>}
+      {b.pays === 'last_bid' && b.limits.some((l) => l.cost !== null) && <p className="msim-note">A higher bid that is selected raises the price of all before it, and the budget counts that. It is refused where the budget then does not hold.</p>}
       {!b.costed && <p className="msim-note">What this policy costs is not known, so it can be limited by MW and MWh only.</p>}
       <div className="msim-row">
         <label className="msim-field"><span>Another year</span><input type="number" aria-label={`Another year of ${title}`} value={year} onChange={(e) => setYear(e.target.value)} /></label>
@@ -213,7 +225,7 @@ export function Options({ said, sheets, saved }: { said: Policies; sheets: Sheet
                   <td className="num">{num(o.needed_price)}</td><td className="num">{num(o.expected_price)}</td><td className="num">{num(o.equity_profit, 0)}</td>
                   <td className="num">{share(o.debt_share)}</td><td className="num">{share(o.loan_rate)}</td><td className="num">{num(o.tenor)}</td><td className="num">{num(o.dscr)}</td>
                   <td>{[o.available === 'yes' ? '' : `Not possible: ${o.why ?? ''}`, o.if_refused ? `Only once refused: ${o.if_refused.split(' + ').map(words).join(', ')}` : '',
-                    o.needs_bid === 'yes' ? 'Needs a bid' : ''].filter(Boolean).join('. ')}</td>
+                    o.needs_bid ? `Needs a bid for ${o.needs_bid.split(', ').map(words).join(', ')}` : ''].filter(Boolean).join('. ')}</td>
                 </tr>
               ))}
             </tbody>

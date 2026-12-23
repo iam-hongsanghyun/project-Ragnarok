@@ -186,10 +186,29 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 - **함께 쓰기**: `RAGNAROK_SimPolicyPairs`에 있는 짝만 함께 쓸 수 없다. 한 사업의 최대 개수는 `RAGNAROK_SimPolicyRules`의 `block` = `all`인 줄의 `max_policies`다. 비우면 제한이 없다.
 - **한도**: 금액, MW, MWh를 함께 둘 수 있고, 먼저 닿은 것이 막는다. MW와 MWh(운전 첫해의 전력량)는 그해에 새로 선정된 사업으로 센다. 금액은 `budget_counts`가 `commitment`면 앞으로 줄 돈 전부를 결정한 해에 세고, `spending`이면 돈이 나가는 해마다 그해의 한도로 센다. 이때 앞서 약속한 돈을 먼저 뺀다.
 - **넘칠 때**(`allocation`): `bids` 낮은 가격부터, `priority` `RAGNAROK_SimProjects.priority`의 작은 수부터, `pro_rata` 같은 비율로 줄인다. 같으면 `decisions`의 앞줄이 먼저다. 앞의 둘은 다 들어가지 않는 신청을 거절하고 다음 신청을 본다.
+- **입찰로 선정된 사업이 받는 값**(`pays`): `allocation`이 `bids`인 정책에서 고른다. 아래 "입찰가로 주는 값"에 있다.
 - **이월**(`carry_over`): `yes`면 남은 것이 다음 해 한도에 더해진다. 한도가 없는 해는 그대로 지나간다.
 - 한도가 있는데 `allocation`, `carry_over`, `budget_counts`가 비면 실행 전에 말하고 시작하지 않는다. 무엇이 드는지 모르는 정책(`base_rate`, `foreign_capital`, `carbon_price`)에는 금액 한도를 두지 못한다.
 - 한 번 선정된 사업은 조건을 지킨다. 착공이 늦어도 결정한 해의 정책으로 금융을 짠다(`state_awards`). 금액은 결정할 때 예상한 값이고 나중에 고치지 않는다.
 - 있는 설비에는 신청한 일이 없으므로 `automatic`인 정책은 걸리고 `chosen`인 정책은 걸리지 않는다.
+
+**입찰가로 주는 값.** `RAGNAROK_SimPolicyRules`의 두 열이다. 둘 다 비우면 전과 같다.
+
+| `pays` | 선정된 사업이 받는 값 |
+|---|---|
+| `stated` | 정책에 적은 값. 입찰은 순서만 정한다. 적지 않으면 이것이다 |
+| `own_bid` | 자기 입찰가 |
+| `last_bid` | 마지막으로 선정된 입찰가. 모두 같은 값을 받는다 |
+
+`highest_bid`는 허용하는 가장 높은 입찰가다. 이보다 높은 입찰은 떨어지고, 회사는 다음 선택으로 넘어간다. `stated`인 정책에도 쓸 수 있다.
+
+- **입찰이 뜻을 갖는 정책**: 값이 돈인 것이다. `investment_subsidy`와 `public_connection`(통화/MW), `long_contract`(계약 가격. 통화/MWh이고, 용량 계약이면 통화/MW/년), `rec_income`(REC 가격, 통화/MWh. 가중치는 정책의 값). 나머지는 금리, 비율, 대출 조건이라 `own_bid`와 `last_bid`를 거절한다. 투자비의 몫(`0-1`)으로 적은 지원금도 거절한다. 몫이 가장 낮은 사업이 돈을 가장 적게 받는 것은 아니기 때문이다.
+- **같은 값이 쓰이는 곳**: 그 값은 `state_awards`의 `paid`에 남고 정책에 적은 값의 자리를 대신한다. 필요단가, 대출, 자기자본의 이익, 한도에 세는 금액, 하루의 정산(계약과 REC)이 모두 이 값을 쓴다. 뒤에 설정을 바꿔도 끝까지 간다.
+- **금액 한도**: 드는 돈은 받는 값으로 센다. `own_bid`면 입찰가가 낮은 것부터 자기 값으로 더한다. `last_bid`면 다음 입찰을 넣을 때 앞서 뽑힌 사업까지 모두 그 입찰가로 다시 세고, 그래도 한도 안이면 뽑는다. 넘으면 그 입찰을 떨어뜨리고 다음 입찰을 본다. 그래서 마지막 값으로 모두에게 주어도 한도를 넘지 않는다.
+- 예: 100 MW씩 60, 80, 90(천 통화/MW)에 입찰하고 예산이 15백만이면, `own_bid`는 6 + 8 = 14로 둘을 뽑는다. `last_bid`는 둘이면 2 × 8 = 16이라 하나만 뽑아 60을 주고, 예산이 16백만이면 둘에게 80을 준다.
+- 지원금 입찰이 투자비(접속비 지원이면 접속비)보다 크면 떨어진다. `last_bid`에서는 다른 선정 사업의 투자비보다 큰 값이 모두의 값이 되게 하는 입찰도 떨어진다.
+- 신청 한 줄의 입찰가는 하나다. 그래서 `own_bid`나 `last_bid`인 정책은 입찰을 받는 다른 정책과 함께 쓸 수 없게 해야 한다(짝을 막거나 최대 개수를 1로). 아니면 실행 전에 말한다.
+- `policy_options`의 금융은 정책에 적은 값으로 계산한다. 얼마를 받을지는 배분이 끝나야 정해지기 때문이다.
 
 **회사가 받는 것과 답하는 것.** 의무가 아닌 정책이 하나라도 켜져 있으면 LT에 `policy_options`와 위의 세 표, `state_awards`, `state_award_costs`, `state_policy_left`를 더 받는다. `policy_options`의 한 줄은 한 사업이 가질 수 있는 조합 하나이고, 그 조합의 필요단가, 예상 가격, 자기자본의 이익, 대출 조건이 있다. 조합은 정책 이름을 ` + `로 잇고, 하나도 없으면 `none`이다.
 
@@ -200,7 +219,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `subject`, `quantity`, `unit` | 사업, 신청하는 크기, `MW` |
 | `combination` | `policy_options.combination` 하나 |
 | `rank` | 몇 번째 선택인지. 한 줄이면 비워도 된다 |
-| `price` | 입찰 가격(통화/MWh). `needs_bid`에 이름이 있는 조합이면 꼭 적는다. 순서만 정하고, 받는 조건은 정책의 값 그대로다 |
+| `price` | 입찰 가격(통화/MWh). `needs_bid`에 이름이 있는 조합이면 꼭 적는다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이고, 단위는 그 정책의 값과 같다(지원금이면 통화/MW) |
 | `least_mw` | 비율로 줄일 때 받아들이는 가장 작은 MW. 비우면 얼마든 받아들인다 |
 
 선정되면 그 MW로 `build`가 된다. 첫 선택이 거절되면 다음 줄을 보고, 줄이 더 없으면 짓지 않는다. 다음 해에 다시 신청할 수 있다. `if_refused`가 있는 조합은 그 정책이 거절된 뒤에만 열린다. 같은 사업에 `build`와 `apply`를 함께 낼 수 없다. `build`만 내면 의무와 자동 정책을 받는다. 정책마다의 결과는 `policy_years`, 신청마다의 결과는 `policy_requests`에 남는다.
@@ -478,6 +497,8 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `allocation` | - |  | 신청이 한도를 넘을 때의 배분: `bids`(낮은 입찰부터), `priority`(`RAGNAROK_SimProjects.priority`가 작은 것부터), `pro_rata`(같은 비율로 줄인다). 한도가 있으면 필요하다 |
 | `budget_counts` | - |  | 비용 한도가 세는 것: `spending`(그해에 나가는 돈) 또는 `commitment`(그해에 선정한 것의 약정 총액). 비용 한도가 있으면 필요하다 |
 | `carry_over` | - |  | 남은 한도를 다음 해로 넘기는가(`yes`, `no`). 한도가 있으면 필요하다 |
+| `pays` | - |  | 입찰로 선정된 프로젝트가 받는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가, 모두 같은 값). 비우면 `stated`. `own_bid`와 `last_bid`는 배분이 `bids`인 한도가 있어야 하고, 값이 돈인 정책(`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)에만 쓴다 |
+| `highest_bid` | 입찰의 단위 |  | 허용하는 가장 높은 입찰가. 이보다 높은 입찰은 떨어진다. 비우면 없다 |
 | `max_policies` | - |  | 한 프로젝트가 받을 수 있는 최대 개수. `block`이 `all`인 줄에만 쓴다. 강제 정책은 세지 않는다. 비우면 제한이 없다 |
 
 #### `RAGNAROK_SimPolicyPairs`
@@ -708,6 +729,9 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `policy` | - | 예 | 정책 묶음 이름 |
 | `combination` | - | 예 | 받은 정책을 ` + `로 이은 것. 강제 정책은 넣지 않는다. 없으면 `none` |
 | `mw` | MW | 예 | 선정한 용량 |
+| `paid_policy` | - |  | 입찰가로 값을 받는 정책. 비우면 모두 정책에 적은 값을 받는다 |
+| `paid` | `paid_unit` |  | 그 정책에서 받는 값. 계약 가격, REC 가격 또는 MW당 지원금이고, 끝까지 간다 |
+| `paid_unit` | - |  | 그 단위: `currency/MWh`, `currency/MW`, `currency/MW/year` |
 
 #### `state_award_costs`
 
@@ -780,7 +804,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `time` | - |  | 시각, 달, 해 |
 | `quantity` | unit 열 | 예 | 양 |
 | `unit` | - | 예 | 단위 |
-| `price` | 통화/MWh |  | 입찰 가격. `apply`에서는 이 정책들에 낸 입찰(낮은 것이 먼저) |
+| `price` | 통화/MWh |  | 입찰 가격. `apply`에서는 이 정책들에 낸 입찰(낮은 것이 먼저). 조합에 `own_bid`나 `last_bid`인 정책이 있으면 그 정책에서 받으려는 값이고, 단위도 그 값의 단위다(계약과 REC는 통화/MWh, 지원금은 통화/MW) |
 | `reason` | - |  | 규칙에 적힌 이유 |
 | `combination` | - |  | `apply`: 신청하는 정책 조합. `policy_options.combination`의 값 |
 | `rank` | - |  | `apply`: 같은 프로젝트의 몇 번째 선택인가. 작은 수가 먼저다. 하나뿐이면 비운다 |
@@ -912,7 +936,9 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `rank` | - | 예 | 몇 번째 선택인가. 1이 가장 바란 것 |
 | `combination` | - | 예 | 신청한 조합 |
 | `mw` | MW | 예 | 신청한 용량 |
-| `price` | 통화/MWh |  | 입찰 가격 |
+| `price` | 통화/MWh. 입찰가로 값을 주는 정책이면 그 값의 단위 |  | 입찰 가격 |
+| `paid` | `paid_unit` |  | 입찰가로 값을 받는 정책에서 선정된 프로젝트가 받는 값. 비우면 정책에 적은 값이다 |
+| `paid_unit` | - |  | 그 단위 |
 | `outcome` | - | 예 | `selected`, `refused`, `not_used`(앞의 선택이 선정됨) |
 | `given_mw` | MW | 예 | 선정된 용량 |
 | `why` | - |  | 떨어지거나 줄어든 이유 |
@@ -933,6 +959,8 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `cost` | 통화 |  | 그해에 센 비용. 비용을 알 수 없는 정책이면 비운다 |
 | `counts` | - |  | `spending`, `commitment`. 정하지 않았으면 `spending`으로 적는다 |
 | `mwh` | MWh | 예 | 새로 선정한 설비의 한 해 발전량 |
+| `paid` | `paid_unit` |  | 그해 선정한 프로젝트가 입찰가로 받는 값의 평균(MW로 가중). 비우면 정책에 적은 값이다 |
+| `paid_unit` | - |  | 그 단위 |
 | `cost_limit` | 통화 |  | 넘어온 몫을 더한 한도 |
 | `mw_limit` | MW |  | 넘어온 몫을 더한 한도 |
 | `mwh_limit` | MWh |  | 넘어온 몫을 더한 한도 |

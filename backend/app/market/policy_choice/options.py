@@ -12,10 +12,11 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables
+from ..exchange.policy_bids import Paid, with_paid
 from ..exchange.policy_reach import Reach
-from ..exchange.policy_rules import BIDS, PolicyRules, name_combination
+from ..exchange.policy_rules import PolicyRules, name_combination
 from ..project_finance.cashflow import NoAnswer
-from ..project_finance.inputs import CONTRACTS, Case, check_inputs
+from ..project_finance.inputs import CONTRACTS, Case, TooMuch, check_inputs
 from ..project_finance.outlook import History
 from ..project_finance.project import Finance, cases, work_out
 from ..project_finance.risk import LoanTermsError
@@ -54,13 +55,13 @@ def allowed(rules: PolicyRules, case: Case) -> list[tuple[frozenset[str], frozen
     return rules.after_refusals(Reach(case.tables).there(case.policy, case.subject(), case.year))
 
 
-def evaluate(case: Case, history: History, date: str, combination: frozenset[str], matcher: Matcher | None = None) -> Option:
-    """The finance of the project with the mandatory policies and these ones.
+def evaluate(case: Case, history: History, date: str, combination: frozenset[str], matcher: Matcher | None = None, paid: Paid | None = None) -> Option:
+    """The finance of the project with the mandatory policies and these ones. ``paid``: what one of them pays by a bid, in place of its stated value.
 
     Raises:
         ExchangeError: a value the finance needs is missing or does not fit.
     """
-    case, match = replace(case, taken=combination, selected=case.year), None
+    case, match = replace(case, taken=combination, selected=case.year, tables=with_paid(case.tables, case.policy, paid)), None
     if found := [b for b in MATCHED if b in combination]:
         if matcher is None:
             return Option(combination, why=f"{found[0]}: no part is connected that finds its contracts")
@@ -75,6 +76,8 @@ def evaluate(case: Case, history: History, date: str, combination: frozenset[str
     except ExchangeError as why:
         if isinstance(why.__cause__, LoanTermsError):
             return Option(combination, match=match, why=str(why.__cause__))
+        if isinstance(why, TooMuch) and paid is not None:
+            return Option(combination, match=match, why=str(why))
         raise
 
 
@@ -108,7 +111,7 @@ def row_of(rules: PolicyRules, case: Case, option: Option) -> Row:
 
 def needs_bid(rules: PolicyRules, combination: frozenset[str]) -> list[str]:
     """The policies of a combination that are given out by bids."""
-    return [b for b in rules.limited if b in combination and rules.rules[b].allocation == BIDS]
+    return [b for b in rules.by_bids if b in combination]
 
 
 def describe(tables: Tables, project: str, year: int, policy: str, actor: str | None = None, mw: float | None = None, matcher: Matcher | None = None) -> dict[str, Any]:

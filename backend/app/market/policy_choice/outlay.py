@@ -135,4 +135,14 @@ def energy(f: Finance, block: str) -> float:
     return all_of_it
 
 
-__all__ = ["COSTED", "ByYear", "energy", "outlay"]
+def most_payable(f: Finance, block: str) -> float | None:
+    """The highest grant that can be paid: what it is for (currency/MW); ``None``: a price has no such bound."""
+    terms = f.setup.terms
+    if block == "investment_subsidy":
+        return terms.capex + terms.connection
+    if block == "public_connection":
+        return terms.connection + f.setup.public_connection
+    return None
+
+
+__all__ = ["COSTED", "ByYear", "energy", "most_payable", "outlay"]

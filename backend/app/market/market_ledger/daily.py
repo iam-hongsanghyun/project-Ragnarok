@@ -112,6 +112,16 @@ class _Day:
             self._opened[s.name] = None if held is None else str(held.row["value"])
         return self._opened[s.name]
 
+    def contract_price(self, c: Contract, supplies: list[_Supply], parts: list[Hours]) -> Hours | float:
+        """Price of a contract for what each plant sells under it: a plant selected by its bid has the price it was selected at. Plants with different prices: their mean in the hour, by ``parts``."""
+        paid = [self._reach.paid(self.step.get("policy"), s.name, "long_contract") if c.by_policy else None for s in supplies]
+        prices = [c.price if p is None else p for p in paid]
+        if len(set(prices)) <= 1:
+            return prices[0] if prices else c.price
+        total = sum(parts, np.zeros(len(self.labels)))
+        worth = sum((p * price for p, price in zip(parts, prices, strict=True)), np.zeros(len(self.labels)))
+        return np.divide(worth, total, out=np.full(len(self.labels), float(np.mean(prices))), where=total > 0)
+
     def _as_target(self, s: _Supply, instrument: str) -> tuple[Subject, int]:
         """A plant as a row of a policy can name it, and the year that counts for it."""
         decided = self._states[s.name].get("decided_year")
@@ -298,10 +308,17 @@ def _bought_by(day: _Day, c: Contract) -> list[_Use]:
     return [u for u in day.uses if c.buys(u.actor, day.kinds) and named in (None, u.demand)]
 
 
-def _standing(day: _Day, book: Book, c: Contract, buyer: str, mw: Hours, reason: str) -> None:
+def _worth(quantity: Hours, price: Hours | float) -> float:
+    """What quantities by hour cost at one price, or at one price an hour."""
+    return float((quantity * price).sum()) if isinstance(price, np.ndarray) else float(quantity.sum()) * price
+
+
+def _standing(day: _Day, book: Book, c: Contract, buyer: str, mw: Hours, reason: str, price: Hours | float | None = None) -> None:
     """A price per MW and year, paid for the hours of the day."""
+    parts = mw * day.hours / hours_in_year(day.year)
     part = float((mw * day.hours).sum()) / hours_in_year(day.year)
-    book.pay(buyer, c.seller, reason, c.name, part * c.price, part, "MW-year")
+    price = c.price if price is None else price
+    book.pay(buyer, c.seller, reason, c.name, _worth(parts, price) if isinstance(price, np.ndarray) else part * price, part, "MW-year")
 
 
 def _one_buyer(day: _Day, c: Contract) -> str:
@@ -325,15 +342,17 @@ def _ppa(day: _Day, book: Book, c: Contract) -> None:
     if c.buyer == day.pool:
         taken = c.take(have, day.hours, day.weight)
         mwh = float((taken * day.hours).sum())
-        book.pay(day.pool, c.seller, "ppa", c.name, mwh * c.price, mwh)
-        day.ppa_cost += taken * c.price
+        price = day.contract_price(c, supplies, output)
+        book.pay(day.pool, c.seller, "ppa", c.name, _worth(taken * day.hours, price), mwh)
+        day.ppa_cost += taken * price
     else:
         uses = _bought_by(day, c)
         need = [u.open_mw for u in uses]
         taken = c.take(np.minimum(have, sum(need, np.zeros(len(day.labels)))), day.hours, day.weight)
+        price = day.contract_price(c, supplies, output)
         for use, part in zip(uses, _share(need, taken)):
             mwh = float((part * day.hours).sum())
-            book.pay(use.actor, c.seller, "ppa", c.name, mwh * c.price, mwh)
+            book.pay(use.actor, c.seller, "ppa", c.name, _worth(part * day.hours, price), mwh)
             use.open_mw = use.open_mw - part
     for supply, part in zip(supplies, _share(output, taken)):
         supply.open_mw = supply.open_mw - part
@@ -363,6 +382,7 @@ def _cfd(day: _Day, book: Book, c: Contract) -> None:
         raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: a cfd has a price per MWh")
     buyer = _one_buyer(day, c)
     supplies: list[_Supply] = []
+    prices: list[Hours | float] = []
     if c.subject in day.demands:
         legs = [(u.bus, u.total) for u in day.uses if u.demand == c.subject]
     else:
@@ -370,11 +390,13 @@ def _cfd(day: _Day, book: Book, c: Contract) -> None:
         legs = [(s.bus, np.maximum(s.actual, 0)) for s in supplies]
         if c.by_policy and not legs and _sold_by(day, replace(c, by_policy=False)):
             return  # there are plants it could be for, and the policy opens it for none of them
+        prices = [day.contract_price(c, [s], [mw]) for s, (_, mw) in zip(supplies, legs)]
     if c.cap_mw is not None:  # a fixed quantity does not depend on the output
         buses = {bus for bus, _ in legs}
         if day.zonal and len(buses) != 1:
             raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: subject must name one asset, because prices differ by bus")
         output = [mw for _, mw in legs]
+        prices = [day.contract_price(c, supplies, output)] if supplies else []
         for s, part in zip(supplies, _share(output, np.minimum(sum(output, np.zeros(len(day.labels))), c.cap_mw))):
             s.cfd_mw = s.cfd_mw + part
         legs = [(buses.pop() if buses else "", np.full(len(day.labels), c.cap_mw))]
@@ -383,19 +405,22 @@ def _cfd(day: _Day, book: Book, c: Contract) -> None:
         if supplies and c.cap_mw is None:
             supplies[i].cfd_mw = supplies[i].cfd_mw + taken
         mwh = taken * day.hours
-        book.pay(buyer, c.seller, "cfd", c.name, float((mwh * (c.price - day.price(bus))).sum()), float(mwh.sum()))
+        price = prices[i] if prices else c.price
+        book.pay(buyer, c.seller, "cfd", c.name, float((mwh * (price - day.price(bus))).sum()), float(mwh.sum()))
 
 
 def _capacity(day: _Day, book: Book, c: Contract) -> None:
     """A price for what the seller's assets could have produced, up to the quantity."""
     buyer = _one_buyer(day, c)
-    ready = sum((s.available for s in _sold_by(day, c)), np.zeros(len(day.labels)))
+    supplies = _sold_by(day, c)
+    ready = sum((s.available for s in supplies), np.zeros(len(day.labels)))
     taken = c.take(ready, day.hours, day.weight)
+    price = day.contract_price(c, supplies, [s.available for s in supplies])
     if c.per_mw_year:
-        _standing(day, book, c, buyer, taken, "capacity")
+        _standing(day, book, c, buyer, taken, "capacity", price)
         return
     mwh = float((taken * day.hours).sum())
-    book.pay(buyer, c.seller, "capacity", c.name, mwh * c.price, mwh)
+    book.pay(buyer, c.seller, "capacity", c.name, _worth(taken * day.hours, price), mwh)
 
 
 def _reduction_sold(day: _Day, book: Book, c: Contract) -> None:

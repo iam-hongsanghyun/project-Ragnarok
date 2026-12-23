@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 from ..exchange import Row, Tables, is_blank
+from ..exchange.policy_bids import paid_of, with_paid
 from ..exchange.policy_rules import awards
 from .assets import (
     ASSETS,
@@ -76,7 +77,7 @@ def run(tables: Tables, step: Row) -> Tables:
     build(tables, step, assets, year)
     begun = start_building(tables, assets, year)
     now = {**tables, ASSETS: assets}
-    history, selected = History(now), awards(now, policy)
+    history, selected, by_bid = History(now), awards(now, policy), paid_of(now, policy)
 
     for asset in begun:
         project = find(now, PROJECTS, "project", asset["project"], ASSETS)
@@ -84,9 +85,11 @@ def run(tables: Tables, step: Row) -> Tables:
         # The plant itself is not competition for its own price.
         others = {**now, ASSETS: [a for a in assets if a is not asset]}
         try:
-            own = selected.get((str(asset["project"]), str(asset["actor"]), int(asset["decided_year"]))) if selected and not is_blank(asset.get("decided_year")) else None
-            case = Case(others, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"]), taken=own,
-                        selected=None if own is None else int(asset["decided_year"]))
+            key = (str(asset["project"]), str(asset["actor"]), int(asset["decided_year"])) if selected and not is_blank(asset.get("decided_year")) else None
+            own = None if key is None else selected.get(key)
+            terms = with_paid(others, policy, None if key is None else by_bid.get(key))
+            case = Case(terms, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"]), taken=own,
+                        selected=None if own is None or key is None else key[2])
             found = work_out(case, History(others), date)
         except NoAnswer as why:
             raise project.stop(str(why)) from why

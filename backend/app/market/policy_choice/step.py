@@ -12,15 +12,27 @@ from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import number, step_year
+from ..exchange.policy_bids import (
+    Paid,
+    bid_for,
+    bid_unit,
+    cells,
+    least_bid,
+    with_bids,
+)
 from ..exchange.policy_instruments import acting, blocks
 from ..exchange.policy_reach import Reach
 from ..exchange.policy_rules import (
     AWARDS,
+    BIDS,
     COMMITMENT,
+    LAST_BID,
     MANDATORY,
+    PAIRS,
     PRIORITY,
     RULES,
     SPENDING,
+    STATED,
     PolicyRules,
     blocks_in,
     name_combination,
@@ -38,7 +50,7 @@ from ..project_finance.inputs import (
 from ..project_finance.outlook import History
 from .allocate import Limit, Request, Tried, Wish, allocate
 from .options import Matcher, Option, allowed, evaluate, needs_bid, options, row_of
-from .outlay import COSTED, ByYear, energy, outlay
+from .outlay import COSTED, ByYear, energy, most_payable, outlay
 
 COSTS, LEFT = "state_award_costs", "state_policy_left"
 OPTIONS, REQUESTS, YEARS = "policy_options", "policy_requests", "policy_years"
@@ -100,18 +112,52 @@ class _Asked:
     row: Row  # the decision the build is made from
     request: Request = field(default_factory=lambda: Request([]))
     options: dict[int, Option] = field(default_factory=dict)  # by the id of the wish
+    worked: dict[tuple[frozenset[str], float, Paid | None], Option] = field(default_factory=dict)
+
+    def option(self, combination: frozenset[str], mw: float, paid: Paid | None) -> Option:
+        """A combination with its finance at what is paid, worked out once."""
+        key = (combination, mw, paid)
+        if key not in self.worked:
+            self.worked[key] = evaluate(replace(self.case, mw=mw), self.history, self.date, combination, self.matcher, paid)
+        return self.worked[key]
+
+    def by_bid(self, combination: frozenset[str]) -> str | None:
+        """The policy of a combination that is paid by a bid; there is one at most (:func:`faults`)."""
+        return next((b for b in self.rules.order if b in combination and self.rules.rules[b].pays != STATED), None)
+
+    def paid(self, combination: frozenset[str], price: float | None) -> Paid | None:
+        """What a combination pays at a price; ``None``: the stated values."""
+        block = self.by_bid(combination)
+        if block is None or price is None:
+            return None
+        return Paid(block, price, bid_unit(self.case.tables, self.case.policy, block) or "")
+
+    def _barred(self, combination: frozenset[str], price: float | None) -> tuple[str, str] | None:
+        """The policy that does not allow so high a bid, and why."""
+        for b in needs_bid(self.rules, combination):
+            highest = self.rules.rules[b].highest
+            if highest is not None and price is not None and price > highest:
+                return b, f"{b}: the bid of {price:g} is above the highest allowed, {highest:g}"
+        return None
 
     def wish(self, combination: frozenset[str], i: int, r: Row, after: tuple[frozenset[str], ...] = (frozenset(),)) -> Wish:
         """A choice that row ``i`` of the decisions asks for, worked out for its size."""
         where, size = f"{DECISIONS}, row {i}", float(r["quantity"])
-        option = evaluate(replace(self.case, mw=size), self.history, self.date, combination, self.matcher)
+        price = None if is_blank(r.get("price")) else number(DECISIONS, i, r, "price")
+        barred, block = self._barred(combination, price), self.by_bid(combination)
+        paid = None if barred else self.paid(combination, price)
+        if paid is not None and (least := least_bid(paid.block, paid.unit)) is not None and paid.value < least:
+            raise ExchangeError(f"{where}: price is {paid.value:g}, the bid of {self.case.actor} for {paid.block}; it must be at least {least:g} {paid.unit}")
+        option = self.option(combination, size, paid)
+        if option.finance is None and paid is not None:  # the bid is what cannot be: the company goes on to its next choice
+            barred, option = (paid.block, f"{paid.block}: the bid of {paid.value:g} cannot be paid: {option.why}"), self.option(combination, size, None)
         if option.finance is None:
             raise ExchangeError(f"{where}: {self.case.actor} cannot have {self.case.name} with {name_combination(combination, self.rules.order)}: {option.why}")
-        if is_blank(r.get("price")) and (bids := needs_bid(self.rules, combination)):
+        if price is None and (bids := needs_bid(self.rules, combination)):
             raise ExchangeError(f"{where}: {self.case.actor}, {r['kind']} of {self.case.name}: price is blank, and {', '.join(bids)} is given to the lowest bids. "
                                 f"State it in a decision of the kind {APPLY}")
-        made = Wish(combination, size, {}, 0.0 if is_blank(r.get("least_mw")) else number(DECISIONS, i, r, "least_mw"),
-                    None if is_blank(r.get("price")) else number(DECISIONS, i, r, "price"), after)
+        made = Wish(combination, size, {}, 0.0 if is_blank(r.get("least_mw")) else number(DECISIONS, i, r, "least_mw"), price, after, barred,
+                    most=None if block is None else most_payable(option.finance, block))
         self.options[id(made)] = option
         return made
 
@@ -237,7 +283,7 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
     """
     policy, year = _policy(step), step_year(step)
     rules = Reach(tables).rules(policy)
-    if missing := faults(rules):
+    if missing := faults(rules, tables):
         raise ExchangeError(missing[0])
     asked = _requests(tables, step, rules, decisions, matcher)
     book = _Year(tables, rules, year)
@@ -248,11 +294,19 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
     # As far as money can go out for what is asked now.
     last = max([year, *(a.case.start + a.case.project.whole("life_years", 1) for a in asked)])
     caps = {k: v for b in limited for k, v in book.caps(b, last).items()}
+    one_price = [b for b in limited if rules.rules[b].pays == LAST_BID]
+
+    def uses(option: Option) -> dict[Limit, float]:
+        return {k: v for b in limited if b in option.combination for k, v in book.use(b, amounts.costs(option, b), amounts.mwh(option, b), last).items()}
+
+    def at_price(a: _Asked, w: Wish, price: float) -> dict[Limit, float] | None:
+        option = a.option(w.combination, w.mw, a.paid(w.combination, price))
+        return None if option.finance is None else uses(option)
 
     def fill(a: _Asked, w: Wish) -> Wish:
-        for b in limited:
-            if b in w.combination:
-                w.use.update(book.use(b, amounts.costs(a.options[id(w)], b), amounts.mwh(a.options[id(w)], b), last))
+        w.use = uses(a.options[id(w)])
+        if a.by_bid(w.combination) in one_price:
+            w.at = lambda price: at_price(a, w, price)
         return w
 
     for a in asked:
@@ -260,9 +314,15 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
             fill(a, w)
         if a.request.more is not None:
             a.request.more = lambda refused, a=a, more=a.request.more: fill(a, more(refused))  # type: ignore[misc]
-    results = allocate([a.request for a in asked], caps, {b: str(rules.rules[b].allocation) for b in limited}, year)
+    results = allocate([a.request for a in asked], caps, {b: str(rules.rules[b].allocation) for b in limited}, year, one_price)
 
     chosen = [(a, t) for a, tried in zip(asked, results, strict=True) for t in tried if t.outcome == "selected"]
+    # From here on the finance, the costs and the award are those at the price that is paid.
+    paid = {id(t): a.paid(t.wish.combination, t.wish.price if t.paid is None else t.paid) for a, t in chosen}
+    for a, t in chosen:
+        a.options[id(t.wish)] = option = a.option(t.wish.combination, t.wish.mw, paid[id(t)])
+        if option.finance is None:
+            raise ExchangeError(f"{a.case.actor} cannot have {a.case.name} with {name_combination(t.wish.combination, rules.order)} at the price of all, {t.paid:g}: {option.why}")
     built = {(a.case.actor, a.case.name): t.given for a, t in chosen}
     out: list[Row] = []
     contracts: list[Row] = []
@@ -277,16 +337,16 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
             contracts.append(c | ({} if is_blank(c.get("quantity")) else {"quantity": float(c["quantity"]) * t.given / t.wish.mw}))
 
     awards = [*(tables.get(AWARDS) or []), *({"project": a.case.name, "actor": a.case.actor, "year": year, "policy": policy,
-                                              "combination": name_combination(t.wish.combination, rules.order), "mw": t.given} for a, t in chosen)]
+                                              "combination": name_combination(t.wish.combination, rules.order), "mw": t.given} | cells(paid[id(t)]) for a, t in chosen)]
     costs = list(tables.get(COSTS) or [])
     for a, t in chosen:
         option = a.options[id(t.wish)]
         for b in amounts.held(option):
             costs += [{"project": a.case.name, "actor": a.case.actor, "decided_year": year, "block": b, "year": y, "cost": x * t.given}
                       for y, x in sorted(amounts.costs(option, b).items())]
-    years = [_result(b, book, amounts, asked, results, chosen) for b in on]
+    years = [_result(b, book, amounts, asked, results, chosen) | _mean_paid(b, [(t.given, p) for _, t in chosen if (p := paid[id(t)]) is not None]) for b in on]
     left = _carry(book, limited, {str(r["block"]): r for r in years})
-    return Settled(out, {AWARDS: awards, COSTS: costs, LEFT: left, REQUESTS: _said(year, rules, asked, results), YEARS: years}, contracts)
+    return Settled(out, {AWARDS: awards, COSTS: costs, LEFT: left, REQUESTS: _said(year, rules, asked, results, paid), YEARS: years}, contracts)
 
 
 class _Amounts:
@@ -320,10 +380,18 @@ class _Amounts:
         return self._found[key]
 
 
-def _said(year: int, rules: PolicyRules, asked: list[_Asked], results: list[list[Tried]]) -> list[Row]:
+def _said(year: int, rules: PolicyRules, asked: list[_Asked], results: list[list[Tried]], paid: dict[int, Paid | None]) -> list[Row]:
     return [{"year": year, "actor": a.case.actor, "project": a.case.name, "rank": rank, "combination": name_combination(t.wish.combination, rules.order), "mw": t.wish.mw,
              "price": t.wish.price, "outcome": t.outcome, "given_mw": t.given, "why": t.why or None}
+            | ({} if (p := paid.get(id(t))) is None else {"paid": p.value, "paid_unit": p.unit})
             for a, tried in zip(asked, results, strict=True) for rank, t in enumerate(tried, start=1)]
+
+
+def _mean_paid(block: str, given: list[tuple[float, Paid]]) -> Row:
+    """What a policy pays by bids on average, weighted by MW; nothing where it pays its stated value."""
+    mine = [(mw, p) for mw, p in given if p.block == block]
+    total = sum(mw for mw, _ in mine)
+    return {"paid": sum(mw * p.value for mw, p in mine) / total, "paid_unit": mine[0][1].unit} if total else {}
 
 
 def _result(block: str, book: _Year, amounts: _Amounts, asked: list[_Asked], results: list[list[Tried]], chosen: list[tuple[_Asked, Tried]]) -> Row:
@@ -358,8 +426,36 @@ def _carry(book: _Year, limited: list[str], years: dict[str, Row]) -> list[Row]:
     return out
 
 
-def faults(rules: PolicyRules) -> list[str]:
-    """What the rules of a set leave open: each limit needs to know how it is shared out, what it counts and whether what is left goes on."""
+def _bid_faults(rules: PolicyRules, tables: Tables) -> list[str]:
+    """What does not fit of the payment by bids and the highest bid."""
+    out = []
+    for b, r in rules.rules.items():
+        what = " and ".join([*([f"pays {r.pays}"] if r.pays != STATED else []), *(["has a highest bid"] if r.highest is not None else [])])
+        if not what:
+            continue
+        if r.pays != STATED and bid_for(b) is None:
+            out.append(f"{RULES}: {b} of {rules.policy} {what}, and a bid has no meaning for it: it states a rate, a share or terms of a loan, not an amount of money. "
+                       f"What can be paid by a bid: {', '.join(with_bids())}")
+            continue
+        if b not in rules.limited or r.applies == MANDATORY or r.allocation != BIDS:
+            out.append(f"{RULES}: {b} of {rules.policy} {what}, but nobody bids for it. It must be automatic or chosen, with a yearly limit whose allocation is {BIDS}")
+            continue
+        if r.pays == STATED:
+            continue
+        try:
+            bid_unit(tables, rules.policy, b)
+        except ExchangeError as exc:
+            out.append(str(exc))
+        # one application states one bid, and here it is an amount of money in the unit of this policy
+        for other in (o for o in rules.order if o != b and o in rules.by_bids and rules.most not in (0, 1) and frozenset((b, o)) not in rules.forbidden):
+            if rules.rules[other].pays == STATED or rules.order.index(b) < rules.order.index(other):
+                out.append(f"{RULES}: {b} and {other} of {rules.policy} both take bids, and {b} {what}. An application states one bid, which cannot be for both: "
+                           f"do not let them go together ({PAIRS}), or share out {other} another way")
+    return out
+
+
+def faults(rules: PolicyRules, tables: Tables) -> list[str]:
+    """What the rules of a set leave open: each limit needs to know how it is shared out, what it counts and whether what is left goes on, and a payment by bids what is bid."""
     out = []
     for b in rules.limited:
         r, measures = rules.rules[b], {m for (block, _), of in rules.limits.items() if block == b for m in of}
@@ -371,4 +467,4 @@ def faults(rules: PolicyRules) -> list[str]:
             out.append(f"{RULES}: {', '.join(blank)} of {b} in {rules.policy} is blank, and {b} has a yearly limit")
         if "cost" in measures and b not in COSTED:
             out.append(f"{RULES}: {b} of {rules.policy} has a limit on its cost, and what it costs is not known here: it changes a rate or a price. Limit MW or MWh")
-    return out
+    return out + _bid_faults(rules, tables)

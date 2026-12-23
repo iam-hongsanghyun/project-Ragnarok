@@ -4,7 +4,7 @@ Every part takes its instruments, their units and limits from here, and asks her
 (those of a block only work together), ``kind`` (number, whole, contract, actor), ``units``, ``need`` (``yes``: the block needs it; ``stated``: where
 the loan terms of the project are stated; ``no``), ``from_risk`` (what it is where the loan terms follow from risk: ``unused`` or ``optional``), ``least``,
 ``rate`` (a rate, real or nominal), ``plants`` (the component sheets whose standing plants it acts on), ``plant_year`` (``decided``: for a
-plant whose year of decision is known that one counts, not the year of operation), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
+plant whose year of decision is known that one counts, not the year of operation), ``bid`` (the units in which a company can bid for it), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
 ``unstated`` (what holds without a row). ``meaning`` is the same in the words of ``docs/market-exchange.md``. A share (unit ``0-1``) is 1 at most.
 """
 

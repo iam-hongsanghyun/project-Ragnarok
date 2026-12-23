@@ -19,7 +19,7 @@ def problems(tables: Tables, policy: str, years: list[int]) -> tuple[list[str], 
         rules = Reach(tables).rules(policy)
     except ExchangeError as exc:
         return [str(exc)], []
-    out = faults(rules)
+    out = faults(rules, tables)
     if not active(tables, {"policy": policy}):
         return out, []
     if any(rules.rules[b].allocation == PRIORITY for b in rules.limited):

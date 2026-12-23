@@ -129,15 +129,19 @@ async def change_policy_set(action: Literal["copy", "rename", "delete"], policy:
         "How a policy of a set applies (정책 적용 방식: 의무, 자동, 선택), and the most policies one project may have. block: a policy of list_policy_sets. applies: mandatory (every project it is for has it; also what holds "
         "without this setting), automatic (a project has it unless it clashes or is refused), chosen (a company applies for it). For a policy with yearly limits (set_policy_limit) also allocation: bids (lowest bid first), "
         "priority (smallest priority of RAGNAROK_SimProjects first), pro_rata (all cut by one share); budget_counts, for a cost limit: spending (the money paid out in each year) or commitment (all of it in the year of the decision); "
-        "carry_over: yes = what is left goes on to the next year. max_policies: a whole number, of automatic and chosen ones, '' = no limit; it needs no block. What is not given stays, '' clears. Nothing has a default: ask the "
+        "carry_over: yes = what is left goes on to the next year. For allocation=bids: pays = what a selected project gets for its whole term: stated (the value of the policy), own_bid (pay as bid) or last_bid (all get the bid of "
+        "the last one selected); own_bid and last_bid only for investment_subsidy and public_connection (currency/MW), long_contract and rec_income (currency/MWh), and the bid is then in that unit; highest_bid = a higher bid is "
+        "refused, '' = none. max_policies: a whole number, of automatic and chosen ones, '' = no limit; it needs no block. What is not given stays, '' clears. Nothing has a default: ask the "
         "user. Guarded when autonomy=manual."
     ),
 )
 async def set_policy_rules(
     policy: str, block: str | None = None, applies: Literal["mandatory", "automatic", "chosen", ""] | None = None, allocation: Literal["bids", "priority", "pro_rata", ""] | None = None,
-    budget_counts: Literal["spending", "commitment", ""] | None = None, carry_over: Literal["yes", "no", ""] | None = None, max_policies: int | str | None = None, confirm: bool = False
+    budget_counts: Literal["spending", "commitment", ""] | None = None, carry_over: Literal["yes", "no", ""] | None = None,
+    pays: Literal["stated", "own_bid", "last_bid", ""] | None = None, highest_bid: float | str | None = None, max_policies: int | str | None = None, confirm: bool = False
 ) -> Any:
-    choice = {"policy": policy, "block": block, "applies": applies, "allocation": allocation, "budget_counts": budget_counts, "carry_over": carry_over, "max_policies": max_policies}
+    choice = {"policy": policy, "block": block, "applies": applies, "allocation": allocation, "budget_counts": budget_counts, "carry_over": carry_over, "pays": pays, "highest_bid": highest_bid,
+              "max_policies": max_policies}
     return await _choose("rules", f"State how {block or 'policies'} of the policy set {policy} {'applies' if block else 'apply'}.", choice, confirm)
 
 
@@ -188,7 +192,7 @@ async def list_policy_options(project: str, policy: str, year: int | None = None
     annotations=_RO,
     description=(
         "Results of the policies in a market run (정책별 결과: 신청, 선정, 쓴 금액, 무엇이 막았나). years: by year and policy the requests and MW asked for and selected, cost, MWh, the limits with what was carried over, and limited_by = which limit "
-        "stopped requests. requests: each application, by rank, with selected, refused or not_used, the MW given and why; offset and limit page them. year, block, project: only these. A run whose policies are all mandatory has none."
+        "stopped requests. requests: each application, by rank, with selected, refused or not_used, the MW given, what is paid where a bid is paid, and why; offset and limit page them. year, block, project: only these. A run whose policies are all mandatory has none."
     ),
 )
 async def get_policy_results(run: str, year: int | None = None, block: str = "", project: str = "", offset: int = 0, limit: int | None = None) -> Any:

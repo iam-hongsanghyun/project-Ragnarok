@@ -1007,6 +1007,18 @@
     "meaning": "남은 한도를 다음 해로 넘기는가(`yes`, `no`). 한도가 있으면 필요하다"
    },
    {
+    "name": "pays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰로 선정된 프로젝트가 받는 값: `stated`(정책에 적은 값), `own_bid`(자기 입찰가), `last_bid`(마지막으로 선정된 입찰가, 모두 같은 값). 비우면 `stated`. `own_bid`와 `last_bid`는 배분이 `bids`인 한도가 있어야 하고, 값이 돈인 정책(`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)에만 쓴다"
+   },
+   {
+    "name": "highest_bid",
+    "unit": "입찰의 단위",
+    "need": "no",
+    "meaning": "허용하는 가장 높은 입찰가. 이보다 높은 입찰은 떨어진다. 비우면 없다"
+   },
+   {
     "name": "max_policies",
     "unit": "-",
     "need": "no",
@@ -1581,6 +1593,24 @@
     "unit": "MW",
     "need": "yes",
     "meaning": "선정한 용량"
+   },
+   {
+    "name": "paid_policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰가로 값을 받는 정책. 비우면 모두 정책에 적은 값을 받는다"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "그 정책에서 받는 값. 계약 가격, REC 가격 또는 MW당 지원금이고, 끝까지 간다"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 단위: `currency/MWh`, `currency/MW`, `currency/MW/year`"
    }
   ]
  },
@@ -1849,7 +1879,7 @@
     "name": "price",
     "unit": "통화/MWh",
     "need": "no",
-    "meaning": "입찰 가격. `apply`에서는 이 정책들에 낸 입찰(낮은 것이 먼저)"
+    "meaning": "입찰 가격. `apply`에서는 이 정책들에 낸 입찰(낮은 것이 먼저). 조합에 `own_bid`나 `last_bid`인 정책이 있으면 그 정책에서 받으려는 값이고, 단위도 그 값의 단위다(계약과 REC는 통화/MWh, 지원금은 통화/MW)"
    },
    {
     "name": "reason",
@@ -2622,9 +2652,21 @@
    },
    {
     "name": "price",
-    "unit": "통화/MWh",
+    "unit": "통화/MWh. 입찰가로 값을 주는 정책이면 그 값의 단위",
     "need": "no",
     "meaning": "입찰 가격"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "입찰가로 값을 받는 정책에서 선정된 프로젝트가 받는 값. 비우면 정책에 적은 값이다"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 단위"
    },
    {
     "name": "outcome",
@@ -2714,6 +2756,18 @@
     "unit": "MWh",
     "need": "yes",
     "meaning": "새로 선정한 설비의 한 해 발전량"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "그해 선정한 프로젝트가 입찰가로 받는 값의 평균(MW로 가중). 비우면 정책에 적은 값이다"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 단위"
    },
    {
     "name": "cost_limit",

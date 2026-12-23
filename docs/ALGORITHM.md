@@ -1767,6 +1767,23 @@ ASCII: `raise one share for all until a limit is full; those that use it stop th
 Money and energy are linear in MW: the finance of a project is not solved again for the MW after a cut. A request that is refused, or gets less than its `least_mw`, goes to its next choice and all are shared out again, so the
 number of rounds is at most the number of choices. A request with several limited policies gets the least any of them gives; what the others then have left is not shared out again. At the end a request moves up to a better choice where that fits whole beside all others.
 
+**What a selected project is paid** (`pays`, for a policy shared out by bids). $v_p$: value stated in the policy, $b_i$: bid, $S$: those selected, $\bar b_p$: highest bid allowed (none = $\infty$), all in the unit of the value (currency/MWh, currency/MW or currency/MW/a). Bids with $b_i > \bar b_p$ are refused first.
+
+$$ \pi_i = \begin{cases} v_p & \text{stated} \\ b_i & \text{own bid} \\ \max_{j \in S} b_j & \text{last bid} \end{cases} $$
+
+ASCII: `paid = stated value, or the own bid, or the highest bid among those selected`
+
+$\pi_i$ takes the place of $v_p$ in the finance, so the loan, the profit and $c_{ip}(y; \pi_i)$ follow from it, and in the ledger as the price of the contract or the certificate. With one price for all the cost of those already taken grows
+with each further bid. In the order of the bids $j$ is taken if all hold at its price,
+
+$$ \sum_{i \in S \cup \{j\}} u_{ik}(b_j)\, q_i \le L_k \quad \forall k $$
+
+ASCII: `take j if sum over those taken and j of use(price = bid of j) * q <= limit; else refuse j and try the next`
+
+and the price is that of the last one taken. When a selected project leaves because another policy refused it, prices and uses are found again from the start. Where a budget is the limit, one price needs the finance of each selected project at each later bid, so at
+most $n(n+1)/2$ solves for $n$ bidders, each different price once; a limit in MW or MWh needs one solve per project at the final price. A bid is accepted only for amounts of money (`bid` in `policy_instruments.json`), and a grant only up to the investment it is for.
+Contracts with several plants at different prices are settled per plant; a fixed quantity over several plants is paid their mean price of the hour, weighted by output. Tests: `backend/tests/test_market_policy_bids.py`.
+
 ## One day of the market simulation
 
 One day of supply for a demand that is already decided (`backend/app/market/market_dispatch`). PyPSA dispatches; who decides, and settlement, are elsewhere. The network holds

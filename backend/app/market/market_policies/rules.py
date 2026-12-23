@@ -8,6 +8,7 @@ from typing import Any
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange import policy_instruments as listed
 from ..exchange.market_names import NO, YES
+from ..exchange.policy_bids import bid_for, bid_unit, with_bids
 from ..exchange.policy_reach import name_of
 from ..exchange.policy_rules import (
     ALLOCATIONS,
@@ -17,7 +18,9 @@ from ..exchange.policy_rules import (
     MEASURES,
     MODES,
     PAIRS,
+    PAYS,
     RULES,
+    STATED,
     WHOLE,
     rules_of,
 )
@@ -27,7 +30,7 @@ from ..policy_choice.outlay import COSTED
 
 #: The sheets that belong to a set besides its instruments.
 SHEETS = (RULES, PAIRS, LIMITS)
-_WORDS = {"applies": MODES, "allocation": ALLOCATIONS, "budget_counts": COUNTS, "carry_over": ("yes", "no")}
+_WORDS = {"applies": MODES, "allocation": ALLOCATIONS, "budget_counts": COUNTS, "carry_over": ("yes", "no"), "pays": PAYS}
 
 
 def rules(sheets: Tables, policy: str, year: int | None) -> dict[str, Any]:
@@ -35,10 +38,10 @@ def rules(sheets: Tables, policy: str, year: int | None) -> dict[str, Any]:
 
     Returns:
         ``blocks`` in the order of the list (``block``, ``on``: some row of it is switched on, ``applies``, ``allocation``, ``budget_counts``, ``carry_over``, ``costed``: its cost is
-        known, ``limits`` with ``year``, ``cost``, ``mw``, ``mwh``), ``max_policies``, ``forbidden`` (pairs), ``active`` (some policy that is on is not
+        known, ``pays``, ``highest_bid``, ``can_bid``: a project can be paid its bid, ``bid_unit``: of such a bid, ``limits`` with ``year``, ``cost``, ``mw``, ``mwh``), ``max_policies``, ``forbidden`` (pairs), ``active`` (some policy that is on is not
         mandatory), the words each column can have, ``problems`` and ``notes``.
     """
-    words = {"modes": list(MODES), "allocations": list(ALLOCATIONS), "counts": list(COUNTS)}
+    words = {"modes": list(MODES), "allocations": list(ALLOCATIONS), "counts": list(COUNTS), "payments": list(PAYS)}
     try:
         found = rules_of(sheets, policy)
     except ExchangeError as exc:
@@ -54,6 +57,7 @@ def rules(sheets: Tables, policy: str, year: int | None) -> dict[str, Any]:
     return {
         "blocks": [{"block": b, "on": b in on, "applies": r.applies, "allocation": r.allocation, "budget_counts": r.counts,
                     "carry_over": None if r.carries is None else "yes" if r.carries else "no", "costed": b in COSTED,
+                    "pays": r.pays, "highest_bid": r.highest, "can_bid": bid_for(b) is not None, "bid_unit": _bid_unit(sheets, policy, b),
                     "limits": sorted(limits[b], key=lambda x: (x["year"] is not None, x["year"] or 0))} for b, r in found.rules.items()],
         "max_policies": found.most, "forbidden": [sorted(p, key=list(found.rules).index) for p in found.forbidden],
         "active": any(b in on for b in found.order), **words, "problems": wrong, "notes": notes if year is not None else []}
@@ -64,6 +68,14 @@ def _is_on(sheets: Tables, policy: str, instrument: str) -> bool:
         return bool(listed.acting(sheets, policy, instrument))
     except ExchangeError:
         return False
+
+
+def _bid_unit(sheets: Tables, policy: str, block: str) -> str | None:
+    """The unit of a bid that is paid; ``None``: there is none, or not one for all rows, which :func:`..policy_choice.problems` says."""
+    try:
+        return bid_unit(sheets, policy, block)
+    except ExchangeError:
+        return None
 
 
 def _refuse(sheet: str, why: str) -> ExchangeError:
@@ -122,10 +134,10 @@ def _checked(sheets: Tables, plan: SheetPlan, policy: str) -> dict[str, Any]:
 def apply(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     """How one policy applies (``block``), or with ``max_policies`` the most policies a project may have (blank = no limit).
 
-    ``applies`` (mandatory, automatic, chosen), ``allocation`` (bids, priority, pro_rata), ``budget_counts`` (spending, commitment) and ``carry_over`` (yes, no). What
-    is not given stays, and a blank text clears it.
+    ``applies`` (mandatory, automatic, chosen), ``allocation`` (bids, priority, pro_rata), ``budget_counts`` (spending, commitment), ``carry_over`` (yes, no), and for
+    bids ``pays`` (stated, own_bid, last_bid) and ``highest_bid``. What is not given stays, and a blank text clears it.
     """
-    only(given, "policy", "block", "applies", "allocation", "budget_counts", "carry_over", "max_policies")
+    only(given, "policy", "block", "applies", "allocation", "budget_counts", "carry_over", "pays", "highest_bid", "max_policies")
     policy, plan = _set(sheets, given, RULES), SheetPlan(RULES, sheets.get(RULES) or [])
     cells: Row = {}
     for column, words in _WORDS.items():
@@ -137,12 +149,17 @@ def apply(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
         if word and word not in words:
             raise _refuse(RULES, f"{column} is {given[column]!r}; it can be {', '.join(words)}")
         cells[column] = word or None
+    if given.get("highest_bid") is not None:
+        cells["highest_bid"] = _number(RULES, "highest_bid", given["highest_bid"])
+    if cells.get("pays") not in (None, STATED) and bid_for(block := _block(RULES, given.get("block"))) is None:
+        raise _refuse(RULES, f"pays is {cells['pays']}, and a bid has no meaning for {block}: it states a rate, a share or terms of a loan, not an amount of money. "
+                             f"What can be paid by a bid: {', '.join(with_bids())}")
     if "max_policies" in given:
         _put(plan, {"policy": policy, "block": WHOLE}, {"max_policies": _number(RULES, "max_policies", given["max_policies"], whole=True)})
     if cells:
         _put(plan, {"policy": policy, "block": _block(RULES, given.get("block"))}, cells)
     elif "max_policies" not in given:
-        raise _refuse(RULES, f"state {', '.join(_WORDS)} or max_policies")
+        raise _refuse(RULES, f"state {', '.join(_WORDS)}, highest_bid or max_policies")
     return _checked(sheets, plan, policy)
 
 

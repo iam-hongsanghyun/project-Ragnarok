@@ -222,6 +222,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": null,
      "limits": [
       {
        "year": null,
@@ -239,6 +243,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -249,6 +257,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -259,6 +271,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -269,6 +285,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -279,6 +299,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -289,6 +313,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -299,6 +327,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -309,6 +341,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": true,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": true,
+     "bid_unit": null,
      "limits": []
     },
     {
@@ -319,6 +355,10 @@
      "budget_counts": null,
      "carry_over": null,
      "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": null,
      "limits": []
     }
    ],
@@ -338,6 +378,11 @@
    "counts": [
     "spending",
     "commitment"
+   ],
+   "payments": [
+    "stated",
+    "own_bid",
+    "last_bid"
    ],
    "problems": [
     "RAGNAROK_SimPolicyRules: allocation, carry_over, budget_counts of investment_subsidy in K0 is blank, and investment_subsidy has a yearly limit",
@@ -441,6 +486,9 @@
      "currency/MW",
      "0-1"
     ],
+    "bid": [
+     "currency/MW"
+    ],
     "need": "yes",
     "about": "An amount per MW, or a share (0-1) of investment and connection cost.",
     "meaning": "순투자비를 줄인다. `0-1`은 투자비와 접속비의 몫",
@@ -456,6 +504,9 @@
     "units": [
      "currency/MW",
      "0-1"
+    ],
+    "bid": [
+     "currency/MW"
     ],
     "need": "yes",
     "about": "An amount per MW, or a share (0-1) of the connection cost.",
@@ -723,6 +774,10 @@
     "units": [
      "contract"
     ],
+    "bid": [
+     "currency/MWh",
+     "currency/MW/year"
+    ],
     "need": "yes",
     "about": "The contract, by its name in RAGNAROK_SimContracts. It covers the projects and the standing plants that this row holds for: a built project by the year it was decided, another plant by the year of operation.",
     "meaning": "값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다",
@@ -744,6 +799,9 @@
     "block": "rec_income",
     "kind": "number",
     "units": [
+     "currency/MWh"
+    ],
+    "bid": [
      "currency/MWh"
     ],
     "need": "yes",

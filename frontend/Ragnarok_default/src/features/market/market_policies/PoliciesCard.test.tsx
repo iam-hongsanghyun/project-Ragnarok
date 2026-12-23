@@ -14,8 +14,8 @@ const SHEET = 'RAGNAROK_SimPolicies';
 const fixture = JSON.parse(readFileSync(resolve(process.cwd(), 'src/features/market/market_policies/policies.fixture.json'), 'utf-8')) as { sheets: Record<string, GridRow[]>; answer: Policies };
 const no = { needed_price: null, expected_price: null, equity_profit: null, debt_share: null, loan_rate: null, tenor: null, dscr: null };
 const OPTIONS = [
-  { ...no, combination: 'investment_subsidy + carbon_price', available: 'yes', why: null, if_refused: null, needs_bid: 'no', needed_price: 45.5, expected_price: 50, equity_profit: 12345, debt_share: 0.6 },
-  { ...no, combination: 'none', available: 'no', why: 'guarantee is missing', if_refused: 'carbon_price', needs_bid: 'no' },
+  { ...no, combination: 'investment_subsidy + carbon_price', available: 'yes', why: null, if_refused: null, needs_bid: 'investment_subsidy', needed_price: 45.5, expected_price: 50, equity_profit: 12345, debt_share: 0.6 },
+  { ...no, combination: 'none', available: 'no', why: 'guarantee is missing', if_refused: 'carbon_price', needs_bid: null },
 ];
 const registry = {
   kinds: { definition: 'true by definition' }, seen: {},
@@ -272,6 +272,24 @@ it('states yearly limits, names what they still need, and edits their own sheet'
   expect(at('Cost (currency) of Carbon price in every year')?.disabled).toBe(true);
 });
 
+it('states what a selected project is paid, only where a bid can be paid', async () => {
+  const limits = [{ year: null, cost: 5e6, mw: null, mwh: null }];
+  answer = { ...answer, rules: { ...answer.rules, blocks: answer.rules.blocks.map((b) => (b.block === 'investment_subsidy' ? { ...b, allocation: 'bids', pays: 'last_bid', bid_unit: 'currency/MW' }
+    : b.block === 'carbon_price' ? { ...b, allocation: 'bids', limits } : b)) } };
+  await show();
+  expect(at('Payment of Investment subsidy')?.value).toBe('last_bid');
+  expect(text()).toContain('Highest bid allowed (currency/MW)');
+  expect(text()).toContain('A higher bid that is selected raises the price of all before it');
+  await setValue(at('Payment of Investment subsidy'), 'own_bid');
+  await type('Highest bid for Investment subsidy', '80000');
+  expect(planned()).toEqual([
+    { kind: 'rules', policy: 'K0', block: 'investment_subsidy', pays: 'own_bid' },
+    { kind: 'rules', policy: 'K0', block: 'investment_subsidy', highest_bid: '80000' },
+  ]);
+  expect(at<HTMLSelectElement>('Payment of Carbon price')?.options).toHaveLength(1);
+  expect(text()).toContain('so nobody can be paid a bid');
+});
+
 it('shows the combinations a project may choose', async () => {
   await show();
   await setValue(at('Project that chooses'), 'pv2');
@@ -280,6 +298,7 @@ it('shows the combinations a project may choose', async () => {
   const asked = calls.find((c) => c.url.endsWith('/options'));
   expect(asked?.body).toMatchObject({ project: 'pv2', policy: 'K0', year: 2030, actor: 'Sun' });
   expect(at('Combinations')?.textContent).toContain('Investment subsidy + Carbon price45.55012,34560 %');
+  expect(at('Combinations')?.textContent).toContain('Needs a bid for Investment subsidy');
   expect(at('Combinations')?.textContent).toContain('Not possible: guarantee is missing. Only once refused: Carbon price');
 });
 

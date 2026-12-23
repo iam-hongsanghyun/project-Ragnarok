@@ -28,6 +28,7 @@ from typing import Any
 
 from . import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from .lookups import PLANT_SHEETS, number, types
+from .policy_bids import Paid, paid_of
 from .policy_instruments import SHEET, acting, blocks, cell, entries
 from .policy_rules import MANDATORY, PolicyRules, awards, rules_of
 
@@ -93,6 +94,7 @@ class Reach:
         self._rules: dict[str, PolicyRules] = {}
         self._taken: dict[tuple[str, Subject, int], frozenset[str]] = {}
         self._awards: dict[str, dict[str, frozenset[str]]] = {}
+        self._paid: dict[str, dict[str, Paid]] = {}
 
     def rules(self, policy: object) -> PolicyRules:
         """How the policies of a set apply."""
@@ -101,15 +103,27 @@ class Reach:
             self._rules[name] = rules_of(self._tables, name)
         return self._rules[name]
 
+    @cached_property
+    def _decisions(self) -> dict[str, tuple[str, str, int]]:
+        """Plant -> the project, actor and year of the decision it was built by, where they are known."""
+        return {name_of(a["asset"]): (name_of(a.get("project")) or name_of(a["asset"]), name_of(a.get("actor")), int(float(a["decided_year"])))
+                for a in self._tables.get("state_assets") or [] if not is_blank(a.get("decided_year"))}
+
     def _selected(self, policy: str) -> dict[str, frozenset[str]]:
         """Plant -> what it was selected with, for the plants a run built under the rules."""
         if policy not in self._awards:
             given = awards(self._tables, policy)
-            rows = self._tables.get("state_assets") or [] if given else []
-            keys = {name_of(a["asset"]): (name_of(a.get("project")) or name_of(a["asset"]), name_of(a.get("actor")), int(float(a["decided_year"])))
-                    for a in rows if not is_blank(a.get("decided_year"))}
-            self._awards[policy] = {n: given[k] for n, k in keys.items() if k in given}
+            self._awards[policy] = {n: given[k] for n, k in self._decisions.items() if k in given} if given else {}
         return self._awards[policy]
+
+    def paid(self, policy: object, plant: str, block: str) -> float | None:
+        """What a policy pays a plant by the bid it was selected with; ``None``: the stated value."""
+        name = name_of(policy)
+        if name not in self._paid:
+            given = paid_of(self._tables, name)
+            self._paid[name] = {n: given[k] for n, k in self._decisions.items() if k in given} if given else {}
+        found = self._paid[name].get(plant)
+        return found.value if found is not None and found.block == block else None
 
     def there(self, policy: str, s: Subject, year: int) -> frozenset[str]:
         """The policies that are not mandatory and that have a row for a subject in a year, whether or not it gets them."""
@@ -253,7 +267,7 @@ class Certificates:
 
     def __init__(self, tables: Tables, policy: object) -> None:
         self._rows = {n: rows for n in blocks()["rec_income"] if (rows := acting(tables, policy, n))}
-        self._reach, self._payers = Reach(tables), {*types(tables), OUTSIDE}
+        self._reach, self._payers, self._policy = Reach(tables), {*types(tables), OUTSIDE}, policy
 
     def __bool__(self) -> bool:
         return bool(self._rows)
@@ -284,7 +298,11 @@ class Certificates:
         held = self.held(s, year)
         if why := self.fault(held):
             raise ExchangeError(f"{why} ({s})")
-        return (float(held["rec_price"].row["value"]) * float(held["rec_weight"].row["value"]), name_of(held["rec_payer"].row["value"])) if held else None
+        if not held:
+            return None
+        paid = self._reach.paid(self._policy, s.name, "rec_income")
+        price = float(held["rec_price"].row["value"]) if paid is None else paid
+        return price * float(held["rec_weight"].row["value"]), name_of(held["rec_payer"].row["value"])
 
 
 def acts_on(instrument: str, sheet: str) -> bool:

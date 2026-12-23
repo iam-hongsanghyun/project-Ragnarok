@@ -29,6 +29,8 @@ AWARDS = "state_awards"
 MANDATORY, AUTOMATIC, CHOSEN = MODES = ("mandatory", "automatic", "chosen")
 BIDS, PRIORITY, PRO_RATA = ALLOCATIONS = ("bids", "priority", "pro_rata")
 SPENDING, COMMITMENT = COUNTS = ("spending", "commitment")
+#: What a project selected by its bid is paid: the stated value, its own bid, or the bid of the last selected.
+STATED, OWN_BID, LAST_BID = PAYS = ("stated", "own_bid", "last_bid")
 #: What a yearly limit can be on, with its unit.
 MEASURES = {"cost": "currency", "mw": "MW", "mwh": "MWh"}
 #: ``block`` of the row that holds for the set as a whole.
@@ -56,6 +58,9 @@ class Rule:
     allocation: str | None = None
     counts: str | None = None
     carries: bool | None = None
+    pays: str = STATED
+    #: The highest bid allowed; ``None`` = no such bound.
+    highest: float | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +98,11 @@ class PolicyRules:
         """The policies with a limit in some year."""
         there = {b for (b, _), of in self.limits.items() if of}
         return [b for b in self.rules if b in there]
+
+    @property
+    def by_bids(self) -> list[str]:
+        """The policies with a limit that is given to the lowest bids."""
+        return [b for b in self.limited if self.rules[b].allocation == BIDS]
 
     def fits(self, taken: Collection[str], block: str) -> bool:
         """Whether one more policy goes with those that are taken."""
@@ -187,7 +197,8 @@ def rules_of(tables: Tables, policy: object) -> PolicyRules:
         i, r = rows.get(block, (0, {}))
         carries = _word(RULES, i, r, "carry_over", (*YES, *NO))
         rules[block] = Rule(block, _word(RULES, i, r, "applies", MODES) or MANDATORY, _word(RULES, i, r, "allocation", ALLOCATIONS),
-                            _word(RULES, i, r, "budget_counts", COUNTS), None if carries is None else carries in YES)
+                            _word(RULES, i, r, "budget_counts", COUNTS), None if carries is None else carries in YES,
+                            _word(RULES, i, r, "pays", PAYS) or STATED, None if is_blank(r.get("highest_bid")) else number(RULES, i, r, "highest_bid"))
     pairs = set()
     for i, r in _of(tables, PAIRS, name):
         a, b = _block(PAIRS, i, r, "first"), _block(PAIRS, i, r, "second")
