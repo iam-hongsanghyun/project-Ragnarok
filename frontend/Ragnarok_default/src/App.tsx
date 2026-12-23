@@ -31,6 +31,7 @@ import { BuildView } from 'features/model/workbook/build/BuildView';
 import { ModelView } from 'features/model/workbook/ModelView';
 import { useModelFacts } from 'features/model/workbook/useModelFacts';
 import { useSheetEdits } from 'features/model/workbook/useSheetEdits';
+import { MarketSimView } from 'features/market/market_clock/MarketSimView';
 import { ControlPanelView } from 'features/modules/control_panel/ControlPanelView';
 import { AnalyticsView } from 'features/results/AnalyticsView';
 import { useShownRun } from 'features/results/useShownRun';
@@ -579,6 +580,8 @@ function AppInner() {
               onQueued={refreshQueue}
             />
           )}
+
+          {tab === 'MarketSim' && enabledModules.has('MarketSim') && <MarketSimView model={model} pollSeconds={settings.queuePollSeconds} />}
 
           {tab === 'History' && (
             <HistoryTab

@@ -99,7 +99,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("currencyCode", "text", "ISO 4217", "USD", "Currency of every cost in the model."),
     Spec("currencySymbol", "text", "", "$", "Symbol shown with costs."),
     Spec("enabledModules", "text", "comma list", None,
-         "Module tabs shown (e.g. Data,Forge,Screening). Blank = every module."),
+         "Module tabs shown (e.g. Data,Forge,Screening). Blank = every module except MarketSim, which is off until it is named."),
     Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
     Spec("pathwayConfig", "object", "", run_modes.default("pathwayConfig"),
          "Multi-period pathway: {enabled, periods: [{period (year), objectiveWeight, yearsWeight}], snapshotMappingMode: "

@@ -25,7 +25,7 @@ _log = logging.getLogger("pypsa_gui.market_clock")
 #: Sheets the actors get besides the states, ``step`` and ``seen``. Series, plants and results are not among them.
 ACTOR_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimSites", "RAGNAROK_SimDemands", "RAGNAROK_SimMoves",
                 "RAGNAROK_SimProjects", "RAGNAROK_SimFinance", "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket")
-#: ``(first year, last year) -> prices and dispatch``: what a finance part looks back at.
+#: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
 History = Callable[[int, int], Tables]
 
 
@@ -124,6 +124,7 @@ class Simulation:
         prices: list[Row] = []
         if self._parts.finance is not None:
             tables |= self._history(entry.year - _years_back(tables), entry.year - 1)
+            tables["step"] = [*tables.get("step", []), step]
             prices = self._part("project_finance", self._parts.finance, tables, step, state).get("seen", [])
         else:
             _nothing_to_carry(tables, entry.year, self._settings["fromYear"])

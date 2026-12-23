@@ -49,7 +49,7 @@ def test_a_run_from_the_project_to_its_statements(client: TestClient) -> None:
     assert kept["settings"] == SETTINGS and "ragnarok:market:settings" in (model_store.get_app_state(SID) or {})
     checked = client.post("/api/market/check", json={"sessionId": SID}).json()
     assert checked["ok"], checked["problems"]
-    assert checked["steps"]["LT"], checked["steps"]["ST"] == (1, 2)
+    assert (checked["steps"]["LT"], checked["steps"]["ST"]) == (1, 2)
     assert any("2 simulated days stand for 2 of its 365" in n for n in checked["notes"])
 
     run = client.post("/api/market/runs", json={"sessionId": SID, "title": "two days"}).json()["run"]
@@ -65,6 +65,9 @@ def test_a_run_from_the_project_to_its_statements(client: TestClient) -> None:
     assert [r["mw"] for r in coal["rows"]] == [240, 240]
     assert client.get(f"/api/market/runs/{run}/table", params={"table": "dispatch", "x": 1}).status_code == 409
     assert client.get(f"/api/market/runs/{run}/table", params={"table": "nothing"}).status_code == 409
+
+    past = RunStore(run).history(2030, 2030)  # what a finance part looks back at, with the days its rows stand for
+    assert [(r["stage"], r["start"][:10], r["weight"]) for r in past["step"]] == [("ST", "2030-01-01", 1), ("ST", "2030-01-02", 1)] and past["prices"]
 
     found = client.get(f"/api/market/runs/{run}/statement").json()
     assert found["year"] == 2030 and found["closed"] and [p["actor"] for p in found["parents"]] == ["Kepco"]

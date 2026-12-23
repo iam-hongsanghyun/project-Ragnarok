@@ -26,6 +26,7 @@ export type TabModuleId =
   | 'Composites'
   | 'ControlPanel'
   | 'Chain'
+  | 'MarketSim'
   | 'PostAnalysis'
   | 'Reporting'
   | 'Training';
@@ -49,4 +50,6 @@ export interface TabModuleDefinition {
    * interleave by this value, so enabling or disabling one never reshuffles the rest.
    */
   order: number;
+  /** Hidden until the user turns it on in Settings → Modules; the others are on until turned off. */
+  defaultOff?: boolean;
 }

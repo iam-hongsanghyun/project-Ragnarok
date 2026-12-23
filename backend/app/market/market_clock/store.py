@@ -150,10 +150,12 @@ class RunStore:
             db.executemany("INSERT OR REPLACE INTO _state VALUES (?, ?)", [(k, _pack(v)) for k, v in states.items()])
 
     def history(self, first: int, last: int) -> Tables:
-        """Prices and dispatch of the years ``first`` to ``last``, for the outlook of a finance part."""
+        """Prices and dispatch of the years ``first`` to ``last``, and in ``step`` their days with the weight of each, for the outlook of a finance part."""
+        years = (f"{first:04d}", f"{last + 1:04d}")
         with closing(self._open()) as db:
-            return {name: [{k: v for k, v in dict(r).items() if k != "step"} for r in
-                           db.execute(f'SELECT * FROM "{name}" WHERE "snapshot" >= ? AND "snapshot" < ? ORDER BY rowid', (f"{first:04d}", f"{last + 1:04d}"))]
+            days = db.execute("SELECT step, stage, start, end, weight FROM _steps WHERE stage = 'ST' AND start >= ? AND start < ? ORDER BY position", years)
+            return {"step": [dict(r) for r in days]} | {name: [{k: v for k, v in dict(r).items() if k != "step"} for r in
+                           db.execute(f'SELECT * FROM "{name}" WHERE "snapshot" >= ? AND "snapshot" < ? ORDER BY rowid', years)]
                     for name in ("prices", "dispatch")}
 
     def steps(self) -> list[dict[str, Any]]:
