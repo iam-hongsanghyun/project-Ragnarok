@@ -13,6 +13,7 @@ from ..exchange import Tables
 from .compare import compare
 from .inputs import SETTINGS
 from .results import Stored
+from .side_by_side import compare_runs
 from .solve import Task, check_hours
 from .ways import decide_all, decide_year, decisions
 
@@ -32,6 +33,10 @@ class CompareRequest(BaseModel):
     whole: str = Field("", description="Stored run of the optimisation of all years.")
     yearly: str = Field("", description="Stored run of the optimisation made again every year.")
     actors: str = Field("", description="Stored run of the actors.")
+
+
+class SideBySideRequest(BaseModel):
+    runs: list[str] = Field(..., description="Stored runs, two or more, in the order in which they are shown.")
 
 
 def _answer(work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
@@ -72,3 +77,9 @@ def decide(req: DecideRequest) -> dict[str, Any]:
 def compare_ways(req: CompareRequest) -> dict[str, Any]:
     """Two or three stored runs by year: capacity, generation, emissions, cost without transfers, prices, curtailment, shortage, payments, and the differences."""
     return _answer(lambda: compare({way: Stored(run) for way, run in (("whole", req.whole), ("yearly", req.yearly), ("actors", req.actors)) if run}))
+
+
+@router.post("/side-by-side")
+def side_by_side(req: SideBySideRequest) -> dict[str, Any]:
+    """Any stored runs over the years all of them finished: cost, price, emissions, capacity by carrier, and needed and expected price of each project."""
+    return _answer(lambda: compare_runs(req.runs))

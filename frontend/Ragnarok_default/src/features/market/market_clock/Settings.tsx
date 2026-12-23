@@ -1,9 +1,11 @@
-/** The settings of a market run. A blank field is missing; nothing is filled in for the user. */
+/** The settings of a market run as a whole. A blank field is missing; nothing is filled in for the user. What belongs to one stage is on its tab. */
 import React from 'react';
-import type { Connected, MarketSettings, Period } from './api';
+import { STAGES, wayOf, type Connected, type MarketSettings, type Period } from './api';
+import { PolicyChoice } from './PolicyChoice';
+import { StageChoices } from './StageChoices';
 
 /** A number field whose blank is a blank, not a zero. */
-function NumberField({ label, value, onChange, step }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void; step?: string }) {
+export function NumberField({ label, value, onChange, step }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void; step?: string }) {
   const [draft, setDraft] = React.useState(value === undefined ? '' : String(value));
   const read = (text: string) => (text.trim() === '' || !Number.isFinite(Number(text)) ? undefined : Number(text));
   React.useEffect(() => { setDraft((d) => (read(d) === value ? d : value === undefined ? '' : String(value))); }, [value]);
@@ -32,11 +34,33 @@ function Periods({ periods, onChange }: { periods: Period[]; onChange: (p: Perio
   );
 }
 
+/** Which days ST runs. */
+export function RunDays({ settings, onChange }: { settings: MarketSettings; onChange: (s: MarketSettings) => void }) {
+  return (
+    <>
+      <div className="msim-row">
+        <label className="msim-field"><span>Days</span>
+          <select aria-label="Days" value={settings.days ?? ''} onChange={(e) => onChange({ ...settings, days: (e.target.value || undefined) as MarketSettings['days'] })}>
+            <option value="">Choose...</option>
+            <option value="all">Every day</option>
+            <option value="periods">Stated periods</option>
+          </select>
+        </label>
+        <span className="msim-note">{settings.days === 'periods' ? 'Only these days are run. Each stands for so many days, by which its energy and money count.' : 'Fewer days make a run shorter.'}</span>
+      </div>
+      {settings.days === 'periods' && <Periods periods={settings.periods ?? []} onChange={(periods) => onChange({ ...settings, periods })} />}
+    </>
+  );
+}
+
 interface Props { settings: MarketSettings; onChange: (s: MarketSettings) => void; policies: string[]; connected: Connected | null }
 
-export function SettingsForm({ settings, onChange, policies, connected }: Props) {
+export function RunSettings({ settings, onChange, policies, connected }: Props) {
   const set = (patch: MarketSettings) => onChange({ ...settings, ...patch });
   const sources = Object.keys(connected ?? {}).filter((k) => k.startsWith('actors.') && connected?.[k]).map((k) => k.slice('actors.'.length));
+  // A stage that is to be optimised keeps its fields: they are asked for again once it is simulated.
+  const on = STAGES.filter((s) => wayOf(settings.stages, s) !== 'off');
+  const decides = on.some((s) => s !== 'PASA');
   const withNow = (choices: string[], now: string | undefined) => (now && !choices.includes(now) ? [...choices, now] : choices);
   return (
     <>
@@ -46,28 +70,24 @@ export function SettingsForm({ settings, onChange, policies, connected }: Props)
         <label className="msim-field" title="Every simulated year uses the snapshots and series of this year. Blank: each year has its own.">
           <span>Series of year</span><NumberField label="Series of year" value={settings.seriesYear} onChange={(seriesYear) => set({ seriesYear })} />
         </label>
-        <label className="msim-field"><span>Days</span>
-          <select aria-label="Days" value={settings.days ?? ''} onChange={(e) => set({ days: (e.target.value || undefined) as MarketSettings['days'] })}>
-            <option value="">Choose...</option>
-            <option value="all">Every day</option>
-            <option value="periods">Stated periods</option>
-          </select>
-        </label>
-        <label className="msim-field"><span>Policy</span>
-          <select aria-label="Policy" value={settings.policy ?? ''} onChange={(e) => set({ policy: e.target.value || undefined })}>
-            <option value="">None</option>
-            {withNow(policies, settings.policy).map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-        </label>
-        <label className="msim-field"><span>Decisions from</span>
+        {decides && <label className="msim-field"><span>Decisions from</span>
           <select aria-label="Decisions from" value={settings.actors ?? ''} onChange={(e) => set({ actors: e.target.value || undefined })}>
             <option value="">Choose...</option>
             {withNow(sources, settings.actors).map((a) => <option key={a} value={a}>{a === 'table' ? 'table (RAGNAROK_Sim_decisions)' : a}</option>)}
           </select>
-        </label>
-        <label className="msim-field" title="Whole number. The same seed gives the same result."><span>Seed</span><NumberField label="Seed" value={settings.seed} onChange={(seed) => set({ seed })} /></label>
+        </label>}
+        {decides && <label className="msim-field" title="Whole number. The same seed gives the same result."><span>Seed</span><NumberField label="Seed" value={settings.seed} onChange={(seed) => set({ seed })} /></label>}
       </div>
-      {settings.days === 'periods' && <Periods periods={settings.periods ?? []} onChange={(periods) => set({ periods })} />}
+      <StageChoices stages={settings.stages} onChange={(stages) => set({ stages })} />
+      {on.includes('LT') && on.length > 1 && (
+        <label className="msim-field"><span>Order of the years</span>
+          <select aria-label="Order of the years" value={settings.order ?? 'loop'} onChange={(e) => set({ order: e.target.value as MarketSettings['order'] })}>
+            <option value="loop">Loop: after each LT the other stages run, and the next LT sees their results</option>
+            <option value="once">Once: LT decides all years first, then the other stages run with what it decided</option>
+          </select>
+        </label>
+      )}
+      <PolicyChoice settings={settings} onChange={onChange} policies={policies} />
     </>
   );
 }

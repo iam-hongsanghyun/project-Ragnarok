@@ -40,23 +40,23 @@ def _sign(contracts: list[Row], d: Row, since: int) -> None:
         contracts.append({**offer, **signed, "contract": f"{offer['contract']}:{d['actor']}", "buyer": d["actor"]})
 
 
-def monthly(plans: dict[str, dict[str, float]], decisions: list[Row], month: str) -> dict[str, dict[str, float]]:
-    """demand -> month -> MWh with the ``monthly_demand`` decisions of a month."""
+def monthly(plans: dict[str, dict[str, float]], decisions: list[Row], months: list[str]) -> dict[str, dict[str, float]]:
+    """demand -> month -> MWh with the ``monthly_demand`` decisions of a step. A blank time is the month of a step that has one."""
     out = {k: dict(v) for k, v in plans.items()}
     for d in decisions:
         if d["kind"] == "monthly_demand":
-            out.setdefault(d["subject"], {})[month] = float(d["quantity"])
+            out.setdefault(d["subject"], {})[months[0] if is_blank(d.get("time")) else str(d["time"])[:7]] = float(d["quantity"])
     return out
 
 
-def standing(decisions: list[Row], month: str) -> list[Row]:
+def standing(decisions: list[Row], months: list[str]) -> list[Row]:
     """The monthly decisions the days read. A blank time is the month of the step; an outage of 0 MW is none."""
-    return [{**d, "time": month if is_blank(d.get("time")) else d["time"]} for d in decisions if d["kind"] in STANDING and d["quantity"]]
+    return [{**d, "time": months[0] if is_blank(d.get("time")) else d["time"]} for d in decisions if d["kind"] in STANDING and d["quantity"]]
 
 
-def due(standing: list[Row], month: str) -> list[Row]:
-    """The outages of a month that an earlier step decided."""
-    return [d for d in standing if d["kind"] == "outage" and str(d["time"])[:7] == month]
+def due(standing: list[Row], months: list[str]) -> list[Row]:
+    """The outages of these months that an earlier step decided."""
+    return [d for d in standing if d["kind"] == "outage" and str(d["time"])[:7] in months]
 
 
 def with_operator(first: list[Row], second: list[Row], operator: str) -> tuple[list[Row], list[str]]:

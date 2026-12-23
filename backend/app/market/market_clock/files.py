@@ -12,6 +12,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import time
 import zlib
 from contextlib import closing
 from pathlib import Path
@@ -26,7 +27,7 @@ from ...core.settings.data_root import data_root
 _ID = re.compile(r"^[0-9A-Za-z_-]+$")
 #: How long a process may take to close its files after it wrote the last status (s).
 _CLOSING_SECONDS = 10.0
-ACTIVE = ("starting", "running", "stopping")
+ACTIVE = ("queued", "starting", "running", "stopping")
 
 
 class RunError(ValueError):
@@ -48,6 +49,28 @@ def pack(value: Any) -> bytes:
 
 def unpack(blob: bytes) -> Any:
     return json.loads(zlib.decompress(blob))
+
+
+def hold(path: Path) -> sqlite3.Connection | None:
+    """Hold a lock file for this process until the connection is closed; ``None`` when another process has it."""
+    db = sqlite3.connect(path, timeout=0, isolation_level=None)
+    try:
+        db.execute("BEGIN EXCLUSIVE")
+    except sqlite3.OperationalError:
+        db.close()
+        return None
+    return db
+
+
+def is_held(path: Path) -> bool:
+    """Whether a process holds a lock file now."""
+    if not path.exists():
+        return False
+    db = hold(path)
+    if db is None:
+        return True
+    db.close()
+    return False
 
 
 class JobFile:
@@ -99,23 +122,16 @@ class JobFile:
 
     def lock(self) -> sqlite3.Connection | None:
         """Hold the job for this process until the connection is closed; ``None`` when another process has it."""
-        db = sqlite3.connect(self._lock_path(), timeout=0, isolation_level=None)
-        try:
-            db.execute("BEGIN EXCLUSIVE")
-        except sqlite3.OperationalError:
-            db.close()
-            return None
-        return db
+        return hold(self._lock_path())
 
     def is_held(self) -> bool:
         """Whether a process works on the job now."""
-        if not self._lock_path().exists():
-            return False
-        db = self.lock()
-        if db is None:
-            return True
-        db.close()
-        return False
+        return is_held(self._lock_path())
+
+    @classmethod
+    def queue_path(cls, name: str) -> Path:
+        """The lock file of the process that starts the jobs of a queue one after the other."""
+        return cls.path_of(name).with_suffix(".queue")
 
     def delete(self) -> None:
         """Remove the files of the job. The log and the lock go first: when a process still has one open, the job is left whole."""
@@ -126,25 +142,46 @@ class JobFile:
             raise RunError(f"{self.run}: another process still has its files open; try again") from exc
 
 
+def surroundings() -> dict[str, Any]:
+    """How a worker is started: from the repository, without a window and without input."""
+    return {"cwd": REPO_ROOT, "stdin": subprocess.DEVNULL, "env": os.environ | {"PYTHONUTF8": "1"}, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+
+
 class Workers:
     """The processes this server started for one kind of job: ``python -m <module> <run>``. A new one is not yet in the lock file."""
 
     def __init__(self, module: str) -> None:
         self._module = module
         self.started: dict[str, subprocess.Popen[bytes]] = {}
+        #: Jobs of a queue: ``started`` has the one process that starts them all, which lives on after each.
+        self._queued: dict[str, JobFile] = {}
 
     def launch(self, job: JobFile) -> None:
         job.set(status="starting", error=None, stop=False)
         with job.path.with_suffix(".log").open("ab") as log:
-            self.started[job.run] = subprocess.Popen(
-                [sys.executable, "-m", self._module, job.run], cwd=REPO_ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                env=os.environ | {"PYTHONUTF8": "1"}, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            self.started[job.run] = subprocess.Popen([sys.executable, "-m", self._module, job.run], stdout=log, stderr=log, **surroundings())
+
+    def launch_in_turn(self, jobs: list[JobFile], module: str) -> None:
+        """Start jobs one after the other, so that two never need memory at once: ``python -m <module> <queue> <run> ..``."""
+        name = jobs[0].run
+        for job in jobs:
+            job.set(status="queued", queue=name, turn="waits", error=None, stop=False)
+        # It writes nothing of its own: each job has its log, and what it did stands in their status.
+        process = subprocess.Popen([sys.executable, "-m", module, name, *(j.run for j in jobs)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **surroundings())
+        self.started |= {j.run: process for j in jobs}
+        self._queued |= {j.run: j for j in jobs}
 
     def status(self, job: JobFile, meta: dict[str, Any]) -> tuple[str, str | None]:
         """The status that is true now, and the error. A job whose process is gone was interrupted."""
+        mine = self.started.get(job.run)
+        if meta["status"] == "queued":
+            if (mine is not None and mine.poll() is None) or is_held(job.queue_path(meta["queue"])):
+                return "queued", None
+            meta = job.meta()  # it may have begun between the two reads
+            if meta["status"] == "queued":
+                return "interrupted", "the process that would have started it is gone; continue starts it"
         if meta["status"] not in ("starting", "running"):
             return meta["status"], meta["error"]
-        mine = self.started.get(job.run)
         if (mine is not None and mine.poll() is None) or job.is_held():
             return ("stopping" if meta["stop"] else meta["status"]), None
         meta = job.meta()  # it may have ended between the two reads
@@ -154,8 +191,15 @@ class Workers:
 
     def let_close(self, run: str) -> None:
         """Wait for the process of a job that has ended: it holds the job and its log a moment longer than it takes to write its status."""
-        mine = self.started.pop(run, None)
-        if mine is not None:
+        mine, queued = self.started.pop(run, None), self._queued.pop(run, None)
+        if queued is not None:
+            until = time.monotonic() + _CLOSING_SECONDS
+            while queued.meta()["turn"] == "at work" and mine is not None and mine.poll() is None:
+                if time.monotonic() > until:
+                    self.started[run], self._queued[run] = mine, queued
+                    raise RunError(f"{run} has ended and its process is still closing; try again")
+                time.sleep(0.05)
+        elif mine is not None:
             try:
                 mine.wait(_CLOSING_SECONDS)
             except subprocess.TimeoutExpired:

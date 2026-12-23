@@ -1,7 +1,7 @@
 """Which functions a run calls: the parts of the simulation, by import path, and where the decisions come from.
 
 ``RAGNAROK_MARKET_PARTS`` adds or replaces connections: ``name=module:function`` with commas between, for ``dispatch``, ``finance``,
-``ledger``, ``pasa`` and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
+``ledger``, ``pasa``, ``outlook`` and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
 ``actors.yearly`` are the optimisation baselines, which decide in the place of the actors. This package holds no rule of an actor.
 """
 
@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import importlib
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
 from ..exchange import ExchangeError, Part, Row, Tables
 from . import pack
+from .settings import DECIDING, STAGES
 from .state import opening_rows
 
 ENV = "RAGNAROK_MARKET_PARTS"
@@ -25,6 +26,7 @@ _PATHS = {
     "finance": "backend.app.market.project_finance:run",
     "ledger": "backend.app.market.market_ledger:run",
     "pasa": "backend.app.market.market_pasa:run",
+    "outlook": "backend.app.market.market_price_outlook:expected",
     f"actors.{pack.NAME}": "backend.app.market.market_clock.pack:decide",
     "actors.whole": "backend.app.market.market_baseline:run_whole",
     "actors.yearly": "backend.app.market.market_baseline:run_yearly",
@@ -33,17 +35,23 @@ _PATHS = {
 Pasa = Callable[[Tables, Row], list[Row]]
 #: ``places(tables, step, assets) -> {asset: region}``, the attribute ``places`` of a ``pasa`` that has regions of its own.
 Places = Callable[[Tables, Row, list[str]], dict[str, str]]
+#: ``outlook(tables, step, years) -> ({"prices", "dispatch", "step"}, remarks)``: the prices of these start-up years for LT, in the shape of
+#: :data:`.runner.History`. ``tables`` and ``step`` are those the finance part gets. Empty tables: it can say nothing.
+Outlook = Callable[[Tables, Row, Collection[int]], tuple[Tables, list[str]]]
+_NAMES = ("dispatch", "finance", "ledger", "pasa", "outlook")
 
 
 @dataclass(frozen=True)
 class Parts:
-    """The functions of a run. Without ``finance`` nothing can be built; without ``pasa`` nobody checks adequacy."""
+    """The functions of a run. Without ``finance`` nothing can be built; without ``pasa`` nobody checks adequacy; without ``outlook`` LT has only
+    the prices ST worked out and those the project states. ``actors``, ``dispatch`` and ``ledger`` may be missing when no stage that runs calls them."""
 
-    actors: Part
-    dispatch: Part
-    ledger: Part
+    actors: Part | None
+    dispatch: Part | None
+    ledger: Part | None
     finance: Part | None = None
     pasa: Pasa | None = None
+    outlook: Outlook | None = None
 
     @property
     def places(self) -> Places | None:
@@ -56,8 +64,8 @@ def paths() -> dict[str, str]:
     out = dict(_PATHS)
     for item in filter(None, (s.strip() for s in os.environ.get(ENV, "").split(","))):
         name, _, path = item.partition("=")
-        if ":" not in path or not (name.startswith("actors.") or name in _PATHS):
-            raise ExchangeError(f"{ENV}: {item!r} is not name=module:function with name dispatch, finance, ledger, pasa or actors.<name>")
+        if ":" not in path or not (name.startswith("actors.") or name in _NAMES):
+            raise ExchangeError(f"{ENV}: {item!r} is not name=module:function with name {', '.join(_NAMES)} or actors.<name>")
         out[name] = path
     return out
 
@@ -79,7 +87,7 @@ def _load(path: str) -> Callable[..., Any] | None:
 def connected() -> dict[str, bool]:
     """Every connection, and whether its function is there."""
     found = {name: _load(path) is not None for name, path in paths().items()}
-    return found | {f"actors.{TABLE}": True}
+    return {"outlook": False} | found | {f"actors.{TABLE}": True}
 
 
 def not_connected(actors: str) -> str:
@@ -100,19 +108,24 @@ def table_actors(sheets: Tables) -> Part:
     return run
 
 
-def resolve(sheets: Tables, actors: str) -> Parts:
-    """The parts of a run whose decisions come from ``actors``."""
+def needed(stages: Collection[str]) -> tuple[str, ...]:
+    """The parts without which a run of these stages cannot begin."""
+    return tuple(name for name, by in (("dispatch", {"ST"}), ("ledger", {"LT", "ST"})) if by & set(stages))
+
+
+def resolve(sheets: Tables, actors: str | None, stages: Collection[str] = STAGES) -> Parts:
+    """The parts of a run of ``stages`` whose decisions come from ``actors``."""
     stated = paths()
 
     def get(name: str) -> Any:
         return _load(stated[name]) if name in stated else None
 
     who = table_actors(sheets) if actors == TABLE else get(f"actors.{actors}")
-    if who is None:
-        raise ExchangeError(not_connected(actors))
+    if who is None and set(DECIDING) & set(stages):
+        raise ExchangeError(not_connected(str(actors)))
     if hasattr(who, "with_sheets"):
         who = who.with_sheets(sheets)
-    dispatch, ledger = get("dispatch"), get("ledger")
-    if dispatch is None or ledger is None:
-        raise ExchangeError(f"{'dispatch' if dispatch is None else 'ledger'}: the part is not connected ({stated['dispatch' if dispatch is None else 'ledger']})")
-    return Parts(who, dispatch, ledger, get("finance"), get("pasa"))
+    for name in needed(stages):
+        if get(name) is None:
+            raise ExchangeError(f"{name}: the part is not connected ({stated[name]})")
+    return Parts(who, get("dispatch"), get("ledger"), get("finance"), get("pasa"), get("outlook"))

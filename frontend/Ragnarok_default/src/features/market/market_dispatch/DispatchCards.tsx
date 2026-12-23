@@ -97,7 +97,7 @@ export function RunDispatchCard({ run, detail }: RunDispatchProps) {
         <label className="sg-setting-label">
           Day
           <select className="sg-text-input" value={start} onChange={(e) => setChosen(e.target.value)}>
-            {days.map((d) => <option key={d.start} value={d.start}>{d.start.slice(0, 10)}</option>)}
+            {days.map((d) => <option key={d.start} value={d.start}>{d.start.slice(0, 10)}{d.end.slice(0, 10) === d.start.slice(0, 10) ? '' : ` to ${d.end.slice(0, 10)}`}</option>)}
           </select>
         </label>
       </div>

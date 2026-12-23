@@ -1,23 +1,23 @@
 /**
- * MarketSimView: the Actor market tab. Settings and check of the inputs, the stored runs, and the run that is open with its cards
- * (`cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
+ * MarketSimView: the Actor market tab. The first screen sets up a run, checks its inputs, starts it and lists the runs; Policies and each stage that is
+ * not off have a tab of their own (`cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
  */
 import React from 'react';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { useServerChange } from 'shared/hooks/useServerChange';
 import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
-  checkInputs, continueRun, deleteRun, getConnected, getRun, isActive, listRuns, MARKET_SETTINGS_KEY, startRun, stopRun,
-  type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type RunStatus,
+  checkInputs, continueRun, deleteRun, getConnected, getRun, isActive, listRuns, MARKET_SETTINGS_KEY, setsOf, STAGES, startRun, stopRun, wayOf,
+  type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
 } from './api';
-import { MARKET_CARDS } from './cards';
+import { cardsOf, TAB_LABEL, tabsOf, type InputCardProps, type MarketTab, type ResultCard } from './cards';
 import type { OnEdit } from '../market_rules/ruleEdits';
-import { SettingsForm } from './Settings';
+import { CheckResult, Remarks } from './RunNotes';
+import { RunList } from './RunList';
+import { RunDays, RunSettings } from './Settings';
+import { StageTiming } from './StageTiming';
 import './market-sim.css';
 
-const STATUS: Record<RunStatus, string> = {
-  new: 'Starting', starting: 'Starting', running: 'Running', stopping: 'Stopping after this step', stopped: 'Stopped', interrupted: 'Interrupted', failed: 'Failed', done: 'Done',
-};
 const PART: Record<string, string> = { dispatch: 'Dispatch and prices', ledger: 'Ledger', finance: 'Project finance', pasa: 'PASA' };
 
 export interface MarketSimViewProps {
@@ -32,6 +32,9 @@ export interface MarketSimViewProps {
 export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps) {
   const [settings, setSettings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [open, setOpen] = usePersistedState<string | null>('ui:market:run', null);
+  const [chosen, setChosen] = usePersistedState<MarketTab>('ui:market:tab', 'run');
+  // The runs of the card "Runs side by side". A start with several policy sets puts its runs there.
+  const [compared, setCompared] = usePersistedState<string[]>('ui:market:side-by-side', []);
   const [connected, setConnected] = React.useState<Connected | null>(null);
   const [checked, setChecked] = React.useState<InputCheck | null>(null);
   const [runs, setRuns] = React.useState<MarketRun[]>([]);
@@ -45,6 +48,12 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
   // An edit that is still on its way: a check or a run reads the session, so it waits for it.
   const saving = React.useRef<Promise<unknown>>(Promise.resolve());
   const edit: OnEdit = (sheet, ops) => { const sent = onEdit(sheet, ops); saving.current = Promise.all([saving.current, sent]); return sent; };
+
+  const there = tabsOf(settings);
+  const tab = there.includes(chosen) ? chosen : 'run';
+  // A tab that was opened stays drawn, so an answer that took long is still there when the user comes back.
+  const visited = React.useRef(new Set<MarketTab>());
+  visited.current.add(tab);
 
   const policies = React.useMemo(() => {
     const rows = Array.isArray(model.RAGNAROK_SimPolicies) ? (model.RAGNAROK_SimPolicies as Record<string, unknown>[]) : [];
@@ -81,109 +90,115 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
     try { await work(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   const check = () => act(async () => { await saving.current; const found = await checkInputs(settings); setChecked(found); setConnected(found.connected); });
-  const start = () => act(async () => { await saving.current; const made = await startRun(title.trim(), settings); setOpen(made.run); setTitle(''); await refresh(); });
-  const onRun = (work: (run: string) => Promise<unknown>) => (run: string) => act(async () => { await work(run); await refresh(); });
+  const start = () => act(async () => {
+    await saving.current;
+    const made = await startRun(title.trim(), settings);
+    if (made.together && made.together.length > 1) setCompared(made.together);
+    setOpen(made.run);
+    setTitle('');
+    await refresh();
+  });
+  const onRun = (work: (run: string) => Promise<unknown>) => (run: string) => { void act(async () => { await work(run); await refresh(); }); };
   const remove = (r: MarketRun) => {
-    if (window.confirm(`Delete ${r.title || r.run} for good?`)) void onRun(deleteRun)(r.run);
+    if (window.confirm(`Delete ${r.title || r.run} for good?`)) onRun(deleteRun)(r.run);
   };
+
+  const result = detail && detail.run === open ? detail : null;
+  const inputs: InputCardProps = { runs, compared, onCompared: setCompared, pollSeconds, model: model as InputCardProps['model'], onEdit: edit, settings, onSettings: setSettings, saved: () => saving.current };
+  const sets = setsOf(settings).length;
+  const missed = result ? STAGES.filter((s) => !result.stages.includes(s)) : [];
+
+  const first = (
+    <>
+      <section className="msim-section" aria-label="Set up a run">
+        <h4>Set up a run</h4>
+        <RunSettings settings={settings} onChange={setSettings} policies={policies} connected={connected} />
+        {connected && (
+          <p className="msim-note">
+            {Object.entries(PART).map(([key, label]) => `${label}: ${connected[key] ? 'connected' : 'not connected'}`).join('. ')}.
+          </p>
+        )}
+        <div className="msim-row">
+          <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void check()}>Check inputs</button>
+          <label className="msim-field"><span>Title</span><input aria-label="Title of the run" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+          <button type="button" className="primary-button sm" disabled={busy} onClick={() => void start()}>{sets > 1 ? `Run ${sets} policy sets` : 'Run'}</button>
+        </div>
+        {error && <p className="msim-error" role="alert">{error}</p>}
+        {checked ? <CheckResult checked={checked} /> : <p className="msim-note">Check inputs shows what is still missing and how many steps each stage takes. A run is checked before it starts too.</p>}
+      </section>
+      <section className="msim-section" aria-label="Runs">
+        <h4>Runs</h4>
+        {readError && <p className="msim-error" role="alert">{readError}</p>}
+        {runs.length === 0 && !readError && <p className="msim-note">No runs yet.</p>}
+        {runs.length > 0 && <RunList runs={runs} open={open} busy={busy} onOpen={setOpen} onStop={onRun(stopRun)} onContinue={onRun(continueRun)} onDelete={remove} />}
+      </section>
+      {result && <Remarks detail={result} />}
+      {missed.length > 0 && <p className="msim-note">{missed.join(', ')} did not run, so there is no result of {missed.length === 1 ? 'it' : 'them'}.</p>}
+    </>
+  );
 
   return (
     <ViewPanel name="market-sim">
-      <ViewPaneHeader><div className="msim-header"><strong>Actor market</strong><span className="msim-note">Companies decide by year, month and day.</span></div></ViewPaneHeader>
-      <div className="msim-scroll">
-        <section className="msim-section">
-          <h4>Settings</h4>
-          <SettingsForm settings={settings} onChange={setSettings} policies={policies} connected={connected} />
-          {connected && (
-            <p className="msim-note">
-              {Object.entries(PART).map(([key, label]) => `${label}: ${connected[key] ? 'connected' : 'not connected'}`).join('. ')}.
-            </p>
+      <ViewPaneHeader>
+        <nav className="subnav" aria-label="Actor market">
+          {there.map((t) => (
+            <button key={t} type="button" data-subtab={t} aria-current={t === tab ? 'page' : undefined} className={`subnav-btn${t === tab ? ' subnav-btn--active' : ''}`} onClick={() => setChosen(t)}>
+              {TAB_LABEL[t]}
+            </button>
+          ))}
+        </nav>
+      </ViewPaneHeader>
+      {there.filter((t) => visited.current.has(t)).map((t) => (
+        <div key={t} className="msim-scroll" data-tab={t} style={t === tab ? undefined : { display: 'none' }}>
+          {t === 'run' && first}
+          {t !== 'run' && t !== 'policies' && <StageHead stage={t} settings={settings} onChange={setSettings} />}
+          {cardsOf(t, there).map((c) => c.place === 'inputs' && (
+            <section key={c.id} className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
+          ))}
+          {t !== 'policies' && (
+            <Results cards={cardsOf(t, there).filter((c): c is ResultCard => c.place === 'run')} stage={t === 'run' ? null : t} runs={runs} open={open} detail={result} onOpen={setOpen} />
           )}
-          <div className="msim-row">
-            <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void check()}>Check inputs</button>
-            <label className="msim-field"><span>Title</span><input aria-label="Title of the run" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-            <button type="button" className="primary-button sm" disabled={busy} onClick={() => void start()}>Run</button>
-          </div>
-          {error && <p className="msim-error" role="alert">{error}</p>}
-          {checked && <CheckResult checked={checked} />}
-        </section>
-
-        {MARKET_CARDS.map((c) => c.place === 'inputs' && <section key={c.id} className="msim-section"><h4>{c.title}</h4><c.Card runs={runs} pollSeconds={pollSeconds} model={model} onEdit={edit} settings={settings} onSettings={setSettings} saved={() => saving.current} /></section>)}
-
-        <section className="msim-section">
-          <h4>Runs</h4>
-          {readError && <p className="msim-error" role="alert">{readError}</p>}
-          {runs.length === 0 && !readError && <p className="msim-note">No runs yet.</p>}
-          {runs.length > 0 && (
-            <table className="msim-table">
-              <thead><tr><th>Run</th><th>Started</th><th>Status</th><th>Steps</th><th /></tr></thead>
-              <tbody>
-                {runs.map((r) => (
-                  <tr key={r.run} className={r.run === open ? 'is-open' : undefined}>
-                    <td><button type="button" className="msim-link" onClick={() => setOpen(r.run)}>{r.title || r.run}</button></td>
-                    <td>{r.created.slice(0, 16).replace('T', ' ')}</td>
-                    <td>{STATUS[r.status]}</td>
-                    <td><progress value={r.done} max={r.steps} aria-label={`Steps of ${r.title || r.run}`} /> {r.done} of {r.steps}{r.last ? `, ${r.last.start.slice(0, 10)}` : ''}</td>
-                    <td className="msim-actions">
-                      {isActive(r.status)
-                        ? <button type="button" className="ghost-button sm" disabled={busy || r.status === 'stopping'} onClick={() => void onRun(stopRun)(r.run)}>Stop</button>
-                        : <>
-                          {r.status !== 'done' && <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void onRun(continueRun)(r.run)}>Continue</button>}
-                          <button type="button" className="ghost-button sm" disabled={busy} onClick={() => remove(r)}>Delete</button>
-                        </>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-
-        {detail && detail.run === open && (
-          <>
-            <Remarks detail={detail} />
-            {MARKET_CARDS.map((c) => c.place === 'run' && (
-              <section key={c.id} className="msim-section" aria-label={c.title}>
-                <h4>{c.title}: {detail.title || detail.run}</h4>
-                <c.Card run={detail.run} done={detail.done} detail={detail} />
-              </section>
-            ))}
-          </>
-        )}
-      </div>
+        </div>
+      ))}
     </ViewPanel>
   );
 }
 
-function CheckResult({ checked }: { checked: InputCheck }) {
-  const { steps, tables } = checked;
+function StageHead({ stage, settings, onChange }: { stage: Stage; settings: MarketSettings; onChange: (s: MarketSettings) => void }) {
   return (
-    <div role="status">
-      {checked.ok
-        ? <p className="msim-note">The inputs are complete.</p>
-        : <><p className="msim-error">{checked.problems.length} problem(s) stop a run:</p><ul className="msim-list">{checked.problems.map((p) => <li key={p}>{p}</li>)}</ul></>}
-      {checked.notes.length > 0 && <ul className="msim-list msim-note">{checked.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-      {steps && <p className="msim-note">{steps.LT} year(s), {steps.MT} month(s), {steps.ST} day(s).</p>}
-      {Object.keys(tables).length > 0 && <p className="msim-note">{Object.entries(tables).map(([name, rows]) => `${name} ${rows}`).join(', ')} rows.</p>}
-    </div>
+    <section className="msim-section" aria-label={`When ${stage} decides`}>
+      <h4>When {stage} decides</h4>
+      {wayOf(settings.stages, stage) === 'optimise' && <p className="msim-warning" role="status">{stage} is set to optimise, which is not connected yet: a run does not start until it is simulated or off.</p>}
+      <StageTiming stage={stage} settings={settings} onChange={onChange} />
+      {stage === 'ST' && <RunDays settings={settings} onChange={onChange} />}
+    </section>
   );
 }
 
-/** The error of a run, and each different remark once with the steps it was made in. */
-function Remarks({ detail }: { detail: MarketRunDetail }) {
-  const remarks = React.useMemo(() => {
-    const found = new Map<string, string[]>();
-    for (const s of detail.log) for (const n of s.notes) found.set(n, [...(found.get(n) ?? []), `${s.stage} ${s.start.slice(0, 10)}`]);
-    return Array.from(found);
-  }, [detail.log]);
-  if (!detail.error && remarks.length === 0) return null;
+/** The results of the open run that belong to one tab. On a stage's tab the run can be chosen too. */
+function Results({ cards, stage, runs, open, detail, onOpen }: {
+  cards: readonly ResultCard[]; stage: Stage | null; runs: readonly MarketRun[]; open: string | null; detail: MarketRunDetail | null; onOpen: (run: string | null) => void;
+}) {
   return (
-    <section className="msim-section" aria-label="Remarks">
-      <h4>Remarks: {detail.title || detail.run}</h4>
-      {detail.error && <p className="msim-error" role="alert">{detail.error}</p>}
-      <ul className="msim-list msim-note">
-        {remarks.map(([note, where]) => <li key={note}>{note} ({where[0]}{where.length > 1 ? ` and ${where.length - 1} more step(s)` : ''})</li>)}
-      </ul>
-    </section>
+    <>
+      {stage && (
+        <section className="msim-section" aria-label={`Results of ${stage}`}>
+          <h4>Results of {stage}</h4>
+          <label className="msim-field"><span>Run</span>
+            <select aria-label={`Run whose ${stage} results are shown`} value={detail ? open ?? '' : ''} onChange={(e) => onOpen(e.target.value || null)}>
+              <option value="">{runs.length ? 'Choose...' : 'No runs yet'}</option>
+              {runs.map((r) => <option key={r.run} value={r.run}>{r.title || r.run}</option>)}
+            </select>
+          </label>
+          {detail && !detail.stages.includes(stage) && <p className="msim-note">{stage} did not run in {detail.title || detail.run}, so there is no result of it.</p>}
+        </section>
+      )}
+      {detail && cards.map((c) => c.stages.some((s) => detail.stages.includes(s)) && (
+        <section key={c.id} className="msim-section" aria-label={c.title}>
+          <h4>{c.stages.filter((s) => detail.stages.includes(s)).join(', ')} | {c.title}: {detail.title || detail.run}</h4>
+          <c.Card run={detail.run} done={detail.done} detail={detail} />
+        </section>
+      ))}
+    </>
   );
 }

@@ -5,20 +5,52 @@ import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 /** The project setting of a market run. Same key as `market_clock/settings.py`. */
 export const MARKET_SETTINGS_KEY = 'ragnarok:market:settings';
 
+/** The stages, in the order they run in a year. */
+export const STAGES = ['LT', 'PASA', 'MT', 'ST'] as const;
+export type Stage = typeof STAGES[number];
+/** How a stage is done. A run of the market does not have `optimise` yet; the input check says so. */
+export const WAYS = ['off', 'optimise', 'simulate'] as const;
+export type Way = typeof WAYS[number];
+export type StageWays = Partial<Record<Stage, Way>>;
+export const wayOf = (stages: StageWays | undefined, stage: Stage): Way => stages?.[stage] ?? 'simulate';
+
+/** When a stage decides: how often, how far it looks beyond that (years for LT, months for PASA and MT, days for ST), and its time step in hours. */
+export interface Timing { every?: number; ahead?: number; hours?: number }
+
+/** With LT less often than every year: a year the later stages run, counted from 1 = the year LT decides in, and how many years it stands for. */
+export interface RunYear { year?: number; standsFor?: number }
+
 /** One stretch of days; each day in it stands for `weight` days. A blank value is missing, not zero. */
 export interface Period { from?: string; to?: string; weight?: number }
 
 export interface MarketSettings {
+  /** How each stage is done. One that is not stated is simulated. */
+  stages?: StageWays;
+  /** `loop`: LT, PASA, MT, ST, then the next LT, which sees their results. `once`: LT of all years first. Not stated = `loop`. */
+  order?: 'loop' | 'once';
+  timing?: Partial<Record<Stage, Timing>>;
+  /** Not stated = every year is run. */
+  years?: RunYear[];
   fromYear?: number;
   toYear?: number;
   days?: 'all' | 'periods';
   periods?: Period[];
   seriesYear?: number;
+  /** The policy set of the run; not stated = none. */
   policy?: string;
+  /** Two or more sets to compare in the place of `policy`, each in a run of its own; '' = no policy. */
+  policies?: string[];
   seed?: number;
   actors?: string;
 }
-const KEYS: (keyof MarketSettings)[] = ['fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'seed', 'actors'];
+const KEYS: (keyof MarketSettings)[] = ['stages', 'order', 'timing', 'years', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'policies', 'seed', 'actors'];
+
+/** The policy sets a run is started with; '' = no policy. Always at least one. */
+export const setsOf = (settings: MarketSettings): string[] => (settings.policies?.length ? settings.policies : [settings.policy ?? '']);
+export function withSets(settings: MarketSettings, sets: readonly string[]): MarketSettings {
+  const { policy: _one, policies: _more, ...rest } = settings;
+  return sets.length > 1 ? { ...rest, policies: [...sets] } : sets[0] ? { ...rest, policy: sets[0] } : rest;
+}
 
 export type Connected = Record<string, boolean>;
 
@@ -27,11 +59,14 @@ export interface InputCheck {
   problems: string[];
   notes: string[];
   tables: Record<string, number>;
-  steps: { LT: number; MT: number; ST: number } | null;
+  /** Steps of the plan by stage, and how long one round of the loop is. */
+  steps: (Record<Stage, number> & { period: { every: number; unit: string } }) | null;
+  /** How many runs a start makes: one for each policy set. */
+  runs?: number;
   connected: Connected;
 }
 
-export type RunStatus = 'new' | 'starting' | 'running' | 'stopping' | 'stopped' | 'interrupted' | 'failed' | 'done';
+export type RunStatus = 'new' | 'queued' | 'starting' | 'running' | 'stopping' | 'stopped' | 'interrupted' | 'failed' | 'done';
 
 export interface MarketRun {
   run: string;
@@ -40,11 +75,15 @@ export interface MarketRun {
   status: RunStatus;
   error: string | null;
   settings: MarketSettings;
+  /** The stages it runs. */
+  stages: Stage[];
   /** Steps of the whole plan, and those that are done. */
   steps: number;
   done: number;
   seconds: number;
   last: { stage: string; start: string; year: number } | null;
+  /** The runs that were started together, one for each policy set, in their order. */
+  together?: string[] | null;
 }
 
 export interface RunStep {
@@ -71,7 +110,7 @@ export type Cell = string | number | null;
 export interface TablePage { table: string; columns: string[]; total: number; offset: number; limit: number; rows: Record<string, Cell>[] }
 
 /** Whether the run may still change by itself. */
-export const isActive = (status: RunStatus): boolean => status === 'new' || status === 'starting' || status === 'running' || status === 'stopping';
+export const isActive = (status: RunStatus): boolean => status === 'new' || status === 'queued' || status === 'starting' || status === 'running' || status === 'stopping';
 
 async function answer<T>(resp: Response): Promise<T> {
   if (!resp.ok) {
@@ -91,7 +130,10 @@ const post = <T>(path: string, body: Record<string, unknown> = {}): Promise<T> =
   fetch(`${API_BASE}/api/market${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => answer<T>(r));
 
 /** What the screen shows, whole: a blank setting is sent as null, so that it does not fall back to a stored one. */
-const whole = (settings: MarketSettings) => Object.fromEntries(KEYS.map((k) => [k, settings[k] ?? null]));
+const whole = (settings: MarketSettings) => ({
+  ...Object.fromEntries(KEYS.map((k) => [k, settings[k] ?? null])),
+  timing: settings.timing ? Object.fromEntries(STAGES.map((s) => [s, { every: null, ahead: null, hours: null, ...settings.timing?.[s] }])) : null,
+});
 
 const runPath = (run: string) => `/runs/${encodeURIComponent(run)}`;
 

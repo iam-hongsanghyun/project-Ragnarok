@@ -18,7 +18,7 @@ def remarks(tables: Tables, found: OutlookFound) -> list[str]:
     """Sentences on an outlook that was worked out from ``tables``; none when no year was looked at."""
     if not found.fleets:
         return []
-    out = [f"price outlook: no daily market has run, so prices are those of {', '.join(map(str, found.fleets))} with every plant offering its variable cost"]
+    out = [f"price outlook: for the projects of which no simulated or stated year gives a price, prices are those of {', '.join(map(str, found.fleets))} with every plant offering its variable cost"]
     out += _rules(tables, found) + _days(tables, found) + _later(found)
     missed = sum(float(r["market"]) > 0 or float(r["actual"]) > 0 for r in found.shortage if r["what"] == "load")
     if missed:

@@ -34,7 +34,8 @@ from .risk import Rate, Risk
 
 ACTORS, PROJECTS, FINANCE = "RAGNAROK_SimActors", "RAGNAROK_SimProjects", "RAGNAROK_SimFinance"
 CONTRACTS, POLICIES, MARKET = "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket"
-OUTLOOKS, OUTLOOK_VALUES, LIMITS = "RAGNAROK_SimOutlooks", "RAGNAROK_SimOutlookValues", "RAGNAROK_SimBuildLimits"
+OUTLOOKS, OUTLOOK_VALUES, OUTLOOK_DAYS = "RAGNAROK_SimOutlooks", "RAGNAROK_SimOutlookValues", "RAGNAROK_SimOutlookDays"
+LIMITS = "RAGNAROK_SimBuildLimits"
 LINES = "RAGNAROK_SimLines"
 READS = (ACTORS, PROJECTS, FINANCE, CONTRACTS, POLICIES, MARKET, OUTLOOKS, OUTLOOK_VALUES, LIMITS, LINES)
 #: Component sheets of the grid. Their rows in ``state_assets`` are no plants.

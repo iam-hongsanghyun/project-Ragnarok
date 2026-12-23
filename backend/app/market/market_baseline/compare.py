@@ -22,7 +22,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ..exchange import ExchangeError, Row, is_blank
+from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..market_clock.settings import STAGES
 from ..project_finance.assets import is_expansion, line_of
 from ..project_finance.inputs import LINES, PROJECTS, Cells, rows_of
 from .assets import PLANTS, opening
@@ -254,7 +255,7 @@ def _less(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _total(years: dict[int, dict[str, Any]], rate: float | None) -> dict[str, float]:
+def total(years: dict[int, dict[str, Any]], rate: float | None) -> dict[str, float]:
     """The sum over the years; prices are left to the years. ``rate``: worth of a later year, else every year counts the same."""
     first, out = min(years), defaultdict(float)
     for y, f in years.items():
@@ -277,10 +278,16 @@ def compare(runs: dict[str, Results]) -> dict[str, Any]:
         raise ExchangeError(f"compare: {unknown[0]!r} is no way; there are {', '.join(WAYS)}")
     if len(runs) < 2:
         raise ExchangeError("compare: name the runs of at least two ways")
+    ran = {way: tuple(getattr(r, "stages", STAGES)) for way, r in runs.items()}
+    if without := [f"{runs[w].name} ({', '.join(s)})" for w, s in ran.items() if "ST" not in s]:
+        raise ExchangeError(f"compare: the comparison is of what the days cost and were paid, so it needs runs with ST. Without ST: {'; '.join(without)}")
     years = sorted(set.intersection(*(set(r.years()) for r in runs.values())))
     if not years:
         raise ExchangeError("compare: the runs have no finished year in common")
     notes, ways = [ORDER], {}
+    notes += [f"{runs[w].name}: LT did not run, so nobody decided to build or to retire in it" for w, s in ran.items() if "LT" not in s]
+    if len(set(ran.values())) > 1:
+        notes.append("The runs do not have the same stages, so part of a difference comes from that: " + "; ".join(f"{w} {', '.join(s)}" for w, s in ran.items()))
     for way in (w for w in WAYS if w in runs):
         run = runs[way]
         settings = settings_of(run.sheets)
@@ -297,8 +304,8 @@ def compare(runs: dict[str, Results]) -> dict[str, Any]:
         if left := [y for y in run.years() if y not in years]:
             notes.append(f"{run.name}: {', '.join(map(str, left))} left out, because another run has not finished them")
         rate = settings.number("discount_rate", 0) if settings.has("discount_rate") else None
-        ways[way] = {"run": run.name, "meaning": WAYS[way], "policy": run.policy, "years": by_year, "total": _total(by_year, None),
-                     "discounted": None if rate is None else {"rate": rate, **_total(by_year, rate)}, "expected": checks}
+        ways[way] = {"run": run.name, "meaning": WAYS[way], "policy": run.policy, "years": by_year, "total": total(by_year, None),
+                     "discounted": None if rate is None else {"rate": rate, **total(by_year, rate)}, "expected": checks}
     notes += _same_ground(runs, ways, years)
     differences = {}
     for name, (one, other, meaning) in MEANING.items():
@@ -328,11 +335,16 @@ def _same_ground(runs: dict[str, Results], ways: dict[str, Any], years: list[int
                          "State demand = run to give all ways the hourly use of one run")
     if len({ways[w]["policy"] for w in names}) > 1:
         notes.append("The runs do not have the same policy: " + ", ".join(f"{w} {ways[w]['policy'] or 'none'}" for w in names))
-    first = runs[names[0]].sheets
-    for w in names[1:]:
-        other = runs[w].sheets
-        odd = sorted(k for k in {*first, *other} if k not in ("RAGNAROK_SimBaseline", "RAGNAROK_SimBaselinePeriods", "RAGNAROK_Sim_demand", "RAGNAROK_Sim_decisions",
-                                                             "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues") and (first.get(k) or []) != (other.get(k) or []))
+    but = ("RAGNAROK_SimBaseline", "RAGNAROK_SimBaselinePeriods", "RAGNAROK_Sim_demand", "RAGNAROK_Sim_decisions", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues")
+    return notes + other_sheets({w: runs[w].sheets for w in names}, but)
+
+
+def other_sheets(sheets: dict[str, Tables], but: tuple[str, ...] = ()) -> list[str]:
+    """Which sheets differ from those of the first run."""
+    (one, first), *others = sheets.items()
+    notes = []
+    for name, other in others:
+        odd = sorted(k for k in {*first, *other} if k not in but and (first.get(k) or []) != (other.get(k) or []))
         if odd:
-            notes.append(f"{names[0]} and {w} do not start from the same sheets: {', '.join(odd[:5])}{' and others' if len(odd) > 5 else ''}")
+            notes.append(f"{one} and {name} do not start from the same sheets: {', '.join(odd[:5])}{' and others' if len(odd) > 5 else ''}")
     return notes

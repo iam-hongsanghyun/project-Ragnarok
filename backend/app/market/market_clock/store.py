@@ -16,8 +16,10 @@ from pathlib import Path
 from typing import Any
 
 from ..exchange import Row, Tables, definitions
+from .calendar import END, OPEN
 from .files import JobFile, RunError, pack, plain, unpack
 from .runner import Done
+from .settings import running
 
 #: Columns that order a result by time, first one that the table has.
 _TIMES = ("snapshot", "time")
@@ -46,6 +48,8 @@ def _parts_of(state: dict[str, Any], under: str = "") -> list[tuple[str, Any]]:
     out: list[tuple[str, Any]] = []
     for key, value in state.items():
         name = f"{under}{key}"
+        if name == "decided":
+            continue  # LT of all years, which no day changes
         out += _parts_of(value, f"{name}/") if name in _KEPT_APART and value else [(name, value)]
     return out
 
@@ -76,6 +80,19 @@ def _has_days(db: sqlite3.Connection) -> bool:
     return db.execute("SELECT 1 FROM sqlite_master WHERE name = '_days'").fetchone() is not None
 
 
+def _there(db: sqlite3.Connection, name: str) -> bool:
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
+
+
+def _make_table(db: sqlite3.Connection, name: str, columns: list[str]) -> None:
+    if _there(db, name):
+        return
+    db.execute(f'CREATE TABLE "{name}" ({_quoted(columns)})')
+    key = next((c for c in _TIMES if c in columns), "step")
+    db.execute(f'CREATE INDEX "{name}_{key}" ON "{name}" ("{key}")')
+    db.execute(f'CREATE INDEX "{name}_by_step" ON "{name}" ("step")')
+
+
 class RunStore(JobFile):
     """Reading and writing one run."""
 
@@ -96,12 +113,13 @@ class RunStore(JobFile):
             db.executescript(_DAYS)
             db.executemany("INSERT INTO _inputs VALUES (?, ?)", [(k, pack(v)) for k, v in sheets.items() if v])
             for name, columns in result_tables().items():
-                db.execute(f'CREATE TABLE "{name}" ({_quoted(columns)})')
-                key = next((c for c in _TIMES if c in columns), "step")
-                db.execute(f'CREATE INDEX "{name}_{key}" ON "{name}" ("{key}")')
-                db.execute(f'CREATE INDEX "{name}_by_step" ON "{name}" ("step")')
+                _make_table(db, name, columns)
             cls._set(db, {"created": _now(), "status": "new", "error": None, "stop": False} | meta)
         return cls(run)
+
+    def stages(self) -> tuple[str, ...]:
+        """The stages the run was started with."""
+        return running(self.meta()["settings"])
 
     def sheets(self) -> Tables:
         """The inputs the run was started with."""
@@ -111,8 +129,10 @@ class RunStore(JobFile):
     def state(self, name: str = "latest") -> dict[str, Any] | None:
         """A saved state: ``latest``, or the tables at the ``open:YYYY`` and ``close:YYYY`` of a year."""
         with closing(self._open()) as db:
-            row = db.execute("SELECT body FROM _state WHERE name = ?", (name,)).fetchone()
-        return None if row is None else unpack(row["body"])
+            found = {r["name"]: unpack(r["body"]) for r in db.execute("SELECT name, body FROM _state WHERE name IN (?, 'decided')", (name,))}
+        if name == "latest" and "decided" in found:
+            return found["latest"] | {"decided": found["decided"]}
+        return found.get(name)
 
     def save(self, done: Done, before: dict[str, Any], after: dict[str, Any], seconds: float) -> None:
         """One step: its rows, its place in the plan and the state after it, all or nothing."""
@@ -120,16 +140,20 @@ class RunStore(JobFile):
         with closing(self._open()) as db, db:
             for name, rows in done.results.items():
                 names = columns[name]
+                if rows:
+                    _make_table(db, name, names)  # a run of an earlier version does not have every table
                 marks = ", ".join("?" * len(names))
                 db.executemany(f'INSERT INTO "{name}" ({_quoted(names)}) VALUES ({marks})',
                                ([entry.number, *(plain(r.get(c)) for c in names[1:])] for r in rows))
             db.execute("INSERT INTO _steps VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (done.index, entry.number, entry.stage, entry.year, entry.start, entry.end, entry.weight, seconds,
                         json.dumps(done.notes, ensure_ascii=False), json.dumps(done.info, ensure_ascii=False)))
-            states = {"latest": after}
-            if entry.stage == "LT":
+            states = {"latest": {k: v for k, v in after.items() if k != "decided"}}
+            if after.get("decided") is not before.get("decided"):
+                states["decided"] = after["decided"]
+            if entry.stage in ("LT", OPEN) and not entry.early:
                 states[f"open:{entry.year:04d}"] = before["tables"]
-            if entry.stage == "END":
+            if entry.stage == END:
                 states[f"close:{entry.year:04d}"] = after["tables"]
             db.executemany("INSERT OR REPLACE INTO _state VALUES (?, ?)", [(k, pack(v)) for k, v in states.items()])
             if entry.stage == "ST" and _has_days(db):
@@ -139,9 +163,12 @@ class RunStore(JobFile):
                 db.executemany("INSERT INTO _days VALUES (?, ?, ?)", [(done.index, name, m) for m, (name, _) in zip(marks, parts, strict=True)])
 
     def state_before(self, day: str) -> dict[str, Any]:
-        """The state before a simulated day (YYYY-MM-DD), with which :class:`.runner.Simulation` can do that day again."""
+        """The state before the step that has a simulated day (YYYY-MM-DD), with which :class:`.runner.Simulation` can do that day again."""
         with closing(self._open()) as db:
-            row = db.execute("SELECT position FROM _steps WHERE stage = 'ST' AND substr(start, 1, 10) = ?", (day,)).fetchone()
+            row = db.execute("SELECT position FROM _steps WHERE stage = 'ST' AND substr(start, 1, 10) <= ? AND substr(end, 1, 10) >= ?",
+                             (day, day)).fetchone()
+            if row is None and "ST" not in self.stages():
+                raise RunError(f"{self.run} ran without ST ({', '.join(self.stages())}), so it has no simulated day")
             if row is None:
                 raise RunError(f"{self.run} has not simulated {day or 'a day without a date'}")
             parts = db.execute("SELECT part, body FROM _days JOIN _parts USING (hash) WHERE position = ? ORDER BY _days.rowid", (row["position"],)).fetchall() \
@@ -151,7 +178,7 @@ class RunStore(JobFile):
         return _whole([(p["part"], unpack(p["body"])) for p in parts])
 
     def history(self, first: int, last: int) -> Tables:
-        """Prices and dispatch of the years ``first`` to ``last``, and in ``step`` their days with the weight of each, for the outlook of a finance part."""
+        """Prices and dispatch of the years ``first`` to ``last``, and in ``step`` the steps of their days with the weight of each day, for the outlook of a finance part."""
         years = (f"{first:04d}", f"{last + 1:04d}")
         with closing(self._open()) as db:
             days = db.execute("SELECT step, stage, start, end, weight FROM _steps WHERE stage = 'ST' AND start >= ? AND start < ? ORDER BY position", years)
@@ -198,6 +225,8 @@ class RunStore(JobFile):
                 values.append(text)
         which = f" WHERE {' AND '.join(tests)}" if tests else ""
         with closing(self._open()) as db:
+            if not _there(db, table):
+                return {"table": table, "columns": columns, "total": 0, "offset": offset, "limit": limit, "rows": []}
             total = db.execute(f'SELECT COUNT(*) FROM "{table}"{which}', values).fetchone()[0]
             rows = [dict(r) for r in db.execute(f'SELECT * FROM "{table}"{which} ORDER BY rowid LIMIT ? OFFSET ?', [*values, limit, offset])]
         return {"table": table, "columns": columns, "total": total, "offset": offset, "limit": limit, "rows": rows}

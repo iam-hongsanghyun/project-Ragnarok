@@ -34,3 +34,5 @@
 .msim-cell input.msim-short { width: 120px; }
 .msim-check { display: inline-flex; gap: 5px; align-items: center; font-size: var(--fs-sm); }
 .msim-wrong { color: var(--danger-strong); font-size: var(--fs-sm); line-height: 1.45; }
+.msim-stage { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: var(--fs-sm); }
+.msim-stage strong { min-width: 44px; }

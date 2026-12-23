@@ -44,7 +44,12 @@ def _state(session: str) -> dict[str, str]:
 
 def _settings(session: str, more: dict[str, Any] | None = None) -> dict[str, Any]:
     stored = _answer(lambda: run_settings.stored(_state(session)))
-    return stored if not more else _answer(lambda: run_settings.clean(stored | more))
+    return stored if not more else _answer(lambda: run_settings.changed(stored, more))
+
+
+def _period(settings: dict[str, Any]) -> dict[str, Any]:
+    every, unit = run_settings.period(settings)
+    return {"every": every, "unit": unit}
 
 
 def _sheets(session: str) -> Tables:
@@ -70,9 +75,9 @@ class SettingsRequest(BaseModel):
 
 @router.get("/settings")
 def get_settings(session_id: str = "default") -> dict[str, Any]:
-    """The settings of the project, what is missing, and the parts that are connected."""
+    """The settings of the project, how each stage is done, the length of one round, what is missing, and the parts that are connected."""
     now = _settings(session_id)
-    return {"settings": now, "missing": run_settings.missing(now), "connected": _answer(connected)}
+    return {"settings": now, "stages": run_settings.choices(now), "period": _period(now), "missing": run_settings.missing(now), "connected": _answer(connected)}
 
 
 @router.post("/settings")
@@ -85,11 +90,25 @@ def set_settings(body: SettingsRequest) -> dict[str, Any]:
     return get_settings(body.sessionId)
 
 
+def _checked(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
+    """The check of every run a start makes. What does not hold for all of them names its policy set."""
+    each = run_settings.one_each(settings)
+    found = [_answer(lambda own=own: check_inputs(sheets, own)) for own in each]  # type: ignore[misc]
+
+    def joined(key: str) -> list[str]:
+        out = []
+        for own, one in zip(each, found):
+            out += [t if all(t in other[key] for other in found) else f"{own.get('policy') or 'no policy'}: {t}" for t in one[key]]
+        return list(dict.fromkeys(out))
+
+    return found[0] | {"ok": all(f["ok"] for f in found), "problems": joined("problems"), "notes": joined("notes"), "runs": len(each)}
+
+
 @router.post("/check")
 def check(body: CheckRequest) -> dict[str, Any]:
     """Everything that would stop a run, and remarks. Nothing is changed."""
     now, sheets = _settings(body.sessionId, body.settings), _sheets(body.sessionId)
-    return _answer(lambda: check_inputs(sheets, now)) | {"settings": now}
+    return _checked(sheets, now) | {"settings": now}
 
 
 @router.get("/runs")
@@ -99,11 +118,15 @@ def list_runs() -> dict[str, Any]:
 
 @router.post("/runs")
 def start_run(body: StartRequest) -> dict[str, Any]:
-    """Start a run on a copy of the model and settings as they are now."""
+    """Start a run on a copy of the model and settings as they are now. With ``policies`` one run for each set, one after the other: the answer is the
+    first, and ``together`` names all."""
     now, sheets = _settings(body.sessionId, body.settings), _sheets(body.sessionId)
-    checked = _answer(lambda: check_inputs(sheets, now))
+    checked = _checked(sheets, now)
     if not checked["ok"]:
         raise HTTPException(422, "\n".join(checked["problems"]))
+    each = run_settings.one_each(now)
+    if len(each) > 1:
+        return _answer(lambda: jobs.start_together(sheets, each, body.title, body.sessionId))
     return _answer(lambda: jobs.start(sheets, now, body.title, body.sessionId))
 
 

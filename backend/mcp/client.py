@@ -546,6 +546,9 @@ class RagnarokClient:
     async def compare_market_ways(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/baseline/compare", req)
 
+    async def compare_market_runs(self, runs: list[str]) -> Any:
+        return await self._post("/api/market/baseline/side-by-side", {"runs": runs})
+
     # ── procurement optimizer (CVaR-constrained hedging mix) ───────────────────
     async def flexibility_value(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/procurement/flexibility", req)

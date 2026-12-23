@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import calendar
+from collections.abc import Collection
 
 from ..exchange import ExchangeError, Tables, check, is_blank
 from ..market_clock.calendar import days_of
 from ..market_clock.settings import SettingsError, clean
 from ..project_finance.assets import name_projects
+from ..project_finance.inputs import OUTLOOK_DAYS as SHEET
 from ..project_finance.outlook import start_years
 
-SHEET = "RAGNAROK_SimOutlookDays"
 #: Date, first and last snapshot, and the days it stands for.
 OutlookDay = tuple[str, str, str, float]
 
@@ -55,15 +56,15 @@ def in_year(days: list[OutlookDay], year: int) -> list[OutlookDay]:
     return [(f"{year:04d}{d[4:]}", f"{year:04d}{first[4:]}", f"{year:04d}{last[4:]}", w) for d, first, last, w in here]
 
 
-def lacking(tables: Tables, year: int) -> list[str]:
+def lacking(tables: Tables, year: int, known: Collection[int] | None = None) -> list[str]:
     """What an outlook for decisions in ``year`` misses, for the check before a run. Empty when no project needs a price.
 
-    ``tables`` holds ``state_assets`` as it is when the year begins, and the snapshots of ``year``.
+    ``tables`` holds ``state_assets`` as it is when the year begins, and the snapshots of ``year``. ``known``: as in :func:`~.project_finance.outlook.start_years`.
     """
     assets = [dict(r) for r in tables.get("state_assets") or []]
     name_projects(tables, assets)
     try:
-        if start_years(tables, year, assets):
+        if start_years(tables, year, assets, known):
             chosen_days(tables, year)
     except ExchangeError as exc:
         return [str(exc)]

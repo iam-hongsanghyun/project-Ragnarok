@@ -12,16 +12,18 @@ from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
 async def _choose(kind: str, effect: str, choice: dict[str, Any], confirm: bool) -> Any:
-    """Plan a choice, then show it or apply it. The run setting ``policy`` follows a set that gets another name."""
+    """Plan a choice, then show it or apply it. The run setting ``policy`` or ``policies`` follows a set that gets another name."""
     client = get_client()
     choice = {k: v for k, v in choice.items() if v is not None}
     plan = await client.plan_policy_choice(kind, choice)
     follows: dict[str, Any] | None = None
-    if kind in ("rename", "delete") and (await client.get_market_settings())["settings"].get("policy") == choice["policy"]:
-        if kind == "rename":
-            follows = {"policy": plan["renamed"]["to"]}
-        else:
-            plan["notes"].append(f"The run setting policy still names {choice['policy']}: set another one, or null for none, with set_market_settings.")
+    now = (await client.get_market_settings())["settings"] if kind in ("rename", "delete") else {}
+    named = "policy" if now.get("policy") == choice.get("policy") and now.get("policy") else "policies" if choice.get("policy") in now.get("policies", []) else None
+    if named and kind == "rename":
+        old, to = choice["policy"], plan["renamed"]["to"]
+        follows = {named: to if named == "policy" else [to if p == old else p for p in now[named]]}
+    elif named:
+        plan["notes"].append(f"The run setting {named} still names {choice['policy']}: change it with set_market_settings.")
     if not plan["ops"]:
         return {"status": "unchanged", "sheet": plan["sheet"], "notes": plan["notes"]}
     more = {"run_setting": follows} if follows else {}

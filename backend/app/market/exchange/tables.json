@@ -1474,14 +1474,32 @@
    {
     "name": "seed",
     "unit": "-",
-    "need": "yes",
-    "meaning": "난수 시작값. 실행의 값과 차례 번호로 정해진다"
+    "need": "no",
+    "meaning": "난수 시작값. 실행의 값과 차례 번호로 정해진다. 아무도 결정하지 않는 실행에서는 비어 있을 수 있다"
    },
    {
     "name": "weight",
     "unit": "일",
     "need": "no",
-    "meaning": "이 하루가 대신하는 날 수. 장부의 금액과 양에 곱한다. 비우면 1"
+    "meaning": "이 차례의 하루하루가 대신하는 날 수. 장부의 금액과 양에 곱한다. 비우면 1"
+   },
+   {
+    "name": "stages",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 실행이 돌리는 단계(`LT, ST` 등). 네 단계를 모두 돌리면 비운다. 없는 단계의 값은 아무도 계산하지 않는다"
+   },
+   {
+    "name": "look_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`end` 뒤로 더 내다보는 마지막 시각(LT는 날). 그 뒤의 결과는 남기지 않는다. 더 보지 않으면 비운다"
+   },
+   {
+    "name": "like",
+    "unit": "-",
+    "need": "no",
+    "meaning": "날을 돌리지 않는 해의 끝에서, 그 해를 대신한 해. 그 날들의 지급은 이미 적혀 있다"
    }
   ]
  },
@@ -1858,7 +1876,7 @@
     "name": "time",
     "unit": "-",
     "need": "yes",
-    "meaning": "날짜나 해"
+    "meaning": "날짜나 해. ST 한 차례가 여러 날이면 첫 날짜, 날을 돌리지 않은 해의 지급은 달"
    },
    {
     "name": "payer",
@@ -2174,6 +2192,244 @@
     "unit": "MW",
     "need": "yes",
     "meaning": "움직이기 전에 그곳에서 쓰던 전력"
+   }
+  ]
+ },
+ {
+  "name": "project_finance",
+  "part": "result",
+  "row": "한 주체가 한 해에 결정하기 전에 본 한 프로젝트의 자금 계산. LT가 돌 때만 있다",
+  "key": [
+   "time",
+   "project",
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "결정하는 해"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`RAGNAROK_SimProjects`의 프로젝트"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "지을 수 있는 주체"
+   },
+   {
+    "name": "start_year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "올해 결정하면 가동하는 해"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "아직 지을 수 있는 용량"
+   },
+   {
+    "name": "needed_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "필요한 가격. 비어 있으면 어떤 가격으로도 지을 수 없다(`note`)"
+   },
+   {
+    "name": "expected_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "기대하는 가격. 비어 있으면 알 수 있는 가격이 없다"
+   },
+   {
+    "name": "wacc_after_tax",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "세후 WACC"
+   },
+   {
+    "name": "wacc_before_tax",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "세전 WACC"
+   },
+   {
+    "name": "debt_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "부채 비율"
+   },
+   {
+    "name": "loan_rate",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "대출 금리"
+   },
+   {
+    "name": "dscr",
+    "unit": "-",
+    "need": "no",
+    "meaning": "대출 기간에 가장 낮은 DSCR"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "계산하지 못한 까닭"
+   }
+  ]
+ },
+ {
+  "name": "fleet",
+  "part": "result",
+  "row": "한 해의 LT 결정을 실행한 뒤의 설비 하나. LT가 돌 때만 있다",
+  "key": [
+   "time",
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "설비"
+   },
+   {
+    "name": "component",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "PyPSA 표 이름"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "소유자"
+   },
+   {
+    "name": "status",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`state_assets`의 상태"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "용량"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "no",
+    "meaning": "지은 프로젝트"
+   },
+   {
+    "name": "decided_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "결정한 해"
+   },
+   {
+    "name": "online_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "가동하는 해"
+   },
+   {
+    "name": "retire_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "폐지하는 해"
+   }
+  ]
+ },
+ {
+  "name": "loans",
+  "part": "result",
+  "row": "한 해의 LT 결정을 실행한 뒤의 대출 하나와 그해의 상환. LT가 돌 때만 있다",
+  "key": [
+   "time",
+   "loan"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "loan",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "대출"
+   },
+   {
+    "name": "borrower",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "빌린 주체"
+   },
+   {
+    "name": "lender",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "빌려준 주체"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "no",
+    "meaning": "사업"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "금리"
+   },
+   {
+    "name": "end_year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "마지막으로 갚는 해"
+   },
+   {
+    "name": "balance",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "올해 첫날의 남은 원금"
+   },
+   {
+    "name": "drawn",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "올해 새로 빌린 돈"
+   },
+   {
+    "name": "interest",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "올해 이자"
+   },
+   {
+    "name": "repaid",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "올해 갚은 원금"
    }
   ]
  }

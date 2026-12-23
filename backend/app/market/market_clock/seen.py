@@ -116,18 +116,23 @@ def _key(place: Any) -> str:
 def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> dict[str, Any]:
     """The past with one more finished day: prices, and per asset its output, what was accepted, what the grid held back, income and variable cost.
 
-    A day that stands for several counts as many in the month.
+    A day that stands for several counts as many in the month. A step of several days is what the next one sees as its yesterday, with the sums of all
+    its days. Where it lies in two months, prices and MWh go to the month they are in, and money in the shares of the MWh (of the hours when there are none).
     """
     hours = dict(window(tables, step))
+    months: dict[str, float] = {}
+    for t, h in hours.items():
+        months[t[:7]] = months.get(t[:7], 0.0) + h
     weight = float(step["weight"])
     plants = Plants(tables)
     assets: dict[str, dict[str, float]] = {}
+    parts: dict[str, dict[str, dict[str, float]]] = {m: {} for m in months}
     for r in tables["dispatch"]:
-        a = assets.setdefault(r["asset"], dict.fromkeys(_SUMS, 0.0))
         h = hours[str(r["snapshot"])] * weight
-        a["mwh"] += r["mw"] * h
-        a["accepted"] += r["market_mw"] * h
-        a["constrained"] += max(r["market_mw"] - r["mw"], 0) * h
+        for a in (part.setdefault(r["asset"], dict.fromkeys(_SUMS, 0.0)) for part in (assets, parts[str(r["snapshot"])[:7]])):
+            a["mwh"] += r["mw"] * h
+            a["accepted"] += r["market_mw"] * h
+            a["constrained"] += max(r["market_mw"] - r["mw"], 0) * h
     about = {c["contract"]: c.get("subject") for c in tables.get("RAGNAROK_SimContracts", [])}
     owned = set(plants.names())
     for r in tables["ledger"]:
@@ -139,19 +144,21 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
                 assets[name]["cost"] -= sign * r["amount"]
             else:
                 assets[name]["income"] += sign * r["amount"]
-    month = dict(past["months"].get(str(step["start"])[:7]) or {"hours": 0.0, "prices": {}, "assets": {}})
-    prices = dict(month["prices"])
-    for r in tables["prices"]:
-        name = f"{r['name']}|{_key(r.get('place'))}"
-        prices[name] = prices.get(name, 0.0) + r["value"] * hours[str(r["snapshot"])] * weight
-    sums = dict(month["assets"])
-    for name, a in assets.items():
-        old = sums.get(name, dict.fromkeys(_SUMS, 0.0))
-        sums[name] = {k: old[k] + a[k] for k in a}
-    month = {"hours": month["hours"] + sum(hours.values()) * weight, "prices": prices, "assets": sums}
+    done: dict[str, Any] = {}
+    for m, h in months.items():
+        month = past["months"].get(m) or {"hours": 0.0, "prices": {}, "assets": {}}
+        prices, sums = dict(month["prices"]), dict(month["assets"])
+        for r in tables["prices"]:
+            if str(r["snapshot"])[:7] == m:
+                name = f"{r['name']}|{_key(r.get('place'))}"
+                prices[name] = prices.get(name, 0.0) + r["value"] * hours[str(r["snapshot"])] * weight
+        for name, whole in assets.items():
+            old, a = sums.get(name, dict.fromkeys(_SUMS, 0.0)), whole if len(months) == 1 else _share_of(whole, parts[m].get(name), h / sum(hours.values()))
+            sums[name] = {k: old[k] + a[k] for k in a}
+        done[m] = {"hours": month["hours"] + h * weight, "prices": prices, "assets": sums}
     kept = {m: v for m, v in past["months"].items() if int(m[:4]) >= year - 1}
     prices_now = [{"name": r["name"], "place": r.get("place"), "snapshot": r["snapshot"], "value": r["value"]} for r in tables["prices"]]
-    today = str(step["start"])[:10]
+    today = str(step["end"])[:10]
     offers = _offers(tables, step)
     everyone: list[Row] = []
     if any(r.get("name") == "offers_published" and str(r.get("value")).strip().lower() in YES for r in tables.get("RAGNAROK_SimMarket", [])):
@@ -169,7 +176,18 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
             sold[str(r["snapshot"])] += r["market_mw"]
     return {"day": {"date": today, "weight": weight, "prices": prices_now, "assets": assets, "offers": offers, "output": output, "sold": sold, "refused": refused},
             "offers": everyone,
-            "months": kept | {str(step["start"])[:7]: month}}
+            "months": kept | done}
+
+
+def _share_of(whole: dict[str, float], part: dict[str, float] | None, hours: float) -> dict[str, float]:
+    """What a plant did in one month of a step that lies in several. ``hours``: the share of the month in the hours of the step."""
+    part = part or dict.fromkeys(_SUMS, 0.0)
+    return {k: whole[k] * (part["mwh"] / whole["mwh"] if whole["mwh"] else hours) if k in ("income", "cost") else part[k] for k in _SUMS}
+
+
+def as_in(past: dict[str, Any], like: int, year: int) -> dict[str, Any]:
+    """The past after a year that was not run: its months are those of the year that stands for it."""
+    return past | {"months": past["months"] | {f"{year:04d}{m[4:]}": v for m, v in past["months"].items() if int(m[:4]) == like}}
 
 
 def _row(actor: str, name: str, item: Any, time: Any, value: float, unit: str) -> Row:

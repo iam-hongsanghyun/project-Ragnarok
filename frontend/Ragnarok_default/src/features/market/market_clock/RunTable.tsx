@@ -12,9 +12,11 @@ interface Props {
   table: string;
   columns: string[];
   filters: string[];
+  /** Only the rows with these values. */
+  only?: Record<string, string>;
 }
 
-export function RunTable({ run, done, table, columns, filters }: Props) {
+export function RunTable({ run, done, table, columns, filters, only }: Props) {
   const [draft, setDraft] = React.useState<Record<string, string>>({});
   const [where, setWhere] = React.useState<Record<string, string>>({});
   const [offset, setOffset] = React.useState(0);
@@ -24,11 +26,12 @@ export function RunTable({ run, done, table, columns, filters }: Props) {
   React.useEffect(() => { setOffset(0); }, [run, table]);
   React.useEffect(() => {
     let live = true;
-    getTable(run, table, offset, where)
+    getTable(run, table, offset, { ...where, ...only })
       .then((p) => { if (live) { setPage(p); setError(null); } })
       .catch((e: Error) => { if (live) { setPage(null); setError(e.message); } });
     return () => { live = false; };
-  }, [run, done, table, offset, where]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run, done, table, offset, where, JSON.stringify(only)]);
 
   const look = (event: React.FormEvent) => {
     event.preventDefault();

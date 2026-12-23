@@ -88,7 +88,10 @@ class Window:
 
 
 def of_step(tables: Tables, step: Row, lookahead_hours: float) -> Window:
-    """The window of the day ``step`` asks for: ``start`` is its first snapshot and ``end`` its last one."""
+    """The window of the day or days ``step`` asks for: ``start`` is its first snapshot and ``end`` its last one.
+
+    What is solved after them reaches to ``look_to`` of the step or over ``lookahead_hours``, whichever is later.
+    """
     rows = tables.get("snapshots") or []
     if not rows:
         raise ExchangeError("snapshots: the table is empty")
@@ -103,6 +106,8 @@ def of_step(tables: Tables, step: Row, lookahead_hours: float) -> Window:
         raise ExchangeError(f"snapshots: no row from {start} to {last}")
     ahead = np.cumsum(hours[kept:])
     more = 0 if lookahead_hours <= 0 else int(np.searchsorted(ahead, lookahead_hours - 1e-9, side="left")) + 1
+    if not is_blank(step.get("look_to")):
+        more = max(more, int(times.searchsorted(date_of(step["look_to"], "step: look_to"), side="right")) - kept)
     return Window([str(_label(r)) for r in rows], times, hours, first, kept, min(len(times), kept + more))
 
 

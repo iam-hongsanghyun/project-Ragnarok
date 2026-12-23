@@ -635,6 +635,10 @@ AREAS: dict[str, Area] = {
                     ("get_sheet_page(sheet=RAGNAROK_SimOutlookDays)", "edit_sheet(sheet=RAGNAROK_SimOutlookDays)", "get_price_outlook", "get_project_finance"),
                 ),
                 (
+                    "what a policy set changes in a whole market run",
+                    ("list_policy_sets", "start_market_run(settings={policies: [..]})", "start_market_run(confirm=true)", "list_market_runs", "compare_market_runs"),
+                ),
+                (
                     "what an optimiser would build in the place of the actors, and what foresight and the actors cost",
                     ("get_sheet_page(sheet=RAGNAROK_SimBaseline)", "decide_market_baseline(way=yearly)", "decide_market_baseline(way=whole)", "compare_market_ways"),
                 ),
@@ -669,7 +673,7 @@ AREAS: dict[str, Area] = {
                 "get_market_statement",
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
-            "tariff data centre move demand stop continue game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서 "
+            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments off optimise simulate 단계 켜기 끄기 투자만 최적화 시뮬레이션 선택 order loop once interval quarter look ahead resolution hours representative year 순서 간격 분기 앞보기 시간해상도 대표 연도 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서 "
             "policy set instrument subsidy guarantee interest support carbon price switch on off copy scenario 정책 묶음 수단 보조금 보증 이차보전 정책대출 켜기 끄기 복사",
             (
                 (
@@ -684,6 +688,20 @@ AREAS: dict[str, Area] = {
                 (
                     "simulate how companies decide",
                     ("get_market_settings", "set_market_settings", "check_market_inputs", "start_market_run", "start_market_run(confirm=true)", "get_market_run"),
+                ),
+                (
+                    "run only some stages of the simulation, such as the investments alone",
+                    ("set_market_settings(settings={stages:{PASA:off,MT:off,ST:off}})", "check_market_inputs", "start_market_run(confirm=true)", "get_market_run",
+                     "get_market_table(table=project_finance)", "get_market_table(table=fleet)", "get_market_table(table=loans)"),
+                ),
+                (
+                    "decide investments every five years and run one year for them, months by quarter, days in steps of 4 hours",
+                    ("set_market_settings(settings={timing:{LT:{every:5},MT:{every:3},ST:{hours:4}},years:[{year:1,standsFor:5}]})", "check_market_inputs",
+                     "start_market_run(confirm=true)", "get_market_run"),
+                ),
+                (
+                    "decide all investments first and then run the days with them",
+                    ("set_market_settings(settings={order:once})", "check_market_inputs", "start_market_run(confirm=true)", "get_market_run"),
                 ),
                 (
                     "why did a company do that and what did it earn",
@@ -884,7 +902,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_price_outlook", "check_market_inputs")),
     "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
-    "RAGNAROK_SimOutlookDays": ("market simulation: days whose dispatch gives the expected price when no daily market has run", ("get_sheet_page", "edit_sheet", "get_price_outlook")),
+    "RAGNAROK_SimOutlookDays": ("market simulation: days whose dispatch at cost gives LT the expected price where no simulated or stated one is there", ("get_sheet_page", "edit_sheet", "get_price_outlook", "check_market_inputs")),
     "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimLines": ("market simulation: lines that may be widened, with their cost", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),

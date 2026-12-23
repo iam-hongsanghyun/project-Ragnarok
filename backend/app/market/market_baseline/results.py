@@ -11,6 +11,10 @@ from urllib.parse import quote
 import pandas as pd
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange.lookups import days_in
+from ..market_clock.calendar import moved
+from ..market_clock.resolution import coarser
+from ..market_clock.settings import stand_in, step_hours
 
 HOURLY = ("dispatch", "prices", "demand", "shortage")
 Frames = dict[str, pd.DataFrame]
@@ -43,8 +47,8 @@ class InMemory:
         return sorted(self._assets)
 
     def days(self, year: int) -> dict[str, float]:
-        return {str(s["start"])[:10]: 1.0 if is_blank(s.get("weight")) else float(s["weight"]) for s in self._tables["step"]
-                if s["stage"] == "ST" and str(s["start"])[:4] == f"{year:04d}"}
+        return {d: 1.0 if is_blank(s.get("weight")) else float(s["weight"]) for s in self._tables["step"]
+                if s["stage"] == "ST" and str(s["start"])[:4] == f"{year:04d}" for d in days_in(s)}
 
     def months(self, year: int) -> Iterator[Frames]:
         weight, out = self.days(year), {}
@@ -78,9 +82,12 @@ class Stored:
         except RunError as exc:
             raise ExchangeError(str(exc)) from exc
         meta = store.meta()
-        self.name, self.sheets, self._store = str(meta.get("title") or run), store.sheets(), store
+        self._settings = meta["settings"]
+        # The hourly rows are on the time steps of ST, so their hours are too.
+        self.name, self.sheets, self._store = str(meta.get("title") or run), coarser(store.sheets(), step_hours(self._settings, "ST")), store
         self.policy = str(meta["settings"].get("policy") or "")
         self.series_year = meta["settings"].get("seriesYear")
+        self.stages = store.stages()
         self._steps: list[dict[str, Any]] = store.steps()
 
     def years(self) -> list[int]:
@@ -88,7 +95,12 @@ class Stored:
         return sorted({int(s["year"]) for s in self._steps if s["stage"] == "END"})
 
     def days(self, year: int) -> dict[str, float]:
-        return {str(s["start"])[:10]: float(s["weight"]) for s in self._steps if s["stage"] == "ST" and int(s["year"]) == year}
+        found = {d: float(s["weight"]) for s in self._steps if s["stage"] == "ST" and int(s["year"]) == self._run(year) for d in days_in(s)}
+        return {t: w for d, w in found.items() if (t := moved(d, year))}
+
+    def _run(self, year: int) -> int:
+        """The year whose days were run for a year: itself, or the one that stands for it."""
+        return stand_in(self._settings, year) or year
 
     def _read(self, query: str, values: tuple[Any, ...]) -> pd.DataFrame:
         with closing(sqlite3.connect(f"file:{quote(self._store.path.as_posix())}?mode=ro", uri=True, timeout=30)) as db:
@@ -97,10 +109,12 @@ class Stored:
     def months(self, year: int) -> Iterator[Frames]:
         weight = self.days(year)
         there = set(self._read("SELECT name FROM sqlite_master WHERE type = 'table'", ())["name"])
-        for month in dict.fromkeys(d[:7] for d in weight):
+        for month in dict.fromkeys(f"{self._run(year):04d}{d[4:7]}" for d in weight):
             out = {}
             for name in HOURLY:
                 rows = self._read(f'SELECT * FROM "{name}" WHERE "snapshot" >= ? AND "snapshot" < ?', (month, f"{month}~")) if name in there else pd.DataFrame()
+                if len(rows) and self._run(year) != year:
+                    rows = rows.assign(snapshot=[moved(t, year) for t in rows["snapshot"]]).dropna(subset=["snapshot"])
                 out[name] = rows.assign(days=rows["snapshot"].str[:10].map(weight)) if len(rows) else pd.DataFrame()
             yield out
 
@@ -114,3 +128,9 @@ class Stored:
 
     def memory(self) -> list[Row]:
         return self._store.state()["tables"]["state_memory"]
+
+    def table(self, name: str) -> list[Row]:
+        """Every row of a yearly result table; a run of an earlier version may not have it."""
+        there = self._read("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", (name,))
+        found = self._read(f'SELECT * FROM "{name}"', ()) if len(there) else pd.DataFrame()
+        return [{str(k): None if is_blank(v) else v for k, v in r.items()} for r in found.to_dict("records")]
