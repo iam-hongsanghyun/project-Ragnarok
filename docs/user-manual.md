@@ -1866,11 +1866,24 @@ Nothing is in the model until you add it in Siting.
 Open **Risk & Siting > Siting**. Ragnarok does not work out a potential itself: it has no land cover, slope or
 exclusion data. You bring the result of such an analysis, and Siting attaches it to your buses.
 
-**The file.** Points as CSV or XLSX (latitude and longitude), or areas as GeoJSON, GeoPackage or zipped shapefile. Each
+**The files.** One upload can hold several files that belong together.
+
+| What | Files |
+|---|---|
+| Points in a table | CSV, XLSX, with latitude and longitude |
+| Points or areas on a map | GeoPackage (choose the layer), shapefile (a zip, or `.shp`, `.shx`, `.dbf`, `.prj` and, for text that is not English, `.cpg` chosen together), GeoJSON, KML, KMZ, FlatGeobuf, GML, GeoParquet, TopoJSON, a zipped file geodatabase |
+| Raster | GeoTIFF (also cloud-optimised), ASCII grid, NetCDF (choose the variable), Erdas Imagine |
+
+Any coordinate system works. If a file states none, Siting asks for it, for example `EPSG:5179`; it does not guess. A TopoJSON file and an ASCII grid without its `.prj` state none.
+
+In a table or map, each
 place needs a carrier and its greatest capacity in MW. It can also have a name, a mean availability (0-1), a class, an
 overnight cost, a capacity already built and a region. The left side then asks, in this order:
 
-1. **Columns of the file.** Columns that fit by name are set; check them. A file without a carrier column can have one carrier for all.
+1. **What the raster holds** (raster only). The band, the carrier, and the value of a cell: MW, MW per km2, or the usable share of its surface (0-1 or %) with your own MW per km2 of usable surface. The surface is the true one on
+   the earth, not that of the map. If the file does not say which value means empty, state it. A *second raster* of the same place, or another band, can hold the mean availability or the class, which sets the order of the plants;
+   it can have other cells and another coordinate system. A raster is shared by nearest bus only. Its hourly series are named as the buses.
+   **Columns of the file** (all others). Columns that fit by name are set; check them. A file without a carrier column can have one carrier for all.
 2. **Hourly availability.** A CSV or XLSX with a time column and one column for each place, named as the place (`name:carrier` where a
    name has several carriers). State how many hours the clock of the model is ahead of UTC. For places without a series you can leave
    them out, use one value all year, or *fill them from the weather* (source, days, solar or wind, performance ratio of solar). The screen says
@@ -1878,7 +1891,7 @@ overnight cost, a capacity already built and a region. The left side then asks, 
 3. **Share among the buses.** *Nearest bus*: an area that crosses the border between two buses is split by its surface, and the MW go with it. *Buses of the same
    region*: choose the region column of the sheet `buses`, and nearest, equally or by mean load inside a region. A greatest distance can be set on
    top of either. You can choose the buses by voltage, carrier or name.
-4. **Cut into plants.** The greatest size of one plant, for each carrier. 950 MW with a size of 100 are nine plants of 100 and one of 50, the best availability first.
+4. **Cut into plants.** The greatest size of one plant, for each carrier. 950 MW with a size of 100 are nine plants of 100 and one of 50, the best availability first. With classes, you can say which class is the best where the availability is the same.
    Plants that are alike do not change a linear run and only make it slower; the screen says how many are. *Whole plants only* makes a size matter, and the run an integer problem.
 5. **Capacity that stands.** Whether the MW of the file can all still be built, or include what is built: from a column of the file, or from the plants in the model.
 6. **Into the model.** One of three ways:

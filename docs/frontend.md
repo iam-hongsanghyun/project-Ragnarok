@@ -746,7 +746,7 @@ view falls back to `installed[0]`.
 ### 4.6 Siting, and the way from Screening
 
 **Files:** `features/risk/siting/`: `SitingView.tsx` (potentials, preview, add, take out, undo), `PlanFields.tsx` (the questions), `SitingMap.tsx`, `PreviewTables.tsx`, `logic/plan.ts` (the plan as the
-server keeps it), `useSitingActions.ts`, `api.ts`.
+server keeps it), `useSitingActions.ts`, `api.ts`. For a raster `PlanFields.tsx` asks for the band and what a cell holds instead of the columns.
 
 The server calculates. The view puts the browser's edits on the server (`onSyncModel`), asks `POST /api/siting/preview` 0.4 s after the last change, and shows the answer. After *Add*, *Take out* or *Undo* it reads the model
 again (`onModelChanged`). State in the project: `ui:siting:potential` (the open one) and `ui:siting:plan:<id>`. Keys of the old scan (`ui:siting:bbox` and others) are ignored.

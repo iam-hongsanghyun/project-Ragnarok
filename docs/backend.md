@@ -2394,14 +2394,15 @@ level, region upload, old-folder migration), `test_mcp_screening.py`.
 ### 14.3 Siting — `/api/siting/*`
 
 A renewable potential from the user's file is shared among the buses, cut into plants and added to the model. Equations: [ALGORITHM.md](ALGORITHM.md#renewable-potential-shared-among-buses).
-Code: `backend/app/risk/siting/`: `potential.py` reads the file (pandas; geopandas, pyogrio and pyproj for maps) and reports each row that cannot be used, `share.py` and `sphere.py` share it, `availability.py`
+Code: `backend/app/risk/siting/`: `files.py` finds the layers in the uploaded files, `potential.py` reads a table or map (pandas; geopandas, pyogrio and pyproj) and reports each row that cannot be used, `raster.py` shares a raster cell by cell in windows (rasterio), `share.py` and `sphere.py` share it, `availability.py`
 puts hourly series on the snapshots, `weather.py` fills missing ones on request, `cut.py` cuts, `plan.py` holds the user's choices (`Plan`) and joins the steps (`compute`), `entry.py` writes and removes the rows,
 `hooks.py` holds the potential over the building years, `store.py` keeps the files.
 
 | Route | What it does |
 |---|---|
 | `GET /potentials` | uploaded potentials, and `applied`: what is in the model from them |
-| `POST /potentials` (multipart `file`, `sessionId`, `name`) | keep a file; answers its columns, sample, a proposal for the mapping |
+| `POST /potentials` (multipart `file` one or more times, `sessionId`, `name`) | keep the files, a zip unpacked; answers `kind` (points, map, raster), layers, columns or bands, sample, a proposal for the mapping |
+| `POST /potentials/{id}/files` (multipart `file`) | more files, such as a second raster; one of the same name is replaced |
 | `GET`, `DELETE /potentials/{id}` | `layer` and `crs` read the file in another way than the plan |
 | `POST /potentials/from-screening` `{datasetId, sites, mw}` | sites of a screening dataset with their hourly series |
 | `PUT /potentials/{id}/plan` | keep the plan in the project (`ui:siting:plan:<id>`) |
@@ -2415,7 +2416,10 @@ puts hourly series on the snapshots, `weather.py` fills missing ones on request,
 project and limit, with the application, the way, the bus, the carrier and the MW. The hook reads it at every run; without the sheet, copies for several years are no longer held together. Files are in
 `<data root>/siting_potentials/<session>/<id>/`.
 
-Tests: `test_siting_potential.py` (split by surface, MW kept, order and size of plants, weighted availability, two investment years through the run path, a small market run), `test_siting.py` (routes, twice, undo, weather, Screening, MCP).
+Rasters need `rasterio`, pinned in `backend/requirements.txt`. Without it the app starts and reads everything else, and the upload of a raster answers 422 with the command that installs it. Files are written as streams; the shared
+result of a raster is cached, so only a change of the raster, the buses, the distance or the meaning of the cells reads it again.
+
+Tests: `test_siting_files.py` (every file type, coordinate systems, rasters against the same cells as areas), `test_siting_cases.py` (many situations and random cases with the same checks, runs in the three ways), `test_siting_potential.py` (split by surface, MW kept, order and size of plants, weighted availability, two investment years through the run path, a small market run), `test_siting.py` (routes, twice, undo, weather, Screening, MCP).
 
 ---
 

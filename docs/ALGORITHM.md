@@ -2806,7 +2806,7 @@ At a tie the company with 40 MW gains by moving, so the four equilibria are (20,
 
 ## Renewable potential shared among buses
 
-Code: `backend/app/risk/siting/` (`sphere.py`, `share.py`, `availability.py`, `cut.py`, `plan.py`, `entry.py`, `hooks.py`). Tests: `backend/tests/test_siting_potential.py`, `test_siting.py`.
+Code: `backend/app/risk/siting/` (`sphere.py`, `share.py`, `raster.py`, `availability.py`, `cut.py`, `plan.py`, `entry.py`, `hooks.py`). Tests: `backend/tests/test_siting_potential.py`, `test_siting_files.py`, `test_siting_cases.py`, `test_siting.py`.
 Ragnarok does not work out a potential. The user gives places $i$ (points or areas), each with a carrier and a greatest capacity; Siting shares them among buses, cuts what a bus gets into
 plants, and writes the plants.
 
@@ -2814,7 +2814,7 @@ plants, and writes the plants.
 |---|---|---|
 | $P_i$ | greatest capacity of place $i$, less what is built there where the user says so | MW |
 | $u_i$, $v_b$ | place and bus as unit vectors from the centre of the sphere | - |
-| $R$ | radius of the sphere, 6371.0088 | km |
+| $R$ | radius of the sphere, 6371 | km |
 | $d_{i,b}$ | distance | km |
 | $D$ | greatest distance the user states, or none | km |
 | $A_i$, $A_{i,b}$ | surface of an area, and of its part nearest to bus $b$ and within $D$ | km2 |
@@ -2857,7 +2857,34 @@ $$ \sum_b P_i\, s_{i,b} + \text{left out}_i = P_i $$
 
 ASCII: `sum over b of P[i] s[i,b] + left out[i] = P[i]`
 
-**Cutting into plants.** The parts of one bus and carrier (and class, where asked) stand in a row: highest mean availability first, then the shorter distance, then the earlier row of the file.
+**Rasters.** The user says what the value $x_i$ of a cell is. With the surface $A_i$ (km2) of the cell and the capacity density $\rho$ (MW/km2) of usable surface,
+
+$$ P_i = x_i \;\text{(MW)}, \qquad P_i = x_i A_i \;\text{(MW/km2)}, \qquad P_i = x_i\,\rho\,A_i \;\text{(share of the surface, 0-1)} $$
+
+ASCII: `P[i] = x[i]   or   x[i] A[i]   or   x[i] rho A[i]`
+
+The surface is that on the WGS84 ellipsoid, never that of the map's plane. With the authalic latitude $\beta$ (rad), latitude $\varphi$ (rad), longitude $\lambda$ (rad), eccentricity $e$ and $R_q$ = 6371.0072 km, a cell between two meridians
+and two parallels has
+
+$$ \sin\beta = \frac{q(\varphi)}{q(90^\circ)}, \quad q = (1-e^2)\Big[\frac{\sin\varphi}{1-e^2\sin^2\varphi} + \frac{\operatorname{artanh}(e\sin\varphi)}{e}\Big], \quad A_i = R_q^2\,\Delta\lambda\,|\sin\beta_1 - \sin\beta_2| $$
+
+ASCII: `sin(beta) = q(phi) / q(90 deg);  A[i] = Rq^2 dlon |sin(beta1) - sin(beta2)|`
+
+Any other cell (metres, turned) is two spherical triangles between its corners at $(\beta, \lambda)$, each with $A = R_q^2 \Omega$ and $\tan(\Omega/2) = a \cdot (b-a) \times (c-a) / (1 + a \cdot b + b \cdot c + c \cdot a)$, where $a, b, c$ are
+unit vectors and $\Omega$ is the solid angle (sr).
+
+A cell whose four corners are nearest to one bus is whole at that bus: the area nearest to a bus is convex. On the line between two buses $f(u) = u \cdot (v_1 - v_2)$ is linear, and a triangle with one corner above it,
+$f_p > 0 \ge f_1, f_2$, has the part
+
+$$ \frac{f_p^2}{(f_p - f_1)(f_p - f_2)} $$
+
+ASCII: `part = fp^2 / ((fp - f1) (fp - f2))`
+
+on the side of bus 1. On the circle of $D$ the cell is cut into $k \times k$ parts first, $k = \lceil\sqrt{s/(12 D \varepsilon)}\rceil$ with the size $s$ of the cell (km) and $\varepsilon = 10^{-5}$, because a circle is not straight. Cells that meet three
+buses or more, or a border and the circle at once, are divided like areas. The raster is read in windows. What a bus gets is kept by class and by steps of 0.001 of availability, so memory does not grow with the file: the
+averages are exact, and only the order inside one step is lost. The second raster gives its value at the middle of a cell of the first.
+
+**Cutting into plants.** The parts of one bus and carrier (and class, where asked) stand in a row: highest mean availability first, then the best class where the user says which one that is, then the shorter distance, then the earlier row of the file.
 The row is cut every $S$ MW, and a plant has the mean of its parts by MW:
 
 $$ m_{k,j} = \big|[C_{j-1}, C_j] \cap [(k-1)S, kS]\big|, \quad C_j = \sum_{j' \le j} P_{j'}, \qquad x_k = \frac{\sum_j m_{k,j}\,x_j}{\sum_j m_{k,j}} $$
