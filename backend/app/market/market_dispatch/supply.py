@@ -31,6 +31,7 @@ import pypsa
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.app.core.settings import app_state
 from backend.app.market.exchange import (
     ExchangeError,
     Row,
@@ -86,7 +87,7 @@ OTHER_DEMAND = ("RAGNAROK_FlexDemand", "RAGNAROK_FlexDemandMin", "RAGNAROK_FlexD
 _BUILD_COLUMNS = ("capital_cost", "overnight_cost", "fom_cost", "e_sum_min", "e_sum_max")
 #: The offer of a sold reduction as a unit of the network.
 REDUCTION_CARRIER = "demand reduction"
-_DEMAND_SHEETS = ("loads", "snapshots", "demand")
+_DEMAND_SHEETS = ("loads", "snapshots", "demand", limits.RUN_DAYS, app_state.SHEET)
 
 
 @dataclass
@@ -546,6 +547,22 @@ def sheets_of(tables: Tables, step: Row, window: Window) -> tuple[dict[str, Any]
     model["loads"] = [{"name": name, "bus": bus} for name, (bus, _) in load.items()]
     model["loads-p_set"] = [{"snapshot": t, **{name: float(mw[i]) for name, (_, mw) in load.items()}} for i, t in enumerate(labels)] if load else []
     return model, state, demand
+
+
+def unheld(tables: Tables, planning: bool = False) -> list[str]:
+    """What the user stated and no simulated day holds: limits over a longer time without a plan, and sheets a day does not read.
+
+    ``planning``: an optimised MT will make the plans, so limits it can plan are left out.
+    """
+    out: list[str] = []
+    if not planning:
+        silent = limits.add_sheets(tables, {"generators": [dict(r) for r in tables.get("generators") or []]}, limits.planned(tables))
+        if silent:
+            where = [k for k in LIMIT_SHEETS if tables.get(k)] or ["generators"]
+            out.append(f"no simulated day holds {len(silent)} limit(s) over a longer time ({', '.join(where)}), because they have no plan. An optimised MT makes one, and the days follow it")
+    if left := [k for k in (*LONG_LIMITS, *OTHER_DEMAND) if tables.get(k) and k not in LIMIT_SHEETS]:
+        out.append(f"no simulated day holds what is stated in {', '.join(left)}")
+    return out
 
 
 def options_of(market: Market) -> dict[str, Any]:

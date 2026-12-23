@@ -1954,7 +1954,7 @@ ASCII: `pi+ = pi;  + z/p;  + K / (MWh of the run B that the start began)`. A run
 
 Under `zonal` the price of a bus is the dual of its balance, with the on/off decisions fixed as solved.
 
-**What it does not do.** A day holds a limit over a month or a year (budgets, global constraints, pollutants) only by a plan of [MT](#optimised-stages-in-a-run-of-the-market), and no fuel contracts; a remark names what was left out. Cost curves, cyclic
+**What it does not do.** A day holds a limit over a month or a year (budgets, global constraints, pollutants) only by a plan of [MT](#optimised-stages-in-a-run-of-the-market), and no fuel contracts; a remark names what was left out, in the check before a run and once in the run itself. The check also refuses cyclic storage and says when `loads` and `RAGNAROK_SimDemands` are both served. Cost curves, cyclic
 storage and start costs by hours of rest stop with the reason. Storage does not set the uniform price.
 
 **Checked by hand** (`backend/tests/test_market_dispatch*.py`). 130 MW by cost: 100 at 10 and 30 at 30, price 30; with offers of 40, 35 and 60 the second goes first, the price is 40 and the
@@ -2117,7 +2117,17 @@ $$ B^{day} = \frac{B - U}{W}, \qquad \hat A^{day}(t) = \min\Big(\hat A(t) - \hat
 
 ASCII: `Bday = (B - U)/W;  Aday(t) = min(A(t) - A(s) + (A(s) - U)/W, Bday);  U' = U + W * sum w*a*p`
 
-and follows them by the rule of a rolling run (`pypsa/chain/paths.py`: `apply_limit_path`). With $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
+*Chosen days.* Where a run solves only some days $r$ and each stands for $W_r$, use and calendar do not run alike: after one week that stands for a year, all of the year is used and the calendar is
+still in January. The days then share what they represent of the limit in its period $Y$ (of $H_Y$ hours), in the proportions of the plan:
+
+$$ T = B\,\frac{24 \sum_{r \in Y} W_r}{H_Y}, \qquad c = \frac{T - U}{\sum_{r \ge s} W_r\,\Delta\hat A_r}, \qquad \hat A^{day}(t) = c\,\big(\hat A(t) - \hat A(s)\big), \qquad B^{day} = \frac{T - U}{W} $$
+
+ASCII: `T = B*24*sum(W_r)/H_Y;  c = (T - U)/sum over days left of W_r*dA_r;  Aday(t) = c*(A(t) - A(s));  Bday = (T - U)/W`
+
+$\Delta\hat A_r$: what the plan uses on day $r$ ($24B/H_Y$ outside the plan). Together the days use $T$, which is $B$ when they stand for the whole period. An optimised ST without a plan shares $T$ by hours.
+A limit from above ends with the last chosen day, and what must be used at least is used within each day: a day that put it off to its look-ahead would do so every day.
+
+The day follows its limit and plan by the rule of a rolling run (`pypsa/chain/paths.py`: `apply_limit_path`). With every day solved and $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
 `limit: <name>` of `state_operation` (`used`, `until`); once `until` has passed it is 0. Held are limits of `RAGNAROK_PeriodBudgets`, `RAGNAROK_AnnualBudgets`, `global_constraints`,
 `e_sum_min` / `e_sum_max` and `RAGNAROK_Pollutants`; without rows of kind `yearly_limits` a day holds none of them and says so. Fuel contracts, output caps by hour and own constraints get no plan and are not held.
 

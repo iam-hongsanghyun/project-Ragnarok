@@ -105,8 +105,17 @@ def mt(tables: Tables, step: Row, lookahead_hours: float, settings: Mapping[str,
         raise ExchangeError(f"MT: {exc.detail}") from exc
     if out := [k for k in (*LONG_LIMITS, *OTHER_DEMAND) if tables.get(k) and k not in LIMIT_SHEETS]:
         texts.append(f"The plan does not hold these sheets, and neither do the days: {', '.join(out)}.")
-    texts += [f"No plan for {x}." for x in made["leftOut"]]
+    texts += _left_out(made["leftOut"])
     return {paths.SHEET: _rows(made["rows"], parts, asked), "state_memory": notes.rows("MT", step, texts)}
+
+
+def _left_out(items: list[str]) -> list[str]:
+    """What got no plan, ``name: reason``, with one line for each reason."""
+    names: dict[str, list[str]] = {}
+    for item in items:
+        name, _, reason = item.partition(": ")
+        names.setdefault(reason, []).append(name)
+    return [f"No plan for {own[0]}{f' and {len(own) - 1} more' if len(own) > 1 else ''}: {reason}." for reason, own in names.items()]
 
 
 def chosen(tables: Tables, settings: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], paths.Settings]:

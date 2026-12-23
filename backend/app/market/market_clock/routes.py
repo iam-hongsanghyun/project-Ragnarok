@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from ...core.events import events_bus
 from ...core.session import model_store
 from ...core.session.session_store import default_page_size
+from ...core.settings import app_state
+from ...run.chain import settings as chain_settings
 from ..exchange import Tables
 from . import jobs
 from . import settings as run_settings
@@ -56,7 +58,10 @@ def _sheets(session: str) -> Tables:
     model = model_store.load_full_model(session)
     if not model:
         raise HTTPException(409, f"No model in session {session!r}.")
-    return {k: v for k, v in model.items() if v}
+    sheets = {k: v for k, v in model.items() if v}
+    if chain := _state(session).get(chain_settings.STATE_KEY):  # an optimised stage follows the settings of the chain, which the sheets do not have
+        sheets[app_state.SHEET] = app_state.to_rows({chain_settings.STATE_KEY: chain})
+    return sheets
 
 
 class CheckRequest(BaseModel):

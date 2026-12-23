@@ -10,6 +10,8 @@ import calendar
 from collections.abc import Callable, Collection
 from typing import Any
 
+from backend.pypsa.rolling import make_noncyclic
+
 from .. import policy_choice
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.demands import Shapes, base_demand
@@ -25,6 +27,7 @@ from ..exchange.tariff_rules import words
 from ..exchange.tariffs import Tariffs
 from ..market_baseline.inputs import settings_of
 from ..market_baseline.line_answer import lacking as lines_lack
+from ..market_dispatch.supply import unheld
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
@@ -103,6 +106,10 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     _opening(sheets, stages, companies, found, settings.get("fromYear") or 0)
     if "LT" in simulated(settings):
         _orders(sheets, found)
+    _storage(sheets, settings, found)
+    _loads_too(sheets, found)
+    if "ST" in simulated(settings):
+        found.notes += unheld(sheets, planning="MT" in optimised(settings))
     steps = _steps(sheets, settings, found)
     there = connected()
     _connections(sheets, there, settings, found)
@@ -432,6 +439,27 @@ def _peak(tables: Tables, year: int) -> float:
     for r in series:
         total[str(r["snapshot"])] += sum(float(v) for k, v in r.items() if k != "snapshot" and not is_blank(v))
     return max(total.values())
+
+
+def _storage(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
+    """Storage that must end each window as it began cannot carry its level from day to day."""
+    who = [s for s in running(settings) if s == "ST" or (s == "MT" and s in optimised(settings))]
+    if not who:
+        return
+    flags: dict[tuple[str, str], int] = {}
+    for c in make_noncyclic(sheets)[1]:
+        flags[c["sheet"], c["attribute"]] = flags.get((c["sheet"], c["attribute"]), 0) + 1
+    for (sheet, column), rows in flags.items():
+        found.problems.append(
+            f"{sheet}, column {column}: true in {rows} row(s), but {' and '.join(who)} carries the level of storage from one window to the next. "
+            "Set it to false, or run the step 'Make non-cyclic for rolling' (Forge, Operations)")
+
+
+def _loads_too(sheets: Tables, found: _Found) -> None:
+    """The sheet ``loads`` and the demands of the actors are both served, which counts twice when one is a copy of the other."""
+    loads, demands = len(sheets.get("loads") or []), len(sheets.get("RAGNAROK_SimDemands") or [])
+    if loads and demands:
+        found.notes.append(f"loads has {loads} row(s) and RAGNAROK_SimDemands {demands}: both are served, one on top of the other. If they are the same use, empty one of them")
 
 
 def _hours(sheets: Tables, entries: list[Any], settings: dict[str, Any], found: _Found) -> None:

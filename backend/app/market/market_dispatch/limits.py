@@ -17,6 +17,16 @@ Algorithm:
     With :math:`W = 1` this is the rule of a rolling run: what an earlier day used too much is taken from this one. :math:`A, B, U`: use of the limit
     (MWh, tCO2 or t), :math:`w`: length of a row (h), :math:`a`: use per MWh, :math:`p`: output (MW), :math:`W`: ``weight`` of the step (days).
 
+    **Chosen days.** Where a run solves only some days :math:`r` and each stands for :math:`W_r` (``RUN_DAYS``), use and calendar do not run alike: after one week that stands
+    for a year all of the year is used, and the calendar is still in January. Then the days share what they represent of the limit, in the proportions of the plan:
+
+    $$ T = B\,\frac{24 \sum_{r \in Y} W_r}{H_Y}, \qquad c = \frac{T - U}{\sum_{r \ge s} W_r\,\Delta\hat A_r}, \qquad \hat A^{day}(t) = c\,\big(\hat A(t) - \hat A(s)\big), \qquad B^{day} = \frac{T - U}{W} $$
+    ASCII: T = B * 24*sum(W_r)/H_Y;  c = (T - U) / sum over days left of W_r * dA_r;  Aday(t) = c*(A(t) - A(s));  Bday = (T - U)/W
+
+    :math:`Y`: the period of the limit, :math:`H_Y`: its hours, :math:`\Delta\hat A_r`: what the plan uses on day :math:`r`, for a day outside the plan :math:`24 B / H_Y`. So the days
+    use :math:`T` together, which is :math:`B` when they stand for the whole period. A limit from above ends with the last chosen day: what is only looked at after it takes nothing from it.
+    What must be used at least is used within the day itself, because a day that puts it off to its look-ahead would do so every day.
+
 The price of a binding limit is the plan's. Under ``zonal`` it is part of the price of a bus, because that is a dual. Under ``uniform`` the price is the
 cost or offer of a unit, so a limit changes which unit sets it and adds nothing to it.
 """
@@ -45,6 +55,9 @@ from .window import Window
 PREFIX = "limit: "
 _E_SUMS = ("e_sum_max", "e_sum_min")
 _JUMP = pd.Timedelta(microseconds=1)
+_DAY = pd.Timedelta(days=1)
+#: Table of a run that solves chosen days only: every ``day`` of the run and its ``weight`` (days it stands for).
+RUN_DAYS = "run_days"
 
 
 @dataclass(frozen=True)
@@ -109,10 +122,13 @@ def of_network(n: Any, model: dict[str, Any]) -> list[budgets.Budget]:
 
 
 def periods(b: budgets.Budget, begins: pd.Timestamp, end: pd.Timestamp) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
-    """The periods of a limit that ``[begins, end)`` touches. A limit that states none is one of every calendar year."""
+    """The periods of a limit that ``[begins, end)`` touches. A limit that states none is one of every calendar year,
+    and one without an end begins anew with every year after its first."""
     if b.start is not None or b.end is not None:
         at = begins if b.start is None else max(begins, b.start)
         first = pd.Timestamp(year=begins.year, month=1, day=1) if b.start is None else b.start
+        if b.end is None:
+            first = max(first, pd.Timestamp(year=at.year, month=1, day=1))
         last = pd.Timestamp(year=at.year + 1, month=1, day=1) if b.end is None else b.end
         return [(first, last)] if first < end and last > begins else []
     last_year = (end - _JUMP).year
@@ -148,7 +164,34 @@ class Part:
     used: float  # before the stretch
 
 
-def share(b: budgets.Budget, n: Any, tables: Tables, window: Window, begins: pd.Timestamp, end: pd.Timestamp) -> list[Part]:
+@dataclass(frozen=True)
+class Chosen:
+    """What the chosen days of a run may use of a limit in one of its periods."""
+
+    total: float  # of the limit, for what the days of the run in the period stand for
+    per_unit: float  # use a day may have for each unit the plan has on it
+
+
+def chosen(tables: Tables, amount: float, before: float, start: pd.Timestamp, until: pd.Timestamp, now: pd.Timestamp, plan: paths.Path | None) -> Chosen | None:
+    """How chosen days share a limit (see the module), or ``None`` where every day is solved. Without a plan a day has 1 unit an hour."""
+    days = [(at, float(r["weight"])) for r in tables.get(RUN_DAYS) or [] if start <= (at := pd.Timestamp(str(r["day"]))) < until]
+    if not days:
+        return None
+    hour = pd.Timedelta(hours=1)
+    rate = amount * hour / (until - start)
+    total = rate * 24 * sum(w for _, w in days)
+
+    def planned_use(day: pd.Timestamp) -> float:
+        if plan is None:
+            return 24.0
+        inside = plan.times[0] <= day.as_unit("ns").value and (day + _DAY).as_unit("ns").value <= plan.times[-1]
+        return plan.value(day + _DAY) - plan.value(day) if inside else rate * 24
+
+    ahead = sum(w * planned_use(day) for day, w in days if day + _DAY > now)
+    return Chosen(total, (total - before) / ahead if abs(ahead) > 1e-9 else 0.0)
+
+
+def share(b: budgets.Budget, n: Any, tables: Tables, window: Window, begins: pd.Timestamp, end: pd.Timestamp, weight: float = 1.0) -> list[Part]:
     r"""The part of a limit that belongs to ``[begins, end)``, for each of its periods in it.
 
     Algorithm:
@@ -156,7 +199,7 @@ def share(b: budgets.Budget, n: Any, tables: Tables, window: Window, begins: pd.
         ASCII: B' = (B - U) * hours of the period in the stretch / hours of the period that are left
 
         :math:`B`: the limit over its period, :math:`U`: used before (MWh or t), :math:`H`: hours of the project's snapshots. A stretch that reaches the end of the period
-        may use all that is left.
+        may use all that is left. Chosen days share it by the hours of all of them (see the module); ``weight``: days that a day of the stretch stands for.
     """
     out = []
     for i, (start, until) in enumerate(periods(b, begins, end)):
@@ -166,6 +209,8 @@ def share(b: budgets.Budget, n: Any, tables: Tables, window: Window, begins: pd.
             continue
         before = used(tables, b.name, begins) if start <= begins else 0.0
         amount = (whole(b, n, window, start, until) - before) * hours(window, lo, hi) / have
+        if picked := chosen(tables, whole(b, n, window, start, until), before, start, until, lo, None):
+            amount = weight * min(picked.per_unit * hours(window, lo, hi), (picked.total - before) / weight)  # ``follow`` divides by the weight
         out.append(Part(replace(b, name=called(b.name, i, start), start=start, end=until, value=max(amount, 0.0) if b.sense == "<=" else amount), b.name, before))
     return out
 
@@ -192,11 +237,21 @@ def follow(n: Any, model: dict[str, Any], tables: Tables, step: Row, window: Win
     rows_to = window.all_times[: window.end]  # after a gap between the days of a project there is nothing to plan
     reach = min(solved, paths.end_instants(rows_to)[-1]) if len(rows_to) > 1 else solved
     out, kept, day_rows = [], [], []
+    day_end = window.day[-1].normalize() + _DAY
+    more_days = [at for r in tables.get(RUN_DAYS) or [] if (at := pd.Timestamp(str(r["day"]))) >= day_end]
+
+    def for_day(b: budgets.Budget) -> budgets.Budget:
+        """The limit as one of several chosen days holds it: from above to the end of its look-ahead, but on the last day and from below to the end of the day."""
+        if not tables.get(RUN_DAYS) or (b.sense == "<=" and any(at < b.end for at in more_days)):
+            return b
+        return replace(b, end=min(b.end, day_end), goes_on=b.sense != "<=")
+
     silent = [b for b in known if b.name not in plans]
     if silent and period:
         for b in silent:
-            for part in share(b, n, tables, window, begins, solved):
-                b_now = part.budget  # only over the rows that are solved: a rolling run divides by the hours of the network
+            whole_day = tables.get(RUN_DAYS) and b.sense != "<="
+            for part in share(b, n, tables, window, begins, min(solved, day_end) if whole_day else solved, weight):
+                b_now = for_day(part.budget)  # only over the rows that are solved: a rolling run divides by the hours of the network
                 kept.append(replace(b_now, value=b_now.value / weight, start=max(b_now.start, begins), end=min(b_now.end, solved)))
                 out.append(_limit(part.budget, b.name, n, part.used, weight))
         notes.append(f"No plan in {paths.SHEET} for {', '.join(b.name for b in silent)}: the step may use the part of what is left that belongs to its hours.")
@@ -218,23 +273,28 @@ def follow(n: Any, model: dict[str, Any], tables: Tables, step: Row, window: Win
                 raise ExchangeError(f"{paths.SHEET}: the plan of {name} ends at {ends}, and the step looks at the time to {min(until, reach)}. "
                                     "MT must look as far ahead as the last step that follows its plan")
             before = used(tables, name, begins) if start <= begins else 0.0
-            left = (whole(b, n, window, start, until) - before) / weight
+            amount = whole(b, n, window, start, until)
+            picked = chosen(tables, amount, before, start, until, max(begins, start), plan)
+            left = ((amount if picked is None else picked.total) - before) / weight
             now = max(begins, start)
             base = plan.value(start) if plan.times[0] < start.as_unit("ns").value else 0.0  # the plan counts on over the periods
-            due = (plan.value(now) - base - before) / weight
+            due, pace = ((plan.value(now) - base - before) / weight, 1.0) if picked is None else (0.0, picked.per_unit)
+            if picked and b.sense == "<=":
+                pace = max(pace, 0.0)
 
             def fit(value: float, left: float = left, least: bool = b.sense != "<=") -> float:
                 return value if least else min(value, left)
 
-            reach = min(until, last)
-            points = [(now, 0.0), (now + _JUMP, fit(due)), *((t, fit(due + plan.value(t) - plan.value(now))) for t in map(pd.Timestamp, plan.times.tolist()) if now + _JUMP < t < reach)]
-            points.append((reach, fit(due + plan.value(reach) - plan.value(now))))
+            held = for_day(replace(b, start=start, end=until))
+            reach = min(held.end, last)
+            points = [(now, 0.0), (now + _JUMP, fit(due)), *((t, fit(due + pace * (plan.value(t) - plan.value(now)))) for t in map(pd.Timestamp, plan.times.tolist()) if now + _JUMP < t < reach)]
+            points.append((reach, fit(due + pace * (plan.value(reach) - plan.value(now)))))
             own = called(name, i, start)
             day_rows += [{**shared, "kind": paths.LIMIT, "name": own, "time": t.isoformat(), "value": v, "unit": b.unit, "price": plan.price(t)} for t, v in points]
             if b.sense == "<=" and left < 0:
                 notes.append(f"{name}: {-left * weight:g} {b.unit} more than the limit were used before this step.")
             part = replace(b, name=own, value=max(left, 0.0) if b.sense == "<=" else left, start=start, end=until)
-            kept.append(part)
+            kept.append(replace(part, end=held.end, goes_on=held.goes_on))
             out.append(_limit(part, name, n, before, weight))
     n.meta[budgets.META_KEY] = [budgets.to_meta(b) for b in kept]
     model.pop(budgets.SHEET, None)

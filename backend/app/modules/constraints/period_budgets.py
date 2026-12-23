@@ -107,6 +107,7 @@ class Budget:
     row: int = -1  # position in the sheet
     investment_periods: tuple[int, ...] = ()  # as stated in the sheet
     pollutant: str | None = None  # measure emissions: what is counted, None = CO2 (modules/emissions/limits.py)
+    goes_on: bool = False  # other rows, not in this network, count too: with a plan, reaching ``end`` does not close the limit
 
     @property
     def unit(self) -> str:
@@ -284,6 +285,7 @@ def to_meta(b: Budget) -> dict[str, Any]:
         "source": b.source, "label": b.label, "component": b.component,
         **({"investment_periods": list(b.investment_periods)} if b.investment_periods else {}),
         **({"pollutant": b.pollutant} if b.pollutant is not None else {}),
+        **({"goes_on": True} if b.goes_on else {}),
     }
 
 
@@ -294,6 +296,7 @@ def from_meta(d: dict[str, Any]) -> Budget:
         end=None if d.get("end") is None else pd.Timestamp(d["end"]), source=str(d.get("source", SHEET)),
         label=str(d.get("label", "")), component=str(d.get("component", "Generator")),
         investment_periods=tuple(int(p) for p in d.get("investment_periods") or ()), pollutant=d.get("pollutant"),
+        goes_on=bool(d.get("goes_on", False)),
     )
 
 
@@ -597,7 +600,7 @@ def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, cap_share: fl
     chain_paths.apply_limit_path(
         net, plan, (p * a * w).sum(), sense=budget.sense, total=budget.value, end=end, name=name,
         used=used_before(net, budget, window, factors, in_period(window.times, budget)),
-        closes=last == len(window.times) - 1 or (budget.end is not None and end >= budget.end),
+        closes=not budget.goes_on and (last == len(window.times) - 1 or (budget.end is not None and end >= budget.end)),
         cap=chain_paths.price_cap(net, float(factors.max()), cap_share),
     )
 

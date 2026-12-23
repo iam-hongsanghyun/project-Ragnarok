@@ -37,10 +37,12 @@ from ..exchange import (
 )
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
-from ..exchange.lookups import Plants, market_value, number, window
+from ..exchange.lookups import Plants, days_in, market_value, number, window
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
 from ..market_baseline import line_answer
+from ..market_dispatch.limits import RUN_DAYS
+from ..market_dispatch.supply import unheld
 from ..market_ledger import stand_in as books
 from ..market_ledger.contracts import in_force
 from ..market_optimise import settle
@@ -93,6 +95,8 @@ class Simulation:
         self._sheets, self._settings, self._parts, self._run = sheets, settings, parts, run
         self._history = history or (lambda first, last: {})
         self.plan = plan(sheets, settings)
+        # Where only chosen days are solved, a limit over a longer time is shared among them.
+        self._run_days = [{"day": day, "weight": e.weight} for e in self.plan if e.stage == "ST" for day in days_in({"start": e.start, "end": e.end})] if settings.get("days") == "periods" else []
         self._stages, self._simulated, self._solved = running(settings), simulated(settings), optimised_in(settings)
         if "PASA" not in self._solved:
             self._sheets = optimised.without_needs(sheets)
@@ -501,6 +505,8 @@ class Simulation:
         asked = "ST" in self._simulated
         if asked and not seen.first_prices(tables["seen"]) and any((r.get("stage"), r.get("decision")) == ("ST", "demand") for r in tables.get("RAGNAROK_SimRules", [])):
             done.notes.append("no price of an earlier day: nobody is asked where to use power, and all demand stays as it is")
+        if asked:
+            done.notes += unheld(tables)
         given = self._ask(tables, step) if asked else {}
         decisions = given.get("decisions", [])
         tables = self._carry_out_day(entry, state, tables, step, decisions, given.get("state_memory", []), done.notes)
@@ -514,6 +520,8 @@ class Simulation:
         """A day before anyone was asked: its step, and its tables with what is seen."""
         step = step_row(entry, self._run, self._settings)
         tables = self._tables(entry, state, step)
+        if self._run_days:
+            tables[RUN_DAYS] = self._run_days
         if "ST" in self._simulated:
             tables["seen"] = self._show(tables, step, entry, state, [])
         return step, tables

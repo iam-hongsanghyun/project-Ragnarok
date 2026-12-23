@@ -7,6 +7,7 @@ import pytest
 from backend.app.market import market_dispatch
 from backend.app.market.exchange import ExchangeError, Tables
 from backend.app.market.market_optimise import mt, notes
+from backend.app.market.market_optimise.mt import _left_out
 from backend.tests._market_dispatch_case import by, case, labels, smp, step_of
 
 PATHS = "RAGNAROK_ChainPaths"
@@ -176,3 +177,8 @@ def test_a_plant_that_the_run_does_not_know_is_named():
     tables["state_assets"] = [r for r in tables["state_assets"] if r["asset"] != "gas"]
     with pytest.raises(ExchangeError, match=r"state_assets has no row for gas \(generators\)"):
         mt(tables, step_of(hours=48), 0, {"stepHours": 1})
+
+
+def test_storages_without_a_plan_for_the_same_reason_share_a_line():
+    said = _left_out(["a: holds 5 h", "b: no capacity", "c: holds 5 h", "d: holds 5 h"])
+    assert said == ["No plan for a and 2 more: holds 5 h.", "No plan for b: no capacity."]
