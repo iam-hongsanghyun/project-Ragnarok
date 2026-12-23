@@ -1,5 +1,5 @@
 /**
- * MarketSimView: the market simulation, under the switch of the Chain tab or, without that module, in a tab of its own. Settings and check of the inputs, the stored runs, and the run that is open with its cards
+ * MarketSimView: the Actor market tab. Settings and check of the inputs, the stored runs, and the run that is open with its cards
  * (`cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
  */
 import React from 'react';
@@ -24,8 +24,6 @@ const PART: Record<string, string> = { dispatch: 'Dispatch and prices', ledger: 
 const STEP: Record<string, string> = { OPEN: 'Begin of', END: 'End of' };
 
 export interface MarketSimViewProps {
-  /** The switch between optimisation and simulation, when this is shown in the Chain tab. */
-  modeSwitch?: React.ReactNode;
   /** The browser's workbook: names of policies, and a check that no longer fits is dropped when it changes. */
   model: Record<string, unknown>;
   /** Edit a sheet of the workbook: undoable, and sent to the session. */
@@ -34,7 +32,7 @@ export interface MarketSimViewProps {
   pollSeconds: number;
 }
 
-export function MarketSimView({ modeSwitch, model, onEdit, pollSeconds }: MarketSimViewProps) {
+export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps) {
   const [settings, setSettings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [open, setOpen] = usePersistedState<string | null>('ui:market:run', null);
   const [connected, setConnected] = React.useState<Connected | null>(null);
@@ -94,7 +92,7 @@ export function MarketSimView({ modeSwitch, model, onEdit, pollSeconds }: Market
 
   return (
     <ViewPanel name="market-sim">
-      <ViewPaneHeader><div className="msim-header"><strong>{modeSwitch ? 'Chain' : 'Actor market'}</strong>{modeSwitch}<span className="msim-note">Companies decide by year, month and day.</span></div></ViewPaneHeader>
+      <ViewPaneHeader><div className="msim-header"><strong>Actor market</strong><span className="msim-note">Companies decide by year, month and day.</span></div></ViewPaneHeader>
       <div className="msim-scroll">
         <section className="msim-section">
           <h4>Settings</h4>

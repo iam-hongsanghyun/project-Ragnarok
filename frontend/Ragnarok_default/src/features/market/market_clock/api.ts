@@ -5,16 +5,21 @@ import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 /** The project setting of a market run. Same key as `market_clock/settings.py`. */
 export const MARKET_SETTINGS_KEY = 'ragnarok:market:settings';
 
-/** The stages, in the order they run in a year. Any of them may be off. */
+/** The stages, in the order they run in a year. */
 export const STAGES = ['LT', 'PASA', 'MT', 'ST'] as const;
 export type Stage = typeof STAGES[number];
+/** How a stage is done. A run of the market does not have `optimise` yet; the input check says so. */
+export const WAYS = ['off', 'optimise', 'simulate'] as const;
+export type Way = typeof WAYS[number];
+export type StageWays = Partial<Record<Stage, Way>>;
+export const wayOf = (stages: StageWays | undefined, stage: Stage): Way => stages?.[stage] ?? 'simulate';
 
 /** One stretch of days; each day in it stands for `weight` days. A blank value is missing, not zero. */
 export interface Period { from?: string; to?: string; weight?: number }
 
 export interface MarketSettings {
-  /** The stages that run. Not stated: all of them. */
-  stages?: Stage[];
+  /** How each stage is done. One that is not stated is simulated. */
+  stages?: StageWays;
   fromYear?: number;
   toYear?: number;
   days?: 'all' | 'periods';
@@ -46,7 +51,7 @@ export interface MarketRun {
   status: RunStatus;
   error: string | null;
   settings: MarketSettings;
-  /** The stages it was started with. */
+  /** The stages it runs. */
   stages: Stage[];
   /** Steps of the whole plan, and those that are done. */
   steps: number;

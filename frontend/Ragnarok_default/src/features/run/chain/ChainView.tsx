@@ -45,8 +45,6 @@ const VALUE_HINT: Record<PathKind, string> = {
 };
 
 export interface ChainViewProps {
-  /** The switch between optimisation and simulation, when there is a simulation. */
-  modeSwitch?: React.ReactNode;
   /** The browser's workbook; the plans are read again when it changes. */
   model: object;
   hasModel: boolean;
@@ -774,7 +772,7 @@ const priceText = (p: ChainPath) => {
   return low === high ? low : `${low} to ${high}`;
 };
 
-export function ChainView({ modeSwitch, model, hasModel, onSessionSync, onSessionRefresh, buildRunBody, jobs, onQueued }: ChainViewProps) {
+export function ChainView({ model, hasModel, onSessionSync, onSessionRefresh, buildRunBody, jobs, onQueued }: ChainViewProps) {
   const [saved, setSaved] = usePersistedState<ChainSettings>(CHAIN_SETTINGS_KEY, {});
   const stated = saved && typeof saved === 'object' ? saved : {};
   const [definition, setDefinition] = useChainDefinition();
@@ -871,7 +869,7 @@ export function ChainView({ modeSwitch, model, hasModel, onSessionSync, onSessio
     <ViewPanel name="chain">
       <ViewPaneHeader variant="analytics">
         <div className="chain-header">
-          <strong>Chain</strong>{modeSwitch}
+          <strong>Chain</strong>
           <span className="chain-muted">{info ? `${info.paths.length} plan${info.paths.length === 1 ? '' : 's'}` : ''}</span>
         </div>
       </ViewPaneHeader>

@@ -23,7 +23,7 @@ async def check_market_inputs(settings: dict[str, Any] | None = None, include_pl
 
 @mcp.tool(
     annotations=_RO,
-    description="Settings of market runs in this project, the stages that run (LT, PASA, MT, ST), which settings are missing, what the Chain tab shows (mode: optimisation or simulation), and the connected parts (dispatch, finance, ledger, PASA) and sources of decisions (actors.<name>).",
+    description="Settings of market runs in this project, how each stage (LT, PASA, MT, ST) is done, which settings are missing, and the connected parts (dispatch, finance, ledger, PASA) and sources of decisions (actors.<name>).",
 )
 async def get_market_settings() -> Any:
     return await get_client().get_market_settings()
@@ -31,15 +31,15 @@ async def get_market_settings() -> Any:
 
 @mcp.tool(
     annotations=_EDIT,
-    description="Change the settings of market runs, saved in the project; null removes one. stages: which of LT, PASA, MT, ST run, in any combination such as ['LT'] or ['PASA', 'ST'] (단계 켜고 끄기); not stated = all four. A stage that is off gives nothing: without LT nobody builds or retires, and what is due comes into service or retires on its date; without MT the outages are those of RAGNAROK_MaintenanceSchedule; without ST there are no prices, no dispatch and no income. fromYear, toYear: simulated years. days: 'all' or 'periods', only for ST. periods: [{from: 'MM-DD', to: 'MM-DD', weight}], where each day from .. to stands for weight days. seriesYear: the year whose snapshots and series every simulated year uses; without it each year needs its own. policy: name in RAGNAROK_SimPolicies. seed: whole number, for LT, MT and ST. actors: where decisions come from, 'table' (sheet RAGNAROK_Sim_decisions) or a connected source, for LT, MT and ST. No other setting has a default: ask the user. mode: 'optimisation' or 'simulation', which of the two the Chain tab shows (선택 화면); it starts nothing and changes no result.",
+    description="Change the settings of market runs, saved in the project; null removes one. stages: {'LT': .., 'PASA': .., 'MT': .., 'ST': ..}, each 'off', 'simulate' (companies decide by rules) or 'optimise' (can be stored, not connected in a market run yet), in any combination (단계별 선택: 끔, 최적화, 시뮬레이션); a stage not named keeps what it has, and one never stated is simulated. A stage that is off gives nothing: without LT nobody builds or retires, and what is due comes into service or retires on its date; without MT the outages are those of RAGNAROK_MaintenanceSchedule; without ST there are no prices, no dispatch and no income. fromYear, toYear: simulated years. days: 'all' or 'periods', only for ST. periods: [{from: 'MM-DD', to: 'MM-DD', weight}], where each day from .. to stands for weight days. seriesYear: the year whose snapshots and series every simulated year uses; without it each year needs its own. policy: name in RAGNAROK_SimPolicies. seed: whole number, for LT, MT and ST. actors: where decisions come from, 'table' (sheet RAGNAROK_Sim_decisions) or a connected source, for LT, MT and ST. No other setting has a default: ask the user.",
 )
-async def set_market_settings(settings: dict[str, Any] | None = None, mode: str | None = None) -> Any:
-    return await get_client().set_market_settings(settings or {}, mode)
+async def set_market_settings(settings: dict[str, Any]) -> Any:
+    return await get_client().set_market_settings(settings)
 
 
 @mcp.tool(
     annotations=_SUBMIT,
-    description="Start a market run (시장 시뮬레이션 실행) on a copy of the model and settings as they are now. It works in its own process; follow it with get_market_run. settings={...} replaces stored settings for this run only, such as {'stages': ['LT']} for the investments alone. GUARDED: without confirm=true it returns the check of the inputs and the number of steps.",
+    description="Start a market run (시장 시뮬레이션 실행) on a copy of the model and settings as they are now. It works in its own process; follow it with get_market_run. settings={...} replaces stored settings for this run only, such as {'stages': {'LT': 'simulate', 'PASA': 'off', 'MT': 'off', 'ST': 'off'}} for the investments alone. GUARDED: without confirm=true it returns the check of the inputs and the number of steps.",
 )
 async def start_market_run(title: str = "", settings: dict[str, Any] | None = None, confirm: bool = False) -> Any:
     client = get_client()

@@ -43,17 +43,3 @@ it('opens the view the host asks for, also while a menu is open, and nothing a s
   await ask({ type: 'ragnarok:show', tab: 'NoSuchView' });
   expect(active()).toBe('Risk & Siting: Siting');
 });
-
-it('leads the actor market to the switch of the Chain tab, or to its own tab without that module', async () => {
-  let shown = '';
-  const Tab = ({ csv }: { csv: string }) => { shown = useViews({ settings: { ...SETTINGS_DEFAULTS, enabledModules: csv } }).tab; return null; };
-  window.localStorage.setItem('ui:app:tab', '"MarketSim"');
-  m = await mount(<Tab csv="MarketSim" />);
-  await settle();
-  expect(shown).toBe('MarketSim');
-  await m.unmount();
-  m = await mount(<Tab csv="Chain,MarketSim" />);
-  await settle();
-  expect(shown).toBe('Chain');
-  expect(window.localStorage.getItem('ragnarok:market:mode')).toBe('"simulation"');
-});

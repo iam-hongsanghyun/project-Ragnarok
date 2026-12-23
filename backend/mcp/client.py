@@ -300,8 +300,8 @@ class RagnarokClient:
     async def get_market_settings(self) -> Any:
         return await self._get("/api/market/settings", {"session_id": self.session_id})
 
-    async def set_market_settings(self, settings: dict[str, Any], mode: str | None = None) -> Any:
-        return await self._post("/api/market/settings", {"sessionId": self.session_id, "settings": settings, "mode": mode})
+    async def set_market_settings(self, settings: dict[str, Any]) -> Any:
+        return await self._post("/api/market/settings", {"sessionId": self.session_id, "settings": settings})
 
     async def check_market_inputs(self, settings: dict[str, Any]) -> Any:
         return await self._post("/api/market/check", {"sessionId": self.session_id, "settings": settings})

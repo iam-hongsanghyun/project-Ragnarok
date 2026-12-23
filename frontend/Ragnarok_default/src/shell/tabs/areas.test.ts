@@ -28,13 +28,12 @@ describe('grouping', () => {
     const g = groups(TAB_MODULES.map((m) => m.id).join(','));
     const views = [...g.areas.flatMap((a) => a.views), ...g.single];
     expect(new Set(ids(views)).size).toBe(views.length);
-    for (const m of TAB_MODULES.filter((x) => x.id !== 'MarketSim')) expect(ids(views)).toContain(m.id);
+    for (const m of TAB_MODULES) expect(ids(views)).toContain(m.id);
     for (const v of views) { expect(v.icon).toBeTruthy(); expect(v.hint).toBeTruthy(); }
   });
 
-  it('gives the actor market one place: under the Chain tab, or in a tab of its own without that module', () => {
-    expect(layout(groups('Chain,MarketSim')).setup).toEqual(['Market', 'Chain']);
-    expect(layout(groups('MarketSim')).setup).toEqual(['Market', 'MarketSim']);
+  it('shows the actor market in Setup once it is turned on', () => {
+    expect(layout(groups('Chain,MarketSim')).setup).toEqual(['Market', 'Chain', 'MarketSim']);
   });
 
   it('hides an area whose views are all switched off, and leaves the core views', () => {

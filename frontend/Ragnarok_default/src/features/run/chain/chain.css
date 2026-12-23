@@ -32,5 +32,3 @@
 .chain-card.is-wrong { border-color: var(--danger-strong); }
 .chain-card-head { display: flex; align-items: baseline; gap: 8px; }
 .chain-card details > .chain-field { margin-top: 6px; }
-.chain-mode { display: inline-flex; gap: 4px; }
-.chain-mode .is-on { background: var(--brand); border-color: var(--brand); color: var(--surface); }

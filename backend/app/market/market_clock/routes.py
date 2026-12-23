@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any, Literal, TypeVar
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -44,7 +44,7 @@ def _state(session: str) -> dict[str, str]:
 
 def _settings(session: str, more: dict[str, Any] | None = None) -> dict[str, Any]:
     stored = _answer(lambda: run_settings.stored(_state(session)))
-    return stored if not more else _answer(lambda: run_settings.clean(stored | more))
+    return stored if not more else _answer(lambda: run_settings.changed(stored, more))
 
 
 def _sheets(session: str) -> Tables:
@@ -65,26 +65,23 @@ class StartRequest(CheckRequest):
 
 class SettingsRequest(BaseModel):
     sessionId: str = "default"
-    settings: dict[str, Any] = Field({}, description="Settings to change; null removes one.")
-    mode: Literal["optimisation", "simulation"] | None = Field(None, description="What the Chain tab shows; blank leaves it.")
+    settings: dict[str, Any] = Field(..., description="Settings to change; null removes one.")
 
 
 @router.get("/settings")
 def get_settings(session_id: str = "default") -> dict[str, Any]:
-    """The settings of the project, the stages that run, what is missing, the parts that are connected, and what the Chain tab shows."""
+    """The settings of the project, how each stage is done, what is missing, and the parts that are connected."""
     now = _settings(session_id)
-    return {"mode": run_settings.mode(_state(session_id)), "settings": now, "stages": list(run_settings.running(now)), "missing": run_settings.missing(now), "connected": _answer(connected)}
+    return {"settings": now, "stages": run_settings.choices(now), "missing": run_settings.missing(now), "connected": _answer(connected)}
 
 
 @router.post("/settings")
 def set_settings(body: SettingsRequest) -> dict[str, Any]:
     """Change settings of the project."""
     now = _settings(body.sessionId, body.settings)
-    changed = {run_settings.STATE_KEY: json.dumps(now, ensure_ascii=False)} if body.settings else {}
-    changed |= {run_settings.MODE_KEY: json.dumps(body.mode)} if body.mode else {}
-    if model_store.set_app_state(body.sessionId, changed, replace=False) is None:
+    if model_store.set_app_state(body.sessionId, {run_settings.STATE_KEY: json.dumps(now, ensure_ascii=False)}, replace=False) is None:
         raise HTTPException(409, f"No project in session {body.sessionId!r}.")
-    events_bus.publish(body.sessionId, "session.appState", {"keys": list(changed)})
+    events_bus.publish(body.sessionId, "session.appState", {"keys": [run_settings.STATE_KEY]})
     return get_settings(body.sessionId)
 
 

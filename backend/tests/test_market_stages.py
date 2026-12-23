@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import replace
 from itertools import combinations
@@ -28,6 +29,8 @@ from backend.app.market.market_clock.runner import Done, Simulation
 from backend.app.market.market_clock.settings import (
     STAGES,
     SettingsError,
+    changed,
+    choices,
     clean,
     missing,
     running,
@@ -56,9 +59,13 @@ def _decide(tables: Tables, step: Row) -> Tables:
 PARTS = Parts(_decide, dispatch, market_ledger.run, project_finance.run, market_pasa.run)
 
 
+def _ways(simulated: Iterable[str], other: str = "off") -> dict[str, str]:
+    return {s: "simulate" if s in simulated else other for s in STAGES}
+
+
 def _settings(stages: tuple[str, ...], **more: Any) -> dict[str, Any]:
     """Only what these stages are asked for."""
-    out: dict[str, Any] = {**BASE, "stages": list(stages)}
+    out: dict[str, Any] = {**BASE, "stages": _ways(stages)}
     out |= {"days": "all"} if "ST" in stages else {}
     return out | ({"seed": 7, "actors": "table"} if set(stages) - {"PASA"} else {}) | more
 
@@ -83,7 +90,7 @@ def _own_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_project_without_the_setting_runs_as_before_there_were_switches(rule: str) -> None:
     """The fixture was written by the code before the stages could be switched."""
     want = json.loads((Path(__file__).parent / "fixtures/market_all_stages.json").read_text(encoding="utf-8"))[rule]
-    for more in ({}, {"stages": ["ST", "MT", "PASA", "LT"]}):
+    for more in ({}, {"stages": _ways(STAGES)}, {"stages": {"ST": "simulate"}}):
         settings = clean({**BASE, "days": "all", "seed": 7, "actors": "table", **more})
         sim, got = Simulation(sheets(rule), settings, Parts(actors, dispatch, market_ledger.run), f"stand_{rule}"), []
         while not sim.finished:
@@ -96,16 +103,32 @@ def test_a_project_without_the_setting_runs_as_before_there_were_switches(rule: 
 
 def test_the_setting_asks_only_for_what_its_stages_need() -> None:
     assert running({}) == STAGES and len(missing({})) == 5
-    assert clean({"stages": ["ST", "LT"]}) == {"stages": ["LT", "ST"]} and clean({"stages": None}) == {}
+    assert clean({"stages": {"ST": "off", "LT": "optimise", "MT": None}}) == {"stages": {"LT": "optimise", "ST": "off"}} and clean({"stages": None}) == {}
     years = {"fromYear": 2030, "toYear": 2031}
-    assert missing({**years, "stages": ["PASA"]}) == []
-    assert [m.split()[0] for m in missing({**years, "stages": ["LT", "MT"]})] == ["seed", "actors"]
-    assert [m.split()[0] for m in missing({**years, "stages": ["ST"]})] == ["days", "seed", "actors"]
-    assert missing({**years, "stages": ["LT"], "seed": 1, "actors": "x", "days": "periods"}) == []
-    assert "none is on" in missing(clean({**years, "stages": []}))[0]
-    for wrong in ("LT", ["XX"], [1]):
+
+    def asks(*stages: str, **more: Any) -> list[str]:
+        return [m.split()[0] for m in missing({**years, "stages": _ways(stages), **more})]
+
+    assert (asks("PASA"), asks("LT", "MT"), asks("ST")) == ([], ["seed", "actors"], ["days", "seed", "actors"])
+    assert asks("LT", seed=1, actors="x", days="periods") == []
+    assert "every stage is off" in missing({**years, "stages": _ways(())})[0]
+    for wrong in ("LT", ["LT"], {"XX": "off"}, {"LT": "on"}, {"LT": True}):
         with pytest.raises(SettingsError, match="stages"):
             clean({"stages": wrong})
+
+
+def test_optimise_is_kept_and_the_check_says_that_it_is_not_connected() -> None:
+    settings = clean(_settings(("PASA", "ST")) | {"stages": {"LT": "optimise", "MT": "off"}})
+    assert choices(settings) == {"LT": "optimise", "PASA": "simulate", "MT": "off", "ST": "simulate"} and running(settings) == ("PASA", "ST")
+    found = check_inputs(sheets("zonal"), settings)
+    assert found["problems"] == ["stages: LT is set to optimise, which is not connected yet; choose simulate or off"]
+    assert missing(BASE | {"stages": _ways((), "optimise")}) == [f"stages: {s} is set to optimise, which is not connected yet; choose simulate or off" for s in STAGES]
+
+
+def test_a_change_of_one_stage_leaves_the_others() -> None:
+    now = changed({"seed": 7, "stages": {"LT": "off"}}, {"stages": {"ST": "off"}})
+    assert now == {"seed": 7, "stages": {"LT": "off", "ST": "off"}}
+    assert changed(now, {"stages": {"LT": None}}) == {"seed": 7, "stages": {"ST": "off"}} and changed(now, {"stages": None}) == {"seed": 7}
 
 
 def test_a_day_has_the_same_number_whichever_other_stages_run() -> None:
@@ -291,7 +314,7 @@ def test_a_loan_without_an_expected_price_names_the_row_that_is_missing() -> Non
 
 
 def test_what_needs_st_says_so() -> None:
-    with pytest.raises(ExchangeError, match="one day of ST, and ST is off"):
+    with pytest.raises(ExchangeError, match="one day of ST, and ST is not simulated"):
         from_opening(sheets(), _settings(("LT", "MT")), "2030-01-01")
     store, _, _ = _run(("LT",), name="no_days")
     with pytest.raises(RunError, match="ran without ST"):
@@ -307,7 +330,7 @@ def test_missing_inputs_are_named_with_the_stage_that_needs_them() -> None:
         del tables[name]
     assert check_inputs(tables, _settings(("PASA",)))["problems"] == []
     assert any(p == "RAGNAROK_SimMarket: the sheet has no rows (ST needs it)" for p in check_inputs(tables, _settings(("PASA", "ST")))["problems"])
-    assert any(p.startswith("stages: none is on") for p in check_inputs(sheets(), BASE | {"stages": []})["problems"])
+    assert any(p.startswith("stages: every stage is off") for p in check_inputs(sheets(), BASE | {"stages": _ways(())})["problems"])
 
 
 def test_a_run_of_an_earlier_version_still_opens_and_goes_on() -> None:

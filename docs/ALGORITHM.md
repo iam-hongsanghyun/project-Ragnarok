@@ -1881,7 +1881,8 @@ Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`.
 A year $y$ is one LT step, one MT step per month that has simulated days, one ST step per simulated day, and its closing. The step numbers of a plan are
 fixed by the settings alone.
 
-**Stages.** The project setting `stages` says which of LT, PASA, MT and ST run. Every combination may; a project that does not state it runs all four. The order never changes:
+**Stages.** The project setting `stages` gives each of LT, PASA, MT and ST one of `off`, `optimise` and `simulate`, in any combination; one that is not stated is simulated. The clock runs those that are simulated;
+`optimise` is not connected in it yet, and the input check says so. "Runs" below means simulated. The order never changes:
 
 | Step of a year | When | What it does |
 |---|---|---|

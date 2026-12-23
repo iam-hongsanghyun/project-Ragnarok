@@ -121,23 +121,22 @@ describe('settings', () => {
     expect(view.container.textContent).not.toContain('seed: is not set');
   });
 
-  it('switches each stage by itself, and asks only for what those that run need', async () => {
+  it('gives each stage one of three ways, and asks only for what those that are not off need', async () => {
     await show();
     await setValue(field('Days'), 'all');
-    for (const s of ['LT', 'PASA', 'MT', 'ST']) expect(field(s)?.checked).toBe(true);
-    await click(field('ST'));
-    expect(stored()).toEqual({ days: 'all', stages: ['LT', 'PASA', 'MT'] });
+    for (const s of ['LT', 'PASA', 'MT', 'ST']) expect(field(s)?.value).toBe('simulate');
+    await setValue(field('ST'), 'off');
+    expect(stored()).toEqual({ days: 'all', stages: { ST: 'off' } });
     expect(field('Days')).toBeNull();
-    expect(field('Seed')).not.toBeNull();
-    await click(field('LT'));
-    await click(field('MT'));
-    expect(stored().stages).toEqual(['PASA']);
-    expect(view.container.querySelector('.msim-section [aria-label="Seed"]')?.closest('.msim-section')).not.toBe(view.container.querySelector('.msim-section'));
-    expect(field('Decisions from')).toBeNull();
+    await setValue(field('LT'), 'optimise');
+    await setValue(field('MT'), 'off');
+    expect(field('Decisions from')).not.toBeNull();
     await click(button(view.container, 'Check inputs'));
-    expect(last('/check').body?.settings).toMatchObject({ stages: ['PASA'], days: 'all' });
-    for (const s of ['LT', 'MT', 'ST']) await click(field(s));
-    expect(stored()).toEqual({ days: 'all' }); // all four, as in a project without the setting
+    expect(last('/check').body?.settings).toMatchObject({ stages: { LT: 'optimise', MT: 'off', ST: 'off' }, days: 'all' });
+    await setValue(field('LT'), 'off');
+    expect(field('Decisions from')).toBeNull();
+    for (const s of ['LT', 'MT', 'ST']) await setValue(field(s), 'simulate');
+    expect(stored()).toEqual({ days: 'all', stages: { LT: 'simulate', MT: 'simulate', ST: 'simulate' } });
   });
 
   it('offers only the connected sources of decisions', async () => {

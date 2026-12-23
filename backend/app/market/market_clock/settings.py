@@ -1,7 +1,7 @@
 """How a market run is set: a project setting (``_app_state``), nothing chosen for the user.
 
 ===============  ==========================================================================================
-``stages``       which of ``LT``, ``PASA``, ``MT``, ``ST`` run, in any combination; not stated = all four
+``stages``       ``{LT, PASA, MT, ST: off | optimise | simulate}``, in any combination; one not stated = ``simulate``
 ``fromYear``     first year
 ``toYear``       last year
 ``days``         of ST. ``all``: every day that has snapshots; ``periods``: the stated periods
@@ -12,6 +12,7 @@
 ``actors``       where decisions come from (a name of :mod:`.parts`)
 ===============  ==========================================================================================
 
+The clock runs what is ``simulate``. ``optimise`` can be stored and is not connected in a run of the clock yet, which :func:`missing` says.
 A run is only asked for what a stage that runs needs: ``days`` and ``periods`` for ST, ``seed`` and ``actors`` for LT, MT and ST.
 """
 
@@ -27,13 +28,12 @@ from ..exchange import is_blank
 
 #: The key in the project's app state (the screen's ``localStorage`` key).
 STATE_KEY = "ragnarok:market:settings"
-#: What the Chain tab shows (``features/run/chain/mode.ts``). It only chooses the screen: both calculations can be started whatever it says.
-MODE_KEY = "ragnarok:market:mode"
-MODES = ("optimisation", "simulation")
 KEYS = ("stages", "fromYear", "toYear", "days", "periods", "seriesYear", "policy", "seed", "actors")
 DAYS = ("all", "periods")
 #: The stages a user can switch, in the order of a run.
 STAGES = ("LT", "PASA", "MT", "ST")
+#: How a stage is done.
+OFF, OPTIMISE, SIMULATE = WAYS = ("off", "optimise", "simulate")
 #: Stages in which somebody decides.
 DECIDING = ("LT", "MT", "ST")
 _DAY = re.compile(r"^\d\d-\d\d$")
@@ -41,15 +41,6 @@ _DAY = re.compile(r"^\d\d-\d\d$")
 
 class SettingsError(ValueError):
     """A setting has a value it cannot have."""
-
-
-def mode(state: dict[str, str]) -> str:
-    """Optimisation or simulation, from the project's app state; a project that says nothing shows the optimisation."""
-    try:
-        now = json.loads(state.get(MODE_KEY, "null"))
-    except ValueError:
-        now = None
-    return now if now in MODES else MODES[0]
 
 
 def _whole(key: str, value: Any, low: int, high: int | None = None) -> int:
@@ -86,19 +77,33 @@ def _period(i: int, row: Any) -> dict[str, Any]:
     return out
 
 
-def _stages(value: Any) -> list[str]:
-    """The stages that run, each once and in the order of a run. An empty list is kept: no stage is on."""
-    if not isinstance(value, (list, tuple)) or any(not isinstance(v, str) for v in value):
-        raise SettingsError(f"stages: must be a list of {', '.join(STAGES)}")
-    unknown = [v for v in value if v not in STAGES]
-    if unknown:
-        raise SettingsError(f"stages: {unknown[0]!r} is not one of {', '.join(STAGES)}")
-    return [s for s in STAGES if s in value]
+def _stages(value: Any) -> dict[str, str]:
+    """How each stage is done, in the order of a run. A stage that is not stated is left out."""
+    if not isinstance(value, dict):
+        raise SettingsError(f"stages: must give each of {', '.join(STAGES)} one of {', '.join(WAYS)}")
+    for name, way in value.items():
+        if name not in STAGES:
+            raise SettingsError(f"stages: {name!r} is not one of {', '.join(STAGES)}")
+        if way is not None and way not in WAYS:
+            raise SettingsError(f"stages: {name} is {way!r}, not one of {', '.join(WAYS)}")
+    return {s: value[s] for s in STAGES if value.get(s) is not None}
+
+
+def choices(settings: dict[str, Any]) -> dict[str, str]:
+    """How each of the four stages is done. A project or a run that does not say simulates it."""
+    return {s: SIMULATE for s in STAGES} | settings.get("stages", {})
 
 
 def running(settings: dict[str, Any]) -> tuple[str, ...]:
-    """The stages of a run. A project or a run that does not say runs all four."""
-    return tuple(settings.get("stages", STAGES))
+    """The stages the clock runs."""
+    return tuple(s for s, way in choices(settings).items() if way == SIMULATE)
+
+
+def changed(settings: dict[str, Any], more: dict[str, Any]) -> dict[str, Any]:
+    """Settings with others over them, checked. Of ``stages`` only the stages that are named change; ``null`` removes a setting."""
+    if isinstance(more.get("stages"), dict):
+        more = more | {"stages": settings.get("stages", {}) | more["stages"]}
+    return clean(settings | more)
 
 
 def clean(values: dict[str, Any]) -> dict[str, Any]:
@@ -109,7 +114,8 @@ def clean(values: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in values.items():
         if key == "stages" and value is not None:
-            out[key] = _stages(value)
+            if found := _stages(value):
+                out[key] = found
             continue
         if is_blank(value) or value == []:
             continue
@@ -137,12 +143,14 @@ def clean(values: dict[str, Any]) -> dict[str, Any]:
 
 def missing(settings: dict[str, Any]) -> list[str]:
     """What the stages that run need and is not stated."""
-    stages = running(settings)
+    stages, ways = running(settings), choices(settings)
+    not_built = [f"stages: {s} is set to {OPTIMISE}, which is not connected yet; choose {SIMULATE} or {OFF}" for s in STAGES if ways[s] == OPTIMISE]
     if not stages:
-        return [f"stages: none is on; switch on at least one of {', '.join(STAGES)}"]
+        return not_built or [f"stages: every stage is off; at least one of {', '.join(STAGES)} must run"]
     needed = [("fromYear", "first year", STAGES), ("toYear", "last year", STAGES), ("days", "which days ST does: all or periods", ("ST",)),
               ("seed", "seed", DECIDING), ("actors", "where the decisions come from", DECIDING)]
     out = [f"{key} is not set ({text})" for key, text, by in needed if key not in settings and set(by) & set(stages)]
+    out = not_built + out
     if "ST" in stages and settings.get("days") == "periods" and not settings.get("periods"):
         out.append("periods is not set (days is periods)")
     if "fromYear" in settings and "toYear" in settings and settings["toYear"] < settings["fromYear"]:

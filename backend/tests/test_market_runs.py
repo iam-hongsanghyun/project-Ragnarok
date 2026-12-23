@@ -208,16 +208,16 @@ def test_a_missing_or_old_power_pack_is_named(monkeypatch: pytest.MonkeyPatch, t
         assert not found["connected"]["actors.mago"] and any(message in p for p in found["problems"])
 
 
-def test_the_screen_mode_and_the_stages_are_kept_in_the_project_and_a_run_of_one_stage_says_so(client: TestClient) -> None:
+def test_the_stages_are_kept_in_the_project_and_a_run_of_one_stage_says_so(client: TestClient) -> None:
     model_store.save_model(SID, sheets("zonal"))
     first = client.get("/api/market/settings", params={"session_id": SID}).json()
-    assert (first["mode"], first["stages"]) == ("optimisation", ["LT", "PASA", "MT", "ST"])
-    assert client.post("/api/market/settings", json={"sessionId": SID, "mode": "both"}).status_code == 422
-    assert client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": ["XX"]}}).status_code == 422
-    client.post("/api/market/settings", json={"sessionId": SID, "settings": {"fromYear": 2030, "toYear": 2030, "stages": ["PASA"]}})
-    now = client.post("/api/market/settings", json={"sessionId": SID, "mode": "simulation"}).json()
-    assert (now["mode"], now["stages"], now["missing"], now["settings"]["fromYear"]) == ("simulation", ["PASA"], [], 2030)
-    assert (model_store.get_app_state(SID) or {})["ragnarok:market:mode"] == '"simulation"'
+    assert first["stages"] == {"LT": "simulate", "PASA": "simulate", "MT": "simulate", "ST": "simulate"}
+    assert client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": {"LT": "on"}}}).status_code == 422
+    client.post("/api/market/settings", json={"sessionId": SID, "settings": {"fromYear": 2030, "toYear": 2030, "stages": {"LT": "optimise", "ST": "off"}}})
+    refused = client.post("/api/market/runs", json={"sessionId": SID})
+    assert refused.status_code == 422 and "LT is set to optimise, which is not connected yet" in refused.text
+    now = client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": {"LT": "off", "MT": "off"}}}).json()
+    assert (now["stages"], now["missing"]) == ({"LT": "off", "PASA": "simulate", "MT": "off", "ST": "off"}, [])
 
     run = client.post("/api/market/runs", json={"sessionId": SID}).json()["run"]
     until = time.time() + 60
