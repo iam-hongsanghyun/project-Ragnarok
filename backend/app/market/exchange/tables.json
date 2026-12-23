@@ -1954,7 +1954,7 @@
  {
   "name": "state_carbon",
   "part": "state",
-  "row": "한 설비가 올해 지금까지 배출하고 산 양",
+  "row": "what a plant emitted and bought this year so far",
   "key": [
    "asset"
   ],
@@ -1963,43 +1963,43 @@
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "설비"
+    "meaning": "plant"
    },
    {
     "name": "actor",
     "unit": "-",
     "need": "yes",
-    "meaning": "소유한 주체"
+    "meaning": "its owner"
    },
    {
     "name": "year",
-    "unit": "년",
+    "unit": "year",
     "need": "yes",
-    "meaning": "해"
+    "meaning": "year of the sums"
    },
    {
     "name": "emissions_t",
     "unit": "t",
     "need": "yes",
-    "meaning": "배출"
+    "meaning": "emissions"
    },
    {
     "name": "free_t",
     "unit": "t",
     "need": "yes",
-    "meaning": "발전량이나 배출에 따라 받은 무상 배출권. 한 해의 양으로 주는 것은 해가 끝날 때 센다"
+    "meaning": "free allowances that follow output or emissions; a yearly amount is counted at the end of the year"
    },
    {
     "name": "bought_t",
     "unit": "t",
     "need": "yes",
-    "meaning": "산 배출권"
+    "meaning": "allowances bought"
    },
    {
     "name": "hours",
     "unit": "h",
     "need": "yes",
-    "meaning": "계산한 시간. 하루가 대신하는 날수를 곱한다"
+    "meaning": "simulated hours, times the days that a day stands for"
    }
   ]
  },
@@ -2315,15 +2315,15 @@
    },
    {
     "name": "carbon_cost",
-    "unit": "통화/MWh",
+    "unit": "currency/MWh",
     "need": "no",
-    "meaning": "`cost` 중 탄소의 몫. `carbon_price` 말고 다른 탄소 수단이 걸린 설비에만 있고, 그 돈은 장부에 따로 적힌다"
+    "meaning": "the part of `cost` that is carbon. Only for plants with a carbon instrument beside `carbon_price`; the ledger books that money by itself"
    },
    {
     "name": "co2",
     "unit": "t/MWh",
     "need": "no",
-    "meaning": "낸 전력 1 MWh의 배출. `carbon_cost`와 함께 있다"
+    "meaning": "emissions of a MWh of output. Comes with `carbon_cost`"
    },
    {
     "name": "commitment_cost",

@@ -1665,7 +1665,7 @@ ASCII: `V[support*b]; sum L/(1+rho)^tau - V[S_pol]; V[(phi*PD*LGD - f)*b]; V[rho
 
 In order: interest support, cheap policy loan ($L$ lent, $S^{pol}$ its service), guarantee less fee (mean loss), its price of risk $\rho_g$ (1/yr) on top, CfD, certificates. Subsidy and $C_{pub}$ are paid with the investment. Against a comparison
 policy (`against`) with certificates, what was paid for them there is booked as avoided. Support and fee on the interest during building are counted on the start-up day, losses only from then on. Losses on the policy loan and taxes are left out.
-Grid financing by KEPCO, paid allocation, tariffs and refunds are not project finance and are not here.
+Grid financing, tariffs and refunds are not project finance and are not here.
 
 **Building.** A decided plant waits until the yearly limits of its carrier and its bus let it begin, first decided first; nobody behind a waiting plant in the same queue goes first. It comes online `lead_years` after it begins. Its loan is made
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
