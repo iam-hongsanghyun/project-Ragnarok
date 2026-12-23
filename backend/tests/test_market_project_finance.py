@@ -421,9 +421,38 @@ def test_a_plant_without_a_project_name_belongs_to_the_project_of_its_name() -> 
         decide(tables, 2030, ("build", "pv", 50))
 
 
-def test_lines_cannot_be_expanded_yet() -> None:
+def wider(year: int, state: Tables | None = None, mw: float | None = None, **spec: object) -> Tables:
+    """A line of 100 MW that ``Grid`` may widen by 50 MW, two years after it decides."""
+    tables = {**world(), "lines": [{"name": "NS", "bus0": "N", "bus1": "S", "s_nom": 100, "x": 0.1}],
+              "RAGNAROK_SimLines": [{"line": "NS", "actor": "Grid", "max_mw": 50, "capex": 1, "fixed_cost": 0, "rate": 0.05, "life_years": 40, "lead_years": 2} | spec]}
+    tables |= state or {}
+    if mw is not None:
+        tables["decisions"] = [{"step": "1", "actor": "Grid", "kind": "expand_line", "subject": "NS", "quantity": mw, "unit": "MW"}]
+    return run_part("project_finance", run, tables, step(year))
+
+
+def test_a_line_is_wider_when_its_building_time_is_over() -> None:
+    def lines(out: Tables) -> list[tuple[object, ...]]:
+        return [(a["asset"], a["status"], a["mw"]) for a in out["state_assets"] if a["component"] == "lines"]
+
+    out = wider(2030, mw=30)
+    assert lines(out) == [("NS 2030", "building", 30)]
+    assert not any(r["name"] == "under_construction" and r["value"] == 30 for r in out["seen"])  # it is no plant
+    assert lines(wider(2030, out, 30)) == lines(out)  # the clock may ask twice in a step
+    out = wider(2031, out, 20)
+    assert lines(out) == [("NS 2030", "building", 30), ("NS 2031", "building", 20)]
+    out = wider(2032, out)
+    assert sorted(lines(out)) == [("NS", "running", 130), ("NS 2031", "building", 20)]
+    assert lines(wider(2033, out)) == [("NS", "running", 150)]
+    with pytest.raises(ExchangeError, match="max_mw is 50"):
+        wider(2032, out, 1)
+
+
+def test_only_the_stated_actor_widens_a_line_that_has_a_cost() -> None:
+    with pytest.raises(ExchangeError, match="Grid may not expand NS; Other may"):
+        wider(2030, None, 10, actor="Other")
     tables = {**world(), "decisions": [{"step": "1", "actor": "Sun", "kind": "expand_line", "subject": "NS", "quantity": 10, "unit": "MW"}]}
-    with pytest.raises(ExchangeError, match="decisions, row 1: no part of the simulation expands lines"):
+    with pytest.raises(ExchangeError, match="RAGNAROK_SimLines: no row with line 'NS'"):
         run(tables, step(2030))
 
 

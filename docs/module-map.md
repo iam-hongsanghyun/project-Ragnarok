@@ -96,7 +96,8 @@ backend/app/
     exchange/             the tables the parts and the power pack exchange, and their checks
     market_clock/         years, months, days and the state between them
     market_dispatch/      one day of dispatch for a decided demand, and the price rule
-    project_finance/      WACC and needed price of a project, projects under construction
+    project_finance/      WACC and needed price of a project, projects and lines under construction
+    market_baseline/      optimisation in the place of the actors, and the three ways side by side
     market_ledger/        settlement and the accounts of the actors
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift
@@ -169,6 +170,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `core/settings` | `modules/reserves`, `modules/stochastic`, `run/options`, `run/scenarios` | the run settings are checked by the parser of each feature |
 | `core/server` | `run/queue`, `run/store` | status: what is running and what is stored |
 | `core/extensions` | `run/store` | a plugin can read a stored run |
+| `market/market_baseline` | `modules/carbon_pricing`, `run/chain` | the emissions of a plant and the buses that carry electricity, as in any other run |
 | `model` | `run/options`, `run/queue`, `run/store` | previews use the run guards; import and export queue and store runs |
 | `model/model_check` | `modules/constraints`, `modules/demand_response` | checks of constraints and of flexible demand |
 | `model/p2x` | `results/assets` | result tables |

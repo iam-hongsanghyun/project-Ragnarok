@@ -240,6 +240,9 @@ app.include_router(_project_finance_router.router)
 # Market simulation: one day of dispatch and its price.
 from .market.market_dispatch import routes as _market_dispatch_router  # noqa: E402
 app.include_router(_market_dispatch_router.router)
+# Market simulation: optimisation in the place of the actors, and the three ways side by side.
+from .market.market_baseline import routes as _market_baseline_router  # noqa: E402
+app.include_router(_market_baseline_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 

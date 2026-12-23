@@ -94,6 +94,26 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 
 다른 이름은 금융 계산에 쓰지 않고, 쓰지 않았다고 알린다. 자기자본 요구수익률을 바꾸는 정책은 받지 않는다.
 
+### 비교용 최적화의 설정(`RAGNAROK_SimBaseline.name`)
+
+주체의 결정 자리에 최적화를 넣는 두 방식(`market_baseline`)이 쓴다. `whole`은 전 기간을 한 번에, `yearly`는 해마다 그때 아는 것만으로 다시 푼다. 정해 둔 기본값은 없다. 필요한 값이 비면 멈춘다.
+
+| 이름 | 값 |
+|---|---|
+| `time` | `all`: 스냅숏을 모두 푼다. `periods`: `RAGNAROK_SimBaselinePeriods`의 대표 기간만 푼다 |
+| `peak_days` | `periods`일 때 수요가 가장 높은 며칠을 하루짜리 기간으로 더하는가. 더한 날은 자기 하루만 대신한다 |
+| `series_year` | 모든 해가 쓰는 시계열의 해. 없으면 해마다 자기 시계열. 실행 설정의 `seriesYear`와 같아야 한다 |
+| `demand` | `uses`: 용도별 사용량과 모양에서 만든다. `run`: 다른 실행의 `demand` 표를 `RAGNAROK_Sim_demand`에 넣어 모든 방식이 같은 시간별 수요를 쓴다 |
+| `retirement` | `whole`: 발전기를 통째로 폐지할 수 있다. `none`: 폐지하지 않는다 |
+| `retire_years` | 폐지를 정하고 닫기까지의 햇수 |
+| `project_cost` | `policy`: 실행의 정책이 바꾼 사업비로 고른다. `no_policy`: 정책 없는 사업비로 고른다 |
+| `discount_rate` | `whole`에서 나중 해의 값을 줄이는 비율(0-1). 비교의 할인한 합계도 쓴다 |
+| `last_year` | 푸는 마지막 해. 두 방식 모두 그 뒤에 가동할 것은 정하지 않는다 |
+| `mip_gap` | 폐지처럼 0이나 1인 결정에서 허용하는 최적값과의 차이(0-1). 없으면 0 |
+| `curtailed_carriers` | 출력제한을 셀 carrier. 쉼표로 나눈다. 없으면 세지 않는다 |
+
+`RAGNAROK_SimMarket`에 `shortage_value`(통화/MWh)가 있으면 그 값으로 수요를 남길 수 있고, 없으면 모든 수요를 채워야 한다. 폐지로 아끼는 돈은 발전기 표의 `retirement_fixed_cost`, 없으면 `fom_cost`다. `can_retire`가 거짓인 발전기는 폐지하지 않는다.
+
 ## 3. 표
 
 <!-- tables:start -->
@@ -344,6 +364,67 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `to_date` | - |  | 이날까지. 비우면 끝까지 |
 | `source` | - |  | 출처 |
 
+#### `RAGNAROK_SimLines`
+
+한 줄: 늘릴 수 있는 송전선 하나. 키: `line`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `line` | - | 예 | `lines`나 `links`의 이름 |
+| `actor` | - | 예 | 늘리기로 정하고 짓는 주체 |
+| `max_mw` | MW | 예 | `lines`나 `links`에 적힌 용량에 더할 수 있는 최대. 계획도 이 안에 있다 |
+| `capex` | 통화/MW | 예 | 투자비. 사업자가 내는 접속비는 넣지 않는다. 프로젝트의 비용과 같은 해의 돈 |
+| `fixed_cost` | 통화/MW/년 | 예 | 고정 운영비 |
+| `rate` | 0-1 | 예 | 투자비를 해마다의 비용으로 나누는 할인율. 물가를 뺀 값 |
+| `life_years` | 년 | 예 | 투자비를 나누는 햇수 |
+| `lead_years` | 년 | 예 | 결정에서 가동까지. 1 이상 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimLinePlan`
+
+한 줄: 이미 정해진 송전 계획의 한 해. 비교용 최적화는 이보다 적게 지을 수 없다. 키: `line`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `line` | - | 예 | `RAGNAROK_SimLines`의 선로 |
+| `year` | 년 | 예 | 가동하는 해 |
+| `mw` | MW | 예 | 그해에 새로 더하는 용량 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimDemandPath`
+
+한 줄: 한 수요의 한 해 사용량. 줄이 하나도 없는 수요는 `annual_mwh`가 이어진다. 줄이 있는 수요는 푸는 해마다 줄이 있어야 한다. 키: `demand`, `year`, `known_from`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `demand` | - | 예 | `RAGNAROK_SimDemands`의 수요 |
+| `year` | 년 | 예 | 쓰는 해 |
+| `annual_mwh` | MWh/년 | 예 | 그해의 사용량 |
+| `known_from` | 년 |  | 이 값을 알게 되는 해. 결정하는 해까지 알려진 가장 나중의 값으로 결정하고, 가장 나중의 값이 실제가 된다. 비우면 처음부터 안다 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimBaseline`
+
+한 줄: 비교용 최적화의 한 설정. 키: `name`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `name` | - | 예 | 항목. 아래 비교용 최적화의 설정 목록 |
+| `value` | unit 열 | 예 | 값 |
+| `unit` | - |  | 단위 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimBaselinePeriods`
+
+한 줄: 투자 최적화가 푸는 대표 기간 하나. 키: `from`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `from` | - | 예 | 첫날 `MM-DD` |
+| `to` | - | 예 | 마지막 날 `MM-DD` |
+| `weight` | 일 | 예 | 기간의 하루가 대신하는 날 수. 모두 더하면 한 해의 날 수여야 한다 |
+| `source` | - |  | 출처 |
+
 ### 상태 (Ragnarok이 보관하고 차례마다 넘김)
 
 #### `state_assets`
@@ -360,7 +441,7 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `decided_year` | 년 |  | 결정한 해 |
 | `online_year` | 년 |  | 가동하는 해 |
 | `retire_year` | 년 |  | 폐지하는 해 |
-| `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다 |
+| `project` | - |  | 이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다. 늘리고 있는 선로는 늘어나는 `lines`나 `links`의 이름. 준공하면 그 선로의 `mw`에 더하고 이 줄은 없앤다 |
 
 #### `state_accounts`
 
@@ -616,6 +697,7 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 라. 정산과 장부 | `dispatch`, `prices`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
+| 바. 비교용 최적화 (마의 자리에 넣는다) | 프로젝트의 모든 시트, `step`, 상태 | `decisions`, `state_memory` |
 
 모든 갈래는 `run(tables, step) -> tables` 모양의 함수 하나다. 자기 표만 돌려준다(`backend/app/market/exchange/__init__.py`의 `WRITES`).
-`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. 해마다 다를 두 번 부른다: 결정 앞에 `seen`을 얻으려고, 결정 뒤에 `build`와 `retire`를 적용하려고. 같은 결정을 두 번 넣어도 한 번만 짓는다. 대출의 이자와 상환은 `state_loan_payments`에 해마다 적혀 있으므로 라는 그대로 옮겨 적는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
+`seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. 해마다 다를 두 번 부른다: 결정 앞에 `seen`을 얻으려고, 결정 뒤에 `build`, `retire`, `expand_line`을 적용하려고. 같은 결정을 두 번 넣어도 한 번만 짓는다. 대출의 이자와 상환은 `state_loan_payments`에 해마다 적혀 있으므로 라는 그대로 옮겨 적는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.

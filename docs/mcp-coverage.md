@@ -76,6 +76,7 @@ A new button that works only in the browser is not seen by a test.
 | Procurement, value of flexible demand | Post-analysis: Procurement strategy | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
 | Market simulation: finance of candidate projects, policies side by side | Card, not yet in a screen | `/api/market/project-finance`, `/api/market/project-finance/compare` | `get_project_finance`, `compare_project_policies` | all 2 |
 | Market simulation: one day of dispatch and its price | Card, not yet in a screen | `/api/market/dispatch` | `try_market_day` | all 1 |
+| Market simulation: optimisation in the place of the actors, three ways side by side | Card, not yet in a screen | `/api/market/baseline/decide`, `/api/market/baseline/compare` | `decide_market_baseline`, `compare_market_ways` | all 2 |
 | Companies | Post-analysis: Company / ownership | `/api/runs/{name}` | `compare_companies` | all 1 |
 | Reports | Reporting | `/api/reports/perspectives`, `/api/reports/{run_name}` | `list_report_perspectives`, `get_report` | all 2 |
 

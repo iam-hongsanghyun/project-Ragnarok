@@ -9,6 +9,7 @@ from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from .inputs import (
+    GRID,
     HOURS,
     MARKET,
     OUTLOOK_VALUES,
@@ -222,7 +223,7 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
     if counted:
         coming = sum(
             float(a["mw"]) for a in case.tables.get("state_assets") or [] if a["status"] in ("waiting", "building")
-            and history.place(a)[1] == carrier and (rule == "uniform" or history.place(a)[0] == bus)
+            and a["component"] not in GRID and history.place(a)[1] == carrier and (rule == "uniform" or history.place(a)[0] == bus)
             and (is_blank(a.get("online_year")) or float(a["online_year"]) <= case.start)
         )
         drop = -coming * row.number_in("building_effect", 0, why="building is counted")

@@ -165,7 +165,7 @@ from .tools.model import (  # noqa: F401
     temporal,
     workbook,
 )
-from .tools.market import project_finance  # noqa: F401
+from .tools.market import market_baseline, project_finance  # noqa: F401
 from .tools.modules import (  # noqa: F401
     annual_budgets,
     carbon_pricing,

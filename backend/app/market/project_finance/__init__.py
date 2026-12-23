@@ -16,12 +16,15 @@ from .assets import (
     advance,
     build,
     carry_loans,
+    expand,
+    finish_lines,
     new_loans,
     retire,
     start_building,
 )
 from .cashflow import NoAnswer
 from .inputs import (
+    GRID,
     PROJECTS,
     Case,
     actors_of,
@@ -58,9 +61,6 @@ def run(tables: Tables, step: Row) -> Tables:
     check_inputs(tables, (ASSETS, LOANS, PAYMENTS, "decisions"))
     date, year = str(step["start"]), year_of(step["start"])
     policy = "" if is_blank(step.get("policy")) else str(step["policy"])
-    for c in rows_of(tables, "decisions"):
-        if c.row["kind"] == "expand_line":
-            raise c.stop("no part of the simulation expands lines yet")
     assets, loans, payments = ([dict(r) for r in tables.get(name) or []] for name in (ASSETS, LOANS, PAYMENTS))
 
     names = {str(p.row["project"]) for p in rows_of(tables, PROJECTS)}
@@ -68,8 +68,10 @@ def run(tables: Tables, step: Row) -> Tables:
         if is_blank(a.get("project")) and str(a["asset"]) in names:
             a["project"] = a["asset"]  # a blank project means the one of the same name
 
+    finish_lines(tables, assets, year)
     advance(assets, year)
     retire(tables, step, assets, year)
+    expand(tables, step, assets, year)
     build(tables, step, assets, year)
     begun = start_building(tables, assets, year)
     now = {**tables, ASSETS: assets}
@@ -93,7 +95,7 @@ def run(tables: Tables, step: Row) -> Tables:
     seen: list[Row] = []
     building: dict[str, float] = {}
     for a in assets:
-        if a["status"] in ("waiting", "building"):
+        if a["status"] in ("waiting", "building") and a["component"] not in GRID:
             carrier = history.place(a)[1]
             building[carrier] = building.get(carrier, 0.0) + float(a["mw"])
     seen += [{"actor": "all", "name": "under_construction", "item": c, "time": year, "value": mw, "unit": "MW"} for c, mw in building.items()]

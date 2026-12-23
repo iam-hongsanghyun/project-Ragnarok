@@ -306,7 +306,7 @@ The server has 292 tools in 17 areas (mode: R read-only, W+confirm preview then 
 | `policy` | 19 | `set_carbon_price`, `set_pollutants`, `set_annual_budget`, `set_custom_dsl`, `apply_demand_response` |
 | `run` | 25 | `submit_solve`, `get_queue`, `describe_run_options`, `submit_scenario` |
 | `results` | 18 | `list_runs`, `get_kpis`, `get_analytics`, `get_report` |
-| `studies` | 9 | `describe_studies`, `get_study_result`, `describe_analytics`, `optimize_procurement`, `value_flexible_demand`, `set_auction_inputs` |
+| `studies` | 11 | `describe_studies`, `get_study_result`, `describe_analytics`, `optimize_procurement`, `value_flexible_demand`, `set_auction_inputs` |
 | `physical_risk` | 10 | `physical_risk_seed`, `physical_risk_run`, `physical_risk_report` |
 | `siting` | 15 | `siting_scan`, `upload_siting_dataset`, `siting_portfolio_metrics` |
 | `plugins` | 21 | `list_plugins`, `get_plugin`, `run_plugin_analysis`, `list_tab_modules` |
@@ -691,7 +691,9 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
+| `compare_market_ways` | R | Compare two or three stored market runs of the same system that differ in who decides (세 방식 비교): whole = one optimisation of all years with… |
 | `compare_project_policies` | R | Compare policies (정책 비교: subsidy, interest support, policy loan, guarantee, long contract, base rate, carbon price) for one or more candida… |
+| `decide_market_baseline` | R | What a capacity optimisation would decide in the place of the actors of the market simulation (기준 최적화, 전 기간 최적화, 매년 다시 푸는 최적화): MW to build… |
 | `describe_analytics` | R | Reliability and adequacy (loss of load, LOLE, EENS) and market analytics: the seven solve-mode reliability/market analytics (reserves, forc… |
 | `describe_studies` | R | Index of the studies a solve can carry (연구·분석 모듈: 공급 신뢰도 adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition… |
 | `get_auction_inputs` | R | Inputs of the auction clearing (경매 클리어링, 블록 호가, 구역, 정산 |
@@ -712,6 +714,8 @@ Recipes:
 - how a policy changes WACC and needed price of a project: get_sheet_page(sheet=RAGNAROK_SimProjects) -> get_project_finance -> compare_project_policies
 
 - one day of the market: price, dispatch with and without the grid, cost of must-run rules: get_sheet_page(sheet=RAGNAROK_SimMarket) -> edit_sheet -> try_market_day -> try_market_day(compare_rules=true)
+
+- what an optimiser would build in the place of the actors, and what foresight and the actors cost: get_sheet_page(sheet=RAGNAROK_SimBaseline) -> decide_market_baseline(way=yearly) -> decide_market_baseline(way=whole) -> compare_market_ways
 - value of flexible demand: set_run_settings(flexDemandFixed=true) -> submit_solve(confirm=true) -> set_run_settings(flexDemandFixed=false) -> submit_solve(confirm=true) -> value_flexible_demand
 - clear a day-ahead auction with block offers, zones and reserve: get_auction_inputs -> set_auction_inputs(confirm=true) -> set_run_settings(confirm=true) -> submit_solve(confirm=true) -> get_study_result(study=market-simulation)
 
