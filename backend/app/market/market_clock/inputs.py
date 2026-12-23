@@ -22,6 +22,8 @@ from ..market_pasa import read as pasa_rules
 from ..market_price_outlook import lacking as lacking_days
 from ..project_finance.inputs import OUTLOOK_DAYS, lacking_certificates
 from ..project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
+from ..project_finance.total_limits import Totals
+from ..project_finance.total_limits import faults as limit_faults
 from . import pack
 from .calendar import END, OPEN, plan, step_row, year_sheets
 from .parts import TABLE, connected, not_connected
@@ -82,7 +84,10 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     found.attempt(lambda: switched_on(sheets.get("RAGNAROK_SimPolicies", [])))
     if sheets.get("RAGNAROK_SimActors") or set(DECIDING) & set(stages):
         _links(sheets, found)
-    _opening(sheets, stages, found)
+    wrong, odd = limit_faults(sheets)
+    found.problems += wrong.values()
+    found.notes += odd.values()
+    _opening(sheets, stages, found, settings.get("fromYear") or 0)
     if "LT" in stages:
         _orders(sheets, found)
     steps = _steps(sheets, settings, found)
@@ -132,7 +137,7 @@ def _links(sheets: Tables, found: _Found) -> None:
     found.attempt(lambda: groups(sheets.get("RAGNAROK_SimActors", [])))
 
 
-def _opening(sheets: Tables, stages: tuple[str, ...], found: _Found) -> None:
+def _opening(sheets: Tables, stages: tuple[str, ...], found: _Found, since: int) -> None:
     """The opening states, and what the books need of them."""
     actors = {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}
     stated = {name: found.attempt(lambda name=name: opening_rows(sheets, name)) or [] for name in (*state_tables(), "seen", "decisions")}  # type: ignore[misc]
@@ -140,6 +145,9 @@ def _opening(sheets: Tables, stages: tuple[str, ...], found: _Found) -> None:
     for a in assets:
         if a["actor"] not in actors and set(DECIDING) & set(stages):
             found.problems.append(f"{'state_assets' if stated['state_assets'] else a['component']}: owner {a['actor']} of {a['asset']} is not in RAGNAROK_SimActors")
+    if not limit_faults(sheets)[0]:
+        totals = Totals(sheets)
+        found.notes += found.attempt(lambda: totals.exceeded(totals.standing(assets), since)) or []
     if "ST" not in stages:
         return  # without income no balance is worked out
     accounts = {(r["actor"], r["account"]): (i, r) for i, r in enumerate(stated["state_accounts"], start=1)}

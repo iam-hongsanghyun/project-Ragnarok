@@ -149,7 +149,7 @@ cannot reach one, lasts until the page is closed; the message says that too.
 | `ragnarok:market:game` | The offers of a day as a game: `ask`, `turn`, `order`, `gain`, `mostRounds`, `ties`, `starts`, `randomStarts`, `seed`, `roundTo`. A blank one is left to Mago. The games are files in `<data>/market_games` |
 | `ui:market:tab` | Tab of the market screen that is open: `run`, `policies`, `LT`, `PASA`, `MT` or `ST` |
 | `ui:market:side-by-side` | Names of the stored runs that are compared side by side |
-| `ui:market:*` | Inputs of the market cards, such as `ui:market:price-outlook` (`year`, `years`). The days of the price outlook are model data: sheet `RAGNAROK_SimOutlookDays` |
+| `ui:market:*` | Inputs of the market cards, such as `ui:market:price-outlook` (`year`, `years`) and `ui:market:capacity-limits` (`year` whose room is shown; the limits are in `RAGNAROK_SimBuildLimits`). The days of the price outlook are model data: sheet `RAGNAROK_SimOutlookDays` |
 | `ragnarok:p2x:rfnbo` | RFNBO matching settings (P2X) |
 | `ragnarok:data-import:*`, `ragnarok:pypsa-earth:*`, `ragnarok.screening.*`, `ui:screening:*`, `ui:siting:*`, `ui:forge:*`, `ui:forge-*`, `ui:procurement:*`, `ui:carbon:*`, `ui:composites:*`, `ui:physical-risk:*`, `ui:snapshot-builder:*`, `ui:pypsa-earth:*`, `ui:network-analysis:*`, `ui:input-analyser:*`, `ui:tables:*` | Each module's and tool's inputs |
 | `ragnarok:dashboard:*`, `ui:card:*`, `ui:comparison:*`, `ui:reporting:*`, `ui:history:*`, `ui:scenario-diff:*` | Analytics layouts, chart choices, compared runs, reports |

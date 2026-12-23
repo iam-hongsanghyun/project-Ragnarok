@@ -241,6 +241,8 @@ app.include_router(_project_finance_router.router)
 from .market.market_dispatch import routes as _market_dispatch_router  # noqa: E402
 app.include_router(_market_dispatch_router.router)
 # Market simulation: the price a yearly decision can expect when no daily market has run.
+from .market.market_capacity_limits import routes as _market_capacity_limits_router  # noqa: E402
+app.include_router(_market_capacity_limits_router.router)
 from .market.market_price_outlook import routes as _market_price_outlook_router  # noqa: E402
 app.include_router(_market_price_outlook_router.router)
 # Market simulation: optimisation in the place of the actors, and the three ways side by side.

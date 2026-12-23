@@ -12,6 +12,7 @@
 import type React from 'react';
 import { SideBySideCard } from '../market_baseline/SideBySideCard';
 import { WayComparisonCard } from '../market_baseline/WayComparisonCard';
+import { CapacityLimitsCard } from '../market_capacity_limits/CapacityLimitsCard';
 import { AdequacyRulesCard, DayRulesCard } from '../market_rules/MarketRulesCard';
 import { LtRulesCard, MtRulesCard, StRulesCard } from '../market_rules/CompanyRulesCard';
 import type { OnEdit, Sheets } from '../market_rules/ruleEdits';
@@ -56,6 +57,7 @@ export type MarketCard = InputCard | ResultCard;
 export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'policies', title: 'Policies', tabs: ['policies'], place: 'inputs', Card: PoliciesCard },
   { id: 'lt-rules', title: 'Company rules of LT', tabs: ['LT'], place: 'inputs', Card: LtRulesCard },
+  { id: 'capacity-limits', title: 'Limits on new capacity', tabs: ['LT'], place: 'inputs', Card: CapacityLimitsCard },
   { id: 'project-finance', title: 'Finance of projects', tabs: ['LT'], place: 'inputs', Card: ProjectFinanceCard },
   { id: 'price-outlook', title: 'Expected price without a daily market', tabs: ['LT'], place: 'inputs', Card: PriceOutlookCard },
   { id: 'adequacy-rules', title: 'Market rules of PASA', tabs: ['PASA'], place: 'inputs', Card: AdequacyRulesCard },

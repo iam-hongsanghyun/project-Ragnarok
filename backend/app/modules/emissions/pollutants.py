@@ -407,6 +407,14 @@ def clear(network: pypsa.Network) -> None:
     network.meta.pop(PLAN_KEY, None)
 
 
+def without_charges(network: pypsa.Network) -> None:
+    """Forget prices and the variable cost of equipment (they are in ``marginal_cost``), and keep the rates, by which a limit counts."""
+    if plan := plan_of(network):
+        network.meta[PLAN_KEY] = {
+            **plan, "pollutants": [{**p, "prices": []} for p in plan["pollutants"]], "abatement": [{**e, "variableCost": 0.0} for e in plan["abatement"]],
+        }
+
+
 # ── rates ────────────────────────────────────────────────────────────────────
 
 

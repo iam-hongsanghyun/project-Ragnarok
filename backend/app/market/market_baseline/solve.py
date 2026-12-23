@@ -7,13 +7,16 @@ Algorithm:
 
     $$ q_{p,t} \le a_{p,t} \sum_{v+\ell_p \le y(t)} b_{p,v}, \quad q_{g,t} \le a_{g,t} P_g z_{g,y(t)}, \quad |f_{\ell,t}| \le a_{\ell,t} \Big(S_{\ell,y(t)} + \sum_{v+\ell_\ell \le y(t)} e_{\ell,v}\Big) $$
     $$ \sum_v b_{p,v} \le \bar B_p, \quad \sum_{p \in k} b_{p,v} \le M_{k,v}, \quad \sum_{v+\ell_\ell \le y} e_{\ell,v} \ge \Pi_{\ell,y}, \quad z_{g,y+1} \le z_{g,y}, \quad z \in \{0,1\} $$
+    $$ \sum_{p \in k,\ v \le u,\ v+\ell_p \le y} b_{p,v} \le \max\Big(0,\ \bar C_k - C_{k,y} - \sum_{g \in k} P_g z_{g,\min(y,\,u+\nu)}\Big) \quad \forall k, y, u $$
 
     ASCII: min sum_y beta[y] * ( sum A[p,v,y]*b[p,v] + sum A[l]*e[l,v] + sum F[g]*P[g]*z[g,y] + sum_t w[t]*(sum c*q + V*u) )
     q[p,t] <= a*sum(b decided by y - lead); q[g,t] <= a*P*z; |f| <= a*(S + sum e); sum_v b <= Bmax; sum over a limit b[.,v] <= M; sum e >= plan; z[y+1] <= z[y]
+    sum of b of limit k decided by u and online by y <= max(0, Cmax[k] - C[k,y] - sum P[g]*z[g, min(y, u + notice)]) for every u and y
 
     b, e: MW of project p or line l decided in year v; z: whether plant g still stands (0/1; a plant closes as a whole); q, f, u: output, flow, load not served (MW);
     lead l: years from decision to operation; A: yearly cost (currency/MW/yr); F: avoidable fixed cost (currency/MW/yr); P, S: MW that stand anyway; Bmax: MW left of the
-    project; M: MW that may still begin in v; Pi: MW of the stated plan not yet built; a: available share; c: running cost with the carbon price of the policy
+    project; M: MW that may still begin in v; Pi: MW of the stated plan not yet built; Cmax: greatest total of limit k (MW) and C: MW it counts already
+    (:mod:`..project_finance.total_limits`); nu, notice: years a closing is told ahead, so a plant takes the place of one whose closing is known when it is decided; a: available share; c: running cost with the carbon price of the policy
     (currency/MWh); V: value of load not served (currency/MWh); w: hours a row stands for (h); beta: worth of a year, (1 + r)^-(y - first) over the whole period and 1 for one year.
 """
 
@@ -32,8 +35,9 @@ import xarray as xr
 from backend.pypsa.utils.shedding import SUFFIX
 
 from ..exchange import ExchangeError, Tables, is_blank
-from ..project_finance.assets import is_expansion, line_of
+from ..project_finance.assets import is_expansion, line_of, waiting_in_order
 from ..project_finance.inputs import LINES, PROJECTS, Cells, rows_of
+from ..project_finance.total_limits import Held, Totals
 from .assets import PLANTS, Fleet, counts, fleet
 from .costs import Cost, avoidable, line_cost, lines, project_costs
 from .inputs import PLAN, SETTINGS, Settings, settings_of
@@ -85,6 +89,8 @@ class _Open:
     retirable: dict[str, tuple[str, float, float]]  # asset -> component, MW, avoidable cost
     notice: int
     notes: list[str]
+    totals: Totals
+    held: list[Held]  # what the totals count already
 
 
 def _retirable(tables: Tables, settings: Settings, f: Fleet, n: Any) -> tuple[dict[str, tuple[str, float, float]], int]:
@@ -113,7 +119,9 @@ def _open(task: Task) -> _Open:
     costs = {k: v for k, v in project_costs(task.tables, decide, policy, size).items() if k[1] + projects[k[0]].whole("lead_years") <= task.years[-1]}
     long = [n for (n, v), c in costs.items() if v + projects[n].whole("lead_years") + c.life <= task.years[-1]]
     notes = [f"{long[0]} would pass its life of {costs[long[0], task.first].life} years: from then on it costs its fixed cost only, and it keeps running, as in the simulation"] if long else []
-    return _Open(settings, f, costs, size, projects, lines(task.tables), {}, 0, notes)
+    totals = Totals(task.tables)
+    held = totals.queue(f.rows, waiting_in_order(f.rows, task.years[-1]), task.years[-1])[0] if totals else []
+    return _Open(settings, f, costs, size, projects, lines(task.tables), {}, 0, notes + totals.exceeded(held, task.first), totals, held)
 
 
 def _plan(task: Task, o: _Open) -> dict[tuple[str, int], float]:
@@ -262,6 +270,7 @@ class _Model:
         self._limits(m)
         self._lines(m, cost)
         self._retire(m, cost)
+        self._totals(m)
         if cost:
             m.objective = m.objective + sum(cost[1:], cost[0])
         return m
@@ -292,6 +301,48 @@ class _Model:
             own = [x for (p, w), x in self.b.items() if w == v and counts(o.fleet.limits[k], o.projects[p])]
             if own:
                 m.add_constraints(sum(own) <= room, name=f"limit {k} {v}")
+
+    def _totals(self, m: linopy.Model) -> None:
+        """New plants fit in what each total leaves, in every year in which they stand. Where a plant that may close is over the limit, 0/1 says whether there is room at all."""
+        o, last = self.o, self.task.years[-1]
+        self.room: list[tuple[list[tuple[str, int]], list[tuple[float, Any]], float]] = []
+        lead = {p: c.whole("lead_years") for p, c in o.projects.items()}
+        for k, x in enumerate(o.totals.limits if not self.task.all_fixed else ()):
+            mine = [(p, v) for p, v in self.b if x.counts(o.totals.of_project(o.projects[p]))]
+            if not mine:
+                continue
+            may_close = [h for h in o.held if h.name in o.retirable and x.counts(h.spot)]
+            others, since = [h for h in o.held if h not in may_close], min(v + lead[p] for p, v in mine)
+            for y in sorted({*x.years(others, since), *(y for y in range(since, last + 1) if x.first <= y <= x.last)}):
+                done: set[tuple[int, ...]] = set()
+                for u in sorted({v for p, v in mine if v + lead[p] <= y}, reverse=True):
+                    stands = [(h.mw, self._stands(h.name, y, u)) for h in may_close]
+                    if (key := tuple(z if isinstance(z, int) else id(z) for _, z in stands)) in done:
+                        continue  # a later year of decision with the same closings says more
+                    done.add(key)
+                    own = [(p, v) for p, v in mine if v <= u and v + lead[p] <= y]
+                    closing = [(mw, z) for mw, z in stands if not isinstance(z, int)]
+                    room = x.mw - x.used(others, y) - sum(mw * z for mw, z in stands if isinstance(z, int))
+                    self.room.append((own, closing, room))
+                    new, name, most = sum(self.b[b] for b in own), f"total {k} {int(y)} {u}", sum(mw for mw, _ in closing)
+                    if not closing or room <= 0:
+                        m.add_constraints(new <= max(room, 0.0), name=name)
+                        continue
+                    both = new + sum(mw * z for mw, z in closing)
+                    if most <= room:
+                        m.add_constraints(both <= room, name=name)
+                        continue
+                    free = m.add_variables(binary=True, name=f"room {name}")
+                    m.add_constraints(new - room * free <= 0, name=f"{name} new")
+                    m.add_constraints(both + (most - room) * free <= most, name=name)
+
+    def _stands(self, name: str, y: float, decided: int) -> Any:
+        """Whether a plant that may close stands in ``y`` as far as is known in the year of a decision: 0, 1, or the variable."""
+        at = min(y, decided + self.o.notice)
+        if any(kind == "retire" and g == name and v <= at for kind, g, v in self.task.fixed):
+            return 0
+        solved = [t for t in self.task.years if t <= at]
+        return self.z[name, solved[-1]] if solved and solved[-1] >= self.task.first + self.o.notice else 1
 
     def _lines(self, m: linopy.Model, cost: list[Any]) -> None:
         plan, years = _plan(self.task, self.o), self.task.years
@@ -433,7 +484,8 @@ class _Model:
         for name, (_, mw, _) in self.o.retirable.items():
             if gone := [y for y in self.task.years if at(self.z[name, y]) < 0.5]:
                 choice["retire", name, gone[0]] = mw
-        choice = _tidy({k: q for k, q in choice.items() if q > _SMALL}, self.o)
+        choice = _tidy({k: q for k, q in choice.items() if q > _SMALL}, self.o,
+                       [(own, room - sum(mw * round(at(z)) for mw, z in closing)) for own, closing, room in self.room])
         notes = list(dict.fromkeys([*self.o.notes, *(x for p in self.parts for x in p.notes)]))
         out = Answer(choice, self.builders, self.o.costs, self._years(at), float(self.m.objective.value), notes, self.task.discount_rate)
         _log.info("market baseline %s: %d rows, %d decisions, objective %.6g", self.task.years, len(self.of), len(choice), out.objective)
@@ -482,7 +534,7 @@ class _Model:
         return out
 
 
-def _tidy(choice: Choice, o: _Open) -> Choice:
+def _tidy(choice: Choice, o: _Open, totals: list[tuple[list[tuple[str, int]], float]]) -> Choice:
     """Take the solver's tolerance off the sums, so that the queue and ``max_mw`` never see more than their limit."""
     out = {k: round(v, 6) for k, v in choice.items() if k[0] != "retire"}
 
@@ -498,6 +550,8 @@ def _tidy(choice: Choice, o: _Open) -> Choice:
         fit([k for k in out if k[0] == "build" and k[1] == p], size)
     for (k, v), room in o.fleet.room.items():
         fit([x for x in out if x[0] == "build" and x[2] == v and counts(o.fleet.limits[k], o.projects[x[1]])], room)
+    for own, room in totals:
+        fit([k for b in own if (k := ("build", *b)) in out], max(room, 0.0))
     return {k: v for k, v in out.items() if v > _SMALL} | {k: v for k, v in choice.items() if k[0] == "retire"}
 
 
