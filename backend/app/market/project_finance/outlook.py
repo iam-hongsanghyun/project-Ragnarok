@@ -8,6 +8,7 @@ from functools import cached_property
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange.lookups import days_in
 from ..exchange.market_names import choices
 from .inputs import (
     GRID,
@@ -144,7 +145,7 @@ class History:
         """
         rows = self.tables.get("snapshots") or []
         hours = self._lookup([{**r, "generators": 1.0 if is_blank(r.get("generators")) else r["generators"]} for r in rows], "generators", "snapshots") if rows else None
-        days = {str(r["start"])[:10]: float(r["weight"]) for r in self.tables.get("step") or [] if r["stage"] == "ST" and not is_blank(r.get("weight"))}
+        days = {d: float(r["weight"]) for r in self.tables.get("step") or [] if r["stage"] == "ST" and not is_blank(r.get("weight")) for d in days_in(r)}
         return lambda snapshot: (hours(snapshot) if hours else 1.0) * days.get(str(snapshot)[:10], 1.0)
 
     def prices(self, rule: str, bus: str, year: int) -> dict[str, float]:

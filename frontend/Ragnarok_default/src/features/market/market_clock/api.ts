@@ -14,12 +14,23 @@ export type Way = typeof WAYS[number];
 export type StageWays = Partial<Record<Stage, Way>>;
 export const wayOf = (stages: StageWays | undefined, stage: Stage): Way => stages?.[stage] ?? 'simulate';
 
+/** When a stage decides: how often, how far it looks beyond that (years for LT, months for PASA and MT, days for ST), and its time step in hours. */
+export interface Timing { every?: number; ahead?: number; hours?: number }
+
+/** With LT less often than every year: a year the later stages run, counted from 1 = the year LT decides in, and how many years it stands for. */
+export interface RunYear { year?: number; standsFor?: number }
+
 /** One stretch of days; each day in it stands for `weight` days. A blank value is missing, not zero. */
 export interface Period { from?: string; to?: string; weight?: number }
 
 export interface MarketSettings {
   /** How each stage is done. One that is not stated is simulated. */
   stages?: StageWays;
+  /** `loop`: LT, PASA, MT, ST, then the next LT, which sees their results. `once`: LT of all years first. Not stated = `loop`. */
+  order?: 'loop' | 'once';
+  timing?: Partial<Record<Stage, Timing>>;
+  /** Not stated = every year is run. */
+  years?: RunYear[];
   fromYear?: number;
   toYear?: number;
   days?: 'all' | 'periods';
@@ -29,7 +40,7 @@ export interface MarketSettings {
   seed?: number;
   actors?: string;
 }
-const KEYS: (keyof MarketSettings)[] = ['stages', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'seed', 'actors'];
+const KEYS: (keyof MarketSettings)[] = ['stages', 'order', 'timing', 'years', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'seed', 'actors'];
 
 export type Connected = Record<string, boolean>;
 
@@ -38,7 +49,8 @@ export interface InputCheck {
   problems: string[];
   notes: string[];
   tables: Record<string, number>;
-  steps: Record<Stage, number> | null;
+  /** Steps of the plan by stage, and how long one round of the loop is. */
+  steps: (Record<Stage, number> & { period: { every: number; unit: string } }) | null;
   connected: Connected;
 }
 
@@ -104,7 +116,10 @@ const post = <T>(path: string, body: Record<string, unknown> = {}): Promise<T> =
   fetch(`${API_BASE}/api/market${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => answer<T>(r));
 
 /** What the screen shows, whole: a blank setting is sent as null, so that it does not fall back to a stored one. */
-const whole = (settings: MarketSettings) => Object.fromEntries(KEYS.map((k) => [k, settings[k] ?? null]));
+const whole = (settings: MarketSettings) => ({
+  ...Object.fromEntries(KEYS.map((k) => [k, settings[k] ?? null])),
+  timing: settings.timing ? Object.fromEntries(STAGES.map((s) => [s, { every: null, ahead: null, hours: null, ...settings.timing?.[s] }])) : null,
+});
 
 const runPath = (run: string) => `/runs/${encodeURIComponent(run)}`;
 

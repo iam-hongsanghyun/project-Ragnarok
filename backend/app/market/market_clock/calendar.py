@@ -1,7 +1,11 @@
 """The order of the steps of a run, and the sheets of a simulated year.
 
 A year is: ``LT``, then for every month with a simulated day ``MT`` and its days ``ST``, then the end of the year (``END``), which closes
-the books with the year's ``LT`` step. Numbers count LT, MT and ST steps from 1.
+the books with the year's ``LT`` step. Numbers count years, months and days from 1; a step has the number of the first of them.
+
+How often LT, MT and ST decide is a setting: a step of MT may hold several months, one of ST several days that follow each other. They are cut where
+a step above begins and at the end of the year. A year in which LT does not decide begins with ``OPEN``, and may be left out: then it has only its
+``OPEN`` and ``END``. With ``order`` = ``once`` the ``LT`` steps of all years come first, and every year begins with an ``OPEN`` that takes what they decided.
 
 Any of the stages can be off (``stages`` of the settings):
 
@@ -9,21 +13,31 @@ Any of the stages can be off (``stages`` of the settings):
 * ``PASA`` looks at the end of the steps ``LT`` and ``MT``; it is a step of its own, over the whole year, when neither of them runs;
 * without ``MT`` the days follow each other; without ``ST`` ``MT`` has every month that has snapshots.
 
-Every year and every month takes its number whether its stage runs or not, and ``PASA`` and ``END`` use the one of their year. So a day has the
-same number, and draws the same, with and without LT, PASA and MT.
+Every year, month and day takes its number whatever runs and however often, and ``PASA`` and ``END`` use the one of their year. So a day has the
+same number, and draws the same, with and without LT, PASA and MT, and in both orders.
 """
 
 from __future__ import annotations
 
 import calendar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import timedelta
 from typing import Any
 
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables
 from ..exchange.lookups import when
-from .settings import STAGES, running
+from .settings import (
+    STAGES,
+    ahead,
+    every,
+    is_once,
+    lt_year,
+    pasa_alone,
+    running,
+    stand_in,
+)
 
 END = "END"
 #: The begin of a year in which LT does not run.
@@ -40,10 +54,35 @@ class Entry:
     start: str
     end: str
     weight: float = 1.0
+    #: The stages whose results there are at this step; ``None``: those of the run.
+    stages: tuple[str, ...] | None = None
+    #: The last snapshot (LT: the last day) the step looks at, when that is after its end.
+    look_to: str | None = None
+    #: A year of LT that is decided before the later stages of any year run (``order`` = ``once``).
+    early: bool = False
+    #: The begin of a year whose fleet LT decided in such a step.
+    given: bool = False
+    #: Of an ``END``: the year whose days stand for this one, which is not run itself.
+    like: int | None = None
 
     @property
     def month(self) -> str:
         return self.start[:7]
+
+    @property
+    def days(self) -> int:
+        """Days from the first to the last one of the step."""
+        return (when(self.end[:10]) - when(self.start[:10])).days + 1
+
+    @property
+    def months(self) -> list[str]:
+        """The months of the step, all of one year."""
+        return [f"{self.start[:4]}-{m:02d}" for m in range(int(self.start[5:7]), int(self.end[5:7]) + 1)]
+
+
+def moved(label: str, year: int) -> str | None:
+    """A date or snapshot in another year; ``None`` for a 29 February that the year does not have."""
+    return None if label[5:10] == "02-29" and not calendar.isleap(year) else f"{year:04d}{label[4:]}"
 
 
 def series_sheets(sheets: Tables) -> list[str]:
@@ -95,44 +134,88 @@ def _real_day(day: str, year: int) -> str:
 
 def plan(sheets: Tables, settings: dict[str, Any]) -> list[Entry]:
     """Every step of a run, in order."""
+    before: list[Entry] = []
     out: list[Entry] = []
-    number, stages = 0, running(settings)
+    number, stages, once = 0, running(settings), is_once(settings)
+    decided = tuple(s for s in stages if s != "ST" or not once)  # what LT can have results of
     for year in range(settings["fromYear"], settings["toYear"] + 1):
         days = days_of(sheets, year, settings) if "ST" in stages else []
-        rows = year_sheets({"snapshots": sheets["snapshots"]}, year, settings.get("seriesYear"))["snapshots"]
-        first, last = str(rows[0]["snapshot"]), str(rows[-1]["snapshot"])
+        labels = [str(r["snapshot"]) for r in year_sheets({"snapshots": sheets["snapshots"]}, year, settings.get("seriesYear"))["snapshots"]]
+        first, last, like = labels[0], labels[-1], stand_in(settings, year)
         number += 1
-        whole = Entry(number, "LT" if "LT" in stages else OPEN, year, first, last)
-        out.append(whole)
-        if "PASA" in stages and not {"LT", "MT"} & set(stages):
-            out.append(Entry(number, "PASA", year, first, last))
-        months: dict[str, list[str]] = {}
-        for r in rows:
-            months.setdefault(str(r["snapshot"])[:7], []).append(str(r["snapshot"]))
-        for month, labels in months.items():
-            own = [d for d in days if d[0][:7] == month]
-            if "ST" in stages and not own:
-                continue
+        whole = number
+        if "LT" in stages and lt_year(settings, year) == 1:
+            far = every(settings, "LT") - 1 + ahead(settings, "LT")
+            begin = Entry(whole, "LT", year, first, last, stages=decided if once else None, look_to=f"{year + far:04d}-12-31" if far else None)
+        else:
+            begin = Entry(whole, OPEN, year, first, last, stages=tuple(s for s in decided if s != "LT") if "LT" in stages else None)
+        if once:
+            before.append(replace(begin, early=True))
+            begin = Entry(whole, OPEN, year, first, last, given=True)
+        steps, number = _within(labels, days, settings, year, number)
+        out += [begin, *(steps if like is None else []), Entry(whole, END, year, first, last, like=like)]
+    return before + out
+
+
+def _within(labels: list[str], days: list[tuple[str, str, str, float]], settings: dict[str, Any], year: int, number: int) -> tuple[list[Entry], int]:
+    """The steps of the later stages in a year, and the last number used. Every month and day has its number, whatever steps they are in."""
+    out: list[Entry] = []
+    whole, stages, alone, block = number, running(settings), pasa_alone(settings), 0
+    months: dict[str, list[str]] = {}
+    for label in labels:
+        months.setdefault(label[:7], []).append(label)
+
+    def span(stage: str, month: str) -> tuple[int, str, str, str | None]:
+        """Which interval of the year a month is in, its first and last snapshot, and the last that is looked at."""
+        size = every(settings, stage)
+        k = (int(month[5:]) - 1) // size
+        own = [t for t in labels if (int(t[5:7]) - 1) // size == k]
+        far = [t for t in labels if int(t[5:7]) <= (k + 1) * size + ahead(settings, stage)][-1]
+        return k, own[0], own[-1], far if far > own[-1] else None
+
+    done: dict[str, int] = {}
+    for month in months:
+        own = [d for d in days if d[0][:7] == month]
+        if alone and done.get("PASA") != (at := span("PASA", month))[0]:
+            done["PASA"] = at[0]
+            out.append(Entry(whole, "PASA", year, at[1], at[2], look_to=at[3]))
+        if "ST" in stages and not own:
+            continue
+        number += 1
+        if "MT" in stages and done.get("MT") != (at := span("MT", month))[0]:
+            done["MT"] = at[0]
+            out.append(Entry(number, "MT", year, at[1], at[2], look_to=at[3]))
+        for day, start, end, weight in own:
             number += 1
-            if "MT" in stages:
-                out.append(Entry(number, "MT", year, labels[0], labels[-1]))
-            for _, start, end, weight in own:
-                number += 1
+            old = out[-1] if out and out[-1].stage == "ST" else None
+            follows = old is not None and old.weight == weight and when(day) - when(old.end[:10]) == timedelta(days=1)
+            if old is not None and follows and block < every(settings, "ST"):
+                out[-1], block = replace(old, end=end), block + 1
+            else:
                 out.append(Entry(number, "ST", year, start, end, weight))
-        out.append(Entry(whole.number, END, year, first, last))
-    return out
+                block = 1
+    if more := ahead(settings, "ST"):
+        for i, e in enumerate(out):
+            if e.stage == "ST":
+                until = f"{when(e.end[:10]) + timedelta(days=more):%Y-%m-%d}"
+                far = next(t for t in reversed(labels) if t[:10] <= until)
+                out[i] = replace(e, look_to=far if far > e.end else None)
+    return out, number
 
 
 def step_row(entry: Entry, run: str, settings: dict[str, Any]) -> Row:
     """The ``step`` table of an entry. Whatever is done for a whole year has the year's ``LT`` step.
 
-    ``stages`` is there when not all of them run, so that a part knows what nobody works out in this run.
+    ``stages`` is there when not all of them give results by then, so that a part knows what nobody works out. ``look_to`` is there when the step
+    looks beyond its end.
     """
-    seed, stages = settings.get("seed"), running(settings)
+    seed, stages = settings.get("seed"), entry.stages if entry.stages is not None else running(settings)
     out: Row = {
         "step": entry.number, "stage": "LT" if entry.stage in (END, OPEN, "PASA") else entry.stage, "start": entry.start, "end": entry.end, "run": run,
         "policy": settings.get("policy"), "seed": None if seed is None else step_seed(seed, entry.number), "weight": entry.weight,
     }
+    out |= {} if entry.look_to is None else {"look_to": entry.look_to}
+    out |= {} if entry.like is None or "ST" not in stages else {"like": entry.like}
     return out if stages == STAGES else out | {"stages": ", ".join(stages)}
 
 

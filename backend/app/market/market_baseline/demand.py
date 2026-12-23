@@ -144,11 +144,10 @@ def yearly_decisions(tables: Tables, settings: Settings, step: Row, year: int) -
 
 
 def monthly_decisions(tables: Tables, settings: Settings, step: Row) -> list[Row]:
-    """``monthly_demand`` decisions for a month in which the stored run used another part of the year's energy."""
-    month, out = str(step["start"])[:7], []
-    for d in rows_of(tables, DEMANDS):
-        found = _of_run(tables, settings, int(month[:4]), d).get(month)
-        if found and abs(found[0] - d.number_in("annual_mwh", 0)) > 1e-7 * max(found[0], 1.0):
+    """``monthly_demand`` decisions for the months of a step in which the stored run used another part of the year's energy."""
+    first, last, out = str(step["start"])[:7], str(step["end"])[:7], []
+    for d, month, found in [(c, m, f) for c in rows_of(tables, DEMANDS) for m, f in _of_run(tables, settings, int(first[:4]), c).items() if first <= m <= last]:
+        if abs(found[0] - d.number_in("annual_mwh", 0)) > 1e-7 * max(found[0], 1.0):
             out.append({"step": step["step"], "actor": _owner(tables, d), "kind": "monthly_demand", "subject": d.row["demand"], "time": month,
                         "quantity": found[1], "unit": "MWh", "reason": "as in the run whose demand all ways use"})
     return out

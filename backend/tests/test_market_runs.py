@@ -219,6 +219,12 @@ def test_the_stages_are_kept_in_the_project_and_a_run_of_one_stage_says_so(clien
     now = client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": {"LT": "off", "MT": "off"}}}).json()
     assert (now["stages"], now["missing"]) == ({"LT": "off", "PASA": "simulate", "MT": "off", "ST": "off"}, [])
 
+    timing = {"order": "once", "timing": {"PASA": {"every": 6}}}
+    timed = client.post("/api/market/settings", json={"sessionId": SID, "settings": timing}).json()
+    assert timed["settings"]["timing"] == {"PASA": {"every": 6}} and timed["period"] == {"every": 6, "unit": "months"}
+    back = client.post("/api/market/settings", json={"sessionId": SID, "settings": {"order": None, "timing": {"PASA": {"every": None}}}}).json()
+    assert back["settings"] == now["settings"]
+
     run = client.post("/api/market/runs", json={"sessionId": SID}).json()["run"]
     until = time.time() + 60
     while (now := client.get(f"/api/market/runs/{run}").json())["status"] in ("starting", "running") and time.time() < until:

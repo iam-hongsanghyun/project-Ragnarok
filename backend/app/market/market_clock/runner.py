@@ -6,6 +6,12 @@ ledger. End of the year: ledger with the year's LT step. A step that fails leave
 A stage that does not run gives nothing, and the later ones take what the project states. Without LT the year is opened by finance alone, which
 carries out what is due; without LT and MT PASA looks at each year in a step of its own; without ST no day is dispatched, so there is no income,
 and the balances of the companies stay as they are stated.
+
+With ``order`` = ``once`` the LT steps of all years come first. What each decided is kept in the state (``decided``), and the state goes back to where the run
+began; every year then begins by taking its fleet, loans, payments, books and memory from there.
+
+A year that is not run (``years`` of the settings) has its own begin and end: plants come into service, retire and are paid for, and loans go on, by its own
+date. Only what the days pay is not worked out: the ledger books the payments of the year that stands for it, and later steps see that year's results.
 """
 
 from __future__ import annotations
@@ -27,11 +33,13 @@ from ..exchange import (
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, project_of, window
+from ..market_ledger.contracts import in_force
 from ..project_finance.outlook import OUTLOOK, unstated
 from . import answer, apply, seen
-from .calendar import END, OPEN, Entry, plan, step_row, year_sheets
+from .calendar import END, OPEN, Entry, moved, plan, step_row, year_sheets
 from .parts import Parts
-from .settings import STAGES, running
+from .resolution import coarser
+from .settings import STAGES, running, stand_in, step_hours
 from .state import merge_memory, opening, opening_rows, state_tables
 
 _log = logging.getLogger("pypsa_gui.market_clock")
@@ -42,6 +50,8 @@ ACTOR_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValu
                 "RAGNAROK_SimRuleDocuments")
 #: Results of the dispatch and the ledger that a run keeps for a day.
 _OF_A_DAY = tuple(t for part in ("market_dispatch", "market_ledger") for t in WRITES[part] if definitions()[t]["part"] != "state")
+#: What LT changes of the state; ``short`` is what PASA found after it.
+_DECIDED = ("state_assets", "state_loans", "state_loan_payments")
 #: What a step that is no stage is called in a message.
 SAID = {OPEN: "begin of", END: "end of"}
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
@@ -70,7 +80,8 @@ class Simulation:
         self._stages = running(settings)
         self.state = state or opening(sheets)
         self._opening_seen = opening_rows(sheets, "seen")
-        self._year: tuple[int, Tables, Shapes] | None = None
+        self._year: tuple[int, dict[float | None, tuple[Tables, Shapes]]] | None = None
+        self._stood_for = "ST" in self._stages and any(e.like is not None for e in self.plan)
 
     @property
     def finished(self) -> bool:
@@ -82,10 +93,14 @@ class Simulation:
         entry = self.plan[index]
         done = Done(index, entry, {})
         state = {**self.state, "tables": dict(self.state["tables"]), "next": index + 1}
+        if entry.early and "decided" not in state:
+            state["decided"] = {"base": {k: state[k] for k in ("tables", "books", "short", "standing")}, "years": {}}
         try:
             {"LT": self._year_begins, OPEN: self._year_opens, "PASA": self._look, "MT": self._month, "ST": self._day, END: self._year_ends}[entry.stage](entry, state, done)
         except ExchangeError as exc:
             raise ExchangeError(f"{SAID.get(entry.stage, entry.stage)} {entry.start[:10]} (step {entry.number}): {exc}") from exc
+        if entry.early:
+            self._keep(entry, state, index)
         fresh = [n for n in done.notes if n not in state["notes"]]
         state["notes"] = state["notes"] + [n for n in fresh if n.startswith("no ")]
         done.notes = fresh
@@ -93,18 +108,45 @@ class Simulation:
         _log.info("market run: %s %s, %s", entry.stage, entry.start[:10], {k: len(v) for k, v in done.results.items()})
         return done
 
+    def _keep(self, entry: Entry, state: dict[str, Any], index: int) -> None:
+        """What LT decided for a year that runs later. After the last one the state is again what it was before the first."""
+        def mark(r: Row) -> str:
+            return repr(sorted((k, v) for k, v in r.items() if not is_blank(v)))
+
+        before = {mark(r) for r in self.state["tables"]["state_memory"]}
+        own = {"tables": {n: state["tables"][n] for n in _DECIDED}, "books": state["books"], "short": state["short"],
+               "memory": [r for r in state["tables"]["state_memory"] if mark(r) not in before]}
+        state["decided"] = {**state["decided"], "years": {**state["decided"]["years"], str(entry.year): own}}
+        if not self.plan[index + 1].early:
+            state |= state["decided"]["base"]
+
     # tables
 
-    def _of_year(self, year: int) -> tuple[Tables, Shapes]:
-        """The sheets of a year, and its shapes as the demands of the run use them."""
+    def _of_year(self, year: int, hours: float | None = None) -> tuple[Tables, Shapes]:
+        """The sheets of a year with time steps of ``hours`` (blank: the project's), and its shapes as the demands of the run use them."""
         if self._year is None or self._year[0] != year:
-            sheets = year_sheets(self._sheets, year, self._settings.get("seriesYear"))
-            self._year = (year, sheets, Shapes(sheets, year))
-        return self._year[1], self._year[2]
+            self._year = (year, {})
+        kept = self._year[1]
+        if hours not in kept:
+            sheets = year_sheets(self._sheets, year, self._settings.get("seriesYear")) if hours is None else coarser(self._of_year(year)[0], hours)
+            kept[hours] = (sheets, Shapes(sheets, year))
+        return kept[hours]
+
+    def _hours(self, entry: Entry) -> float | None:
+        """The time steps of the series a step gets. LT gets those of ST where it sees ST's prices, so that both are about the same times."""
+        if entry.stage not in ("LT", OPEN, "ST"):
+            return None
+        after_days = "ST" in (self._stages if entry.stages is None else entry.stages)
+        return step_hours(self._settings, "ST" if entry.stage == "ST" or after_days else "LT")
 
     def _tables(self, entry: Entry, state: dict[str, Any], step: Row) -> Tables:
         """Everything a part may read, before anyone was asked."""
-        return self._of_year(entry.year)[0] | state["books"] | state["tables"] | {"step": [step]}
+        return self._of_year(entry.year, self._hours(entry))[0] | state["books"] | state["tables"] | {"step": [step]}
+
+    def _for_pasa(self, entry: Entry, state: dict[str, Any], step: Row) -> Tables:
+        """The same for PASA, on its own time steps or on those of the stage it follows."""
+        hours = step_hours(self._settings, "PASA") or (step_hours(self._settings, entry.stage) if entry.stage in ("LT", "MT") else None)
+        return self._of_year(entry.year, hours)[0] | state["books"] | state["tables"] | {"step": [step]}
 
     def _part(self, name: str, run: Any, tables: Tables, step: Row, state: dict[str, Any]) -> Tables:
         """Call a part; its states replace the old ones, and its results are returned."""
@@ -116,8 +158,8 @@ class Simulation:
 
     def _show(self, tables: Tables, step: Row, entry: Entry, state: dict[str, Any], more: list[Row]) -> list[Row]:
         # Without ST nobody works out newer values, so the stated ones stay all there is.
-        first = self._opening_seen if entry.year == self._settings["fromYear"] or "ST" not in self._stages else []
-        own = seen.gather(tables, step, state["past"], first, self._of_year(entry.year)[1], state["monthly"])
+        first = self._opening_seen if entry.year == self._settings["fromYear"] or "ST" not in (self._stages if entry.stages is None else entry.stages) else []
+        own = seen.gather(tables, step, state["past"], first, self._of_year(entry.year, self._hours(entry))[1], state["monthly"])
         if any(r["name"] == "under_construction" for r in more):
             own = [r for r in own if r["name"] != "under_construction"]
         rows = own + more
@@ -147,7 +189,7 @@ class Simulation:
         return given
 
     def _check(self, tables: Tables, step: Row, decisions: list[Row], state: dict[str, Any], entry: Entry, ruler: str | None = None) -> list[Row]:
-        return answer.check(tables | {"decisions": decisions}, step, decisions, self._of_year(entry.year)[1], state["monthly"], ruler)
+        return answer.check(tables | {"decisions": decisions}, step, decisions, self._of_year(entry.year, self._hours(entry))[1], state["monthly"], ruler)
 
     def _remember(self, state: dict[str, Any], tables: Tables, changed: list[Row]) -> None:
         state["tables"]["state_memory"] = tables["state_memory"] = merge_memory(state["tables"]["state_memory"], changed)
@@ -184,15 +226,18 @@ class Simulation:
             return after
 
         self._decide(entry, state, done, tables, step, carry_out)
-        kept = {"project_finance": worked_out, "fleet": _fleet(state["tables"], entry.year), "loans": _loans(state["tables"], entry.year)}
-        for name, rows in kept.items():
-            check_table(name, rows)
-        done.results |= {k: v for k, v in kept.items() if v}
+        check_table("project_finance", worked_out)
+        done.results |= ({"project_finance": worked_out} if worked_out else {}) | _standing_in(state["tables"], entry.year)
 
     def _year_opens(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         """A year without LT: nobody decides, and what was decided or stated before is carried out on its date."""
         step = step_row(entry, self._run, self._settings)
         state["standing"] = [d for d in state["standing"] if str(d["time"])[:4] >= f"{entry.year:04d}"]
+        if entry.given:
+            own = state["decided"]["years"][str(entry.year)]
+            state["tables"] |= own["tables"] | {"state_memory": merge_memory(state["tables"]["state_memory"], own["memory"])}
+            state |= {"books": own["books"], "short": own["short"]}
+            return
         tables = self._tables(entry, state, step)
         if self._parts.finance is None:
             _nothing_to_carry(tables, entry.year, self._settings["fromYear"])
@@ -202,10 +247,26 @@ class Simulation:
             tables |= self._prices_before(entry, tables, step)
         self._part("project_finance", self._parts.finance, tables | {"decisions": []}, step, state)
         done.notes += _carried_out(before, state["tables"]["state_assets"], entry.year)
+        if "LT" in self._stages:
+            done.results = _standing_in(state["tables"], entry.year)
+
+    def _past(self, first: int, last: int) -> Tables:
+        """ST's results of these years; a year that was not run has those of the year that stands for it, moved to its dates."""
+        out = self._history(first, last)
+        for year in range(max(first, self._settings["fromYear"]), last + 1) if self._stood_for else ():
+            like = stand_in(self._settings, year)
+            if like is None:
+                continue
+            found = self._history(like, like)
+            out = {**out, "step": [*out.get("step", []), *(r | {k: moved(str(r[k]), year) or f"{year:04d}-02-28" for k in ("start", "end")} for r in found.get("step", [])
+                                                           if str(r["start"])[5:10] != "02-29" or moved(str(r["start"]), year))],
+                   **{name: [*out.get(name, []), *(r | {"snapshot": t} for r in found.get(name, []) if (t := moved(str(r["snapshot"]), year)))]
+                      for name in ("prices", "dispatch")}}
+        return out
 
     def _prices_before(self, entry: Entry, tables: Tables, step: Row) -> Tables:
         """What the finance part looks back at: ST's results of earlier years, and for years without them what the part ``outlook`` expects."""
-        past = self._history(entry.year - _years_back(tables), entry.year - 1)
+        past = self._past(entry.year - _years_back(tables), entry.year - 1)
         out: Tables = {**past, "step": [*past.get("step", []), step]}
         known = {int(str(r["start"])[:4]) for r in past.get("step", [])}
         if self._parts.outlook is None or not any(method != "stated" for *_, method in unstated(tables, entry.year, _standing_mw(tables), known)):
@@ -239,8 +300,8 @@ class Simulation:
         tables["seen"] = self._show(tables, step, entry, state, [])
 
         def carry_out(decisions: list[Row]) -> dict[str, Any]:
-            return {**state, "tables": dict(state["tables"]), "monthly": apply.monthly(state["monthly"], decisions, entry.month),
-                    "standing": state["standing"] + apply.standing(decisions, entry.month)}
+            return {**state, "tables": dict(state["tables"]), "monthly": apply.monthly(state["monthly"], decisions, entry.months),
+                    "standing": state["standing"] + apply.standing(decisions, entry.months)}
 
         self._decide(entry, state, done, tables, step, carry_out)
 
@@ -260,7 +321,7 @@ class Simulation:
                                                for r in short]
             check_table("seen", tables["seen"])
             seen.check(tables, step, tables["seen"])
-            due = apply.due(state["standing"], entry.month) if entry.stage == "MT" else []
+            due = apply.due(state["standing"], entry.months) if entry.stage == "MT" else []
             again = self._ask(tables, step, {"decisions": self._placed(entry, after, step, decisions + due)})
             self._check(tables, step, [d for d in again.get("decisions", []) if d["actor"] == operator], state, entry, operator)
             before = decisions
@@ -283,7 +344,7 @@ class Simulation:
         out = [d["subject"] for d in decisions if d["kind"] == "outage"]
         if not out or self._parts.places is None:
             return decisions
-        where = self._parts.places(self._tables(entry, state, step) | {"decisions": state["standing"]}, step, out)
+        where = self._parts.places(self._for_pasa(entry, state, step) | {"decisions": state["standing"]}, step, out)
         return [d | {"place": where[d["subject"]]} if d["kind"] == "outage" else d for d in decisions]
 
     def _short(self, entry: Entry, state: dict[str, Any], step: Row, decisions: list[Row], done: Done, still: str = "") -> tuple[list[Row], list[Row]]:
@@ -295,7 +356,7 @@ class Simulation:
             return [], []
         new = [d for d in decisions if d["kind"] not in apply.STANDING]  # the others are in ``standing`` by now
         about = {"asked": 2 if still else 1, "time": entry.month if entry.stage == "MT" else f"{entry.year:04d}"}
-        found = [about | r for r in self._parts.pasa(self._tables(entry, state, step) | {"decisions": new + state["standing"]}, step)]
+        found = [about | r for r in self._parts.pasa(self._for_pasa(entry, state, step) | {"decisions": new + state["standing"]}, step)]
         check_table("pasa", found)
         short = [r for r in found if number("pasa", 1, r, "value") > 0]
         done.notes += [f"PASA: {_short_text(r, still)}" for r in short]
@@ -309,6 +370,8 @@ class Simulation:
         decisions = given.get("decisions", [])
         tables = self._carry_out_day(entry, state, tables, step, decisions, given.get("state_memory", []))
         state["past"] = seen.record_day(state["past"], tables, step, entry.year)
+        if self._stood_for:
+            state["paid"] = _paid(state.get("paid"), tables, step, entry.year)
         done.results = {"decisions": decisions} | {k: tables[k] for k in ("seen", "demand", *_OF_A_DAY) if k in tables}
         done.info = figures(tables, step)
 
@@ -329,10 +392,10 @@ class Simulation:
         try:
             supply = self._part("market_dispatch", self._parts.dispatch, tables, step, state)
         except ExchangeError as exc:
-            here = [s for s in state.get("short", []) if f" in {entry.month}" in s]
+            here = [s for s in state.get("short", []) if any(f" in {m}" in s for m in entry.months)]
             if not here:
                 raise
-            raise ExchangeError(f"{exc} PASA found for this month: {'; '.join(here)}") from exc
+            raise ExchangeError(f"{exc} PASA found for {'this month' if len(entry.months) == 1 else 'these months'}: {'; '.join(here)}") from exc
         for name in ("dispatch", "prices"):
             if name not in supply:
                 raise ExchangeError(f"market_dispatch returned no {name}")
@@ -364,7 +427,13 @@ class Simulation:
             return  # neither decisions nor days: there is nothing to pay
         assert self._parts.ledger is not None
         step = step_row(entry, self._run, self._settings)
-        money = self._part("market_ledger", self._parts.ledger, self._tables(entry, state, step), step, state)
+        tables = self._tables(entry, state, step)
+        if "like" in step:
+            paid = state["paid"]
+            tables["ledger"] = paid["rows"]
+            state["past"] = seen.as_in(state["past"], paid["year"], entry.year)
+            done.notes += _stood_for(paid, tables, step, entry.year)
+        money = self._part("market_ledger", self._parts.ledger, tables, step, state)
         done.results = {"ledger": money["ledger"]}
 
 
@@ -382,6 +451,45 @@ def _standing_mw(tables: Tables) -> dict[str, float]:
         if name is not None and a["status"] != "retired":
             out[name] = out.get(name, 0.0) + float(a["mw"])
     return out
+
+
+def _paid(paid: dict[str, Any] | None, tables: Tables, step: Row, year: int) -> dict[str, Any]:
+    """The payments of the days of a year, added up by month, with the plants that ran and the contracts that held at the last of them."""
+    rows = {} if paid is None or paid["year"] != year else {tuple(r[k] for k in ("time", "payer", "receiver", "reason", "subject")): r for r in paid["rows"]}
+    for r in tables["ledger"]:
+        key = (str(r["time"])[:7], r["payer"], r["receiver"], r["reason"], r.get("subject"))
+        old = rows.get(key)
+        rows[key] = r | {"time": key[0]} | ({} if old is None else {k: None if r.get(k) is None else r[k] + (old[k] or 0.0) for k in ("amount", "quantity")})
+    return {"year": year, "rows": list(rows.values()), "running": _running(tables), "contracts": _holding(tables, step, year)}
+
+
+def _running(tables: Tables) -> dict[str, float]:
+    return {str(a["asset"]): float(a["mw"]) for a in tables["state_assets"] if a["status"] == "running"}
+
+
+def _holding(tables: Tables, step: Row, year: int) -> list[str]:
+    return sorted({c.name for c in in_force(tables, year, step.get("policy"))})
+
+
+def _stood_for(paid: dict[str, Any], tables: Tables, step: Row, year: int) -> list[str]:
+    """What the payments of another year do not know of a year that is not run."""
+    out = [f"{year}: its days are not run. What the days of {paid['year']} paid is booked as its own, by month; fixed cost, building and loans are its own"]
+    now, then = _running(tables), paid["running"]
+    odd = [f"{n} ({now.get(n, 0.0):g} MW, {then.get(n, 0.0):g} MW in {paid['year']})" for n in dict.fromkeys([*then, *now]) if now.get(n, 0.0) != then.get(n, 0.0)]
+    if odd:
+        out.append(f"{year}: the plants that run are not those of {paid['year']}, and the income and fuel of its days are: {', '.join(odd)}")
+    held = _holding(tables, step, year)
+    if held != paid["contracts"]:
+        out.append(f"{year}: the contracts in force are not those of {paid['year']}, and the payments of its days are: {', '.join(sorted(set(held) ^ set(paid['contracts'])))}")
+    return out
+
+
+def _standing_in(tables: Tables, year: int) -> Tables:
+    """The tables ``fleet`` and ``loans`` of a year, those with rows."""
+    kept = {"fleet": _fleet(tables, year), "loans": _loans(tables, year)}
+    for name, rows in kept.items():
+        check_table(name, rows)
+    return {k: v for k, v in kept.items() if v}
 
 
 def _fleet(tables: Tables, year: int) -> list[Row]:

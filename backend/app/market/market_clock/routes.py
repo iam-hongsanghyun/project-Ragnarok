@@ -47,6 +47,11 @@ def _settings(session: str, more: dict[str, Any] | None = None) -> dict[str, Any
     return stored if not more else _answer(lambda: run_settings.changed(stored, more))
 
 
+def _period(settings: dict[str, Any]) -> dict[str, Any]:
+    every, unit = run_settings.period(settings)
+    return {"every": every, "unit": unit}
+
+
 def _sheets(session: str) -> Tables:
     model = model_store.load_full_model(session)
     if not model:
@@ -70,9 +75,9 @@ class SettingsRequest(BaseModel):
 
 @router.get("/settings")
 def get_settings(session_id: str = "default") -> dict[str, Any]:
-    """The settings of the project, how each stage is done, what is missing, and the parts that are connected."""
+    """The settings of the project, how each stage is done, the length of one round, what is missing, and the parts that are connected."""
     now = _settings(session_id)
-    return {"settings": now, "stages": run_settings.choices(now), "missing": run_settings.missing(now), "connected": _answer(connected)}
+    return {"settings": now, "stages": run_settings.choices(now), "period": _period(now), "missing": run_settings.missing(now), "connected": _answer(connected)}
 
 
 @router.post("/settings")

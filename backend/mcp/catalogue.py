@@ -664,7 +664,7 @@ AREAS: dict[str, Area] = {
                 "get_market_statement",
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
-            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments off optimise simulate 단계 켜기 끄기 투자만 최적화 시뮬레이션 선택 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
+            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments off optimise simulate 단계 켜기 끄기 투자만 최적화 시뮬레이션 선택 order loop once interval quarter look ahead resolution hours representative year 순서 간격 분기 앞보기 시간해상도 대표 연도 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
             (
                 (
                     "choose the rules of the market and what each company decides by",
@@ -678,6 +678,15 @@ AREAS: dict[str, Area] = {
                     "run only some stages of the simulation, such as the investments alone",
                     ("set_market_settings(settings={stages:{PASA:off,MT:off,ST:off}})", "check_market_inputs", "start_market_run(confirm=true)", "get_market_run",
                      "get_market_table(table=project_finance)", "get_market_table(table=fleet)", "get_market_table(table=loans)"),
+                ),
+                (
+                    "decide investments every five years and run one year for them, months by quarter, days in steps of 4 hours",
+                    ("set_market_settings(settings={timing:{LT:{every:5},MT:{every:3},ST:{hours:4}},years:[{year:1,standsFor:5}]})", "check_market_inputs",
+                     "start_market_run(confirm=true)", "get_market_run"),
+                ),
+                (
+                    "decide all investments first and then run the days with them",
+                    ("set_market_settings(settings={order:once})", "check_market_inputs", "start_market_run(confirm=true)", "get_market_run"),
                 ),
                 (
                     "why did a company do that and what did it earn",

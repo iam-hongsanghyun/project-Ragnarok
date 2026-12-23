@@ -752,6 +752,8 @@ Recipes:
 - choose the rules of the market and what each company decides by: list_market_rules -> set_market_rule -> list_company_rules -> set_company_rule -> set_company_rule_values -> check_market_inputs
 - simulate how companies decide: get_market_settings -> set_market_settings -> check_market_inputs -> start_market_run -> start_market_run(confirm=true) -> get_market_run
 - run only some stages of the simulation, such as the investments alone: set_market_settings(settings={stages:{PASA:off,MT:off,ST:off}}) -> check_market_inputs -> start_market_run(confirm=true) -> get_market_run -> get_market_table(table=project_finance) -> get_market_table(table=fleet) -> get_market_table(table=loans)
+- decide investments every five years and run one year for them, months by quarter, days in steps of 4 hours: set_market_settings(settings={timing:{LT:{every:5},MT:{every:3},ST:{hours:4}},years:[{year:1,standsFor:5}]}) -> check_market_inputs -> start_market_run(confirm=true) -> get_market_run
+- decide all investments first and then run the days with them: set_market_settings(settings={order:once}) -> check_market_inputs -> start_market_run(confirm=true) -> get_market_run
 - why did a company do that and what did it earn: list_market_runs -> get_market_table(table=decisions) -> get_market_statement -> get_market_ledger
 - stop a long run and go on later: stop_market_run -> continue_market_run -> get_market_run
 - which offers of the companies are an equilibrium on a day: list_company_rules(decision=offer) -> set_company_rule_values -> set_market_game_settings -> check_market_game -> start_market_game -> start_market_game(confirm=true) -> get_market_game

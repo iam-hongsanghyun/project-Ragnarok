@@ -152,10 +152,17 @@ class _Check:
 
     def _monthly_demand(self, say: str, r: Row) -> None:
         self._demand_row(say, r)
-        if not is_blank(r.get("time")) and str(r["time"])[:7] != str(self.step["start"])[:7]:
+        self._which_month(say, r)
+        if not is_blank(r.get("time")) and not str(self.step["start"])[:7] <= str(r["time"])[:7] <= str(self.step["end"])[:7]:
             raise ExchangeError(f"{say}: time is {r['time']}; a month is decided in its own step")
 
+    def _which_month(self, say: str, r: Row) -> None:
+        first, last = str(self.step["start"])[:7], str(self.step["end"])[:7]
+        if is_blank(r.get("time")) and first != last:
+            raise ExchangeError(f"{say}: time is blank, and the step has the months {first} to {last}; state one row for each month")
+
     def _monthly_fuel(self, say: str, r: Row) -> None:
+        self._which_month(say, r)
         if r["subject"] in self.assets:
             self._asset(say, r)
         elif r["subject"] not in {str(c.get("name")) for c in self.tables.get("RAGNAROK_FuelContracts", [])}:

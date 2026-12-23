@@ -42,7 +42,7 @@ def from_opening(sheets: Tables, settings: dict[str, Any], day: str) -> Source:
         raise ExchangeError("stages: the game is about one day of ST, and ST is not simulated in the settings of the market run")
     if gaps := [g for g in missing(settings) if not g.startswith("actors ")]:
         raise ExchangeError("; ".join(gaps))
-    at = next((i for i, e in enumerate(plan(sheets, settings)) if e.stage == "ST" and e.start[:10] == day), None)
+    at = next((i for i, e in enumerate(plan(sheets, settings)) if e.stage == "ST" and e.start[:10] <= day <= e.end[:10]), None)
     if at is None:
         raise ExchangeError(f"day: {day or 'blank'} is no simulated day of the settings of the market run")
     return Source(sheets, settings, opening(sheets) | {"next": at}, day)

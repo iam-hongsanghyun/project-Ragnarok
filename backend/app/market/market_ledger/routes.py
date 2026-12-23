@@ -28,7 +28,7 @@ def read_statement(run: str, year: int | None = None, actor: str | None = None) 
         store = RunStore(run)
         stages = store.stages()
         days, about = "ST" in stages, {"stages": list(stages), "note": None if "ST" in stages else NO_DAYS if "LT" in stages else NOTHING_PAID}
-        years = sorted({s["year"] for s in store.steps() if s["stage"] == ("ST" if days else END)}) if {"LT", "ST"} & set(stages) else []
+        years = sorted({s["year"] for s in store.steps() if s["stage"] == END or (days and s["stage"] == "ST")}) if {"LT", "ST"} & set(stages) else []
         if not years:
             return {"run": run, "years": [], "year": None, "closed": False, "actors": [], "parents": [], **about}
         year = years[-1] if year is None else year

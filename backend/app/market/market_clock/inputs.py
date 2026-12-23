@@ -11,19 +11,33 @@ from collections.abc import Callable, Collection
 from typing import Any
 
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
-from ..exchange.lookups import PLANT_SHEETS, market_value, number
+from ..exchange.demands import Shapes, base_demand
+from ..exchange.lookups import PLANT_SHEETS, days_in, market_value, number
 from ..exchange.market_names import choices, needed
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
 from ..project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
 from . import pack
-from .calendar import END, OPEN, plan, step_row
+from .calendar import END, OPEN, plan, step_row, year_sheets
 from .parts import TABLE, connected, not_connected
 from .parts import needed as needed_parts
+from .resolution import coarser
 from .runner import rules_of
 from .seen import first_prices, published_after
-from .settings import DECIDING, STAGES, missing, running
+from .settings import (
+    DECIDING,
+    STAGES,
+    ahead,
+    every,
+    is_once,
+    missing,
+    pasa_alone,
+    period,
+    running,
+    stand_in,
+    step_hours,
+)
 from .state import OPENING, assets_of, opening_rows, state_tables
 
 #: Sheet -> the stages that need it.
@@ -214,10 +228,14 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
             break
         y = years.setdefault(str(e.year), {"days": 0, "standFor": 0.0, "daysInYear": 366 if calendar.isleap(e.year) else 365})
         if e.stage == "ST":
-            y["days"] += 1
-            y["standFor"] += e.weight
+            y["days"] += e.days
+            y["standFor"] += e.weight * e.days
     for year, y in years.items():
-        if abs(y["standFor"] - y["daysInYear"]) > 1e-9:
+        if like := stand_in(settings, int(year)):
+            y["runAs"] = like
+            found.notes.append(f"{year} is not run: LT does not decide in it, and the payments and results of the days of {like} stand for its own. Plants come into "
+                               "service and retire, and fixed cost, building and loans are paid, by its own date")
+        elif abs(y["standFor"] - y["daysInYear"]) > 1e-9:
             found.notes.append(f"{year}: {y['days']} simulated days stand for {y['standFor']:g} of its {y['daysInYear']} days, so energy, money and use of the "
                                "year are for those days, and yearly costs are for the whole year")
     if "ST" in stages:
@@ -228,8 +246,85 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     if sheets.get("RAGNAROK_SimPolicies") and not policy:
         found.notes.append("RAGNAROK_SimPolicies has rows, but policy is not set, so none is applied")
     counts = {s: sum(e.stage == s for e in entries) for s in STAGES}
-    return {"total": len(entries), **counts, "years": years,
+    length, unit = period(settings)
+    _timing(sheets, settings, found)
+    return {"total": len(entries), **counts, "years": years, "period": {"every": length, "unit": unit},
             "plan": [{"step": e.number, "stage": e.stage, "start": e.start, "end": e.end, "weight": e.weight} for e in entries if e.stage not in (END, OPEN)]}
+
+
+def _timing(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
+    """What the order, the look-ahead and the time steps do in this run, and time steps the snapshots cannot give."""
+    stages, alone = running(settings), pasa_alone(settings)
+    if is_once(settings) and "ST" in stages:
+        found.notes.append("order is once: LT decides all years before any day is run, so it sees no price, income or output of ST. It has the rows of "
+                           f"{OPENING}seen, and the prices of {OUTLOOK_VALUES} or of the price outlook, if one is connected")
+    for stage in stages:
+        far = ahead(settings, stage)
+        if stage == "LT" and (far or every(settings, stage) > 1):
+            found.notes.append(f"LT looks at {far + every(settings, stage)} years: the last day is given to the finance part, the price outlook and the actors (look_to of "
+                               "the step). It changes a decision only where one of them reads it; no rule of the power pack does so now")
+        elif stage == "PASA" and far and not alone:
+            found.notes.append("timing of PASA, ahead: has no effect, because PASA follows LT or MT; state it for MT")
+        elif stage == "MT" and far:
+            found.notes.append(f"timing of MT, ahead: PASA looks at {far} months after those that are decided, with the outages decided so far" if "PASA" in stages else
+                               "timing of MT, ahead: only the last snapshot is given to the actors (look_to of the step), because PASA does not run")
+        elif stage == "ST" and far and any(r.get("name") == "lookahead_hours" for r in sheets.get("RAGNAROK_SimMarket", [])):
+            found.notes.append("timing of ST, ahead, and lookahead_hours of RAGNAROK_SimMarket are both stated; the longer one counts")
+    if "PASA" in stages and not alone and "every" in settings.get("timing", {}).get("PASA", {}):
+        found.notes.append("timing of PASA, every: has no effect, because PASA follows LT or MT")
+    used: dict[float, list[str]] = {}
+    for stage in stages:
+        if hours := step_hours(settings, stage):
+            used.setdefault(hours, []).append(stage)
+        if stage == "MT" and hours and "PASA" not in stages:
+            found.notes.append("timing of MT, hours: has no effect, because only PASA reads hours in it, and PASA does not run")
+        if stage == "LT" and hours and "ST" in stages and not is_once(settings):
+            found.notes.append("timing of LT, hours: " + ("counts for PASA" if "PASA" in stages else "has no effect") + "; finance and the price outlook use the time steps of ST, "
+                               "because they read its prices")
+    for hours, by in used.items():
+        said = found.attempt(lambda hours=hours, by=by: _coarser_peak(sheets, settings, hours, by))  # type: ignore[misc]
+        if said:
+            found.notes.append(said)
+
+
+def _coarser_peak(sheets: Tables, settings: dict[str, Any], hours: float, stages: list[str]) -> str | None:
+    """What longer time steps do to the highest demand of the first year."""
+    first, base = settings["fromYear"], settings.get("seriesYear")
+    peaks = []
+    for year in range(first, settings["toYear"] + 1):
+        fine = year_sheets(sheets, year, base)
+        try:
+            coarse = coarser(fine, hours)
+        except ValueError as exc:
+            raise ValueError(f"timing of {', '.join(stages)}, hours: {exc}") from None
+        if year == first:
+            if len(coarse["snapshots"]) == len(fine["snapshots"]):
+                return None
+            peaks = [_peak(t, year) for t in (fine, coarse)]
+        if base:
+            break  # every year has the same series
+    before, after = peaks
+    share = f" ({after / before - 1:+.1%})" if before else ""
+    return (f"timing of {', '.join(stages)}, hours: every series is the mean over {hours:g} h, weighted by hours. Energy stays, and a peak or a low that is shorter is lost: the "
+            f"highest demand of {first} is {after:g} MW instead of {before:g} MW{share}")
+
+
+def _peak(tables: Tables, year: int) -> float:
+    """The highest demand of a year (MW): the actors' before anything is moved, and the sheet ``loads``."""
+    rows = tables["snapshots"]
+    total = dict.fromkeys((str(r["snapshot"]) for r in rows), 0.0)
+    step = {"step": 0, "stage": "LT", "start": rows[0]["snapshot"], "end": rows[-1]["snapshot"]}
+    for use in (base_demand(tables, step, Shapes(tables, year)) if tables.get("RAGNAROK_SimDemands") else {}).values():
+        for t, mw in use.items():
+            total[t] += mw
+    series = tables.get("loads-p_set") or []
+    varies = set(series[0]) if series else set()
+    for load in tables.get("loads", []):
+        for t in total if str(load.get("name")) not in varies and not is_blank(load.get("p_set")) else ():
+            total[t] += float(load["p_set"])
+    for r in series:
+        total[str(r["snapshot"])] += sum(float(v) for k, v in r.items() if k != "snapshot" and not is_blank(v))
+    return max(total.values())
 
 
 def _hours(sheets: Tables, entries: list[Any], settings: dict[str, Any], found: _Found) -> None:
@@ -240,7 +335,7 @@ def _hours(sheets: Tables, entries: list[Any], settings: dict[str, Any], found: 
         day = str(r.get("snapshot"))[:10]
         hours[day] = hours.get(day, 0.0) + (value or 0.0)
     base = settings.get("seriesYear")
-    days = [f"{base:04d}{e.start[4:10]}" if base else e.start[:10] for e in entries if e.stage == "ST"]
+    days = [f"{base:04d}{d[4:]}" if base else d for e in entries if e.stage == "ST" for d in days_in({"start": e.start, "end": e.end})]
     odd = [d for d in dict.fromkeys(days) if d in hours and abs(hours[d] - 24) > 1e-6]
     if odd:
         found.notes.append(f"snapshots: column generators gives {hours[odd[0]]:g} hours for {odd[0]}" + (f" and {len(odd) - 1} more days do not have 24 either" if len(odd) > 1 else ""))
@@ -312,7 +407,7 @@ def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any
 def looked_at(stages: Collection[str]) -> str:
     """The periods PASA looks at in a run of these stages."""
     months = "each month that has a simulated day, after the decisions of MT" if "ST" in stages else "each month that has snapshots, after the decisions of MT"
-    out = ["every snapshot of each year, after the decisions of LT"] if "LT" in stages else []
+    out = ["every snapshot of each year in which LT decides, after its decisions"] if "LT" in stages else []
     out += [months] if "MT" in stages else []
     return " and ".join(out) or "every snapshot of each year, with the fleet and the outages the project states"
 
@@ -328,16 +423,16 @@ def _prices(sheets: Tables, settings: dict[str, Any], stages: tuple[str, ...], o
         if only and not outlook:
             found.problems += [f"{text}. {OPENING}state_assets has it waiting, and its loan is sized at that price when it begins to be built" for text in lacking(sheets, first, there, only=only)]
         return
-    if "ST" in stages:
+    if "ST" in stages and not is_once(settings):
         found.problems += lacking(sheets, first, there, range(first) if outlook else ())
         return
     without: dict[int, dict[str, set[int]]] = {}
-    for year in range(first, last + 1):
+    for year in range(first, last + 1, every(settings, "LT")):
         for name, y, _, _ in unstated(sheets, year, there, range(year) if outlook else ()):
             without.setdefault(year, {}).setdefault(name, set()).add(y)
     if without:
         said = "; ".join(f"for decisions in {year}: {', '.join(f'{n} in ' + ', '.join(map(str, sorted(y))) for n, y in names.items())}" for year, names in without.items())
-        found.notes.append(f"LT: no expected price is available, because ST does not run and {OUTLOOK_VALUES} (columns applies_to, year and price) has no row {said}. "
+        found.notes.append(f"LT: no expected price is available, because {'ST runs after it' if 'ST' in stages else 'ST does not run'} and {OUTLOOK_VALUES} (columns applies_to, year and price) has no row {said}. "
                            "LT gives the WACC and the needed price of these projects; a rule that reads the expected price leaves them out, and a plant "
                            "that begins to be built with a loan stops the run, because its loan is sized at that price")
 

@@ -48,6 +48,8 @@ def _parts_of(state: dict[str, Any], under: str = "") -> list[tuple[str, Any]]:
     out: list[tuple[str, Any]] = []
     for key, value in state.items():
         name = f"{under}{key}"
+        if name == "decided":
+            continue  # LT of all years, which no day changes
         out += _parts_of(value, f"{name}/") if name in _KEPT_APART and value else [(name, value)]
     return out
 
@@ -127,8 +129,10 @@ class RunStore(JobFile):
     def state(self, name: str = "latest") -> dict[str, Any] | None:
         """A saved state: ``latest``, or the tables at the ``open:YYYY`` and ``close:YYYY`` of a year."""
         with closing(self._open()) as db:
-            row = db.execute("SELECT body FROM _state WHERE name = ?", (name,)).fetchone()
-        return None if row is None else unpack(row["body"])
+            found = {r["name"]: unpack(r["body"]) for r in db.execute("SELECT name, body FROM _state WHERE name IN (?, 'decided')", (name,))}
+        if name == "latest" and "decided" in found:
+            return found["latest"] | {"decided": found["decided"]}
+        return found.get(name)
 
     def save(self, done: Done, before: dict[str, Any], after: dict[str, Any], seconds: float) -> None:
         """One step: its rows, its place in the plan and the state after it, all or nothing."""
@@ -144,8 +148,10 @@ class RunStore(JobFile):
             db.execute("INSERT INTO _steps VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (done.index, entry.number, entry.stage, entry.year, entry.start, entry.end, entry.weight, seconds,
                         json.dumps(done.notes, ensure_ascii=False), json.dumps(done.info, ensure_ascii=False)))
-            states = {"latest": after}
-            if entry.stage in ("LT", OPEN):
+            states = {"latest": {k: v for k, v in after.items() if k != "decided"}}
+            if after.get("decided") is not before.get("decided"):
+                states["decided"] = after["decided"]
+            if entry.stage in ("LT", OPEN) and not entry.early:
                 states[f"open:{entry.year:04d}"] = before["tables"]
             if entry.stage == END:
                 states[f"close:{entry.year:04d}"] = after["tables"]
@@ -157,9 +163,10 @@ class RunStore(JobFile):
                 db.executemany("INSERT INTO _days VALUES (?, ?, ?)", [(done.index, name, m) for m, (name, _) in zip(marks, parts, strict=True)])
 
     def state_before(self, day: str) -> dict[str, Any]:
-        """The state before a simulated day (YYYY-MM-DD), with which :class:`.runner.Simulation` can do that day again."""
+        """The state before the step that has a simulated day (YYYY-MM-DD), with which :class:`.runner.Simulation` can do that day again."""
         with closing(self._open()) as db:
-            row = db.execute("SELECT position FROM _steps WHERE stage = 'ST' AND substr(start, 1, 10) = ?", (day,)).fetchone()
+            row = db.execute("SELECT position FROM _steps WHERE stage = 'ST' AND substr(start, 1, 10) <= ? AND substr(end, 1, 10) >= ?",
+                             (day, day)).fetchone()
             if row is None and "ST" not in self.stages():
                 raise RunError(f"{self.run} ran without ST ({', '.join(self.stages())}), so it has no simulated day")
             if row is None:
@@ -171,7 +178,7 @@ class RunStore(JobFile):
         return _whole([(p["part"], unpack(p["body"])) for p in parts])
 
     def history(self, first: int, last: int) -> Tables:
-        """Prices and dispatch of the years ``first`` to ``last``, and in ``step`` their days with the weight of each, for the outlook of a finance part."""
+        """Prices and dispatch of the years ``first`` to ``last``, and in ``step`` the steps of their days with the weight of each day, for the outlook of a finance part."""
         years = (f"{first:04d}", f"{last + 1:04d}")
         with closing(self._open()) as db:
             days = db.execute("SELECT step, stage, start, end, weight FROM _steps WHERE stage = 'ST' AND start >= ? AND start < ? ORDER BY position", years)

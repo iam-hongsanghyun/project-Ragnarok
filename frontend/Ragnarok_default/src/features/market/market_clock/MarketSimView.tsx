@@ -162,8 +162,6 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
   );
 }
 
-const UNIT: Record<Stage, string> = { LT: 'year(s)', PASA: 'year(s)', MT: 'month(s)', ST: 'day(s)' };
-
 function CheckResult({ checked }: { checked: InputCheck }) {
   const { steps, tables } = checked;
   return (
@@ -172,7 +170,7 @@ function CheckResult({ checked }: { checked: InputCheck }) {
         ? <p className="msim-note">The inputs are complete.</p>
         : <><p className="msim-error">{checked.problems.length} problem(s) stop a run:</p><ul className="msim-list">{checked.problems.map((p) => <li key={p}>{p}</li>)}</ul></>}
       {checked.notes.length > 0 && <ul className="msim-list msim-note">{checked.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-      {steps && <p className="msim-note">{STAGES.filter((s) => steps[s]).map((s) => `${s}: ${steps[s]} ${UNIT[s]}`).join(', ')}.</p>}
+      {steps && <p className="msim-note">Steps: {STAGES.filter((s) => steps[s]).map((s) => `${s} ${steps[s]}`).join(', ')}. One round is {steps.period.every} {steps.period.unit}.</p>}
       {Object.keys(tables).length > 0 && <p className="msim-note">{Object.entries(tables).map(([name, rows]) => `${name} ${rows}`).join(', ')} rows.</p>}
     </div>
   );

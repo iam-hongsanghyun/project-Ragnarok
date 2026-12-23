@@ -5,7 +5,7 @@ from __future__ import annotations
 import calendar
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from . import ExchangeError, Row, Tables, is_blank
@@ -49,6 +49,12 @@ def when(label: Any, table: str = "snapshots", index: int = 0) -> datetime:
 def step_year(step: Row) -> int:
     """The year a step belongs to."""
     return when(step["start"], "step", 1).year
+
+
+def days_in(step: Row) -> list[str]:
+    """The days (YYYY-MM-DD) from the first to the last one of a step."""
+    first, last = (date.fromisoformat(str(step[k])[:10]) for k in ("start", "end"))
+    return [(first + timedelta(days=k)).isoformat() for k in range((last - first).days + 1)]
 
 
 def runs_in(step: Row, stage: str) -> bool:

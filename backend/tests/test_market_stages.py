@@ -95,7 +95,8 @@ def test_a_project_without_the_setting_runs_as_before_there_were_switches(rule: 
         sim, got = Simulation(sheets(rule), settings, Parts(actors, dispatch, market_ledger.run), f"stand_{rule}"), []
         while not sim.finished:
             d = sim.advance()
-            got.append({"entry": vars(d.entry), "notes": d.notes, "info": d.info, **{k: d.results.get(k, []) for k in ("decisions", "prices", "ledger")}})
+            assert not any(v for k, v in vars(d.entry).items() if k not in want["steps"][0]["entry"])  # what the later settings add
+            got.append({"entry": {k: vars(d.entry)[k] for k in want["steps"][0]["entry"]}, "notes": d.notes, "info": d.info, **{k: d.results.get(k, []) for k in ("decisions", "prices", "ledger")}})
         assert json.loads(json.dumps(got)) == want["steps"]
         assert sim.state["tables"]["state_accounts"] == want["accounts"]
         assert "stages" not in step_row(sim.plan[0], "r", settings)

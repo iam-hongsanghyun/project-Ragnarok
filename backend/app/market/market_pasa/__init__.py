@@ -83,7 +83,7 @@ def run(tables: Tables, step: Row) -> list[Row]:
 
     Args:
         tables: the project's sheets of the year, the states after the decisions, and the ``decisions`` of the step with the outages decided before.
-        step: the ``LT`` or ``MT`` step; its snapshots are looked at, simulated or not.
+        step: the ``LT`` or ``MT`` step; its snapshots, and those after it up to ``look_to``, are looked at, simulated or not.
 
     Returns:
         Rows of the table ``pasa``; ``value`` 0 where load can be served.
@@ -117,12 +117,14 @@ run.places = places  # type: ignore[attr-defined]
 def _system(tables: Tables, step: Row) -> tuple[System, Window]:
     """The sheets of the step as regions, ties and what can run."""
     rules = read(tables, step)
+    if not is_blank(step.get("look_to")):
+        step = step | {"end": step["look_to"]}
     window = of_step(tables, step, 0.0)
     if any(d["kind"] == "monthly_demand" and d["step"] == step["step"] for d in tables.get("decisions", [])):
         plans: dict[str, dict[str, float]] = {}
         for d in tables["decisions"]:
             if d["kind"] == "monthly_demand":
-                plans.setdefault(d["subject"], {})[str(step["start"])[:7]] = float(d["quantity"])
+                plans.setdefault(d["subject"], {})[str(step["start"] if is_blank(d.get("time")) else d["time"])[:7]] = float(d["quantity"])
         tables = tables | {"demand": decided_demand(tables, step, monthly=plans)}
     model, _, _ = sheets_of(tables, step, window)
     _prepare(model, tables, rules)

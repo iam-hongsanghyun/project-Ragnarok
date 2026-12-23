@@ -1876,13 +1876,13 @@ Checked by hand (`backend/tests/test_market_baseline.py`): a project of 180,485 
 ## Market clock
 
 Code: `backend/app/market/market_clock/`, use of demands in `backend/app/market/exchange/demands.py`. Tables: [market-exchange.md](market-exchange.md).
-Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`.
+Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`, `test_market_stages.py`, `test_market_timing.py`.
 
-A year $y$ is one LT step, one MT step per month that has simulated days, one ST step per simulated day, and its closing. The step numbers of a plan are
+When nothing else is set, a year $y$ is one LT step, one MT step per month that has simulated days, one ST step per simulated day, and its closing. The step numbers of a plan are
 fixed by the settings alone.
 
 **Stages.** The project setting `stages` gives each of LT, PASA, MT and ST one of `off`, `optimise` and `simulate`, in any combination; one that is not stated is simulated. The clock runs those that are simulated;
-`optimise` is not connected in it yet, and the input check says so. "Runs" below means simulated. The order never changes:
+`optimise` is not connected in it yet, and the input check says so. "Runs" below means simulated. Within a year the order never changes:
 
 | Step of a year | When | What it does |
 |---|---|---|
@@ -1893,7 +1893,8 @@ fixed by the settings alone.
 | each day | ST runs | actors, dispatch, ledger |
 | end | LT or ST runs | ledger of the year |
 
-A month and a day have the same number whichever other stages run, so the seed of a day is the same with and without LT, PASA or MT.
+A month and a day have the same number whichever other stages run, in either order and at every interval, so the seed of a day is the same with and without LT, PASA or MT. A step of several months or
+days has the number of its first one.
 
 A stage that is off gives nothing. What the later ones take in its place:
 
@@ -1908,6 +1909,49 @@ A stage that is off gives nothing. What the later ones take in its place:
 `prices`, `dispatch` and `step` in the shape of ST's results; it is asked once per LT step, only when a project needs a year that has neither of the first two, and its rows of years with ST results are left out. While it is
 not connected and ST is off, such a project has a WACC and a needed price and no expected price; a rule that reads the expected price leaves it out of the choice, and a loan that is sized at that price stops the run with
 the sheet, row and columns that are missing.
+
+**Order of the years.** Setting `order`. `loop`, also when it is not stated: LT, PASA, MT and ST of a time, then the next LT, which sees their results. `once`: LT (with PASA) decides all years first; then the
+years are run one by one, each with the fleet, the loans and the books LT left for it. LT then has no result of ST: it reads the rows of `RAGNAROK_Sim_seen`, `RAGNAROK_SimOutlookValues` and the part `outlook`.
+The policy set is a setting of the whole run in both.
+
+**How often and how far.** Setting `timing`, for each stage that runs:
+
+| Stage | `every` (not stated) | `ahead` | `hours` |
+|---|---|---|---|
+| LT | years (1) | years; the last day is given to finance, the price outlook and the actors (`look_to` of the step). No rule reads it yet, and the check says so | time steps of PASA of the year; finance uses those of ST where it reads ST's results, else these |
+| PASA | months (12), only where neither LT nor MT runs; otherwise it follows them | months, same condition | time steps of PASA, not stated = those of the stage it follows |
+| MT | months (1) | months: PASA looks at them too, with the outages decided so far | time steps of the PASA of the month |
+| ST | days (1) | days: the dispatch solves them too and only the step's own days are kept, which matters to storage, starts and ramps | time steps of demand, dispatch, prices and ledger |
+
+One round of the loop is the interval of LT, without LT the longest interval of the stages that run. A stage above must not decide more often than one below. Steps stay within a calendar year. An ST step holds
+days that follow each other and stand for the same number of days, and ends where MT decides again. What an owner learns of "yesterday" is then of the whole step, its payments carry the date of its first day, and the
+rules of the market are read on that day. A step over the end of a month gives each month its own energy, and shares the money by energy. `ahead` counts calendar days and ends with the last snapshot of the year. Where
+`lookahead_hours` of `RAGNAROK_SimMarket` is stated too, the longer one counts. A `monthly_demand` or an `outage` of an MT step of several months names its month in `time`; a blank one stops the run.
+
+**Longer time steps.** For a block $B$ of snapshots of one day:
+
+$$ \bar x_B = \frac{\sum_{t \in B} h_t\,x_t}{\sum_{t \in B} h_t}, \qquad h_B = \sum_{t \in B} h_t, \qquad \sum_B h_B \bar x_B = \sum_t h_t x_t, \qquad \max_B \bar x_B \le \max_t x_t $$
+
+ASCII: `mean[B] = sum(h*x)/sum(h) over the block; h[B] = sum(h); energy stays; the peak is at most the old one`
+
+$x_t$ is any series ($h_t$ in h). A block with a blank value stays blank. Ramp limits and minimum times are changed as in the optimisation chain (`loosen`). The input check gives the highest demand before and after. A
+time step that is finer than the snapshots, or not a whole number of them, is refused. Nothing is picked: every hour counts, and a shortage or a price that lasts less than a step is not seen.
+
+**Years between two decisions of LT.** With LT every $N > 1$ years the years between are run as always, without a decision to build or retire; PASA of the year is not repeated in them. Setting `years` runs fewer: year $r$ of
+the $N$ (1 = the year of LT) stands for itself and the $n_r - 1$ years after it, with $\sum_r n_r = N$; a later year is not known before. A year $y$ that is not run is kept in the books like this:
+
+| Of year $y$ | From |
+|---|---|
+| service dates, retirements, begin of building, loans drawn, interest and repayment of loans | its own dates and balances |
+| fixed cost, building, opening and closing balances | its own fleet and books |
+| payments of the days (energy, fuel, tariffs, contracts, taxes) | those of the year that stands for it, $L_{y,m} = \sum_{k \in m(r)} w_k\,L_{r,k}$, one row per month $m$ (`time` `YYYY-MM`) |
+| interest on the account `debt` | its own balances, month by month |
+| dispatch, prices, demand | not stored again. LT, statements and comparisons read those of the year that stands for it, dated in $y$; 29 February is left out where $y$ has none |
+
+ASCII: `L[y,m] = sum over the days k of month m in year r of w[k]*L[r,k]`, $L$ in currency.
+
+So a plant that comes into service in a year that is not run pays its fixed cost and loan from its own date and earns nothing until a year is run, and a retired one still shows its income. The step says which plants and
+contracts differ from the year that stands for it. State more years where that matters.
 
 | Symbol | Meaning | Unit |
 |---|---|---|

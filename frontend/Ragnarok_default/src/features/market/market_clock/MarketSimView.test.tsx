@@ -113,7 +113,7 @@ describe('settings', () => {
     expect(stored().fromYear).toBeUndefined();
     await click(button(view.container, 'Check inputs'));
     expect(last('/check').body?.settings).toEqual({
-      stages: null,
+      stages: null, order: null, timing: null, years: null,
       fromYear: null, toYear: null, days: 'periods', periods: [{ from: '01-01', weight: 182.5 }], seriesYear: null, policy: 'loans', seed: 0, actors: null,
     });
     expect(view.container.textContent).toContain('seed: is not set');
@@ -137,6 +137,17 @@ describe('settings', () => {
     expect(field('Decisions from')).toBeNull();
     for (const s of ['LT', 'MT', 'ST']) await setValue(field(s), 'simulate');
     expect(stored()).toEqual({ days: 'all', stages: { LT: 'simulate', MT: 'simulate', ST: 'simulate' } });
+  });
+
+  it('keeps the order, the timing and the years of the project, and sends blank values as removed', async () => {
+    const kept = { order: 'once', timing: { LT: { every: 5 } }, years: [{ year: 1, standsFor: 5 }] };
+    window.localStorage.setItem('ragnarok:market:settings', JSON.stringify(kept));
+    await show();
+    await setValue(field('Seed'), '3');
+    expect(stored()).toEqual({ ...kept, seed: 3 });
+    await click(button(view.container, 'Check inputs'));
+    const none = { every: null, ahead: null, hours: null };
+    expect(last('/check').body?.settings).toMatchObject({ ...kept, timing: { LT: { ...none, every: 5 }, PASA: none, MT: none, ST: none } });
   });
 
   it('offers only the connected sources of decisions', async () => {
