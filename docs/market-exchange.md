@@ -58,6 +58,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `needed_price` | 프로젝트. `time`은 준공할 해 | 그 프로젝트를 지을 수 있는 주체 |
 | `expected_price` | 프로젝트. 준공할 해의 값. 계약이 있으면 계약 가격과 시장 가격을 합친 하나의 단가 | 그 프로젝트를 지을 수 있는 주체 |
 | `buildable_mw` | 프로젝트. 아직 지을 수 있는 MW. 팔 전력이 없거나 어떤 가격으로도 자금 조건을 맞출 수 없으면 0 | 그 프로젝트를 지을 수 있는 주체 |
+| `tariff`, `tariff_capacity` | 수요. 요금 규칙(`RAGNAROK_SimTariffRules`)이 있을 때 `time`의 해에 낼 요금. 전력량 요금의 평균(통화/MWh)과 가장 높은 MW에 매기는 요금(통화/MW/년). 첫해에는 없다 | 소유자 |
 | `under_construction` | carrier. 결정했지만 아직 돌지 않는 MW (`waiting`과 `building`) | `all` |
 | `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
 | `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
@@ -450,6 +451,36 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `price` | 통화/MWh | 예 | 단가 |
 | `source` | - |  | 출처 |
 
+#### `RAGNAROK_SimTariffRules`
+
+한 줄: 한 판매자의 요금을 원가에 맞추는 규칙. 첫해는 적은 요금이고, 다음 해부터 지난해의 원가를 따른다. 키: `policy`, `seller`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - |  | 이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다 |
+| `seller` | - | 예 | `tariff` 계약의 판매자 |
+| `costs` | - | 예 | 요금으로 메울 원가. 쉼표로 나눈다. `purchases`(시장 구매와 제약 정산), `capacity`(용량과 감축), `contracts`(PPA와 차액계약), `certificates`(인증서와 과징금), `grid`(망의 비용), `charges`(부과금), 또는 장부의 이유. 낸 돈에서 받은 돈을 뺀다 |
+| `grid_owner` | - |  | 망 소유자. `grid`가 있으면 필요. 판매자와 다르면 해마다 `grid_fee`를 낸다 |
+| `margin` | - | 예 | 원가에 더하는 몫. 0이면 없음 |
+| `energy_share` | 0-1 | 예 | 원가 가운데 전력량(MWh)으로 받는 몫. 나머지는 해의 가장 높은 MW로 받는다 |
+| `follow` | 0-1 | 예 | 원가와의 차이를 해마다 따라가는 몫. 0: 적은 요금 그대로. 1: 모두 |
+| `recover_years` | 년 |  | 한 해의 적자나 흑자를 다음 몇 해에 나누어 되돌리는지. 비우면 되돌리지 않고 판매자에게 남는다 |
+| `most_change` | 1/년 |  | 한 해에 바뀔 수 있는 가장 큰 몫. 비우면 없음 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimTariffGroups`
+
+한 줄: 원가를 나누어 낼 한 무리의 사용자. 판매자에게 줄이 없으면 모두 한 무리. 키: `seller`, `group`, `by`, `value`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `seller` | - | 예 | 판매자 |
+| `group` | - | 예 | 무리의 이름 |
+| `by` | - | 예 | `use`, `voltage`, `site`, `actor`, `type`, `all` |
+| `value` | - |  | 그 이름들. 전압은 모선의 `v_nom`(kV). 쉼표로 나눈다. `all`이면 비운다 |
+| `weight` | - | 예 | 이 무리의 1 MWh나 1 MW가 지는 원가의 비율. 모두 같으면 같은 단가 |
+| `source` | - |  | 출처 |
+
 #### `RAGNAROK_SimPpaOffers`
 
 한 줄: PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다. 키: `offer`
@@ -836,6 +867,64 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `interest` | 통화 | 예 | 그 이자 |
 | `repaid` | 통화 | 예 | 갚은 원금 |
 | `debt` | 통화 | 예 | 해가 끝난 때의 망 대출 |
+
+#### `state_tariff_years`
+
+한 줄: 요금 규칙이 있는 판매자의 한 해. 키: `year`, `seller`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `seller` | - | 예 | 판매자 |
+| `cost` | 통화 |  | 원가와 이윤 |
+| `grid` | 통화 |  | 그 가운데 망의 비용 |
+| `due` | 통화 |  | 그해에 되돌릴 차례인 앞선 적자 |
+| `income` | 통화 |  | 요금으로 받은 돈 |
+| `deficit` | 통화 | 예 | 원가 + 되돌릴 적자 − 받은 돈. 흑자는 음수. 실행 전의 적자는 여는 상태로 적는다 |
+| `next_due` | 통화 |  | 다음 해에 되돌릴 적자 |
+
+#### `state_tariff_prices`
+
+한 줄: 한 무리의 한 해 요금. 키: `year`, `seller`, `group`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 이 요금을 쓰는 해 |
+| `seller` | - | 예 | 판매자 |
+| `group` | - | 예 | 무리 |
+| `stated` | 통화/MWh | 예 | 적은 요금의 평균 |
+| `adder` | 통화/MWh | 예 | 적은 요금에 더하는 금액. 음수면 뺀다 |
+| `capacity_price` | 통화/MW/년 | 예 | 해의 가장 높은 MW에 매기는 요금 |
+| `level` | 통화/MWh | 예 | 둘을 합친 1 MWh의 평균 |
+| `cost_level` | 통화/MWh | 예 | 원가를 모두 메울 요금 |
+
+#### `state_year_money`
+
+한 줄: 올해 지금까지 한 이유로 오간 돈. 요금 규칙이나 환급이 있을 때만. 키: `year`, `payer`, `receiver`, `reason`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `payer` | - | 예 | 낸 주체 |
+| `receiver` | - | 예 | 받은 주체 |
+| `reason` | - | 예 | 장부의 이유 |
+| `amount` | 통화 | 예 | 금액 |
+
+#### `state_year_use`
+
+한 줄: 올해 지금까지 한 용도가 요금이나 시장에서 쓴 전기. 요금 규칙이나 환급이 있을 때만. 키: `year`, `seller`, `contract`, `demand`, `site`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `seller` | - | 예 | 판매자 |
+| `contract` | - |  | 요금 계약. 비면 시장에서 바로 샀다 |
+| `demand` | - | 예 | 수요 |
+| `site` | - | 예 | 사업장 |
+| `mwh` | MWh | 예 | 쓴 전기 |
+| `bill` | 통화 | 예 | 전력량 요금 |
+| `next_bill` | 통화 | 예 | 같은 전기를 다음 해의 적은 요금으로 샀을 때 |
+| `peak_mw` | MW | 예 | 가장 높은 MW |
 
 #### `state_memory`
 

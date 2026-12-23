@@ -1011,6 +1011,126 @@
   ]
  },
  {
+  "name": "RAGNAROK_SimTariffRules",
+  "part": "input",
+  "row": "한 판매자의 요금을 원가에 맞추는 규칙. 첫해는 적은 요금이고, 다음 해부터 지난해의 원가를 따른다",
+  "key": [
+   "policy",
+   "seller"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 정책 묶음일 때만. 비우면 어느 묶음이든. 묶음이 적힌 줄이 앞선다"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`tariff` 계약의 판매자"
+   },
+   {
+    "name": "costs",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "요금으로 메울 원가. 쉼표로 나눈다. `purchases`(시장 구매와 제약 정산), `capacity`(용량과 감축), `contracts`(PPA와 차액계약), `certificates`(인증서와 과징금), `grid`(망의 비용), `charges`(부과금), 또는 장부의 이유. 낸 돈에서 받은 돈을 뺀다"
+   },
+   {
+    "name": "grid_owner",
+    "unit": "-",
+    "need": "no",
+    "meaning": "망 소유자. `grid`가 있으면 필요. 판매자와 다르면 해마다 `grid_fee`를 낸다"
+   },
+   {
+    "name": "margin",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "원가에 더하는 몫. 0이면 없음"
+   },
+   {
+    "name": "energy_share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "원가 가운데 전력량(MWh)으로 받는 몫. 나머지는 해의 가장 높은 MW로 받는다"
+   },
+   {
+    "name": "follow",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "원가와의 차이를 해마다 따라가는 몫. 0: 적은 요금 그대로. 1: 모두"
+   },
+   {
+    "name": "recover_years",
+    "unit": "년",
+    "need": "no",
+    "meaning": "한 해의 적자나 흑자를 다음 몇 해에 나누어 되돌리는지. 비우면 되돌리지 않고 판매자에게 남는다"
+   },
+   {
+    "name": "most_change",
+    "unit": "1/년",
+    "need": "no",
+    "meaning": "한 해에 바뀔 수 있는 가장 큰 몫. 비우면 없음"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimTariffGroups",
+  "part": "input",
+  "row": "원가를 나누어 낼 한 무리의 사용자. 판매자에게 줄이 없으면 모두 한 무리",
+  "key": [
+   "seller",
+   "group",
+   "by",
+   "value"
+  ],
+  "columns": [
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "판매자"
+   },
+   {
+    "name": "group",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "무리의 이름"
+   },
+   {
+    "name": "by",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`use`, `voltage`, `site`, `actor`, `type`, `all`"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 이름들. 전압은 모선의 `v_nom`(kV). 쉼표로 나눈다. `all`이면 비운다"
+   },
+   {
+    "name": "weight",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이 무리의 1 MWh나 1 MW가 지는 원가의 비율. 모두 같으면 같은 단가"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
   "name": "RAGNAROK_SimPpaOffers",
   "part": "input",
   "row": "PPA를 맺을 수 있는 판매자와 구매자, 그 조건. 가격과 물량은 여기에 없다: 가격 범위와 짝은 이 표에서 계산한다",
@@ -2120,6 +2240,236 @@
     "unit": "통화",
     "need": "yes",
     "meaning": "해가 끝난 때의 망 대출"
+   }
+  ]
+ },
+ {
+  "name": "state_tariff_years",
+  "part": "state",
+  "row": "요금 규칙이 있는 판매자의 한 해",
+  "key": [
+   "year",
+   "seller"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "판매자"
+   },
+   {
+    "name": "cost",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "원가와 이윤"
+   },
+   {
+    "name": "grid",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "그 가운데 망의 비용"
+   },
+   {
+    "name": "due",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "그해에 되돌릴 차례인 앞선 적자"
+   },
+   {
+    "name": "income",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "요금으로 받은 돈"
+   },
+   {
+    "name": "deficit",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "원가 + 되돌릴 적자 − 받은 돈. 흑자는 음수. 실행 전의 적자는 여는 상태로 적는다"
+   },
+   {
+    "name": "next_due",
+    "unit": "통화",
+    "need": "no",
+    "meaning": "다음 해에 되돌릴 적자"
+   }
+  ]
+ },
+ {
+  "name": "state_tariff_prices",
+  "part": "state",
+  "row": "한 무리의 한 해 요금",
+  "key": [
+   "year",
+   "seller",
+   "group"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "이 요금을 쓰는 해"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "판매자"
+   },
+   {
+    "name": "group",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "무리"
+   },
+   {
+    "name": "stated",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "적은 요금의 평균"
+   },
+   {
+    "name": "adder",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "적은 요금에 더하는 금액. 음수면 뺀다"
+   },
+   {
+    "name": "capacity_price",
+    "unit": "통화/MW/년",
+    "need": "yes",
+    "meaning": "해의 가장 높은 MW에 매기는 요금"
+   },
+   {
+    "name": "level",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "둘을 합친 1 MWh의 평균"
+   },
+   {
+    "name": "cost_level",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "원가를 모두 메울 요금"
+   }
+  ]
+ },
+ {
+  "name": "state_year_money",
+  "part": "state",
+  "row": "올해 지금까지 한 이유로 오간 돈. 요금 규칙이나 환급이 있을 때만",
+  "key": [
+   "year",
+   "payer",
+   "receiver",
+   "reason"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "낸 주체"
+   },
+   {
+    "name": "receiver",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "받은 주체"
+   },
+   {
+    "name": "reason",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "장부의 이유"
+   },
+   {
+    "name": "amount",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "금액"
+   }
+  ]
+ },
+ {
+  "name": "state_year_use",
+  "part": "state",
+  "row": "올해 지금까지 한 용도가 요금이나 시장에서 쓴 전기. 요금 규칙이나 환급이 있을 때만",
+  "key": [
+   "year",
+   "seller",
+   "contract",
+   "demand",
+   "site"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "판매자"
+   },
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "no",
+    "meaning": "요금 계약. 비면 시장에서 바로 샀다"
+   },
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "수요"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "사업장"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "쓴 전기"
+   },
+   {
+    "name": "bill",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "전력량 요금"
+   },
+   {
+    "name": "next_bill",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "같은 전기를 다음 해의 적은 요금으로 샀을 때"
+   },
+   {
+    "name": "peak_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "가장 높은 MW"
    }
   ]
  },

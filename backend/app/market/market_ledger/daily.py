@@ -34,11 +34,13 @@ from ..exchange.lookups import (
 )
 from ..exchange.market_names import choices
 from ..exchange.policy_reach import Certificates, acts_on
+from ..exchange.tariff_rules import Found
 from ..exchange.tariffs import Tariffs
 from .book import Book, accounts_after
 from .certificates import Obliged
 from .contracts import Contract, Covered, balances_after, in_force
 from .periods import Periods
+from .year_sums import Uses
 
 Hours = np.ndarray
 
@@ -116,6 +118,7 @@ class _Day:
         self.periodic: list[tuple[Contract, _Open]] = []
         self._certificates = Certificates(tables, step.get("policy"))
         self.sold: dict[str, float] = {}  # MWh under tariffs, by seller
+        self.found, self.year_uses = Found(tables), Uses(tables, self.year, self.weight)
         self._prices = self._read_prices()
         self.uses = self._read_uses()
         self.supplies = self._read_supplies()
@@ -285,7 +288,7 @@ def settle(tables: Tables, step: Row) -> Tables:
         _obligations(day, obliged)
     _moves(day, book)
     ledger = book.rows() + periods.ledger
-    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year), **periods.state(), **obliged.state()}
+    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year), **periods.state(), **obliged.state(), **day.year_uses.state()}
 
 
 def _share(parts: list[Hours], taken: Hours) -> list[Hours]:
@@ -434,13 +437,26 @@ def _tariff(day: _Day, book: Book, c: Contract) -> None:
     need = [u.open_mw for u in uses]
     taken = c.take(sum(need, np.zeros(len(day.labels))), day.hours, day.weight)
     prices = day.tariffs.prices(c.name, day.labels) if day.tariffs.has(c.name) else None
+    then = _stated_next(day, c) if day.year_uses.on else None
     for use, part in zip(uses, _share(need, taken)):
         mwh = float((part * day.hours).sum())
-        book.pay(use.actor, c.seller, "tariff", c.name, mwh * c.price if prices is None else float((part * day.hours * prices).sum()), mwh)
+        bill = (mwh * c.price if prices is None else float((part * day.hours * prices).sum())) + mwh * day.found.of(c.seller, use.demand, use.site, day.year)[0]
+        book.pay(use.actor, c.seller, "tariff", c.name, bill, mwh)
+        day.year_uses.count(c.seller, c.name, use.demand, use.site, part, day.hours, bill, float((part * day.hours * then).sum()) if then is not None else 0.0)
         day.sold[c.seller] = day.sold.get(c.seller, 0.0) + mwh
         if c.seller != day.pool:
             book.pay(c.seller, day.pool, "energy", c.name, float((part * day.hours * day.charged(use.bus)).sum()), mwh)
         use.open_mw = use.open_mw - part
+
+
+def _stated_next(day: _Day, c: Contract) -> Hours:
+    """The stated price of a tariff in the next year at the hours of the day, or this year's where none is stated for it (currency/MWh)."""
+    if not day.tariffs.has(c.name):
+        return np.full(len(day.labels), c.price)
+    try:
+        return day.tariffs.prices(c.name, day.labels, day.year + 1)
+    except ExchangeError:
+        return day.tariffs.prices(c.name, day.labels)
 
 
 def _cfd(day: _Day, book: Book, c: Contract) -> None:
@@ -528,7 +544,10 @@ def _market(day: _Day, book: Book) -> None:
         book.pay(s.actor, OUTSIDE, "commitment", s.name, s.commitment, 0.0, "-")
     for u in day.uses:
         mwh = u.open_mw * day.hours
-        book.pay(u.actor, day.pool, "energy", u.demand, float((mwh * day.charged(u.bus)).sum()), float(mwh.sum()))
+        bill = float((mwh * day.charged(u.bus)).sum())
+        book.pay(u.actor, day.pool, "energy", u.demand, bill, float(mwh.sum()))
+        if mwh.any():
+            day.year_uses.count(day.pool, None, u.demand, u.site, u.open_mw, day.hours, bill, bill)
 
 
 def _certificates(day: _Day, book: Book) -> None:
