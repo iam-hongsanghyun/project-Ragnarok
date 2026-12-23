@@ -1525,7 +1525,7 @@
     "name": "optimised",
     "unit": "-",
     "need": "no",
-    "meaning": "그 가운데 최적화하는 단계(`LT, PASA` 등). 여기서는 회사가 결정하지 않는다. 하나도 없으면 비운다"
+    "meaning": "Those of them that are optimised (such as `LT, PASA`). No company decides in them. Blank when there is none"
    },
    {
     "name": "look_to",
