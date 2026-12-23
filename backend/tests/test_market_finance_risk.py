@@ -241,7 +241,7 @@ def test_who_pays_by_hand() -> None:
         rule("loan", "policy_loan_tenor", 1, "year"), rule("loan", "policy_loan_lender", "Bank", "actor"), rule("sub", "investment_subsidy", 100, "currency/MW"),
         rule("g", "guarantee", 0.8, "0-1"), rule("g", "guarantee_spread", 0.01, "0-1"), rule("g", "guarantee_dscr", 1, "-"), rule("g", "guarantee_default", 0.05, "0-1"),
         rule("g", "guarantee_loss", 0.5, "0-1"), rule("g", "guarantee_risk_price", 0.01, "0-1"), rule("g", "guarantee_fee", 0.004, "0-1"),
-        rule("cfd", "long_contract", "cfd", "contract"), rule("rec", "rec_price", 20, "currency/MWh"), rule("rec", "rec_weight", 1.5, "-")]
+        rule("cfd", "long_contract", "cfd", "contract"), rule("rec", "rec_price", 20, "currency/MWh"), rule("rec", "rec_weight", 1.5, "-"), rule("rec", "rec_payer", "State", "actor")]
     tables["RAGNAROK_SimContracts"] = [{"contract": "cfd", "kind": "cfd", "seller": "entrant", "buyer": "State", "price": 100, "price_unit": "currency/MWh"}]
     got = {p["policy"]: p for p in compare(tables, ["one"], [], 2030)["projects"][0]["policies"]}
     assert payers(got["support"]) == {"interest_support": pytest.approx(500 * 0.01 / 1.02)}
@@ -252,7 +252,7 @@ def test_who_pays_by_hand() -> None:
     assert payers(got["g"]) == {"guarantee_mean_loss": pytest.approx(500 * 0.8 * 0.05 * 0.5 / 1.02), "guarantee_fee": pytest.approx(-500 * 0.004 / 1.02)}
     assert got["g"]["who_pays"]["total_with_risk_price"] == pytest.approx(500 * (0.8 * 0.025 - 0.004 + 0.8 * 0.01) / 1.02)
     assert payers(got["cfd"]) == {"cfd": pytest.approx((100 - 70) * 10 / 1.02)} and got["cfd"]["who_pays"]["items"][0]["payer"] == "State"
-    assert payers(got["rec"]) == {"rec_payment": pytest.approx(300 / 1.02)}
+    assert payers(got["rec"]) == {"rec_payment": pytest.approx(300 / 1.02)} and got["rec"]["who_pays"]["items"][0]["payer"] == "State"
     assert got["rec"]["numbers"]["expected_price"] == pytest.approx(70 + 30)
     # against the certificates, the contract saves what was paid for them
     swap = compare(tables, ["one"], ["cfd"], 2030, against="rec")["projects"][0]
@@ -277,7 +277,7 @@ def test_certificates_let_a_plant_sell_below_its_cost() -> None:
     tables["RAGNAROK_SimProjects"][0]["variable_cost"] = 60
     tables["RAGNAROK_SimOutlooks"][0].update(price="last_year", sells="in_merit")
     tables["prices"] = [{"name": "smp", "snapshot": f"2029-01-01 {h:02d}:00", "value": v} for h, v in enumerate((20, 50, 60, 100))]
-    tables["RAGNAROK_SimPolicies"] = [rule("rec", "rec_price", 10, "currency/MWh"), rule("rec", "rec_weight", 1.2, "-")]
+    tables["RAGNAROK_SimPolicies"] = [rule("rec", "rec_price", 10, "currency/MWh"), rule("rec", "rec_weight", 1.2, "-"), rule("rec", "rec_payer", "outside", "actor")]
     assert describe(tables, "one", 2030)["outlook"]["sold_share"] == 0.5 and describe(tables, "one", 2030, "rec")["outlook"]["sold_share"] == 0.75
 
 

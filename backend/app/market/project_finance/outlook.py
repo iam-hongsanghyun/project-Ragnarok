@@ -1,4 +1,9 @@
-"""What a project can expect to sell in its first year, by the outlook the user chose (``RAGNAROK_SimOutlooks``)."""
+"""What a project can expect to sell in its first year, by the outlook the user chose (``RAGNAROK_SimOutlooks``).
+
+The ``prices`` and ``dispatch`` it reads are those of the years before the decision, or, when no daily market has run, those a price outlook worked
+out for the start-up year itself (:mod:`backend.app.market.market_price_outlook`). No simulated day can be at or after the decision, so rows of the
+start-up year are always such an outlook, and then that one year is looked at.
+"""
 
 from __future__ import annotations
 
@@ -42,6 +47,11 @@ class Expected:
     compensated: bool  # curtailed energy still earns its margin
     from_building: float  # price change by plants that are being built (currency/MWh)
     years: tuple[int, ...]
+
+    @property
+    def delivered(self) -> float:
+        """Share of the paid energy that is let out. Curtailed energy that earns its margin earns no certificates."""
+        return 1 - self.curtailed_share if self.compensated else 1.0
 
 
 #: ``source`` of a row of ``step`` whose prices were worked out for LT.
@@ -153,6 +163,14 @@ class History:
         name, place = ("smp", "") if rule == "uniform" else ("zone", bus)
         return self._prices.get((name, place, year), {})
 
+    def prices_ahead(self, bus: str, year: int) -> dict[str, float]:
+        """The price at ``bus`` worked out for a year to come. The price rule may change within it, so both kinds are read; a day has one of them."""
+        return self.prices("uniform", bus, year) | self.prices("zonal", bus, year)
+
+    def ran(self, asset: str, year: int) -> bool:
+        """Whether the plant is in the dispatch of ``year``."""
+        return (asset, year) in self._losses
+
     def availability(self, project: Cells) -> Callable[[str], float]:
         """Share of the capacity that can run, by snapshot."""
         if project.has("availability") == project.has("availability_like"):
@@ -190,6 +208,10 @@ class History:
         return lost / sold if sold else 0.0
 
 
+#: How a price is looked for: ``price`` of ``RAGNAROK_SimOutlooks``.
+METHODS = ("last_year", "mean_years", "stated")
+
+
 def _years(case: Case, row: Cells, method: str) -> tuple[int, ...]:
     """The years whose prices an outlook looks at."""
     if method == "stated":
@@ -197,13 +219,35 @@ def _years(case: Case, row: Cells, method: str) -> tuple[int, ...]:
     return tuple(case.year - k for k in range(1, 1 + (1 if method == "last_year" else row.whole("years", 1, "price is mean_years"))))
 
 
-def lacking(tables: Tables, year: int, there: dict[str, float], known: Collection[int] = (), only: Collection[str] | None = None) -> list[str]:
+def start_years(tables: Tables, year: int, assets: list[Row]) -> dict[int, list[str]]:
+    """The start-up years whose prices decisions in ``year`` rest on, each with the projects that sell in them.
+
+    A project that is complete and has nothing waiting to begin needs no price, nor does one whose price is stated. ``assets`` is ``state_assets``
+    with the project of each row named (:func:`~.assets.name_projects`).
+    """
+    out: dict[int, list[str]] = {}
+    for p in rows_of(tables, PROJECTS):
+        name = str(p.row["project"])
+        mine = [a for a in assets if a.get("project") == name and a["status"] != "retired"]
+        if p.number_in("max_mw", 0) <= sum(float(a["mw"]) for a in mine) and not any(a["status"] == "waiting" for a in mine):
+            continue
+        for actor, kind in actors_of(tables, p):
+            case = Case(tables, p, actor, kind, year)
+            row = narrowest(rows_of(tables, OUTLOOKS), case.places())
+            if row is not None and row.text("price", METHODS) != "stated" and name not in out.setdefault(case.start, []):
+                out[case.start].append(name)
+    return dict(sorted(out.items()))
+
+
+def lacking(tables: Tables, year: int, there: dict[str, float], known: Collection[int] = (), only: Collection[str] | None = None, *,
+            outlook: bool = False) -> list[str]:
     """What the outlooks need for decisions in ``year`` and the user did not state (:func:`unstated`), as sentences."""
     return list(dict.fromkeys(f"{OUTLOOK_VALUES}: no row for {name} in {y}, which {OUTLOOKS}, row {row}, needs for decisions in {year}"
-                              for name, y, row, _ in unstated(tables, year, there, known, only)))
+                              for name, y, row, _ in unstated(tables, year, there, known, only, outlook=outlook)))
 
 
-def unstated(tables: Tables, year: int, there: dict[str, float], known: Collection[int] = (), only: Collection[str] | None = None) -> list[tuple[str, int, int, str]]:
+def unstated(tables: Tables, year: int, there: dict[str, float], known: Collection[int] = (), only: Collection[str] | None = None, *,
+             outlook: bool = False) -> list[tuple[str, int, int, str]]:
     """The prices the outlooks look at for decisions in ``year`` that no row of ``RAGNAROK_SimOutlookValues`` states.
 
     Args:
@@ -212,6 +256,7 @@ def unstated(tables: Tables, year: int, there: dict[str, float], known: Collecti
         there: MW each project has already: one that is complete needs no price.
         known: Years whose prices ST has worked out. They serve every method but ``stated``.
         only: Names of the projects to look at; blank = all.
+        outlook: The prices come from a price outlook, so only a method that asks for stated values needs them.
 
     Returns:
         Project, year, row number in ``RAGNAROK_SimOutlooks`` and its method.
@@ -226,14 +271,19 @@ def unstated(tables: Tables, year: int, there: dict[str, float], known: Collecti
             row = narrowest(rows_of(tables, OUTLOOKS), case.places())
             if row is None:
                 continue
-            method = row.text("price", ("last_year", "mean_years", "stated"))
-            for y in _years(case, row, method):
+            method = row.text("price", METHODS)
+            for y in () if outlook and method != "stated" else _years(case, row, method):
                 if method != "stated" and y in known:
                     continue
                 fit = [c for c in rows_of(tables, OUTLOOK_VALUES) if c.whole("year") == y]
                 if narrowest(fit, [{case.name}, {str(p.row["bus"])}, {str(p.row["carrier"])}, {"all"}]) is None:
                     out.append((case.name, y, row.number, method))
     return out
+
+
+def _in_outlook(asset: Row, history: History, case: Case) -> bool:
+    """Whether a price outlook for the start-up year already knew the plant: it runs in it, or it was decided before this year and comes later."""
+    return history.ran(str(asset["asset"]), case.start) or is_blank(asset.get("decided_year")) or float(asset["decided_year"]) < case.year
 
 
 def look(case: Case, history: History, variable_cost: float, money: tuple[str, float, int | None], date: str,
@@ -246,19 +296,30 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
     if row is None:
         return None
     terms, inflation, money_year = money
+    method = row.text("price", METHODS)
+    bus, carrier = str(case.project.row["bus"]), str(case.project.row["carrier"])
+    ahead = method != "stated" and bool(history.prices_ahead(bus, case.start))
+    if ahead:
+        date = f"{case.start:04d}-01-01"  # the rules of the market the prices are from
     rule = market_rule(case.tables, "price_rule", date)
-    method = row.text("price", ("last_year", "mean_years", "stated"))
     in_merit = row.text("sells", ("available", "in_merit")) == "in_merit"
     curtail = row.text("curtailment", ("ignored", "bus", "bus_carrier"))
     counted = row.text("building", ("ignored", "counted")) == "counted"
-    bus, carrier = str(case.project.row["bus"]), str(case.project.row["carrier"])
-    years = _years(case, row, method)
+    years = (case.start,) if ahead else _years(case, row, method)
     available = history.availability(case.project)
+
+    def money_of(year: int) -> int:
+        """The year on whose first day the prices of ``year`` count as money.
+
+        A past year is counted at its last day, a stated year of start-up at its first. An outlook is made of the costs known on the day of the
+        decision, so its prices are money of that day, whichever year it is for.
+        """
+        return year if method == "stated" else case.year if ahead else year + 1
 
     def one(year: int) -> tuple[float, float, float]:
         """Price, share sold and share curtailed of a year: from ST, else as stated, else as worked out for LT."""
-        prices = {} if method == "stated" else history.prices(rule, bus, year)
-        fit = [] if prices and history.simulated(year) else [c for c in rows_of(case.tables, OUTLOOK_VALUES) if c.whole("year") == year]
+        prices = {} if method == "stated" else history.prices_ahead(bus, year) if ahead else history.prices(rule, bus, year)
+        fit = [] if prices and (ahead or history.simulated(year)) else [c for c in rows_of(case.tables, OUTLOOK_VALUES) if c.whole("year") == year]
         c = narrowest(fit, [{case.name}, {bus}, {carrier}, {"all"}])
         if c is not None or not prices:
             if c is None:
@@ -267,9 +328,9 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
             same_terms(row, terms)
             return (c.number_in("price"), c.number_in("sold_share", 0, 1, "sells is in_merit") if in_merit else 1.0,
                     0.0 if curtail == "ignored" else c.number_in("curtailed_share", 0, 1, f"curtailment is {curtail}"))
-        cost = variable_cost * (1 + inflation) ** (year + 1 - money_year if money_year is not None else 0)
+        cost = variable_cost * (1 + inflation) ** (money_of(year) - money_year if money_year is not None else 0)
         if certificates:
-            cost -= certificates * (1 + inflation) ** (year + 1 - case.start)
+            cost -= certificates * (1 + inflation) ** (money_of(year) - case.start)
         could = sold = paid = 0.0
         for snapshot, price in prices.items():
             energy = history.weight(snapshot) * available(snapshot)
@@ -282,9 +343,8 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
         lost = 0.0 if curtail == "ignored" else history.curtailed(bus, None if curtail == "bus" else carrier, year, row)
         return (paid / sold if sold else max(prices.values()), sold / could, lost)
 
-    # Money of a past year is counted at its last day, a stated year of start-up at its first.
     found = [one(y) for y in years]
-    grow = [(1 + inflation) ** (case.start - y - (method != "stated")) for y in years]
+    grow = [(1 + inflation) ** (case.start - money_of(y)) for y in years]
     n = len(years)
     price = sum(f[0] * g for f, g in zip(found, grow)) / n
     sold_share, curtailed = sum(f[1] for f in found) / n, sum(f[2] for f in found) / n
@@ -294,6 +354,7 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
             float(a["mw"]) for a in case.tables.get("state_assets") or [] if a["status"] in ("waiting", "building")
             and a["component"] not in GRID and history.place(a)[1] == carrier and (rule == "uniform" or history.place(a)[0] == bus)
             and (is_blank(a.get("online_year")) or float(a["online_year"]) <= case.start)
+            and not (ahead and _in_outlook(a, history, case))
         )
         drop = -coming * row.number_in("building_effect", 0, why="building is counted")
     compensated = curtailed > 0 and market_rule(case.tables, "constrained_off", date) == "lost_margin"

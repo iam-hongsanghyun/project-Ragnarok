@@ -624,11 +624,15 @@ AREAS: dict[str, Area] = {
                 ),
                 (
                     "how a policy changes WACC and needed price of a project",
-                    ("get_sheet_page(sheet=RAGNAROK_SimProjects)", "get_project_finance", "compare_project_policies", "get_finance_formulas"),
+                    ("list_policy_sets", "get_project_finance", "compare_project_policies", "get_finance_formulas"),
                 ),
                 (
                     "one day of the market: price, dispatch with and without the grid, cost of must-run rules",
                     ("list_market_rules", "set_market_rule", "try_market_day", "try_market_day(compare_rules=true)"),
+                ),
+                (
+                    "the price that investments can expect from costs and market rules, without a daily market",
+                    ("get_sheet_page(sheet=RAGNAROK_SimOutlookDays)", "edit_sheet(sheet=RAGNAROK_SimOutlookDays)", "get_price_outlook", "get_project_finance"),
                 ),
                 (
                     "what an optimiser would build in the place of the actors, and what foresight and the actors cost",
@@ -658,17 +662,24 @@ AREAS: dict[str, Area] = {
             (
                 "list_market_rules",
                 "list_company_rules",
+                "list_policy_sets",
                 "check_market_inputs",
                 "start_market_run",
                 "get_market_run",
                 "get_market_statement",
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
-            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments off optimise simulate 단계 켜기 끄기 투자만 최적화 시뮬레이션 선택 order loop once interval quarter look ahead resolution hours representative year 순서 간격 분기 앞보기 시간해상도 대표 연도 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
+            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments off optimise simulate 단계 켜기 끄기 투자만 최적화 시뮬레이션 선택 order loop once interval quarter look ahead resolution hours representative year 순서 간격 분기 앞보기 시간해상도 대표 연도 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서 "
+            "policy set instrument subsidy guarantee interest support carbon price switch on off copy scenario 정책 묶음 수단 보조금 보증 이차보전 정책대출 켜기 끄기 복사",
             (
                 (
                     "choose the rules of the market and what each company decides by",
                     ("list_market_rules", "set_market_rule", "list_company_rules", "set_company_rule", "set_company_rule_values", "check_market_inputs"),
+                ),
+                (
+                    "make a policy set, copy it with more in it, and compare the two",
+                    ("list_policy_sets", "set_policy_values", "change_policy_set(action=copy)", "set_policy_values", "switch_policy_instrument", "list_policy_sets", "compare_project_policies",
+                     "set_market_settings"),
                 ),
                 (
                     "simulate how companies decide",
@@ -883,10 +894,11 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimShapes": ("market simulation: their shapes over time", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_finance_formulas", "check_market_inputs")),
     "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
-    "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "compare_project_policies", "try_market_day", "check_market_inputs")),
+    "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("list_policy_sets", "set_policy_values", "switch_policy_instrument", "change_policy_set", "get_sheet_page", "edit_sheet", "compare_project_policies", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
-    "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
+    "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_price_outlook", "check_market_inputs")),
     "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimOutlookDays": ("market simulation: days whose dispatch gives the expected price when no daily market has run", ("get_sheet_page", "edit_sheet", "get_price_outlook")),
     "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimLines": ("market simulation: lines that may be widened, with their cost", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),

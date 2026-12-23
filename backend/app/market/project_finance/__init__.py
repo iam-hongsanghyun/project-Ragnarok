@@ -22,6 +22,7 @@ from .assets import (
     carry_loans,
     expand,
     finish_lines,
+    name_projects,
     new_loans,
     retire,
     start_building,
@@ -67,11 +68,7 @@ def run(tables: Tables, step: Row) -> Tables:
     policy = "" if is_blank(step.get("policy")) else str(step["policy"])
     assets, loans, payments = ([dict(r) for r in tables.get(name) or []] for name in (ASSETS, LOANS, PAYMENTS))
 
-    names = {str(p.row["project"]) for p in rows_of(tables, PROJECTS)}
-    for a in assets:
-        if is_blank(a.get("project")) and str(a["asset"]) in names:
-            a["project"] = a["asset"]  # a blank project means the one of the same name
-
+    name_projects(tables, assets)
     finish_lines(tables, assets, year)
     advance(assets, year)
     retire(tables, step, assets, year)

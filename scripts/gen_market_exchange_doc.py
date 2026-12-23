@@ -1,5 +1,5 @@
-"""Write the parts of docs/market-exchange.md that come from backend/app/market/exchange: the tables (tables.json) and the names of
-RAGNAROK_SimMarket (market_names.json)."""
+"""Write the parts of docs/market-exchange.md that come from backend/app/market/exchange: the tables (tables.json), the names of
+RAGNAROK_SimMarket (market_names.json) and the instruments of RAGNAROK_SimPolicies (policy_instruments.json)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from backend.app.market.exchange.market_names import groups
+from backend.app.market.exchange.policy_instruments import blocks, needed
+from backend.app.market.exchange.policy_instruments import listed as instruments
 from backend.app.market.market_rules.view import listed
 
 DOCS = ROOT / "docs"
 START, END = "<!-- tables:start -->", "<!-- tables:end -->"
 NAMES_START, NAMES_END = "<!-- market-names:start -->", "<!-- market-names:end -->"
+POLICY_START, POLICY_END = "<!-- policy-instruments:start -->", "<!-- policy-instruments:end -->"
 PARTS = {
     "input": "사용자가 넣는 표 (프로젝트에 저장)",
     "state": "상태 (Ragnarok이 보관하고 차례마다 넘김)",
@@ -50,9 +53,21 @@ def names_text() -> str:
     return "\n".join(out)
 
 
+def instruments_text() -> str:
+    """The instruments of RAGNAROK_SimPolicies as a Markdown table, group by group."""
+    groups = {g["group"]: g["meaning"] for g in instruments()["groups"]}
+    group_of = {b["block"]: groups[b["group"]] for b in instruments()["blocks"]}
+    out = ["| 묶음 | 이름 | 단위 | 함께 있어야 하는 것 | 바꾸는 것 |", "|---|---|---|---|---|"]
+    for e in instruments()["instruments"]:
+        others = [n for n in needed(e["block"], from_risk=False) if n != e["name"]] if len(blocks()[e["block"]]) > 1 else []
+        units = " 또는 ".join(f"`{u.replace('currency', '통화').replace('year', '년').replace('actor', '주체').replace('contract', '계약')}`" for u in e["units"])
+        out.append(f"| {group_of[e['block']]} | `{e['name']}` | {units} | {', '.join(f'`{n}`' for n in others)} | {e['meaning']} |")
+    return "\n".join(out)
+
+
 def text_of(text: str) -> str:
-    """The document with both parts written again."""
-    for start, end, part in ((NAMES_START, NAMES_END, names_text()), (START, END, tables_text())):
+    """The document with its three parts written again."""
+    for start, end, part in ((NAMES_START, NAMES_END, names_text()), (POLICY_START, POLICY_END, instruments_text()), (START, END, tables_text())):
         head, rest = text.split(start)
         text = f"{head}{start}\n\n{part}\n{end}{rest.split(end)[1]}"
     return text

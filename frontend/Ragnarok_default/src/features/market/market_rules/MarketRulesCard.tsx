@@ -73,7 +73,7 @@ export function MarketRulesCard({ model, onEdit }: { model: Sheets; onEdit: OnEd
   );
 }
 
-function Fold({ title, note, open, children }: { title: string; note: string; open: boolean; children: React.ReactNode }) {
+export function Fold({ title, note, open, children }: { title: string; note: string; open: boolean; children: React.ReactNode }) {
   // Open as it is first drawn; after that it is the user's, so a rule that is removed does not close it.
   const [shown, setShown] = React.useState(open);
   return (

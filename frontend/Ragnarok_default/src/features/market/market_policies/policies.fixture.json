@@ -1,0 +1,1345 @@
+{
+ "sheets": {
+  "RAGNAROK_SimActors": [
+   {
+    "actor": "Sun",
+    "type": "entrant"
+   },
+   {
+    "actor": "Wind",
+    "type": "entrant"
+   },
+   {
+    "actor": "Bank",
+    "type": "finance"
+   }
+  ],
+  "RAGNAROK_SimProjects": [
+   {
+    "project": "pv",
+    "actor": "Sun",
+    "carrier": "solar",
+    "bus": "N",
+    "max_mw": 100,
+    "capex": 900000,
+    "connection_cost": 100000,
+    "fixed_cost": 10000,
+    "variable_cost": 0,
+    "availability": 0.2,
+    "lead_years": 2,
+    "life_years": 20,
+    "finance": "f",
+    "debt_energy": 0.9
+   },
+   {
+    "project": "pv2",
+    "actor": "Sun",
+    "carrier": "solar",
+    "bus": "N",
+    "max_mw": 100,
+    "capex": 900000,
+    "connection_cost": 100000,
+    "fixed_cost": 10000,
+    "variable_cost": 0,
+    "availability": 0.2,
+    "lead_years": 2,
+    "life_years": 20,
+    "finance": "risky",
+    "debt_energy": 0.9
+   }
+  ],
+  "RAGNAROK_SimFinance": [
+   {
+    "finance": "f",
+    "base_rate": 0.03,
+    "spread": 0.02,
+    "max_debt_share": 0.6,
+    "dscr": 1.1,
+    "tenor_years": 12,
+    "equity_return": 0.09,
+    "tax_rate": 0.2,
+    "terms": "real",
+    "return_basis": "after_tax",
+    "depreciation_years": 10,
+    "tax_losses": "carry",
+    "contract_spread": 0.01,
+    "contract_dscr": 1.05,
+    "lender": "Bank"
+   },
+   {
+    "finance": "risky",
+    "base_rate": 0.03,
+    "spread": 0.02,
+    "max_debt_share": 0.6,
+    "dscr": 1.1,
+    "tenor_years": 12,
+    "equity_return": 0.09,
+    "tax_rate": 0.2,
+    "terms": "real",
+    "return_basis": "after_tax",
+    "depreciation_years": 10,
+    "tax_losses": "carry",
+    "contract_spread": 0.01,
+    "contract_dscr": 1.05,
+    "lender": "Bank",
+    "loan_terms": "from_risk",
+    "volatility": "from_market",
+    "price_cv": 0.2,
+    "output_cv": 0.08,
+    "price_output_correlation": -0.3,
+    "default_calibration": 0.2,
+    "loss_given_default": 0.4,
+    "lender_margin": 0.01,
+    "dscr_rule": "from_shortfall",
+    "accepted_shortfall": 0.05,
+    "payer_discount_rate": 0.03,
+    "source": "test"
+   }
+  ],
+  "RAGNAROK_SimContracts": [
+   {
+    "contract": "auction",
+    "kind": "cfd",
+    "seller": "entrant",
+    "buyer": "Bank",
+    "price": 65,
+    "price_unit": "currency/MWh",
+    "years": 20
+   }
+  ],
+  "RAGNAROK_SimPolicies": [
+   {
+    "policy": "K0",
+    "instrument": "investment_subsidy",
+    "applies_to": "all",
+    "value": 0.1,
+    "unit": "0-1"
+   },
+   {
+    "policy": "K0",
+    "instrument": "investment_subsidy",
+    "applies_to": "pv",
+    "value": 0.2,
+    "unit": "0-1"
+   },
+   {
+    "policy": "K0",
+    "instrument": "guarantee",
+    "applies_to": "all",
+    "value": 0.8,
+    "unit": "0-1",
+    "active": "no"
+   },
+   {
+    "policy": "K0",
+    "instrument": "guarantee_risk_price",
+    "applies_to": "all",
+    "value": 0.01,
+    "unit": "0-1"
+   },
+   {
+    "policy": "K0",
+    "instrument": "grid_fee",
+    "applies_to": "all",
+    "value": 3,
+    "unit": "currency/MWh"
+   },
+   {
+    "policy": "K1",
+    "instrument": "base_rate",
+    "applies_to": "all",
+    "value": 0.02,
+    "unit": "0-1"
+   },
+   {
+    "policy": "K0",
+    "instrument": "carbon_price",
+    "applies_to": "all",
+    "value": 30,
+    "unit": "currency/t",
+    "region": "north",
+    "leave_out": "old2"
+   }
+  ],
+  "RAGNAROK_SimMarket": [
+   {
+    "name": "pasa_region_column",
+    "value": "province"
+   }
+  ],
+  "buses": [
+   {
+    "name": "N",
+    "province": "north"
+   },
+   {
+    "name": "S",
+    "province": "south"
+   }
+  ],
+  "generators": [
+   {
+    "name": "old",
+    "carrier": "coal",
+    "bus": "N",
+    "owner": "Wind"
+   },
+   {
+    "name": "old2",
+    "carrier": "coal",
+    "bus": "N",
+    "owner": "Wind"
+   }
+  ]
+ },
+ "answer": {
+  "groups": [
+   {
+    "group": "cost",
+    "title": "Cost of the project",
+    "meaning": "사업의 비용"
+   },
+   {
+    "group": "loan",
+    "title": "Terms of the loan",
+    "meaning": "대출 조건"
+   },
+   {
+    "group": "income",
+    "title": "Certainty and level of income",
+    "meaning": "수입의 확실성과 수준"
+   },
+   {
+    "group": "running",
+    "title": "Running cost",
+    "meaning": "운영 비용"
+   }
+  ],
+  "blocks": [
+   {
+    "block": "investment_subsidy",
+    "group": "cost",
+    "title": "Investment subsidy",
+    "about": "The state pays a part of the investment, so the project invests less."
+   },
+   {
+    "block": "public_connection",
+    "group": "cost",
+    "title": "Public connection cost",
+    "about": "The public pays the connection to the grid, or a part of it, so the project invests less."
+   },
+   {
+    "block": "interest_support",
+    "group": "loan",
+    "title": "Interest support",
+    "about": "The state takes a part of the interest on the domestic market loan."
+   },
+   {
+    "block": "policy_loan",
+    "group": "loan",
+    "title": "Policy loan",
+    "about": "A lender named by the policy gives a share of the loan at its own rate and tenor."
+   },
+   {
+    "block": "guarantee",
+    "group": "loan",
+    "title": "Guarantee",
+    "about": "A share of the market loan is guaranteed, so the lender asks for less."
+   },
+   {
+    "block": "foreign_capital",
+    "group": "loan",
+    "title": "Foreign capital",
+    "about": "A share of the market loan comes from abroad, at its own rate and the cost of hedging the currency."
+   },
+   {
+    "block": "base_rate",
+    "group": "loan",
+    "title": "Base rate",
+    "about": "The base rate of the loan is this one, in place of that of the finance row."
+   },
+   {
+    "block": "long_contract",
+    "group": "income",
+    "title": "Long contract",
+    "about": "A project or a plant that stands sells under a contract that only this policy opens."
+   },
+   {
+    "block": "rec_income",
+    "group": "income",
+    "title": "REC income",
+    "about": "Energy sold in the market without a contract also earns a certificate price, times a weight: it counts when a project is judged, and is paid day by day to the projects that were built and the plants that stand. It changes no offer and no dispatch: whether a plant offers lower for it is a rule of its company."
+   },
+   {
+    "block": "carbon_price",
+    "group": "running",
+    "title": "Carbon price",
+    "about": "Every tonne that is emitted costs this much, in the market and in the variable cost of a project."
+   }
+  ],
+  "instruments": [
+   {
+    "name": "investment_subsidy",
+    "block": "investment_subsidy",
+    "kind": "number",
+    "units": [
+     "currency/MW",
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "An amount per MW, or a share (0-1) of investment and connection cost.",
+    "meaning": "순투자비를 줄인다. `0-1`은 투자비와 접속비의 몫",
+    "formulas": [
+     "public_connection"
+    ],
+    "least": 0
+   },
+   {
+    "name": "public_connection",
+    "block": "public_connection",
+    "kind": "number",
+    "units": [
+     "currency/MW",
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "An amount per MW, or a share (0-1) of the connection cost.",
+    "meaning": "공공이 내는 접속비. 순투자비에서 빼고, 내는 쪽의 비용으로 적는다. `0-1`은 접속비의 몫. `investment_subsidy`의 몫은 그 뒤에 남은 투자비에 곱한다",
+    "formulas": [
+     "public_connection"
+    ],
+    "least": 0
+   },
+   {
+    "name": "interest_support",
+    "block": "interest_support",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Taken off the rate of the domestic market loan (1/yr).",
+    "meaning": "시장 대출(국내 몫)의 금리에서 뺀다",
+    "formulas": [
+     "market_loan_rate"
+    ],
+    "least": 0,
+    "rate": true
+   },
+   {
+    "name": "policy_loan_share",
+    "block": "policy_loan",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Share of the loan the policy lender gives.",
+    "meaning": "대출 가운데 정책대출의 몫",
+    "formulas": [
+     "policy_loan_cost"
+    ],
+    "least": 0
+   },
+   {
+    "name": "policy_loan_rate",
+    "block": "policy_loan",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Rate of that part (1/yr).",
+    "meaning": "정책대출의 금리",
+    "formulas": [
+     "policy_loan_cost"
+    ],
+    "least": 0,
+    "rate": true
+   },
+   {
+    "name": "policy_loan_tenor",
+    "block": "policy_loan",
+    "kind": "whole",
+    "units": [
+     "year"
+    ],
+    "need": "yes",
+    "about": "Years over which it is paid back.",
+    "meaning": "정책대출의 만기",
+    "formulas": [
+     "debt_size"
+    ],
+    "least": 1
+   },
+   {
+    "name": "policy_loan_lender",
+    "block": "policy_loan",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "no",
+    "about": "Who lends it.",
+    "meaning": "정책대출을 해 주는 주체. 없으면 `outside`",
+    "formulas": [
+     "policy_loan_cost"
+    ],
+    "unstated": "the lender is outside the model"
+   },
+   {
+    "name": "guarantee",
+    "block": "guarantee",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Share of the market loan that is guaranteed.",
+    "meaning": "시장 대출 가운데 보증하는 몫",
+    "formulas": [
+     "spread",
+     "guarantee_cost"
+    ],
+    "least": 0
+   },
+   {
+    "name": "guarantee_spread",
+    "block": "guarantee",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "stated",
+    "about": "Spread of the loan with the guarantee (1/yr).",
+    "meaning": "보증을 받은 대출의 가산금리",
+    "formulas": [
+     "market_loan_rate"
+    ],
+    "from_risk": "unused",
+    "least": 0,
+    "rate": true
+   },
+   {
+    "name": "guarantee_dscr",
+    "block": "guarantee",
+    "kind": "number",
+    "units": [
+     "-"
+    ],
+    "need": "stated",
+    "about": "DSCR the bank asks for with the guarantee.",
+    "meaning": "보증을 받은 대출의 DSCR",
+    "formulas": [
+     "debt_size"
+    ],
+    "least": 1,
+    "from_risk": "optional"
+   },
+   {
+    "name": "guarantee_default",
+    "block": "guarantee",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "stated",
+    "about": "Chance of a default in a year.",
+    "meaning": "한 해의 부도 확률",
+    "formulas": [
+     "guarantee_cost"
+    ],
+    "least": 0,
+    "from_risk": "unused"
+   },
+   {
+    "name": "guarantee_loss",
+    "block": "guarantee",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "stated",
+    "about": "Share of the loan that is lost in a default.",
+    "meaning": "손실률",
+    "formulas": [
+     "guarantee_cost"
+    ],
+    "least": 0,
+    "from_risk": "unused"
+   },
+   {
+    "name": "guarantee_risk_price",
+    "block": "guarantee",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Yearly price of risk on the guaranteed balance (1/yr).",
+    "meaning": "보증 잔액에 붙는 한 해의 위험 가격. 평균 손실과 위험 가격을 더한 비용을 둘 다 낸다",
+    "formulas": [
+     "guarantee_risk"
+    ],
+    "least": 0
+   },
+   {
+    "name": "guarantee_fee",
+    "block": "guarantee",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "no",
+    "about": "Fee on the whole domestic market loan, not on its guaranteed part (1/yr); income of the guarantor.",
+    "meaning": "보증료. 보증한 몫이 아니라 국내 시장 대출 전체에 붙는 금리이고, 보증하는 쪽의 수입이다. 없으면 보증료가 없다",
+    "formulas": [
+     "market_loan_rate",
+     "guarantee_cost"
+    ],
+    "unstated": "there is no fee",
+    "least": 0,
+    "rate": true
+   },
+   {
+    "name": "foreign_share",
+    "block": "foreign_capital",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Share of the market loan from abroad.",
+    "meaning": "시장 대출 가운데 해외 자본의 몫 h. 금리 = (1-h) × 국내 금리 + h × (해외 금리 + 환헤지 비용)",
+    "formulas": [
+     "foreign_rate"
+    ],
+    "least": 0
+   },
+   {
+    "name": "foreign_rate",
+    "block": "foreign_capital",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Rate of the foreign loan (1/yr).",
+    "meaning": "해외 금리",
+    "formulas": [
+     "foreign_rate"
+    ],
+    "rate": true
+   },
+   {
+    "name": "hedging_cost",
+    "block": "foreign_capital",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Yearly cost of hedging the currency (1/yr).",
+    "meaning": "환헤지 비용",
+    "formulas": [
+     "foreign_rate"
+    ],
+    "rate": true
+   },
+   {
+    "name": "base_rate",
+    "block": "base_rate",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Base rate of the loan (1/yr).",
+    "meaning": "기준금리를 이 값으로 바꾼다",
+    "formulas": [
+     "market_loan_rate"
+    ],
+    "rate": true
+   },
+   {
+    "name": "long_contract",
+    "block": "long_contract",
+    "kind": "contract",
+    "units": [
+     "contract"
+    ],
+    "need": "yes",
+    "about": "The contract, by its name in RAGNAROK_SimContracts. It covers the projects and the standing plants that this row holds for: a built project by the year it was decided, another plant by the year of operation.",
+    "meaning": "값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다",
+    "formulas": [
+     "cfd",
+     "stated_spread",
+     "mixed_cv"
+    ],
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
+    ],
+    "plant_year": "decided"
+   },
+   {
+    "name": "rec_price",
+    "block": "rec_income",
+    "kind": "number",
+    "units": [
+     "currency/MWh"
+    ],
+    "need": "yes",
+    "about": "Price of a certificate. For a built project, and a plant whose year of decision is known, the row of that year holds as long as it runs; for another plant the row of the year of operation.",
+    "meaning": "REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다",
+    "formulas": [
+     "rec_income",
+     "avoided_rec"
+    ],
+    "least": 0,
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
+    ],
+    "plant_year": "decided"
+   },
+   {
+    "name": "rec_weight",
+    "block": "rec_income",
+    "kind": "number",
+    "units": [
+     "-"
+    ],
+    "need": "yes",
+    "about": "Certificates per MWh.",
+    "meaning": "REC 가중치",
+    "formulas": [
+     "rec_income"
+    ],
+    "least": 0,
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
+    ],
+    "plant_year": "decided"
+   },
+   {
+    "name": "rec_payer",
+    "block": "rec_income",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "yes",
+    "about": "Who pays for the certificates: an actor, or outside.",
+    "meaning": "REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside`",
+    "formulas": [
+     "rec_income"
+    ],
+    "plants": [
+     "generators",
+     "storage_units",
+     "stores",
+     "links"
+    ],
+    "plant_year": "decided"
+   },
+   {
+    "name": "carbon_price",
+    "block": "carbon_price",
+    "kind": "number",
+    "units": [
+     "currency/t"
+    ],
+    "need": "yes",
+    "about": "Price of a tonne of CO2. It holds in the years stated: for a project the year of the decision, in the market the year of operation, there also for plants that exist.",
+    "meaning": "프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다",
+    "formulas": [
+     "carbon_cost"
+    ],
+    "least": 0,
+    "plants": [
+     "generators"
+    ]
+   }
+  ],
+  "formulas": [
+   "avoided_rec",
+   "carbon_cost",
+   "cfd",
+   "debt_size",
+   "foreign_rate",
+   "guarantee_cost",
+   "guarantee_risk",
+   "market_loan_rate",
+   "mixed_cv",
+   "policy_loan_cost",
+   "public_connection",
+   "rec_income",
+   "spread",
+   "stated_spread"
+  ],
+  "targets": [
+   {
+    "name": "all",
+    "kind": "all",
+    "plants": ""
+   },
+   {
+    "name": "solar",
+    "kind": "carrier",
+    "plants": ""
+   },
+   {
+    "name": "coal",
+    "kind": "carrier",
+    "plants": "generators"
+   },
+   {
+    "name": "entrant",
+    "kind": "type",
+    "plants": ""
+   },
+   {
+    "name": "finance",
+    "kind": "type",
+    "plants": ""
+   },
+   {
+    "name": "Sun",
+    "kind": "actor",
+    "plants": ""
+   },
+   {
+    "name": "Wind",
+    "kind": "actor",
+    "plants": ""
+   },
+   {
+    "name": "Bank",
+    "kind": "actor",
+    "plants": ""
+   },
+   {
+    "name": "pv",
+    "kind": "project",
+    "plants": ""
+   },
+   {
+    "name": "pv2",
+    "kind": "project",
+    "plants": ""
+   },
+   {
+    "name": "old",
+    "kind": "plant",
+    "plants": "generators"
+   },
+   {
+    "name": "old2",
+    "kind": "plant",
+    "plants": "generators"
+   }
+  ],
+  "contracts": [
+   {
+    "contract": "auction",
+    "kind": "cfd",
+    "seller": "entrant",
+    "buyer": "Bank",
+    "subject": null,
+    "price": 65,
+    "price_unit": "currency/MWh",
+    "status": null
+   }
+  ],
+  "actors": [
+   "Sun",
+   "Wind",
+   "Bank",
+   "outside"
+  ],
+  "sets": [
+   {
+    "policy": "K0",
+    "rows": 6,
+    "on": 5
+   },
+   {
+    "policy": "K1",
+    "rows": 1,
+    "on": 1
+   }
+  ],
+  "asks": [
+   {
+    "loan_terms": "stated",
+    "projects": [
+     "pv"
+    ],
+    "blocks": {
+     "investment_subsidy": {
+      "needed": [
+       "investment_subsidy"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "public_connection": {
+      "needed": [
+       "public_connection"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "interest_support": {
+      "needed": [
+       "interest_support"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "policy_loan": {
+      "needed": [
+       "policy_loan_share",
+       "policy_loan_rate",
+       "policy_loan_tenor"
+      ],
+      "optional": [
+       "policy_loan_lender"
+      ],
+      "unused": []
+     },
+     "guarantee": {
+      "needed": [
+       "guarantee",
+       "guarantee_spread",
+       "guarantee_dscr",
+       "guarantee_default",
+       "guarantee_loss",
+       "guarantee_risk_price"
+      ],
+      "optional": [
+       "guarantee_fee"
+      ],
+      "unused": []
+     },
+     "foreign_capital": {
+      "needed": [
+       "foreign_share",
+       "foreign_rate",
+       "hedging_cost"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "base_rate": {
+      "needed": [
+       "base_rate"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "long_contract": {
+      "needed": [
+       "long_contract"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "rec_income": {
+      "needed": [
+       "rec_price",
+       "rec_weight",
+       "rec_payer"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "carbon_price": {
+      "needed": [
+       "carbon_price"
+      ],
+      "optional": [],
+      "unused": []
+     }
+    }
+   },
+   {
+    "loan_terms": "from_risk",
+    "projects": [
+     "pv2"
+    ],
+    "blocks": {
+     "investment_subsidy": {
+      "needed": [
+       "investment_subsidy"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "public_connection": {
+      "needed": [
+       "public_connection"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "interest_support": {
+      "needed": [
+       "interest_support"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "policy_loan": {
+      "needed": [
+       "policy_loan_share",
+       "policy_loan_rate",
+       "policy_loan_tenor"
+      ],
+      "optional": [
+       "policy_loan_lender"
+      ],
+      "unused": []
+     },
+     "guarantee": {
+      "needed": [
+       "guarantee",
+       "guarantee_risk_price"
+      ],
+      "optional": [
+       "guarantee_dscr",
+       "guarantee_fee"
+      ],
+      "unused": [
+       "guarantee_spread",
+       "guarantee_default",
+       "guarantee_loss"
+      ]
+     },
+     "foreign_capital": {
+      "needed": [
+       "foreign_share",
+       "foreign_rate",
+       "hedging_cost"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "base_rate": {
+      "needed": [
+       "base_rate"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "long_contract": {
+      "needed": [
+       "long_contract"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "rec_income": {
+      "needed": [
+       "rec_price",
+       "rec_weight",
+       "rec_payer"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "carbon_price": {
+      "needed": [
+       "carbon_price"
+      ],
+      "optional": [],
+      "unused": []
+     }
+    }
+   }
+  ],
+  "policy": "K0",
+  "year": 2030,
+  "rows": [
+   {
+    "row": 1,
+    "instrument": "investment_subsidy",
+    "applies_to": "all",
+    "value": 0.1,
+    "unit": "0-1",
+    "from_year": null,
+    "to_year": null,
+    "source": null,
+    "terms": null,
+    "region": null,
+    "leave_out": [],
+    "block": "investment_subsidy",
+    "on": true,
+    "target": "all",
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": 2
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
+   },
+   {
+    "row": 2,
+    "instrument": "investment_subsidy",
+    "applies_to": "pv",
+    "value": 0.2,
+    "unit": "0-1",
+    "from_year": null,
+    "to_year": null,
+    "source": null,
+    "terms": null,
+    "region": null,
+    "leave_out": [],
+    "block": "investment_subsidy",
+    "on": true,
+    "target": "project",
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
+   },
+   {
+    "row": 3,
+    "instrument": "guarantee",
+    "applies_to": "all",
+    "value": 0.8,
+    "unit": "0-1",
+    "from_year": null,
+    "to_year": null,
+    "source": null,
+    "terms": null,
+    "region": null,
+    "leave_out": [],
+    "block": "guarantee",
+    "on": false,
+    "target": "all",
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
+   },
+   {
+    "row": 4,
+    "instrument": "guarantee_risk_price",
+    "applies_to": "all",
+    "value": 0.01,
+    "unit": "0-1",
+    "from_year": null,
+    "to_year": null,
+    "source": null,
+    "terms": null,
+    "region": null,
+    "leave_out": [],
+    "block": "guarantee",
+    "on": true,
+    "target": "all",
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
+   },
+   {
+    "row": 5,
+    "instrument": "grid_fee",
+    "applies_to": "all",
+    "value": 3,
+    "unit": "currency/MWh",
+    "from_year": null,
+    "to_year": null,
+    "source": null,
+    "terms": null,
+    "region": null,
+    "leave_out": [],
+    "block": null,
+    "on": true,
+    "target": "all",
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     }
+    ]
+   },
+   {
+    "row": 7,
+    "instrument": "carbon_price",
+    "applies_to": "all",
+    "value": 30,
+    "unit": "currency/t",
+    "from_year": null,
+    "to_year": null,
+    "source": null,
+    "terms": null,
+    "region": "north",
+    "leave_out": [
+     "old2"
+    ],
+    "block": "carbon_price",
+    "on": true,
+    "target": "all",
+    "wrong": null,
+    "in_year": true,
+    "reaches": [
+     {
+      "name": "pv",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "pv2",
+      "kind": "project",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "old",
+      "kind": "plant",
+      "out": false,
+      "by": null
+     },
+     {
+      "name": "old2",
+      "kind": "plant",
+      "out": true,
+      "by": null
+     }
+    ]
+   }
+  ],
+  "projects": [
+   {
+    "project": "pv",
+    "actors": [
+     "Sun"
+    ],
+    "loan_terms": "stated",
+    "held": [
+     {
+      "instrument": "investment_subsidy",
+      "row": 2,
+      "place": "project",
+      "applies_to": "pv",
+      "region": null,
+      "value": 0.2,
+      "unit": "0-1",
+      "over": [
+       1
+      ],
+      "read": true,
+      "unused": false
+     },
+     {
+      "instrument": "guarantee_risk_price",
+      "row": 4,
+      "place": "all",
+      "applies_to": "all",
+      "region": null,
+      "value": 0.01,
+      "unit": "0-1",
+      "over": [],
+      "read": true,
+      "unused": false
+     },
+     {
+      "instrument": "grid_fee",
+      "row": 5,
+      "place": "all",
+      "applies_to": "all",
+      "region": null,
+      "value": 3,
+      "unit": "currency/MWh",
+      "over": [],
+      "read": false,
+      "unused": false
+     },
+     {
+      "instrument": "carbon_price",
+      "row": 7,
+      "place": "all",
+      "applies_to": "all",
+      "region": "north",
+      "value": 30,
+      "unit": "currency/t",
+      "over": [],
+      "read": true,
+      "unused": false
+     }
+    ],
+    "missing": {
+     "guarantee": [
+      "guarantee",
+      "guarantee_spread",
+      "guarantee_dscr",
+      "guarantee_default",
+      "guarantee_loss"
+     ]
+    },
+    "wrong": []
+   },
+   {
+    "project": "pv2",
+    "actors": [
+     "Sun"
+    ],
+    "loan_terms": "from_risk",
+    "held": [
+     {
+      "instrument": "investment_subsidy",
+      "row": 1,
+      "place": "all",
+      "applies_to": "all",
+      "region": null,
+      "value": 0.1,
+      "unit": "0-1",
+      "over": [],
+      "read": true,
+      "unused": false
+     },
+     {
+      "instrument": "guarantee_risk_price",
+      "row": 4,
+      "place": "all",
+      "applies_to": "all",
+      "region": null,
+      "value": 0.01,
+      "unit": "0-1",
+      "over": [],
+      "read": true,
+      "unused": false
+     },
+     {
+      "instrument": "grid_fee",
+      "row": 5,
+      "place": "all",
+      "applies_to": "all",
+      "region": null,
+      "value": 3,
+      "unit": "currency/MWh",
+      "over": [],
+      "read": false,
+      "unused": false
+     },
+     {
+      "instrument": "carbon_price",
+      "row": 7,
+      "place": "all",
+      "applies_to": "all",
+      "region": "north",
+      "value": 30,
+      "unit": "currency/t",
+      "over": [],
+      "read": true,
+      "unused": false
+     }
+    ],
+    "missing": {
+     "guarantee": [
+      "guarantee"
+     ]
+    },
+    "wrong": []
+   }
+  ],
+  "unreached": [],
+  "problems": [],
+  "plants": [
+   {
+    "plant": "old",
+    "actor": "Wind",
+    "held": [
+     {
+      "instrument": "carbon_price",
+      "row": 7,
+      "place": "all",
+      "applies_to": "all",
+      "region": "north",
+      "value": 30,
+      "unit": "currency/t",
+      "over": [],
+      "read": true,
+      "unused": false
+     }
+    ]
+   }
+  ],
+  "regions": [
+   {
+    "name": "north",
+    "buses": 1
+   },
+   {
+    "name": "south",
+    "buses": 1
+   }
+  ],
+  "region_columns": [
+   "province"
+  ],
+  "region_hint": null,
+  "look": null
+ }
+}

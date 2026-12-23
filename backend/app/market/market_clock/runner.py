@@ -33,6 +33,8 @@ from ..exchange import (
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, project_of, window
+from ..exchange.policy_instruments import SHEET as POLICIES
+from ..exchange.policy_instruments import switched_on
 from ..market_ledger.contracts import in_force
 from ..project_finance.outlook import OUTLOOK, unstated
 from . import answer, apply, seen
@@ -178,6 +180,7 @@ class Simulation:
         """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
         given = {n: tables.get(n, []) for n in names} | {"step": [step]}
+        given[POLICIES] = switched_on(given[POLICIES])  # a rule of the user may read them
         if self._stages != STAGES:
             given["RAGNAROK_SimRules"] = rules_of(given["RAGNAROK_SimRules"], self._stages)
         if step["stage"] == "ST":
