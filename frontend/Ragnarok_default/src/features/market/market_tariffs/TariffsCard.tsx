@@ -1,0 +1,52 @@
+/**
+ * Who finances the grid, supply tariffs that follow cost, and refunds to consumers. The server says what each column means and what a row still needs; nothing is filled in here.
+ * Public money for lines is stated on the card of the policies.
+ */
+import React from 'react';
+import type { InputCardProps } from '../market_clock/cards';
+import type { Sheets } from '../market_contracts/api';
+import { SheetPart } from '../market_contracts/SheetPart';
+import { useSheetEdits, useSheets } from '../market_contracts/sheetEdits';
+import { text } from '../market_rules/ruleEdits';
+import { getFormulas, type FormulaRegistry } from '../project_finance/api';
+import { About } from '../project_finance/ProjectFinanceCard';
+import { getTariffs, planTariff } from './api';
+
+const EDITED = ['RAGNAROK_SimLines', 'RAGNAROK_SimLinePlan', 'RAGNAROK_SimGridFinance', 'RAGNAROK_SimGridAssets', 'RAGNAROK_SimDebtLimits', 'RAGNAROK_SimTariffRules', 'RAGNAROK_SimTariffGroups', 'RAGNAROK_SimRefunds'];
+const READS = [...EDITED, 'RAGNAROK_SimMarket', 'RAGNAROK_SimActors', 'RAGNAROK_SimSites', 'RAGNAROK_SimDemands', 'RAGNAROK_SimContracts', 'RAGNAROK_SimPolicies', 'lines', 'links', 'buses'];
+const PARTS = [
+  { title: 'Grid finance', sheets: ['lines', 'line_plan', 'grid_finance', 'grid_assets', 'debt_limits'], formulas: ['grid_recovery'], about: 'Loans and own money of the grid owner. Public money for lines is stated under Policies.' },
+  { title: 'Tariffs that follow cost', sheets: ['tariff_rules', 'tariff_groups'], formulas: ['supply_tariff', 'tariff_deficit'], about: 'The tariff of a year is set from the cost of the year before. Consumers see it when the year begins; what they then use sets the next one.' },
+  { title: 'Refunds to consumers', sheets: ['refunds'], formulas: ['refund'], about: 'What came in under stated reasons, handed back. Consumers count a refund per MWh in the price of a further MWh, and a lump sum not.' },
+];
+
+export function TariffsCard({ model, onEdit, settings }: Pick<InputCardProps, 'model' | 'onEdit' | 'settings'>) {
+  const [registry, setRegistry] = React.useState<FormulaRegistry | null>(null);
+  const sheets = useSheets(model, READS, {});
+  const year = settings.fromYear ?? null;
+  const policy = text(settings.policy);
+  const read = React.useCallback((s: Sheets) => getTariffs(s, year, policy), [year, policy]);
+  const { answer, error, notes, choose } = useSheetEdits({ sheets, edited: EDITED, read, plan: planTariff, onEdit });
+  React.useEffect(() => { getFormulas().then(setRegistry).catch(() => setRegistry(null)); }, []);
+
+  return (
+    <>
+      {error && <p className="msim-error" role="alert">{error}</p>}
+      {notes.map((n) => <p key={n} className="msim-warning" role="status">{n}</p>)}
+      {!answer && !error && <p className="msim-note">Reading the tariffs.</p>}
+      {answer && (
+        <>
+          {answer.problems.map((p) => <p key={p} className="msim-warning" role="status">{p}</p>)}
+          {answer.notes.map((n) => <p key={n} className="msim-note">{n}</p>)}
+          {PARTS.map((part) => (
+            <section key={part.title} aria-label={part.title}>
+              <h4>{part.title}<About ids={part.formulas} formulas={registry?.formulas ?? []} registry={registry} /></h4>
+              <p className="msim-note">{part.about}</p>
+              {answer.sheets.filter((s) => part.sheets.includes(s.id)).map((s) => <SheetPart key={s.id} sheet={s} names={answer.names} choose={choose} />)}
+            </section>
+          ))}
+        </>
+      )}
+    </>
+  );
+}

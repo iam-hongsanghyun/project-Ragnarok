@@ -15,6 +15,8 @@ import { StatementCard } from '../market_ledger/StatementCard';
 import { ProjectFinanceCard } from '../project_finance/ProjectFinanceCard';
 import { AdequacyCard } from '../market_pasa/AdequacyCard';
 import { ContractsCard } from '../market_contracts/ContractsCard';
+import { TariffResultsCard } from '../market_tariffs/TariffResultsCard';
+import { TariffsCard } from '../market_tariffs/TariffsCard';
 import { PoliciesCard } from '../market_policies/PoliciesCard';
 import { DecisionsCard } from './DecisionsCard';
 import { PricesCard } from './PricesCard';
@@ -41,6 +43,7 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'company-rules', title: 'Company rules', place: 'inputs', Card: CompanyRulesCard },
   { id: 'policies', title: 'Policies', place: 'inputs', Card: PoliciesCard },
   { id: 'contracts', title: 'Contracts, PPAs and RPS', place: 'inputs', Card: ContractsCard },
+  { id: 'tariffs', title: 'Grid finance, tariffs and refunds', place: 'inputs', Card: TariffsCard },
   { id: 'project-finance', title: 'Finance of projects', place: 'inputs', Card: ProjectFinanceCard },
   { id: 'try-day', title: 'Try one day', place: 'inputs', Card: TryDayCard },
   { id: 'offers-game', title: 'Offers of a day as a game', place: 'inputs', Card: OffersGameCard },
@@ -50,4 +53,5 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'adequacy', title: 'Adequacy (PASA)', place: 'run', Card: AdequacyCard },
   { id: 'decisions', title: 'Decisions and reasons', place: 'run', Card: DecisionsCard },
   { id: 'statement', title: 'Statements', place: 'run', Card: StatementCard },
+  { id: 'tariff-results', title: 'Grid cost, tariffs and refunds by year', place: 'run', Card: TariffResultsCard },
 ];

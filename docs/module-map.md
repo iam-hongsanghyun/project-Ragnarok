@@ -105,7 +105,8 @@ backend/app/
     market_rules/         choosing the rules of the market and of each company
     market_policies/      policy sets: their instruments, which row holds for a project, and edits
     market_contracts/     ppas: price range of each pair of seller and buyer, who signs, and the edits of their sheets
-    market_ledger/        settlement and the accounts of the actors
+    market_tariffs/       the sheets of grid finance, tariffs that follow cost and refunds, and edits of them
+    market_ledger/        settlement and the accounts of the actors, tariffs from cost, refunds
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift
     siting/               location optimisation

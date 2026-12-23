@@ -1021,8 +1021,8 @@
   "part": "input",
   "row": "한 판매자의 요금을 원가에 맞추는 규칙. 첫해는 적은 요금이고, 다음 해부터 지난해의 원가를 따른다",
   "key": [
-   "policy",
-   "seller"
+   "seller",
+   "policy"
   ],
   "columns": [
    {
@@ -1141,8 +1141,8 @@
   "part": "input",
   "row": "한 환급. 한 무리의 소비자에게 한 방식으로 돌려준다",
   "key": [
-   "policy",
-   "refund"
+   "refund",
+   "policy"
   ],
   "columns": [
    {

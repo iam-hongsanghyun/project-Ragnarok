@@ -1705,6 +1705,9 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Guarantee with a price of risk** `C_risk = C + sum(phi * price of risk * balance / (1 + rho)^t)` | assumption | Congressional Budget Office 2012 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>Merton, R. C. 1977 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>No reference found: No text was read that supports a constant yearly rate on the guaranteed balance. It keeps the mean loss and the risk apart. |
 | **Contract for difference** `C = sum((P_strike - SMP) * Q / (1 + rho)^t)` | definition | Government of the United Kingdom 2014 (opened): Says that generators receive or pay the product of metered output and the difference between strike and reference price (page 2).<br>United Kingdom 2013 (opened): Describes payments in both directions between strike and reference price (paragraphs 12 and 13). |
 | **Avoided certificates** `avoided = -sum(weight * REC * Q_market / (1 + rho)^t) of the comparison policy` | assumption | No reference found: It is our bookkeeping. It assumes that the certificates of the project would have been bought at the stated price and are not replaced by others. |
+| **Tariff that follows cost** `a' = a + f * (share * T * w / sum(w * MWh) - s - a), k' = k + f * ((1 - share) * T * w / sum(w * MW) - k)` | assumption | Lazar, J. 2016 (opened): Divides the revenue requirement by sales to get rates (Figure 12-1), and calls the time between a change of cost and a change of rates regulatory lag (12.1.3). Its demand charge goes by the highest metered use of a billing period (Glossary).<br>No reference found: The stated share of the gap, and one year as the lag, are choices of this model. |
+| **Deficit of the seller** `D = (1 + mu) * (sum(paid - received) + G) + E - R, E' = sum(D of the last n years / n)` | definition | No reference found: It is bookkeeping: cost less income. |
+| **Refund** `x = (F + H) * b / sum(b), F = min(W, what is left of the incomes)` | definition | No reference found: It is a division of a stated sum. |
 | **Yearly cost of a line** `A = (V_own + sum(V_i * crf(r_i, T_i) * a(rho, T_i))) / a(rho, L)` | assumption | HOMER Energy (opened): States that the factor turns a present value into equal yearly payments, and that 1000 at 7 % over 5 years is paid back with 243.90 a year. Its equation is a picture and was not read.<br>Lazar, J. 2016 (opened): Gives a utility's yearly need as rate base times rate of return plus operating expenses (Figure 8-1). There the need falls as the investment is written off; here it is level.<br>No reference found: Joining sources of different rates and terms into one level amount is worked out here, not taken from a text. |
 
 `opened`: the text was read. `record`: only the bibliographic record was confirmed.
@@ -1729,8 +1732,8 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 - Congressional Budget Office (2012). Fair-Value Accounting for Federal Credit Programs. Congressional Budget Office. <https://www.cbo.gov/publication/43027> [record]
 - Government of the United Kingdom (2014). CfD - Metering Policy: Baseload Dual Scheme Facilities and Biomass Conversions. GOV.UK. <https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/289356/CfD_Metering_-_Baseload_Duel_Scheme_Facilities_and_BioConversions_finalised.pdf> [opened]
 - United Kingdom (2013). Energy Act 2013, Explanatory Notes, Chapter 2: Contracts for difference. legislation.gov.uk. <https://www.legislation.gov.uk/ukpga/2013/32/notes/division/2/2/2?view=plain> [opened]
-- HOMER Energy. Capital Recovery Factor. HOMER Pro 3.16 documentation. <https://homerenergy.com/products/pro/docs/latest/capital_recovery_factor.html> [opened]
 - Lazar, J. (2016). Electricity Regulation in the US: A Guide. Second Edition. The Regulatory Assistance Project. <https://www.raponline.org/wp-content/uploads/2023/09/rap-lazar-electricity-regulation-US-june-2016.pdf> [opened]
+- HOMER Energy. Capital Recovery Factor. HOMER Pro 3.16 documentation. <https://homerenergy.com/products/pro/docs/latest/capital_recovery_factor.html> [opened]
 
 <!-- finance-formulas:end -->
 
@@ -2169,6 +2172,84 @@ ASCII: `r = weight*price/E*[max(E*let_out - Q_ppa - Q_cfd, 0) + Q_ppa*(seller ha
 in currency/MWh, with $E$ the energy paid for and $Q$ that under contracts (MWh/MW/yr), $\lambda$ the share the grid lets out (-) and $p^c$ the stated price or the one found last. The first term is 0 where a policy pays for the certificates.
 
 Checked by hand: a plant that makes 960 MWh a day against an obligation of 600 (ask 10, penalty 40: price 10; ask 50: nobody buys, $600 \cdot 40$) and of 1,200 (price 40, 240 missing).
+
+## Grid finance, tariffs that follow cost, and refunds (market simulation)
+
+Code: `market/project_finance/grid.py` and `market/market_ledger/grid.py`, `supply_tariff.py`, `refunds.py`; the rules and who is in a group: `market/exchange/tariff_rules.py`, `refund_rules.py`.
+Tests by hand: `test_market_grid_finance.py`, `test_market_supply_tariff.py`, `test_market_refunds.py`. Without their sheets nothing of this is done.
+
+**Yearly cost of the grid.** An investment of $K$ is paid in equal parts at the end of its $n$ years of building. A share $s_i$ comes from source $i$. With interest while it is built, and with what the
+loans and the owner's money need over the life $L$:
+
+$$ V_i = \frac{s_i K}{n} \sum_{j=0}^{n-1} (1+r_i)^j, \qquad A = \frac{V_{own} + \sum_i V_i\,c(r_i, T_i)\,a(\rho, T_i)}{a(\rho, L)}, \qquad a(\rho, T) = \sum_{t=1}^{T} (1+\rho)^{-t}, \quad c = \frac{1}{a} $$
+
+ASCII: `V[i] = s[i]*K/n*sum_{j<n} (1+r[i])^j; A = (V_own + sum V[i]*c(r[i],T[i])*a(rho,T[i]))/a(rho,L); a(rho,T) = sum_{t<=T} (1+rho)^-t; c = 1/a`
+
+$$ G_y = \sum_{\text{in operation}} (A + o\,P), \qquad \text{begun only if } B_y + \sum_{i\ \text{loan}} V_i \le \bar B $$
+
+ASCII: `G[y] = sum (A + o*MW); begun only if debt + new loans <= limit`
+
+| Symbol | Meaning | Column | Unit |
+|---|---|---|---|
+| $K$ | cost of the MW added, or the value left of what stands | `capex`, `value` | currency |
+| $s_i$, $r_i$, $T_i$ | share, rate and term of a source | `share`, `rate`, `years` | -, 1/yr, yr |
+| $\rho$ | rate of the owner's own money; where there is none, the mean rate of the loans by share | `rate` | 1/yr |
+| $n$, $L$ | years to build, life | `lead_years`, `life_years` | yr |
+| $A$, $G$ | recovery of one investment, yearly cost of the grid | `recovery`, `cost` | currency/yr |
+| $o$, $P$ | operation, size | `fixed_cost` | currency/MW/yr, MW |
+| $B$, $\bar B$ | what the owner owes and may still draw, debt limit | `debt_limit` | currency |
+
+The public part of a policy set comes first and the owner's sources share the rest: with a public share $g$ source $i$ has $s_i (1-g)$. A grant is in no recovery; a public loan is, at its own rate. Costs
+are without inflation, so the rates are real ones. Reasons in the ledger: `building`, `grant`, `loan`, `interest`, `principal`, `fixed_cost`.
+
+Checked by hand: 1,000 over 2 years at 10 % costs $1000/(1/1.1 + 1/1.21) = 576.19$ a year, with own money and with a loan of the same term.
+
+**A tariff that follows cost.** What a seller had to cover in year $y$, what it missed, and what is due again:
+
+$$ C_y = (1+\mu)\Big(\sum_{r \in costs} (paid_r - received_r) + G_y\Big), \qquad D_y = C_y + E_y - R_y, \qquad E_{y+1} = \sum_{v=y+1-n}^{y} D_v / n $$
+
+ASCII: `C[y] = (1+mu)*(sum (paid - received) + G[y]); D[y] = C[y] + E[y] - R[y]; E[y+1] = sum of D[v]/n over the last n years`
+
+The tariff that would have covered it, by group $g$, and the step towards it:
+
+$$ e^*_g = \frac{\sigma T w_g}{\sum_h w_h M_h}, \quad k^*_g = \frac{(1-\sigma)\,T w_g}{\sum_h w_h \hat P_h}, \quad T = C_y + E_{y+1} - F_y; \qquad a' = a + f\,(e^*_g - s_g - a), \quad k' = k + f\,(k^*_g - k) $$
+
+ASCII: `e*[g] = share*T*w[g]/sum(w*M); k*[g] = (1-share)*T*w[g]/sum(w*P); T = C[y]+E[y+1]-F[y]; a' = a + f*(e* - s - a); k' = k + f*(k* - k)`
+
+With a limit $\ell$ both steps are cut in the same proportion until $|\Delta(s+a) + \Delta k\,\hat P_g/M_g| \le \ell\,|s + a + k\,\hat P_g/M_g|$.
+
+| Symbol | Meaning | Column | Unit |
+|---|---|---|---|
+| $\mu$, $\sigma$, $f$, $n$, $\ell$ | margin, energy part, share of the gap closed in a year, years to recover, limit | `margin`, `energy_share`, `follow`, `recover_years`, `most_change` | -, -, -, yr, 1/yr |
+| $C$, $R$, $D$, $E$ | cost, income under tariffs, deficit, what is due of earlier ones | `cost`, `income`, `deficit`, `due` | currency |
+| $G$ | yearly cost of the grid less the grid charges its owner got; with several sellers, by their sales | `grid` | currency |
+| $F$ | income of tariffs that are stated per MW | | currency |
+| $w$, $M$, $\hat P$ | weight, energy, sum of the highest MW of each use | `weight` | -, MWh, MW |
+| $s$, $a$, $k$ | mean stated price of the next year, what is added to it, price of the highest MW | `stated`, `adder`, `capacity_price` | currency/MWh, currency/MWh, currency/MW/yr |
+
+The added part is the same in every hour, so a tariff by hour keeps its shape. **The loop over the years:** the cost of $y$ sets the tariff of $y+1$; consumers see it when that year begins, in their
+decisions and in their highest price for a ppa; what they then use sets the cost and the sales of $y+1$, and so the tariff of $y+2$. Nothing is solved again inside a year and no equilibrium is looked
+for. Where consumers leave, the same cost falls on fewer MWh and the tariff rises again a year later; a small $f$ or a limit slows this down, and the deficit stays with the seller. The tariff may also
+swing around cost, because it always answers to the year before.
+
+Checked by hand over three years: following fully, by half and not at all, with the deficit each leaves.
+
+**Refunds.** With the incomes $I$ of the payer under the stated reasons, less what it paid under them:
+
+$$ W = \theta I \ \text{or}\ \bar W, \quad F = \min(W,\ I - \text{taken before}), \quad H = W - F \ \text{if somebody pays the rest, else } 0, \qquad x_u = (F + H)\,\frac{b_u}{\sum_v b_v} $$
+
+ASCII: `W = share*I or the stated amount; F = min(W, what is left of I); H = W - F with a rest_payer, else 0; x[u] = (F+H)*b[u]/sum(b)`
+
+$\theta$: `share` (-), $\bar W$: `amount` (currency), $b_u$: customers, sites, MWh bought or bill (currency) of a use $u$, $x_u$: its refund (currency). By the bill nobody gets more than its bill.
+
+| `way` | `year_end` | `next_year` |
+|---|---|---|
+| `customer`, `site` | lump sum | lump sum on the first simulated day |
+| `mwh` | lowers the price of a further MWh | lowers it, at a fixed rate until the money is used up |
+| `bill` | lowers it, by $(F+H)/\sum b$ of the price | lump sum, by the bill of the year before |
+
+What lowers the price at the margin is in `refund_per_mwh` of `seen` and in the highest price for a ppa; a lump sum is in `refund_lump` and in neither. When a consumer decides, a refund of the running year
+is not known, so the rate of the last one is used. MWh under a ppa get no refund per MWh.
 
 ## The offers of a day as a game (market simulation)
 

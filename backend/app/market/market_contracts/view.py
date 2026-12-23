@@ -23,8 +23,14 @@ RULES = ("ppa_price_rule", "ppa_seller_share", "certificate_price_rule", "certif
 @cache
 def sheets() -> dict[str, dict[str, Any]]:
     """The sheets by their short name (``contracts``, ``tariffs``, ``offers``, ``obligations``, ``certificates``), with a field per column."""
+    return fields_of(Path(__file__).parent / "sheets.json")
+
+
+@cache
+def fields_of(file: Path) -> dict[str, dict[str, Any]]:
+    """The sheets of a file by their short name, each field with whether its column is needed."""
     out = {}
-    for s in json.loads((Path(__file__).parent / "sheets.json").read_text(encoding="utf-8")):
+    for s in json.loads(file.read_text(encoding="utf-8")):
         table = definitions()[s["sheet"]]
         need = {c["name"]: c["need"] == "yes" for c in table["columns"]}
         out[s["id"]] = s | {"key": table["key"], "fields": [f | {"need": need[f["name"]]} for f in s["fields"]]}
@@ -93,15 +99,20 @@ def cell(field: dict[str, Any], value: Any, known: dict[str, list[str]]) -> Any:
     return said
 
 
-def wrong_in(sheet: dict[str, Any], i: int, row: Row, tables: Tables, known: dict[str, list[str]]) -> list[str]:
-    """What does not fit in a row, and what it still needs."""
+def unfit(sheet: dict[str, Any], row: Row, known: dict[str, list[str]]) -> list[str]:
+    """The columns of a row that are blank and needed, or hold what they cannot."""
     out = [f"{f['name']} is blank" for f in sheet["fields"] if f["need"] and is_blank(row.get(f["name"]))]
     for f in sheet["fields"]:
         try:
             cell(f, row.get(f["name"]), known)
         except ExchangeError as why:
             out.append(str(why))
-    if out:
+    return out
+
+
+def wrong_in(sheet: dict[str, Any], i: int, row: Row, tables: Tables, known: dict[str, list[str]]) -> list[str]:
+    """What does not fit in a row, and what it still needs."""
+    if out := unfit(sheet, row, known):
         return out
     try:
         if sheet["id"] in ("contracts", "offers"):

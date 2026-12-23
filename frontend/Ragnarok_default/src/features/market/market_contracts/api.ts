@@ -22,10 +22,9 @@ export interface Field {
   /** Only for rows of this `kind`. */
   of?: string;
 }
-export type SheetId = 'contracts' | 'tariffs' | 'offers' | 'obligations' | 'certificates';
 /** `row`: its number in the sheet, from 1. `wrong`: what does not fit or is missing. */
 export interface SheetRow { row: number; values: Record<string, unknown>; wrong: string[] }
-export interface Sheet { id: SheetId; sheet: string; title: string; about: string; key: string[]; fields: Field[]; rows: SheetRow[] }
+export interface Sheet { id: string; sheet: string; title: string; about: string; key: string[]; fields: Field[]; rows: SheetRow[] }
 export interface Contracts {
   year: number | null;
   names: Record<string, string[]>;
@@ -55,8 +54,8 @@ export type Sheets = Record<string, readonly Row[]>;
 export type Kind = 'state' | 'remove' | 'sign';
 export interface Plan { sheet: string; ops: SheetEditOp[]; notes: string[] }
 
-async function ask<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const resp = await fetch(`${API_BASE}/api/market/contracts${path}`, {
+export async function ask<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const resp = await fetch(`${API_BASE}/api/market${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, ...body }),
   });
   if (resp.ok) return resp.json() as Promise<T>;
@@ -66,8 +65,8 @@ async function ask<T>(path: string, body: Record<string, unknown>): Promise<T> {
 }
 
 /** The sheets as they are here: an edit may still be on its way to the session. */
-export const getContracts = (sheets: Sheets, year: number | null) => ask<Contracts>('', { sheets, year });
+export const getContracts = (sheets: Sheets, year: number | null) => ask<Contracts>('/contracts', { sheets, year });
 /** A choice as edits of its sheet, the same that the MCP tools make. */
-export const planContract = (sheets: Sheets, kind: Kind, choice: Record<string, unknown>) => ask<Plan>('/plan', { sheets, kind, choice });
+export const planContract = (sheets: Sheets, kind: Kind, choice: Record<string, unknown>) => ask<Plan>('/contracts/plan', { sheets, kind, choice });
 /** Who would sign with whom. It needs the series too, so it reads the session: call it when every edit is there. */
-export const findPartners = (year: number | null, policy: string) => ask<Partners>('/partners', { year, policy });
+export const findPartners = (year: number | null, policy: string) => ask<Partners>('/contracts/partners', { year, policy });

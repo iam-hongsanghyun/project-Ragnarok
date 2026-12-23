@@ -180,7 +180,7 @@ from .tools.results import results  # noqa: F401
 from .tools.risk import physical_risk, screening, siting  # noqa: F401
 from .tools.run import chain, live, options, queue, scenarios, store  # noqa: F401
 from .tools.market import market_dispatch, market_game  # noqa: F401
-from .tools.market import market_clock, market_contracts, market_ledger, market_policies, market_rules  # noqa: F401
+from .tools.market import market_clock, market_contracts, market_ledger, market_policies, market_rules, market_tariffs  # noqa: F401
 from .tools.studies import company, market_studies, procurement, reporting  # noqa: F401
 
 

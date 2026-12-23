@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
@@ -10,10 +11,22 @@ from ..exchange.sheet_plan import SheetPlan, only
 from .view import cell, named, sheets, wrong_in
 
 
-def _sheet(given: dict[str, Any]) -> dict[str, Any]:
-    found = sheets().get(str(given.get("sheet")))
+@dataclass(frozen=True)
+class Forms:
+    """The sheets an edit is for: their fields, the names a cell can hold, and what is wrong in a row."""
+
+    sheets: Callable[[], dict[str, dict[str, Any]]]
+    named: Callable[[Tables], dict[str, list[str]]]
+    wrong_in: Callable[[dict[str, Any], int, Row, Tables, dict[str, list[str]]], list[str]]
+
+
+CONTRACTS = Forms(sheets, named, wrong_in)
+
+
+def _sheet(given: dict[str, Any], forms: Forms = CONTRACTS) -> dict[str, Any]:
+    found = forms.sheets().get(str(given.get("sheet")))
     if found is None:
-        raise ExchangeError(f"sheet: {given.get('sheet')!r} is not one of {', '.join(sheets())}")
+        raise ExchangeError(f"sheet: {given.get('sheet')!r} is not one of {', '.join(forms.sheets())}")
     return found
 
 
@@ -31,11 +44,11 @@ def _key(sheet: dict[str, Any], row: Row) -> tuple[str, ...]:
     return tuple(one(row.get(k)) for k in sheet["key"])
 
 
-def state(tables: Tables, given: dict[str, Any]) -> dict[str, Any]:
+def state(tables: Tables, given: dict[str, Any], forms: Forms = CONTRACTS) -> dict[str, Any]:
     """State cells of a row: of ``row``, else of the one with the same key, else of a new one. A blank value clears its cell."""
     only(given, "sheet", "row", "values")
-    sheet, values = _sheet(given), given.get("values") or {}
-    rows, fields, known = tables.get(sheet["sheet"]) or [], {f["name"]: f for f in sheet["fields"]}, named(tables)
+    sheet, values = _sheet(given, forms), given.get("values") or {}
+    rows, fields, known = tables.get(sheet["sheet"]) or [], {f["name"]: f for f in sheet["fields"]}, forms.named(tables)
     if not values:
         raise ExchangeError("values: name at least one column")
     if odd := [c for c in values if c not in fields]:
@@ -58,7 +71,7 @@ def state(tables: Tables, given: dict[str, Any]) -> dict[str, Any]:
         plan.change(at, **cells)
     if at is not None and sheet["id"] == "contracts" and str(before.get(first)) != str(after[first]):
         plan.notes += _users(tables, str(before.get(first)))
-    plan.notes += [f"Row {at or len(rows) + 1}: {w}" for w in wrong_in(sheet, at or len(rows) + 1, after, tables, known)]
+    plan.notes += [f"Row {at or len(rows) + 1}: {w}" for w in forms.wrong_in(sheet, at or len(rows) + 1, after, tables, known)]
     return plan.said()
 
 
@@ -70,10 +83,10 @@ def _users(tables: Tables, contract: str) -> list[str]:
     return [f"{sheet}, row {i} still names the contract {contract}" for sheet, i in places]
 
 
-def remove(tables: Tables, given: dict[str, Any]) -> dict[str, Any]:
+def remove(tables: Tables, given: dict[str, Any], forms: Forms = CONTRACTS) -> dict[str, Any]:
     """Take a row away."""
     only(given, "sheet", "row")
-    sheet = _sheet(given)
+    sheet = _sheet(given, forms)
     rows = tables.get(sheet["sheet"]) or []
     plan, at = SheetPlan(sheet["sheet"], rows), _place(sheet, rows, given.get("row"))
     plan.remove(at)

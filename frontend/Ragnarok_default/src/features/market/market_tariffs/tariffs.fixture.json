@@ -1,0 +1,1088 @@
+{
+ "sheets": {
+  "RAGNAROK_SimActors": [
+   {
+    "actor": "Grid",
+    "type": "grid"
+   },
+   {
+    "actor": "State",
+    "type": "state"
+   },
+   {
+    "actor": "Retail",
+    "type": "retailer"
+   },
+   {
+    "actor": "Mill",
+    "type": "industry"
+   }
+  ],
+  "buses": [
+   {
+    "name": "N",
+    "zone": "north"
+   },
+   {
+    "name": "S",
+    "zone": "south"
+   }
+  ],
+  "RAGNAROK_SimMarket": [
+   {
+    "name": "pasa_region_column",
+    "value": "zone"
+   }
+  ],
+  "lines": [
+   {
+    "name": "NS",
+    "bus0": "N",
+    "bus1": "S",
+    "s_nom": 100,
+    "owner": "Grid",
+    "fom_cost": 3
+   }
+  ],
+  "RAGNAROK_SimLines": [
+   {
+    "line": "NS",
+    "actor": "Grid",
+    "max_mw": 200,
+    "capex": 10,
+    "fixed_cost": 1,
+    "rate": 0.05,
+    "life_years": 2,
+    "lead_years": 1
+   }
+  ],
+  "RAGNAROK_SimLinePlan": [
+   {
+    "line": "NS",
+    "year": 2031,
+    "mw": 100
+   }
+  ],
+  "RAGNAROK_SimGridFinance": [
+   {
+    "line": "all",
+    "source": "own",
+    "kind": "own",
+    "share": 0.5,
+    "rate": 0.1
+   },
+   {
+    "line": "all",
+    "source": "bank",
+    "kind": "loan",
+    "share": 0.5,
+    "rate": 0.1,
+    "years": 2,
+    "provider": "outside"
+   }
+  ],
+  "RAGNAROK_SimSites": [
+   {
+    "site": "mill",
+    "actor": "Mill",
+    "bus": "N"
+   }
+  ],
+  "RAGNAROK_SimDemands": [
+   {
+    "demand": "steel",
+    "site": "mill",
+    "use": "steel"
+   }
+  ],
+  "RAGNAROK_SimContracts": [
+   {
+    "contract": "t",
+    "kind": "tariff",
+    "seller": "Retail",
+    "buyer": "Mill",
+    "price": 80,
+    "price_unit": "currency/MWh"
+   }
+  ],
+  "RAGNAROK_SimTariffRules": [
+   {
+    "seller": "Retail",
+    "costs": "purchases, grid",
+    "grid_owner": "Grid",
+    "margin": 0,
+    "energy_share": 1,
+    "follow": 0.5
+   }
+  ],
+  "RAGNAROK_SimRefunds": [
+   {
+    "refund": "back",
+    "payer": "State",
+    "incomes": "carbon",
+    "share": 0.5,
+    "by": "all",
+    "way": "mwh"
+   }
+  ]
+ },
+ "answer": {
+  "year": 2030,
+  "policy": "",
+  "names": {
+   "actors": [
+    "Grid",
+    "State",
+    "Retail",
+    "Mill"
+   ],
+   "receivers": [
+    "Grid",
+    "State",
+    "Retail",
+    "Mill",
+    "outside"
+   ],
+   "policies": [],
+   "grid_lines": [
+    "NS"
+   ],
+   "widened": [
+    "NS"
+   ],
+   "financed": [
+    "all",
+    "NS"
+   ]
+  },
+  "problems": [],
+  "notes": [],
+  "sheets": [
+   {
+    "id": "lines",
+    "sheet": "RAGNAROK_SimLines",
+    "title": "Lines that may be widened",
+    "about": "Cost and life of more capacity of a line, and who owns it.",
+    "fields": [
+     {
+      "name": "line",
+      "title": "Line",
+      "kind": "name",
+      "unit": "-",
+      "about": "A line or link of the model.",
+      "from": "grid_lines",
+      "need": true
+     },
+     {
+      "name": "actor",
+      "title": "Owner",
+      "kind": "name",
+      "unit": "-",
+      "about": "Who builds and owns it.",
+      "from": "actors",
+      "need": true
+     },
+     {
+      "name": "max_mw",
+      "title": "Most MW",
+      "kind": "number",
+      "unit": "MW",
+      "about": "The most that may be added to the stated capacity, the plan included.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "capex",
+      "title": "Cost",
+      "kind": "number",
+      "unit": "currency/MW",
+      "about": "Cost of a MW, without the cost of connecting a plant.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "fixed_cost",
+      "title": "Operation",
+      "kind": "number",
+      "unit": "currency/MW/year",
+      "about": "Yearly cost of running a MW.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "rate",
+      "title": "Rate of the optimisations",
+      "kind": "number",
+      "unit": "1/year",
+      "about": "Used only where the grid is optimised. With the sources of finance stated, the yearly cost of the grid comes from them.",
+      "need": true
+     },
+     {
+      "name": "life_years",
+      "title": "Life",
+      "kind": "year",
+      "unit": "years",
+      "about": "Years over which the cost is recovered.",
+      "least": 1,
+      "need": true
+     },
+     {
+      "name": "lead_years",
+      "title": "Years to build",
+      "kind": "year",
+      "unit": "years",
+      "about": "From the decision to operation.",
+      "least": 1,
+      "need": true
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "line"
+    ],
+    "rows": [
+     {
+      "row": 1,
+      "values": {
+       "line": "NS",
+       "actor": "Grid",
+       "max_mw": 200,
+       "capex": 10,
+       "fixed_cost": 1,
+       "rate": 0.05,
+       "life_years": 2,
+       "lead_years": 1
+      },
+      "wrong": []
+     }
+    ]
+   },
+   {
+    "id": "line_plan",
+    "sheet": "RAGNAROK_SimLinePlan",
+    "title": "Line plan",
+    "about": "MW that are to run by a year. With the sources of finance stated they are begun in time without anybody deciding it.",
+    "fields": [
+     {
+      "name": "line",
+      "title": "Line",
+      "kind": "name",
+      "unit": "-",
+      "about": "One of the lines that may be widened.",
+      "from": "widened",
+      "need": true
+     },
+     {
+      "name": "year",
+      "title": "Year",
+      "kind": "year",
+      "unit": "year",
+      "about": "The year from which they run.",
+      "need": true
+     },
+     {
+      "name": "mw",
+      "title": "MW",
+      "kind": "number",
+      "unit": "MW",
+      "about": "Added in this year.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "line",
+     "year"
+    ],
+    "rows": [
+     {
+      "row": 1,
+      "values": {
+       "line": "NS",
+       "year": 2031,
+       "mw": 100
+      },
+      "wrong": []
+     }
+    ]
+   },
+   {
+    "id": "grid_finance",
+    "sheet": "RAGNAROK_SimGridFinance",
+    "title": "Who finances the grid",
+    "about": "The sources of the owner and their terms. The shares of a line add up to 1. Public money is stated in a policy set: it comes first, and these share the rest. Without rows the cost of the grid is not worked out.",
+    "fields": [
+     {
+      "name": "line",
+      "title": "Line",
+      "kind": "name",
+      "unit": "-",
+      "about": "A line, something that stands, or all.",
+      "from": "financed",
+      "need": true
+     },
+     {
+      "name": "from_year",
+      "title": "From year",
+      "kind": "year",
+      "unit": "year",
+      "about": "For what is begun from this year on; the last one that has come holds.",
+      "unstated": "from the beginning",
+      "need": false
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Its name.",
+      "need": true
+     },
+     {
+      "name": "kind",
+      "title": "Kind",
+      "kind": "choice",
+      "unit": "-",
+      "about": "What kind of money.",
+      "choices": [
+       {
+        "value": "loan",
+        "about": "lent to the owner"
+       },
+       {
+        "value": "own",
+        "about": "the owner's own money"
+       }
+      ],
+      "need": true
+     },
+     {
+      "name": "share",
+      "title": "Share",
+      "kind": "number",
+      "unit": "0-1",
+      "about": "Share of the cost that public money leaves.",
+      "least": 0,
+      "most": 1,
+      "need": true
+     },
+     {
+      "name": "rate",
+      "title": "Rate",
+      "kind": "number",
+      "unit": "1/year",
+      "about": "Interest of the loan, or what the owner's money has to earn. Without inflation, as the costs are.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "years",
+      "title": "Term",
+      "kind": "year",
+      "unit": "years",
+      "about": "Paid back in equal amounts from the first year of operation.",
+      "least": 1,
+      "when": "it is a loan",
+      "need": false
+     },
+     {
+      "name": "provider",
+      "title": "Lender",
+      "kind": "name",
+      "unit": "-",
+      "about": "An actor, or outside.",
+      "from": "receivers",
+      "when": "it is a loan",
+      "need": false
+     },
+     {
+      "name": "note",
+      "title": "Source of the numbers",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "line",
+     "from_year",
+     "source"
+    ],
+    "rows": [
+     {
+      "row": 1,
+      "values": {
+       "line": "all",
+       "source": "own",
+       "kind": "own",
+       "share": 0.5,
+       "rate": 0.1
+      },
+      "wrong": []
+     },
+     {
+      "row": 2,
+      "values": {
+       "line": "all",
+       "source": "bank",
+       "kind": "loan",
+       "share": 0.5,
+       "rate": 0.1,
+       "years": 2,
+       "provider": "outside"
+      },
+      "wrong": []
+     }
+    ]
+   },
+   {
+    "id": "grid_assets",
+    "sheet": "RAGNAROK_SimGridAssets",
+    "title": "Grid that stands",
+    "about": "What is not recovered yet of the grid that is there already: lines of the model, or a net that is not in it.",
+    "fields": [
+     {
+      "name": "asset",
+      "title": "Name",
+      "kind": "text",
+      "unit": "-",
+      "about": "A line or link of the model, or a new name.",
+      "need": true
+     },
+     {
+      "name": "actor",
+      "title": "Owner",
+      "kind": "name",
+      "unit": "-",
+      "about": "Who owns it.",
+      "from": "actors",
+      "need": true
+     },
+     {
+      "name": "value",
+      "title": "Value left",
+      "kind": "number",
+      "unit": "currency",
+      "about": "Not recovered on the first day of the year of the value.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "value_year",
+      "title": "Year of the value",
+      "kind": "year",
+      "unit": "year",
+      "about": "Not after the first year of the run.",
+      "need": true
+     },
+     {
+      "name": "life_years",
+      "title": "Years left",
+      "kind": "year",
+      "unit": "years",
+      "about": "Over which the value is recovered.",
+      "least": 1,
+      "need": true
+     },
+     {
+      "name": "fixed_cost",
+      "title": "Operation",
+      "kind": "number",
+      "unit": "currency/year",
+      "about": "Yearly cost of running it.",
+      "least": 0,
+      "when": "it is no line or link of the model",
+      "unstated": "fom_cost of the line",
+      "need": false
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "asset"
+    ],
+    "rows": []
+   },
+   {
+    "id": "debt_limits",
+    "sheet": "RAGNAROK_SimDebtLimits",
+    "title": "Debt limits",
+    "about": "The most a grid owner may owe. A line that does not fit is not begun, a note says so, and it is due again the next year.",
+    "fields": [
+     {
+      "name": "actor",
+      "title": "Owner",
+      "kind": "name",
+      "unit": "-",
+      "about": "Who owes.",
+      "from": "actors",
+      "need": true
+     },
+     {
+      "name": "from_year",
+      "title": "From year",
+      "kind": "year",
+      "unit": "year",
+      "about": "First year.",
+      "unstated": "from the beginning",
+      "need": false
+     },
+     {
+      "name": "debt_limit",
+      "title": "Most debt",
+      "kind": "number",
+      "unit": "currency",
+      "about": "Debt account, loans and what is still to be drawn on them.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "actor",
+     "from_year"
+    ],
+    "rows": []
+   },
+   {
+    "id": "tariff_rules",
+    "sheet": "RAGNAROK_SimTariffRules",
+    "title": "Tariffs that follow cost",
+    "about": "The stated tariff holds in the first year. After it the tariff of a year follows the cost of the year before; what is missed stays with the seller.",
+    "fields": [
+     {
+      "name": "seller",
+      "title": "Seller",
+      "kind": "name",
+      "unit": "-",
+      "about": "The seller of the tariff contracts.",
+      "from": "actors",
+      "need": true
+     },
+     {
+      "name": "policy",
+      "title": "Policy set",
+      "kind": "name",
+      "unit": "-",
+      "about": "Only with this policy set. A row that names the set stands before one for every set.",
+      "from": "policies",
+      "unstated": "every set",
+      "need": false
+     },
+     {
+      "name": "costs",
+      "title": "Costs",
+      "kind": "text",
+      "unit": "-",
+      "about": "What the tariff has to cover: purchases, capacity, contracts, certificates, grid, charges, or reasons of the ledger, with commas between. Paid less received.",
+      "need": true
+     },
+     {
+      "name": "grid_owner",
+      "title": "Grid owner",
+      "kind": "name",
+      "unit": "-",
+      "about": "Whose grid is covered. When it is not the seller it gets a grid fee every year.",
+      "from": "actors",
+      "when": "costs names grid",
+      "need": false
+     },
+     {
+      "name": "margin",
+      "title": "Margin",
+      "kind": "number",
+      "unit": "-",
+      "about": "Share added to the costs; 0 = none.",
+      "need": true
+     },
+     {
+      "name": "energy_share",
+      "title": "Energy part",
+      "kind": "number",
+      "unit": "0-1",
+      "about": "Share of the cost taken per MWh. The rest is taken per MW of the highest use in the year.",
+      "least": 0,
+      "most": 1,
+      "need": true
+     },
+     {
+      "name": "follow",
+      "title": "Follows cost",
+      "kind": "number",
+      "unit": "0-1",
+      "about": "Share of the gap to cost that is closed each year. 0: the stated tariff. 1: all of it.",
+      "least": 0,
+      "most": 1,
+      "need": true
+     },
+     {
+      "name": "recover_years",
+      "title": "Deficit back over",
+      "kind": "year",
+      "unit": "years",
+      "about": "A deficit or surplus is spread over this many later years.",
+      "least": 1,
+      "unstated": "it is not recovered",
+      "need": false
+     },
+     {
+      "name": "most_change",
+      "title": "Most change",
+      "kind": "number",
+      "unit": "1/year",
+      "about": "Largest change of the mean price in a year, as a share of it.",
+      "least": 0,
+      "unstated": "no limit",
+      "need": false
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "seller",
+     "policy"
+    ],
+    "rows": [
+     {
+      "row": 1,
+      "values": {
+       "seller": "Retail",
+       "costs": "purchases, grid",
+       "grid_owner": "Grid",
+       "margin": 0,
+       "energy_share": 1,
+       "follow": 0.5
+      },
+      "wrong": []
+     }
+    ]
+   },
+   {
+    "id": "tariff_groups",
+    "sheet": "RAGNAROK_SimTariffGroups",
+    "title": "Groups of the tariff",
+    "about": "How the cost is divided over the users. Every use has one group. Without rows of a seller all its users pay the same.",
+    "fields": [
+     {
+      "name": "seller",
+      "title": "Seller",
+      "kind": "name",
+      "unit": "-",
+      "about": "A seller with a rule above.",
+      "from": "actors",
+      "need": true
+     },
+     {
+      "name": "group",
+      "title": "Group",
+      "kind": "text",
+      "unit": "-",
+      "about": "Its name.",
+      "need": true
+     },
+     {
+      "name": "by",
+      "title": "Group by",
+      "kind": "choice",
+      "unit": "-",
+      "about": "What the group goes by.",
+      "choices": [
+       {
+        "value": "use",
+        "about": "the use of a demand"
+       },
+       {
+        "value": "voltage",
+        "about": "v_nom of the bus (kV)"
+       },
+       {
+        "value": "site",
+        "about": "a site"
+       },
+       {
+        "value": "actor",
+        "about": "a company"
+       },
+       {
+        "value": "type",
+        "about": "a type of company"
+       },
+       {
+        "value": "all",
+        "about": "everyone"
+       }
+      ],
+      "need": true
+     },
+     {
+      "name": "value",
+      "title": "Which",
+      "kind": "text",
+      "unit": "-",
+      "about": "The names, or kV, with commas between.",
+      "when": "the group does not go by all",
+      "need": false
+     },
+     {
+      "name": "weight",
+      "title": "Weight",
+      "kind": "number",
+      "unit": "-",
+      "about": "Cost a MWh or MW of the group carries beside those of the others.",
+      "least": 0,
+      "need": true
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "seller",
+     "group",
+     "by",
+     "value"
+    ],
+    "rows": []
+   },
+   {
+    "id": "refunds",
+    "sheet": "RAGNAROK_SimRefunds",
+    "title": "Refunds",
+    "about": "Hands stated incomes back to consumers. Per MWh it lowers what a further MWh costs; a lump sum does not. Never more than came in, unless a payer of the rest is named.",
+    "fields": [
+     {
+      "name": "refund",
+      "title": "Refund",
+      "kind": "text",
+      "unit": "-",
+      "about": "Its name.",
+      "need": true
+     },
+     {
+      "name": "policy",
+      "title": "Policy set",
+      "kind": "name",
+      "unit": "-",
+      "about": "Only with this policy set. A row that names the set stands before one for every set.",
+      "from": "policies",
+      "unstated": "every set",
+      "need": false
+     },
+     {
+      "name": "payer",
+      "title": "Payer",
+      "kind": "name",
+      "unit": "-",
+      "about": "Who got the incomes and hands them back.",
+      "from": "actors",
+      "need": true
+     },
+     {
+      "name": "incomes",
+      "title": "Incomes",
+      "kind": "text",
+      "unit": "-",
+      "about": "Reasons of the ledger under which the payer got the money, with commas between.",
+      "when": "nobody pays the rest of a stated amount",
+      "need": false
+     },
+     {
+      "name": "share",
+      "title": "Share",
+      "kind": "number",
+      "unit": "0-1",
+      "about": "Share of the incomes that is handed back.",
+      "least": 0,
+      "most": 1,
+      "when": "no amount is stated",
+      "need": false
+     },
+     {
+      "name": "amount",
+      "title": "Amount",
+      "kind": "number",
+      "unit": "currency/year",
+      "about": "A stated amount instead of a share.",
+      "least": 0,
+      "when": "no share is stated",
+      "need": false
+     },
+     {
+      "name": "rest_payer",
+      "title": "Pays the rest",
+      "kind": "name",
+      "unit": "-",
+      "about": "Who pays what the incomes do not cover: an actor, or outside.",
+      "from": "receivers",
+      "unstated": "nobody, and less is handed back",
+      "need": false
+     },
+     {
+      "name": "by",
+      "title": "Group by",
+      "kind": "choice",
+      "unit": "-",
+      "about": "What the group goes by.",
+      "choices": [
+       {
+        "value": "use",
+        "about": "the use of a demand"
+       },
+       {
+        "value": "voltage",
+        "about": "v_nom of the bus (kV)"
+       },
+       {
+        "value": "site",
+        "about": "a site"
+       },
+       {
+        "value": "actor",
+        "about": "a company"
+       },
+       {
+        "value": "type",
+        "about": "a type of company"
+       },
+       {
+        "value": "all",
+        "about": "everyone"
+       }
+      ],
+      "need": true
+     },
+     {
+      "name": "value",
+      "title": "Which",
+      "kind": "text",
+      "unit": "-",
+      "about": "The names, or kV, with commas between.",
+      "when": "the group does not go by all",
+      "need": false
+     },
+     {
+      "name": "way",
+      "title": "Way",
+      "kind": "choice",
+      "unit": "-",
+      "about": "What the refund goes by.",
+      "choices": [
+       {
+        "value": "customer",
+        "about": "the same for every customer (column customers of RAGNAROK_SimSites)"
+       },
+       {
+        "value": "site",
+        "about": "the same for every site"
+       },
+       {
+        "value": "mwh",
+        "about": "per MWh bought under a tariff or in the market"
+       },
+       {
+        "value": "bill",
+        "about": "by the bill, and never more than it"
+       }
+      ],
+      "need": true
+     },
+     {
+      "name": "pay",
+      "title": "Paid",
+      "kind": "choice",
+      "unit": "-",
+      "about": "When.",
+      "choices": [
+       {
+        "value": "year_end",
+        "about": "at the end of the year of the incomes"
+       },
+       {
+        "value": "next_year",
+        "about": "in the year after"
+       }
+      ],
+      "need": true
+     },
+     {
+      "name": "from_year",
+      "title": "From year",
+      "kind": "year",
+      "unit": "year",
+      "about": "First year of the incomes.",
+      "unstated": "from the beginning",
+      "need": false
+     },
+     {
+      "name": "to_year",
+      "title": "To year",
+      "kind": "year",
+      "unit": "year",
+      "about": "Last year of the incomes.",
+      "unstated": "without an end",
+      "need": false
+     },
+     {
+      "name": "source",
+      "title": "Source",
+      "kind": "text",
+      "unit": "-",
+      "about": "Where the numbers come from.",
+      "need": false
+     }
+    ],
+    "key": [
+     "refund",
+     "policy"
+    ],
+    "rows": [
+     {
+      "row": 1,
+      "values": {
+       "refund": "back",
+       "payer": "State",
+       "incomes": "carbon",
+       "share": 0.5,
+       "by": "all",
+       "way": "mwh"
+      },
+      "wrong": [
+       "pay is blank"
+      ]
+     }
+    ]
+   }
+  ],
+  "formulas": [
+   "grid_recovery",
+   "supply_tariff",
+   "tariff_deficit",
+   "refund"
+  ]
+ },
+ "formulas": {
+  "kinds": {
+   "definition": "true by definition",
+   "practice": "how it is usually done",
+   "assumption": "a simplification of this model"
+  },
+  "seen": {
+   "opened": "the text was read",
+   "record": "only the bibliographic record was confirmed; nothing is claimed about the content"
+  },
+  "formulas": [
+   {
+    "id": "grid_recovery",
+    "name": "Yearly cost of a line",
+    "formula": "A = (V_own + sum(V_i * crf(r_i, T_i) * a(rho, T_i))) / a(rho, L)",
+    "says": "The equal amount each year of the life that serves the loans and earns the owner's money its rate. A grant is not in it, and a cheap loan makes it smaller.",
+    "kind": "assumption",
+    "symbols": "V money of a source on the first day of operation, with interest while it is built (currency), r and T rate and term of a loan, rho rate of the owner's money (1/yr), L life (years), a(rho, T) = sum((1 + rho)^-t), crf = 1 / a",
+    "references": [
+     {
+      "authors": "HOMER Energy",
+      "year": null,
+      "title": "Capital Recovery Factor",
+      "in": "HOMER Pro 3.16 documentation",
+      "url": "https://homerenergy.com/products/pro/docs/latest/capital_recovery_factor.html",
+      "seen": "opened",
+      "doi": null,
+      "supports": "States that the factor turns a present value into equal yearly payments, and that 1000 at 7 % over 5 years is paid back with 243.90 a year. Its equation is a picture and was not read."
+     },
+     {
+      "authors": "Lazar, J.",
+      "year": 2016,
+      "title": "Electricity Regulation in the US: A Guide. Second Edition",
+      "in": "The Regulatory Assistance Project",
+      "url": "https://www.raponline.org/wp-content/uploads/2023/09/rap-lazar-electricity-regulation-US-june-2016.pdf",
+      "seen": "opened",
+      "doi": null,
+      "supports": "Gives a utility's yearly need as rate base times rate of return plus operating expenses (Figure 8-1). There the need falls as the investment is written off; here it is level."
+     }
+    ],
+    "no_reference": "Joining sources of different rates and terms into one level amount is worked out here, not taken from a text."
+   },
+   {
+    "id": "supply_tariff",
+    "name": "Tariff that follows cost",
+    "formula": "a' = a + f * (share * T * w / sum(w * MWh) - s - a), k' = k + f * ((1 - share) * T * w / sum(w * MW) - k)",
+    "says": "The tariff of the next year takes a stated share of the step to what would have covered the cost of this year. A limit cuts both parts alike.",
+    "kind": "assumption",
+    "symbols": "a added to the stated price and s its mean (currency/MWh), k price of the highest MW in the year (currency/MW/yr), f share of the gap that is closed, T what is to be covered (currency), w weight of the group",
+    "references": [
+     {
+      "authors": "Lazar, J.",
+      "year": 2016,
+      "title": "Electricity Regulation in the US: A Guide. Second Edition",
+      "in": "The Regulatory Assistance Project",
+      "url": "https://www.raponline.org/wp-content/uploads/2023/09/rap-lazar-electricity-regulation-US-june-2016.pdf",
+      "seen": "opened",
+      "doi": null,
+      "supports": "Divides the revenue requirement by sales to get rates (Figure 12-1), and calls the time between a change of cost and a change of rates regulatory lag (12.1.3). Its demand charge goes by the highest metered use of a billing period (Glossary)."
+     }
+    ],
+    "no_reference": "The stated share of the gap, and one year as the lag, are choices of this model."
+   },
+   {
+    "id": "tariff_deficit",
+    "name": "Deficit of the seller",
+    "formula": "D = (1 + mu) * (sum(paid - received) + G) + E - R, E' = sum(D of the last n years / n)",
+    "says": "What the income under tariffs misses. It stays with the seller as less cash or more debt, and comes back over n years where the user says so.",
+    "kind": "definition",
+    "symbols": "mu margin, G yearly cost of the grid less the charges its owner got, E what is due of earlier deficits, R income under tariffs (all currency)",
+    "references": [],
+    "no_reference": "It is bookkeeping: cost less income."
+   },
+   {
+    "id": "refund",
+    "name": "Refund",
+    "formula": "x = (F + H) * b / sum(b), F = min(W, what is left of the incomes)",
+    "says": "The incomes are divided by customers, sites, MWh or bills. Per MWh, and by the bill of the same year, it lowers the price of a further MWh; else it is a lump sum.",
+    "kind": "definition",
+    "symbols": "W share of the incomes or the stated amount, H what the payer of the rest adds (currency), b customers, sites, MWh or bill of a site",
+    "references": [],
+    "no_reference": "It is a division of a stated sum."
+   }
+  ]
+ }
+}
