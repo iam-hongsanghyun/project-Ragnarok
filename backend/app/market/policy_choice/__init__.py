@@ -14,10 +14,11 @@ from .step import (
     Settled,
     active,
     asked,
+    never_began,
     offer,
     open_to_applicants,
     settle,
 )
 
-__all__ = ["APPLY", "OFFERED", "STATES", "Match", "Matcher", "Option", "Settled", "Want", "active", "asked", "describe", "evaluate", "find_partners", "offer", "open_to_applicants", "options",
+__all__ = ["APPLY", "OFFERED", "STATES", "Match", "Matcher", "Option", "Settled", "Want", "active", "asked", "describe", "evaluate", "find_partners", "never_began", "offer", "open_to_applicants", "options",
            "problems", "settle", "with_plants"]

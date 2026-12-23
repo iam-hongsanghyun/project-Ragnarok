@@ -7,7 +7,7 @@ is none, a project has the one combination ``none``, and an application for it i
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -42,7 +42,7 @@ from ..exchange.policy_rules import (
     name_combination,
 )
 from ..market_contracts.ranges import OFFERS
-from ..project_finance.assets import ASSETS, DECISIONS
+from ..project_finance.assets import ASSETS, DECISIONS, NEVER, waiting_in_order
 from ..project_finance.inputs import (
     PROJECTS,
     Case,
@@ -53,6 +53,7 @@ from ..project_finance.inputs import (
     rows_of,
 )
 from ..project_finance.outlook import History
+from ..project_finance.total_limits import Totals
 from .allocate import Limit, Request, Tried, Wish, allocate
 from .options import (
     Option,
@@ -96,11 +97,15 @@ def _left(tables: Tables, project: str, most: float) -> float:
 
 
 def offer(tables: Tables, step: Row, matcher: Matcher | None = find_partners) -> Tables:
-    """What the companies are shown: every combination each of them may choose for each project, worked out with its finance."""
+    """What the companies are shown: every combination each of them may choose for each project, worked out with its finance for the MW there is room for."""
     policy, year = _policy(step), step_year(step)
+    totals, assets = Totals(tables), tables.get(ASSETS) or []
+    held = totals.queue(assets, waiting_in_order(assets, year), year)[0] if totals else []
     rules, history, out, points = Reach(tables).rules(policy), History(tables), list[Row](), list[Row]()
     for p in rows_of(tables, PROJECTS):
         left = _left(tables, str(p.row["project"]), p.number_in("max_mw", 0))
+        if totals:  # as the finance part has it
+            left = min(left, totals.room(totals.of_project(p), year + p.whole("lead_years"), held))
         for actor, kind in actors_of(tables, p) if left > 0 else ():
             case = Case(tables, p, actor, kind, year, policy, mw=left)
             found = options(rules, case, history, str(step["start"]), matcher)
@@ -319,7 +324,14 @@ def _requests(tables: Tables, step: Row, rules: PolicyRules, decisions: list[Row
     return out
 
 
-def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | None = find_partners) -> Settled:
+def never_began(assets: list[Row], before: list[Row], year: int) -> dict[tuple[str, str], Row]:
+    """The plants decided in ``year`` that no total capacity leaves room for, by company and project. ``before``: the plants as they were before the decisions."""
+    known = {str(a["asset"]) for a in before}
+    return {(str(a["actor"]), str(a["project"])): a for a in assets
+            if str(a.get("note") or "").startswith(NEVER) and a["asset"] not in known and int(a["decided_year"]) == year}
+
+
+def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | None = find_partners, never: Mapping[tuple[str, str], Row] | None = None) -> Settled:
     """Share the limits of the year and the use of the buyers of ppas out among the builds and applications, and keep what each selected project gets.
 
     Args:
@@ -327,6 +339,7 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
         step: The row of ``step``.
         decisions: The decisions of the step. Others than ``build`` and ``apply`` pass through.
         matcher: Finds the contracts of ``ppa``.
+        never: Plants of this year that no total capacity leaves room for (:func:`never_began`). They are refused whatever they ask for, and use nothing of a limit.
 
     Raises:
         ExchangeError: a combination that is not allowed, a missing bid or priority, or a rule that is not stated.
@@ -336,6 +349,11 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
     if missing := faults(rules, tables):
         raise ExchangeError(missing[0])
     asked = _requests(tables, step, rules, decisions, matcher)
+    for a in asked:
+        if gone := (never or {}).get((a.case.actor, a.case.name)):
+            a.request.more = None
+            for w in a.request.wishes:
+                w.barred, w.after = ("", str(gone["note"])), (frozenset(),)
     book = _Year(tables, rules, year)
     on = [b for b in rules.rules if any(acting(tables, policy, n) for n in blocks()[b])]
     limited = [b for b in on if rules.applies(b) != MANDATORY and book.limited(b)]

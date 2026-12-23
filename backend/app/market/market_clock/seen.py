@@ -28,6 +28,8 @@ from ..market_ledger.allowances import REASONS as CARBON
 ALL = "all"
 #: Values everyone may see.
 PUBLIC = ("price", "sold_mw", "load_forecast", "availability_forecast", "under_construction", "room_mw")
+#: About what can still be built of a project, not about the plant that has its name once somebody built a part of it.
+OF_PROJECTS = ("needed_price", "expected_price", "buildable_mw")
 #: Results: a row about a time that has not ended before the step began is refused.
 RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "income", "variable_cost", "output_mw", "sold_mw", "offer_price", "offer_mw",
            "offered_price", "offered_mw", "refused_price_mw", "refused_grid_mw")
@@ -423,7 +425,7 @@ def check(tables: Tables, step: Row, rows: list[Row]) -> None:
         if name == "capacity_short":
             if actor != ALL and actor != market_value(tables, "operator", step, needed=False):
                 raise ExchangeError(f"{what}: only the operator of RAGNAROK_SimMarket or all may see it, not {actor}")
-        elif item in owners:
+        elif item in owners and not (name in OF_PROJECTS and item in builders):
             if actor != owners[item]:
                 raise ExchangeError(f"{what}: only its owner {owners[item]} may see it, not {actor}")
         elif item in builders:

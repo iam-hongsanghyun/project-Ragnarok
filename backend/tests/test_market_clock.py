@@ -443,6 +443,21 @@ def test_learning_from_memory_and_the_seed_repeats_also_after_a_stop() -> None:
         assert _rows(rows, "decisions") == _rows(done, "decisions") and _rows(rows, "seen") == _rows(done, "seen") and sim.state == whole.state
 
 
+def test_what_is_left_of_a_project_is_shown_to_all_who_may_build_it_and_the_plant_to_its_owner() -> None:
+    """GenA built a part of ``wind_n``, which both may build: the plant has the name of the project."""
+    tables = sheets()
+    tables["RAGNAROK_SimProjects"][0]["actor"] = "generator"
+    tables["state_assets"] = [{"asset": "wind_n", "actor": "GenA", "component": "generators", "status": "running", "mw": 20, "project": "wind_n"}]
+    step = {"step": 1, "stage": "LT", "start": "2030-01-01 00:00"}
+    for name in ("needed_price", "expected_price", "buildable_mw"):
+        rows = [{"actor": a, "name": name, "item": "wind_n", "time": 2031, "value": 1, "unit": "-"} for a in ("GenA", "GenB")]
+        seen.check(tables, step, rows)
+        with pytest.raises(ExchangeError, match="only an actor that may build it"):
+            seen.check(tables, step, [rows[0] | {"actor": "Homes"}])
+    with pytest.raises(ExchangeError, match="only its owner GenA"):
+        seen.check(tables, step, [{"actor": "GenB", "name": "cost", "item": "wind_n", "value": 1}])
+
+
 @pytest.mark.parametrize(("rules", "row", "message"), [
     ({}, ("all", "offered_price", "2029-12-31 00:00"), "says offers are not published"),
     ({"offers_published": "no"}, ("GenA", "offered_mw", "2029-12-31 00:00"), "says offers are not published"),

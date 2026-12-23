@@ -21,7 +21,7 @@ date. Only what the days pay is not worked out: the ledger books the payments of
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -253,10 +253,9 @@ class Simulation:
             after["books"] = apply.yearly(state["books"], decisions, entry.year)
             # Where LT is solved nobody chooses, but what is built has the policies that come by themselves, and their limits count.
             by_plan = "LT" in self._solved and policy_choice.active(tables, step) and any(d["kind"] == "build" for d in wanted)
-            if "policy_options" in tables or by_plan or any(d["kind"] == policy_choice.APPLY for d in wanted):
-                decisions = self._share_out(tables, step, decisions, after, done)
+            shared = "policy_options" in tables or by_plan or any(d["kind"] == policy_choice.APPLY for d in wanted)
             if self._parts.finance is not None:
-                self._part("project_finance", self._parts.finance, tables | after["tables"] | after["books"] | {"decisions": decisions}, step, after)
+                self._begin(tables, step, decisions, after, done, shared)
                 after["books"][CONTRACTS] = policy_choice.with_plants(after["books"][CONTRACTS], after["tables"]["state_assets"], {str(c["contract"]) for c in self._sheets.get(CONTRACTS, [])})
             return after
 
@@ -265,9 +264,29 @@ class Simulation:
         check_table("project_finance", worked_out)
         done.results |= ({"project_finance": worked_out} if worked_out else {}) | _standing_in(state["tables"], entry.year)
 
-    def _share_out(self, tables: Tables, step: Row, decisions: list[Row], after: dict[str, Any], done: Done) -> list[Row]:
+    def _begin(self, tables: Tables, step: Row, decisions: list[Row], after: dict[str, Any], done: Done, shared: bool) -> None:
+        """Let the finance part carry the decisions out, with the policies of the year shared out before where ``shared``. The new states go into ``after``.
+
+        A plant that no total capacity leaves room for never begins, so it may not hold a policy, a part of a yearly limit or a contract: all is shared out again
+        without it, and only its row is kept, with the reason. Each round takes at least one away.
+        """
+        finance, states, books = self._parts.finance, after["tables"], after["books"]
+        never: dict[tuple[str, str], Row] = {}
+        while True:
+            after["tables"], after["books"] = dict(states), books
+            orders = self._share_out(tables, step, decisions, after, done, never) if shared else decisions
+            self._part("project_finance", finance, tables | after["tables"] | after["books"] | {"decisions": orders}, step, after)
+            assets = after["tables"]["state_assets"]
+            more = policy_choice.never_began(assets, states["state_assets"], int(str(step["start"])[:4])) if shared else {}
+            if not more:
+                break
+            never |= more
+        taken = {a["asset"] for a in assets}
+        after["tables"]["state_assets"] = [*assets, *(a if a["asset"] not in taken else a | {"asset": f"{a['asset']} ({a['actor']})"} for a in never.values())]
+
+    def _share_out(self, tables: Tables, step: Row, decisions: list[Row], after: dict[str, Any], done: Done, never: Mapping[tuple[str, str], Row]) -> list[Row]:
         """Give out the policies of the year among the builds and applications. The awards and new contracts go into ``after``; the decisions as they are carried out are returned."""
-        settled = policy_choice.settle(tables | after["books"], step, decisions, self._parts.matcher)
+        settled = policy_choice.settle(tables | after["books"], step, decisions, self._parts.matcher, never)
         found = run_part("policy_choice", lambda _tables, _step: settled.tables, tables, step)
         after["tables"] = after["tables"] | {n: found[n] for n in policy_choice.STATES}
         after["books"] = {**after["books"], CONTRACTS: [*after["books"][CONTRACTS], *settled.contracts]}
@@ -287,16 +306,14 @@ class Simulation:
         if self._parts.finance is None:
             _nothing_to_carry(tables, entry.year, self._settings["fromYear"])
             return
-        before, decided, orders = tables["state_assets"], (due := optimised.due(state.get("coming", []), step)), due
+        before, decided = tables["state_assets"], optimised.due(state.get("coming", []), step)
         if decided:
             state["books"] = apply.yearly(state["books"], decided, entry.year)
             tables |= state["books"]
         if decided or any(a["status"] == "waiting" for a in before):  # one that begins now may take a loan, which is sized at a price
             tables |= self._prices_for(entry, tables, step, done, waiting=not decided)
-        if policy_choice.active(tables, step) and any(d["kind"] == "build" for d in decided):
-            orders = self._share_out(tables, step, decided, state, done)
-            tables |= state["books"] | state["tables"]
-        self._part("project_finance", self._parts.finance, tables | {"decisions": orders}, step, state)
+        self._begin(tables, step, decided, state, done, policy_choice.active(tables, step) and any(d["kind"] == "build" for d in decided))
+        tables |= state["books"] | state["tables"]
         done.notes += _carried_out(before, state["tables"]["state_assets"], entry.year)
         if "LT" in self._stages:
             done.results |= {"decisions": decided} if decided else {}

@@ -1859,6 +1859,10 @@ terms from risk) for each combination. Checked against a full recalculation at t
 
 Contracts with several plants at different prices are settled per plant; a fixed quantity over several plants is paid their mean price of the hour, weighted by output. Tests: `backend/tests/test_market_policy_bids.py`.
 
+**Total capacity and policies.** A combination is worked out for the MW there is room for: $\min(\text{MW left of the project},\ R(p, Y))$ with the room $R$ of the limits of kind `total`. When companies decide at the same time,
+what one of them asked for may find no room. Such a plant never begins, so it is refused whatever it asked for, and the policies, the yearly limits and the buyers of ppas are shared out again without it, until all that is
+selected begins or waits. ASCII: `mw = min(max_mw - built, R[p, Y])`; tests `test_market_policy_choice.py`, and all parts together `test_market_together.py`.
+
 ## One day of the market simulation
 
 One day of supply for a demand that is already decided (`backend/app/market/market_dispatch`). PyPSA dispatches; who decides, and settlement, are elsewhere. The network holds

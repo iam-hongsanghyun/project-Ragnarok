@@ -444,6 +444,36 @@ def go(tables: Tables, who: Any = stand_in) -> tuple[Simulation, Tables]:
     return sim, out
 
 
+def _full_north(**more: Any) -> Tables:
+    """Wind in the north has no room beside the coal, and a subsidy for 50 MW goes to the lowest bid."""
+    tables = example(said(SUBSIDY, **SHARE), limits=(limit(SUBSIDY, mw=50),))
+    coal = next(g["p_nom"] for g in tables["generators"] if g["name"] == "coal")
+    tables["RAGNAROK_SimBuildLimits"] = [{"kind": "total", "applies_to": "all", "bus": "N", "mw": coal + 20}]
+    return tables | more
+
+
+def test_the_combinations_are_for_the_room_there_is() -> None:
+    _, out = go(_full_north(), lambda t, s: {"decisions": []})
+    assert {r["project"]: r["buildable_mw"] for r in out["policy_options"] if r["available"] == "yes"} == {"wind_n": 20, "wind_s": 50}
+    full = _full_north(RAGNAROK_SimBuildLimits=[{"kind": "total", "applies_to": "all", "bus": "N", "mw": 100}])
+    assert {r["project"] for r in go(full, lambda t, s: {"decisions": []})[1]["policy_options"]} == {"wind_s"}
+
+
+def test_what_has_no_room_gives_its_policy_to_the_next() -> None:
+    """The bid of wind_n is the lowest, and its 50 MW never begin: the subsidy is not kept for it, wind_s has it."""
+    def who(tables: Tables, step: Row) -> Tables:
+        rows = [ask("wind_n", SUBSIDY, price=1), ask("wind_s", SUBSIDY, price=2), ask("wind_s", "none", rank=2)] if step["stage"] == "LT" else []
+        return {"decisions": [r | {"step": step["step"], "actor": "Entrant", "quantity": 50} for r in rows]}
+
+    sim, out = go(_full_north(), who)
+    assert [(r["project"], r["combination"]) for r in sim.state["tables"]["state_awards"]] == [("wind_s", SUBSIDY)]
+    plants = {a["asset"]: a for a in sim.state["tables"]["state_assets"]}
+    assert plants["wind_s"]["status"] == "building" and plants["wind_n"]["status"] == "retired" and "20 MW are left" in plants["wind_n"]["note"]
+    refused = next(r for r in out["policy_requests"] if r["project"] == "wind_n")
+    assert refused["outcome"] == "refused" and "20 MW are left" in refused["why"]
+    assert {r["project"] for r in sim.state["tables"]["state_award_costs"]} == {"wind_s"}
+
+
 def test_lines_are_answered_after_a_limit_was_shared_out() -> None:
     """A subsidy for one project of two and a planned line in the same year: the plants stay as they were shared out, and nothing is begun twice."""
     tables = example(said(SUBSIDY, **SHARE), limits=(limit(SUBSIDY, mw=50),))
