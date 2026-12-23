@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from functools import cached_property
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
@@ -210,8 +211,13 @@ class _Check:
             raise ExchangeError(f"{say}: price is blank")
 
     def _time_of_day(self, say: str, r: Row) -> None:
-        if not is_blank(r.get("time")) and str(r["time"]) not in {t for t, _ in window(self.tables, self.step)}:
+        if not is_blank(r.get("time")) and str(r["time"]) not in self._times:
             raise ExchangeError(f"{say}: {r['time']} is not in the step")
+
+    @cached_property
+    def _times(self) -> set[str]:
+        """The snapshots of the step, looked up once: ``snapshots`` has a row for each hour of the year, and an answer one for each plant and hour."""
+        return {t for t, _ in window(self.tables, self.step)}
 
 
 def check(tables: Tables, step: Row, decisions: list[Row], shapes: Shapes, monthly: MonthlyUse, ruler: str | None = None) -> list[Row]:

@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from backend.app.market.exchange import ExchangeError, Row, Tables
+from backend.app.market.market_clock import answer, seen
 from backend.app.market.market_clock.inputs import check_inputs
 from backend.app.market.market_clock.parts import resolve
 from backend.app.market.market_clock.runner import Simulation
@@ -103,3 +104,18 @@ def test_a_day_without_a_solution_names_the_limits_that_ask_for_a_least_use() ->
         run = Simulation(tables, together.settings_of(tables, stages={"LT": "off", "PASA": "off", "MT": "off", "ST": "optimise"}), resolve(tables, "mago"), "least")
         while not run.finished:
             run.advance()
+
+
+def test_the_times_of_a_day_are_looked_up_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Not once for each offer or plant: ``snapshots`` has a row for each hour of the year, so a day would take longer with every plant."""
+    tables = _rule(_market(together.example(), offer_rule="offer"), "ST", "offer", "offer_at_cost")
+    tables["RAGNAROK_SimRules"].append(tables["RAGNAROK_SimRules"][-1] | {"applies_to": "entrant"})
+    asked: list[str] = []
+    for part in (answer, seen):
+        plain = part.window
+        monkeypatch.setattr(part, "window", lambda t, s, plain=plain, name=part.__name__: asked.append(f"{name} {s['step']}") or plain(t, s))
+    _, done = together.play(tables, "times-once")
+    offers = [r for d in done for r in d.results.get("decisions") or [] if r["kind"] == "offer"]
+    days = sum(d.entry.stage == "ST" for d in done)
+    assert len(offers) > 10 * days
+    assert max(asked.count(a) for a in asked) <= 3

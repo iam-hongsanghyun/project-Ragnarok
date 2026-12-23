@@ -401,10 +401,11 @@ def _own_day(tables: Tables, step: Row, shapes: Shapes, monthly: MonthlyUse) -> 
            for name, use in base_demand(tables, step, shapes, monthly).items() for t, mw in use.items()]
     plants = Plants(tables)
     found = evaluated_costs(tables, step) if _asks_cost(tables) else {}
+    times = [t for t, _ in window(tables, step)]
     for name in plants.names():
         plant = plants.get(name, "state_assets")
         if plant.status == "running" and plant.sheet in ("generators", "storage_units", "stores"):
-            cost = found.get(name) or {t: plants.running_cost(plant, t) for t, _ in window(tables, step)}
+            cost = found.get(name) or {t: plants.running_cost(plant, t) for t in times}
             if len(set(cost.values())) == 1:
                 cost = {"": next(iter(cost.values()))}
             out += [_row(plant.actor, "cost", name, t or None, c, _MONEY) for t, c in cost.items()]
